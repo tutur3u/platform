@@ -1,5 +1,10 @@
 import { getGroupRouteReadScope } from '@tuturuuu/users-core/lib/user-groups/contacts-route-read-scope';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import {
+  endsBeforeStart,
+  isPhoneRequest,
+  withoutUntouchedClassDates,
+} from '@tuturuuu/users-core/lib/user-groups/phone-request';
 import { revalidateUserGroupCache } from '@tuturuuu/users-core/lib/user-groups/revalidate';
 import { getUserGroupRoutePermissions } from '@tuturuuu/users-core/lib/user-groups/route-auth';
 import {
@@ -24,6 +29,8 @@ const UpdateUserGroupSchema = z
     description: z.string().max(MAX_MEDIUM_TEXT_LENGTH).nullable().optional(),
     archived: z.boolean().optional(),
     is_course_published: z.boolean().optional(),
+    // Phone apps that send a class date only when someone changed it.
+    changed_dates_only: z.boolean().optional(),
   })
   .refine(
     (data) => {
@@ -154,12 +161,46 @@ export async function PUT(req: Request, { params }: Params) {
   const sbAdmin = await createAdminClient();
   const actorAuthUid = await resolveRequestActorAuthUid(req);
 
+  const { changed_dates_only: changedDatesOnly, ...sent } = data.data;
+  let payload = sent;
+  if (
+    !changedDatesOnly &&
+    (sent.starting_date || sent.ending_date) &&
+    isPhoneRequest(req)
+  ) {
+    const { data: saved, error: savedError } = await sbAdmin
+      .from('workspace_user_groups')
+      .select(
+        'starting_date, ending_date, workspace:workspaces!workspace_user_roles_ws_id_fkey(timezone)'
+      )
+      .eq('ws_id', normalizedWsId)
+      .eq('id', groupId)
+      .maybeSingle();
+    if (savedError) {
+      console.error('Error reading saved class dates:', savedError);
+      return NextResponse.json(
+        { message: 'Error updating workspace user group' },
+        { status: 500 }
+      );
+    }
+    if (saved) {
+      const { workspace, ...dates } = saved;
+      payload = withoutUntouchedClassDates(sent, dates);
+      if (endsBeforeStart(payload, dates, workspace?.timezone)) {
+        return NextResponse.json(
+          { message: 'End date must be after or equal to start date' },
+          { status: 400 }
+        );
+      }
+    }
+  }
+
   const { data: updatedGroup, error } = await sbAdmin
     .schema('private')
     .rpc('admin_update_workspace_user_group_with_audit_actor', {
       p_ws_id: normalizedWsId,
       p_group_id: groupId,
-      p_payload: data.data,
+      p_payload: payload,
       p_actor_auth_uid: actorAuthUid ?? undefined,
     });
 

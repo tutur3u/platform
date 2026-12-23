@@ -199,7 +199,13 @@ describe('reading back a day saved without naming a lesson', () => {
     expect(body.message).toContain('Open the lesson in Schedule');
   });
 
-  it('still answers the web app on a day with several lessons', async () => {
+  it.each([
+    ['the web app', {}],
+    [
+      'Contacts, whose proxy adds a bearer token',
+      { authorization: 'Bearer app-session', cookie: 'session=1' },
+    ],
+  ])('still answers %s on a day with several lessons', async (_, headers) => {
     createAttendanceStore(
       [sessionId, secondSessionId],
       [
@@ -208,7 +214,7 @@ describe('reading back a day saved without naming a lesson', () => {
       ]
     );
 
-    const response = await readDay();
+    const response = await readDay(headers as Record<string, string>);
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject([

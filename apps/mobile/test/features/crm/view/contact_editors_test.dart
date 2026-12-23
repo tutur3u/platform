@@ -71,6 +71,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('contact-group-save')));
     await tester.pumpAndSettle();
     expect(saved?['name'], 'Morning');
+    expect(saved?['changed_dates_only'], isTrue);
     expect(saved, isNot(contains('starting_date')));
     expect(saved, isNot(contains('ending_date')));
     expect(tester.takeException(), isNull);

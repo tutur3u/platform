@@ -59,7 +59,8 @@ void main() {
 
     const reason =
         'This class has several lessons that day. '
-        'Open the lesson in Schedule to mark attendance.';
+        'Open the lesson in Schedule to mark attendance. '
+        'For an earlier day, use the web page.';
     expect(find.text(reason), findsOneWidget);
     expect(find.text('Present'), findsOneWidget);
     expect(tester.takeException(), isNull);

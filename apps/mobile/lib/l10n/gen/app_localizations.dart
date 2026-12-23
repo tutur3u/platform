@@ -5500,7 +5500,7 @@ abstract class AppLocalizations {
   /// No description provided for @contactsAttendanceLessonRequired.
   ///
   /// In en, this message translates to:
-  /// **'This class has several lessons that day. Open the lesson in Schedule to mark attendance.'**
+  /// **'This class has several lessons that day. Open the lesson in Schedule to mark attendance. For an earlier day, use the web page.'**
   String get contactsAttendanceLessonRequired;
 
   /// No description provided for @contactsAttendanceSaved.

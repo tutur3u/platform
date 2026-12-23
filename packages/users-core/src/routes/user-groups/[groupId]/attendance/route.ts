@@ -1,5 +1,6 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
+import { isPhoneRequest } from '@tuturuuu/users-core/lib/user-groups/phone-request';
 import { getUserGroupRoutePermissions } from '@tuturuuu/users-core/lib/user-groups/route-auth';
 import {
   hasUserGroupInWorkspace,
@@ -154,16 +155,13 @@ export async function GET(req: Request, { params }: Params) {
       // same read returns it. Installed phone apps save and read this way.
       if (lessonIds.length === 1) lessonId = lessonIds[0]!;
       // They also show nothing when a save is refused, but do show a refused
-      // read. Only they send a bearer token, the web app uses cookies.
-      if (
-        lessonIds.length > 1 &&
-        /^bearer /i.test(req.headers.get('authorization') ?? '')
-      ) {
+      // read.
+      if (lessonIds.length > 1 && isPhoneRequest(req)) {
         return NextResponse.json(
           {
             code: 'ATTENDANCE_LESSON_REQUIRED',
             message:
-              'Lớp có nhiều buổi học trong ngày này. Hãy mở buổi học trong Lịch để điểm danh. (This class has several lessons that day. Open the lesson in Schedule to mark attendance.)',
+              'Lớp có nhiều buổi học trong ngày này. Hãy mở buổi học trong Lịch để điểm danh. Với ngày đã qua, hãy dùng trang web. (This class has several lessons that day. Open the lesson in Schedule to mark attendance. For an earlier day, use the web page.)',
           },
           { status: 400 }
         );

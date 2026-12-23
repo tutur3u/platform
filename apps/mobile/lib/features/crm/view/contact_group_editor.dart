@@ -107,7 +107,9 @@ class ContactGroupEditorState extends State<ContactGroupEditor> {
         'name': name,
         'is_guest': _guest,
         'notes': _notes.text.trim().isEmpty ? null : _notes.text.trim(),
-        // Dates left alone are not sent, so saving a name never moves them.
+        // Dates left alone are not sent, so saving a name never moves them. The
+        // server keeps guarding against older versions that send both.
+        if (widget.group != null) 'changed_dates_only': true,
         if (widget.group == null || _start != _savedStart)
           'starting_date': _iso(_start),
         if (widget.group == null || _end != _savedEnd)
