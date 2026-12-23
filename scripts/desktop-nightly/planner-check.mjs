@@ -62,7 +62,7 @@ const PICTURES = [
 const RETURN = '36';
 const ESCAPE = '53';
 
-// The job stops after 20 minutes. This leaves time to lock the details before.
+// The job stops after 30 minutes. This leaves time to lock the details before.
 const MINUTES = 12;
 const LIMITS = { encoding: 'utf8', killSignal: 'SIGKILL', timeout: 120_000 };
 
