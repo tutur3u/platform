@@ -65,3 +65,28 @@ export function pricePaidFlag(flags: Record<string, FlagValue>) {
   }
   return total;
 }
+
+const LINK_ROLES = {
+  coupon: 'coupon',
+  deposit: 'purchase_in',
+  purchase: 'purchase_out',
+} as const;
+
+/** The entries of one link. One transaction is for one kind of entry. */
+export function linkedEntries(
+  given: Record<keyof typeof LINK_ROLES, string | undefined>
+) {
+  const kinds = (Object.keys(LINK_ROLES) as (keyof typeof LINK_ROLES)[]).filter(
+    (kind) => given[kind]
+  );
+  const [kind] = kinds;
+  if (!kind || kinds.length > 1) {
+    throw new Error(
+      'Use one of --purchase <lot-ids>, --deposit <lot-ids> and --coupon <coupon-ids>, with commas between ids.'
+    );
+  }
+  return {
+    entry_ids: given[kind]!.split(',').map((id) => id.trim()),
+    role: LINK_ROLES[kind],
+  };
+}

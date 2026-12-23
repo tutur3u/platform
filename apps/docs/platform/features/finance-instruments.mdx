@@ -195,6 +195,13 @@ again: `--link-from-transaction <id>` for the payment out of the wallet that pai
 exactly the price paid. With only one of them, the other side is not recorded.
 Neither can be combined with `--from-wallet`, which records a new payment.
 
+`links add` links entries that are already there: `--purchase <lot-ids>` to a payment,
+`--deposit <lot-ids>` to a deposit into the holding wallet, or `--coupon <coupon-ids>`,
+with commas between ids, and `--transaction <id>`. `--replaces <id>` names the link it
+replaces, and `--difference <amount>` confirms what the transaction is larger by.
+`links remove` takes a link off and needs `--yes`. `coupons add --total <amount>` enters
+a coupon for the whole lot.
+
 ## Retrying from the command line
 
 `lots add`, `lots sell` and `coupons add` print a request id before they send.

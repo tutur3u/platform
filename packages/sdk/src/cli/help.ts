@@ -79,7 +79,7 @@ const helpTopics: Record<string, HelpTopic> = {
       'tags [list|get|create|update|delete]',
       'budgets [list|status|create|update|delete]',
       'recurring [list|upcoming|create|update|delete]',
-      'instruments [products|series|rates|lots|coupons|value|optimise]',
+      'instruments [products|series|rates|lots|coupons|links|value|optimise]',
     ],
     description:
       'Finance commands use the selected workspace and the same authenticated internal APIs as the web app.',

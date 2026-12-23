@@ -172,6 +172,14 @@ export class FinanceInstrumentsClient {
     );
   }
 
+  /** Links lots or coupons to a bank transaction, or takes the link off. */
+  link(workspaceId: string, body: Record<string, unknown>) {
+    return this.api<Record<string, unknown>>(
+      `/api/v1/workspaces/${encodePathSegment(workspaceId)}/finance/instruments/links`,
+      { method: 'POST', body }
+    );
+  }
+
   getValue(
     workspaceId: string,
     query: {

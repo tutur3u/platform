@@ -5,6 +5,7 @@ import type { FinanceCommandInput } from './finance';
 import { refuseUnusedInput } from './finance-instruments-actions';
 import {
   boolFlag,
+  linkedEntries,
   numFlag,
   pricePaidFlag,
   strFlag,
@@ -80,7 +81,7 @@ async function recordEntry(
   render(await send(body), { ...options, json });
 }
 
-/** Shows the record and stops unless the void was confirmed with --yes. */
+/** Shows the record and stops unless it was confirmed with --yes. */
 function confirmVoid(
   flags: Record<string, FlagValue>,
   json: boolean,
@@ -92,7 +93,7 @@ function confirmVoid(
     { dryRun: true, requiresConfirmation: !dryRun, ...record },
     { financeResource: 'instruments-void-preview', group: 'finance', json }
   );
-  if (!dryRun) throw new Error('Re-run with --yes to confirm the void.');
+  if (!dryRun) throw new Error('Re-run with --yes to confirm.');
   return false;
 }
 
@@ -485,8 +486,11 @@ export async function handleInstruments(
       if (!arg) throw new Error('Missing lot id.');
       const date = strFlag(flags, 'date');
       const amount = numFlag(flags, 'amount');
-      if (!date || amount === undefined) {
-        throw new Error('coupons add requires --date and --amount.');
+      const total = numFlag(flags, 'total');
+      if (!date || (amount === undefined) === (total === undefined)) {
+        throw new Error(
+          'coupons add requires --date, and either --amount for one certificate or --total for the lot.'
+        );
       }
       await recordEntry(
         input,
@@ -497,7 +501,9 @@ export async function handleInstruments(
         },
         {
           pay_date: date,
-          amount_per_certificate: amount,
+          ...(total === undefined
+            ? { amount_per_certificate: amount }
+            : { amount_total: total }),
           receiving_wallet_id: strFlag(flags, 'to-wallet') ?? null,
           source: strFlag(flags, 'description') ? 'receipt' : 'manual',
           receipt_description: strFlag(flags, 'description') ?? null,
@@ -553,6 +559,52 @@ export async function handleInstruments(
     throw new Error(`Unknown instruments coupons action: ${sub}`);
   }
 
+  if (section === 'links') {
+    if (sub === 'add') {
+      const transactionId = strFlag(flags, 'transaction');
+      const difference = numFlag(flags, 'difference');
+      if (!transactionId) throw new Error('links add requires --transaction.');
+      await recordEntry(
+        input,
+        { name: 'link', resource: 'instruments-links' },
+        {
+          ...linkedEntries({
+            coupon: strFlag(flags, 'coupon'),
+            deposit: strFlag(flags, 'deposit'),
+            purchase: strFlag(flags, 'purchase'),
+          }),
+          transaction_id: transactionId,
+          replaces_transaction_id: strFlag(flags, 'replaces') ?? null,
+          ...(difference === undefined ? {} : { confirmed_rest: difference }),
+        },
+        (body) => api.link(workspaceId, body)
+      );
+      return;
+    }
+    if (sub === 'remove') {
+      const transactionId = strFlag(flags, 'transaction');
+      if (!transactionId) {
+        throw new Error('links remove requires --transaction, the linked one.');
+      }
+      const entries = linkedEntries({
+        coupon: strFlag(flags, 'coupon'),
+        deposit: strFlag(flags, 'deposit'),
+        purchase: strFlag(flags, 'purchase'),
+      });
+      if (!confirmVoid(flags, json, { remove: 'link', ...entries })) return;
+      render(
+        await api.link(workspaceId, {
+          ...entries,
+          transaction_id: null,
+          replaces_transaction_id: transactionId,
+        }),
+        { financeResource: 'instruments-links', group: 'finance', json }
+      );
+      return;
+    }
+    throw new Error(`Unknown instruments links action: ${sub}`);
+  }
+
   if (section === 'value') {
     const lotId = positionals[3];
     render(
@@ -584,6 +636,6 @@ export async function handleInstruments(
   }
 
   throw new Error(
-    `Unknown instruments subcommand: ${section}. Use products, series, rates, lots, coupons, value, or optimise.`
+    `Unknown instruments subcommand: ${section}. Use products, series, rates, lots, coupons, links, value, or optimise.`
   );
 }

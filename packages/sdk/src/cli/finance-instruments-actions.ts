@@ -91,12 +91,34 @@ export const instrumentActions: Readonly<Record<string, ActionRule>> = {
   'coupons list': { ids: 1, options: [] },
   'coupons add': {
     ids: 1,
-    options: [['date'], ['amount'], ['to-wallet'], ['description'], ['id']],
+    options: [
+      ['date'],
+      ['amount'],
+      ['total'],
+      ['to-wallet'],
+      ['description'],
+      ['id'],
+    ],
   },
   'coupons void': { ids: 1, options: [['coupon'], ['yes']] },
   'coupons review': {
     ids: 1,
     options: [['coupon'], ['confirm'], ['dismiss'], ['to-wallet']],
+  },
+  'links add': {
+    ids: 0,
+    options: [
+      ['purchase'],
+      ['deposit'],
+      ['coupon'],
+      ['transaction'],
+      ['replaces'],
+      ['difference'],
+    ],
+  },
+  'links remove': {
+    ids: 0,
+    options: [['purchase'], ['deposit'], ['coupon'], ['transaction'], ['yes']],
   },
   value: { ids: 1, options: [['on'], ['changes']] },
   optimise: {

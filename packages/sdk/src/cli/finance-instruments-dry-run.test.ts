@@ -10,6 +10,7 @@ const api = {
   createLot: vi.fn(),
   createProduct: vi.fn(),
   createRateTable: vi.fn(),
+  link: vi.fn(),
   recordCoupon: vi.fn(),
   resolveCouponReview: vi.fn(),
   upsertSeries: vi.fn(),
@@ -58,6 +59,24 @@ const ENTRIES = [
     { amount: '4000', date: '2026-03-10' },
     api.recordCoupon,
     { amount_per_certificate: 4000 },
+  ],
+  [
+    'coupons add lot-1',
+    { date: '2026-03-10', total: '10' },
+    api.recordCoupon,
+    { amount_total: 10 },
+  ],
+  [
+    'links add',
+    { difference: '20', purchase: 'lot-1,lot-2', transaction: 'tx-1' },
+    api.link,
+    {
+      confirmed_rest: 20,
+      entry_ids: ['lot-1', 'lot-2'],
+      replaces_transaction_id: null,
+      role: 'purchase_out',
+      transaction_id: 'tx-1',
+    },
   ],
   [
     'coupons review lot-1',
