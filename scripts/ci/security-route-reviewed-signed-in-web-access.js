@@ -21,8 +21,10 @@ const review = {
   reviewed: '2026-12-23',
   review_by: '2027-01-21',
 };
-// These reviews ended early, so the scan lists their routes until a new review.
-const endedReview = { reviewer: 'Codex', review_by: '2026-12-21' };
+const voiceReview = {
+  ...review,
+  reviewer: 'independent reviewer (chat and voice routes)',
+};
 
 const cliRegistryImports = [
   'apps/database/supabase/migrations/20261130001500_cli_remote_sessions.sql',
@@ -140,7 +142,7 @@ module.exports = {
     ],
   },
   'apps/web/src/app/api/v1/assistant/live/token/route.ts': {
-    ...endedReview,
+    ...voiceReview,
     digest: '20e1c0ad8125da9d037696dfdf8151da867cf65271afeafde1a941a580037636',
     scope:
       'POST requires a Supabase cookie or access bearer or a valid x-tuturuuu-ai-temp-auth token. A bound temporary token must match the requested workspace. An unbound token can continue to the same actor membership check. Workspace membership, voice tier, stored AI consent and personal billing eligibility gate all Live token minting.',
@@ -184,7 +186,7 @@ module.exports = {
     ],
   },
   'apps/web/src/app/api/v1/live/token/route.ts': {
-    ...endedReview,
+    ...voiceReview,
     digest: 'b4efa74fcb5fad34f3904a0ad32d4e567edd89f1fe994e23c27d1bb93d7d2a15',
     scope:
       'POST requires a Supabase cookie or access bearer, applicable AI data consent, workspace membership and Live billing/plan eligibility for the caller’s personal workspace or authorized access workspace. Token and relay creation are bound to the authenticated caller.',

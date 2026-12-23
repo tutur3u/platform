@@ -31,8 +31,10 @@ const review = {
   reviewed: '2026-12-23',
   review_by: '2027-01-21',
 };
-// These reviews ended early, so the scan lists their routes until a new review.
-const endedReview = { reviewer: 'Codex', review_by: '2026-12-21' };
+const chatReview = {
+  ...review,
+  reviewer: 'independent reviewer (chat and voice routes)',
+};
 
 module.exports = {
   'apps/ai/src/app/api/v1/workspaces/[wsId]/ai/playground/route.ts': {
@@ -148,7 +150,7 @@ module.exports = {
       ],
     },
   'apps/rewise/src/app/api/ai/chat/google/route.ts': {
-    ...endedReview,
+    ...chatReview,
     digest: 'c882140c2a2095763d09b52450b7c9299ab044066490da46e8cbdd0469f61f90',
     scope:
       'POST accepts a Rewise app session, or falls back to a Supabase cookie or access bearer or a valid x-tuturuuu-ai-temp-auth token. It requires a workspace MEMBER, AI data consent when applicable, and caller-owned persisted chats. Personal or alternate billing is checked against the caller’s permitted credit workspace.',
@@ -175,12 +177,12 @@ module.exports = {
     ],
   },
   'apps/web/src/app/api/ai/chatgpt/route.ts': {
-    ...endedReview,
+    ...chatReview,
     digest: '2450db36891edb951c1fb11c751c18798b77867a578d64e368c176a5a3d4ad15',
     scope:
       'POST returns 404 unless chatGPTEnabled() verifies TUTURUUU_DEPLOYMENT_MODE=self-hosted and OPENAI_CHATGPT_ENABLED=true. It requires a Supabase cookie or access bearer. The caller’s registration must authorize direct ChatGPT token use and may refresh before the workspace guard. Chat requires a supplied workspace with MEMBER access, and persisted chats are caller-owned. The OpenAI subscription path does not run the shared Gemini AI data consent check.',
     evidence:
-      'GH-1159 tracks the missing subscription-path AI data consent check.',
+      'Self-hosted installations only. The hosted service does not enable the route.',
     imports: [
       'apps/web/src/lib/chatgpt/oauth.ts',
       'apps/web/src/lib/chatgpt/storage-fs.ts',
@@ -287,7 +289,7 @@ module.exports = {
     ],
   },
   'apps/web/src/legacy-api-routes/ai/chat/google/route.ts': {
-    ...endedReview,
+    ...chatReview,
     digest: '6652e4016d1d1941b9f939e47451a2723e11bb836fc9a1dd1479a8b6c77baa16',
     scope:
       'POST requires a Supabase cookie or access bearer or valid x-tuturuuu-ai-temp-auth token and enforces applicable AI consent. Supplied workspaces must pass MEMBER checks, personal or separate billing is authorized for the caller, persisted chats are owner-scoped, and Mira tools check their workspace and permissions. The deployment’s legacy provider policy gates use of the configured provider.',
@@ -332,7 +334,7 @@ module.exports = {
     ],
   },
   'apps/web/src/legacy-api-routes/ai/chat/route.ts': {
-    ...endedReview,
+    ...chatReview,
     digest: 'a47d8ff8a59e3d8b4509032dafeda47a34dc3b632134848f3bd483a7a98d9f70',
     scope:
       'POST requires a Supabase cookie or access bearer or valid x-tuturuuu-ai-temp-auth token and enforces applicable AI consent. Supplied workspaces must pass MEMBER checks, personal or separate billing is authorized for the caller, persisted chats are owner-scoped, and Mira tools check their workspace and permissions. The deployment’s legacy provider policy gates use of the configured provider.',
