@@ -194,7 +194,7 @@ module.exports = {
     {
       ...review,
       digest:
-        '154f90ffde1cb07534485397883bf86245b913bfec2119de108a84e4aea7dfa7',
+        'b74f994eea78dd237ac571cf83e8bc0230460e614235eb3f646aa163768e67a0',
       scope:
         'POST requires a Supabase cookie or access bearer or Contacts/Platform app session (including Platform-target CLI access), tutoring enabled, and update_user_groups_scores. The workspace session must be in the actor’s teaching scope or the actor must have view_payroll. The operation persists parent_message_preview on that session using the same workspace and teacher filters as the read, then returns the preview. Names in the preview never use an email address.',
       imports: [

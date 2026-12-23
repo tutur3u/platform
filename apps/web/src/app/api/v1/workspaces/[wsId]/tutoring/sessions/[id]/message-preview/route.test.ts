@@ -570,16 +570,30 @@ describe('official schedule from the shift rules', () => {
     return body.preview;
   };
 
+  /** An imported class day whose time is only the import's placeholder. */
+  const placeholder = (date: string) => ({
+    end_timezone: 'Asia/Ho_Chi_Minh',
+    ends_at: `${date}T01:00:00Z`,
+    source: 'legacy_workspace_user_groups.sessions',
+    start_timezone: 'Asia/Ho_Chi_Minh',
+    starts_at: `${date}T00:00:00Z`,
+    status: 'scheduled',
+  });
+  const readsCalendar = () =>
+    calls.some((call) => call.table === 'workspace_user_group_sessions');
+  const unknown = 'Lịch học chính thức: Chưa xác định';
+
   beforeEach(() => {
     timeRules = EASY_CENTER_TUTORING_POLICY.timeRules;
+    // A Wednesday, in the slot before the Monday/Wednesday/Friday shift.
     sessionOverrides = { session_date: '2026-12-23', start_time: '17:15:00' };
+    classSessions.data = [placeholder('2026-12-23')];
   });
 
-  it('uses the matching shift instead of the class calendar', async () => {
+  it("uses the class's own shift without reading the calendar", async () => {
+    shiftByGroupId = { [groupId]: 'Shift 1' };
     expect(await line()).toBe('Lịch học chính thức: 18:00–19:30 · T2, T4, T6');
-    expect(
-      calls.some((call) => call.table === 'workspace_user_group_sessions')
-    ).toBe(false);
+    expect(readsCalendar()).toBe(false);
     // The shifts come from this workspace's settings only.
     expect(
       calls.filter(
@@ -597,16 +611,49 @@ describe('official schedule from the shift rules', () => {
     );
   });
 
-  it('leaves the schedule open when the slot is not the shift of the class', async () => {
-    shiftByGroupId = { [groupId]: 'Shift 2' };
-    expect(await line()).toBe('Lịch học chính thức: Chưa xác định');
+  it.each([
+    ['the slot belongs to another shift', 'Shift 2'],
+    ['the shift of the class was removed', 'Removed shift'],
+  ])('leaves the schedule open when %s', async (_, assigned) => {
+    shiftByGroupId = { [groupId]: assigned };
+    expect(await line()).toBe(unknown);
   });
 
-  it('leaves the schedule open when no shift fits, without reading the calendar', async () => {
+  it('uses the matching shift for a class without one that meets that day', async () => {
+    expect(await line()).toBe('Lịch học chính thức: 18:00–19:30 · T2, T4, T6');
+  });
+
+  it("does not show another shift's schedule for a make-up session", async () => {
+    // The class meets on Tuesday and Thursday; the session is on Wednesday.
+    classSessions.data = [placeholder('2026-12-22'), placeholder('2026-12-24')];
+    expect(await line()).toBe(unknown);
+    classSessions.data = [];
+    expect(await line()).toBe(unknown);
+  });
+
+  it('keeps the time on the class calendar over a shift in the same slot', async () => {
+    sessionOverrides = {
+      duration_minutes: 60,
+      session_date: '2026-12-26',
+      start_time: '09:30:00',
+    };
+    classSessions.data = [
+      {
+        ...placeholder('2026-12-26'),
+        ends_at: '2026-12-26T05:00:00Z',
+        source: 'manual',
+        starts_at: '2026-12-26T03:30:00Z',
+      },
+    ];
+    expect(await line()).toBe('Lịch học chính thức: 10:30-12:00');
+  });
+
+  it('leaves the schedule open when no shift fits or the calendar fails', async () => {
     sessionOverrides = { session_date: '2026-12-21', start_time: '17:15:00' };
-    expect(await line()).toBe('Lịch học chính thức: Chưa xác định');
-    expect(
-      calls.some((call) => call.table === 'workspace_user_group_sessions')
-    ).toBe(false);
+    classSessions.data = [placeholder('2026-12-21')];
+    expect(await line()).toBe(unknown);
+    sessionOverrides = { session_date: '2026-12-23', start_time: '17:15:00' };
+    classSessions = { data: null, error: { message: 'fixture error' } };
+    expect(await line()).toBe(unknown);
   });
 });

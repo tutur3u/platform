@@ -13,6 +13,7 @@ import {
   formatTutoringDate,
   formatTutoringTimeRange,
   getTutoringWeekdayLabel,
+  hasTutoringClassOn,
   selectTutoringClassTime,
   selectTutoringShiftSchedule,
   TUTORING_VALUE_UNKNOWN,
@@ -201,15 +202,22 @@ export async function POST(request: Request, { params }: Params) {
   // The class time is optional context: a failed read or a template without
   // the field must not stop the preview.
   let classTime = TUTORING_VALUE_UNKNOWN;
-  if (template.includes('{{class_time}}') && policy.timeRules.length > 0) {
-    // A workspace that lists its shifts keeps the official schedule there; the
-    // times on its class calendar may be placeholders.
-    classTime = selectTutoringShiftSchedule(policy.timeRules, {
-      assignedShift: policy.shiftByGroupId[data.group_id],
+  const assignedShift = policy.shiftByGroupId[data.group_id];
+  const shiftSchedule = () =>
+    selectTutoringShiftSchedule(policy.timeRules, {
+      assignedShift,
       date: data.session_date,
       durationMinutes: data.duration_minutes,
       startTime: String(data.start_time),
     });
+  if (
+    template.includes('{{class_time}}') &&
+    assignedShift &&
+    policy.timeRules.length > 0
+  ) {
+    // The class's own shift is its official schedule; the times on its class
+    // calendar may be placeholders.
+    classTime = shiftSchedule();
   } else if (template.includes('{{class_time}}')) {
     // Widen by a day for time zone offsets; the zoned local date decides.
     const classSessionsResult = await tutoringSessionsClient
@@ -244,6 +252,13 @@ export async function POST(request: Request, { params }: Params) {
         String(data.start_time),
         Boolean(centreName)
       );
+      // The slot alone could belong to another class's shift, so it counts only
+      // on a day the class itself meets.
+      if (
+        classTime === TUTORING_VALUE_UNKNOWN &&
+        hasTutoringClassOn(classSessions, data.session_date)
+      )
+        classTime = shiftSchedule();
     }
   }
   const messageTemplate =

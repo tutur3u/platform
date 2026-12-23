@@ -10587,7 +10587,7 @@
     "policy_no_support_groups": "Không có",
     "policy_no_weak_exclusions": "Mọi lớp đều có thể được gợi ý học kèm.",
     "policy_parent_template": "Mẫu tin nhắn phụ huynh",
-    "policy_parent_template_help": "Chèn trường bằng hai dấu ngoặc nhọn, ví dụ student hoặc date. Các trường: student, reason, date, weekday, time, time_range, duration, group, teacher, campus, class_time. time_range là giờ bắt đầu và kết thúc buổi kèm (15:15-16:00), weekday là thứ trong tuần (thứ 2 đến thứ 7, Chủ nhật), class_time là lịch học chính thức của ca khớp trong mục Giờ học đặc biệt (ví dụ 18:00–19:30 · T2, T4, T6); nếu mục đó chưa có ca nào thì là giờ học của lớp trong ngày, hoặc buổi học kế tiếp kèm ngày. Nhân viên duyệt và sao chép bản nháp trước khi gửi.",
+    "policy_parent_template_help": "Chèn trường bằng hai dấu ngoặc nhọn, ví dụ student hoặc date. Các trường: student, reason, date, weekday, time, time_range, duration, group, teacher, campus, class_time. time_range là giờ bắt đầu và kết thúc buổi kèm (15:15-16:00), weekday là thứ trong tuần (thứ 2 đến thứ 7, Chủ nhật), class_time là lịch của ca đã gán cho lớp trong mục Giờ học đặc biệt (ví dụ 18:00–19:30 · T2, T4, T6). Lớp chưa gán ca thì dùng giờ học của lớp trong ngày, ca khớp nếu chưa rõ giờ đó, hoặc buổi học kế tiếp kèm ngày. Nhân viên duyệt và sao chép bản nháp trước khi gửi.",
     "policy_presets": "Chọn cấu hình mẫu",
     "policy_presets_description": "Chọn mẫu ban đầu, sau đó chỉnh từng mục cho phù hợp với trung tâm.",
     "policy_reassessmentDays": "Đánh giá lại sau (ngày)",

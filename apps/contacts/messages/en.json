@@ -10587,7 +10587,7 @@
     "policy_no_support_groups": "None",
     "policy_no_weak_exclusions": "All groups can receive tutoring suggestions.",
     "policy_parent_template": "Parent message template",
-    "policy_parent_template_help": "Insert fields using double braces, for example student or date. Available fields: student, reason, date, weekday, time, time_range, duration, group, teacher, campus, class_time. time_range is the tutoring start and end (15:15-16:00), weekday is the Vietnamese weekday (thứ 2 to thứ 7, Chủ nhật), and class_time is the official schedule of the matching shift under Special class times (such as 18:00–19:30 · T2, T4, T6), or, when no shifts are listed there, the official class time that day or the next class with its date. Staff review and copy the draft before sending.",
+    "policy_parent_template_help": "Insert fields using double braces, for example student or date. Available fields: student, reason, date, weekday, time, time_range, duration, group, teacher, campus, class_time. time_range is the tutoring start and end (15:15-16:00), weekday is the Vietnamese weekday (thứ 2 to thứ 7, Chủ nhật), and class_time is the schedule of the shift assigned to the class under Special class times (such as 18:00–19:30 · T2, T4, T6). For a class without a shift it is the class time that day, the matching shift when that time is unknown, or the next class with its date. Staff review and copy the draft before sending.",
     "policy_presets": "Start with a preset",
     "policy_presets_description": "Choose a starting point, then adjust any field for your center.",
     "policy_reassessmentDays": "Reassess after (days)",

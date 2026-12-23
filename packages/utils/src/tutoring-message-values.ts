@@ -176,13 +176,27 @@ export function selectTutoringClassTime(
   return `${next.range} ngày ${formatTutoringDate(next.date)}`;
 }
 
+/** Whether the class meets on the date; a placeholder time still counts. */
+export function hasTutoringClassOn(
+  sessions: TutoringClassTimeSession[],
+  sessionDate: string
+) {
+  return sessions.some(
+    (session) =>
+      session.status === 'scheduled' &&
+      zonedParts(session.startsAt, session.startTimezone)?.date === sessionDate
+  );
+}
+
 /**
  * The official schedule from the workspace's shift rules, written as the
  * settings list shows it but without the shift name: `18:00–19:30 · T2, T4,
- * T6`. The shift assigned to the class is preferred. The tutoring weekday and
- * time must fit it, unless they fit no shift at all, as for a moved session.
- * Without an assignment the one shift that fits is used. Anything else is
- * "Chưa xác định": staff then fill in the schedule.
+ * T6`. The shift assigned to the class is used. The tutoring weekday and time
+ * must fit it, unless they fit no shift at all, as for a moved session.
+ * Without an assignment it is the one shift that fits the slot, so the caller
+ * must first know that the class meets that day. Anything else, such as an
+ * assignment to a removed shift, is "Chưa xác định": staff then fill in the
+ * schedule.
  */
 export function selectTutoringShiftSchedule(
   rules: TutoringShiftScheduleRule[],
@@ -201,14 +215,14 @@ export function selectTutoringShiftSchedule(
       parseClock(rule.tutoringStartTime) === start &&
       rule.durationMinutes === session.durationMinutes
   );
-  // An assignment can name a shift that was renamed or removed since.
-  const assigned = session.assignedShift
-    ? rules.filter((rule) => rule.label === session.assignedShift)
-    : [];
-  const candidates =
-    assigned.length && fitting.length
+  // An assignment can name a shift that was renamed or removed since. The class
+  // had other hours then, so a shift that merely fits the slot is no answer.
+  const assigned = rules.filter((rule) => rule.label === session.assignedShift);
+  const candidates = !session.assignedShift
+    ? fitting
+    : fitting.length
       ? fitting.filter((rule) => assigned.includes(rule))
-      : [...assigned, ...fitting];
+      : assigned;
   const [shift] = candidates;
   if (!shift || candidates.length > 1) return TUTORING_VALUE_UNKNOWN;
 

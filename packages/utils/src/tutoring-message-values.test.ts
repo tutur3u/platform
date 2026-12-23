@@ -3,6 +3,7 @@ import {
   formatTutoringDate,
   formatTutoringTimeRange,
   getTutoringWeekdayLabel,
+  hasTutoringClassOn,
   selectTutoringClassTime,
   selectTutoringShiftSchedule,
   TUTORING_VALUE_UNKNOWN,
@@ -248,6 +249,32 @@ describe('official class time', () => {
   });
 });
 
+describe('class days', () => {
+  it('counts a scheduled class on its local date, whatever its time', () => {
+    const classes = [
+      // 07:00 on 23 December and 06:30 on the 24th in Vietnam.
+      classAt('2026-12-23T00:00:00Z', '2026-12-23T01:00:00Z'),
+      classAt('2026-12-23T23:30:00Z', '2026-12-24T01:00:00Z'),
+    ];
+    expect(hasTutoringClassOn(classes, '2026-12-23')).toBe(true);
+    expect(hasTutoringClassOn(classes, '2026-12-24')).toBe(true);
+    expect(hasTutoringClassOn(classes, '2026-12-22')).toBe(false);
+  });
+
+  it('ignores a cancelled class and an unreadable time', () => {
+    const end = '2026-12-23T01:00:00Z';
+    expect(
+      hasTutoringClassOn(
+        [
+          classAt('2026-12-23T00:00:00Z', end, { status: 'cancelled' }),
+          classAt('soon', end),
+        ],
+        '2026-12-23'
+      )
+    ).toBe(false);
+  });
+});
+
 describe('official schedule from shift rules', () => {
   const shift = (
     label: string,
@@ -341,9 +368,9 @@ describe('official schedule from shift rules', () => {
     expect(select('2026-12-21', '14:00', { assignedShift: 'Ca B' })).toBe(
       '18:00–19:30 · T3, T5'
     );
-    // An assignment to a shift that no longer exists counts as none.
+    // The class belonged to a shift that no longer exists, not to this one.
     expect(select('2026-12-23', '17:15', { assignedShift: 'Ca X' })).toBe(
-      '18:00–19:30 · T2, T4, T6'
+      TUTORING_VALUE_UNKNOWN
     );
     // Two shifts with the assigned name do not tell which one it is.
     expect(
