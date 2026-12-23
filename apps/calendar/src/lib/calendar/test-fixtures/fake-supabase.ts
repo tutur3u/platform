@@ -46,7 +46,9 @@ function shape(table: string, row: Row, columns: string) {
     if (!row.ws_id) return null;
     return {
       ...row,
-      task_lists: { workspace_boards: { ws_id: row.ws_id } },
+      task_lists: {
+        workspace_boards: { id: `board-${row.ws_id}`, ws_id: row.ws_id },
+      },
     };
   }
   return row;
@@ -155,6 +157,15 @@ export function fakeSupabase(
     error: null,
   });
   const client = {
+    // Every user exists and has no confirmed email.
+    auth: {
+      admin: {
+        getUserById: async (id: string) => ({
+          data: { user: { id } },
+          error: null,
+        }),
+      },
+    },
     from,
     rpc,
     schema: () => ({ from, rpc }),

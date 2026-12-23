@@ -10,6 +10,10 @@ import {
   dailyHabit,
   schedulableTask,
 } from '@/lib/calendar/test-fixtures/schedule-rows';
+import {
+  readsOutsideWorkspace,
+  taskAccessChecks,
+} from '@/lib/calendar/test-fixtures/workspace-fence';
 
 const WS = '00000000-0000-4000-8000-0000000000a1';
 const OTHER_OK = '00000000-0000-4000-8000-0000000000a2';
@@ -512,17 +516,6 @@ describe.each(['cookie', 'app-session'] as const)(
  * a workspace-owned table must name the workspace itself.
  */
 describe('every workspace-owned read carries the workspace fence', () => {
-  /** The column of each table that a read has to match with the workspace. */
-  const FENCE: Record<string, string> = {
-    habit_calendar_events: 'workspace_calendar_events.ws_id',
-    habit_skipped_occurrences: 'ws_id',
-    task_calendar_events: 'workspace_calendar_events.ws_id',
-    workspace_calendar_events: 'ws_id',
-    workspace_calendar_hour_settings: 'ws_id',
-    workspace_habits: 'ws_id',
-    workspace_scheduling_metadata: 'ws_id',
-    workspaces: 'id',
-  };
   const RUN_TABLES = [
     'workspace_habits',
     'workspace_calendar_events',
@@ -531,17 +524,15 @@ describe('every workspace-owned read carries the workspace fence', () => {
     'task_calendar_events',
   ];
 
+  const TASK_ACCESS_CHECKS = taskAccessChecks([OTHER_OK, FOREIGN, EMPTY]);
+
   /** `allowed` lists the only reads that may leave the workspace out. */
   function expectFenced(tables: string[], allowed: RecordedQuery[] = []) {
     const selects = (mocks.db.queries as RecordedQuery[]).filter(
       (q) => q.action === 'select'
     );
     expect(selects.map((q) => q.table)).toEqual(expect.arrayContaining(tables));
-    const unfenced = selects.filter(({ filters, table }) => {
-      const fence = JSON.stringify(['eq', FENCE[table], WS]);
-      return FENCE[table] && !filters.some((f) => JSON.stringify(f) === fence);
-    });
-    expect(unfenced).toEqual(allowed);
+    expect(readsOutsideWorkspace(selects, WS)).toEqual(allowed);
   }
 
   it('apply that generates its own preview', async () => {
@@ -570,13 +561,16 @@ describe('every workspace-owned read carries the workspace fence', () => {
   it('status GET', async () => {
     signIn('app-session');
     expect((await getStatus()).status).toBe(200);
-    expectFenced(['workspace_habits', 'workspace_scheduling_metadata']);
+    expectFenced(
+      ['workspace_habits', 'workspace_scheduling_metadata'],
+      TASK_ACCESS_CHECKS
+    );
   });
 
   it('preview POST', async () => {
     signIn('app-session');
     expect((await postPreview()).status).toBe(200);
-    expectFenced(RUN_TABLES);
+    expectFenced(RUN_TABLES, TASK_ACCESS_CHECKS);
   });
 });
 
