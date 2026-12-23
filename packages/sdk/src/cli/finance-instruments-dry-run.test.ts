@@ -123,4 +123,13 @@ describe('--dry-run on certificate entries', () => {
       expect(send).not.toHaveBeenCalled();
     }
   );
+
+  it('says how to turn the commands on, and only with the exact value', async () => {
+    for (const value of ['', '1', 'TRUE']) {
+      vi.stubEnv('ENABLE_FINANCE_INSTRUMENTS', value);
+      await expect(run('lots list', {})).rejects.toThrow(
+        'ENABLE_FINANCE_INSTRUMENTS=true ttr finance instruments lots list'
+      );
+    }
+  });
 });
