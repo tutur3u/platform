@@ -64,22 +64,20 @@ beforeEach(() => {
           : { status: 'saved', revision: stored.version };
       }
     );
-  api.getMeetWorkspaceItemContent
-    .mockReset()
-    .mockImplementation(async () =>
-      typeof stored.body === 'string'
-        ? {
-            app: 'docs',
-            document: { content: stored.body, updatedAt: time(stored.version) },
-          }
-        : {
-            app: 'slides',
-            item: {
-              content: reordered(stored.body),
-              revision: stored.version,
-            },
-          }
-    );
+  api.getMeetWorkspaceItemContent.mockReset().mockImplementation(async () =>
+    typeof stored.body === 'string'
+      ? {
+          app: 'docs',
+          document: { content: stored.body, updatedAt: time(stored.version) },
+        }
+      : {
+          app: 'slides',
+          item: {
+            content: reordered(stored.body),
+            revision: stored.version,
+          },
+        }
+  );
 });
 afterEach(() => {
   cleanup();
