@@ -143,6 +143,7 @@
   "packages/utils/": ["packages/internal-api"],
   "packages/utils/src/": [
     "apps/coordination",
+    "apps/desktop",
     "apps/gateway",
     "apps/meet-realtime",
     "apps/roadmap",
