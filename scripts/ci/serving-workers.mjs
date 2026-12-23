@@ -333,10 +333,9 @@ export async function publish(
     let pinned = '';
     let accepted = false;
     if (requireMatchingOrigin && !servingMessageMatches && !unreadable) {
-      const { worker, handUploadedBaseline: baseline } = config;
+      const baseline = config.handUploadedBaseline;
       pinned = handUploadedSupersede(baseline, live, serving, mode);
-      const replaced = await cf.pinnedUpload(worker, serving, baseline);
-      accepted = handUploadedBaselineAccepted(baseline, live, replaced, other);
+      accepted = handUploadedBaselineAccepted(baseline, live, serving, other);
       if (!accepted)
         throw new Error(
           'The verification origin does not prove the active Worker version'

@@ -45,8 +45,7 @@ export function unreadableBaseline(
  * for a Worker whose build-info answers from another app and follows that
  * app's deploys: it matches only the single 100% version the Cloudflare
  * deployment readback reports, never a build-info commit. Once the publish
- * moves traffic the pin no longer matches. For a pin with a `lineage` the
- * caller passes the version `pinnedUpload` (pinned-secret-lineage.mjs) proved.
+ * moves traffic the pin no longer matches.
  */
 export function handUploadedBaselineAccepted(
   baseline,

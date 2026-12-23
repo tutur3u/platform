@@ -20,7 +20,6 @@ import {
   expectedCfUserAgent,
   gatedSatelliteUpload,
 } from './satellite-upload-gate.mjs';
-import { satelliteConfig } from './satellite-workers-production.mjs';
 import { SERVING_WORKERS } from './serving-workers-apps.mjs';
 
 const account = 'a'.repeat(32);
@@ -111,7 +110,7 @@ async function refused(fixture, reason, options) {
 }
 
 test('each pinned secret write is acknowledged, deleting only the flag', async () => {
-  assert.deepEqual(workers, ['tuturuuu-infrastructure', 'tuturuuu-workspace']);
+  assert.deepEqual(workers, ['tuturuuu-infrastructure']);
   for (const worker of workers) {
     const fixture = state(worker);
     const { outcome, lines } = await inspect(fixture);
@@ -126,23 +125,18 @@ test('each pinned secret write is acknowledged, deleting only the flag', async (
   }
 });
 
-test('the records name the Workers as their publishers do', () => {
-  assert.deepEqual(workers, [
-    SERVING_WORKERS.admin.worker,
-    satelliteConfig('workspace').worker,
-  ]);
+test('the first record names the Worker as the Admin publisher does', () => {
+  assert.equal(SERVING_WORKERS.admin.worker, workers[0]);
 });
 
 test('another Worker is never read or changed, even in a pinned state', async () => {
-  for (const name of ['tuturuuu-finance', 'tuturuuu-workspace2', 'toString']) {
+  for (const name of ['tuturuuu-finance', 'tuturuuu-workspace', 'toString']) {
     const fixture = { ...state(workers[0]), worker: name };
     const { outcome, payload, reads, lines } = await inspect(fixture);
     assert.equal(outcome.payload, payload, name);
     assert.deepEqual([reads, lines], [[], []], name);
   }
-  // One Worker's pin proves nothing for the other, nor does Drive's.
-  const swapped = { ...state(workers[0]), worker: workers[1] };
-  await refused(swapped, 'active deployment');
+  // Drive's pin proves nothing for another Worker.
   const drive = state(workers[0]);
   drive.deployments[0] = {
     id: ACK_DEPLOYMENT_ID,
@@ -228,24 +222,6 @@ test('a history that is not the recorded one is refused', async () => {
       edit(fixture);
       await refused(fixture, reason);
     }
-  }
-});
-
-test('a recorded pair of code marks is the only one accepted', async () => {
-  const worker = 'tuturuuu-workspace';
-  const { codeMarks, ...lineage } = PINNED_LINEAGES[worker];
-  const { copy, original } = codeMarks;
-  for (const marks of [
-    undefined,
-    { copy, original: copy },
-    { copy: original, original },
-    { copy: original, original: copy },
-    { copy: 'e2', original },
-    { copy, original: 'e2' },
-  ]) {
-    const fixture = state(worker);
-    fixture.versions = history({ ...lineage, codeMarks: marks });
-    await refused(fixture, 'pinned-copy-script');
   }
 });
 

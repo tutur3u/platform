@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { PINNED_LINEAGES } from './pinned-secret-lineage.mjs';
 import { resolveSatelliteUpstreamUrl } from './satellite-upload-gate.mjs';
 import { handUploadedBaselineAccepted } from './serving-workers-baseline.mjs';
 import {
@@ -420,7 +419,7 @@ test('pay pins its hand-uploaded baseline by the live commit and serving version
   );
 });
 
-test('marketing and workspace register explicit origins, probes and hand-uploaded baselines', () => {
+test('marketing and workspace register explicit origins and probes, only marketing a hand-uploaded baseline', () => {
   const marketing = satelliteConfig('marketing');
   assert.equal(marketing.worker, 'tuturuuu-marketing');
   assert.equal(marketing.archive, 'native.tar.gz');
@@ -440,17 +439,8 @@ test('marketing and workspace register explicit origins, probes and hand-uploade
   assert.equal(workspace.artifact(sha), `workspace-native-${sha}-production`);
   assert.deepEqual(workspace.origins, ['https://workspace.tuturuuu.com']);
   assert.deepEqual(workspace.probes, ['', '/login']);
-  // Pinned by version only: its build-info reports web's commit.
-  assert.equal(workspace.handUploadedBaseline.commit, undefined);
-  assert.equal(
-    workspace.handUploadedBaseline.versionId,
-    '2f109303-6d07-4e90-b26f-52e1b62523bd'
-  );
-  assert.equal(
-    workspace.handUploadedBaseline.lineage,
-    PINNED_LINEAGES[workspace.worker]
-  );
-  assert.equal(marketing.handUploadedBaseline.lineage, undefined);
+  // Its live version is a release that names its own build.
+  assert.equal(workspace.handUploadedBaseline, undefined);
 
   const workflow = readFileSync(
     new URL(

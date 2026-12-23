@@ -124,8 +124,8 @@ also needs the serving version's message to name the live build commit. A
 hand-uploaded version without that message is replaced once through the app's
 `handUploadedBaseline`: a one-line `reason`, and either a `commit` that
 build-info must report (with an optional `versionId`), or only the `versionId`
-when the Worker's build-info answers from another app, such as marketing and
-workspace, whose build-info reports web's commit. A version-only pin matches the
+when the Worker's build-info answers from another app, as Marketing's hand
+upload did with web's commit. A version-only pin matches the
 single 100% version the Cloudflare deployment readback reports, whatever
 build-info says. The publish records `hand-uploaded-baseline-accepted` in its
 receipt. Once the publish moves traffic, the pin no longer matches.
@@ -141,16 +141,8 @@ after it moved traffic, the previous version isn't restored automatically,
 because its source commit is unknown.
 
 A secret written after the hand upload makes a new version, which the pin does
-not name. Workspace's pin therefore carries one recorded history from
-`scripts/ci/pinned-secret-lineage.mjs`: the exact serving version, the copy the
-secrets were written on, and the upload it copies. The publisher accepts it only
-until 31 December 2026 and only if Cloudflare's answers prove it: every version
-back to the copy is a pure secret write, and the copy has the same code,
-bindings and runtime as the upload. Cloudflare can give a copy another code mark
-(`etag`) although every code module is the same; the record then names both marks,
-and only that exact pair is accepted. Any later version refuses. Cloudflare doesn't
-show a changed secret value, so the check can't see it. Remove the record and
-its pin after the first good release.
+not name, so the publisher refuses it. Release the app before its secrets
+change. Remove the pin after the first good release.
 
 A hand upload built from a commit that never reached main, such as Inventory's
 `a31e86cbc06e`, has a live commit no main commit descends from, so the source

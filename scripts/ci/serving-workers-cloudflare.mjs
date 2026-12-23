@@ -10,7 +10,6 @@ import {
   DeadlineError,
   requestTimeout,
 } from './serving-workers-deadline.mjs';
-import { pinnedUpload } from './pinned-secret-lineage.mjs';
 import {
   originListingRoute,
   originMessage,
@@ -140,15 +139,6 @@ export function createCloudflare(
         version,
         app,
         live,
-        readVersion: (id) => call(`${worker}/versions/${id}`),
-        readListing: () => call(originListingRoute(worker)),
-      });
-    },
-    /** `version`, or the pinned upload its recorded history proves. */
-    async pinnedUpload(worker, version, baseline) {
-      return pinnedUpload({
-        version,
-        baseline,
         readVersion: (id) => call(`${worker}/versions/${id}`),
         readListing: () => call(originListingRoute(worker)),
       });

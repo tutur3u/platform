@@ -17,7 +17,6 @@ import {
   writeObservedMainHead,
 } from './independent-release-ci.mjs';
 import { prepareUpload } from './marketing-previous-assets.mjs';
-import { PINNED_LINEAGES } from './pinned-secret-lineage.mjs';
 import { githubDeadline, githubRead } from './satellite-github-read.mjs';
 import { executeGatedPublisher } from './satellite-upload-gate.mjs';
 import { proveUploadNotServing } from './satellite-worker-writes.mjs';
@@ -194,13 +193,6 @@ const apps = {
       artifactSuffix: '-production',
       origins: ['https://workspace.tuturuuu.com'],
       probes: ['', '/login'],
-      handUploadedBaseline: {
-        // Pinned by version only: build-info here reports web's commit.
-        versionId: '2f109303-6d07-4e90-b26f-52e1b62523bd',
-        lineage: PINNED_LINEAGES['tuturuuu-workspace'],
-        reason:
-          'First satellite-workers-production publish replacing the hand-uploaded Workspace Worker build (deployment cb77a331-c4f1-4163-94a9-aac35d17a8ed) whose /api/build-info proxied to web',
-      },
     },
   ],
 };
