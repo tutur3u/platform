@@ -2,6 +2,7 @@
 
 import { ChevronLeft, ChevronRight, Menu, X } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
+import { useInDesktopShell } from '@tuturuuu/ui/hooks/use-desktop-shell';
 import { useIsMobile } from '@tuturuuu/ui/hooks/use-mobile';
 import { TooltipProvider } from '@tuturuuu/ui/tooltip';
 import { cn } from '@tuturuuu/utils/format';
@@ -20,6 +21,8 @@ import {
 } from './sidebar-footer-context';
 import { SidebarMinimalTrigger } from './sidebar-minimal-trigger';
 import { SidebarOverlayContext } from './sidebar-overlay-context';
+import { SidebarResizeHandle } from './sidebar-resize-handle';
+import { useDesktopSidebarWidth } from './use-desktop-sidebar-width';
 import { useSidebarOverlayClose } from './use-sidebar-overlay-close';
 import { useSidebarRailUnderlay } from './use-sidebar-rail-underlay';
 
@@ -54,7 +57,7 @@ const MINIMAL_GEOMETRY = {
 } as const;
 
 interface StructureProps {
-  sidebarLabels?: { open: string; close: string };
+  sidebarLabels?: { open: string; close: string; resize?: string };
   isCollapsed: boolean;
   mobileSidebarOpen?: boolean;
   setIsCollapsed: (isCollapsed: boolean) => void;
@@ -84,6 +87,11 @@ interface StructureProps {
   minimalLogo?: ReactNode;
   sidebarCollapsedWidth?: string;
   sidebarExpandedWidth?: string;
+  /**
+   * Desktop app only: the default width there (else the expanded width) and
+   * the id under which the width the user drags it to is kept.
+   */
+  sidebarDesktop?: { id: string; width?: string };
   sidebarHeaderClassName?: string;
   sidebarHeaderHeight?: string;
   /**
@@ -120,6 +128,7 @@ export function Structure({
   minimalLogo,
   sidebarCollapsedWidth = '4rem',
   sidebarExpandedWidth = '16rem',
+  sidebarDesktop,
   sidebarHeaderClassName,
   sidebarHeaderHeight,
   topRow,
@@ -128,6 +137,9 @@ export function Structure({
   const sidebarHidden = sidebarHiddenProp || hasTopRow;
   const isMobile = useIsMobile();
   const panelId = useId();
+  const sidebarId = useId();
+  const inDesktopShell = useInDesktopShell();
+  const desktopWidth = useDesktopSidebarWidth(sidebarDesktop?.id);
   const isMinimal = sidebarMinimal && !sidebarHidden;
   const accountInTopBar = isMobile || (isMinimal && isCollapsed);
   // Minimal always opens over the page, whatever the shell passed.
@@ -172,6 +184,11 @@ export function Structure({
   const sidebarStyle = {
     '--sidebar-collapsed-width': sidebarCollapsedWidth,
     '--sidebar-expanded-width': sidebarExpandedWidth,
+    // Used by desktop-shell.css alone, so the width is right at first paint.
+    '--sidebar-desktop-width':
+      desktopWidth.width === null
+        ? (sidebarDesktop?.width ?? sidebarExpandedWidth)
+        : `${desktopWidth.width}px`,
     // Width of the icon column in the rail: the collapsed width minus the 1px
     // edge border and the 0.5rem gutter on each side. Panel rows give their
     // icon the same slot, so every icon sits at one x in both states.
@@ -281,6 +298,7 @@ export function Structure({
                   mobileSidebarOpen === false && 'max-md:hidden',
                   overlayOpen && 'md:z-40'
                 )}
+                id={sidebarId}
                 data-minimal-sidebar={isMinimal || undefined}
                 data-slot="app-sidebar"
                 data-overlay-state={
@@ -442,6 +460,17 @@ export function Structure({
                   </div>
                 )}
 
+                {sidebarDesktop &&
+                  inDesktopShell &&
+                  !overlay &&
+                  !isCollapsed && (
+                    <SidebarResizeHandle
+                      controls={sidebarId}
+                      label={sidebarLabels?.resize}
+                      onDrag={desktopWidth.drag}
+                      onSave={desktopWidth.save}
+                    />
+                  )}
                 {!hideSizeToggle && !isMinimal && (
                   <Button
                     size="icon"

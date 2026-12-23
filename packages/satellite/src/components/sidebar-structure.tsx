@@ -54,6 +54,8 @@ export interface SidebarStructureProps {
   sidebarCollapsedWidth?: string;
   sidebarContentAfter?: ReactNode | WorkspaceSelectRenderer;
   sidebarExpandedWidth?: string;
+  /** Default width in the desktop app, where the user can drag it. */
+  sidebarDesktopWidth?: string;
   sidebarHeaderClassName?: string;
   sidebarHeaderHeight?: string;
   showSettingsButton?: boolean;
@@ -88,6 +90,7 @@ export function SidebarStructure({
   sidebarCollapsedWidth,
   sidebarContentAfter,
   sidebarExpandedWidth,
+  sidebarDesktopWidth,
   sidebarHeaderClassName,
   sidebarHeaderHeight,
   showSettingsButton = true,
@@ -203,9 +206,11 @@ export function SidebarStructure({
           sidebarLabels={{
             open: t('common.open_sidebar'),
             close: t('common.close_sidebar'),
+            resize: t('common.resize_sidebar'),
           }}
           sidebarCollapsedWidth={sidebarCollapsedWidth}
           sidebarExpandedWidth={sidebarExpandedWidth}
+          sidebarDesktop={{ id: appId, width: sidebarDesktopWidth }}
           sidebarHeaderClassName={sidebarHeaderClassName}
           sidebarHeaderHeight={sidebarHeaderHeight}
           setIsCollapsed={handleToggle}

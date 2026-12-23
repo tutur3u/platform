@@ -41,6 +41,20 @@
 
 @media (min-width: 48rem) {
   /*
+    Lists start narrower than on the website, and their edge can be dragged.
+    Never more than half the window. The width follows at once: no animation
+    behind the pointer, on load or on collapse.
+  */
+  :root[data-desktop-shell~="apps"] [data-slot="app-sidebar"],
+  :root[data-desktop-shell~="apps"] [data-slot="app-sidebar"] ~ main {
+    --sidebar-expanded-width: min(
+      var(--sidebar-desktop-width, 16rem),
+      50vw
+    ) !important;
+    transition: none;
+  }
+
+  /*
     The header row that held only the logo and the app menu closes up. It stays
     where an app keeps its own actions there (Chat), and in minimal mode, whose
     floating button sits over it.
