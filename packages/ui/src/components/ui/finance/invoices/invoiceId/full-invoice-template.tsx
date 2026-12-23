@@ -20,6 +20,7 @@ export function FullInvoiceTemplate({
   isDarkPreview,
   lang,
   currency = 'VND',
+  timezone,
 }: {
   invoice: Invoice & {
     customer_display_name: string | null;
@@ -38,6 +39,7 @@ export function FullInvoiceTemplate({
   isDarkPreview: boolean;
   lang: string;
   currency?: string;
+  timezone?: string | null;
 }) {
   const t = useTranslations();
   const getConfig = (id: string) => configs.find((c) => c.id === id)?.value;
@@ -45,7 +47,11 @@ export function FullInvoiceTemplate({
   const brandLogoAlt = brandName
     ? t('invoices.brand_logo_alt', { brand: brandName })
     : t('invoices.logo_alt');
-  const invoiceDate = formatInvoiceTemplateDate(invoice.created_at, lang);
+  const invoiceDate = formatInvoiceTemplateDate(
+    invoice.created_at,
+    lang,
+    timezone
+  );
 
   const subtotal = products.reduce((total, product) => {
     return total + product.price * product.amount;

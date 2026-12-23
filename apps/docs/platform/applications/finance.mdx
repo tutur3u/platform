@@ -1426,6 +1426,13 @@ This is a rendering boundary only: invoice timestamps, accounting, recurrence,
 and API date authority are unchanged. The original customer's crash cause and
 presence of malformed customer timestamps remain unproven.
 
+The creation time on a saved invoice and the date on its full and compact card
+are read in the workspace's time zone, so everyone sees and prints the same day.
+Without a chosen zone (empty or `auto`) both use the viewer's time zone, as the
+invoice list always does; the server then leaves the time to the browser instead
+of showing its own. Regression coverage: `invoice-created-at.test.tsx`,
+`invoice-details-page.test.tsx`, and the finance invoice `page.test.tsx`.
+
 `invoice-card-date.test.tsx` covers actual card/template transitions in both
 locales and preview modes, malformed date boundaries, missing dates, and valid
 formatting. Source checks do not establish a live customer export or deployment.

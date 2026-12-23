@@ -39,6 +39,7 @@ export default function InvoiceCard({
   products,
   promotions,
   currency = 'VND',
+  timezone,
 }: {
   wsId: string;
   lang: string;
@@ -57,6 +58,7 @@ export default function InvoiceCard({
   products: InvoiceProduct[];
   promotions: InvoicePromotion[];
   currency?: string;
+  timezone?: string | null;
 }) {
   const t = useTranslations();
 
@@ -76,6 +78,7 @@ export default function InvoiceCard({
     renderInputs: [
       lang,
       currency,
+      timezone,
       invoice,
       configs,
       products,
@@ -304,6 +307,7 @@ export default function InvoiceCard({
               isDarkPreview={isDarkPreview}
               lang={lang}
               currency={currency}
+              timezone={timezone}
             />
           ) : (
             <FullInvoiceTemplate
@@ -314,6 +318,7 @@ export default function InvoiceCard({
               isDarkPreview={isDarkPreview}
               lang={lang}
               currency={currency}
+              timezone={timezone}
             />
           )}
         </div>

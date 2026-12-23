@@ -39,6 +39,7 @@ export default async function WorkspaceInvoiceDetailsPage({ params }: Props) {
           'change_finance_wallets'
         )}
         currency={context.currency}
+        timezone={context.workspace.timezone}
       />
     </Suspense>
   );

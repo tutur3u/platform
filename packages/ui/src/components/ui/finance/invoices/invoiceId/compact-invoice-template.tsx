@@ -12,6 +12,7 @@ export function CompactInvoiceTemplate({
   isDarkPreview,
   lang,
   currency = 'VND',
+  timezone,
 }: {
   invoice: Invoice & {
     customer_display_name: string | null;
@@ -28,6 +29,7 @@ export function CompactInvoiceTemplate({
   isDarkPreview: boolean;
   lang: string;
   currency?: string;
+  timezone?: string | null;
 }) {
   const t = useTranslations();
   const getConfig = (id: string) => configs.find((c) => c.id === id)?.value;
@@ -38,7 +40,11 @@ export function CompactInvoiceTemplate({
   const brandLogoAlt = BRAND_NAME
     ? t('invoices.brand_logo_alt', { brand: BRAND_NAME })
     : t('invoices.logo_alt');
-  const invoiceDate = formatInvoiceTemplateDate(invoice.created_at, lang);
+  const invoiceDate = formatInvoiceTemplateDate(
+    invoice.created_at,
+    lang,
+    timezone
+  );
   const dividerClass = isDarkPreview
     ? 'border-foreground/30 print:border-black'
     : 'border-black/30 print:border-black';

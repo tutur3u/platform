@@ -23,11 +23,11 @@ import {
   resolveUserFullName,
 } from '@tuturuuu/utils/name-helper';
 import 'dayjs/locale/vi';
-import moment from 'moment';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { getSavedInvoiceDiscount } from '../invoice-discount';
 import InvoiceCard from './invoice-card';
+import { InvoiceCreatedAt } from './invoice-created-at';
 import InvoiceEditForm from './invoice-edit-form';
 
 interface Props {
@@ -37,6 +37,8 @@ interface Props {
   canUpdateInvoices?: boolean;
   canChangeFinanceWallets?: boolean;
   currency?: string;
+  /** The workspace's saved time zone; empty or 'auto' when none is chosen. */
+  timezone?: string | null;
 }
 
 export default async function InvoiceDetailsPage({
@@ -46,6 +48,7 @@ export default async function InvoiceDetailsPage({
   canUpdateInvoices = false,
   canChangeFinanceWallets = false,
   currency = 'USD',
+  timezone,
 }: Props) {
   const t = await getTranslations();
 
@@ -128,9 +131,10 @@ export default async function InvoiceDetailsPage({
                 icon={<Calendar className="h-5 w-5" />}
                 label={t('invoice-data-table.created_at')}
                 value={
-                  invoice.created_at
-                    ? moment(invoice.created_at).format('DD/MM/YYYY, HH:mm:ss')
-                    : '-'
+                  <InvoiceCreatedAt
+                    value={invoice.created_at}
+                    timezone={timezone}
+                  />
                 }
               />
               <DetailItem
@@ -158,6 +162,7 @@ export default async function InvoiceDetailsPage({
             products={products}
             promotions={promotions}
             currency={currency}
+            timezone={timezone}
           />
         </div>
 

@@ -53,7 +53,7 @@ function invoice(id: string): ComponentProps<typeof InvoiceCard>['invoice'] {
     creator: null,
   };
 }
-function mount(locale: 'en' | 'vi', compact: boolean) {
+function mount(locale: 'en' | 'vi', compact: boolean, timezone?: string) {
   window.localStorage.setItem('invoice-compact-view', JSON.stringify(compact));
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -75,6 +75,7 @@ function mount(locale: 'en' | 'vi', compact: boolean) {
               invoice={{ ...invoice('synthetic-invoice'), created_at }}
               products={[]}
               promotions={[]}
+              timezone={timezone}
             />
           </DateBoundary>
         </NextIntlClientProvider>
@@ -148,6 +149,23 @@ for (const locale of ['en', 'vi'] as const) {
           ).not.toContain(messages.invoices.invoice_date);
         });
       }
+      it.each([
+        ['Asia/Ho_Chi_Minh', 23],
+        ['America/New_York', 22],
+      ])('dates the invoice by the workspace zone %s', async (zone, day) => {
+        const view = mount(locale, compact, zone);
+        await ready();
+        view.replaceDate('2026-12-22T18:30:00Z');
+        const expected = new Intl.DateTimeFormat(locale, {
+          day: '2-digit',
+          month: '2-digit',
+          timeZone: 'UTC',
+          year: 'numeric',
+        }).format(new Date(Date.UTC(2026, 11, day)));
+        expect(
+          document.getElementById('printable-area')?.textContent
+        ).toContain(expected);
+      });
       it('preserves locale formatting and preview controls for valid dates', async () => {
         mount(locale, compact);
         await ready();
