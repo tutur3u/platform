@@ -130,6 +130,12 @@ The chart of return by sell date is calculated for one held lot at a time, when
 that lot is opened. A lot with too many bands or coupons is still priced, without
 the chart. In the API, `curve=1` needs a `lotId`.
 
+## Price and tier from the command line
+
+`lots add` takes `--price-paid <total>` for the whole lot and `--tier T1`, `T2` and
+so on, as the rate table shows them. `ttr finance instruments --help` lists every
+command and option.
+
 ## Retrying from the command line
 
 `lots add`, `lots sell` and `coupons add` print a request id before they send.
@@ -155,4 +161,5 @@ server records one id once, so the retry cannot create a second entry. Without
 - Dates, tables and limits: `calendar-and-tables.test.ts` beside the instrument
   routes, and `packages/finance-core/src/instruments/projection-limits.test.ts`
 - Access and input: `packages/apis/src/finance/instruments/handler-guards.test.ts`
-- Command line: `packages/sdk/src/cli/finance-instruments-retry.test.ts`
+- Command line: `packages/sdk/src/cli/finance-instruments-retry.test.ts` and
+  `packages/sdk/src/cli/finance-instruments-help.test.ts`
