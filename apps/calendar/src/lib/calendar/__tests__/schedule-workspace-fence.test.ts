@@ -511,35 +511,36 @@ describe.each(['cookie', 'app-session'] as const)(
  * a workspace-owned table must name the workspace itself.
  */
 describe('every workspace-owned read carries the workspace fence', () => {
-  const WS_COLUMN_TABLES = [
+  /** The column of each table that a read has to match with the workspace. */
+  const FENCE: Record<string, string> = {
+    habit_calendar_events: 'workspace_calendar_events.ws_id',
+    habit_skipped_occurrences: 'ws_id',
+    task_calendar_events: 'workspace_calendar_events.ws_id',
+    workspace_calendar_events: 'ws_id',
+    workspace_calendar_hour_settings: 'ws_id',
+    workspace_habits: 'ws_id',
+    workspace_scheduling_metadata: 'ws_id',
+    workspaces: 'id',
+  };
+  const RUN_TABLES = [
     'workspace_habits',
     'workspace_calendar_events',
     'workspace_calendar_hour_settings',
-    'workspace_scheduling_metadata',
-    'habit_skipped_occurrences',
+    'habit_calendar_events',
+    'task_calendar_events',
   ];
-  const LINK_TABLES = ['habit_calendar_events', 'task_calendar_events'];
 
-  function expectFenced(expectedTables: string[]) {
+  /** `allowed` lists the only reads that may leave the workspace out. */
+  function expectFenced(tables: string[], allowed: RecordedQuery[] = []) {
     const selects = (mocks.db.queries as RecordedQuery[]).filter(
       (q) => q.action === 'select'
     );
-    for (const table of expectedTables) {
-      expect(selects.map((q) => q.table)).toContain(table);
-    }
-    for (const q of selects) {
-      if (WS_COLUMN_TABLES.includes(q.table)) {
-        expect(q.filters, q.table).toContainEqual(['eq', 'ws_id', WS]);
-      } else if (LINK_TABLES.includes(q.table)) {
-        expect(q.filters, q.table).toContainEqual([
-          'eq',
-          'workspace_calendar_events.ws_id',
-          WS,
-        ]);
-      } else if (q.table === 'workspaces') {
-        expect(q.filters, q.table).toContainEqual(['eq', 'id', WS]);
-      }
-    }
+    expect(selects.map((q) => q.table)).toEqual(expect.arrayContaining(tables));
+    const unfenced = selects.filter(({ filters, table }) => {
+      const fence = JSON.stringify(['eq', FENCE[table], WS]);
+      return FENCE[table] && !filters.some((f) => JSON.stringify(f) === fence);
+    });
+    expect(unfenced).toEqual(allowed);
   }
 
   it('apply that generates its own preview', async () => {
@@ -548,13 +549,21 @@ describe('every workspace-owned read carries the workspace fence', () => {
     const response = await applySchedule(undefined);
 
     expect(response.status).toBe(200);
-    expectFenced([
-      'workspace_habits',
-      'workspace_calendar_events',
-      'workspace_calendar_hour_settings',
-      'habit_calendar_events',
-      'task_calendar_events',
-    ]);
+    // Finds the workspace of each planned habit, to drop those of others.
+    const accessCheck: RecordedQuery = {
+      table: 'workspace_habits',
+      action: 'select',
+      columns: 'id, ws_id',
+      filters: [['in', 'id', [H_OWN]]],
+    };
+    expectFenced(RUN_TABLES, [accessCheck]);
+
+    // Any other read without the workspace is refused.
+    await mocks.db.client
+      .from('workspace_habits')
+      .select('*')
+      .in('id', [H_OWN]);
+    expect(() => expectFenced(RUN_TABLES, [accessCheck])).toThrow();
   });
 
   it('status GET', async () => {
@@ -566,13 +575,7 @@ describe('every workspace-owned read carries the workspace fence', () => {
   it('preview POST', async () => {
     signIn('app-session');
     expect((await postPreview()).status).toBe(200);
-    expectFenced([
-      'workspace_habits',
-      'workspace_calendar_events',
-      'workspace_calendar_hour_settings',
-      'habit_calendar_events',
-      'task_calendar_events',
-    ]);
+    expectFenced(RUN_TABLES);
   });
 });
 
