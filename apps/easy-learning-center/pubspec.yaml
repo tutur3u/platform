@@ -20,6 +20,7 @@ dependencies:
   intl: ^0.20.2
   material_ui: ^1.11.0
   supabase_flutter: ^2.12.2
+  url_launcher: ^6.3.2
 
 dev_dependencies:
   flutter_test:

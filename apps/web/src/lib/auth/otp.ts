@@ -50,6 +50,9 @@ export const OTP_UNAVAILABLE_ERROR =
   'Verification code sign-in is unavailable right now.';
 export const OTP_SEND_GENERIC_ERROR =
   'Unable to send a verification code right now.';
+export const OTP_ACCOUNT_NOT_FOUND_ERROR =
+  'No account is registered with this email.';
+export const OTP_ACCOUNT_NOT_FOUND_CODE = 'account_not_found';
 export const OTP_VERIFY_GENERIC_ERROR =
   'Verification failed. Please try again.';
 export const OTP_SPAM_BLOCK_ERROR = 'Unable to continue right now.';
@@ -62,6 +65,8 @@ export const OtpSendRequestSchema = z
     locale: z.string().max(MAX_CODE_LENGTH).optional(),
     deviceId: z.string().max(MAX_LONG_TEXT_LENGTH).optional(),
     captchaToken: z.string().max(MAX_LONG_TEXT_LENGTH).optional(),
+    // Apps whose accounts are provisioned elsewhere never create one here.
+    signInOnly: z.boolean().optional(),
     client: z.enum(['web', 'mobile', 'tulearn']),
     platform: z.enum(['ios', 'android']).optional(),
   })
@@ -362,6 +367,30 @@ export async function sendOtp(
     };
   }
 
+  const userId = await checkIfUserExists({ email: validatedEmail });
+  // This answer reveals whether an email has an account, so it stays behind
+  // the security check and the send limits above.
+  if (!userId && input.signInOnly) {
+    await logAbuseEvent(ipAddress, 'otp_send', {
+      email: validatedEmail,
+      endpoint: context.endpoint,
+      success: false,
+      userAgent: userAgent || undefined,
+      metadata: {
+        client: input.client,
+        platform: input.platform,
+        stage: 'account_not_found',
+      },
+    });
+    return {
+      body: {
+        code: OTP_ACCOUNT_NOT_FOUND_CODE,
+        error: OTP_ACCOUNT_NOT_FOUND_ERROR,
+      },
+      status: 404,
+    };
+  }
+
   const supabase = turnstile.shouldBypassForDev
     ? createDetachedClient({ userAgent })
     : await createClient(context.request);
@@ -371,13 +400,15 @@ export async function sendOtp(
     locale: normalizedLocale,
     platform: input.platform,
   });
-  const userId = await checkIfUserExists({ email: validatedEmail });
 
   if (userId) {
     const { error } = await supabase.auth.signInWithOtp({
       email: validatedEmail,
       options: {
         data: metadata,
+        // Supabase creates missing users by default, so a stale lookup must
+        // not turn a sign-in into a sign-up.
+        ...(input.signInOnly ? { shouldCreateUser: false } : {}),
         ...turnstile.captchaOptions,
       },
     });

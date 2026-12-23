@@ -137,6 +137,7 @@ void main() {
       final body = bodyOf(t.api.requests.single);
       expect(body['captchaToken'], 'tk-2');
       expect(body['platform'], 'android');
+      expect(body['signInOnly'], isTrue);
     });
 
     test('code verify never carries one; missing tokens are omitted', () async {
@@ -151,6 +152,19 @@ void main() {
   });
 
   group('response mapping', () {
+    test('only the account_not_found code means an unknown email', () {
+      expect(
+        mapAuthResponse(
+          FakeBackend.json({'code': 'account_not_found', 'error': 'x'}, 404),
+        ).failure,
+        AuthFailure.accountNotFound,
+      );
+      expect(
+        mapAuthResponse(FakeBackend.json({'error': 'x'}, 404)).failure,
+        AuthFailure.invalidCredentials,
+      );
+    });
+
     test('rejected check is a security check failure', () {
       expect(
         mapAuthResponse(
