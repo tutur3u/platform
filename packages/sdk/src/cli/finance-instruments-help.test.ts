@@ -54,6 +54,28 @@ describe('lots add', () => {
     expect(sent()).toMatchObject({ price_paid: 304_500_000, tier_index: 1 });
   });
 
+  it('links the payment and the deposit that already exist', async () => {
+    await add({
+      'link-from-transaction': 'tx-out',
+      'link-transaction': 'tx-in',
+    });
+    expect(sent()).toMatchObject({
+      funding_wallet_id: null,
+      link_from_transaction_id: 'tx-out',
+      link_to_transaction_id: 'tx-in',
+    });
+  });
+
+  it.each(['link-from-transaction', 'link-transaction'])(
+    'does not record a new payment beside --%s',
+    async (link) => {
+      await expect(add({ 'from-wallet': 'w-1', [link]: 'tx' })).rejects.toThrow(
+        'not both'
+      );
+      expect(createLot).not.toHaveBeenCalled();
+    }
+  );
+
   it('names neither when they are left out', async () => {
     await add({});
     expect(sent()).not.toHaveProperty('price_paid');

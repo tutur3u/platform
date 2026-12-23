@@ -26,6 +26,7 @@ const instrumentOnlyFlags = [
   'horizon',
   'issuer',
   'issuer-name',
+  'link-from-transaction',
   'link-transaction',
   'need',
   'on',
