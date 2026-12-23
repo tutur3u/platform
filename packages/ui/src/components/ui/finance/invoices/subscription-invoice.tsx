@@ -37,6 +37,7 @@ import { SubscriptionGroupSelector } from './components/subscription-group-selec
 import { SubscriptionInvoiceProposal } from './components/subscription-invoice-proposal';
 import { SubscriptionPrepaidControls } from './components/subscription-prepaid-controls';
 import { CreatePromotionDialog } from './create-promotion-dialog';
+import { getDefaultBillingMonth } from './default-billing-month';
 import type { AvailablePromotion } from './hooks';
 import {
   useAvailablePromotions,
@@ -313,18 +314,7 @@ export function SubscriptionInvoice({
       return selectedMonth;
     }
 
-    const now = getCurrentBillingDate(workspaceTimezone);
-    let defaultMonth: Date;
-
-    if (!latestEnd || (now >= earliestStart && now <= latestEnd)) {
-      defaultMonth = now;
-    } else if (now > latestEnd) {
-      defaultMonth = latestEnd;
-    } else {
-      defaultMonth = earliestStart;
-    }
-
-    return formatMonthValue(defaultMonth);
+    return getDefaultBillingMonth(earliestStart, latestEnd, workspaceTimezone);
   }, [
     availableMonthOptions,
     selectedGroupIds,
