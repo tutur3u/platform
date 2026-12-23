@@ -43,7 +43,9 @@ const json = (data: unknown, status = 200) =>
 function rpcError(error: { code: string } | null) {
   if (!error) return;
   if (error.code === '42501') fail(403, 'sso_forbidden');
-  if (['40001', '23505'].includes(error.code))
+  // PT409 is the database's conflict code; 40001 is the same conflict from a
+  // database without 20261223060094.
+  if (['PT409', '40001', '23505'].includes(error.code))
     fail(409, 'sso_revision_conflict');
   if (['22023', '23514'].includes(error.code)) fail(400, 'sso_invalid_input');
   fail(503, 'sso_unavailable');

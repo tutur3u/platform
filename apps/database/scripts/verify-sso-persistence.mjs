@@ -31,7 +31,25 @@ const PILOT_ROLLBACK =
   'apps/database/rollbacks/20261223060093_sso_pilot_readiness.rollback.sql';
 const PILOT_MIGRATION =
   'apps/database/supabase/migrations/20261223060093_sso_pilot_readiness.sql';
+const CONFLICT_ROLLBACK =
+  'apps/database/rollbacks/20261223060094_sso_conflict_code.rollback.sql';
+const CONFLICT_MIGRATION =
+  'apps/database/supabase/migrations/20261223060094_sso_conflict_code.sql';
 const ROLLBACK_REHEARSALS = [
+  {
+    file: CONFLICT_ROLLBACK,
+    role: 'postgres',
+    removed: `(SELECT count(*) FILTER (WHERE p.prosrc LIKE '%40001%') = 12
+      AND count(*) FILTER (WHERE p.prosrc LIKE '%PT409%') = 0
+      AND bool_and(p.prosecdef AND 'search_path=pg_catalog, pg_temp' = ANY(p.proconfig))
+        FILTER (WHERE p.prosrc LIKE '%40001%')
+      AND bool_and(has_function_privilege('service_role', p.oid, 'EXECUTE') = (n.nspname = 'public')
+        AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
+        AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE'))
+        FILTER (WHERE p.prosrc LIKE '%40001%')
+      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname IN ('public', 'private') AND p.proname LIKE 'sso\\_%')`,
+  },
   {
     file: PILOT_ROLLBACK,
     role: 'postgres',
@@ -151,8 +169,8 @@ const rehearseRollbacks = () => {
 const rehearsePilotReapply = () => {
   const read = (file) => readFileSync(path.join(repositoryRoot, file), 'utf8');
   const rehearsal = pilotReadinessRehearsal({
-    rollback: read(PILOT_ROLLBACK),
-    migration: read(PILOT_MIGRATION),
+    rollback: `${read(CONFLICT_ROLLBACK)}\n${read(PILOT_ROLLBACK)}`,
+    migration: `${read(PILOT_MIGRATION)}\n${read(CONFLICT_MIGRATION)}`,
     role: 'postgres',
   });
   assertRehearsal(psql(rehearsal.sql), rehearsal.checks);

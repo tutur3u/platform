@@ -60,7 +60,7 @@ INSERT INTO public.workspace_default_permissions(ws_id,permission,member_type,en
  SELECT ws,'manage_sso_clients','MEMBER',true FROM fixture ON CONFLICT (ws_id,permission,member_type) DO UPDATE SET enabled=true;
 SELECT lives_ok($$SELECT private.sso_assert_manager(ws,member) FROM fixture$$,'explicit manage_sso_clients permission admits member manager');
 SELECT throws_ok($$SELECT public.sso_manage_client(f.other_ws,f.other_actor,c.id,1,'Bad',ARRAY['example.test'],'sp',ARRAY['https://sp.example.test/acs']) FROM fixture f, clients c$$,
- '40001','sso_revision_conflict','foreign client cannot be updated under own workspace');
+ 'PT409','sso_revision_conflict','foreign client cannot be updated under own workspace');
 SELECT throws_ok($$UPDATE private.sso_saml_clients SET ws_id=(SELECT other_ws FROM fixture)$$,
  '23503',NULL,'composite tenant FK rejects mixed profile');
 SELECT throws_ok($$SELECT public.sso_manage_client(ws,actor,NULL,0,'Bad',ARRAY['example.test'],'sp',ARRAY['https://evil.test@sp.example.test/acs']) FROM fixture$$,
@@ -73,7 +73,7 @@ SELECT throws_ok($$SELECT public.sso_manage_client(ws,actor,NULL,0,'Bad',ARRAY['
  '23514',NULL,'non-HTTPS ACS rejected');
 SELECT public.sso_manage_client(f.ws,f.actor,c.id,1,'Claude fixture',ARRAY['example.test'],'urn:fixture:sp',ARRAY['https://sp.example.test/acs'],true) FROM fixture f,clients c;
 SELECT throws_ok($$SELECT public.sso_manage_client(f.ws,f.actor,c.id,1,'Stale',ARRAY['example.test'],'sp',ARRAY['https://sp.example.test/acs'],true) FROM fixture f,clients c$$,
- '40001','sso_revision_conflict','stale client revision denied');
+ 'PT409','sso_revision_conflict','stale client revision denied');
 SELECT pg_temp.name_person(f.ws,f.actor,c.id,f.actor) FROM fixture f,clients c;
 SELECT throws_ok($$SELECT public.sso_set_assignment(f.ws,c.id,f.actor,f.other_actor,0,true) FROM fixture f,clients c$$,
  '42501','sso_forbidden','outsider cannot be assigned');
@@ -109,7 +109,7 @@ SELECT is((public.sso_set_client_enabled(f.ws,f.actor,c.id,2,false)->>'revision'
 SELECT is((SELECT enabled FROM private.sso_clients WHERE id=(SELECT id FROM ui_clients)),false,
  'disable fences subsequent issuance');
 SELECT throws_ok($$SELECT public.sso_set_client_enabled(f.ws,f.actor,c.id,2,true) FROM fixture f,ui_clients c$$,
- '40001','sso_revision_conflict','stale activation cannot resurrect disabled client');
+ 'PT409','sso_revision_conflict','stale activation cannot resurrect disabled client');
 SELECT throws_ok($$SELECT public.sso_set_client_enabled(f.other_ws,f.other_actor,c.id,3,true) FROM fixture f,ui_clients c$$,
  '42501','sso_forbidden','foreign workspace cannot activate client');
 SELECT ok(NOT has_function_privilege('authenticated','public.sso_set_client_enabled(uuid,uuid,uuid,bigint,boolean)','EXECUTE'),
@@ -144,13 +144,13 @@ SELECT throws_ok($$SELECT public.sso_record_consent(f.ws,c.id,t.id,f.actor,repea
  '42501','sso_forbidden','wrong browser binding denied');
 SELECT public.sso_record_consent(f.ws,c.id,t.id,f.actor,repeat('b',64),repeat('e',64),2,true) FROM fixture f,clients c,logins t;
 SELECT throws_ok($$SELECT public.sso_record_consent(f.ws,c.id,t.id,f.actor,repeat('b',64),repeat('e',64),2,true) FROM fixture f,clients c,logins t$$,
- '40001','sso_consent_recorded','consent cannot be overwritten');
+ 'PT409','sso_consent_recorded','consent cannot be overwritten');
 SELECT throws_ok($$SELECT public.sso_consume_transaction(f.ws,c.id,t.id,f.actor,repeat('b',64),repeat('f',64),2) FROM fixture f,clients c,logins t$$,
  '42501','sso_forbidden','wrong session binding denied');
 CREATE TEMP TABLE subjects AS SELECT s.* FROM fixture f,clients c,logins t,LATERAL public.sso_consume_transaction(f.ws,c.id,t.id,f.actor,repeat('b',64),repeat('e',64),2) s;
 SELECT matches((SELECT subject FROM subjects),'^[0-9a-f]{64}$','pairwise subject is 256 random bits');
 SELECT throws_ok($$SELECT public.sso_consume_transaction(f.ws,c.id,t.id,f.actor,repeat('b',64),repeat('e',64),2) FROM fixture f,clients c,logins t$$,
- '40001','sso_transaction_unavailable','double consumption fails');
+ 'PT409','sso_transaction_unavailable','double consumption fails');
 SELECT is((SELECT count(*)::integer FROM private.sso_audit_events WHERE event_type='transaction.consumed'),1,'replay produces no second consume audit');
 CREATE TEMP TABLE second_login AS SELECT pg_temp.start_login('_request2','handle2') id;
 SELECT public.sso_record_consent(f.ws,c.id,t.id,f.actor,repeat('b',64),repeat('e',64),2,true) FROM fixture f,clients c,second_login t;
@@ -159,7 +159,7 @@ SELECT is((SELECT (public.sso_consume_transaction(f.ws,c.id,t.id,f.actor,repeat(
 CREATE TEMP TABLE denied_login AS SELECT pg_temp.start_login('_request3','handle3') id;
 SELECT public.sso_record_consent(f.ws,c.id,t.id,f.actor,repeat('b',64),repeat('e',64),2,false) FROM fixture f,clients c,denied_login t;
 SELECT throws_ok($$SELECT public.sso_consume_transaction(f.ws,c.id,t.id,f.actor,repeat('b',64),repeat('e',64),2) FROM fixture f,clients c,denied_login t$$,
- '40001','sso_transaction_unavailable','denial burns transaction');
+ 'PT409','sso_transaction_unavailable','denial burns transaction');
 SELECT throws_ok($$UPDATE private.sso_audit_events SET event_type='issuance.signed'$$,'42501','sso_append_only','audit updates forbidden even to owner');
 SELECT throws_ok($$DELETE FROM private.sso_audit_events$$,'42501','sso_append_only','audit deletes forbidden even to owner');
 SELECT throws_ok($$UPDATE private.sso_disclosure_grants SET approved=false$$,'42501','sso_append_only','disclosure history immutable');
@@ -246,7 +246,7 @@ SELECT throws_ok($$SELECT public.sso_consume_transaction(f.ws,c.id,t.id,f.actor,
 UPDATE private.sso_clients SET policy_revision=2 WHERE id=(SELECT id FROM clients);
 UPDATE private.sso_transactions SET created_at=clock_timestamp()-interval '5 minutes',expires_at=clock_timestamp()-interval '1 minute' WHERE id=(SELECT id FROM pending_login);
 SELECT throws_ok($$SELECT public.sso_consume_transaction(f.ws,c.id,t.id,f.actor,repeat('b',64),repeat('e',64),2) FROM fixture f,clients c,pending_login t$$,
- '40001','sso_transaction_unavailable','expired transaction cannot consume');
+ 'PT409','sso_transaction_unavailable','expired transaction cannot consume');
 SELECT throws_ok($$INSERT INTO private.sso_signing_keys(ws_id,client_id,kid,public_certificate,not_before,not_after)
  SELECT f.ws,c.id,'private',E'-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----',now(),now()+interval '1 day' FROM fixture f,clients c$$,
  '23514',NULL,'private key material cannot be stored as certificate');
@@ -301,7 +301,7 @@ CREATE TEMP TABLE final_login AS SELECT pg_temp.start_login('_final','final-hand
 SELECT public.sso_record_consent(f.ws,c.id,t.id,f.actor,repeat('b',64),repeat('e',64),2,true)
  FROM fixture f,clients c,final_login t;
 SELECT throws_ok($$SELECT public.sso_reject_transaction(f.ws,c.id,t.id,repeat('b',64),f.actor,2)
- FROM fixture f,clients c,final_login t$$,'40001','sso_transaction_unavailable',
+ FROM fixture f,clients c,final_login t$$,'PT409','sso_transaction_unavailable',
  'a losing decision cannot burn another already-consented decision');
 SELECT is((SELECT consumed_at FROM private.sso_transactions WHERE id=(SELECT id FROM final_login)),NULL::timestamptz,
  'rejection leaves the consent winner consumable');
@@ -320,10 +320,10 @@ SELECT lives_ok($$SELECT public.sso_finalize_issuance(f.ws,c.id,t.id,f.actor,2,k
  'current consumed transaction can finalize with durable audit');
 SELECT throws_ok($$SELECT public.sso_finalize_issuance(f.ws,c.id,t.id,f.actor,2,k.id,k.revision)
  FROM fixture f,clients c,final_login t,private.sso_signing_keys k$$,
- '40001','sso_transaction_unavailable','finalization cannot be replayed');
+ 'PT409','sso_transaction_unavailable','finalization cannot be replayed');
 CREATE TEMP TABLE reject_login AS SELECT pg_temp.start_login('_reject','reject-handle') id;
 SELECT throws_ok($$SELECT public.sso_reject_transaction(f.ws,c.id,t.id,repeat('a',64),NULL,2)
- FROM fixture f,clients c,reject_login t$$,'40001','sso_transaction_unavailable','reject binds browser');
+ FROM fixture f,clients c,reject_login t$$,'PT409','sso_transaction_unavailable','reject binds browser');
 SELECT lives_ok($$SELECT public.sso_reject_transaction(f.ws,c.id,t.id,repeat('b',64),NULL,2)
  FROM fixture f,clients c,reject_login t$$,'unassigned rejection burns transaction and audits');
 SELECT is((SELECT outcome FROM private.sso_transactions WHERE id=(SELECT id FROM reject_login)),'denied',
@@ -345,7 +345,7 @@ SELECT is((SELECT outcome FROM private.sso_transactions WHERE id=(SELECT id FROM
 SELECT is((SELECT count(*)::integer FROM private.sso_audit_events WHERE transaction_id=(SELECT id FROM starter_login)
  AND event_type='issuance.failed'),1,'session mismatch durably audits one failure');
 SELECT throws_ok($$SELECT public.sso_record_consent(f.ws,c.id,t.id,f.actor,repeat('b',64),repeat('e',64),2,true)
- FROM fixture f,clients c,starter_login t$$,'40001','sso_transaction_unavailable','original session cannot revive a burned transaction');
+ FROM fixture f,clients c,starter_login t$$,'PT409','sso_transaction_unavailable','original session cannot revive a burned transaction');
 CREATE TEMP TABLE unbound_login AS SELECT pg_temp.start_login('_unbound','unbound-handle') id;
 SELECT ok((SELECT public.sso_bind_transaction(f.ws,c.id,t.id,f.actor,repeat('b',64),repeat('e',64),2)
  FROM fixture f,clients c,unbound_login t),'signed-out admission claims its first authenticated session');
@@ -354,7 +354,7 @@ SELECT ok((SELECT public.sso_bind_transaction(f.ws,c.id,t.id,f.actor,repeat('b',
 SELECT lives_ok($$SELECT public.sso_record_consent(f.ws,c.id,t.id,f.actor,repeat('b',64),repeat('e',64),2,true)
  FROM fixture f,clients c,unbound_login t$$,'bound session can still approve');
 SELECT throws_ok($$SELECT public.sso_bind_transaction(f.ws,c.id,t.id,f.actor,repeat('b',64),repeat('f',64),2)
- FROM fixture f,clients c,unbound_login t$$,'40001','sso_consent_recorded','a losing bind cannot burn committed consent');
+ FROM fixture f,clients c,unbound_login t$$,'PT409','sso_consent_recorded','a losing bind cannot burn committed consent');
 SELECT is((SELECT consumed_at FROM private.sso_transactions WHERE id=(SELECT id FROM unbound_login)),NULL::timestamptz,
  'a concurrent bind preserves the consent winner');
 UPDATE private.sso_clients SET enabled=false WHERE id=(SELECT id FROM clients);

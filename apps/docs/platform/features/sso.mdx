@@ -492,7 +492,10 @@ has the order of work, the variables and secrets, and how to stop.
    `auth.users` make sign-ins wait until it commits, and it gives up after five
    seconds without a lock. It approves no address: a manager must approve the
    address of everyone who was named before it. Run its rollback at a quiet time
-   as well. The rollback turns off clients on email NameID and keeps the approved
+   as well. `20261223060094_sso_conflict_code` follows it in the same release:
+   SSO functions answer a conflict with `PT409` (HTTP 409). Roll it back first,
+   and reapply it whenever `20261223060093` is reapplied. The rollback of
+   `20261223060093` turns off clients on email NameID and keeps the approved
    addresses, so after a reapply a manager must approve anyone whose address
    changed or who was named in between.
 2. Obtain separate authorization for one nonpersonal workspace, named MEMBERs,

@@ -91,7 +91,7 @@ $$;
 SELECT throws_ok($$SELECT pg_temp.login('_unnamed', '00000000-0000-4000-8000-000000009307')$$,
   '42501', 'sso_forbidden', 'a member nobody named is refused');
 SELECT throws_ok(format($$SELECT public.sso_assign_person(ws, manager, client, %L, 0, %L) FROM pf$$, u, e),
-  '40001', 'sso_revision_conflict', label)
+  'PT409', 'sso_revision_conflict', label)
   FROM (VALUES ('00000000-0000-4000-8000-000000009302', 'other@pilot.test', 'naming a person with another address is refused'),
     ('00000000-0000-4000-8000-000000009302', NULL, 'naming a person without an address is refused'),
     ('00000000-0000-4000-8000-000000009303', 'later@pilot.test', 'naming a person with an unconfirmed address is refused')) v(u, e, label);
@@ -156,7 +156,7 @@ SELECT is((SELECT m->'email' FROM pf, LATERAL jsonb_array_elements(public.sso_ma
 SELECT throws_ok($$SELECT pg_temp.login('_unconfirmed', later) FROM pf$$, '42501', 'sso_email_review_required',
   'an unconfirmed address is refused');
 SELECT throws_ok($$SELECT public.sso_approve_email(ws, manager, client, later, 0, 'later@pilot.test') FROM pf$$,
-  '40001', 'sso_revision_conflict', 'an unconfirmed address cannot be approved');
+  'PT409', 'sso_revision_conflict', 'an unconfirmed address cannot be approved');
 do $assume$
 begin
   if coalesce(nullif(current_setting('role'), 'none'), session_user::text)
@@ -272,9 +272,9 @@ SELECT is(r - 'userId', '{"approvedEmail":"person@pilot.test","currentEmail":"re
 SELECT throws_ok($$SELECT public.sso_approve_email(ws, person, client, person, 1, 'renamed@pilot.test') FROM pf$$,
   '42501', 'sso_forbidden', 'the person cannot approve their own change without the permission');
 SELECT throws_ok($$SELECT public.sso_approve_email(ws, manager, client, person, 1, 'other@pilot.test') FROM pf$$,
-  '40001', 'sso_revision_conflict', 'only the current address can be approved');
+  'PT409', 'sso_revision_conflict', 'only the current address can be approved');
 SELECT throws_ok($$SELECT public.sso_approve_email(ws, manager, client, person, 9, 'renamed@pilot.test') FROM pf$$,
-  '40001', 'sso_revision_conflict', 'a stale review is refused');
+  'PT409', 'sso_revision_conflict', 'a stale review is refused');
 SELECT public.sso_approve_email(ws, manager, client, person, 1, 'renamed@pilot.test') FROM pf;
 SELECT is(pg_temp.login('_renamed', person), (SELECT subject FROM private.sso_subjects s WHERE s.client_id = pf.client
   AND s.user_id = pf.person), 'the approved change keeps the same subject') FROM pf;
@@ -401,17 +401,17 @@ SELECT is(pg_temp.change('pilot-1', 1, 'promote'), 'active', 'the first key is p
 SELECT is((SELECT public.sso_issuance_snapshot(client, later)->>'email_approved' FROM pf), 'false',
   'the snapshot reports an unapproved address');
 SELECT is(pg_temp.register('pilot-2', 'BBBB')->>'status', 'pending', 'the next key is registered');
-SELECT throws_ok($$SELECT pg_temp.change('pilot-2', 7, 'promote')$$, '40001', 'sso_revision_conflict', 'stale promotion is refused');
+SELECT throws_ok($$SELECT pg_temp.change('pilot-2', 7, 'promote')$$, 'PT409', 'sso_revision_conflict', 'stale promotion is refused');
 SELECT is(pg_temp.change('pilot-2', 1, 'promote'), 'active', 'the next key is promoted');
 SELECT is((SELECT array_agg(k.kid || ':' || k.status ORDER BY k.kid) FROM private.sso_signing_keys k, pf
   WHERE k.client_id = pf.client), ARRAY['pilot-1:retiring', 'pilot-2:active'], 'promotion retires the key it replaces');
-SELECT throws_ok($$SELECT pg_temp.change('pilot-1', 3, 'promote')$$, '40001', 'sso_revision_conflict', 'a retired key is not promoted again');
+SELECT throws_ok($$SELECT pg_temp.change('pilot-1', 3, 'promote')$$, 'PT409', 'sso_revision_conflict', 'a retired key is not promoted again');
 SELECT pg_temp.register('pilot-3', 'CCCC', '1 hour');
 SELECT throws_ok($$SELECT pg_temp.change('pilot-3', 1, 'promote')$$, '22023', 'sso_invalid_key', 'a key is not promoted before it is valid');
-SELECT throws_ok($$SELECT pg_temp.register('pilot-4', 'DDDD')$$, '40001', 'sso_too_many_keys', 'registration stops at the metadata limit');
+SELECT throws_ok($$SELECT pg_temp.register('pilot-4', 'DDDD')$$, 'PT409', 'sso_too_many_keys', 'registration stops at the metadata limit');
 SELECT is(pg_temp.change('pilot-2', 2, 'revoke'), 'revoked', 'the active key can be revoked');
 SELECT is((SELECT public.sso_issuance_snapshot(client, later) FROM pf), NULL::jsonb, 'revoking the active key stops sign-in');
-SELECT throws_ok($$SELECT pg_temp.change('pilot-2', 3, 'promote')$$, '40001', 'sso_revision_conflict', 'a revoked key stays revoked');
+SELECT throws_ok($$SELECT pg_temp.change('pilot-2', 3, 'promote')$$, 'PT409', 'sso_revision_conflict', 'a revoked key stays revoked');
 SELECT is((SELECT array_agg(DISTINCT event_type ORDER BY event_type) FROM private.sso_audit_events e, pf
   WHERE e.client_id = pf.client AND (e.event_type LIKE 'key.%' OR e.event_type LIKE 'email.%')),
   ARRAY['email.approved', 'key.promoted', 'key.registered', 'key.retired', 'key.revoked'], 'every change is audited');
@@ -430,5 +430,31 @@ SELECT ok(NOT has_function_privilege(r, 'private.sso_remove_old_transactions()',
   r || ' cannot execute the transaction clean-up') FROM unnest(ARRAY['anon', 'authenticated', 'service_role', 'sso_signer']) r;
 SELECT ok(NOT has_function_privilege(r, 'private.sso_email_approved(uuid,uuid,uuid)', 'EXECUTE'),
   r || ' cannot execute the address check') FROM unnest(ARRAY['anon', 'authenticated', 'service_role', 'sso_signer']) r;
+-- PT409 is the only conflict code.
+SELECT is((SELECT count(*)::integer FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+  WHERE n.nspname IN ('public', 'private') AND p.proname LIKE 'sso\_%'
+    AND p.prosrc ~* '40001|40P01|serialization_failure|deadlock_detected'),
+  0, 'no SSO function uses another conflict code');
+CREATE TEMP TABLE conflict_functions(signature text PRIMARY KEY);
+INSERT INTO conflict_functions VALUES
+  ('private.sso_lock_transaction(uuid,uuid,uuid,text,bigint)'),
+  ('public.sso_bind_transaction(uuid,uuid,uuid,uuid,text,text,bigint)'),
+  ('public.sso_record_consent(uuid,uuid,uuid,uuid,text,text,bigint,boolean)'),
+  ('public.sso_finalize_issuance(uuid,uuid,uuid,uuid,bigint,uuid,bigint)'),
+  ('public.sso_reject_transaction(uuid,uuid,uuid,text,uuid,bigint)'),
+  ('public.sso_manage_client(uuid,uuid,uuid,bigint,text,text[],text,text[],boolean)'),
+  ('public.sso_set_assignment(uuid,uuid,uuid,uuid,bigint,boolean)'),
+  ('public.sso_set_client_enabled(uuid,uuid,uuid,bigint,boolean)'),
+  ('public.sso_assign_person(uuid,uuid,uuid,uuid,bigint,text)'),
+  ('public.sso_approve_email(uuid,uuid,uuid,uuid,bigint,text)'),
+  ('public.sso_register_signing_key(uuid,uuid,uuid,text,text,timestamptz,timestamptz)'),
+  ('public.sso_change_signing_key(uuid,uuid,uuid,text,bigint,text)');
+SELECT ok((SELECT p.prosrc LIKE '%PT409%' AND p.prosecdef AND p.proconfig = ARRAY['search_path=pg_catalog, pg_temp']
+    AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
+    AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE')
+    AND has_function_privilege('service_role', p.oid, 'EXECUTE') = (c.signature LIKE 'public.%')
+  FROM pg_proc p WHERE p.oid = to_regprocedure(c.signature)),
+  c.signature || ' answers a conflict with PT409 and keeps its rights and search path')
+  FROM conflict_functions c ORDER BY c.signature;
 SELECT * FROM finish();
 ROLLBACK;

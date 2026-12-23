@@ -316,17 +316,18 @@ describe('SSO management contracts', () => {
       p_enabled: false,
     });
   });
-  it('keeps stale revision conflicts explicit', async () => {
-    mocks.rpc.mockResolvedValue({ error: { code: '40001' } });
-    expect(
-      (
-        await update(
-          request({ ...input, expectedRevision: 1, enabled: false }),
-          context
-        )
-      ).status
-    ).toBe(409);
-  });
+  it.each(['PT409', '40001'])(
+    'keeps stale revision conflicts explicit (%s)',
+    async (code) => {
+      mocks.rpc.mockResolvedValue({ error: { code } });
+      const result = await update(
+        request({ ...input, expectedRevision: 1, enabled: false }),
+        context
+      );
+      expect(result.status).toBe(409);
+      expect(await result.json()).toEqual({ error: 'sso_revision_conflict' });
+    }
+  );
   const email = 'person@example.test';
   const person = {
     p_ws_id: wsId,
@@ -336,7 +337,7 @@ describe('SSO management contracts', () => {
   };
   it.each([
     ['a guest', '42501', 403, 'sso_forbidden'],
-    ['an address that changed', '40001', 409, 'sso_revision_conflict'],
+    ['an address that changed', 'PT409', 409, 'sso_revision_conflict'],
   ])('refuses to name %s', async (_, code, status, error) => {
     mocks.rpc.mockResolvedValue({ error: { code } });
     const result = await assign(

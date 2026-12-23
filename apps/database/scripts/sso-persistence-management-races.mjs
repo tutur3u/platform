@@ -72,14 +72,14 @@ export async function runSsoManagementRaces({
     'two registrations for the last free place',
     register(manager, 'b'),
     register(other, 'c'),
-    /40001:.*sso_too_many_keys/u
+    /PT409:.*sso_too_many_keys/u
   );
   assert.equal(keys(), 'a:pending,b:pending');
   await contend(
     'two promotions of one key',
     promote(manager, 'a'),
     promote(other, 'a'),
-    /40001:.*sso_revision_conflict/u
+    /PT409:.*sso_revision_conflict/u
   );
   assert.equal(keys(), 'a:active,b:pending');
   execute(register(manager, 'c'));

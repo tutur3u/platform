@@ -40,7 +40,7 @@ export async function runSsoConsumptionRace(metadata) {
       timeout: 10000,
       maxBuffer: 65536,
     }).trim();
-  function createFixture() {
+  function createFixture({ decided = true } = {}) {
     const actor = randomUUID();
     const ws = randomUUID();
     execute(`${assumeAuthWriterSql(`insert into auth.users(id,email,email_confirmed_at) values('${actor}','${actor}@example.test',now());`)}
@@ -54,11 +54,10 @@ export async function runSsoConsumptionRace(metadata) {
     const transaction = execute(
       `select (public.sso_create_transaction('${ws}','${client}',2,'_race',encode(extensions.digest('${actor}','sha256'),'hex'),repeat('b',64),null,'https://sp.example.test/acs',clock_timestamp()+interval '4 minutes',true)).id;`
     );
-    execute(
-      `select public.sso_record_consent('${ws}','${client}','${transaction}','${actor}',repeat('b',64),repeat('c',64),2,true);`
-    );
+    const approve = `select public.sso_record_consent('${ws}','${client}','${transaction}','${actor}',repeat('b',64),repeat('c',64),2,true);`;
+    if (decided) execute(approve);
     const consume = `select public.sso_consume_transaction('${ws}','${client}','${transaction}','${actor}',repeat('b',64),repeat('c',64),2);`;
-    return { actor, ws, client, transaction, consume };
+    return { actor, ws, client, transaction, approve, consume };
   }
 
   async function contend(label, holder, competitor, rejection) {
@@ -119,12 +118,33 @@ export async function runSsoConsumptionRace(metadata) {
     );
   }
 
+  const twice = createFixture({ decided: false });
+  await contend(
+    'two decisions for one sign-in',
+    twice.approve,
+    twice.approve,
+    /PT409:.*sso_consent_recorded/u
+  );
+  // The web app then rejects the sign-in it could not record.
+  const kept = execute(`do $keep$ begin
+    perform public.sso_reject_transaction('${twice.ws}','${twice.client}','${twice.transaction}',repeat('b',64),'${twice.actor}',2);
+    raise exception 'a losing decision rejected the sign-in';
+    exception when sqlstate 'PT409' then
+      if sqlerrm <> 'sso_transaction_unavailable' then raise; end if;
+  end $keep$;`);
+  assert.equal(kept, 'DO');
+  execute(twice.consume);
+  assertConsumption(twice, 1);
+  console.log(
+    'SSO decision race: 1 recorded, 1 conflict, and the recorded sign-in completes'
+  );
+
   const replay = createFixture();
   await contend(
     'replay',
     replay.consume,
     replay.consume,
-    /40001:.*sso_transaction_unavailable/u
+    /PT409:.*sso_transaction_unavailable/u
   );
   assertConsumption(replay, 1);
   console.log(
