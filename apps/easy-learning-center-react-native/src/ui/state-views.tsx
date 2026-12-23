@@ -115,11 +115,13 @@ export function LoadingView() {
   const { t } = useStrings();
   const { colors } = useTheme();
   return (
-    <View style={[styles.loading, { backgroundColor: colors.background }]}>
-      <ActivityIndicator
-        accessibilityLabel={t('loading')}
-        color={colors.primary}
-      />
+    <View
+      accessible
+      accessibilityRole="progressbar"
+      aria-label={t('loading')}
+      style={[styles.loading, { backgroundColor: colors.background }]}
+    >
+      <ActivityIndicator color={colors.primary} />
     </View>
   );
 }
@@ -137,7 +139,7 @@ export function SkeletonList({ refresher }: { refresher: Refresher }) {
       <View
         accessible
         accessibilityRole="progressbar"
-        accessibilityLabel={t('loading')}
+        aria-label={t('loading')}
         accessibilityState={{ busy: true }}
         style={styles.list}
       >

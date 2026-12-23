@@ -163,9 +163,11 @@ describe('parent API', () => {
     await expect(apiFor(backend, null).children()).rejects.toMatchObject({
       failure: 'unauthenticated',
     });
-    await expect(apiFor(backend).child('../../admin')).rejects.toMatchObject({
-      failure: 'invalidRequest',
-    });
+    await expect(apiFor(backend).child('../../children')).rejects.toMatchObject(
+      {
+        failure: 'invalidRequest',
+      }
+    );
     expect(backend.requests).toEqual([]);
   });
 
