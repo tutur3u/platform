@@ -152,12 +152,20 @@
       "3412130d3aa32961fa89b62463d3a7ea3dd1a10230387140a5a657c8fac7b689  apps/web/src/lib/wiki/access.ts",
       "17fcc3f8d3bec3d42a37f02cb518c5c49dd725399628da62cf722a69f847e592  apps/web/src/lib/wiki/http.ts",
       "e5393b899c1ba340bd89334b0e51c13ca42c3c7158ef11c9c7601f13365c939a  apps/web/src/lib/wiki/spaces.ts",
-      "4885cc395ead6b8897cc3de43aa02b711eb962dcb808a1bcec4bc30eac72032c  packages/satellite/src/auth-request.ts",
-      "bae3abd232a2f47077f6a74865420f221f3821c8826507ce1019d8fee1ecfaed  packages/satellite/src/auth.ts",
       "e4c2741e3828c767a703d89f5e5c7260ecd35a13c798314c72e7ede1f2529e57  packages/supabase/src/request/server.ts",
       "6501ec94858c561f20c9cb774efe1b1e485af2b20d41a4534baad6023e2a6aa2  packages/utils/src/abuse-guard/select.ts",
       "07ad2d88401b70793220c72180660fce3ee9d2d5cb97b71e16cd63c5496e8c33  packages/utils/src/feature-flags/core.ts",
       "e149e8e93ce358a86d189b33b039d18088d11477c96ee95b4b8f930e91929f61  packages/wiki-core/src/source/index.ts"
+    ]
+  },
+  {
+    "scope": "Shared files that signed-in routes rely on. A review here holds for every route that names the file.",
+    "reviewer": "independent reviewer (server speed)",
+    "reviewed": "2026-12-23",
+    "review_by": "2027-01-21",
+    "files": [
+      "697caf15ad0f73c3cfbde6c6853edb4260e740320566d2f24593db58e71b81f5  packages/satellite/src/auth-request.ts",
+      "6fc572173e5029500156d224b52a5d4267eef32b58a2f1143d4625251bb06eca  packages/satellite/src/auth.ts"
     ]
   },
   {
