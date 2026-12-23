@@ -28,10 +28,48 @@ test('serves the Apple file, which names only the desktop app', async () => {
   assert.equal(await head.text(), '');
 });
 
+test('shows a fixed page that knows nothing of its address', async () => {
+  const page = `${host}/signed-in`;
+  const plain = await (await ask(page)).text();
+  assert.match(plain, /Go back to the Tuturuuu app/u);
+  assert.match(plain, /Never share this page’s address/u);
+  assert.doesNotMatch(
+    plain,
+    /<(?:script|link|img|iframe|form|a|style)\b|https?:/iu
+  );
+  for (const end of ['', '?', '?code=secret&state=secret', '?a=<script>?b=1']) {
+    const response = await ask(page + end);
+    assert.equal(response.status, 200, end);
+    assert.equal(await response.text(), plain, end);
+    safe(response);
+    for (const [, value] of response.headers)
+      assert.doesNotMatch(value, /secret|script/u);
+    assert.deepEqual(Object.fromEntries(response.headers), {
+      'cache-control': 'no-store',
+      'content-security-policy':
+        "default-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'",
+      'content-type': 'text/html; charset=utf-8',
+      'referrer-policy': 'no-referrer',
+      'x-content-type-options': 'nosniff',
+    });
+  }
+  const head = await ask(`${page}?code=secret`, { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), '');
+});
+
 test('answers everything else with an empty 404', async () => {
   const others = [
     `${host}/`,
-    `${host}/signed-in?code=secret&state=secret`,
+    `${host}/signed-in/?code=secret&state=secret`,
+    `${host}/signed-in/x`,
+    `${host}/Signed-In`,
+    `${host}/signed-in%3Fcode=secret`,
+    `${host}//signed-in`,
+    `${host}/vi/signed-in`,
+    `${host}:8443/signed-in`,
+    `http://desktop.tuturuuu.com/signed-in`,
+    `https://tuturuuu.com/signed-in`,
     `${host}/apple-app-site-association`,
     `${file}/`,
     `${file}?code=secret`,
@@ -50,6 +88,10 @@ test('answers everything else with an empty 404', async () => {
     ...['POST', 'PUT', 'DELETE', 'OPTIONS'].map((method) => [
       method,
       ask(file, { method }),
+    ]),
+    ...['POST', 'PUT', 'DELETE', 'OPTIONS'].map((method) => [
+      `${method} on the page`,
+      ask(`${host}/signed-in`, { method }),
     ]),
   ];
   for (const [name, answer] of answers) {
