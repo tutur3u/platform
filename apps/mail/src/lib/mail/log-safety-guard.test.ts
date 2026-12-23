@@ -39,12 +39,19 @@ const sourceDirectories = [
 
 /**
  * The origin check logs through one local `log` helper. Its lines hold fixed
- * words only, so the scan reads the calls to the helper instead.
+ * words only, so the scan reads the calls to the helper instead. This holds for
+ * exactly this function: renamed, exported or changed, it is refused.
  */
 const reviewedLog = {
-  call: 'console[level](message, fields)',
   fields: new Set(['app', 'method', 'mismatch', 'route', 'setting']),
   file: 'packages/start-bridge/src/start/own-host-origin-check.ts',
+  helper: `function log(level: 'info' | 'warn', message: string, fields: object) {
+  try {
+    console[level](message, fields);
+  } catch {
+    /* The request continues without the line. */
+  }
+}`,
 };
 
 function isNode(value: unknown): value is SyntaxNode {
@@ -288,11 +295,13 @@ function isReviewedLogCall(node: SyntaxNode): boolean {
   );
 }
 
-/** Every use of `log` other than its declaration and its reviewed calls. */
-function unreviewedLogUses(tree: SyntaxNode[]): SyntaxNode[] {
-  const reviewed = new Set<unknown>();
+/** Every use of `log` other than the helper's own name and its reviewed calls. */
+function unreviewedLogUses(
+  tree: SyntaxNode[],
+  helper: SyntaxNode
+): SyntaxNode[] {
+  const reviewed = new Set<unknown>([helper.id]);
   for (const node of tree) {
-    if (node.type === 'FunctionDeclaration') reviewed.add(node.id);
     if (isReviewedLogCall(node)) reviewed.add(node.callee);
   }
   return tree.filter(
@@ -328,23 +337,26 @@ function logViolations(
   const offset = (node: SyntaxNode) =>
     typeof node.start === 'number' ? node.start : 0;
   const calls = consoleCalls(tree);
-  const reviewed =
+  // Top-level statements only: an exported function sits inside its export.
+  const helper =
     file === reviewedLog.file
-      ? calls.find(
-          (call) =>
-            typeof call.end === 'number' &&
-            source.slice(offset(call), call.end) === reviewedLog.call
+      ? nodes(ast.program.body).find(
+          (node) =>
+            node.type === 'FunctionDeclaration' &&
+            typeof node.end === 'number' &&
+            source.slice(offset(node), node.end) === reviewedLog.helper
         )
       : undefined;
+  const reviewed = new Set(helper ? descendants(helper) : []);
   const violations = calls.filter((call) => {
-    if (call === reviewed) return false;
+    if (reviewed.has(call)) return false;
     const [prefix, ...payloads] = nodes(call.arguments);
     return !(
       safePrefix(prefix) &&
       payloads.every((payload) => safePayload(payload, imports))
     );
   });
-  if (reviewed) violations.push(...unreviewedLogUses(tree));
+  if (helper) violations.push(...unreviewedLogUses(tree, helper));
   return violations.map(offset);
 }
 
@@ -435,8 +447,7 @@ describe('Mail and shared server log safety', () => {
   });
 
   describe('the reviewed log helper of the origin check', () => {
-    const helper =
-      'function log(level, message, fields) { console[level](message, fields); } ';
+    const helper = `${reviewedLog.helper}\n`;
 
     it('allows a fixed message with the reviewed fields', () => {
       expect(
@@ -461,6 +472,16 @@ describe('Mail and shared server log safety', () => {
       'console.warn(message, fields)',
     ])('rejects %s', (source) => {
       expect(logViolations(helper + source, reviewedLog.file)).toHaveLength(1);
+    });
+
+    it.each([
+      ['renamed', helper.replace('function log(', 'function report(')],
+      ['exported', `export ${helper}`],
+      ['exported later', `${helper}export { log as report };`],
+      ['inside another function', `function outer() {\n${helper}}`],
+      ['changed', helper.replace('fields);', 'fields); send(fields);')],
+    ])('rejects the helper when it is %s', (_, source) => {
+      expect(logViolations(source, reviewedLog.file)).toHaveLength(1);
     });
 
     it('rejects the same helper in another file', () => {
