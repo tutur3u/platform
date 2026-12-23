@@ -17,23 +17,16 @@ import { SidebarNavSlide } from '@tuturuuu/ui/custom/sidebar-nav-slide';
 import { restsCollapsed } from '@tuturuuu/ui/custom/sidebar-behavior';
 import { useResponsiveSidebarCollapse } from '@tuturuuu/ui/custom/use-responsive-sidebar-collapse';
 import { TuturuuLogo } from '@tuturuuu/ui/custom/tuturuuu-logo';
+import { useInDesktopShell } from '@tuturuuu/ui/hooks/use-desktop-shell';
 import {
   getLaunchableApp,
   type LaunchableWorkspace,
 } from '@tuturuuu/utils/launchable-apps';
 import { setCookie } from 'cookies-next';
-import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import {
-  Suspense,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PROD_MODE } from '@/constants/env';
 import { SIDEBAR_COLLAPSED_COOKIE_NAME } from '@/constants/sidebar';
 import { getSidebarCookieOptions, useSidebar } from '@/context/sidebar-context';
@@ -59,19 +52,14 @@ import {
 import {
   getNavigationStateSignature,
   hasMultipleNavigationChildren,
+  isWorkspaceHomePath,
 } from './structure-navigation-utils';
 import type { NavigationState, StructureProps } from './structure-types';
+import {
+  StructureTopRow,
+  StructureWorkspaceSelect,
+} from './structure-workspace-select';
 import { WorkspaceSelectorVisibilityProvider } from './workspace-selector-visibility-context';
-
-const WorkspaceSelect = dynamic(
-  () => import('./workspace-select').then((module) => module.WorkspaceSelect),
-  {
-    loading: () => (
-      <div className="h-10 w-full animate-pulse rounded-lg bg-foreground/5" />
-    ),
-    ssr: false,
-  }
-);
 
 function hydrateDashboardNavigationLink(
   link: DashboardNavigationLink
@@ -197,6 +185,7 @@ export function StructureImpl({
   const queryClient = useQueryClient();
 
   const { behavior, handleBehaviorChange } = useSidebar();
+  const inDesktopShell = useInDesktopShell();
   const [initialized, setInitialized] = useState(false);
   const {
     isCollapsed,
@@ -699,11 +688,7 @@ export function StructureImpl({
   };
 
   const logo = <TuturuuLogo alt="" className="size-7" height={32} width={32} />;
-  const sidebarHeader = isCollapsed ? (
-    <Link data-shell-brand="" aria-label={t('common.home')} href="/home">
-      {logo}
-    </Link>
-  ) : (
+  const brand = (
     <FixedAppBrand
       appHref={`/${wsId}`}
       appId="platform"
@@ -712,6 +697,13 @@ export function StructureImpl({
       onAppClick={() => setAppsLauncherOpen(true)}
     />
   );
+  const sidebarHeader = isCollapsed ? (
+    <Link data-shell-brand="" aria-label={t('common.home')} href="/home">
+      {logo}
+    </Link>
+  ) : (
+    brand
+  );
 
   const currentWorkspace: LaunchableWorkspace = {
     id: workspace?.id ?? wsId,
@@ -719,22 +711,19 @@ export function StructureImpl({
     personal: workspace?.personal ?? false,
   };
 
+  const workspaceSelectProps = {
+    disableCreateNewWorkspace,
+    userId: user?.id,
+    wsId,
+  };
+
   const sidebarContent = (
     <div className="relative flex h-full min-h-0 flex-col overflow-hidden">
       <SidebarWorkspaceSelectSection initialWorkspace={currentWorkspace}>
-        <Suspense
-          key={user?.id}
-          fallback={
-            <div className="h-8 w-full animate-pulse rounded-md bg-foreground/5" />
-          }
-        >
-          <WorkspaceSelect
-            disableCreateNewWorkspace={disableCreateNewWorkspace}
-            hideLeading={isCollapsed}
-            standalone
-            wsId={wsId}
-          />
-        </Suspense>
+        <StructureWorkspaceSelect
+          {...workspaceSelectProps}
+          hideLeading={isCollapsed}
+        />
       </SidebarWorkspaceSelectSection>
       {SidebarActiveTimer && (
         <SidebarActiveTimer wsId={wsId} isCollapsed={isCollapsed} />
@@ -827,17 +816,17 @@ export function StructureImpl({
     </div>
   );
 
-  const header = null;
-
-  const mobileHeader = (
-    <FixedAppBrand
-      appHref={`/${wsId}`}
-      appId="platform"
-      centralHref="/home"
-      launcherLabel={t('command_launcher.apps')}
-      onAppClick={() => setAppsLauncherOpen(true)}
-    />
-  );
+  // Other pages keep their sidebar: some fill the whole window, and a row above
+  // them would push their lower edge out of it.
+  const showTopRow = inDesktopShell && isWorkspaceHomePath(pathname);
+  const topRow = showTopRow ? (
+    <StructureTopRow
+      {...workspaceSelectProps}
+      initialWorkspace={currentWorkspace}
+    >
+      {SidebarActiveTimer && <SidebarActiveTimer wsId={wsId} isCollapsed />}
+    </StructureTopRow>
+  ) : undefined;
 
   if (!initialized) return null;
 
@@ -853,16 +842,16 @@ export function StructureImpl({
           isCollapsed={isCollapsed}
           mobileSidebarOpen={mobileSidebarOpen}
           setIsCollapsed={handleToggle}
-          header={header}
-          mobileHeader={mobileHeader}
+          mobileHeader={brand}
           sidebarHeader={sidebarHeader}
           sidebarContent={sidebarContent}
           actions={actions}
           notificationPopover={notificationPopover}
           userPopover={userPopover}
+          topRow={topRow}
           sidebarUtility={
             <SidebarSettingsButton
-              isCollapsed={isCollapsed}
+              isCollapsed={isCollapsed || showTopRow}
               label={t('common.settings')}
             />
           }
