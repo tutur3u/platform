@@ -78,6 +78,9 @@ describe('TaskBoardForm', () => {
       expect(invalidateSpy).toHaveBeenCalledWith({
         queryKey: ['boards', 'ws-1'],
       });
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: ['accessible-task-boards'],
+      });
     });
   });
 

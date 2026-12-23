@@ -1,5 +1,16 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import {
+  focusManager,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/react-query';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import type { NavLink } from '@tuturuuu/ui/custom/navigation';
 import { TooltipProvider } from '@tuturuuu/ui/tooltip';
 import type { ReactNode } from 'react';
@@ -76,7 +87,7 @@ async function open(
   props: { isCollapsed?: boolean; links?: typeof links } = {}
 ) {
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+    defaultOptions: { queries: { refetchOnWindowFocus: false, retry: false } },
   });
   render(
     <QueryClientProvider client={client}>
@@ -96,7 +107,9 @@ async function open(
   );
   if (!props.isCollapsed)
     await screen.findByRole('navigation', { name: 'sidebar_tabs.boards' });
-  await act(async () => {});
+  // The answer reaches the page one timer after the request has ended.
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+  await act(() => new Promise((done) => setTimeout(done, 0)));
 }
 const names = (scope: HTMLElement = document.body) =>
   within(scope)
@@ -184,6 +197,22 @@ it('lists the boards of this workspace that are in use, by name', async () => {
       name: 'ws-task-boards.create_anywhere.action',
     })
   );
+});
+
+it('learns about boards from colleagues when the window is used again', async () => {
+  const start = Date.now();
+  await open();
+  state.boards.mockResolvedValue({
+    boards: [board('b1', { name: 'New name' })],
+  });
+  vi.spyOn(Date, 'now').mockReturnValue(start + 120_000);
+  act(() => {
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+  });
+  expect(await within(boardList()).findByText('New name')).toBeInTheDocument();
+  focusManager.setFocused(undefined);
+  vi.restoreAllMocks();
 });
 
 it('marks the open board, and not "My tasks" as well', async () => {

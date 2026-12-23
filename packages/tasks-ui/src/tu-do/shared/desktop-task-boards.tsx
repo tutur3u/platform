@@ -61,6 +61,8 @@ export function DesktopTaskBoards({
     queryFn: async () =>
       ((await listCurrentUserTaskBoards()).boards ??
         []) as AccessibleWorkspaceTaskBoard[],
+    // The list is always on screen, and colleagues add and rename boards too.
+    refetchOnWindowFocus: true,
     staleTime: 60_000,
   });
   const boards = (query.data ?? [])

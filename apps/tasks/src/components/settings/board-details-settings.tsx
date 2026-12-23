@@ -120,6 +120,7 @@ export function BoardDetailsSettings({
         queryClient.invalidateQueries({
           queryKey: ['boards', wsId],
         }),
+        queryClient.invalidateQueries({ queryKey: ['accessible-task-boards'] }),
         queryClient.invalidateQueries({
           queryKey: ['board-config', wsId, board.id],
         }),

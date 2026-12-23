@@ -91,7 +91,10 @@ export function TaskBoardForm({
   const isEditMode = !!data?.id;
 
   const refreshBoardsList = async () => {
-    await queryClient.invalidateQueries({ queryKey: ['boards', wsId] });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['boards', wsId] }),
+      queryClient.invalidateQueries({ queryKey: ['accessible-task-boards'] }),
+    ]);
   };
 
   // For new boards, only check if valid and not submitting

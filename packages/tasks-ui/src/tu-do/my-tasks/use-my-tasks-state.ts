@@ -364,13 +364,13 @@ export function useMyTasksState({
         toast.info(t('ws-tasks.board_auto_created'));
 
         // Refresh board-related queries so selectors pick up the new board
-        queryClient.invalidateQueries({
-          queryKey: ['workspace', wsId, 'board-count'],
-        });
-        queryClient.invalidateQueries({
-          queryKey: ['workspace', wsId, 'boards-with-lists'],
-        });
-        queryClient.invalidateQueries({ queryKey: ['all-user-boards'] });
+        for (const queryKey of [
+          ['workspace', wsId, 'board-count'],
+          ['workspace', wsId, 'boards-with-lists'],
+          ['all-user-boards'],
+          ['accessible-task-boards'],
+        ])
+          queryClient.invalidateQueries({ queryKey });
 
         // Auto-select the new board
         setSelectedBoardId(newBoard.id);
