@@ -179,6 +179,12 @@ export function createAppWindow({
   const pageOf = (contents: WebContents) =>
     [...pages].find((page) => page.contents === contents);
 
+  /** The window and the bar look like the page in front. */
+  const takeColour = (page: WebPage) => {
+    colour = page.colour;
+    window.setBackgroundColor(colour);
+  };
+
   const bringToFront = (page: WebPage) => {
     if (page !== active() || window.isDestroyed()) return;
     if (atDesk) {
@@ -195,6 +201,7 @@ export function createAppWindow({
     front = page;
     // Adding a view again moves it to the top.
     window.contentView.addChildView(page.view);
+    takeColour(page);
     removePicture();
     for (const other of pages) if (other !== page) other.hide();
     const place = placeOf(page.url());
@@ -404,9 +411,10 @@ export function createAppWindow({
     title: (page) => {
       if (page === front) showTitle();
     },
-    colour(value) {
-      colour = value;
-      window.setBackgroundColor(value);
+    colour(page) {
+      // Any other page brings its colour along when it comes to the front.
+      if (page !== front) return;
+      takeColour(page);
       showBar();
     },
     failed(page) {

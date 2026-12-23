@@ -133,6 +133,29 @@ test('a page may close just before it is shown', async (t) => {
   assert.equal(page(1).destroyed, true);
 });
 
+test('the window has the colour of the page in front', async (t) => {
+  const { app, page, press } = await openWindow(t);
+  const colour = () => (app.window as unknown as { colour: string }).colour;
+  await page(0).draw([255, 255, 255]);
+  assert.equal(colour(), '#ffffff');
+  press('drive');
+  await tick();
+  // It has drawn, but the page before it is still the one in front.
+  page(1).ipc.emit('page:drawn', {}, [0, 0, 0]);
+  assert.equal(colour(), '#ffffff');
+  await tick();
+  page(1).ipc.emit('page:shown', {}, [0, 0, 0]);
+  assert.equal(colour(), '#000000');
+  // Back in an open app: its own colour, also when it says nothing in time.
+  press('platform');
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  assert.equal(colour(), '#ffffff');
+  press('drive');
+  await tick();
+  page(1).ipc.emit('page:shown', {}, [16, 16, 16]);
+  assert.equal(colour(), '#101010');
+});
+
 test('camera and microphone only for the page in front', async (t) => {
   const { app, page, text } = await openWindow(t);
   type Answer = (allowed: boolean) => void;

@@ -29,7 +29,8 @@ export type PageEvents = {
   popup(page: WebPage, url: string, referrerUrl: string): void;
   hover(page: WebPage, url: string): void;
   title(page: WebPage): void;
-  colour(value: string): void;
+  /** The page has told its colour, now in `page.colour`. */
+  colour(page: WebPage): void;
   /** The page could not load, or its process ended. False: do not show why. */
   failed(page: WebPage): boolean;
   /** The page holds unsaved text. True leaves it anyway. */
@@ -42,6 +43,8 @@ export class WebPage implements AppPage {
   readonly view: WebContentsView;
   /** Kept here because a view loses its contents when the page closes. */
   readonly contents: WebContents;
+  /** The page's own colour, for what the app draws around it. */
+  colour: string;
   /** The page has unsaved text and was let go before its target was known. */
   askBeforeLeaving = false;
   readonly #events: PageEvents;
@@ -92,6 +95,7 @@ export class WebPage implements AppPage {
       },
     });
     this.contents = this.view.webContents;
+    this.colour = options.colour;
     this.view.setBackgroundColor(options.colour);
     // Calls use the public address only, never the other networks of this Mac.
     this.contents.setWebRTCIPHandlingPolicy('default_public_interface_only');
@@ -183,9 +187,11 @@ export class WebPage implements AppPage {
     this.view.setVisible(true);
     // Its last picture may be gone, so let it draw before it covers the other.
     const timer = setTimeout(() => finish(), SHOWN_LIMIT_MS);
-    const finish = () => {
+    const finish = (_event?: unknown, colour?: unknown) => {
       clearTimeout(timer);
       if (this.contents.isDestroyed()) return;
+      // Light may have become dark while another app was in front.
+      this.#takeColour(colour);
       this.contents.ipc.removeListener('page:shown', finish);
       this.#bringToFront(this);
     };
@@ -236,6 +242,14 @@ export class WebPage implements AppPage {
         timer ??= setTimeout(resolve, DRAWN_LIMIT_MS);
       };
     });
+  }
+
+  #takeColour(value: unknown): void {
+    const colour = cssColour(value);
+    if (!colour) return;
+    this.colour = colour;
+    this.view.setBackgroundColor(colour);
+    this.#events.colour(this);
   }
 
   #moved(url: string, newDocument: boolean): void {
@@ -310,11 +324,7 @@ export class WebPage implements AppPage {
       if (this.#closing) contents.close({ waitForBeforeUnload: true });
     });
     contents.ipc.on('page:drawn', (_event, value: unknown) => {
-      const colour = cssColour(value);
-      if (colour) {
-        this.view.setBackgroundColor(colour);
-        events.colour(colour);
-      }
+      this.#takeColour(value);
       // A sign-in step on the way to the app is not worth showing.
       if (!pathOf(this.#address).endsWith('/verify-token')) this.#settleDrawn();
     });

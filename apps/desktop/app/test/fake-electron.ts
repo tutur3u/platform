@@ -81,10 +81,10 @@ export class FakeContents extends EventEmitter {
     this.emit('did-finish-load');
   }
   /** The page has drawn, and answers that it is visible. */
-  async draw(): Promise<void> {
-    this.ipc.emit('page:drawn', {}, null);
+  async draw(colour: number[] | null = null): Promise<void> {
+    this.ipc.emit('page:drawn', {}, colour);
     await new Promise((resolve) => setImmediate(resolve));
-    this.ipc.emit('page:shown');
+    this.ipc.emit('page:shown', {}, colour);
   }
   /** Someone clicks a link in this page. */
   click(url: string): void {
@@ -230,7 +230,10 @@ export class BaseWindow extends EventEmitter {
   isFocused = () => true;
   isDestroyed = () => this.destroyed;
   setTitle() {}
-  setBackgroundColor() {}
+  colour = '';
+  setBackgroundColor(colour: string) {
+    this.colour = colour;
+  }
   close(): void {
     let stopped = false;
     const preventDefault = () => {

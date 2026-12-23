@@ -121,7 +121,7 @@ new PerformanceObserver((list, observer) => {
 
 /** Answers once a page that comes back to the front has drawn a new frame. */
 ipcRenderer.on('page:show', () =>
-  requestAnimationFrame(() => ipcRenderer.send('page:shown'))
+  requestAnimationFrame(() => ipcRenderer.send('page:shown', pageColour()))
 );
 
 /** Says that this page is not too busy to be asked about unsaved text. */
