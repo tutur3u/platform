@@ -63,6 +63,8 @@ const SECRET = 'meet-local-development-token-secret';
 /** A browser's cookies, oldest first, as the routes read and write them. */
 function browser() {
   const jar = new Map<string, string>();
+  // Turnstile accepts a token once, and a new guest's id comes from it.
+  let checks = 0;
   const header = () =>
     [...jar].map(([name, value]) => `${name}=${value}`).join('; ');
   const keep = (response: Response) => {
@@ -95,7 +97,10 @@ function browser() {
     join: async (id: string) =>
       keep(
         await POST(
-          call(id, 'POST', { displayName: 'An', turnstileToken: `t-${id}` }),
+          call(id, 'POST', {
+            displayName: 'An',
+            turnstileToken: `t-${++checks}`,
+          }),
           { params: Promise.resolve({ meetingId: id }) }
         )
       ),
