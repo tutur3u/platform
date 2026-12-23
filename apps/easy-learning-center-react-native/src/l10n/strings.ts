@@ -36,7 +36,7 @@ const en = {
     'The security check expired or was not accepted. Try again for a new check.',
   signInFailed: 'Sign-in failed. Check your details and try again.',
   codeMissing:
-    'No code? You can request a new one after 15 minutes, or contact EASY Learning Center for help.',
+    'No code? You can request a new one after 15 minutes at the earliest, or contact EASY Learning Center for help.',
   contactHelp:
     'Email not registered with EASY Learning Center? Contact the center for help.',
   mfaTitle: 'Two-step verification',
@@ -138,7 +138,7 @@ const vi: Record<StringKey, string> = {
     'Kiểm tra bảo mật đã hết hạn hoặc không được chấp nhận. Hãy thử lại để nhận lượt kiểm tra mới.',
   signInFailed: 'Đăng nhập thất bại. Kiểm tra thông tin và thử lại.',
   codeMissing:
-    'Không nhận được mã? Bạn có thể yêu cầu mã mới sau 15 phút hoặc liên hệ EASY Learning Center để được hỗ trợ.',
+    'Không nhận được mã? Bạn có thể yêu cầu mã mới sớm nhất sau 15 phút hoặc liên hệ EASY Learning Center để được hỗ trợ.',
   contactHelp:
     'Email chưa được đăng ký tại EASY Learning Center? Hãy liên hệ trung tâm để được hỗ trợ.',
   mfaTitle: 'Xác minh hai bước',
