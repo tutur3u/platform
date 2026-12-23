@@ -303,6 +303,26 @@ test('code that runs next to a signing key needs the security reviewer', () => {
   }
 });
 
+test('the build scripts use bun x, because the runners have no bunx', () => {
+  const setup = fs.readFileSync(
+    path.join(root, 'scripts/ci/setup-bun-with-backoff.sh'),
+    'utf8'
+  );
+  assert.doesNotMatch(setup, /bunx/u);
+  for (const platform of PLATFORMS) {
+    const script = fs.readFileSync(
+      path.join(root, APP, `distribution/build-${platform}.sh`),
+      'utf8'
+    );
+    assert.doesNotMatch(script, /\bbunx\b/u);
+    assert.ok(
+      script.includes(
+        `bun x --no-install expo prebuild --clean --platform ${platform}`
+      )
+    );
+  }
+});
+
 test("no other workflow or action names EASY's environment", () => {
   const github = path.join(root, '.github');
   const naming = fs

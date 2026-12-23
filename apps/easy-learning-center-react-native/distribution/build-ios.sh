@@ -33,7 +33,7 @@ compile() {
   [ ! -e "$out" ] || fail "$out exists; use a new build number"
   mkdir -p "$out"
   export APP_VARIANT="$flavor" EASY_BUILD_NUMBER="$number" CI=1
-  bunx expo prebuild --clean --platform ios --no-install
+  bun x --no-install expo prebuild --clean --platform ios --no-install
   (cd ios && pod install)
   shopt -s nullglob
   workspaces=(ios/*.xcworkspace)
