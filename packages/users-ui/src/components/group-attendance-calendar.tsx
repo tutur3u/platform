@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@tuturuuu/ui/card';
 import { cn } from '@tuturuuu/utils/format';
 import { format } from 'date-fns';
 import { useTranslations } from 'next-intl';
+import { formatSessionTimeRange } from './group-attendance-utils';
 
 interface Props {
   calendarMonth: Date;

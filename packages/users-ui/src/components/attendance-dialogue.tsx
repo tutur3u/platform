@@ -213,7 +213,7 @@ export function AttendanceDialog({
                     <Button
                       key={row.key}
                       aria-pressed={isSelected}
-                      className="h-auto w-full justify-between gap-3 whitespace-normal py-2 text-left"
+                      className="h-auto w-full justify-between whitespace-normal text-left"
                       disabled={saving || row.editing === 'none'}
                       onClick={() => setSelectedKey(row.key)}
                       type="button"
