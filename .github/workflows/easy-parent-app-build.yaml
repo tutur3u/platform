@@ -1,0 +1,344 @@
+name: EASY Parent App Build
+run-name: EASY Parent App Build (${{ inputs.platform }} ${{ inputs.build_number }})
+
+# Builds, signs and checks the EASY Learning Center parent app. It uploads to no
+# store: a person uploads the checked file. The app has its own signing keys in
+# the easy-store-beta environment, so no job here contacts the mobile deployment
+# vault or can use another app's keys. scripts/ci/easy-parent-app-build.test.js
+# enforces the rules below.
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Which app to build
+        required: true
+        type: choice
+        options:
+          - android
+          - ios
+      build_number:
+        description: Whole number, higher than every build the store has seen
+        required: true
+        type: string
+      expected_sha:
+        description: Approved full main SHA
+        required: true
+        type: string
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+# Public values that end up inside the app.
+env:
+  NEXT_PUBLIC_SUPABASE_URL: ${{ vars.PRODUCTION_SUPABASE_URL }}
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.PRODUCTION_SUPABASE_PUBLISHABLE_KEY }}
+  API_BASE_URL: https://tuturuuu.com
+  TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
+  TURNSTILE_BASE_URL: https://tuturuuu.com
+  BUILD_NUMBER: ${{ inputs.build_number }}
+
+jobs:
+  check-ci:
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+    uses: ./.github/workflows/ci-check.yml
+    with:
+      workflow_name: easy-parent-app-build.yaml
+
+  admit:
+    name: Admit the approved main commit
+    needs: [check-ci]
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.check-ci.outputs.should_run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      main_head: ${{ steps.admit.outputs.main_head }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require the exact main commit and its release CI
+        id: admit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ inputs.expected_sha }}
+        run: node scripts/ci/workflow-release-admission.mjs apps/easy-learning-center-react-native --require-explicit-source
+
+  # Packages run their own code only in the two compile jobs. Those get no
+  # environment, identity token or secret.
+  compile-android:
+    name: Compile Android without signing
+    needs: [admit]
+    if: inputs.platform == 'android'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      sha256: ${{ steps.compile.outputs.sha256 }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Setup Bun
+        uses: ./.github/actions/setup-bun-with-retry
+        with:
+          cache-enabled: 'false'
+          bun-version: 1.4.4
+      - name: Setup Java
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install packages
+        run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
+      - name: Compile
+        id: compile
+        working-directory: apps/easy-learning-center-react-native
+        run: |
+          set -euo pipefail
+          export EASY_BUILD_DIR="$RUNNER_TEMP/easy"
+          bash distribution/build-android.sh compile production "$BUILD_NUMBER"
+          file="$EASY_BUILD_DIR/android-production-$BUILD_NUMBER/unsigned.aab"
+          echo "sha256=$(shasum -a 256 "$file" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - name: Hand over the unsigned bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: easy-android-unsigned
+          path: ${{ runner.temp }}/easy/android-production-${{ inputs.build_number }}/unsigned.aab
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  compile-ios:
+    name: Compile iPhone without signing
+    needs: [admit]
+    if: inputs.platform == 'ios'
+    runs-on: xcode-27
+    timeout-minutes: 90
+    outputs:
+      sha256: ${{ steps.compile.outputs.sha256 }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Select Xcode with the iOS 27 SDK
+        uses: ./.github/actions/select-xcode-ios-sdk
+      - name: Setup Bun
+        uses: ./.github/actions/setup-bun-with-retry
+        with:
+          cache-enabled: 'false'
+          bun-version: 1.4.4
+      - name: Install packages
+        run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
+      - name: Compile
+        id: compile
+        working-directory: apps/easy-learning-center-react-native
+        run: |
+          set -euo pipefail
+          export EASY_BUILD_DIR="$RUNNER_TEMP/easy"
+          bash distribution/build-ios.sh compile production "$BUILD_NUMBER"
+          file="$EASY_BUILD_DIR/ios-production-$BUILD_NUMBER/unsigned.tar.gz"
+          echo "sha256=$(shasum -a 256 "$file" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - name: Hand over the unsigned archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: easy-ios-unsigned
+          path: ${{ runner.temp }}/easy/ios-production-${{ inputs.build_number }}/unsigned.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  # The two sign jobs install no package, restore no cache and run only this
+  # repository's scripts with Java or Apple's tools. Each sees one key, and only
+  # in the step that signs.
+  sign-android:
+    name: Sign Android
+    needs: [admit, compile-android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: easy-store-beta
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require the exact main commit and its release CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ inputs.expected_sha }}
+          OBSERVED_MAIN_HEAD: ${{ needs.admit.outputs.main_head }}
+        run: node scripts/ci/workflow-release-admission.mjs apps/easy-learning-center-react-native --require-explicit-source
+      - name: Setup Java
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Take the unsigned bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: easy-android-unsigned
+          path: ${{ runner.temp }}/easy/android-production-${{ inputs.build_number }}
+      - name: Sign
+        working-directory: apps/easy-learning-center-react-native
+        env:
+          EASY_ANDROID_UPLOAD_CERTIFICATE: ${{ vars.EASY_ANDROID_UPLOAD_CERTIFICATE }}
+          EASY_ANDROID_UPLOAD_KEY: ${{ secrets.EASY_ANDROID_UPLOAD_KEY }}
+          EASY_COMPILED_SHA256: ${{ needs.compile-android.outputs.sha256 }}
+        run: EASY_BUILD_DIR="$RUNNER_TEMP/easy" bash distribution/build-android.sh sign production "$BUILD_NUMBER"
+      - name: Hand over the signed bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: easy-android-signed
+          path: ${{ runner.temp }}/easy/android-production-${{ inputs.build_number }}/signed.aab
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  sign-ios:
+    name: Sign iPhone
+    needs: [admit, compile-ios]
+    runs-on: xcode-27
+    timeout-minutes: 30
+    environment: easy-store-beta
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require the exact main commit and its release CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ inputs.expected_sha }}
+          OBSERVED_MAIN_HEAD: ${{ needs.admit.outputs.main_head }}
+        run: node scripts/ci/workflow-release-admission.mjs apps/easy-learning-center-react-native --require-explicit-source
+      - name: Select Xcode with the iOS 27 SDK
+        uses: ./.github/actions/select-xcode-ios-sdk
+      - name: Take the unsigned archive
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: easy-ios-unsigned
+          path: ${{ runner.temp }}/easy/ios-production-${{ inputs.build_number }}
+      - name: Sign
+        working-directory: apps/easy-learning-center-react-native
+        env:
+          EASY_APPLE_CERTIFICATE: ${{ vars.EASY_APPLE_CERTIFICATE }}
+          EASY_APPLE_DISTRIBUTION_KEY: ${{ secrets.EASY_APPLE_DISTRIBUTION_KEY }}
+          EASY_APPLE_PROFILE: ${{ vars.EASY_APPLE_PROFILE }}
+          EASY_APPLE_TEAM_ID: ${{ vars.EASY_APPLE_TEAM_ID }}
+          EASY_COMPILED_SHA256: ${{ needs.compile-ios.outputs.sha256 }}
+        run: EASY_BUILD_DIR="$RUNNER_TEMP/easy" bash distribution/build-ios.sh sign production "$BUILD_NUMBER"
+      - name: Hand over the signed app
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: easy-ios-signed
+          path: ${{ runner.temp }}/easy/ios-production-${{ inputs.build_number }}/signed.ipa
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  # Checks the finished file on a fresh runner without any key. Only a file from
+  # these jobs is meant for a store.
+  check-android:
+    name: Check the signed Android bundle
+    needs: [sign-android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Setup Java
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Take the signed bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: easy-android-signed
+          path: ${{ runner.temp }}/easy
+      - name: Compare the bundle with what was meant to be built
+        working-directory: apps/easy-learning-center-react-native
+        env:
+          BUNDLETOOL_SHA256: a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29
+          BUNDLETOOL_VERSION: 1.18.3
+          EASY_ANDROID_UPLOAD_CERTIFICATE: ${{ vars.EASY_ANDROID_UPLOAD_CERTIFICATE }}
+        run: |
+          set -euo pipefail
+          export EASY_BUNDLETOOL_JAR="$RUNNER_TEMP/bundletool.jar"
+          curl -fsSL --retry 3 -o "$EASY_BUNDLETOOL_JAR" \
+            "https://github.com/google/bundletool/releases/download/$BUNDLETOOL_VERSION/bundletool-all-$BUNDLETOOL_VERSION.jar"
+          echo "$BUNDLETOOL_SHA256  $EASY_BUNDLETOOL_JAR" | shasum -a 256 -c -
+          file="$RUNNER_TEMP/easy/easy-$BUILD_NUMBER.aab"
+          mv "$RUNNER_TEMP/easy/signed.aab" "$file"
+          bash distribution/verify-aab.sh "$file" production "$BUILD_NUMBER" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Keep the checked bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: easy-android-checked
+          path: ${{ runner.temp }}/easy/easy-${{ inputs.build_number }}.aab
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+  check-ios:
+    name: Check the signed iPhone app
+    needs: [sign-ios]
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Take the signed app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: easy-ios-signed
+          path: ${{ runner.temp }}/easy
+      - name: Compare the app with what was meant to be built
+        working-directory: apps/easy-learning-center-react-native
+        env:
+          EASY_APPLE_CERTIFICATE: ${{ vars.EASY_APPLE_CERTIFICATE }}
+          EASY_APPLE_TEAM_ID: ${{ vars.EASY_APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          file="$RUNNER_TEMP/easy/easy-$BUILD_NUMBER.ipa"
+          mv "$RUNNER_TEMP/easy/signed.ipa" "$file"
+          bash distribution/verify-ipa.sh "$file" production "$BUILD_NUMBER" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Keep the checked app
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: easy-ios-checked
+          path: ${{ runner.temp }}/easy/easy-${{ inputs.build_number }}.ipa
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0

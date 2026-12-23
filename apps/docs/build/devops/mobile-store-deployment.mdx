@@ -945,7 +945,8 @@ absent or blank text; correcting nonempty text remains an explicit manual action
 After Infrastructure deploys, create and sign in to the reviewer
 account. In Infrastructure → Internal Accounts → Account Security → Review and
 QA accounts, use **Publish to Apple after QA** while the one-time credential
-dialog is open. This action requires both internal account and mobile vault
+dialog is open. It always writes to the Tuturuuu app, never to the
+[EASY parent app](/build/devops/easy-parent-app-release). This action requires both internal account and mobile vault
 permissions, and writes Apple's dedicated demo fields and credential-free notes
 using the active vault API key. If the dialog was closed, rotate the reviewer
 password, verify sign-in again, and publish from the new one-time dialog. Then

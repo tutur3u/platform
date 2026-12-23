@@ -1,0 +1,159 @@
+---
+title: "EASY parent app release"
+description: "Create the signing keys, build, check and upload the EASY Learning Center parent app, and undo each step."
+updatedAt: "2026-12-23"
+audience: developers
+---
+
+The [EASY Parent App Build](https://github.com/tutur3u/platform/blob/main/.github/workflows/easy-parent-app-build.yaml)
+workflow builds, signs and checks the Android or iPhone app
+`com.tuturuuu.partner.easylearningcenter`. It uploads nothing. A person uploads
+the checked file by hand.
+
+EASY has its own signing keys in its own GitHub environment. The workflow never
+contacts the [mobile deployment vault](/build/devops/mobile-store-deployment), so
+it cannot reach the Tuturuuu app's keys, and that app's store workflow does not
+know EASY.
+
+<Warning>
+Never use **Publish to Apple** in Infrastructure's *Review and QA accounts* panel
+for EASY. It always writes to the Tuturuuu app, `com.tuturuuu.app.mobile`. Enter
+EASY's reviewer login directly in App Store Connect.
+</Warning>
+
+## How a build stays safe
+
+| Job | Runs | Holds a key |
+|---|---|---|
+| Admit | Checks that the approved commit is on `main` and its release CI passed | No |
+| Compile | The app and all its packages | No: no environment, identity token or secret |
+| Sign | Only this repository's scripts with Java or Apple's tools | One key, in one step |
+| Check | Compares ID, name, build number, servers and signer in the finished file | No |
+
+The sign job takes only the file whose SHA-256 the compile job reported. It
+unpacks and signs that file and never runs it. The files between the jobs expire
+after a day. The checked file stays 14 days. Anyone with a GitHub account can
+download files of a public repository's runs, so a build must contain public
+values only.
+
+`scripts/ci/easy-parent-app-build.test.js` enforces these rules, and turns red
+when any of them is removed. The scripts that run next to a key belong to the
+security reviewer in `CODEOWNERS`.
+
+## Settings
+
+| Name | Where | Secret |
+|---|---|---|
+| `EASY_ANDROID_UPLOAD_KEY` | Environment `easy-store-beta` | Yes |
+| `EASY_APPLE_DISTRIBUTION_KEY` | Environment `easy-store-beta` | Yes |
+| `EASY_ANDROID_UPLOAD_CERTIFICATE` | Repository variable, PEM | No |
+| `EASY_APPLE_CERTIFICATE` | Repository variable, base64 of the `.cer` file | No |
+| `EASY_APPLE_PROFILE` | Repository variable, base64 of the `.mobileprovision` file | No |
+| `EASY_APPLE_TEAM_ID` | Repository variable | No |
+
+## 1. Create the environment
+
+Do this before any key exists. It releases a secret to `main` only, and
+administrators cannot bypass that.
+
+```bash
+gh api -X PUT repos/tutur3u/platform/environments/easy-store-beta --input - <<'JSON'
+{
+  "deployment_branch_policy": {
+    "protected_branches": false,
+    "custom_branch_policies": true
+  }
+}
+JSON
+gh api -X POST repos/tutur3u/platform/environments/easy-store-beta/deployment-branch-policies \
+  -f name=main -f type=branch
+```
+
+Then open **Settings → Environments → easy-store-beta** and clear *Allow
+administrators to bypass configured protection rules*. The key script reads these
+settings back and stops if they differ.
+
+## 2. Create the keys
+
+```bash
+cd apps/easy-learning-center-react-native
+env -i HOME="$HOME" PATH=/usr/bin:/bin bash distribution/create-key.sh android "$folder"
+env -i HOME="$HOME" PATH=/usr/bin:/bin bash distribution/create-key.sh ios "$folder"
+```
+
+The script stores each key directly in the environment and writes only a public
+file to `$folder`. The key reaches no file, command line or output, and nobody
+keeps a copy. If the Android key is lost, Google can reset it. If the iPhone key
+is lost, EASY needs a new certificate; the published app keeps working.
+
+**Android:** set `EASY_ANDROID_UPLOAD_CERTIFICATE` to the content of
+`upload-certificate.pem`.
+
+**iPhone**, as Account Holder or Admin in
+[Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources):
+
+1. **Certificates → +**. If *Apple Distribution* cannot be selected, stop. Never
+   revoke or replace an existing certificate; the Tuturuuu app needs it.
+2. Select *Apple Distribution*, upload `certificate-request.csr` and download the
+   `.cer` file.
+3. **Identifiers → +**: create the App ID `com.tuturuuu.partner.easylearningcenter`.
+   Compare it letter by letter.
+4. **Profiles → +**: *App Store Connect*, that App ID, and the certificate from
+   step 2. A profile holds one certificate, so other apps' profiles stay valid.
+5. Set the three `EASY_APPLE_…` variables.
+
+## 3. Build
+
+Run **EASY Parent App Build** on `main` with the platform, a build number higher
+than every earlier one, and the approved full commit. Continue only when the
+whole run is green. The check job's summary shows the ID, version, build number
+and SHA-256.
+
+## 4. Upload by hand
+
+Download `easy-android-checked` or `easy-ios-checked` from the run, unzip it, and
+compare the SHA-256 with the summary:
+
+```bash
+shasum -a 256 easy-*.aab easy-*.ipa
+```
+
+The person who uploads needs no certificate, key or signing file.
+
+**iPhone:** Apple's *Transporter* app from the Mac App Store. The app must already
+exist in App Store Connect, and the Apple Account needs the Account Holder,
+Admin, App Manager or Developer role.
+
+1. Open Transporter and sign in.
+2. Drag in `easy-<number>.ipa`. Check the name and the ID.
+3. Click **Deliver**.
+4. In App Store Connect, open the app's **TestFlight** tab and wait until the
+   build is processed.
+
+**Android:** [Play Console](https://play.google.com/console) in the browser.
+
+1. Open EASY Learning Center → **Test and release → Testing → Internal testing**.
+2. Click **Create new release** and upload `easy-<number>.aab`.
+3. Check the version code, then click **Next** and publish to internal testing
+   only.
+4. Add the testers' Google accounts on the **Testers** tab.
+
+The first upload enrolls the app in Play App Signing. Google then holds the key
+that signs what testers install; EASY's key only proves who uploads.
+
+## Undo
+
+Stop at the first error, note which steps finished, and undo only those.
+
+| Step that finished | Undo |
+|---|---|
+| Environment | Delete it if it holds no key |
+| Key stored, but a later step failed | Delete that secret and its public file, then start with a new key |
+| Apple certificate | Leave it. Never revoke a certificate while deciding what went wrong |
+| App ID | Delete it if no build was uploaded. Otherwise leave it |
+| EASY's profile | Delete that profile and `EASY_APPLE_PROFILE` |
+| Workflow | Revert its commit. No setting of the Tuturuuu app changes |
+| Cancelled run | Nothing; the runner is discarded |
+| iPhone build uploaded | It cannot be deleted. Expire it in TestFlight and use a new build number |
+| Android build uploaded | Replace it with a higher build number. For a new key, ask Google for an upload key reset |
+| A key seen in a log or message | Treat it as leaked. Android: request a reset. iPhone: have the Account Holder revoke **EASY's** certificate after comparing its serial number with `EASY_APPLE_CERTIFICATE` |
