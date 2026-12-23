@@ -1,0 +1,104 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+type Row = Record<string, string | boolean | null>;
+const db = vi.hoisted(() => ({ rows: [] as Row[] }));
+
+vi.mock('server-only', () => ({}));
+/** Applies the filters, order and range of a read to `db.rows`. */
+vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createAdminClient: async () => ({
+    from: (table: string) => {
+      if (table !== 'workspace_calendar_events')
+        throw new Error('Unexpected table');
+      let rows = [...db.rows];
+      const order: string[] = [];
+      const keep = (test: (row: Row) => boolean) => {
+        rows = rows.filter(test);
+        return query;
+      };
+      const query = {
+        select: () => query,
+        eq: (column: string, value: unknown) =>
+          keep((row) => row[column] === value),
+        lt: (column: string, value: string) =>
+          keep((row) => String(row[column]) < value),
+        lte: (column: string, value: string) =>
+          keep((row) => String(row[column]) <= value),
+        gt: (column: string, value: string) =>
+          keep((row) => String(row[column]) > value),
+        gte: (column: string, value: string) =>
+          keep((row) => String(row[column]) >= value),
+        order: (column: string) => {
+          order.push(column);
+          return query;
+        },
+        range: async (from: number, to: number) => ({
+          data: rows
+            .sort((a, b) => {
+              for (const column of order) {
+                const result = String(a[column]).localeCompare(
+                  String(b[column])
+                );
+                if (result) return result;
+              }
+              return 0;
+            })
+            .slice(from, to + 1),
+          error: null,
+        }),
+      };
+      return query;
+    },
+  }),
+}));
+
+const { listCalendarEvents } = await import('./picker-queries');
+
+const event = (id: string, over: Row = {}): Row => ({
+  id,
+  title: id,
+  ws_id: 'ws',
+  is_encrypted: false,
+  start_at: '2026-12-08T09:00:00.000Z',
+  end_at: '2026-12-08T10:00:00.000Z',
+  ...over,
+});
+const list = (offset = 0, limit = 50) =>
+  listCalendarEvents({
+    wsId: 'ws',
+    pattern: null,
+    offset,
+    limit,
+    from: '2026-12-07T05:00:00.000Z',
+    to: '2027-01-07T05:00:00.000Z',
+  });
+
+beforeEach(() => {
+  db.rows = [];
+});
+
+describe('calendar events in the workspace item picker', () => {
+  it('lists every event that overlaps the window, also one that already runs', async () => {
+    db.rows = [
+      event('over', {
+        start_at: '2026-12-01T09:00:00.000Z',
+        end_at: '2026-12-07T05:00:00.000Z',
+      }),
+      event('running', {
+        start_at: '2026-12-01T09:00:00.000Z',
+        end_at: '2026-12-20T09:00:00.000Z',
+      }),
+      event('inside'),
+      event('later', {
+        start_at: '2027-01-07T05:00:00.000Z',
+        end_at: '2027-01-07T06:00:00.000Z',
+      }),
+      event('encrypted', { is_encrypted: true }),
+      event('elsewhere', { ws_id: 'other' }),
+    ];
+    expect(await list()).toEqual([
+      { itemId: 'running', title: 'running', date: '2026-12-01T09:00:00.000Z' },
+      { itemId: 'inside', title: 'inside', date: '2026-12-08T09:00:00.000Z' },
+    ]);
+  });
+});

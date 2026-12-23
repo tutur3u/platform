@@ -3399,8 +3399,8 @@ enforces its own access. Sharing grants nobody anything.
   can run activities and pass the owning app's check. It answers
   `{ wsId, rows, nextCursor? }`, refuses with the same
   `403 workspace_item_forbidden`, and answers `503 workspace_item_unavailable`
-  when the app's flag is off. Calendar lists unencrypted events starting from
-  one day ago to 30 days ahead.
+  when the app's flag is off. Calendar lists unencrypted events from one day ago
+  to 30 days ahead, including events that started earlier and still run.
 
 ### Activity opened on join
 

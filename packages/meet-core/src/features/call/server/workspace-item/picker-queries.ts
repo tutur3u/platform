@@ -135,7 +135,10 @@ export async function listTasks(input: PageInput): Promise<PickerRow[]> {
   );
 }
 
-/** Unencrypted events starting in [from, to]; encrypted titles never list. */
+/**
+ * Unencrypted events that overlap (from, to), also those already running;
+ * encrypted titles never list.
+ */
 export async function listCalendarEvents(
   input: PageInput & { from: string; to: string }
 ): Promise<PickerRow[]> {
@@ -145,8 +148,8 @@ export async function listCalendarEvents(
     .select('id, title, start_at')
     .eq('ws_id', input.wsId)
     .eq('is_encrypted', false)
-    .gte('start_at', input.from)
-    .lte('start_at', input.to);
+    .lt('start_at', input.to)
+    .gt('end_at', input.from);
   if (input.pattern) query = query.ilike('title', input.pattern);
   const { data, error } = await query
     .order('start_at', { ascending: true })
