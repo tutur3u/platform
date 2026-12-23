@@ -356,14 +356,13 @@ not describe the switch as making credits private.
 ## Signed Drive Uploads for Linked Sites
 
 Uploads through a linked site normally pass through the platform and stop at
-10 MB. For one workspace and project, a linked site's server can send PDF, PNG,
-JPEG and WebP files of up to 50 MB straight to storage instead.
+10 MB. A linked site's server can send PDF, PNG, JPEG and WebP files of up to
+50 MB straight to storage instead.
 
-- **Enabling:** off by default. A platform administrator adds the workspace
-  secret `ENABLE_EXTERNAL_PROJECT_DRIVE_SIGNED_UPLOADS` with the linked
-  project's id as its value, not `true`. Removing it, or linking another
-  project, refuses new links and unfinished uploads. The workspace must use
-  Supabase storage.
+- **Availability:** on for every workspace with a linked project and Supabase
+  storage. To switch it off for one workspace, a platform administrator adds the
+  workspace secret `ENABLE_EXTERNAL_PROJECT_DRIVE_SIGNED_UPLOADS` with the value
+  `false`. That refuses new links and unfinished uploads at once.
 - **1. Ask for a link:** `POST /api/v1/workspaces/{wsId}/external-projects/storage`
   with JSON `{ "signedUpload": "issue", path, filename, contentType, size }` and
   the project's `manage` access. The answer holds `signedUrl`, `headers` and

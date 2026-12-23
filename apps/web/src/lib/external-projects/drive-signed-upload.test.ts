@@ -86,12 +86,29 @@ describe('signed Drive uploads', () => {
     );
   });
 
+  it.each([[[]], [[{ value: 'true' }]], [[{ value: 'site-main' }]]])(
+    'is on for a linked project with the setting %j',
+    async (rows) => {
+      mocks.settings.mockResolvedValue(rows);
+      expect((await handleDriveSignedUpload(access, issue)).status).toBe(200);
+    }
+  );
+
+  it('does nothing when the off switch cannot be read', async () => {
+    mocks.settings.mockRejectedValue(new Error('unavailable'));
+    for (const body of [issue, confirm])
+      await expect(handleDriveSignedUpload(access, body)).rejects.toThrow();
+    expectNoStorage();
+  });
+
   it.each([
-    [[]],
+    [[{ value: 'false' }]],
+    [[{ value: '' }]],
+    [[{ value: null }]],
+    [[{ value: 'TRUE ' }]],
     [[{ value: 'other-project' }]],
-    [[{ value: 'true' }]],
-    [[{ value: 'site-main' }, { value: 'site-main' }]],
-  ])('is off unless the setting names the linked project: %j', async (rows) => {
+    [[{ value: 'true' }, { value: 'false' }]],
+  ])('is switched off by the setting %j', async (rows) => {
     mocks.settings.mockResolvedValue(rows);
     for (const body of [issue, confirm])
       expect((await handleDriveSignedUpload(access, body)).status).toBe(404);

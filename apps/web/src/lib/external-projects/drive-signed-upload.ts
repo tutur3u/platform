@@ -13,10 +13,10 @@ import { checkRateLimitRedis } from '@/lib/rate-limit';
 import { externalProjectSignedReadPath } from './signed-read-path';
 
 /**
- * Workspace setting that turns signed Drive uploads on. Its value must be the
- * id of the linked project, so relinking the workspace turns them off. The
- * `ENABLE_` prefix keeps it a plain setting: any other name counts as a
- * credential, which is stored encrypted and would read as off here.
+ * Signed Drive uploads are on for every workspace with a linked project. This
+ * workspace setting is the off switch: any value but `true` or the id of the
+ * linked project turns them off. The `ENABLE_` prefix keeps it a plain
+ * setting; any other name counts as a credential and is stored encrypted.
  */
 export const DRIVE_SIGNED_UPLOADS_SETTING =
   'ENABLE_EXTERNAL_PROJECT_DRIVE_SIGNED_UPLOADS';
@@ -84,8 +84,7 @@ export async function handleDriveSignedUpload(access: Access, body: unknown) {
   if (
     !adapter ||
     !project ||
-    settings.length !== 1 ||
-    settings[0]?.value !== project
+    settings.some(({ value }) => value !== 'true' && value !== project)
   )
     return reply(404, { error: 'Signed uploads are not enabled' });
 
