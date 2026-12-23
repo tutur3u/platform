@@ -333,7 +333,13 @@ describe('Contacts group read policy', () => {
       limit: 5,
       canViewPersonalInfo: false,
       canViewPublicInfo: false,
+      namesOnly: false,
     });
+
+    await members(request('fields=names'), groupParams('teacher-b'));
+    expect(mocks.members).toHaveBeenLastCalledWith(
+      expect.objectContaining({ groupId: 'teacher-b', namesOnly: true })
+    );
   });
 
   describe('member changes', () => {

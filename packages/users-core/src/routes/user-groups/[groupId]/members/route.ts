@@ -32,6 +32,7 @@ export async function GET(req: Request, { params }: Params) {
   const { searchParams } = new URL(req.url);
   const offset = Number.parseInt(searchParams.get('offset') ?? '0', 10);
   const limit = Number.parseInt(searchParams.get('limit') ?? '10', 10);
+  const namesOnly = searchParams.get('fields') === 'names';
 
   // Check permissions
   const permissions = await getUserGroupRoutePermissions(wsId, req);
@@ -82,6 +83,7 @@ export async function GET(req: Request, { params }: Params) {
       limit,
       canViewPersonalInfo,
       canViewPublicInfo,
+      namesOnly,
     });
 
     return NextResponse.json(page);

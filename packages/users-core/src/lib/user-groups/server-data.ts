@@ -3,6 +3,7 @@ import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { UserGroup } from '@tuturuuu/types/primitives/UserGroup';
 import type { WorkspaceUser } from '@tuturuuu/types/primitives/WorkspaceUser';
 import { cache } from 'react';
+import { isWorkspaceUserArchived } from '../../reports/user-archive';
 import {
   fetchRequireAttentionUserIds,
   withRequireAttentionFlag,
@@ -71,6 +72,9 @@ export async function getGroupGuestUserIds(
  * Single source of truth for a page of group members. Shared by the members API
  * route and the overview server prefetch. Guest + require-attention flags are
  * resolved in two batched queries (run in parallel) instead of N+1 RPCs.
+ *
+ * The private note comes with archived members only, whose card shows it.
+ * `namesOnly` returns id, full name and the require-attention flag.
  */
 export async function getGroupMembersPage({
   sbAdmin,
@@ -80,6 +84,7 @@ export async function getGroupMembersPage({
   limit,
   canViewPersonalInfo,
   canViewPublicInfo,
+  namesOnly = false,
 }: {
   sbAdmin: TypedSupabaseClient;
   wsId: string;
@@ -88,12 +93,16 @@ export async function getGroupMembersPage({
   limit: number;
   canViewPersonalInfo: boolean;
   canViewPublicInfo: boolean;
+  namesOnly?: boolean;
 }): Promise<GroupMembersPage> {
   const baseFields =
     'id, display_name, full_name, avatar_url, archived, archived_until, note';
   const publicFields = canViewPublicInfo ? ', birthday, gender' : '';
   const personalFields = canViewPersonalInfo ? ', email, phone' : '';
-  const selectQuery = `workspace_users!workspace_user_roles_users_user_id_fkey!inner(${baseFields}${publicFields}${personalFields}), role, created_at`;
+  const memberFields = namesOnly
+    ? 'id, full_name'
+    : `${baseFields}${publicFields}${personalFields}`;
+  const selectQuery = `workspace_users!workspace_user_roles_users_user_id_fkey!inner(${memberFields}), role, created_at`;
 
   const { data, error } = await sbAdmin
     .from('workspace_user_groups_users')
@@ -105,17 +114,45 @@ export async function getGroupMembersPage({
   if (error) throw error;
 
   const rows = (data ?? []) as unknown as Array<{
-    workspace_users: Record<string, unknown> & { id: string };
+    workspace_users: Record<string, unknown> & {
+      archived?: boolean;
+      archived_until?: string | null;
+      id: string;
+      note?: string | null;
+    };
     role: string | null;
     created_at: string | null;
   }>;
 
-  const baseMembers = rows.map((row) => ({
-    ...row.workspace_users,
-    role: row.role,
-    joined_at: row.created_at,
-  }));
-  const ids = baseMembers.map((member) => member.id);
+  const ids = rows.map((row) => row.workspace_users.id);
+  const next = rows.length < limit ? undefined : offset + limit;
+
+  if (namesOnly) {
+    const attention = await fetchRequireAttentionUserIds(sbAdmin, {
+      wsId,
+      userIds: ids,
+      groupId,
+    });
+    return {
+      data: rows.map(({ workspace_users: { id, full_name } }) => ({
+        id,
+        full_name,
+        has_require_attention_feedback: attention.has(id),
+      })),
+      count: rows.length,
+      next,
+    };
+  }
+
+  const baseMembers = rows.map((row) => {
+    const { note, ...person } = row.workspace_users;
+    return {
+      ...person,
+      ...(isWorkspaceUserArchived(person) ? { note } : {}),
+      role: row.role,
+      joined_at: row.created_at,
+    };
+  });
 
   const [guestIds, requireAttentionUserIds] = await Promise.all([
     getGroupGuestUserIds(sbAdmin, ids),
@@ -133,7 +170,7 @@ export async function getGroupMembersPage({
       requireAttentionUserIds
     ) as unknown as GroupMemberRow[],
     count: rows.length,
-    next: rows.length < limit ? undefined : offset + limit,
+    next,
   };
 }
 
