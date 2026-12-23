@@ -1,12 +1,14 @@
+import { useQueryClient } from '@tanstack/react-query';
 import type { ChatConversation } from '@tuturuuu/internal-api';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChatSidebar } from './chat-sidebar';
 import { ChatSingleList, type ChatSingleListLabels } from './chat-single-list';
 import { sortChatConversations } from './chat-single-list-utils';
 import { CreateConversationDialog } from './create-conversation-dialog';
 import {
   flattenChatConversationPages,
+  keepNewestChatConversations,
   useChatMessageSearch,
   useInfiniteChatConversations,
 } from './hooks';
@@ -29,6 +31,8 @@ import {
 
 /** Fewer rows than this leave room for more, so the next page is asked for. */
 const FILL_ROWS = 20;
+/** After so many pages the person decides whether to look further back. */
+const FILL_PAGES = 3;
 
 /** One list of every conversation, as the desktop app shows them. */
 export interface ChatSingleListOptions {
@@ -174,7 +178,11 @@ export function ChatSidebarPanel({
       ? sortChatConversations(
           scopedConversations.filter(
             (conversation) =>
-              matchesChatQuickFilter(conversation, quickFilter) ||
+              matchesChatQuickFilter(
+                conversation,
+                quickFilter,
+                currentUserId
+              ) ||
               (quickFilter === 'unread' &&
                 openedUnread.includes(conversation.id))
           ),
@@ -190,15 +198,27 @@ export function ChatSidebarPanel({
     isFetchingNextPage = false,
     refetch,
   } = conversationsQuery;
+  const pageCount = conversationsQuery.data?.pages.length ?? 0;
   const needsMore =
     !!singleList &&
     listed.length < FILL_ROWS &&
+    pageCount < FILL_PAGES &&
     hasNextPage &&
     !isFetching &&
     !loadFailed;
   useEffect(() => {
     if (needsMore) void fetchNextPage();
   }, [fetchNextPage, needsMore]);
+
+  // A filter looks further back than the list needs without it.
+  const queryClient = useQueryClient();
+  const lastFilter = useRef(quickFilter);
+  useEffect(() => {
+    const left = lastFilter.current;
+    lastFilter.current = quickFilter;
+    if (left !== quickFilter && left !== 'all')
+      void keepNewestChatConversations(queryClient, wsId);
+  }, [queryClient, quickFilter, wsId]);
 
   function loadMore() {
     if (loadFailed && !isFetchNextPageError) void refetch();
@@ -230,13 +250,16 @@ export function ChatSidebarPanel({
   const plainList =
     !!singleList && (conversationScope === 'all' || isCollapsed);
   const list =
-    plainList && (listed.length > 0 || loadFailed) ? (
+    plainList &&
+    (listed.length > 0 ||
+      loadFailed ||
+      (hasNextPage && pageCount >= FILL_PAGES)) ? (
       <ChatSingleList
         compact={isCollapsed}
         conversations={listed}
         currentUserId={currentUserId}
         hasMore={hasNextPage}
-        isLoadingMore={isFetchingNextPage}
+        isLoadingMore={isFetchingNextPage || needsMore}
         labels={singleList?.labels}
         loadFailed={loadFailed && !isFetching}
         onLoadMore={loadMore}
@@ -257,13 +280,19 @@ export function ChatSidebarPanel({
         currentUserId={currentUserId}
         embedded
         emptyText={
-          quickFilter === 'unread' ? singleList?.labels.noUnread : undefined
+          conversationScope === 'all' && quickFilter === 'unread'
+            ? singleList?.labels.noUnread
+            : undefined
         }
         hasMoreConversations={conversationsQuery.hasNextPage}
         isFetchingMoreConversations={conversationsQuery.isFetchingNextPage}
         isLoading={
           conversationsQuery.isLoading ||
-          (!!singleList && listed.length === 0 && hasNextPage && !loadFailed)
+          (!!singleList &&
+            !list &&
+            listed.length === 0 &&
+            hasNextPage &&
+            !loadFailed)
         }
         list={list}
         onLoadMoreConversations={() => conversationsQuery.fetchNextPage()}

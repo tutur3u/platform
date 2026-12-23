@@ -15,6 +15,9 @@ export type ChatConversationScope = 'external' | 'personal' | 'workspaces';
 export type ChatListScope = ChatConversationScope | 'all';
 export type ChatConversationArchiveFilter = 'active' | 'all' | 'archived';
 
+/** The server refuses to list conversations further back than this. */
+export const LAST_CHAT_OFFSET = 1000;
+
 export const CHAT_QUICK_FILTERS = [
   'all',
   'unread',
@@ -233,12 +236,25 @@ export function filterChatConversations({
   });
 }
 
+/**
+ * In a channel the person never joined every message would count as unread, and
+ * opening it does not change that. So only their own conversations count.
+ */
+export function isUnreadChat(
+  conversation: Pick<ChatConversation, 'members' | 'unreadCount'>,
+  currentUserId: string
+) {
+  const own = getCurrentChatConversationMember(conversation, currentUserId);
+  return !!own && !own.archivedAt && conversation.unreadCount > 0;
+}
+
 /** AI chats are neither people nor channels: they stay under "all". */
 export function matchesChatQuickFilter(
-  conversation: Pick<ChatConversation, 'type' | 'unreadCount'>,
-  filter: ChatQuickFilter
+  conversation: Pick<ChatConversation, 'members' | 'type' | 'unreadCount'>,
+  filter: ChatQuickFilter,
+  currentUserId: string
 ) {
-  if (filter === 'unread') return conversation.unreadCount > 0;
+  if (filter === 'unread') return isUnreadChat(conversation, currentUserId);
   if (filter === 'people')
     return conversation.type === 'direct' || conversation.type === 'group';
   if (filter === 'channels') return conversation.type === 'channel';
@@ -346,7 +362,7 @@ function isGenericExternalTitle(title: string) {
 }
 
 export function getCurrentChatConversationMember(
-  conversation: ChatConversation,
+  conversation: Pick<ChatConversation, 'members'>,
   currentUserId: string
 ) {
   return conversation.members.find((member) => member.userId === currentUserId);

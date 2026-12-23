@@ -17,7 +17,10 @@ import { ChatExternalContextSidebar } from './chat-external-context-sidebar';
 import { LoadingState } from './chat-loading-state';
 import { ChatSharedContentSidebar } from './chat-shared-content-sidebar';
 import { ChatConversationFilterMenu, ChatSidebar } from './chat-sidebar';
-import { ChatPageFailure, type ChatSingleListLabels } from './chat-single-list';
+import {
+  type ChatListFailureLabels,
+  ChatPageFailure,
+} from './chat-single-list';
 import { ChatHeader, EmptyConversationState } from './chat-workspace-header';
 import { mergeConversationLatestMessage } from './chat-workspace-messages';
 import { CreateConversationDialog } from './create-conversation-dialog';
@@ -72,7 +75,7 @@ interface ChatWorkspaceProps {
   currentUserId: string;
   enableRootIntegrations?: boolean;
   /** Desktop app: said when the conversations do not load. */
-  failureLabels?: ChatSingleListLabels;
+  failureLabels?: ChatListFailureLabels;
   readOnly?: boolean;
   showSidebar?: boolean;
   variant?: 'standalone' | 'web';

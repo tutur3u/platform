@@ -2,6 +2,7 @@
 
 import {
   type InfiniteData,
+  type QueryClient,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -24,6 +25,7 @@ import {
   getInternalApiClient,
 } from '@tuturuuu/internal-api/client';
 import { chatQueryKeys } from './query-keys';
+import { LAST_CHAT_OFFSET } from './utils';
 
 export function useChatConversations(
   wsId: string,
@@ -54,7 +56,10 @@ export function useInfiniteChatConversations({
     ReturnType<typeof chatQueryKeys.conversationsInfinite>,
     number
   >({
-    getNextPageParam: (lastPage) => lastPage.nextOffset ?? undefined,
+    getNextPageParam: ({ nextOffset }) =>
+      nextOffset === null || nextOffset > LAST_CHAT_OFFSET
+        ? undefined
+        : nextOffset,
     initialPageParam: 0,
     queryFn: ({ pageParam }) =>
       listWorkspaceChatConversationsPage(wsId, {
@@ -71,6 +76,36 @@ export function useInfiniteChatConversations({
     ),
     staleTime: 15_000,
   });
+}
+
+/**
+ * Cuts every list back to its newest page. All pages that are loaded are asked
+ * for again after each new message, so a filter must not leave its own behind.
+ */
+export async function keepNewestChatConversations(
+  queryClient: QueryClient,
+  wsId: string
+) {
+  const lists = queryClient
+    .getQueriesData<InfiniteData<ChatConversationPage>>({
+      queryKey: [...chatQueryKeys.all(wsId), 'conversations'],
+    })
+    .filter(([, data]) => (data?.pages?.length ?? 0) > 1);
+  await Promise.all(
+    lists.map(async ([queryKey]) => {
+      // A request on its way would bring the other pages back.
+      await queryClient.cancelQueries({ exact: true, queryKey });
+      queryClient.setQueryData<InfiniteData<ChatConversationPage>>(
+        queryKey,
+        (data) =>
+          data && {
+            pageParams: data.pageParams.slice(0, 1),
+            pages: data.pages.slice(0, 1),
+          }
+      );
+      await queryClient.invalidateQueries({ exact: true, queryKey });
+    })
+  );
 }
 
 export function flattenChatConversationPages(

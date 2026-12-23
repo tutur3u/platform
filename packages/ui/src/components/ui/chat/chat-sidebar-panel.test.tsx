@@ -48,6 +48,7 @@ vi.mock('./create-conversation-dialog', () => ({
   },
 }));
 
+vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => null }));
 vi.mock('./hooks', () => ({
   flattenChatConversationPages: (
     data?: { pages?: { conversations?: ChatConversation[] }[] } | null

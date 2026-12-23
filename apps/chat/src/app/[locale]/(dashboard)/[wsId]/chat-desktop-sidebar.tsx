@@ -25,7 +25,6 @@ import { Input } from '@tuturuuu/ui/input';
 import { ToggleGroup, ToggleGroupItem } from '@tuturuuu/ui/toggle-group';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
 
 const ARCHIVE_FILTERS = ['active', 'archived', 'all'] as const;
 
@@ -38,7 +37,9 @@ interface ChatDesktopSidebarProps {
   isCollapsed: boolean;
   onArchiveFilterChange: (filter: ChatConversationArchiveFilter) => void;
   onCreateOpenChange: (open: boolean) => void;
+  onQuickFilterChange: (filter: ChatQuickFilter) => void;
   onSearchChange: (value: string) => void;
+  quickFilter: ChatQuickFilter;
   searchValue: string;
   wsId: string;
 }
@@ -57,7 +58,9 @@ export function ChatDesktopSidebar({
   isCollapsed,
   onArchiveFilterChange,
   onCreateOpenChange,
+  onQuickFilterChange,
   onSearchChange,
+  quickFilter,
   searchValue,
   wsId,
 }: ChatDesktopSidebarProps) {
@@ -65,7 +68,6 @@ export function ChatDesktopSidebar({
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [quickFilter, setQuickFilter] = useState<ChatQuickFilter>('all');
   const showsSites =
     normalizeChatConversationScope(
       searchParams.get('scope'),
@@ -167,7 +169,7 @@ export function ChatDesktopSidebar({
             className="justify-start gap-1"
             onValueChange={(value) => {
               // Pressing the chosen filter again keeps it.
-              if (value) setQuickFilter(value as ChatQuickFilter);
+              if (value) onQuickFilterChange(value as ChatQuickFilter);
               showSites(false);
             }}
             size="sm"
@@ -207,6 +209,8 @@ export function ChatDesktopSidebar({
         singleList={{
           labels: {
             loadFailed: t('conversations_load_failed'),
+            loadMore: t('load_more_conversations'),
+            noneRecent: t('no_recent_matches'),
             noUnread: t('no_unread_conversations'),
             tryAgain: t('try_again'),
           },

@@ -1,14 +1,13 @@
 'use client';
 
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Pin, RotateCw } from '@tuturuuu/icons';
+import { LoaderCircle, Pin, RotateCw } from '@tuturuuu/icons';
 import type { ChatConversation } from '@tuturuuu/internal-api';
 import { cn } from '@tuturuuu/utils/format';
 import { useLocale, useTranslations } from 'next-intl';
 import { type CSSProperties, type UIEvent, useRef } from 'react';
 import { Avatar, AvatarFallback, AvatarImage } from '../avatar';
 import { Button } from '../button';
-import { LoadingRegion, SkeletonListRow } from '../skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../tooltip';
 import {
   formatChatListTime,
@@ -20,15 +19,22 @@ import {
   getChatInitials,
   getConversationTitle,
   isChatConversationPinned,
+  isUnreadChat,
 } from './utils';
 
 const ROW_HEIGHT = 56;
 /** Near the end of the list, so the next page is there in time. */
 const LOAD_MORE_DISTANCE = 280;
 
-export interface ChatSingleListLabels {
+export interface ChatListFailureLabels {
   loadFailed: string;
   tryAgain: string;
+}
+
+export interface ChatSingleListLabels extends ChatListFailureLabels {
+  loadMore: string;
+  /** Nothing matches so far, but there are older conversations. */
+  noneRecent: string;
 }
 
 export interface ChatSingleListProps {
@@ -52,7 +58,7 @@ function ChatListFailure({
   onRetry,
 }: {
   compact?: boolean;
-  labels: ChatSingleListLabels;
+  labels: ChatListFailureLabels;
   onRetry: () => void;
 }) {
   const retry = (
@@ -93,7 +99,7 @@ export function ChatPageFailure({
   labels,
   query,
 }: {
-  labels?: ChatSingleListLabels;
+  labels?: ChatListFailureLabels;
   query: { isError: boolean; isFetching: boolean; refetch: () => unknown };
 }) {
   if (!labels || !query.isError || query.isFetching) return null;
@@ -117,7 +123,6 @@ export function ChatSingleList({
   onSelect,
   selectedConversationId,
 }: ChatSingleListProps) {
-  const t = useTranslations('chat');
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const virtualizer = useVirtualizer({
     count: conversations.length,
@@ -185,9 +190,25 @@ export function ChatSingleList({
           onRetry={onLoadMore}
         />
       ) : hasMore && !compact ? (
-        <LoadingRegion srLabel={t('loading_conversations')}>
-          <SkeletonListRow />
-        </LoadingRegion>
+        <div className="flex flex-col items-center gap-2 py-3">
+          {conversations.length === 0 && !isLoadingMore ? (
+            <p className="text-center text-muted-foreground text-xs">
+              {labels.noneRecent}
+            </p>
+          ) : null}
+          <Button
+            aria-busy={isLoadingMore}
+            onClick={() => {
+              if (!isLoadingMore) onLoadMore();
+            }}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            {isLoadingMore ? <LoaderCircle className="animate-spin" /> : null}
+            {labels.loadMore}
+          </Button>
+        </div>
       ) : null}
     </div>
   );
@@ -221,7 +242,7 @@ function ChatSingleListRow({
       ? conversation.members.find((member) => member.userId !== currentUserId)
           ?.user
       : null;
-  const unread = conversation.unreadCount > 0;
+  const unread = isUnreadChat(conversation, currentUserId);
   const unreadLabel = unread
     ? t('unread_messages_count', { count: conversation.unreadCount })
     : null;

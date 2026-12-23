@@ -12,7 +12,10 @@ export function getChatConversationTime(
   return conversation.latestMessage?.createdAt ?? conversation.updatedAt;
 }
 
-/** Pinned first, then the latest message, as the server lists them. */
+/**
+ * Pinned first, then the latest message. The server knows no pins in its order,
+ * so an old pinned conversation moves up once its page is loaded.
+ */
 export function sortChatConversations(
   conversations: ChatConversation[],
   currentUserId: string

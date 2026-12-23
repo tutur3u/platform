@@ -11,6 +11,7 @@ import {
   CHAT_CONVERSATION_TYPE_FILTERS,
   type ChatConversationArchiveFilter,
   type ChatConversationScope,
+  type ChatQuickFilter,
   normalizeChatConversationScope,
 } from '@tuturuuu/ui/chat/utils';
 import type { NavLink } from '@tuturuuu/ui/custom/navigation';
@@ -64,6 +65,8 @@ export function Structure({
   const [createOpen, setCreateOpen] = useState(false);
   const [archiveFilter, setArchiveFilter] =
     useState<ChatConversationArchiveFilter>('active');
+  // Kept here: the sidebar's content is built anew when it folds or opens.
+  const [quickFilter, setQuickFilter] = useState<ChatQuickFilter>('all');
   const [selectedTypes, setSelectedTypes] = useState<
     ChatConversation['type'][]
   >([...CHAT_CONVERSATION_TYPE_FILTERS]);
@@ -120,7 +123,9 @@ export function Structure({
           isCollapsed={isCollapsed}
           onArchiveFilterChange={setArchiveFilter}
           onCreateOpenChange={setCreateOpen}
+          onQuickFilterChange={setQuickFilter}
           onSearchChange={setSearchValue}
+          quickFilter={quickFilter}
           searchValue={searchValue}
           selectedTypes={selectedTypes}
           setIsCollapsed={setIsCollapsed}
@@ -164,7 +169,9 @@ function ChatResponsiveSidebar({
   isCollapsed,
   onArchiveFilterChange,
   onCreateOpenChange,
+  onQuickFilterChange,
   onSearchChange,
+  quickFilter,
   searchValue,
   selectedTypes,
   setIsCollapsed,
@@ -180,7 +187,9 @@ function ChatResponsiveSidebar({
   isCollapsed: boolean;
   onArchiveFilterChange: (filter: ChatConversationArchiveFilter) => void;
   onCreateOpenChange: (open: boolean) => void;
+  onQuickFilterChange: (filter: ChatQuickFilter) => void;
   onSearchChange: (value: string) => void;
+  quickFilter: ChatQuickFilter;
   searchValue: string;
   selectedTypes: ChatConversation['type'][];
   setIsCollapsed?: Dispatch<SetStateAction<boolean>>;
@@ -229,7 +238,9 @@ function ChatResponsiveSidebar({
         isCollapsed={isCollapsed}
         onArchiveFilterChange={onArchiveFilterChange}
         onCreateOpenChange={onCreateOpenChange}
+        onQuickFilterChange={onQuickFilterChange}
         onSearchChange={onSearchChange}
+        quickFilter={quickFilter}
         searchValue={searchValue}
         wsId={wsId}
       />

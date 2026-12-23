@@ -93,7 +93,7 @@ vi.mock('./chat-shared-content-sidebar', () => ({
 }));
 vi.mock('./chat-workspace-header', () => ({
   ChatHeader: () => null,
-  EmptyConversationState: () => null,
+  EmptyConversationState: () => <p>empty</p>,
 }));
 vi.mock('./create-conversation-dialog', () => ({
   CreateConversationDialog: (props: Record<string, unknown>) => {
@@ -110,7 +110,7 @@ function chat(title: string, more: Partial<ChatConversation> = {}) {
     archivedAt: null,
     id: title,
     latestMessage: null,
-    members: [],
+    members: [{ userId: 'me' }],
     metadata: {},
     title,
     type: 'direct',
@@ -154,7 +154,13 @@ afterEach(() => {
   document.documentElement.removeAttribute('data-desktop-shell');
 });
 
-const labels = { loadFailed: 'failed', noUnread: 'none', tryAgain: 'again' };
+const labels = {
+  loadFailed: 'failed',
+  loadMore: 'more',
+  noneRecent: 'none lately',
+  noUnread: 'none',
+  tryAgain: 'again',
+};
 function open({
   isCollapsed = false,
   scope = 'personal',
@@ -264,6 +270,68 @@ describe('the single chat list of the desktop app', () => {
     expect(state.list).toHaveBeenCalledTimes(3);
   });
 
+  it('looks only so far back by itself, and forgets it with the filter', async () => {
+    state.all = Array.from({ length: 400 }, (_, index) =>
+      chat(`Chat ${index}`)
+    );
+    const { client, filter } = open();
+    await opened('Chat 0');
+    filter('unread');
+    await screen.findByText('none lately');
+    expect(state.list).toHaveBeenCalledTimes(3);
+    fireEvent.click(screen.getByRole('button', { name: 'more' }));
+    await waitFor(() => expect(state.list).toHaveBeenCalledTimes(4));
+    await screen.findByText('none lately');
+
+    // Without the filter a new message asks for one page again, not for four.
+    filter('all');
+    await waitFor(() => expect(state.list).toHaveBeenCalledTimes(5));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    await act(() => client.invalidateQueries());
+    expect(state.list).toHaveBeenCalledTimes(6);
+    expect(state.list.mock.lastCall?.[1].offset).toBe(0);
+  });
+
+  it('ends where the server refuses to go further', async () => {
+    state.all = Array.from({ length: 1100 }, (_, index) =>
+      chat(`Chat ${index}`)
+    );
+    const { filter } = open();
+    await opened('Chat 0');
+    filter('unread');
+    for (let page = 4; page <= 26; page += 1) {
+      await screen.findByText('none lately');
+      fireEvent.click(screen.getByRole('button', { name: 'more' }));
+      await waitFor(() => expect(state.list).toHaveBeenCalledTimes(page));
+    }
+    expect(await screen.findByText('none')).toBeInTheDocument();
+    expect(state.list.mock.lastCall?.[1].offset).toBe(1000);
+    expect(screen.queryByRole('button', { name: 'more' })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('counts nothing as unread in a channel the person never joined', async () => {
+    const never = { type: 'channel', unreadCount: 9 } as const;
+    state.all = [
+      chat('Never joined', { ...never, members: [] }),
+      chat('Joined', never),
+    ];
+    const { filter } = open();
+    await opened('Never joined');
+    expect(screen.getAllByText('unread_messages_count 9')).toHaveLength(1);
+    filter('unread');
+    expect(rows()).toEqual(['Joined']);
+  });
+
+  it('does not speak of unread messages where no site is connected', async () => {
+    state.all = [];
+    state.query = 'scope=external';
+    const { filter } = open();
+    filter('unread');
+    await screen.findByText('empty_conversations_title');
+    expect(screen.queryByText('none')).toBeNull();
+  });
+
   it('says so when nothing is unread', async () => {
     state.all = [chat('Minh')];
     const { filter } = open();
@@ -284,7 +352,7 @@ describe('the single chat list of the desktop app', () => {
     ]);
     expect(said[1]?.parentElement?.className).toContain('md:hidden');
     // The page beside the list must not claim that there are none.
-    expect(screen.queryByText('empty_conversations_title')).toBeNull();
+    expect(screen.queryByText('empty')).toBeNull();
     state.failing = false;
     fireEvent.click(within(said[0]!).getByRole('button'));
     await opened('Minh');

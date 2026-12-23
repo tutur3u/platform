@@ -5,10 +5,9 @@ import {
 } from '@tuturuuu/internal-api';
 import { useState } from 'react';
 import { chatQueryKeys } from './query-keys';
+import { LAST_CHAT_OFFSET } from './utils';
 
 const PAGE_SIZE = 100;
-/** The server refuses to list conversations further back than this. */
-const LAST_OFFSET = 1000;
 
 interface KeptConversation {
   conversation: ChatConversation;
@@ -25,7 +24,7 @@ async function findConversation(
 ) {
   for (const archived of ['active', 'archived'] as const) {
     let offset: number | null = 0;
-    while (offset !== null && offset <= LAST_OFFSET) {
+    while (offset !== null && offset <= LAST_CHAT_OFFSET) {
       signal.throwIfAborted();
       const page = await listWorkspaceChatConversationsPage(wsId, {
         archived,
