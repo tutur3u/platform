@@ -69,6 +69,19 @@ describe('Structure top row', () => {
     expect(screen.queryByText('Dashboard')).toBeNull();
   });
 
+  it('gives narrow pages the height of the row, also when it replaces a sidebar', () => {
+    const height = () =>
+      document
+        .querySelector('main')
+        ?.style.getPropertyValue('--mobile-nav-height');
+    const view = render(<Frame topRow={<i />} />);
+    expect(height()).toBe('3rem');
+    view.rerender(<Frame />);
+    expect(height()).toBe('0px');
+    view.rerender(<Frame topRow={<i />} />);
+    expect(height()).toBe('3rem');
+  });
+
   it('keeps the page and its state when the row appears or goes', () => {
     const view = render(<Frame />);
     view.rerender(<Frame topRow={<i />} />);

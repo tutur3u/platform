@@ -124,7 +124,8 @@ export function Structure({
   sidebarHeaderHeight,
   topRow,
 }: StructureProps) {
-  const sidebarHidden = sidebarHiddenProp || Boolean(topRow);
+  const hasTopRow = Boolean(topRow);
+  const sidebarHidden = sidebarHiddenProp || hasTopRow;
   const isMobile = useIsMobile();
   const panelId = useId();
   const isMinimal = sidebarMinimal && !sidebarHidden;
@@ -157,11 +158,16 @@ export function Structure({
   // Content clears the measured top bar, which grows with the top safe area
   // when the app runs from the home screen.
   useLayoutEffect(() => {
-    if (sidebarHidden) return;
-    const nav = mobileNavRef.current;
     const main = mainRef.current;
+    if (hasTopRow && main) {
+      // Set here, not in the style below: when the measured bar goes, its
+      // cleanup removes the value after React has written that style.
+      main.style.setProperty('--mobile-nav-height', '3rem');
+      return () => main.style.removeProperty('--mobile-nav-height');
+    }
+    const nav = mobileNavRef.current;
     if (nav && main) return observeMobileHeaderHeight(nav, main);
-  }, [sidebarHidden]);
+  }, [hasTopRow, sidebarHidden]);
 
   const sidebarStyle = {
     '--sidebar-collapsed-width': sidebarCollapsedWidth,
@@ -174,8 +180,6 @@ export function Structure({
     // How much further down than the usual 1rem the page starts below a top
     // row. A viewport-tall page subtracts it from its height.
     '--page-top-row-offset': topRow ? '2.25rem' : undefined,
-    // Narrow pages size themselves with the height of the top bar.
-    '--mobile-nav-height': topRow ? '3rem' : undefined,
     ...(sidebarHeaderHeight
       ? { '--sidebar-header-height': sidebarHeaderHeight }
       : {}),
