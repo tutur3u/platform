@@ -356,6 +356,27 @@ $$;
 SELECT is(pg_temp.kept(), '_old3 _old4 _recent', 'a start removes the two oldest transactions and no more');
 SELECT pg_temp.approve_login('_cleanup', later) FROM pf;
 SELECT is(pg_temp.kept(), '_recent', 'a later start removes the rest and keeps one that expired within a day');
+-- With nothing old to remove, the search must stop at once instead of reading
+-- every row. The query comes from the function itself, not from a copy.
+INSERT INTO private.sso_transactions(ws_id, client_id, request_id_hash, in_response_to, handle_hash,
+    browser_binding_hash, acs_url, policy_revision, created_at, expires_at)
+  SELECT ws, client, encode(extensions.digest('_many' || n, 'sha256'), 'hex'), '_many' || n,
+    encode(extensions.digest('_many' || n, 'sha256'), 'hex'), repeat('b', 64), 'https://sp.pilot.test/acs/aBcD1234efGH', 3,
+    clock_timestamp(), clock_timestamp() + interval '4 minutes' FROM pf, generate_series(1, 5000) n;
+ANALYZE private.sso_transactions;
+CREATE FUNCTION pg_temp.cleanup_plan() RETURNS text LANGUAGE plpgsql AS $$
+DECLARE v_query text; v_line text; v_plan text := '';
+BEGIN
+  SELECT substring(p.prosrc FROM 'ARRAY\((.*SKIP LOCKED)\)') INTO STRICT v_query FROM pg_proc p
+    WHERE p.oid = 'private.sso_remove_old_transactions()'::regprocedure;
+  FOR v_line IN EXECUTE 'EXPLAIN (COSTS OFF) ' || v_query LOOP
+    v_plan := v_plan || v_line || E'\n';
+  END LOOP;
+  RETURN v_plan;
+END;
+$$;
+SELECT matches(pg_temp.cleanup_plan(), 'Index Cond: \([^\n]*expires_at < ', 'the clean-up search is limited by the expiry index');
+SELECT doesnt_match(pg_temp.cleanup_plan(), 'Seq Scan|Filter:', 'the clean-up search reads no unexpired rows');
 
 -- Signing certificates.
 CREATE FUNCTION pg_temp.cert(p text) RETURNS text LANGUAGE sql AS $$

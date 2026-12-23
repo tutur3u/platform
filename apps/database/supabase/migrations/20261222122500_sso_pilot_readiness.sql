@@ -97,12 +97,14 @@ CREATE TRIGGER sso_require_approved_email BEFORE UPDATE OF outcome ON private.ss
 -- receipts and audit events keep the ID without the row. Each start therefore
 -- removes up to two that expired over a day ago. More removals than starts means
 -- the table shrinks back to about one day of starts after any burst. SKIP LOCKED
--- keeps a start from waiting for another.
+-- keeps a start from waiting for another. now() is stable, so the index on
+-- expires_at ends the search at the first newer row; clock_timestamp() is volatile
+-- and would make every start read the whole table.
 CREATE FUNCTION private.sso_remove_old_transactions() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
   DELETE FROM private.sso_transactions WHERE id = ANY(ARRAY(
-    SELECT t.id FROM private.sso_transactions t WHERE t.expires_at < clock_timestamp() - interval '1 day'
+    SELECT t.id FROM private.sso_transactions t WHERE t.expires_at < now() - interval '1 day'
       ORDER BY t.expires_at LIMIT 2 FOR UPDATE SKIP LOCKED));
   RETURN NULL;
 END;
