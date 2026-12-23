@@ -27,8 +27,8 @@ EASY's reviewer login directly in App Store Connect.
 |---|---|---|
 | Admit | Checks that the approved commit is on `main` and its release CI passed | No |
 | Compile | The app and all its packages | No: no environment, identity token or secret |
-| Sign | Only this repository's scripts with Java or Apple's tools | One key, in one step |
-| Check | Compares ID, name, build number, servers and signer in the finished file | No |
+| Sign | Waits for an approval, then runs only this repository's scripts with Java or Apple's tools | One key, in one step |
+| Check | Compares ID, name, build number, servers, public keys and signer in the finished file | No |
 
 The sign job takes only the file whose SHA-256 the compile job reported. It
 unpacks and signs that file and never runs it. The files between the jobs expire
@@ -36,9 +36,20 @@ after a day. The checked file stays 14 days. Anyone with a GitHub account can
 download files of a public repository's runs, so a build must contain public
 values only.
 
-`scripts/ci/easy-parent-app-build.test.js` enforces these rules, and turns red
-when any of them is removed. The scripts that run next to a key belong to the
-security reviewer in `CODEOWNERS`.
+**GitHub holds a key back until `@vhpx` approves that run.** This covers every
+job of every workflow that names the environment, and administrators cannot skip
+it. It is a deliberate stop with a record. It does not stop someone who is signed
+in as `@vhpx`: that account can approve a run and change the setting.
+
+**The expected servers and public keys are in a reviewed file**,
+`distribution/identity.json` in the app folder. The build itself takes them from
+repository variables, which can change without a review. If a variable differs
+from the file, the sign job stops.
+
+`scripts/ci/easy-parent-app-build.test.js` checks the workflow's rules and turns
+red when any of them is removed. `CODEOWNERS` lists the scripts that run next to a
+key. The [checks before each approval](#before-approving-a-run) make sure that
+nobody changed them without the security reviewer.
 
 ## Settings
 
@@ -53,12 +64,16 @@ security reviewer in `CODEOWNERS`.
 
 ## 1. Create the environment
 
-Do this before any key exists. It releases a secret to `main` only, and
-administrators cannot bypass that.
+Do this before any key exists. It releases a secret to `main` only, after
+`@vhpx` approves the run, and administrators cannot bypass that. `81307469` is
+that account's ID. The same account starts the run, so it must be allowed to
+approve its own.
 
 ```bash
 gh api -X PUT repos/tutur3u/platform/environments/easy-store-beta --input - <<'JSON'
 {
+  "reviewers": [{ "type": "User", "id": 81307469 }],
+  "prevent_self_review": false,
   "deployment_branch_policy": {
     "protected_branches": false,
     "custom_branch_policies": true
@@ -70,8 +85,21 @@ gh api -X POST repos/tutur3u/platform/environments/easy-store-beta/deployment-br
 ```
 
 Then open **Settings → Environments → easy-store-beta** and clear *Allow
-administrators to bypass configured protection rules*. The key script reads these
-settings back and stops if they differ.
+administrators to bypass configured protection rules*.
+
+Read everything back, now and after every later change. A `PUT` that leaves out
+`reviewers` may remove the approval.
+
+```bash
+gh api repos/tutur3u/platform/environments/easy-store-beta \
+  --jq '{can_admins_bypass, protection_rules, deployment_branch_policy}'
+gh api repos/tutur3u/platform/environments/easy-store-beta/deployment-branch-policies \
+  --jq '.branch_policies'
+```
+
+It must show `can_admins_bypass: false`, `@vhpx` as the only required reviewer,
+and `main` as the only branch. The key script reads the same settings and creates
+no key if one differs.
 
 ## 2. Create the keys
 
@@ -83,8 +111,7 @@ env -i HOME="$HOME" PATH=/usr/bin:/bin bash distribution/create-key.sh ios "$fol
 
 The script stores each key directly in the environment and writes only a public
 file to `$folder`. The key reaches no file, command line or output, and nobody
-keeps a copy. If the Android key is lost, Google can reset it. If the iPhone key
-is lost, EASY needs a new certificate; the published app keeps working.
+keeps a copy. See [If a key is lost](#if-a-key-is-lost).
 
 **Android:** set `EASY_ANDROID_UPLOAD_CERTIFICATE` to the content of
 `upload-certificate.pem`.
@@ -105,9 +132,46 @@ is lost, EASY needs a new certificate; the published app keeps working.
 ## 3. Build
 
 Run **EASY Parent App Build** on `main` with the platform, a build number higher
-than every earlier one, and the approved full commit. Continue only when the
-whole run is green. The check job's summary shows the ID, version, build number
-and SHA-256.
+than every earlier one, and the approved full commit. After compiling, the run
+waits for the approval.
+
+### Before approving a run
+
+Approve only when all four are true. Refuse every other run that asks for this
+environment.
+
+1. The waiting run is `.github/workflows/easy-parent-app-build.yaml`, started by
+   hand on `main`, at the approved commit.
+2. The files that run next to a key have not changed since the commit the
+   security reviewer approved. If one has, it goes to that reviewer first. This
+   must print nothing:
+
+   ```bash
+   git diff --stat <reviewed commit> <commit of the run> -- \
+     .github/workflows/easy-parent-app-build.yaml \
+     .github/actions/select-xcode-ios-sdk \
+     apps/easy-learning-center-react-native/distribution \
+     scripts/ci/workflow-release-admission.mjs \
+     scripts/ci/independent-release-ci.mjs \
+     scripts/ci/release-relevant-ci.mjs \
+     scripts/ci/vitest-release-inputs.mjs
+   ```
+
+3. The environment still allows only `main`, cannot be bypassed, asks `@vhpx`,
+   and holds at most `EASY_ANDROID_UPLOAD_KEY` and `EASY_APPLE_DISTRIBUTION_KEY`.
+   Read it back as in step 1, then list the names:
+
+   ```bash
+   gh secret list --repo tutur3u/platform --env easy-store-beta
+   ```
+
+4. The compile job is green, and its log shows the SHA-256 of the unsigned file.
+
+Then approve this one run under **Review deployments** on its page. The unsigned
+file is kept for one day. After that, start a new run with the next build number.
+
+Continue only when the whole run is green. The check job's summary shows the ID,
+version, build number, servers and SHA-256.
 
 ## 4. Upload by hand
 
@@ -141,6 +205,27 @@ Admin, App Manager or Developer role.
 The first upload enrolls the app in Play App Signing. Google then holds the key
 that signs what testers install; EASY's key only proves who uploads.
 
+## If a key is lost
+
+**Android, before the first upload:** nothing is lost. Delete the secret and its
+certificate, then create a new key.
+
+**Android, after the first upload:** the owner of the Play developer account asks
+Google for an [upload key reset](https://support.google.com/googleplay/android-developer/answer/9842756)
+on the app's signing page and sends the new certificate as PEM. Installed apps
+keep working, because Google holds the key that signs them.
+
+**iPhone:** Apple has no reset, so EASY needs a new certificate. If Apple allows
+another one, create it and leave the old one alone. If not, EASY's own
+certificate may be revoked, but only when all three are true:
+
+1. Its key is lost or leaked.
+2. Its serial number was compared with the one in `EASY_APPLE_CERTIFICATE`.
+3. The company's owner has agreed to exactly this revocation.
+
+There is no exception for any other certificate. Apps already in the App Store
+keep working. Builds not yet submitted for review may become invalid.
+
 ## Undo
 
 Stop at the first error, note which steps finished, and undo only those.
@@ -148,12 +233,15 @@ Stop at the first error, note which steps finished, and undo only those.
 | Step that finished | Undo |
 |---|---|
 | Environment | Delete it if it holds no key |
+| Public file written, key not sent | Delete the file. There is no key, and the script refuses to start while the file exists |
+| Stopped while sending the key | The secret, the file or both may exist. List the names in the environment, delete what is there, then start with a new key |
+| Key stored, but the script could not read its name back | The secret and the file belong together. Find the name in the environment by hand and keep both, or delete both |
 | Key stored, but a later step failed | Delete that secret and its public file, then start with a new key |
-| Apple certificate | Leave it. Never revoke a certificate while deciding what went wrong |
+| Apple certificate | Leave it. Never revoke a certificate while deciding what went wrong. The only exception is under [If a key is lost](#if-a-key-is-lost) |
 | App ID | Delete it if no build was uploaded. Otherwise leave it |
 | EASY's profile | Delete that profile and `EASY_APPLE_PROFILE` |
 | Workflow | Revert its commit. No setting of the Tuturuuu app changes |
 | Cancelled run | Nothing; the runner is discarded |
 | iPhone build uploaded | It cannot be deleted. Expire it in TestFlight and use a new build number |
 | Android build uploaded | Replace it with a higher build number. For a new key, ask Google for an upload key reset |
-| A key seen in a log or message | Treat it as leaked. Android: request a reset. iPhone: have the Account Holder revoke **EASY's** certificate after comparing its serial number with `EASY_APPLE_CERTIFICATE` |
+| A key seen in a log or message | Treat it as leaked and delete the secret at once. Android: request a reset. iPhone: ask for the revocation under [If a key is lost](#if-a-key-is-lost) |

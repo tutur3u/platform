@@ -30,11 +30,14 @@ esac
 file="$2/$file"
 [ ! -e "$file" ] || fail "$file exists"
 
-# The environment must release a secret to main only, before one is stored.
+# The environment must release a secret to main only, and only after @vhpx (the
+# number is that account's ID) approves the run, before one is stored.
 settings="$("$gh" api "repos/$repository/environments/$environment")" ||
   fail "create the environment $environment first"
 /usr/bin/jq -e '.can_admins_bypass == false and .deployment_branch_policy.custom_branch_policies == true' \
   > /dev/null <<< "$settings" || fail "$environment is not limited, or administrators can bypass it"
+/usr/bin/jq -e '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]? | [.type, .reviewer.id]] == [["User", 81307469]]' \
+  > /dev/null <<< "$settings" || fail "$environment must ask @vhpx, and nobody else, to approve each run"
 branches="$("$gh" api "repos/$repository/environments/$environment/deployment-branch-policies")"
 /usr/bin/jq -e '[.branch_policies[] | [.name, .type]] == [["main", "branch"]]' \
   > /dev/null <<< "$branches" || fail "$environment must allow the main branch and nothing else"

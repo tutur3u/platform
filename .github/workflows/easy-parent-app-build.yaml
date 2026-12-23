@@ -32,7 +32,8 @@ concurrency:
 permissions:
   contents: read
 
-# Public values that end up inside the app.
+# Public values that end up inside the app. The sign and check jobs compare them
+# with the reviewed values in the app's distribution/identity.json.
 env:
   NEXT_PUBLIC_SUPABASE_URL: ${{ vars.PRODUCTION_SUPABASE_URL }}
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.PRODUCTION_SUPABASE_PUBLISHABLE_KEY }}
@@ -163,7 +164,8 @@ jobs:
           retention-days: 1
           compression-level: 0
 
-  # The two sign jobs install no package, restore no cache and run only this
+  # Each sign job waits until @vhpx approves this run in the environment; GitHub
+  # holds the key back until then. The two sign jobs install no package, restore no cache and run only this
   # repository's scripts with Java or Apple's tools. Each sees one key, and only
   # in the step that signs.
   sign-android:

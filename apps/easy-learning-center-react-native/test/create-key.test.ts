@@ -14,9 +14,21 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+const reviewer = (login: string, id: number, type = 'User') => ({
+  type,
+  reviewer: { login, id },
+});
+const asks = (...reviewers: object[]) => ({
+  protection_rules: [
+    { type: 'required_reviewers', prevent_self_review: false, reviewers },
+    { type: 'branch_policy' },
+  ],
+});
+const vhpx = reviewer('vhpx', 81307469);
 const limited = {
   can_admins_bypass: false,
   deployment_branch_policy: { custom_branch_policies: true },
+  ...asks(vhpx),
 };
 const main = [{ name: 'main', type: 'branch' }];
 const ready = ['/usr/bin/jq', '/usr/bin/openssl'].every(existsSync);
@@ -144,6 +156,38 @@ esac
       'a tag called main may use it',
       { branches: [{ name: 'main', type: 'tag' }] },
       'nothing else',
+    ],
+    [
+      'nobody has to approve a run',
+      {
+        settings: {
+          ...limited,
+          protection_rules: [{ type: 'branch_policy' }],
+        },
+      },
+      'approve each run',
+    ],
+    [
+      'the reviewer list is empty',
+      { settings: { ...limited, ...asks() } },
+      'approve each run',
+    ],
+    [
+      'somebody else approves',
+      { settings: { ...limited, ...asks(reviewer('other', 1)) } },
+      'approve each run',
+    ],
+    [
+      'somebody else may approve too',
+      { settings: { ...limited, ...asks(vhpx, reviewer('other', 1)) } },
+      'approve each run',
+    ],
+    [
+      'a team with the same number approves',
+      {
+        settings: { ...limited, ...asks(reviewer('team', 81307469, 'Team')) },
+      },
+      'approve each run',
     ],
     ['a key exists', { stored: ['EASY_ANDROID_UPLOAD_KEY'] }, 'exists'],
   ])('creates nothing when %s', (_name, given, message) => {

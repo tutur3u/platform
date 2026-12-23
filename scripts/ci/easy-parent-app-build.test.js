@@ -23,15 +23,19 @@ const SIGNING_ACTIONS =
 
 const text = (value) => JSON.stringify(value);
 const same = (left, right) => text(left) === text(right);
+/** Every mention counts, so toJSON(secrets) is found as well. */
 const secretsIn = (value) =>
-  [...text(value).matchAll(/secrets[.[][^}]*/gu)].map(([found]) =>
+  [...text(value).matchAll(/\bsecrets\b[^}]*/giu)].map(([found]) =>
     found.trim()
   );
 
 /** Lists every broken rule; an empty list means the signing keys are safe. */
-function problems({ jobs, permissions, on }) {
+function problems({ jobs, ...shared }) {
+  const { permissions, on } = shared;
   const found = [];
   const rule = (holds, message) => holds || found.push(message);
+
+  rule(secretsIn(shared).length === 0, 'no secret for every job');
 
   rule(same(Object.keys(on), ['workflow_dispatch']), 'started by hand only');
   const { inputs } = on.workflow_dispatch;
@@ -210,6 +214,22 @@ for (const [rule, change] of [
       }),
   ],
   [
+    'compile-ios: no secret',
+    ({ jobs }) =>
+      (step(jobs, 'compile-ios', 'Compile').env = {
+        ALL: '${{ toJSON(secrets) }}',
+      }),
+  ],
+  [
+    'no secret for every job',
+    (w) => (w.env.KEY = '${{ secrets.EASY_ANDROID_UPLOAD_KEY }}'),
+  ],
+  [
+    'ios: one key in one step',
+    ({ jobs }) =>
+      (step(jobs, 'sign-ios', 'Sign').env.OTHER = "${{ SECRETS['OTHER'] }}"),
+  ],
+  [
     'android: admitted first',
     ({ jobs }) => delete jobs['compile-android'].needs,
   ],
@@ -281,6 +301,17 @@ test('code that runs next to a signing key needs the security reviewer', () => {
     assert.match(owners, new RegExp(`^/${folder} +@vhpx$`, 'mu'));
     assert.equal(classifyReview([`${folder}any.sh`]).required, true);
   }
+});
+
+test("no other workflow or action names EASY's environment", () => {
+  const github = path.join(root, '.github');
+  const naming = fs
+    .readdirSync(github, { recursive: true })
+    .filter((file) => /\.ya?ml$/u.test(file))
+    .filter((file) =>
+      /easy-store-beta/iu.test(fs.readFileSync(path.join(github, file), 'utf8'))
+    );
+  assert.deepEqual(naming, [path.join('workflows', FILE)]);
 });
 
 test("the Tuturuuu app's store workflow does not know EASY", () => {
