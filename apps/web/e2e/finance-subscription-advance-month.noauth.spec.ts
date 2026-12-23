@@ -59,7 +59,7 @@ test.describe('subscription invoice advance billing', () => {
     ).toBeTruthy();
   });
 
-  test('keeps future months selectable after the configured group end @quarantine', async ({
+  test('keeps future months selectable after the configured group end', async ({
     browser,
     request,
   }) => {
@@ -92,6 +92,16 @@ test.describe('subscription invoice advance billing', () => {
           id: workspaceId,
           name: `E2E Finance Advance ${suffix}`,
           personal: false,
+        },
+      });
+      // Invoices are off in a new workspace until this setting is on.
+      await postRestRow({
+        request,
+        table: 'workspace_configs',
+        data: {
+          id: 'ENABLE_FINANCE_INVOICES',
+          value: 'true',
+          ws_id: workspaceId,
         },
       });
       await postRestRow({

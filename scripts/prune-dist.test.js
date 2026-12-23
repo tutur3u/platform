@@ -37,3 +37,23 @@ test('only outputs the current sources emit stay in dist', (t) => {
   for (const file of live)
     assert.ok(fs.existsSync(path.join(root, 'dist', file)), file);
 });
+
+test('the Hive image copies the script its package builds call', () => {
+  const root = path.join(__dirname, '..');
+  const { scripts } = JSON.parse(
+    fs.readFileSync(path.join(root, 'packages/types/package.json'), 'utf8')
+  );
+  assert.match(scripts.build, /scripts\/prune-dist\.js/);
+  const dockerfile = fs.readFileSync(
+    path.join(root, 'apps/hive/Dockerfile'),
+    'utf8'
+  );
+  const builder = dockerfile.slice(
+    dockerfile.indexOf(' AS builder'),
+    dockerfile.indexOf(' AS runner')
+  );
+  const copy = builder.search(
+    /^COPY .*scripts\/prune-dist\.js.* \.\/scripts\/$/m
+  );
+  assert.ok(copy > 0 && copy < builder.indexOf('turbo:local run build'));
+});
