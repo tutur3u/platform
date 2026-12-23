@@ -39,6 +39,7 @@ export function isReservedInternalAppName(name: string) {
  * them either, so no external app can mint bearers shaped like their tokens.
  */
 export const INTERNAL_TOKEN_TARGETS = [
+  'desktop',
   'managed-tuturuuu',
   'profile-media-upload',
 ] as const;

@@ -195,8 +195,10 @@ Coverage: `apps/web/src/app/[locale]/(auth)/login/form-focused-sign-in.test.tsx`
 ### Signed-in continue for first-party apps
 
 Scope: Worker-only first-party targets (`WORKER_ONLY_REDEEM_TARGETS` in
-`@tuturuuu/auth/app-redeem-proof`, today Mastermind), whose handoffs are bound
-to the browser's PKCE verifier and redeemable only with the Worker's proof.
+`@tuturuuu/auth/app-redeem-proof`, today Mastermind and Worlds), whose handoffs
+are bound to the browser's PKCE verifier and redeemable only with the Worker's
+proof. `desktop` is on that list too, so that every general route refuses it. It
+has no app domain and never continues here.
 Apex-mounted apps (Mail, Calendar, Meet, Contacts at `tuturuuu.com/<app>`)
 read the shared session directly and need no handoff. Default: when the
 browser carries a central session cookie, the satellite sends it to

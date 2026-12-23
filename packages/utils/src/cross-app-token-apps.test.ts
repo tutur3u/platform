@@ -4,6 +4,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { APP_DOMAIN_MAP } from './internal-domains';
 
+/** Targets without a web address. As a domain, any link could ask for a code. */
+const TARGETS_WITHOUT_DOMAIN = ['desktop'];
+
 const migrationsDir = join(
   __dirname,
   '../../../apps/database/supabase/migrations'
@@ -34,6 +37,10 @@ describe('cross-app token app allowlist', () => {
     const domainNames = [...new Set(APP_DOMAIN_MAP.map(({ name }) => name))];
 
     expect(domainNames).toContain('workspace');
-    expect([...latestSqlInternalAppNames()].sort()).toEqual(domainNames.sort());
+    for (const name of TARGETS_WITHOUT_DOMAIN)
+      expect(domainNames).not.toContain(name);
+    expect([...latestSqlInternalAppNames()].sort()).toEqual(
+      [...domainNames, ...TARGETS_WITHOUT_DOMAIN].sort()
+    );
   });
 });

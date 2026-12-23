@@ -8,6 +8,7 @@
         "$TURBO_ROOT$/bun.lock",
         "$TURBO_ROOT$/apps/*/*.{cjs,js,json,mjs,mts,ts,tsx}",
         "$TURBO_ROOT$/apps/*/{cloudflare,i18n,lib,messages,src}/**",
+        "$TURBO_ROOT$/apps/database/supabase/migrations/**",
         "$TURBO_ROOT$/packages/*/*.{cjs,js,json,mjs,mts,ts,tsx}",
         "$TURBO_ROOT$/packages/*/{emails,messages,react,src}/**"
       ]

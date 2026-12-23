@@ -301,6 +301,27 @@ describe('signed-in continue for a first-party app', () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
+  it('never issues a code for the return address of the desktop app', async () => {
+    for (const end of ['', '?nextUrl=%2F', '#code=x']) {
+      const returnUrl = `https://desktop.tuturuuu.com/signed-in${end}`;
+      const params = query({ returnUrl });
+      expectLogin((await open(params)).location, params);
+      const response = await POST(
+        new NextRequest('https://tuturuuu.com/api/v1/auth/cross-app-return', {
+          method: 'POST',
+          headers: { ...navigation, origin: 'https://tuturuuu.com' },
+          body: JSON.stringify({
+            codeChallenge: CHALLENGE,
+            codeChallengeMethod: 'S256',
+            returnUrl,
+          }),
+        })
+      );
+      expect(await response.text()).not.toContain('handoff-token');
+    }
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
   it('keeps interactive sign-ins and other apps on the sign-in page', async () => {
     for (const params of [
       query({ confirmAccount: '1' }),

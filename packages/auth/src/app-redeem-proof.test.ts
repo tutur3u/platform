@@ -1,14 +1,39 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createAppRedeemProof,
   requiresWorkerRedeemProof,
   verifyAppRedeemProof,
+  WORKER_ONLY_REDEEM_TARGETS,
 } from './app-redeem-proof';
 
 describe('Worker-only redeem proof', () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  it('applies to Mastermind and Worlds', () => {
+  it('names the same targets as the newest database list', () => {
+    const folder = join(
+      __dirname,
+      '../../../apps/database/supabase/migrations'
+    );
+    const list = readdirSync(folder)
+      .filter((file) => file.endsWith('.sql'))
+      .sort()
+      .reverse()
+      .map((file) =>
+        /function private\.cross_app_worker_only_target_names\(\)[\s\S]*?array\[([\s\S]*?)\]::text\[\]/iu.exec(
+          readFileSync(join(folder, file), 'utf8')
+        )
+      )
+      .find((match) => match !== null)?.[1];
+    const names = [...(list ?? '').matchAll(/'([^']+)'/gu)].map(
+      ([, name]) => name
+    );
+    expect(names.sort()).toEqual([...WORKER_ONLY_REDEEM_TARGETS].sort());
+  });
+
+  it('applies to Desktop, Mastermind and Worlds', () => {
+    expect(requiresWorkerRedeemProof('desktop')).toBe(true);
     expect(requiresWorkerRedeemProof(' Mastermind ')).toBe(true);
     expect(requiresWorkerRedeemProof('worlds')).toBe(true);
     expect(requiresWorkerRedeemProof('calendar')).toBe(false);

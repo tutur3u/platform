@@ -10,6 +10,7 @@ import { getServerTokenSecretCandidates } from '@tuturuuu/utils/app-coordination
  */
 export const APP_REDEEM_PROOF_HEADER = 'x-tuturuuu-app-redeem-proof';
 export const WORKER_ONLY_REDEEM_TARGETS: readonly string[] = [
+  'desktop',
   'mastermind',
   'worlds',
 ];
