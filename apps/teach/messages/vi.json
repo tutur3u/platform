@@ -1438,6 +1438,7 @@
     "scheduleSaved": "Đã lưu lịch học.",
     "scheduleSaveError": "Không lưu được lịch học.",
     "scheduleTitle": "Lịch học",
+    "selectLesson": "Lớp có nhiều buổi học trong ngày này. Hãy chọn buổi cần điểm danh.",
     "sessionCount": "{count} buổi học",
     "startDate": "Ngày bắt đầu",
     "summaryTotal": "Tổng",

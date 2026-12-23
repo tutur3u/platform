@@ -2,6 +2,7 @@ import {
   requireTeachWorkspaceAccess,
   validateTeachCourse,
 } from '@tuturuuu/education-core/teach/api';
+import { saveClassAttendance } from '@tuturuuu/utils/class-attendance-save';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withSessionAuth } from '@/lib/api-auth';
@@ -14,6 +15,7 @@ const RouteParamsSchema = z.object({
 const AttendanceSchema = z.object({
   date: z.string().date(),
   notes: z.string().optional(),
+  session_id: z.guid().nullable().optional(),
   status: z.enum(['PRESENT', 'ABSENT', 'LATE', 'NONE']),
   user_id: z.guid(),
 });
@@ -155,7 +157,7 @@ export const GET = withSessionAuth(
 
     const { data, error } = await access.sbAdmin
       .from('user_group_attendance')
-      .select('date, notes, status, user_id')
+      .select('date, notes, session_id, status, user_id')
       .eq('group_id', parsedParams.data.courseId)
       .eq('date', parsedDate ?? '');
 
@@ -228,8 +230,7 @@ export const POST = withSessionAuth(
       );
     }
 
-    const date = parsedBody.data[0]?.date;
-    if (!date) {
+    if (!parsedBody.data.length) {
       return NextResponse.json(
         { message: 'Date is required' },
         { status: 400 }
@@ -255,48 +256,21 @@ export const POST = withSessionAuth(
       );
     }
 
-    const toDelete = parsedBody.data
-      .filter((entry) => entry.status === 'NONE')
-      .map((entry) => entry.user_id);
-    const toUpsert = parsedBody.data
-      .filter((entry) => entry.status !== 'NONE')
-      .map((entry) => ({
-        date: entry.date,
-        group_id: parsedParams.data.courseId,
-        notes: entry.notes ?? '',
-        status: entry.status,
-        user_id: entry.user_id,
-      }));
-
-    if (toDelete.length) {
-      const { error } = await access.sbAdmin
-        .from('user_group_attendance')
-        .delete()
-        .eq('group_id', parsedParams.data.courseId)
-        .eq('date', date)
-        .in('user_id', toDelete);
-
-      if (error) {
-        console.error('Failed to delete Teach attendance', { error });
-        return NextResponse.json(
-          { message: 'Error deleting attendance' },
-          { status: 500 }
-        );
-      }
-    }
-
-    if (toUpsert.length) {
-      const { error } = await access.sbAdmin
-        .from('user_group_attendance')
-        .upsert(toUpsert);
-
-      if (error) {
-        console.error('Failed to save Teach attendance', { error });
-        return NextResponse.json(
-          { message: 'Error saving attendance' },
-          { status: 500 }
-        );
-      }
+    try {
+      const problem = await saveClassAttendance({
+        actorAuthUid: context.user.id,
+        entries: parsedBody.data,
+        groupId: parsedParams.data.courseId,
+        sbAdmin: access.sbAdmin,
+        wsId: access.normalizedWsId,
+      });
+      if (problem) return NextResponse.json(problem, { status: 400 });
+    } catch (error) {
+      console.error('Failed to save Teach attendance', { error });
+      return NextResponse.json(
+        { message: 'Error saving attendance' },
+        { status: 500 }
+      );
     }
 
     return NextResponse.json({ message: 'success' });

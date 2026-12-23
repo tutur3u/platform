@@ -6,6 +6,7 @@ import {
   resolveRequestActorAuthUid,
   resolveUserGroupRouteWorkspaceId,
 } from '@tuturuuu/users-core/lib/user-groups/route-helpers';
+import { saveClassAttendance } from '@tuturuuu/utils/class-attendance-save';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
@@ -43,61 +44,43 @@ type AttendanceResponseRow = {
 
 type UntypedSchemaClient = {
   from: (table: string) => any;
-  rpc: (fn: string, args: Record<string, unknown>) => Promise<{ error: any }>;
 };
 
 function privateSchema(sbAdmin: TypedSupabaseClient): UntypedSchemaClient {
   return (sbAdmin as any).schema('private') as UntypedSchemaClient;
 }
 
-async function validateSessionIds({
-  allowCancelled = false,
+async function isLessonOnDate({
   date,
   groupId,
   sbAdmin,
-  sessionIds,
+  sessionId,
   wsId,
 }: {
-  allowCancelled?: boolean;
   date: string;
   groupId: string;
   sbAdmin: TypedSupabaseClient;
-  sessionIds: string[];
+  sessionId: string;
   wsId: string;
 }) {
-  const uniqueSessionIds = Array.from(new Set(sessionIds.filter(Boolean)));
-  if (uniqueSessionIds.length === 0) return true;
-
-  let sessionQuery = privateSchema(sbAdmin)
+  const { data, error } = (await privateSchema(sbAdmin)
     .from('workspace_user_group_sessions')
     .select('id, starts_at, start_timezone, status')
     .eq('ws_id', wsId)
-    .eq('group_id', groupId);
-
-  if (!allowCancelled) {
-    sessionQuery = sessionQuery.eq('status', 'scheduled');
-  }
-
-  const { data, error } = (await sessionQuery.in('id', uniqueSessionIds)) as {
+    .eq('group_id', groupId)
+    .in('id', [sessionId])) as {
     data: PrivateSessionRow[] | null;
     error: unknown;
   };
 
   if (error) throw error;
 
-  const validIds = new Set(
-    (data ?? [])
-      .filter((session) => {
-        const localDate = new Date(session.starts_at).toLocaleDateString(
-          'en-CA',
-          { timeZone: session.start_timezone }
-        );
-        return localDate === date;
-      })
-      .map((session) => session.id)
+  return (data ?? []).some(
+    (session) =>
+      new Date(session.starts_at).toLocaleDateString('en-CA', {
+        timeZone: session.start_timezone,
+      }) === date
   );
-
-  return uniqueSessionIds.every((sessionId) => validIds.has(sessionId));
 }
 
 export async function GET(req: Request, { params }: Params) {
@@ -151,12 +134,11 @@ export async function GET(req: Request, { params }: Params) {
 
   if (sessionId) {
     try {
-      const validSession = await validateSessionIds({
-        allowCancelled: true,
+      const validSession = await isLessonOnDate({
         date,
         groupId,
         sbAdmin,
-        sessionIds: [sessionId],
+        sessionId,
         wsId: normalizedWsId,
       });
 
@@ -236,55 +218,20 @@ export async function POST(req: Request, { params }: Params) {
     );
   }
 
-  const payload = parsed.data;
-  const date = payload[0]?.date;
-
-  if (!date) {
+  if (!parsed.data.length) {
     return NextResponse.json({ message: 'Date is required' }, { status: 400 });
   }
 
-  const sbAdmin = await createAdminClient();
-  const sessionIds = payload
-    .map((entry) => entry.session_id)
-    .filter((sessionId): sessionId is string => Boolean(sessionId));
-
   try {
-    const validSessions = await validateSessionIds({
-      date,
+    const problem = await saveClassAttendance({
+      actorAuthUid: await resolveRequestActorAuthUid(req),
+      entries: parsed.data,
       groupId,
-      sbAdmin,
-      sessionIds,
+      sbAdmin: await createAdminClient(),
       wsId: normalizedWsId,
     });
-
-    if (!validSessions) {
-      return NextResponse.json(
-        { message: 'Invalid attendance session' },
-        { status: 400 }
-      );
-    }
+    if (problem) return NextResponse.json(problem, { status: 400 });
   } catch (error) {
-    console.error('Error validating group attendance session:', error);
-    return NextResponse.json(
-      { message: 'Error saving attendance' },
-      { status: 500 }
-    );
-  }
-
-  const actorAuthUid = await resolveRequestActorAuthUid(req);
-
-  const { error } = await privateSchema(sbAdmin).rpc(
-    'admin_save_user_group_attendance_with_audit_actor',
-    {
-      p_actor_auth_uid: actorAuthUid ?? undefined,
-      p_date: date,
-      p_group_id: groupId,
-      p_payload: payload,
-      p_ws_id: normalizedWsId,
-    }
-  );
-
-  if (error) {
     console.error('Error saving group attendance:', error);
     return NextResponse.json(
       { message: 'Error saving attendance' },

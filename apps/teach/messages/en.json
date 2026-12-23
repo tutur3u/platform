@@ -1438,6 +1438,7 @@
     "scheduleSaved": "Schedule saved.",
     "scheduleSaveError": "Could not save schedule.",
     "scheduleTitle": "Class schedule",
+    "selectLesson": "This class has more than one lesson on this day. Choose the lesson to mark.",
     "sessionCount": "{count} session(s)",
     "startDate": "Start date",
     "summaryTotal": "Total",

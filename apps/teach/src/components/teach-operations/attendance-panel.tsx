@@ -24,6 +24,7 @@ import { resolveUserFullName } from '@tuturuuu/utils/name-helper';
 import { useFormatter, useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 import { AttendanceCalendar } from './attendance-calendar';
+import { AttendanceLessonPicker } from './attendance-lesson-picker';
 import { AttendanceSchedulePanel } from './attendance-schedule-panel';
 import {
   ATTENDANCE_STATUSES,
@@ -32,9 +33,10 @@ import {
   dateStartUtcIso,
   formatDateInTimezone,
   getAttendanceSummary,
+  lessonsForDate,
+  marksForLesson,
   parseIsoDate,
   pickInitialAttendanceDate,
-  sessionsForDate,
   todayIsoDate,
   toMonthKey,
 } from './attendance-utils';
@@ -58,6 +60,7 @@ export function AttendancePanel({
   const fallbackDate = course.starting_date ?? todayIsoDate();
   const [pickedDate, setPickedDate] = useState<string | null>(null);
   const [pickedMonth, setPickedMonth] = useState<Date | null>(null);
+  const [chosenLessonId, setChosenLessonId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Record<string, TeachAttendanceEntry>>({});
   const sessionRange = useMemo(() => {
     const fromDate = course.starting_date ?? todayIsoDate();
@@ -122,16 +125,21 @@ export function AttendancePanel({
     .filter((day) => day >= todayIsoDate())
     .sort()
     .slice(0, 7);
-  const attendanceByUser = new Map(
-    (attendanceQuery.data?.data ?? []).map((entry) => [entry.user_id, entry])
-  );
-  const selectedHasSession = sessionsForDate(sessionDates, date).length > 0;
-  const userIds = members.map((member) => member.id);
-  const summary = getAttendanceSummary(
+  const lessons = lessonsForDate(sessionsQuery.data?.data ?? [], date);
+  const lessonId =
+    lessons.length === 1
+      ? lessons[0]!.id
+      : (lessons.find(({ id }) => id === chosenLessonId)?.id ?? null);
+  const marks = marksForLesson(
     attendanceQuery.data?.data ?? [],
-    userIds,
-    draft
+    lessonId,
+    lessons.length
   );
+  const attendanceByUser = new Map(
+    marks.map((entry) => [entry.user_id, entry])
+  );
+  const userIds = members.map((member) => member.id);
+  const summary = getAttendanceSummary(marks, userIds, draft);
 
   const pendingCount = Object.keys(draft).length;
 
@@ -160,10 +168,17 @@ export function AttendancePanel({
 
   // Marks stay in the draft until a save succeeds, so this also covers a
   // running save.
-  const openDate = (nextDate: string) => {
-    if (nextDate !== date && pendingCount) {
+  const hasUnsavedMarks = () => {
+    if (pendingCount) {
       toast.warning(t('pendingChanges', { count: pendingCount }));
-      return;
+    }
+    return pendingCount > 0;
+  };
+
+  const openDate = (nextDate: string) => {
+    if (nextDate !== date) {
+      if (hasUnsavedMarks()) return;
+      setChosenLessonId(null);
     }
     setPickedDate(nextDate);
     setPickedMonth(parseIsoDate(nextDate));
@@ -187,6 +202,7 @@ export function AttendancePanel({
         ...current,
         date,
         notes: update.notes ?? current.notes ?? '',
+        session_id: lessonId,
         status: update.status ?? current.status,
       },
     }));
@@ -292,7 +308,17 @@ export function AttendancePanel({
           <SummaryTile label={t('summaryUnset')} value={summary.notMarked} />
         </div>
 
-        {selectedHasSession ? (
+        {lessons.length > 1 ? (
+          <AttendanceLessonPicker
+            lessonId={lessonId}
+            lessons={lessons}
+            onSelect={(nextLessonId) => {
+              if (!hasUnsavedMarks()) setChosenLessonId(nextLessonId);
+            }}
+          />
+        ) : null}
+
+        {lessonId ? (
           <div className="grid gap-3 lg:grid-cols-2">
             {members.map((member) => {
               const entry = getEffectiveEntry(member.id);
@@ -399,7 +425,7 @@ export function AttendancePanel({
               );
             })}
           </div>
-        ) : (
+        ) : lessons.length ? null : (
           <div className="rounded-lg border border-border border-dashed bg-muted/50 p-8 text-center">
             <p className="font-semibold text-2xl">{t('noSessionTitle')}</p>
             <p className="mx-auto mt-2 max-w-xl text-muted-foreground">

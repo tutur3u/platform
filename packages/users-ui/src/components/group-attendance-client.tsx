@@ -487,8 +487,12 @@ export default function GroupAttendanceClient({
     return { total, present, absent, late, notAttended };
   }, [members, getEffectiveEntry]);
 
+  // With several lessons that day, a mark needs one of them.
+  const needsLesson = currentDateSessions.length > 1 && !selectedSession;
   const canEditSelectedAttendance =
-    canUpdateAttendance && selectedSession?.status !== 'cancelled';
+    canUpdateAttendance &&
+    !needsLesson &&
+    selectedSession?.status !== 'cancelled';
 
   return (
     <div className="@container grid min-w-0 @min-[72rem]:grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)] @min-[72rem]:items-start gap-4">

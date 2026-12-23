@@ -29,6 +29,8 @@ export type TeachAttendanceStatus = 'PRESENT' | 'ABSENT' | 'LATE' | 'NONE';
 export interface TeachAttendanceEntry {
   date: string;
   notes?: string | null;
+  /** The lesson the mark belongs to; null for a mark on the day itself. */
+  session_id?: string | null;
   status: TeachAttendanceStatus;
   user_id: string;
 }

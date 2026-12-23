@@ -36,12 +36,18 @@ const text = en.teachOperations;
 const TODAY = 'Wednesday, December 23, 2026';
 const NEXT = 'Friday, December 25, 2026';
 
+const lesson = (day: string, title = 'Lesson', hour = '01') => ({
+  endsAt: `${day}T${hour}:45:00Z`,
+  id: `${title}-${day}`,
+  startsAt: `${day}T${hour}:00:00Z`,
+  startTimezone: 'Asia/Ho_Chi_Minh',
+  status: 'scheduled',
+  title,
+});
+
 function lessons(...days: string[]) {
   api.listWorkspaceUserGroupSessions.mockResolvedValue({
-    data: days.map((day) => ({
-      startsAt: `${day}T01:00:00Z`,
-      startTimezone: 'Asia/Ho_Chi_Minh',
-    })),
+    data: days.map((day) => lesson(day)),
   });
 }
 
@@ -73,9 +79,9 @@ function renderPanel() {
   return client;
 }
 
-const button = (name: string) =>
+const button = (name: string | RegExp) =>
   screen.getByRole<HTMLButtonElement>('button', { name });
-const isPressed = (name: string) =>
+const isPressed = (name: string | RegExp) =>
   button(name).getAttribute('aria-pressed') === 'true';
 const openDay = () => api.listWorkspaceCourseAttendance.mock.lastCall?.[2];
 const present = text.attendanceStatus.PRESENT;
@@ -167,6 +173,33 @@ describe('unsaved marks', () => {
     expect(toast.warning).not.toHaveBeenCalled();
   });
 
+  it('keep the lesson when another one that day is picked', async () => {
+    api.listWorkspaceUserGroupSessions.mockResolvedValue({
+      data: [
+        lesson('2026-12-23', 'Morning', '01'),
+        lesson('2026-12-23', 'Evening', '11'),
+      ],
+    });
+    renderPanel();
+    await screen.findByRole('button', { name: /Morning/ });
+    expect(screen.queryByRole('button', { name: present })).toBeNull();
+
+    fireEvent.click(button(/Morning/));
+    await markPresent();
+    fireEvent.click(button(/Evening/));
+
+    expectStillOnToday();
+    expect(isPressed(/Morning/)).toBe(true);
+    fireEvent.click(button(text.saveAttendance));
+    await waitFor(() =>
+      expect(api.updateWorkspaceCourseAttendance).toHaveBeenCalledWith(
+        'center',
+        'class-7',
+        [expect.objectContaining({ session_id: 'Morning-2026-12-23' })]
+      )
+    );
+  });
+
   it('allow another day after Reset', async () => {
     renderPanel();
     await markPresent();
@@ -206,6 +239,7 @@ describe('unsaved marks', () => {
           {
             date: '2026-12-23',
             notes: '',
+            session_id: 'Lesson-2026-12-23',
             status: 'PRESENT',
             user_id: 'person',
           },
