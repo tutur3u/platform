@@ -21,6 +21,8 @@ const workflowName = 'supabase-production.yaml';
 const repoRoot = join(__dirname, '..', '..');
 const migration =
   'apps/database/supabase/migrations/20261206000000_example.sql';
+const earlierMigration =
+  'apps/database/supabase/migrations/20261205000000_earlier.sql';
 const unicodeMigration =
   'apps/database/supabase/migrations/20261206000001_thêm_bảng.sql';
 const script = 'apps/database/scripts/confirm-reset.js';
@@ -85,8 +87,7 @@ function fixture(t) {
   git(dir, ['config', 'core.hooksPath', '/dev/null']);
   git(dir, ['config', 'commit.gpgsign', 'false']);
   git(dir, ['config', 'core.quotePath', 'true']);
-  git(dir, ['commit', '-qm', 'marker', '--allow-empty']);
-  const base = git(dir, ['rev-parse', 'HEAD']);
+  const base = commit(earlierMigration, 'select 0;\n');
 
   function commit(file, content) {
     const path = join(dir, file);
@@ -188,6 +189,32 @@ test('writer proceeds when the marker-to-target diff contains migration SQL', (t
   const result = runWriterGuard(data, { target });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(readFileSync(result.output, 'utf8'), 'has_migrations=true\n');
+});
+
+test('git path settings do not change the writer decision', (t) => {
+  const data = fixture(t);
+  const target = data.commit(migration, 'select 1;\n');
+  for (const name of [
+    'GIT_LITERAL_PATHSPECS',
+    'GIT_GLOB_PATHSPECS',
+    'GIT_NOGLOB_PATHSPECS',
+    'GIT_ICASE_PATHSPECS',
+  ]) {
+    const result = runWriterGuard(data, { target, env: { [name]: '1' } });
+    assert.equal(result.status, 0, `${name}: ${result.stdout}`);
+    assert.equal(readGuardOutputs(result.output).has_migrations, 'true', name);
+    rmSync(result.output);
+  }
+});
+
+test('writer rejects a target that lists no migration SQL', (t) => {
+  const data = fixture(t);
+  git(data.dir, ['rm', '-q', '--', earlierMigration]);
+  const target = data.commit(script, 'reset logic');
+  const result = runWriterGuard(data, { target });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stdout, /target lists no migration SQL/);
+  assert.throws(() => readFileSync(result.output), { code: 'ENOENT' });
 });
 
 test('writer rejects a marker off the target history before emitting operation flags', (t) => {

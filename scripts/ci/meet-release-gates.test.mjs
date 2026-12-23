@@ -540,3 +540,22 @@ test('EP-3 fails closed on a missing, unknown or divergent marker', async () => 
     rmSync(repo.root, { recursive: true, force: true });
   }
 });
+
+test('EP-3 refuses a source that lists no migrations', async () => {
+  const repo = repository();
+  try {
+    const applied = repo.commit('applied', { 'apps/meet/a.ts': 'a' });
+    const source = repo.commit('code', { 'apps/meet/a.ts': 'b' });
+    for (const sha of [applied, source])
+      await assert.rejects(
+        admitMigrations({
+          source,
+          git: repo.git,
+          readJson: github({ markers: [marker(sha)] }).readJson,
+        }),
+        /MEET_RELEASE_MIGRATIONS_UNLISTED/
+      );
+  } finally {
+    rmSync(repo.root, { recursive: true, force: true });
+  }
+});

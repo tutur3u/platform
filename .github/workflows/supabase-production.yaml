@@ -530,7 +530,14 @@ jobs:
             echo "::error::The production migration marker must be an ancestor of the checked-out target."
             exit 1
           fi
-          if git diff --quiet -z --no-ext-diff --no-textconv --no-renames "$BASE_SHA" "$TARGET_SHA" -- ':(glob)apps/database/supabase/migrations/**/*.sql'; then
+          migrations=':(glob)apps/database/supabase/migrations/**/*.sql'
+          # The caller's git path settings must not change what these patterns match.
+          unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
+          if [ -z "$(git ls-files -- "$migrations")" ]; then
+            echo "::error::The target lists no migration SQL, so the migration diff proves nothing."
+            exit 1
+          fi
+          if git diff --quiet -z --no-ext-diff --no-textconv --no-renames "$BASE_SHA" "$TARGET_SHA" -- "$migrations"; then
             echo "has_migrations=false" >> "$GITHUB_OUTPUT"
             if [ "$SYNC_REQUESTED" = "true" ]; then
               echo "Production database operation: sync only (no pending migration SQL)." >> "$GITHUB_STEP_SUMMARY"

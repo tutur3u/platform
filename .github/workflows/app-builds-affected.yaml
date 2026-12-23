@@ -47,6 +47,13 @@ jobs:
           QUEUE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
         run: |
           set -euo pipefail
+          code=('apps/**' 'packages/**')
+          # The caller's git path settings must not change what these patterns match.
+          unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
+          if [ -z "$(git ls-files -- "${code[@]}")" ]; then
+            echo "::error::The checkout lists no app or package files, so changes to them cannot be found."
+            exit 1
+          fi
           if [ "$EVENT_NAME" = schedule ] || [ "$EVENT_NAME" = workflow_dispatch ]; then
             json='{"mode":"all","apps":[],"reason":"full build trigger"}'
             changed=true
@@ -57,10 +64,10 @@ jobs:
               exit 1
             fi
             json=$(EVENT_NAME=merge_group QUEUE_BASE_SHA="$QUEUE_BASE_SHA" HEAD_SHA="$GITHUB_SHA" node scripts/ci/ci-plan.mjs --affected-result)
-            changed=$(git diff --quiet "$QUEUE_BASE_SHA" HEAD -- 'apps/**' 'packages/**' && echo false || echo true)
+            changed=$(git diff --quiet "$QUEUE_BASE_SHA" HEAD -- "${code[@]}" && echo false || echo true)
           else
             json=$(EVENT_NAME=pull_request BASE_REF="$BASE_REF" HEAD_SHA="$GITHUB_SHA" node scripts/ci/ci-plan.mjs --affected-result)
-            changed=$(git diff --quiet "origin/$BASE_REF...HEAD" -- 'apps/**' 'packages/**' && echo false || echo true)
+            changed=$(git diff --quiet "origin/$BASE_REF...HEAD" -- "${code[@]}" && echo false || echo true)
           fi
           SELECTION="$json" CODE_CHANGED="$changed" node scripts/ci/select-programming-apps.mjs
   build:

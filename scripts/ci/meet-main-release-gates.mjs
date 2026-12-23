@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import {
   SHA,
   admitMainRelease,
+  gitEnvironment,
   stop,
   writeSummary,
 } from './meet-release-gates.mjs';
@@ -44,6 +45,7 @@ export async function admitMainGates({
     const git = (args) =>
       run('git', args, {
         encoding: 'utf8',
+        env: gitEnvironment(),
         timeout: 30_000,
         maxBuffer: 16 * 1024 * 1024,
         stdio: ['ignore', 'pipe', 'pipe'],

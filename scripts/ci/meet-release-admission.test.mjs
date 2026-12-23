@@ -393,3 +393,49 @@ test('the realtime-only workflow runs the main gates before it builds or seals a
     /needs\.qualify\.result == 'success'/u
   );
 });
+
+test('git path settings do not change what a main release finds', async () => {
+  const fixture = admissionFixture();
+  try {
+    const next = fixture.repo.commit('migration', { [MIGRATION]: 'x' });
+    fixture.repo.git(['push', '-q', 'origin', 'main']);
+    const env = {
+      ...fixture.env,
+      SOURCE_SHA: next,
+      GITHUB_SHA: next,
+      EXPECTED_SOURCE_SHA: next,
+    };
+    const fake = github({
+      codeql: { [next]: { run: run(next), jobs: jobs() } },
+      markers: [marker(fixture.live)],
+    });
+    for (const admit of [admitRelease, admitMainGates])
+      for (const name of [
+        undefined,
+        'GIT_LITERAL_PATHSPECS',
+        'GIT_GLOB_PATHSPECS',
+        'GIT_NOGLOB_PATHSPECS',
+        'GIT_ICASE_PATHSPECS',
+      ]) {
+        const receipts = [];
+        if (name) process.env[name] = '1';
+        try {
+          await assert.rejects(
+            admit({
+              env,
+              run: fixture.exec,
+              fetcher: fixture.fetcher(fake, next),
+              receipt: (value) => receipts.push(value),
+            }),
+            /MEET_RELEASE_MIGRATIONS_PENDING:migrations/u,
+            `${admit.name} ${name}`
+          );
+        } finally {
+          if (name) delete process.env[name];
+        }
+        assert.deepEqual(receipts.at(-1).detail.pending.files, [MIGRATION]);
+      }
+  } finally {
+    rmSync(fixture.repo.root, { recursive: true, force: true });
+  }
+});

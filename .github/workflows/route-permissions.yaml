@@ -72,6 +72,13 @@ jobs:
           PUSH_BASE: ${{ github.event.before }}
         run: |
           set -euo pipefail
+          check_files='scripts/ci/security-route-*'
+          # The caller's git path settings must not change what these patterns match.
+          unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
+          if [ -z "$(git ls-files -- "$check_files")" ]; then
+            echo "::error::The checkout lists no route check files, so changes to them cannot be found."
+            exit 1
+          fi
           base="$PUSH_BASE"
           if [ "$EVENT_NAME" = pull_request ]; then
             # HEAD is the merge commit, so its first parent is the exact base.
@@ -89,7 +96,7 @@ jobs:
           if [ ! -f "$trusted" ]; then
             echo "::warning::The base has no route check for changes. This run uses the version in this change, so review that version."
             node scripts/ci/security-route-changes.js "$base" "$base_tree" "$report"
-          elif git diff --quiet "$base" HEAD -- 'scripts/ci/security-route-*'; then
+          elif git diff --quiet "$base" HEAD -- "$check_files"; then
             node "$trusted" "$base" "$base_tree" "$report"
           else
             # A review can only be renewed by a change to these files. The base

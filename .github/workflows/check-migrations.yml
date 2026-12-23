@@ -35,7 +35,14 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          NEW_FILES=$(git diff --name-only --diff-filter=A "$BASE_SHA" "$HEAD_SHA" -- 'apps/database/supabase/migrations/**.sql')
+          migrations='apps/database/supabase/migrations/**.sql'
+          # The caller's git path settings must not change what these patterns match.
+          unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
+          if [ -z "$(git ls-files -- "$migrations")" ]; then
+            echo "::error::The checkout lists no migration files, so new ones cannot be found."
+            exit 1
+          fi
+          NEW_FILES=$(git diff --name-only --diff-filter=A "$BASE_SHA" "$HEAD_SHA" -- "$migrations")
           # A random delimiter keeps a file named EOF from ending the value early.
           delimiter="ghadelim_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
           {

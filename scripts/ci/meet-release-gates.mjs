@@ -35,6 +35,8 @@ export const MIGRATION_MARKER = {
   markerKind: 'deployment',
 };
 export const MIGRATION_PATHSPEC = ':(glob)**/supabase/migrations/**';
+// Git's id for the empty tree: a diff from it lists every file of a commit.
+const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 // A CodeQL run on an ancestor only counts within this many commits.
 export const MAX_CODEQL_ANCESTOR_DISTANCE = 200;
 // At most this many ancestor candidates have their run's jobs read.
@@ -151,6 +153,17 @@ export function isNonExecutableChange(entry) {
     NON_EXECUTABLE_PATTERNS.some((pattern) => pattern.test(entry.path))
   );
 }
+
+/**
+ * The environment for the gates' git commands: the caller's, without the
+ * settings that change how git reads a path pattern.
+ */
+export const gitEnvironment = (env = process.env) =>
+  Object.fromEntries(
+    Object.entries(env).filter(
+      ([name]) => !/^GIT_(?:LITERAL|GLOB|NOGLOB|ICASE)_PATHSPECS$/u.test(name)
+    )
+  );
 
 const rawDiff = (git, from, to, pathspec) =>
   parseRawDiff(
@@ -507,6 +520,12 @@ export async function admitMigrations({ source, git, readJson }) {
   } catch {
     stop('MEET_RELEASE_MIGRATION_MARKER_UNKNOWN', { marker: marker.sha });
   }
+  // Nothing pending counts only when the pattern finds the source's files.
+  const admitted = (relation) => {
+    if (rawDiff(git, EMPTY_TREE, source, MIGRATION_PATHSPEC).length === 0)
+      stop('MEET_RELEASE_MIGRATIONS_UNLISTED', { marker: marker.sha });
+    return { marker, relation, pending: 0 };
+  };
   const ancestor = (older, newer) => {
     try {
       git(['merge-base', '--is-ancestor', older, newer]);
@@ -531,7 +550,7 @@ export async function admitMigrations({ source, git, readJson }) {
         marker: marker.sha,
         pending: listed(changed),
       });
-    return { marker, relation: 'source-behind-marker', pending: 0 };
+    return admitted('source-behind-marker');
   }
   const pending = rawDiff(git, marker.sha, source, MIGRATION_PATHSPEC);
   if (pending.length > 0)
@@ -539,7 +558,7 @@ export async function admitMigrations({ source, git, readJson }) {
       marker: marker.sha,
       pending: listed(pending),
     });
-  return { marker, relation: 'marker-is-ancestor', pending: 0 };
+  return admitted('marker-is-ancestor');
 }
 
 /**

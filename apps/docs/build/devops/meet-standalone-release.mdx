@@ -97,7 +97,7 @@ written to the run summary (and to `meet-release-admission.json`).
 | --- | --- | --- |
 | EP-4 source is on main | The source SHA is an ancestor of `origin/main` at dispatch time | `MEET_RELEASE_NOT_ON_MAIN` |
 | EP-2 CodeQL | The newest `codeql.yml` run on the exact source completed successfully **and its analysis ran** (scope job and every `Analyze (...)` job succeeded), or the nearest ancestor with such a run, at most 200 commits back, differs from the source only in allowlisted non-executable files | `MEET_RELEASE_CODEQL_FAILED`, `MEET_RELEASE_CODEQL_INCOMPLETE`, `MEET_RELEASE_CODEQL_MISSING` |
-| EP-3 migrations confirmed | No file under any `supabase/migrations/` directory differs between the production migration marker and the source (a source behind the marker passes when the marker only adds migrations) | `MEET_RELEASE_MIGRATIONS_PENDING`, `MEET_RELEASE_MIGRATION_MARKER_MISSING`, `MEET_RELEASE_MIGRATION_MARKER_UNKNOWN`, `MEET_RELEASE_MIGRATION_MARKER_UNTRUSTED`, `MEET_RELEASE_MIGRATION_DIVERGENT` |
+| EP-3 migrations confirmed | No file under any `supabase/migrations/` directory differs between the production migration marker and the source (a source behind the marker passes when the marker only adds migrations) | `MEET_RELEASE_MIGRATIONS_PENDING`, `MEET_RELEASE_MIGRATIONS_UNLISTED` (the source lists no migrations), `MEET_RELEASE_MIGRATION_MARKER_MISSING`, `MEET_RELEASE_MIGRATION_MARKER_UNKNOWN`, `MEET_RELEASE_MIGRATION_MARKER_UNTRUSTED`, `MEET_RELEASE_MIGRATION_DIVERGENT` |
 
 Exact-source and ancestor CodeQL evidence follow the same rules as the other
 exact-source checks. A failed or unfinished exact-source run is a stop, never a

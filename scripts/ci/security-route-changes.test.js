@@ -111,7 +111,7 @@ function repository(t, overrides = {}) {
     'README.md': 'base\n',
     ...overrides,
   });
-  const run = (event, pushBase = '') => {
+  const run = (event, pushBase = '', env = {}) => {
     const result = spawnSync('bash', ['-c', step.run], {
       cwd: root,
       encoding: 'utf8',
@@ -121,6 +121,7 @@ function repository(t, overrides = {}) {
         RUNNER_TEMP: temp,
         EVENT_NAME: event,
         PUSH_BASE: pushBase,
+        ...env,
       },
     });
     const report = path.join(temp, 'route-changes.json');
@@ -194,6 +195,38 @@ test('pushes are compared with the commit before the push', (t) => {
   repo.commit({ [guard]: `${guardSource}//\n` });
   repo.commit({ 'README.md': 'later commit in the same push\n' });
   assertFindings(repo.run('push', repo.base), [guard]);
+});
+
+test('git path settings do not hide an edit to the route check', (t) => {
+  for (const env of [
+    {},
+    { GIT_LITERAL_PATHSPECS: '1' },
+    { GIT_GLOB_PATHSPECS: '1' },
+    { GIT_NOGLOB_PATHSPECS: '1' },
+    { GIT_ICASE_PATHSPECS: '1' },
+  ]) {
+    const repo = repository(t);
+    repo.commit({ [checkFile]: `${checkFiles()[checkFile]}// edited\n` });
+    const result = repo.run('push', repo.base, env);
+    assertFindings(result, []);
+    assert.match(result.stdout, /This change edits the route check/);
+  }
+});
+
+test('a checkout without the route check files fails', (t) => {
+  const repo = repository(t);
+  repo.commit(
+    Object.fromEntries(
+      [...Object.keys(checkFiles()), sharedList, baseline].map((file) => [
+        file,
+        null,
+      ])
+    )
+  );
+  const result = repo.run('push', repo.base);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stdout, /lists no route check files/);
+  assert.equal(result.files, null);
 });
 
 test('a missing base or a checkout that is not a merge fails the check', (t) => {

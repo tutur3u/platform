@@ -13,13 +13,11 @@ const SCRIPT = path.join(__dirname, 'check-migration-timestamps.js');
 const MIGRATIONS_DIR = 'apps/database/supabase/migrations';
 const BASE_NEWEST = '20261030131100_apply_creator_grant_checks.sql';
 
-// The real "Check new migration files" step, so the test exercises the
-// workflow's own Check 2 and not a copy of it.
-function checkStepScript() {
+// The real step, so the test exercises the workflow's own script and not a
+// copy of it.
+function stepScript(name) {
   const lines = fs.readFileSync(WORKFLOW, 'utf8').split('\n');
-  const start = lines.findIndex((line) =>
-    line.includes('- name: Check new migration files')
-  );
+  const start = lines.findIndex((line) => line.includes(`- name: ${name}`));
   assert.notEqual(start, -1, 'step exists');
   const run = lines.findIndex(
     (line, i) => i > start && /^\s+run: \|$/u.test(line)
@@ -61,7 +59,7 @@ function setupRepo(t) {
 function runCheck(t, filenames) {
   const { repo, baseSha } = setupRepo(t);
   const script = path.join(repo, 'check-step.sh');
-  fs.writeFileSync(script, checkStepScript());
+  fs.writeFileSync(script, stepScript('Check new migration files'));
   const newMigrations = filenames
     .map((filename) => `${MIGRATIONS_DIR}/${filename}`)
     .join('\n');
@@ -71,6 +69,62 @@ function runCheck(t, filenames) {
     env: { ...process.env, BASE_SHA: baseSha, NEW_MIGRATIONS: newMigrations },
   });
 }
+
+function collect(t, change, env = {}) {
+  const { repo, baseSha } = setupRepo(t);
+  change(path.join(repo, MIGRATIONS_DIR));
+  git(repo, 'add', '-A');
+  git(repo, 'commit', '--quiet', '-m', 'head');
+  const output = path.join(repo, 'github-output');
+  const result = spawnSync(
+    'bash',
+    ['-e', '-c', stepScript('Get new migration files')],
+    {
+      cwd: repo,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        BASE_SHA: baseSha,
+        HEAD_SHA: git(repo, 'rev-parse', 'HEAD'),
+        GITHUB_OUTPUT: output,
+        ...env,
+      },
+    }
+  );
+  const files = fs.existsSync(output)
+    ? fs.readFileSync(output, 'utf8').trim().split('\n').slice(1, -1)
+    : null;
+  return { ...result, files };
+}
+
+test('git path settings do not change which new migrations are found', (t) => {
+  const name = '20990101000000_added.sql';
+  for (const env of [
+    {},
+    { GIT_LITERAL_PATHSPECS: '1' },
+    { GIT_GLOB_PATHSPECS: '1' },
+    { GIT_NOGLOB_PATHSPECS: '1' },
+    { GIT_ICASE_PATHSPECS: '1' },
+  ]) {
+    const result = collect(
+      t,
+      (dir) => {
+        fs.writeFileSync(path.join(dir, name), '-- added\n');
+        fs.writeFileSync(path.join(dir, `${name}.SQL`), '-- other case\n');
+      },
+      env
+    );
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.deepEqual(result.files, [`${MIGRATIONS_DIR}/${name}`]);
+  }
+});
+
+test('a checkout without migrations fails instead of finding none', (t) => {
+  const result = collect(t, (dir) => fs.rmSync(path.join(dir, BASE_NEWEST)));
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stdout, /lists no migration files/u);
+  assert.equal(result.files, null);
+});
 
 test('Check 2 passes the exempt out-of-order version', (t) => {
   const result = runCheck(t, [
