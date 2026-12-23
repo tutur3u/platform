@@ -1,5 +1,11 @@
 import '@testing-library/jest-dom';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Structure } from './structure';
 
@@ -132,6 +138,21 @@ it('goes back to the default with a double-click', () => {
   fireEvent.doubleClick(edge());
   expect(width()).toBe('13rem');
   expect(stored()).toBeNull();
+});
+
+it('tells a screen reader the width that is shown, and the real limit', async () => {
+  vi.stubGlobal('innerWidth', 800);
+  render(sidebar());
+  const says = (now: string) =>
+    waitFor(() => expect(edge()).toHaveAttribute('aria-valuenow', now));
+  await says('208');
+  expect(edge()).toHaveAttribute('aria-valuemax', '400');
+  fireEvent.pointerDown(edge(), { button: 0, clientX: 208, pointerId: 1 });
+  fireEvent.pointerMove(edge(), { clientX: 258, pointerId: 1 });
+  fireEvent.pointerUp(edge(), { pointerId: 1 });
+  await says('258');
+  fireEvent.doubleClick(edge());
+  await says('208');
 });
 
 it('has no edge to drag when it is collapsed or opens over the page', () => {
