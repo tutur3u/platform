@@ -4150,7 +4150,7 @@
   },
   {
     "file": "apps/web/src/app/api/v1/workspaces/[wsId]/tutoring/sessions/[id]/route.ts",
-    "digest": "367db9d12531e210c775a441873b50ee85958015abe8ebc700cbf3a76373fee2"
+    "digest": "f9422d3967eea0b622ea1c5b5c5ae66728bed249b138506baf343d670e896b68"
   },
   {
     "file": "apps/web/src/app/api/v1/workspaces/[wsId]/tutoring/sessions/route.ts",
