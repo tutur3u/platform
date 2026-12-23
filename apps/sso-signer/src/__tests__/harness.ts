@@ -86,6 +86,7 @@ export function keyMapText(f: Fixture, binding: Record<string, unknown> = {}) {
       entityId: f.profile.entityId,
       idpEntityId: f.idp.entityId,
       acsUrls: [f.profile.acsUrl],
+      emailDomains: ['example.test'],
       ...binding,
     },
   });

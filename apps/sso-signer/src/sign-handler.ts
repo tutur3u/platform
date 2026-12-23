@@ -233,6 +233,7 @@ export function createSignHandler(deps: SignHandlerDeps) {
       entityId: input.profile.entityId,
       idpEntityId: input.idp.entityId,
       acsUrl: input.profile.acsUrl,
+      email: input.attributes.email,
       secret: config.secret,
     });
     if (!key.ok) return refuse(key.error);

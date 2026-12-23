@@ -402,6 +402,21 @@ describe('the signer Worker', () => {
     await refused(503, 'unavailable');
     expect(w.events).toEqual(['approved', 'failed']);
   });
+  it.each(['member@other.test', 'member@notexample.test'])(
+    'refuses %s after a manager widened the approved domains to include it',
+    async (email) => {
+      w.snapshot.client.approved_email_domains.push(
+        'other.test',
+        'notexample.test'
+      );
+      w.signIn({ email });
+      await refused(503, 'unavailable');
+      expect(w.events).toEqual(['approved', 'failed']);
+      expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).toContain(
+        'key_binding'
+      );
+    }
+  );
   it('logs the correlation ID of a signed response and nothing else', async () => {
     expect((await w.decide(await w.browser())).status).toBe(200);
     const lines = vi.mocked(console.info).mock.calls;

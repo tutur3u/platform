@@ -38,7 +38,8 @@ export default defineConfig({
       // Empty uses the default in src/budget-store.ts.
       SSO_SIGNER_DAILY_BUDGET: bindings.text(''),
       // JSON `{ "<kid>": { client, protocol, certificate, entityId,
-      // acsOrigins } }` (the SP entity ID and its ACS origins); empty refuses.
+      // idpEntityId, acsUrls, emailDomains } }`: the SP and IdP entity IDs, the
+      // exact ACS URLs and the exact email domains; empty refuses.
       SSO_SIGNER_KEYS: bindings.text(''),
       // The finalization permit's Ed25519 public key(s); empty refuses.
       SSO_SIGNER_PERMIT_PUBLIC_KEY: bindings.text(''),

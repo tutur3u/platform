@@ -129,6 +129,7 @@ export async function ssoWorld(mocks: Mocks) {
             entityId: world.snapshot.saml.entity_id,
             idpEntityId: `${base}/metadata`,
             acsUrls: world.snapshot.saml.acs_urls,
+            emailDomains: ['example.test'],
           },
         })
       ),

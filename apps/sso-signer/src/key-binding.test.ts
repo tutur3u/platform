@@ -15,6 +15,7 @@ const resolve = (over: Partial<Parameters<typeof resolveSigningKey>[0]> = {}) =>
     entityId: f.profile.entityId,
     idpEntityId: f.idp.entityId,
     acsUrl: f.profile.acsUrl,
+    email: 'person@example.test',
     secret: (name) => secrets[name],
     ...over,
   });
@@ -62,8 +63,20 @@ describe('kid binding', () => {
     ],
     ['an ACS URL over http', { acsUrl: 'http://sp.example.test/acs' }],
     ['an unparseable ACS URL', { acsUrl: 'not a url' }],
+    ['another email domain', { email: 'person@other.test' }],
+    ['a subdomain', { email: 'person@sub.example.test' }],
+    ['a parent domain', { email: 'person@test' }],
+    ['a look-alike prefix', { email: 'person@notexample.test' }],
+    ['a look-alike suffix', { email: 'person@example.test.evil.test' }],
+    ['a look-alike letter', { email: 'person@examp1e.test' }],
+    ['a second @', { email: 'person@example.test@evil.test' }],
+    ['an empty address', { email: '' }],
   ])('refuses %s', (_label, over) => {
     expect(resolve(over)).toEqual({ ok: false, error: 'key_binding' });
+  });
+
+  it('compares the email domain without regard to case', () => {
+    expect(resolve({ email: 'Person@EXAMPLE.test' }).ok).toBe(true);
   });
 
   it('refuses a kid bound to OIDC when asked for SAML', () => {
@@ -100,6 +113,15 @@ describe('kid binding', () => {
       JSON.stringify({ [KID]: { ...entry, acsUrls: undefined } }),
       JSON.stringify({
         [KID]: { ...entry, acsUrls: ['http://sp.example.test/acs'] },
+      }),
+      JSON.stringify({ [KID]: { ...entry, emailDomains: undefined } }),
+      JSON.stringify({ [KID]: { ...entry, emailDomains: [] } }),
+      JSON.stringify({ [KID]: { ...entry, emailDomains: 'example.test' } }),
+      JSON.stringify({ [KID]: { ...entry, emailDomains: ['*.test'] } }),
+      JSON.stringify({ [KID]: { ...entry, emailDomains: ['Example.test'] } }),
+      JSON.stringify({ [KID]: { ...entry, emailDomains: ['@example.test'] } }),
+      JSON.stringify({
+        [KID]: { ...entry, emailDomains: Array(5).fill('example.test') },
       }),
       JSON.stringify({ [KID]: { ...entry, idpEntityId: 'not a uri' } }),
       JSON.stringify({ [KID]: { ...entry, idpEntityId: undefined } }),

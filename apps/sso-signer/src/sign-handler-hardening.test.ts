@@ -257,11 +257,12 @@ describe('coded failures', () => {
     expect(await body(response)).toMatchObject({ error: 'unavailable' });
   });
 
-  it('refuses a valid permit for an SP, endpoint or IdP the kid is not bound to', async () => {
+  it('refuses a valid permit for an SP, endpoint, IdP or email domain the kid is not bound to', async () => {
     for (const binding of [
       { entityId: 'urn:example:other:sp' },
       { acsUrls: ['https://sp.example.test/acs/other'] },
       { idpEntityId: 'https://idp.example.test/other' },
+      { emailDomains: ['other.test'] },
     ]) {
       const h = await signerHarness({ keyMap: keyMapText(fixture(), binding) });
       const response = await h.handle(await h.validRequest());
@@ -270,6 +271,19 @@ describe('coded failures', () => {
       expect(h.state.fenceReads).toBe(0);
     }
   });
+
+  it.each([undefined, []])(
+    'signs nothing for a kid whose email domains are %s',
+    async (emailDomains) => {
+      const h = await signerHarness({
+        keyMap: keyMapText(fixture(), { emailDomains }),
+      });
+      const response = await h.handle(await h.validRequest());
+      expect(response.status).toBe(503);
+      expect((await body(response)).error).toBe('misconfigured');
+      expect(h.state.fenceReads).toBe(0);
+    }
+  );
 
   it('logs no request header or token', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
