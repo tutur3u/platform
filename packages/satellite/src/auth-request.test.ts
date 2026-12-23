@@ -20,11 +20,13 @@ vi.mock('@tuturuuu/internal-api', () => ({
 }));
 
 import {
+  deferSatelliteCurrentUserFromRequest,
   getSatelliteAppSessionFromRequest,
   getSatelliteAppSessionUserFromRequest,
   getSatelliteCurrentUserFromRequest,
   isRefreshRequested,
   readSatelliteCurrentUserFromRequest,
+  satelliteUserForActor,
 } from './auth-request';
 
 const claims = {
@@ -233,6 +235,105 @@ describe('request-scoped satellite authentication', () => {
     await expect(
       readSatelliteCurrentUserFromRequest(context())
     ).resolves.toEqual({ user: null, profileRead: false });
+  });
+});
+
+describe('current user for a page sent before the profile', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mocks.claims.mockReturnValue(claims);
+    mocks.forward.mockImplementation((_headers, options) => options);
+  });
+
+  it('settles with the session check while the profile is still pending', async () => {
+    const session = Promise.withResolvers<null>();
+    const profile = Promise.withResolvers<{ id: string }>();
+    const options = context();
+    options.getSupabaseSessionUser.mockReturnValue(session.promise);
+    mocks.profile.mockReturnValue(profile.promise);
+
+    const deferred = deferSatelliteCurrentUserFromRequest(options);
+    const settled = vi.fn();
+    deferred.then(settled);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // A renewed session cookie still needs an unsent response.
+    expect(settled).not.toHaveBeenCalled();
+
+    session.resolve(null);
+    const { read } = await deferred;
+    expect(options.getSupabaseSessionUser).toHaveBeenCalledTimes(1);
+    expect(mocks.profile).toHaveBeenCalledTimes(1);
+
+    profile.resolve({ id: claims.sub });
+    await expect(read).resolves.toMatchObject({
+      user: { id: claims.sub },
+      profileRead: true,
+    });
+  });
+
+  it.each([
+    ['signed out', () => mocks.claims.mockReturnValue(null), ''],
+    [
+      'signed out of this app only',
+      () => undefined,
+      '__Host-tuturuuu_app_signed_out=1',
+    ],
+  ])('asks for no profile when %s', async (_state, arrange, cookie) => {
+    arrange();
+    const options = context();
+    if (cookie) options.request.headers.set('cookie', cookie);
+    const { read } = await deferSatelliteCurrentUserFromRequest(options);
+    await expect(read).resolves.toEqual({ user: null, profileRead: false });
+    expect(mocks.profile).not.toHaveBeenCalled();
+  });
+
+  it('never rejects when the profile or the session check fails', async () => {
+    mocks.profile.mockRejectedValue(new Error('synthetic outage'));
+    const outage = await deferSatelliteCurrentUserFromRequest(context());
+    await expect(outage.read).resolves.toEqual({
+      user: { id: claims.sub, email: claims.email },
+      profileRead: false,
+    });
+
+    const options = context();
+    options.getSupabaseSessionUser.mockRejectedValue(new Error('no session'));
+    const failed = await deferSatelliteCurrentUserFromRequest(options);
+    await expect(failed.read).resolves.toEqual({
+      user: null,
+      profileRead: false,
+    });
+  });
+
+  it('stops waiting for a profile that never answers', async () => {
+    const limit = new AbortController();
+    const timeout = vi
+      .spyOn(AbortSignal, 'timeout')
+      .mockReturnValue(limit.signal);
+    mocks.profile.mockImplementation(
+      ({ signal }: { signal: AbortSignal }) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason));
+        })
+    );
+    const { read } = await deferSatelliteCurrentUserFromRequest(context());
+    limit.abort();
+    await expect(read).resolves.toMatchObject({ profileRead: false });
+    timeout.mockRestore();
+  });
+
+  it('keeps a profile only for the actor of the page', async () => {
+    const read = Promise.resolve({
+      user: { id: 'other', display_name: 'Other' },
+      profileRead: true,
+    });
+    await expect(satelliteUserForActor(read, claims.sub)).resolves.toEqual({
+      user: null,
+      profileRead: false,
+    });
+    await expect(satelliteUserForActor(read, 'other')).resolves.toMatchObject({
+      user: { display_name: 'Other' },
+      profileRead: true,
+    });
   });
 });
 

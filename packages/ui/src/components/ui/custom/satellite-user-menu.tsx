@@ -12,6 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../dropdown-menu';
+import { SkeletonLine } from '../skeleton';
 import { AnimatedSlotText } from './animated-slot-text';
 import { AccountUnreadBadge, useAccountHubLabel } from './account-hub-ui';
 import { useAccountHub, useSidebarFooter } from './sidebar-footer-context';
@@ -98,13 +99,26 @@ export function SatelliteUserMenu({
           </span>
           {!hideMetadata && (
             <div className="flex w-full min-w-0 flex-col items-start justify-center pr-1">
-              <div className="line-clamp-1 break-all font-semibold text-sm">
-                {name}
-              </div>
-              <AnimatedSlotText
-                className="text-xs opacity-70"
-                text={secondaryLabel ?? email ?? ''}
-              />
+              {loading && !name ? (
+                <>
+                  <SkeletonLine className="w-full" barClassName="w-24" />
+                  <SkeletonLine
+                    className="w-full"
+                    barClassName="w-32"
+                    size="xs"
+                  />
+                </>
+              ) : (
+                <>
+                  <div className="line-clamp-1 break-all font-semibold text-sm">
+                    {name}
+                  </div>
+                  <AnimatedSlotText
+                    className="text-xs opacity-70"
+                    text={secondaryLabel ?? email ?? ''}
+                  />
+                </>
+              )}
             </div>
           )}
         </button>

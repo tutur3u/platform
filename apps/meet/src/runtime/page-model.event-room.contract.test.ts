@@ -10,7 +10,6 @@ const mocks = vi.hoisted(() => ({
   sessionUser: vi.fn(),
   legacyPlans: vi.fn(),
   currentUser: vi.fn(),
-  profileRead: { value: true },
   invitation: vi.fn(),
   workspaceContext: vi.fn(),
   isParleySession: vi.fn(),
@@ -64,10 +63,8 @@ vi.mock('@tuturuuu/meet-core/features/call/lib/meeting-duration', () => ({
 vi.mock('@tuturuuu/satellite/auth', () => ({
   getSatelliteAppSessionUser: mocks.sessionUser,
   getSatelliteCurrentUser: mocks.currentUser,
-  readSatelliteCurrentUser: async (app: string) => ({
-    user: await mocks.currentUser(app),
-    profileRead: mocks.profileRead.value,
-  }),
+  deferSatelliteCurrentUser: async () => ({ read: mocks.currentUser() }),
+  satelliteUserForActor: (read: Promise<unknown>) => read,
 }));
 vi.mock('@tuturuuu/satellite/workspace-invitation', () => ({
   getPendingWorkspaceInvitation: mocks.invitation,

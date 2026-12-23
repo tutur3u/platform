@@ -126,8 +126,11 @@ export async function readSatelliteCurrentUserFromRequest({
   request,
   targetApp,
   getSupabaseSessionUser,
+  signal,
   timing,
 }: SatelliteAuthRequestOptions & {
+  /** Ends the profile read early; the session fallback then answers. */
+  signal?: AbortSignal;
   timing?: SignedInLoaderTiming;
 }): Promise<SatelliteCurrentUserRead> {
   if (hasAppLogoutFence(request)) return noUser();
@@ -148,10 +151,13 @@ export async function readSatelliteCurrentUserFromRequest({
 
   const readProfile = () =>
     getCurrentUserProfile(
-      timing
+      timing || signal
         ? withForwardedInternalApiAuth(requestHeaders, {
-            fetch: (input, init) =>
-              timing.measure('profile-fetch', () => fetch(input, init)),
+            ...(signal && { signal }),
+            ...(timing && {
+              fetch: (input, init) =>
+                timing.measure('profile-fetch', () => fetch(input, init)),
+            }),
           })
         : withForwardedInternalApiAuth(requestHeaders)
     );
@@ -203,6 +209,39 @@ export async function readSatelliteCurrentUserFromRequest({
       profileRead: false,
     };
   }
+}
+
+const DEFERRED_PROFILE_LIMIT_MS = 10_000;
+
+/**
+ * Starts the current-user read without waiting for the central profile, so a
+ * page can be sent first. Settles once the session is checked: that check may
+ * renew session cookies, which only an unsent response can carry. `read` never
+ * rejects. Call it for a page whose access checks also finish before sending,
+ * and pass `read` through `satelliteUserForActor`.
+ */
+export async function deferSatelliteCurrentUserFromRequest(
+  options: SatelliteAuthRequestOptions & { timing?: SignedInLoaderTiming }
+): Promise<{ read: Promise<SatelliteCurrentUserRead> }> {
+  if (hasAppLogoutFence(options.request))
+    return { read: Promise.resolve(noUser()) };
+  const session = options.getSupabaseSessionUser();
+  const read = readSatelliteCurrentUserFromRequest({
+    ...options,
+    getSupabaseSessionUser: () => session,
+    signal: AbortSignal.timeout(DEFERRED_PROFILE_LIMIT_MS),
+  }).catch(noUser);
+  await session.catch(() => undefined);
+  return { read };
+}
+
+/** Drops a profile that belongs to another identity than the page's actor. */
+export async function satelliteUserForActor(
+  read: Promise<SatelliteCurrentUserRead>,
+  actorId: string
+): Promise<SatelliteCurrentUserRead> {
+  const result = await read;
+  return result.user?.id === actorId ? result : noUser();
 }
 
 export async function getSatelliteCurrentUserFromRequest(

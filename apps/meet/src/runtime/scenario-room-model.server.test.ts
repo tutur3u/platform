@@ -56,10 +56,8 @@ vi.mock('@tuturuuu/meet-core/features/call/lib/meeting-duration', () => ({
 vi.mock('@tuturuuu/satellite/auth', () => ({
   getSatelliteAppSessionUser: mocks.sessionUser,
   getSatelliteCurrentUser: mocks.currentUser,
-  readSatelliteCurrentUser: async () => ({
-    user: await mocks.currentUser(),
-    profileRead: true,
-  }),
+  deferSatelliteCurrentUser: async () => ({ read: mocks.currentUser() }),
+  satelliteUserForActor: (read: Promise<unknown>) => read,
 }));
 vi.mock('@tuturuuu/satellite/workspace-invitation', () => ({
   getPendingWorkspaceInvitation: async () => null,

@@ -1,4 +1,5 @@
 import { SidebarProvider } from '@tuturuuu/satellite/sidebar-context';
+import { useDeferredUser } from '@tuturuuu/satellite/use-deferred-user';
 import UserNavClient from '@tuturuuu/satellite/user-nav-client';
 import { RealtimeLogProvider } from '@tuturuuu/supabase/next/realtime-log-provider';
 import { useTranslations } from 'next-intl';
@@ -40,9 +41,15 @@ export function MailWorkspaceView({
 }) {
   const t = useTranslations();
   const hydrated = useHydrated();
-  const { actorId, profile, workspaceSlug, wsId } = model;
+  const { actorId, workspaceSlug, wsId } = model;
+  const profile = useDeferredUser(model.profile, actorId);
   const userPopover = (
-    <UserNavClient user={profile} locale={locale} hideMetadata />
+    <UserNavClient
+      user={profile.user}
+      loading={profile.pending}
+      locale={locale}
+      hideMetadata
+    />
   );
   const notificationPopover = (
     <NotificationPopover
@@ -74,7 +81,11 @@ export function MailWorkspaceView({
             actions={
               <div className="flex w-full items-center gap-1">
                 <div className="min-w-0 flex-1">
-                  <UserNavClient user={profile} locale={locale} />
+                  <UserNavClient
+                    user={profile.user}
+                    loading={profile.pending}
+                    locale={locale}
+                  />
                 </div>
                 {notificationPopover}
               </div>

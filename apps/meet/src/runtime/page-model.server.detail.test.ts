@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Ended meeting detail access, with the same mocked storage as
+// Ended meeting detail access and the deferred workspace profile, with the same mocked storage as
 // `page-model.server.test.ts`.
 
 // Loader round trips: real access and preview logic over mocked storage, pinning
@@ -9,7 +9,6 @@ const mocks = vi.hoisted(() => ({
   sessionUser: vi.fn(),
   legacyPlans: vi.fn(),
   currentUser: vi.fn(),
-  profileRead: { value: true },
   invitation: vi.fn(),
   workspaceContext: vi.fn(),
   memberAccess: vi.fn(async () => true),
@@ -65,13 +64,20 @@ vi.mock('@tuturuuu/meet-core/features/meeting-ai/server/room-access', () => ({
 vi.mock('@tuturuuu/meet-core/features/call/lib/meeting-duration', () => ({
   getHostMeetingDurationSeconds: mocks.duration,
 }));
-vi.mock('@tuturuuu/satellite/auth', () => ({
+vi.mock('@tuturuuu/satellite/auth', async () => ({
   getSatelliteAppSessionUser: mocks.sessionUser,
   getSatelliteCurrentUser: mocks.currentUser,
-  readSatelliteCurrentUser: async (app: string) => ({
-    user: await mocks.currentUser(app),
-    profileRead: mocks.profileRead.value,
+  deferSatelliteCurrentUser: async () => ({
+    read: Promise.resolve(mocks.currentUser()).then((user) => ({
+      user,
+      profileRead: true,
+    })),
   }),
+  satelliteUserForActor: (
+    await vi.importActual<typeof import('@tuturuuu/satellite/auth-request')>(
+      '@tuturuuu/satellite/auth-request'
+    )
+  ).satelliteUserForActor,
 }));
 vi.mock('@tuturuuu/satellite/workspace-invitation', () => ({
   getPendingWorkspaceInvitation: mocks.invitation,
@@ -180,7 +186,6 @@ beforeEach(() => {
   mocks.canHost.mockResolvedValue(true);
   mocks.hostIdentity.mockResolvedValue({ data: { user: {} }, error: null });
   mocks.currentUser.mockResolvedValue({ id: 'member', display_name: 'M' });
-  mocks.profileRead.value = true;
   mocks.invitation.mockResolvedValue(null);
   mocks.workspaceContext.mockResolvedValue({
     user: { id: 'member', email: 'member@example.com' },
@@ -261,5 +266,38 @@ describe('ended meeting detail', () => {
       kind: 'meeting',
       detail: { isHost: false, canReadWorkspace: false },
     });
+  });
+});
+
+describe('the profile of a workspace page', () => {
+  it('drops a profile that belongs to another identity', async () => {
+    signIn('member');
+    mocks.currentUser.mockResolvedValue({ id: 'other', display_name: 'O' });
+    const model = await loadPageModel('/workspace/meetings');
+    if (model.kind !== 'meetings') throw new Error('expected meetings');
+    expect(model.workspace.user).toEqual({ id: 'member' });
+    await expect(model.workspace.profile).resolves.toEqual({
+      user: null,
+      profileRead: false,
+    });
+  });
+
+  it('sends the page while the profile is pending, but not before access', async () => {
+    signIn('member');
+    mocks.currentUser.mockReturnValue(new Promise(() => {}));
+    const access = Promise.withResolvers<unknown>();
+    mocks.workspaceContext.mockReturnValue(access.promise);
+    const settled = vi.fn();
+    const page = loadPageModel('/workspace/meetings');
+    page.then(settled, settled);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(settled).not.toHaveBeenCalled();
+    access.resolve({
+      user: { id: 'member' },
+      workspace: { id: 'workspace', personal: false, joined: true },
+      workspaceSlug: 'workspace',
+      wsId: 'workspace',
+    });
+    await expect(page).resolves.toMatchObject({ kind: 'meetings' });
   });
 });

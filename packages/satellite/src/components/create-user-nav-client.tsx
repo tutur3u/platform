@@ -21,6 +21,7 @@ export interface UserNavClientProps {
   user: WorkspaceUser | null;
   locale: string | undefined;
   hideMetadata?: boolean;
+  loading?: boolean;
 }
 
 export function createUserNavClient({
@@ -33,6 +34,7 @@ export function createUserNavClient({
     user,
     locale,
     hideMetadata = false,
+    loading = false,
   }: UserNavClientProps) {
     const params = useParams();
     const wsId = params?.wsId as string | undefined;
@@ -42,6 +44,7 @@ export function createUserNavClient({
         user={user}
         locale={locale}
         hideMetadata={hideMetadata}
+        loading={loading}
         appName={appName}
         ttrUrl={ttrUrl}
         externalSettingsHost={externalSettingsHost}

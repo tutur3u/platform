@@ -28,7 +28,8 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 vi.mock('@tanstack/react-start/server-only', () => ({}));
 vi.mock('@tuturuuu/satellite/auth', () => ({
   getSatelliteAppSessionUser: mocks.actor,
-  getSatelliteCurrentUser: mocks.profile,
+  deferSatelliteCurrentUser: async () => ({ read: mocks.profile() }),
+  satelliteUserForActor: (read: Promise<unknown>) => read,
 }));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   getWorkspace: mocks.workspace,

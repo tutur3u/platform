@@ -18,6 +18,7 @@
     "./user-nav-wrapper": "./src/components/user-nav-wrapper.tsx",
     "./user-nav-client": "./src/components/user-nav-client.tsx",
     "./user-nav-metadata": "./src/components/user-nav-metadata.ts",
+    "./use-deferred-user": "./src/components/use-deferred-user.ts",
     "./settings-dialog-intent": "./src/components/settings-dialog-intent.ts",
     "./account-switcher-menu": "./src/components/account-switcher-menu.tsx",
     "./app-guide-overlay": "./src/components/app-guide-overlay.tsx",

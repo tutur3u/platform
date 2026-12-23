@@ -34,7 +34,7 @@ const workspace = {
   actorId: '00000000-0000-4000-8000-000000000002',
   wsId,
   workspaceSlug: 'personal',
-  profile: null,
+  profile: Promise.resolve({ user: null, profileRead: false }),
   notificationWebAppUrl: 'https://tuturuuu.com',
   canConnectAccounts: false,
   connectedByDefault: false,

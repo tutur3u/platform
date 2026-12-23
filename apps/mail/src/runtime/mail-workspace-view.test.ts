@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import type UserNavClient from '@tuturuuu/satellite/user-nav-client';
 import { withNuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { type ComponentProps, createElement as h, type ReactNode } from 'react';
@@ -24,11 +24,16 @@ vi.mock('@tuturuuu/satellite/user-nav-client', async () => {
   const { SatelliteUserMenu } =
     await import('@tuturuuu/ui/custom/satellite-user-menu');
   return {
-    default: ({ user, hideMetadata }: ComponentProps<typeof UserNavClient>) =>
+    default: ({
+      user,
+      hideMetadata,
+      loading,
+    }: ComponentProps<typeof UserNavClient>) =>
       h(SatelliteUserMenu, {
         name: user?.display_name ?? '',
         email: user?.email,
         hideMetadata,
+        loading,
         children: null,
       }),
   };
@@ -101,7 +106,7 @@ const model = {
   actorId,
   wsId,
   workspaceSlug: 'personal',
-  profile: null,
+  profile: Promise.resolve({ user: null, profileRead: false }),
   notificationWebAppUrl: 'https://tuturuuu.com',
   canConnectAccounts: false,
   connectedByDefault: true,
@@ -171,7 +176,7 @@ it.each([true, false])(
 
 it.each([false, true])(
   'shows account metadata only in the expanded footer (collapsed=%s)',
-  (defaultCollapsed) => {
+  async (defaultCollapsed) => {
     const name = 'Jamie Example';
     const email = 'jamie@example.test';
     render(
@@ -179,7 +184,10 @@ it.each([false, true])(
         workspace: {
           ...model,
           defaultCollapsed,
-          profile: { id: actorId, display_name: name, email },
+          profile: Promise.resolve({
+            user: { id: actorId, display_name: name, email },
+            profileRead: true,
+          }),
         },
         locale: 'en',
       }),
@@ -191,6 +199,13 @@ it.each([false, true])(
       name: 'Workspace account',
     });
     const trigger = within(footer).getByRole('button');
+    // The first paint holds the place of a name that is still on its way.
+    expect(trigger.getAttribute('aria-busy')).toBe('true');
+    expect(
+      trigger.querySelectorAll('[data-slot="skeleton-line"]')
+    ).toHaveLength(defaultCollapsed ? 0 : 2);
+    await act(async () => {});
+    expect(trigger.hasAttribute('aria-busy')).toBe(false);
     expect(trigger.textContent?.includes(name)).toBe(!defaultCollapsed);
     expect(trigger.textContent?.includes(email)).toBe(!defaultCollapsed);
   }

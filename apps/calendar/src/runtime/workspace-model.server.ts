@@ -1,7 +1,8 @@
 import '@tanstack/react-start/server-only';
 import {
+  deferSatelliteCurrentUser,
   getSatelliteAppSessionUser,
-  getSatelliteCurrentUser,
+  satelliteUserForActor,
 } from '@tuturuuu/satellite/auth';
 import { getPendingWorkspaceInvitation } from '@tuturuuu/satellite/workspace-invitation';
 import {
@@ -52,22 +53,24 @@ export async function workspaceShellModel(
   const cookieStore = await cookies();
   const behavior = parseSidebarBehavior(cookieStore);
   const admin = await createAdminClient({ noCookie: true });
-  const { data: calendarConnections } = await timing.measure(
-    'connections',
-    async () =>
+  const [{ data: calendarConnections }, profile] = await Promise.all([
+    timing.measure('connections', async () =>
       admin
         .from('calendar_connections')
         .select('*')
         .eq('ws_id', workspace.id)
         .order('created_at', { ascending: true })
-  );
+    ),
+    timing.measure('profile', () =>
+      deferSatelliteCurrentUser('calendar', timing)
+    ),
+  ]);
   return {
     kind: 'workspace' as const,
     workspace,
     user: { id: user.id },
-    profile: await timing.measure('profile', () =>
-      getSatelliteCurrentUser('calendar', timing)
-    ),
+    // Settles after the page is sent; see useDeferredUser.
+    profile: satelliteUserForActor(profile.read, user.id),
     behavior,
     behaviorUpdatedAt: getSidebarBehaviorUpdatedAt(cookieStore),
     defaultCollapsed: getSidebarCollapsedState(cookieStore, behavior),
