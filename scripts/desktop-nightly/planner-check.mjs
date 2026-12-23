@@ -19,7 +19,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DATA_NAME, IDENTIFIER, PRODUCT } from './app-info.mjs';
 
@@ -55,7 +55,8 @@ const AGE_SHA256 =
   '4df1e454ac5385da12332df159e74c1c834cd59aac80dc084d0dcac3a9ce4876';
 /** Everything that the details may hold, besides the notes. */
 const PICTURES = [
-  ...['fresh', 'task', 'date-1', 'date-2', 'refused', 'move-2', 'move-5'],
+  ...['fresh', 'task', 'date-1', 'date-2', 'refused', 'copy'],
+  ...['move-2', 'move-5'],
   ...['fail-1', 'fail-2', 'fail-3'],
 ];
 const RETURN = '36';
@@ -130,13 +131,16 @@ class Started {
   }
   /** Without the variables of this test, as from the Finder. */
   static open(...args) {
+    return Started.openAt(app, ...args);
+  }
+  static openAt(bundle, ...args) {
     const { HOME, PATH, TMPDIR, USER } = process.env;
-    execFileSync('open', ['-a', app, ...args], {
+    execFileSync('open', ['-a', bundle, ...args], {
       ...LIMITS,
       env: { HOME, PATH, TMPDIR, USER },
       stdio: 'pipe',
     });
-    return Started.find(app);
+    return Started.find(bundle);
   }
   #use = (...args) => works(hands, String(this.pid), ...args);
   shows = (pattern, seconds = 10) =>
@@ -338,6 +342,8 @@ async function first() {
   useKeychains('again');
   check('keychain 4', await has(TASK));
 
+  await changedCopy();
+
   mkdirSync(moved);
   run('ditto', '-c', '-k', '--keepParent', data, join(moved, 'planner.zip'));
   cpSync(join(keychains, 'again.keychain-db'), join(moved, 'keychain'));
@@ -369,24 +375,57 @@ async function withArgument() {
   await again.quit();
 }
 
-/** Takes the app off the keychain entry and answers macOS with "Deny". */
+/** The part of macOS that asks the person, or nothing. */
+const asking = () => said('pgrep', '-x', 'SecurityAgent').split('\n')[0];
+
+/** Answers macOS with "Deny" for 15 seconds, or until the app goes on. */
+const deny = (goesOn) =>
+  until(15, () => {
+    if (goesOn()) return true;
+    const agent = asking();
+    if (agent && !works(hands, agent, 'press', '^Deny$'))
+      run(hands, 'key', ESCAPE);
+    return false;
+  });
+
+/** Takes the app off the keychain entry, then refuses it the key. */
 async function refuse(keychain) {
   const list = ['set-generic-password-partition-list', '-S', 'apple:'];
   run('security', ...list, '-s', SERVICE, '-k', PASSWORD, keychain);
   const started = await Started.open();
   const isLocked = (seconds) =>
     started.shows('^Your data on this Mac is locked$', seconds);
-  // macOS may take a while to ask.
-  await until(15, () => {
-    if (isLocked(1)) return true;
-    const [asking] = said('pgrep', '-x', 'SecurityAgent').split('\n');
-    if (asking && !works(hands, asking, 'press', '^Deny$'))
-      run(hands, 'key', ESCAPE);
-    return false;
-  });
+  await deny(() => isLocked(1));
   check('keychain 2', isLocked(8));
   picture('refused');
   await started.quit();
+}
+
+/** The same app with one more file, signed by nobody. */
+async function changedCopy() {
+  const copy = join(folder, 'copy', basename(app));
+  run('ditto', app, copy);
+  writeFileSync(join(copy, 'Contents/Resources/more.txt'), 'more');
+  run('codesign', '--force', '--deep', '--sign', '-', copy);
+  const before = checksum();
+
+  // It may still be there from an earlier question.
+  works('sudo', 'killall', 'SecurityAgent');
+  const isQuiet = await until(5, () => !asking());
+  check('copy 1', isQuiet && (await has(TASK)) && !asking());
+
+  const started = await Started.openAt(copy);
+  const isAsked = Boolean(await until(15, asking));
+  check('copy 2', isAsked && started.isRunning);
+  check('copy 3', !started.isOpen);
+  picture('copy');
+  const isClosed = (seconds) =>
+    started.shows('could not confirm that this app is genuine', seconds);
+  await deny(() => isClosed(1));
+  check('copy 4', isClosed(8) && !started.isOpen);
+  await started.quit();
+  check('copy 5', checksum() === before);
+  check('copy 6', await has(TASK));
 }
 
 /** Tells two Macs apart without naming one. */
