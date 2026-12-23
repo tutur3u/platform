@@ -17,6 +17,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@tuturuuu/ui/dropdown-menu';
+import { useInDesktopShell } from '@tuturuuu/ui/hooks/use-desktop-shell';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
@@ -54,6 +55,7 @@ export function MiraChatHeader({
   workspaceContextBadge,
 }: MiraChatHeaderProps) {
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
+  const inDesktopShell = useInDesktopShell();
 
   return (
     <div
@@ -123,26 +125,31 @@ export function MiraChatHeader({
                   </span>
                 </DropdownMenuItem>
               )}
-              <DropdownMenuItem
-                disabled={!hasMessages}
-                onSelect={() => {
-                  onToggleViewOnly();
-                  setIsMoreMenuOpen(false);
-                }}
-              >
-                {viewOnly ? (
-                  <PanelBottomOpen className="h-4 w-4" />
-                ) : (
-                  <Eye className="h-4 w-4" />
-                )}
-                {viewOnly ? t('show_input_panel') : t('view_only')}
-                <span className="ml-auto text-muted-foreground text-xs">
-                  {hotkeyLabels.viewOnly}
-                </span>
-              </DropdownMenuItem>
+              {/* The desktop app's message box has no toolbar to put away. */}
+              {!inDesktopShell && (
+                <DropdownMenuItem
+                  disabled={!hasMessages}
+                  onSelect={() => {
+                    onToggleViewOnly();
+                    setIsMoreMenuOpen(false);
+                  }}
+                >
+                  {viewOnly ? (
+                    <PanelBottomOpen className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                  {viewOnly ? t('show_input_panel') : t('view_only')}
+                  <span className="ml-auto text-muted-foreground text-xs">
+                    {hotkeyLabels.viewOnly}
+                  </span>
+                </DropdownMenuItem>
+              )}
               {onToggleFullscreen && (
                 <>
-                  <DropdownMenuSeparator />
+                  {(hasMessages || !inDesktopShell) && (
+                    <DropdownMenuSeparator />
+                  )}
                   <DropdownMenuItem
                     onSelect={() => {
                       onToggleFullscreen();

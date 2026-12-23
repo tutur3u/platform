@@ -8,6 +8,8 @@ export interface MiraModelSelectorProps {
   model: AIModelUI;
   onChange: (model: AIModelUI) => void;
   shortcutLabel?: string;
+  /** Names the chosen model on the button instead of "Model". */
+  showModelName?: boolean;
   wsId: string;
 }
 

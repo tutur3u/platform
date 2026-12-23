@@ -140,6 +140,7 @@ export default async function WorkspaceHomePage({ params }: Props) {
       <MiraDashboardClient
         currentUser={currentUser}
         initialAssistantName={DEFAULT_ASSISTANT_NAME}
+        isPersonalWorkspace={workspace.personal}
         wsId={wsId}
       />
     </DashboardHomeFrame>

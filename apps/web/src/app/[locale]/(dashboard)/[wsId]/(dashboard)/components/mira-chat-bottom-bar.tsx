@@ -1,6 +1,7 @@
 'use client';
 
 import type { AIModelUI } from '@tuturuuu/types';
+import { useInDesktopShell } from '@tuturuuu/ui/hooks/use-desktop-shell';
 import { cn } from '@tuturuuu/utils/format';
 import { motion, useReducedMotion } from 'framer-motion';
 import type { ReactNode, RefObject } from 'react';
@@ -11,6 +12,8 @@ import type { ChatFile } from './file-preview-chips';
 import type { CreditSource, ThinkingMode } from './mira-chat-constants';
 import MiraChatInputToolbar from './mira-chat-input-toolbar';
 import { MiraComposerOptions } from './mira-composer-options';
+import MiraModelSelector from './mira-model-selector';
+import { MiraWorkspaceContextSelector } from './mira-workspace-context-selector';
 import { useMiraKeyboardAvoidance } from './use-mira-keyboard-avoidance';
 
 interface MiraChatBottomBarProps {
@@ -95,6 +98,9 @@ export function MiraChatBottomBar({
   const toolbarShown = bottomBarVisible || !!input || attachedFiles.length > 0;
   const inputVisible = !voiceActive || !!liveInputOpen;
   useMiraKeyboardAvoidance(composerRef);
+  // The desktop app has one message box: the model beside the send button and
+  // everything else behind "+". Live keeps its own controls above the box.
+  const oneBox = useInDesktopShell() && !voiceActive;
   const toolbar = (
     <MiraChatInputToolbar
       activeCreditSource={activeCreditSource}
@@ -102,6 +108,7 @@ export function MiraChatBottomBar({
       hotkeyLabels={hotkeyLabels}
       isPersonalWorkspace={isPersonalWorkspace}
       model={model}
+      modelInBox={oneBox}
       modelPickerHotkeySignal={modelPickerHotkeySignal}
       onCreditSourceChange={onCreditSourceChange}
       onModelChange={onModelChange}
@@ -121,7 +128,7 @@ export function MiraChatBottomBar({
       {denialBanner}
       <div
         data-mira-toolset=""
-        hidden={!voiceActive && !toolbarShown}
+        hidden={oneBox || (!voiceActive && !toolbarShown)}
         className={cn(
           'min-w-0 rounded-2xl border border-border/60 bg-muted/20 p-2 shadow-xs',
           // Phones reach the chat tools through the composer's "+" menu.
@@ -136,7 +143,7 @@ export function MiraChatBottomBar({
         >
           {voiceActive ? (
             liveControls
-          ) : (
+          ) : oneBox ? null : (
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <div ref={toolbarContentRef} className="min-w-0 flex-1">
                 {toolbar}
@@ -174,12 +181,32 @@ export function MiraChatBottomBar({
               onFilesSelected={onFilesSelected}
               onFileRemove={onFileRemove}
               canUploadFiles={canUploadFiles}
+              leadingAtEveryWidth={oneBox}
+              trailing={
+                oneBox ? (
+                  <MiraModelSelector
+                    creditsWsId={creditWsId}
+                    disabled={false}
+                    hotkeySignal={modelPickerHotkeySignal}
+                    model={model}
+                    onChange={onModelChange}
+                    shortcutLabel={hotkeyLabels.modelPicker}
+                    showModelName
+                    wsId={wsId}
+                  />
+                ) : undefined
+              }
               leading={
                 voiceActive
                   ? undefined
                   : (composer) => (
                       <MiraComposerOptions
                         composer={composer}
+                        context={
+                          oneBox ? (
+                            <MiraWorkspaceContextSelector wsId={wsId} />
+                          ) : undefined
+                        }
                         toolbar={toolbar}
                         live={
                           onVoiceToggle

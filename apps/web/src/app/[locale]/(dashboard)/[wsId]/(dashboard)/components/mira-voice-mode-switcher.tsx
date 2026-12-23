@@ -81,7 +81,7 @@ export function MiraVoiceModeSwitcher({
   ) => ReactNode;
   creditSource: 'personal' | 'workspace';
   creditWsId?: string;
-  header: (modeControl: ReactNode) => ReactNode;
+  header: (modeControl: ReactNode, voiceActive: boolean) => ReactNode;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   wsId: string;
 }) {
@@ -205,7 +205,7 @@ export function MiraVoiceModeSwitcher({
   ) : null;
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="shrink-0">{header(null)}</div>
+      <div className="shrink-0">{header(null, voiceActive)}</div>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {children(voiceActive ? exitVoice : enterVoice, voiceActive, {
           content: liveContent,

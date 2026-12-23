@@ -1,5 +1,6 @@
 'use client';
 
+import { useInDesktopShell } from '@tuturuuu/ui/hooks/use-desktop-shell';
 import { cn } from '@tuturuuu/utils/format';
 import { resolveUserDisplayName } from '@tuturuuu/utils/name-helper';
 import dynamic from 'next/dynamic';
@@ -10,6 +11,12 @@ import type { MiraChatPanelProps } from './mira-chat-panel';
 import type { MiraDashboardClientProps } from './mira-dashboard-client-types';
 import { MiraWorkspaceLayout } from './mira-workspace-layout';
 
+function ContextSelectorLoading() {
+  // The desktop app usually shows no selector here, so it reserves no room.
+  if (useInDesktopShell()) return null;
+  return <div className="h-8 w-28 animate-pulse rounded-md bg-foreground/5" />;
+}
+
 const MiraWorkspaceContextSelector = dynamic(
   () =>
     import('./mira-workspace-context-selector').then(
@@ -17,9 +24,7 @@ const MiraWorkspaceContextSelector = dynamic(
     ),
   {
     ssr: false,
-    loading: () => (
-      <div className="h-8 w-28 animate-pulse rounded-md bg-foreground/5" />
-    ),
+    loading: ContextSelectorLoading,
   }
 );
 
@@ -85,6 +90,7 @@ function FullscreenGradientBg() {
 export default function MiraDashboardClientImpl({
   currentUser,
   initialAssistantName,
+  isPersonalWorkspace,
   wsId,
 }: MiraDashboardClientProps) {
   const { data: soul } = useMiraSoul();
@@ -93,6 +99,7 @@ export default function MiraDashboardClientImpl({
   const MiraChatPanel = useMiraChatPanelComponent();
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [chatPanelResetKey, setChatPanelResetKey] = useState(0);
+  const inDesktopShell = useInDesktopShell();
 
   return (
     <div
@@ -122,7 +129,16 @@ export default function MiraDashboardClientImpl({
             onResetPanelState={() =>
               setChatPanelResetKey((current) => current + 1)
             }
-            workspaceContextBadge={<MiraWorkspaceContextSelector wsId={wsId} />}
+            workspaceContextBadge={(voiceActive) => (
+              <MiraWorkspaceContextSelector
+                // The desktop app names the workspace of the page above it and
+                // has this choice in the message box, but not during Live.
+                hideWhenPersonal={
+                  inDesktopShell && isPersonalWorkspace && !voiceActive
+                }
+                wsId={wsId}
+              />
+            )}
           />
         ) : (
           <MiraChatPanelLoading />

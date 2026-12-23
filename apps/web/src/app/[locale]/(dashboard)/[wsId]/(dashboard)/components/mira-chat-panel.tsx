@@ -65,7 +65,7 @@ export interface MiraChatPanelProps {
   assistantName: string;
   userName?: string;
   userAvatarUrl?: string | null;
-  workspaceContextBadge?: ReactNode;
+  workspaceContextBadge?: (voiceActive: boolean) => ReactNode;
   taskBoardContext?: MiraTaskBoardContext;
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
@@ -548,7 +548,7 @@ export default function MiraChatPanel({
         composerRef={composerRef}
         creditSource={activeCreditSource}
         creditWsId={creditWsId}
-        header={(modeControl) => (
+        header={(modeControl, voiceActive) => (
           <MiraChatHeader
             hasMessages={hasMessages}
             hotkeyLabels={hotkeyLabels}
@@ -560,7 +560,7 @@ export default function MiraChatPanel({
             onToggleViewOnly={() => setViewOnly((value) => !value)}
             t={t}
             viewOnly={viewOnly}
-            workspaceContextBadge={workspaceContextBadge}
+            workspaceContextBadge={workspaceContextBadge?.(voiceActive)}
           />
         )}
         inputRef={inputRef}

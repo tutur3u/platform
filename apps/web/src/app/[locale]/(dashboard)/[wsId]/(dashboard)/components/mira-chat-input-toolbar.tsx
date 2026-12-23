@@ -30,6 +30,8 @@ interface MiraChatInputToolbarProps {
   };
   isPersonalWorkspace: boolean;
   model: AIModelUI;
+  /** The model picker sits in the message box, so it is left out here. */
+  modelInBox?: boolean;
   modelPickerHotkeySignal: number;
   onCreditSourceChange: (source: CreditSource) => void;
   onModelChange: (model: AIModelUI) => void;
@@ -46,6 +48,7 @@ export default function MiraChatInputToolbar({
   hotkeyLabels,
   isPersonalWorkspace,
   model,
+  modelInBox = false,
   modelPickerHotkeySignal,
   onCreditSourceChange,
   onModelChange,
@@ -62,18 +65,21 @@ export default function MiraChatInputToolbar({
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
       <ChatGPTPlanPicker model={model} onChange={onModelChange} />
-      {/* Model picker */}
-      <MiraModelSelector
-        creditsWsId={creditWsId}
-        wsId={wsId}
-        model={model}
-        onChange={onModelChange}
-        disabled={false}
-        hotkeySignal={modelPickerHotkeySignal}
-        shortcutLabel={hotkeyLabels.modelPicker}
-      />
+      {!modelInBox && (
+        <>
+          <MiraModelSelector
+            creditsWsId={creditWsId}
+            wsId={wsId}
+            model={model}
+            onChange={onModelChange}
+            disabled={false}
+            hotkeySignal={modelPickerHotkeySignal}
+            shortcutLabel={hotkeyLabels.modelPicker}
+          />
 
-      <div className="h-4 w-px bg-border/50" />
+          <div className="h-4 w-px bg-border/50" />
+        </>
+      )}
 
       {/* Subscription models use their provider defaults. */}
       {!model.value.startsWith('chatgpt/') && (
@@ -143,6 +149,8 @@ export default function MiraChatInputToolbar({
 
       {/* Credit source */}
       {!model.value.startsWith('chatgpt/') &&
+        // A personal workspace has one source, so there is nothing to choose.
+        !(modelInBox && isPersonalWorkspace) &&
         (isPersonalWorkspace ? (
           <Tooltip>
             <TooltipTrigger asChild>

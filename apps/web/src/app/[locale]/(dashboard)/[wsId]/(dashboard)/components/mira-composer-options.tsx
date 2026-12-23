@@ -8,16 +8,20 @@ import { type ReactNode, useState } from 'react';
 import type { ChatInputLeadingContext } from './chat-input-bar';
 
 /**
- * Phone composer options. Attachments, the model/mode/credit toolbar and the
- * Live entry sit behind one leading "+" so the composer stays a single row;
- * every row inside is a 44px touch target.
+ * Composer options on phones, and at every width in the desktop app.
+ * Attachments, the model/mode/credit toolbar and the Live entry sit behind one
+ * leading "+" so the composer stays a single row; every row inside is a 44px
+ * touch target on phones.
  */
 export function MiraComposerOptions({
   composer,
+  context,
   live,
   toolbar,
 }: {
   composer: ChatInputLeadingContext;
+  /** The workspace Mira reads from, when the page header does not show it. */
+  context?: ReactNode;
   /** Renders the Live entry; `close` dismisses the menu before it starts. */
   live?: (close: () => void) => ReactNode;
   toolbar: ReactNode;
@@ -33,7 +37,7 @@ export function MiraComposerOptions({
           type="button"
           variant="ghost"
           size="icon"
-          className="size-11 shrink-0"
+          className="size-11 shrink-0 sm:size-9"
           aria-label={t('composer_options')}
         >
           <Plus aria-hidden className="size-5" />
@@ -50,7 +54,7 @@ export function MiraComposerOptions({
         <Button
           type="button"
           variant="ghost"
-          className="min-h-11 w-full justify-start"
+          className="min-h-11 w-full justify-start sm:min-h-9"
           disabled={!composer.canAttach}
           onClick={() => {
             close();
@@ -61,7 +65,15 @@ export function MiraComposerOptions({
           {t('attach_files')}
         </Button>
         {live ? live(close) : null}
-        <div className="border-t pt-1 [&_button]:min-h-11">{toolbar}</div>
+        {context ? (
+          <div className="flex min-w-0 items-center justify-between gap-3 px-3 text-sm">
+            <span>{t('workspace_context_label')}</span>
+            {context}
+          </div>
+        ) : null}
+        <div className="border-t pt-1 max-sm:[&_button]:min-h-11">
+          {toolbar}
+        </div>
       </PopoverContent>
     </Popover>
   );
