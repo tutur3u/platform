@@ -246,6 +246,29 @@ describe.each(apps)('the page of a verified session in %s', (_, from) => {
   });
 });
 
+describe('an address change only the page proxy verified', () => {
+  const change = (from: App, headers?: Record<string, string>) =>
+    load(from, '/_serverFn/page?payload=1', open, login(), 'alpha', headers);
+
+  it.each(apps)('keeps the label of a full load in %s', async (_, from) => {
+    const first = await enter(login(), from);
+    expect(first.access).toBeDefined();
+    expect(await change(from)).toEqual(first);
+  });
+
+  it('keeps the credential label next to an unknown Authorization', async () => {
+    // The page proxy verifies the login alone, so only the request differs.
+    const cookieOnly: NextProxy = async (request) => {
+      request.headers.delete('authorization');
+      return contacts(request);
+    };
+    const from = { ...app, proxy: cookieOnly };
+    expect((await change(from)).access).toBeDefined();
+    const scope = await change(from, { authorization: 'Bearer other' });
+    expect(scope.access).toBeUndefined();
+  });
+});
+
 describe('workspace rights in the page label', () => {
   it('asks for the verified person, whatever the order of the answer', async () => {
     const first = await enter(login());
@@ -346,6 +369,25 @@ describe('a session that cannot be named', () => {
     };
     const scope = await revisit(login(), { ...app, proxy: swapped });
     expect(scope.access).toBeUndefined();
+  });
+
+  it.each<[string, Record<string, string | null>]>([
+    ['an Authorization the proxy did not issue', { authorization: 'Bearer x' }],
+    ['no Authorization though the proxy issued one', { authorization: null }],
+    ['a login the proxy did not check', { cookie: login('ann', 's1', 'c9') }],
+  ])('keeps the credential label for a page with %s', async (_, change) => {
+    const changed: NextProxy = async (request) => {
+      await contacts(request);
+      const headers = new Headers(request.headers);
+      for (const [name, value] of Object.entries(change))
+        if (value) headers.set(name, value);
+        else headers.delete(name);
+      return NextResponse.next({ request: { headers } });
+    };
+    const from = { ...app, proxy: changed };
+    expect((await enter(login(), from)).access).toBeUndefined();
+    expect((await revisit(login(), from)).access).toBeUndefined();
+    expect(mocks.getPermissions).not.toHaveBeenCalled();
   });
 
   it('ignores a session named by the browser', async () => {
