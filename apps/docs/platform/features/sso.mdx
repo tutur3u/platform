@@ -359,8 +359,8 @@ account, current Auth email and server-owned recovery policy. It reuses
 primary-authentication policy. Optional-MFA accounts still need a factor-bound
 TOTP proof. Refresh `iat` is not MFA evidence. ForceAuthn additionally requires
 primary authentication and MFA after the SP request. The consent page links to the
-existing login/MFA flow with a local return path. For an already authenticated account needing fresh MFA it reuses the
-existing required-MFA enrollment surface and Supabase challenge/verify service;
+existing login/MFA flow with a local return path. For a signed-in account whose session still
+needs an authenticator check it reuses the existing required-MFA enrollment surface and Supabase challenge/verify service;
 an explicit sign-in-again action supplies ForceAuthn/recovery primary login.
 
 **One authenticator check counts for its whole session.** A person who passed it
@@ -412,12 +412,11 @@ failures append `issuance.failed` through the audit RPC. The new
 key revision, expiry and five-second issuance window, then invokes the same
 append-only audit RPC for `issuance.signed`. Finalization cannot be replayed. No
 response is emitted on audit/finalization failure, disable or elapsed budget.
-After the finalization RPC, the service checks the verified final principal's MFA
-age again before releasing the signed response. The inclusive ten-minute cutoff
-also covers RPC transit time; stale assurance burns issuance and requires SP
-restart after reauthentication. `packages/sso/src/__tests__/service.test.ts` covers
-finalization crossing that cutoff within the five-second budget and a valid
-boundary control.
+The service checks the principal again after signing and before the finalization
+RPC. A session, factor or recovery policy that no longer passes burns issuance and
+requires a restart at the SP. Only ForceAuthn limits the age of the authenticator check.
+`packages/sso/src/__tests__/service.test.ts` covers changed principals and a check
+that is hours old.
 Unknown outcomes are never retried; restart at the SP. Invalid requests without a
 validated transaction have no client/actor audit attribution.
 

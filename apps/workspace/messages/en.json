@@ -22288,7 +22288,7 @@
     "assign": "Assign",
     "assigned": "Assigned",
     "assignments": "Member assignments",
-    "assignmentsHelp": "Naming a person approves the email address shown here for this application. Only current workspace MEMBERs appear; guests and invitations are excluded. It does not invite a person to Claude or purchase a seat. Every sign-in still requires the approved, verified email, fresh MFA and disclosure approval.",
+    "assignmentsHelp": "Naming a person approves the email address shown here for this application. Only current workspace MEMBERs appear; guests and invitations are excluded. It does not invite a person to Claude or purchase a seat. Every sign-in still requires the approved, verified email, an authenticator check passed in the current session, and disclosure approval.",
     "assignNamed": "Assign {name}",
     "audit": "Recent audit events",
     "auditHelp": "The latest 50 events for this application. No assertions, tokens, emails or session identifiers are displayed. A signed response does not prove successful Claude login.",

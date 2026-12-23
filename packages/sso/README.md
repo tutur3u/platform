@@ -125,7 +125,7 @@ self-signed public certificate; no private key is committed or written to disk.
 They cover signed and explicitly unsigned request bindings, signature tampering,
 wrapping/duplicate IDs, unsigned assertions inside signed responses, wrong trust
 anchors/audience/ACS, expiry, SP request replay and malicious compressed XML.
-Issuance tests exercise fresh MFA, ForceAuthn, ID collisions and signing deadlines.
+Issuance tests exercise the session's MFA proof, ForceAuthn, ID collisions and signing deadlines.
 `security-review.test.ts` covers omitted/explicit/invalid AllowCreate, authenticated
 omissions, sanitized library errors, nested signed request targets, and an intact
 signed assertion beside a distinct unsigned attacker assertion. The wrapping
@@ -137,7 +137,7 @@ checking raw Node-SAML and the local SP harness reject multiple assertions.
 These primitives **do not authorize issuance**. The future server must load a
 current registered profile and atomically reserve/consume requests; verify a
 nonpersonal active selected workspace, current MEMBER status, explicit assignment,
-confirmed allowed-domain email, account recovery/factor lineage, fresh MFA,
+confirmed allowed-domain email, account recovery/factor lineage, an MFA proof from the live session,
 per-login disclosure approval, current key/policy revisions and durable audit.
 Never accept a serialized `ValidatedRequest` or assurance object from a browser.
 The SP's in-memory replay cache in tests is not an IdP transaction store.

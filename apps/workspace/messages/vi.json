@@ -22295,7 +22295,7 @@
     "assign": "Chỉ định",
     "assigned": "Đã chỉ định",
     "assignments": "Chỉ định thành viên",
-    "assignmentsHelp": "Chỉ định một người đồng nghĩa phê duyệt địa chỉ email hiển thị ở đây cho ứng dụng này. Chỉ THÀNH VIÊN hiện tại của không gian làm việc xuất hiện; khách và lời mời bị loại trừ. Chỉ định không mời người dùng vào Claude hoặc mua chỗ. Mỗi lần đăng nhập vẫn cần email đã phê duyệt và xác minh, MFA mới và chấp thuận chia sẻ danh tính.",
+    "assignmentsHelp": "Chỉ định một người đồng nghĩa phê duyệt địa chỉ email hiển thị ở đây cho ứng dụng này. Chỉ THÀNH VIÊN hiện tại của không gian làm việc xuất hiện; khách và lời mời bị loại trừ. Chỉ định không mời người dùng vào Claude hoặc mua chỗ. Mỗi lần đăng nhập vẫn cần email đã phê duyệt và xác minh, bước kiểm tra bằng ứng dụng xác thực đã hoàn tất trong phiên hiện tại và chấp thuận chia sẻ danh tính.",
     "assignNamed": "Chỉ định {name}",
     "audit": "Sự kiện kiểm toán gần đây",
     "auditHelp": "50 sự kiện mới nhất của ứng dụng. Không hiển thị xác nhận SAML, token, email hoặc mã phiên. Phản hồi đã ký không chứng minh đăng nhập Claude thành công.",
