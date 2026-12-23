@@ -1,5 +1,5 @@
 import type { ChatConversation } from '@tuturuuu/internal-api';
-import type { ChatConversationScope } from './utils';
+import type { ChatListScope } from './utils';
 
 export type ChatConversationSectionLabels = {
   ai: string;
@@ -39,7 +39,7 @@ export function getChatConversationSections({
 }: {
   conversations: ChatConversation[];
   labels: ChatConversationSectionLabels;
-  scope?: ChatConversationScope;
+  scope?: ChatListScope;
   sourceLabels?: ChatConversationSourceLabels;
 }): ChatConversationSection[] {
   if (scope === 'external' || scope === 'workspaces') {

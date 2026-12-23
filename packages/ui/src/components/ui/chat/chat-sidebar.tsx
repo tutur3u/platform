@@ -25,10 +25,7 @@ import { Input } from '../input';
 import { LoadingRegion, SkeletonList } from '../skeleton';
 import { ConversationGroups } from './chat-sidebar-conversation-groups';
 import { SearchResultList } from './chat-sidebar-items';
-import type {
-  ChatConversationArchiveFilter,
-  ChatConversationScope,
-} from './utils';
+import type { ChatConversationArchiveFilter, ChatListScope } from './utils';
 
 export {
   getChatConversationSections,
@@ -42,11 +39,15 @@ interface ChatSidebarProps {
   conversations: ChatConversation[];
   currentUserId: string;
   embedded?: boolean;
+  /** Said instead of "no conversations yet", when only a filter hides them. */
+  emptyText?: string;
   filters?: ReactNode;
   headerActions?: ReactNode;
   hasMoreConversations?: boolean;
   isLoading?: boolean;
   isFetchingMoreConversations?: boolean;
+  /** Replaces the grouped list. */
+  list?: ReactNode;
   onArchiveConversation?: (conversationId: string) => void;
   onLoadMoreConversations?: () => Promise<unknown> | undefined;
   onlineConversationIds?: ReadonlySet<string>;
@@ -54,7 +55,7 @@ interface ChatSidebarProps {
   onSearchChange: (value: string) => void;
   onSelectConversation: (conversationId: string) => void;
   searchResults: ChatMessage[];
-  scope?: ChatConversationScope;
+  scope?: ChatListScope;
   showControls?: boolean;
   showTitle?: boolean;
   sourceGroupStorageKey?: string | null;
@@ -69,11 +70,13 @@ export function ChatSidebar({
   conversations,
   currentUserId,
   embedded = false,
+  emptyText,
   filters,
   headerActions,
   hasMoreConversations,
   isLoading,
   isFetchingMoreConversations,
+  list,
   onArchiveConversation,
   onLoadMoreConversations,
   onlineConversationIds,
@@ -149,6 +152,8 @@ export function ChatSidebar({
             messages={searchResults}
             onSelectConversation={onSelectConversation}
           />
+        ) : list ? (
+          list
         ) : conversations.length > 0 ? (
           <ConversationGroups
             conversations={conversations}
@@ -165,6 +170,10 @@ export function ChatSidebar({
             selectedConversationId={selectedConversationId}
             sourceGroupStorageKey={sourceGroupStorageKey}
           />
+        ) : emptyText ? (
+          <p className="p-6 text-center text-muted-foreground text-sm">
+            {emptyText}
+          </p>
         ) : (
           <div className="p-6 text-center">
             <MessageCircle className="mx-auto mb-3 size-8 text-muted-foreground" />

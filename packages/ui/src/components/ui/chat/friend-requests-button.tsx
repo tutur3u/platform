@@ -25,12 +25,14 @@ import {
 interface FriendRequestsButtonProps {
   className?: string;
   currentUserId: string;
+  variant?: 'ghost' | 'outline';
   wsId: string;
 }
 
 export function FriendRequestsButton({
   className,
   currentUserId,
+  variant = 'outline',
   wsId,
 }: FriendRequestsButtonProps) {
   const t = useTranslations('chat');
@@ -48,7 +50,7 @@ export function FriendRequestsButton({
           className={cn('relative shrink-0', className)}
           size="icon"
           type="button"
-          variant="outline"
+          variant={variant}
         >
           {isFetching ? (
             <LoaderCircle className="size-4 animate-spin" />
@@ -56,7 +58,12 @@ export function FriendRequestsButton({
             <UserPlus className="size-4" />
           )}
           {incomingCount > 0 ? (
-            <Badge className="absolute -top-2 -right-2 h-5 min-w-5 px-1 text-[10px]">
+            <Badge
+              className={cn(
+                'absolute h-5 min-w-5 px-1 text-[10px]',
+                variant === 'ghost' ? '-top-1 -right-1' : '-top-2 -right-2'
+              )}
+            >
               {incomingCount}
             </Badge>
           ) : null}

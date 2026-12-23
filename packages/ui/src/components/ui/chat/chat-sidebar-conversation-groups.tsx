@@ -18,10 +18,7 @@ import {
   type ChatConversationSourceGroup,
   getChatConversationSections,
 } from './chat-sidebar-sections';
-import type {
-  ChatConversationArchiveFilter,
-  ChatConversationScope,
-} from './utils';
+import type { ChatConversationArchiveFilter, ChatListScope } from './utils';
 
 type ConversationListItem =
   | { key: string; label: string; type: 'archive-label' }
@@ -65,7 +62,7 @@ export function ConversationGroups({
   onlineConversationIds?: ReadonlySet<string>;
   onPinConversation?: (conversationId: string, pinned: boolean) => void;
   onSelectConversation: (conversationId: string) => void;
-  scope?: ChatConversationScope;
+  scope?: ChatListScope;
   selectedConversationId?: string | null;
   sourceGroupStorageKey?: string | null;
 }) {

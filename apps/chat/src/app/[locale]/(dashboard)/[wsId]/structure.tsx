@@ -14,6 +14,7 @@ import {
   normalizeChatConversationScope,
 } from '@tuturuuu/ui/chat/utils';
 import type { NavLink } from '@tuturuuu/ui/custom/navigation';
+import { useInDesktopShell } from '@tuturuuu/ui/hooks/use-desktop-shell';
 import { Input } from '@tuturuuu/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
 import { useSearchParams } from 'next/navigation';
@@ -27,7 +28,9 @@ import {
 } from 'react';
 import { TTR_URL } from '@/constants/common';
 import { ChatContextRail } from './chat-context-rail';
+import { ChatDesktopSidebar } from './chat-desktop-sidebar';
 import { ChatScopeTabs } from './chat-scope-tabs';
+import { WorkspaceSelect } from './workspace-select';
 
 const AGENT_DETAILS_AUTO_COLLAPSE_WIDTH = 1400;
 
@@ -56,6 +59,7 @@ export function Structure({
   workspace,
   wsId,
 }: StructureProps) {
+  const inDesktopShell = useInDesktopShell();
   const [searchValue, setSearchValue] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [archiveFilter, setArchiveFilter] =
@@ -81,18 +85,20 @@ export function Structure({
       appId="chat"
       notificationPopover={notificationPopover}
       brandActions={
-        <ChatHeaderActions
-          archiveFilter={archiveFilter}
-          currentUserId={currentUserId}
-          defaultConversationScope={defaultConversationScope}
-          onArchiveFilterChange={setArchiveFilter}
-          onCreate={() => setCreateOpen(true)}
-          onSearchChange={setSearchValue}
-          onTypeToggle={toggleConversationType}
-          searchValue={searchValue}
-          selectedTypes={selectedTypes}
-          wsId={wsId}
-        />
+        inDesktopShell ? undefined : (
+          <ChatHeaderActions
+            archiveFilter={archiveFilter}
+            currentUserId={currentUserId}
+            defaultConversationScope={defaultConversationScope}
+            onArchiveFilterChange={setArchiveFilter}
+            onCreate={() => setCreateOpen(true)}
+            onSearchChange={setSearchValue}
+            onTypeToggle={toggleConversationType}
+            searchValue={searchValue}
+            selectedTypes={selectedTypes}
+            wsId={wsId}
+          />
+        )
       }
       brandHref={TTR_URL}
       defaultCollapsed={defaultCollapsed}
@@ -110,7 +116,9 @@ export function Structure({
           currentUserId={currentUserId}
           defaultConversationScope={defaultConversationScope}
           expandSidebar={expandSidebar}
+          inDesktopShell={inDesktopShell}
           isCollapsed={isCollapsed}
+          onArchiveFilterChange={setArchiveFilter}
           onCreateOpenChange={setCreateOpen}
           onSearchChange={setSearchValue}
           searchValue={searchValue}
@@ -119,6 +127,7 @@ export function Structure({
           wsId={wsId}
         />
       )}
+      sidebarDesktopWidth="17.5rem"
       sidebarExpandedWidth="22rem"
       sidebarHeaderClassName="border-foreground/10 border-b"
       sidebarHeaderHeight="4rem"
@@ -126,6 +135,17 @@ export function Structure({
       upgradeHref={`${TTR_URL}/${wsId}/billing`}
       userPopover={userPopover}
       workspace={workspace}
+      workspaceSelect={
+        inDesktopShell
+          ? ({ isCollapsed, standalone }) => (
+              <WorkspaceSelect
+                hideLeading={isCollapsed}
+                standalone={standalone}
+                wsId={wsId}
+              />
+            )
+          : undefined
+      }
       wsId={wsId}
     >
       {children}
@@ -140,7 +160,9 @@ function ChatResponsiveSidebar({
   currentUserId,
   defaultConversationScope,
   expandSidebar,
+  inDesktopShell,
   isCollapsed,
+  onArchiveFilterChange,
   onCreateOpenChange,
   onSearchChange,
   searchValue,
@@ -154,7 +176,9 @@ function ChatResponsiveSidebar({
   currentUserId: string;
   defaultConversationScope: ChatConversationScope;
   expandSidebar?: () => void;
+  inDesktopShell: boolean;
   isCollapsed: boolean;
+  onArchiveFilterChange: (filter: ChatConversationArchiveFilter) => void;
   onCreateOpenChange: (open: boolean) => void;
   onSearchChange: (value: string) => void;
   searchValue: string;
@@ -193,6 +217,24 @@ function ChatResponsiveSidebar({
       observer.disconnect();
     };
   }, [setIsCollapsed]);
+
+  if (inDesktopShell) {
+    return (
+      <ChatDesktopSidebar
+        archiveFilter={archiveFilter}
+        closeOnMobile={closeOnMobile}
+        createOpen={createOpen}
+        currentUserId={currentUserId}
+        defaultConversationScope={defaultConversationScope}
+        isCollapsed={isCollapsed}
+        onArchiveFilterChange={onArchiveFilterChange}
+        onCreateOpenChange={onCreateOpenChange}
+        onSearchChange={onSearchChange}
+        searchValue={searchValue}
+        wsId={wsId}
+      />
+    );
+  }
 
   if (isCollapsed) {
     return (

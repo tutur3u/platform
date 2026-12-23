@@ -2,6 +2,8 @@ import type { ChatConversation } from '@tuturuuu/internal-api';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { ChatSidebar } from './chat-sidebar';
+import { ChatSingleList, type ChatSingleListLabels } from './chat-single-list';
+import { sortChatConversations } from './chat-single-list-utils';
 import { CreateConversationDialog } from './create-conversation-dialog';
 import {
   flattenChatConversationPages,
@@ -13,14 +15,26 @@ import {
   CHAT_CONVERSATION_TYPE_FILTERS,
   type ChatConversationArchiveFilter,
   type ChatConversationScope,
+  type ChatQuickFilter,
   filterChatConversations,
   filterChatConversationsByScope,
   getChatConversationTypesForScope,
+  getChatListScope,
   getChatSelectionStorageKey,
   getChatSourceGroupStorageKey,
+  matchesChatQuickFilter,
   normalizeChatConversationScope,
   resolveChatConversationSelection,
 } from './utils';
+
+/** Fewer rows than this leave room for more, so the next page is asked for. */
+const FILL_ROWS = 20;
+
+/** One list of every conversation, as the desktop app shows them. */
+export interface ChatSingleListOptions {
+  labels: ChatSingleListLabels & { noUnread: string };
+  quickFilter: ChatQuickFilter;
+}
 
 interface ChatSidebarPanelProps {
   archiveFilter?: ChatConversationArchiveFilter;
@@ -34,6 +48,7 @@ interface ChatSidebarPanelProps {
   onSearchChange?: (value: string) => void;
   searchValue?: string;
   selectedTypes?: ChatConversation['type'][];
+  singleList?: ChatSingleListOptions;
   wsId: string;
 }
 
@@ -49,6 +64,7 @@ export function ChatSidebarPanel({
   onSearchChange,
   searchValue: controlledSearchValue,
   selectedTypes: controlledSelectedTypes,
+  singleList,
   wsId,
 }: ChatSidebarPanelProps) {
   const pathname = usePathname();
@@ -71,8 +87,11 @@ export function ChatSidebarPanel({
   const setCreateOpen = onCreateOpenChange ?? setInternalCreateOpen;
   const archiveFilter = controlledArchiveFilter ?? internalArchiveFilter;
   const selectedTypes = controlledSelectedTypes ?? internalSelectedTypes;
-  const conversationScope = normalizeChatConversationScope(
-    searchParams.get('scope') ?? defaultConversationScope
+  const conversationScope = getChatListScope(
+    normalizeChatConversationScope(
+      searchParams.get('scope') ?? defaultConversationScope
+    ),
+    !!singleList
   );
   const conversationsQuery = useInfiniteChatConversations({
     archived: archiveFilter,
@@ -145,6 +164,47 @@ export function ChatSidebarPanel({
     storedSelectionLoaded,
   ]);
 
+  // Under "unread" a conversation is read as soon as it opens. It stays in the
+  // list until another filter is chosen, so nothing moves under the pointer.
+  const quickFilter = singleList?.quickFilter ?? 'all';
+  const [openedUnread, setOpenedUnread] = useState<readonly string[]>([]);
+  useEffect(() => setOpenedUnread([]), [quickFilter, wsId]);
+  const listed =
+    conversationScope === 'all'
+      ? sortChatConversations(
+          scopedConversations.filter(
+            (conversation) =>
+              matchesChatQuickFilter(conversation, quickFilter) ||
+              (quickFilter === 'unread' &&
+                openedUnread.includes(conversation.id))
+          ),
+          currentUserId
+        )
+      : scopedConversations;
+  const {
+    fetchNextPage,
+    hasNextPage = false,
+    isError: loadFailed = false,
+    isFetchNextPageError = false,
+    isFetching = false,
+    isFetchingNextPage = false,
+    refetch,
+  } = conversationsQuery;
+  const needsMore =
+    !!singleList &&
+    listed.length < FILL_ROWS &&
+    hasNextPage &&
+    !isFetching &&
+    !loadFailed;
+  useEffect(() => {
+    if (needsMore) void fetchNextPage();
+  }, [fetchNextPage, needsMore]);
+
+  function loadMore() {
+    if (loadFailed && !isFetchNextPageError) void refetch();
+    else void fetchNextPage();
+  }
+
   function selectConversation(
     conversationId: string,
     details: ChatDetailsTarget = null
@@ -157,6 +217,8 @@ export function ChatSidebarPanel({
       searchParams,
       storageKey: selectionStorageKey,
     });
+    if (quickFilter === 'unread')
+      setOpenedUnread((current) => [...current, conversationId]);
     closeOnMobile?.();
   }
 
@@ -164,20 +226,46 @@ export function ChatSidebarPanel({
     selectConversation(conversation.id);
   }
 
+  // Conversations of connected sites keep their detailed rows.
+  const plainList =
+    !!singleList && (conversationScope === 'all' || isCollapsed);
+  const list =
+    plainList && (listed.length > 0 || loadFailed) ? (
+      <ChatSingleList
+        compact={isCollapsed}
+        conversations={listed}
+        currentUserId={currentUserId}
+        hasMore={hasNextPage}
+        isLoadingMore={isFetchingNextPage}
+        labels={singleList?.labels}
+        loadFailed={loadFailed && !isFetching}
+        onLoadMore={loadMore}
+        onSelect={selectConversation}
+        selectedConversationId={selectedConversationId}
+      />
+    ) : undefined;
+
   if (isCollapsed) {
-    return null;
+    return list ?? null;
   }
 
   return (
     <>
       <ChatSidebar
         archiveFilter={archiveFilter}
-        conversations={scopedConversations}
+        conversations={listed}
         currentUserId={currentUserId}
         embedded
+        emptyText={
+          quickFilter === 'unread' ? singleList?.labels.noUnread : undefined
+        }
         hasMoreConversations={conversationsQuery.hasNextPage}
         isFetchingMoreConversations={conversationsQuery.isFetchingNextPage}
-        isLoading={conversationsQuery.isLoading}
+        isLoading={
+          conversationsQuery.isLoading ||
+          (!!singleList && listed.length === 0 && hasNextPage && !loadFailed)
+        }
+        list={list}
         onLoadMoreConversations={() => conversationsQuery.fetchNextPage()}
         onSearchChange={setSearchValue}
         onSelectConversation={selectConversation}
@@ -191,7 +279,12 @@ export function ChatSidebarPanel({
       />
       <CreateConversationDialog
         allowedTypes={getChatConversationTypesForScope(conversationScope)}
-        conversationScope={conversationScope}
+        canCreateFriendRequest={conversationScope !== 'workspaces'}
+        conversationScope={
+          conversationScope === 'all'
+            ? defaultConversationScope
+            : conversationScope
+        }
         defaultType={getChatConversationTypesForScope(conversationScope)[0]}
         currentUserId={currentUserId}
         enableRootIntegrations={enableRootIntegrations}

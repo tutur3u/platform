@@ -6,6 +6,7 @@ import { cn } from '@tuturuuu/utils/format';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useEffect, useMemo, useState } from 'react';
+import { useInDesktopShell } from '../../../hooks/use-desktop-shell';
 import { Button } from '../button';
 import { toast } from '../sonner';
 import { ChatAgentDetailsSidebar } from './chat-agent-details-sidebar';
@@ -16,6 +17,7 @@ import { ChatExternalContextSidebar } from './chat-external-context-sidebar';
 import { LoadingState } from './chat-loading-state';
 import { ChatSharedContentSidebar } from './chat-shared-content-sidebar';
 import { ChatConversationFilterMenu, ChatSidebar } from './chat-sidebar';
+import { ChatPageFailure, type ChatSingleListLabels } from './chat-single-list';
 import { ChatHeader, EmptyConversationState } from './chat-workspace-header';
 import { mergeConversationLatestMessage } from './chat-workspace-messages';
 import { CreateConversationDialog } from './create-conversation-dialog';
@@ -51,10 +53,12 @@ import {
   filterChatConversations,
   getChatConversationScope,
   getChatConversationTypesForScope,
+  getChatListScope,
   getChatSelectionStorageKey,
   getChatSourceGroupStorageKey,
   getConversationTitle,
   isArchivedPersonalChat,
+  isInChatListScope,
   isPostgresUuid,
   isReadOnlyChatConversation,
   normalizeChatConversationScope,
@@ -67,6 +71,8 @@ interface ChatWorkspaceProps {
   enforcedConversationScope?: ChatConversationScope;
   currentUserId: string;
   enableRootIntegrations?: boolean;
+  /** Desktop app: said when the conversations do not load. */
+  failureLabels?: ChatSingleListLabels;
   readOnly?: boolean;
   showSidebar?: boolean;
   variant?: 'standalone' | 'web';
@@ -79,6 +85,7 @@ export function ChatWorkspace({
   enforcedConversationScope,
   currentUserId,
   enableRootIntegrations,
+  failureLabels,
   readOnly = false,
   showSidebar = true,
   variant = 'web',
@@ -101,11 +108,18 @@ export function ChatWorkspace({
     ChatConversation['type'][]
   >([...CHAT_CONVERSATION_TYPE_FILTERS]);
   const requestedScope = searchParams.get('scope');
+  // Chat in the desktop app has one list. Layout only: it decides no access.
+  const inDesktopShell = useInDesktopShell();
+  const singleList =
+    inDesktopShell && variant === 'standalone' && !enforcedConversationScope;
   const conversationScope =
     enforcedConversationScope ??
     (requestedScope || defaultConversationScope
-      ? normalizeChatConversationScope(
-          requestedScope ?? defaultConversationScope
+      ? getChatListScope(
+          normalizeChatConversationScope(
+            requestedScope ?? defaultConversationScope
+          ),
+          singleList
         )
       : null);
   const conversationsQuery = useInfiniteChatConversations({
@@ -269,7 +283,11 @@ export function ChatWorkspace({
       // personal workspace. Show that list, so both sides agree.
       if (isLeavingChatConversation(requestedConversationId, searchParams))
         return;
-      if (conversationScope && linkedScope && linkedScope !== conversationScope)
+      if (
+        conversationScope &&
+        linkedScope &&
+        !isInChatListScope(linkedScope, conversationScope)
+      )
         replaceChatSelection({
           conversationId: requestedConversationId,
           details:
@@ -280,7 +298,10 @@ export function ChatWorkspace({
           router,
           scope: linkedScope,
           searchParams,
-          storageKey: getChatSelectionStorageKey(wsId, linkedScope),
+          storageKey: getChatSelectionStorageKey(
+            wsId,
+            getChatListScope(linkedScope, singleList)
+          ),
         });
       else if (selectionStorageKey)
         localStorage.setItem(selectionStorageKey, requestedConversationId);
@@ -304,6 +325,7 @@ export function ChatWorkspace({
     router,
     searchParams,
     selectionStorageKey,
+    singleList,
     storedSelectionLoaded,
     wsId,
   ]);
@@ -601,6 +623,8 @@ export function ChatWorkspace({
           <div className="min-h-0 flex-1">
             <LoadingState srLabel={t('loading_messages')} />
           </div>
+        ) : singleList && !conversationsQuery.isSuccess ? (
+          <ChatPageFailure labels={failureLabels} query={conversationsQuery} />
         ) : (
           <EmptyConversationState
             onCreate={
@@ -645,7 +669,12 @@ export function ChatWorkspace({
             ? getChatConversationTypesForScope(conversationScope)
             : undefined
         }
-        conversationScope={conversationScope ?? undefined}
+        canCreateFriendRequest={conversationScope !== 'workspaces'}
+        conversationScope={
+          conversationScope === 'all'
+            ? defaultConversationScope
+            : (conversationScope ?? undefined)
+        }
         defaultType={
           conversationScope
             ? getChatConversationTypesForScope(conversationScope)[0]

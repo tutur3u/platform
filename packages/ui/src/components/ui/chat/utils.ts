@@ -11,7 +11,17 @@ import {
 } from './external-message-content';
 
 export type ChatConversationScope = 'external' | 'personal' | 'workspaces';
+/** What a list shows: one scope, or every conversation but external ones. */
+export type ChatListScope = ChatConversationScope | 'all';
 export type ChatConversationArchiveFilter = 'active' | 'all' | 'archived';
+
+export const CHAT_QUICK_FILTERS = [
+  'all',
+  'unread',
+  'people',
+  'channels',
+] as const;
+export type ChatQuickFilter = (typeof CHAT_QUICK_FILTERS)[number];
 
 export type ChatConversationDeliveryState =
   | 'deleted'
@@ -108,6 +118,24 @@ export function getChatConversationScope(
   return 'workspaces';
 }
 
+/**
+ * The list to show for a scope. The desktop app has a single list, which only
+ * external conversations stay out of.
+ */
+export function getChatListScope(
+  scope: ChatConversationScope,
+  singleList: boolean
+): ChatListScope {
+  return singleList && scope !== 'external' ? 'all' : scope;
+}
+
+export function isInChatListScope(
+  scope: ChatConversationScope,
+  list: ChatListScope
+) {
+  return list === 'all' ? scope !== 'external' : scope === list;
+}
+
 export function getChatConversationQueueDetails(
   conversation: Pick<
     ChatConversation,
@@ -161,23 +189,23 @@ export function isChatConversation(value: unknown): value is ChatConversation {
 }
 
 export function getChatConversationTypesForScope(
-  scope: ChatConversationScope
+  scope: ChatListScope
 ): ChatConversationType[] {
   if (scope === 'external') return ['channel'];
 
-  return scope === 'personal'
-    ? ['direct', 'group', 'channel', 'ai']
-    : ['channel', 'ai'];
+  return scope === 'workspaces'
+    ? ['channel', 'ai']
+    : ['direct', 'group', 'channel', 'ai'];
 }
 
 export function filterChatConversationsByScope(
   conversations: ChatConversation[],
-  scope: ChatConversationScope
+  scope: ChatListScope
 ) {
   return conversations.filter(
     (conversation) =>
       isChatConversation(conversation) &&
-      getChatConversationScope(conversation) === scope
+      isInChatListScope(getChatConversationScope(conversation), scope)
   );
 }
 
@@ -189,19 +217,32 @@ export function filterChatConversations({
 }: {
   archiveFilter?: ChatConversationArchiveFilter;
   conversations: ChatConversation[];
-  scope: ChatConversationScope;
+  scope: ChatListScope;
   types?: ChatConversationType[];
 }) {
   const typeSet = new Set(types ?? getChatConversationTypesForScope(scope));
 
   return conversations.filter((conversation) => {
     if (!isChatConversation(conversation)) return false;
-    if (getChatConversationScope(conversation) !== scope) return false;
+    if (!isInChatListScope(getChatConversationScope(conversation), scope))
+      return false;
     if (!typeSet.has(conversation.type)) return false;
     if (archiveFilter === 'active') return !conversation.archivedAt;
     if (archiveFilter === 'archived') return Boolean(conversation.archivedAt);
     return true;
   });
+}
+
+/** AI chats are neither people nor channels: they stay under "all". */
+export function matchesChatQuickFilter(
+  conversation: Pick<ChatConversation, 'type' | 'unreadCount'>,
+  filter: ChatQuickFilter
+) {
+  if (filter === 'unread') return conversation.unreadCount > 0;
+  if (filter === 'people')
+    return conversation.type === 'direct' || conversation.type === 'group';
+  if (filter === 'channels') return conversation.type === 'channel';
+  return true;
 }
 
 export function getChatInitials(profile?: ChatUserProfile | string | null) {
@@ -420,16 +461,13 @@ export function canPersistChatReadState({
   return !readOnly && (hasMembership || externalChat);
 }
 
-export function getChatSelectionStorageKey(
-  wsId: string,
-  scope: ChatConversationScope
-) {
+export function getChatSelectionStorageKey(wsId: string, scope: ChatListScope) {
   return `tuturuuu.chat.selectedConversation.${wsId}.${scope}`;
 }
 
 export function getChatSourceGroupStorageKey(
   wsId: string,
-  scope: ChatConversationScope
+  scope: ChatListScope
 ) {
   return `tuturuuu.chat.collapsedSourceGroups.${wsId}.${scope}`;
 }

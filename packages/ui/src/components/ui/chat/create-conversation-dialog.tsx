@@ -49,6 +49,8 @@ const UUID_PATTERN =
 
 interface CreateConversationDialogProps {
   allowedTypes?: ChatConversationType[];
+  /** Whether people outside the workspace can be asked. Not for its own list. */
+  canCreateFriendRequest?: boolean;
   conversationScope?: ChatConversationScope;
   currentUserId: string;
   defaultType?: ChatConversationType;
@@ -63,6 +65,7 @@ interface CreateConversationDialogProps {
 export function CreateConversationDialog({
   allowedTypes,
   conversationScope,
+  canCreateFriendRequest = conversationScope !== 'workspaces',
   currentUserId,
   defaultType,
   enableRootIntegrations,
@@ -247,7 +250,7 @@ export function CreateConversationDialog({
             title={t('step_members')}
           />
           <DirectoryUserPicker
-            canCreateFriendRequest={conversationScope !== 'workspaces'}
+            canCreateFriendRequest={canCreateFriendRequest}
             directoryQuery={directoryQuery}
             filteredUsers={filteredUsers}
             isFetching={isFetching}

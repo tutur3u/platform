@@ -8,11 +8,13 @@ export function WorkspaceSelect({
   customRedirectSuffix,
   disableCreateNewWorkspace,
   hideLeading,
+  standalone,
   wsId,
 }: {
   customRedirectSuffix?: string;
   disableCreateNewWorkspace?: boolean;
   hideLeading?: boolean;
+  standalone?: boolean;
   wsId: string;
 }) {
   return (
@@ -23,6 +25,7 @@ export function WorkspaceSelect({
       fetchWorkspaces={fetchWorkspaces}
       hideLeading={hideLeading}
       platformWorkspaceSetupUrl={TTR_URL}
+      standalone={standalone}
       wsId={wsId}
     />
   );
