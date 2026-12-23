@@ -133,7 +133,7 @@ const isSecretText = (binding) =>
  * same script (etag included), and the same bindings except GH-446 secret
  * names added or removed, each of them bare secret_text.
  */
-export function assertSecretStep(child, parent) {
+export function assertSecretStep(child, parent, switchNames = []) {
   assert.ok(isSecretWrite(child), FAIL.trigger);
   assert.ok(
     known(child, VERSION) &&
@@ -171,7 +171,8 @@ export function assertSecretStep(child, parent) {
   const before = bindingsOf(parent);
   for (const name of new Set([...now.keys(), ...before.keys()])) {
     const sides = [now.get(name), before.get(name)].filter(Boolean);
-    if (GH446_SECRET_NAMES.includes(name)) {
+    // switchNames: the caller's reviewed on/off switches, under the same rule.
+    if (GH446_SECRET_NAMES.includes(name) || switchNames.includes(name)) {
       assert.ok(sides.every(isSecretText), FAIL.secretType);
       continue;
     }
@@ -189,6 +190,7 @@ export function assertSecretStep(child, parent) {
  * writes to the version `isRelease` recognises, and proves every link holds
  * the same module digests (each version read once, at most CAP + 1). `listing` is the newest-first versions page;
  * `readVersion(id)` and `moduleDigests(id)` are the publisher's reads.
+ * `switchNames` admits one app's reviewed switches on its steps.
  * Returns the release version and the walked step count; the caller keeps
  * `head` as its restore target.
  */
@@ -198,6 +200,7 @@ export async function walkSecretChain({
   readVersion,
   isRelease,
   moduleDigests,
+  switchNames = [],
 }) {
   assert.ok(isSecretWrite(head), FAIL.trigger);
   assert.ok(
@@ -230,7 +233,7 @@ export async function walkSecretChain({
       parent?.id === entry.id && parent.number === entry.number,
       FAIL.contiguous
     );
-    assertSecretStep(child, parent);
+    assertSecretStep(child, parent, switchNames);
     const [mine, theirs] = await Promise.all([
       modulesOf(child.id),
       modulesOf(parent.id),

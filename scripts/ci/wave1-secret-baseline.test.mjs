@@ -18,7 +18,7 @@ import {
 } from './wave1-native-production-history.mjs';
 import { receiptVersionKey } from './wave1-native-publication-receipt.mjs';
 import { provenLiveSha } from './wave1-production-supersede.mjs';
-import { servingProof } from './wave1-secret-baseline.mjs';
+import { servingProof, SWITCH_SECRET_NAMES } from './wave1-secret-baseline.mjs';
 
 const APP = 'mail';
 const WORKER = 'tuturuuu-mail';
@@ -96,8 +96,9 @@ function chain({ count = 2, edit = () => {} } = {}) {
   };
 }
 
-const proofOf = (value) =>
+const proofOf = (value, app = APP) =>
   servingProof({
+    app,
     rollback: value.rollback,
     versionItems: value.versionItems,
     observedVersions: value.observedVersions,
@@ -205,9 +206,9 @@ for (let step = 0; step <= 2; step += 1)
 
 // A refused walk adds no release: today's proofs decide, and only the
 // fixed check name is logged.
-async function assertRefused(t, value, text) {
+async function assertRefused(t, value, text, app) {
   const logged = t.mock.method(console, 'error', () => {});
-  assert.deepEqual(await proofOf(value), { servingSourceSha: null });
+  assert.deepEqual(await proofOf(value, app), { servingSourceSha: null });
   assert.deepEqual(
     logged.mock.calls.map(({ arguments: args }) => args),
     [[`Secret-write baseline not admitted: ${CHECKS.get(text)}`]]
@@ -221,6 +222,72 @@ for (const [name, edit, text] of refusals)
 
 test(`the walk refuses more than ${SECRET_CHAIN_CAP} secret writes`, async (t) => {
   await assertRefused(t, chain({ count: SECRET_CHAIN_CAP + 1 }), FAIL.cap);
+});
+
+// The instruments switch, set and removed as a secret on Finance's Worker.
+const SWITCH = 'ENABLE_FINANCE_INSTRUMENTS';
+const bindingsAfter = (states) => (versions) => {
+  for (const [step, on] of states.entries()) {
+    const { resources } = versions[step];
+    resources.bindings = release().resources.bindings;
+    if (on) resources.bindings.push({ name: SWITCH, type: 'secret_text' });
+  }
+};
+const switched = (...states) =>
+  chain({ count: states.length - 1, edit: bindingsAfter(states) });
+
+for (const [name, states] of [
+  ['on', [false, true]],
+  ['on and off again', [false, true, false]],
+  ['off after a release that carried it', [true, false]],
+  ['on, off, on and off', [false, true, false, true, false]],
+])
+  test(`Finance's switch turned ${name} walks back to the release`, async () => {
+    const value = switched(...states);
+    assert.deepEqual(await proofOf(value, 'finance'), {
+      servingSourceSha: null,
+      secretRelease: {
+        servingId: value.serving.id,
+        releaseId: idOf(0),
+        sha: releasedSha,
+      },
+    });
+  });
+
+test('another app, or no named app, may not set or remove the switch', async (t) => {
+  for (const app of [APP, 'calendar', 'toString', null])
+    for (const states of [
+      [false, true],
+      [true, false],
+    ])
+      await t.test(`${app} ${states}`, (step) =>
+        assertRefused(step, switched(...states), FAIL.secretName, app)
+      );
+});
+
+test('for Finance too, the switch is a bare secret and no other name passes', async (t) => {
+  for (const [binding, text] of [
+    [{ name: SWITCH, type: 'plain_text', text: 'true' }, FAIL.secretType],
+    [{ name: SWITCH, type: 'secret_text', text: 'x' }, FAIL.secretType],
+    [{ name: `${SWITCH}_2`, type: 'secret_text' }, FAIL.secretName],
+    [{ name: 'OTHER_SECRET', type: 'secret_text' }, FAIL.secretName],
+  ])
+    await t.test(JSON.stringify(binding), (step) =>
+      assertRefused(
+        step,
+        chain({
+          edit: (versions) => versions.at(-1).resources.bindings.push(binding),
+        }),
+        text,
+        'finance'
+      )
+    );
+});
+
+test('the switches are exactly the reviewed ones', () => {
+  assert.deepEqual(SWITCH_SECRET_NAMES, {
+    finance: ['ENABLE_FINANCE_INSTRUMENTS'],
+  });
 });
 
 test('the walk refuses a gap in the listed chain', async (t) => {
