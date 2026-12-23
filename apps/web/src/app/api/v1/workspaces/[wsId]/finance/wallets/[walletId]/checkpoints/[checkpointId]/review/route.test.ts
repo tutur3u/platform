@@ -3,6 +3,7 @@ import { PUT } from './route';
 
 const deps = vi.hoisted(() => ({
   authorize: vi.fn(),
+  from: vi.fn(),
   rpc: vi.fn(),
   withoutPermission: vi.fn(),
 }));
@@ -27,6 +28,17 @@ function save(body: unknown) {
   );
 }
 
+/** A query that ends with this result, whatever it filters. */
+function query(data: unknown[] | null, error: unknown = null) {
+  const builder: Record<string, unknown> = {
+    eq: () => builder,
+    limit: async () => ({ data, error }),
+    order: () => builder,
+    select: () => builder,
+  };
+  return builder;
+}
+
 describe('wallet checkpoint review', () => {
   beforeEach(() => {
     vi.resetAllMocks();
@@ -36,7 +48,10 @@ describe('wallet checkpoint review', () => {
         normalizedWsId: 'normalized',
         permissions: { withoutPermission: deps.withoutPermission },
         user: { id: 'verified-actor' },
-        sbAdmin: { schema: () => ({ rpc: deps.rpc }) },
+        sbAdmin: {
+          from: deps.from,
+          schema: () => ({ from: deps.from, rpc: deps.rpc }),
+        },
       },
     });
   });
@@ -71,5 +86,40 @@ describe('wallet checkpoint review', () => {
     deps.rpc.mockResolvedValueOnce({ data: null, error: null });
     expect((await save(body)).status).toBe(409);
     expect((await save(body)).status).toBe(404);
+  });
+
+  it('answers a checkpoint the member is not shown like a missing one', async () => {
+    const body = { reviewed: true, expected_updated_at: updated };
+    let hiddenAmountTime = '2026-11-02T00:00:00Z';
+    deps.withoutPermission.mockImplementation(
+      (permission) => permission === 'view_confidential_amount'
+    );
+    deps.from.mockImplementation((table) =>
+      query(
+        table === 'wallet_transactions'
+          ? [{ taken_at: hiddenAmountTime }]
+          : [{ checked_at: '2026-11-01T00:00:00Z', id: checkpointId }]
+      )
+    );
+    deps.rpc.mockResolvedValue({ data: { reviewed_at: updated }, error: null });
+
+    const hidden = await save(body);
+    expect(hidden.status).toBe(404);
+    expect(await hidden.json()).toEqual({ message: 'Checkpoint not found' });
+    expect(deps.rpc).not.toHaveBeenCalled();
+
+    hiddenAmountTime = '2026-10-31T00:00:00Z';
+    expect((await save(body)).status).toBe(200);
+  });
+
+  it('saves nothing when it cannot tell whether the checkpoint is shown', async () => {
+    deps.withoutPermission.mockImplementation(
+      (permission) => permission === 'view_confidential_amount'
+    );
+    deps.from.mockReturnValue(query(null, { code: 'XX000' }));
+
+    const result = await save({ reviewed: true, expected_updated_at: updated });
+    expect(result.status).toBe(500);
+    expect(deps.rpc).not.toHaveBeenCalled();
   });
 });

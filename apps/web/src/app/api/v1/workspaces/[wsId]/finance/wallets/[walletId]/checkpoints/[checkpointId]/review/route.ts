@@ -1,4 +1,8 @@
 import { getFinanceRouteContext } from '@tuturuuu/apis/finance/request-access';
+import {
+  isCheckpointShown,
+  listCheckpointVisibility,
+} from '@tuturuuu/apis/finance/wallets/checkpoints/confidential-balances';
 import { resolveFinanceRouteAuthContext } from '@tuturuuu/finance-core/route-auth';
 import { z } from 'zod';
 
@@ -41,6 +45,26 @@ export async function PUT(request: Request, { params }: Context) {
     return Response.json(
       { message: 'Invalid checkpoint review' },
       { status: 400 }
+    );
+  }
+
+  // The database function checks the wallet and the viewing window, not this.
+  try {
+    const visibility = await listCheckpointVisibility(
+      { permissions, sbAdmin },
+      [walletId]
+    );
+    if (!isCheckpointShown(visibility, walletId, checkpointId)) {
+      return Response.json(
+        { message: 'Checkpoint not found' },
+        { status: 404 }
+      );
+    }
+  } catch (error) {
+    console.error('Error checking checkpoint visibility', error);
+    return Response.json(
+      { message: 'Error saving checkpoint review' },
+      { status: 500 }
     );
   }
 
