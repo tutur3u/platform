@@ -16,8 +16,8 @@ The pilot is SP-initiated and defaults to denied access. A future enabled client
 selects exactly one active nonpersonal workspace. Each user needs current MEMBER
 status, an explicit client assignment, a confirmed email in an approved domain,
 an authenticator check in the current Tuturuuu session, and identity-sharing
-approval on every login. Guests, invitations and email-domain matches alone confer
-no access.
+approval, given on this login or [earlier in the same session](#remembered-approval).
+Guests, invitations and email-domain matches alone confer no access.
 No workspace or test population has been selected by the protocol fixture.
 
 Share only a stable random pairwise `id`, confirmed `email`, `firstName` and
@@ -137,7 +137,9 @@ stores InResponseTo and an exact configured ACS, and caps expiry at five minutes
 Opaque handles, browser/session bindings and RelayState are hashes; raw RelayState
 and assertions are absent. `sso_record_consent` records one immutable per-login
 approval or denial for the fixed identity attribute list, binding actor, policy,
-browser and session. Denial burns the transaction. `sso_consume_transaction` takes
+browser and session. A receipt also says whether the person was asked or an earlier
+approval counted, which `sso_consent_remembered` decides.
+Denial burns the transaction. `sso_consume_transaction` takes
 row locks, rejects expired/used transactions, rechecks enabled client, policy,
 current MEMBER and active assignment, and requires the matching approval and
 bindings. The validated request's `allow_create` is persisted with default false;
@@ -262,7 +264,7 @@ advisories, limits, reproduction commands and the samlify evaluation.
 Phase 2 supplies the private database primitives described above. Phase 3 adds
 authoritative Auth/MFA/eligibility reads, disclosure enforcement, key/policy
 revision fences, durable audit, disabled Web routes and a minimal bilingual
-per-login consent page. Phase 4 supplies workspace management UI.
+consent page. Phase 4 supplies workspace management UI.
 Phase 5 supplies rotation, compromise/disable procedures, an explicitly selected
 test workspace and connection, exact-commit CI/runtime acceptance and real Claude
 SSO tests. Runtime profile verification and actual Claude login remain unrun.
@@ -290,7 +292,7 @@ TOTP MFA. Other MFA methods and multiple ACS profiles remain unqualified.
 | `POST /api/v1/sso/saml/[clientId]/sso` | HTTP-POST request admission, including browsers without ambient cookies |
 | `/{locale}/sso/consent?transaction={handle}` | English/Vietnamese account, destination and attribute disclosure |
 | `POST /api/v1/sso/transactions/[transactionId]/name` | Same-origin, account/session-bound entry of a missing given or family name |
-| `POST /api/v1/sso/transactions/[transactionId]/decision` | Same-origin, account/session-bound CSRF approval or denial; the path parameter is an opaque handle |
+| `POST /api/v1/sso/transactions/[transactionId]/decision` | Same-origin, account/session-bound CSRF approval, denial or continuation of an earlier approval; the path parameter is an opaque handle |
 
 ### Public metadata while sign-in is refused
 
@@ -377,6 +379,37 @@ A password changed inside a session ends the other sessions and keeps that one.
 The assertion's `AuthnInstant` is the real time of the check. Changes to clients,
 people and signing keys still need a check no older than ten minutes.
 
+<a id="remembered-approval"></a>
+
+**One approval counts for the rest of its session** (decision, 2026-12-24). The
+consent page then shows one button, **Continue as** the person's email, with
+**Cancel** and "Not you?" as ways out. It never sends itself: every login needs a
+click. The full page with **Allow** and **Deny** appears when:
+
+- the request asks for `ForceAuthn`; that answer covers its one login, so the next
+  login asks too;
+- nobody has allowed this application in this session yet, or the last answer was a denial, **Cancel** included;
+- the person's shared name or email or the application's settings changed, or a
+  manager revoked and renewed the person's assignment;
+- the lookup fails.
+
+The approval belongs to one signed-in session, so signing out forgets it and there
+is no list to manage. The transaction, the live session, the authenticator check,
+the assignment and the approved address are checked exactly as after a click. The
+database repeats the comparison when it records the login. It stores the shared
+values only as a keyed hash; a new `SSO_SAML_TRANSACTION_SECRET` asks everyone again.
+Every login writes its own receipt and audit event, `consent.remembered` instead of
+`consent.approved`. If the approval stops counting between the page and the click,
+nothing is recorded and the full page asks.
+
+The response goes only to the registered address, never to one from the request, and
+names only that person's own account. A request that carries a signature is refused
+unless the application is set up for signatures and the signature is valid.
+
+`remembered-consent.test.ts` in `apps/web/src/app/api/v1/sso` covers each case on
+the page and at the decision, `consent-browser.test.ts` checks that nothing is sent
+before the click, and `supabase/tests/sso-remembered-consent.sql` covers the database.
+
 The consent page's login link carries `mfa=totp` (decision, 2026-11-23). `/login`
 reads two exact hint values, and a hint can only add a requirement:
 
@@ -403,7 +436,7 @@ Auth email is shared. Names confer no access. Phase-2 random 64-character hex
 subjects are accepted as pairwise persistent NameID and `id`; earlier UUID
 protocol fixtures remain supported.
 
-Every admitted decision records immutable per-login consent or a browser-bound
+Every admitted decision records an immutable per-login receipt or a browser-bound
 rejection. Consent and consumption retain phase-2 atomic auditing.
 Rejected decisions can burn only an actor-unbound pending transaction; a losing
 concurrent decision cannot cancel another decision's committed consent. After consume,
@@ -494,10 +527,12 @@ has the order of work, the variables and secrets, and how to stop.
    address of everyone who was named before it. Run its rollback at a quiet time
    as well. `20261223060094_sso_conflict_code` follows it in the same release:
    SSO functions answer a conflict with `PT409` (HTTP 409). Roll it back first,
-   and reapply it whenever `20261223060093` is reapplied. The rollback of
-   `20261223060093` turns off clients on email NameID and keeps the approved
-   addresses, so after a reapply a manager must approve anyone whose address
-   changed or who was named in between.
+   and reapply it whenever `20261223060093` is reapplied.
+   The rollback of `20261223060093` turns off clients on email NameID and keeps the
+   approved addresses, so after a reapply a manager must approve anyone whose address
+   changed or who was named in between. `20261223060095_sso_remembered_consent` goes
+   live before the Web version that uses it. To undo it, publish the earlier Web
+   version first and then run its rollback, before the other two.
 2. Obtain separate authorization for one nonpersonal workspace, named MEMBERs,
    company domains and Claude parent connection. Confirm the actual WorkOS
    entity ID, ACS, request-signature mode, NameID policy and attribute mapping.

@@ -32,7 +32,7 @@ including through an app launcher. "Secure" means the rules below fail closed.
 | Protocol library `packages/sso` | SAML AuthnRequest parse (Redirect/POST), pinned request signatures, signed response plus assertion (RSA-SHA256, exclusive c14n), IdP metadata, Node-SAML SP harness. No framework imports | No OIDC |
 | Persistence (migrations `20261022100000` to `20261022160000`) | `sso_clients`, `sso_saml_clients`, `sso_assignments`, `sso_subjects` (random pairwise), `sso_disclosure_grants`, `sso_transactions`, `sso_signing_keys` (public only), `sso_audit_events`; service-only RPCs, replay-safe consume, `manage_sso_clients` permission | No OIDC client, code or token tables. One active key per client. Assignments are per user only |
 | Issuance routes `apps/web/src/app/api/v1/sso/**` | SAML metadata, SSO Redirect/POST, decision endpoint, Redis rate limits, encrypted transaction cookie, session binding, MFA recheck after signing | The signer Worker that holds the keys is not deployed |
-| Consent UI `/{locale}/sso/consent` | Sorbet consent and reauthenticate screens, EN/VI, a prompt on every login | No remembered consent and no app launcher |
+| Consent UI `/{locale}/sso/consent` | Sorbet consent and reauthenticate screens, EN/VI, an approval that counts for its session | No approval across sessions and no app launcher |
 | Admin UI `/{wsId}/sso` | Create (disabled), edit trust, enable/disable, MEMBER assignment, key registration, promotion and revocation, changed-address approval, 50 sanitized audit events | SAML only, with no OIDC, group/role assignment or SCIM status |
 | MFA | `checkRequiredAccountMfa`, factor-bound TOTP proof of the current session, `mfa=totp` login hint | No `mfa_max_age` per client |
 | Feature flags | `SSO_SAML_ENABLED` server env, literal `true`; `config/feature-flag-catalog.json` lifecycle catalog | No catalog entry yet. No OIDC or SCIM flags |
@@ -394,24 +394,23 @@ design-system lead before the UI slices.
 
 - **Sign in with Tuturuuu** (exists; extended): the app's name and icon, its
   registered domain, the claims list, and Allow/Deny. With D1 "remember", later
-  logins skip the prompt and show a short "Signing you in to {app}"
-  interstitial. That flow works like this:
-  - the interstitial does not auto-submit. The user selects **Continue**, a
-    same-origin, CSRF-protected POST bound to the session, before any
-    assertion or code is released. A cross-site page that starts SP-initiated
-    SSO therefore cannot complete a login silently;
+  logins skip the prompt and show a short "Continue to {app}?"
+  interstitial. [Outbound SSO](/platform/features/sso#remembered-approval) has the
+  rule for SAML, which counts within one session. That flow works like this:
+  - the interstitial does not submit itself. The person selects **Continue as
+    {email}**, a same-origin, CSRF-protected POST bound to the session, before
+    any assertion or code is released. **Cancel** and "Not you?" are the ways out;
   - the server approves the transaction and still writes the per-login
     disclosure receipt;
   - the remembered grant is keyed on actor, client, policy revision and a hash
     of the claim names and their current values, so a changed email or name
     asks again;
-  - users can revoke it;
+  - signing out ends it. An approval across sessions also needs a way to revoke it;
   - `ForceAuthn`, OIDC `prompt=consent` and `prompt=login` bypass it;
   - it never applies to IdP-initiated logins.
 
-  D1 and D2 amend the every-login consent rule and the fixed ten-minute MFA
-  rule in [Outbound SSO to Claude](/platform/features/sso). That page is
-  updated in S3, when they ship.
+  [Outbound SSO to Claude](/platform/features/sso) describes the rules in force.
+  D1 across sessions and D2 for other applications belong to S3.
 - **My apps launcher** (new) at `/{locale}/apps`: the tiles the user is assigned
   to. Each tile goes to the SP's registered SSO start URL, so the SP initiates.
 - **Admin applications** (exists at `/{wsId}/sso`; extended): a protocol picker
@@ -551,7 +550,9 @@ receipt and an exact-SQL ACK.
 ## Decisions (2026-11-24)
 
 - **D1 Consent**: remembered per app, keyed on actor, client, claims hash and
-  policy revision. Users can revoke it in account settings. Every login still
+  policy revision. Within one session this is
+  [in force for SAML](/platform/features/sso#remembered-approval).
+  Across sessions, users can revoke it in account settings. Every login still
   writes a disclosure receipt.
 - **D2 MFA freshness**: at most 12 hours from the last factor-bound TOTP proof
   for ordinary apps, and 10 minutes for high-privilege apps. Claude is an
