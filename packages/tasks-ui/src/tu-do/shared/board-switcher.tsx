@@ -5,11 +5,6 @@ import {
   createWorkspaceTaskBoard,
   listCurrentUserTaskBoards,
 } from '@tuturuuu/internal-api/tasks';
-import {
-  isTaskRememberLastBoardEnabled,
-  TASK_DEFAULT_BOARD_ID_CONFIG_ID,
-  TASK_REMEMBER_LAST_BOARD_CONFIG_ID,
-} from '@tuturuuu/internal-api/users';
 import type { WorkspaceTaskBoard } from '@tuturuuu/types';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Combobox, type ComboboxOption } from '@tuturuuu/ui/custom/combobox';
@@ -17,16 +12,12 @@ import {
   getIconComponentByKey,
   type PlatformIconKey,
 } from '@tuturuuu/ui/custom/icon-picker';
-import {
-  useUpdateUserWorkspaceConfig,
-  useUserWorkspaceConfig,
-} from '@tuturuuu/ui/hooks/use-user-workspace-config';
 import { toast } from '@tuturuuu/ui/sonner';
 import { cn } from '@tuturuuu/utils/format';
 import { useRouter } from 'next/navigation';
 import { useCallback, useMemo } from 'react';
 import { useTasksHref } from '../tasks-route-context';
-import { announceTaskBoardSwitch } from './board-switch-transition';
+import { useChooseTaskBoard } from './use-choose-task-board';
 
 interface BoardSwitcherProps {
   /** Overrides the trigger width and styling. */
@@ -82,12 +73,7 @@ export function BoardSwitcher({
   const router = useRouter();
   const queryClient = useQueryClient();
   const tasksHref = useTasksHref();
-  const { data: rememberLastBoardRaw } = useUserWorkspaceConfig(
-    board.ws_id,
-    TASK_REMEMBER_LAST_BOARD_CONFIG_ID,
-    'true'
-  );
-  const updateUserWorkspaceConfig = useUpdateUserWorkspaceConfig();
+  const chooseBoard = useChooseTaskBoard(board.ws_id);
 
   const t = {
     // loading-text-allowed: fallback is only the sr-only label while boards load
@@ -125,8 +111,6 @@ export function BoardSwitcher({
       return (payload.boards || []) as BoardWithStatus[];
     },
   });
-  const rememberLastBoard =
-    isTaskRememberLastBoardEnabled(rememberLastBoardRaw);
   const boardsById = useMemo(() => {
     return new Map(boards.map((item) => [item.id, item] as const));
   }, [boards]);
@@ -139,26 +123,10 @@ export function BoardSwitcher({
       const selectedBoard = boardsById.get(boardId);
       const targetWorkspaceId = selectedBoard?.ws_id ?? board.ws_id;
 
-      if (rememberLastBoard && targetWorkspaceId === board.ws_id) {
-        updateUserWorkspaceConfig.mutate({
-          configId: TASK_DEFAULT_BOARD_ID_CONFIG_ID,
-          value: boardId,
-          workspaceId: board.ws_id,
-        });
-      }
-
-      announceTaskBoardSwitch(boardId);
+      chooseBoard(boardId, targetWorkspaceId);
       router.push(`/${targetWorkspaceId}${tasksHref(`/boards/${boardId}`)}`);
     },
-    [
-      board.id,
-      board.ws_id,
-      boardsById,
-      rememberLastBoard,
-      router,
-      tasksHref,
-      updateUserWorkspaceConfig,
-    ]
+    [board.id, board.ws_id, boardsById, chooseBoard, router, tasksHref]
   );
 
   const createBoard = useCallback(
