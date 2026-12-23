@@ -31,6 +31,7 @@ import {
   extractForwardedHeaderValue,
   isLoopbackBrowserHostname,
   resolveCanonicalRequestOrigin,
+  shouldPreserveCentralLoopbackCookies,
 } from './canonical-origin';
 import { appSessionFailureResponse } from './mfa-failure';
 import {
@@ -85,24 +86,6 @@ export {
   getRequestHeadersWithResponseCookies,
   propagateAuthCookies,
 } from './response-cookies';
-function shouldPreserveCentralLoopbackCookies(
-  req: NextRequest,
-  webAppUrl: string
-): boolean {
-  try {
-    const requestUrl = req.nextUrl;
-    const centralUrl = new URL(webAppUrl);
-
-    return (
-      isLoopbackBrowserHostname(requestUrl.hostname) &&
-      isLoopbackBrowserHostname(centralUrl.hostname) &&
-      requestUrl.hostname === centralUrl.hostname &&
-      requestUrl.origin !== centralUrl.origin
-    );
-  } catch {
-    return false;
-  }
-}
 
 type ConsumeVerifyTokenRequestOptions = {
   fallbackPath?: string;
