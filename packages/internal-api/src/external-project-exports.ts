@@ -1,3 +1,4 @@
+export { setWorkspacePublicCredits } from './external-project-credits';
 export {
   getWorkspaceExternalProjectPageVersion,
   listWorkspaceExternalProjectPageVersions,

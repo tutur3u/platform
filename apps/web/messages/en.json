@@ -27830,6 +27830,17 @@
     "profile_link_defaults_require_auth_label": "Require login by default",
     "profile_link_defaults_update_error": "Failed to update profile link defaults.",
     "profile_link_defaults_update_success": "Profile link defaults updated.",
+    "public_credits": {
+      "address_label": "While this is on, anyone can open this address without signing in:",
+      "description": "Gives the linked site a public address for the credits published in its settings. The address returns only those lines, never drafts. Turning it off closes this address only. Published settings, including these credits, stay readable through the general public feed.",
+      "enable_label": "Open the credits address",
+      "off_badge": "Off",
+      "on_badge": "On",
+      "save_error": "Could not confirm the change. Reload the page to see the current setting.",
+      "title": "Published credits",
+      "turned_off": "The credits address is now off",
+      "turned_on": "The credits address is now on"
+    },
     "save_changes": "Save changes",
     "security": "Security",
     "security_description": "Manage the security of your workspace.",

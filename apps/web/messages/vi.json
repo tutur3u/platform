@@ -27837,6 +27837,17 @@
     "profile_link_defaults_require_auth_label": "Mặc định yêu cầu đăng nhập",
     "profile_link_defaults_update_error": "Không thể cập nhật mặc định liên kết hồ sơ.",
     "profile_link_defaults_update_success": "Đã cập nhật mặc định liên kết hồ sơ.",
+    "public_credits": {
+      "address_label": "Khi bật, bất kỳ ai cũng có thể mở địa chỉ này mà không cần đăng nhập:",
+      "description": "Cung cấp cho trang web đã liên kết một địa chỉ công khai chứa phần ghi công đã đăng trong cài đặt của trang. Địa chỉ này chỉ trả về các dòng đó, không bao giờ trả về bản nháp. Khi tắt, chỉ địa chỉ này bị đóng. Phần cài đặt đã đăng, gồm cả các dòng ghi công này, vẫn đọc được qua nguồn dữ liệu công khai chung.",
+      "enable_label": "Mở địa chỉ ghi công",
+      "off_badge": "Đang tắt",
+      "on_badge": "Đang bật",
+      "save_error": "Không thể xác nhận thay đổi. Hãy tải lại trang để xem cài đặt hiện tại.",
+      "title": "Ghi công đã đăng",
+      "turned_off": "Địa chỉ ghi công đã tắt",
+      "turned_on": "Địa chỉ ghi công đã bật"
+    },
     "save_changes": "Lưu thay đổi",
     "security": "Bảo mật",
     "security_description": "Quản lý các thiết lập bảo mật của không gian làm việc.",

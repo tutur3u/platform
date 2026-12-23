@@ -221,6 +221,11 @@
       "import": "./dist/tulearn.js",
       "require": "./dist/tulearn.js"
     },
+    "./external-project-credits": {
+      "types": "./dist/external-project-credits.d.ts",
+      "import": "./dist/external-project-credits.js",
+      "require": "./dist/external-project-credits.js"
+    },
     "./external-project-team": {
       "types": "./dist/external-project-team.d.ts",
       "import": "./dist/external-project-team.js",
