@@ -190,6 +190,9 @@ describe('TableContextMenu', () => {
     // The editor view mounts outside the trigger in this harness; move it in.
     screen.getByTestId('host').append(editor.view.dom);
     caretInCell(editor, 'Lead');
+    // The editor takes focus one frame later. In an open menu that would count
+    // as leaving it and close it before the click below.
+    await waitFor(() => expect(editor.view.hasFocus()).toBe(true));
 
     const target = editor.view.dom.querySelector('td') as HTMLElement;
     fireEvent.pointerDown(target, { button: 2 });
