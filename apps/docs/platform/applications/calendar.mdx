@@ -225,9 +225,11 @@ provider, so its embedded calendar disables the additional dialog wrapper.
 The Tasks calendar checks the signed-in actor's membership before the database
 caps the roster. Members can open the calendar with `manage_calendar` even in
 large workspaces. In a populated team workspace, a nonmember can still reach
-invitation handling. Once the calendar is open, Tasks and Calendar show an empty
-smart-scheduling list if they cannot verify task read access. The server logs
-only the error code, using `UNKNOWN_ERROR` when a recognized code is unavailable.
+invitation handling. Once the calendar is open, Tasks and Calendar say in the plan
+panel that the tasks could not be loaded if they cannot verify task read access or
+the task read fails. A workspace without tasks shows the empty list only. The server
+logs which of the two reads failed and its error code, using `UNKNOWN_ERROR` when a
+recognized code is unavailable.
 The Tasks route regression in `apps/tasks/src/runtime/calendar-route.test.tsx`
 covers these cases for the internal workspace.
 

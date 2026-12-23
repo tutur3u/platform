@@ -115,4 +115,20 @@ describe('CalendarSidebar', () => {
     renderSidebar();
     expect(screen.getByRole('complementary', { name: 'title' })).toBeTruthy();
   });
+
+  it('says when the tasks could not be loaded, and stays quiet when there are none', () => {
+    const panel = (tasks: [] | null) => (
+      <CalendarSidebar
+        wsId="ws-1"
+        assigneeId="user-1"
+        tasks={tasks}
+        defaultPlanPanelOpen
+      />
+    );
+    const { rerender } = render(panel(null));
+    expect(screen.getByRole('status').textContent).toBe('tasks_unavailable');
+    expect(screen.getByText('priority-view')).toBeTruthy();
+    rerender(panel([]));
+    expect(screen.queryByRole('status')).toBeNull();
+  });
 });

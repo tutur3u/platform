@@ -105,7 +105,8 @@ export async function calendarModel(scope: Scope) {
     kind: 'calendar' as const,
     calendarConnections: connections.data ?? [],
     googleToken,
-    smartSchedulingTasks: smartSchedulingTasks.map(schedulingTaskTransport),
+    smartSchedulingTasks:
+      smartSchedulingTasks?.map(schedulingTaskTransport) ?? null,
     userId: user.id,
     workspace,
   };

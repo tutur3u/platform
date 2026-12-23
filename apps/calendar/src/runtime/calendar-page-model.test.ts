@@ -121,4 +121,9 @@ describe('native Calendar permission and deep-link model', () => {
     requestCookies.set('calendar-plan-panel', 'open');
     expect((await calendarPageModel(props())).defaultPlanPanelOpen).toBe(true);
   });
+  it('keeps tasks that could not be loaded apart from no tasks', async () => {
+    expect((await calendarPageModel(props())).smartSchedulingTasks).toEqual([]);
+    ports.tasks.mockResolvedValue(null);
+    expect((await calendarPageModel(props())).smartSchedulingTasks).toBeNull();
+  });
 });

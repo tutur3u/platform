@@ -28,7 +28,7 @@ const task = {
   task_priority: 'normal',
 };
 function harness() {
-  const rpcRead = deferred<{ data: (typeof task)[] | null }>();
+  const rpcRead = deferred<{ data: (typeof task)[] | null; error?: object }>();
   const listRead = deferred<{ data: unknown[] | null }>();
   const settingsRead = deferred<{ data: unknown[] | null }>();
   const lists = {
@@ -84,7 +84,7 @@ describe('smart-scheduling workspace scope', () => {
     ],
     [new Error('sensitive detail'), 'UNKNOWN_ERROR'],
   ] as const)(
-    'logs a failed scope lookup and omits scheduling tasks (%s)',
+    'names a failed access check in the log and does not answer with no tasks (%s)',
     async (error, code) => {
       const h = harness();
       using log = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -94,14 +94,33 @@ describe('smart-scheduling workspace scope', () => {
           resolvedWsId: 'workspace',
           userId: 'actor',
         })
-      ).resolves.toEqual([]);
-      expect(log).toHaveBeenCalledExactlyOnceWith(code);
+      ).resolves.toBeNull();
+      expect(log).toHaveBeenCalledExactlyOnceWith(
+        '[smart-scheduling] task access failed:',
+        code
+      );
       expect(h.client.rpc).not.toHaveBeenCalled();
       expect(h.client.from).not.toHaveBeenCalled();
     }
   );
 });
 describe('smart-scheduling server startup reads', () => {
+  it('does not answer a failed task read with no tasks', async () => {
+    const h = harness();
+    using log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    h.rpcRead.resolve({
+      data: null,
+      error: { code: '57014', message: 'sensitive detail' },
+    });
+    await expect(
+      loadSmartSchedulingTasks({ resolvedWsId: 'workspace', userId: 'actor' })
+    ).resolves.toBeNull();
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      '[smart-scheduling] task list failed:',
+      '57014'
+    );
+    expect(h.client.from).not.toHaveBeenCalled();
+  });
   it('starts both enrichment reads after accessible IDs arrive, while list metadata is still unresolved', async () => {
     const h = harness();
     const result = loadSmartSchedulingTasks({
@@ -177,12 +196,12 @@ describe('smart-scheduling server startup reads', () => {
     });
     expect(h.lists.in).toHaveBeenCalledWith('id', ['list-a']);
     expect(h.settings.in).toHaveBeenCalledWith('task_id', ['task-a', 'task-b']);
-    expect(rows[0]).toMatchObject({
+    expect(rows?.[0]).toMatchObject({
       is_splittable: false,
       auto_schedule: false,
       min_split_duration_minutes: null,
     });
-    expect(rows[1]).not.toHaveProperty('auto_schedule');
+    expect(rows?.[1]).not.toHaveProperty('auto_schedule');
   });
   it.each([{ data: [] }, { data: null }])(
     'does not request broad enrichment tables when no accessible tasks exist (%s)',
@@ -209,7 +228,7 @@ describe('smart-scheduling server startup reads', () => {
       userId: 'actor',
     });
     expect(h.lists.in).not.toHaveBeenCalled();
-    expect(rows[0]?.ws_id).toBe('workspace');
+    expect(rows?.[0]?.ws_id).toBe('workspace');
   });
   it('propagates rejected reads without publishing partial enriched results', async () => {
     const h = harness();

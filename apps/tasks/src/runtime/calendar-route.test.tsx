@@ -89,7 +89,11 @@ beforeEach(() => {
   invitation.mockReset().mockResolvedValue(null);
 });
 
-async function openCalendar(expectedTasks = 1, expectedConnections = 1) {
+/** `null` expects tasks that could not be loaded. */
+async function openCalendar(
+  expectedTasks: number | null = 1,
+  expectedConnections = 1
+) {
   const request = new Request(
     'https://fixture.invalid/tasks/internal/calendar'
   );
@@ -108,7 +112,7 @@ async function openCalendar(expectedTasks = 1, expectedConnections = 1) {
           throw new Error('Expected a workspace calendar');
         expect(model.page.shell.slug).toBe('internal');
         expect(model.page.page.workspace.id).toBe(ROOT_WORKSPACE_ID);
-        expect(model.page.page.smartSchedulingTasks).toHaveLength(
+        expect(model.page.page.smartSchedulingTasks?.length ?? null).toBe(
           expectedTasks
         );
         expect(model.page.page.calendarConnections).toHaveLength(
@@ -144,7 +148,7 @@ it('renders the internal calendar with a full page of assigned tasks and connect
 
 it('keeps the admitted internal calendar available when the scheduling access query fails', async () => {
   db = internalCalendarFixture({ accessReadFails: true });
-  const response = await openCalendar(0);
+  const response = await openCalendar(null);
   expect(response.status).toBe(200);
   expect(await response.text()).toContain('calendar-first-paint-skeleton');
   expect(db.taskReads).toBe(0);

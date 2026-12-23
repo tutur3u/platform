@@ -30,7 +30,8 @@ const PANEL_SCROLL_CLASS =
 interface CalendarSidebarProps {
   wsId: string;
   assigneeId: string;
-  tasks?: ExtendedWorkspaceTask[];
+  /** Null when the tasks could not be loaded. */
+  tasks?: ExtendedWorkspaceTask[] | null;
   locale?: string;
   onEventCreated?: () => void;
   /** If true, skip auto-assignment when creating tasks (personal workspace) */
@@ -50,11 +51,12 @@ type PanelBodyProps = Omit<
 function PlanPanelBody({
   wsId,
   assigneeId,
-  tasks = [],
+  tasks: loadedTasks = [],
   onEventCreated,
   isPersonalWorkspace = false,
 }: PanelBodyProps) {
   const t = useTranslations('calendar.plan_panel');
+  const tasks = loadedTasks ?? [];
   return (
     <Tabs
       defaultValue="tasks"
@@ -76,6 +78,14 @@ function PlanPanelBody({
       <TabsContent value="tasks" className="mt-0 min-h-0 flex-1">
         <ScrollArea className={PANEL_SCROLL_CLASS}>
           <div className="px-3 pb-3">
+            {!loadedTasks && (
+              <p
+                role="status"
+                className="mb-2 rounded-md bg-dynamic-red/10 px-2 py-1.5 text-dynamic-red text-xs"
+              >
+                {t('tasks_unavailable')}
+              </p>
+            )}
             <PriorityView
               wsId={wsId}
               allTasks={tasks}
@@ -129,12 +139,13 @@ function PlanPanelHeader({
 export function CalendarSidebar({
   wsId,
   assigneeId,
-  tasks = [],
+  tasks: loadedTasks = [],
   onEventCreated,
   isPersonalWorkspace = false,
   defaultPlanPanelOpen,
 }: CalendarSidebarProps) {
   const t = useTranslations('calendar.plan_panel');
+  const tasks = loadedTasks ?? [];
   // Hosts without server state hydrate closed, then apply the cookie, so the
   // server and client trees always match.
   const cookieOpen = useSyncExternalStore(
@@ -158,7 +169,7 @@ export function CalendarSidebar({
     <PlanPanelBody
       wsId={wsId}
       assigneeId={assigneeId}
-      tasks={tasks}
+      tasks={loadedTasks}
       onEventCreated={onEventCreated}
       isPersonalWorkspace={isPersonalWorkspace}
     />

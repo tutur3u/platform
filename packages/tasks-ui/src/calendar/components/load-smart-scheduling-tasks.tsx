@@ -41,10 +41,19 @@ interface TaskSchedulingRow {
   auto_schedule: boolean | null;
 }
 
+/** Logs a failed task read by name and code only. */
+function logFailedRead(read: string, error: unknown) {
+  console.error(
+    `[smart-scheduling] ${read} failed:`,
+    safeErrorFields(error).code ?? 'UNKNOWN_ERROR'
+  );
+}
+
+/** The tasks to plan, or null when they could not be loaded. */
 export async function loadSmartSchedulingTasks({
   resolvedWsId,
   userId,
-}: LoadSmartSchedulingTasksOptions): Promise<ExtendedWorkspaceTask[]> {
+}: LoadSmartSchedulingTasksOptions): Promise<ExtendedWorkspaceTask[] | null> {
   const supabase = await createAdminClient({ noCookie: true });
   // This read runs as the service role, which the RPC's own workspace check
   // skips, and a member row does not open someone else's personal workspace.
@@ -53,16 +62,24 @@ export async function loadSmartSchedulingTasks({
     userId,
     resolvedWsId
   ).catch((error: unknown) => {
-    console.error(safeErrorFields(error).code ?? 'UNKNOWN_ERROR');
-    return false;
+    logFailedRead('task access', error);
+    return null;
   });
+  if (canRead === null) return null;
   if (!canRead) return [];
-  const { data: rpcTasks } = await supabase.rpc('get_user_accessible_tasks', {
-    p_user_id: userId,
-    p_ws_id: resolvedWsId,
-    p_include_deleted: false,
-    p_list_statuses: ['not_started', 'active'],
-  });
+  const { data: rpcTasks, error: rpcError } = await supabase.rpc(
+    'get_user_accessible_tasks',
+    {
+      p_user_id: userId,
+      p_ws_id: resolvedWsId,
+      p_include_deleted: false,
+      p_list_statuses: ['not_started', 'active'],
+    }
+  );
+  if (rpcError) {
+    logFailedRead('task list', rpcError);
+    return null;
+  }
 
   const tasksBase = ((rpcTasks ?? []) as AccessibleTaskRow[]).map((task) => ({
     id: task.task_id,

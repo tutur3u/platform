@@ -143,7 +143,8 @@ export async function calendarPageModel({
     initialEventId: eventId,
     isPersonalWorkspace,
     locale,
-    smartSchedulingTasks: smartSchedulingTasks.map(schedulingTaskTransport),
+    smartSchedulingTasks:
+      smartSchedulingTasks?.map(schedulingTaskTransport) ?? null,
     userId: user.id,
     workspace,
   };

@@ -17,7 +17,8 @@ export interface CalendarTasksSidebarProps {
   defaultPlanPanelOpen?: boolean;
   locale: string;
   resolvedWsId: string;
-  tasks?: ExtendedWorkspaceTask[];
+  /** Null when the tasks could not be loaded. */
+  tasks?: ExtendedWorkspaceTask[] | null;
   userId: string;
 }
 
@@ -33,7 +34,8 @@ interface CalendarPageShellProps {
   initialEventId?: string;
   HeaderActions: CalendarHeaderActionsComponent;
   locale: string;
-  smartSchedulingTasks?: ExtendedWorkspaceTask[];
+  /** Null when the tasks could not be loaded. */
+  smartSchedulingTasks?: ExtendedWorkspaceTask[] | null;
   userId: string;
   workspace: Workspace;
   TasksSidebar: CalendarTasksSidebarComponent;

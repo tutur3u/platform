@@ -5,7 +5,8 @@ interface TasksSidebarProps {
   resolvedWsId: string;
   locale: string;
   userId: string;
-  tasks?: ExtendedWorkspaceTask[];
+  /** Null when the tasks could not be loaded. */
+  tasks?: ExtendedWorkspaceTask[] | null;
   defaultPlanPanelOpen?: boolean;
 }
 

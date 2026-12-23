@@ -3751,6 +3751,7 @@
       "search_tasks": "Tìm công việc",
       "splittable": "Có thể chia nhỏ ({min} – {max})",
       "tasks": "Công việc",
+      "tasks_unavailable": "Không tải được công việc. Hãy tải lại trang để thử lại.",
       "title": "Kế hoạch",
       "toast": {
         "delete_failed": "Không thể xóa công việc",

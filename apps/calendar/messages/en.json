@@ -1832,6 +1832,7 @@
       "search_tasks": "Search tasks",
       "splittable": "Splittable ({min} – {max})",
       "tasks": "Tasks",
+      "tasks_unavailable": "Tasks could not be loaded. Reload the page to try again.",
       "title": "Plan",
       "toast": {
         "delete_failed": "Failed to delete task",
