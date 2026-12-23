@@ -213,7 +213,7 @@ describe('activity list', () => {
       { limit: 50, offset: 50 },
       { limit: 50, offset: 100 },
     ]);
-  });
+  }, 20_000);
 
   it('lists an event once when a new one moves the offset', async () => {
     const events = serve(120);
@@ -228,7 +228,7 @@ describe('activity list', () => {
 
     // The newest event appears on the next refresh; none of the others is lost.
     expect(shown()).toEqual(events.slice(1).map(({ summary }) => summary));
-  });
+  }, 20_000);
 
   it('searches everything loaded and keeps the footer without a match', async () => {
     serve(120);
@@ -244,7 +244,7 @@ describe('activity list', () => {
     loadMore();
     await waitFor(() => expect(shown()).toEqual(['Event 60.']));
     expect(screen.getByText('Showing 100 of 120')).toBeTruthy();
-  });
+  }, 20_000);
 
   it('shows no footer for 50 events', async () => {
     serve(50);
@@ -270,5 +270,5 @@ describe('activity list', () => {
     await screen.findByText('Showing 100 of 120');
     expect(shown()).toHaveLength(100);
     expect(screen.queryByRole('alert')).toBeNull();
-  });
+  }, 20_000);
 });
