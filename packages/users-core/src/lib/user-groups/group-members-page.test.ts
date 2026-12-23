@@ -1,5 +1,8 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { beforeEach, expect, it, vi } from 'vitest';
+
+vi.mock('server-only', () => ({}));
+
 import { getGroupMembersPage } from './server-data';
 
 const select = vi.fn();

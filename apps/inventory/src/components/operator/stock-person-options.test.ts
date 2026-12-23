@@ -43,9 +43,7 @@ describe('stockPersonOptions', () => {
 
   it('keeps a person the server found who has only an id', () => {
     const found = [hidden('11111111-a', null), hidden('22222222-a', 'Alex')];
-    expect(
-      stockPersonOptions({ found, people: [], search: 'alex' })
-    ).toEqual([
+    expect(stockPersonOptions({ found, people: [], search: 'alex' })).toEqual([
       { id: '11111111-a', name: '11111111-a', searchText: 'alex' },
     ]);
   });

@@ -26,8 +26,12 @@ export async function GET(_request: Request, { params }: Params) {
     );
   }
 
-  const { created_at, platform_user_id, virtual_user_id, ws_id } = workspaceUser;
   return NextResponse.json({
-    data: { created_at, platform_user_id, virtual_user_id, ws_id },
+    data: {
+      created_at: workspaceUser.created_at,
+      platform_user_id: workspaceUser.platform_user_id,
+      virtual_user_id: workspaceUser.virtual_user_id,
+      ws_id: workspaceUser.ws_id,
+    },
   });
 }

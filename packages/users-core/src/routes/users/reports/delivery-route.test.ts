@@ -151,7 +151,7 @@ describe('periodic report delivery route', () => {
       'workspace-1',
       'report-1',
       null,
-      false
+      true
     );
     expect(mocks.rpc).not.toHaveBeenCalled();
   });

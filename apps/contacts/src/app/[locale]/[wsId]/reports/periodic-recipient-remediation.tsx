@@ -198,10 +198,7 @@ function RecipientForm({
   const changed = emailChanged || nameChanged;
   const save = async () => {
     if (inFlight.current || !changed || (emailChanged && !confirmed)) return;
-    if (
-      emailChanged &&
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
-    ) {
+    if (emailChanged && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       setError('recipient_email_invalid');
       return;
     }

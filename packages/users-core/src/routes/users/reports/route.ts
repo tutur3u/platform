@@ -438,11 +438,12 @@ export async function GET(request: Request, { params }: Params) {
       (testDeliveries.data ?? []).map((row) => [row.report_id, row])
     );
     const timezone = await timezonePromise;
+    const canViewPrivateInfo = permissions.containsPermission(
+      'view_users_private_info'
+    );
     const data = (listResult.data ?? []).map((row) => {
       const reportMonth = resolveReportMonth(row, timezone);
-      const visible = canSearchContactDetails
-        ? row
-        : hideReportPrivateFields(row);
+      const visible = canViewPrivateInfo ? row : hideReportPrivateFields(row);
       return {
         ...visible,
         report_month: reportMonth?.month ?? null,

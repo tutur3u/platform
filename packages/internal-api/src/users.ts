@@ -19,7 +19,6 @@ import type {
   PostLogEntry,
   ReportApprovalItem,
   ReportLogEntry,
-  WorkspaceUser,
 } from '@tuturuuu/types/db';
 import {
   encodePathSegment,
