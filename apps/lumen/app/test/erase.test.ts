@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openApp } from '../src/app';
 import { ChatStore } from '../src/chat/store';
@@ -54,9 +54,9 @@ type Lumen = ReturnType<typeof start>;
 
 /** Files in the data folder, whatever their kind, whose bytes hold the text. */
 function files(folder: string, text: string): string[] {
-  return readdirSync(folder).flatMap((name) => {
-    const path = join(folder, name);
-    if (statSync(path).isDirectory()) return files(path, text);
+  return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(folder, entry.name);
+    if (entry.isDirectory()) return files(path, text);
     return readFileSync(path).includes(text) ? [path] : [];
   });
 }

@@ -44,7 +44,8 @@ export interface OpenPage {
 
 const writtenAs = (raw: string): JSONContent => ({ type: 'entryWritten', attrs: { raw } });
 const isBlank = (node: PageNode) => node.type.name === 'paragraph' && !node.childCount;
-const FRONT = /^---\n(?=[\w-]+:)(?:(?:[\w-]+:|[ \t]+|- |#).*\n|\n)*?---[ \t]*(?=\n|$)/;
+/** What a line starts with takes one space at most: the rest of the line can then be read in one way only. */
+export const FRONT = /^---\n(?=[\w-]+:)(?:(?:[\w-]+:|[ \t]|- |#).*\n|\n)*?---[ \t]*(?=\n|$)/;
 /** Which columns of a table are set to a side. */
 const sides = (text: string) => text.split('\n').filter((line) => /^[\s>:|-]+$/.test(line) && line.includes('|') && line.includes('-')).map((line) => line.replace(/-+/g, '-').replace(/^[\s>|]+|[\s|]+$|\s+/g, '')).join('\n');
 

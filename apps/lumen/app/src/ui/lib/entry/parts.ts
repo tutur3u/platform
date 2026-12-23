@@ -16,7 +16,8 @@ const MAX_BLOCKS = 100;
 const DEFINITION = /^ {0,3}\[[^\]^][^\]\n]{0,200}\]:\s*\S/;
 const FOOTNOTE = /^ {0,3}\[\^[^\]\n]{1,100}\]:/m;
 const FOOTNOTE_LINE = /^ {0,3}\[\^[^\]]{1,100}\]:\s*\S/;
-const RAW_HTML: [RegExp, RegExp][] = [[/^ {0,3}<!--/, /-->/], [/^ {0,3}<(?:pre|script|style|textarea)(?:[\s>]|$)/i, /<\/(?:pre|script|style|textarea)>/i]];
+/** How raw HTML starts, and the words that end it. */
+const RAW_HTML: [RegExp, string[]][] = [[/^ {0,3}<!--/, ['-->']], [/^ {0,3}<(?:pre|script|style|textarea)(?:[\s>]|$)/i, ['</pre>', '</script>', '</style>', '</textarea>']]];
 
 /** A short name for a heading, so that a choice stays with its part when other parts change. */
 function shortName(text: string) {
@@ -75,7 +76,7 @@ export function readParts(text: string): Part[] {
       do at++; while (at < lines.length && !/\$\$\s*$/.test(lines[at]!));
       at++;
     } else if (raw) {
-      while (at < lines.length && !raw[1].test(lines[at]!)) at++;
+      while (at < lines.length && !raw[1].some((end) => lines[at]!.toLowerCase().includes(end))) at++;
       at++;
     } else if (/^ {0,3}<[a-z!/?]/i.test(line)) {
       while (at < lines.length && !blank(lines[at]!)) at++;

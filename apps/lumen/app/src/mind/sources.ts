@@ -1,6 +1,6 @@
 import { homedir } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
-import { appendFileSync, existsSync, lstatSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, fstatSync, lstatSync, openSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { basename, extname, isAbsolute, join, resolve } from 'node:path';
 import { awakeTimeout } from '../data/awake';
 import { classifyFile, extractDocument } from '../data/text-extract';
@@ -135,13 +135,19 @@ export class Sources {
     const id = input.id ?? randomUUID();
     ensurePrivateDir(this.uploads);
     const part = join(this.uploads, `${id}.part`);
-    const size = existsSync(part) ? statSync(part).size : 0;
     const bytes = Buffer.from(input.data, 'base64');
-    if (size !== input.offset || size + bytes.length > UPLOAD_MAX) {
+    // Measured and written through the same open file.
+    const file = openSync(part, 'a', 0o600);
+    let fits = false;
+    try {
+      const { size } = fstatSync(file);
+      fits = size === input.offset && size + bytes.length <= UPLOAD_MAX;
+      if (fits) appendFileSync(file, bytes);
+    } finally { closeSync(file); }
+    if (!fits) {
       rmSync(part, { force: true });
       throw new LumenError('data_size', 413);
     }
-    appendFileSync(part, bytes, { mode: 0o600 });
     if (!input.last) return { id };
     const path = join(this.uploads, `${id}.zip`);
     renameSync(part, path);

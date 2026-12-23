@@ -158,6 +158,13 @@ test('zips are read by path or uploaded in parts, and removing one can remove it
   await call('DELETE', `/api/mind/sources/${sources[0]!.id}?records=true`);
   expect(library()).toHaveLength(1);
   expect(call('POST', '/api/mind/sources/upload', { name: 'c.zip', offset: 0, data: Buffer.from('not a zip at all, really').toString('base64'), last: true })).rejects.toThrow('data_file_invalid');
+  // A part that does not follow the one before is refused, and nothing of the upload stays.
+  const started = await call<{ id: string }>('POST', '/api/mind/sources/upload', { name: 'd.zip', offset: 0, data: Buffer.from('one').toString('base64'), last: false });
+  const next = { id: started.id, name: 'd.zip', data: Buffer.from('two').toString('base64'), last: false };
+  await expect(call('POST', '/api/mind/sources/upload', { ...next, offset: 2 })).rejects.toThrow('data_size');
+  await expect(call('POST', '/api/mind/sources/upload', { ...next, offset: 3 })).rejects.toThrow('data_size');
+  await call('POST', '/api/mind/sources/upload', { ...next, offset: 0 });
+  await call('POST', '/api/mind/sources/upload', { ...next, offset: 3 });
 });
 
 test('typed text goes where it belongs', async () => {

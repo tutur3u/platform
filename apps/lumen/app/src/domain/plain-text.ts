@@ -28,17 +28,29 @@ function pieces(text: string) {
   return parts;
 }
 
+/** A line with a space for each hidden comment in it. */
+export function withoutComments(line: string) {
+  let kept = '', at = 0;
+  for (;;) {
+    const from = line.indexOf('<!--', at), to = from < 0 ? -1 : line.indexOf('-->', from + 4);
+    if (to < 0) return kept + line.slice(at);
+    kept += `${line.slice(at, from)} `;
+    at = to + 3;
+  }
+}
+
 function pieceWords(text: string) {
   const kept: string[] = [];
   const keep = (words: string) => `\uE000${kept.push(words) - 1}\uE001`;
-  return text.replace(/[\uE000\uE001]/g, '')
+  const bare = text.replace(/[\uE000\uE001]/g, '')
     .replace(/(`+)(.+?)\1(?!`)/g, (_, _sign: string, words: string) => keep(words.trim()))
     .replace(/\\([\\`*_{}[\]()#+.!|~>$-])/g, (_, sign: string) => keep(sign))
     .replace(/\[\[([^\]|\n]+)(?:\|([^\]\n]*))?\]\]/g, (_, title: string, shown?: string) => shown || title)
     .replace(/!?\[([^\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*\)/g, '$1')
     .replace(/\[\^[^\]\s]+\]/g, '').replace(/\[([^\]\n]+)\]\[[^\]\n]*\]/g, '$1')
     .replace(/<(https?:\/\/[^\s<>]+)>/gi, '$1')
-    .replace(/<\/?[a-z][a-z0-9-]*(?:\s+[a-z-]+(?:=(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*\s*\/?>/gi, ' ').replace(/<!--.*?-->/g, ' ')
+    .replace(/<\/?[a-z][a-z0-9-]*(?:\s+[a-z-]+(?:=(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*\s*\/?>/gi, ' ');
+  return bare.split('\n').map(withoutComments).join('\n')
     .replace(/\*\*(?=\S)|(?<=\S)\*\*|~~/g, '').replace(/(?<![\p{L}\p{N}])__(?=\S)|(?<=\S)__(?![\p{L}\p{N}])/gu, '')
     .replace(/(?<![\p{L}\p{N}*])\*(?=\S)([^*\n]*?\S)\*(?!\*)/gu, '$1')
     .replace(/(?<![\p{L}\p{N}_])_(?=\S)([^_\n]*?\S)_(?![\p{L}\p{N}_])/gu, '$1')

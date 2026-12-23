@@ -78,7 +78,7 @@ describe.skipIf(!existsSync(CHROME))('choosing a model in the cloud opens the qu
     await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
     const waiting = new Map<number, (result: { result?: { value?: unknown } }) => void>();
     let next = 0;
-    socket.onmessage = ({ data }) => { const { id, result } = JSON.parse(String(data)); waiting.get(id)?.(result ?? {}); waiting.delete(id); };
+    socket.onmessage = ({ data }) => { const { id, result } = JSON.parse(String(data)); const answer = waiting.get(id); if (typeof answer === 'function') answer(result ?? {}); waiting.delete(id); };
     send = (method, params = {}) => new Promise((resolve) => { waiting.set(++next, resolve); socket.send(JSON.stringify({ id: next, method, params })); });
     await send('Page.enable');
     // Every button that is pressed inside the question, by whatever means.

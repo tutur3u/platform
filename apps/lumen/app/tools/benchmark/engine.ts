@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
-import { appendFileSync, closeSync, existsSync, fsyncSync, lstatSync, openSync, readdirSync, readFileSync, writeSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, fsyncSync, openSync, readdirSync, readFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BenchmarkResult } from '../../src/benchmark/format';
 import type { Answer, Question } from './ask';
 import { judge, type TestSet } from './cases';
 import { hold } from './lock';
-import { benchmarkFolder, privateFolder, Refused } from './private-files';
+import { benchmarkFolder, ownFile, privateFolder, Refused } from './private-files';
 import { PROMPT_VERSION, questionOf, type Skill, writingTask } from './prompt';
 
 /** How much is asked before the test pauses for someone to look at it. */
@@ -75,8 +75,9 @@ export function listRuns(folder = benchmarkFolder()): string[] {
 
 export function readRun(id: string, folder = benchmarkFolder()): RunState {
   const path = pathOf(folder, id);
-  if (!existsSync(path) || !lstatSync(path).isFile()) throw new Refused('run', `There is no test ${id}.`);
-  const written = readFileSync(path, 'utf8'), lines = written.split('\n');
+  const written = ownFile(path)?.text;
+  if (written === undefined) throw new Refused('run', `There is no test ${id}.`);
+  const lines = written.split('\n');
   lines.pop();
   const entries = lines.flatMap((line): Entry[] => {
     try {

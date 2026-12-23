@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openApp } from '../src/app';
 import { bindProject } from '../src/mcp/project';
@@ -35,7 +35,11 @@ function open() {
     waiting: async () => (await request<{ projects: DeletedProject[] }>('GET', 'deleted-projects')).projects,
     stored: () => readFileSync(file, 'utf8'),
     /** Settings that an earlier Lumen left behind, or that could not be removed. */
-    leave: (values: object) => writeFileSync(file, JSON.stringify({ ...(existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as object : {}), ...values })),
+    leave: (values: object) => {
+      let before = '{}';
+      try { before = readFileSync(file, 'utf8'); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+      writeFileSync(file, JSON.stringify({ ...JSON.parse(before) as object, ...values }));
+    },
     db: () => app.db,
     logged: (event: string) => app.logger.list().entries.filter((entry) => entry.event === event).map((entry) => entry.data),
     loseList: () => { for (const end of ['', '-wal', '-shm']) rmSync(join(data.home, `lumen.db${end}`), { force: true }); },

@@ -2,7 +2,7 @@
 // when a request to its provider is about to be sent, once per run, and never for background
 // work. The keychain here is a stand-in that counts reads; no real one is touched.
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type AppOptions, openApp } from '../src/app';
 import { LumenError } from '../src/errors';
@@ -361,9 +361,8 @@ test('no value in logs, errors, answers, the data folder or a printed store', as
   for (const table of app!.db.query("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]) {
     seen.push(JSON.stringify(app!.db.query(`SELECT * FROM "${table.name}"`).all(), (_, value) => (value instanceof Uint8Array ? Buffer.from(value).toString('latin1') : value)));
   }
-  for (const path of readdirSync(temporary.home, { recursive: true }) as string[]) {
-    const file = join(temporary.home, path);
-    if (statSync(file).isFile()) seen.push(readFileSync(file, 'latin1'));
+  for (const entry of readdirSync(temporary.home, { recursive: true, withFileTypes: true })) {
+    if (entry.isFile()) seen.push(readFileSync(join(entry.parentPath, entry.name), 'latin1'));
   }
   const all = seen.join('\n');
   for (const value of Object.values(keys)) expect(all.includes(value)).toBe(false);

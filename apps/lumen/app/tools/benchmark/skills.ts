@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
-import { lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { privateText } from '../../src/benchmark/check';
-import { REPOSITORY, Refused } from './private-files';
+import { ownFile, REPOSITORY, Refused } from './private-files';
 import type { Skill } from './prompt';
 
 /** The only place skills are read from. What is in it is public, so a test can never send a file of someone's own. */
@@ -14,8 +14,8 @@ export function readSkill(name: string, version: string, names: readonly string[
   const path = join(folder, `${name}.md`);
   let text = '';
   try {
-    const found = lstatSync(path);
-    if (found.isFile() && found.nlink === 1 && found.size <= 160_000 && realpathSync(path) === path) text = readFileSync(path, 'utf8');
+    const found = ownFile(path, 160_000);
+    if (found?.links === 1 && realpathSync(path) === path) text = found.text;
   } catch { /* Refused below. */ }
   if (!text.trim() || text.length > 40_000) throw new Refused('skill', `There is no usable skill ${name}. It must be a file of its own, ${name}.md, in tools/benchmark/skills.`);
   for (const [index, line] of text.split(/\r?\n/).entries()) {

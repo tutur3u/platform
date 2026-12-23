@@ -51,6 +51,16 @@ export function privateFolder(path: string) {
   return path;
 }
 
+/** The text of a file, never through a link. Looked at and read through the same open file. */
+export function ownFile(path: string, most = Infinity): { text: string; links: number } | undefined {
+  let file: number;
+  try { file = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)); } catch { return undefined; }
+  try {
+    const found = fstatSync(file);
+    return found.isFile() && found.size <= most ? { text: readFileSync(file, 'utf8'), links: found.nlink } : undefined;
+  } finally { closeSync(file); }
+}
+
 /** Reads a file by path without following a link, and only when nobody else can read it. */
 export function readPrivateFile(path: string, most: number, what: string): string {
   let file: number;
