@@ -912,6 +912,9 @@ own days is billed. The rules ship in
   form, the class tuition list, Teach and the phone app. A New York class that
   ends on 1 August owes its lesson of 18:00 that day, although it is already
   2 August in Vietnam.
+- **First day:** lessons and marks count from the class's first day or the day
+  the student joined, whichever is later. The Pending tab and the invoice form
+  both apply it.
 - **Last day:** lessons and marks count up to and including the end date. A
   class that ends on 1 August owes at most its lessons of 1 August for that
   month, and a class that ended mid-month owes nothing for the days after it.
@@ -926,17 +929,27 @@ own days is billed. The rules ship in
   invoice is left out first.
 - **Exceptions:** a mark keeps the day it was saved for, which is its lesson's
   day in the lesson's own time zone. The paid-until date of a legacy invoice is
-  still read in Vietnam time, so no paid month can reopen.
+  read in Vietnam time by the Pending tab and the invoice form, so no paid month
+  can reopen. When that date falls inside a month, the form leaves out the days
+  before it, while Pending counts the whole month. The fee lock uses Vietnam
+  time in every workspace.
 - **Attendance without a lesson:** the class attendance API puts a mark that
   names no lesson on the day's only lesson, and reads and clears it the same
   way. When the class has several lessons that day it asks for one with
   `ATTENDANCE_LESSON_REQUIRED`. The phone app is told when it opens the day,
   because app versions already installed do not show a refused save.
-- **Release order:** first migration, then the Finance, web, Contacts and Teach
+- **Class dates from the phone app:** older versions send both class dates on
+  every save, read as UTC days. The class API ignores a date they send back
+  unchanged. Newer versions send only a changed date, with `changed_dates_only`.
+- **Release order:** three separate releases, because one push applies every
+  pending migration: first migration, then the Finance, web, Contacts and Teach
   code, then the second migration. The code saves marks on a lesson beside older
   marks without one, which only the first migration counts once. The code must
   be live before or together with the second migration, so the invoice form and
-  the Pending tab agree. To undo, go in the opposite order.
+  the Pending tab agree.
+- **Undo:** the second migration first, then the code. Keep the first migration:
+  the new code has saved lesson marks beside older marks without a lesson, and
+  without it each such pair is billed twice.
 
 Regression coverage: `apps/database/supabase/tests/pending-tuition-lesson-marks.sql`,
 `apps/database/supabase/tests/pending-tuition-class-days.sql`,
