@@ -37,7 +37,6 @@ export interface CurrentWorkspaceUserLink {
   virtual_user_id: string;
   ws_id: string;
   created_at: string;
-  workspace_users?: WorkspaceUser;
 }
 
 export interface CurrentWorkspaceUserResponse {
