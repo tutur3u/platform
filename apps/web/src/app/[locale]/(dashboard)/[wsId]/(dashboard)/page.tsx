@@ -6,6 +6,7 @@ import { Suspense } from 'react';
 import type { Locale } from '@/i18n/routing';
 import MiraDashboardClient from './components/mira-dashboard-client';
 import { DashboardHomeFrame } from './dashboard-home-frame';
+import PersonalWorkspaceNotice from './personal-workspace-notice';
 
 const DEFAULT_ASSISTANT_NAME = 'Mira';
 
@@ -133,6 +134,8 @@ export default async function WorkspaceHomePage({ params }: Props) {
           />
         </Suspense>
       )}
+
+      {workspace.personal && <PersonalWorkspaceNotice />}
 
       <MiraDashboardClient
         currentUser={currentUser}
