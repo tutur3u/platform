@@ -140,18 +140,14 @@ test('only apps that change nothing by loading may load ahead', () => {
     '/contacts/w1',
     '/mail/w1',
     '/calendar/w1',
+    '/chat/w1',
     '/tasks/personal/tasks',
   ]) {
     assert.equal(may(path, false), false, path);
     assert.equal(may(path, true), true, path);
   }
-  // Colleagues would see the person there, or their messages as read.
-  for (const path of [
-    '/tasks/w1/tasks',
-    '/chat/w1',
-    '/meet/personal',
-    '/sheets/w1',
-  ])
+  // Colleagues would see the person there, or the microphone would open.
+  for (const path of ['/tasks/w1/tasks', '/meet/personal', '/sheets/w1'])
     assert.equal(may(path, true), false, path);
 });
 

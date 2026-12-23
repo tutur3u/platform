@@ -56,9 +56,10 @@ Run these in this directory, on a host where builds are allowed.
   four at a time, while memory lasts and nobody is in a call. Such a page stays
   hidden, also for the web app itself, until it is chosen. `mayLoadAhead` lists
   which apps may do this: loading must change nothing that anyone would notice,
-  so Chat, Meet and Tasks in a team never do. Home, Calendar, Contacts, Mail and
+  so Meet and Tasks in a team never do. Home, Calendar, Contacts, Mail and
   personal Tasks set something up at the first visit, so they load ahead only
-  after one. A page loading ahead is hidden before its first request, silent
+  after one; Chat too, whose page marks messages as read only while it is
+  visible. A page loading ahead is hidden before its first request, silent
   until it is chosen, and never one that was in front before. Chromium gives a
   hidden page no drawing callbacks, and React needs one to show its content, so
   a timer stands in until the page is first seen (`preload.cts`). `app-use.json`

@@ -215,7 +215,7 @@ test('a last look never outlives the sign-in or the workspace', async () => {
 });
 
 test('the most used apps load ahead while memory lasts', async () => {
-  const ahead = ['chat', 'meet', 'tasks', 'mail', 'drive', 'docs'].map((app) =>
+  const ahead = ['meet', 'tasks', 'mail', 'drive', 'docs'].map((app) =>
     launch(`/${app}/personal`)
   );
   const { apps, front, pages, settle } = setUp(at('/personal'), ahead);
@@ -225,7 +225,7 @@ test('the most used apps load ahead while memory lasts', async () => {
   assert.equal(pages.length, 1);
   await home.draw();
   await settle();
-  // Neither Chat nor Meet may load for nobody.
+  // Meet may not load for nobody.
   assert.equal(pages.length, 3);
   assert.equal(pages[1]?.url(), launch('/tasks/personal'));
   assert.equal(pages[2]?.url(), launch('/mail/personal'));
@@ -339,7 +339,7 @@ test('resting on a launcher link loads that app ahead, and only that', async () 
 
 test('only the last link the pointer rested on goes on loading', async () => {
   const { apps, front, pages, runTimers } = setUp();
-  apps.hover(front(), launch('/chat/personal'));
+  apps.hover(front(), launch('/meet/personal'));
   runTimers();
   assert.equal(pages.length, 1);
   apps.hover(front(), launch('/drive/personal'));

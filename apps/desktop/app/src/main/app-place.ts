@@ -134,17 +134,19 @@ const LOAD_AHEAD = new Set(['drive', 'docs', 'finance', 'forms', 'apps']);
 /**
  * The first visit sets something up, so a person makes it: a mailbox, an
  * encryption key, a workspace's subscription, a missing link to a profile.
+ * Chat asks the server for new messages, so only for someone who uses it.
  */
 const LOAD_AHEAD_ONCE_VISITED = new Set([
   'platform',
   'calendar',
+  'chat',
   'contacts',
   'mail',
 ]);
 
 /**
  * Whether an app may load before anyone asks for it. Chat marks messages as
- * read and shows the person as online. Tasks shows colleagues on a shared board
+ * read only while its page is visible. Tasks shows colleagues on a shared board
  * that the person is there. Meet opens the microphone.
  */
 export function mayLoadAhead(
