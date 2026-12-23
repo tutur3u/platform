@@ -119,6 +119,10 @@ select is(pg_temp.outcome($$select pg_temp.buy('1004', a, '2026-07-01') from e$$
 select is(pg_temp.remove('product', a)->>'action', 'none', 'removing it again changes nothing') from e;
 
 -- 4. Who may
+select is(pg_temp.outcome($$select private.finance_instrument_delete_unused(pg_temp.id('0010'), 'product', a) from e$$),
+  '55000: Entry is in use or does not exist and was not deleted', 'the only way to delete refuses what a void lot points to');
+select is(pg_temp.outcome($$select private.finance_instrument_delete_unused(pg_temp.id('0010'), 'rate_table', rate_table_id)
+    from private.finance_instrument_lots where id = pg_temp.id('1001')$$), '55000: Entry is in use or does not exist and was not deleted', 'the same for a rate table');
 insert into t (one) select pg_temp.product('Synthetic C');
 create temporary table c as select one as id from t where two is null;
 select is(pg_temp.outcome($$select pg_temp.remove('product', id, true, '0003') from c$$), '42501: Insufficient permissions', 'reading is not enough');
@@ -126,10 +130,11 @@ select is(pg_temp.outcome($$select pg_temp.remove('product', id, true, '0001', '
 select is(pg_temp.outcome($$select pg_temp.remove('rate_table', id) from c$$), 'P0002: Resource not found', 'a product is no rate table');
 select is(pg_temp.outcome($$select pg_temp.remove('lot', id) from c$$), '22023: Entry to remove must be a product or a rate table', 'lots are voided, not removed');
 select is((select string_agg(distinct p.proname, ', ') from pg_proc p, unnest(array['anon', 'authenticated']) r
-    where p.pronamespace = 'private'::regnamespace and p.proname in ('remove_finance_instrument_entry', 'trg_finance_instrument_lot_retired_guard')
+    where p.pronamespace = 'private'::regnamespace and p.proname in ('remove_finance_instrument_entry', 'finance_instrument_delete_unused', 'trg_finance_instrument_lot_retired_guard')
       and has_function_privilege(r, p.oid, 'execute')), null, 'clients cannot call the functions');
 grant select on c to service_role;
 set local role service_role;
+select throws_ok($$delete from private.finance_instrument_products$$, '42501', null, 'the server cannot delete products by itself');
 select is(private.remove_finance_instrument_entry('16822000-0000-4000-8000-000000000010', '16822000-0000-4000-8000-000000000001', 'product', id, true)->>'action',
   'delete', 'the rights of the server are enough') from c;
 reset role;

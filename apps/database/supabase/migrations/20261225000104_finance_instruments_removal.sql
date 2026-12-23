@@ -37,8 +37,38 @@ alter table private.finance_rate_tables
   add constraint finance_rate_tables_status_check
     check (status in ('draft', 'active', 'superseded', 'retired'));
 
--- Series, tables and grids go with the product or table through their keys.
-grant delete on table private.finance_instrument_products, private.finance_rate_tables to service_role;
+-- The server has no right to delete from these tables. This is the only way: it
+-- runs as its owner, and deletes one entry that no lot, void or not, points to.
+-- Series, tables and grids go with it through their keys.
+create function private.finance_instrument_delete_unused(p_ws_id uuid, p_kind text, p_id uuid) returns void
+language plpgsql
+security definer
+set search_path = pg_catalog, pg_temp
+as $$
+begin
+  if p_kind = 'product' then
+    delete from private.finance_instrument_products p
+    where p.ws_id = p_ws_id and p.id = p_id
+      and not exists (
+        select 1 from private.finance_instrument_lots l where l.ws_id = p_ws_id and l.product_id = p_id
+      );
+  elsif p_kind = 'rate_table' then
+    delete from private.finance_rate_tables t
+    where t.ws_id = p_ws_id and t.id = p_id
+      and not exists (
+        select 1 from private.finance_instrument_lots l where l.ws_id = p_ws_id and l.rate_table_id = p_id
+      );
+  end if;
+  if not found then
+    raise exception using errcode = '55000', message = 'Entry is in use or does not exist and was not deleted';
+  end if;
+end;
+$$;
+
+revoke all on function private.finance_instrument_delete_unused(uuid, text, uuid)
+  from public, anon, authenticated;
+grant execute on function private.finance_instrument_delete_unused(uuid, text, uuid)
+  to service_role;
 
 create or replace function private.trg_finance_rate_table_immutability()
 returns trigger
@@ -258,7 +288,7 @@ begin
   if coalesce(p_apply, false) then
     if p_kind = 'product' then
       if v_action = 'delete' then
-        delete from private.finance_instrument_products where ws_id = p_ws_id and id = p_id;
+        perform private.finance_instrument_delete_unused(p_ws_id, p_kind, p_id);
       elsif v_action = 'retire' then
         update private.finance_instrument_products
            set archived_at = now()
@@ -266,7 +296,7 @@ begin
       end if;
     else
       if v_action = 'delete' then
-        delete from private.finance_rate_tables where ws_id = p_ws_id and id = p_id;
+        perform private.finance_instrument_delete_unused(p_ws_id, p_kind, p_id);
       elsif v_action = 'retire' then
         update private.finance_rate_tables
            set status = 'retired'
