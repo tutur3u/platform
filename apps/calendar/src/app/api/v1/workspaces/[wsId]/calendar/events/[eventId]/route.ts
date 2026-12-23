@@ -375,6 +375,7 @@ export async function PUT(request: Request, { params }: Params) {
           existingEvent,
           event: nextPlainEvent,
           changedFields,
+          storedText: decryptedExisting,
           keepText: async (text) => {
             textUpdate = await movedEventTextUpdate(textEdit, text);
           },
@@ -385,6 +386,7 @@ export async function PUT(request: Request, { params }: Params) {
           existingEvent,
           event: nextPlainEvent,
           changedFields,
+          storedText: decryptedExisting,
         });
       } else if (!hasSourceUpdate) {
         const outboundSource = await resolveOutboundSyncSource({

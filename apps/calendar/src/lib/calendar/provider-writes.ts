@@ -18,10 +18,12 @@ import {
 } from './meeting-provider-payloads';
 import {
   assertProviderTextFits,
+  type EventText,
   googleEventText,
   microsoftEventText,
   type NewerProviderText,
   newerProviderText,
+  replaceableFields,
   withProviderText,
 } from './provider-event-text';
 import type { ResolvedCalendarSource } from './source-resolver';
@@ -335,8 +337,10 @@ export async function updateProviderEvent(args: {
   event: ProviderEventInput;
   /** Limits the update to these fields. Without it every field is sent. */
   changedFields?: ProviderEventField[];
+  /** The readable text that is stored here, to protect a longer original. */
+  storedText?: EventText;
 }): Promise<ProviderEventWriteResult | null> {
-  const { source, existingEvent, event, changedFields } = args;
+  const { source, existingEvent, event } = args;
   if (event.providerColor && source.provider !== 'google')
     throw new GoogleColorChoiceError(
       'Google color choice requires a Google calendar'
@@ -356,6 +360,7 @@ export async function updateProviderEvent(args: {
   const changesGoogleColor =
     source.provider === 'google' &&
     (!!event.providerColor || !!(event.nativeColorChange && event.color));
+  const changedFields = await fieldsToSend(source, existing, args, true);
   if (changedFields?.length === 0 && !changesGoogleColor) return existing;
 
   if (source.provider === 'google') {
@@ -511,10 +516,11 @@ export async function deleteProviderEvent(args: {
   }
 }
 
-/** The provider copy of an event, or null when it no longer exists. */
+/** The text of the original. Null when it is gone, unless it must exist. */
 async function readProviderText(
   source: ResolvedCalendarSource,
-  existing: NonNullable<ReturnType<typeof normalizeExistingProviderEvent>>
+  existing: NonNullable<ReturnType<typeof normalizeExistingProviderEvent>>,
+  mustExist = false
 ) {
   assertExternalSource(source);
   try {
@@ -540,9 +546,28 @@ async function readProviderText(
         .get()
     );
   } catch (error) {
-    if (isProviderEventAlreadyDeletedError(error)) return null;
+    if (!mustExist && isProviderEventAlreadyDeletedError(error)) return null;
     throw error;
   }
+}
+
+/** The changed fields, without text that the original has in full only. */
+async function fieldsToSend(
+  source: ResolvedCalendarSource,
+  existing: NonNullable<ReturnType<typeof normalizeExistingProviderEvent>>,
+  args: Pick<
+    Parameters<typeof updateProviderEvent>[0],
+    'event' | 'changedFields' | 'storedText'
+  >,
+  mustExist = false
+) {
+  const { event, changedFields, storedText } = args;
+  if (!storedText || !changedFields?.some((field) => field !== 'time'))
+    return changedFields;
+  const original = await readProviderText(source, existing, mustExist);
+  return original
+    ? replaceableFields(event, original, storedText, changedFields)
+    : changedFields;
 }
 
 export async function moveProviderEvent(args: {
@@ -552,19 +577,21 @@ export async function moveProviderEvent(args: {
   event: ProviderEventInput;
   /** Used when the event keeps its provider copy. A new copy gets it all. */
   changedFields?: ProviderEventField[];
+  storedText?: EventText;
   /**
    * Prepares newer text of the original for storage. It runs before the
    * original is deleted, and an error keeps the original.
    */
   keepText?: (text: NewerProviderText) => Promise<void>;
 }): Promise<ProviderEventWriteResult | null> {
-  const { fromSource, toSource, existingEvent, event, changedFields } = args;
+  const { fromSource, toSource, existingEvent, event } = args;
   const existing = normalizeExistingProviderEvent(existingEvent);
 
   if (!existing || fromSource.provider === 'tuturuuu') {
     return createProviderEvent({ source: toSource, event });
   }
 
+  const changedFields = await fieldsToSend(fromSource, existing, args);
   if (toSource.provider === 'tuturuuu') {
     const original = await readProviderText(fromSource, existing);
     if (original) {

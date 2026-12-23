@@ -170,6 +170,30 @@ describe('event text sent to an external calendar', () => {
     );
   });
 
+  it('hands over the text that is stored here', async () => {
+    const storedText = expect.objectContaining({ title: 'Planning' });
+    expect((await put({ title: 'Launch' }).response).status).toBe(200);
+    expect(mocks.updateProvider).toHaveBeenCalledWith(
+      expect.objectContaining({ storedText })
+    );
+    mocks.targetSource.mockResolvedValue(native);
+    mocks.moveProvider.mockResolvedValue(null);
+    const body = { title: 'Launch', source: { provider: 'tuturuuu' } };
+    expect((await put(body).response).status).toBe(200);
+    expect(mocks.moveProvider).toHaveBeenCalledWith(
+      expect.objectContaining({ storedText })
+    );
+  });
+
+  it('saves nothing when a longer original refuses the edit', async () => {
+    mocks.updateProvider.mockRejectedValue(new EventTextTooLongError('edit'));
+    const { response, update } = put({ title: 'Launch' });
+    const result = await response;
+    expect(result.status).toBe(409);
+    expect(await result.json()).toMatchObject({ code: 'EVENT_TEXT_TOO_LONG' });
+    expect(update).not.toHaveBeenCalled();
+  });
+
   it.each(unreadable)('refuses an edit when %s', async (_name, decrypted) => {
     mocks.decryptEvent.mockResolvedValue(decrypted);
     const { response, update } = put({ start_at: '2026-08-10T08:00:00.000Z' });

@@ -32,12 +32,15 @@ export function isEventTextUnavailable(
   );
 }
 
+const TOO_LONG_TO_MOVE =
+  'This event has a title, description or location that is too long to move here. Shorten it in its current calendar first.';
+const TOO_LONG_TO_EDIT =
+  'This text is longer in its original calendar than it can be here. Change it there.';
+
 /** The text of an external event does not fit in this calendar. */
 export class EventTextTooLongError extends Error {
-  constructor() {
-    super(
-      'This event has a title, description or location that is too long to move here. Shorten it in its current calendar first.'
-    );
+  constructor(attempt: 'move' | 'edit' = 'move') {
+    super(attempt === 'move' ? TOO_LONG_TO_MOVE : TOO_LONG_TO_EDIT);
     this.name = 'EventTextTooLongError';
   }
 }

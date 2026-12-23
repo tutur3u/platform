@@ -7,7 +7,7 @@ export type NewerProviderText = Partial<
   Record<'title' | 'description' | 'location', string>
 >;
 
-type EventText = {
+export type EventText = {
   title?: string | null;
   description?: string | null;
   location?: string | null;
@@ -95,4 +95,34 @@ export function assertProviderTextFits(
     )
   )
     throw new EventTextTooLongError();
+}
+
+function plainText(text: string | null | undefined) {
+  return (text ?? '').replace(/\r\n?/g, '\n').trim();
+}
+
+/**
+ * The changed fields that may replace the text of the original. A text that is
+ * already stored here or in the original is left out, because nobody edited it.
+ * Any other change is refused when the original is too long to be stored here
+ * and only a part of it is, because the rest cannot be seen and would be lost.
+ */
+export function replaceableFields(
+  event: EventText,
+  original: EventText,
+  stored: EventText,
+  changedFields: ProviderEventField[]
+) {
+  const shortened =
+    clampWorkspaceCalendarPlaintextForEncryptedStorage(original);
+  return changedFields.filter((field) => {
+    if (field === 'time') return true;
+    const full = plainText(original[field]);
+    const seen = plainText(stored[field]);
+    const next = plainText(event[field]);
+    if (next === seen || next === full) return false;
+    if (seen !== full && shortened[field] !== original[field])
+      throw new EventTextTooLongError('edit');
+    return true;
+  });
 }
