@@ -60,7 +60,8 @@ import { getClient, runAccountGroup } from './account-group';
 import { runHostCommand } from './host-command';
 import { runFeedbackCli } from './feedback';
 import { runFinanceCommand } from './finance';
-import { resolveLinkArgumentFlags, runLinksCommand } from './links';
+import { runLinksCommand } from './links';
+import { resolveArgumentFlags } from './resolve-argument-flags';
 import {
   parseTaskSearchMode,
   parseTaskSearchPositiveInteger,
@@ -1710,7 +1711,7 @@ export async function runCli(argv = process.argv.slice(2)) {
     return;
   }
 
-  const { flags, positionals } = parseArgs(argv, resolveLinkArgumentFlags);
+  const { flags, positionals } = parseArgs(argv, resolveArgumentFlags);
   const [rawGroup, rawAction, rawFirstId] = positionals;
   const group = rawGroup === 'devbox' ? 'box' : rawGroup;
   const helpRequested =
@@ -1957,13 +1958,7 @@ export async function runCli(argv = process.argv.slice(2)) {
     return;
 
   if (group === 'finance') {
-    await runFinanceCommand({
-      client,
-      flags,
-      json,
-      positionals,
-      workspaceId,
-    });
+    await runFinanceCommand({ client, flags, json, positionals, workspaceId });
     return;
   }
 
