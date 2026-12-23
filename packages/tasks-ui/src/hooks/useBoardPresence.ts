@@ -4,6 +4,7 @@ import type { RealtimePresenceState } from '@tuturuuu/internal-api/realtime';
 import { createRealtimeClient } from '@tuturuuu/internal-api/realtime';
 import { getCurrentUserProfile } from '@tuturuuu/internal-api/users';
 import type { User } from '@tuturuuu/types/primitives/User';
+import { isPageVisible } from '@tuturuuu/ui/hooks/use-page-visibility';
 import type {
   PresenceLocation,
   WorkspacePresenceState,
@@ -86,7 +87,9 @@ export function useBoardPresence(
   const setupPromiseRef = useRef<Promise<boolean> | null>(null);
   const locationRef = useRef<PresenceLocation>({ type: 'other' });
   const metadataRef = useRef<Record<string, any> | undefined>(undefined);
-  const awayRef = useRef(false);
+  // A page nobody has looked at yet, such as one loaded ahead, says nothing.
+  const seenRef = useRef(false);
+  const waitingRef = useRef(false);
   const userDataRef = useRef<User | null>(null);
   const presenceSessionIdRef = useRef<string>(getOrCreatePresenceSessionId());
   const lastTrackSignatureRef = useRef<string | null>(null);
@@ -218,6 +221,12 @@ export function useBoardPresence(
 
   const trackPresence = useCallback(async () => {
     if (isCleanedUpRef.current) return;
+    if (!seenRef.current && !isPageVisible()) {
+      waitingRef.current = true;
+      return;
+    }
+    seenRef.current = true;
+    waitingRef.current = false;
 
     const ready = await ensureChannel();
     if (
@@ -234,7 +243,7 @@ export function useBoardPresence(
         user: userDataRef.current,
         session_id: presenceSessionIdRef.current,
         location: locationRef.current,
-        away: awayRef.current,
+        away: !isPageVisible(),
         metadata: metadataRef.current,
       };
       const nextSignature = buildTrackSignature(payload);
@@ -273,15 +282,7 @@ export function useBoardPresence(
     if (!channelName) return;
 
     const handleVisibilityChange = () => {
-      const isAway =
-        typeof document !== 'undefined' &&
-        document.visibilityState === 'hidden';
-      if (awayRef.current === isAway) return;
-
-      awayRef.current = isAway;
-      if (channelRef.current) {
-        void trackPresence();
-      }
+      if (channelRef.current || waitingRef.current) void trackPresence();
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
