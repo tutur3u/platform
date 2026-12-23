@@ -149,6 +149,7 @@ COPY packages/research-cloudflare/package.json ./packages/research-cloudflare/pa
 COPY packages/research-core/package.json ./packages/research-core/package.json
 COPY packages/research-generator/package.json ./packages/research-generator/package.json
 COPY packages/research-ingest/package.json ./packages/research-ingest/package.json
+COPY packages/research-onprem/package.json ./packages/research-onprem/package.json
 COPY packages/research-ui/package.json ./packages/research-ui/package.json
 COPY packages/roadmap-core/package.json ./packages/roadmap-core/package.json
 COPY packages/session/package.json ./packages/session/package.json
