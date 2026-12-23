@@ -163,6 +163,38 @@ export class KeptApps {
     });
   }
 
+  /** Something the person asked for is on its way. */
+  get isWaiting(): boolean {
+    return this.#waiting !== null;
+  }
+
+  /**
+   * The person went to a screen of the app itself. The page in front stays for
+   * later, but a call ends; then the app used before it is next in line.
+   */
+  leave(): void {
+    this.#cancelHover();
+    this.#stopWaiting();
+    const active = this.#active;
+    const app = active && placeOf(active.page.url())?.app;
+    if (!active || !app || mayStayOpen(app)) return;
+    const before = this.#entries.find(
+      (entry) => entry !== active && entry.seen && this.#belongs(entry)
+    );
+    this.#active = null;
+    if (before) this.#putInFront(before);
+    this.#letGo(active);
+  }
+
+  /** Nobody is signed in any more, so no page of the website stays open. */
+  clear(): void {
+    this.#cancelHover();
+    this.#stopWaiting();
+    this.#left.clear();
+    this.#active = null;
+    for (const entry of [...this.#entries]) this.#remove(entry);
+  }
+
   /** The window is gone. */
   stop(): void {
     this.#stopped = true;

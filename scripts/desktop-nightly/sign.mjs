@@ -12,6 +12,7 @@ import {
   readInfo,
   VERSION,
 } from './app-info.mjs';
+import { assertContents, assertFiles } from './contents.mjs';
 import {
   CHECKSUMS,
   checksums,
@@ -41,6 +42,8 @@ const unpacked = await unpackMacosBundle(
 const app = join(bundle, `${PRODUCT}.app`);
 await rename(unpacked, app);
 await auditBundle(app);
+await assertContents(app);
+await assertFiles(app);
 assertInfo(readInfo(app));
 assertEntitlementsFile();
 

@@ -1,71 +1,20 @@
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
 import test from 'node:test';
 import { AppUse } from '../src/main/app-use.ts';
-import { PendingLogin } from '../src/main/oauth.ts';
-import { stringsFor } from '../src/main/strings.ts';
 import {
   type FakeContents,
   app as fakeApp,
   seen,
   signIn,
 } from './fake-electron.ts';
-
-const fake = new URL('./fake-electron.ts', import.meta.url).href;
-registerHooks({
-  resolve: (specifier, context, next) =>
-    specifier === 'electron'
-      ? { url: fake, format: 'module-typescript', shortCircuit: true }
-      : next(specifier, context),
-});
-const { createAppWindow } = await import('../src/main/window.ts');
-const { hardenSession } = await import('../src/main/session.ts');
-
-const at = (path: string) => `https://tuturuuu.com${path}`;
-const launch = (path: string) => at(`${path}?source=sidebar-apps`);
-
-async function openWindow(
-  t: test.TestContext,
-  start = at('/personal'),
-  use = new AppUse('/dev/null/app-use.json')
-) {
-  seen.contents.length = 0;
-  seen.questions = 0;
-  seen.answer = 1;
-  const text = stringsFor('en');
-  const app = createAppWindow({
-    locale: 'en',
-    text,
-    pendingLogin: new PendingLogin(),
-    use,
-    initialUrl: start,
-  });
-  t.after(() => {
-    app.window.destroy();
-    for (const contents of seen.contents) contents.close();
-  });
-  await signIn('anna');
-  const isBar = ({ preferences }: FakeContents) =>
-    preferences.partition === 'app-bar';
-  const bar = seen.contents.find(isBar);
-  assert.ok(bar);
-  /** Clicks an app in the bar, which then holds the keyboard. */
-  const press = (name: string) => bar.ipc.emit('bar:open', {}, name);
-  /** The web pages in the order they opened. */
-  const page = (index: number) => {
-    const found = seen.contents.filter((contents) => !isBar(contents));
-    assert.ok(found[index], `page ${index}`);
-    return found[index];
-  };
-  await page(0).draw();
-  return { app, bar, page, press, text };
-}
-
-/** Lets a load that has started arrive. */
-const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
-
-const real = (contents: FakeContents) =>
-  contents as unknown as Electron.WebContents;
+import {
+  at,
+  hardenSession,
+  launch,
+  openWindow,
+  real,
+  tick,
+} from './window-help.ts';
 
 test('no page may take the keyboard by loading', async (t) => {
   const { page } = await openWindow(t);

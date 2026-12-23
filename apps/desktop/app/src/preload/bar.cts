@@ -19,6 +19,7 @@ type State = {
   page: string;
   ink: string;
   waiting: boolean;
+  signedIn: boolean;
 };
 let state: State | null = null;
 
@@ -27,6 +28,7 @@ function draw(): void {
   const { style } = document.documentElement;
   style.setProperty('--page', state.page);
   style.setProperty('--ink', state.ink);
+  document.documentElement.dataset.signedIn = state.signedIn ? 'yes' : 'no';
   for (const button of document.querySelectorAll('button')) {
     const active = button.dataset.app === state.active;
     if (active) button.setAttribute('aria-current', 'page');

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { readdir } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { assertSignedEntitlements } from '../desktop-deployment/sign-macos.mjs';
@@ -10,6 +10,7 @@ import {
   parsePlist,
   readPlist,
 } from './app-info.mjs';
+import { DATABASE_MODULE } from './contents.mjs';
 
 export const TEAM = '8H6TTBD6T8';
 
@@ -43,30 +44,74 @@ export function assertEntitlementsFile(read = readPlist) {
     throw new Error('Unreviewed entitlements');
 }
 
+const FRAMEWORK =
+  'Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework';
+/** Electron looks for its switches behind this text in its own program. */
+const FUSE_MARK = 'dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX';
+const FUSES = [
+  ['runAsNode', false],
+  ['enableCookieEncryption', true],
+  ['enableNodeOptionsEnvironmentVariable', false],
+  ['enableNodeCliInspectArguments', false],
+  ['enableEmbeddedAsarIntegrityValidation', true],
+  ['onlyLoadAppFromAsar', true],
+  ['loadBrowserProcessSpecificV8Snapshot', false],
+  ['grantFileProtocolExtraPrivileges', false],
+  // Electron's own setting for WebAssembly. The packager has no name for it.
+  ['wasmTrapHandlers', true],
+];
+
+/**
+ * The start check of the planner runs inside the app, so whoever changes the
+ * app can remove it. These switches keep foreign code out before that. The
+ * packager sets them, and this reads what is really in the finished app.
+ */
+export async function assertFuses(app) {
+  const program = await readFile(join(app, FRAMEWORK));
+  const found = [];
+  for (
+    let at = program.indexOf(FUSE_MARK);
+    at >= 0;
+    at = program.indexOf(FUSE_MARK, at + 1)
+  ) {
+    const [version, count] = program.subarray(at + FUSE_MARK.length);
+    const start = at + FUSE_MARK.length + 2;
+    const states = program.toString('latin1', start, start + count);
+    found.push(`${version}:${states}`);
+  }
+  const wanted = FUSES.map(([, on]) => (on ? '1' : '0')).join('');
+  if (found.join() !== `1:${wanted}`)
+    throw new Error(
+      `Unexpected switches in Electron: ${found.join() || 'none'}`
+    );
+}
+
 /**
  * The shared signer verifies the outer app. This checks the same facts on the
- * app and every helper, because Chromium runs its code inside the helpers.
+ * app and every helper, because Chromium runs its code inside the helpers, and
+ * on the database module, which macOS loads into the app itself.
  */
 export async function assertSignatures(
   app,
   team,
   { inspect = spawnSync, parse = parsePlist } = {}
 ) {
+  await assertFuses(app);
   const frameworks = join(app, 'Contents/Frameworks');
   const helpers = (await readdir(frameworks)).filter((name) =>
     name.endsWith('.app')
   );
   if (HELPERS.some((name) => !helpers.includes(name)))
     throw new Error('A helper app is missing');
-  for (const path of [app, ...helpers.map((name) => join(frameworks, name))]) {
-    const show = (...args) => {
-      const result = inspect('codesign', ['-d', ...args, path], {
-        encoding: 'utf8',
-      });
-      if (result.status !== 0) throw new Error('Unreadable signature');
-      return result;
-    };
-    const details = show('--verbose=4').stderr;
+  const show = (path, ...args) => {
+    const result = inspect('codesign', ['-d', ...args, path], {
+      encoding: 'utf8',
+    });
+    if (result.status !== 0) throw new Error('Unreadable signature');
+    return result;
+  };
+  const assertOurs = (path) => {
+    const details = show(path, '--verbose=4').stderr;
     if (
       !/^CodeDirectory .*flags=0x[0-9a-f]+\((?:[^)]*,)?runtime(?:,[^)]*)?\)/mu.test(
         details
@@ -76,7 +121,13 @@ export async function assertSignatures(
       !details.split('\n').includes(`TeamIdentifier=${team}`)
     )
       throw new Error('A signature lacks the hardened runtime or our team');
-    const xml = show('--entitlements', '-', '--xml').stdout;
+  };
+  assertOurs(
+    join(app, 'Contents/Resources/app.asar.unpacked', DATABASE_MODULE)
+  );
+  for (const path of [app, ...helpers.map((name) => join(frameworks, name))]) {
+    assertOurs(path);
+    const xml = show(path, '--entitlements', '-', '--xml').stdout;
     assertSignedEntitlements(xml);
     if (!isDeepStrictEqual(parse(xml), GRANTS))
       throw new Error('Unexpected signed entitlements');

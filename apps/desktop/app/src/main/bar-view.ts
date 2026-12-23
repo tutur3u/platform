@@ -1,11 +1,18 @@
 import { fileURLToPath } from 'node:url';
 import { WebContentsView } from 'electron';
-import { type BarApp, barPageUrl, inkOn, isBarApp } from './app-bar.ts';
+import {
+  type BarApp,
+  type BarItem,
+  barPageUrl,
+  inkOn,
+  isBarApp,
+  isBarItem,
+} from './app-bar.ts';
 import type { Strings } from './strings.ts';
 
 export type BarView = {
   view: WebContentsView;
-  update(active: string | null, colour: string): void;
+  update(active: string | null, colour: string, signedIn: boolean): void;
   /** The marked app is still loading. */
   setWaiting(waiting: boolean): void;
   close(): void;
@@ -15,7 +22,7 @@ export type BarView = {
 export function createBarView(options: {
   text: Strings;
   locale: string;
-  open(app: BarApp): void;
+  open(item: BarItem): void;
   /** Null when the pointer leaves. */
   hover(app: BarApp | null): void;
 }): BarView {
@@ -39,13 +46,18 @@ export function createBarView(options: {
   );
   contents.session.setPermissionCheckHandler(() => false);
   contents.ipc.on('bar:open', (_event, app: unknown) => {
-    if (isBarApp(app)) options.open(app);
+    if (isBarItem(app)) options.open(app);
   });
   contents.ipc.on('bar:hover', (_event, app: unknown) =>
     options.hover(isBarApp(app) ? app : null)
   );
 
-  let state: { active: string | null; page: string; ink: string } | null = null;
+  let state: {
+    active: string | null;
+    page: string;
+    ink: string;
+    signedIn: boolean;
+  } | null = null;
   let waiting = false;
   const send = () => {
     if (state && !contents.isDestroyed())
@@ -58,8 +70,8 @@ export function createBarView(options: {
 
   return {
     view,
-    update(active, colour) {
-      state = { active, page: colour, ink: inkOn(colour) };
+    update(active, colour, signedIn) {
+      state = { active, page: colour, ink: inkOn(colour), signedIn };
       view.setBackgroundColor(colour);
       send();
     },

@@ -1,5 +1,7 @@
 const en = {
   go: 'Go',
+  mac: 'This Mac',
+  signIn: 'Sign in',
   platform: 'Home',
   tasks: 'Tasks',
   calendar: 'Calendar',
@@ -35,6 +37,8 @@ export type Strings = typeof en;
 
 const vi: Strings = {
   go: 'Đi tới',
+  mac: 'Máy này',
+  signIn: 'Đăng nhập',
   platform: 'Trang chủ',
   tasks: 'Công việc',
   calendar: 'Lịch',

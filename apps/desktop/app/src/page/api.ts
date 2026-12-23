@@ -1,0 +1,72 @@
+import type { Answer, PageState } from '../main/this-mac/calls.ts';
+import type { Event, List, Task } from '../main/this-mac/store.ts';
+import type { Language } from './dates.ts';
+import type { Text } from './text.ts';
+
+/** What the preload puts into this page, and nothing else. */
+declare global {
+  interface Window {
+    readonly mac: {
+      call(name: string, value: object): Promise<Answer>;
+      onChange(run: () => void): void;
+      onSave(run: () => Promise<boolean>): void;
+    };
+  }
+}
+
+type Row<T> = Omit<T, 'state'>;
+export type TaskRow = Row<Task>;
+export type EventRow = Row<Event>;
+/** As in a list: the long text is read only when the entry is opened. */
+export type ListedTask = Omit<TaskRow, 'description'>;
+export type ListedEvent = Omit<EventRow, 'description'>;
+export type ListRow = Pick<List, 'id' | 'name' | 'status' | 'colour'> & {
+  open: number;
+};
+export type TrashRow = {
+  kind: 'list' | 'task' | 'event';
+  id: string;
+  name: string;
+  deleted_at: number;
+};
+export type Screen = PageState['screen'];
+
+export async function ask(name: string, value: object = {}): Promise<Answer> {
+  try {
+    return await window.mac.call(name, value);
+  } catch {
+    return { ok: false, why: 'failed' };
+  }
+}
+
+/** For reading: what is there, or nothing. The app shows its own page then. */
+export async function read<T>(
+  name: string,
+  value: object,
+  otherwise: T
+): Promise<T> {
+  const answer = await ask(name, value);
+  return answer.ok ? ((answer.value as T | null) ?? otherwise) : otherwise;
+}
+
+/** What every screen gets from the page around it. */
+export type Page = {
+  t: Text;
+  language: Language;
+  now(): Date;
+  go(screen: Screen): void;
+  /** Opens an entry on its own screen. */
+  open(kind: 'task' | 'event', id: string): void;
+  newEvent(): void;
+  showTrash(): void;
+};
+
+/** One of Home, Tasks and Calendar. */
+export type View = {
+  /** The elements below the top row; the calendar brings a top row along. */
+  parts(): HTMLElement[];
+  /** Asks the store again and draws what it says. */
+  refresh(): Promise<void>;
+  /** False if something could not be saved, or is not added yet. */
+  save(): Promise<boolean>;
+};

@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import {
   assertInfo,
@@ -10,6 +17,7 @@ import {
   PRODUCT,
   VERSION,
 } from './app-info.mjs';
+import { assertContents, assertFiles, DATABASE_MODULE } from './contents.mjs';
 import {
   checksums,
   FEED_URL,
@@ -71,9 +79,29 @@ const signature = {
   grants: Object.fromEntries(grants.map((key) => [key, true])),
 };
 
-async function verifyHelper(change = {}, missing = '') {
+const FUSE_MARK = 'dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX';
+const fuses = (states, version = 1) =>
+  `${FUSE_MARK}${String.fromCharCode(version, states.length)}${states}`;
+const FUSES = fuses('010011001');
+
+async function verifyHelper(
+  change = {},
+  missing = '',
+  part = '(Renderer).app',
+  program = FUSES
+) {
   const app = join(await mkdtemp(join(tmpdir(), 'nightly-')), 'App.app');
   try {
+    const framework = join(
+      app,
+      'Contents/Frameworks/Electron Framework.framework/Versions/A'
+    );
+    await mkdir(framework, { recursive: true });
+    await writeFile(
+      join(framework, 'Electron Framework'),
+      `before ${program} after`,
+      'latin1'
+    );
     for (const kind of ['', ' (GPU)', ' (Plugin)', ' (Renderer)'])
       if (kind !== missing || !missing)
         await mkdir(
@@ -82,7 +110,7 @@ async function verifyHelper(change = {}, missing = '') {
         );
     await assertSignatures(app, 'TEAM123456', {
       inspect: (_command, args) => {
-        const current = args.at(-1).endsWith('(Renderer).app')
+        const current = args.at(-1).endsWith(part)
           ? { ...signature, ...change }
           : signature;
         return args.includes('--entitlements')
@@ -123,6 +151,185 @@ test('one weak helper signature stops the release', async () => {
     await assert.rejects(
       verifyHelper({ grants: { ...signature.grants, ...extra } })
     );
+});
+
+test('a weak signature of the database module stops the release', async () => {
+  for (const [from, to] of [
+    ['0x10000(runtime)', '0x2(adhoc)'],
+    ['TeamIdentifier=TEAM123456', 'TeamIdentifier=OTHER12345'],
+  ])
+    await assert.rejects(
+      verifyHelper(
+        { details: signature.details.replace(from, to) },
+        '',
+        'better-sqlite3-multiple-ciphers/prebuilds/darwin-arm64.node'
+      ),
+      /our team/u
+    );
+});
+
+test('one changed switch inside Electron stops the release', async () => {
+  const check = (program) => verifyHelper({}, '', '(Renderer).app', program);
+  await check(FUSES);
+  const states = '010011001';
+  for (const [index, state] of [...states].entries())
+    for (const other of [state === '1' ? '0' : '1', 'r'])
+      await assert.rejects(
+        check(fuses(states.slice(0, index) + other + states.slice(index + 1))),
+        /switches in Electron/u
+      );
+  for (const program of [
+    '',
+    fuses(`${states}1`),
+    fuses(states.slice(1)),
+    fuses(states, 2),
+    // A second set would leave open which one counts.
+    FUSES + FUSES,
+  ])
+    await assert.rejects(check(program), /switches in Electron/u);
+  // The same as what the packager is told, in Electron's order.
+  const { resetAdHocDarwinSignature: _, ...told } = builder.electronFuses;
+  assert.deepEqual(Object.values(told).map(Number).join(''), '0100110');
+});
+
+const MODULE = 'node_modules/better-sqlite3-multiple-ciphers';
+const packed = [
+  'package.json',
+  'dist/main/main.js',
+  'dist/page/start.js',
+  'dist/preload/preload.cjs',
+  'dist/preload/this-mac.cjs',
+  'assets/this-mac/this-mac.css',
+  `${MODULE}/LICENSE`,
+  `${MODULE}/lib/index.js`,
+];
+
+/** An app folder whose archive names these files, with others beside it. */
+async function checkContents(inside, beside) {
+  const app = await mkdtemp(join(tmpdir(), 'nightly-'));
+  try {
+    const root = { files: {} };
+    const add = (path, entry) => {
+      const names = path.split('/');
+      const last = names.pop();
+      let at = root;
+      for (const name of names) at = at.files[name] ??= { files: {} };
+      at.files[last] = entry;
+    };
+    for (const path of inside) add(path, { size: 0, offset: '0' });
+    for (const path of beside) add(path, { size: 0, unpacked: true });
+    const list = Buffer.from(JSON.stringify(root));
+    const sizes = Buffer.alloc(16);
+    sizes.writeUInt32LE(list.length, 12);
+    const resources = join(app, 'Contents/Resources');
+    for (const path of ['some/file', ...beside])
+      await mkdir(join(resources, 'app.asar.unpacked', path, '..'), {
+        recursive: true,
+      });
+    await writeFile(join(resources, 'app.asar'), Buffer.concat([sizes, list]));
+    for (const path of beside)
+      await writeFile(join(resources, 'app.asar.unpacked', path), '');
+    await assertContents(app);
+  } finally {
+    await rm(app, { recursive: true });
+  }
+}
+
+test('the app holds our files, one database module and nothing else', async () => {
+  await checkContents(packed, [DATABASE_MODULE]);
+  for (const more of [
+    `${MODULE}/deps/sqlite3/sqlite3.c`,
+    'node_modules/node-addon-api/napi.h',
+    'src/main/main.ts',
+    'package.json.map',
+  ])
+    await assert.rejects(checkContents([...packed, more], [DATABASE_MODULE]));
+  for (const path of packed)
+    await assert.rejects(
+      checkContents(
+        packed.filter((other) => other !== path),
+        [DATABASE_MODULE]
+      )
+    );
+  for (const beside of [
+    [],
+    [DATABASE_MODULE, `${MODULE}/lib/index.js`],
+    [`${MODULE}/prebuilds/linux-x64.node`],
+  ])
+    await assert.rejects(checkContents(packed, beside), /beside the archive/u);
+});
+
+test('a file that Electron and we did not bring stops the release', async () => {
+  const app = await mkdtemp(join(tmpdir(), 'nightly-'));
+  const add = async (path) => {
+    const [name, leadsTo] = path.split(' -> ');
+    await mkdir(dirname(join(app, name)), { recursive: true });
+    await (leadsTo
+      ? symlink(leadsTo, join(app, name))
+      : writeFile(join(app, name), ''));
+  };
+  const frameworks = 'Contents/Frameworks';
+  try {
+    const list = await read('scripts/desktop-nightly/electron-files.txt');
+    const expected = [
+      ...list.trimEnd().split('\n'),
+      'Contents/Resources/LICENSE.electron.txt',
+      'Contents/Resources/LICENSES.chromium.html',
+      'Contents/Resources/app.asar',
+      `Contents/Resources/app.asar.unpacked/${DATABASE_MODULE}`,
+      'Contents/Resources/icon.icns',
+    ];
+    for (const path of expected) await add(path);
+    await assertFiles(app);
+    // Signing and Apple's ticket add these.
+    for (const path of [
+      'Contents/CodeResources',
+      'Contents/_CodeSignature/CodeResources',
+      `${frameworks}/Squirrel.framework/Versions/A/_CodeSignature/CodeResources`,
+      `${frameworks}/${PRODUCT} Helper.app/Contents/_CodeSignature/CodeResources`,
+    ])
+      await add(path);
+    await assertFiles(app);
+    for (const path of [
+      `${frameworks}/extra.dylib`,
+      'Contents/Resources/extra.js',
+      'Contents/Resources/_CodeSignature/CodeResources',
+      'Contents/MacOS/extra',
+      `${frameworks}/Extra.framework/Versions/A/_CodeSignature/extra`,
+      `${frameworks}/Squirrel.framework/Versions/B -> A`,
+      'extra',
+    ]) {
+      await add(path);
+      await assert.rejects(assertFiles(app), /Unexpected files in the app/u);
+      await rm(join(app, path.split(' -> ')[0]));
+    }
+    // The same name, but it leads somewhere else.
+    const current = `${frameworks}/Squirrel.framework/Versions/Current`;
+    await rm(join(app, current));
+    await add(`${current} -> /tmp`);
+    await assert.rejects(assertFiles(app), /Unexpected files in the app/u);
+    await rm(join(app, current));
+    await assert.rejects(assertFiles(app), /Missing in the app/u);
+  } finally {
+    await rm(app, { recursive: true });
+  }
+});
+
+test('the files are compared before signing and in the finished app', async () => {
+  for (const name of ['bundle', 'sign', 'verify']) {
+    const text = await read(`scripts/desktop-nightly/${name}.mjs`);
+    assert.match(text, /^ *await assertContents\(app\);$/mu, name);
+    assert.match(text, /^ *await assertFiles\(app\);$/mu, name);
+  }
+  const sign = await read('scripts/desktop-nightly/sign.mjs');
+  assert.ok(
+    sign.indexOf('assertFiles(app)') < sign.indexOf('withMacosSigning(async')
+  );
+  // The list belongs to one version of Electron.
+  const { devDependencies } = JSON.parse(
+    await read('apps/desktop/app/package.json')
+  );
+  assert.equal(devDependencies.electron, '45.8.2');
 });
 
 test('the feed names one version with its digest, in the pinned place', async () => {

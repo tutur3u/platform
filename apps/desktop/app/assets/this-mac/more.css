@@ -1,0 +1,66 @@
+/* What the script needs beside the drawings in this-mac.css. */
+[hidden] {
+  display: none !important;
+}
+.own-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.top:has(> .own-row:not([hidden])) {
+  flex-wrap: wrap;
+}
+.day,
+.cell {
+  cursor: default;
+}
+.list-head {
+  margin: 0 4px 10px;
+  gap: 8px;
+}
+.list-head h2 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.list-head .button + .button {
+  margin-left: 0;
+}
+.add + div:not([hidden]) {
+  margin-top: 8px;
+}
+.happened span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.content > div > .not-saved,
+.app > div > .not-saved {
+  margin: 8px 20px;
+}
+.days-head .whole {
+  max-height: 88px;
+  overflow-y: auto;
+}
+
+@media (max-width: 720px) {
+  /* The field above names the list already. */
+  .list-head h2 {
+    display: none;
+  }
+}
+
+/* An hour or less has room for one line of the name, and then the time. */
+:is([data-span="1"], [data-span="2"], [data-span="3"], [data-span="4"]) .what {
+  flex: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Wide enough for "12:59 PM", where the Mac has a 12-hour clock. */
+.when {
+  grid-template-columns: 1fr 124px;
+}

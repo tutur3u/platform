@@ -1,0 +1,416 @@
+import { readFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import {
+  type Checked,
+  checkFile,
+  createDatabase,
+  type Db,
+  examine,
+  LOGS,
+  meta,
+  openDatabase,
+  setMeta,
+} from './database.ts';
+import {
+  flush,
+  isThere,
+  makeFolder,
+  moveNew,
+  namesIn,
+  newestDate,
+  remove,
+  writeWhole,
+} from './disk.ts';
+import {
+  type FoundKey,
+  type Keychain,
+  newKey,
+  readKey,
+  sealKey,
+} from './keys.ts';
+
+/** Why a copy was made decides how long it is kept. */
+const KEPT = { daily: 7, weekly: 4, before: 3, format: 2 } as const;
+export type CopyKind = keyof typeof KEPT;
+
+/** A state to go back to: a copy, or files that were moved aside. */
+export type Earlier = {
+  number: number;
+  from: 'copy' | 'aside';
+  /** The last change in it. Null: it has no entries. */
+  changed: number | null;
+  entries: number;
+};
+
+/** What the app found at the start, before it opened anything. */
+export type Found =
+  | { state: 'good'; key: Buffer }
+  | { state: 'key-refused' | 'key-damaged' | 'key-foreign' | 'too-new' }
+  | { state: 'unchecked'; error: unknown; key: Buffer | null }
+  | { state: 'gone'; key: Buffer; earlier: Earlier[] };
+
+const DATABASE = 'mac.db';
+const FILES = [DATABASE, ...LOGS.map((end) => DATABASE + end)];
+const COPY = /^(\d{8})-(daily|weekly|before|format)\.db$/;
+const NUMBER = /^\d{8}$/;
+const padded = (number: number) => String(number).padStart(8, '0');
+
+/** One marker names every file still to move, so a stop can be finished. */
+type Marker = { moves: [file: string, folder: number][]; replaces?: number };
+
+/**
+ * One folder with its own database, key and copies. Nothing in here deletes a
+ * database: a file that has to make room is moved aside.
+ */
+export class Place {
+  readonly id: string;
+  readonly folder: string;
+  readonly #check: string;
+
+  constructor(folder: string, check: string) {
+    this.folder = folder;
+    this.id = basename(folder);
+    this.#check = check;
+  }
+
+  get #database() {
+    return join(this.folder, DATABASE);
+  }
+  get #copies() {
+    return join(this.folder, 'copies');
+  }
+  get #aside() {
+    return join(this.folder, 'aside');
+  }
+  get #keyFiles() {
+    return [join(this.folder, 'mac.key'), join(this.#copies, 'mac.key')];
+  }
+
+  /** A folder without this was never shown as saved to anybody. */
+  hasData(): boolean {
+    return (
+      isThere(this.#database) ||
+      this.#copyNames().length > 0 ||
+      this.#asideNumbers().length > 0
+    );
+  }
+
+  /** Only for the person to tell places apart; it needs no key. */
+  changed(): number {
+    return newestDate([
+      ...FILES.map((name) => join(this.folder, name)),
+      ...this.#copyNames().map((name) => join(this.#copies, name)),
+      ...this.#asideNumbers().map((number) =>
+        join(this.#folderOf(number), DATABASE)
+      ),
+    ]);
+  }
+
+  #copyNames() {
+    return namesIn(this.#copies).filter((name) => COPY.test(name));
+  }
+  #asideNumbers() {
+    return namesIn(this.#aside)
+      .filter((name) => NUMBER.test(name))
+      .filter((name) => namesIn(join(this.#aside, name)).length > 0)
+      .map(Number);
+  }
+
+  /** The first use. A key that is already here is never written over. */
+  async create(
+    keychain: Keychain,
+    fill: (db: Db) => void
+  ): Promise<{ db: Db; key: Buffer }> {
+    if (isThere(this.folder)) throw new Error('This place is not new');
+    const key = newKey();
+    const sealed = await sealKey(key, keychain);
+    makeFolder(this.folder);
+    makeFolder(this.#copies);
+    for (const file of this.#keyFiles) writeWhole(file, sealed);
+    createDatabase(this.#database, key, this.id, fill);
+    return { db: openDatabase(this.#database, key), key };
+  }
+
+  /** The first row that fits counts, from top to bottom. */
+  async look(keychain: Keychain): Promise<Found> {
+    let opened: Buffer | null = null;
+    try {
+      this.#finishMoves();
+      const found = await this.#readKey(keychain);
+      if (found.state === 'refused') return { state: 'key-refused' };
+      if (found.state === 'foreign') return { state: 'key-foreign' };
+      if (found.state !== 'good') return { state: 'key-damaged' };
+      const { key } = found;
+      opened = key;
+      const there = isThere(this.#database);
+      const now: Checked = there
+        ? this.#checked(this.#database, key)
+        : { state: 'damaged' };
+      if (now.state === 'good') return { state: 'good', key };
+      if (now.state === 'too-new') return { state: 'too-new' };
+      const earlier = this.#earlier(key);
+      // An update may open the newest one; an older one would lose changes.
+      if (earlier === 'too-new') return { state: 'too-new' };
+      return { state: 'gone', key, earlier: this.#wanted(earlier, there) };
+    } catch (error) {
+      return { state: 'unchecked', error, key: opened };
+    }
+  }
+
+  open(key: Buffer): Db {
+    const db = openDatabase(this.#database, key);
+    // The check looked at a duplicate. This is the file itself.
+    if (examine(db, this.id).state === 'good') return db;
+    db.close();
+    throw new Error('The database changed after the check');
+  }
+
+  /**
+   * Every state to go back to, the newest first. The person asked for them, so
+   * a file that can't be read now does not hide the others.
+   */
+  earlier(key: Buffer): Earlier[] {
+    const found = this.#earlier(key, true);
+    return found === 'too-new' ? [] : found;
+  }
+
+  /**
+   * Makes a copy, checks it and only then lets an old one go. Returns false
+   * for a database without entries: it must never push out one with entries.
+   */
+  copy(db: Db, key: Buffer, kind: CopyKind): boolean {
+    const now = examine(db, this.id);
+    if (now.state !== 'good') throw new Error('The database is damaged');
+    if (now.entries === 0) return false;
+    const number = this.#nextNumber(db);
+    makeFolder(this.#copies);
+    const partial = join(this.#copies, 'copy.partial');
+    for (const end of ['', '-journal', ...LOGS]) remove(partial + end);
+    // SQLite writes into an empty file, so nobody else can ever read it.
+    writeWhole(partial, '');
+    db.prepare('VACUUM INTO ?').run(partial);
+    flush(partial);
+    const copied = this.#checked(partial, key);
+    if (
+      copied.state !== 'good' ||
+      copied.entries !== now.entries ||
+      copied.changed !== now.changed
+    ) {
+      remove(partial);
+      throw new Error('The copy is not complete');
+    }
+    moveNew(partial, join(this.#copies, `${padded(number)}-${kind}.db`));
+    flush(this.#copies);
+    setMeta(db, 'copies', number);
+    const old = this.#copyNames().filter(
+      (name) => COPY.exec(name)?.[2] === kind
+    );
+    for (const name of old.slice(0, -KEPT[kind]))
+      remove(join(this.#copies, name));
+    return true;
+  }
+
+  /**
+   * Puts a duplicate of an earlier state in place. What is there now moves
+   * aside. Pass the open database, or null if it can't be opened.
+   */
+  goBack(to: Earlier, key: Buffer, db: Db | null): void {
+    const source = this.#pathOf(to);
+    if (!source) throw new Error('This copy is gone');
+    const ready = join(this.folder, 'back.partial');
+    remove(ready);
+    // Checked and complete before anything moves.
+    const state = checkFile(source, key, this.id, this.#check, (whole) =>
+      moveNew(whole, ready)
+    );
+    if (state.state !== 'good') throw new Error('This copy is damaged');
+    flush(ready);
+    flush(this.folder);
+    // Only now, because it may push out the very copy that was chosen.
+    if (db) {
+      this.copy(db, key, 'before');
+      db.close();
+    }
+    const wish = join(this.folder, 'going-back');
+    writeWhole(wish, `${to.from} ${to.number}`);
+    this.#moveAside(FILES.filter((name) => isThere(join(this.folder, name))));
+    if (FILES.some((name) => isThere(join(this.folder, name))))
+      throw new Error('The old files are still in place');
+    moveNew(ready, this.#database);
+    flush(this.folder);
+    remove(wish);
+  }
+
+  /** The number that decides which one is newest, whatever the clock says. */
+  #nextNumber(db: Db | null): number {
+    const known = [
+      db ? Number(meta(db, 'copies')) || 0 : 0,
+      ...this.#copyNames().map((name) => Number(name.slice(0, 8))),
+      // Empty folders count too: their number is taken.
+      ...namesIn(this.#aside)
+        .filter((name) => NUMBER.test(name))
+        .map(Number),
+    ];
+    return Math.max(...known) + 1;
+  }
+
+  #checked(path: string, key: Buffer): Checked {
+    return checkFile(path, key, this.id, this.#check);
+  }
+
+  /** One good key file is enough, and it repairs a damaged or missing one. */
+  async #readKey(keychain: Keychain): Promise<FoundKey> {
+    const found: FoundKey[] = [];
+    for (const file of this.#keyFiles)
+      found.push(await readKey(file, keychain));
+    const good = found.findIndex(({ state }) => state === 'good');
+    if (good >= 0) {
+      for (const [index, file] of this.#keyFiles.entries())
+        if (/missing|damaged/.test(found[index]?.state ?? '')) {
+          makeFolder(this.#copies);
+          writeWhole(file, readFileSync(this.#keyFiles[good] ?? ''));
+        }
+      return found[good] as FoundKey;
+    }
+    for (const state of ['refused', 'foreign'] as const)
+      if (found.some((key) => key.state === state)) return { state };
+    return { state: 'damaged' };
+  }
+
+  #pathOf({ from, number }: Pick<Earlier, 'from' | 'number'>): string | null {
+    if (from === 'aside') {
+      const path = join(this.#aside, padded(number), DATABASE);
+      return isThere(path) ? path : null;
+    }
+    const name = this.#copyNames().find(
+      (copy) => Number(copy.slice(0, 8)) === number
+    );
+    return name ? join(this.#copies, name) : null;
+  }
+
+  /** Good ones only. "Too new" if the newest one that can be read is. */
+  #earlier(key: Buffer, skip = false): Earlier[] | 'too-new' {
+    const all = [
+      ...this.#copyNames().map((name) => ({
+        from: 'copy' as const,
+        number: Number(name.slice(0, 8)),
+      })),
+      ...this.#asideNumbers().map((number) => ({
+        from: 'aside' as const,
+        number,
+      })),
+    ].sort((a, b) => b.number - a.number);
+    const good: Earlier[] = [];
+    for (const one of all) {
+      const path = this.#pathOf(one);
+      if (!path) continue;
+      let result: Checked;
+      try {
+        result = this.#checked(path, key);
+      } catch (error) {
+        if (skip) continue;
+        throw error;
+      }
+      if (result.state === 'too-new' && good.length === 0) return 'too-new';
+      if (result.state === 'good')
+        good.push({ ...one, changed: result.changed, entries: result.entries });
+    }
+    return good;
+  }
+
+  /** If going back was interrupted, the state the person chose comes first. */
+  #wanted(earlier: Earlier[], there: boolean): Earlier[] {
+    const wish = join(this.folder, 'going-back');
+    if (there || !isThere(wish)) return earlier;
+    const chosen = readFileSync(wish, 'utf8');
+    const first = earlier.filter(
+      (one) => `${one.from} ${one.number}` === chosen
+    );
+    return [...first, ...earlier.filter((one) => !first.includes(one))];
+  }
+
+  #folderOf(number: number) {
+    return join(this.#aside, padded(number));
+  }
+  #marker(number: number) {
+    return join(this.#folderOf(number), 'moving');
+  }
+
+  /** The marker is on the disk before the first file moves. */
+  #moveAside(files: string[], more: Omit<Marker, 'moves'> = {}): void {
+    if (files.length === 0) return;
+    makeFolder(this.#aside);
+    const number = this.#nextNumber(null);
+    makeFolder(this.#folderOf(number));
+    const marker: Marker = {
+      ...more,
+      moves: files.map((file) => [file, number]),
+    };
+    writeWhole(this.#marker(number), JSON.stringify(marker));
+    this.#finish(number, marker);
+  }
+
+  #finish(number: number, { moves, replaces }: Marker): void {
+    if (replaces !== undefined) remove(this.#marker(replaces));
+    const from = (file: string) => join(this.folder, file);
+    const to = (file: string, folder: number) =>
+      join(this.#folderOf(folder), file);
+    const waiting = moves.filter(([file]) => isThere(from(file)));
+    if (waiting.some(([file, folder]) => isThere(to(file, folder)))) {
+      this.#separate(number, moves);
+      return;
+    }
+    for (const [file, folder] of waiting) moveNew(from(file), to(file, folder));
+    for (const folder of new Set(moves.map(([, folder]) => folder)))
+      flush(this.#folderOf(folder));
+    flush(this.folder);
+    remove(this.#marker(number));
+  }
+
+  /**
+   * A file was put here by hand while a move was unfinished. Nothing is
+   * overwritten. A log that is left may belong to the first database, so it
+   * gets a folder of its own and is never opened together with either one.
+   */
+  #separate(number: number, moves: Marker['moves']): void {
+    const here = FILES.filter((file) => isThere(join(this.folder, file)));
+    const taken = (file: string) =>
+      moves.some(
+        ([name, folder]) =>
+          name === file && isThere(join(this.#folderOf(folder), file))
+      );
+    const strays = here.filter((file) => file !== DATABASE && !taken(file));
+    const rest = here.filter((file) => !strays.includes(file));
+    const groups = [strays, rest].filter((group) => group.length > 0);
+    const first = this.#nextNumber(null);
+    const plan = groups.flatMap((group, index) =>
+      group.map((file): [string, number] => [file, first + index])
+    );
+    for (const index of groups.keys())
+      makeFolder(this.#folderOf(first + index));
+    const marker: Marker = { moves: plan, replaces: number };
+    writeWhole(this.#marker(first), JSON.stringify(marker));
+    this.#finish(first, marker);
+  }
+
+  #finishMoves(): void {
+    remove(join(this.folder, 'back.partial'));
+    // From the newest: it may take the place of an older one.
+    for (const name of namesIn(this.#aside).reverse()) {
+      const number = Number(name);
+      if (!NUMBER.test(name) || !isThere(this.#marker(number))) continue;
+      this.#finish(number, this.#readMarker(number));
+    }
+    if (!isThere(this.#database))
+      this.#moveAside(FILES.filter((file) => isThere(join(this.folder, file))));
+  }
+
+  #readMarker(number: number): Marker {
+    const text = readFileSync(this.#marker(number), 'utf8');
+    try {
+      return JSON.parse(text) as Marker;
+    } catch {
+      return { moves: FILES.map((file) => [file, number]) };
+    }
+  }
+}

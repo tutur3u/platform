@@ -12,10 +12,11 @@ import {
 } from 'electron';
 import {
   BAR_WIDTH,
-  type BarApp,
+  type BarItem,
   barAddress,
   barAppAt,
   isBarApp,
+  OWN_SCREENS,
 } from './app-bar.ts';
 import type { AppUse } from './app-use.ts';
 import { mayLoadAhead, placeOf } from './app-place.ts';
@@ -29,7 +30,10 @@ import {
 import { KeptApps, type Picture } from './kept-apps.ts';
 import type { PendingLogin } from './oauth.ts';
 import { watchSignIn } from './sign-in-watch.ts';
-import type { Strings } from './strings.ts';
+import { languageOf, type Strings } from './strings.ts';
+import { Desk } from './this-mac/desk.ts';
+import type { Notes } from './this-mac/notes.ts';
+import type { ThisMac } from './this-mac/this-mac.ts';
 import {
   blockCode,
   decideNavigation,
@@ -41,7 +45,9 @@ import { type PageEvents, WebPage } from './web-page.ts';
 export type AppWindow = {
   window: BaseWindow;
   open(url: string): void;
-  openApp(app: BarApp): void;
+  openApp(app: BarItem): void;
+  /** The screens of this Mac; the menu brings them to the front first. */
+  desk(): Desk;
   reload(): void;
   back(): void;
   forward(): void;
@@ -70,18 +76,27 @@ function openInSystemBrowser(url: string): void {
   });
 }
 
+/** The background of the app's own screens. */
+const ownColour = () =>
+  nativeTheme.shouldUseDarkColors ? '#18151c' : '#fffbfa';
+
 export function createAppWindow({
   locale,
   text,
   pendingLogin,
   use,
-  initialUrl = START_URL,
+  thisMac,
+  notes,
+  initialUrl,
 }: {
   locale: string;
   text: Strings;
   pendingLogin: PendingLogin;
   /** Which apps this person opens most. */
   use: AppUse;
+  thisMac: ThisMac;
+  notes: Notes;
+  /** A link that opened the app. */
   initialUrl?: string;
 }): AppWindow {
   let colour = nativeTheme.shouldUseDarkColors ? '#1d1a22' : '#ffffff';
@@ -93,6 +108,14 @@ export function createAppWindow({
     minHeight: 480,
     backgroundColor: colour,
   });
+  /** Null until the sign-in cookie has been read. */
+  let signedIn: boolean | null = null;
+  /** The screens of this Mac are in front, over any web page. */
+  let atDesk = false;
+  /** They are, until the web page the person asked for has drawn. */
+  let leaving = false;
+  /** What was typed in them is saved, or may be lost. */
+  let deskSaved = false;
   const pages = new Set<WebPage>();
   /** The page on top. It follows `apps.active` once that page has drawn. */
   let front: WebPage | null = null;
@@ -108,19 +131,11 @@ export function createAppWindow({
   /** Fills the window; pages behind keep the size, so they return in place. */
   const layOut = () => {
     const { width, height } = window.getContentBounds();
-    // The sign-in pages have the window to themselves.
-    const x = front && barAppAt(front.url()) ? BAR_WIDTH : 0;
+    const area = { x: BAR_WIDTH, y: 0, width: width - BAR_WIDTH, height };
     bar.view.setBounds({ x: 0, y: 0, width: BAR_WIDTH, height });
-    for (const page of pages) {
-      const left = page === front ? x : BAR_WIDTH;
-      page.view.setBounds({ x: left, y: 0, width: width - left, height });
-    }
-    picture?.setBounds({
-      x: BAR_WIDTH,
-      y: 0,
-      width: width - BAR_WIDTH,
-      height,
-    });
+    desk.setBounds(area);
+    for (const page of pages) page.view.setBounds(area);
+    picture?.setBounds(area);
   };
 
   const removePicture = () => {
@@ -135,7 +150,7 @@ export function createAppWindow({
       // The chosen app covers it once it is in front.
       if (!picture || front !== active()) return;
       removePicture();
-      front?.show();
+      if (!atDesk) front?.show();
       return;
     }
     const image = last as NativeImage;
@@ -154,7 +169,7 @@ export function createAppWindow({
   };
 
   const showTitle = () =>
-    window.setTitle(front?.contents.getTitle() || PRODUCT_NAME);
+    window.setTitle((!atDesk && front?.contents.getTitle()) || PRODUCT_NAME);
 
   const answerTurns = (page: WebPage, inFront: boolean) => {
     for (const answer of turns.get(page) ?? []) answer(inFront);
@@ -166,6 +181,17 @@ export function createAppWindow({
 
   const bringToFront = (page: WebPage) => {
     if (page !== active() || window.isDestroyed()) return;
+    if (atDesk) {
+      if (!leaving) return window.contentView.addChildView(desk.view);
+      // The screens of this Mac stay until there is something to see.
+      void page.drawn().then(() => {
+        if (!leaving) return;
+        atDesk = false;
+        leaving = false;
+        bringToFront(page);
+      });
+      return;
+    }
     front = page;
     // Adding a view again moves it to the top.
     window.contentView.addChildView(page.view);
@@ -177,15 +203,94 @@ export function createAppWindow({
     showTitle();
     answerTurns(page, true);
     layOut();
+    bar.setWaiting(apps.isWaiting);
     showBar();
+  };
+
+  /** The item of the bar for what is in front now. */
+  const marked = (): string | null => {
+    if (!atDesk) {
+      const app = barAppAt(front?.url() ?? '');
+      return app ?? (signedIn === false ? 'user' : null);
+    }
+    if (desk.wanted) return desk.wanted;
+    if (signedIn) return 'mac';
+    return desk.screen === 'home' ? 'platform' : desk.screen;
   };
 
   /** `opening` is marked at once; its page follows when it has drawn. */
   const showBar = (opening?: string) =>
-    bar.update(opening ?? barAppAt(front?.url() ?? ''), colour);
+    bar.update(
+      opening ?? marked(),
+      atDesk ? ownColour() : colour,
+      signedIn !== false
+    );
 
-  const openApp = (app: BarApp) => {
+  /** Brings the screens of this Mac to the front. */
+  const toDesk = () => {
+    leaving = false;
+    bar.setWaiting(false);
+    apps.leave();
+    if (atDesk) removePicture();
+    else {
+      atDesk = true;
+      window.contentView.addChildView(desk.view, 0);
+      void desk.drawn().then(() => {
+        if (!atDesk || leaving || window.isDestroyed()) return;
+        window.contentView.addChildView(desk.view);
+        removePicture();
+        for (const page of pages) page.hide();
+        if (window.isFocused()) desk.focus();
+      });
+    }
+    showTitle();
+    showBar();
+  };
+
+  /** Leaves the screens of this Mac, for the last web page or for another. */
+  const toWeb = (url: string | null, opening?: string) => {
+    leaving = true;
+    bar.setWaiting(true);
+    showBar(opening);
+    if (url !== null) apps.open(url);
+    // Another page comes by itself, once it has drawn.
+    const next = active();
+    if (apps.isWaiting || !next) return;
+    void next.drawn().then(() => {
+      if (pages.has(next)) next.show();
+    });
+  };
+
+  /** Only after a click: until then nothing is loaded from the website. */
+  const startSignIn = (address?: string) => {
+    if (!atDesk) return;
+    // Someone who has begun to sign in finds that page as they left it.
+    toWeb(address ?? (active() ? null : START_URL), 'user');
+  };
+
+  const openSignedOut = (app: BarItem) => {
+    if (app === 'user') return startSignIn();
+    const screen = isBarApp(app) ? OWN_SCREENS[app] : 'home';
+    if (screen) desk.show(screen);
+    else if (isBarApp(app))
+      desk.askToSignIn(app, text[app], barAddress(app, null));
+    toDesk();
+  };
+
+  const openApp = (app: BarItem) => {
+    if (signedIn === null) return;
+    if (app === 'mac' && signedIn) {
+      // Again from the start only if it is showing already.
+      if (atDesk && !leaving) desk.show('home');
+      return toDesk();
+    }
+    if (!signedIn) return openSignedOut(app);
+    if (!isBarApp(app)) return;
     const page = active();
+    if (atDesk) {
+      const isOpen = page && barAppAt(page.url()) === app;
+      return toWeb(isOpen ? null : barAddress(app, apps.workspace), app);
+    }
     if (!page) return;
     // Typing goes on in the page, not in the bar.
     if (window.isFocused()) front?.contents.focus();
@@ -209,6 +314,17 @@ export function createAppWindow({
     },
   });
   window.contentView.addChildView(bar.view);
+  const desk = new Desk({
+    mac: thisMac,
+    notes,
+    language: languageOf(locale),
+    colour: ownColour(),
+    window,
+    isSignedIn: () => signedIn !== false,
+    signIn: startSignIn,
+    changed: () => showBar(),
+  });
+  window.contentView.addChildView(desk.view, 0);
 
   /** The reload clears the pressed button, so the email field works again. */
   const suggestEmailCode = (page: WebPage) =>
@@ -332,7 +448,7 @@ export function createAppWindow({
       answerTurns(page, false);
       if (window.isDestroyed()) return;
       if (closing && pages.size === 0) window.destroy();
-      else if (!closing && wasActive) window.close();
+      else if (!closing && wasActive && !atDesk) window.close();
     },
   };
 
@@ -350,6 +466,9 @@ export function createAppWindow({
   const stay = (page: WebPage) => {
     closing = null;
     quitting = false;
+    deskSaved = false;
+    atDesk = false;
+    leaving = false;
     apps.stayOn(page);
     bringToFront(page);
   };
@@ -384,18 +503,54 @@ export function createAppWindow({
     read: () => cookies.get({ url: START_URL }),
     onChanging: () => apps.identityUnknown(),
     onSettled(next, previous) {
+      if (window.isDestroyed()) return;
       // Before the pages of this person load ahead by these counts.
       if (next !== undefined) use.belongsTo(next?.person ?? null);
+      const isFirst = signedIn === null;
+      // A sign-in that can't be read is still somebody's.
+      signedIn = next !== null;
+      if (next === null && previous) {
+        apps.clear();
+        toDesk();
+      }
       apps.identitySettled(next, previous);
+      // Someone who just signed in needs no page that asks for it.
+      if (!isFirst) return desk.show(desk.screen);
+      if (signedIn) apps.start(initialUrl ?? START_URL);
+      else if (initialUrl) askToSignIn(initialUrl);
+      else openSignedOut('platform');
     },
   });
   const onCookie = (_event: unknown, cookie: Electron.Cookie) =>
     signIn.changed(cookie);
   cookies.on('changed', onCookie);
 
+  /** A link from elsewhere: the person decides whether to sign in for it. */
+  const askToSignIn = (url: string) => {
+    const app = placeOf(url)?.app;
+    const name = isBarApp(app) ? app : null;
+    desk.askToSignIn(name, name ? text[name] : '', url);
+    toDesk();
+  };
+
   window.on('resize', layOut);
-  window.on('focus', () => front?.contents.focus());
+  window.on('focus', () => (atDesk ? desk.focus() : front?.contents.focus()));
+  const onTheme = () => {
+    desk.setColour(ownColour());
+    showBar();
+  };
+  nativeTheme.on('updated', onTheme);
   window.on('close', (event) => {
+    if (!deskSaved) {
+      event.preventDefault();
+      void desk.save().then((saved) => {
+        if (window.isDestroyed()) return;
+        deskSaved = saved || confirmLeaving();
+        if (deskSaved) window.close();
+        else quitting = false;
+      });
+      return;
+    }
     if (pages.size === 0) return;
     // Each page may still ask to keep unsaved text.
     event.preventDefault();
@@ -411,33 +566,53 @@ export function createAppWindow({
     apps.stop();
     cookies.removeListener('changed', onCookie);
     app.removeListener('before-quit', onQuit);
+    nativeTheme.removeListener('updated', onTheme);
     bar.close();
+    desk.close();
     if (closing) clearTimeout(closing);
     // Closing the pages held the quit back; go on with it.
     if (quitting) app.quit();
   });
 
-  apps.start(initialUrl);
+  layOut();
+  /** Nobody sees a web page while the screens of this Mac are in front. */
+  const isWanted = (page: WebPage) =>
+    apps.isWanted(page) && (!atDesk || leaving);
   return {
     window,
     open(url) {
-      const page = active();
-      if (page && apply(page, decideNavigation(url))) apps.open(url);
+      if (signedIn === null) initialUrl = url;
+      // Someone who is signing in may be on the way back from the browser.
+      else if (!signedIn && atDesk) askToSignIn(url);
+      else if (atDesk) toWeb(url);
+      else {
+        const page = active();
+        if (page && apply(page, decideNavigation(url))) apps.open(url);
+      }
     },
     openApp,
-    reload: () => active()?.refresh(),
-    back() {
-      if (!active()?.back()) apps.back();
+    desk() {
+      if (signedIn !== null) toDesk();
+      return desk;
     },
-    forward: () => active()?.forward(),
+    reload: () => (atDesk ? void desk.refresh() : active()?.refresh()),
+    back() {
+      const page = active();
+      if (!atDesk) {
+        if (!page?.back()) apps.back();
+      } else if (page) toWeb(null, barAppAt(page.url()) ?? undefined);
+    },
+    forward: () => {
+      if (!atDesk) active()?.forward();
+    },
     isWanted(contents) {
       const page = pageOf(contents);
-      return page !== undefined && apps.isWanted(page);
+      return page !== undefined && isWanted(page);
     },
     async inFront(contents) {
       const page = pageOf(contents);
-      if (!page || !apps.isWanted(page)) return false;
-      if (page === front && page === active()) return true;
+      if (!page || !isWanted(page)) return false;
+      if (!atDesk && page === front && page === active()) return true;
       return new Promise((resolve) => {
         turns.set(page, [...(turns.get(page) ?? []), resolve]);
       });

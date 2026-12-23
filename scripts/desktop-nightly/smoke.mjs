@@ -1,7 +1,8 @@
 // Usage: smoke.mjs APP REPLACEMENT NEW_FOLDER [APP_ARGUMENT...]
-// Starts the app, checks that it shows the sign-in page and quits, and checks
-// that its stored session survives a restart and an update. REPLACEMENT is
-// moved over APP, as macOS does when it installs an update.
+// Starts the app and checks that it opens no website by itself, that its
+// planner stays closed because this test passes an argument, that the sign-in
+// page opens when asked for, and that the stored session survives a restart
+// and an update. REPLACEMENT is moved over APP, as macOS does for an update.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -18,6 +19,7 @@ const [app, replacement, output] = process.argv
 if (!output) throw new Error('An app, its replacement and a folder are needed');
 const extra = process.argv.slice(5);
 const ORIGIN = 'https://tuturuuu.com';
+const MESSAGE_URL = 'tuturuuu-app://this-mac/message';
 const COOKIE = 'desktop_smoke';
 
 async function within(seconds, what, probe) {
@@ -35,7 +37,25 @@ async function within(seconds, what, probe) {
   throw new Error(`Timed out: ${what}`, { cause: last });
 }
 
-/** The inspector of the running app, which listens on this Mac only. */
+/** One page of the running app, over its inspector. */
+async function attach({ webSocketDebuggerUrl }) {
+  const socket = new WebSocket(webSocketDebuggerUrl);
+  await once(socket, 'open');
+  const waiting = new Map();
+  let last = 0;
+  socket.addEventListener('message', ({ data }) => {
+    const { id, result, error } = JSON.parse(data);
+    waiting.get(id)?.(result ?? { error });
+    waiting.delete(id);
+  });
+  return (method, params = {}) =>
+    new Promise((done) => {
+      waiting.set(++last, done);
+      socket.send(JSON.stringify({ id: last, method, params }));
+    });
+}
+
+/** The app listens on this Mac only, and it has shown its own first page. */
 async function start() {
   const child = spawn(
     join(app, 'Contents/MacOS', PRODUCT),
@@ -49,33 +69,19 @@ async function start() {
     port ??= line.match(/ws:\/\/127\.0\.0\.1:(\d+)\//u)?.[1];
     console.log(`[app] ${line}`);
   });
-  try {
-    const target = await within(
-      60,
-      'the window opens a Tuturuuu page',
-      async () => {
-        const list = await fetch(`http://127.0.0.1:${port}/json/list`);
-        return (await list.json()).find(
-          ({ type, url }) => type === 'page' && url.startsWith(`${ORIGIN}/`)
-        );
-      }
+  const pages = async () => {
+    const list = await fetch(`http://127.0.0.1:${port}/json/list`);
+    return (await list.json()).filter(({ type }) => type === 'page');
+  };
+  const open = async (what, address) =>
+    attach(
+      await within(60, what, async () =>
+        (await pages()).find(({ url }) => url.startsWith(address))
+      )
     );
-    const socket = new WebSocket(target.webSocketDebuggerUrl);
-    await once(socket, 'open');
-    const waiting = new Map();
-    let last = 0;
-    socket.addEventListener('message', ({ data }) => {
-      const { id, result, error } = JSON.parse(data);
-      const done = waiting.get(id);
-      if (typeof done === 'function') done(result ?? { error });
-      waiting.delete(id);
-    });
-    const send = (method, params = {}) =>
-      new Promise((done) => {
-        waiting.set(++last, done);
-        socket.send(JSON.stringify({ id: last, method, params }));
-      });
-    return { child, exited, send, socket };
+  try {
+    const own = await open('the app shows a page of its own', MESSAGE_URL);
+    return { child, exited, open, own, pages };
   } catch (error) {
     child.kill('SIGKILL');
     throw error;
@@ -83,10 +89,15 @@ async function start() {
 }
 
 async function session(name, work) {
-  const { child, exited, send, socket } = await start();
+  const { child, exited, open, own, pages } = await start();
   try {
-    await work(send);
-    socket.close();
+    await assertClosed(own);
+    await sleep(3000);
+    const sites = (await pages()).filter(({ url }) => /^(http|ws)/u.test(url));
+    if (sites.length) throw new Error(`Opened by itself: ${sites[0].url}`);
+    const bar = await open('the bar of apps', 'data:');
+    await valueOf(bar, `document.querySelector('[data-app="user"]').click()`);
+    await work(await open('the website opens when asked for', `${ORIGIN}/`));
     child.kill('SIGTERM');
     const result = await Promise.race([exited, sleep(20_000)]);
     if (result?.[0] !== 0) throw new Error(`The app did not quit: ${result}`);
@@ -94,6 +105,19 @@ async function session(name, work) {
   } finally {
     child.kill('SIGKILL');
   }
+}
+
+const valueOf = async (send, expression) =>
+  (await send('Runtime.evaluate', { expression, awaitPromise: true })).result
+    ?.value;
+
+/** With an argument, even this one, another program could read the planner. */
+async function assertClosed(send) {
+  await within(20, 'the planner stays closed and says so', async () =>
+    /planner stays closed/u.test(
+      await valueOf(send, `document.querySelector('h1')?.textContent`)
+    )
+  );
 }
 
 const storedValue = async (send) =>
@@ -129,17 +153,17 @@ async function assertQuarantined(send) {
 
 /** A call that listens for devices nearby makes macOS ask the person. */
 async function assertListensToNobody(send) {
-  const { result } = await send('Runtime.evaluate', {
-    expression: `(async () => {
+  const made = await valueOf(
+    send,
+    `(async () => {
       const call = new RTCPeerConnection();
       call.createDataChannel('smoke');
       await call.setLocalDescription(await call.createOffer());
       await new Promise((done) => setTimeout(done, 2000));
       return call.localDescription.type;
-    })()`,
-    awaitPromise: true,
-  });
-  if (result?.value !== 'offer') throw new Error('No call could be made');
+    })()`
+  );
+  if (made !== 'offer') throw new Error('No call could be made');
   const own = execFileSync('ps', ['-axo', 'pid=,args='], { encoding: 'utf8' })
     .split('\n')
     .filter((row) => row.includes(`/${PRODUCT}.app/Contents/`))
@@ -179,32 +203,35 @@ async function assertDataPlaces() {
 
 const value = randomUUID();
 await mkdir(output);
-await session('shows the sign-in page and quits', async (send) => {
-  try {
-    await within(60, 'the sign-in page shows its email field', async () => {
-      const { result } = await send('Runtime.evaluate', {
-        expression: `/\\/login$/.test(location.pathname) &&
-          document.querySelector('input[autocomplete="username"]')?.checkVisibility()`,
-      });
-      return result.value;
+await session(
+  'starts without a website, shows the sign-in page and quits',
+  async (send) => {
+    try {
+      await within(60, 'the sign-in page shows its email field', () =>
+        valueOf(
+          send,
+          `/\\/login$/.test(location.pathname) &&
+          document.querySelector('input[autocomplete="username"]')?.checkVisibility()`
+        )
+      );
+    } finally {
+      const { data } = await send('Page.captureScreenshot');
+      if (data) await writeFile(join(output, 'sign-in.png'), data, 'base64');
+    }
+    await assertQuarantined(send);
+    await assertListensToNobody(send);
+    if (await storedValue(send)) throw new Error('This Mac has an old session');
+    await send('Network.setCookie', {
+      name: COOKIE,
+      value,
+      url: ORIGIN,
+      secure: true,
+      httpOnly: true,
+      expires: Math.floor(Date.now() / 1000) + 86_400,
     });
-  } finally {
-    const { data } = await send('Page.captureScreenshot');
-    if (data) await writeFile(join(output, 'sign-in.png'), data, 'base64');
+    await assertStored(send);
   }
-  await assertQuarantined(send);
-  await assertListensToNobody(send);
-  if (await storedValue(send)) throw new Error('This Mac has an old session');
-  await send('Network.setCookie', {
-    name: COOKIE,
-    value,
-    url: ORIGIN,
-    secure: true,
-    httpOnly: true,
-    expires: Math.floor(Date.now() / 1000) + 86_400,
-  });
-  await assertStored(send);
-});
+);
 await assertDataPlaces();
 console.log('PASS the data keeps its folder and its keychain entry');
 await session('keeps the session after a restart', assertStored);

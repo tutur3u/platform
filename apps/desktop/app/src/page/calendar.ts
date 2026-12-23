@@ -1,0 +1,513 @@
+import { type Block, isWhole, planOf } from './agenda.ts';
+import {
+  ask,
+  type EventRow,
+  type ListedEvent,
+  type Page,
+  read,
+  type View,
+} from './api.ts';
+import {
+  clock,
+  DAY_MS,
+  dayNames,
+  dayOf,
+  daysBetween,
+  isoDate,
+  monthOf,
+  monthTitle,
+  weekOf,
+  weekTitle,
+} from './dates.ts';
+import { button, h, iconButton, redraw } from './dom.ts';
+import {
+  type Draft,
+  eventPanel,
+  hueOf,
+  newDraft,
+  type Panel,
+} from './panel.ts';
+import type { Undo } from './undo.ts';
+
+/** The height of a quarter of an hour in the drawing. */
+const QUARTER_PX = 13;
+/** So many fit into a day of the month; a line tells about the others. */
+const MOST_A_DAY = 2;
+const DRAFT = 'draft';
+/** An event in the drawing: saved, or still being written. */
+type Shown = Omit<Draft, 'description'> & { id: string };
+
+export class Calendar implements View {
+  #view: 'week' | 'month' = 'week';
+  /** A day of the week or month that is showing. */
+  #day: Date;
+  #events: ListedEvent[] = [];
+  #panel: Panel | null = null;
+  #draft: Draft | null = null;
+  /** Open the week at a sensible hour, once for each week. */
+  #scrollTo = true;
+  #round = 0;
+  readonly #page: Page;
+  readonly #undo: Undo;
+  readonly #top: HTMLElement;
+  readonly #main: HTMLElement;
+  readonly #head = h('div', { class: 'days-head' });
+  readonly #days: HTMLElement;
+  readonly #month = h('div', { class: 'month' });
+  readonly #work: HTMLElement;
+
+  constructor(page: Page, undo: Undo, signedInRow: HTMLElement) {
+    this.#page = page;
+    this.#undo = undo;
+    this.#day = dayOf(page.now());
+    this.#top = h('header', { class: 'top' }, signedInRow);
+    this.#days = h('div', {
+      class: 'days',
+      tabindex: 0,
+      role: 'region',
+      'aria-label': page.t.week,
+    });
+    this.#main = h('main', { class: 'content' });
+    this.#work = h('div', { class: 'work' }, this.#main);
+  }
+
+  parts(): HTMLElement[] {
+    return [this.#top, this.#work];
+  }
+
+  async save(): Promise<boolean> {
+    return (await this.#panel?.save()) ?? true;
+  }
+
+  /** Also from Home, for an event of today. */
+  async open(id: string): Promise<void> {
+    if (this.#panel?.id === id) return this.#panel.focus();
+    if (!(await this.#leave())) return;
+    const event = await read<EventRow | null>(
+      'read',
+      { kind: 'event', id },
+      null
+    );
+    if (!event || event.deleted_at !== null) return this.refresh();
+    this.#show(event, event);
+    await this.refresh();
+  }
+
+  async addNew(start?: Date): Promise<void> {
+    if (!(await this.#leave())) return;
+    this.#draft = newDraft(start ?? this.#freeHour());
+    this.#show(null, this.#draft);
+    this.#draw();
+  }
+
+  async close(): Promise<void> {
+    const panel = this.#panel;
+    if (!panel || !(await this.#leave())) return;
+    await this.refresh();
+    this.#main
+      .querySelector<HTMLElement>(`[data-key="${panel.id ?? 'new'}"]`)
+      ?.focus();
+  }
+
+  /** The line for the present time moves on, without a question to the store. */
+  tick(): void {
+    this.#draw();
+  }
+
+  async refresh(): Promise<void> {
+    const round = ++this.#round;
+    const { first, days } = this.#range();
+    const to = dayOf(first, days);
+    const events = await read<ListedEvent[]>(
+      'events',
+      {
+        from: first.getTime(),
+        to: to.getTime(),
+        first: isoDate(first),
+        last: isoDate(dayOf(to, -1)),
+      },
+      []
+    );
+    if (round !== this.#round) return;
+    this.#events = events;
+    this.#draw();
+  }
+
+  /** The next full hour today; in another week, nine o'clock on its Monday. */
+  #freeHour(): Date {
+    const now = this.#page.now();
+    const { first, days } = this.#range();
+    const ahead = daysBetween(first, now);
+    if (ahead < 0 || ahead >= days) {
+      const day = this.#view === 'week' ? first : monthOf(this.#day);
+      return new Date(day.getFullYear(), day.getMonth(), day.getDate(), 9);
+    }
+    const today = [now.getFullYear(), now.getMonth(), now.getDate()] as const;
+    return new Date(...today, now.getHours() + 1);
+  }
+
+  #range(): { first: Date; days: number } {
+    if (this.#view === 'week') return { first: weekOf(this.#day), days: 7 };
+    const first = weekOf(monthOf(this.#day));
+    const days = daysBetween(first, monthOf(this.#day, 1));
+    return { first, days: Math.ceil(days / 7) * 7 };
+  }
+
+  #show(event: EventRow | null, draft: Draft): void {
+    const { t } = this.#page;
+    const close = () => void this.close();
+    this.#panel = eventPanel(
+      {
+        page: this.#page,
+        saved: () => void this.refresh(),
+        close,
+        cancelled: () => {
+          this.#drop();
+          this.#draw();
+        },
+        deleted: (id, name) => void this.#remove(id, name || t.noTitle),
+        drafted: (changed) => {
+          this.#draft = changed;
+          this.#draw();
+        },
+        added: () => {
+          this.#drop();
+          void this.refresh();
+        },
+      },
+      event,
+      draft
+    );
+    this.#work.append(this.#panel.root);
+    this.#work.classList.add('with-entry');
+    this.#panel.focus();
+  }
+
+  async #leave(): Promise<boolean> {
+    const panel = this.#panel;
+    if (!panel) return true;
+    if (!(await panel.leave())) return false;
+    if (this.#panel === panel) this.#drop();
+    return true;
+  }
+
+  #drop(): void {
+    this.#panel?.root.remove();
+    this.#panel = null;
+    this.#draft = null;
+    this.#work.classList.remove('with-entry');
+  }
+
+  async #remove(id: string, name: string): Promise<void> {
+    await this.#panel?.save();
+    const answer = await ask('remove', { kind: 'event', id });
+    if (!answer.ok) {
+      const again = () => void this.#remove(id, name);
+      return this.#undo.failed(answer.why, name, again);
+    }
+    this.#drop();
+    this.#undo.show(this.#page.t.inTrash(name), async () => {
+      await ask('bringBack', { kind: 'event', id });
+      await this.refresh();
+    });
+    await this.refresh();
+  }
+
+  #go(day: Date, view = this.#view): void {
+    this.#day = day;
+    this.#view = view;
+    this.#scrollTo = true;
+    void this.refresh();
+  }
+
+  #move(by: number): void {
+    this.#go(
+      this.#view === 'week' ? dayOf(this.#day, 7 * by) : monthOf(this.#day, by)
+    );
+  }
+
+  #draw(): void {
+    this.#drawTop();
+    const { t } = this.#page;
+    const events = this.#draft
+      ? [
+          ...this.#events,
+          {
+            ...this.#draft,
+            title: this.#draft.title || t.newEvent,
+            id: DRAFT,
+          },
+        ]
+      : this.#events;
+    const parts =
+      this.#view === 'week' ? [this.#head, this.#days] : [this.#month];
+    if (this.#main.firstChild !== parts[0])
+      this.#main.replaceChildren(...parts, this.#undoRow());
+    if (this.#view === 'week') this.#drawWeek(events);
+    else this.#drawMonth(events);
+  }
+
+  #undoPlace: HTMLElement | null = null;
+  #undoRow(): HTMLElement {
+    this.#undoPlace ??= this.#undo.place('calendar');
+    return this.#undoPlace;
+  }
+
+  #drawTop(): void {
+    const { t, language } = this.#page;
+    const week = this.#view === 'week';
+    const views = (['week', 'month'] as const).map((view) =>
+      h(
+        'button',
+        {
+          type: 'button',
+          'aria-pressed': String(view === this.#view),
+          'data-key': view,
+          click: () => this.#go(this.#day, view),
+        },
+        t[view]
+      )
+    );
+    redraw(
+      this.#top,
+      this.#top.firstElementChild,
+      iconButton(
+        week ? t.weekBefore : t.monthBefore,
+        'back',
+        () => this.#move(-1),
+        { 'data-key': 'before' }
+      ),
+      button(t.today, () => this.#go(dayOf(this.#page.now())), {
+        'data-key': 'today',
+      }),
+      iconButton(
+        week ? t.weekAfter : t.monthAfter,
+        'next',
+        () => this.#move(1),
+        { 'data-key': 'after' }
+      ),
+      h(
+        'h1',
+        null,
+        week
+          ? weekTitle(weekOf(this.#day), language)
+          : monthTitle(this.#day, language)
+      ),
+      h(
+        'div',
+        { class: 'right' },
+        h(
+          'div',
+          { class: 'choice', role: 'group', 'aria-label': t.view },
+          ...views
+        ),
+        iconButton(t.trash, 'trash', () => this.#page.showTrash(), {
+          'data-key': 'trash',
+        }),
+        button(t.addNewEvent, () => void this.addNew(), {
+          kind: 'main',
+          name: 'plus',
+          'data-key': 'new',
+        })
+      )
+    );
+  }
+
+  #isChosen(id: string): boolean {
+    return id === (this.#draft ? DRAFT : this.#panel?.id);
+  }
+
+  #event(
+    event: Shown,
+    more: Record<string, unknown>,
+    ...inside: (Node | string)[]
+  ): HTMLElement {
+    const chosen = this.#isChosen(event.id) ? ' chosen' : '';
+    return h(
+      'button',
+      {
+        type: 'button',
+        class: `event c-${hueOf(event.colour)}${chosen}`,
+        'data-key': event.id,
+        click: (click: Event) => {
+          click.stopPropagation();
+          if (event.id === DRAFT) this.#panel?.focus();
+          else void this.open(event.id);
+        },
+        ...more,
+      },
+      ...inside
+    );
+  }
+
+  #block({ event, from, span, lane }: Block<Shown>): HTMLElement {
+    const [start, end] = [event.start, event.end].map((at) =>
+      clock(new Date(at ?? 0))
+    );
+    const place = event.location && span > 4 ? `, ${event.location}` : '';
+    return this.#event(
+      event,
+      { 'data-from': from, 'data-span': span, 'data-lane': lane },
+      h('span', { class: 'what' }, event.title || this.#page.t.noTitle),
+      h(
+        'small',
+        null,
+        start ?? '',
+        h('span', { class: 'to' }, `–${end}${place}`)
+      )
+    );
+  }
+
+  #drawWeek(events: Shown[]): void {
+    const { t, language } = this.#page;
+    const now = this.#page.now();
+    const monday = weekOf(this.#day);
+    const days = Array.from({ length: 7 }, (_, at) => dayOf(monday, at));
+    const plans = days.map((day) => planOf(events, day));
+    const isToday = (day: Date) => daysBetween(day, now) === 0;
+    redraw(
+      this.#head,
+      h('span', null),
+      ...dayNames(language).map((name, at) => {
+        const day = days[at] as Date;
+        return h(
+          'div',
+          isToday(day) ? { class: 'today', 'aria-current': 'date' } : null,
+          name,
+          h('b', null, String(day.getDate()))
+        );
+      }),
+      h('div', { class: 'whole-name' }, t.allDay),
+      ...plans.map(({ whole }) =>
+        h(
+          'div',
+          { class: 'whole' },
+          ...whole.map((event) =>
+            this.#event(event, {}, event.title || t.noTitle)
+          )
+        )
+      )
+    );
+    const minutes = now.getHours() * 60 + now.getMinutes();
+    redraw(
+      this.#days,
+      h(
+        'div',
+        { class: 'days-grid' },
+        h(
+          'div',
+          { class: 'hours' },
+          ...Array.from({ length: 24 }, (_, hour) =>
+            h('span', null, `${String(hour).padStart(2, '0')}:00`)
+          )
+        ),
+        ...plans.map(({ blocks }, at) => {
+          const day = days[at] as Date;
+          return h(
+            'div',
+            {
+              class: isToday(day) ? 'day today' : 'day',
+              click: (click: MouseEvent) => this.#clickedAt(day, click),
+            },
+            ...blocks.map((block) => this.#block(block)),
+            isToday(day) &&
+              h('i', {
+                class: 'now',
+                'data-from': Math.floor(minutes / 15) + 1,
+              })
+          );
+        })
+      )
+    );
+    if (!this.#scrollTo || !this.#days.isConnected) return;
+    this.#scrollTo = false;
+    // One hour before the first event or the present time.
+    const starts = plans.flatMap(({ blocks }) =>
+      blocks.map(({ from }) => from - 1)
+    );
+    if (days.some(isToday)) starts.push(minutes / 15);
+    const top = starts.length > 0 ? Math.min(...starts) : 32;
+    // A little less, or the name of that hour is cut in half.
+    const above = (Math.floor(top) - 4) * QUARTER_PX - 10;
+    this.#days.scrollTop = Math.max(0, above);
+  }
+
+  /** An empty place in the week: a new event at that half hour. */
+  #clickedAt(day: Date, click: MouseEvent): void {
+    const box = (click.currentTarget as HTMLElement).getBoundingClientRect();
+    const half = Math.floor((click.clientY - box.top) / (2 * QUARTER_PX));
+    const date = [day.getFullYear(), day.getMonth(), day.getDate()] as const;
+    void this.addNew(new Date(...date, 0, 30 * Math.max(0, half)));
+  }
+
+  #drawMonth(events: Shown[]): void {
+    const { t, language } = this.#page;
+    const now = this.#page.now();
+    const { first, days } = this.#range();
+    const cells = Array.from({ length: days }, (_, at) => {
+      const day = dayOf(first, at);
+      const { whole, blocks } = planOf(events, day);
+      const here = [...whole, ...blocks.map(({ event }) => event)];
+      const today = daysBetween(day, now) === 0;
+      const other = day.getMonth() !== this.#day.getMonth();
+      const openWeek = (click: Event) => {
+        click.stopPropagation();
+        this.#go(day, 'week');
+      };
+      const more = here.length - MOST_A_DAY;
+      return h(
+        'div',
+        {
+          class: `cell${other ? ' other' : ''}${today ? ' today' : ''}`,
+          click: openWeek,
+        },
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'number',
+            'data-key': isoDate(day),
+            click: openWeek,
+            ...(today && { 'aria-current': 'date' }),
+          },
+          String(day.getDate())
+        ),
+        ...here.slice(0, MOST_A_DAY).map((event) => {
+          // Only on the day it starts; later it goes on from midnight.
+          const timed = !isWhole(event) && Number(event.start) >= day.getTime();
+          return this.#event(
+            event,
+            {},
+            ...(timed
+              ? [h('time', null, clock(new Date(event.start ?? 0)))]
+              : []),
+            event.title || t.noTitle
+          );
+        }),
+        more > 0 &&
+          h(
+            'button',
+            { type: 'button', class: 'more', click: openWeek },
+            `+${more}`,
+            h('span', null, ` ${t.moreEvents}`)
+          )
+      );
+    });
+    redraw(
+      this.#month,
+      ...dayNames(language).map((name) => h('div', { class: 'name' }, name)),
+      ...cells
+    );
+  }
+}
+
+/** "1 hour 30 minutes", or nothing for a day and more. */
+export function lengthText(event: ListedEvent, { t }: Page): string {
+  const length = Number(event.end) - Number(event.start);
+  if (event.first !== null || length >= DAY_MS) return '';
+  const minutes = Math.max(1, Math.round(length / 60_000));
+  const [hours, rest] = [Math.floor(minutes / 60), minutes % 60];
+  return [hours > 0 && t.hours(hours), rest > 0 && t.minutes(rest)]
+    .filter(Boolean)
+    .join(' ');
+}

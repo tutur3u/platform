@@ -83,6 +83,23 @@ Run these in this directory, on a host where builds are allowed.
   list; the main process makes the address. Sign-in pages hide it.
 - **Page messages** (`preload.cts`): the page's isolated side reports that it
   has drawn, with its background colour. The web app cannot reach this.
+- **This Mac** (`main/this-mac/`, `page/`, `assets/this-mac/`): Home, Tasks and
+  Calendar without an account or a network. Until someone signs in, the app
+  opens no website; a server app asks first.
+  - *Where it is kept:* one encrypted SQLite file per planner below `This Mac/`
+    in the data folder. Its key is sealed by the Keychain. The first entry makes
+    it; looking around writes nothing. Signing in or out never touches it.
+  - *When it opens:* only in the released app, with our signature, without any
+    argument and without variables that Node or Electron obey (`gate.ts`). One
+    switch would let another program read everything. So the release test sees
+    only the page that says so. The app looks once, and all who ask share that
+    answer (`this-mac.ts`): a second look would find the database locked.
+  - *Its pages* live at `tuturuuu-app://this-mac`, in a session of their own
+    without a way out. They may load a fixed list of files, and only their main
+    frame may call the app (`calls.ts`). Websites have none of these calls.
+  - *Damage:* nothing is overwritten or deleted by itself. Every state of the
+    disk has its page with a way on (`desk.ts`), and daily and weekly copies are
+    kept beside the database.
 - **Runs from source** use a data folder and a keychain entry of their own
   (`dataName` in `config.ts`), never those of the released app.
 - **Updates** (`updater.ts`): only from the `desktop-nightly-*` releases of
@@ -96,7 +113,8 @@ Run these in this directory, on a host where builds are allowed.
 `.github/workflows/desktop-nightly-release.yaml` builds, signs, notarizes and
 tests one commit of `main`; `scripts/desktop-nightly/` holds its steps. Raise
 `version` in `package.json` first. The workflow keeps the files as an artifact
-and publishes nothing.
+and publishes nothing. `contents.mjs` lists what the app may hold: our files in
+the archive, and beside it only the program of the encrypted database.
 
 Release signing uses `packaging/entitlements.mac.plist`; without the camera and
 microphone entitlements, macOS blocks both under the hardened runtime.

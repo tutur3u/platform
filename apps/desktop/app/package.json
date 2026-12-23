@@ -13,6 +13,9 @@
     "type-check": "tsc --noEmit",
     "verify": "bun run type-check && bun run test && bun run build"
   },
+  "dependencies": {
+    "better-sqlite3-multiple-ciphers": "13.2.0"
+  },
   "devDependencies": {
     "@types/node": "24.19.4",
     "electron": "45.8.2",

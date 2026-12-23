@@ -1,5 +1,6 @@
 import { placeOf } from './app-place.ts';
 import { APP_ORIGIN } from './config.ts';
+import type { Screen } from './this-mac/calls.ts';
 import { languageOf, type Strings } from './strings.ts';
 
 export const BAR_WIDTH = 72;
@@ -7,7 +8,7 @@ export const BAR_WIDTH = 72;
 /** Shapes from Lucide 1.61.0 (ISC licence), the icon set of the web apps. */
 const ICONS = {
   platform:
-    '<path d="m7 11 2-2-2-2M11 13h4"/><rect width="18" height="18" x="3" y="3" rx="2"/>',
+    '<path d="M3 10a2 2 0 0 1 .7-1.5l7-6a2 2 0 0 1 2.6 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M15 21v-8H9v8"/>',
   tasks: '<circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/>',
   calendar:
     '<path d="M8 2v3M16 2v3M3 9h18"/><rect x="3" y="3" width="18" height="18" rx="2"/>',
@@ -33,6 +34,23 @@ export const BAR_APPS = Object.keys(ICONS) as BarApp[];
 export function isBarApp(value: unknown): value is BarApp {
   return typeof value === 'string' && Object.hasOwn(ICONS, value);
 }
+
+/** The app's own items: This Mac for a signed-in person, and the sign-in. */
+const OWN_ICONS = {
+  mac: '<rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 20h20"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+} as const;
+export type BarItem = BarApp | keyof typeof OWN_ICONS;
+
+export const isBarItem = (value: unknown): value is BarItem =>
+  value === 'mac' || value === 'user' || isBarApp(value);
+
+/** Signed out, these three show what is on this Mac. */
+export const OWN_SCREENS: Partial<Record<BarApp, Screen>> = {
+  platform: 'home',
+  tasks: 'tasks',
+  calendar: 'calendar',
+};
 
 /** The same addresses as the web app switcher, in the workspace now open. */
 export function barAddress(app: BarApp, openWorkspace: string | null): string {
@@ -62,10 +80,16 @@ export function drawnBeside(url: string): string {
 
 /** A page without any script or request; its preload answers the clicks. */
 export function barPageUrl(text: Strings, locale: string): string {
-  const buttons = BAR_APPS.map(
-    (app) =>
-      `<button type="button" data-app="${app}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[app]}</svg><span>${text[app]}</span></button>`
-  ).join('');
+  const button = (item: BarItem, name: string, kind = '') =>
+    `<button type="button" data-app="${item}" class="${kind}"><svg viewBox="0 0 24 24" aria-hidden="true">${{ ...ICONS, ...OWN_ICONS }[item]}</svg><span>${name}</span></button>`;
+  const buttons = [
+    button('mac', text.mac, 'in'),
+    '<hr class="in">',
+    ...BAR_APPS.map((app) =>
+      button(app, text[app], app === 'apps' ? 'low' : '')
+    ),
+    button('user', text.signIn, 'out'),
+  ].join('');
   const html = `<!doctype html>
 <html lang="${languageOf(locale)}">
 <meta charset="utf-8">
@@ -77,7 +101,9 @@ export function barPageUrl(text: Strings, locale: string): string {
 body { margin: 0; height: 100vh; background: var(--page); color: rgb(var(--ink)); font: 500 11px/14px system-ui; user-select: none; -webkit-user-select: none; cursor: default; }
 nav { height: 100%; padding: 8px 6px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; scrollbar-width: none; border-right: 1px solid rgb(var(--ink) / .12); }
 button { all: unset; flex: none; display: grid; justify-items: center; gap: 4px; padding: 8px 2px 6px; border-radius: 10px; color: rgb(var(--ink) / .72); }
-button:last-child { margin-top: auto; }
+.low { margin-top: auto; }
+hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid rgb(var(--ink) / .12); flex: none; }
+:root[data-signed-in=no] .in, :root[data-signed-in=yes] .out { display: none; }
 button:hover { background: rgb(var(--ink) / .06); color: rgb(var(--ink)); }
 button[aria-current] { background: rgb(var(--ink) / .12); color: rgb(var(--ink)); }
 button[aria-busy=true] svg { animation: wait 1s ease-in-out .15s infinite alternate; }

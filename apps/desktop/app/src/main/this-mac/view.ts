@@ -1,0 +1,215 @@
+import { fileURLToPath } from 'node:url';
+import {
+  protocol,
+  type Session,
+  session,
+  type WebContents,
+  WebContentsView,
+} from 'electron';
+import type { Language } from '../../page/dates.ts';
+import type { Answer } from './calls.ts';
+import { answer, MESSAGE_URL, OWN_ORIGIN, PAGE_URL, SCHEME } from './files.ts';
+
+/** Before the app is ready, or the address has none of these rights. */
+export function registerOwnScheme(): void {
+  protocol.registerSchemesAsPrivileged([
+    {
+      scheme: SCHEME,
+      privileges: { standard: true, secure: true, corsEnabled: true },
+    },
+  ]);
+}
+
+/** The views that may load anything in the closed-off session. */
+const views = new Map<WebContents, string>();
+let html = '';
+
+/** A session in memory that has no way out of the app. */
+function closedSession(language: Language): Session {
+  const own = session.fromPartition('this-mac');
+  if (own.protocol.isProtocolHandled(SCHEME)) return own;
+  own.setPermissionRequestHandler((_contents, _name, reply) => reply(false));
+  own.setPermissionCheckHandler(() => false);
+  own.setDevicePermissionHandler(() => false);
+  own.on('will-download', (event) => event.preventDefault());
+  // WebRTC may still use TCP through a relay. This proxy leads nowhere.
+  void own.setProxy({
+    mode: 'fixed_servers',
+    proxyRules: 'http://127.0.0.1:1',
+    proxyBypassRules: '<-loopback>',
+  });
+  own.webRequest.onBeforeRequest(({ url, resourceType, frame }, reply) => {
+    const allowed = [...views].some(([contents, address]) => {
+      if (contents.isDestroyed()) return false;
+      if (resourceType === 'mainFrame') return url === address;
+      return (
+        frame === contents.mainFrame &&
+        url.startsWith(`${OWN_ORIGIN}/`) &&
+        ['script', 'stylesheet', 'font'].includes(resourceType)
+      );
+    });
+    reply({ cancel: !allowed });
+  });
+  own.protocol.handle(SCHEME, ({ url }) => answer(url, language, () => html));
+  return own;
+}
+
+function closedView(
+  language: Language,
+  address: string,
+  preload: string,
+  colour: string
+): WebContentsView {
+  const view = new WebContentsView({
+    webPreferences: {
+      session: closedSession(language),
+      preload: fileURLToPath(
+        new URL(`../../preload/${preload}`, import.meta.url)
+      ),
+      contextIsolation: true,
+      nodeIntegration: false,
+      nodeIntegrationInWorker: false,
+      // The preload removes WebRTC in every frame. In a frame it offers nothing.
+      nodeIntegrationInSubFrames: true,
+      sandbox: true,
+      webSecurity: true,
+      webviewTag: false,
+      spellcheck: false,
+      focusOnNavigation: false,
+      // <link rel=dns-prefetch> ignores every other rule. This stops it.
+      additionalArguments: ['--blink-settings=dnsPrefetchingEnabled=false'],
+    },
+  });
+  view.setBackgroundColor(colour);
+  const { webContents: contents } = view;
+  views.set(contents, address);
+  contents.on('destroyed', () => views.delete(contents));
+  contents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
+  contents.on('will-navigate', (event) => event.preventDefault());
+  contents.on('will-frame-navigate', (event) => event.preventDefault());
+  contents.on('will-redirect', (event) => event.preventDefault());
+  contents.on('will-attach-webview', (event) => event.preventDefault());
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  return view;
+}
+
+type Asked = { senderFrame: Electron.WebFrameMain | null };
+/** Only the page itself, at its exact address, is ever answered. */
+const isOwn = (contents: WebContents, { senderFrame }: Asked) =>
+  senderFrame !== null &&
+  senderFrame === contents.mainFrame &&
+  senderFrame.url === views.get(contents);
+
+const SAVE_LIMIT_MS = 5_000;
+/** A view that comes back has this long to draw a new frame. */
+const DRAW_LIMIT_MS = 100;
+
+/** Resolves once the view can cover another one without a flash. */
+export function drawn({ webContents }: WebContentsView): Promise<void> {
+  if (!webContents || webContents.isDestroyed()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, DRAW_LIMIT_MS);
+    webContents.ipc.once('this-mac:drawn', () => {
+      clearTimeout(timer);
+      resolve();
+    });
+    webContents.send('this-mac:draw');
+  });
+}
+
+export type OwnPage = {
+  view: WebContentsView;
+  /** Something changed; the page asks again. */
+  changed(): void;
+  /** False if something in it could not be saved. */
+  save(): Promise<boolean>;
+};
+
+/** Home, Tasks and Calendar. */
+export function createPageView(
+  language: Language,
+  colour: string,
+  call: (name: unknown, value: unknown) => Promise<Answer>
+): OwnPage {
+  const view = closedView(language, PAGE_URL, 'this-mac.cjs', colour);
+  const { webContents: contents } = view;
+  contents.ipc.handle(
+    'this-mac:call',
+    async (event, name: unknown, value: unknown): Promise<Answer> =>
+      isOwn(contents, event) ? call(name, value) : { ok: false, why: 'failed' }
+  );
+  let loaded = false;
+  let missed = false;
+  const changed = () => {
+    if (contents.isDestroyed()) return;
+    if (loaded) contents.send('this-mac:change');
+    else missed = true;
+  };
+  contents.on('did-finish-load', () => {
+    loaded = true;
+    if (missed) changed();
+    missed = false;
+  });
+  const load = () => void contents.loadURL(PAGE_URL).catch(() => {});
+  // Everything saved is in the store, so a new page shows it all again.
+  contents.on('render-process-gone', () => {
+    loaded = false;
+    if (!contents.isDestroyed()) load();
+  });
+  load();
+  return {
+    view,
+    changed,
+    save() {
+      if (!loaded || contents.isDestroyed()) return Promise.resolve(true);
+      return new Promise((resolve) => {
+        const finish = (saved: boolean) => {
+          clearTimeout(timer);
+          contents.ipc.removeListener('this-mac:saved', answered);
+          resolve(saved);
+        };
+        const answered = (event: Electron.IpcMainEvent, saved: unknown) => {
+          if (isOwn(contents, event)) finish(saved === true);
+        };
+        const timer = setTimeout(finish, SAVE_LIMIT_MS, false);
+        contents.ipc.on('this-mac:saved', answered);
+        contents.send('this-mac:save');
+      });
+    },
+  };
+}
+
+export type MessagePage = {
+  view: WebContentsView;
+  show(body: string): void;
+};
+
+/** A page the app writes. It has no script; the app hears its buttons. */
+export function createMessageView(
+  language: Language,
+  colour: string,
+  clicked: (button: string, on: readonly string[]) => void
+): MessagePage {
+  const view = closedView(
+    language,
+    MESSAGE_URL,
+    'this-mac-message.cjs',
+    colour
+  );
+  const { webContents: contents } = view;
+  contents.ipc.on('this-mac:do', (event, button: unknown, on: unknown) => {
+    if (!isOwn(contents, event) || typeof button !== 'string') return;
+    const names = Array.isArray(on) ? on : [];
+    clicked(
+      button,
+      names.filter((name) => typeof name === 'string')
+    );
+  });
+  return {
+    view,
+    show(body) {
+      html = body;
+      void contents.loadURL(MESSAGE_URL).catch(() => {});
+    },
+  };
+}

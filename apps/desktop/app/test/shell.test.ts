@@ -20,6 +20,7 @@ import {
   shouldShowOfflinePage,
 } from '../src/main/offline.ts';
 import { stringsFor } from '../src/main/strings.ts';
+import { messageText } from '../src/main/this-mac/message-text.ts';
 import { createUpdater, type UpdateBackend } from '../src/main/updater.ts';
 import { isFirstPartyUrl } from '../src/main/url-policy.ts';
 
@@ -53,7 +54,9 @@ test('websites see the same browser name as before the app was renamed', () => {
 
 test('the Go menu opens each app of the bar and each history action', () => {
   const calls: string[] = [];
-  const template = menuTemplate(stringsFor('en'), {
+  const template = menuTemplate(stringsFor('en'), messageText('en'), {
+    withDesk: () => calls.push('planner'),
+    reminds: { get: () => true, set: () => {} },
     open: (app) => calls.push(app),
     back: () => calls.push('back'),
     forward: () => calls.push('forward'),
@@ -63,8 +66,16 @@ test('the Go menu opens each app of the bar and each history action', () => {
     Array.isArray(submenu) ? submenu : []
   );
   for (const item of items)
-    if (item.click) (item.click as unknown as () => void)();
-  assert.deepEqual(calls, ['reload', 'back', 'forward', ...BAR_APPS]);
+    (item.click as unknown as (item: object) => void)?.({ checked: true });
+  assert.deepEqual(calls, [
+    // Export, import, open another, go back, empty the trash, delete.
+    ...Array(6).fill('planner'),
+    'reload',
+    'back',
+    'forward',
+    'mac',
+    ...BAR_APPS,
+  ]);
   const accelerators = items.flatMap(({ accelerator }) => accelerator ?? []);
   assert.equal(new Set(accelerators).size, accelerators.length);
 });

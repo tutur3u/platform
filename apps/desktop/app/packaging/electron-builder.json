@@ -2,7 +2,17 @@
   "appId": "com.tuturuuu.desktop",
   "productName": "Tuturuuu (Nightly)",
   "directories": { "output": "release", "buildResources": "packaging" },
-  "files": ["dist/**/*", "package.json"],
+  "files": [
+    "dist/**/*",
+    "assets/**/*",
+    "package.json",
+    "!**/node_modules/node-addon-api/**",
+    "!**/node_modules/better-sqlite3-multiple-ciphers/{deps,src}/**",
+    "!**/node_modules/better-sqlite3-multiple-ciphers/prebuilds/!(${platform}-${arch}.node)"
+  ],
+  "asar": { "smartUnpack": false },
+  "asarUnpack": ["**/*.node"],
+  "npmRebuild": false,
   "protocols": [
     {
       "name": "Tuturuuu (Nightly)",

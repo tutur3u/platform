@@ -1,0 +1,336 @@
+import { type Db, memoryDatabase, meta, setMeta } from './database.ts';
+import { exportText } from './export.ts';
+import type { Refusal } from './gate.ts';
+import {
+  type Choices,
+  type Counts,
+  countImport,
+  type Incoming,
+  importFile,
+} from './import.ts';
+import type { Keychain } from './keys.ts';
+import type { Earlier, Place } from './place.ts';
+import type { OtherPlace, Places } from './places.ts';
+import { firstLists, Store, type StoreOptions } from './store.ts';
+
+/** What the person sees. Everything but "ready" is a page of its own. */
+export type Situation =
+  /** The screens work. The place itself may not exist before the first entry. */
+  | { is: 'ready' }
+  | { is: 'closed'; why: Refusal }
+  | {
+      is: 'which' | 'gone' | 'key-refused' | 'key-damaged' | 'key-foreign';
+      others: OtherPlace[];
+    }
+  | { is: 'too-new' | 'unchecked'; others: OtherPlace[] }
+  | { is: 'damaged'; earlier: Earlier[]; others: OtherPlace[] };
+
+export type ThisMacOptions = {
+  places: Places;
+  keychain: Keychain;
+  now(): Date;
+  names: StoreOptions['names'];
+  /** Null if the store may open in this app. */
+  refused(): Promise<Refusal | null>;
+  copyFailed(error: unknown): void;
+};
+
+export type Setting = 'exported_at' | 'remind' | 'closed_notes';
+type Open = { place: Place; key: Buffer; store: Store };
+
+/** The one open place of this app, and what to do if there is none. */
+export class ThisMac {
+  readonly #options: ThisMacOptions;
+  #open: Open | null = null;
+  /** The look at the disk, running or done. Whoever asks gets the same one. */
+  #looking: Promise<Situation> | null = null;
+  #isKnown = false;
+  /** This run of the app is judged once. Nothing it does later changes that. */
+  #refused: Promise<Refusal | null> | null = null;
+  /** The place in use, when its key is good but its database did not open. */
+  #stuck: { place: Place; key: Buffer } | null = null;
+  /** The last change of place. The next one waits until it is done. */
+  #turn: Promise<unknown> = Promise.resolve();
+  /** How often the files were let go. */
+  #closings = 0;
+  #others: OtherPlace[] = [];
+  #older: number | null = null;
+
+  constructor(options: ThisMacOptions) {
+    this.#options = options;
+  }
+
+  /**
+   * Looks once. A second look beside the first would find the database locked
+   * by the first one, and call it unreadable.
+   */
+  async situation(): Promise<Situation> {
+    const found = await (this.#looking ??= this.#look());
+    this.#isKnown = true;
+    return found;
+  }
+
+  get isKnown(): boolean {
+    return this.#isKnown;
+  }
+
+  /** Null before the first entry, and while a message page is showing. */
+  get store(): Store | null {
+    return this.#open?.store ?? null;
+  }
+
+  /** The other places on this Mac, as they were when this one opened. */
+  others(): OtherPlace[] {
+    return this.#others;
+  }
+
+  /** The folder that holds all places. */
+  get root(): string {
+    return this.#options.places.root;
+  }
+
+  /** Every place on this Mac that can be opened, as they are now. */
+  planners(): OtherPlace[] {
+    return this.#options.places.withData();
+  }
+
+  /** When this place was last changed before it opened, if another is newer. */
+  get older(): number | null {
+    return this.#older;
+  }
+
+  /** The place that is open now, by the last change of an entry in it. */
+  current(): OtherPlace | null {
+    if (!this.#open) return null;
+    const { place, store } = this.#open;
+    return { id: place.id, changed: store.lastChange() ?? place.changed() };
+  }
+
+  /** Small things to remember with the place, such as the last export. */
+  setting(name: Setting): string | null {
+    return this.#open ? meta(this.#open.store.db, name) : null;
+  }
+  setSetting(name: Setting, value: string | number): void {
+    if (this.#open) setMeta(this.#open.store.db, name, value);
+  }
+
+  /** For a change: the first one makes the place. */
+  storeToWrite(): Promise<Store> {
+    return this.#change(async () => {
+      if ((await this.situation()).is !== 'ready')
+        throw new Error('The store is not open');
+      if (!this.#open) this.#open = await this.#make();
+      return this.#open.store;
+    });
+  }
+
+  /** Another place, beside this one. Nothing is moved or deleted. */
+  openOther(id: string): Promise<Situation> {
+    return this.#change(() => {
+      const place = this.#options.places.open(id);
+      this.close();
+      this.#options.places.use(place);
+      return this.situation();
+    });
+  }
+
+  /** A new place. It exists from its first entry on, so a look costs nothing. */
+  startNew(): Promise<Situation> {
+    return this.#change(() => {
+      this.close();
+      this.#others = this.#options.places.withData();
+      return this.#ready();
+    });
+  }
+
+  /**
+   * The copies and files aside of the place in use, the newest first. Null if
+   * there is a place whose copies can't be seen now.
+   */
+  async earlier(): Promise<Earlier[] | null> {
+    const { is } = await this.situation();
+    const { place, key } = this.#open ?? this.#stuck ?? {};
+    if (place && key) return place.earlier(key);
+    return ['ready', 'which', 'gone'].includes(is) ? [] : null;
+  }
+
+  goBack(to: Earlier): Promise<Situation> {
+    return this.#change(() => {
+      const from = this.#open ?? this.#stuck;
+      if (!from) throw new Error('No place is open');
+      try {
+        from.place.goBack(to, from.key, this.#open?.store.db ?? null);
+      } finally {
+        // Also after a failure: the next look decides what is there now.
+        this.close();
+      }
+      return this.situation();
+    });
+  }
+
+  exportText(): string {
+    if (!this.#open) throw new Error('Nothing to export');
+    return exportText(this.#open.store.db, this.#options.now());
+  }
+
+  /** Counting for a place that does not exist yet leaves nothing behind. */
+  countImport(file: Incoming, choices: Choices): Counts {
+    if (this.#open) return countImport(this.#open.store, file, choices);
+    const db = memoryDatabase();
+    try {
+      return countImport(this.#firstStore(db), file, choices);
+    } finally {
+      db.close();
+    }
+  }
+
+  /** Into the open place, or into a new one if none is open. */
+  import(file: Incoming, choices: Choices): Promise<Counts> {
+    return this.#change(() => {
+      if (!this.#open) return this.#importNew(file, choices);
+      const { place, key, store } = this.#open;
+      return importFile(store, file, choices, () => {
+        place.copy(store.db, key, 'before');
+      });
+    });
+  }
+
+  /**
+   * Into a new place. It holds the whole import before it exists for anybody,
+   * so a failure leaves the place in use as it was, and no empty one beside it.
+   */
+  importNew(file: Incoming, choices: Choices): Promise<Counts> {
+    return this.#change(() => this.#importNew(file, choices));
+  }
+  async #importNew(file: Incoming, choices: Choices): Promise<Counts> {
+    let counts: Counts | null = null;
+    const made = await this.#make((db) => {
+      counts = importFile(this.#firstStore(db), file, choices, () => {});
+    });
+    this.close();
+    this.#open = made;
+    this.#others = this.planners().filter(({ id }) => id !== made.place.id);
+    void this.#ready();
+    return counts as unknown as Counts;
+  }
+
+  deleteAll(): Promise<Situation> {
+    return this.#change(() => {
+      this.close();
+      this.#options.places.deleteAll();
+      return this.situation();
+    });
+  }
+
+  /** Folds the log in and lets go of the files. */
+  close(): void {
+    this.#open?.store.db.close();
+    this.#open = null;
+    this.#stuck = null;
+    this.#looking = null;
+    this.#isKnown = false;
+    this.#closings++;
+  }
+
+  /**
+   * One change of place at a time, and only once the look is done. So neither
+   * can undo what the other has found or opened.
+   */
+  #change<T>(run: () => T | Promise<T>): Promise<T> {
+    const turn = this.#turn.then(async () => {
+      if ((await this.situation()).is === 'closed')
+        throw new Error('Not in this app');
+      return run();
+    });
+    this.#turn = turn.catch(() => {});
+    return turn;
+  }
+
+  /** The screens can work, and there is nothing to look for. */
+  #ready(): Promise<Situation> {
+    this.#older = null;
+    this.#looking = Promise.resolve({ is: 'ready' });
+    return this.situation();
+  }
+
+  async #look(): Promise<Situation> {
+    const { places, refused, keychain } = this.#options;
+    const closings = this.#closings;
+    const why = await (this.#refused ??= refused());
+    if (why) return { is: 'closed', why };
+    let place: Place;
+    try {
+      const which = places.which();
+      this.#others = 'others' in which ? which.others : [];
+      if (which.state === 'first') return { is: 'ready' };
+      if (which.state !== 'use')
+        return {
+          is: which.state === 'ask' ? 'which' : 'gone',
+          others: which.others,
+        };
+      place = which.place;
+      const changed = place.changed();
+      const newer = (this.#others[0]?.changed ?? 0) > changed;
+      this.#older = newer ? changed : null;
+    } catch {
+      return { is: 'unchecked', others: [] };
+    }
+    const others = this.#others;
+    const found = await place.look(keychain);
+    // The app is quitting. Nobody would close what opens now.
+    if (closings !== this.#closings) return { is: 'unchecked', others };
+    if (found.state === 'gone') {
+      this.#stuck = { place, key: found.key };
+      return { is: 'damaged', earlier: found.earlier, others };
+    }
+    // The page offers no copy then, but the menu still does.
+    if (found.state === 'unchecked' && found.key)
+      this.#stuck = { place, key: found.key };
+    if (found.state !== 'good') return { is: found.state, others };
+    let db: Db | null = null;
+    try {
+      db = place.open(found.key);
+      this.#open = this.#opened(place, found.key, db);
+      return { is: 'ready' };
+    } catch {
+      // Left open, it would keep its lock, and later remove the log of the
+      // file that has taken its place.
+      db?.close();
+      this.#stuck = { place, key: found.key };
+      return { is: 'unchecked', others };
+    }
+  }
+
+  #opened(place: Place, key: Buffer, db: Db): Open {
+    const { now, names, copyFailed } = this.#options;
+    const copy: StoreOptions['copy'] = (kind) => place.copy(db, key, kind);
+    return {
+      place,
+      key,
+      store: new Store(db, { now, names, copy, copyFailed }),
+    };
+  }
+
+  /** A place without copies, with the first lists in it. */
+  #firstStore(db: Db): Store {
+    const { now, names, copyFailed } = this.#options;
+    firstLists(db, { now, names });
+    return new Store(db, { now, names, copy: () => false, copyFailed });
+  }
+
+  async #make(
+    fill: (db: Db) => void = (db) => void this.#firstStore(db)
+  ): Promise<Open> {
+    const { places, keychain } = this.#options;
+    const place = places.fresh();
+    const { db, key } = await place.create(keychain, fill);
+    try {
+      // From here on it counts as used, before anything is called "saved".
+      places.use(place);
+      return this.#opened(place, key, db);
+    } catch (error) {
+      db.close();
+      throw error;
+    }
+  }
+}

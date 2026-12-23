@@ -4,6 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { assertInfo, PRODUCT, readInfo } from './app-info.mjs';
+import { assertContents, assertFiles } from './contents.mjs';
 import { CHECKSUMS, checksums, DISK_IMAGE, UPDATE } from './release-files.mjs';
 import { assertRequirement, assertSignatures, TEAM } from './signature.mjs';
 
@@ -36,6 +37,8 @@ for (const folder of ['image', 'zip']) {
   const app = join(output, folder, name);
   assertInfo(readInfo(app));
   run('codesign', '--verify', '--deep', '--strict', app);
+  await assertContents(app);
+  await assertFiles(app);
   await assertSignatures(app, TEAM);
   const requirement = spawnSync('codesign', ['-d', '-r-', app], {
     encoding: 'utf8',

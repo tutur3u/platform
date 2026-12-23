@@ -1,17 +1,38 @@
 import { EventEmitter } from 'node:events';
+import type { Keychain } from '../src/main/this-mac/keys.ts';
 
 /** Stands in for Electron, so the window code runs in a plain Node test. */
 export const seen = {
   questions: 0,
+  /** The last one of them. */
+  asked: '',
   /** What the person answers: 1 leaves the page, 0 stays. */
   answer: 1,
   contents: [] as FakeContents[],
   windows: [] as BaseWindow[],
+  /** What the app asked or told in a box, and the button pressed there. */
+  boxes: [] as { message: string; detail?: string }[],
+  button: 0,
+  /** The file a person chooses, or null for "Cancel". */
+  file: null as string | null,
+  copied: '',
+  folder: '',
 };
 
+class FakeIpc extends EventEmitter {
+  handlers = new Map<string, (...args: unknown[]) => unknown>();
+  handle(name: string, run: (...args: unknown[]) => unknown) {
+    this.handlers.set(name, run);
+  }
+}
+
 export class FakeContents extends EventEmitter {
-  ipc = new EventEmitter();
-  mainFrame = { framesInSubtree: [] };
+  ipc = new FakeIpc();
+  mainFrame = { framesInSubtree: [], url: '' };
+  /** The channels of what the app told this page. */
+  told: string[] = [];
+  /** What the app sent last on each channel. */
+  last = new Map<string, unknown[]>();
   unsaved = false;
   /** Too busy to answer anything. */
   busy = false;
@@ -54,8 +75,10 @@ export class FakeContents extends EventEmitter {
   }
   arrive(url: string): void {
     this.url = url;
+    this.mainFrame.url = url;
     this.history.push(url);
     this.emit('did-navigate', {}, url);
+    this.emit('did-finish-load');
   }
   /** The page has drawn, and answers that it is visible. */
   async draw(): Promise<void> {
@@ -103,6 +126,7 @@ export class FakeContents extends EventEmitter {
     this.emit('destroyed');
   }
   isDestroyed = () => this.destroyed;
+  isFocused = () => false;
   isLoadingMainFrame = () => false;
   getURL = () => this.url;
   /** Electron throws when a closed page is used. */
@@ -113,10 +137,17 @@ export class FakeContents extends EventEmitter {
     this.#mustExist();
     return '';
   }
-  send(channel: string): void {
+  send(channel: string, ...values: unknown[]): void {
     this.#mustExist();
+    this.told.push(channel);
+    this.last.set(channel, values);
     if (channel === 'page:answer' && !this.busy)
       setImmediate(() => this.ipc.emit('page:answering'));
+    const asked = { senderFrame: this.mainFrame };
+    if (channel === 'this-mac:draw')
+      setImmediate(() => this.ipc.emit('this-mac:drawn', asked));
+    if (channel === 'this-mac:save')
+      setImmediate(() => this.ipc.emit('this-mac:saved', asked, !this.unsaved));
   }
   focus(): void {
     this.#mustExist();
@@ -127,7 +158,10 @@ export class FakeContents extends EventEmitter {
     this.webRtcPolicy = policy;
   };
   webRtcPolicy = '';
-  setWindowOpenHandler() {}
+  setWindowOpenHandler(decide: () => { action: string }) {
+    this.newWindow = decide;
+  }
+  newWindow: () => { action: string } = () => ({ action: 'allow' });
   session = {
     setPermissionRequestHandler() {},
     setPermissionCheckHandler() {},
@@ -139,14 +173,34 @@ class FakeImage {
   getSize = () => ({ width: 1280 - 72, height: 860 });
 }
 
-export class ImageView {
-  setImage() {}
-  setBounds() {}
+export class View {
+  children: View[] = [];
+  bounds = { x: 0, y: 0, width: 0, height: 0 };
+  shown = true;
+  addChildView(view: View, at = this.children.length) {
+    this.children = this.children.filter((child) => child !== view);
+    this.children.splice(at, 0, view);
+  }
+  removeChildView(view: View) {
+    this.children = this.children.filter((child) => child !== view);
+  }
+  setBounds(bounds: View['bounds']) {
+    this.bounds = bounds;
+  }
+  getBounds = () => this.bounds;
+  setVisible(visible: boolean) {
+    this.shown = visible;
+  }
 }
 
-export class WebContentsView {
+export class ImageView extends View {
+  setImage() {}
+}
+
+export class WebContentsView extends View {
   readonly #contents: FakeContents;
   constructor(options: { webPreferences: Record<string, unknown> }) {
+    super();
     this.#contents = new FakeContents(options.webPreferences);
   }
   /** As in Electron: gone once the page has closed. */
@@ -154,8 +208,8 @@ export class WebContentsView {
     return this.#contents.destroyed ? undefined : this.#contents;
   }
   setBackgroundColor() {}
-  setBounds() {}
-  setVisible(visible: boolean) {
+  override setVisible(visible: boolean) {
+    super.setVisible(visible);
     this.#contents.visible = visible;
   }
 }
@@ -163,15 +217,11 @@ export class WebContentsView {
 export class BaseWindow extends EventEmitter {
   static getAllWindows = () => seen.windows;
   destroyed = false;
-  contentView = {
-    pictures: 0,
-    addChildView(view: object) {
-      if (view instanceof ImageView) this.pictures += 1;
-    },
-    removeChildView(view: object) {
-      if (view instanceof ImageView) this.pictures -= 1;
-    },
-  };
+  contentView = new (class extends View {
+    get pictures(): number {
+      return this.children.filter((child) => child instanceof ImageView).length;
+    }
+  })();
   constructor() {
     super();
     seen.windows.push(this);
@@ -197,11 +247,17 @@ export class BaseWindow extends EventEmitter {
 }
 
 export const dialog = {
-  showMessageBoxSync() {
+  showMessageBoxSync(_window: unknown, box: { message: string }) {
     seen.questions += 1;
+    seen.asked = box.message;
     return seen.answer;
   },
-  showMessageBox: async () => ({ response: 0 }),
+  showMessageBox: async (_window: unknown, box: (typeof seen.boxes)[0]) => {
+    seen.boxes.push(box);
+    return { response: seen.button };
+  },
+  showSaveDialog: async () => ({ filePath: seen.file ?? '' }),
+  showOpenDialog: async () => ({ filePaths: seen.file ? [seen.file] : [] }),
 };
 /** Runs the code at once, as if this were the page. */
 export const contextBridge = {
@@ -216,8 +272,27 @@ export const ipcRenderer = {
   sendSync: (_channel: string, ..._given: unknown[]): unknown => undefined,
   on() {},
 };
-export const nativeTheme = { shouldUseDarkColors: false };
-export const shell = { openExternal: async () => {} };
+export const nativeTheme = Object.assign(new EventEmitter(), {
+  shouldUseDarkColors: false,
+});
+export const clipboard = {
+  writeText(text: string) {
+    seen.copied = text;
+  },
+};
+/** A test that needs the Keychain fills this in. */
+export const safeStorage: Partial<Keychain> = {};
+export const protocol = { registerSchemesAsPrivileged() {} };
+export const shell = {
+  openExternal: async () => {},
+  showItemInFolder(path: string) {
+    seen.folder = path;
+  },
+  async openPath(path: string) {
+    seen.folder = `inside ${path}`;
+    return '';
+  },
+};
 /** What the start of the app has set up, in order. */
 export const started = {
   name: '',
@@ -230,12 +305,17 @@ export const started = {
   checkedFirst: false,
   scripts: [] as string[],
   switches: [] as string[],
+  /** The arguments of a start that the app asked for itself. */
+  again: null as string[] | null,
 };
 export const app = Object.assign(new EventEmitter(), {
   quit() {},
   exit() {},
   isPackaged: false,
   userAgentFallback: '',
+  relaunch({ args }: { args: string[] }) {
+    started.again = args;
+  },
   commandLine: {
     hasSwitch: () => false,
     appendSwitch(name: string, value: string) {
@@ -266,25 +346,73 @@ const cookies = Object.assign(new EventEmitter(), {
   get: async () =>
     cookies.value ? [{ name: 'sb-test-auth-token', value: cookies.value }] : [],
 });
-export const session = {
-  fromPartition: () => ({
-    cookies,
-    webRequest: {
-      onBeforeRequest(request: typeof started.request) {
-        started.request = request;
-        started.checkedFirst = seen.contents.length === 0;
-      },
+/** The session of the app's own screens. */
+export const own = Object.assign(new EventEmitter(), {
+  name: 'this-mac',
+  protocol: {
+    answer: null as ((request: { url: string }) => Promise<Response>) | null,
+    isProtocolHandled: (): boolean => own.protocol.answer !== null,
+    handle(
+      _scheme: string,
+      answer: (request: { url: string }) => Promise<Response>
+    ) {
+      own.protocol.answer = answer;
     },
-    registerPreloadScript: ({ filePath }: { filePath: string }) =>
-      started.scripts.push(filePath),
-    /** Every name leads into the local network here. */
-    resolveHost: async () => ({ endpoints: [{ address: '192.168.1.1' }] }),
-    setPermissionCheckHandler() {},
-    setPermissionRequestHandler() {},
-    setDevicePermissionHandler() {},
-  }),
+  },
+  webRequest: {
+    ask: null as
+      | ((details: object, reply: (answer: object) => void) => void)
+      | null,
+    onBeforeRequest(
+      ask: (details: object, reply: (answer: object) => void) => void
+    ) {
+      own.webRequest.ask = ask;
+    },
+  },
+  proxy: {} as object,
+  async setProxy(proxy: object) {
+    own.proxy = proxy;
+  },
+  /** What it says to anybody who asks for a permission. */
+  allows: {
+    check: (): boolean => true,
+    device: (): boolean => true,
+    request: (_who: null, _name: string, reply: (yes: boolean) => void) =>
+      reply(true),
+  },
+  setPermissionCheckHandler(decide: () => boolean) {
+    own.allows.check = decide;
+  },
+  setPermissionRequestHandler(decide: (typeof own.allows)['request']) {
+    own.allows.request = decide;
+  },
+  setDevicePermissionHandler(decide: () => boolean) {
+    own.allows.device = decide;
+  },
+});
+export const session = {
+  fromPartition: (name: string) => (name === own.name ? own : website),
 };
-export const autoUpdater = {};
+const website = {
+  cookies,
+  webRequest: {
+    onBeforeRequest(request: typeof started.request) {
+      started.request = request;
+      started.checkedFirst = seen.contents.length === 0;
+    },
+  },
+  registerPreloadScript: ({ filePath }: { filePath: string }) =>
+    started.scripts.push(filePath),
+  /** Every name leads into the local network here. */
+  resolveHost: async () => ({ endpoints: [{ address: '192.168.1.1' }] }),
+  setPermissionCheckHandler() {},
+  setPermissionRequestHandler() {},
+  setDevicePermissionHandler() {},
+};
+export const autoUpdater = Object.assign(new EventEmitter(), {
+  setFeedURL() {},
+  checkForUpdates() {},
+});
 export const Menu = { setApplicationMenu() {}, buildFromTemplate: () => ({}) };
 
 /** Signs a person in, as the sign-in cookie would, or out. */

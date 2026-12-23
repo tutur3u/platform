@@ -1,0 +1,451 @@
+import type { Language } from '../../page/dates.ts';
+import type { Refusal } from './gate.ts';
+import type { BadFile } from './import.ts';
+
+const number = (value: number, language: Language) =>
+  value.toLocaleString(language === 'vi' ? 'vi' : 'en-GB');
+
+const en = {
+  /** The two first lists of a new planner. */
+  names: { todo: 'To do', done: 'Done' },
+  // The menu
+  file: 'File',
+  thisMac: 'This Mac',
+  exportCopy: 'Export a copy',
+  exportOther: 'Export for other programs',
+  exportEvents: 'Events for a calendar',
+  exportTasks: 'Tasks for a spreadsheet',
+  importCopy: 'Import a copy',
+  openAnother: 'Open another planner',
+  goBack: 'Go back to a copy',
+  emptyTrash: 'Empty trash',
+  remind: 'Remind me to export',
+  deleteAll: 'Delete all planners',
+
+  cancel: 'Cancel',
+  close: 'Close',
+  signIn: 'Sign in',
+  restart: 'Restart Tuturuuu',
+  startNew: 'Start a new planner',
+  startNewKeep: 'Start a new planner, keep this one',
+  timeMachine: 'Use Time Machine',
+  oldKey: 'Get the old key back',
+  olderCopies: 'Older copies',
+  showFiles: 'Show the files',
+  others: 'Other planners on this Mac',
+  lastChanged: 'Last changed',
+  open: 'Open',
+  openLabel: 'Open the planner last changed',
+  openNow: 'Open now',
+  use: 'Use',
+  useLabel: 'Use the copy last changed',
+  noEntries: 'Empty',
+  entries: (count: number) =>
+    count === 1 ? '1 entry' : `${number(count, 'en')} entries`,
+  copyFrom: 'Copy from',
+  holds: 'Holds',
+
+  lockedTitle: 'Your data on this Mac is locked',
+  locked: [
+    'macOS did not give Tuturuuu the key to your tasks and events. They are still here and unchanged, but nothing can be opened or saved now.',
+    'Restart Tuturuuu. If macOS says that *Tuturuuu (Nightly)* wants to use the key, enter your Mac password and choose *Always Allow*. If it names another program, choose *Deny*.',
+  ],
+  foreignTitle: 'The key on this Mac does not fit',
+  foreign: [
+    'Your tasks and events were locked with another key. This can happen after your Mac password was reset or after a move to a new Mac. Nothing was deleted.',
+    'Try to get the old key back first. You can also start a new planner, and this one is kept. If you have an exported copy, you can import it there. It holds what you had on the day you exported it.',
+  ],
+  keyDamagedTitle: 'The key to your planner is damaged',
+  keyDamaged: [
+    'Your planner holds your tasks and events. It is still here and unchanged, but it cannot be opened without its key.',
+    'Time Machine may have the key from an earlier day. You can also start a new planner and import an exported copy into it.',
+  ],
+  damagedTitle: 'The file with your tasks and events is damaged',
+  damaged: [
+    'Tuturuuu has an earlier copy that is good. You can go on with it. Changes made after the time below are missing from it. The damaged file is kept.',
+  ],
+  useCopy: 'Go on with this copy',
+  noCopyTitle: 'Your planner is damaged',
+  noCopy: [
+    'Tuturuuu cannot read your tasks and events, and found no good copy of them on this Mac. The damaged planner is kept.',
+    'Time Machine may have a good one from an earlier day. You can also start a new planner and import an exported copy into it.',
+  ],
+  goneTitle: 'Your planner is not where it was',
+  gone: [
+    'Tuturuuu cannot find the tasks and events you used last. It found other planners on this Mac. Open one of them, or start a new one. Nothing is deleted either way.',
+  ],
+  goneAll: [
+    'Tuturuuu cannot find your tasks and events on this Mac, and there is no other planner here.',
+    'Time Machine may have them from an earlier day. You can also import an exported copy, or start with a new planner.',
+  ],
+  whichTitle: 'Which planner do you want to open?',
+  which: [
+    'There are several planners on this Mac, each with its own tasks and events. The others stay as they are, and you can open them later from the menu bar: *File › Open another planner*.',
+  ],
+  anotherTitle: 'Open another planner',
+  another: [
+    'Each planner has its own tasks and events. The one you leave stays as it is.',
+  ],
+  anotherNone: 'There is no other planner on this Mac.',
+  tooNewTitle: 'Your planner needs a newer Tuturuuu',
+  tooNew: [
+    'A newer version of Tuturuuu saved your tasks and events. This version leaves them as they are, so nothing gets lost.',
+    'Update Tuturuuu to open them.',
+  ],
+  uncheckedTitle: 'Your planner could not be checked',
+  unchecked: [
+    'Tuturuuu could not read your tasks and events just now. The disk may be full, or macOS may be blocking the files. Nothing was deleted.',
+    'Restart Tuturuuu. If this page comes back, check that this Mac has free space, then restart the Mac. Don’t move or delete any Tuturuuu files.',
+  ],
+  closedTitle: 'This Mac’s planner stays closed',
+  closed: {
+    arguments: [
+      'Tuturuuu was started in an unusual way, by another program or a command. To protect your tasks and events, they stay closed. They are still here and unchanged.',
+      'Restart Tuturuuu. If this page comes back, quit it, move it to the Applications folder and open it there from the Finder.',
+    ],
+    signature: [
+      'Tuturuuu could not confirm that this app is genuine. It may be damaged or changed. To protect your tasks and events, they stay closed. They are still here and unchanged.',
+      'Download Tuturuuu again and replace the app. Don’t use an uninstaller, because it may delete your tasks and events too.',
+    ],
+    slow: [
+      'macOS took too long to confirm that this app is genuine. This can happen while the Mac is very busy. Your tasks and events stay closed for now. They are still here and unchanged.',
+      'Wait a moment, then restart Tuturuuu.',
+    ],
+    source: ['The planner opens only in the released app.'],
+  } satisfies Record<Refusal, string[]>,
+  goBackTitle: 'Go back to a copy',
+  goBackText:
+    'Tuturuuu makes these copies by itself. Changes made after a copy are missing from it.',
+  goBackKept: 'What you have now is kept, and you can come back to it here.',
+  goBackKeptOnly:
+    'The file you have now is kept, even if Tuturuuu cannot open it.',
+  goBackNone:
+    'Tuturuuu found no copy that it can open. Once your planner has something in it, Tuturuuu makes a copy before your first change of each day.',
+  goBackLocked:
+    'Tuturuuu cannot open your planner now, so it cannot show the copies either. They were not deleted.',
+  timeMachineTitle: 'Bring your planner back with Time Machine',
+  timeMachineText: [
+    'Leave this page open while you do this.',
+    '*1.* Choose *Show the files*. Make a copy of the folder *This Mac*, because restoring can replace every planner in it. If the folder is missing, skip this step.',
+    '*2.* Open Time Machine, go back to a day when everything was fine, and restore the whole folder *This Mac*.',
+    '*3.* Come back here and choose *Restart Tuturuuu*.',
+    'If your Mac password was reset since that day, Tuturuuu may then say that the key does not fit. That page helps you get the old key back.',
+  ],
+  oldKeyTitle: 'Get the old key back',
+  oldKeyText: [
+    'macOS keeps the key in your login keychain. When a Mac password is reset, macOS puts the old keychain aside. You need the old password to open it.',
+    'If you have started a new planner since then, *export a copy of it first*.',
+  ],
+
+  signInTitle: (app: string) => `Sign in to use ${app}`,
+  signInFor: {
+    platform: 'See everything from your workspaces in one place.',
+    tasks: 'Work on boards together with your team, on every device.',
+    calendar: 'Plan together with your team, on every device.',
+    chat: 'Write to your team and to people you know, on every device.',
+    meet: 'Meet with your team and guests, with video and sound.',
+    mail: 'Read and write mail with your own address.',
+    drive: 'Keep files in one place and share them.',
+    docs: 'Write documents together with your team.',
+    contacts: 'Keep the people you know in one place.',
+    finance: 'Keep track of what comes in and goes out.',
+    forms: 'Ask questions and collect the answers.',
+    apps: 'See every Tuturuuu app.',
+  } as Record<string, string>,
+  signInStays:
+    '*What is on this Mac stays on this Mac after you sign in.* Your tasks and events are not sent to your account.',
+  signInOther: 'Tuturuuu',
+
+  importTitle: 'Check before importing',
+  importNothing: 'Everything in this file is already here',
+  importMade: (date: string) => `, exported on ${date}. `,
+  importNothingLost: 'Nothing on this Mac is replaced or removed.',
+  importCounts: 'Tasks and events in this file',
+  importNew: 'New',
+  importTrash: (count: number) =>
+    count === 1
+      ? '1 of them goes into the trash, where it was in the file'
+      : `${count} of them go into the trash, where they were in the file`,
+  importCopies: 'Add changed ones as a copy',
+  importCopiesText: 'Different here and in the file. You keep both',
+  importBack: 'Bring back from the trash',
+  importBackText: 'In the trash here, but not in the file',
+  importHere: 'Already here',
+  importMoved: 'Moved to an account',
+  importSkipped: 'Skipped',
+  importOff: 'Will not be imported',
+  import: 'Import',
+  importNewPlanner: 'Import into a new planner',
+  importFailed: 'Nothing was imported',
+  importBad: {
+    'not-ours':
+      'This is not a copy that Tuturuuu exported. Choose a file that ends in “.jsonl”.',
+    'too-new': 'A newer version of Tuturuuu made this file. Update first.',
+    incomplete: 'The end of this file is missing. Try another copy.',
+    damaged: 'This file is damaged. Try another copy.',
+    'too-large': 'This file is too large for one planner.',
+  } satisfies Record<BadFile['why'], string>,
+  importError:
+    'The file could not be read or saved. Your planner has not changed. Check that this Mac has free space, then try again.',
+  fullTitle: 'This file does not fit into your planner',
+  fullText:
+    'Nothing was imported. You can import the file into a new planner. The one you use now is kept, and you can open it again at any time.',
+  fullHere: 'In your planner',
+  fullAdd: 'To be added',
+  fullRoom: 'Room for',
+
+  exportHint:
+    'Anyone who opens this file can read it. Desktop and Documents may be copied to iCloud.',
+  exportNothing: 'There is nothing to export yet',
+  trashNothing: 'The trash is empty',
+  cannotOpen: 'Tuturuuu cannot open your planner now',
+  cannotOpenText:
+    'So nothing in it can be exported or deleted. This does not mean that it is empty.',
+  unsavedTitle: 'Go on without the unsaved changes?',
+  unsavedText: 'What you typed last is not saved yet and will be missing.',
+  goOn: 'Go on',
+  exportFailed: 'The copy was not saved',
+  exportFailedText: 'Choose another place, or free up some space on this Mac.',
+  exported: 'Exported and checked',
+  exportedText: (name: string) =>
+    `“${name}” holds everything in this planner, and it needs no password. A Time Machine backup holds the planner and its key: it helps only together with your Mac password, and anyone who has both can read your planner.`,
+  exportedOther: (name: string) =>
+    `“${name}” is for other programs. Tuturuuu cannot import it again.`,
+  trashTitle: 'Delete everything in the trash for good?',
+  trashText:
+    'You can’t undo this. Copies and earlier versions that Tuturuuu keeps on this Mac may still hold these entries.',
+  delete: 'Delete',
+  deleteTitle: 'Delete all Tuturuuu planners on this Mac?',
+  deleteText:
+    'This deletes the tasks and events in every planner here, also in planners that cannot be opened now, and all copies that Tuturuuu made. Nothing in your Tuturuuu account is deleted. Files you exported and Time Machine backups stay.',
+  deleteAgain: 'Really delete everything?',
+  deleteAgainText:
+    'You can’t undo this. “Export a copy” saves only the planner that is open. To keep another one, open it and export it first.',
+  failedTitle: 'That did not work',
+  failedText: 'Nothing was deleted. Restart Tuturuuu and try again.',
+  leftTitle: 'Not everything is deleted yet',
+  leftText: 'Tuturuuu deletes the rest the next time it starts.',
+};
+export type MessageText = typeof en;
+
+const vi: MessageText = {
+  names: { todo: 'Cần làm', done: 'Đã xong' },
+  file: 'Tệp',
+  thisMac: 'Máy Mac này',
+  exportCopy: 'Xuất bản sao',
+  exportOther: 'Xuất cho chương trình khác',
+  exportEvents: 'Sự kiện cho ứng dụng lịch',
+  exportTasks: 'Công việc cho bảng tính',
+  importCopy: 'Nhập bản sao',
+  openAnother: 'Mở sổ khác',
+  goBack: 'Quay về bản sao trước',
+  emptyTrash: 'Dọn sạch thùng rác',
+  remind: 'Nhắc tôi xuất bản sao',
+  deleteAll: 'Xóa mọi sổ kế hoạch',
+
+  cancel: 'Hủy',
+  close: 'Đóng',
+  signIn: 'Đăng nhập',
+  restart: 'Khởi động lại Tuturuuu',
+  startNew: 'Tạo sổ mới',
+  startNewKeep: 'Tạo sổ mới, giữ sổ này',
+  timeMachine: 'Dùng Time Machine',
+  oldKey: 'Lấy lại khóa cũ',
+  olderCopies: 'Bản sao cũ hơn',
+  showFiles: 'Hiện các tệp',
+  others: 'Các sổ khác trên máy Mac này',
+  lastChanged: 'Thay đổi lần cuối',
+  open: 'Mở',
+  openLabel: 'Mở sổ thay đổi lần cuối',
+  openNow: 'Đang mở',
+  use: 'Dùng',
+  useLabel: 'Dùng bản sao thay đổi lần cuối',
+  noEntries: 'Trống',
+  entries: (count) => `${number(count, 'vi')} mục`,
+  copyFrom: 'Bản sao từ',
+  holds: 'Gồm có',
+
+  lockedTitle: 'Dữ liệu trên máy Mac này đang bị khóa',
+  locked: [
+    'macOS chưa cho Tuturuuu dùng khóa để mở công việc và sự kiện của bạn. Chúng vẫn còn nguyên, nhưng hiện không thể mở hoặc lưu gì.',
+    'Hãy khởi động lại Tuturuuu. Nếu macOS báo rằng *Tuturuuu (Nightly)* muốn dùng khóa, hãy nhập mật khẩu máy Mac và chọn *Luôn cho phép*. Nếu đó là tên của chương trình khác, hãy chọn *Từ chối*.',
+  ],
+  foreignTitle: 'Khóa trên máy Mac này không khớp',
+  foreign: [
+    'Công việc và sự kiện của bạn được khóa bằng một khóa khác. Điều này có thể xảy ra sau khi đặt lại mật khẩu máy Mac hoặc chuyển sang máy mới. Không có gì bị xóa.',
+    'Trước tiên hãy thử lấy lại khóa cũ. Bạn cũng có thể tạo sổ mới, và sổ này vẫn được giữ lại. Nếu có bản sao đã xuất, bạn có thể nhập vào sổ mới. Bản sao đó chứa những gì bạn có vào ngày xuất.',
+  ],
+  keyDamagedTitle: 'Khóa mở sổ kế hoạch của bạn bị hỏng',
+  keyDamaged: [
+    'Sổ kế hoạch chứa công việc và sự kiện của bạn. Sổ vẫn còn nguyên ở đây, nhưng không thể mở nếu thiếu khóa.',
+    'Time Machine có thể còn giữ khóa của một ngày trước đó. Bạn cũng có thể tạo sổ mới rồi nhập một bản sao đã xuất.',
+  ],
+  damagedTitle: 'Tệp chứa công việc và sự kiện của bạn bị hỏng',
+  damaged: [
+    'Tuturuuu có một bản sao trước đó còn tốt. Bạn có thể dùng tiếp bản này. Những thay đổi sau thời điểm bên dưới không có trong bản sao. Tệp bị hỏng vẫn được giữ lại.',
+  ],
+  useCopy: 'Dùng bản sao này',
+  noCopyTitle: 'Sổ kế hoạch của bạn bị hỏng',
+  noCopy: [
+    'Tuturuuu không đọc được công việc và sự kiện của bạn, và không tìm thấy bản sao tốt nào trên máy Mac này. Sổ bị hỏng vẫn được giữ lại.',
+    'Time Machine có thể còn một bản tốt của một ngày trước đó. Bạn cũng có thể tạo sổ mới rồi nhập một bản sao đã xuất.',
+  ],
+  goneTitle: 'Không tìm thấy sổ kế hoạch của bạn',
+  gone: [
+    'Tuturuuu không tìm thấy công việc và sự kiện bạn dùng gần đây nhất, nhưng có các sổ khác trên máy Mac này. Hãy mở một sổ hoặc tạo sổ mới. Cả hai cách đều không xóa gì.',
+  ],
+  goneAll: [
+    'Tuturuuu không tìm thấy công việc và sự kiện của bạn trên máy Mac này, và ở đây cũng không có sổ nào khác.',
+    'Time Machine có thể còn giữ dữ liệu của một ngày trước đó. Bạn cũng có thể nhập một bản sao đã xuất, hoặc bắt đầu với sổ mới.',
+  ],
+  whichTitle: 'Bạn muốn mở sổ nào?',
+  which: [
+    'Trên máy Mac này có nhiều sổ, mỗi sổ có công việc và sự kiện riêng. Các sổ còn lại vẫn giữ nguyên, và bạn có thể mở sau từ thanh menu: *Tệp › Mở sổ khác*.',
+  ],
+  anotherTitle: 'Mở sổ khác',
+  another: [
+    'Mỗi sổ có công việc và sự kiện riêng. Sổ bạn rời đi vẫn giữ nguyên.',
+  ],
+  anotherNone: 'Không có sổ nào khác trên máy Mac này.',
+  tooNewTitle: 'Sổ kế hoạch của bạn cần phiên bản Tuturuuu mới hơn',
+  tooNew: [
+    'Một phiên bản Tuturuuu mới hơn đã lưu công việc và sự kiện của bạn. Phiên bản này giữ nguyên dữ liệu để không mất gì.',
+    'Hãy cập nhật Tuturuuu để mở.',
+  ],
+  uncheckedTitle: 'Chưa kiểm tra được sổ kế hoạch của bạn',
+  unchecked: [
+    'Tuturuuu hiện không đọc được công việc và sự kiện của bạn. Có thể ổ đĩa đã đầy hoặc macOS đang chặn các tệp. Không có gì bị xóa.',
+    'Hãy khởi động lại Tuturuuu. Nếu trang này lại xuất hiện, hãy kiểm tra dung lượng trống rồi khởi động lại máy Mac. Đừng di chuyển hoặc xóa tệp nào của Tuturuuu.',
+  ],
+  closedTitle: 'Sổ kế hoạch trên máy Mac này đang đóng',
+  closed: {
+    arguments: [
+      'Tuturuuu được mở theo cách không bình thường, bởi một chương trình khác hoặc một câu lệnh. Để bảo vệ công việc và sự kiện của bạn, sổ sẽ không mở. Dữ liệu vẫn còn nguyên.',
+      'Hãy khởi động lại Tuturuuu. Nếu trang này lại xuất hiện, hãy thoát, chuyển Tuturuuu vào thư mục Ứng dụng rồi mở từ đó trong Finder.',
+    ],
+    signature: [
+      'Tuturuuu không xác nhận được ứng dụng này là bản gốc. Ứng dụng có thể bị hỏng hoặc đã bị thay đổi. Để bảo vệ công việc và sự kiện của bạn, sổ sẽ không mở. Dữ liệu vẫn còn nguyên.',
+      'Hãy tải lại Tuturuuu và thay thế ứng dụng. Đừng dùng chương trình gỡ cài đặt, vì nó có thể xóa cả công việc và sự kiện của bạn.',
+    ],
+    slow: [
+      'macOS mất quá nhiều thời gian để xác nhận ứng dụng này là bản gốc. Điều này có thể xảy ra khi máy Mac đang rất bận. Công việc và sự kiện của bạn tạm thời chưa mở. Dữ liệu vẫn còn nguyên.',
+      'Hãy đợi một lát rồi khởi động lại Tuturuuu.',
+    ],
+    source: ['Sổ kế hoạch chỉ mở trong ứng dụng đã phát hành.'],
+  },
+  goBackTitle: 'Quay về bản sao trước',
+  goBackText:
+    'Tuturuuu tự tạo các bản sao này. Những thay đổi sau đó không có trong bản sao.',
+  goBackKept:
+    'Dữ liệu hiện tại vẫn được giữ lại, và bạn có thể quay lại từ đây.',
+  goBackKeptOnly:
+    'Tệp hiện tại vẫn được giữ lại, dù Tuturuuu có thể không mở được.',
+  goBackNone:
+    'Tuturuuu không tìm thấy bản sao nào mở được. Khi sổ đã có nội dung, Tuturuuu tạo một bản trước thay đổi đầu tiên của mỗi ngày.',
+  goBackLocked:
+    'Tuturuuu hiện không mở được sổ của bạn nên cũng không hiện được các bản sao. Các bản sao không bị xóa.',
+  timeMachineTitle: 'Khôi phục sổ kế hoạch bằng Time Machine',
+  timeMachineText: [
+    'Hãy để trang này mở trong khi làm các bước sau.',
+    '*1.* Chọn *Hiện các tệp*. Tạo một bản sao của thư mục *This Mac*, vì việc khôi phục có thể thay thế mọi sổ trong đó. Nếu không có thư mục này, hãy bỏ qua bước này.',
+    '*2.* Mở Time Machine, quay về một ngày mọi thứ còn tốt và khôi phục cả thư mục *This Mac*.',
+    '*3.* Quay lại đây và chọn *Khởi động lại Tuturuuu*.',
+    'Nếu mật khẩu máy Mac đã được đặt lại sau ngày đó, Tuturuuu có thể báo rằng khóa không khớp. Trang đó sẽ giúp bạn lấy lại khóa cũ.',
+  ],
+  oldKeyTitle: 'Lấy lại khóa cũ',
+  oldKeyText: [
+    'macOS giữ khóa trong chuỗi khóa đăng nhập. Sau khi mật khẩu máy Mac được đặt lại, macOS cất chuỗi khóa cũ sang một bên. Bạn cần mật khẩu cũ để mở nó.',
+    'Nếu bạn đã tạo sổ mới từ đó đến nay, *hãy xuất một bản sao của sổ đó trước*.',
+  ],
+
+  signInTitle: (app) => `Đăng nhập để dùng ${app}`,
+  signInFor: {
+    platform: 'Xem mọi thứ từ các không gian làm việc của bạn ở một nơi.',
+    tasks: 'Cùng nhóm làm việc trên các bảng, trên mọi thiết bị.',
+    calendar: 'Cùng nhóm lên lịch, trên mọi thiết bị.',
+    chat: 'Nhắn tin cho nhóm và người quen, trên mọi thiết bị.',
+    meet: 'Họp với nhóm và khách mời, có hình và tiếng.',
+    mail: 'Đọc và viết thư bằng địa chỉ của riêng bạn.',
+    drive: 'Giữ tệp ở một nơi và chia sẻ.',
+    docs: 'Cùng nhóm viết tài liệu.',
+    contacts: 'Giữ thông tin những người bạn biết ở một nơi.',
+    finance: 'Theo dõi các khoản thu và chi.',
+    forms: 'Đặt câu hỏi và thu thập câu trả lời.',
+    apps: 'Xem mọi ứng dụng của Tuturuuu.',
+  },
+  signInStays:
+    '*Dữ liệu trên máy Mac này vẫn ở lại trên máy sau khi bạn đăng nhập.* Công việc và sự kiện của bạn không được gửi vào tài khoản.',
+  signInOther: 'Tuturuuu',
+
+  importTitle: 'Kiểm tra trước khi nhập',
+  importNothing: 'Mọi thứ trong tệp này đã có ở đây',
+  importMade: (date) => `, xuất ngày ${date}. `,
+  importNothingLost: 'Không có gì trên máy Mac này bị thay thế hoặc xóa.',
+  importCounts: 'Công việc và sự kiện trong tệp này',
+  importNew: 'Mới',
+  importTrash: (count) =>
+    `Trong đó ${count} mục vào thùng rác, giống như trong tệp`,
+  importCopies: 'Thêm mục đã thay đổi thành bản sao',
+  importCopiesText: 'Nội dung ở đây và trong tệp khác nhau. Bạn giữ cả hai',
+  importBack: 'Khôi phục từ thùng rác',
+  importBackText: 'Ở đây đã vào thùng rác, trong tệp thì chưa',
+  importHere: 'Đã có ở đây',
+  importMoved: 'Đã chuyển vào tài khoản',
+  importSkipped: 'Bỏ qua',
+  importOff: 'Sẽ không được nhập',
+  import: 'Nhập',
+  importNewPlanner: 'Nhập vào sổ mới',
+  importFailed: 'Chưa có gì được nhập',
+  importBad: {
+    'not-ours':
+      'Đây không phải bản sao do Tuturuuu xuất. Hãy chọn tệp có đuôi “.jsonl”.',
+    'too-new': 'Tệp này do phiên bản Tuturuuu mới hơn tạo. Hãy cập nhật trước.',
+    incomplete: 'Tệp này bị thiếu phần cuối. Hãy thử bản sao khác.',
+    damaged: 'Tệp này bị hỏng. Hãy thử bản sao khác.',
+    'too-large': 'Tệp này quá lớn cho một sổ.',
+  },
+  importError:
+    'Không đọc hoặc không lưu được tệp. Sổ của bạn không thay đổi. Hãy kiểm tra dung lượng trống trên máy Mac này rồi thử lại.',
+  fullTitle: 'Sổ của bạn không đủ chỗ cho tệp này',
+  fullText:
+    'Chưa có gì được nhập. Bạn có thể nhập tệp vào một sổ mới. Sổ đang dùng được giữ lại và bạn có thể mở lại bất cứ lúc nào.',
+  fullHere: 'Trong sổ của bạn',
+  fullAdd: 'Sẽ thêm vào',
+  fullRoom: 'Chứa tối đa',
+
+  exportHint:
+    'Ai mở tệp này cũng đọc được. Màn hình nền và Tài liệu có thể được chép lên iCloud.',
+  exportNothing: 'Chưa có gì để xuất',
+  trashNothing: 'Thùng rác trống',
+  cannotOpen: 'Tuturuuu hiện không mở được sổ kế hoạch của bạn',
+  cannotOpenText:
+    'Vì vậy chưa thể xuất hoặc xóa gì trong sổ. Điều này không có nghĩa là sổ trống.',
+  unsavedTitle: 'Tiếp tục mà không có thay đổi chưa lưu?',
+  unsavedText: 'Nội dung bạn vừa nhập chưa được lưu và sẽ bị thiếu.',
+  goOn: 'Tiếp tục',
+  exportFailed: 'Chưa lưu được bản sao',
+  exportFailedText:
+    'Hãy chọn nơi khác hoặc giải phóng dung lượng trên máy Mac này.',
+  exported: 'Đã xuất và kiểm tra',
+  exportedText: (name) =>
+    `“${name}” chứa mọi thứ trong sổ này và không cần mật khẩu. Bản sao lưu Time Machine chứa cả sổ lẫn khóa: chỉ dùng được cùng với mật khẩu máy Mac, và ai có cả hai đều đọc được sổ của bạn.`,
+  exportedOther: (name) =>
+    `“${name}” dành cho chương trình khác. Tuturuuu không nhập lại được tệp này.`,
+  trashTitle: 'Xóa vĩnh viễn mọi thứ trong thùng rác?',
+  trashText:
+    'Bạn không thể hoàn tác. Các bản sao và phiên bản cũ mà Tuturuuu giữ trên máy Mac này có thể vẫn còn những mục đó.',
+  delete: 'Xóa',
+  deleteTitle: 'Xóa mọi sổ kế hoạch của Tuturuuu trên máy Mac này?',
+  deleteText:
+    'Thao tác này xóa công việc và sự kiện trong mọi sổ ở đây, kể cả sổ hiện không mở được, cùng mọi bản sao do Tuturuuu tạo. Không có gì trong tài khoản Tuturuuu của bạn bị xóa. Các tệp bạn đã xuất và bản sao lưu Time Machine vẫn còn.',
+  deleteAgain: 'Bạn chắc chắn muốn xóa tất cả?',
+  deleteAgainText:
+    'Bạn không thể hoàn tác. “Xuất bản sao” chỉ lưu sổ đang mở. Nếu muốn giữ sổ khác, hãy mở và xuất sổ đó trước.',
+  failedTitle: 'Chưa thực hiện được',
+  failedText: 'Không có gì bị xóa. Hãy khởi động lại Tuturuuu rồi thử lại.',
+  leftTitle: 'Chưa xóa hết',
+  leftText: 'Tuturuuu sẽ xóa phần còn lại vào lần mở tiếp theo.',
+};
+
+export const messageText = (language: Language): MessageText =>
+  language === 'vi' ? vi : en;
