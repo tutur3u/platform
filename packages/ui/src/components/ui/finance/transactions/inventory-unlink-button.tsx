@@ -47,9 +47,9 @@ export function InventoryUnlinkButton({
         <AlertDialogFooter>
           <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
           <AlertDialogAction
-            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             disabled={disabled}
             onClick={onConfirm}
+            variant="destructive"
           >
             {t('inventory-finance-reconciliation.unlink_confirm_action')}
           </AlertDialogAction>
