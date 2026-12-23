@@ -12,7 +12,7 @@ export class ColabRequestError extends Error {
 export async function colabRequest<T>(
   path: string,
   body?: Record<string, unknown>,
-  options?: { method?: 'DELETE' }
+  options?: { method?: 'DELETE'; signal?: AbortSignal }
 ): Promise<T> {
   if (
     !/^\/(session|logout|workshops|rooms(?:\/[a-f0-9-]{36}(?:\/(join|action|password|ai))?)?)$/.test(
@@ -26,6 +26,7 @@ export async function colabRequest<T>(
     cache: 'no-store',
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
     body: body ? JSON.stringify(body) : undefined,
+    signal: options?.signal,
   });
   const result = await response.json();
   if (!response.ok)

@@ -6,8 +6,9 @@ const calls = vi.hoisted(() => ({
   colab: vi.fn(),
   toast: vi.fn(),
   loading: vi.fn(),
-  dismiss: vi.fn(),
+  reload: vi.fn(),
   open: vi.fn(),
+  listen: vi.fn(),
 }));
 vi.mock('@tuturuuu/internal-api/auth', () => ({
   logoutCurrentWebAccountWithInternalApi: calls.central,
@@ -18,7 +19,6 @@ vi.mock('@tuturuuu/ui/sonner', () => ({
   toast: {
     error: calls.toast,
     loading: calls.loading,
-    dismiss: calls.dismiss,
   },
 }));
 
@@ -40,9 +40,11 @@ beforeEach(async () => {
   calls.colab.mockReset().mockResolvedValue({ ok: true });
   calls.toast.mockReset();
   calls.loading.mockReset();
-  calls.dismiss.mockReset();
+  calls.reload.mockReset();
   calls.open.mockReset();
-  vi.stubGlobal('location', { assign: calls.open });
+  calls.listen.mockReset();
+  vi.stubGlobal('location', { assign: calls.open, reload: calls.reload });
+  vi.stubGlobal('addEventListener', calls.listen);
   // The module remembers what this page has logged out.
   vi.resetModules();
   ({ logout, logoutAndLeave } = await import('./logout'));
@@ -58,7 +60,11 @@ it.each([
     baseUrl: 'https://tuturuuu.com',
     signal: expect.any(AbortSignal),
   });
-  expect(calls.colab).toHaveBeenCalledExactlyOnceWith('/logout', {});
+  expect(calls.colab).toHaveBeenCalledExactlyOnceWith(
+    '/logout',
+    {},
+    { signal: expect.any(AbortSignal) }
+  );
 });
 
 it('still ends the Colab session when the central request fails', async () => {
@@ -86,7 +92,11 @@ it('waits for the central request, but only up to its time limit', async () => {
 
   limit.abort(new DOMException('synthetic', 'TimeoutError'));
   expect(await next).toBe('https://tuturuuu.com/logout?from=Colab');
-  expect(calls.colab).toHaveBeenCalledExactlyOnceWith('/logout', {});
+  expect(calls.colab).toHaveBeenCalledExactlyOnceWith(
+    '/logout',
+    {},
+    { signal: expect.any(AbortSignal) }
+  );
   timeout.mockRestore();
 });
 
@@ -137,6 +147,39 @@ it.each([
   expect(calls.toast).toHaveBeenCalledTimes(2);
 });
 
+it('says that log out failed when Colab does not answer in time', async () => {
+  const limit = new AbortController();
+  const timeout = vi.spyOn(AbortSignal, 'timeout');
+  timeout.mockReturnValue(limit.signal);
+  calls.colab.mockImplementation(
+    (_path, _body, { signal }: { signal: AbortSignal }) =>
+      new Promise((_, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason));
+      })
+  );
+  const leaving = logoutAndLeave({ identity: person(null) }, en);
+  expect(timeout).toHaveBeenCalledExactlyOnceWith(10_000);
+  expect(calls.toast).not.toHaveBeenCalled();
+  limit.abort(new DOMException('synthetic', 'TimeoutError'));
+  await leaving;
+  expect(calls.toast).toHaveBeenCalledOnce();
+  expect(calls.open).not.toHaveBeenCalled();
+  timeout.mockRestore();
+});
+
+it('reloads the page when the Back button restores it', async () => {
+  await logoutAndLeave({ identity: person(null) }, en);
+  expect(calls.listen).toHaveBeenCalledExactlyOnceWith(
+    'pageshow',
+    expect.any(Function)
+  );
+  const shown = calls.listen.mock.calls[0]?.[1];
+  shown({ persisted: false });
+  expect(calls.reload).not.toHaveBeenCalled();
+  shown({ persisted: true });
+  expect(calls.reload).toHaveBeenCalledOnce();
+});
+
 describe('pressing log out again', () => {
   const account = (id: string) => ({
     identity: { ...person('synthetic@example.test'), id },
@@ -157,10 +200,12 @@ describe('pressing log out again', () => {
     );
     answer({ success: true });
     await first;
+    // Still nothing new after the answer, until the next page opens.
+    await logoutAndLeave(account('first'), en);
     expect(calls.central).toHaveBeenCalledOnce();
     expect(calls.colab).toHaveBeenCalledOnce();
     expect(calls.open).toHaveBeenCalledOnce();
-    expect(calls.dismiss).toHaveBeenCalledOnce();
+    expect(calls.loading).toHaveBeenCalledOnce();
   });
 
   it.each([

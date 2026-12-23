@@ -4,7 +4,7 @@ import type { Identity } from '@tuturuuu/multiplayer';
 import { toast } from '@tuturuuu/ui/sonner';
 
 const centralUrl = 'https://tuturuuu.com';
-const centralTimeLimitMs = 10_000;
+const timeLimitMs = 10_000;
 const toastId = 'logout';
 
 type Session = { identity: Identity | null } | undefined;
@@ -32,22 +32,33 @@ export async function logout(
 ): Promise<string> {
   const guest = session !== undefined && !session.identity?.email;
   // Colab's own session ends last: until the central one has ended, any Colab
-  // request would start a new one. The limit keeps a slow service from blocking.
+  // request would start a new one. The limits keep a slow service from blocking.
   if (!guest && !colabOnly && !endedCentrally(session)) {
     const result = await logoutCurrentWebAccountWithInternalApi({
       baseUrl: centralUrl,
-      signal: AbortSignal.timeout(centralTimeLimitMs),
+      signal: AbortSignal.timeout(timeLimitMs),
     }).catch(() => null);
     if (result?.success) ended = { id: session?.identity?.id };
   }
-  await colabRequest('/logout', {});
+  await colabRequest(
+    '/logout',
+    {},
+    {
+      signal: AbortSignal.timeout(timeLimitMs),
+    }
+  );
   return guest ? '/' : `${centralUrl}/logout?from=Colab`;
+}
+
+/** A page restored by the Back button still shows the session that ended. */
+function reloadWhenRestored(event: PageTransitionEvent) {
+  if (event.persisted) location.reload();
 }
 
 /**
  * Logs out and opens the next page, or says that it failed and offers another
  * try, which leaves the central service alone. One message shows the state, and
- * a second press while log out runs is ignored.
+ * further presses are ignored until the next page opens.
  */
 export async function logoutAndLeave(
   session: Session,
@@ -59,8 +70,9 @@ export async function logoutAndLeave(
   toast.loading(copy.loggingOut, { id: toastId, action: undefined });
   try {
     location.assign(await logout(session, options));
-    toast.dismiss(toastId);
+    addEventListener('pageshow', reloadWhenRestored);
   } catch {
+    running = false;
     toast.error(copy.logoutFailed, {
       id: toastId,
       duration: Number.POSITIVE_INFINITY,
@@ -73,7 +85,5 @@ export async function logoutAndLeave(
         },
       },
     });
-  } finally {
-    running = false;
   }
 }
