@@ -29,7 +29,7 @@ export function ProductCard({
     <Card className="group cursor-pointer border-border bg-card shadow-sm transition-all duration-300 ease-in-out hover:scale-[1.02] hover:shadow-lg">
       <CardContent className="p-4">
         <div className="flex items-start justify-between gap-3">
-          <div className="flex flex-1 items-center gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
             <div className="rounded-lg bg-primary/10 p-2 transition-colors duration-200 group-hover:bg-primary/20">
               <Box className="h-5 w-5 text-primary transition-transform duration-200 group-hover:scale-110" />
             </div>

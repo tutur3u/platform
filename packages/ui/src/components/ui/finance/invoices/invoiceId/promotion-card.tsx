@@ -28,7 +28,7 @@ export function PromotionCard({
     <Card className="border-border bg-card shadow-sm transition-shadow duration-200 hover:shadow-md">
       <CardContent className="p-4">
         <div className="flex items-start justify-between gap-3">
-          <div className="flex flex-1 items-center gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
             <div className="rounded-lg bg-accent/10 p-2">
               {isPercentage ? (
                 <Percent className="h-5 w-5 text-foreground" />

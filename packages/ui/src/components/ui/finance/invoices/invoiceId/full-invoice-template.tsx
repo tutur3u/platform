@@ -114,7 +114,7 @@ export function FullInvoiceTemplate({
       <Separator className="my-8" />
 
       {/* Invoice Details */}
-      <div className="mb-8 flex justify-between">
+      <div className="mb-8 flex justify-between gap-4">
         <div>
           <h3
             className={`mb-2 font-semibold ${isDarkPreview ? 'text-foreground/70' : 'text-black'}`}

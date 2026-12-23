@@ -75,9 +75,9 @@ export default async function InvoiceDetailsPage({
         createDescription={t('ws-invoices.create_description')}
       />
       <Separator className="my-4" />
-      <div className="grid h-fit gap-4 md:grid-cols-2">
+      <div className="grid h-fit grid-cols-1 gap-4 md:grid-cols-2">
         <div className="flex h-full flex-col gap-4">
-          <div className="grid h-fit gap-2 rounded-lg border p-4">
+          <div className="grid h-fit grid-cols-1 gap-2 rounded-lg border p-4">
             <div className="font-semibold text-lg">
               {t('invoices.basic-info')}
             </div>
@@ -167,7 +167,7 @@ export default async function InvoiceDetailsPage({
         </div>
 
         <div className="flex h-full flex-col gap-4">
-          <div className="grid h-fit gap-2 rounded-lg border p-4">
+          <div className="grid h-fit grid-cols-1 gap-2 rounded-lg border p-4">
             <div className="font-semibold text-lg">
               {t('invoices.products')}
             </div>
@@ -191,7 +191,7 @@ export default async function InvoiceDetailsPage({
             )}
           </div>
           <div className="h-fit rounded-lg border p-4">
-            <div className="grid h-full content-start gap-2">
+            <div className="grid h-full grid-cols-1 content-start gap-2">
               <div className="font-semibold text-lg">
                 {t('workspace-inventory-tabs.promotions')}
               </div>
@@ -248,9 +248,10 @@ function DetailItem({
 }) {
   if (!value) return undefined;
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex items-center gap-1 [&>svg]:shrink-0">
       {icon}
-      <span className="font-semibold">{label}:</span> {value}
+      <span className="shrink-0 font-semibold">{label}:</span>
+      <div className="wrap-anywhere min-w-0">{value}</div>
     </div>
   );
 }
