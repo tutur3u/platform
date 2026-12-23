@@ -66,7 +66,7 @@ update auth.users set raw_app_meta_data=raw_app_meta_data-'employee_onboarding' 
 select is(private.employee_inbound_mailbox('finalize-fixture@tuturuuu.com',(select id from private.mail_domains where domain='tuturuuu.com')),jsonb_build_object('managed',true,'mailbox',null,'reason','suspended'),'missing employee marker denies exact delivery and ordinary catch-all fallback');
 update auth.users set raw_app_meta_data=raw_app_meta_data||'{"employee_onboarding":true}'::jsonb where id='00000000-0000-4000-8000-000000009912';
 update private.mail_mailboxes set status='disabled' where address='finalize-fixture@tuturuuu.com';
-select is(private.employee_inbound_mailbox('finalize-fixture@tuturuuu.com',(select id from private.mail_domains where domain='tuturuuu.com'))->'mailbox','null'::jsonb,'disabled employee recipient blocks catch-all');
+select is(private.employee_inbound_mailbox('finalize-fixture@tuturuuu.com',(select id from private.mail_domains where domain='tuturuuu.com')),jsonb_build_object('managed',true,'mailbox',null,'reason','integrity'),'disabled employee recipient blocks catch-all');
 update private.mail_mailboxes set status='active' where address='finalize-fixture@tuturuuu.com';
 update private.mail_mailbox_members set user_id='00000000-0000-4000-8000-000000009911' where mailbox_id=(select id from private.mail_mailboxes where address='finalize-fixture@tuturuuu.com');
 select is(private.employee_inbound_mailbox('finalize-fixture@tuturuuu.com',(select id from private.mail_domains where domain='tuturuuu.com'))->'mailbox','null'::jsonb,'foreign owner blocks employee inbound delivery');
@@ -76,7 +76,7 @@ update private.mail_domains set status='disabled' where domain='tuturuuu.com';
 select is(private.employee_inbound_mailbox('finalize-fixture@tuturuuu.com',(select id from private.mail_domains where domain='tuturuuu.com'))->'mailbox','null'::jsonb,'inactive domain blocks employee delivery');
 update private.mail_domains set status='active' where domain='tuturuuu.com';
 update auth.users set banned_until=now()+interval '1 day' where id='00000000-0000-4000-8000-000000009912';
-select is(private.employee_inbound_mailbox('finalize-fixture@tuturuuu.com',(select id from private.mail_domains where domain='tuturuuu.com'))->'mailbox','null'::jsonb,'banned employee mail cannot fall into catch-all');
+select is(private.employee_inbound_mailbox('finalize-fixture@tuturuuu.com',(select id from private.mail_domains where domain='tuturuuu.com')),jsonb_build_object('managed',true,'mailbox',null,'reason','suspended'),'banned employee mail cannot fall into catch-all');
 select lives_ok($$select private.employee_access_preflight('00000000-0000-4000-8000-000000009910','00000000-0000-4000-8000-000000009912','finalize-fixture@tuturuuu.com',false)$$,'disabled fully provisioned employee can pass restoration preflight');
 select is(private.employee_inbound_mailbox('unknown-fixture@tuturuuu.com',(select id from private.mail_domains where domain='tuturuuu.com'))->>'managed','false','ordinary unknown recipient retains legacy catch-all policy');
 select * from finish();

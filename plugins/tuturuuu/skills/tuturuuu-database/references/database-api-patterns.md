@@ -285,8 +285,8 @@ No non-disposable apply is authorized by this verifier or the proposal migration
   Keep an explicit assertion when membership is part of permission admission.
 
 - Feedback schema qualification uses the maintained hosted employee schema
-  workflow's default-off `include_feedback` test profile: foundation172 plus
-  feedback106, with same-database type generation and owned cleanup. All profiles
+  workflow's default-off `include_feedback` test profile: foundation171 plus
+  feedback125, with same-database type generation and owned cleanup. All profiles
   still apply the full tracked migration snapshot; the flag does not gate SQL
   application or activate the feature. Isolate old matrix children from inherited
   feedback dispatch flags while keeping feedback controls explicit. Keep the
@@ -333,7 +333,7 @@ No non-disposable apply is authorized by this verifier or the proposal migration
 ## Personal journal qualification
 
 Use the existing disposable Linux schema workflow's `include_personal_journal`
-profile for the full selected migration snapshot, 172 foundation plus 24 journal
+profile for the full selected migration snapshot, 171 foundation plus 24 journal
 rollback assertions and same-database private RPC type generation. Keep employee
 journal/HTTP/RESTORE/address-migration profiles off for this selection. Require the exact-source
 receipt, fixture/type digests and positive cleanup; provider, explicit consent and runtime
@@ -438,7 +438,7 @@ qualification runbook for target counts, control binding and unexecuted-proof li
 ### Chat initial-settings qualification
 
 Use the existing employee schema lifecycle's default-off
-`include_chat_initial_settings` profile for foundation172 + chat25 = 197, never
+`include_chat_initial_settings` profile for foundation171 + chat25 = 196, never
 append chat to every historical profile. Reject other optional profiles and
 structured provenance together with chat. Require the same-database committed
 synthetic RPC/readback → actual Web POST → strict Dart repository bridge, exact

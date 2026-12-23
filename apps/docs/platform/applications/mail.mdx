@@ -1051,9 +1051,9 @@ confirmed account with that address, then the catch-all of the domain that
 received the message. An existing mailbox that is not active is never recreated,
 so its mail goes to the catch-all.
 For managed employee addresses, both SES and Cloudflare require the current
-confirmed identity and active owned mailbox before delivery. Offboarded and
-not-yet-started employee addresses go to the catch-all; any other ineligible
-employee address is refused.
+confirmed identity and active owned mailbox before delivery. An address reserved
+before its account exists goes to the catch-all; any other ineligible employee
+address, a disabled employee's included, is refused.
 Unmanaged addresses use the domain's ordinary routing.
 Coverage lives in `inbound/ingest.test.ts` and `employee-finalization.sql`.
 The database audits each settings change with the actor and the before and after
@@ -2491,9 +2491,11 @@ mailboxes on `@tuturuuu.com` alongside personal inboxes.
      readable member (or a confirmed active Tuturuuu account owning the address)
      receives exact delivery.
   3. Otherwise, the domain's active catch-all mailbox (which must itself have
-     at least one active readable member) receives the message. Offboarded or
-     pre-flight reserved employee addresses route to catch-all with a
-     `former: <local-part>` label so catch-all readers can distinguish them.
+     at least one active readable member) receives the message. Pre-flight
+     reserved employee addresses route to catch-all with a
+     `former: <local-part>` label so catch-all readers can distinguish them. A
+     disabled employee's address is refused instead; the routing code also knows
+     an `offboarded` reason, but no employee state produces it.
 - **Database and code invariants**: Triggers on `private.mail_mailbox_members`
   and `private.mail_domains` refuse removing or demoting the last active
   readable member/owner/manager of an active shared mailbox, refuse removing

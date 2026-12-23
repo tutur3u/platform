@@ -56,7 +56,7 @@ test('canonical address selection includes the frozen actual adoption41 packet',
     41
   );
   assert.equal(receipt().schemaQualified, true);
-  assert.equal(receipt().assertions, 253);
+  assert.equal(receipt().assertions, 252);
 });
 
 for (const [name, mutate] of [

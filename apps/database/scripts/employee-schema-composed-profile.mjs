@@ -39,19 +39,19 @@ const sourceFiles = [
   ],
   [
     'apps/database/supabase/tests/employee-administrator.sql',
-    '2408463b4caaccd5d20253a57383976b991f1480e79929eb1ffff4ac3686f08e',
+    'c1bfdcbdcb148db0d3dab59baa37923494b5835efa2896335d1c439004d42b05',
   ],
   [
     'apps/database/supabase/tests/employee-creation-operations.sql',
-    '7bdb976426f51518d7cc69fef90d4b95a3ec957a198ae2493c96756a0d118ff5',
+    'a92343b5d41355da5fc346445b7a07b868999852d94f770604ab3bae63e9efbf',
   ],
   [
     'apps/database/supabase/tests/employee-creation-reserved-preflight.sql',
-    '5a9a6e9e216b4cf334d433a2b5417c4978d0cfd396bfec885ae6666afb80d019',
+    'e55a7fb05d3ef333ea11c31a87a05675b528e89e0ec7c0b5af53cadff27e8b77',
   ],
   [
     'apps/database/supabase/tests/employee-finalization.sql',
-    '474366a07604765fd7efa1d678f209b6057528c32becef590a9c69763cb137b3',
+    'a23c76bcdd995d9bd86cb0c1eea5f59af24ec61ad75802994b81f6c75107e78e',
   ],
   [
     'apps/database/supabase/tests/employee-identity-contract.sql',
@@ -59,7 +59,7 @@ const sourceFiles = [
   ],
   [
     'apps/database/supabase/tests/employee-restoration.sql',
-    'f07d034034c88c17a357bc23c9a39ffc368af2e1030303bfe65d9cd10281ccd1',
+    '68f3caa02a4f38e114b232b8a28e96731c7d17f2a4d34969a6fe6a49ba09a593',
   ],
   [
     'apps/database/supabase/tests/employee-signup-guards.sql',
@@ -103,15 +103,15 @@ const sourceFiles = [
   ],
   [
     'apps/web/src/lib/infrastructure/employee-creation-journal.test.ts',
-    'd0ac20220daf0296d76efe3fc34364f3078327d9cfefd202d6091789c099bdd4',
+    '16e9e1b5e40dc6ae21db1959bc1cdcd552e650cbf8e65e9eed301bea2b135873',
   ],
   [
     'apps/web/src/lib/infrastructure/employee-creation-journal.ts',
-    '6e7681ff28db9ef657ecd3891009b6f2af97f70856900aa8c28d5c0b1332600e',
+    '86cea04fdd7618d89840dd355775e7f07f79826260145806a864a52e96450643',
   ],
   [
     'apps/web/src/lib/infrastructure/employee-creation-operation-store.test-fixture.ts',
-    '92ec5d6a8ab159407c62dae87d6d5ba17bda0a1df95136b131fe2578ae7b05e3',
+    'ef60c0fb30dc82310143321dafa2cd1f38521e9579bbd65561d23e1a36c1100c',
   ],
   [
     'apps/web/src/lib/infrastructure/employee-creation-operation-store.test.ts',
@@ -123,7 +123,7 @@ const sourceFiles = [
   ],
   [
     'apps/web/src/lib/infrastructure/employee-creation-phase-adapter.test.ts',
-    '42644ebe75ba15af5e532fbc0be7ea80e417f1ea010c871482beeb2f7a8e6eaa',
+    '70805dc2e0b4dd10fe5f5ddabc85fe793a5f062748f7f1a16ec006590933a455',
   ],
   [
     'apps/web/src/lib/infrastructure/employee-creation-phase-adapter.ts',
@@ -139,7 +139,7 @@ const sourceFiles = [
   ],
   [
     'apps/web/src/lib/infrastructure/employee-creation-supplier.test.ts',
-    '2293ff642f44c3b6595adde6415862d781ec016439520fab8b3359d46dca41cd',
+    'c7811f99a6da5045443b14c875e2273aaa8b461773938ad3f7893529af8b6409',
   ],
   [
     'apps/web/src/lib/infrastructure/employee-creation-supplier.ts',
@@ -151,7 +151,7 @@ const sourceFiles = [
   ],
   [
     'packages/inventory-core/package.json',
-    '216fd6711ca2a387f961deed3ee2f3205f71d7aae6459ede0622489becd40de1',
+    '1a9b35154f0894707055c1e5bf1cb675776f76daf35a599a6f015acb39a9decb',
   ],
   [
     'packages/inventory-core/src/lib/infrastructure/employee-sql/employee-creation-database-readiness.ts',
@@ -192,7 +192,7 @@ const migrations = [
 ].map((file) => sourceFile(`apps/database/supabase/migrations/${file}`));
 const packets = [
   ['employee-signup-guards.sql', 25, 'foundation'],
-  ['employee-administrator.sql', 20, 'foundation'],
+  ['employee-administrator.sql', 19, 'foundation'],
   ['employee-finalization.sql', 34, 'foundation'],
   ['employee-identity-contract.sql', 52, 'foundation'],
   ['employee-restoration.sql', 41, 'foundation'],

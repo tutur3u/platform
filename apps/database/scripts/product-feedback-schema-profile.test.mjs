@@ -53,7 +53,7 @@ test('feedback appends exactly 125 assertions after the original employee founda
     { file: 'product-feedback-staff-inbox.sql', assertions: 41 },
     { file: 'product-feedback-staff-eligibility.sql', assertions: 31 },
   ]);
-  assert.equal(receipt().assertions, 297);
+  assert.equal(receipt().assertions, 296);
   assert.equal(receipt().scope, 'employee-creation-restoration-feedback');
   assert.equal(receipt().schemaQualified, true);
   assert.equal(receipt().providerQualified, false);
@@ -81,11 +81,11 @@ test('feedback selection is separate from every existing optional profile', () =
   for (const value of [null, 'true', 1])
     assert.throws(() => selectSchemaPackets(false, false, false, value));
   for (const [journal, personal, address, count] of [
-    [false, false, false, 172],
-    [true, false, false, 324],
-    [false, true, false, 196],
-    [false, false, true, 253],
-    [true, false, true, 405],
+    [false, false, false, 171],
+    [true, false, false, 323],
+    [false, true, false, 195],
+    [false, false, true, 252],
+    [true, false, true, 404],
   ]) {
     const selected = selectSchemaPackets(journal, personal, address, false);
     assert.deepEqual(selected, selectSchemaPackets(journal, personal, address));

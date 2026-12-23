@@ -7,7 +7,7 @@ on:
         required: true
         type: string
       structured_provenance:
-        description: Diagnostic-only two-statement provenance; never 172 qualification
+        description: Diagnostic-only two-statement provenance; never 171 qualification
         required: false
         default: false
         type: boolean
@@ -72,7 +72,7 @@ on:
         default: false
         type: boolean
       include_chat_initial_settings:
-        description: Standalone foundation172 plus chat25 and real SQL to Web to Dart creation receipts; excludes all optional profiles and structured provenance
+        description: Standalone foundation171 plus chat25 and real SQL to Web to Dart creation receipts; excludes all optional profiles and structured provenance
         required: false
         default: false
         type: boolean

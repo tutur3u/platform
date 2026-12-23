@@ -3,7 +3,7 @@ import { assertStrictTap } from './programming-database-tap.mjs';
 
 export const foundationPackets = Object.freeze([
   ['employee-signup-guards.sql', 25],
-  ['employee-administrator.sql', 20],
+  ['employee-administrator.sql', 19],
   ['employee-finalization.sql', 34],
   ['employee-identity-contract.sql', 52],
   ['employee-restoration.sql', 41],

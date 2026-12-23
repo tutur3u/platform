@@ -139,7 +139,7 @@ const complete = () => ({
   },
 });
 
-test('default/historical selections are unchanged; chat is standalone 172+25 only', () => {
+test('default/historical selections are unchanged; chat is standalone 171+25 only', () => {
   assert.equal(selectChatInitialSettings(undefined), false);
   assert.equal(selectChatInitialSettings('false', { HTTP: 'true' }), false);
   assert.equal(selectChatInitialSettings('true'), true);
@@ -161,12 +161,12 @@ test('default/historical selections are unchanged; chat is standalone 172+25 onl
       /standalone/
     );
   for (const [flags, count] of [
-    [[false, false, false, false], 172],
-    [[true, false, false, false], 324],
-    [[false, true, false, false], 196],
-    [[false, false, true, false], 253],
-    [[false, false, false, true], 297],
-    [[true, false, true, false], 405],
+    [[false, false, false, false], 171],
+    [[true, false, false, false], 323],
+    [[false, true, false, false], 195],
+    [[false, false, true, false], 252],
+    [[false, false, false, true], 296],
+    [[true, false, true, false], 404],
   ]) {
     assert.deepEqual(
       selectSchemaPackets(...flags),
@@ -198,7 +198,7 @@ test('selected schema receipt cannot qualify with missing bridge evidence', () =
     cleanupSucceeded: true,
     chatInitialSettings: true,
   };
-  assert.equal(schemaReceipt(options).assertions, 197);
+  assert.equal(schemaReceipt(options).assertions, 196);
   assert.equal(schemaReceipt(options).schemaQualified, false);
   assert.equal(
     schemaReceipt({ ...options, chatInitialSettingsQualified: true })

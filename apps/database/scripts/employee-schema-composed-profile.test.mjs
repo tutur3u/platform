@@ -43,7 +43,7 @@ function input() {
 const evaluate = (value = input()) =>
   evaluateEmployeeComposedPackets(value, source);
 
-test('explicit profile retains foundation172 and requires journal48 plus repair61', () => {
+test('explicit profile retains foundation171 and requires journal48 plus repair61', () => {
   const profile = selectEmployeeComposedProfile(name);
   assert.equal(profile.baseSourceSha, base);
   assert.equal(profile.sourceFiles.length, 40);
@@ -202,9 +202,9 @@ for (const binding of [
 test('synthetic valid transcripts validate281 without asserting execution or account delivery', () => {
   const result = evaluate();
   assert.equal(result.packetTranscriptValidated, true);
-  assert.equal(result.foundationAssertions, 172);
+  assert.equal(result.foundationAssertions, 171);
   assert.equal(result.additionalAssertions, 109);
-  assert.equal(result.assertions, 281);
+  assert.equal(result.assertions, 280);
   assert.equal(result.packets.length, 7);
   for (const key of [
     'schemaQualified',
@@ -323,7 +323,7 @@ test('the unchanged foundation profile still reports exactly its original172 con
     cleanupSucceeded: true,
   });
   assert.deepEqual(after, before);
-  assert.equal(after.assertions, 172);
+  assert.equal(after.assertions, 171);
   assert.equal(after.scope, 'employee-creation-restoration');
 });
 
