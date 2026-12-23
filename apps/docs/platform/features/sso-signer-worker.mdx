@@ -418,10 +418,10 @@ Hyperdrive credential is ever committed.
 4. **Binding.** Set the repository variable `SSO_SIGNER_HYPERDRIVE_ID` to that
    configuration's id (an id, not a credential) and
    `SSO_SIGNER_TRANSACTION_CHECK` to `database`, then publish the signer.
-5. **Acceptance.** In production, with the fence `running` only for the
-   check and one enabled client with only the staff account assigned, sign one login end to end with a staff account, and
-   check as `sso_signer` that `select 1 from private.sso_transactions` is
-   refused. Then prove no reply is cached: as `postgres`, read `calls` from
+5. **Acceptance.** Check as `sso_signer` that `select 1 from private.sso_transactions`
+   is refused. The first signed login is the first tester's, in the order of the
+   [Claude SSO pilot runbook](/platform/features/sso-claude-pilot-runbook#set-up-order).
+   Before it, prove no reply is cached: as `postgres`, read `calls` from
    `extensions.pg_stat_statements` for user `sso_signer` and the
    confirmation statement; send two identical probes (the same
    `CONFIRMATION_STATEMENT` with the same random transaction ID, client and
@@ -456,17 +456,19 @@ DNS and flag changes alike):
    every client disabled. Then write the production secrets and
    kid map (one key set per environment, above) and enable the transaction
    check.
-3. **Staff verification.** Set the fence to `running` with
+3. **First live proof.** Set the fence to `running` with
    `sso-signer-fence.yaml`, which calls `ControlEntry` over a remote service
-   binding, for the verification window only, sign in with staff accounts against the
-   local Node-SAML SP and then the pilot SP, and confirm the refusals (another
-   environment, a replayed transaction, a stopped fence). Return the fence to
-   `stopped` unless the pilot continues. An optional local `wrangler dev`
+   binding. Run the
+   [refusal checks](/platform/features/sso-claude-pilot-runbook#refusal-checks-before-the-first-login),
+   then the first tester signs in to Claude, then the remaining refusal checks.
+   Production gets no test service provider, because it would need a second signing key.
+   Set the fence to `stopped` if anything is unexpected. An optional local `wrangler dev`
    replay of the sealed artifact may precede the deploy; nothing blocks on a
    staging smoke.
-4. **Rollback**, in order of speed: set the fence to `stopped` (or deploy
-   `SSO_SIGNER_FENCE_FLOOR: 'stopped'`); turn `SSO_SAML_ENABLED` off; roll back
-   to the previous Worker deployment. `apps/web` holds no signing key, so a
+4. **Stopping**, in order of speed: disable the client; set the fence to `stopped`
+   (or deploy `SSO_SIGNER_FENCE_FLOOR: 'stopped'`); turn `SSO_SAML_ENABLED` off.
+   [Going back to an older version](/platform/features/sso-claude-pilot-runbook#going-back-to-an-older-version)
+   needs the fence `stopped` first. `apps/web` holds no signing key, so a
    stopped Worker refuses every SAML sign-in; Claude users sign in by email
    link while Require SSO is off. A production kid is written only by the release
    authority, and rotation follows the dual-publish schedule in the design.

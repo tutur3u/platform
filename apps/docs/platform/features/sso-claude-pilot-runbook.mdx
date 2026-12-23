@@ -1,7 +1,7 @@
 ---
 title: "Claude SSO pilot runbook"
 description: "How the release authority publishes the signer, adds the SSO bindings to Web, turns the Claude pilot on for named people, stops it and rotates its key."
-updatedAt: "2026-12-22"
+updatedAt: "2026-12-23"
 audience: developers
 ---
 
@@ -22,8 +22,11 @@ This page is the order of work.
   and the organization.
 - A Claude Owner who can sign in by email link is confirmed first and is never
   assigned to the application. This is the way back in.
-- One or two named people are assigned. Their addresses are entered on the
-  management page at setup and appear in no code, commit, variable or log.
+- One or two named people are assigned, the first tester alone at first. Their
+  addresses are entered on the management page at setup and appear in no code,
+  commit, variable or log.
+- The first tester's login is the first live proof of the whole path. There is no
+  test service provider in production: it would need a second signing key there.
 - The first tester is a named person with their own account, not a shared
   mailbox and not the Owner above. They need: a member seat in the workspace,
   a confirmed address on the approved domain, an authenticator app set up in
@@ -57,31 +60,70 @@ for each person, by user ID and without printing an address:
 SELECT private.staff_identity_verified('<user id>');
 ```
 
-Name the person only if it returns `true`. It is `false` when any Microsoft
-identity on the account is outside the company tenant, or when no company tenant
-is configured. Repeat the check if the person links another sign-in method.
+Run it as `postgres`: every client role and the service role lack the right to call
+it. Name the person only if it returns `true`. It is `false` when a Microsoft
+identity on the account is outside the company tenant, and for every account with a
+Microsoft identity while no company tenant is configured. An account without one
+passes on its confirmed address.
+
+Repeat the check right before enabling the client and right before each person's
+first login. Nothing reports that a person linked another sign-in method.
 
 Before SSO opens to more than the pilot people, the database must enforce this in
 `private.sso_email_approved`, with tests for an account that has only a Microsoft
 identity, one with several sign-in methods, one from another tenant, and a missing
 tenant setting.
 
+## Protected environments
+
+**Hard stop: no signer workflow is started before this is done.** GitHub creates a
+missing environment, without any protection, as soon as a job names it. Both signer
+workflows check the environment first and refuse, but the order is not left to them.
+
+| Environment | It must have |
+| --- | --- |
+| `sso-signer-production` | One allowed branch, `main`; no tag; at least one required reviewer; no bypass for administrators |
+| `web-vinext-production-publish` | One allowed branch, `main` |
+
+Create `sso-signer-production` with these settings, read them back, and only then
+add a value or a secret to it:
+
+```bash
+gh api repos/tutur3u/platform/environments/sso-signer-production
+gh api repos/tutur3u/platform/environments/sso-signer-production/deployment-branch-policies
+```
+
+The reviewer compares the full commit ID with the reviewed one, and the values in
+the next section with the planned ones, before approving. If one account can both
+start and approve a run, the gate is one person: the release authority accepts that
+in writing or names a second account.
+
 ## Values and where they live
 
-Public values are GitHub **repository variables**. Both the build and the
-protected publish job read them, and a publish refuses a build made from
-different values.
+Public values are GitHub variables. The build reads the **repository variable**.
+The publish job reads the variable of its protected environment if there is one, and
+refuses a build made from another value. Set each value in both places: with the
+repository variable alone, both jobs read the same one, and whoever can edit it
+decides alone.
+
+- On `sso-signer-production` too: every `SSO_SIGNER_*` value that is not empty, except
+  the two switches named in the table, and `SSO_SAML_TRUSTED_CERTIFICATES`.
+- On `web-vinext-production-publish` too: `SSO_SAML_ENABLED` and
+  `SSO_SAML_TRUSTED_CERTIFICATES`.
+
+A change to the Web switch or list makes every Web build that is already running fail
+at its publish. Tell whoever runs Web releases first.
 
 | Variable | Used by | Value |
 | --- | --- | --- |
-| `SSO_SIGNER_PUBLICATION_READY` | Signer | `true` allows a publish |
+| `SSO_SIGNER_PUBLICATION_READY` | Signer | Switch, on the repository alone: `true` allows a publish |
 | `SSO_SIGNER_ENV` | Signer | `production` |
 | `SSO_SIGNER_HYPERDRIVE_ID` | Signer | ID of the `sso_signer` Hyperdrive configuration, caching off |
 | `SSO_SIGNER_TRANSACTION_CHECK` | Signer | `database` |
 | `SSO_SIGNER_PERMIT_PUBLIC_KEY` | Signer | Base64url raw Ed25519 public key |
 | `SSO_SIGNER_KEYS` | Signer | Key map; empty until the signing key is in the Worker |
 | `SSO_SIGNER_FENCE_FLOOR`, `SSO_SIGNER_DAILY_BUDGET` | Signer | Empty for the defaults |
-| `SSO_SIGNER_BINDING_ENABLED` | Web | `true` adds the SSO bindings; never set back |
+| `SSO_SIGNER_BINDING_ENABLED` | Web | Switch, on the repository alone: `true` adds the SSO bindings; never set back |
 | `SSO_SAML_ENABLED` | Web | `true` turns sign-in on; anything else is off |
 | `SSO_SAML_TRUSTED_CERTIFICATES` | Web and signer | The [certificate list](/platform/features/sso#which-certificates-a-client-may-use) |
 
@@ -90,64 +132,83 @@ environment admits.
 
 | Environment | Secrets |
 | --- | --- |
-| `sso-signer-production` (branch `production` only, required reviewer) | `SSO_SIGNER_CLOUDFLARE_API_TOKEN`, `SSO_SIGNER_REQUEST_KEY`, `SSO_SIGNER_CONTROL_KEY` |
+| `sso-signer-production` | `SSO_SIGNER_CLOUDFLARE_API_TOKEN`, `SSO_SIGNER_REQUEST_KEY`, `SSO_SIGNER_CONTROL_KEY` |
 | `web-vinext-production-publish` | `SSO_SAML_TRANSACTION_SECRET`, `SSO_SIGNER_REQUEST_KEY`, `SSO_SIGNER_PERMIT_KEY` |
 
 `SSO_SIGNER_REQUEST_KEY` is the same value in both. The signing key secret
-`SSO_SIGNING_KEY_<KID>` is written to the Worker directly (step 4).
+`SSO_SIGNING_KEY_<KID>` is written to the Worker directly (step 5).
 
 `SSO_SAML_ENABLED` is a deployment value and not an entry in the feature-flag
 catalog. The catalog's families are read from the database or a mobile build,
 and this switch must stay off when the database cannot be read.
 
+## Which commit a signer run uses
+
+**SSO Signer Cloudflare** takes one full commit ID. A publish is refused unless that
+commit is on `main` and its required checks are green. `main` tests only some of its
+commits, so the newest one often does not qualify; name the reviewed one. After the
+approval the run reads the live signer and refuses a commit older than that one. A
+repeated run never publishes: start a new one. No push publishes the signer.
+
+**SSO Signer Fence** needs the same kind of commit for `running`. `stopped` waits for
+no check. Every publish, and a fence `read`, shows the live signer's version, commit,
+fence floor and, for each key, its client, ACS URLs, email domains and certificate
+fingerprint. These come from Cloudflare, not from the variables.
+
 ## Set-up order
 
 Stop at the first step that does not give the expected result.
 
-1. **Migrations.** Apply them through the gated workflow at a quiet time
+1. **Protected environments.** Finish
+   [the section above](#protected-environments) and read both back.
+2. **Migrations.** Apply them through the gated workflow at a quiet time
    ([why](/platform/features/sso#runbook-for-a-later-pilot)), then run the
    read-only role check in the
    [release checklist](/platform/features/sso-signer-worker#release-checklist-one-key-set-per-environment).
-2. **Database login.** Give `sso_signer` a password and create its Hyperdrive
+3. **Database login.** Give `sso_signer` a password and create its Hyperdrive
    configuration, as in
    [Enabling the transaction check](/platform/features/sso-signer-worker#enabling-the-transaction-check).
-3. **First signer publish, unable to sign.** Set the signer variables above with
-   `SSO_SIGNER_KEYS` empty, add the environment secrets, and dispatch
-   **SSO Signer Cloudflare** from `production` with `publish`. Then run
-   **SSO Signer Fence** with `read`. Expect `stopped (version 0)`.
-4. **Signing key.** On a trusted machine, in a private directory, create an RSA
+4. **First signer publish, unable to sign.** Set the signer variables above with
+   `SSO_SIGNER_KEYS` empty and add the environment secrets. Start **SSO Signer
+   Cloudflare** from `main` without `publish` first: it is the first check of a real
+   build's output. Then start it with `publish`. Then run **SSO Signer Fence** with
+   `read`. Expect `stopped (version 0)` and no keys.
+5. **Signing key.** On a trusted machine, in a private directory, create an RSA
    key of at least 2048 bits and its certificate. Write the PKCS8 private key to
    the Worker as `SSO_SIGNING_KEY_<KID>` with `cf workers secrets bulk-edit` and a
    mode `0600` file, never a command argument. Confirm the name, not the value,
-   with `cf workers secrets list`. Then delete the local private key.
-5. **Web bindings, sign-in off.** Set `SSO_SIGNER_BINDING_ENABLED=true` and
+   with `cf workers secrets list`, and delete the local private key. Then publish the
+   signer once more, still with `SSO_SIGNER_KEYS` empty. If Cloudflare reports a
+   conflict with the change just made, stop and report it; do not add `--force`.
+6. **Web bindings, sign-in off.** Set `SSO_SIGNER_BINDING_ENABLED=true` and
    `SSO_SAML_ENABLED=false`, add the three Web secrets, and make a normal Web
    release of all families. The publisher adds the whole set to `api-core` and
    `public-auth`, or nothing. Expect `404` from the metadata address.
-6. **Client.** On the workspace's **Single sign-on** page add the Claude
-   application with the entity ID and ACS URL from Claude's setup page. Set the
-   approved domain to the company domain alone, and the email NameID only if
-   Claude requires it. Naming a person on another domain is refused. Leave it
-   disabled. After the Microsoft account check, assign the named people and check
-   the address shown for each.
-7. **List the certificate.** Compute the fingerprint from the certificate itself:
+7. **Client.** On the workspace's **Single sign-on** page add the Claude
+   application with the entity ID and ACS URL from Claude's setup page, and no other
+   ACS URL. Set the approved domain to the company domain alone, and the email NameID
+   only if Claude requires it. Leave it disabled. After the Microsoft account check,
+   assign **the first tester alone** and check the address shown.
+8. **List the certificate.** Compute the fingerprint from the certificate itself:
    `openssl x509 -in cert.pem -outform DER | openssl dgst -sha256 -r`. Set
    `SSO_SAML_TRUSTED_CERTIFICATES` to that client ID and fingerprint, and
    `SSO_SIGNER_KEYS` to the kid's entry, with `emailDomains` set to the company
    domain alone. A second person compares both with the certificate and the domain.
-8. **Publish both.** Publish the signer again. It refuses a key map whose
+9. **Publish both.** Publish the signer again. It refuses a key map whose
    certificate is not on the list, and Cloudflare refuses one whose private key
    is missing. Then make a Web release with `SSO_SAML_ENABLED=true`. Every client
    is still disabled and the fence is still `stopped`, so nobody can sign in.
-9. **Register.** On the management page, register the certificate under the same
-   kid and promote it. Right before enabling the client, read back its approved
-   domains and the signer's `emailDomains`, and list everyone who holds
-   `manage_sso_clients`, directly or through a role. Stop if any of these is wider
-   than planned. Then enable the client. Fetch the metadata without signing in
-   and compare its certificate with the listed fingerprint.
-10. **Prove it against the test service provider.** Follow
-    [staff verification](/platform/features/sso-signer-worker#deployment-plan),
-    with the fence `running` for that window only.
+10. **Register and enable.** On the management page, register the certificate under
+    the same kid and promote it. Right before enabling the client:
+    - read back its approved domains, its ACS URL and the people assigned;
+    - run **SSO Signer Fence** with `read`, and compare the live version's email
+      domains, ACS URLs, client and fingerprint with the planned ones;
+    - list everyone who holds `manage_sso_clients`, directly or through a role;
+    - repeat the Microsoft account check for the first tester.
+
+    Stop if any of these is wider than planned. Then enable the client. Fetch the
+    metadata without signing in and compare its certificate with the listed
+    fingerprint.
 11. **Connect Claude.** Confirm again that the email-link Owner can sign in and
     that both Require SSO switches and JIT are off. In Claude's setup, paste the IdP
     entity ID, sign-in URL and certificate. If it accepts only a metadata URL,
@@ -162,24 +223,69 @@ Stop at the first step that does not give the expected result.
     the recording as evidence, never a wildcard. The post arrives with
     `Origin: null` and no referrer; Claude's support or the first login shows
     whether the ACS accepts that.
-13. **First login.** Set the fence to `running`. The first tester signs in. Then
-    check that Claude's session outlasts the first few minutes, because the
-    response names a session end about two minutes after signing, and that each of
-    these is refused: an unassigned colleague, an old request
-    sent again, and a sign-in with the fence `stopped`. Assign the second person
-    only after these pass.
+13. **Refusals before the first login.** Set the fence to `running` and run every
+    check in [the next section](#refusal-checks-before-the-first-login). The first
+    tester does not sign in yet.
+14. **First login.** Right before it, confirm in Claude that Require SSO is off for
+    the parent and the organization, and that an Owner who is not assigned here can
+    still sign in by email link: that Owner does so now. Repeat the Microsoft account
+    check. Then the first tester signs in. If anything is unexpected,
+    [disable the client, then stop the fence](#stopping-sign-in), and look into it
+    only after that.
+15. **Refusals after the first login.** At once, check that Claude's session outlasts
+    the first few minutes, because the response names a session end about two minutes
+    after signing, and that each of these is refused: the same request sent again, the
+    same person after being unassigned, and a sign-in with the fence `stopped`.
+    Assign the second person only after all of them pass, and after that person's
+    Microsoft account check.
+
+## Refusal checks before the first login
+
+Tuturuuu refuses these before it asks the signer, so none of them may end in a signed
+reply. The fence is `running`, so that a refusal does not come from the stop. Start a
+new sign-in from Claude for each one, in a private window with the network panel open:
+a request works once, and a second use is refused for that reason alone.
+
+| Case | How | Expected |
+| --- | --- | --- |
+| Signed out | Start a sign-in and do not sign in to Tuturuuu | The Tuturuuu sign-in page, and nothing after it |
+| Not assigned | A colleague with a company address signs in to Tuturuuu | Refused; no consent to give |
+| Wrong domain | Try to assign a workspace member whose address is on another domain, then let them sign in | The assignment is refused, and so is the sign-in |
+| Unknown request | Open the sign-in address without a request, and with a random client ID | Refused both times |
+| Altered request | Block the Tuturuuu address in the network panel, copy it, change one character in the middle of `SAMLRequest`, then open it | Refused |
+| Expired request | Block the Tuturuuu address in the network panel, copy it, and open it for the first time after six minutes | Refused |
+
+In every case the network panel shows no post to Claude's ACS. Afterwards run this with
+an approved read-only production query, as `postgres`:
+
+```sql
+SELECT count(*) FILTER (WHERE event_type = 'issuance.signed') AS signed,
+       count(*) AS events
+FROM private.sso_audit_events
+WHERE client_id = '<client id>';
+```
+
+Expect `signed` to be `0` and `events` to be more than `0`. If `events` is `0`, the
+query cannot see the table and proves nothing. If a reply was signed, disable the
+client, set the fence to `stopped`, and do not go on to the first login.
+
+## Records
 
 Record the exact commit, run links, version IDs, fence versions, times and
 correlation IDs. Record no address, assertion or key.
 
 ## Stopping sign-in
 
-Fastest first. Each one is enough alone, and people keep signing in to Claude by
-email link while Require SSO is off.
+Each one is enough alone, and people keep signing in to Claude by email link while
+Require SSO is off. In an emergency do the first two, starting with whichever is at
+hand.
 
-1. **Stop fence.** Run **SSO Signer Fence** with `stopped`. It applies to the next
-   request and leaves the public metadata up.
-2. **Disable the client** on the management page. This also stops its metadata.
+1. **Disable the client** on the management page. It is one action, applies to the
+   next request, and waits for nobody. It also stops the client's metadata.
+2. **Stop fence.** Run **SSO Signer Fence** from `main` with `stopped`. It waits for a
+   runner and the environment's reviewer, but for no check and no other fence run.
+   Cancel any fence run that is still waiting with `running`: approving it later would
+   start signing again. Only a green run that prints `stopped` is a stop.
 3. **Database login.** `ALTER ROLE sso_signer NOLOGIN;` and end its sessions.
 4. **Web switch.** Set `SSO_SAML_ENABLED=false` and make a Web release. This is
    the slowest, and closes every SSO address.
@@ -188,15 +294,45 @@ None of them ends a Claude session that already exists. Do that in Claude. The
 fence command sends a change once. If it fails, `read` the fence before trying
 again.
 
-## Rolling back a release
+The fence command reports the stored record. While `SSO_SIGNER_FENCE_FLOOR` is
+`stopped` the signer refuses even if the record says `running`; `read` shows both. A
+signer refuses for up to 10 seconds after `running` is set.
 
-- **Signer**: restore the previous Worker version. The fence and the replay
-  records are kept, so a rollback cannot start signing or reuse a transaction.
-- **Web**: use the publisher's `rollback_run_id`. Restoring a version from
-  before the SSO bindings turns SSO off. The next release must still carry the
-  bindings, because the newest upload already holds the SSO secrets.
-- **Migration**: turn sign-in off first, then run the paired rollback at a quiet
-  time.
+## Going back to an older version
+
+A publish never goes back: it refuses a commit older than the live signer. Going back is
+a step of its own, with the release authority's go.
+
+An older version brings back its own key map and fence floor; assume that its secrets
+come back too. It can lift a stop that was made with the floor or an empty key map, and
+bring back a key that was removed since.
+
+**Signer**
+
+1. Disable the client, set the fence to `stopped`, and `read` it back.
+2. Take the version ID from the summary of the publish that made it. Never choose a
+   version whose key map holds a removed or exposed key.
+3. Send all traffic to it:
+
+   ```bash
+   cf workers deployments create --worker tuturuuu-sso-signer --strategy percentage \
+     --versions '[{"version_id":"<version id>","percentage":100}]'
+   ```
+
+4. `read` the fence again. Expect `stopped`, that version ID, and the planned keys,
+   domains and floor. The fence and replay records are kept, so a used transaction
+   stays used.
+5. Set the fence to `running` and enable the client only after the read-backs of
+   step 10 pass again.
+
+**Web**: disable the client first, then use the publisher's `rollback_run_id`. An older
+version brings back its own switch and certificate list, so it can turn sign-in on
+again or trust a removed certificate. One from before the SSO bindings turns SSO off.
+The next release must still carry the bindings, because the newest upload already holds
+the SSO secrets.
+
+**Migration**: turn sign-in off first, then run the paired rollback at a quiet
+time.
 
 ## Rotating the signing key
 
@@ -224,10 +360,16 @@ caller's secret and release Web, then publish the signer with the new key alone.
 A Web secret changes only with a release of a new commit; publishing the
 commit that already serves changes nothing.
 
+Before changing `SSO_SIGNER_CONTROL_KEY`, set the fence to `stopped`. Until the signer
+is published with the new key, the fence command answers `unauthorized`, so use the
+other ways to stop.
+
 ## What the tests prove
 
 | Check | Regression coverage |
 | --- | --- |
+| Who may start a signer run, and the protected environment's settings | `scripts/ci/sso-signer-admission.test.mjs`, `scripts/ci/sso-signer-workflow.test.mjs` |
+| Live read-back, and no publish of an older commit | `scripts/ci/sso-signer-live.test.mjs` |
 | Signer configuration, key map, list and publish rules | `scripts/ci/sso-signer-output-validation.test.mjs`, `scripts/ci/sso-signer-workflow.test.mjs`, `apps/sso-signer/src/config.test.ts` |
 | Web bindings: whole set, protected values, no removal | `scripts/ci/web-sso-bindings.test.mjs`, `apps/web/cloudflare/vinext/families.test.ts` |
 | Fence command | `scripts/ci/sso-signer-fence.test.mjs` |
@@ -235,4 +377,5 @@ commit that already serves changes nothing.
 Not covered before the first real use, and refused rather than assumed if they
 differ: how Cloudflare lists the new signer binding on an uploaded version, the
 fence command's connection to the deployed Worker, Claude's own request, and
-where its ACS redirects.
+where its ACS redirects. The tests check signed replies with an independent SAML
+library, not with Claude.

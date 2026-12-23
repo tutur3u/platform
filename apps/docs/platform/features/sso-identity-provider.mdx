@@ -439,9 +439,11 @@ production: the signer Worker with its stop fence `stopped` and
 `SSO_SAML_ENABLED` off. The pilot is gated per client: each client is disabled
 by default, and only people named on it can sign in. A shared staff secret is
 not used, because the browser arrives from the service provider by redirect or
-form post, which cannot carry a secret header. Named staff accounts verify it there, first against the local Node-SAML SP and RP
-harnesses and then against the pilot SP, with rollback ready (fence
-`stopped`, flag off, or the previous Worker deployment). Every production
+form post, which cannot carry a secret header. The Node-SAML SP and RP harnesses
+prove the protocol in tests only. A test service provider in production would need a
+second signing key there, so the first tester's login to the pilot SP is the first
+live proof, after refusal checks that need no Claude session and with a stop ready
+(client disabled, fence `stopped`, flag off). Every production
 deploy, secret, migration, DNS record and flag change still needs the release
 authority's exact-hash ACK. No separate Claude test organization exists, so
 the pilot runs on the production Tuturuuu Claude organization (Enterprise,
@@ -492,8 +494,8 @@ receipt and an exact-SQL ACK.
 2. **S2 Claude pilot**: [operator runbook](/platform/features/sso-claude-pilot-runbook),
    the signer and Web publish paths, the dark production
    deploy of the signer Worker (fence `stopped`, flag off, client disabled),
-   staff verification against the local Node-SAML SP, then the real Claude
-   test connection (needs USER actions and an Iris ACK).
+   refusal checks against the live signer, then the first tester's login to Claude
+   (needs USER actions and an Iris ACK).
 3. **S3 Remembered consent, per-client MFA age and constrained role grants**
    (D1, D2). Migration.
 4. **S4 OIDC provider core**: tables, discovery, JWKS, authorize, token and
