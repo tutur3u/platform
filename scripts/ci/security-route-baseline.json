@@ -2905,11 +2905,7 @@
   },
   {
     "file": "apps/tasks/src/app/api/v1/mira/tasks/complete/route.ts",
-    "digest": "b481de3ffc2d3cca812d78c6a2105ce32ac23d54b8b984ca50dd3c712d27684a"
-  },
-  {
-    "file": "apps/tasks/src/app/api/v1/mira/tasks/route.ts",
-    "digest": "28433b96449d3dce189e849bc40b01fda525ae750ad4f7986e335aa3f5f81ec7"
+    "digest": "71fc2bd70536cc156dd95f30c1538e303bab98dae46864d15d82c66137eecaec"
   },
   {
     "file": "apps/tasks/src/app/api/v1/roadmap/day-plan/route.ts",

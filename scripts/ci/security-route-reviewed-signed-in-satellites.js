@@ -278,6 +278,22 @@ module.exports = {
         ...workspaceRolePermissionImports,
       ],
     },
+  'apps/tasks/src/app/api/v1/mira/tasks/route.ts': {
+    ...review,
+    reviewer: 'independent reviewer (task lists)',
+    digest: 'ce1cbe893d7e268eaecfaff7eded5790f5bdf68974296af49abd83ba965e0bfd',
+    scope:
+      'GET requires a Supabase session (cookie or access bearer) or Platform/Calendar/Tasks app session (including Platform-target CLI access). With a workspace filter, canReadWorkspaceTasks must allow that workspace before tasks are read. Every listed task is then kept only if the caller may read its board, through its workspace or a live share; a task without a board is left out. Daily stats are read by the caller’s id.',
+    imports: [
+      ...commonImports,
+      'apps/tasks/src/lib/app-session-user.ts',
+      'packages/auth/src/cli-session.ts',
+      'packages/auth/src/supabase-session-user.ts',
+      'packages/supabase/src/next/user.ts',
+      'packages/supabase/src/request/server.ts',
+      'packages/utils/src/workspace-task-read-access.ts',
+    ],
+  },
   'apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/[taskId]/embedding/route.ts':
     {
       ...taskAnswersReview,

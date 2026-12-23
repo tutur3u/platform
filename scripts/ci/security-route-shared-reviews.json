@@ -140,7 +140,6 @@
       "155c55f2237fc9fc52aee8dc1bf4540069e7935bc516aa2da8e9d198b1336ad6  packages/utils/src/required-mfa-transfer.ts",
       "5caf06a962827a4bbac95983dbe626aaf926d28e79e242b47f09b3c2cad10504  packages/utils/src/session-assurance.ts",
       "675d63d40b7e628ddfc28f985b241e596338d13dd01652b3e8d0485e7be3a129  packages/utils/src/workspace-role-permissions.ts",
-      "44a734add5c3c975470a00366f51d749da65ed8cc7cf65690e35c10b3522b0c8  packages/utils/src/workspace-task-read-access.ts",
       "5f9f028e774fb2e42db2863c03726cbe6284087d51fd205490f9ab2762beeea1  packages/wiki-core/src/source/access.ts"
     ]
   },
@@ -233,6 +232,15 @@
     "review_by": "2027-01-21",
     "files": [
       "dd498f0e95f5b113e1fb5d1a6b979b59cfac68d6f7173045b95eef80c17049da  packages/utils/src/abuse-guard/select.ts"
+    ]
+  },
+  {
+    "scope": "Shared files that signed-in routes rely on. A review here holds for every route that names the file.",
+    "reviewer": "independent reviewer (task lists)",
+    "reviewed": "2026-12-23",
+    "review_by": "2027-01-21",
+    "files": [
+      "a79145ef293c6e949f47ed90a4fd2227e736dbe8b44d8785d361bc0a637b37e8  packages/utils/src/workspace-task-read-access.ts"
     ]
   },
   {
