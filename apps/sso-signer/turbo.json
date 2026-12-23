@@ -1,8 +1,6 @@
 {
   "$schema": "https://turborepo.com/schema.json",
-  "extends": [
-    "//"
-  ],
+  "extends": ["//"],
   "tasks": {
     "build": {
       "env": [
@@ -27,15 +25,8 @@
         "SSO_SIGNER_PERMIT_PUBLIC_KEY",
         "SSO_SIGNER_TRANSACTION_CHECK"
       ],
-      "inputs": [
-        "$TURBO_EXTENDS$",
-        ".dev.vars*",
-        ".env*"
-      ],
-      "outputs": [
-        "$TURBO_EXTENDS$",
-        ".cloudflare/types/**"
-      ]
+      "inputs": ["$TURBO_EXTENDS$", ".dev.vars*", ".env*"],
+      "outputs": ["$TURBO_EXTENDS$", ".cloudflare/types/**"]
     }
   }
 }

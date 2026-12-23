@@ -2,11 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { WEB_ACTIVE_MOUNTS_BINDING } from './web-mount-serving.mjs';
-import {
-  bindingMap,
-  header,
-  STAMP,
-} from './web-vinext-hosted-candidate.mjs';
+import { bindingMap, header, STAMP } from './web-vinext-hosted-candidate.mjs';
 import { sealedModules as modules } from './web-vinext-hosted-accept.mjs';
 import {
   creditsUpload,
@@ -30,9 +26,7 @@ export function buildConfig(target, before, workerName) {
   const assets = runtime.assets;
   const flags = ['global_fetch_strictly_public', 'nodejs_compat'];
   assert.ok(
-    emitted.name === workerName &&
-      !emitted.workersDev &&
-      !emitted.previewUrls,
+    emitted.name === workerName && !emitted.workersDev && !emitted.previewUrls,
     'Emitted worker identity differs'
   );
   assert.equal(emitted.compatibilityDate, runtime.compatibility_date);

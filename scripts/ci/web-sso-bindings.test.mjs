@@ -42,7 +42,9 @@ const emittedSet = (family, enabled = 'false', list = LIST) => ({
       { type: 'text', value },
     ])
   ),
-  ...Object.fromEntries(names[family].map((name) => [name, { type: 'secret' }])),
+  ...Object.fromEntries(
+    names[family].map((name) => [name, { type: 'secret' }])
+  ),
   ...(family === 'api-core' && {
     SSO_SIGNER: {
       type: 'worker',
@@ -74,16 +76,11 @@ const uploadedSet = (family, enabled = 'false', list = LIST) => [
 ];
 
 const servingVersion = (family, bindings = []) => {
-  const serving = version(
-    '00000000-0000-4000-8000-000000000001',
-    76,
-    PRIOR,
-    {
-      'workers/message': `vinext ${family} ${PRIOR}`,
-      'workers/tag': 'a'.repeat(64),
-      'workers/triggered_by': 'version_upload',
-    }
-  );
+  const serving = version('00000000-0000-4000-8000-000000000001', 76, PRIOR, {
+    'workers/message': `vinext ${family} ${PRIOR}`,
+    'workers/tag': 'a'.repeat(64),
+    'workers/triggered_by': 'version_upload',
+  });
   serving.resources.bindings.push(...structuredClone(bindings));
   return serving;
 };
@@ -147,7 +144,9 @@ for (const family of ['api-core', 'public-auth'])
     assert.equal(config.vars.SSO_SAML_ENABLED, 'false');
     // Only this Worker's own secrets are sent, in a file that does not stay.
     assert.deepEqual(
-      JSON.parse(readFileSync(join(target.dir, 'uploaded-secrets.json'), 'utf8')),
+      JSON.parse(
+        readFileSync(join(target.dir, 'uploaded-secrets.json'), 'utf8')
+      ),
       Object.fromEntries(names[family].map((name) => [name, SECRETS[name]]))
     );
     assert.equal(existsSync(join(target.dir, 'upload.secrets.json')), false);
@@ -292,7 +291,10 @@ test('an inactive upload of the first SSO release does not block the next one', 
 });
 
 test('only the two SSO Workers may carry the set, whole and exact', () => {
-  assert.equal(emittedWebSso('dashboard', { SITE: { type: 'text' } }), undefined);
+  assert.equal(
+    emittedWebSso('dashboard', { SITE: { type: 'text' } }),
+    undefined
+  );
   assert.throws(
     () => emittedWebSso('dashboard', emittedSet('public-auth')),
     /incomplete/u

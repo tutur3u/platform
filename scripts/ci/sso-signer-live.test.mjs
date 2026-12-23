@@ -105,10 +105,7 @@ test('a version made by a secret write takes the commit of its release', async (
 
 test('only a missing Worker counts as a first publish', async () => {
   const missing = [404, { success: false, errors: [{ code: 10007 }] }];
-  assert.equal(
-    await read([], (state) => (state.failure = missing)),
-    null
-  );
+  assert.equal(await read([], (state) => (state.failure = missing)), null);
   assertNotOlder(null, NEXT);
   for (const failure of [
     [403, { success: false, errors: [{ code: 10000 }] }],

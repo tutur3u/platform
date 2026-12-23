@@ -154,10 +154,7 @@ test('the emitted Worker must match its variables and stay private', () => {
     ['a preview build', (c) => (c.buildContext.isPreview = true)],
     ['another value', (c) => (c.worker.env.SSO_SIGNER_ENV.value = 'local')],
     ['an extra binding', (c) => (c.worker.env.EXTRA = { type: 'secret' })],
-    [
-      'a missing key secret',
-      (c) => delete c.worker.env.SSO_SIGNING_KEY_SAML_1,
-    ],
+    ['a missing key secret', (c) => delete c.worker.env.SSO_SIGNING_KEY_SAML_1],
     [
       'a key in plain text',
       (c) =>
@@ -176,9 +173,7 @@ test('the emitted Worker must match its variables and stay private', () => {
 });
 
 test('the command names the failed rule and never a value', (t) => {
-  const dir = mkdtempSync(
-    join(realpathSync(tmpdir()), 'sso-signer-output-')
-  );
+  const dir = mkdtempSync(join(realpathSync(tmpdir()), 'sso-signer-output-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const output = join(dir, '.cloudflare/output/v1');
   const worker = join(output, 'workers/default');

@@ -93,14 +93,11 @@ test('secrets reach the last steps alone, and never a private signing key', () =
   assert.match(readBack, /sso-signer-live\.mjs after$/mu);
   for (const step of [check, readBack])
     assert.deepEqual(secretsIn(step), ['SSO_SIGNER_CLOUDFLARE_API_TOKEN']);
-  assert.deepEqual(
-    secretsIn(deploy),
-    [
-      'SSO_SIGNER_CLOUDFLARE_API_TOKEN',
-      'SSO_SIGNER_REQUEST_KEY',
-      'SSO_SIGNER_CONTROL_KEY',
-    ]
-  );
+  assert.deepEqual(secretsIn(deploy), [
+    'SSO_SIGNER_CLOUDFLARE_API_TOKEN',
+    'SSO_SIGNER_REQUEST_KEY',
+    'SSO_SIGNER_CONTROL_KEY',
+  ]);
   assert.doesNotMatch(workflow, /SSO_SIGNING_KEY/u);
   const parsed = deploy.indexOf('secrets=$(');
   const run = deploy.indexOf('"$cf_bin" deploy --prebuilt');
