@@ -175,6 +175,12 @@ every Cloudflare write.
    mismatch or read error passes the record through unchanged and cf refuses
    the upload (`scripts/ci/satellite-upload-gate-drive-ack.mjs`, covered by
    its test and `satellite-upload-gate-drive-ack-mutations.mjs`).
+   A secret written through the script API sets the same flag. For the Workers
+   in `scripts/ci/pinned-secret-lineage.mjs`, the flag is deleted once per run,
+   until the same expiry, only while the named deployment serves the named newest
+   version alone and the reads prove its recorded history: pure secret writes on
+   a copy that runs exactly what a known build runs
+   (`scripts/ci/satellite-upload-gate-secret-ack.mjs`).
 3. **Stage at 0%.** A gradual deployment keeps the serving version at 100% and
    adds the new version at 0%.
 4. **Staged smoke.** Signed-out requests carry
