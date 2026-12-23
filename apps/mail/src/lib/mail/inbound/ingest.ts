@@ -9,6 +9,7 @@ import { createSnippet, sanitizeMailHtml, stripHtml } from '../html';
 import { safeErrorFields, safeLogUuid } from '../log-safety';
 import { isSenderBlocked } from '../sender-blocks/store';
 import { createLegacyS3Client } from '../storage';
+import { isKeptFromForwarding } from './automatic-sender';
 import { normalizeAddress, parseRawEmail } from './parser';
 import { resolveInboundMailbox } from './resolve-mailbox';
 import type { CatchAllLabel } from './routing';
@@ -357,7 +358,10 @@ export async function createInboundMessage(
   // Blocked mail is kept but never forwarded or auto-labelled.
   if (senderBlocked) return message;
   const target = await resolveForwardingMailbox(args.admin, args.mailbox);
-  if (target) {
+  if (
+    target &&
+    !(await isKeptFromForwarding(args.admin, target, args.parsed))
+  ) {
     // One internal hop only. Retain the source copy and original headers/body/
     // attachments. Never invoke target forwarding or send an SMTP message.
     const forwarded = await persistInboundMessage({ ...args, mailbox: target });
@@ -493,6 +497,7 @@ export async function ingestSesNotification(notification: SesNotification) {
       admin,
       canonicalDomainId: domain.id,
       canonicalRecipient: recipient,
+      email: parsed,
     });
     if (!resolved) {
       console.warn('[mail] SES recipient route unavailable', {

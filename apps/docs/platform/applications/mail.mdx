@@ -1055,6 +1055,12 @@ confirmed identity and active owned mailbox before delivery. An address reserved
 before its account exists goes to the catch-all; any other ineligible employee
 address, a disabled employee's included, is refused.
 Unmanaged addresses use the domain's ordinary routing.
+Emails that sign somebody in or confirm an address are delivered only to the
+mailbox of their recipient, never to a catch-all, also not by forwarding.
+Without such a mailbox they stay quarantined. `inbound/automatic-sender.ts`
+recognizes them: emails our apps send by their kind in `email_audit`, all others
+by their sender. A new kind of email counts as a sign-in email until it is listed
+there. Add the sender of a new sign-in provider before people can use it.
 Coverage lives in `inbound/ingest.test.ts` and `employee-finalization.sql`.
 The database audits each settings change with the actor and the before and after
 settings.
@@ -2496,6 +2502,8 @@ mailboxes on `@tuturuuu.com` alongside personal inboxes.
      `former: <local-part>` label so catch-all readers can distinguish them. A
      disabled employee's address is refused instead; the routing code also knows
      an `offboarded` reason, but no employee state produces it.
+     Emails that sign somebody in or confirm an address are the exception: they
+     stay quarantined.
 - **Database and code invariants**: Triggers on `private.mail_mailbox_members`
   and `private.mail_domains` refuse removing or demoting the last active
   readable member/owner/manager of an active shared mailbox, refuse removing

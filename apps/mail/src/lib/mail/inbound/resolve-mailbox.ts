@@ -1,5 +1,6 @@
 import { isExactTuturuuuDotComEmail } from '@tuturuuu/utils/email/client';
 import { safeLogUuid } from '../log-safety';
+import { isSignInEmail, type SenderDetails } from './automatic-sender';
 import { normalizeAddress } from './parser';
 import { ensureMailboxForRecipient } from './provision';
 import {
@@ -141,12 +142,15 @@ export async function resolveInboundMailbox({
   canonicalRecipient,
   ingressDomainId = canonicalDomainId,
   provisionInternalUser = true,
+  email,
 }: {
   admin: AnyRecord;
   canonicalDomainId: string;
   canonicalRecipient: string;
   ingressDomainId?: string;
   provisionInternalUser?: boolean;
+  /** The email to deliver, if there is one already. */
+  email?: SenderDetails;
 }): Promise<ResolvedInboundMailbox | null> {
   const normalizedRecipient = normalizeAddress(canonicalRecipient);
 
@@ -317,6 +321,13 @@ export async function resolveInboundMailbox({
       },
       route: 'exact',
     };
+  }
+
+  if (catchAllRow && email && (await isSignInEmail(admin, email))) {
+    console.warn('[mail] sign-in email is not delivered to the catch-all', {
+      domainId: safeLogUuid(ingressDomainId),
+    });
+    return null;
   }
 
   return catchAllRow

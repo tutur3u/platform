@@ -361,6 +361,7 @@ export async function handleCloudflareInboundEvent(
     canonicalDomainId: domain.id,
     canonicalRecipient: event.envelope.to,
     ingressDomainId: ingestRoute.ingressDomain.id,
+    email: event.parsed,
   });
   if (!resolvedMailbox) {
     await privateTable(admin, 'mail_inbound_jobs')
