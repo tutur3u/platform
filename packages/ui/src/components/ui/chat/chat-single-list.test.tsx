@@ -119,8 +119,8 @@ function chat(title: string, more: Partial<ChatConversation> = {}) {
     ...more,
   } as unknown as ChatConversation;
 }
-const site = (title: string) =>
-  chat(title, { metadata: { externalChat: true }, type: 'channel' });
+const site = (title: string, more: Partial<ChatConversation> = {}) =>
+  chat(title, { metadata: { externalChat: true }, type: 'channel', ...more });
 
 beforeEach(() => {
   localStorage.clear();
@@ -321,6 +321,29 @@ describe('the single chat list of the desktop app', () => {
     expect(screen.getAllByText('unread_messages_count 9')).toHaveLength(1);
     filter('unread');
     expect(rows()).toEqual(['Joined']);
+  });
+
+  it('marks a new chat of a connected site in the rail', async () => {
+    state.all = [site('Visitor', { members: [], unreadCount: 3 })];
+    state.query = 'scope=external';
+    open({ isCollapsed: true });
+    expect(
+      await screen.findByRole('button', {
+        name: 'Visitor, unread_messages_count 3',
+      })
+    ).toBeInTheDocument();
+  });
+
+  it('shows every conversation in the rail, whatever the filter', async () => {
+    state.all = [chat('Minh'), chat('Product', { type: 'channel' })];
+    const { filter } = open({ isCollapsed: true });
+    await opened('Minh');
+    filter('unread');
+    expect(
+      within(screen.getByRole('list'))
+        .getAllByRole('button')
+        .map((row) => row.getAttribute('aria-label'))
+    ).toEqual(['Minh', 'Product']);
   });
 
   it('does not speak of unread messages where no site is connected', async () => {

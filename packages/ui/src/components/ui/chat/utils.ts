@@ -239,18 +239,27 @@ export function filterChatConversations({
 /**
  * In a channel the person never joined every message would count as unread, and
  * opening it does not change that. So only their own conversations count.
+ * Connected sites differ: opening one of their chats does save it as read.
  */
 export function isUnreadChat(
-  conversation: Pick<ChatConversation, 'members' | 'unreadCount'>,
+  conversation: Pick<
+    ChatConversation,
+    'members' | 'metadata' | 'type' | 'unreadCount'
+  >,
   currentUserId: string
 ) {
+  if (conversation.unreadCount <= 0) return false;
+  if (getChatConversationScope(conversation) === 'external') return true;
   const own = getCurrentChatConversationMember(conversation, currentUserId);
-  return !!own && !own.archivedAt && conversation.unreadCount > 0;
+  return !!own && !own.archivedAt;
 }
 
 /** AI chats are neither people nor channels: they stay under "all". */
 export function matchesChatQuickFilter(
-  conversation: Pick<ChatConversation, 'members' | 'type' | 'unreadCount'>,
+  conversation: Pick<
+    ChatConversation,
+    'members' | 'metadata' | 'type' | 'unreadCount'
+  >,
   filter: ChatQuickFilter,
   currentUserId: string
 ) {

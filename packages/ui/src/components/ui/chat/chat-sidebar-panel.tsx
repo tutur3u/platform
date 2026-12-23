@@ -170,7 +170,8 @@ export function ChatSidebarPanel({
 
   // Under "unread" a conversation is read as soon as it opens. It stays in the
   // list until another filter is chosen, so nothing moves under the pointer.
-  const quickFilter = singleList?.quickFilter ?? 'all';
+  // The rail has no room for the filters, so it shows every conversation.
+  const quickFilter = (!isCollapsed && singleList?.quickFilter) || 'all';
   const [openedUnread, setOpenedUnread] = useState<readonly string[]>([]);
   useEffect(() => setOpenedUnread([]), [quickFilter, wsId]);
   const listed =
