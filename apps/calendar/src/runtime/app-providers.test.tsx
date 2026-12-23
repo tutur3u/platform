@@ -1,4 +1,4 @@
-// @vitest-environment node
+// @vitest-environment jsdom
 import type { ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
@@ -40,11 +40,12 @@ it('gives the request nonce to every inline script, the theme script included', 
       <main />
     </AppProviders>
   );
-  const scripts = [...html.matchAll(/<script([^>]*)>([^<]*)/g)];
+  const page = new DOMParser().parseFromString(html, 'text/html');
+  const scripts = [...page.querySelectorAll('script')];
   expect(
-    scripts.some(([, , code]) => code?.includes('prefers-color-scheme'))
+    scripts.some((script) => script.text.includes('prefers-color-scheme'))
   ).toBe(true);
   expect(
-    scripts.filter(([, attrs]) => !attrs?.includes('nonce="request-nonce"'))
+    scripts.filter((script) => script.getAttribute('nonce') !== 'request-nonce')
   ).toEqual([]);
 });
