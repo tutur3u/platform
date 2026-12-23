@@ -630,7 +630,7 @@ export default function FollowUpClient({
           </Card>
 
           {/* Attendance Section */}
-          {userName && canCheckUserAttendance && (
+          {canCheckUserAttendance && (
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">
@@ -642,7 +642,7 @@ export default function FollowUpClient({
                   wsId={wsId}
                   user={{
                     id: userId,
-                    full_name: userName,
+                    full_name: userName || t('users.follow_up.unknown_user'),
                     href: `/${wsId}/users/${userId}`,
                     archived: userArchived,
                     archived_until: userArchivedUntil,
