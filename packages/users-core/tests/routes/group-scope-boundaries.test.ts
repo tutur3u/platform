@@ -258,10 +258,8 @@ describe('report contact details', () => {
             id: 'report-a',
             title: 'Synthetic',
             content: 'content-a',
-            ...(name === 'web export' && {
-              creator_name: 'Synthetic Teacher',
-              user_name: canViewPrivateInfo ? 'student@example.invalid' : null,
-            }),
+            creator_name: 'Synthetic Teacher',
+            user_name: canViewPrivateInfo ? 'student@example.invalid' : null,
           });
           return;
         }

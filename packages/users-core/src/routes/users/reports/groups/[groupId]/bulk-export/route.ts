@@ -67,5 +67,12 @@ export async function GET(request: Request, { params }: Params) {
       { status: 500 }
     );
   }
-  return NextResponse.json((data ?? []).map(mapReportExportItem));
+  const canViewPrivateInfo = permissions.containsPermission(
+    'view_users_private_info'
+  );
+  return NextResponse.json(
+    (data ?? []).map((report) =>
+      mapReportExportItem(report, canViewPrivateInfo)
+    )
+  );
 }

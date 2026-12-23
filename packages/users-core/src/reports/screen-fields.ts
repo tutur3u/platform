@@ -15,7 +15,7 @@ export const REPORT_DETAIL_FIELDS =
 
 /** Columns the bulk export prints. */
 export const REPORT_EXPORT_FIELDS =
-  'id, title, content, feedback, score, group_name';
+  'id, title, content, feedback, score, group_name, creator_full_name, user_full_name';
 
 export function mapReportListItem(
   report: Pick<
@@ -40,12 +40,23 @@ export function mapReportListItem(
   };
 }
 
+/** Without `canViewPrivateInfo`, an email address is not used as a name. */
 export function mapReportExportItem(
   report: Pick<
     ReportRow,
-    'content' | 'feedback' | 'group_name' | 'id' | 'score' | 'title'
-  >
+    | 'content'
+    | 'creator_full_name'
+    | 'feedback'
+    | 'group_name'
+    | 'id'
+    | 'score'
+    | 'title'
+    | 'user_full_name'
+  >,
+  canViewPrivateInfo: boolean
 ) {
+  const getName = (name: string | null) =>
+    canViewPrivateInfo ? name : nameWithoutEmail(name);
   return {
     id: report.id,
     title: report.title,
@@ -53,6 +64,8 @@ export function mapReportExportItem(
     feedback: report.feedback,
     score: report.score,
     group_name: report.group_name,
+    creator_name: getName(report.creator_full_name),
+    user_name: getName(report.user_full_name),
   };
 }
 
