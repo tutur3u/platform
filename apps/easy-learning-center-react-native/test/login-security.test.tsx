@@ -1,5 +1,5 @@
 // Synthetic fixtures only. No real people, accounts or security check keys.
-import { fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
 import { FakeAuth, FakeChallenge, renderApp } from './fakes';
 
 const press = (testID: string) => fireEvent.press(screen.getByTestId(testID));
@@ -38,6 +38,7 @@ test('password sign-in carries a fresh token on every attempt', async () => {
 test('code send is checked; code verify is not', async () => {
   const challenge = new FakeChallenge();
   const { auth } = await renderApp({ challenge });
+  await screen.findByTestId('switchMode');
   await press('switchMode');
   await type('emailField', 'p@example.test');
   await press('submitButton');
@@ -49,6 +50,33 @@ test('code send is checked; code verify is not', async () => {
   ]);
   expect(auth.tokens).toEqual(['synthetic-check-1']);
   expect(challenge.issued).toBe(1);
+});
+
+test('codes are offered only once the platform says they are on', async () => {
+  const auth = new FakeAuth();
+  let answer = (_on: boolean) => {};
+  auth.codeSignIn = () =>
+    new Promise((resolve) => {
+      answer = resolve;
+    });
+  await renderApp({ auth });
+  expect(screen.getByTestId('passwordField')).toBeOnTheScreen();
+  expect(screen.queryByTestId('switchMode')).toBeNull();
+  await act(async () => answer(true));
+  expect(screen.getByText('Email me a sign-in code instead')).toBeOnTheScreen();
+});
+
+test.each<[string, () => Promise<boolean>]>([
+  ['are off', async () => false],
+  ['could not be asked about', () => Promise.reject(new Error('synthetic'))],
+])('no code button when codes %s; passwords work', async (_name, answer) => {
+  const auth = new FakeAuth();
+  auth.codeSignIn = answer;
+  await renderApp({ auth });
+  await act(async () => {});
+  expect(screen.queryByTestId('switchMode')).toBeNull();
+  await signIn('p@example.test');
+  expect(await screen.findByText('Reading')).toBeOnTheScreen();
 });
 
 test('cancelling the check sends nothing and allows a retry', async () => {

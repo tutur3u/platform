@@ -149,6 +149,39 @@ describe('security check token', () => {
   });
 });
 
+describe('sign-in codes', () => {
+  const settings = `${authEndpoints.otpSettings}?client=mobile&platform=android`;
+
+  test('are on only when the platform says so for this device', async () => {
+    const t = build({ [settings]: () => json({ otpEnabled: true }) });
+    expect(await t.auth.codeSignInAvailable()).toBe(true);
+    expect(t.api.requests).toMatchObject([
+      {
+        url: `https://platform.example.test${settings}`,
+        init: { method: 'GET', credentials: 'omit' },
+      },
+    ]);
+  });
+
+  test.each<[string, () => FakeResponse]>([
+    ['off', () => json({ otpEnabled: false })],
+    ['a server error', () => json({ otpEnabled: true }, 500)],
+    ['another type', () => json({ otpEnabled: 'true' })],
+    ['no answer inside', () => json({})],
+    ['not JSON', () => ({ status: 200, body: '<html>' })],
+    [
+      'no connection',
+      () => {
+        throw new TypeError('Network request failed');
+      },
+    ],
+  ])('stay hidden for %s', async (_name, answer) => {
+    const t = build({ [settings]: answer });
+    expect(await t.auth.codeSignInAvailable()).toBe(false);
+    expect(t.api.requests).toHaveLength(1);
+  });
+});
+
 describe('response mapping', () => {
   test('rejected check is a security check failure', () => {
     for (const response of [

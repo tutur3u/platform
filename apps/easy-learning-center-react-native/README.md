@@ -2,7 +2,8 @@
 
 Parent app for EASY Learning Center, built on Tuturuuu with Expo and React
 Native. Parents sign in with their Tuturuuu account (password or email code,
-the same native endpoints as `apps/mobile`) and see each linked child's results,
+the same native endpoints as `apps/mobile`; codes are offered only while the
+platform's OTP settings allow them) and see each linked child's results,
 grades, feedback and invoices in English or Vietnamese.
 
 It replaces the Flutter app in `apps/easy-learning-center`, which gets no new

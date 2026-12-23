@@ -62,6 +62,7 @@ export function useLogin(auth: AuthService, challenge: SecurityChallenge) {
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<LoginError | null>(null);
   const [invalid, setInvalid] = useState<Partial<Record<Field, StringKey>>>({});
+  const [codesOn, setCodesOn] = useState(false);
   /**
    * Bumped by every submit, step change and cancel, so a late answer from an
    * earlier attempt never changes the page.
@@ -77,6 +78,17 @@ export function useLogin(auth: AuthService, challenge: SecurityChallenge) {
     },
     []
   );
+
+  useEffect(() => {
+    let open = true;
+    void auth.codeSignInAvailable().then(
+      (available) => open && setCodesOn(available),
+      () => undefined
+    );
+    return () => {
+      open = false;
+    };
+  }, [auth]);
 
   const address = email.trim();
   const needsCode = mode === 'otpCode' || mode === 'mfaCode';
@@ -204,6 +216,8 @@ export function useLogin(auth: AuthService, challenge: SecurityChallenge) {
     /** Stops the running security check. Nothing is sent. */
     cancelCheck: () => check.current?.abort(),
     cancelSecondFactor,
+    /** Email codes are only offered while the platform sends them. */
+    canSwitchMode: mode !== 'password' || codesOn,
     switchMode,
   };
 }

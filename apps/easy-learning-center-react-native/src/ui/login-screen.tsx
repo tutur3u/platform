@@ -155,7 +155,7 @@ export function LoginScreen(props: {
                 onPress={() => void login.cancelSecondFactor()}
                 label={t('mfaCancel')}
               />
-            ) : (
+            ) : login.canSwitchMode ? (
               <TextButton
                 testID="switchMode"
                 disabled={locked}
@@ -166,7 +166,7 @@ export function LoginScreen(props: {
                 }
                 label={t(switchLabel[mode])}
               />
-            )}
+            ) : null}
             {needsContact ? (
               <ContactHelp
                 prompt={mode === 'otpCode' ? 'codeMissing' : 'contactHelp'}

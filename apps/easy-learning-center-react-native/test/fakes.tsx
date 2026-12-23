@@ -126,6 +126,8 @@ export class FakeAuth implements AuthService {
   /** Primary sign-in leaves a partial session that needs `mfaCode`. */
   requireSecondFactor = false;
   mfaCode = '654321';
+  /** The platform's answer about sign-in codes. */
+  codeSignIn: () => Promise<boolean> = async () => true;
   readonly calls: string[] = [];
   /** Security check tokens each request carried, in order. */
   readonly tokens: (string | null | undefined)[] = [];
@@ -169,6 +171,10 @@ export class FakeAuth implements AuthService {
     this.calls.push(`password:${email}`);
     this.tokens.push(token);
     return this.primary(email);
+  }
+
+  codeSignInAvailable() {
+    return this.codeSignIn();
   }
 
   async sendOtp(email: string, token?: string | null) {

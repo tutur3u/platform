@@ -72,6 +72,11 @@ export interface AuthService {
     password: string,
     captchaToken?: string | null
   ): Promise<AuthResult>;
+  /**
+   * Whether the platform sends sign-in codes to this app now. False when it
+   * did not say so: while codes are off, it refuses every address.
+   */
+  codeSignInAvailable(): Promise<boolean>;
   sendOtp(email: string, captchaToken?: string | null): Promise<AuthResult>;
   verifyOtp(email: string, code: string): Promise<AuthResult>;
   /** Verifies an authenticator code against a fresh challenge. */
@@ -91,6 +96,7 @@ export interface AuthService {
 /** Paths of the existing mobile auth endpoints on the platform origin. */
 export const authEndpoints = {
   otpSend: '/api/v1/auth/otp/send',
+  otpSettings: '/api/v1/auth/otp/settings',
   otpVerify: '/api/v1/auth/otp/verify',
   passwordLogin: '/api/v1/auth/password-login',
 } as const;
@@ -174,6 +180,21 @@ export class TuturuuuAuthService implements AuthService {
       password,
       ...(captchaToken && { captchaToken }),
     });
+  }
+
+  async codeSignInAvailable(): Promise<boolean> {
+    const query = `?client=mobile&platform=${this.options.platform}`;
+    try {
+      const { status, body } = await send(
+        this.options.fetch,
+        this.url(authEndpoints.otpSettings) + query,
+        { method: 'GET', headers: { Accept: 'application/json' } }
+      );
+      return status === 200 && decode(body).otpEnabled === true;
+    } catch (error) {
+      if (error instanceof OfflineError) return false;
+      throw error;
+    }
   }
 
   async sendOtp(email: string, captchaToken?: string | null) {
@@ -285,24 +306,24 @@ export class TuturuuuAuthService implements AuthService {
     return this.session.signOut();
   }
 
+  private url(path: string): string {
+    return this.options.apiBase.replace(/\/+$/, '') + path;
+  }
+
   private async post(path: string, body: Record<string, string | boolean>) {
     try {
-      const response = await send(
-        this.options.fetch,
-        this.options.apiBase.replace(/\/+$/, '') + path,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-          },
-          body: JSON.stringify({
-            client: 'mobile',
-            locale: this.options.locale,
-            ...body,
-          }),
-        }
-      );
+      const response = await send(this.options.fetch, this.url(path), {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          client: 'mobile',
+          locale: this.options.locale,
+          ...body,
+        }),
+      });
       return { result: mapAuthResponse(response), json: decode(response.body) };
     } catch (error) {
       if (!(error instanceof OfflineError)) throw error;
