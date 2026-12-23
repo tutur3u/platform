@@ -149,6 +149,10 @@ When a reply is lost, run the same command again with `--id <request-id>`. The
 server records one id once, so the retry cannot create a second entry. Without
 `--id`, the command is a new entry.
 
+With `--dry-run`, every command that records something only shows what it would send,
+and records nothing. For a sale it also shows the calculated proceeds. The server
+does not check the other entries in a dry run, so it can still refuse them later.
+
 `lots void <lot-id>`, `lots void-sale <lot-id> --sale <sale-id>` and
 `coupons void <lot-id> --coupon <coupon-id>` need `--yes`.
 
@@ -167,5 +171,6 @@ server records one id once, so the retry cannot create a second entry. Without
 - Dates, tables and limits: `calendar-and-tables.test.ts` beside the instrument
   routes, and `packages/finance-core/src/instruments/projection-limits.test.ts`
 - Access and input: `packages/apis/src/finance/instruments/handler-guards.test.ts`
-- Command line: `packages/sdk/src/cli/finance-instruments-retry.test.ts` and
-  `packages/sdk/src/cli/finance-instruments-help.test.ts`
+- Command line: `packages/sdk/src/cli/finance-instruments-retry.test.ts`,
+  `finance-instruments-help.test.ts`, `finance-instruments-flags.test.ts` and
+  `finance-instruments-dry-run.test.ts` beside it
