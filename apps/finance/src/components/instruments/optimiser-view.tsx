@@ -399,6 +399,8 @@ export function OptimiserView({ wsId, lots, currency }: OptimiserViewProps) {
                       {t('optimiser.rollover_topup', {
                         amount: rolloverMoney(result.rollover.topUp),
                       })}
+                      {' · '}
+                      {t('optimiser.rollover_face_value')}
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-2">

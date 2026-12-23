@@ -39,6 +39,8 @@ export interface InstrumentLot {
   quantity: number;
   /** Face value of one certificate. */
   faceValue: number;
+  /** What one certificate of this lot cost. Absent when bought at face value. */
+  pricePerCertificate?: number;
   purchaseDate: IsoDate;
   /** Pinned at purchase, never changed (also kept on partial sales). */
   rateTableId: string;

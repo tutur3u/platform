@@ -24,6 +24,7 @@ import {
 import { useLocale, useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 import { formatInstrumentMoney, formatRateBp } from './format';
+import { tierName } from './lot-terms';
 import { usePayoffCurve } from './payoff-curve';
 import type { InstrumentLotRow, LotValuationItem } from './types';
 import type { VoidTarget } from './void-record-dialog';
@@ -175,6 +176,7 @@ export function LotDetailView({
           <CardDescription>
             {lot.underlying_series ?? lot.id.slice(0, 8)} · {lot.purchase_date}
           </CardDescription>
+          <LotTerms lot={lot} money={money} redacted={redacted} />
         </CardHeader>
         <CardContent className="space-y-4">
           {svgPaths ? (
@@ -397,6 +399,42 @@ export function LotDetailView({
           </CardContent>
         </Card>
       </div>
+    </div>
+  );
+}
+
+/** What the lot cost, its face value, and the tier with how it was set. */
+function LotTerms({
+  lot,
+  money,
+  redacted,
+}: {
+  lot: InstrumentLotRow;
+  money: (amount: number | null | undefined) => string;
+  redacted: boolean;
+}) {
+  const t = useTranslations('finance-instruments');
+  if (lot.quantity === null || lot.face_value === null) return null;
+  const each = lot.price_per_certificate ?? lot.face_value;
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+      <span>
+        {t('lot_detail.price_paid', { amount: money(each * lot.quantity) })}
+      </span>
+      <span className="text-muted-foreground">
+        {t('lot_detail.price_each', {
+          each: money(each),
+          faceValue: money(lot.face_value),
+        })}
+      </span>
+      {!redacted && lot.tier_index !== null && (
+        <span className="text-muted-foreground">
+          {t('lot_detail.tier', { tier: tierName(lot.tier_index) })}
+        </span>
+      )}
+      {!redacted && lot.tier_is_manual && (
+        <Badge variant="outline">{t('lot_detail.tier_is_manual')}</Badge>
+      )}
     </div>
   );
 }

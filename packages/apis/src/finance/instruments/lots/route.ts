@@ -10,11 +10,14 @@ import {
   callPrivateInstrumentRpc,
   instrumentsDisabledResponse,
   isFinanceInstrumentsEnabled,
+  isMissingInstrumentSchemaError,
   IsoDateSchema,
   mapInstrumentRpcError,
   OptionalBoundedTextSchema,
+  PositiveMoneySchema,
   QuantitySchema,
   refuseCentsCurrency,
+  refuseUnconfirmedTier,
   sanitizeLotMutationResponse,
 } from '../shared';
 
@@ -37,6 +40,9 @@ const CreateLotSchema = z.object({
   funding_wallet_id: z.guid().nullish(),
   link_from_transaction_id: z.guid().nullish(),
   link_to_transaction_id: z.guid().nullish(),
+  /** For the whole lot. Left out when it was bought at face value. */
+  price_paid: PositiveMoneySchema.nullish(),
+  tier_index: z.number().int().min(0).max(9).nullish(),
 });
 
 export async function GET(
@@ -125,12 +131,32 @@ export async function POST(
     );
   }
 
-  const refused = await refuseCentsCurrency(
-    sbAdmin,
-    normalizedWsId,
-    'product',
-    d.product_id
-  );
+  if (d.price_paid && d.price_paid % d.quantity !== 0) {
+    return NextResponse.json(
+      {
+        code: 'price_paid_uneven',
+        message:
+          'The price paid must divide evenly by the quantity. Enter certificates with different prices as separate lots. Nothing was saved.',
+      },
+      { status: 400 }
+    );
+  }
+
+  const hasTier = typeof d.tier_index === 'number';
+  const refused =
+    (await refuseCentsCurrency(
+      sbAdmin,
+      normalizedWsId,
+      'product',
+      d.product_id
+    )) ??
+    (hasTier
+      ? null
+      : await refuseUnconfirmedTier(sbAdmin, normalizedWsId, {
+          productId: d.product_id,
+          purchaseDate: d.purchase_date,
+          rateTableId: d.rate_table_id,
+        }));
   if (refused) return refused;
 
   const { data, error } = await callPrivateInstrumentRpc<
@@ -152,8 +178,23 @@ export async function POST(
     p_funding_wallet_id: d.funding_wallet_id ?? null,
     p_link_from_transaction_id: d.link_from_transaction_id ?? null,
     p_link_to_transaction_id: d.link_to_transaction_id ?? null,
+    // Named only when given, so a lot without them can still be saved while the
+    // database does not know them yet.
+    ...(d.price_paid ? { p_price_paid: d.price_paid } : {}),
+    ...(hasTier ? { p_tier_index: d.tier_index } : {}),
   });
 
+  if (error && isMissingInstrumentSchemaError(error)) {
+    return NextResponse.json(
+      {
+        message:
+          d.price_paid || hasTier
+            ? 'The price paid and the tier cannot be saved yet. Nothing was saved. Try again later.'
+            : 'Instruments module is not yet migrated in this environment',
+      },
+      { status: 503 }
+    );
+  }
   if (error) return mapInstrumentRpcError(error);
   const canViewConf = !permissions.withoutPermission(
     'view_confidential_amount'

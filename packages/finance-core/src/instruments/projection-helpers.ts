@@ -2,7 +2,7 @@ import { fromDayNumber, toDayNumber } from './dates';
 import { growForDays } from './optimiser';
 import { lastBandDay, rateFor } from './rate-table';
 import type { CouponPayment, InstrumentLot, IsoDate, RateTable } from './types';
-import { certificateReturn } from './valuation';
+import { certificatePrice, certificateReturn } from './valuation';
 
 export const DEFAULT_ROLL_DAY = 184;
 export const DEFAULT_INFLATION_BP = 400; // 4.00% a year
@@ -47,7 +47,7 @@ export interface ProjectionLotInput {
   planSaleDate: IsoDate;
   /**
    * Optional total initial value when reproducing continuous reference fixtures
-   * whose per-certificate amount is non-integer (test-only). Defaults to `quantity * faceValue`.
+   * whose per-certificate amount is non-integer (test-only). Defaults to what the lot cost.
    */
   initialValue?: number;
   /** Per-holding reinvestment table (defaults to scenario reinvestTable). */
@@ -96,7 +96,10 @@ export function initialLotReturn(
       Math.floor(((per * r) / 10_000) * (daysHeld / 365) + 0.5)
     );
   }
-  return item.lot.quantity * certificateReturn(item.lot.faceValue, r, daysHeld);
+  return (
+    item.lot.quantity *
+    certificateReturn(certificatePrice(item.lot), r, daysHeld)
+  );
 }
 
 export function couponReinvestInterest(

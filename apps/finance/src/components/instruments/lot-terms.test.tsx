@@ -1,0 +1,366 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import en from '../../../messages/en.json';
+import vietnamese from '../../../messages/vi.json';
+import { AddLotDialog } from './instrument-dialogs';
+import { LotDetailView } from './lot-detail-view';
+import { pricePerCertificate, rateTableOn, suggestedTier } from './lot-terms';
+import type {
+  InstrumentLotRow,
+  InstrumentProduct,
+  InstrumentRateTable,
+} from './types';
+
+const used = vi.hoisted(() => new Set<string>());
+
+vi.mock('next-intl', () => {
+  const t = (key: string, params?: Record<string, unknown>) => {
+    used.add(key);
+    return params ? `${key}:${JSON.stringify(params)}` : key;
+  };
+  return { useLocale: () => 'en', useTranslations: () => t };
+});
+vi.mock(
+  '@tuturuuu/ui/finance/shared/charts/use-finance-confidential-visibility',
+  () => ({
+    FINANCE_HIDDEN_AMOUNT: '••••••',
+    useFinanceConfidentialVisibility: () => ({ isConfidential: false }),
+  })
+);
+// A native list: the real one needs a layout to open.
+vi.mock('@tuturuuu/ui/select', () => ({
+  Select: ({
+    children,
+    onValueChange,
+    value,
+  }: {
+    children: ReactNode;
+    onValueChange: (value: string) => void;
+    value: string;
+  }) => (
+    <select value={value} onChange={(e) => onValueChange(e.target.value)}>
+      <option value="" />
+      {children}
+    </select>
+  ),
+  SelectContent: ({ children }: { children: ReactNode }) => children,
+  SelectItem: ({ children, value }: { children: ReactNode; value: string }) => (
+    <option value={value}>{children}</option>
+  ),
+  SelectTrigger: () => null,
+  SelectValue: () => null,
+}));
+
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
+
+const PRODUCT: InstrumentProduct = {
+  currency: 'VND',
+  day_count_basis: 365,
+  face_value: 100_000_000,
+  id: 'p-1',
+  issuer_name: 'Synthetic Bank',
+  product_name: 'Synthetic CD',
+  rounding_mode: 'half_up',
+};
+
+const TIERS = [
+  { max_amount: 200_000_000, min_amount: 0, tier_index: 0 },
+  { max_amount: null, min_amount: 200_000_001, tier_index: 1 },
+];
+function table(extra: Partial<InstrumentRateTable> = {}): InstrumentRateTable {
+  return {
+    bands: [{ band_index: 0, max_days: 1830, min_days: 1 }],
+    cells: [
+      { annual_rate: 7.7, band_index: 0, tier_index: 0 },
+      { annual_rate: 8.1, band_index: 0, tier_index: 1 },
+    ],
+    effective_from: '2025-01-01',
+    effective_to: null,
+    id: 't-1',
+    product_id: 'p-1',
+    source_note: null,
+    status: 'active',
+    tiers: TIERS,
+    version: '1',
+    ...extra,
+  } as InstrumentRateTable;
+}
+
+let writes: Array<Record<string, unknown>> = [];
+let answer: () => Response;
+
+const type = (id: string, value: string) =>
+  fireEvent.change(document.getElementById(id)!, { target: { value } });
+const submit = () => fireEvent.submit(document.querySelector('form')!);
+
+function open(tables: InstrumentRateTable[]) {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AddLotDialog
+        canCreateConfidential
+        onCreated={async () => {}}
+        onOpenChange={() => {}}
+        open
+        products={[PRODUCT]}
+        rateTables={tables}
+        series={[]}
+        wallets={[]}
+        wsId="ws-1"
+      />
+    </QueryClientProvider>
+  );
+}
+/** The list that offers the tiers. */
+const tierList = () =>
+  [...document.querySelectorAll('select')].find((list) =>
+    list.textContent?.includes('T1 ·')
+  );
+const chooseTier = (index: number) =>
+  fireEvent.change(tierList()!, { target: { value: String(index) } });
+
+beforeEach(() => {
+  writes = [];
+  answer = () => Response.json({ id: 'x' });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_path: string, init?: RequestInit) => {
+      if (!init?.method || init.method === 'GET') {
+        return Response.json({ lots: [] });
+      }
+      writes.push(JSON.parse(String(init.body)));
+      return answer();
+    })
+  );
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe('the tier and the price of one certificate', () => {
+  it('gives an amount on the upper bound to the lower tier', () => {
+    expect(suggestedTier(TIERS, 0)?.tier_index).toBe(0);
+    expect(suggestedTier(TIERS, 200_000_000)?.tier_index).toBe(0);
+    expect(suggestedTier(TIERS, 200_000_001)?.tier_index).toBe(1);
+    expect(suggestedTier([], 1)).toBeNull();
+  });
+
+  it('is a whole number for each certificate, or none', () => {
+    expect(pricePerCertificate(304_500_000, 3)).toBe(101_500_000);
+    expect(pricePerCertificate(304_500_001, 3)).toBeNull();
+    for (const quantity of [0, -1, 1.5, Number.NaN]) {
+      expect(pricePerCertificate(300, quantity)).toBeNull();
+    }
+  });
+
+  it('uses the latest table in force on the purchase date', () => {
+    const tables = [
+      table({ effective_to: '2026-05-31', id: 'old', status: 'superseded' }),
+      table({ effective_from: '2026-06-01', id: 'new', version: '10' }),
+      table({ effective_from: '2026-06-01', id: 'middle', version: '9' }),
+      table({ id: 'draft', status: 'draft', version: '11' }),
+      table({ id: 'other', product_id: 'p-2', version: '12' }),
+    ];
+    expect(rateTableOn(tables, 'p-1', '2026-05-31')?.id).toBe('old');
+    expect(rateTableOn(tables, 'p-1', '2026-06-01')?.id).toBe('new');
+    expect(rateTableOn(tables, 'p-1', '2024-12-31')).toBeNull();
+  });
+});
+
+describe('adding a lot', () => {
+  it('sends the total paid and shows what one certificate cost', async () => {
+    open([table({ tiers: TIERS.slice(0, 1) })]);
+    expect(tierList()).toBeUndefined();
+    expect(screen.getByText(/price_paid_empty/).textContent).toContain('100');
+    type('lot-qty', '3');
+    type('lot-price-paid', '304500000');
+    expect(screen.getByText(/price_paid_each/).textContent).toContain('101');
+    submit();
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]).toMatchObject({ price_paid: 304_500_000, quantity: 3 });
+    expect(writes[0]).not.toHaveProperty('tier_index');
+  });
+
+  it('sends neither value when the price is empty and there is one tier', async () => {
+    open([table({ tiers: TIERS.slice(0, 1) })]);
+    submit();
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]).not.toHaveProperty('price_paid');
+    expect(writes[0]).not.toHaveProperty('tier_index');
+  });
+
+  it.each([
+    ['304500001', 'errors.price_paid_uneven'],
+    ['304500000.5', 'errors.whole_amount'],
+    ['0', 'errors.'],
+  ])('does not send a price of %s for three', (price, reason) => {
+    open([]);
+    type('lot-qty', '3');
+    type('lot-price-paid', price);
+    submit();
+    expect(screen.getByRole('alert').textContent).toContain(reason);
+    expect(writes).toEqual([]);
+  });
+
+  it('suggests a tier with its rates and waits for a choice', async () => {
+    open([table()]);
+    type('lot-qty', '3');
+    expect(screen.getByText(/tier_suggestion/).textContent).toContain('T2');
+    expect(screen.getByText(/tier_band_rate/).textContent).toContain('8.1');
+    submit();
+    expect(screen.getByRole('alert').textContent).toBe('errors.tier_required');
+    expect(writes).toEqual([]);
+
+    chooseTier(1);
+    expect(screen.queryByText('dialogs.tier_differs')).toBeNull();
+    submit();
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]).toMatchObject({ rate_table_id: 't-1', tier_index: 1 });
+  });
+
+  it('says when the choice differs, and sends it as chosen', async () => {
+    open([table()]);
+    type('lot-qty', '3');
+    chooseTier(0);
+    expect(screen.getByText('dialogs.tier_differs')).toBeTruthy();
+    expect(screen.getByText(/tier_band_rate/).textContent).toContain('7.7');
+    submit();
+    await waitFor(() => expect(writes[0]).toMatchObject({ tier_index: 0 }));
+  });
+
+  it('suggests by the price paid, not by the face value', () => {
+    open([table()]);
+    type('lot-qty', '2');
+    expect(screen.getByText(/tier_suggestion/).textContent).toContain('T1');
+    type('lot-price-paid', '200000002');
+    expect(screen.getByText(/tier_suggestion/).textContent).toContain('T2');
+  });
+
+  it('asks again when another purchase date brings another table', () => {
+    open([
+      table({ effective_to: '2025-12-31', id: 'old' }),
+      table({ effective_from: '2026-01-01', id: 'new', version: '2' }),
+    ]);
+    type('lot-buy-date', '2026-06-01');
+    chooseTier(0);
+    type('lot-buy-date', '2025-06-01');
+    submit();
+    expect(screen.getByRole('alert').textContent).toBe('errors.tier_required');
+    expect(writes).toEqual([]);
+  });
+
+  it.each(['tier_required', 'price_paid_uneven'])(
+    'translates the server’s %s',
+    async (code) => {
+      answer = () =>
+        Response.json({ code, message: 'English' }, { status: 400 });
+      open([]);
+      submit();
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toBe(`errors.${code}`);
+    }
+  );
+});
+
+describe('the lot page', () => {
+  const lot = (extra: Partial<InstrumentLotRow>): InstrumentLotRow => ({
+    bank_reference: null,
+    coupons: [],
+    disposals: [],
+    face_value: 100_000_000,
+    id: 'lot-1',
+    is_confidential: false,
+    is_redacted: false,
+    parent_lot_id: null,
+    product_id: 'p-1',
+    purchase_date: '2026-06-01',
+    quantity: 3,
+    rate_table_id: 't-1',
+    seller_name: null,
+    series_id: null,
+    status: 'holding',
+    tier_index: 0,
+    underlying_series: 'lot-1',
+    ...extra,
+  });
+  const show = (row: InstrumentLotRow) =>
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <LotDetailView
+          canManage
+          currency="VND"
+          lots={[row]}
+          onSelectLot={() => {}}
+          onVoid={() => {}}
+          selectedLotId={row.id}
+          valuation={null}
+          wsId="ws-1"
+        />
+      </QueryClientProvider>
+    );
+
+  it('shows the price paid, and marks a tier chosen by hand', () => {
+    show(lot({ price_per_certificate: 101_500_000, tier_is_manual: true }));
+    expect(screen.getByText(/lot_detail.price_paid/).textContent).toContain(
+      '304'
+    );
+    expect(screen.getByText(/lot_detail.price_each/).textContent).toContain(
+      '101'
+    );
+    expect(screen.getByText(/lot_detail.tier:/).textContent).toContain('T1');
+    expect(screen.getByText('lot_detail.tier_is_manual')).toBeTruthy();
+  });
+
+  it('shows the face value for a lot without a price', () => {
+    show(lot({}));
+    expect(screen.getByText(/lot_detail.price_paid/).textContent).toContain(
+      '300'
+    );
+    expect(screen.queryByText('lot_detail.tier_is_manual')).toBeNull();
+  });
+
+  it('shows none of it for a hidden lot', () => {
+    show(
+      lot({
+        face_value: null,
+        is_confidential: true,
+        is_redacted: true,
+        price_per_certificate: null,
+        quantity: null,
+        tier_index: null,
+        tier_is_manual: null,
+      })
+    );
+    expect(
+      screen.queryByText(/lot_detail.(price_paid|price_each|tier)/)
+    ).toBeNull();
+  });
+});
+
+describe('the texts', () => {
+  it('exist in English and Vietnamese', () => {
+    expect(used.size).toBeGreaterThan(20);
+    for (const messages of [en, vietnamese]) {
+      for (const key of used) {
+        let node: unknown = messages['finance-instruments'];
+        for (const part of key.split('.')) {
+          node = (node as Record<string, unknown> | undefined)?.[part];
+        }
+        expect(node, key).toBeTypeOf('string');
+      }
+    }
+  });
+});

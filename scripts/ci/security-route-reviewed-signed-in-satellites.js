@@ -168,7 +168,7 @@ module.exports = {
       digest:
         '7eae20ca2eb68dace675961b9ddd23e85c3c4de4dc38ad5a08a361a6f392951f',
       scope:
-        'GET and POST require a Supabase cookie or access bearer or Finance/Platform app session (including Platform-target CLI access) and workspace access. GET needs manage_finance or view_transactions; POST needs manage_finance, and create_confidential_transactions for a confidential certificate. Every database function gets the checked workspace and the caller. New money entries first read the certificate’s currency in the checked workspace and are refused if it has cents. Confidential amounts are masked without view_confidential_amount.',
+        'GET and POST require a Supabase cookie or access bearer or Finance/Platform app session (including Platform-target CLI access) and workspace access. GET needs manage_finance or view_transactions; POST needs manage_finance, and create_confidential_transactions for a confidential certificate. Every database function gets the checked workspace and the caller. New money entries first read the certificate’s currency in the checked workspace and are refused if it has cents. A new certificate without a chosen tier also reads the product’s rate tables and their tiers in the checked workspace, and is refused if there are several tiers. Confidential amounts are masked without view_confidential_amount.',
       imports: [
         ...certificatesImports,
         'packages/apis/src/finance/instruments/lots/route.ts',

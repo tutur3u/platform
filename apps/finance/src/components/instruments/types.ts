@@ -52,7 +52,7 @@ export interface InstrumentRateTable {
   version: string;
   effective_from: string;
   effective_to: string | null;
-  status: 'draft' | 'active' | 'retired';
+  status: 'draft' | 'active' | 'retired' | 'superseded';
   source_note: string | null;
   note?: string | null;
   in_use?: boolean;
@@ -103,6 +103,10 @@ export interface InstrumentLotRow {
   tier_index: number | null;
   quantity: number | null;
   face_value: number | null;
+  /** Null or absent when bought at face value. */
+  price_per_certificate?: number | null;
+  /** A person chose another tier than the amount paid would give. */
+  tier_is_manual?: boolean | null;
   purchase_date: string;
   underlying_series: string | null;
   seller_name: string | null;

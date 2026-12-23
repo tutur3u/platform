@@ -228,6 +228,7 @@ describe('HoldingsView confidential masking and O1 review queue', () => {
               rounding_mode: 'half_up',
             },
           ]}
+          rateTables={[]}
           series={[]}
           wallets={[
             {
@@ -341,6 +342,7 @@ describe('HoldingsView confidential masking and O1 review queue', () => {
               rounding_mode: 'half_up',
             },
           ]}
+          rateTables={[]}
           series={[]}
           wallets={[
             {

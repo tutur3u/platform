@@ -23,13 +23,21 @@ import {
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { instrumentsUrl } from './api';
+import { PricePaidField, TierField } from './lot-price-fields';
+import { pricePerCertificate, rateTableOn, suggestedTier } from './lot-terms';
 import type {
   InstrumentProduct,
+  InstrumentRateTable,
   InstrumentSeries,
   WalletOption,
 } from './types';
 import { walletsInCurrency } from './wallet-options';
-import { CentsNotice, hasCents, useCentsRefusal } from './whole-amounts';
+import {
+  CentsNotice,
+  hasCents,
+  parseWholeAmount,
+  useCentsRefusal,
+} from './whole-amounts';
 
 interface AddLotDialogProps {
   open: boolean;
@@ -39,6 +47,7 @@ interface AddLotDialogProps {
   /** Opens the product form. Set once it is known that there is no product. */
   onAddProduct?: () => void;
   series: InstrumentSeries[];
+  rateTables: InstrumentRateTable[];
   wallets: WalletOption[];
   canCreateConfidential: boolean;
   onCreated: () => Promise<void>;
@@ -65,6 +74,7 @@ function AddLotForm({
   products,
   onAddProduct,
   series,
+  rateTables,
   wallets,
   canCreateConfidential,
   onCreated,
@@ -73,6 +83,11 @@ function AddLotForm({
   const centsRefusal = useCentsRefusal();
   const [productId, setProductId] = useState(products[0]?.id ?? '');
   const [quantity, setQuantity] = useState('1');
+  const [pricePaid, setPricePaid] = useState('');
+  const [tierChoice, setTierChoice] = useState<{
+    tableId: string;
+    tierIndex: number;
+  } | null>(null);
   const [purchaseDate, setPurchaseDate] = useState(() => todayIn());
   const [seriesId, setSeriesId] = useState('');
   const [fundingWalletId, setFundingWalletId] = useState('');
@@ -89,16 +104,49 @@ function AddLotForm({
   const payingWallets = walletsInCurrency(wallets, product?.currency);
   const fundingWallet = payingWallets.find((w) => w.id === fundingWalletId);
 
+  const quantityNumber = Number(quantity);
+  const paidTotal = parseWholeAmount(pricePaid);
+  const table = rateTableOn(rateTables, product?.id, purchaseDate);
+  const suggested =
+    suggestedTier(
+      table?.tiers ?? [],
+      paidTotal ?? (product?.face_value ?? 0) * quantityNumber
+    )?.tier_index ?? null;
+  const asksTier =
+    table !== null && !table.is_redacted && table.tiers.length > 1;
+  // A choice belongs to the table it was made on.
+  const tierIndex =
+    asksTier && tierChoice?.tableId === table.id ? tierChoice.tierIndex : null;
+
+  function missingInput(): string | null {
+    if (pricePaid.trim() !== '') {
+      if (paidTotal === null) return t('errors.whole_amount');
+      if (pricePerCertificate(paidTotal, quantityNumber) === null) {
+        return t('errors.price_paid_uneven');
+      }
+    }
+    return asksTier && tierIndex === null ? t('errors.tier_required') : null;
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!product || hasCents(product.currency)) return;
+    const missing = missingInput();
+    if (missing) {
+      setError(missing);
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
       const matchedSeries = series.find((s) => s.id === seriesId);
       const payload = {
         product_id: product.id,
-        quantity: Number(quantity),
+        quantity: quantityNumber,
+        ...(paidTotal === null ? {} : { price_paid: paidTotal }),
+        ...(tierIndex === null || !table
+          ? {}
+          : { rate_table_id: table.id, tier_index: tierIndex }),
         purchase_date: purchaseDate,
         series_id: seriesId && seriesId !== 'none' ? seriesId : null,
         underlying_series: matchedSeries?.series_code ?? null,
@@ -117,7 +165,12 @@ function AddLotForm({
         setError(
           res.status === 409
             ? (body?.message ?? t('errors.idempotency_conflict'))
-            : (centsRefusal(body) ?? body?.message ?? t('errors.action_failed'))
+            : (centsRefusal(body) ??
+                (body?.code === 'tier_required' ||
+                body?.code === 'price_paid_uneven'
+                  ? t(`errors.${body.code}`)
+                  : body?.message) ??
+                t('errors.action_failed'))
         );
       } else {
         onOpenChange(false);
@@ -191,6 +244,23 @@ function AddLotForm({
           />
         </div>
       </div>
+      <PricePaidField
+        product={product}
+        quantity={quantityNumber}
+        value={pricePaid}
+        onChange={setPricePaid}
+      />
+      {asksTier && product && (
+        <TierField
+          currency={product.currency}
+          suggested={suggested}
+          table={table}
+          value={tierIndex}
+          onChange={(next) =>
+            setTierChoice({ tableId: table.id, tierIndex: next })
+          }
+        />
+      )}
       <div className="space-y-1">
         <Label>{t('dialogs.series_label')}</Label>
         <Select value={seriesId} onValueChange={setSeriesId}>

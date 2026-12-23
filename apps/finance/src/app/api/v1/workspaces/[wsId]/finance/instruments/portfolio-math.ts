@@ -55,6 +55,8 @@ export interface DbLotRow {
   tier_index: number | null;
   quantity: number | null;
   face_value: number | null;
+  /** Absent before the price can be stored, null when bought at face value. */
+  price_per_certificate?: number | null;
   purchase_date: string;
   underlying_series: string | null;
   is_confidential: boolean;
@@ -217,6 +219,9 @@ export function toLotContext(
     id: lot.id,
     quantity: Number(lot.quantity),
     faceValue: Number(lot.face_value),
+    ...(lot.price_per_certificate == null
+      ? {}
+      : { pricePerCertificate: Number(lot.price_per_certificate) }),
     purchaseDate: lot.purchase_date,
     rateTableId: lot.rate_table_id,
     tierIndex: Number(lot.tier_index),
