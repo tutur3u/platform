@@ -96,18 +96,6 @@
     "digest": "ae78d6c80db8057cc1a949d465cc3d9215dee4a22f371adddc17de5b7809d62d"
   },
   {
-    "file": "apps/admin/src/app/api/v1/infrastructure/bill-coupons/route.ts",
-    "digest": "14ee4dec4c6332eefd9bc330e6a278fd2c8e4e6723b0a61b0c47e133f6e1498f"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/bill-packages/route.ts",
-    "digest": "b0bd51259e1ebc97f610fe567a3caf2bb85c5fe280837c91d961f6953b7616b7"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/bills/route.ts",
-    "digest": "b88859c7e93279b4fbc294b5884b9096efac3064e990224396f9d41667992456"
-  },
-  {
     "file": "apps/admin/src/app/api/v1/infrastructure/changelog/[id]/publish/route.ts",
     "digest": "6b096e6fbebc957c87ae1d71171b6ae957bd0a8fe96c24d538eb3b5fda6b76dd"
   },
@@ -126,30 +114,6 @@
   {
     "file": "apps/admin/src/app/api/v1/infrastructure/changelog/upload/route.ts",
     "digest": "9decc40c207924ce542d5859518cfa87329d585e7207a87a6dbd8b9c408ba4ee"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/class-attendance/route.ts",
-    "digest": "aee6a194bfd8404da528d44cd302180831c499abcb06b07496fecfa8d143b34f"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/class-members/route.ts",
-    "digest": "4a0d4c00a7da784d3710747fd383f0443ae47758b22cb4bad8005f58dc41603f"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/class-packages/route.ts",
-    "digest": "aafb092025214aa7a754464aec4a4e38c8a153102a476757fceb9fefeb3f3c66"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/class-scores/route.ts",
-    "digest": "c34b6455a79823c6d99155ffe04465e45b7b19b673d841dd1ec95ae011fbfedf"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/classes/route.ts",
-    "digest": "6d3de09289856b5c247edf5e53ea64f0b9ec69d435c4fc33cc4e51e0b696fde4"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/coupons/route.ts",
-    "digest": "f1025dc9aec16687da95ab765d491c16830382a7030dc4b1c6297ffcdb97359d"
   },
   {
     "file": "apps/admin/src/app/api/v1/infrastructure/cron/whitelist/domain/[domain]/route.ts",
@@ -250,10 +214,6 @@
   {
     "file": "apps/admin/src/app/api/v1/infrastructure/languages/route.ts",
     "digest": "9c7666dbceced99bbeb367b3689fd63d618d63a52a7adef88f3cc1c4c64b7408"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/lessons/route.ts",
-    "digest": "3a0396d086222552a7154329ce2dc14c1608753c96f2f0fc9be33f61173358bc"
   },
   {
     "file": "apps/admin/src/app/api/v1/infrastructure/migrate/bill-coupons/route.ts",
@@ -640,20 +600,12 @@
     "digest": "fc110db884dcb24601d4fa8f30b6a589fbb302ef231d75edb8ab2dbe678399e9"
   },
   {
-    "file": "apps/admin/src/app/api/v1/infrastructure/package-stock-changes/route.ts",
-    "digest": "e2ab41e4be8aeec59e8ccfe1c96a205bc4926196e0e09ee4088c47d4fc77fcb0"
-  },
-  {
     "file": "apps/admin/src/app/api/v1/infrastructure/packages/route.ts",
     "digest": "b31f9bf42cb1b08bcab0b23be19e9de229edf96a125c76fc8be4a1707a1a32e2"
   },
   {
     "file": "apps/admin/src/app/api/v1/infrastructure/policy-notice/route.ts",
     "digest": "2bf32f709a59f33dbb181c28be0ffb1edef4640d18a2dd24a686d06d6711ce95"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/product-categories/route.ts",
-    "digest": "2b5df146b9300f08b8cd94df4b2ce717157c8c966ce56fee1d78c5b762c416c5"
   },
   {
     "file": "apps/admin/src/app/api/v1/infrastructure/product-prices/route.ts",
@@ -716,24 +668,12 @@
     "digest": "e7343c7a1a4bb1198d890513c9d229fa01f5821bb036a3ee953d364a5ea7b2b3"
   },
   {
-    "file": "apps/admin/src/app/api/v1/infrastructure/roles/route.ts",
-    "digest": "26fa4e81f978501c574871064c276e09fccad23b2514fa831f9bfc9a355b1a55"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/score-names/route.ts",
-    "digest": "e14dd869c21012c909e3fbebf2b1adeea4bd535b2504cab7a6449de95442a5ef"
-  },
-  {
     "file": "apps/admin/src/app/api/v1/infrastructure/sidebar/route.ts",
     "digest": "9156380333a7c1b6837b1f1cb4ed9ca89d824d18d7242280dd9e63eac9da80df"
   },
   {
     "file": "apps/admin/src/app/api/v1/infrastructure/sidebar/sizes/route.ts",
     "digest": "eb090e662b9d32c70b465a730131b90d6f7407f16a5d5676c4a5e0c479d8b67c"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/student-feedbacks/route.ts",
-    "digest": "4866676c80eef4ef136a270b26f62b4c2a6f61a7c04273f346947920747e323a"
   },
   {
     "file": "apps/admin/src/app/api/v1/infrastructure/timezones/[timezoneId]/route.ts",
@@ -744,32 +684,8 @@
     "digest": "7e7dc36a3a7f725057a2fc5c16588c08318704c57bec73c2525368ab993a7e57"
   },
   {
-    "file": "apps/admin/src/app/api/v1/infrastructure/transaction-categories/route.ts",
-    "digest": "61af1ae6f7db9c23a21236ea86efb335eaa3dc55d1fefdd134f3eac940a75ef7"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/user-coupons/route.ts",
-    "digest": "ef9d1db714870e8fd985b25495f86d4da5aa470be9931db018affa05db031334"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/user-monthly-report-logs/route.ts",
-    "digest": "f26beb7e76ef521e42e4c9550c2937b625cc205dfb443e9a4a7f78d3c1c412b5"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/user-monthly-reports/route.ts",
-    "digest": "6c63f13f5372da4d9ac1be4bd2cd5e7a6cfd32cd2005a2fc7483818e8ef11307"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/user-status-changes/route.ts",
-    "digest": "a7f6d29acc0786dfb0010e762561547d500f47ea8d078e093a2db43db2cdb43a"
-  },
-  {
     "file": "apps/admin/src/app/api/v1/infrastructure/users/fields/types/route.ts",
     "digest": "95da352e81d0d07038b3b936935c52b70361b2359186b4313f69302e42726197"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/users/route.ts",
-    "digest": "009d0b1143792e0deefb00851f7f89d823a0462a011928b0bb602b2203b16a14"
   },
   {
     "file": "apps/admin/src/app/api/v1/infrastructure/warehouses/route.ts",

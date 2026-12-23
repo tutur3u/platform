@@ -147,22 +147,13 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/infrastructure/auth-recovery/[overrideId]/send-email` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/auth-recovery/%5BoverrideId%5D/send-email/route.ts) |
 | `/api/v1/infrastructure/auth-recovery` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/auth-recovery/route.ts) |
 | `/api/v1/infrastructure/balancer/runs` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/balancer/runs/route.ts) |
-| `/api/v1/infrastructure/bill-coupons` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/bill-coupons/route.ts) |
-| `/api/v1/infrastructure/bill-packages` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/bill-packages/route.ts) |
-| `/api/v1/infrastructure/bills` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/bills/route.ts) |
 | `/api/v1/infrastructure/blocked-ips` | DELETE, GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/blocked-ips/route.ts) |
 | `/api/v1/infrastructure/changelog/[id]/publish` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/changelog/%5Bid%5D/publish/route.ts) |
 | `/api/v1/infrastructure/changelog/[id]` | DELETE, GET, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/changelog/%5Bid%5D/route.ts) |
 | `/api/v1/infrastructure/changelog` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/changelog/route.ts) |
 | `/api/v1/infrastructure/changelog/slug/[slug]` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/changelog/slug/%5Bslug%5D/route.ts) |
 | `/api/v1/infrastructure/changelog/upload` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/changelog/upload/route.ts) |
-| `/api/v1/infrastructure/class-attendance` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/class-attendance/route.ts) |
-| `/api/v1/infrastructure/class-members` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/class-members/route.ts) |
-| `/api/v1/infrastructure/class-packages` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/class-packages/route.ts) |
-| `/api/v1/infrastructure/class-scores` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/class-scores/route.ts) |
-| `/api/v1/infrastructure/classes` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/classes/route.ts) |
 | `/api/v1/infrastructure/costs` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/costs/route.ts) |
-| `/api/v1/infrastructure/coupons` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/coupons/route.ts) |
 | `/api/v1/infrastructure/cron/whitelist/domain/[domain]` | DELETE, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/cron/whitelist/domain/%5Bdomain%5D/route.ts) |
 | `/api/v1/infrastructure/cron/whitelist/domains` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/cron/whitelist/domains/route.ts) |
 | `/api/v1/infrastructure/deployment-feed` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/deployment-feed/route.ts) |
@@ -194,5 +185,14 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/infrastructure/github-bot/test` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/github-bot/test/route.ts) |
 | `/api/v1/infrastructure/guest-verification` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/guest-verification/route.ts) |
 | `/api/v1/infrastructure/internal-accounts/[userId]` | PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/internal-accounts/%5BuserId%5D/route.ts) |
+| `/api/v1/infrastructure/internal-accounts` | GET, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/internal-accounts/route.ts) |
+| `/api/v1/infrastructure/languages` | DELETE, POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/languages/route.ts) |
+| `/api/v1/infrastructure/migrate/bill-coupons` | PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/migrate/bill-coupons/route.ts) |
+| `/api/v1/infrastructure/migrate/bill-packages` | PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/migrate/bill-packages/route.ts) |
+| `/api/v1/infrastructure/migrate/bills` | PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/migrate/bills/route.ts) |
+| `/api/v1/infrastructure/migrate/class-attendance` | PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/migrate/class-attendance/route.ts) |
+| `/api/v1/infrastructure/migrate/class-members` | PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/migrate/class-members/route.ts) |
+| `/api/v1/infrastructure/migrate/class-packages` | PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/migrate/class-packages/route.ts) |
+| `/api/v1/infrastructure/migrate/class-scores` | GET, PUT | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/admin/src/app/api/v1/infrastructure/migrate/class-scores/route.ts) |
 
 [All apps and services](/reference/repository/catalog). [Versions](/reference/repository/versions).
