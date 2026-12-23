@@ -1,7 +1,7 @@
 ---
 title: Learn learner app
 description: Student and parent-facing education app for Tuturuuu workspaces.
-updatedAt: 2026-12-13
+updatedAt: 2026-12-23
 audience: users
 ---
 
@@ -137,6 +137,15 @@ payment actions and other families' records stay outside the app.
 If you revoke a link, the app loses access on its next request. Accepting a
 new link requires fresh verification and separate releases. The center can
 also withdraw an individual item without removing the child.
+
+In the Flutter app, the email code steps and a refused password sign-in show
+the center's support email and phone number for parents whose email the center
+has not registered. The message appears for every email, because the sign-in
+service answers a code request the same way for known and unknown addresses.
+Requesting a code with an unknown address still creates a Tuturuuu account,
+which has no access to any child until the center verifies a link.
+
+Regression coverage: `apps/easy-learning-center/test/contact_help_test.dart`.
 
 ## Gamification
 

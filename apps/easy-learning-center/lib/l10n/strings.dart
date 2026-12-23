@@ -58,6 +58,10 @@ class AppStrings {
       'signInFailed':
           'Sign-in failed. Check your details and try '
           'again.',
+      'contactHelp':
+          'Email not registered with EASY Learning Center? Contact the '
+          'center for help.',
+      'copied': 'Copied {value}',
       'mfaTitle': 'Two-step verification',
       'mfaBody':
           'Enter the 6-digit code from the authenticator app for {email}.',
@@ -167,6 +171,10 @@ class AppStrings {
       'signInFailed':
           'Đăng nhập thất bại. Kiểm tra thông tin và '
           'thử lại.',
+      'contactHelp':
+          'Email chưa được đăng ký tại EASY Learning Center? Hãy liên hệ '
+          'trung tâm để được hỗ trợ.',
+      'copied': 'Đã sao chép {value}',
       'mfaTitle': 'Xác minh hai bước',
       'mfaBody':
           'Nhập mã 6 chữ số từ ứng dụng xác thực của tài '
