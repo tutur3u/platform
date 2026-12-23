@@ -63,7 +63,9 @@ ALTER TABLE private.sso_approved_emails FORCE ROW LEVEL SECURITY;
 REVOKE ALL ON private.sso_approved_emails FROM PUBLIC, anon, authenticated, service_role;
 
 -- True only when the person's current, confirmed Auth email is their approved
--- address and its domain equals one of the client's approved domains.
+-- address and its domain equals one of the client's approved domains. An
+-- account that signs in through someone else's identity provider is refused:
+-- that provider, not a confirmation mail, vouched for its address.
 CREATE FUNCTION private.sso_email_approved(p_ws_id uuid, p_client_id uuid, p_user_id uuid)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   SELECT EXISTS (SELECT 1 FROM auth.users u
@@ -71,7 +73,7 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalo
       AND e.user_id = u.id AND e.status = 'active' AND e.email = lower(u.email)
     JOIN private.sso_clients c ON c.ws_id = p_ws_id AND c.id = p_client_id
       AND substring(e.email FROM '@([^@]+)$') = ANY(c.approved_email_domains)
-    WHERE u.id = p_user_id AND u.email_confirmed_at IS NOT NULL);
+    WHERE u.id = p_user_id AND u.email_confirmed_at IS NOT NULL AND u.is_sso_user IS NOT TRUE);
 $$;
 
 -- Runs inside the consuming transaction, so a refusal also undoes the consume
@@ -202,7 +204,11 @@ END;
 $$;
 
 -- The signer checks the approved address and reads the NameID format itself, so
--- a web Worker cannot have a changed address or another format signed.
+-- a web Worker with stale or wrong data cannot have a changed address or another
+-- format signed. It is no defence against a holder of the service-role key, who
+-- can change Auth accounts and call the management functions. What still binds
+-- such a caller is the signer's own key map (service provider, endpoint and email
+-- domains), its daily budget and its stop fence.
 CREATE OR REPLACE FUNCTION public.sso_signer_confirm_transaction(p_transaction_id uuid,
   p_client_id uuid, p_kid text)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER
@@ -249,8 +255,8 @@ SET search_path = pg_catalog, pg_temp AS $$
         AND e.event_type IN ('issuance.signed', 'issuance.failed'));
 $$;
 
--- Names a person and approves the address the manager saw. Any other address,
--- or an unconfirmed one, refuses the whole change. ON CONFLICT keeps an earlier
+-- Names a person and approves the address the manager saw. Any other address, an
+-- unconfirmed one or one outside the approved domains refuses the whole change. ON CONFLICT keeps an earlier
 -- approval and leaves a used address with its owner; the person then needs
 -- sso_approve_email.
 CREATE FUNCTION public.sso_assign_person(p_ws_id uuid, p_actor_id uuid, p_client_id uuid,
@@ -262,6 +268,10 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM auth.users u WHERE u.id = p_user_id
     AND lower(u.email) = p_email AND u.email_confirmed_at IS NOT NULL) THEN
     RAISE EXCEPTION USING errcode = '40001', message = 'sso_revision_conflict';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM private.sso_clients c WHERE c.ws_id = p_ws_id AND c.id = p_client_id
+    AND substring(p_email FROM '@([^@]+)$') = ANY(c.approved_email_domains)) THEN
+    RAISE EXCEPTION USING errcode = '22023', message = 'sso_email_not_approvable';
   END IF;
   INSERT INTO private.sso_approved_emails(ws_id, client_id, email, user_id, approved_by)
     VALUES(p_ws_id, p_client_id, p_email, p_user_id, p_actor_id) ON CONFLICT DO NOTHING;

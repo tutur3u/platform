@@ -127,16 +127,27 @@ SELECT is((SELECT count(*)::integer FROM private.sso_approved_emails WHERE email
   'the refusal stores no address');
 
 -- Exact domain only.
-SELECT pg_temp.name_person(ws, manager, client, u) FROM pf, unnest(ARRAY[
+SELECT throws_ok(format($$SELECT pg_temp.name_person(ws, manager, client, %L) FROM pf$$, u), '22023',
+  'sso_email_not_approvable', 'naming refuses ' || label)
+  FROM (VALUES ('00000000-0000-4000-8000-000000009304', 'a subdomain address'),
+    ('00000000-0000-4000-8000-000000009305', 'an address that only starts with the domain'),
+    ('00000000-0000-4000-8000-000000009306', 'an address that only ends with the domain')) v(u, label);
+SELECT is((SELECT count(*)::integer FROM private.sso_assignments WHERE user_id::text ~ '930[456]$')
+  + (SELECT count(*)::integer FROM private.sso_approved_emails WHERE user_id::text ~ '930[456]$'), 0,
+  'a refused domain stores neither the person nor the address');
+-- Rows written around the naming function are refused at sign-in as well.
+SELECT public.sso_set_assignment(ws, client, manager, u, 0, true) FROM pf, unnest(ARRAY[
   '00000000-0000-4000-8000-000000009304', '00000000-0000-4000-8000-000000009305',
   '00000000-0000-4000-8000-000000009306']::uuid[]) u;
+SELECT throws_ok($$SELECT public.sso_approve_email(ws, manager, client,
+  '00000000-0000-4000-8000-000000009304', 0, 'person@sub.pilot.test') FROM pf$$,
+  '22023', 'sso_email_not_approvable', 'a manager cannot approve an address outside the domain');
+INSERT INTO private.sso_approved_emails(ws_id, client_id, email, user_id, approved_by)
+  SELECT ws, client, u.email, u.id, manager FROM pf, auth.users u WHERE u.id::text ~ '930[456]$';
 SELECT throws_ok(format($$SELECT pg_temp.login('_domain%s', '%s')$$, n, u), '42501', 'sso_email_review_required', label)
   FROM (VALUES (1, '00000000-0000-4000-8000-000000009304', 'a subdomain address is refused'),
     (2, '00000000-0000-4000-8000-000000009305', 'an address that only starts with the domain is refused'),
     (3, '00000000-0000-4000-8000-000000009306', 'an address that only ends with the domain is refused')) v(n, u, label);
-SELECT throws_ok($$SELECT public.sso_approve_email(ws, manager, client,
-  '00000000-0000-4000-8000-000000009304', 1, 'person@sub.pilot.test') FROM pf$$,
-  '22023', 'sso_email_not_approvable', 'a manager cannot approve an address outside the domain');
 
 -- Unconfirmed address at assignment.
 SELECT public.sso_set_assignment(ws, client, manager, later, 0, true) FROM pf;
@@ -166,6 +177,45 @@ SET LOCAL search_path = public, extensions;
 SELECT is(pg_temp.approved(later), false, 'confirming later still needs a manager') FROM pf;
 SELECT public.sso_approve_email(ws, manager, client, later, 0, 'later@pilot.test') FROM pf;
 SELECT is(pg_temp.approved(later), true, 'a manager approves the confirmed address') FROM pf;
+
+-- An address vouched for by another identity provider is not one we confirmed.
+do $assume$
+begin
+  if coalesce(nullif(current_setting('role'), 'none'), session_user::text)
+       in ('postgres', 'supabase_auth_admin') then
+    return;
+  end if;
+  if not exists (select 1 from pg_roles where rolname = 'supabase_auth_admin') then
+    return;
+  end if;
+  if pg_has_role(session_user, 'supabase_auth_admin', 'SET') then
+    perform set_config('role', 'supabase_auth_admin', false);
+  end if;
+end
+$assume$;
+UPDATE auth.users SET is_sso_user = true WHERE id = '00000000-0000-4000-8000-000000009303';
+reset role;
+SET LOCAL search_path = public, extensions;
+SELECT is(pg_temp.approved(later), false, 'an account from an inbound identity provider is not approved') FROM pf;
+SELECT throws_ok($$SELECT pg_temp.login('_inbound', later) FROM pf$$, '42501', 'sso_email_review_required',
+  'an account from an inbound identity provider is refused');
+do $assume$
+begin
+  if coalesce(nullif(current_setting('role'), 'none'), session_user::text)
+       in ('postgres', 'supabase_auth_admin') then
+    return;
+  end if;
+  if not exists (select 1 from pg_roles where rolname = 'supabase_auth_admin') then
+    return;
+  end if;
+  if pg_has_role(session_user, 'supabase_auth_admin', 'SET') then
+    perform set_config('role', 'supabase_auth_admin', false);
+  end if;
+end
+$assume$;
+UPDATE auth.users SET is_sso_user = false WHERE id = '00000000-0000-4000-8000-000000009303';
+reset role;
+SET LOCAL search_path = public, extensions;
 
 -- A changed address stays blocked until a manager approves that exact address.
 CREATE TEMP TABLE pending_login AS SELECT pg_temp.approve_login('_pending', person) id FROM pf;
