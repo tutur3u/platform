@@ -3597,7 +3597,7 @@
       "uses": 1,
       "gap": "remote-entrypoint-call",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/667cc863cae63ff693722a2aaca0bab0e83c4fdc",
+        "decision": "https://github.com/tutur3u/platform/commit/e2f9b9e3d970c60a5a54cc7c9419acbdd94a91b3",
         "reason": "The fence command reads or sets the signer's stop fence from the protected environment. It uses the Wrangler SDK for one remote service binding and never publishes."
       },
       "digest": "40add12ce12cf7db07eb51494a6ab842fd43fa9380baf30fd32c82ead8fae80e"
