@@ -885,7 +885,7 @@
   },
   {
     "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/events/route.ts",
-    "digest": "415382c79ab8e7dae896f706abc44a498787dd9cf492674fe9c182a6672d5524"
+    "digest": "e57bec7ec74df7bac6eb4ecc1c23a7f48ed444d35d5bccf0097aa64a4e52c46a"
   },
   {
     "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/habit-events/route.ts",
@@ -3854,7 +3854,7 @@
   },
   {
     "file": "apps/web/src/app/api/v1/workspaces/[wsId]/meetings/route.ts",
-    "digest": "14c237e4e661e27db25c900b5de09c2b40a861f308e3e51e5e9d7fb53bf0a9f6"
+    "digest": "5f0943ec519ca38da29e8c334034772ca93fb5a8d6aa96adcf5627f84d0bc986"
   },
   {
     "file": "apps/web/src/app/api/v1/workspaces/[wsId]/mira/channels/[channel]/connect/route.ts",
