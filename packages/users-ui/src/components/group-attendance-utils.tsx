@@ -1,6 +1,7 @@
 import type { WorkspaceUserGroupSession } from '@tuturuuu/internal-api';
 import type {
   AttendanceEntry,
+  AttendanceMember,
   AttendanceStatus,
 } from './group-attendance-member-card';
 
@@ -31,6 +32,24 @@ export function buildAttendanceMap(
   }
 
   return result;
+}
+
+/**
+ * The reloaded members have no phone number for some viewers. Those members
+ * keep the number that the page was opened with.
+ */
+export function keepInitialPhones(
+  members: AttendanceMember[],
+  initialMembers: AttendanceMember[]
+) {
+  const phones = new Map(
+    initialMembers.map((member) => [member.id, member.phone])
+  );
+  return members.map((member) =>
+    member.phone === undefined
+      ? { ...member, phone: phones.get(member.id) }
+      : member
+  );
 }
 
 export function getAttendanceMonth(date: Date) {

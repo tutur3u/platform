@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import GroupAttendanceClient from './group-attendance-client';
 
 const api = vi.hoisted(() => ({
+  members: vi.fn(),
   read: vi.fn(),
   save: vi.fn(),
   sessions: vi.fn(),
@@ -25,7 +26,7 @@ const toast = vi.hoisted(() => ({
 vi.mock('@tuturuuu/internal-api', () => ({
   getWorkspaceUserGroupAttendanceShowManagers: vi.fn().mockResolvedValue(false),
   listWorkspaceUserGroupAttendance: api.read,
-  listWorkspaceUserGroupAttendanceMembers: vi.fn(),
+  listWorkspaceUserGroupAttendanceMembers: api.members,
   listWorkspaceUserGroupSessions: api.sessions,
   saveWorkspaceUserGroupAttendance: api.save,
 }));
@@ -260,4 +261,42 @@ describe('GroupAttendanceClient unsaved marks', () => {
     expectMarkKept();
     await expectSavedToMorningLesson();
   });
+});
+
+it('still shows the phone number after the members were reloaded', async () => {
+  api.members.mockResolvedValue({
+    data: [{ full_name: 'Student after reload', id: 'student' }],
+  });
+  api.read.mockResolvedValue([]);
+  api.sessions.mockResolvedValue({ data: [] });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <GroupAttendanceClient
+        canUpdateAttendance
+        groupId="group"
+        initialDate="2026-10-17"
+        initialMembers={[
+          { full_name: 'Student', id: 'student', phone: '0900000123' },
+        ]}
+        initialSessions={[lesson('morning', 'Morning lesson', '02')]}
+        initialShowManagers={false}
+        wsId="workspace"
+      />
+    </QueryClientProvider>
+  );
+  tapLesson('Morning lesson');
+  await screen.findByText('0900000123');
+
+  await act(async () => {
+    await client.refetchQueries({
+      queryKey: ['workspaces', 'workspace', 'users', 'groups', 'group'],
+      type: 'active',
+    });
+  });
+
+  expect(await screen.findByText('Student after reload')).toBeDefined();
+  expect(screen.getByText('0900000123')).toBeDefined();
 });

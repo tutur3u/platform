@@ -36,6 +36,7 @@ import {
   buildAttendanceMap,
   filterAttendanceSessions,
   getAttendanceMonth,
+  keepInitialPhones,
   sessionAttendanceDate,
 } from './group-attendance-utils';
 
@@ -226,8 +227,11 @@ export default function GroupAttendanceClient({
     !isRefreshingManagersConfig &&
     !isManagersConfigError;
   const members = useMemo(() => {
-    return filterWorkspaceUserGroupAttendanceMembers(allMembers, showManagers);
-  }, [allMembers, showManagers]);
+    return filterWorkspaceUserGroupAttendanceMembers(
+      keepInitialPhones(allMembers, initialMembers),
+      showManagers
+    );
+  }, [allMembers, initialMembers, showManagers]);
 
   // Server attendance is cached independently from pending edits.
   const attendanceKey = [
