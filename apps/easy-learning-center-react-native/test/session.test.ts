@@ -124,7 +124,7 @@ test('sign-out ends this device only, and forgets it offline', async () => {
     async () => new Response(null, { status: 204 })
   );
   await online.backend.start();
-  await online.backend.signOut();
+  expect(await online.backend.signOut()).toBe(true);
   expect(online.requests).toEqual([
     'https://db.example.test/auth/v1/logout?scope=local',
   ]);
@@ -132,10 +132,24 @@ test('sign-out ends this device only, and forgets it offline', async () => {
 
   const away = build(stored(now() + 3600), offline);
   await away.backend.start();
-  await away.backend.signOut().catch(() => undefined);
+  expect(await away.backend.signOut()).toBe(false);
   expect(away.items.has(KEY)).toBe(false);
   expect(away.backend.currentSession).toBeNull();
 });
+
+test.each([
+  ['a server error', 503, false],
+  // The server no longer accepts the session, so there is nothing to end.
+  ['an already ended session', 401, true],
+])(
+  'sign-out after %s (%i) is confirmed: %s',
+  async (_name, code, confirmed) => {
+    const t = build(stored(now() + 3600), answer({ msg: 'synthetic' }, code));
+    await t.backend.start();
+    expect(await t.backend.signOut()).toBe(confirmed);
+    expect(t.items.has(KEY)).toBe(false);
+  }
+);
 
 test('a verified factor closes the portal until aal2', () => {
   const { backend } = build(null, offline);

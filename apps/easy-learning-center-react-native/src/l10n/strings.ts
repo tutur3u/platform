@@ -71,6 +71,8 @@ const en = {
   signOut: 'Sign out',
   signOutConfirm:
     'Sign out of EASY Learning Center? Your session on this device ends.',
+  signOutUnconfirmed:
+    'You are signed out on this device, but we could not reach the server to confirm it.',
   cancel: 'Cancel',
   showMenu: 'Show menu',
   close: 'Close',
@@ -165,6 +167,8 @@ const vi: Record<StringKey, string> = {
   signOut: 'Đăng xuất',
   signOutConfirm:
     'Đăng xuất khỏi EASY Learning Center? Phiên đăng nhập trên thiết bị này sẽ kết thúc.',
+  signOutUnconfirmed:
+    'Bạn đã đăng xuất trên thiết bị này, nhưng chúng tôi không thể kết nối đến máy chủ để xác nhận.',
   cancel: 'Hủy',
   showMenu: 'Hiện menu',
   close: 'Đóng',

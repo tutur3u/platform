@@ -76,9 +76,13 @@ export interface AuthService {
   verifyOtp(email: string, code: string): Promise<AuthResult>;
   /** Verifies an authenticator code against a fresh challenge. */
   verifySecondFactor(code: string): Promise<AuthResult>;
-  /** Abandons a pending second step and revokes the partial session. */
-  cancelSecondFactor(): Promise<void>;
-  signOut(): Promise<void>;
+  /**
+   * Abandons a pending second step and revokes the partial session. Returns
+   * the same as `signOut`.
+   */
+  cancelSecondFactor(): Promise<boolean>;
+  /** False when the server did not confirm that the session ended. */
+  signOut(): Promise<boolean>;
 }
 
 /** Paths of the existing mobile auth endpoints on the platform origin. */
@@ -268,11 +272,11 @@ export class TuturuuuAuthService implements AuthService {
     return failed('mfaInvalidCode');
   }
 
-  cancelSecondFactor(): Promise<void> {
+  cancelSecondFactor(): Promise<boolean> {
     return this.signOut();
   }
 
-  signOut(): Promise<void> {
+  signOut(): Promise<boolean> {
     return this.session.signOut();
   }
 

@@ -49,6 +49,7 @@ export function LoginScreen(props: {
   challenge: SecurityChallenge;
   /** Required configuration this build is missing. */
   missingConfig: string[];
+  signOutUnconfirmed: boolean;
 }) {
   const { t, language } = useStrings();
   const { colors } = useTheme();
@@ -106,6 +107,11 @@ export function LoginScreen(props: {
                   names: props.missingConfig.join(', '),
                 })}
               />
+            ) : null}
+            {props.signOutUnconfirmed && !error ? (
+              <View style={styles.notice}>
+                <Notice text={t('signOutUnconfirmed')} />
+              </View>
             ) : null}
             <LoginFields
               login={login}
@@ -304,6 +310,7 @@ const styles = StyleSheet.create({
   fields: { gap: 16 },
   mfaTitle: { marginBottom: 8 },
   intro: { marginBottom: 16 },
+  notice: { marginBottom: 16 },
   error: { marginTop: 16 },
   submit: { marginTop: 24, borderRadius: 26 },
   submitContent: { minHeight: 52 },

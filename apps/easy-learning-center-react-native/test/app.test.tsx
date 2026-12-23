@@ -185,6 +185,28 @@ describe('home', () => {
     expect(screen.queryByText('Sam')).toBeNull();
   });
 
+  test('a sign-out the server did not confirm is explained', async () => {
+    const auth = new FakeAuth(parent);
+    auth.confirmsSignOut = false;
+    await renderApp({ auth });
+    await screen.findByText('Reading');
+    await press('accountMenu');
+    await press('signOutItem');
+    await press('confirmSignOut');
+    expect(
+      await screen.findByText(/could not reach the server to confirm/)
+    ).toBeOnTheScreen();
+    expect(screen.queryByText('Reading')).toBeNull();
+
+    // The next sign-in and a confirmed sign-out leave no old message.
+    auth.confirmsSignOut = true;
+    await act(async () => auth.emit(parent));
+    await screen.findByText('Reading');
+    await act(async () => auth.emit(null));
+    expect(await screen.findByText('Parent sign in')).toBeOnTheScreen();
+    expect(screen.queryByText(/could not reach the server/)).toBeNull();
+  });
+
   test('the account menu changes language', async () => {
     await renderApp({ auth: new FakeAuth(parent) });
     await screen.findByText('Reading');

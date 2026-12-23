@@ -29,7 +29,7 @@ export function App({
   deviceLanguage: Language;
 }) {
   const { session } = services;
-  const { ready, user, controller } = useSyncExternalStore(
+  const { ready, user, controller, signOutUnconfirmed } = useSyncExternalStore(
     session.subscribe,
     session.getSnapshot
   );
@@ -58,6 +58,7 @@ export function App({
               auth={services.auth}
               challenge={services.challenge}
               missingConfig={services.missingConfig}
+              signOutUnconfirmed={signOutUnconfirmed}
             />
           )}
         </StringsProvider>

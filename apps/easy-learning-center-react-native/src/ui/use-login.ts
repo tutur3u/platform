@@ -159,9 +159,10 @@ export function useLogin(auth: AuthService, challenge: SecurityChallenge) {
     const current = ++run.current;
     setBusy(true);
     setError(null);
-    await auth.cancelSecondFactor().catch(() => undefined);
+    const confirmed = await auth.cancelSecondFactor().catch(() => false);
     if (current !== run.current) return;
     setBusy(false);
+    if (!confirmed) setError({ key: 'signOutUnconfirmed' });
     setCode('');
     setPassword('');
     setMode('password');

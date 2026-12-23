@@ -135,6 +135,18 @@ test('cancelling the second step signs out; next account is clean', async () => 
   expect(await screen.findByText('Reading')).toBeOnTheScreen();
 });
 
+test('cancelling the second step says when the server did not confirm', async () => {
+  const auth = needsCode();
+  auth.confirmsSignOut = false;
+  await renderApp({ auth });
+  await signIn('p@example.test');
+  await press('mfaCancel');
+  expect(
+    screen.getByText(/could not reach the server to confirm/)
+  ).toBeOnTheScreen();
+  expect(screen.getByTestId('passwordField')).toBeOnTheScreen();
+});
+
 test('an unsupported second step returns to sign-in with guidance', async () => {
   const auth = needsCode();
   auth.nextMfaFailure = { status: 'failed', failure: 'mfaRequired' };

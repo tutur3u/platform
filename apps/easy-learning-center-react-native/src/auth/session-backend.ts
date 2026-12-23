@@ -49,8 +49,11 @@ export interface SessionBackend {
   challengeAndVerify(factorId: string, code: string): Promise<void>;
   /** Refreshes the session so the required-MFA policy is current. */
   refresh(): Promise<void>;
-  /** Clears this device's session at once, then revokes it if reachable. */
-  signOut(): Promise<void>;
+  /**
+   * Clears this device's session at once, then revokes it. False when the
+   * server did not confirm, so the session may still be valid there.
+   */
+  signOut(): Promise<boolean>;
 }
 
 const EXPIRY_MARGIN_SECONDS = 30;
@@ -60,7 +63,7 @@ const REFRESH_LIMIT_MS = 10_000;
 export class SupabaseSessionBackend implements SessionBackend {
   private session: AuthSession | null = null;
   /** The sign-out in progress, which removes whatever session is stored. */
-  private ending: Promise<void> | null = null;
+  private ending: Promise<boolean> | null = null;
   private readonly listeners = new Set<(s: AuthSession | null) => void>();
 
   constructor(
@@ -161,20 +164,22 @@ export class SupabaseSessionBackend implements SessionBackend {
     await this.auth.refreshSession();
   }
 
-  signOut(): Promise<void> {
+  signOut(): Promise<boolean> {
     this.ending ??= this.end().finally(() => {
       this.ending = null;
     });
     return this.ending;
   }
 
-  private async end(): Promise<void> {
+  private async end(): Promise<boolean> {
     if (this.session) this.set(null);
     try {
       // Before the request, so closing the app during it stays signed out.
       await this.storage.forget(this.storageKey);
       // The client's default scope would end the parent's other devices too.
-      await this.auth.signOut({ scope: 'local' });
+      // It reports an unreachable server instead of throwing.
+      const { error } = await this.auth.signOut({ scope: 'local' });
+      return !error;
     } finally {
       await this.storage.finishForgetting(this.storageKey);
     }

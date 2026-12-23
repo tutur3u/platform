@@ -79,6 +79,7 @@ class FakeSessionBackend implements SessionBackend {
     this.signOuts++;
     this.pending = false;
     this.set(null);
+    return true;
   }
 }
 

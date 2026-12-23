@@ -130,6 +130,8 @@ export class FakeAuth implements AuthService {
   /** Security check tokens each request carried, in order. */
   readonly tokens: (string | null | undefined)[] = [];
   signOuts = 0;
+  /** Whether the server confirms a sign-out. */
+  confirmsSignOut = true;
   private readonly listeners: ((user: ParentUser | null) => void)[] = [];
 
   constructor(user: ParentUser | null = null) {
@@ -201,12 +203,13 @@ export class FakeAuth implements AuthService {
   async cancelSecondFactor() {
     this.calls.push('mfaCancel');
     this.pendingSecondFactorEmail = null;
-    await this.signOut();
+    return this.signOut();
   }
 
   async signOut() {
     this.signOuts++;
     this.emit(null);
+    return this.confirmsSignOut;
   }
 }
 
