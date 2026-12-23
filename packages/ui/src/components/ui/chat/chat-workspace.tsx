@@ -28,13 +28,13 @@ import {
   useGenerateChatConversationTitle,
   useInfiniteChatConversations,
   useInfiniteChatMessages,
-  useMarkChatConversationRead,
   useOpenChatAttachment,
   useToggleChatReaction,
   useUpdateChatConversation,
   useUploadChatAttachment,
 } from './hooks';
 import { type ChatDetailsTarget, replaceChatSelection } from './selection';
+import { useMarkVisibleConversationRead } from './use-mark-visible-conversation-read';
 import {
   CHAT_CONVERSATION_TYPE_FILTERS,
   type ChatConversationArchiveFilter,
@@ -211,10 +211,6 @@ export function ChatWorkspace({
     conversationId: activeConversationId,
     wsId,
   });
-  const { mutate: markConversationRead } = useMarkChatConversationRead({
-    conversationId: activeConversationId,
-    wsId,
-  });
   const searchQuery = useChatMessageSearch({
     query: searchValue,
     wsId,
@@ -287,25 +283,17 @@ export function ChatWorkspace({
     requestedConversationPending,
   ]);
 
-  useEffect(() => {
-    if (
-      !canPersistChatReadState({
-        externalChat: selectedExternalConversation,
-        hasMembership: selectedMembership,
-        readOnly: conversationReadOnly,
-      })
-    )
-      return;
-    if (!activeNativeConversationId || !latestPersistedMessageId) return;
-    markConversationRead(latestPersistedMessageId);
-  }, [
-    activeNativeConversationId,
-    latestPersistedMessageId,
-    markConversationRead,
-    selectedMembership,
-    selectedExternalConversation,
-    conversationReadOnly,
-  ]);
+  useMarkVisibleConversationRead({
+    conversationId: canPersistChatReadState({
+      externalChat: selectedExternalConversation,
+      hasMembership: selectedMembership,
+      readOnly: conversationReadOnly,
+    })
+      ? activeNativeConversationId
+      : null,
+    messageId: latestPersistedMessageId,
+    wsId,
+  });
 
   const selectedTitle = selectedConversation
     ? getConversationTitle(selectedConversation, currentUserId, {
