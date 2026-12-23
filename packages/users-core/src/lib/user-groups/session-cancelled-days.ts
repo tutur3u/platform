@@ -10,6 +10,7 @@ import {
   toIsoDate,
 } from './session-schedule-data';
 import { isExpectedSeriesDate } from './session-schedule-date';
+import { listSessionsChangedAlone } from './session-series-fill';
 import type { SeriesRow, SessionRow } from './session-schedule-types';
 
 type CancelledDays = NonNullable<
@@ -136,14 +137,33 @@ export async function listDaysCancelledBefore(request: SeriesRequest) {
   return [...new Set(days)].sort();
 }
 
-/** What the answer to a saved schedule says about cancelled days, if anything. */
+/** Lessons that staff moved on their own, and where their sessions are now. */
+async function listMovedSessions(request: SeriesRequest) {
+  const series = await readSeries(request);
+  if (!series) return [];
+  const rows = await listSessionsChangedAlone(
+    privateClient(request.supabase),
+    series,
+    series.start_date
+  );
+  return rows.map((row) => ({
+    date: row.recurrence_instance_date,
+    startTimezone: row.start_timezone,
+    startsAt: row.starts_at,
+  }));
+}
+
+/**
+ * What the answer to a saved schedule says about its cancelled days and about sessions
+ * that did not follow the change, if anything.
+ */
 export async function describeCancelledDays({
   isNewSchedule,
   ...request
 }: SeriesRequest & { isNewSchedule: boolean }): Promise<
   Pick<
     WorkspaceUserGroupSessionMutationResponse,
-    'cancelledBefore' | 'cancelledDays'
+    'cancelledBefore' | 'cancelledDays' | 'movedSessions'
   >
 > {
   try {
@@ -151,10 +171,15 @@ export async function describeCancelledDays({
       const cancelledBefore = await listDaysCancelledBefore(request);
       return cancelledBefore.length > 0 ? { cancelledBefore } : {};
     }
-    const cancelledDays = await listCancelledDays(request);
-    return cancelledDays.oneByOne.length + cancelledDays.restorable.length > 0
-      ? { cancelledDays }
-      : {};
+    const [cancelledDays, movedSessions] = await Promise.all([
+      listCancelledDays(request),
+      listMovedSessions(request),
+    ]);
+    const { oneByOne, restorable } = cancelledDays;
+    return {
+      ...(oneByOne.length + restorable.length > 0 && { cancelledDays }),
+      ...(movedSessions.length > 0 && { movedSessions }),
+    };
   } catch (error) {
     // The schedule itself is saved.
     console.error('Failed to list cancelled session days', { error });

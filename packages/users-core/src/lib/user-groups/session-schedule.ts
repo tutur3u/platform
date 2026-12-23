@@ -37,7 +37,7 @@ import {
   normalizeDbTime,
 } from './session-schedule-date';
 import { summarizeNextFourWeekSchedule } from './session-schedule-summary';
-import { fillSeries } from './session-series-fill';
+import { attachUnmovedSessions, fillSeries } from './session-series-fill';
 import { planNotes, syncChangedRelations } from './session-series-notes';
 import { endSeriesBefore, replaceSeriesFrom } from './session-series-split';
 
@@ -1511,6 +1511,7 @@ export async function updateUserGroupSession({
       ) {
         throw new Error('invalid_recurrence_until');
       }
+      await attachUnmovedSessions(privateDb, series, splitDate);
       const notes = planNotes({ current, payload, series });
       const { affectedRows, newSeries } = await replaceSeriesFrom({
         day: splitDate,

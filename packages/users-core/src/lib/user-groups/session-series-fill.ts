@@ -5,6 +5,7 @@ import { completeSessionRead } from './session-complete-read';
 import { ROLLING_MONTHS } from './session-schedule-data';
 import {
   addDate,
+  buildMissingOccurrence,
   buildPlannedSession,
   compareIsoDate,
   isExpectedSeriesDate,
@@ -19,6 +20,29 @@ import { takeOverCancelledSessions } from './session-series-split';
 const sessionsTable = (privateDb: UntypedSchemaClient) =>
   privateDb.from('workspace_user_group_sessions');
 
+/**
+ * Sessions of a class that staff changed on their own, for lessons from a day on. They
+ * have left their weekly series and still know the day of their lesson.
+ */
+export async function listSessionsChangedAlone(
+  privateDb: UntypedSchemaClient,
+  { group_id, ws_id }: Pick<SeriesRow, 'group_id' | 'ws_id'>,
+  from: string
+) {
+  const { data, error } = await sessionsTable(privateDb)
+    .select('*')
+    .eq('ws_id', ws_id)
+    .eq('group_id', group_id)
+    .eq('status', 'scheduled')
+    .is('series_id', null)
+    // Imported with only a day, not changed by staff.
+    .is('source_legacy_date', null)
+    .gte('recurrence_instance_date', from)
+    .order('recurrence_instance_date');
+  if (error) throw error;
+  return (data ?? []) as (SessionRow & { recurrence_instance_date: string })[];
+}
+
 async function listOwn(privateDb: UntypedSchemaClient, series: SeriesRow) {
   const { data: rows } = await completeSessionRead<SessionRow>(() =>
     sessionsTable(privateDb)
@@ -31,6 +55,39 @@ async function listOwn(privateDb: UntypedSchemaClient, series: SeriesRow) {
     days: new Set(rows.map((row) => row.recurrence_instance_date)),
     ids: new Set(rows.map((row) => row.id)),
   };
+}
+
+/**
+ * Brings sessions back into their weekly series when staff changed them on their own
+ * but not their time, for example to write a note. So a change of all later sessions
+ * reaches them too. Opening the calendar does the same.
+ */
+export async function attachUnmovedSessions(
+  privateDb: UntypedSchemaClient,
+  series: SeriesRow,
+  from: string
+) {
+  const [alone, { days: ownDays }] = await Promise.all([
+    listSessionsChangedAlone(privateDb, series, from),
+    listOwn(privateDb, series),
+  ]);
+  for (const row of alone) {
+    const day = row.recurrence_instance_date;
+    if (ownDays.has(day) || !isExpectedSeriesDate(series, day)) continue;
+    const planned = buildMissingOccurrence(series, null, day);
+    if (
+      !dayjs(row.starts_at).isSame(planned.startsAt) ||
+      !dayjs(row.ends_at).isSame(planned.endsAt)
+    ) {
+      continue;
+    }
+    ownDays.add(day);
+    const { error } = await sessionsTable(privateDb)
+      .update({ series_id: series.id })
+      .eq('ws_id', series.ws_id)
+      .eq('id', row.id);
+    if (error) throw error;
+  }
 }
 
 /**
@@ -90,7 +147,8 @@ async function alignSessions(
 
 /**
  * Creates the missing sessions of an existing weekly series. A day whose session is
- * cancelled gets none.
+ * cancelled gets none, and neither does a lesson that staff moved on its own: that
+ * session stays where they put it.
  *
  * The database function is only for new series. It also replaces the notes of sessions
  * that are already there.
@@ -102,7 +160,15 @@ export async function fillSeries(
   series: SeriesRow
 ) {
   await takeOverCancelledSessions(privateDb, series);
-  const plannedDays = listPlannedDays(series);
+  const alone = await listSessionsChangedAlone(
+    privateDb,
+    series,
+    series.start_date
+  );
+  const movedDays = new Set(alone.map((row) => row.recurrence_instance_date));
+  const plannedDays = listPlannedDays(series).filter(
+    (day) => !movedDays.has(day)
+  );
 
   for (let attempt = 1; ; attempt++) {
     const own = await listOwn(privateDb, series);

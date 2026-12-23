@@ -11116,6 +11116,7 @@
     "dates_updated": "Start and end dates updated successfully",
     "day_timeblock_count": "{count, plural, =0 {No sessions} one {# timeblock} other {# timeblocks}}",
     "days_cancelled_before": "These days were cancelled before and now have a session again. If there is no class on one of them, cancel that session again:",
+    "days_moved_alone": "These sessions were moved on their own before, so they stay where they are. If one should follow the new schedule, open it and change it:",
     "days_of_week": "Days of Week",
     "days_of_week_help": "Select the days when the group meets",
     "days_restore_one_by_one": "These days are over or in a month that is already invoiced, and stay cancelled. To restore one, turn on “Show cancelled classes” and open it:",

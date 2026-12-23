@@ -11116,6 +11116,7 @@
     "dates_updated": "Cập nhật ngày bắt đầu và kết thúc thành công",
     "day_timeblock_count": "{count, plural, =0 {Không có phiên học} one {# khung giờ} other {# khung giờ}}",
     "days_cancelled_before": "Các ngày này trước đây đã bị hủy và nay lại có buổi học. Ngày nào lớp nghỉ thì hãy hủy lại buổi đó:",
+    "days_moved_alone": "Các buổi này trước đây đã được dời riêng nên vẫn giữ nguyên. Buổi nào cần theo lịch mới thì hãy mở buổi đó để sửa:",
     "days_of_week": "Các ngày trong tuần",
     "days_of_week_help": "Chọn các ngày mà nhóm họp",
     "days_restore_one_by_one": "Các ngày này đã qua hoặc thuộc tháng đã có hóa đơn nên vẫn bị hủy. Để khôi phục từng buổi, bật “Hiện các buổi đã hủy” rồi mở buổi đó:",

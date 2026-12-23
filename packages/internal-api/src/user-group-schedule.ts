@@ -196,12 +196,20 @@ export interface WorkspaceUserGroupCancelledDays {
   restorable: { date: string; id: string; updatedAt: string }[];
 }
 
+export interface WorkspaceUserGroupMovedSession {
+  date: string;
+  startTimezone: string;
+  startsAt: string;
+}
+
 export interface WorkspaceUserGroupSessionMutationResponse {
   /** Days of a new weekly schedule on which a session was cancelled before. */
   cancelledBefore?: string[];
   cancelledDays?: WorkspaceUserGroupCancelledDays;
   data?: WorkspaceUserGroupSession | WorkspaceUserGroupSession[];
   message: string;
+  /** Lessons (`date`) whose session staff moved on its own. It did not follow. */
+  movedSessions?: WorkspaceUserGroupMovedSession[];
 }
 
 export interface RepairWorkspaceUserGroupSessionOccurrencePayload {
@@ -220,6 +228,7 @@ export interface ReconcileWorkspaceUserGroupSessionResponse {
   cancelledDays?: WorkspaceUserGroupCancelledDays;
   data?: WorkspaceUserGroupSession;
   message: string;
+  movedSessions?: WorkspaceUserGroupMovedSession[];
 }
 
 export type WorkspaceUserGroupSessionReconciliationMode =

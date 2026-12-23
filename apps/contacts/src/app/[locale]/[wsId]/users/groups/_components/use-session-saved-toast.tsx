@@ -8,8 +8,9 @@ import { useLocale, useTranslations } from 'next-intl';
 import { CancelledDaysPicker } from './cancelled-days-picker';
 
 /**
- * Says that a change is saved. When days of the new schedule are still cancelled, or
- * were cancelled before, the message stays open and lists them. Only its button restores days, and only those
+ * Says that a change is saved. When days of the new schedule are still cancelled or
+ * were cancelled before, or when sessions that staff moved on their own did not follow,
+ * the message stays open and lists them. Only its button restores days, and only those
  * that staff ticked.
  */
 export function useSessionSavedToast(wsId: string) {
@@ -57,10 +58,12 @@ export function useSessionSavedToast(wsId: string) {
       cancelledBefore = [],
       cancelledDays,
       data,
+      movedSessions = [],
     }: WorkspaceUserGroupSessionMutationResponse
   ) => {
     const { oneByOne = [], restorable = [] } = cancelledDays ?? {};
-    if (cancelledBefore.length + oneByOne.length + restorable.length === 0) {
+    const named = [cancelledBefore, movedSessions, oneByOne, restorable];
+    if (named.every((days) => days.length === 0)) {
       toast.success(message);
       return;
     }
@@ -73,6 +76,19 @@ export function useSessionSavedToast(wsId: string) {
       year: 'numeric',
     });
     const formatDate = (date: string) => day.format(new Date(date));
+    const formatMove = ({
+      date,
+      startsAt,
+      startTimezone,
+    }: (typeof movedSessions)[number]) =>
+      `${formatDate(date)} → ${new Intl.DateTimeFormat(locale, {
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+        month: 'short',
+        timeZone: startTimezone,
+        weekday: 'short',
+      }).format(new Date(startsAt))}`;
     const groupName = Array.isArray(data) ? data[0]?.groupName : null;
 
     const id = toast.warning(groupName ? `${groupName}: ${message}` : message, {
@@ -94,6 +110,12 @@ export function useSessionSavedToast(wsId: string) {
             <p className="max-h-40 touch-pan-y overflow-y-auto">
               {t('days_restore_one_by_one')}{' '}
               {oneByOne.map(formatDate).join(' · ')}
+            </p>
+          )}
+          {movedSessions.length > 0 && (
+            <p className="max-h-40 touch-pan-y overflow-y-auto">
+              {t('days_moved_alone')}{' '}
+              {movedSessions.map(formatMove).join(' · ')}
             </p>
           )}
           {cancelledBefore.length > 0 && (

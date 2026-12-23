@@ -179,6 +179,28 @@ describe('the message after a change is saved', () => {
     }
   );
 
+  it.each([
+    ['en', 'These sessions were moved on their own', /Jan 2.*→.*Jan 4.*8:00/u],
+    ['vi', 'Các buổi này trước đây đã được dời riêng', /2 thg 1.*→.*4 thg 1/u],
+  ] as const)(
+    'names sessions that did not follow in %s',
+    (locale, intro, move) => {
+      const { duration, text } = show(locale, {
+        message: 'success',
+        movedSessions: [
+          {
+            date: '2027-01-02',
+            startTimezone: 'Asia/Ho_Chi_Minh',
+            startsAt: '2027-01-04T01:00:00.000Z',
+          },
+        ],
+      });
+      expect(text).toContain(intro);
+      expect(text).toMatch(move);
+      expect(duration).toBe(Number.POSITIVE_INFINITY);
+    }
+  );
+
   it('has no boxes when every day has to be restored on its own', () => {
     show('en', {
       ...saved,
