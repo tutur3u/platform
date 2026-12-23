@@ -274,6 +274,23 @@ describe('QuickCreatePropertyChips', () => {
     expect(due?.getMinutes()).toBe(59);
   });
 
+  // The inline picker has no width of its own to give a `w-auto` popover.
+  it.each(['start', 'due'])('gives the %s date popover its own width', (id) => {
+    renderChips();
+
+    fireEvent.click(chip(id));
+    const content = screen
+      .getByText('Pick Nov 20')
+      .closest('[data-slot="popover-content"]');
+
+    expect(content).not.toHaveClass('w-auto');
+    expect(content).toHaveClass(
+      'max-sm:w-[calc(100vw-2rem)]',
+      'sm:w-xl',
+      'overflow-y-auto'
+    );
+  });
+
   it('offers due date shortcuts', () => {
     const { props } = renderChips();
 

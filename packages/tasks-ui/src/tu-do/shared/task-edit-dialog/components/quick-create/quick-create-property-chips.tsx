@@ -160,13 +160,15 @@ export function QuickCreatePropertyChips(props: QuickCreatePropertyChipsProps) {
           }}
         />
       </QuickCreateChip>
+      {/* The inline picker takes its width from its parent, so both date
+          popovers set one: calendar and time side by side need 34rem. */}
       <QuickCreateChip
         id="start"
         icon={Calendar}
         label={tq('start')}
         value={startDate ? formatDate(startDate) : null}
         emptyValue={none}
-        contentClassName="w-auto"
+        contentClassName="max-h-(--radix-popover-content-available-height) overflow-y-auto sm:w-xl sm:max-w-[calc(100vw-2rem)]"
         {...chipState('start')}
       >
         <QuickCreateDatePicker
@@ -181,7 +183,7 @@ export function QuickCreatePropertyChips(props: QuickCreatePropertyChipsProps) {
         label={tq('due')}
         value={endDate ? formatDate(endDate) : null}
         emptyValue={none}
-        contentClassName="w-auto"
+        contentClassName="max-h-(--radix-popover-content-available-height) overflow-y-auto sm:w-xl sm:max-w-[calc(100vw-2rem)]"
         {...chipState('due')}
       >
         <QuickCreateDatePicker
