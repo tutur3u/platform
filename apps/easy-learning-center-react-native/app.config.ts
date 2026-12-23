@@ -46,6 +46,7 @@ const config: ExpoConfig = {
     ['expo-secure-store', { faceIDPermission: false }],
     'expo-status-bar',
     './plugins/with-easy-release-signing.js',
+    './plugins/with-hidden-recents.js',
   ],
   // Public client values only. Release builds refuse sign-in while any is
   // missing or is not HTTPS; see src/config/env.ts.

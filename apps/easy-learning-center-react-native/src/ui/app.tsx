@@ -1,6 +1,6 @@
 import { StatusBar } from 'expo-status-bar';
 import { useState, useSyncExternalStore } from 'react';
-import { useColorScheme } from 'react-native';
+import { StyleSheet, useColorScheme, View } from 'react-native';
 import { PaperProvider } from 'react-native-paper';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { AuthService } from '../auth/auth-service';
@@ -8,6 +8,7 @@ import type { SecurityChallenge } from '../auth/security-check';
 import { StringsProvider } from '../l10n/context';
 import type { Language } from '../l10n/strings';
 import type { AppSession } from '../state/app-session';
+import { useInAppSwitcher } from './app-state';
 import { HomeScreen } from './home-screen';
 import { paperSettings } from './icon';
 import { LoginScreen } from './login-screen';
@@ -37,6 +38,7 @@ export function App({
   const [picked, setPicked] = useState<Language | null>(null);
   const language = picked ?? deviceLanguage;
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
+  const inAppSwitcher = useInAppSwitcher();
 
   return (
     <SafeAreaProvider>
@@ -63,6 +65,16 @@ export function App({
           )}
         </StringsProvider>
       </PaperProvider>
+      {/* Outside the provider, so it also covers menus and dialogs. */}
+      {user && inAppSwitcher ? (
+        <View
+          testID="privacyCover"
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: themes[scheme].colors.background },
+          ]}
+        />
+      ) : null}
     </SafeAreaProvider>
   );
 }

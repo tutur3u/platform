@@ -71,6 +71,40 @@ describe('app identity', () => {
   });
 });
 
+/** From the template `expo prebuild` uses, so an SDK upgrade is checked too. */
+const templateFile = (path: string) =>
+  execFileSync(
+    'tar',
+    ['-xOzf', require.resolve('expo/template.tgz'), `package/${path}`],
+    { encoding: 'utf8' }
+  );
+
+describe('Android recent apps', () => {
+  const { hideFromRecents } = require('../plugins/with-hidden-recents') as {
+    hideFromRecents: (activity: string) => string;
+  };
+
+  test('hides the screen on Android 13 and later only', () => {
+    const activity = hideFromRecents(
+      templateFile('android/app/src/main/java/com/helloworld/MainActivity.kt')
+    );
+    expect(activity).toMatch(
+      /super\.onCreate\(null\)\n.*\n\s+if \(.*SDK_INT >= .*TIRAMISU\) \{\n\s+setRecentsScreenshotEnabled\(false\)\n\s+\}\n/
+    );
+    // Parents may still take their own screenshots.
+    expect(activity).not.toContain('FLAG_SECURE');
+  });
+
+  test('stops if the template changes', () => {
+    expect(() => hideFromRecents('class MainActivity')).toThrow('no longer');
+  });
+
+  test('is part of every build', () => {
+    const config = require('../app.config').default as { plugins: unknown[] };
+    expect(config.plugins).toContain('./plugins/with-hidden-recents.js');
+  });
+});
+
 describe('Android release signing', () => {
   const { applyReleaseSigning } =
     require('../plugins/with-easy-release-signing') as {
@@ -78,17 +112,9 @@ describe('Android release signing', () => {
     };
 
   test('replaces the debug key and fails closed', () => {
-    // The template `expo prebuild` uses, so an SDK upgrade is checked too.
-    const template = execFileSync(
-      'tar',
-      [
-        '-xOzf',
-        require.resolve('expo/template.tgz'),
-        'package/android/app/build.gradle',
-      ],
-      { encoding: 'utf8' }
+    const gradle = applyReleaseSigning(
+      templateFile('android/app/build.gradle')
     );
-    const gradle = applyReleaseSigning(template);
     const buildTypes = gradle.slice(gradle.indexOf('buildTypes {'));
     expect(buildTypes.match(/signingConfigs\.debug/g)).toHaveLength(1);
     expect(gradle).toContain('throw new GradleException');
