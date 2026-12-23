@@ -13,19 +13,14 @@ import type { ComponentType, ReactNode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import Layout from './layout';
 
-const {
-  getNavigationLinks,
-  getWorkspace,
-  invoicesState,
-  passthrough,
-  empty,
-} = vi.hoisted(() => ({
-  getNavigationLinks: vi.fn((_input: { invoicesEnabled?: boolean }) => []),
-  invoicesState: vi.fn(() => 'off'),
-  getWorkspace: vi.fn(async (id: string) => ({ id })),
-  passthrough: ({ children }: { children: ReactNode }) => children,
-  empty: () => null,
-}));
+const { getNavigationLinks, getWorkspace, invoicesState, passthrough, empty } =
+  vi.hoisted(() => ({
+    getNavigationLinks: vi.fn((_input: { invoicesEnabled?: boolean }) => []),
+    invoicesState: vi.fn(() => 'off'),
+    getWorkspace: vi.fn(async (id: string) => ({ id })),
+    passthrough: ({ children }: { children: ReactNode }) => children,
+    empty: () => null,
+  }));
 
 // Use Start's real catch-all and navigation shim. Keep Finance's layout,
 // UserNavClient, satellite factory and SettingsDialog in the render path.
@@ -196,8 +191,11 @@ it.each([
   ['on', true],
   ['off', false],
   ['unknown', true],
-])('with the Invoices setting %s, lists the module: %s', async (state, listed) => {
-  invoicesState.mockReturnValue(state);
-  await Layout({ children: null, params: Promise.resolve({ wsId: 'team' }) });
-  expect(getNavigationLinks.mock.calls[0]?.[0].invoicesEnabled).toBe(listed);
-});
+])(
+  'with the Invoices setting %s, lists the module: %s',
+  async (state, listed) => {
+    invoicesState.mockReturnValue(state);
+    await Layout({ children: null, params: Promise.resolve({ wsId: 'team' }) });
+    expect(getNavigationLinks.mock.calls[0]?.[0].invoicesEnabled).toBe(listed);
+  }
+);

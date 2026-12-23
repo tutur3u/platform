@@ -89,12 +89,7 @@ describe('getFeeLockRouteContext', () => {
   });
 
   it.each([
-    [
-      'off',
-      { data: null, error: null },
-      404,
-      'FINANCE_INVOICES_DISABLED',
-    ],
+    ['off', { data: null, error: null }, 404, 'FINANCE_INVOICES_DISABLED'],
     [
       'not readable',
       { data: null, error: { message: 'boom' } },

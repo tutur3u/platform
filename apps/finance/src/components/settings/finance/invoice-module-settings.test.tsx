@@ -42,9 +42,9 @@ it('shows a retry, not a switched-off module, when the setting cannot be read', 
 
   answer(200, { value: 'true' });
   fireEvent.click(screen.getByRole('button', { name: 'retry' }));
-  expect(
-    (await screen.findByRole('switch')).getAttribute('aria-checked')
-  ).toBe('true');
+  expect((await screen.findByRole('switch')).getAttribute('aria-checked')).toBe(
+    'true'
+  );
 });
 
 it('shows a setting that was never saved as off', async () => {
