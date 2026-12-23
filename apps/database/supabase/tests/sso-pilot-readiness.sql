@@ -341,19 +341,21 @@ SELECT throws_ok($$SELECT pg_temp.login('_recycled', '00000000-0000-4000-8000-00
   '42501', 'sso_email_review_required', 'an address of a deleted account is not reused by a new account');
 
 -- Each start removes at most two transactions that expired over a day ago. One
--- statement adds all five, so it removes two of them itself.
+-- statement adds all four, so it removes two of them itself. The next start could
+-- remove two more, so without the day's margin it would also take the recent one,
+-- which the event log may still need for its last entry.
 INSERT INTO private.sso_transactions(ws_id, client_id, request_id_hash, in_response_to, handle_hash,
     browser_binding_hash, acs_url, policy_revision, created_at, expires_at)
   SELECT ws, client, encode(extensions.digest(label, 'sha256'), 'hex'), label,
     encode(extensions.digest(label, 'sha256'), 'hex'), repeat('b', 64), 'https://sp.pilot.test/acs/aBcD1234efGH', 3,
     clock_timestamp() - age, clock_timestamp() - age + interval '4 minutes'
   FROM pf, (VALUES ('_old1', interval '5 days'), ('_old2', interval '4 days'), ('_old3', interval '3 days'),
-    ('_old4', interval '2 days'), ('_recent', interval '23 hours')) v(label, age);
+    ('_recent', interval '23 hours')) v(label, age);
 CREATE FUNCTION pg_temp.kept() RETURNS text LANGUAGE sql AS $$
   SELECT string_agg(t.in_response_to, ' ' ORDER BY t.expires_at) FROM private.sso_transactions t, pf
     WHERE t.client_id = pf.client AND t.in_response_to ~ '^_(old|recent)';
 $$;
-SELECT is(pg_temp.kept(), '_old3 _old4 _recent', 'a start removes the two oldest transactions and no more');
+SELECT is(pg_temp.kept(), '_old3 _recent', 'a start removes the two oldest transactions and no more');
 SELECT pg_temp.approve_login('_cleanup', later) FROM pf;
 SELECT is(pg_temp.kept(), '_recent', 'a later start removes the rest and keeps one that expired within a day');
 -- With nothing old to remove, the search must stop at once instead of reading
