@@ -2,12 +2,12 @@
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PersonalWorkspaceCollaborationBanner } from '../personal-workspace-collaboration-banner';
-import PersonalWorkspaceNotice from './personal-workspace-notice';
+import { PersonalWorkspaceToast } from './personal-workspace-toast';
+import { PersonalWorkspaceNotice } from './personal-workspace-notice';
 
 const mocks = vi.hoisted(() => ({ toastInfo: vi.fn() }));
 
-vi.mock('@tuturuuu/ui/sonner', () => ({ toast: { info: mocks.toastInfo } }));
+vi.mock('../sonner', () => ({ toast: { info: mocks.toastInfo } }));
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));
 
 const NOTE = 'personal_workspace_collaboration_note';
@@ -16,7 +16,7 @@ const root = document.documentElement;
 function Both() {
   return (
     <>
-      <PersonalWorkspaceCollaborationBanner />
+      <PersonalWorkspaceToast />
       <PersonalWorkspaceNotice />
     </>
   );

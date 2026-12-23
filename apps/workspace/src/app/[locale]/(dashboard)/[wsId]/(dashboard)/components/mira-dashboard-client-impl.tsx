@@ -85,6 +85,7 @@ function FullscreenGradientBg() {
 export default function MiraDashboardClientImpl({
   currentUser,
   initialAssistantName,
+  notice,
   wsId,
 }: MiraDashboardClientProps) {
   const { data: soul } = useMiraSoul();
@@ -105,6 +106,10 @@ export default function MiraDashboardClientImpl({
     >
       {/* Animated gradient backdrop in fullscreen */}
       {isFullscreen && <FullscreenGradientBg />}
+
+      {notice && !isFullscreen && (
+        <div className="mb-3 shrink-0 empty:hidden">{notice}</div>
+      )}
 
       <MiraWorkspaceLayout>
         {MiraChatPanel ? (

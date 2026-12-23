@@ -1,22 +1,22 @@
 'use client';
 
 import { Info, X } from '@tuturuuu/icons/lucide-static';
-import { Alert, AlertDescription } from '@tuturuuu/ui/alert';
-import { Button } from '@tuturuuu/ui/button';
-import { useInDesktopShell } from '@tuturuuu/ui/hooks/use-desktop-shell';
+import { Alert, AlertDescription } from '../alert';
+import { Button } from '../button';
+import { useInDesktopShell } from '../../../hooks/use-desktop-shell';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import {
   isPersonalWorkspaceNoticeDismissed,
   persistPersonalWorkspaceNoticeDismissal,
-} from '../personal-workspace-notice-storage';
+} from './personal-workspace-notice-storage';
 
 /**
- * The personal workspace notice inside the home page of the desktop app. It
+ * The personal workspace notice inside the page, for the desktop app. It
  * takes its own room above Mira, so it never covers the message box. The
- * website shows the same notice as a toast.
+ * website shows the same notice as a toast (PersonalWorkspaceToast).
  */
-export default function PersonalWorkspaceNotice() {
+export function PersonalWorkspaceNotice() {
   const t = useTranslations('common');
   const inDesktopShell = useInDesktopShell();
   const [dismissed, setDismissed] = useState(false);

@@ -1,3 +1,4 @@
+import { PersonalWorkspaceNotice } from '@tuturuuu/ui/custom/personal-workspace-notice';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
@@ -6,7 +7,6 @@ import { Suspense } from 'react';
 import type { Locale } from '@/i18n/routing';
 import MiraDashboardClient from './components/mira-dashboard-client';
 import { DashboardHomeFrame } from './dashboard-home-frame';
-import PersonalWorkspaceNotice from './personal-workspace-notice';
 
 const DEFAULT_ASSISTANT_NAME = 'Mira';
 

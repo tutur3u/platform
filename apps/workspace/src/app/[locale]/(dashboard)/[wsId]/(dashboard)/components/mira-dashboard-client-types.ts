@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 export interface MiraDashboardClientProps {
   currentUser: {
     avatar_url?: string | null;
@@ -7,5 +9,7 @@ export interface MiraDashboardClientProps {
     id: string;
   };
   initialAssistantName: string;
+  /** Sits above the chat and takes its own room. */
+  notice?: ReactNode;
   wsId: string;
 }

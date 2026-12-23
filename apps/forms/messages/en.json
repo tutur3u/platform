@@ -1957,6 +1957,7 @@
     "pending": "Pending",
     "people": "People",
     "personal_account": "Personal Account",
+    "personal_workspace_collaboration_note": "Your personal workspace is designed for individual use only and doesn't support inviting others. To collaborate with friends, colleagues, or teams, please create a new workspace.",
     "pick_a_date": "Pick a date",
     "picker_internal_meta": "Platform administration",
     "picker_more_actions": "More actions",

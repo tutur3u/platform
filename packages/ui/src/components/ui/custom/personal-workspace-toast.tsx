@@ -1,7 +1,7 @@
 'use client';
 
-import { isInDesktopShell } from '@tuturuuu/ui/hooks/use-desktop-shell';
-import { toast } from '@tuturuuu/ui/sonner';
+import { isInDesktopShell } from '../../../hooks/use-desktop-shell';
+import { toast } from '../sonner';
 import { useTranslations } from 'next-intl';
 import { useEffect } from 'react';
 import {
@@ -11,7 +11,7 @@ import {
 
 const TOAST_ID = 'personal-workspace-collaboration-notice';
 
-export function PersonalWorkspaceCollaborationBanner() {
+export function PersonalWorkspaceToast() {
   const t = useTranslations('common');
 
   useEffect(() => {

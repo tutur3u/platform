@@ -22,8 +22,8 @@ interface DashboardWorkspaceProvidersProps {
 }
 
 function loadPersonalWorkspaceCollaborationBanner(): Promise<PersonalWorkspaceCollaborationBannerComponent> {
-  return import('./personal-workspace-collaboration-banner').then(
-    (module) => module.PersonalWorkspaceCollaborationBanner
+  return import('@tuturuuu/ui/custom/personal-workspace-toast').then(
+    (module) => module.PersonalWorkspaceToast
   );
 }
 
