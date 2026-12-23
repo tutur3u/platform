@@ -1,7 +1,7 @@
 ---
 title: Chat Realtime Runbook
 description: Verify, publish, stop and roll back the Cloudflare Chat realtime Worker.
-updatedAt: "2026-11-20"
+updatedAt: "2026-12-23"
 audience: developers
 ---
 
@@ -132,6 +132,11 @@ probe above.
    workspace cannot receive it. Confirm reconnect behavior and the Worker stop
    switch. Enable the Web origin only after the staged client and fallback
    behavior pass, including confirmation on mobile.
+5. Before you enable the Web origin, confirm on staging with two test accounts
+   that a Chat page connects only after it has been visible once. A page loaded
+   in a background tab, or ahead of time by the desktop app, must not show the
+   person as online or mark messages as read. The desktop app loads Chat ahead
+   from version 0.1.4, so this must be in the released Web and Chat apps first.
 
 The Worker runs on ingress, socket events and one expiry alarm per room. It
 schedules no retry queues or crons. Socket counts, frame sizes, frame rates and
