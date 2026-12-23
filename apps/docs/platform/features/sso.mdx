@@ -15,8 +15,9 @@ No Supabase bearer token is shared with Claude.
 The pilot is SP-initiated and defaults to denied access. A future enabled client
 selects exactly one active nonpersonal workspace. Each user needs current MEMBER
 status, an explicit client assignment, a confirmed email in an approved domain,
-fresh verified MFA no older than ten minutes, and identity-sharing approval on
-every login. Guests, invitations and email-domain matches alone confer no access.
+an authenticator check in the current Tuturuuu session, and identity-sharing
+approval on every login. Guests, invitations and email-domain matches alone confer
+no access.
 No workspace or test population has been selected by the protocol fixture.
 
 Share only a stable random pairwise `id`, confirmed `email`, `firstName` and
@@ -353,15 +354,28 @@ exception. Route/page regressions are in `apps/web/src/app/api/v1/sso/routes.tes
 SQL binding and invalidation coverage is in `supabase/tests/sso-persistence.sql`.
 
 Before approval and after signing, the adapter revalidates the provider cookie's
-account, fresh Auth email and server-owned recovery policy. It reuses
+account, current Auth email and server-owned recovery policy. It reuses
 `checkRequiredAccountMfa`, verified claims, `bindCurrentMfaFactor` and the existing
-primary-authentication policy. Optional-MFA accounts still need a current
-factor-bound TOTP proof at most ten minutes old. Refresh `iat` is not MFA evidence.
-ForceAuthn additionally requires primary authentication and MFA after the SP
-request. The consent page links to the existing login/MFA flow with a local
-return path. For an already authenticated account needing fresh MFA it reuses the
+primary-authentication policy. Optional-MFA accounts still need a factor-bound
+TOTP proof. Refresh `iat` is not MFA evidence. ForceAuthn additionally requires
+primary authentication and MFA after the SP request. The consent page links to the
+existing login/MFA flow with a local return path. For an already authenticated account needing fresh MFA it reuses the
 existing required-MFA enrollment surface and Supabase challenge/verify service;
 an explicit sign-in-again action supplies ForceAuthn/recovery primary login.
+
+**One authenticator check counts for its whole session.** A person who passed it
+after signing in to Tuturuuu is not asked for another code; a session without one
+is asked once. The server decides this from the live Auth session, never from the
+browser or a remembered device. The check has no age limit of its own and stops
+counting when:
+
+- the session ends, expires or is revoked, which includes a password reset;
+- the factor is removed or replaced;
+- the account's recovery policy asks for a newer check.
+
+A password changed inside a session ends the other sessions and keeps that one.
+The assertion's `AuthnInstant` is the real time of the check. Changes to clients,
+people and signing keys still need a check no older than ten minutes.
 
 The consent page's login link carries `mfa=totp` (decision, 2026-11-23). `/login`
 reads two exact hint values, and a hint can only add a requirement:

@@ -34,7 +34,7 @@ including through an app launcher. "Secure" means the rules below fail closed.
 | Issuance routes `apps/web/src/app/api/v1/sso/**` | SAML metadata, SSO Redirect/POST, decision endpoint, Redis rate limits, encrypted transaction cookie, session binding, MFA recheck after signing | The signer Worker that holds the keys is not deployed |
 | Consent UI `/{locale}/sso/consent` | Sorbet consent and reauthenticate screens, EN/VI, a prompt on every login | No remembered consent and no app launcher |
 | Admin UI `/{wsId}/sso` | Create (disabled), edit trust, enable/disable, MEMBER assignment, key registration, promotion and revocation, changed-address approval, 50 sanitized audit events | SAML only, with no OIDC, group/role assignment or SCIM status |
-| MFA | `checkRequiredAccountMfa`, factor-bound TOTP proof no older than 10 minutes, `mfa=totp` login hint | Freshness is fixed at 10 minutes |
+| MFA | `checkRequiredAccountMfa`, factor-bound TOTP proof of the current session, `mfa=totp` login hint | No `mfa_max_age` per client |
 | Feature flags | `SSO_SAML_ENABLED` server env, literal `true`; `config/feature-flag-catalog.json` lifecycle catalog | No catalog entry yet. No OIDC or SCIM flags |
 
 Pilot status: no client has been enabled, the flag is off, and no real Claude or
@@ -269,8 +269,8 @@ That lets a workspace approve a domain it controls, not one it only typed.
     times (`authenticatedAt`, `mfaVerifiedAt`), the IdP block, `forceAuthn`,
     `relayState` or `issueInstant`, so a holder of both keys could sign a
     real, just-consumed transaction with self-asserted MFA freshness. The
-    assertion builder caps it (MFA at most 10 minutes old, expiry at most
-    120 seconds, the 5-second issuance window), and a later slice may bind
+    assertion builder caps the expiry at 120 seconds and the issuance window
+    at 5 seconds, not the age of the MFA, and a later slice may bind
     an assurance hash in the transaction. The Worker also claims each
     transaction ID once in its replay Durable Object, together with the
     permit and nonce, so a caller that can mint permits still gets one
@@ -554,7 +554,9 @@ receipt and an exact-SQL ACK.
   policy revision. Users can revoke it in account settings. Every login still
   writes a disclosure receipt.
 - **D2 MFA freshness**: at most 12 hours from the last factor-bound TOTP proof
-  for ordinary apps, and 10 minutes for high-privilege apps.
+  for ordinary apps, and 10 minutes for high-privilege apps. Claude is an
+  exception (decision, 2026-12-24): one check counts for its whole
+  [session](/platform/features/sso).
 - **D3 Key custody**: an assertion-building Cloudflare signer Worker that holds
   keys as Worker secrets by name. Non-exportable KMS stays a later hardening
   option.

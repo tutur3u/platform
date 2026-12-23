@@ -190,8 +190,8 @@ other value, or a missing binding, selects `refuseAllConfirmation`.
   `mfaVerifiedAt`), the IdP block, `forceAuthn`, `relayState` or
   `issueInstant`. A holder of both the request and permit keys could still
   sign a real, just-consumed transaction with self-asserted MFA freshness,
-  within the assertion builder's caps: MFA at most 10 minutes old, an expiry
-  at most 120 seconds out, and the 5-second issuance window. A later slice
+  within the assertion builder's caps: an expiry at most 120 seconds out and
+  the 5-second issuance window. The age of the MFA has no cap. A later slice
   may bind an assurance hash in the transaction.
 
 ### The database function and role
