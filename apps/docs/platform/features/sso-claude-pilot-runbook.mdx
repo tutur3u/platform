@@ -27,6 +27,8 @@ This page is the order of work.
   commit, variable or log.
 - The first tester's login is the first live proof of the whole path. There is no
   test service provider in production: it would need a second signing key there.
+  Before that login, the live signer has refused a complete sign-in of the same
+  person while its fence was `stopped`.
 - The first tester is a named person with their own account, not a shared
   mailbox and not the Owner above. They need: a member seat in the workspace,
   a confirmed address on the approved domain, an authenticator app set up in
@@ -150,8 +152,11 @@ commits, so the newest one often does not qualify; name the reviewed one. After 
 approval the run reads the live signer and refuses a commit older than that one. A
 repeated run never publishes: start a new one. No push publishes the signer.
 
-**SSO Signer Fence** needs the same kind of commit for `running`. `stopped` waits for
-no check. Every publish, and a fence `read`, shows the live signer's version, commit,
+**SSO Signer Fence** needs the same kind of commit for `running`, and after the
+approval it must still be the live signer's own. `running` also needs the fence
+version that the last `read` or stop printed. The signer refuses it with `moved` once
+anything was written after that version, so a stop wins over every start planned
+before it. `stopped` waits for no check. Every publish, and a fence `read`, shows the live signer's version, commit,
 fence floor and, for each key, its client, ACS URLs, email domains and certificate
 fingerprint. These come from Cloudflare, not from the variables.
 
@@ -223,43 +228,83 @@ Stop at the first step that does not give the expected result.
     the recording as evidence, never a wildcard. The post arrives with
     `Origin: null` and no referrer; Claude's support or the first login shows
     whether the ACS accepts that.
-13. **Refusals before the first login.** Set the fence to `running` and run every
-    check in [the next section](#refusal-checks-before-the-first-login). The first
-    tester does not sign in yet.
-14. **First login.** Right before it, confirm in Claude that Require SSO is off for
+13. **The live signer refuses while stopped.** Run **SSO Signer Fence** with `read`.
+    Expect `stopped` and the fence floor `none`: a floor of `stopped` refuses before
+    any other check and would prove nothing. Then the first tester starts a sign-in from
+    Claude, signs in to Tuturuuu with their authenticator and chooses **Allow**. Expect
+    all of these:
+    - the answer `503` with `sso_unavailable`, and no post to Claude's ACS in the
+      network panel;
+    - `[sso] signer refused stopped <ID>` in Web's log, and
+      `[sso-signer] refused <the same ID> stopped` in the signer's;
+    - in the [audit query](#refusal-checks-before-the-first-login), `failed` one higher
+      than before and `signed` still `0`.
+
+    The signer reads the fence record only after it has accepted the request key, the
+    permit and the key entry with its client, ACS URL, email domain and private key. So
+    this proves the connection from Web, those values and the stop, and signs nothing.
+    Any other code names a wrong value: stop there. It does not test the database check
+    or whether Claude accepts a reply.
+14. **Refusals before the first login.** Set the fence to `running` with the live commit
+    and the version that step 13 printed. Run every check in
+    [the next section](#refusal-checks-before-the-first-login). The first tester does
+    not sign in during these.
+15. **First login.** Right before it, confirm in Claude that Require SSO is off for
     the parent and the organization, and that an Owner who is not assigned here can
     still sign in by email link: that Owner does so now. Repeat the Microsoft account
     check. Then the first tester signs in. If anything is unexpected,
     [disable the client, then stop the fence](#stopping-sign-in), and look into it
     only after that.
-15. **Refusals after the first login.** At once, check that Claude's session outlasts
-    the first few minutes, because the response names a session end about two minutes
-    after signing, and that each of these is refused: the same request sent again, the
-    same person after being unassigned, and a sign-in with the fence `stopped`.
-    Assign the second person only after all of them pass, and after that person's
+16. **Refusals after the first login.** At once, check that each of these is refused:
+    the same request sent again within five minutes of its start (later it is refused as
+    expired), the same person after being unassigned, and a sign-in with the fence
+    `stopped`. Check too that Claude's session outlasts the first few minutes, because
+    the response names a session end about two minutes after signing. Then assign the
+    first tester again, set the fence to `running`, and confirm that they can sign in.
+    Assign the second person only after all of this passes, and after that person's
     Microsoft account check.
 
 ## Refusal checks before the first login
 
-Tuturuuu refuses these before it asks the signer, so none of them may end in a signed
-reply. The fence is `running`, so that a refusal does not come from the stop. Start a
-new sign-in from Claude for each one, in a private window with the network panel open:
-a request works once, and a second use is refused for that reason alone.
+Web refuses these before it asks the signer, so none of them may end in a signed
+reply. The signer's own refusal is step 13. The fence is `running`, so that a refusal
+does not come from the stop. Start a new sign-in from Claude for each one, in a private
+window with the network panel open: a request works once, and a second use is refused
+for that reason alone.
+
+Compare the exact answer. An outage also answers `503` with `sso_unavailable`; only the
+line in Web's log shows that the request itself was refused.
 
 | Case | How | Expected |
 | --- | --- | --- |
-| Signed out | Start a sign-in and do not sign in to Tuturuuu | The Tuturuuu sign-in page, and nothing after it |
-| Not assigned | A colleague with a company address signs in to Tuturuuu | Refused; no consent to give |
-| Wrong domain | Try to assign a workspace member whose address is on another domain, then let them sign in | The assignment is refused, and so is the sign-in |
-| Unknown request | Open the sign-in address without a request, and with a random client ID | Refused both times |
-| Altered request | Block the Tuturuuu address in the network panel, copy it, change one character in the middle of `SAMLRequest`, then open it | Refused |
-| Expired request | Block the Tuturuuu address in the network panel, copy it, and open it for the first time after six minutes | Refused |
+| Signed out | Start a sign-in and do not sign in to Tuturuuu | The card "Share your identity" with **Sign in and verify MFA**, and no **Allow** |
+| Not assigned | A colleague who lacks only the assignment (below) starts a sign-in and signs in to Tuturuuu | The same card again although they are signed in, and no **Allow** |
+| Wrong domain | Try to assign a workspace member whose address is on another domain | The assignment is refused. A sign-in by this person only repeats the case above |
+| No request | Open the sign-in address without a request | `503`, and `[sso] refused SAML_PARAMETERS` in Web's log |
+| Unknown client | Open the sign-in address with a random client ID | `403` with `sso_forbidden` |
+| Altered request | Block the Tuturuuu address in the network panel, copy it, add `&x=1` at the end, then open it | `503`, and `[sso] refused SAML_PARAMETERS` in Web's log |
+| Expired request | Block the Tuturuuu address in the network panel, copy it, and open it for the first time after six minutes | `503`, and `[sso] refused SAML_REQUEST_EXPIRED` in Web's log |
+
+**Not assigned.** The colleague is a workspace member with a confirmed company address
+and a given and a family name, and enters an authenticator code during this sign-in. The
+page does not say which rule refused, so anything else that is missing makes the check
+worthless. A card that asks for a code means that the authenticator rule refused: enter
+the code and look again. The first tester, who differs only in being assigned, saw
+**Allow** in step 13.
+
+**Altered.** Do not change a character inside `SAMLRequest` instead. If Claude does not
+sign its requests, the result can be another valid request, and its reply would match
+nothing that Claude asked for.
+
+If Claude sends its request as a form post, copy the blocked request as cURL. Add `&x=1`
+to its body, or send it after six minutes.
 
 In every case the network panel shows no post to Claude's ACS. Afterwards run this with
 an approved read-only production query, as `postgres`:
 
 ```sql
 SELECT count(*) FILTER (WHERE event_type = 'issuance.signed') AS signed,
+       count(*) FILTER (WHERE event_type = 'issuance.failed') AS failed,
        count(*) AS events
 FROM private.sso_audit_events
 WHERE client_id = '<client id>';
@@ -284,8 +329,10 @@ hand.
    next request, and waits for nobody. It also stops the client's metadata.
 2. **Stop fence.** Run **SSO Signer Fence** from `main` with `stopped`. It waits for a
    runner and the environment's reviewer, but for no check and no other fence run.
-   Cancel any fence run that is still waiting with `running`: approving it later would
-   start signing again. Only a green run that prints `stopped` is a stop.
+   Only a green run that prints `stopped` is a stop. A `running` run that was planned
+   before it cannot undo it, whether it still waits for approval or is already in
+   progress: the signer answers it with `moved`. Starting again takes a new run with the
+   version that the stop printed.
 3. **Database login.** `ALTER ROLE sso_signer NOLOGIN;` and end its sessions.
 4. **Web switch.** Set `SSO_SAML_ENABLED=false` and make a Web release. This is
    the slowest, and closes every SSO address.
@@ -322,8 +369,8 @@ bring back a key that was removed since.
 4. `read` the fence again. Expect `stopped`, that version ID, and the planned keys,
    domains and floor. The fence and replay records are kept, so a used transaction
    stays used.
-5. Set the fence to `running` and enable the client only after the read-backs of
-   step 10 pass again.
+5. Set the fence to `running`, with that version's commit, and enable the client only
+   after the read-backs of step 10 pass again.
 
 **Web**: disable the client first, then use the publisher's `rollback_run_id`. An older
 version brings back its own switch and certificate list, so it can turn sign-in on
@@ -369,10 +416,10 @@ other ways to stop.
 | Check | Regression coverage |
 | --- | --- |
 | Who may start a signer run, and the protected environment's settings | `scripts/ci/sso-signer-admission.test.mjs`, `scripts/ci/sso-signer-workflow.test.mjs` |
-| Live read-back, and no publish of an older commit | `scripts/ci/sso-signer-live.test.mjs` |
+| Live read-back, no publish of an older commit, and no start for another commit than the live one | `scripts/ci/sso-signer-live.test.mjs` |
 | Signer configuration, key map, list and publish rules | `scripts/ci/sso-signer-output-validation.test.mjs`, `scripts/ci/sso-signer-workflow.test.mjs`, `apps/sso-signer/src/config.test.ts` |
 | Web bindings: whole set, protected values, no removal | `scripts/ci/web-sso-bindings.test.mjs`, `apps/web/cloudflare/vinext/families.test.ts` |
-| Fence command | `scripts/ci/sso-signer-fence.test.mjs` |
+| Fence command, and a stop that wins over every earlier start | `scripts/ci/sso-signer-fence.test.mjs`, `apps/sso-signer/src/stores.test.ts`, `apps/sso-signer/src/worker-runtime.test.ts` |
 
 Not covered before the first real use, and refused rather than assumed if they
 differ: how Cloudflare lists the new signer binding on an uploaded version, the

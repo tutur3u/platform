@@ -47,7 +47,7 @@ The default handler answers 404.
 | Entry | Surface | Authentication |
 | --- | --- | --- |
 | `SignerEntry` | `POST /v1/saml/sign`, body `{ input, permit }`, at most 16 KiB | HMAC request headers |
-| `ControlEntry` | RPC `readFence(key)`, `setFence(key, mode, reason)` | Control caller key, checked at the entry and again in the object |
+| `ControlEntry` | RPC `readFence(key)`, `setFence(key, mode, reason, plannedVersion)` | Control caller key, checked at the entry and again in the object |
 
 A successful sign returns `correlationId`, `responseId`, `assertionId`,
 `samlResponse` (base64), `destination`, `relayState` and `expiresAt`. A refusal
@@ -105,7 +105,10 @@ the kid binding pass, and the private key is parsed only after every check.
    holds. Regression coverage: `key-binding.test.ts`,
    `sign-handler-hardening.test.ts` and `pilot.test.ts` in the Web SSO routes.
 6. **Stop fence** (`SignerControl`). With no record it is `stopped`: a fresh
-   deployment signs nothing until an operator sets it to `running`.
+   deployment signs nothing until an operator sets it to `running`. Every write
+   raises its version. `running` names the version it was planned on and answers
+   `moved` after any later write, so a stop wins over every earlier start;
+   `stopped` is accepted at any version.
 7. **Replay claim** (`SignerReplay`): the nonce, the permit ID and the
    transaction ID (lower-cased) together, all or nothing. The transaction
    claim makes signing single-use per transaction even for a caller that can
@@ -372,8 +375,8 @@ metadata and the sign request's headers carry the nonce and the signature.
   `packages/sso` test fixtures or a relative `__tests__` path, statically,
   for side effects, by re-export, dynamically or through `require`;
 - replay store bounds, retention past the acceptance edge and concurrent
-  claims of one token, budget cap and day rollover, fence default and control
-  keys, the fence re-read before signing, and the isolate guards;
+  claims of one token, budget cap and day rollover, fence default, control
+  keys and a start refused after a stop, the fence re-read before signing, and the isolate guards;
 - the confirmation selection over every mode and environment pair;
 - the database confirmation: exact match signs, NULL and a mismatch on every
   bound field refuse, a reply that matches the request but not the permit
@@ -456,8 +459,9 @@ DNS and flag changes alike):
    every client disabled. Then write the production secrets and
    kid map (one key set per environment, above) and enable the transaction
    check.
-3. **First live proof.** Set the fence to `running` with
-   `sso-signer-fence.yaml`, which calls `ControlEntry` over a remote service
+3. **First live proof.** With the fence still `stopped`, the first tester signs in
+   from Claude and the signer refuses with `stopped`. Then set the fence to `running`
+   with `sso-signer-fence.yaml`, which calls `ControlEntry` over a remote service
    binding. Run the
    [refusal checks](/platform/features/sso-claude-pilot-runbook#refusal-checks-before-the-first-login),
    then the first tester signs in to Claude, then the remaining refusal checks.

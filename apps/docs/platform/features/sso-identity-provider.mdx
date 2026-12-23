@@ -494,7 +494,8 @@ receipt and an exact-SQL ACK.
 2. **S2 Claude pilot**: [operator runbook](/platform/features/sso-claude-pilot-runbook),
    the signer and Web publish paths, the dark production
    deploy of the signer Worker (fence `stopped`, flag off, client disabled),
-   refusal checks against the live signer, then the first tester's login to Claude
+   a complete sign-in that the live signer refuses while stopped, the refusal checks
+   in Web, then the first tester's login to Claude
    (needs USER actions and an Iris ACK).
 3. **S3 Remembered consent, per-client MFA age and constrained role grants**
    (D1, D2). Migration.
