@@ -700,7 +700,7 @@ export function StructureImpl({
 
   const logo = <TuturuuLogo alt="" className="size-7" height={32} width={32} />;
   const sidebarHeader = isCollapsed ? (
-    <Link aria-label={t('common.home')} href="/home">
+    <Link data-shell-brand="" aria-label={t('common.home')} href="/home">
       {logo}
     </Link>
   ) : (

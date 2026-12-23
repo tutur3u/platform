@@ -44,22 +44,31 @@ export function MobileDock({
   items,
   label,
   renderLink = defaultRenderLink,
+  switchesApps = false,
 }: {
   items: MobileDockItem[];
   label: string;
   renderLink?: (props: MobileDockLinkProps) => ReactNode;
+  /**
+   * The dock leads to other apps, not to pages of this one. The desktop app
+   * hides such a dock, because it draws the apps itself (desktop-shell.css).
+   */
+  switchesApps?: boolean;
 }) {
   useEffect(() => attachDockViewportAnchor(window), []);
+  const appSwitcher = switchesApps ? '' : undefined;
 
   return (
     <>
       <div
         aria-hidden
+        data-app-switcher={appSwitcher}
         data-slot="mobile-dock-fade"
         className="[display:var(--mobile-dock-display,none)]"
       />
       <nav
         aria-label={label}
+        data-app-switcher={appSwitcher}
         data-slot="mobile-dock"
         className="[display:var(--mobile-dock-display,none)]"
       >

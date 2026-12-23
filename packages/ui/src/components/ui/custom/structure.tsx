@@ -342,6 +342,7 @@ export function Structure({
                         brand's logo is centered on the rail, so the logo and
                         the icons below stay put when the rail expands. */}
                     <div
+                      data-slot="sidebar-header-row"
                       className={cn(
                         sidebarHeaderHeight
                           ? 'flex h-[var(--sidebar-header-height)] shrink-0 items-center px-2 py-1'

@@ -138,6 +138,7 @@ function SatelliteMobileDockView({
   return (
     <>
       <MobileDock
+        switchesApps
         label={t('navigation')}
         items={items}
         renderLink={({ href, ...props }) =>

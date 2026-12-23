@@ -34,6 +34,9 @@ export function SatelliteShell({
       sidebarHeader={
         props.isCollapsed ? (
           <Link
+            data-shell-brand=""
+            // The rail keeps the panel's header height, so icons stay put.
+            data-shell-brand-actions={brand.actions ? '' : undefined}
             aria-label={homeLabel}
             className="flex flex-none items-center justify-center"
             href={brand.centralHref}

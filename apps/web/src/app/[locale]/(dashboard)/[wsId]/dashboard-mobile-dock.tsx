@@ -73,6 +73,7 @@ export function DashboardMobileDock({ wsId }: { wsId: string }) {
   return (
     <>
       <MobileDock
+        switchesApps
         label={t('main_navigation')}
         items={items}
         renderLink={({ href, ...props }) => <Link href={href} {...props} />}
