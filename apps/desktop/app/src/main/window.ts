@@ -1,17 +1,22 @@
-import { fileURLToPath } from 'node:url';
-import { BrowserWindow, dialog, shell, type WebContents } from 'electron';
+import { totalmem } from 'node:os';
+import {
+  app,
+  BaseWindow,
+  dialog,
+  nativeTheme,
+  session,
+  shell,
+  type WebContents,
+} from 'electron';
 import {
   BROWSER_SIGN_IN_READY,
   PRODUCT_NAME,
   SESSION_PARTITION,
   START_URL,
 } from './config.ts';
+import { KeptApps } from './kept-apps.ts';
 import type { PendingLogin } from './oauth.ts';
-import {
-  offlinePageUrl,
-  retryTarget,
-  shouldShowOfflinePage,
-} from './offline.ts';
+import { watchSignIn } from './sign-in-watch.ts';
 import type { Strings } from './strings.ts';
 import {
   blockCode,
@@ -19,12 +24,24 @@ import {
   decideWindowOpen,
   type NavigationDecision,
 } from './url-policy.ts';
+import { type PageEvents, WebPage } from './web-page.ts';
 
 export type AppWindow = {
-  window: BrowserWindow;
+  window: BaseWindow;
   open(url: string): void;
   reload(): void;
+  back(): void;
+  forward(): void;
+  /** The person sees this page, or waits for it to open. */
+  isWanted(contents: WebContents): boolean;
+  /** Resolves once the page is in front; false when it never will be. */
+  inFront(contents: WebContents): Promise<boolean>;
 };
+
+/** An open app takes about 150 MB. */
+const MAX_OPEN_APPS = totalmem() >= 16 * 1024 ** 3 ? 6 : 3;
+/** A page that never answers must not keep the window open. */
+const CLOSE_LIMIT_MS = 3_000;
 
 function openInSystemBrowser(url: string): void {
   shell.openExternal(url).catch(() => {
@@ -43,36 +60,55 @@ export function createAppWindow({
   pendingLogin: PendingLogin;
   initialUrl?: string;
 }): AppWindow {
-  const window = new BrowserWindow({
+  let colour = nativeTheme.shouldUseDarkColors ? '#1d1a22' : '#ffffff';
+  const window = new BaseWindow({
     title: PRODUCT_NAME,
     width: 1280,
     height: 860,
     minWidth: 480,
     minHeight: 480,
-    webPreferences: {
-      partition: SESSION_PARTITION,
-      preload: fileURLToPath(
-        new URL('../preload/preload.cjs', import.meta.url)
-      ),
-      contextIsolation: true,
-      nodeIntegration: false,
-      nodeIntegrationInSubFrames: false,
-      nodeIntegrationInWorker: false,
-      sandbox: true,
-      webSecurity: true,
-      allowRunningInsecureContent: false,
-      webviewTag: false,
-    },
+    backgroundColor: colour,
   });
-  const contents: WebContents = window.webContents;
-  /** Set while the offline page is showing. */
-  let retryUrl: string | null = null;
+  const pages = new Set<WebPage>();
+  /** The page on top. It follows `apps.active` once that page has drawn. */
+  let front: WebPage | null = null;
+  /** Answers owed to pages that will be in front soon. */
+  const turns = new Map<WebPage, ((inFront: boolean) => void)[]>();
+  let closing: NodeJS.Timeout | null = null;
+  let quitting = false;
 
-  // A failed load reaches did-fail-load; its promise carries nothing more.
-  const load = (url: string) => void contents.loadURL(url).catch(() => {});
+  const active = () => apps.active as WebPage | null;
+
+  /** Fills the window; pages behind keep the size, so they return in place. */
+  const layOut = () => {
+    const { width, height } = window.getContentBounds();
+    for (const { view } of pages) view.setBounds({ x: 0, y: 0, width, height });
+  };
+
+  const showTitle = () =>
+    window.setTitle(front?.contents.getTitle() || PRODUCT_NAME);
+
+  const answerTurns = (page: WebPage, inFront: boolean) => {
+    for (const answer of turns.get(page) ?? []) answer(inFront);
+    turns.delete(page);
+  };
+
+  const pageOf = (contents: WebContents) =>
+    [...pages].find((page) => page.contents === contents);
+
+  const bringToFront = (page: WebPage) => {
+    if (page !== active() || window.isDestroyed()) return;
+    front = page;
+    // Adding a view again moves it to the top.
+    window.contentView.addChildView(page.view);
+    for (const other of pages) if (other !== page) other.view.setVisible(false);
+    if (window.isFocused()) page.contents.focus();
+    showTitle();
+    answerTurns(page, true);
+  };
 
   /** The reload clears the pressed button, so the email field works again. */
-  const suggestEmailCode = () =>
+  const suggestEmailCode = (page: WebPage) =>
     void dialog
       .showMessageBox(window, {
         type: 'info',
@@ -81,66 +117,200 @@ export function createAppWindow({
       })
       .then(
         () => {
-          if (!contents.isDestroyed()) contents.reload();
+          if (pages.has(page)) page.refresh();
         },
         () => {}
       );
 
+  const confirmLeaving = () =>
+    dialog.showMessageBoxSync(window, {
+      type: 'warning',
+      message: text.unsavedTitle,
+      detail: text.unsavedBody,
+      buttons: [text.stay, text.leave],
+      defaultId: 0,
+      cancelId: 0,
+    }) === 1;
+
   /** Runs a decision; true when the navigation may continue in the window. */
-  const apply = (decision: NavigationDecision): boolean => {
+  const apply = (page: WebPage, decision: NavigationDecision): boolean => {
     if (decision.action === 'allow') return true;
-    if (decision.action === 'external') openInSystemBrowser(decision.url);
-    else if (decision.action === 'oauth' && !BROWSER_SIGN_IN_READY)
-      suggestEmailCode();
-    else if (decision.action === 'oauth') {
-      pendingLogin.start(decision.handoff.completionUrl);
-      openInSystemBrowser(decision.handoff.browserUrl);
-    } else console.warn(`[navigation] Blocked: ${blockCode(decision.reason)}`);
+    // Nobody asked for what a page in the background wants to open.
+    if (apps.isWanted(page)) {
+      if (decision.action === 'external') openInSystemBrowser(decision.url);
+      else if (decision.action === 'oauth' && !BROWSER_SIGN_IN_READY)
+        suggestEmailCode(page);
+      else if (decision.action === 'oauth') {
+        pendingLogin.start(decision.handoff.completionUrl);
+        openInSystemBrowser(decision.handoff.browserUrl);
+      } else
+        console.warn(`[navigation] Blocked: ${blockCode(decision.reason)}`);
+    }
     return false;
   };
-  const route = (url: string): boolean => apply(decideNavigation(url));
 
-  contents.on('will-navigate', (event) => {
-    if (!route(event.url)) event.preventDefault();
-  });
-  contents.on('will-redirect', (event) => {
-    if (event.isMainFrame && !route(event.url)) event.preventDefault();
-  });
-  contents.on('will-attach-webview', (event) => event.preventDefault());
-  // The app has one window: first-party popups open in it.
-  contents.setWindowOpenHandler(({ url, referrer }) => {
-    const decision = decideWindowOpen({
-      url,
-      referrerUrl: referrer.url,
-      frameOrigins: contents.mainFrame.framesInSubtree.map(
-        (frame) => frame.origin
-      ),
-    });
-    if (apply(decision)) load(url);
-    return { action: 'deny' };
+  const events: PageEvents = {
+    arrived: (page, newDocument) => apps.arrived(page, newDocument),
+    mayNavigate(page, url) {
+      const ask = page.askBeforeLeaving;
+      page.askBeforeLeaving = false;
+      if (!apply(page, decideNavigation(url)) || apps.navigate(page, url))
+        return false;
+      return !ask || confirmLeaving();
+    },
+    mayRedirect(page, url) {
+      if (apply(page, decideNavigation(url))) return true;
+      apps.drop(page);
+      return false;
+    },
+    popup(page, url, referrerUrl) {
+      const decision = decideWindowOpen({
+        url,
+        referrerUrl,
+        frameOrigins: page.contents.mainFrame.framesInSubtree.map(
+          (frame) => frame.origin
+        ),
+      });
+      if (!apply(page, decision)) return;
+      if (page === active()) apps.open(url);
+      else page.load(url);
+    },
+    hover: (page, url) => apps.hover(page, url),
+    title: (page) => {
+      if (page === front) showTitle();
+    },
+    colour(value) {
+      colour = value;
+      window.setBackgroundColor(value);
+    },
+    failed(page) {
+      if (apps.isWanted(page)) return true;
+      apps.drop(page);
+      return false;
+    },
+    mayDiscard(page) {
+      if (!closing && page !== active()) {
+        // A page closed to make room stays open while it holds unsaved text.
+        if (!apps.mustClose(page)) return false;
+        raise(page);
+        const leave = confirmLeaving();
+        const next = active();
+        if (!leave) stay(page);
+        else if (next) bringToFront(next);
+        return leave;
+      }
+      // Another app opens beside this page. mayNavigate asks if that was wrong.
+      if (!closing && apps.staysOpen(page, page.linkUrl())) {
+        page.askBeforeLeaving = true;
+        return true;
+      }
+      if (closing) {
+        clearTimeout(closing);
+        raise(page);
+      }
+      const leave = confirmLeaving();
+      if (closing && !leave) stay(page);
+      else if (closing) closing = setTimeout(closePages, CLOSE_LIMIT_MS);
+      return leave;
+    },
+    closed(page) {
+      const wasActive = page === active();
+      pages.delete(page);
+      apps.closed(page);
+      if (page === front) front = null;
+      answerTurns(page, false);
+      if (window.isDestroyed()) return;
+      if (closing && pages.size === 0) window.destroy();
+      else if (!closing && wasActive) window.close();
+    },
+  };
+
+  /** Shows the page a question is about. */
+  const raise = (page: WebPage) => {
+    page.view.setVisible(true);
+    window.contentView.addChildView(page.view);
+  };
+
+  const closePages = () => {
+    for (const page of [...pages]) page.close();
+  };
+
+  /** Someone chose to keep a page, so it is the one in front again. */
+  const stay = (page: WebPage) => {
+    closing = null;
+    quitting = false;
+    apps.stayOn(page);
+    bringToFront(page);
+  };
+
+  const apps = new KeptApps({
+    maxOpen: MAX_OPEN_APPS,
+    createPage() {
+      const page = new WebPage({ locale, colour, events, bringToFront });
+      pages.add(page);
+      // Behind the front page, but in the window: hidden pages do not draw.
+      window.contentView.addChildView(page.view, 0);
+      layOut();
+      return page;
+    },
+    onWaiting: (waiting) => front?.setWaiting(waiting),
   });
 
-  contents.on(
-    'did-fail-load',
-    (_event, errorCode, _description, failedUrl, isMainFrame) => {
-      if (!shouldShowOfflinePage({ errorCode, isMainFrame })) return;
-      retryUrl = retryTarget(failedUrl);
-      load(offlinePageUrl(failedUrl, locale));
-    }
-  );
-  contents.on('did-navigate', (_event, url) => {
-    if (!url.startsWith('data:')) retryUrl = null;
+  const { cookies } = session.fromPartition(SESSION_PARTITION);
+  const signIn = watchSignIn({
+    read: () => cookies.get({ url: START_URL }),
+    onChanging: () => apps.identityUnknown(),
+    onSettled: (next, previous) => apps.identitySettled(next, previous),
+  });
+  const onCookie = (_event: unknown, cookie: Electron.Cookie) =>
+    signIn.changed(cookie);
+  cookies.on('changed', onCookie);
+
+  window.on('resize', layOut);
+  window.on('focus', () => front?.contents.focus());
+  window.on('close', (event) => {
+    if (pages.size === 0) return;
+    // Each page may still ask to keep unsaved text.
+    event.preventDefault();
+    if (closing) return;
+    closing = setTimeout(closePages, CLOSE_LIMIT_MS);
+    for (const page of [...pages]) page.closeIfSaved();
+  });
+  const onQuit = () => {
+    quitting = true;
+  };
+  app.on('before-quit', onQuit);
+  window.on('closed', () => {
+    cookies.removeListener('changed', onCookie);
+    app.removeListener('before-quit', onQuit);
+    if (closing) clearTimeout(closing);
+    // Closing the pages held the quit back; go on with it.
+    if (quitting) app.quit();
   });
 
-  load(initialUrl);
+  apps.start(initialUrl);
   return {
     window,
     open(url) {
-      if (route(url)) load(url);
+      const page = active();
+      if (page && apply(page, decideNavigation(url))) apps.open(url);
     },
-    reload() {
-      if (retryUrl) load(retryUrl);
-      else contents.reload();
+    reload: () => active()?.refresh(),
+    back() {
+      if (!active()?.back()) apps.back();
+    },
+    forward: () => active()?.forward(),
+    isWanted(contents) {
+      const page = pageOf(contents);
+      return page !== undefined && apps.isWanted(page);
+    },
+    async inFront(contents) {
+      const page = pageOf(contents);
+      if (!page || !apps.isWanted(page)) return false;
+      if (page === front && page === active()) return true;
+      return new Promise((resolve) => {
+        turns.set(page, [...(turns.get(page) ?? []), resolve]);
+      });
     },
   };
 }

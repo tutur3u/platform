@@ -12,6 +12,10 @@ const en = {
   offlineTitle: 'Tuturuuu can’t be reached',
   offlineBody: 'Check your internet connection, then try again.',
   retry: 'Try again',
+  unsavedTitle: 'Leave without saving?',
+  unsavedBody: 'This page has changes that aren’t saved yet.',
+  stay: 'Stay',
+  leave: 'Leave',
   screenSharingTitle: 'Screen sharing isn’t available in this version',
   screenSharingBody:
     'To share your screen, join this meeting in your web browser. Camera and microphone work here.',
@@ -36,6 +40,10 @@ const vi: Strings = {
   offlineTitle: 'Không thể kết nối tới Tuturuuu',
   offlineBody: 'Hãy kiểm tra kết nối mạng rồi thử lại.',
   retry: 'Thử lại',
+  unsavedTitle: 'Rời đi mà không lưu?',
+  unsavedBody: 'Trang này có thay đổi chưa được lưu.',
+  stay: 'Ở lại',
+  leave: 'Rời đi',
   screenSharingTitle: 'Phiên bản này chưa hỗ trợ chia sẻ màn hình',
   screenSharingBody:
     'Để chia sẻ màn hình, hãy tham gia cuộc họp bằng trình duyệt web. Camera và micrô vẫn dùng được ở đây.',

@@ -5,7 +5,10 @@ export const PROTOCOL_SCHEME = 'com.tuturuuu.desktop';
 export const APP_ORIGIN = 'https://tuturuuu.com';
 export const MEET_ORIGIN = 'https://meet.tuturuuu.com';
 
-/** Persistent partition: Chromium owns the session cookies, no code reads them. */
+/**
+ * Persistent partition: Chromium owns the session cookies. Only identity.ts
+ * reads one, to tell whether the person changed; it is never stored or logged.
+ */
 export const SESSION_PARTITION = 'persist:tuturuuu-desktop';
 
 /** Exact hostnames that may render inside the app window. */

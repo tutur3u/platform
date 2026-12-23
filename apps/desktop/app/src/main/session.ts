@@ -1,5 +1,5 @@
 import {
-  BrowserWindow,
+  BaseWindow,
   dialog,
   type Session,
   systemPreferences,
@@ -25,10 +25,10 @@ async function hasSystemAccess(
 }
 
 /** Meet treats a refusal as a cancelled picker, so say why nothing happens. */
-function screenSharingNotice(text: Strings): (contents: WebContents) => void {
+function screenSharingNotice(text: Strings): () => void {
   let open = false;
-  return (contents) => {
-    const window = BrowserWindow.fromWebContents(contents);
+  return () => {
+    const [window] = BaseWindow.getAllWindows();
     if (open || !window) return;
     open = true;
     const closed = () => {
@@ -44,15 +44,28 @@ function screenSharingNotice(text: Strings): (contents: WebContents) => void {
   };
 }
 
+/** Which page the person has in front of them. */
+export type Foreground = {
+  isWanted(contents: WebContents): boolean;
+  inFront(contents: WebContents): Promise<boolean>;
+};
+
 /** Without a display-media handler, Electron refuses every screen capture. */
-export function hardenSession(session: Session, text: Strings): void {
+export function hardenSession(
+  session: Session,
+  text: Strings,
+  foreground: Foreground
+): void {
   const explainScreenSharing = screenSharingNotice(text);
-  session.setPermissionCheckHandler((contents, permission, requestingOrigin) =>
-    isPermissionAllowed({
-      permission,
-      pageUrl: contents?.getURL(),
-      requestingUrl: requestingOrigin,
-    })
+  session.setPermissionCheckHandler(
+    (contents, permission, requestingOrigin) =>
+      isPermissionAllowed({
+        permission,
+        pageUrl: contents?.getURL(),
+        requestingUrl: requestingOrigin,
+      }) &&
+      (permission !== 'media' ||
+        (contents !== null && foreground.isWanted(contents)))
   );
 
   session.setPermissionRequestHandler(
@@ -63,11 +76,16 @@ export function hardenSession(session: Session, text: Strings): void {
         requestingUrl: details.requestingUrl,
       });
       if (permission === 'display-capture' && isMeetPage(contents.getURL()))
-        explainScreenSharing(contents);
+        explainScreenSharing();
       if (!allowed || permission !== 'media') return callback(allowed);
       const mediaTypes =
         'mediaTypes' in details ? (details.mediaTypes ?? []) : [];
-      hasSystemAccess(mediaTypes).then(callback, () => callback(false));
+      // Never for a page out of sight. One still opening waits for its turn.
+      const mayOpen = async () =>
+        (await foreground.inFront(contents)) &&
+        (await hasSystemAccess(mediaTypes)) &&
+        (await foreground.inFront(contents));
+      mayOpen().then(callback, () => callback(false));
     }
   );
 

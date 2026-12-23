@@ -49,15 +49,17 @@ function handleProtocolUrl(raw: string): void {
 
 function start(): void {
   const text = stringsFor(app.getLocale());
-  hardenSession(session.fromPartition(SESSION_PARTITION), text);
+  hardenSession(session.fromPartition(SESSION_PARTITION), text, {
+    isWanted: (contents) => appWindow?.isWanted(contents) ?? false,
+    inFront: async (contents) => (await appWindow?.inFront(contents)) ?? false,
+  });
 
   Menu.setApplicationMenu(
     Menu.buildFromTemplate(
       menuTemplate(text, {
         open: (url) => showWindow(url),
-        back: () => appWindow?.window.webContents.navigationHistory.goBack(),
-        forward: () =>
-          appWindow?.window.webContents.navigationHistory.goForward(),
+        back: () => appWindow?.back(),
+        forward: () => appWindow?.forward(),
         reload: () => appWindow?.reload(),
       })
     )

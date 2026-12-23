@@ -33,10 +33,24 @@ Run these in this directory, on a host where builds are allowed.
   this and points to the email code, which works inside the window.
 - **Deep links** (`deep-link.ts`): `com.tuturuuu.desktop://open/<path>` opens a
   page on `tuturuuu.com`. API and sign-in routes and redirect-like values are refused.
-- **Permissions** (`permissions.ts`): camera, microphone and fullscreen on Meet
-  pages. Screen sharing is off, and the app says so when Meet asks for it; copying to the clipboard on any first-party page.
+- **Permissions** (`permissions.ts`, `session.ts`): camera, microphone and
+  fullscreen on Meet pages. Camera and microphone open only for the page in
+  front; a Meet page that is still loading waits until it is shown. Screen sharing is off, and the app says so when Meet asks for it; copying to the clipboard on any first-party page.
   Only the page's own origin may ask. Every other permission is denied,
   reading the clipboard included.
+- **Open apps** (`kept-apps.ts`, `web-page.ts`): each web app visited keeps its
+  own page behind the one in front, so returning to it needs no load. Six stay
+  open on a computer with 16 GB of memory or more, otherwise three. A new app
+  comes to the front once its page stops changing. A kept page is shown only
+  while the sign-in it was loaded with is still the current one:
+  `sign-in-watch.ts` follows the sign-in cookie, and signing out, another
+  account or another workspace closes every page behind the front one. The same
+  person is asked first about unsaved text in such a page; staying brings it
+  back to the front. Meet never stays open behind another app, also when it is
+  left before it has drawn. A page loading out of sight never takes the
+  keyboard.
+- **Page messages** (`preload.cts`): the page's isolated side reports that it
+  has drawn, with its background colour. The web app cannot reach this.
 - **Updates** (`updater.ts`): only from the `desktop-nightly-*` releases of
   `tutur3u/platform`, at launch and every hour. A downloaded update is
   installed when the app quits. Off while `UPDATE_FEED_URL` is null, in
