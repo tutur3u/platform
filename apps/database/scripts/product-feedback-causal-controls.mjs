@@ -369,7 +369,7 @@ export function feedbackCausalReceipt({
     redAssertions: observed.filter((o) => o.red).length * 31,
     intermediateGreenAssertions:
       observed.filter((o, i) => i < 7 && o.green).length * 31,
-    terminalGreenAssertions: schemaQualified ? 278 : 0,
+    terminalGreenAssertions: schemaQualified ? 297 : 0,
     domainRegexp: 'structural-redundancy-not-mutated',
     aclAndRegistryAvailability: 'ordinary-denial-coverage-not-mutated',
     lifecycleCode,

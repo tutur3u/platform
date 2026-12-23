@@ -22,7 +22,7 @@ export const personalJournalPackets = Object.freeze([
 ]);
 
 export const feedbackPackets = Object.freeze([
-  Object.freeze(['product-feedback-intake.sql', 34]),
+  Object.freeze(['product-feedback-intake.sql', 53]),
   Object.freeze(['product-feedback-staff-inbox.sql', 41]),
   Object.freeze(['product-feedback-staff-eligibility.sql', 31]),
 ]);

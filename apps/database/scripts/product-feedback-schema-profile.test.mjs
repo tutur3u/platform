@@ -43,17 +43,17 @@ test('feedback selection defaults off and rejects malformed values', () => {
     assert.throws(() => selectFeedback(value));
 });
 
-test('feedback appends exactly 106 assertions after the original employee foundation', () => {
+test('feedback appends exactly 125 assertions after the original employee foundation', () => {
   assert.deepEqual(
     packets.slice(0, 5),
     foundationPackets.map(([file, assertions]) => ({ file, assertions }))
   );
   assert.deepEqual(packets.slice(5), [
-    { file: 'product-feedback-intake.sql', assertions: 34 },
+    { file: 'product-feedback-intake.sql', assertions: 53 },
     { file: 'product-feedback-staff-inbox.sql', assertions: 41 },
     { file: 'product-feedback-staff-eligibility.sql', assertions: 31 },
   ]);
-  assert.equal(receipt().assertions, 278);
+  assert.equal(receipt().assertions, 297);
   assert.equal(receipt().scope, 'employee-creation-restoration-feedback');
   assert.equal(receipt().schemaQualified, true);
   assert.equal(receipt().providerQualified, false);

@@ -165,7 +165,7 @@ test('default/historical selections are unchanged; chat is standalone 172+25 onl
     [[true, false, false, false], 324],
     [[false, true, false, false], 196],
     [[false, false, true, false], 253],
-    [[false, false, false, true], 278],
+    [[false, false, false, true], 297],
     [[true, false, true, false], 405],
   ]) {
     assert.deepEqual(

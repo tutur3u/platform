@@ -384,7 +384,7 @@ test('protocol executes eight REDs, seven intermediate GREENs, readbacks, then r
   assert.equal(result.causalQualified, true);
   assert.equal(result.redAssertions, 248);
   assert.equal(result.intermediateGreenAssertions, 217);
-  assert.equal(result.terminalGreenAssertions, 278);
+  assert.equal(result.terminalGreenAssertions, 297);
   assert.equal(result.domainRegexp, 'structural-redundancy-not-mutated');
   assert.ok(!JSON.stringify(result).includes(baseline.body));
 });

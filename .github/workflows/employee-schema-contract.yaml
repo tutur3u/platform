@@ -57,7 +57,7 @@ on:
         default: false
         type: boolean
       include_feedback:
-        description: Add the separate 106 feedback rollback assertions to foundation; excludes optional employee profiles
+        description: Add the separate 125 feedback rollback assertions to foundation; excludes optional employee profiles
         required: false
         default: false
         type: boolean
