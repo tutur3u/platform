@@ -5,6 +5,8 @@ import { Text, useTheme } from 'react-native-paper';
 export function TextButton(props: {
   testID: string;
   label: string;
+  /** `link` when it leaves the app. */
+  role?: 'button' | 'link';
   disabled?: boolean;
   onPress: () => void;
 }) {
@@ -13,7 +15,7 @@ export function TextButton(props: {
   return (
     <Pressable
       testID={props.testID}
-      accessibilityRole="button"
+      accessibilityRole={props.role ?? 'button'}
       disabled={disabled}
       onPress={props.onPress}
       android_ripple={{ color: colors.outlineVariant }}

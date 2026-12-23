@@ -23,6 +23,7 @@ import {
 } from '../auth/security-check';
 import { useStrings } from '../l10n/context';
 import type { StringKey } from '../l10n/strings';
+import { ContactHelp } from './contact-help';
 import { Notice, useAnnouncement } from './notice';
 import { SecurityCheckHost } from './security-check-host';
 import { TextButton } from './text-button';
@@ -53,6 +54,11 @@ export function LoginScreen(props: {
   const { mode, busy, checking, error } = login;
   const misconfigured = props.missingConfig.length > 0;
   const locked = misconfigured || busy;
+  // Shown for every address, so it never tells which ones are registered.
+  const needsContact =
+    mode === 'otpEmail' ||
+    mode === 'otpCode' ||
+    (mode === 'password' && error?.refused === true);
   useAnnouncement(checking ? t('securityChecking') : null);
   const { invalid } = login;
   useEffect(() => {
@@ -151,6 +157,7 @@ export function LoginScreen(props: {
                 label={t(switchLabel[mode])}
               />
             )}
+            {needsContact ? <ContactHelp /> : null}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

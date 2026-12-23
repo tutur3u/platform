@@ -4,7 +4,12 @@ import type { SecurityChallenge } from '../auth/security-check';
 import type { StringKey } from '../l10n/strings';
 
 export type LoginMode = 'password' | 'otpEmail' | 'otpCode' | 'mfaCode';
-export type LoginError = { key: StringKey; args?: Record<string, string> };
+export type LoginError = {
+  key: StringKey;
+  args?: Record<string, string>;
+  /** The server answered and refused the email or password. */
+  refused?: boolean;
+};
 type Field = 'email' | 'password' | 'code';
 
 const emailPattern = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -14,6 +19,8 @@ function failureMessage(
   result: Extract<AuthResult, { status: 'failed' }>
 ): LoginError {
   switch (result.failure) {
+    case 'invalidCredentials':
+      return { key: 'signInFailed', refused: true };
     case 'rateLimited':
       return {
         key: 'retryAfter',

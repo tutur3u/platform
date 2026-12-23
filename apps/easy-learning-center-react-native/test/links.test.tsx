@@ -1,0 +1,78 @@
+// Synthetic accounts only. The contacts are the center's public ones.
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { Linking, Share } from 'react-native';
+import type { AuthFailure } from '../src/auth/auth-service';
+import { supportedLanguages, translator } from '../src/l10n/strings';
+import { FakeAuth, renderApp } from './fakes';
+
+const press = async (testID: string) =>
+  fireEvent.press(await screen.findByTestId(testID));
+const type = (testID: string, text: string) =>
+  fireEvent.changeText(screen.getByTestId(testID), text);
+
+let openURL: jest.SpyInstance;
+let share: jest.SpyInstance;
+beforeEach(() => {
+  openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+  share = jest
+    .spyOn(Share, 'share')
+    .mockResolvedValue({ action: Share.sharedAction });
+});
+afterEach(() => jest.restoreAllMocks());
+
+describe('center contacts', () => {
+  test.each(supportedLanguages)(
+    'code sign-in shows them before and after sending (%s)',
+    async (language) => {
+      await renderApp({ language });
+      const help = translator(language)('contactHelp');
+      expect(screen.queryByText(help)).toBeNull();
+      await press('switchMode');
+      expect(screen.getByText(help)).toBeOnTheScreen();
+      await type('emailField', 'unknown@example.test');
+      await press('submitButton');
+      expect(await screen.findByTestId('codeField')).toBeOnTheScreen();
+      expect(screen.getByText(help)).toBeOnTheScreen();
+    }
+  );
+
+  test.each<[AuthFailure, boolean]>([
+    ['invalidCredentials', true],
+    ['offline', false],
+    ['rateLimited', false],
+    ['unknown', false],
+  ])('password failure %s shows them: %s', async (failure, shown) => {
+    const auth = new FakeAuth();
+    auth.nextResult = { status: 'failed', failure };
+    await renderApp({ auth });
+    await type('emailField', 'unknown@example.test');
+    await type('passwordField', 'pw');
+    await press('submitButton');
+    await waitFor(() =>
+      expect(screen.getByTestId('submitButton')).toBeEnabled()
+    );
+    expect(screen.queryByTestId('contactEmail') !== null).toBe(shown);
+  });
+
+  test('open the mail and phone apps', async () => {
+    await renderApp({});
+    await press('switchMode');
+    await press('contactEmail');
+    await press('contactPhone');
+    expect(openURL.mock.calls).toEqual([
+      ['mailto:easycenter24ts@gmail.com'],
+      ['tel:+84977183161'],
+    ]);
+    expect(share).not.toHaveBeenCalled();
+  });
+
+  test('are offered to copy or share when no app opens them', async () => {
+    openURL.mockRejectedValue(new Error('no app'));
+    await renderApp({});
+    await press('switchMode');
+    await press('contactPhone');
+    await waitFor(() =>
+      expect(share).toHaveBeenCalledWith({ message: '0977183161' })
+    );
+  });
+});
