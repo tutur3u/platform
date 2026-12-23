@@ -40,6 +40,25 @@ export function includePendingPublication(
   );
 }
 
+/**
+ * What a publish event stores: the delivery payload with only the event's own
+ * entry in it. The database caps a stored payload at 256 KiB, so a copy of the
+ * whole site would block every publish once a site's content grows past that.
+ */
+export function publicationEventPayload(
+  payload: ExternalProjectDeliveryPayload,
+  entryId: string
+): ExternalProjectDeliveryPayload {
+  return {
+    ...payload,
+    collections: payload.collections.flatMap((collection) => {
+      const entries = collection.entries.filter(({ id }) => id === entryId);
+      return entries.length > 0 ? [{ ...collection, entries }] : [];
+    }),
+    loadingData: null,
+  };
+}
+
 type PublicationInput = {
   actorId: string;
   canonicalProjectId: string;
@@ -173,7 +192,10 @@ async function publishAtomically(
     updated_by: actorId,
   };
   const { manifest, excludedAssets } = await input.readManifest(entry);
-  const payload = await input.readPayload({ entry, manifest });
+  const payload = publicationEventPayload(
+    await input.readPayload({ entry, manifest }),
+    current.id
+  );
   const rpc = admin as unknown as SupabaseClient<AtomicPublicationDatabase>;
   const result = await rpc
     .rpc('publish_external_project_entry', {
@@ -270,7 +292,10 @@ export async function recordEntryPublication(
       if (recorded) return entry;
     }
 
-    const payload = await input.readPayload();
+    const payload = publicationEventPayload(
+      await input.readPayload(),
+      entry.id
+    );
     const event = {
       ...(id ? { id } : {}),
       canonical_external_project_id: canonicalProjectId,

@@ -1,6 +1,9 @@
 // @vitest-environment node
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
-import type { WorkspaceExternalProjectBinding } from '@tuturuuu/types';
+import type {
+  ExternalProjectDeliveryPayload,
+  WorkspaceExternalProjectBinding,
+} from '@tuturuuu/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   assetPublicationProofId,
@@ -92,11 +95,9 @@ function database() {
     updated_at: beforePublication,
   };
   const staged = { ...webgl, id: 'staged', metadata: {}, asset_type: 'image' };
+  const entries: Row[] = [entry, { ...entry, id: 'unrelated-draft' }];
   const tableRows = new Map<string, Row[]>([
-    [
-      'workspace_external_project_entries',
-      [entry, { ...entry, id: 'unrelated-draft' }],
-    ],
+    ['workspace_external_project_entries', entries],
     [
       'workspace_external_project_collections',
       [{ id: 'games', ws_id: workspaceId, slug: 'games', config: {} }],
@@ -215,6 +216,7 @@ function database() {
     } as unknown as TypedSupabaseClient,
     proofs,
     entry,
+    entries,
     events,
     writeEvent,
     webgl,
@@ -536,6 +538,42 @@ describe('CMS publication settlement', () => {
       expect(await publish()).toEqual(repaired);
       expect(rpc).toHaveBeenCalledTimes(1);
       expect(updateEntry).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(['publish', 'preview', 'unpublish'] as const)(
+    'stores only the entry itself in its %s event, however large the site is',
+    async (eventKind) => {
+      const { admin, entry, entries, events } = database();
+      if (eventKind === 'unpublish') entry.status = 'published';
+      for (let index = 0; index < 40; index++)
+        entries.push({
+          ...entry,
+          id: `other-${index}`,
+          status: 'published',
+          published_at: older,
+          profile_data: { text: 'x'.repeat(10_000) },
+        });
+
+      await publishWorkspaceExternalProjectEntry(
+        {
+          ...input,
+          eventKind,
+          visibilityScope: eventKind === 'preview' ? 'preview' : 'public',
+        },
+        admin
+      );
+
+      expect(events).toHaveLength(1);
+      const payload = events[0]?.payload as ExternalProjectDeliveryPayload;
+      const ids = payload.collections.flatMap((collection) =>
+        collection.entries.map(({ id }) => id)
+      );
+      // A withdrawn entry is a draft again, so the public payload leaves it out.
+      expect(ids).toEqual(eventKind === 'unpublish' ? [] : [entryId]);
+      expect(payload.loadingData).toBeNull();
+      expect(payload.profileData).toBeTypeOf('object');
+      expect(JSON.stringify(payload).length).toBeLessThan(20_000);
     }
   );
 
