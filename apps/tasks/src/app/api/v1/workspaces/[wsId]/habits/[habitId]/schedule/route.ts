@@ -8,6 +8,7 @@
 import { getOccurrencesInRange } from '@tuturuuu/ai/scheduling';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { Habit } from '@tuturuuu/types/primitives/Habit';
+import { EncryptionUnavailableError } from '@tuturuuu/utils/encryption';
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { type NextRequest, NextResponse } from 'next/server';
 import { validate } from 'uuid';
@@ -19,6 +20,7 @@ import {
 } from '@/lib/calendar/habit-scheduler';
 import { listHabitSkipHistory } from '@/lib/calendar/habit-skips';
 import { habitsNotFoundResponse, isHabitsEnabled } from '@/lib/habits/access';
+import { getWorkspaceKeyForWrite } from '@/lib/workspace-encryption';
 
 interface RouteParams {
   wsId: string;
@@ -89,6 +91,9 @@ export async function POST(
       return NextResponse.json({ error: 'Habit not found' }, { status: 404 });
     }
 
+    // Before any event is deleted: without a usable key none could be created.
+    await getWorkspaceKeyForWrite(wsId);
+
     // Parse optional body for window days
     let windowDays = 30;
     let rebuildUnlockedFutureInstances = true;
@@ -130,6 +135,15 @@ export async function POST(
       events: result.events,
     });
   } catch (error) {
+    if (error instanceof EncryptionUnavailableError) {
+      return NextResponse.json(
+        {
+          error: 'Workspace encryption key is unavailable',
+          code: 'E2EE_KEY_UNAVAILABLE',
+        },
+        { status: 400 }
+      );
+    }
     console.error('Error in habit schedule POST:', error);
     return NextResponse.json(
       { error: 'Internal server error' },

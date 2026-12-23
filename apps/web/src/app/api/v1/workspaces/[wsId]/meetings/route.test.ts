@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   encryptEvent: vi.fn(),
   from: vi.fn(),
-  getWorkspaceKey: vi.fn(),
+  getWorkspaceKeyForWrite: vi.fn(),
   identity: vi.fn(),
   insert: vi.fn(),
   membership: vi.fn(),
@@ -36,7 +36,7 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
 }));
 vi.mock('@/lib/workspace-encryption', () => ({
   encryptEventForStorage: mocks.encryptEvent,
-  getWorkspaceKey: mocks.getWorkspaceKey,
+  getWorkspaceKeyForWrite: mocks.getWorkspaceKeyForWrite,
 }));
 vi.mock('@/lib/calendar-app-url', () => ({
   getCalendarAppOrigin: () => 'https://calendar.tuturuuu.com',
@@ -95,7 +95,7 @@ beforeEach(() => {
   mocks.normalize.mockResolvedValue('workspace-id');
   mocks.membership.mockResolvedValue({ ok: true });
   mocks.rpc.mockResolvedValue({ data: true, error: null });
-  mocks.getWorkspaceKey.mockResolvedValue(null);
+  mocks.getWorkspaceKeyForWrite.mockResolvedValue(null);
   mocks.encryptEvent.mockImplementation(async (_wsId, fields) => ({
     ...fields,
     is_encrypted: false,

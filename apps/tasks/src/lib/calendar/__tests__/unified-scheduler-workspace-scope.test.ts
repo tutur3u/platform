@@ -9,7 +9,7 @@ import {
 } from './fake-scheduler-store';
 
 vi.mock('@/lib/workspace-encryption', () => ({
-  getWorkspaceKey: vi.fn(async () => null),
+  getWorkspaceKeyForWrite: vi.fn(async () => null),
   encryptEventForStorage: vi.fn(
     async (_wsId: string, data: { title: string; description: string }) => ({
       ...data,

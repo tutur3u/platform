@@ -182,7 +182,9 @@ type LooseEncryptedCalendarEventFields = {
 
 /**
  * Encrypt calendar event fields before storing
- * If workspaceKey is provided, skips the key lookup
+ * If workspaceKey is provided, skips the key lookup: null must then come from
+ * getWorkspaceKeyForWrite, which returns it only for a workspace without a key
+ * row and throws when the key cannot be looked up or used.
  * Returns all input fields plus is_encrypted flag
  */
 export async function encryptEventForStorage<
@@ -195,13 +197,15 @@ export async function encryptEventForStorage<
   const key =
     workspaceKey !== undefined
       ? workspaceKey
-      : await getOrCreateWorkspaceKey(wsId);
+      : ((await getWorkspaceKeyForWrite(wsId)) ??
+        (await getOrCreateWorkspaceKey(wsId)) ??
+        // No key was added. Another request may have added one meanwhile.
+        (await getWorkspaceKeyForWrite(wsId)));
 
   if (!key) {
     // A workspace without a key row is not end-to-end encrypted, so its
-    // events are stored as plaintext. Where encryption is required, a
-    // workspace that has a key row (or whose key row cannot be checked) but
-    // no usable key refuses the write instead of storing plaintext.
+    // events are stored as plaintext. Where encryption is required, this
+    // checks once more that there is no key row.
     if (isEncryptionRequired() && (await workspaceKeyRowMayExist(wsId)))
       throw new EncryptionUnavailableError();
     return { ...event, is_encrypted: false };
@@ -379,6 +383,7 @@ function encryptEventsWithKnownIds<
  * 3. For events that are not encrypted, leave them as plaintext
  *
  * This allows Google Calendar updates to flow through while maintaining encryption.
+ * Throws `EncryptionUnavailableError` when the workspace has a key it cannot use.
  *
  * @param wsId - Workspace ID
  * @param events - Events from Google Calendar to process
@@ -396,11 +401,11 @@ export async function encryptGoogleSyncEvents<
   events: T[],
   preCachedEncryptedIds?: Set<string>
 ): Promise<(T & { is_encrypted?: boolean })[]> {
-  if (!isEncryptionEnabled() || events.length === 0) {
+  if (events.length === 0) {
     return events;
   }
 
-  const key = await getWorkspaceKey(wsId);
+  const key = await getWorkspaceKeyForWrite(wsId);
   if (!key) {
     // No encryption key = don't encrypt
     return events;

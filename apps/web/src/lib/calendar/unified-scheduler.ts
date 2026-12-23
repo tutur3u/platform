@@ -41,7 +41,7 @@ import type { Habit } from '@tuturuuu/types/primitives/Habit';
 import type { TaskPriority } from '@tuturuuu/types/primitives/Priority';
 import {
   encryptEventForStorage,
-  getWorkspaceKey,
+  getWorkspaceKeyForWrite,
 } from '@/lib/workspace-encryption';
 import {
   deleteWorkspaceEvents,
@@ -866,7 +866,8 @@ async function scheduleHabitsPhase(
   occupiedSlots: OccupiedSlotTracker,
   windowDays: number,
   logger: SchedulingLogger,
-  timezone: string | null
+  timezone: string | null,
+  workspaceKey: Buffer | null
 ): Promise<{
   events: HabitScheduleResult[];
   habitEventMap: Map<
@@ -906,9 +907,6 @@ async function scheduleHabitsPhase(
   const now = new Date();
   const rangeEnd = new Date(now);
   rangeEnd.setDate(rangeEnd.getDate() + windowDays);
-
-  // Pre-fetch workspace key once for all encryption operations
-  const workspaceKey = await getWorkspaceKey(wsId);
 
   for (const habit of sortedHabits) {
     logger.log(
@@ -1283,7 +1281,8 @@ async function scheduleTasksPhase(
     { habit: Habit; occurrence: Date; event: ScheduledEvent }
   >,
   windowDays: number,
-  logger: SchedulingLogger
+  logger: SchedulingLogger,
+  workspaceKey: Buffer | null
 ): Promise<{
   events: TaskScheduleResult[];
   bumpedHabitEvents: BumpedHabitEvent[];
@@ -1326,9 +1325,6 @@ async function scheduleTasksPhase(
   });
 
   const now = new Date();
-
-  // Pre-fetch workspace key once for all encryption operations
-  const workspaceKey = await getWorkspaceKey(wsId);
 
   for (const task of sortedTasks) {
     logger.log(
@@ -1833,7 +1829,8 @@ async function rescheduleBumpedHabits(
   hourSettings: HourSettings,
   occupiedSlots: OccupiedSlotTracker,
   logger: SchedulingLogger,
-  timezone: string | null
+  timezone: string | null,
+  workspaceKey: Buffer | null
 ): Promise<HabitScheduleResult[]> {
   const results: HabitScheduleResult[] = [];
   const now = new Date();
@@ -1845,9 +1842,6 @@ async function rescheduleBumpedHabits(
       { bumpedEventsCount: bumpedEvents.length }
     );
   }
-
-  // Pre-fetch workspace key once for all encryption operations
-  const workspaceKey = await getWorkspaceKey(wsId);
 
   for (const bumped of bumpedEvents) {
     const { habit, occurrence, originalEvent } = bumped;
@@ -2225,6 +2219,9 @@ export async function scheduleWorkspace(
     breakSettings,
   });
 
+  // Before any event is deleted: without a usable key none could be created.
+  const workspaceKey = await getWorkspaceKeyForWrite(wsId);
+
   // 2. Build occupied slots from ALL existing calendar events
   // This ensures no double-booking of any time slots
   const occupiedSlots = new OccupiedSlotTracker(blockedEvents);
@@ -2318,7 +2315,8 @@ export async function scheduleWorkspace(
     occupiedSlots,
     windowDays,
     logger,
-    timezone
+    timezone,
+    workspaceKey
   );
   logger.log(
     'info',
@@ -2335,7 +2333,8 @@ export async function scheduleWorkspace(
     occupiedSlots,
     habitResults.habitEventMap,
     windowDays,
-    logger
+    logger,
+    workspaceKey
   );
   logger.log(
     'info',
@@ -2350,7 +2349,8 @@ export async function scheduleWorkspace(
     hourSettings,
     occupiedSlots,
     logger,
-    timezone
+    timezone,
+    workspaceKey
   );
 
   // 7. PHASE 3: Schedule universal breaks based on workspace settings

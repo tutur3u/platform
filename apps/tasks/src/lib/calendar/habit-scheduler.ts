@@ -26,7 +26,7 @@ import type {
 import { getTimeRangeForPreference } from '@tuturuuu/types/primitives/Habit';
 import {
   encryptEventForStorage,
-  getWorkspaceKey,
+  getWorkspaceKeyForWrite,
 } from '../workspace-encryption';
 import {
   deleteWorkspaceEvents,
@@ -144,7 +144,8 @@ async function relabelCreatedHabitEvents(
   wsId: string,
   habit: Habit,
   createdEvents: HabitScheduleResult['events'],
-  baseInstanceCounts: Map<string, number>
+  baseInstanceCounts: Map<string, number>,
+  key: Buffer | null
 ) {
   if (!habit.is_splittable || createdEvents.length === 0) {
     return;
@@ -161,10 +162,7 @@ async function relabelCreatedHabitEvents(
   for (const [occurrenceDate, events] of groupedEvents) {
     if (events.length <= 1) continue;
 
-    events.sort(
-      (left, right) =>
-        new Date(left.start_at).getTime() - new Date(right.start_at).getTime()
-    );
+    events.sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at));
 
     const baseCount = baseInstanceCounts.get(occurrenceDate) ?? 0;
     const totalCount = baseCount + events.length;
@@ -174,7 +172,8 @@ async function relabelCreatedHabitEvents(
       if (event.title === title) continue;
 
       event.title = title;
-      await updateWorkspaceEventTitle(supabase, wsId, event.id, title);
+      const stored = await encryptEventForStorage(wsId, { title }, key);
+      await updateWorkspaceEventTitle(supabase, wsId, event.id, stored.title);
     }
   }
 }
@@ -379,7 +378,7 @@ export async function scheduleHabit(
   let eventsCreated = 0;
 
   // Get workspace encryption key
-  const workspaceKey = await getWorkspaceKey(wsId);
+  const workspaceKey = await getWorkspaceKeyForWrite(wsId);
 
   // Schedule each occurrence
   for (const occurrence of occurrences) {
@@ -544,7 +543,8 @@ export async function scheduleHabit(
     wsId,
     habit,
     createdEvents,
-    baseScheduledInstanceCounts
+    baseScheduledInstanceCounts,
+    workspaceKey
   );
 
   const occurrencesScheduled = occurrences.filter((occurrence) => {

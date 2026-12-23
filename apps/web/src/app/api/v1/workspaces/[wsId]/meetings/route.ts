@@ -1,5 +1,6 @@
 import { buildJoinUrl } from '@tuturuuu/meet-core/features/call/lib/room-code';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { EncryptionUnavailableError } from '@tuturuuu/utils/encryption';
 import { canVerifiedAccountHostMeeting } from '@tuturuuu/utils/meet-hosting';
 import { sanitizeMeetingName } from '@tuturuuu/utils/meeting-name';
 import {
@@ -14,7 +15,7 @@ import { getCalendarAppOrigin } from '@/lib/calendar-app-url';
 import { getMeetAppOrigin } from '@/lib/meet-app-url';
 import {
   encryptEventForStorage,
-  getWorkspaceKey,
+  getWorkspaceKeyForWrite,
 } from '@/lib/workspace-encryption';
 
 const ScheduleSchema = z.object({
@@ -360,7 +361,7 @@ export async function POST(
     if (schedule) {
       const meetingId = crypto.randomUUID();
       const meetingUrl = buildMeetingRoomUrl(meetingId);
-      const workspaceKey = await getWorkspaceKey(wsId);
+      const workspaceKey = await getWorkspaceKeyForWrite(wsId);
       // The link lives once, in the location (and the scheduling metadata).
       const encryptedFields = await encryptEventForStorage(
         wsId,
@@ -443,6 +444,15 @@ export async function POST(
       return NextResponse.json(
         { error: 'Workspace not found' },
         { status: 404 }
+      );
+    }
+    if (error instanceof EncryptionUnavailableError) {
+      return NextResponse.json(
+        {
+          error: 'Workspace encryption key is unavailable',
+          code: 'E2EE_KEY_UNAVAILABLE',
+        },
+        { status: 400 }
       );
     }
     console.error('Error in meetings API:', error);
