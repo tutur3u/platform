@@ -59,6 +59,35 @@ export type GuardBreakerLabel = {
   family?: AbuseGuardFamily;
 };
 
+function closeCircuit(state: GuardBreakerState) {
+  state.failures = 0;
+  state.openedAt = null;
+  state.trialStartedAt = null;
+}
+
+/**
+ * For one optional call that its caller repeats through the counted transport
+ * when it fails. It is never the trial call and its failure is not counted, so
+ * the calls that repeat it find the circuit as if it had not been made. An
+ * answer closes the circuit, as any answer does.
+ */
+export function withUncountedFailures(
+  transport: AbuseGuardTransport,
+  state: GuardBreakerState
+): AbuseGuardTransport {
+  return async (rpc) => {
+    if (state.openedAt !== null) {
+      throw new AbuseGuardUnavailableError(
+        'guard_unavailable',
+        'Abuse guard store unavailable: circuit open'
+      );
+    }
+    const payload = await transport(rpc);
+    closeCircuit(state);
+    return payload;
+  };
+}
+
 /**
  * Wraps `transport` so it shares `state` with every other transport for the
  * same breaker key (backend target and family). `label` names that key in the
@@ -82,11 +111,7 @@ export function withGuardBreaker(
     });
   };
 
-  const close = () => {
-    state.failures = 0;
-    state.openedAt = null;
-    state.trialStartedAt = null;
-  };
+  const close = () => closeCircuit(state);
 
   return async (rpc) => {
     let trial: number | null = null;

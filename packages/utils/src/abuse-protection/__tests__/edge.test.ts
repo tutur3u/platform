@@ -108,6 +108,30 @@ describe('abuse-protection edge', () => {
       );
     });
 
+    it('looks a block up unless the caller has read it', async () => {
+      const block = JSON.stringify({
+        id: 'block-1',
+        level: 2,
+        reason: 'api_abuse',
+        blockedAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      });
+      mocks.redis.get.mockImplementation(async (key: string) =>
+        key === 'ip:blocked:203.0.113.40' ? block : null
+      );
+
+      expect(await isIPBlockedEdge('203.0.113.40', null)).toBeNull();
+      expect(await isIPBlockedEdge('203.0.113.41', block)).toMatchObject({
+        id: 'block-1',
+      });
+      expect(mocks.redis.get).not.toHaveBeenCalledWith(
+        expect.stringContaining('ip:blocked:')
+      );
+      expect(await isIPBlockedEdge('203.0.113.40', undefined)).toMatchObject({
+        id: 'block-1',
+      });
+    });
+
     it('does not create edge IP blocks when IP blocking is disabled', async () => {
       mocks.redis.get.mockImplementation((key: string) => {
         if (key === EDGE_ABUSE_PROTECTION_CONTROLS_REDIS_KEY) {

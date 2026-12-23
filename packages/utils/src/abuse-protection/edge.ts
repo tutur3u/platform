@@ -121,6 +121,8 @@ export function clearEdgeAbuseProtectionControlsCache() {
 
 export async function readEdgeAbuseProtectionControls(options?: {
   allowCache?: boolean;
+  /** Tried first when the switches are not cached; null when it cannot say. */
+  readStored?: () => Promise<{ value: unknown } | null>;
 }): Promise<EdgeAbuseProtectionControls> {
   const allowCache = options?.allowCache ?? true;
   const now = Date.now();
@@ -139,9 +141,10 @@ export async function readEdgeAbuseProtectionControls(options?: {
       return DEFAULT_EDGE_ABUSE_PROTECTION_CONTROLS;
     }
 
-    const stored = await redis.get<unknown>(
-      EDGE_ABUSE_PROTECTION_CONTROLS_REDIS_KEY
-    );
+    const early = await options?.readStored?.();
+    const stored = early
+      ? early.value
+      : await redis.get<unknown>(EDGE_ABUSE_PROTECTION_CONTROLS_REDIS_KEY);
     const controls = normalizeEdgeAbuseProtectionControls(stored);
     edgeAbuseProtectionControlsCache = {
       expiresAt: now + EDGE_ABUSE_PROTECTION_CONTROLS_CACHE_TTL_MS,
@@ -189,19 +192,25 @@ export async function writeEdgeAbuseProtectionControls(
  * The serverless layer provides full DB-backed check as backup.
  * Cloudflare addresses are shared by every visitor behind them and are never
  * blocked as a unit.
+ *
+ * `stored` is the stored block when the caller has just read it, `null` when
+ * the store has none. When it is `undefined`, the block is looked up here.
  */
 export async function isIPBlockedEdge(
-  ipAddress: string
+  ipAddress: string,
+  stored?: unknown
 ): Promise<BlockInfo | null> {
   if (ipAddress === 'unknown' || isCloudflareIp(ipAddress)) return null;
   try {
     const controls = await readEdgeAbuseProtectionControls();
     if (!controls.ipBlockingEnabled) return null;
 
-    const redis = await getEdgeRedisClient();
-    if (!redis) return null;
-
-    const cached = await redis.get<string>(REDIS_KEYS.IP_BLOCKED(ipAddress));
+    let cached = stored;
+    if (cached === undefined) {
+      const redis = await getEdgeRedisClient();
+      if (!redis) return null;
+      cached = await redis.get<string>(REDIS_KEYS.IP_BLOCKED(ipAddress));
+    }
     if (!cached) return null;
 
     const blockInfo = typeof cached === 'string' ? JSON.parse(cached) : cached;
