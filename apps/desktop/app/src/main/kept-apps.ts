@@ -6,6 +6,9 @@ import {
 } from './app-place.ts';
 import { type Identity, sameIdentity } from './identity.ts';
 
+/** The last look of a page that was closed. Kept in memory only. */
+export type Picture = object;
+
 /** One web page in the window. The window code supplies the real one. */
 export interface AppPage {
   url(): string;
@@ -16,6 +19,10 @@ export interface AppPage {
   drawn(): Promise<void>;
   /** Puts this page in front. */
   show(): void;
+  /** Loads out of sight. Resolves once it has loaded, or cannot. */
+  loadHidden(url: string): Promise<void>;
+  /** What the page looks like now, or null when there is no picture. */
+  picture(): Promise<Picture | null>;
   /** Closes at once, unsaved text included. */
   close(): void;
   /** Closes unless the page holds unsaved text. */
@@ -23,7 +30,13 @@ export interface AppPage {
 }
 
 const HOVER_DELAY_MS = 120;
-const UNUSED_PRELOAD_MS = 30_000;
+/** The front page has this long to itself before other apps load ahead. */
+const AHEAD_DELAY_MS = 1_000;
+const NEXT_AHEAD_MS = 100;
+/** Most of the time goes by waiting for the server, so two load at once. */
+const AHEAD_TOGETHER = 2;
+/** An open app takes about this much memory. */
+const APP_MB = 250;
 /** A page that must close and does not answer is closed after this long. */
 const ANSWER_LIMIT_MS = 3_000;
 
@@ -34,7 +47,14 @@ type Entry = {
   /** Shows an earlier person until its next document arrives. */
   outdated: boolean;
   drawn: boolean;
+  /** It has been in front, so "back" may return to it. */
+  seen: boolean;
+  /** Asked to make room, and still open because of unsaved text. */
+  asked: boolean;
 };
+
+/** Where an app was when it had to make room for others. */
+type Left = { url: string; workspace: string | null; picture: Picture | null };
 
 /** A page the person asked for, still loading behind the current one. */
 type Awaited = {
@@ -48,10 +68,16 @@ type Awaited = {
 
 type Options = {
   createPage(): AppPage;
-  /** The page in front and the ones kept behind it. */
-  maxOpen: number;
+  /** Memory in MB that the app may still use; below zero one app must go. */
+  spareMemory(): number;
+  /** Addresses of apps to load before anyone asks, the most used first. */
+  ahead?(): readonly string[];
+  /** Loading this app changes nothing that anyone would notice. */
+  mayLoadAhead(place: AppPlace): boolean;
   /** A first visit is loading behind the current app. */
   onWaiting?(waiting: boolean): void;
+  /** The last look of the app being opened. Null: take it away. */
+  onPicture?(picture: Picture | null): void;
   setTimer?: (run: () => void, ms: number) => unknown;
   clearTimer?: (timer: unknown) => void;
 };
@@ -67,20 +93,35 @@ export class KeptApps {
   #entries: Entry[] = [];
   #active: Entry | null = null;
   #waiting: Awaited | null = null;
-  #preload: { entry: Entry; timer: unknown } | null = null;
+  /** Loading because the pointer rests on its link. */
+  #hovered: Entry | null = null;
+  /** Loading because they are used often. */
+  readonly #ahead = new Set<Entry>();
+  /** Apps loaded ahead for this person and workspace, whatever came of it. */
+  #tried = new Set<string>();
+  #triedFor = '';
+  #left = new Map<string, Left>();
   #hover: unknown = null;
+  #tending: unknown = null;
+  #stopped = false;
   /** Undefined while unknown, null when signed out. */
   #identity: Identity | null | undefined;
   readonly #createPage: () => AppPage;
-  readonly #maxOpen: number;
+  readonly #spareMemory: () => number;
+  readonly #aheadUrls: () => readonly string[];
+  readonly #mayLoadAhead: (place: AppPlace) => boolean;
   #waitingShown = false;
+  readonly #tellPicture: (picture: Picture | null) => void;
   readonly #tellWaiting: (waiting: boolean) => void;
   readonly #setTimer: (run: () => void, ms: number) => unknown;
   readonly #clearTimer: (timer: unknown) => void;
 
   constructor(options: Options) {
     this.#createPage = options.createPage;
-    this.#maxOpen = options.maxOpen;
+    this.#spareMemory = options.spareMemory;
+    this.#aheadUrls = options.ahead ?? (() => []);
+    this.#mayLoadAhead = options.mayLoadAhead;
+    this.#tellPicture = options.onPicture ?? (() => {});
     this.#tellWaiting = options.onWaiting ?? (() => {});
     this.#setTimer = options.setTimer ?? setTimeout;
     this.#clearTimer =
@@ -109,8 +150,21 @@ export class KeptApps {
   start(url: string): void {
     const entry = this.#add();
     this.#active = entry;
+    entry.seen = true;
     entry.page.show();
     entry.page.load(url);
+    void entry.page.drawn().then(() => {
+      entry.drawn = true;
+      this.#tendSoon();
+    });
+  }
+
+  /** The window is gone. */
+  stop(): void {
+    this.#stopped = true;
+    this.#cancelHover();
+    if (this.#tending !== null) this.#clearTimer(this.#tending);
+    this.#left.clear();
   }
 
   /** An allowed address from the menu, a link into the app, or a popup. */
@@ -152,8 +206,11 @@ export class KeptApps {
     // Leaving a page that may not stay open is an ordinary page load.
     if (!mayStayOpen(here.app)) return false;
     const entry = this.#add();
-    entry.page.load(url);
+    // An app that had to make room opens where it was, not at its start.
+    const left = there.deep ? undefined : this.#leftAt(there);
+    entry.page.load(left?.url ?? url);
     this.#arrive({ entry, url, leaving, asked });
+    if (left?.picture) this.#tellPicture(left.picture);
     return true;
   }
 
@@ -179,18 +236,105 @@ export class KeptApps {
     const here = placeOf(from.url());
     const there = placeOf(url);
     if (!here || !there || here.app === there.app) return;
-    if (!mayStayOpen(there.app) || isOtherWorkspace(here, there)) return;
+    if (isOtherWorkspace(here, there) || !this.#mayLoadAhead(there)) return;
     this.#hover = this.#setTimer(() => {
       this.#hover = null;
       if (!this.#identity || this.#find(there)) return;
-      this.#dropPreload();
-      const entry = this.#add();
-      entry.page.load(url);
-      this.#preload = {
-        entry,
-        timer: this.#setTimer(() => this.#dropPreload(), UNUSED_PRELOAD_MS),
-      };
+      const last = this.#hovered;
+      // The pointer moved on before that one was ready.
+      if (last && last !== this.#waiting?.entry) this.#remove(last);
+      this.#hovered = this.#loadAhead(url, there);
+      // It is wanted more than apps used long ago.
+      this.#entries = [
+        ...this.#entries.slice(0, 1),
+        this.#hovered,
+        ...this.#entries.slice(1, -1),
+      ];
     }, HOVER_DELAY_MS);
+  }
+
+  /**
+   * Loads an app nobody has asked for. It stays hidden, so the web app does not
+   * take it for a visit, and it draws only once it is chosen.
+   */
+  #loadAhead(url: string, { app }: AppPlace): Entry {
+    const entry = this.#add();
+    void entry.page.loadHidden(url).then(() => {
+      if (this.#hovered === entry) this.#hovered = null;
+      this.#ahead.delete(entry);
+      this.#tendSoon(NEXT_AHEAD_MS);
+      if (!this.#entries.includes(entry)) return;
+      if (entry === this.#active || entry === this.#waiting?.entry) return;
+      // Sent on to somewhere else, such as a page about missing access.
+      if (placeOf(entry.page.url())?.app !== app) this.#remove(entry);
+    });
+    return entry;
+  }
+
+  #tendSoon(ms = AHEAD_DELAY_MS): void {
+    if (this.#stopped) return;
+    if (this.#tending !== null) this.#clearTimer(this.#tending);
+    this.#tending = this.#setTimer(() => {
+      this.#tending = null;
+      this.#tend();
+    }, ms);
+  }
+
+  /** Makes room when memory is short; otherwise loads the next app ahead. */
+  #tend(): void {
+    const active = this.#active;
+    if (!active?.drawn || !this.#identity || this.#waiting) return;
+    const spare = this.#spareMemory();
+    if (spare < 0) return this.#makeRoom();
+    const here = placeOf(active.page.url());
+    // A call has the computer to itself.
+    if (!here || !mayStayOpen(here.app)) return;
+    // Those still loading take their memory soon.
+    const loading = this.#ahead.size;
+    if (loading >= AHEAD_TOGETHER || spare < APP_MB * (loading + 1)) return;
+    const { person, session } = this.#identity;
+    const scope = JSON.stringify([person, session, this.workspace]);
+    if (scope !== this.#triedFor) this.#tried.clear();
+    this.#triedFor = scope;
+    for (const url of this.#aheadUrls()) {
+      const there = placeOf(url);
+      if (!there || this.#tried.has(there.app)) continue;
+      if (!this.#mayLoadAhead(there)) continue;
+      this.#tried.add(there.app);
+      if (here.app === there.app || this.#find(there)) continue;
+      this.#ahead.add(this.#loadAhead(url, there));
+      return this.#tendSoon(NEXT_AHEAD_MS);
+    }
+  }
+
+  /** Closes the app that was used longest ago and remembers where it was. */
+  #makeRoom(): void {
+    const entry = this.#entries.findLast(
+      (other) => other !== this.#active && !other.asked
+    );
+    if (!entry) return;
+    entry.asked = true;
+    const url = entry.page.url();
+    const place = placeOf(url);
+    const close = (picture: Picture | null) => {
+      if (!this.#entries.includes(entry)) return;
+      // Someone opened it in the meantime, or it is about to be shown.
+      if (!entry.asked || entry === this.#waiting?.entry) return;
+      if (place && entry.seen && this.#belongs(entry))
+        this.#left.set(place.app, { url, workspace: place.workspace, picture });
+      entry.page.closeIfSaved();
+      this.#tendSoon();
+    };
+    const picture = entry.seen ? entry.page.picture() : Promise.resolve(null);
+    void picture.then(close, () => close(null));
+  }
+
+  #leftAt({ app, workspace }: AppPlace): Left | undefined {
+    const left = this.#left.get(app);
+    this.#left.delete(app);
+    return workspace === null || left?.workspace === workspace
+      ? left
+      : undefined;
   }
 
   /** A page now shows another document, or its document changed address. */
@@ -201,7 +345,12 @@ export class KeptApps {
       entry.identity = this.#identity;
       entry.outdated = false;
     }
-    if (entry === this.#active) return this.#settleAround(entry);
+    if (entry === this.#active) {
+      // The connection may be back, or the workspace may be another one.
+      if (newDocument) this.#tried.clear();
+      this.#tendSoon();
+      return this.#settleAround(entry);
+    }
     // Meet opens the microphone, so it may only load for someone waiting.
     const app = placeOf(page.url())?.app;
     if (app && !mayStayOpen(app) && entry !== this.#waiting?.entry)
@@ -255,7 +404,8 @@ export class KeptApps {
 
   /** Returns to the app used before this one. False when there is none. */
   back(): boolean {
-    const [current, before] = this.#entries;
+    const [current, ...others] = this.#entries;
+    const before = others.find(({ seen }) => seen);
     if (!current || !before || current !== this.#active) return false;
     if (!sameIdentity(current.identity, this.#identity)) return false;
     const url = before.page.url();
@@ -274,6 +424,8 @@ export class KeptApps {
 
   /** The sign-in settled. A different one closes every kept page. */
   identitySettled(next: Identity | null | undefined, previous?: Identity) {
+    // Nothing of an earlier sign-in is remembered.
+    if (!sameIdentity(next, previous)) this.#left.clear();
     this.#identity = next;
     const active = this.#active;
     const samePerson = Boolean(next && next.person === previous?.person);
@@ -296,6 +448,7 @@ export class KeptApps {
       this.#settleAround(active);
     }
     this.#finish();
+    this.#tendSoon();
   }
 
   /** A page that arrived while the sign-in was changing is not certain. */
@@ -333,10 +486,6 @@ export class KeptApps {
 
   #arrive(waiting: Awaited): void {
     const { entry, leaving } = waiting;
-    if (this.#preload?.entry === entry) {
-      this.#clearTimer(this.#preload.timer);
-      this.#preload = null;
-    }
     // It is in front, so it can come back at once.
     leaving.drawn = true;
     this.#waiting = waiting;
@@ -357,8 +506,8 @@ export class KeptApps {
     const { entry, leaving, asked } = waiting;
     if (!sameIdentity(entry.identity, this.#identity)) return;
     this.#waiting = null;
-    this.#onWaiting(false);
     this.#putInFront(entry);
+    this.#onWaiting(false);
     entry.page.show();
     const left = placeOf(leaving.page.url());
     if (left && !mayStayOpen(left.app)) {
@@ -366,12 +515,13 @@ export class KeptApps {
       else this.#letGo(leaving);
     }
     this.#settleAround(entry);
-    for (const old of this.#entries.slice(this.#maxOpen))
-      old.page.closeIfSaved();
+    this.#tendSoon();
   }
 
   #putInFront(entry: Entry): void {
     this.#active = entry;
+    entry.seen = true;
+    entry.asked = false;
     this.#entries = [
       entry,
       ...this.#entries.filter((other) => other !== entry),
@@ -382,7 +532,11 @@ export class KeptApps {
   #settleAround(front: Entry): void {
     // While the sign-in changes, nobody can say whose text would be lost.
     if (this.#identity === undefined) return;
-    const app = placeOf(front.page.url())?.app;
+    const here = placeOf(front.page.url());
+    const app = here?.app;
+    for (const [name, { workspace }] of this.#left)
+      if (!here || isOtherWorkspace(here, { ...here, workspace }))
+        this.#left.delete(name);
     for (const other of [...this.#entries]) {
       if (other === front) continue;
       if (!this.#belongs(other)) {
@@ -402,6 +556,8 @@ export class KeptApps {
       identity: this.#identity,
       outdated: false,
       drawn: false,
+      seen: false,
+      asked: false,
     };
     this.#entries.push(entry);
     return entry;
@@ -414,10 +570,8 @@ export class KeptApps {
 
   #forget(entry: Entry): void {
     this.#entries = this.#entries.filter((other) => other !== entry);
-    if (this.#preload?.entry === entry) {
-      this.#clearTimer(this.#preload.timer);
-      this.#preload = null;
-    }
+    if (this.#hovered === entry) this.#hovered = null;
+    this.#ahead.delete(entry);
     if (this.#waiting?.entry === entry) {
       this.#waiting = null;
       this.#onWaiting(false);
@@ -452,22 +606,11 @@ export class KeptApps {
     if (!mayStay) this.#remove(entry);
   }
 
-  #dropPreload(): void {
-    const preload = this.#preload;
-    if (!preload) return;
-    this.#clearTimer(preload.timer);
-    this.#preload = null;
-    if (
-      preload.entry !== this.#active &&
-      preload.entry !== this.#waiting?.entry
-    )
-      this.#remove(preload.entry);
-  }
-
   #onWaiting(waiting: boolean): void {
     if (waiting === this.#waitingShown) return;
     this.#waitingShown = waiting;
     this.#tellWaiting(waiting);
+    if (!waiting) this.#tellPicture(null);
   }
 
   #cancelHover(): void {

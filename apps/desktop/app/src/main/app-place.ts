@@ -128,3 +128,30 @@ export function isLauncherLink(raw: string): boolean {
 export function mayStayOpen(app: string): boolean {
   return app !== 'meet';
 }
+
+/** Loading one of these changes nothing, also the first time. */
+const LOAD_AHEAD = new Set([
+  'platform',
+  'drive',
+  'docs',
+  'contacts',
+  'finance',
+  'forms',
+  'apps',
+]);
+/** The first visit sets something up, such as a mailbox, so a person makes it. */
+const LOAD_AHEAD_ONCE_VISITED = new Set(['calendar', 'mail']);
+
+/**
+ * Whether an app may load before anyone asks for it. Chat marks messages as
+ * read and shows the person as online. Tasks shows colleagues on a shared board
+ * that the person is there. Meet opens the microphone.
+ */
+export function mayLoadAhead(
+  { app, workspace }: AppPlace,
+  visited: boolean
+): boolean {
+  if (LOAD_AHEAD.has(app)) return true;
+  if (app === 'tasks') return visited && workspace === 'personal';
+  return visited && LOAD_AHEAD_ONCE_VISITED.has(app);
+}

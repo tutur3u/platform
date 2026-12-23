@@ -3,12 +3,22 @@ import {
   app,
   BaseWindow,
   dialog,
+  ImageView,
+  type NativeImage,
   nativeTheme,
   session,
   shell,
   type WebContents,
 } from 'electron';
-import { BAR_WIDTH, type BarApp, barAddress, barAppAt } from './app-bar.ts';
+import {
+  BAR_WIDTH,
+  type BarApp,
+  barAddress,
+  barAppAt,
+  isBarApp,
+} from './app-bar.ts';
+import type { AppUse } from './app-use.ts';
+import { mayLoadAhead, placeOf } from './app-place.ts';
 import { createBarView } from './bar-view.ts';
 import {
   BROWSER_SIGN_IN_READY,
@@ -16,7 +26,7 @@ import {
   SESSION_PARTITION,
   START_URL,
 } from './config.ts';
-import { KeptApps } from './kept-apps.ts';
+import { KeptApps, type Picture } from './kept-apps.ts';
 import type { PendingLogin } from './oauth.ts';
 import { watchSignIn } from './sign-in-watch.ts';
 import type { Strings } from './strings.ts';
@@ -41,10 +51,18 @@ export type AppWindow = {
   inFront(contents: WebContents): Promise<boolean>;
 };
 
-/** An open app takes about 150 MB. */
-const MAX_OPEN_APPS = totalmem() >= 16 * 1024 ** 3 ? 6 : 3;
+/** All open apps together may use this share of the computer's memory. */
+const MEMORY_SHARE = 1 / 6;
 /** A page that never answers must not keep the window open. */
 const CLOSE_LIMIT_MS = 3_000;
+
+/** Memory in MB that this app may still use before it closes an app. */
+function spareMemory(): number {
+  const used = app
+    .getAppMetrics()
+    .reduce((sum, { memory }) => sum + memory.workingSetSize, 0);
+  return (totalmem() * MEMORY_SHARE) / 1024 ** 2 - used / 1024;
+}
 
 function openInSystemBrowser(url: string): void {
   shell.openExternal(url).catch(() => {
@@ -56,11 +74,14 @@ export function createAppWindow({
   locale,
   text,
   pendingLogin,
+  use,
   initialUrl = START_URL,
 }: {
   locale: string;
   text: Strings;
   pendingLogin: PendingLogin;
+  /** Which apps this person opens most. */
+  use: AppUse;
   initialUrl?: string;
 }): AppWindow {
   let colour = nativeTheme.shouldUseDarkColors ? '#1d1a22' : '#ffffff';
@@ -79,6 +100,8 @@ export function createAppWindow({
   const turns = new Map<WebPage, ((inFront: boolean) => void)[]>();
   let closing: NodeJS.Timeout | null = null;
   let quitting = false;
+  /** The last look of the app that is loading, over the app being left. */
+  let picture: ImageView | null = null;
 
   const active = () => apps.active as WebPage | null;
 
@@ -92,6 +115,42 @@ export function createAppWindow({
       const left = page === front ? x : BAR_WIDTH;
       page.view.setBounds({ x: left, y: 0, width: width - left, height });
     }
+    picture?.setBounds({
+      x: BAR_WIDTH,
+      y: 0,
+      width: width - BAR_WIDTH,
+      height,
+    });
+  };
+
+  const removePicture = () => {
+    if (!picture) return;
+    window.contentView.removeChildView(picture);
+    picture = null;
+  };
+
+  const showPicture = (last: Picture | null) => {
+    if (window.isDestroyed()) return;
+    if (!last) {
+      // The chosen app covers it once it is in front.
+      if (!picture || front !== active()) return;
+      removePicture();
+      front?.show();
+      return;
+    }
+    const image = last as NativeImage;
+    const { width, height } = image.getSize();
+    const area = window.getContentBounds();
+    // The window has another size now, so it would not fit.
+    if (width !== area.width - BAR_WIDTH || height !== area.height) return;
+    removePicture();
+    picture = new ImageView();
+    picture.setImage(image);
+    window.contentView.addChildView(picture);
+    layOut();
+    // Nobody may type or click in the app underneath.
+    if (window.isFocused()) bar.view.webContents.focus();
+    front?.hide();
   };
 
   const showTitle = () =>
@@ -110,7 +169,10 @@ export function createAppWindow({
     front = page;
     // Adding a view again moves it to the top.
     window.contentView.addChildView(page.view);
-    for (const other of pages) if (other !== page) other.view.setVisible(false);
+    removePicture();
+    for (const other of pages) if (other !== page) other.hide();
+    const place = placeOf(page.url());
+    if (isBarApp(place?.app)) use.opened(place.app, apps.workspace);
     if (window.isFocused()) page.contents.focus();
     showTitle();
     answerTurns(page, true);
@@ -293,7 +355,15 @@ export function createAppWindow({
   };
 
   const apps = new KeptApps({
-    maxOpen: MAX_OPEN_APPS,
+    spareMemory,
+    ahead: () =>
+      closing || window.isDestroyed()
+        ? []
+        : use
+            .mostUsed(apps.workspace)
+            .map((app) => barAddress(app, apps.workspace)),
+    mayLoadAhead: (place) =>
+      mayLoadAhead(place, use.visited(place.app, place.workspace)),
     createPage() {
       const page = new WebPage({ locale, colour, events, bringToFront });
       pages.add(page);
@@ -302,14 +372,22 @@ export function createAppWindow({
       layOut();
       return page;
     },
-    onWaiting: (waiting) => front?.setWaiting(waiting),
+    onWaiting(waiting) {
+      front?.setWaiting(waiting);
+      bar.setWaiting(waiting);
+    },
+    onPicture: showPicture,
   });
 
   const { cookies } = session.fromPartition(SESSION_PARTITION);
   const signIn = watchSignIn({
     read: () => cookies.get({ url: START_URL }),
     onChanging: () => apps.identityUnknown(),
-    onSettled: (next, previous) => apps.identitySettled(next, previous),
+    onSettled(next, previous) {
+      if (next !== undefined && previous && next?.person !== previous.person)
+        use.clear();
+      apps.identitySettled(next, previous);
+    },
   });
   const onCookie = (_event: unknown, cookie: Electron.Cookie) =>
     signIn.changed(cookie);
@@ -330,6 +408,7 @@ export function createAppWindow({
   };
   app.on('before-quit', onQuit);
   window.on('closed', () => {
+    apps.stop();
     cookies.removeListener('changed', onCookie);
     app.removeListener('before-quit', onQuit);
     bar.close();

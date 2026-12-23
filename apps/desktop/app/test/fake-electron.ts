@@ -17,6 +17,7 @@ export class FakeContents extends EventEmitter {
   busy = false;
   destroyed = false;
   focused = 0;
+  visible = true;
   url = '';
   history: string[] = [];
   readonly preferences: Record<string, unknown>;
@@ -113,11 +114,22 @@ export class FakeContents extends EventEmitter {
     this.#mustExist();
     this.focused += 1;
   }
+  capturePage = async () => new FakeImage();
   setWindowOpenHandler() {}
   session = {
     setPermissionRequestHandler() {},
     setPermissionCheckHandler() {},
   };
+}
+
+class FakeImage {
+  isEmpty = () => false;
+  getSize = () => ({ width: 1280 - 72, height: 860 });
+}
+
+export class ImageView {
+  setImage() {}
+  setBounds() {}
 }
 
 export class WebContentsView {
@@ -131,13 +143,23 @@ export class WebContentsView {
   }
   setBackgroundColor() {}
   setBounds() {}
-  setVisible() {}
+  setVisible(visible: boolean) {
+    this.#contents.visible = visible;
+  }
 }
 
 export class BaseWindow extends EventEmitter {
   static getAllWindows = () => seen.windows;
   destroyed = false;
-  contentView = { addChildView() {} };
+  contentView = {
+    pictures: 0,
+    addChildView(view: object) {
+      if (view instanceof ImageView) this.pictures += 1;
+    },
+    removeChildView(view: object) {
+      if (view instanceof ImageView) this.pictures -= 1;
+    },
+  };
   constructor() {
     super();
     seen.windows.push(this);
@@ -171,7 +193,12 @@ export const dialog = {
 };
 export const nativeTheme = { shouldUseDarkColors: false };
 export const shell = { openExternal: async () => {} };
-export const app = Object.assign(new EventEmitter(), { quit() {} });
+export const app = Object.assign(new EventEmitter(), {
+  quit() {},
+  /** Memory in use, in MB. The tests load nothing ahead unless they lower it. */
+  used: 1e9,
+  getAppMetrics: () => [{ memory: { workingSetSize: app.used * 1024 } }],
+});
 export const systemPreferences = { askForMediaAccess: async () => true };
 
 const cookies = Object.assign(new EventEmitter(), {

@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
+import { AppUse } from '../src/main/app-use.ts';
 import { PendingLogin } from '../src/main/oauth.ts';
 import { stringsFor } from '../src/main/strings.ts';
-import { type FakeContents, seen, signIn } from './fake-electron.ts';
+import {
+  type FakeContents,
+  app as fakeApp,
+  seen,
+  signIn,
+} from './fake-electron.ts';
 
 const fake = new URL('./fake-electron.ts', import.meta.url).href;
 registerHooks({
@@ -27,6 +33,7 @@ async function openWindow(t: test.TestContext, start = at('/personal')) {
     locale: 'en',
     text,
     pendingLogin: new PendingLogin(),
+    use: new AppUse('/dev/null/app-use.json'),
     initialUrl: start,
   });
   t.after(() => {
@@ -283,4 +290,54 @@ test('the bar asks before unsaved text in Meet is lost', async (t) => {
   assert.equal(page(1).destroyed, true);
   await tick();
   assert.equal(await app.inFront(real(page(0))), true);
+});
+
+/** Waits until the window has tidied up or loaded ahead. */
+const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test('apps load ahead out of sight and never take the front', async (t) => {
+  fakeApp.used = 0;
+  t.after(() => {
+    fakeApp.used = 1e9;
+  });
+  const { app, page, press } = await openWindow(t);
+  await later(1_100);
+  assert.equal(page(1).url, launch('/drive/personal'));
+  // The web app must not take it for a visit.
+  assert.equal(page(1).visible, false);
+  assert.equal(page(1).focused, 0);
+  assert.equal(await app.inFront(real(page(0))), true);
+  press('drive');
+  await tick();
+  assert.equal(page(1).visible, true);
+  await page(1).draw();
+  assert.equal(await app.inFront(real(page(1))), true);
+  assert.equal(page(1).visible, true);
+  assert.equal(page(0).visible, false);
+});
+
+test('the last look covers the old app until the chosen one has drawn', async (t) => {
+  const { app, bar, page, press } = await openWindow(t);
+  const { contentView } = app.window as unknown as {
+    contentView: { pictures: number };
+  };
+  press('drive');
+  await tick();
+  await page(1).draw();
+  // Memory is short, so Home has to go.
+  await later(1_100);
+  assert.equal(page(0).destroyed, true);
+  press('platform');
+  await tick();
+  assert.equal(contentView.pictures, 1);
+  // Nobody may type or click in the app underneath.
+  assert.equal(page(1).visible, false);
+  assert.equal(bar.focused, 1);
+  // Choosing the old app again takes the picture away.
+  press('drive');
+  await tick();
+  page(1).ipc.emit('page:shown');
+  assert.equal(contentView.pictures, 0);
+  assert.equal(page(1).visible, true);
+  assert.equal(page(1).destroyed, false);
 });

@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { type WebContents, WebContentsView } from 'electron';
 import { drawnBeside } from './app-bar.ts';
 import { SESSION_PARTITION } from './config.ts';
-import type { AppPage } from './kept-apps.ts';
+import type { AppPage, Picture } from './kept-apps.ts';
 import {
   offlinePageUrl,
   retryTarget,
@@ -12,8 +12,12 @@ import { cssColour } from './page-colour.ts';
 
 /** A page that never reports a drawing is shown after this long. */
 const DRAWN_LIMIT_MS = 10_000;
+/** A page loading ahead has this long before the next one starts. */
+const LOADED_LIMIT_MS = 15_000;
 /** A page that comes back has this long to draw a new frame. */
 const SHOWN_LIMIT_MS = 100;
+/** A page that must make room does not wait longer for its picture. */
+const PICTURE_LIMIT_MS = 1_000;
 
 export type PageEvents = {
   /** Another document or address is showing. */
@@ -56,7 +60,9 @@ export class WebPage implements AppPage {
   /** The page was asked to close and has not answered. */
   #closing = false;
   #settleDrawn = () => {};
+  #startDrawnLimit = () => {};
   #drawn: Promise<void> = Promise.resolve();
+  #settleLoaded = () => {};
 
   constructor(options: {
     locale: string;
@@ -137,7 +143,35 @@ export class WebPage implements AppPage {
   drawn(): Promise<void> {
     // A hidden page never draws.
     this.view.setVisible(true);
+    this.#startDrawnLimit();
     return this.#drawn;
+  }
+
+  loadHidden(url: string): Promise<void> {
+    // Before the load, so the page never believes that someone sees it.
+    this.view.setVisible(false);
+    const loaded = new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, LOADED_LIMIT_MS);
+      this.#settleLoaded = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+    });
+    this.load(url);
+    return loaded;
+  }
+
+  hide(): void {
+    if (!this.contents.isDestroyed()) this.view.setVisible(false);
+  }
+
+  async picture(): Promise<Picture | null> {
+    const late = new Promise<null>((resolve) =>
+      setTimeout(resolve, PICTURE_LIMIT_MS, null)
+    );
+    const taken = this.contents.capturePage(undefined, { stayHidden: true });
+    const image = await Promise.race([taken, late]);
+    return image?.isEmpty() ? null : image;
   }
 
   show(): void {
@@ -188,10 +222,14 @@ export class WebPage implements AppPage {
   #expectDrawing(): void {
     this.#settleDrawn();
     this.#drawn = new Promise((resolve) => {
-      const timer = setTimeout(resolve, DRAWN_LIMIT_MS);
+      let timer: NodeJS.Timeout | undefined;
       this.#settleDrawn = () => {
         clearTimeout(timer);
         resolve();
+      };
+      // A page loaded ahead draws only once someone wants to see it.
+      this.#startDrawnLimit = () => {
+        timer ??= setTimeout(resolve, DRAWN_LIMIT_MS);
       };
     });
   }
@@ -254,8 +292,10 @@ export class WebPage implements AppPage {
       this.#closing = false;
     });
     contents.on('page-title-updated', () => events.title(this));
+    contents.on('did-stop-loading', () => this.#settleLoaded());
     contents.on('destroyed', () => {
       this.#settleDrawn();
+      this.#settleLoaded();
       events.closed(this);
     });
     // Asked before the page paints, so its first picture is right already.

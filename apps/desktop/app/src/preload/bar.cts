@@ -14,7 +14,12 @@ addEventListener('pointerover', (event) =>
 );
 addEventListener('pointerout', () => ipcRenderer.send('bar:hover', null));
 
-type State = { active: string | null; page: string; ink: string };
+type State = {
+  active: string | null;
+  page: string;
+  ink: string;
+  waiting: boolean;
+};
 let state: State | null = null;
 
 function draw(): void {
@@ -22,10 +27,12 @@ function draw(): void {
   const { style } = document.documentElement;
   style.setProperty('--page', state.page);
   style.setProperty('--ink', state.ink);
-  for (const button of document.querySelectorAll('button'))
-    if (button.dataset.app === state.active)
-      button.setAttribute('aria-current', 'page');
+  for (const button of document.querySelectorAll('button')) {
+    const active = button.dataset.app === state.active;
+    if (active) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
+    button.setAttribute('aria-busy', String(active && state.waiting));
+  }
 }
 
 ipcRenderer.on('bar:state', (_event, next: State) => {

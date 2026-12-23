@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
-import { APEX_APPS, isLauncherLink, placeOf } from '../src/main/app-place.ts';
+import {
+  APEX_APPS,
+  isLauncherLink,
+  mayLoadAhead,
+  placeOf,
+} from '../src/main/app-place.ts';
 import { type Identity, identityOf } from '../src/main/identity.ts';
 import { type AppPage, KeptApps } from '../src/main/kept-apps.ts';
 
@@ -17,6 +22,9 @@ class FakePage implements AppPage {
   reloads = 0;
   closed = false;
   unsaved = false;
+  hidden = false;
+  #loaded = () => {};
+  look: object | null = {};
   onClosed = (_page: FakePage) => {};
   #url = '';
   #draw = () => {};
@@ -34,8 +42,25 @@ class FakePage implements AppPage {
   reload() {
     this.reloads += 1;
   }
-  drawn = () => this.#drawn;
-  show() {}
+  drawn = () => {
+    this.hidden = false;
+    return this.#drawn;
+  };
+  show() {
+    this.hidden = false;
+  }
+  loadHidden(url: string) {
+    this.hidden = true;
+    this.load(url);
+    return new Promise<void>((resolve) => {
+      this.#loaded = resolve;
+    });
+  }
+  async finishLoading() {
+    this.#loaded();
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  picture = async () => this.look;
   close() {
     this.closed = true;
   }
@@ -50,13 +75,18 @@ class FakePage implements AppPage {
   }
 }
 
-function setUp(startUrl = at('/personal')) {
+function setUp(startUrl = at('/personal'), ahead: string[] = []) {
   const pages: FakePage[] = [];
   const waiting: boolean[] = [];
+  const pictures: (object | null)[] = [];
   const timers = new Map<number, () => void>();
   let nextTimer = 0;
   const apps = new KeptApps({
-    maxOpen: MAX_OPEN_APPS,
+    spareMemory: () =>
+      300 * (MAX_OPEN_APPS - pages.filter(({ closed }) => !closed).length),
+    ahead: () => ahead,
+    mayLoadAhead: (place) => mayLoadAhead(place, true),
+    onPicture: (picture) => pictures.push(picture),
     createPage: () => {
       const page = new FakePage();
       page.onClosed = (closed) => apps.closed(closed);
@@ -90,7 +120,14 @@ function setUp(startUrl = at('/personal')) {
       run();
     }
   };
-  return { apps, pages, waiting, front, click, runTimers };
+  /** Lets the app tidy up or load ahead until nothing is left to do. */
+  const settle = async () => {
+    for (let i = 0; i < 20; i += 1) {
+      runTimers();
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+  };
+  return { apps, pages, waiting, pictures, front, click, runTimers, settle };
 }
 
 test('the list of apps matches the mounts of the web platform', () => {
@@ -350,15 +387,177 @@ test('leaving Meet closes its page, so the call ends', async () => {
   assert.equal(apps.size, 1);
 });
 
-test('only a few apps stay open, and unsaved text keeps its page', async () => {
-  const { front, click, pages } = setUp();
+test('apps make room when memory is short, but unsaved text keeps its page', async () => {
+  const { front, click, pages, settle } = setUp();
   await click(launch('/finance/personal'));
   front().unsaved = true;
   for (const app of ['drive', 'calendar', 'mail', 'contacts', 'tasks'])
     await click(launch(`/${app}/personal`));
+  await settle();
+  assert.deepEqual(
+    pages.map(({ closed }) => closed),
+    [true, false, true, true, false, false, false]
+  );
+});
+
+test('an app that made room comes back where it was, with its last look', async () => {
+  const { apps, front, click, pages, pictures, settle } = setUp();
+  const { look } = front();
+  front().moveTo(at('/personal/settings'));
+  for (const app of ['finance', 'drive', 'calendar', 'tasks'])
+    await click(launch(`/${app}/personal`));
+  await settle();
   assert.equal(pages[0]?.closed, true);
-  assert.equal(pages[1]?.closed, false);
-  assert.ok(pages.filter(({ closed }) => !closed).length <= MAX_OPEN_APPS + 1);
+  pictures.length = 0;
+  apps.open(launch('/personal'));
+  assert.equal(pages.at(-1)?.url(), at('/personal/settings'));
+  assert.deepEqual(pictures, [look]);
+  await pages.at(-1)?.draw();
+  assert.equal(front(), pages.at(-1));
+  assert.deepEqual(pictures, [look, null]);
+});
+
+test('a last look never outlives the sign-in or the workspace', async () => {
+  for (const change of [
+    (apps: KeptApps) => apps.identitySettled(null, anna),
+    (apps: KeptApps) => apps.identitySettled(ben, anna),
+    (apps: KeptApps) =>
+      apps.identitySettled({ ...anna, session: '9/aal1' }, anna),
+    (apps: KeptApps, front: FakePage) => {
+      front.moveTo(at('/tasks/w2/tasks'));
+      apps.arrived(front, true);
+      front.moveTo(at('/tasks/personal/tasks'));
+      apps.arrived(front, true);
+    },
+  ]) {
+    const { apps, front, click, pages, pictures, settle } = setUp();
+    front().moveTo(at('/personal/settings'));
+    for (const app of ['finance', 'drive', 'calendar', 'tasks'])
+      await click(launch(`/${app}/personal`));
+    await settle();
+    assert.equal(pages[0]?.closed, true);
+    pictures.length = 0;
+    change(apps, front());
+    apps.identitySettled(anna);
+    apps.arrived(front(), true);
+    apps.open(launch('/personal'));
+    assert.equal(pages.at(-1)?.url(), launch('/personal'));
+    assert.deepEqual(
+      pictures.filter((picture) => picture),
+      []
+    );
+  }
+});
+
+test('the most used apps load ahead, two at a time, while memory lasts', async () => {
+  const ahead = ['chat', 'meet', 'tasks', 'mail', 'drive', 'docs'].map((app) =>
+    launch(`/${app}/personal`)
+  );
+  const { apps, front, pages, settle } = setUp(at('/personal'), ahead);
+  const home = front();
+  await settle();
+  // Nothing competes with the first page.
+  assert.equal(pages.length, 1);
+  await home.draw();
+  await settle();
+  // Neither Chat nor Meet may load for nobody.
+  assert.equal(pages.length, 3);
+  assert.equal(pages[1]?.url(), launch('/tasks/personal'));
+  assert.equal(pages[2]?.url(), launch('/mail/personal'));
+  for (const page of pages.slice(1, 3)) await page.finishLoading();
+  await settle();
+  await pages[3]?.finishLoading();
+  await settle();
+  // None of them may believe that someone sees it.
+  assert.deepEqual(
+    pages.map(({ hidden }) => hidden),
+    [false, true, true, true]
+  );
+  assert.equal(pages.length, MAX_OPEN_APPS);
+  assert.equal(front(), home);
+  // Nobody has been there, so "back" does not lead there.
+  assert.equal(apps.back(), false);
+  assert.ok(apps.navigate(home, launch('/tasks/personal')));
+  await pages[1]?.draw();
+  assert.equal(front(), pages[1]);
+  assert.equal(pages[1]?.loads.length, 1);
+  assert.equal(apps.back(), true);
+  assert.equal(front(), home);
+});
+
+test('only apps that change nothing by loading may load ahead', () => {
+  const may = (path: string, visited: boolean) => {
+    const place = placeOf(at(path));
+    assert.ok(place);
+    return mayLoadAhead(place, visited);
+  };
+  for (const path of ['/personal', '/drive/w1', '/docs/w1', '/apps'])
+    assert.equal(may(path, false), true, path);
+  // The first visit makes a mailbox or a board.
+  for (const path of ['/mail/w1', '/calendar/w1', '/tasks/personal/tasks']) {
+    assert.equal(may(path, false), false, path);
+    assert.equal(may(path, true), true, path);
+  }
+  // Colleagues would see the person there, or their messages as read.
+  for (const path of [
+    '/tasks/w1/tasks',
+    '/chat/w1',
+    '/meet/personal',
+    '/sheets/w1',
+  ])
+    assert.equal(may(path, true), false, path);
+});
+
+test('what loaded ahead goes with the sign-in and the workspace', async () => {
+  const ahead = [launch('/tasks/personal'), launch('/mail/personal')];
+  for (const next of [null, ben]) {
+    const { apps, front, pages, settle } = setUp(at('/personal'), ahead);
+    await front().draw();
+    await settle();
+    await pages[1]?.finishLoading();
+    await settle();
+    assert.equal(pages.length, 3);
+    apps.identityUnknown();
+    await settle();
+    apps.identitySettled(next, anna);
+    assert.deepEqual(
+      pages.map(({ closed }) => closed),
+      [false, true, true]
+    );
+  }
+  const { apps, front, pages, settle } = setUp(at('/personal'), ahead);
+  await front().draw();
+  await settle();
+  await pages[1]?.finishLoading();
+  front().moveTo(at('/w2'));
+  apps.arrived(front(), true);
+  assert.equal(pages[1]?.closed, true);
+});
+
+test('an app that sends the person elsewhere does not stay loaded', async () => {
+  const ahead = [launch('/tasks/personal')];
+  const { apps, front, pages, settle } = setUp(at('/personal'), ahead);
+  await front().draw();
+  await settle();
+  pages[1]?.moveTo(at('/finance/personal'));
+  await pages[1]?.finishLoading();
+  await settle();
+  assert.equal(pages[1]?.closed, true);
+  assert.equal(pages.length, 2);
+  assert.equal(apps.size, 1);
+});
+
+test('no app loads ahead during a call or once the window is gone', async () => {
+  const ahead = [launch('/tasks/personal')];
+  const call = setUp(at('/meet/r/abc-defg-hij'), ahead);
+  await call.front().draw();
+  await call.settle();
+  assert.equal(call.pages.length, 1);
+  const gone = setUp(at('/personal'), ahead);
+  await gone.front().draw();
+  gone.apps.stop();
+  await gone.settle();
+  assert.equal(gone.pages.length, 1);
 });
 
 test('resting on a launcher link loads that app ahead, and only that', async () => {
@@ -382,12 +581,21 @@ test('resting on a launcher link loads that app ahead, and only that', async () 
   assert.equal(pages[1]?.closed, false);
 });
 
-test('an app loaded ahead but not opened closes again', () => {
+test('only the last link the pointer rested on goes on loading', async () => {
   const { apps, front, pages, runTimers } = setUp();
+  apps.hover(front(), launch('/chat/personal'));
+  runTimers();
+  assert.equal(pages.length, 1);
   apps.hover(front(), launch('/drive/personal'));
   runTimers();
+  apps.hover(front(), launch('/mail/personal'));
   runTimers();
   assert.equal(pages[1]?.closed, true);
+  await pages[2]?.finishLoading();
+  apps.hover(front(), launch('/docs/personal'));
+  runTimers();
+  assert.equal(pages[2]?.closed, false);
+  assert.equal(pages[2]?.hidden, true);
 });
 
 const cookie = (claims: object, split?: number) => {

@@ -80,6 +80,8 @@ button { all: unset; flex: none; display: grid; justify-items: center; gap: 4px;
 button:last-child { margin-top: auto; }
 button:hover { background: rgb(var(--ink) / .06); color: rgb(var(--ink)); }
 button[aria-current] { background: rgb(var(--ink) / .12); color: rgb(var(--ink)); }
+button[aria-busy=true] svg { animation: wait 1s ease-in-out .15s infinite alternate; }
+@keyframes wait { to { opacity: .35; } }
 button:focus-visible { outline: 2px solid rgb(var(--ink) / .7); outline-offset: -2px; }
 svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

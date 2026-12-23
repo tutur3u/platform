@@ -1,4 +1,6 @@
+import { join } from 'node:path';
 import { app, autoUpdater, Menu, session } from 'electron';
+import { AppUse } from './app-use.ts';
 import {
   PRODUCT_NAME,
   PROTOCOL_SCHEME,
@@ -30,6 +32,7 @@ function showWindow(initialUrl?: string): void {
     locale: app.getLocale(),
     text: stringsFor(app.getLocale()),
     pendingLogin,
+    use: new AppUse(join(app.getPath('userData'), 'app-use.json')),
     ...(initialUrl && { initialUrl }),
   });
   appWindow.window.on('closed', () => {

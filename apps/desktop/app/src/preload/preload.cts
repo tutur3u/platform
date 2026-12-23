@@ -32,6 +32,8 @@ const FIRST_PAINT = 'first-contentful-paint';
 /** The first picture is often half a page: wait until it stops changing. */
 const QUIET_MS = 150;
 const QUIET_LIMIT_MS = 1_500;
+/** Loaded before anyone asked for it. */
+const ahead = document.visibilityState === 'hidden';
 
 /** The page colour as red, green and blue, whatever notation the page uses. */
 function pageColour(): number[] | null {
@@ -79,7 +81,14 @@ function whenQuiet(done: () => void): void {
 new PerformanceObserver((list, observer) => {
   if (!list.getEntriesByName(FIRST_PAINT).length) return;
   observer.disconnect();
-  whenQuiet(reportDrawn);
+  const [load] = performance.getEntriesByType(
+    'navigation'
+  ) as PerformanceNavigationTiming[];
+  const ready = load?.domContentLoadedEventEnd;
+  // A page loaded ahead is complete by now; only its picture was missing.
+  if (ahead && ready && performance.now() - ready > QUIET_LIMIT_MS)
+    reportDrawn();
+  else whenQuiet(reportDrawn);
 }).observe({ type: 'paint', buffered: true });
 
 /** Answers once a page that comes back to the front has drawn a new frame. */

@@ -6,6 +6,8 @@ import type { Strings } from './strings.ts';
 export type BarView = {
   view: WebContentsView;
   update(active: string | null, colour: string): void;
+  /** The marked app is still loading. */
+  setWaiting(waiting: boolean): void;
   close(): void;
 };
 
@@ -44,8 +46,10 @@ export function createBarView(options: {
   );
 
   let state: { active: string | null; page: string; ink: string } | null = null;
+  let waiting = false;
   const send = () => {
-    if (state && !contents.isDestroyed()) contents.send('bar:state', state);
+    if (state && !contents.isDestroyed())
+      contents.send('bar:state', { ...state, waiting });
   };
   contents.on('dom-ready', send);
   void contents
@@ -57,6 +61,10 @@ export function createBarView(options: {
     update(active, colour) {
       state = { active, page: colour, ink: inkOn(colour) };
       view.setBackgroundColor(colour);
+      send();
+    },
+    setWaiting(value) {
+      waiting = value;
       send();
     },
     close() {
