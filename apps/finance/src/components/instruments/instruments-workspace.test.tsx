@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { HoldingsView } from './holdings-view';
 import { AddLotDialog } from './instrument-dialogs';
 import { OptimiserView } from './optimiser-view';
+import { flatRates } from './rate-table.fixture';
 import type { PortfolioResponse, ValuationResponse } from './types';
 
 if (typeof globalThis.ResizeObserver === 'undefined') {
@@ -225,7 +226,7 @@ describe('HoldingsView confidential masking and O1 review queue', () => {
               rounding_mode: 'half_up',
             },
           ]}
-          rateTables={[]}
+          rateTables={[flatRates('prod-1')]}
           series={[]}
           wallets={[
             {
@@ -348,7 +349,7 @@ describe('HoldingsView confidential masking and O1 review queue', () => {
               rounding_mode: 'half_up',
             },
           ]}
-          rateTables={[]}
+          rateTables={[flatRates('prod-1')]}
           series={[]}
           wallets={[
             {

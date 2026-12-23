@@ -93,10 +93,10 @@ const portfolio = (): PortfolioResponse => ({
   series: [],
 });
 
-function show({ canManage = true, currency = 'VND' } = {}) {
+function show({ canManage = true, currency = 'VND', view = '' } = {}) {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <NuqsTestingAdapter hasMemory>
+      <NuqsTestingAdapter hasMemory searchParams={view}>
         <InstrumentsWorkspace
           canCreateConfidential
           canManage={canManage}
@@ -120,6 +120,15 @@ const selects = () => [
 const choose = (select: HTMLSelectElement | undefined, value: string) =>
   fireEvent.change(select!, { target: { value } });
 const submit = () => fireEvent.submit(document.querySelector('form')!);
+/** The start leads to the first product. Later ones are under Rates. */
+function openProducts({ currency = 'VND' } = {}) {
+  show({ currency, view: stored.length > 0 ? '?view=rates' : '' });
+  fireEvent.click(
+    screen.getByText(
+      stored.length > 0 ? 'actions.manage_products' : 'actions.add_first_lot'
+    )
+  );
+}
 const writes = () => sent.filter((r) => r.method !== 'GET');
 
 beforeEach(() => {
@@ -148,11 +157,9 @@ afterEach(() => {
 });
 
 describe('product form', () => {
-  it('leads from an empty lot form to the first product, then lists it', async () => {
-    show();
-    fireEvent.click(screen.getByText('actions.add_lot'));
-    fireEvent.click(screen.getByText('actions.add_product'));
-    await waitFor(() => expect(input('lot-qty')).toBeNull());
+  it('leads from the start to the first product, then to the certificate', async () => {
+    openProducts();
+    expect(screen.getByText('products.first_step')).toBeTruthy();
 
     // Only a standard wallet in the product's currency can hold it.
     const [wallet] = selects();
@@ -187,16 +194,14 @@ describe('product form', () => {
       },
     ]);
 
-    await waitFor(() => {
-      fireEvent.click(screen.getByText('actions.add_lot'));
-      expect(input('lot-qty')).not.toBeNull();
-      expect(screen.queryByText('dialogs.no_product')).toBeNull();
-    });
+    // The next form opens by itself and says what is still missing.
+    await waitFor(() => expect(input('lot-qty')).not.toBeNull());
+    expect(screen.getByText('Synthetic Bank · Synthetic CD')).toBeTruthy();
+    expect(screen.getByText('dialogs.no_rates')).toBeTruthy();
   });
 
   it('asks for the face value outside dong and names the currency', () => {
-    show({ currency: 'JPY' });
-    fireEvent.click(screen.getByText('actions.manage_products'));
+    openProducts({ currency: 'JPY' });
     expect(input('pr-face')?.value).toBe('');
     expect(input('pr-face')?.required).toBe(true);
     expect(screen.getByText(/products.currency_notice.*JPY/)).toBeTruthy();
@@ -207,8 +212,7 @@ describe('product form', () => {
   });
 
   it('says when no wallet can hold a new product', () => {
-    show({ currency: 'KRW' });
-    fireEvent.click(screen.getByText('actions.manage_products'));
+    openProducts({ currency: 'KRW' });
     expect(screen.getByText(/products.no_wallet.*KRW/)).toBeTruthy();
     submit();
     expect(writes()).toEqual([]);
@@ -216,8 +220,7 @@ describe('product form', () => {
 
   it('changes only the names of an existing product', async () => {
     stored = [PRODUCT];
-    show();
-    fireEvent.click(screen.getByText('actions.manage_products'));
+    openProducts();
     type('pr-name', 'Typed for a new product');
     choose(selects()[0], 'p-1');
     expect(input('pr-issuer')?.value).toBe('Synthetic Bank');
@@ -243,8 +246,7 @@ describe('product form', () => {
 
   it('shows a refusal and keeps what was typed', async () => {
     save = () => Response.json({ message: 'Refused here' }, { status: 400 });
-    show();
-    fireEvent.click(screen.getByText('actions.manage_products'));
+    openProducts();
     type('pr-issuer', 'Synthetic Bank');
     choose(selects()[0], 'w-vnd');
     submit();
@@ -268,8 +270,7 @@ describe('product form', () => {
       stored = [PRODUCT];
       return answer();
     };
-    show();
-    fireEvent.click(screen.getByText('actions.manage_products'));
+    openProducts();
     type('pr-issuer', 'Synthetic Bank');
     choose(selects()[0], 'w-vnd');
     submit();
@@ -284,7 +285,7 @@ describe('product form', () => {
   it('is not offered to people who cannot manage finance', () => {
     show({ canManage: false });
     expect(screen.queryByText('actions.manage_products')).toBeNull();
-    expect(screen.queryByText('actions.add_lot')).toBeNull();
+    expect(screen.queryByText(/actions.add/)).toBeNull();
   });
 });
 

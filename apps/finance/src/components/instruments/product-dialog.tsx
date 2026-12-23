@@ -33,6 +33,8 @@ interface ProductDialogProps {
   currency: string;
   products: InstrumentProduct[];
   wallets: WalletOption[];
+  /** After a new product was saved and the list was read again. */
+  onCreated?: () => void;
   onSaved: () => Promise<void>;
 }
 
@@ -43,6 +45,9 @@ export function ProductDialog({ open, ...props }: ProductDialogProps) {
       open={open}
       onOpenChange={props.onOpenChange}
       title={t('products.title')}
+      description={
+        props.products.length === 0 ? t('products.first_step') : undefined
+      }
     >
       {/* Unmounts with the dialog, so every opening starts blank. */}
       <ProductPicker {...props} />
@@ -86,6 +91,7 @@ function ProductForm({
   currency,
   product,
   wallets,
+  onCreated,
   onSaved,
 }: Omit<ProductDialogProps, 'open'> & { product?: InstrumentProduct }) {
   const t = useTranslations('finance-instruments');
@@ -150,6 +156,7 @@ function ProductForm({
       }
       onOpenChange(false);
       await onSaved();
+      if (!product) onCreated?.();
     } catch {
       // The product may have been saved. The fresh list shows whether it was.
       setError(t('products.reply_lost'));

@@ -38,6 +38,8 @@ export function timelineSteps(
 
 /** Marks closer than this share of the width would print over each other. */
 const MIN_MARK_GAP = 14;
+/** Marks closer than this would touch on a phone, so it leaves them out. */
+const MIN_PHONE_MARK_GAP = 20;
 const MIN_YEAR_MARK_GAP = 28;
 const MIN_LABEL_WIDTH = 11;
 
@@ -64,18 +66,25 @@ export function RateTimeline({
   const dateOf = (days: number) => addDays(lot.purchase_date, days);
   const current = steps.find((s) => held >= s.startDay && held <= s.endDay);
 
-  const marks: Array<{ at: number; label: string; last: boolean }> = [];
+  const marks: Array<{
+    at: number;
+    label: string;
+    last: boolean;
+    tight: boolean;
+  }> = [];
   for (const step of steps) {
     if (step.startDay <= held) continue;
     const at = percent(step.startDay);
     const isLast = step === last;
     // The last date carries its year, and near the edge it grows to the left.
     const gap = isLast && at > 80 ? MIN_YEAR_MARK_GAP : MIN_MARK_GAP;
-    if (at - (marks.at(-1)?.at ?? -100) < gap) continue;
+    const space = at - (marks.at(-1)?.at ?? -100);
+    if (space < gap) continue;
     marks.push({
       at,
       label: day(dateOf(step.startDay), isLast ? 'full' : 'short'),
       last: isLast,
+      tight: !isLast && space < MIN_PHONE_MARK_GAP,
     });
   }
 
@@ -165,6 +174,7 @@ export function RateTimeline({
             key={mark.at}
             className={cn(
               'absolute left-(--at) whitespace-nowrap',
+              mark.tight && 'max-sm:hidden',
               mark.at > 80
                 ? '-translate-x-full'
                 : mark.at >= 8 && !mark.last && '-translate-x-1/2'

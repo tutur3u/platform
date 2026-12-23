@@ -290,9 +290,9 @@ describe('the days of the earnings chart', () => {
 
 describe('dates and rates in words', () => {
   it('keeps the calendar day and the marks of each language', () => {
-    expect(formatDay('2027-01-01', 'en')).toBe('1 Jan 2027');
-    expect(formatDay('2027-01-01', 'vi')).toBe('01/01/2027');
-    expect(formatDay('2027-01-01', 'vi', 'short')).toBe('01/01');
+    expect(formatDay('2027-01-01', 'en')).toBe('1\u00a0Jan\u00a02027');
+    expect(formatDay('2027-01-01', 'vi')).toBe('1\u00a0thg\u00a01,\u00a02027');
+    expect(formatDay('2027-01-01', 'vi', 'short')).toBe('1\u00a0thg\u00a01');
     expect(formatDay(null, 'en')).toBe('—');
     expect(formatRate(800, 'en')).toBe('8.0%');
     expect(formatRate(825, 'vi')).toBe('8,25%');

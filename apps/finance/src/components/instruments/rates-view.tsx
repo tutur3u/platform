@@ -226,9 +226,10 @@ function ProductRates({
             <SelectContent>
               {newestFirst.map((item) => (
                 <SelectItem key={item.id} value={item.id}>
-                  {t('rates.version', { version: item.version })}
-                  {', '}
-                  {period(item)}
+                  {t('rates.version_from', {
+                    date: day(item.effective_from),
+                    version: item.version,
+                  })}
                 </SelectItem>
               ))}
             </SelectContent>

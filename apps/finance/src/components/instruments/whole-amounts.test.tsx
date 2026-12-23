@@ -19,6 +19,7 @@ import {
   SellLotDialog,
 } from './instrument-dialogs';
 import { InstrumentsWorkspace } from './instruments-workspace';
+import { flatRates } from './rate-table.fixture';
 import type {
   InstrumentCoupon,
   InstrumentLotRow,
@@ -125,9 +126,9 @@ function reply(path: string): Response {
   });
 }
 
-const show = (ui: ReactNode) =>
+const show = (ui: ReactNode, view = '') =>
   render(
-    <NuqsTestingAdapter hasMemory>
+    <NuqsTestingAdapter hasMemory searchParams={view}>
       <QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>
     </NuqsTestingAdapter>
   );
@@ -164,7 +165,7 @@ const addLot = (product: InstrumentProduct) => (
     onOpenChange={() => {}}
     open
     products={[product]}
-    rateTables={[]}
+    rateTables={[flatRates(product.id)]}
     series={[]}
     wallets={WALLETS}
     wsId="ws-1"
@@ -220,14 +221,14 @@ describe('a currency with cents', () => {
   });
 
   it('takes the place of the form for a new product', () => {
-    show(page('USD'));
+    show(page('USD'), '?view=rates');
     fireEvent.click(screen.getByText('actions.manage_products'));
     expect(screen.getByText(NOTICE)).toBeTruthy();
     expect(screen.getByText(/products.currency_notice.*USD/)).toBeTruthy();
     expect(document.getElementById('pr-issuer')).toBeNull();
     cleanup();
 
-    show(page('VND'));
+    show(page('VND'), '?view=rates');
     fireEvent.click(screen.getByText('actions.manage_products'));
     expect(screen.queryByText(/currency_has_cents/)).toBeNull();
     expect(document.getElementById('pr-issuer')).not.toBeNull();

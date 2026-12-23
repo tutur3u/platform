@@ -18,6 +18,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { readAmount } from './amount-text';
 import { FormError } from './form-error';
+import { formatDay } from './format';
 import { InstrumentDialog } from './instrument-dialog';
 import { PricePaidField, TierField } from './lot-price-fields';
 import { pricePerCertificate, rateTableOn } from './lot-terms';
@@ -37,7 +38,6 @@ interface AddLotDialogProps {
   wsId: string;
   products: InstrumentProduct[];
   /** Opens the product form. Set once it is known that there is no product. */
-  onAddProduct?: () => void;
   series: InstrumentSeries[];
   rateTables: InstrumentRateTable[];
   wallets: WalletOption[];
@@ -63,7 +63,6 @@ function AddLotForm({
   onOpenChange,
   wsId,
   products,
-  onAddProduct,
   series,
   rateTables,
   wallets,
@@ -105,6 +104,11 @@ function AddLotForm({
   const tierIndex =
     asksTier && tierChoice?.tableId === table.id ? tierChoice.tierIndex : null;
 
+  // The server refuses a certificate without rates for its purchase date.
+  const noRates = rateTables.some((item) => item.product_id === product?.id)
+    ? t('dialogs.no_rates_on', { date: formatDay(purchaseDate, locale) })
+    : t('dialogs.no_rates');
+
   function missingInput(): string | null {
     if (paid.problem) return t(`amounts.${paid.problem}`);
     if (
@@ -113,6 +117,7 @@ function AddLotForm({
     ) {
       return t('errors.price_paid_uneven');
     }
+    if (!table) return noRates;
     return asksTier && tierIndex === null ? t('errors.tier_required') : null;
   }
 
@@ -144,18 +149,6 @@ function AddLotForm({
 
   return (
     <form onSubmit={handleSubmit} className="min-w-0 space-y-3">
-      {onAddProduct && (
-        <Alert>
-          <AlertDescription>
-            <div className="space-y-2">
-              <p>{t('dialogs.no_product')}</p>
-              <Button type="button" size="sm" onClick={onAddProduct}>
-                {t('actions.add_product')}
-              </Button>
-            </div>
-          </AlertDescription>
-        </Alert>
-      )}
       <div className="space-y-1">
         <Label htmlFor="lot-product">{t('dialogs.product_label')}</Label>
         <Select value={product?.id ?? ''} onValueChange={setProductId}>
@@ -204,6 +197,11 @@ function AddLotForm({
           />
         </div>
       </div>
+      {product && purchaseDate && !table && (
+        <Alert role="status">
+          <AlertDescription>{noRates}</AlertDescription>
+        </Alert>
+      )}
       <PricePaidField
         product={product}
         quantity={quantityNumber}

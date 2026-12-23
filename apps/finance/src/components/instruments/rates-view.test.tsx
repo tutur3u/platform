@@ -105,7 +105,9 @@ it('lets a person who may only look open every saved version', () => {
   choose(/Version 1/);
   expect(screen.getByText('8.6%')).toBeTruthy();
   expect(screen.queryByText('7.4%')).toBeNull();
-  const summary = screen.getByText(/Percent a year/).textContent;
+  const summary = screen
+    .getByText(/Percent a year/)
+    .textContent?.replaceAll('\u00a0', ' ');
   expect(summary).toContain('No longer used');
   expect(summary).toContain('1 Jan 2025 to 31 Dec 2025');
   expect(summary).toContain('From the first leaflet');

@@ -2,7 +2,7 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import { todayIn } from '@tuturuuu/finance-core/instruments';
-import { CircleAlert, Landmark, Plus, RefreshCw } from '@tuturuuu/icons';
+import { CircleAlert, Plus, RefreshCw } from '@tuturuuu/icons';
 import { Alert, AlertDescription } from '@tuturuuu/ui/alert';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
@@ -15,6 +15,7 @@ import { useTranslations } from 'next-intl';
 import { parseAsString, parseAsStringLiteral, useQueryState } from 'nuqs';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { instrumentsUrl } from './api';
+import { FirstCertificate } from './first-certificate';
 import { lotCurrency } from './format';
 import { HoldingsView } from './holdings-view';
 import {
@@ -174,7 +175,7 @@ export function InstrumentsWorkspace({
   }, [shownLotId]);
 
   const isEmpty = loaded && portfolio.lots.length === 0;
-  const hasRates = portfolio.products.length > 0;
+  const hasProducts = portfolio.products.length > 0;
   const addButton = (
     <Button onClick={() => setAddLotOpen(true)}>
       <Plus />
@@ -232,31 +233,12 @@ export function InstrumentsWorkspace({
     }
     if (isEmpty) {
       return (
-        <Card>
-          <Empty
-            icon={Landmark}
-            headingLevel={2}
-            title={t('states.empty_title')}
-            description={t(
-              canManage
-                ? 'states.empty_description'
-                : 'states.empty_view_only_description'
-            )}
-            action={
-              canManage && (
-                <div className="flex flex-wrap justify-center gap-2">
-                  <Button
-                    variant="outline"
-                    onClick={() => setProductOpen(true)}
-                  >
-                    {t('actions.manage_products')}
-                  </Button>
-                  {addButton}
-                </div>
-              )
-            }
-          />
-        </Card>
+        <FirstCertificate
+          canManage={canManage}
+          onStart={() =>
+            hasProducts ? setAddLotOpen(true) : setProductOpen(true)
+          }
+        />
       );
     }
     return (
@@ -306,7 +288,7 @@ export function InstrumentsWorkspace({
                   )
             }
             toolbar={
-              (!isEmpty || hasRates) && (
+              (!isEmpty || hasProducts) && (
                 <TabsList className="grid w-full grid-cols-3 sm:w-96">
                   <TabsTrigger value="overview">
                     {t('tabs.overview')}
@@ -363,6 +345,9 @@ export function InstrumentsWorkspace({
         currency={currency}
         products={portfolio.products}
         wallets={wallets}
+        onCreated={() => {
+          if (isEmpty) setAddLotOpen(true);
+        }}
         onSaved={refresh}
       />
 
@@ -371,14 +356,6 @@ export function InstrumentsWorkspace({
         onOpenChange={setAddLotOpen}
         wsId={wsId}
         products={portfolio.products}
-        onAddProduct={
-          loaded && portfolio.products.length === 0
-            ? () => {
-                setAddLotOpen(false);
-                setProductOpen(true);
-              }
-            : undefined
-        }
         series={portfolio.series}
         rateTables={portfolio.rate_tables}
         wallets={wallets}

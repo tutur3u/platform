@@ -25,6 +25,8 @@ Back button returns to the same one.
 - **Rates** shows the rates in force for each product, and any other saved
   version when you choose it. **Edit rates** changes them.
 
+Dates are written as the language does: 24 Dec 2026 or 24 thg 12, 2026.
+
 A rate change is dated on the first day of the new rate. The next change is a
 fall within 30 days when there is one, otherwise the nearest change. A fall is
 announced by the last day at the old rate.
@@ -56,10 +58,14 @@ currency a new product, a new lot, a sale and a coupon are refused, both in the
 forms and by the API. A product that already uses such a currency can still be
 renamed, and its lots, sales and coupons can still be voided.
 
-People with permission to manage finance add a product with **Banks and
-products** on **Rates**, or on the empty **Overview**. The form names the currency
-it uses. An existing product can be
-renamed there. Its face value, currency, holding wallet and term cannot be
+Without certificates, **Overview** says what the page is for and offers **Add your
+first certificate**. It opens the form for the product first when there is none,
+and the certificate after it. A certificate needs saved rates for its purchase
+date; the form says so when they are missing.
+
+People with permission to manage finance add more products with **Banks and
+products** on **Rates**. The form names the currency it uses. An existing product
+can be renamed there. Its face value, currency, holding wallet and term cannot be
 changed, because lots are calculated with them.
 
 If a workspace changes its default currency later, its existing products keep

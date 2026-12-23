@@ -220,7 +220,7 @@ describe('the overview', () => {
     });
     expect(
       within(card()).getByRole('heading', {
-        name: 'Last day at 8.6%: Mon 11 Jan',
+        name: 'Last day at 8.6%: Mon\u00a011\u00a0Jan',
       })
     ).toBeTruthy();
     expect(screen.getByText('24 Dec 2026: up to 8.3%')).toBeTruthy();
@@ -341,8 +341,12 @@ describe('the overview', () => {
       screen.getByRole('heading', { name: 'No certificates yet' })
     ).toBeTruthy();
     expect(
-      screen.getAllByRole('button', { name: 'Add certificate' })
-    ).toHaveLength(1);
+      screen.getAllByRole('button').map((button) => button.textContent)
+    ).toContain('Add your first certificate');
+    // Nothing that looks like a figure, a rate or a date without certificates.
+    const page = document.body.textContent ?? '';
+    expect(page).not.toMatch(/\d/u);
+    expect(page).not.toContain('Import');
     cleanup();
 
     workspace({ canManage: false, figures: valuation({}), lots: [] });
@@ -438,7 +442,11 @@ describe('the rate timeline', () => {
       <RateTimeline asOf={AS_OF} lot={lot('a', over)} table={TABLE} />,
       locale
     );
-    return screen.getByRole('img').getAttribute('aria-label');
+    // Dates keep to one line, which only their spaces show.
+    return screen
+      .getByRole('img')
+      .getAttribute('aria-label')
+      ?.replaceAll('\u00a0', ' ');
   };
 
   it('reads out each rate with its first day, and today', () => {
@@ -447,7 +455,7 @@ describe('the rate timeline', () => {
     );
     cleanup();
     expect(describeLine('vi')).toBe(
-      'Lãi suất theo thời gian giữ. Từ 15/01/2026: 8,6%. Từ 15/01/2027: 7,4%. Hôm nay: 8,6%'
+      'Lãi suất theo thời gian giữ. Từ 15 thg 1, 2026: 8,6%. Từ 15 thg 1, 2027: 7,4%. Hôm nay: 8,6%'
     );
   });
 

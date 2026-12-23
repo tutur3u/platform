@@ -11,6 +11,9 @@ import type {
   ValuationResponse,
 } from './types';
 
+/** The page keeps a date on one line, so its spaces do not break. */
+const oneLine = (date: string) => date.replaceAll(' ', '\u00a0');
+
 vi.mock(
   '@tuturuuu/ui/finance/shared/charts/use-finance-confidential-visibility',
   () => ({
@@ -107,27 +110,31 @@ describe('HoldingsView rate change dates', () => {
 
   // The first day of the lower rate, then the last day at the higher one.
   it.each([
-    ['inside a month', '2027-01-12', 'Mon 11 Jan', 'thứ Hai, 11/01'],
-    ['across a month end', '2027-03-01', 'Sun 28 Feb', 'chủ nhật, 28/02'],
+    ['inside a month', '2027-01-12', 'Mon 11 Jan', 'thứ Hai, 11 thg 1'],
+    ['across a month end', '2027-03-01', 'Sun 28 Feb', 'chủ nhật, 28 thg 2'],
     [
       'across a leap day',
       '2028-03-01',
       'Tue 29 Feb 2028',
-      'thứ Ba, 29/02/2028',
+      'thứ Ba, 29 thg 2, 2028',
     ],
-    ['across a year end', '2027-01-01', 'Thu 31 Dec', 'thứ Năm, 31/12'],
+    ['across a year end', '2027-01-01', 'Thu 31 Dec', 'thứ Năm, 31 thg 12'],
   ])(
     'shows the last day at the higher rate %s',
     (_name, drop, lastDay, ngayCuoi) => {
       renderChange('en', 'drop', drop);
       expect(
-        screen.getByRole('heading', { name: `Last day at 8.6%: ${lastDay}` })
+        screen.getByRole('heading', {
+          name: `Last day at 8.6%: ${oneLine(lastDay)}`,
+        })
       ).toBeTruthy();
       cleanup();
 
       renderChange('vi', 'drop', drop);
       expect(
-        screen.getByRole('heading', { name: `Ngày cuối còn 8,6%: ${ngayCuoi}` })
+        screen.getByRole('heading', {
+          name: `Ngày cuối còn 8,6%: ${oneLine(ngayCuoi)}`,
+        })
       ).toBeTruthy();
     }
   );
@@ -143,7 +150,9 @@ describe('HoldingsView rate change dates', () => {
   it('shows a rise on the day the higher rate starts', () => {
     renderChange('en', 'rise', '2026-12-24');
     expect(
-      screen.getByRole('heading', { name: 'Rate rises to 8.3% on Thu 24 Dec' })
+      screen.getByRole('heading', {
+        name: `Rate rises to 8.3% on ${oneLine('Thu 24 Dec')}`,
+      })
     ).toBeTruthy();
     expect(screen.queryByText(/Last day at/)).toBeNull();
     cleanup();
@@ -151,7 +160,7 @@ describe('HoldingsView rate change dates', () => {
     renderChange('vi', 'rise', '2026-12-24');
     expect(
       screen.getByRole('heading', {
-        name: 'Lãi suất tăng lên 8,3% vào thứ Năm, 24/12',
+        name: `Lãi suất tăng lên 8,3% vào ${oneLine('thứ Năm, 24 thg 12')}`,
       })
     ).toBeTruthy();
   });
@@ -167,8 +176,8 @@ describe('HoldingsView rate change dates', () => {
     [
       'vi',
       'Các ngày lãi suất thay đổi',
-      '01/03/2027: giảm còn 7,4%',
-      'Ngày cuối còn 8,6%: 28/02/2027',
+      '1 thg 3, 2027: giảm còn 7,4%',
+      'Ngày cuối còn 8,6%: 28 thg 2, 2027',
     ],
   ] as const)(
     'labels the coming up list in %s',

@@ -20,9 +20,11 @@ import {
 import { InstrumentsWorkspace } from './instruments-workspace';
 import { OptimiserView } from './optimiser-view';
 import { ProjectionView } from './projection-view';
+import { flatRates } from './rate-table.fixture';
 import type {
   InstrumentLotRow,
   InstrumentProduct,
+  InstrumentRateTable,
   PortfolioResponse,
   ProjectionResponse,
   WalletOption,
@@ -133,7 +135,7 @@ const PORTFOLIO: PortfolioResponse = {
     lot('lot-3'),
   ],
   products: [PRODUCT],
-  rate_tables: [],
+  rate_tables: [flatRates('p-1')],
   series: [],
 };
 
@@ -343,20 +345,44 @@ describe('coupon and lot forms', () => {
       />
     );
     show(page([]));
-    fireEvent.click(screen.getByText('actions.add_lot'));
-    expect(screen.getByText('dialogs.no_product')).toBeTruthy();
-    expect(
-      (screen.getByText('actions.submit') as HTMLButtonElement).disabled
-    ).toBe(true);
-    submit();
+    fireEvent.click(screen.getByText('actions.add_first_lot'));
+    expect(screen.getByText('products.first_step')).toBeTruthy();
+    expect(input('lot-qty')).toBeNull();
     expect(writes()).toEqual([]);
 
     cleanup();
     show(page([PRODUCT]));
-    fireEvent.click(screen.getByText('actions.add_lot'));
-    expect(screen.queryByText(/dialogs.no_product/)).toBeNull();
+    fireEvent.click(screen.getByText('actions.add_first_lot'));
+    expect(screen.queryByText('products.first_step')).toBeNull();
     submit();
     await waitFor(() => expect(writes()).toHaveLength(1));
+  });
+
+  it('sends no lot for a day without saved rates, and says why', () => {
+    const form = (rateTables: InstrumentRateTable[]) => (
+      <AddLotDialog
+        canCreateConfidential
+        onCreated={noop}
+        onOpenChange={() => {}}
+        open
+        products={[PRODUCT]}
+        rateTables={rateTables}
+        series={[]}
+        wallets={WALLETS}
+        wsId="ws-1"
+      />
+    );
+    show(form([]));
+    submit();
+    expect(screen.getByRole('alert').textContent).toBe('dialogs.no_rates');
+    cleanup();
+
+    show(form([flatRates('p-1')]));
+    expect(screen.queryByText(/dialogs.no_rates/)).toBeNull();
+    type('lot-buy-date', '2019-12-31');
+    submit();
+    expect(screen.getAllByText(/no_rates_on.*31 Dec 2019/)).toHaveLength(2);
+    expect(writes()).toEqual([]);
   });
 
   it('does not say that there is no product when loading failed', async () => {
@@ -371,8 +397,8 @@ describe('coupon and lot forms', () => {
       />
     );
     await screen.findByText('errors.load_failed');
+    expect(screen.queryByText('actions.add_first_lot')).toBeNull();
     fireEvent.click(screen.getByText('actions.add_lot'));
-    expect(screen.queryByText(/dialogs.no_product/)).toBeNull();
     expect(
       (screen.getByText('actions.submit') as HTMLButtonElement).disabled
     ).toBe(true);

@@ -70,23 +70,16 @@ export function formatDay(
   const [, year, month, day] = parts;
   const at = new Date(`${year}-${month}-${day}T00:00:00Z`);
   if (Number.isNaN(at.getTime())) return date || '—';
-  if (!isVietnamese(locale)) {
-    return new Intl.DateTimeFormat('en-GB', {
-      ...DAY_OPTIONS[style],
-      timeZone: 'UTC',
-    })
+  // A date stays on one line: "4 thg" at a line's end would read as a month.
+  const write = (language: string, options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(language, { ...options, timeZone: 'UTC' })
       .format(at)
-      .replace(',', '');
-  }
-  const short = `${day}/${month}`;
-  if (style === 'short') return short;
-  const full = `${short}/${year}`;
-  if (style === 'full') return full;
-  const weekday = new Intl.DateTimeFormat('vi-VN', {
-    timeZone: 'UTC',
-    weekday: 'long',
-  }).format(at);
+      .replaceAll(' ', '\u00a0');
+  const options = DAY_OPTIONS[style];
+  if (!isVietnamese(locale)) return write('en-GB', options).replace(',', '');
+  if (!options.weekday) return write('vi-VN', options);
   // Vietnamese numbers the weekdays, except Sunday: thứ Hai, but chủ nhật.
-  const name = weekday.replace(/^T/u, 't').replace('Chủ Nhật', 'chủ nhật');
-  return `${name}, ${style === 'weekday' ? short : full}`;
+  return write('vi-VN', { ...options, weekday: 'long' })
+    .replace(/^T/u, 't')
+    .replace(/^Chủ.Nhật/u, 'chủ\u00a0nhật');
 }

@@ -171,7 +171,7 @@ describe('adding a lot', () => {
     ['304500000.5', 'amounts.decimals'],
     ['0', 'amounts.not_positive'],
   ])('does not send a price of %s for three', (price, reason) => {
-    open([]);
+    open([table({ tiers: TIERS.slice(0, 1) })]);
     type('lot-qty', '3');
     type('lot-price-paid', price);
     submit();
@@ -180,7 +180,7 @@ describe('adding a lot', () => {
   });
 
   it('keeps a refused zero refused once the box is left', () => {
-    open([]);
+    open([table({ tiers: TIERS.slice(0, 1) })]);
     const box = document.getElementById('lot-price-paid') as HTMLInputElement;
     type('lot-price-paid', '0');
     fireEvent.blur(box);
@@ -242,7 +242,7 @@ describe('adding a lot', () => {
     async (code) => {
       answer = () =>
         Response.json({ code, message: 'English' }, { status: 400 });
-      open([]);
+      open([table({ tiers: TIERS.slice(0, 1) })]);
       submit();
       const alert = await screen.findByRole('alert');
       expect(alert.textContent).toBe(`errors.${code}`);

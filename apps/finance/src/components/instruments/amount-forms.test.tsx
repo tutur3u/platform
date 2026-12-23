@@ -20,6 +20,7 @@ import {
   SellLotDialog,
 } from './instrument-dialogs';
 import { OptimiserView } from './optimiser-view';
+import { flatRates } from './rate-table.fixture';
 import type {
   InstrumentLotRow,
   InstrumentProduct,
@@ -107,7 +108,7 @@ const FORMS = {
         onOpenChange={closed}
         open
         products={[PRODUCT]}
-        rateTables={[]}
+        rateTables={[flatRates('p-1')]}
         series={[]}
         wallets={WALLETS}
         wsId="ws-1"
