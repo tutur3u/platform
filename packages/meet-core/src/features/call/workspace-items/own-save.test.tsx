@@ -123,13 +123,21 @@ function deck() {
   );
   return {
     result,
-    save: (markdown: string) =>
-      act(() =>
-        result.current.save!({
-          ...slides,
-          source: { ...slides.source, markdown },
-        } as never)
-      ),
+    async save(markdown: string) {
+      let failure: unknown;
+      // A rejection that leaves `act` drops the state updates it held back.
+      await act(async () => {
+        try {
+          await result.current.save!({
+            ...slides,
+            source: { ...slides.source, markdown },
+          } as never);
+        } catch (error) {
+          failure = error;
+        }
+      });
+      if (failure) throw failure;
+    },
   };
 }
 
