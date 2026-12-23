@@ -4502,17 +4502,17 @@
       "col_rate": "Lãi suất hiện tại",
       "col_value_today": "Nếu bán hôm nay",
       "coming_up": "Sắp tới",
-      "coming_up_sub": "Các mốc cần bán trước khi lãi suất giảm và mốc chờ trước khi lãi suất tăng.",
+      "coming_up_sub": "Các ngày lãi suất thay đổi",
       "confidential_badge": "Bảo mật",
       "days_held": "{days} ngày",
       "empty": "Chưa có lô chứng chỉ nào. Tạo sản phẩm, bảng lãi suất và lô đầu tiên để bắt đầu.",
       "formula_note": "Tiền nhận khi bán = số chứng chỉ × mệnh giá + lãi theo bảng − tổng lãi đã nhận. Lãi suất của kỳ hạn đạt được vào ngày bán áp dụng cho toàn bộ số ngày nắm giữ.",
       "heading": "Danh mục đang nắm giữ",
       "hidden_confidential_notice": "Một số lô bảo mật đang bị ẩn và không tính vào tổng.",
+      "last_day_chip": "Ngày cuối còn {rate}: {date}",
+      "rate_rises_chip": "Lãi suất tăng lên {rate} vào {date}",
       "review_queue_sub": "Biên lai trùng ngày mua lô không tự động gán theo quy tắc O1. Vui lòng xác nhận hoặc bỏ qua từng mục.",
       "review_queue_title": "Chờ duyệt lãi định kỳ (trùng ngày mua)",
-      "sell_by_chip": "Bán trước {date}",
-      "wait_chip": "Chờ đến {date}",
       "wallet_balance_notice": "Số dư ví lưu ký vẫn hiển thị với người có quyền xem ví trừ khi ví lưu ký bị giới hạn qua danh sách ví của vai trò."
     },
     "kpi": {
@@ -4669,11 +4669,12 @@
       "hidden_amounts_hint": "Số tiền đang được ẩn. Chọn Hiển thị số liệu để xem.",
       "hidden_totals_hint": "Ẩn tổng khi có lô bảo mật bị che",
       "if_sold_today": "Giá trị nếu bán hôm nay",
+      "last_day_at": "Ngày cuối còn {rate}",
       "mixed_currencies_hint": "Không cộng gộp: các lô dùng nhiều loại tiền tệ khác nhau",
+      "next_drop": "Lần giảm lãi suất tới",
       "no_urgent_drop": "Chưa có mốc giảm lãi suất",
       "principal": "Giá trị gốc",
-      "return_earned": "Lợi suất tích lũy",
-      "sell_by": "Mốc cần bán trước"
+      "return_earned": "Lợi suất tích lũy"
     },
     "subtitle": "Giá trị chuyển nhượng hôm nay, mốc đổi lãi suất và ngày bán tối ưu.",
     "table": {

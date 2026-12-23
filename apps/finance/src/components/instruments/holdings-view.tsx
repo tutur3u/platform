@@ -1,5 +1,6 @@
 'use client';
 
+import { addDays } from '@tuturuuu/finance-core/instruments';
 import { AlertTriangle, Check, ShieldAlert, X } from '@tuturuuu/icons';
 import { Alert, AlertDescription, AlertTitle } from '@tuturuuu/ui/alert';
 import { Badge } from '@tuturuuu/ui/badge';
@@ -75,7 +76,11 @@ export function HoldingsView({
     }
   }
 
-  // Find nearest down-step sell-by across visible non-redacted lots
+  // A change is dated on the first day of the new rate, so the last day at the
+  // old rate is the day before.
+  const lastDayBefore = (date: string) => addDays(date, -1);
+
+  // Find the nearest rate drop across visible non-redacted lots
   const upcomingChanges = (valuation?.lots ?? [])
     .filter((v) => !v.isRedacted && v.rateChanges && v.rateChanges.length > 0)
     .map((v) => ({
@@ -115,9 +120,17 @@ export function HoldingsView({
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="pb-2">
-            <CardDescription>{t('stats.sell_by')}</CardDescription>
+            <CardDescription>
+              {nextDrop
+                ? t('stats.last_day_at', {
+                    rate: formatRateBp(nextDrop.change.rateBefore),
+                  })
+                : t('stats.next_drop')}
+            </CardDescription>
             <CardTitle className="font-mono text-2xl tabular-nums">
-              {nextDrop ? nextDrop.change.date : t('stats.no_urgent_drop')}
+              {nextDrop
+                ? lastDayBefore(nextDrop.change.date)
+                : t('stats.no_urgent_drop')}
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -344,11 +357,13 @@ export function HoldingsView({
                               }
                             >
                               {nextChange.kind === 'drop'
-                                ? t('holdings.sell_by_chip', {
-                                    date: nextChange.date,
+                                ? t('holdings.last_day_chip', {
+                                    date: lastDayBefore(nextChange.date),
+                                    rate: formatRateBp(nextChange.rateBefore),
                                   })
-                                : t('holdings.wait_chip', {
+                                : t('holdings.rate_rises_chip', {
                                     date: nextChange.date,
+                                    rate: formatRateBp(nextChange.rateAfter),
                                   })}
                             </Badge>
                           ) : (

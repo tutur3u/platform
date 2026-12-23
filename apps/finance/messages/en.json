@@ -4502,17 +4502,17 @@
       "col_rate": "Rate now",
       "col_value_today": "If sold today",
       "coming_up": "Coming up",
-      "coming_up_sub": "Upcoming sell-by dates before a rate drop and wait dates before a rate step up.",
+      "coming_up_sub": "Dates when the rate changes",
       "confidential_badge": "Confidential",
       "days_held": "{days} d",
       "empty": "No certificate lots yet. Add a product, rate table, and your first lot to begin.",
       "formula_note": "If sold today = certificates × face value + table return − coupons already paid. The rate of the band reached on the sale day applies to every day held.",
       "heading": "Holdings",
       "hidden_confidential_notice": "Some confidential lots are hidden and excluded from totals.",
+      "last_day_chip": "Last day at {rate}: {date}",
+      "rate_rises_chip": "Rate rises to {rate} on {date}",
       "review_queue_sub": "Receipts landing on a lot purchase date are never auto-assigned under O1. Confirm or dismiss each item.",
       "review_queue_title": "Pending coupon review (same-day buy)",
-      "sell_by_chip": "Sell by {date}",
-      "wait_chip": "Wait until {date}",
       "wallet_balance_notice": "Holding wallet balance remains visible to wallet viewers unless the holding wallet is restricted by role whitelist."
     },
     "kpi": {
@@ -4669,11 +4669,12 @@
       "hidden_amounts_hint": "Amounts are hidden. Choose Show numbers to see them.",
       "hidden_totals_hint": "Hidden while confidential lots are masked",
       "if_sold_today": "If sold today",
+      "last_day_at": "Last day at {rate}",
       "mixed_currencies_hint": "Not added up: these lots use different currencies",
+      "next_drop": "Next rate drop",
       "no_urgent_drop": "No drop ahead",
       "principal": "Principal",
-      "return_earned": "Return earned so far",
-      "sell_by": "Next sell-by"
+      "return_earned": "Return earned so far"
     },
     "subtitle": "Sell-back value, band changes, and the best time to sell.",
     "table": {
