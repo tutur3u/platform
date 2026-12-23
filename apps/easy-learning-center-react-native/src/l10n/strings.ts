@@ -78,7 +78,7 @@ const en = {
   signOutUnconfirmed:
     'You are signed out on this device, but we could not reach the server to confirm it.',
   signOutIncomplete:
-    'You are signed out, but this device could not delete the saved sign-in. Sign in and out again, or uninstall the app.',
+    'This device could not delete the saved sign-in, so the app may open signed in again. Sign in and out again when you are online. If this message returns, uninstall the app.',
   cancel: 'Cancel',
   showMenu: 'Show menu',
   close: 'Close',
@@ -180,7 +180,7 @@ const vi: Record<StringKey, string> = {
   signOutUnconfirmed:
     'Bạn đã đăng xuất trên thiết bị này, nhưng chúng tôi không thể kết nối đến máy chủ để xác nhận.',
   signOutIncomplete:
-    'Bạn đã đăng xuất, nhưng thiết bị này không thể xóa thông tin đăng nhập đã lưu. Hãy đăng nhập rồi đăng xuất lại, hoặc gỡ cài đặt ứng dụng.',
+    'Thiết bị này không thể xóa thông tin đăng nhập đã lưu, nên ứng dụng có thể mở lại ở trạng thái đã đăng nhập. Hãy đăng nhập rồi đăng xuất lại khi có mạng. Nếu vẫn thấy thông báo này, hãy gỡ cài đặt ứng dụng.',
   cancel: 'Hủy',
   showMenu: 'Hiện menu',
   close: 'Đóng',

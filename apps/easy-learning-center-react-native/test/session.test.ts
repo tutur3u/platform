@@ -63,7 +63,7 @@ function build(
     },
   });
   const backend = new SupabaseSessionBackend(client, storage, KEY, 50);
-  return { backend, items, requests };
+  return { backend, client, items, requests };
 }
 
 const offline = async (): Promise<Response> => {
@@ -162,6 +162,58 @@ test('a sign-out the device cannot finish is reported', async () => {
   };
   await expect(t.backend.signOut()).rejects.toThrow('synthetic');
   expect(t.backend.currentSession).toBeNull();
+});
+
+test('a session the device kept is not used again', async () => {
+  let respond = offline;
+  const t = build(stored(now() + 3600), () => respond());
+  await t.backend.start();
+  const remove = t.items.delete;
+  t.items.delete = () => {
+    throw new Error('synthetic');
+  };
+  await expect(t.backend.signOut()).rejects.toThrow('synthetic');
+  expect(t.items.has(KEY)).toBe(true);
+
+  // The server is back and the kept session is due for its timed refresh.
+  const next = { ...stored(now() + 7200), refresh_token: 'refresh-2' };
+  respond = answer(next);
+  t.requests.length = 0;
+  jest.useFakeTimers({ now: Date.now() + 3_570_000 });
+  try {
+    await t.client.startAutoRefresh();
+    await jest.advanceTimersByTimeAsync(60_000);
+    await t.client.stopAutoRefresh();
+  } finally {
+    jest.useRealTimers();
+  }
+  expect(t.requests).toEqual([]);
+  expect(t.backend.currentSession).toBeNull();
+
+  // A new sign-in is saved and used as usual.
+  t.items.delete = remove;
+  await t.backend.hydrate('refresh-1');
+  expect(t.backend.currentSession).not.toBeNull();
+  expect((await t.client.getSession()).data.session?.refresh_token).toBe(
+    'refresh-2'
+  );
+});
+
+test('a refused session is closed even when the device keeps it', async () => {
+  const t = build(
+    stored(now() - 10),
+    answer({ code: 'refresh_token_not_found', msg: 'gone' }, 400)
+  );
+  await t.backend.start();
+  // The client also deletes entries it never saved, which works.
+  t.items.delete = (key) => {
+    if (key === KEY) throw new Error('synthetic');
+    return false;
+  };
+  expect(await t.backend.freshAccessToken()).toBeNull();
+  expect(t.backend.currentSession).toBeNull();
+  expect(t.items.has(KEY)).toBe(true);
+  expect((await t.client.getSession()).data.session).toBeNull();
 });
 
 test('a verified factor closes the portal until aal2', () => {

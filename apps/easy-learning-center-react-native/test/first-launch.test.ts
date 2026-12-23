@@ -11,6 +11,9 @@ function build({ installed = false, removable = true } = {}) {
     set: () => {
       marker.value = true;
     },
+    clear: () => {
+      marker.value = false;
+    },
   };
   const storage = forgetEarlierInstall(
     {
@@ -46,6 +49,13 @@ test('a session saved after the first launch is kept', async () => {
   await storage.getItem(KEY);
   await storage.setItem(KEY, 'new');
   expect(await storage.getItem(KEY)).toBe('new');
+});
+
+test('a sign-out the keychain ignored is finished by the next launch', async () => {
+  const { marker, storage } = build({ installed: true, removable: false });
+  expect(await storage.getItem(KEY)).toBe('earlier');
+  await expect(storage.removeItem(KEY)).rejects.toThrow('keychain');
+  expect(marker.value).toBe(false);
 });
 
 test('an entry that cannot be removed is never read', async () => {

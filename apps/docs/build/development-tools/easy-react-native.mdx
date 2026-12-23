@@ -48,6 +48,10 @@ directly in the generated folders are lost.
 - Sign-out removes the session from the device before it calls the server, so
   closing the app during a slow request stays signed out. `SessionStorage` keeps
   a copy in memory because the auth client cannot revoke without one.
+- Every delete is read back, because iOS reports success when the keychain kept
+  the entry. A kept session is not used again while the app runs, and the parent
+  is told that the app may open signed in again. On iOS the next launch deletes
+  it before reading anything.
 - A new sign-in waits for a sign-out in progress, because signing out removes
   whatever session is stored. Auth events during sign-out are ignored.
 

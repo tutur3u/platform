@@ -1,7 +1,7 @@
 import type { SupportedStorage } from '@supabase/auth-js';
 
 /** Remembers something only as long as the app stays installed. */
-export type InstallMarker = { isSet(): boolean; set(): void };
+export type InstallMarker = { isSet(): boolean; set(): void; clear(): void };
 
 /**
  * Device storage that ignores what an earlier installation left behind. The
@@ -33,6 +33,14 @@ export function forgetEarlierInstall(
       // Whatever was there is overwritten.
       clean = Promise.resolve(settle());
     },
-    removeItem: (key) => device.removeItem(key),
+    removeItem: async (key) => {
+      try {
+        await device.removeItem(key);
+      } catch (error) {
+        // The next launch then deletes the entry before it reads anything.
+        marker.clear();
+        throw error;
+      }
+    },
   };
 }

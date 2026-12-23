@@ -14,5 +14,11 @@ export const secureSessionStorage: SupportedStorage = {
   // An unreadable entry opens signed out; the next sign-in overwrites it.
   getItem: (key) => SecureStore.getItemAsync(key, options).catch(() => null),
   setItem: (key, value) => SecureStore.setItemAsync(key, value, options),
-  removeItem: (key) => SecureStore.deleteItemAsync(key, options),
+  removeItem: async (key) => {
+    await SecureStore.deleteItemAsync(key, options);
+    // iOS reports success even when the keychain kept the entry.
+    if ((await SecureStore.getItemAsync(key, options)) !== null) {
+      throw new Error('The device kept the session');
+    }
+  },
 };

@@ -28,6 +28,7 @@ const STORAGE_KEY = 'easy-parent-session';
 const installed: InstallMarker = {
   isSet: () => Boolean(Settings.get('easyParentInstalled')),
   set: () => Settings.set({ easyParentInstalled: 1 }),
+  clear: () => Settings.set({ easyParentInstalled: 0 }),
 };
 
 const platformFetch: Fetch = (url, init) => fetch(url, init);
