@@ -101,6 +101,7 @@ test('an export says what it holds; another format says what it is not', async (
   boxes();
   seen.file = join(folder, 'missing', 'copy.jsonl');
   await desk.exportCopy();
+  assert.match(seen.boxes[0]?.detail ?? '', /Choose another place/);
   assert.deepEqual(boxes(), ['The copy was not saved']);
   assert.deepEqual(readdirSync(folder).sort(), [
     'copy.csv',
@@ -285,9 +286,15 @@ test('an export that could not come back is never called checked', async (t) => 
   await add('Rice');
   // Something the store should never hold, and no import accepts.
   thisMac.store?.db.exec("UPDATE tasks SET priority = 'odd'");
-  seen.file = join(temporary(t), 'copy.jsonl');
+  const folder = temporary(t);
+  seen.file = join(folder, 'copy.jsonl');
+  writeFileSync(seen.file, 'an older copy');
   await desk.exportCopy();
+  // Another place would not help, and the older copy is still there.
+  assert.match(seen.boxes[0]?.detail ?? '', /could not read the new copy/);
   assert.deepEqual(boxes(), ['The copy was not saved']);
+  assert.equal(readFileSync(seen.file, 'utf8'), 'an older copy');
+  assert.deepEqual(readdirSync(folder), ['copy.jsonl']);
   assert.equal(thisMac.setting('exported_at'), null);
 });
 

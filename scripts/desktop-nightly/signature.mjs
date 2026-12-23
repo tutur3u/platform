@@ -87,7 +87,9 @@ export async function assertFuses(app) {
     );
   if (
     program.includes('NODE_DISABLE_COMPILE_CACHE') ||
-    !program.includes('Disabled by NODE_COMPILE_CACHE\0')
+    !program.includes('Disabled by NODE_COMPILE_CACHE\0') ||
+    // By itself, and as long as before: this one switches it off.
+    !program.includes(`\0${'NODE_COMPILE_CACHE'.padEnd(27, '\0')}`)
   )
     throw new Error('Electron would take compiled code from other folders');
 }

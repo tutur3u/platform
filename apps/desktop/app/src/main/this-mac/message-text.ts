@@ -206,6 +206,8 @@ const en = {
   goOn: 'Go on',
   exportFailed: 'The copy was not saved',
   exportFailedText: 'Choose another place, or free up some space on this Mac.',
+  exportBadText:
+    'Tuturuuu could not read the new copy, so it was not kept. Your planner and any older copy are unchanged. You can still export tasks as a table and events as a calendar.',
   exported: 'Exported and checked',
   exportedText: (name: string) =>
     `“${name}” holds everything in this planner, and it needs no password. A Time Machine backup holds the planner and its key: it helps only together with your Mac password, and anyone who has both can read your planner.`,
@@ -426,6 +428,8 @@ const vi: MessageText = {
   exportFailed: 'Chưa lưu được bản sao',
   exportFailedText:
     'Hãy chọn nơi khác hoặc giải phóng dung lượng trên máy Mac này.',
+  exportBadText:
+    'Tuturuuu không đọc lại được bản sao mới nên không giữ bản đó. Sổ của bạn và các bản sao cũ vẫn như trước. Bạn vẫn có thể xuất công việc thành bảng và sự kiện thành lịch.',
   exported: 'Đã xuất và kiểm tra',
   exportedText: (name) =>
     `“${name}” chứa mọi thứ trong sổ này và không cần mật khẩu. Bản sao lưu Time Machine chứa cả sổ lẫn khóa: chỉ dùng được cùng với mật khẩu máy Mac, và ai có cả hai đều đọc được sổ của bạn.`,

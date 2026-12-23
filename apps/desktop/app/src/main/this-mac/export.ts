@@ -160,15 +160,29 @@ export function tableText(tasks: (Task & { listName: string })[]): string {
 const mark = (text: string | Buffer) =>
   createHash('sha256').update(text).digest('hex');
 
-/** Writes the file and reads it back before anybody says "saved". */
-export function saveExport(path: string, text: string): void {
+/**
+ * Reads the new file back before it takes its name. If that fails, or `check`
+ * throws, an older export of this name is still there.
+ */
+export function saveExport(
+  path: string,
+  text: string,
+  check?: (file: string) => void
+): void {
   // In a folder of the person's own, so the name must not hit another file.
   const partial = `${path}.${randomUUID()}.partial`;
   try {
-    writeWhole(path, text, partial);
+    writeWhole(path, text, partial, () => {
+      if (markOf(partial) !== mark(text))
+        throw new Error('The export could not be read back');
+      check?.(partial);
+    });
   } finally {
     rmSync(partial, { force: true });
   }
+}
+
+function markOf(path: string): string {
   const hash = createHash('sha256');
   const file = openSync(path, 'r');
   try {
@@ -180,8 +194,7 @@ export function saveExport(path: string, text: string): void {
   } finally {
     closeSync(file);
   }
-  if (hash.digest('hex') !== mark(text))
-    throw new Error('The export could not be read back');
+  return hash.digest('hex');
 }
 
 /** The lines of a file, without holding all of it in memory. */

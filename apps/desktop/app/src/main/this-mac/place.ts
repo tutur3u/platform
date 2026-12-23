@@ -159,10 +159,15 @@ export class Place {
 
   open(key: Buffer): Db {
     const db = openDatabase(this.#database, key);
-    // The check looked at a duplicate. This is the file itself.
-    if (examine(db, this.id).state === 'good') return db;
-    db.close();
-    throw new Error('The database changed after the check');
+    try {
+      // The check looked at a duplicate. This is the file itself.
+      if (examine(db, this.id).state !== 'good')
+        throw new Error('The database changed after the check');
+      return db;
+    } catch (error) {
+      db.close();
+      throw error;
+    }
   }
 
   /**

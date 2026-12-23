@@ -220,11 +220,12 @@ export class Desk {
             }))
           ),
       }[kind]();
-      saveExport(filePath, text);
       // Only reading it as an import does shows that it can come back.
-      if (kind === 'jsonl') readExport(filePath);
-    } catch {
-      return this.#tell(t.exportFailed, t.exportFailedText, 'error');
+      saveExport(filePath, text, kind === 'jsonl' ? readExport : undefined);
+    } catch (error) {
+      const isBad = error instanceof BadFile;
+      const why = isBad ? t.exportBadText : t.exportFailedText;
+      return this.#tell(t.exportFailed, why, 'error');
     }
     const name = basename(filePath);
     if (kind === 'jsonl') notes.exported();

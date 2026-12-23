@@ -1,11 +1,14 @@
 // Usage: smoke.mjs APP REPLACEMENT NEW_FOLDER [APP_ARGUMENT...]
-// Starts the app and checks that it opens no website by itself, that its
-// planner stays closed because this test passes an argument, that the sign-in
-// page opens when asked for, that nobody can hand it compiled code, and that
-// the stored session survives a restart and an update. REPLACEMENT is moved over APP, as macOS does for an update.
+// Starts the app three times and checks that it opens no website by itself,
+// that the sign-in page opens when asked for, and that the stored session
+// survives a restart and an update. REPLACEMENT is moved over APP, as macOS
+// does for an update. The planner has to stay closed each time. The second and
+// third start show that this test's argument alone is enough for that. Only the
+// first start also names a folder for compiled code, which must not appear.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { existsSync } from 'node:fs';
 import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -56,13 +59,20 @@ async function attach({ webSocketDebuggerUrl }) {
     });
 }
 
-/** The app listens on this Mac only, and it has shown its own first page. */
-async function start() {
+/**
+ * The app listens on this Mac only, and it has shown its own first page. Such
+ * variables of this test would close the planner before anyone looks at the
+ * argument.
+ */
+async function start(variables) {
+  const others = Object.entries(process.env).filter(
+    ([name]) => !/^(NODE|ELECTRON|DYLD)_/iu.test(name)
+  );
   const child = spawn(
     join(app, 'Contents/MacOS', PRODUCT),
     ['--remote-debugging-port=0', ...extra],
     {
-      env: { ...process.env, NODE_COMPILE_CACHE: compiled },
+      env: { ...Object.fromEntries(others), ...variables },
       stdio: ['ignore', 'inherit', 'pipe'],
     }
   );
@@ -92,8 +102,8 @@ async function start() {
   }
 }
 
-async function session(name, work) {
-  const { child, exited, open, own, pages } = await start();
+async function session(name, work, variables = {}) {
+  const { child, exited, open, own, pages } = await start(variables);
   try {
     await assertClosed(own);
     await sleep(3000);
@@ -115,7 +125,7 @@ const valueOf = async (send, expression) =>
   (await send('Runtime.evaluate', { expression, awaitPromise: true })).result
     ?.value;
 
-/** With an argument, even this one, another program could read the planner. */
+/** With such a variable or argument, others could read the planner. */
 async function assertClosed(send) {
   await within(20, 'the planner stays closed and says so', async () =>
     /planner stays closed/u.test(
@@ -190,12 +200,12 @@ async function assertStored(send) {
 }
 
 /**
- * Node would write here while the app quits, and read from here at the next
- * start, before the app's first line.
+ * Node would make this folder at the start, write into it while the app quits,
+ * and read from it at the next start, before the app's first line.
  */
-async function assertNoCompiledCode() {
-  const files = await readdir(compiled).catch(() => []);
-  if (files.length) throw new Error('Node uses a folder that a variable names');
+function assertNoCompiledCode() {
+  if (existsSync(compiled))
+    throw new Error('Node uses a folder that a variable names');
   console.log('PASS a variable cannot name a folder for compiled code');
 }
 
@@ -244,9 +254,10 @@ await session(
       expires: Math.floor(Date.now() / 1000) + 86_400,
     });
     await assertStored(send);
-  }
+  },
+  { NODE_COMPILE_CACHE: compiled }
 );
-await assertNoCompiledCode();
+assertNoCompiledCode();
 await assertDataPlaces();
 console.log('PASS the data keeps its folder and its keychain entry');
 await session('keeps the session after a restart', assertStored);

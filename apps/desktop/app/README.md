@@ -90,10 +90,11 @@ Run these in this directory, on a host where builds are allowed.
     in the data folder. Its key is sealed by the Keychain. The first entry makes
     it; looking around writes nothing. Signing in or out never touches it.
   - *When it opens:* only in the released app, with our signature, without any
-    argument and without variables that Node or Electron obey (`gate.ts`). One
-    switch would let another program read everything. So the release test sees
-    only the page that says so. The app looks once, and all who ask share that
-    answer (`this-mac.ts`): a second look would find the database locked.
+    argument and without variables that begin with `NODE_`, `ELECTRON_` or `DYLD_`
+    (`gate.ts`). One switch would let another program read everything. So the
+    release test sees only the page that says so. The app looks once, and all who
+    ask share that answer (`this-mac.ts`): a second look would find the database
+    locked.
   - *Its pages* live at `tuturuuu-app://this-mac`, in a session of their own
     without a way out. They may load a fixed list of files, and only their main
     frame may call the app (`calls.ts`). Websites have none of these calls.

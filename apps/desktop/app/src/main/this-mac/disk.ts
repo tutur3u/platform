@@ -52,16 +52,21 @@ export function makeFolder(path: string): void {
   flush(dirname(path));
 }
 
-/** The file holds the old or the new content, never half of it. */
+/**
+ * The file holds the old or the new content, never half of it. If `check`
+ * throws, the old one stays.
+ */
 export function writeWhole(
   path: string,
   content: string | Buffer,
-  partial = `${path}.partial`
+  partial = `${path}.partial`,
+  check?: (partial: string) => void
 ): void {
   rmSync(partial, { force: true });
   writeFileSync(partial, content, { mode: 0o600, flag: 'wx' });
   chmodSync(partial, 0o600);
   flush(partial);
+  check?.(partial);
   renameSync(partial, path);
   flush(dirname(path));
 }

@@ -82,7 +82,7 @@ const signature = {
 
 const FUSE_MARK = 'dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX';
 /** What `compiled-code.mjs` leaves in the program. */
-const CLOSED = '\0Disabled by NODE_COMPILE_CACHE\0';
+const CLOSED = `\0Disabled by NODE_COMPILE_CACHE\0\0NODE_COMPILE_CACHE${'\0'.repeat(9)}`;
 const fuses = (states, version = 1) =>
   `${FUSE_MARK}${String.fromCharCode(version, states.length)}${states}${CLOSED}`;
 const FUSES = fuses('010011001');
@@ -206,7 +206,14 @@ test('an app that would take compiled code from others stops the release', async
     assert.equal(packed.length, electron.length);
     assert.equal(packed.split('NODE_COMPILE_CACHE\0').length, 4);
     assert.ok(packed.startsWith(switches) && packed.endsWith('\0end'));
-    for (const program of [electron, switches, packed + alone])
+    const changedAlone = `\0NODE_COMPILE_CACHE${'\0'.repeat(9)}`;
+    for (const program of [
+      electron,
+      switches,
+      packed + alone,
+      packed.replace(changedAlone, 'x'.repeat(changedAlone.length)),
+      packed.replace('Disabled by NODE', 'Disabled by CODE'),
+    ])
       await assert.rejects(check(program), /compiled code/u);
     for (const program of [
       switches,

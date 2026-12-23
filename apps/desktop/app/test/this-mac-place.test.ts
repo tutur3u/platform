@@ -179,6 +179,29 @@ test('damage deep inside the file is found before it is opened', async (t) => {
   assert.equal((await mac.look(place)).state, 'gone');
 });
 
+test('a last check that fails leaves no database open', async (t) => {
+  const mac = await aMac(t);
+  const { place } = await used(mac);
+  const found = await mac.look(place);
+  assert.ok(found.state === 'good');
+  const { pragma } = Database.prototype;
+  const asked: Database.Database[] = [];
+  t.mock.method(
+    Database.prototype,
+    'pragma',
+    function (this: Database.Database, ...given: Parameters<typeof pragma>) {
+      if (given[0] !== 'integrity_check') return pragma.apply(this, given);
+      asked.push(this);
+      throw new Error('read error');
+    }
+  );
+  assert.throws(() => place.open(found.key), /read error/);
+  assert.deepEqual(
+    asked.map(({ open }) => open),
+    [false]
+  );
+});
+
 test('a check that could not be finished says nothing about the file', async (t) => {
   const mac = await aMac(t);
   const { place } = await used(mac);
