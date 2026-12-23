@@ -1,49 +1,126 @@
 'use client';
 
+import { Input } from '@tuturuuu/ui/input';
+import { cn } from '@tuturuuu/utils/format';
+import { type ComponentProps, useLayoutEffect, useRef, useState } from 'react';
 import {
-  CurrencyInput,
-  type CurrencyInputProps,
-} from '@tuturuuu/ui/currency-input';
-import { useLocale } from 'next-intl';
-import { useRef } from 'react';
+  caretAfterDigits,
+  readAmount,
+  regroupAmount,
+  tidyAmount,
+} from './amount-text';
+import { useInstrumentFormat } from './use-instrument-format';
 
 /**
- * An amount, grouped as in the text around it: 203,000,000 in English and
- * 203.000.000 in Vietnamese. Certificates have no currency with cents, so a
- * box shows no decimals. A form that must refuse them lets them be typed.
+ * A box for an amount without cents. It hands over the text as written, so a
+ * form decides with `readAmount` and no amount is changed on the way. The line
+ * below names the amount that is read, or why there is none.
  */
 export function AmountInput({
   currency,
-  maximumFractionDigits = 0,
+  emptyNote,
+  id,
+  note,
   onChange,
+  problem,
+  value,
   ...props
-}: Omit<
-  CurrencyInputProps,
-  'currencySuffix' | 'hideHelpers' | 'locale' | 'onChange'
-> & {
+}: Omit<ComponentProps<typeof Input>, 'onChange' | 'type' | 'value'> & {
   currency: string;
-  /** Undefined when the box is empty. */
-  onChange: (amount: number | undefined) => void;
+  /** What an empty box means. */
+  emptyNote?: string;
+  id: string;
+  /** Said after an accepted amount. */
+  note?: string;
+  onChange: (text: string) => void;
+  /** Why the form refuses an amount that can be read. */
+  problem?: string;
+  value: string;
 }) {
-  const locale = useLocale();
+  const { amountInWords, locale, t, typedMoney } = useInstrumentFormat();
   const box = useRef<HTMLInputElement>(null);
+  const caret = useRef<number | null>(null);
+  const isReplaced = useRef(false);
+  const [, redraw] = useState(0);
+  const reading = readAmount(value, locale);
+  const refusal = reading.problem ? t(`amounts.${reading.problem}`) : problem;
+
+  useLayoutEffect(() => {
+    if (caret.current === null) return;
+    box.current?.setSelectionRange(caret.current, caret.current);
+    caret.current = null;
+  });
+
+  function handleChange(next: string, at: number) {
+    // A pasted text is new. It must not pass for digits typed into the old one.
+    const grouped = isReplaced.current
+      ? null
+      : regroupAmount(value, next, locale);
+    isReplaced.current = false;
+    if (grouped !== null) {
+      const digits = next.slice(0, at).replace(/\D/gu, '').length;
+      caret.current = caretAfterDigits(grouped, digits);
+      redraw((count) => count + 1);
+    }
+    onChange(grouped ?? next);
+  }
+
+  function line() {
+    if (refusal) return refusal;
+    if (reading.amount === null) return emptyNote;
+    const words = amountInWords(reading.amount);
+    const amount = typedMoney(reading.amount, currency);
+    const entered = words
+      ? t('amounts.entered_words', { amount, words })
+      : t('amounts.entered', { amount });
+    return note ? `${entered} ${note}` : entered;
+  }
+
   return (
-    // The box shows no zero once it is left, so none stays entered either.
-    <div onBlur={() => props.value === 0 && onChange(undefined)}>
-      <CurrencyInput
-        {...props}
-        ref={box}
-        currencySuffix={currency}
-        hideHelpers
-        locale={locale}
-        maximumFractionDigits={maximumFractionDigits}
-        onChange={(amount) => {
-          const typed = box.current?.value.trim() ?? '';
-          // The box drops a pasted minus sign. Its amount must not count.
-          const accepted = /[-−]/u.test(typed) ? 0 : amount;
-          onChange(typed ? accepted : undefined);
-        }}
-      />
+    <div className="space-y-1">
+      <div className="flex items-center gap-2">
+        <Input
+          {...props}
+          ref={box}
+          id={id}
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          value={value}
+          onPaste={() => {
+            isReplaced.current = true;
+          }}
+          onDrop={() => {
+            isReplaced.current = true;
+          }}
+          onChange={(e) =>
+            handleChange(
+              e.target.value,
+              e.target.selectionStart ?? e.target.value.length
+            )
+          }
+          onBlur={() => {
+            isReplaced.current = false;
+            const tidy = tidyAmount(value, locale);
+            if (tidy !== value) onChange(tidy);
+          }}
+          aria-describedby={`${id}-line`}
+          aria-invalid={Boolean(refusal) || undefined}
+        />
+        <span aria-hidden className="text-muted-foreground text-sm">
+          {currency}
+        </span>
+      </div>
+      <p
+        id={`${id}-line`}
+        role="status"
+        className={cn(
+          'text-xs',
+          refusal ? 'text-destructive' : 'text-muted-foreground'
+        )}
+      >
+        {line()}
+      </p>
     </div>
   );
 }

@@ -1,17 +1,23 @@
 'use client';
 
-import { Landmark, Pencil, Plus } from '@tuturuuu/icons';
+import { ChevronDown, Landmark, Pencil, Plus } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { Card } from '@tuturuuu/ui/card';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@tuturuuu/ui/dialog';
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@tuturuuu/ui/collapsible';
 import { Empty } from '@tuturuuu/ui/empty';
 import { FinancePanel } from '@tuturuuu/ui/finance/shared/finance-page';
+import { Label } from '@tuturuuu/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@tuturuuu/ui/select';
 import {
   Table,
   TableBody,
@@ -21,8 +27,9 @@ import {
   TableRow,
 } from '@tuturuuu/ui/table';
 import { useState } from 'react';
-import { tableInForce } from './rate-table-state';
-import { RateTablesView } from './rate-tables-view';
+import { InstrumentDialog } from './instrument-dialog';
+import { rateTableState, tableInForce } from './rate-table-state';
+import { RateTablesView, STATUS_LABEL } from './rate-tables-view';
 import type {
   InstrumentProduct,
   InstrumentRateTable,
@@ -106,38 +113,31 @@ export function RatesView({
         ))}
       </div>
       {addProduct}
-      <Dialog
+      <InstrumentDialog
         open={edited !== null}
         onOpenChange={(open) => {
           if (!open) setEditing(null);
         }}
+        className="max-h-[90dvh] overflow-y-auto sm:max-w-5xl"
+        title={t('rates.edit_title', { bank: bankName(edited) })}
+        description={t('rate_tables.versions_sub')}
       >
-        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-5xl">
-          <DialogHeader>
-            <DialogTitle>
-              {t('rates.edit_title', { bank: bankName(edited) })}
-            </DialogTitle>
-            <DialogDescription>
-              {t('rate_tables.versions_sub')}
-            </DialogDescription>
-          </DialogHeader>
-          {edited && (
-            <RateTablesView
-              canManage={canManage}
-              onChanged={onChanged}
-              products={[edited]}
-              rateTables={portfolio.rate_tables.filter(
-                (table) => table.product_id === edited.id
-              )}
-              series={portfolio.series.filter(
-                (item) => item.product_id === edited.id
-              )}
-              today={today}
-              wsId={wsId}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+        {edited && (
+          <RateTablesView
+            canManage={canManage}
+            onChanged={onChanged}
+            products={[edited]}
+            rateTables={portfolio.rate_tables.filter(
+              (table) => table.product_id === edited.id
+            )}
+            series={portfolio.series.filter(
+              (item) => item.product_id === edited.id
+            )}
+            today={today}
+            wsId={wsId}
+          />
+        )}
+      </InstrumentDialog>
     </div>
   );
 }
@@ -161,17 +161,45 @@ function ProductRates({
   const versions = portfolio.rate_tables.filter(
     (table) => table.product_id === product.id
   );
-  const table = tableInForce(versions, today);
+  const current = tableInForce(versions, today);
+  const [chosenId, setChosenId] = useState<string | null>(null);
+  const table = versions.find((item) => item.id === chosenId) ?? current;
   const held = table ? heldByCell(portfolio, valuation, table) : null;
+  const newestFirst = [...versions].sort((a, b) =>
+    b.effective_from.localeCompare(a.effective_from)
+  );
+  const schedules = portfolio.series.filter(
+    (item) => item.product_id === product.id && item.coupon_dates.length > 0
+  );
   const interestDates = [
     ...new Set(
-      portfolio.series
-        .filter((item) => item.product_id === product.id)
+      schedules
         .flatMap((item) => item.coupon_dates.map((date) => date.pay_date))
         .filter((date) => date >= today)
     ),
   ].sort();
-  const others = versions.filter((item) => item !== table);
+  const versionId = `rates-version-${product.id}`;
+  const period = (item: InstrumentRateTable) =>
+    item.effective_to
+      ? t('rates.from_to', {
+          from: day(item.effective_from),
+          to: day(item.effective_to),
+        })
+      : t('rates.from', { date: day(item.effective_from) });
+  const summary = (item: InstrumentRateTable) => {
+    if (item !== current) {
+      return t('rates.other_version', {
+        period: period(item),
+        state: t(STATUS_LABEL[rateTableState(item, today)]),
+      });
+    }
+    return t(
+      rateTableState(item, today) === 'ended'
+        ? 'rates.ended'
+        : 'rates.in_force',
+      { date: day(item.effective_from), until: day(item.effective_to) }
+    );
+  };
 
   return (
     <FinancePanel
@@ -188,18 +216,30 @@ function ProductRates({
       <p className="-mt-2 text-muted-foreground text-sm">
         {product.product_name}
       </p>
+      {(versions.length > 1 || (versions.length > 0 && !current)) && (
+        <div className="space-y-1">
+          <Label htmlFor={versionId}>{t('rates.versions_heading')}</Label>
+          <Select value={table?.id ?? ''} onValueChange={setChosenId}>
+            <SelectTrigger id={versionId}>
+              <SelectValue placeholder={t('rates.version_placeholder')} />
+            </SelectTrigger>
+            <SelectContent>
+              {newestFirst.map((item) => (
+                <SelectItem key={item.id} value={item.id}>
+                  {t('rates.version', { version: item.version })}
+                  {', '}
+                  {period(item)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
       {table && table.bands.length > 0 ? (
         <>
           <p className="text-muted-foreground text-sm">
-            {t(
-              table.effective_to !== null && table.effective_to < today
-                ? 'rates.ended'
-                : 'rates.in_force',
-              {
-                date: day(table.effective_from),
-                until: day(table.effective_to),
-              }
-            )}
+            {summary(table)}
+            {table.note && ` ${t('rates.note', { note: table.note })}`}
           </p>
           <div className="overflow-x-auto">
             <Table>
@@ -265,7 +305,9 @@ function ProductRates({
           </div>
         </>
       ) : (
-        <p className="text-sm">{t('rates.none_saved')}</p>
+        versions.length === 0 && (
+          <p className="text-sm">{t('rates.none_saved')}</p>
+        )
       )}
       <dl className="space-y-2 border-t pt-3">
         <div className="flex items-baseline justify-between gap-4 text-sm">
@@ -279,15 +321,33 @@ function ProductRates({
               : t('rates.not_entered')}
           </dd>
         </div>
-        <div className="flex items-baseline justify-between gap-4 text-sm">
-          <dt>{t('rates.other_versions')}</dt>
-          <dd className="text-right text-muted-foreground">
-            {others.length > 0
-              ? others.map((item) => day(item.effective_from)).join(', ')
-              : t('rates.none')}
-          </dd>
-        </div>
       </dl>
+      {schedules.length > 0 && (
+        <Collapsible>
+          <CollapsibleTrigger asChild>
+            <Button variant="outline" size="sm" className="group">
+              {t('rates.all_interest_dates')}
+              <ChevronDown className="transition-transform group-data-[state=open]:rotate-180" />
+            </Button>
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <dl className="space-y-2 pt-3 text-sm">
+              {schedules.map((item) => (
+                <div key={item.id}>
+                  <dt className="break-all font-medium">{item.series_code}</dt>
+                  <dd className="text-muted-foreground">
+                    {item.coupon_dates
+                      .map((date) => date.pay_date)
+                      .sort()
+                      .map((date) => day(date))
+                      .join(', ')}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </CollapsibleContent>
+        </Collapsible>
+      )}
     </FinancePanel>
   );
 }

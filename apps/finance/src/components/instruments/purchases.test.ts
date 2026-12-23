@@ -1,3 +1,4 @@
+import { addDays } from '@tuturuuu/finance-core/instruments';
 import { describe, expect, it } from 'vitest';
 import { formatDay, formatRate } from './format';
 import {
@@ -202,6 +203,14 @@ describe('interest that may be missing', () => {
   it('asks for one recorded payment when no dates are saved', () => {
     expect(missing([], { series_id: null })).toBe(true);
     expect(missing([received], { series_id: null })).toBe(false);
+  });
+
+  it('does not ask on the days right after the purchase', () => {
+    const boughtOn = (purchase_date: string) =>
+      missing([], { purchase_date, series_id: null });
+    expect(boughtOn(AS_OF)).toBe(false);
+    expect(boughtOn(addDays(AS_OF, -27))).toBe(false);
+    expect(boughtOn(addDays(AS_OF, -28))).toBe(true);
   });
 
   it('says nothing about sold or hidden certificates', () => {

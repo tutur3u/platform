@@ -108,7 +108,7 @@ describe('HoldingsView rate change dates', () => {
   // The first day of the lower rate, then the last day at the higher one.
   it.each([
     ['inside a month', '2027-01-12', 'Mon 11 Jan', 'thứ Hai, 11/01'],
-    ['across a month end', '2027-03-01', 'Sun 28 Feb', 'chủ Nhật, 28/02'],
+    ['across a month end', '2027-03-01', 'Sun 28 Feb', 'chủ nhật, 28/02'],
     [
       'across a leap day',
       '2028-03-01',

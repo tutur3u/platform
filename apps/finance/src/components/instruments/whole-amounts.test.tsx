@@ -27,7 +27,6 @@ import type {
   ValuationResponse,
   WalletOption,
 } from './types';
-import { parseWholeAmount } from './whole-amounts';
 
 const visibility = vi.hoisted(() => ({ isConfidential: false }));
 
@@ -289,7 +288,7 @@ describe('an amount with decimals', () => {
     await screen.findByText('dialogs.expected_proceeds');
     type('sell-received', '3000.4');
     fireEvent.click(button('actions.confirm_sale'));
-    expect(await screen.findByText('errors.whole_amount')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toBe('amounts.decimals');
     expect(writes).toEqual([]);
 
     type('sell-received', '3001');
@@ -302,26 +301,13 @@ describe('an amount with decimals', () => {
     show(coupon(DONG));
     type('cp-amt', '15.5');
     fireEvent.click(button('actions.submit'));
-    expect(await screen.findByText('errors.whole_amount')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toBe('amounts.decimals');
     expect(writes).toEqual([]);
 
     type('cp-amt', '16');
     fireEvent.click(button('actions.submit'));
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0]?.amount_per_certificate).toBe(16);
-  });
-
-  it.each([
-    [0, 0],
-    [15, 15],
-    [9007199254740991, 9007199254740991],
-    [undefined, null],
-    [Number.NaN, null],
-    [-5, null],
-    [12.5, null],
-    [2 ** 53, null],
-  ])('is told apart from a whole one: %j', (typed, amount) => {
-    expect(parseWholeAmount(typed)).toBe(amount);
   });
 });
 
@@ -381,7 +367,7 @@ describe('messages', () => {
   it('has every new text in English and Vietnamese', () => {
     const texts = [en, vietnamese].map(({ 'finance-instruments': all }) => [
       all.errors.currency_has_cents,
-      all.errors.whole_amount,
+      all.amounts.decimals,
       all.stats.hidden_amounts_hint,
     ]);
     for (const [cents] of texts) expect(cents).toContain('{currency}');

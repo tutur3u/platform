@@ -277,6 +277,10 @@ export function InstrumentsWorkspace({
 
   return (
     <div className="space-y-5">
+      {/* On a phone the opened certificate takes the place of the header. */}
+      {detail && place === 'overview' && (
+        <h1 className="sr-only lg:hidden">{t('title')}</h1>
+      )}
       <Tabs
         value={place}
         onValueChange={(next) => {

@@ -4442,6 +4442,15 @@
       "save_version": "Lưu phiên bản mới",
       "submit": "Lưu"
     },
+    "amounts": {
+      "decimals": "Hãy nhập số tiền không có phần thập phân.",
+      "entered": "Số tiền đã nhập: {amount}.",
+      "entered_words": "Số tiền đã nhập: {amount} ({words}).",
+      "not_positive": "Hãy nhập số tiền lớn hơn 0.",
+      "too_large": "Số tiền này quá lớn.",
+      "two_ways": "Số này có thể hiểu theo hai cách: phần nghìn hoặc phần thập phân. Hãy nhập không có dấu chấm và dấu phẩy.",
+      "unreadable": "Không đọc được số tiền này. Hãy chỉ nhập chữ số."
+    },
     "certificate": {
       "back": "Tất cả CCTG",
       "close": "Đóng",
@@ -4495,6 +4504,7 @@
       "purchase_date_placeholder": "Chọn ngày",
       "quantity_label": "Số lượng CCTG",
       "quantity_placeholder": "Ví dụ 3",
+      "received_amount_empty": "Để trống nếu dùng số tiền ở trên.",
       "received_amount_label": "Số tiền ngân hàng đã trả (không bắt buộc)",
       "received_amount_placeholder": "Chỉ nhập khi khác",
       "receiving_wallet_label": "Ví nhận tiền",
@@ -4518,12 +4528,13 @@
     "errors": {
       "action_failed": "Chưa thực hiện được. Hãy thử lại.",
       "currency_has_cents": "Chứng chỉ chưa dùng được {currency}, vì chưa hỗ trợ số tiền có phần lẻ (như xu). Hãy dùng tiền tệ không có phần lẻ, chẳng hạn VND.",
-      "idempotency_conflict": "Xung đột yêu cầu: lần gửi trước có thể đã thành công. Đóng và mở lại để tạo mục mới.",
+      "idempotency_conflict": "Lần lưu trước với thông tin khác có thể đã thành công. Hãy kiểm tra danh sách trước khi lưu mục này.",
       "load_failed": "Chưa tải được CCTG của bạn.",
       "price_paid_uneven": "Tổng này không chia đều được cho các CCTG. Nếu giá mua khác nhau, hãy thêm mỗi mức giá thành một lần mua riêng.",
       "rate_decimals": "Nhập mỗi mức lãi suất với tối đa 2 chữ số thập phân, VD: 6.25.",
-      "tier_required": "Hãy chọn bậc mà màn hình ngân hàng hiện.",
-      "whole_amount": "Nhập số tiền nguyên lớn hơn 0, không có phần thập phân."
+      "reply_lost": "Không nhận được phản hồi nên có thể mục này đã được lưu. Hãy kiểm tra danh sách trước khi lưu lại.",
+      "saved_earlier": "Mục này đã được lưu từ lần đầu nên lần này không thêm gì. Nếu muốn thêm một mục giống hệt, hãy lưu lại.",
+      "tier_required": "Hãy chọn bậc mà màn hình ngân hàng hiện."
     },
     "holdings": {
       "coming_up": "Sắp tới",
@@ -4559,6 +4570,7 @@
     "nav_label": "Chứng chỉ tiền gửi",
     "next": {
       "drop_detail": "Sau ngày đó còn {after}, tính cho mọi ngày đã giữ.",
+      "drop_label": "Lãi suất sắp giảm",
       "earned_on": "Lợi tức nếu bán ngày {date}",
       "highest_rate": "Lãi suất cao nhất: {rate} từ {date}",
       "label": "Lần đổi lãi suất tới",
@@ -4654,9 +4666,9 @@
       "term_label": "Kỳ hạn (tháng)",
       "term_placeholder": "Nhập số tháng, VD: 36",
       "title": "Sản phẩm chứng chỉ tiền gửi",
-      "wallet_label": "Ví nắm giữ",
+      "wallet_label": "Ví lưu ký",
       "wallet_notice": "Chứng chỉ được ghi trong ví này và chỉ người có quyền xem ví mới thấy chúng. Không thể đổi ví sau này.",
-      "wallet_placeholder": "Chọn ví nắm giữ chứng chỉ"
+      "wallet_placeholder": "Chọn ví lưu ký CCTG"
     },
     "projection": {
       "charts_too_large": "Có quá nhiều CCTG để vẽ biểu đồ dài như vậy. Hãy chọn ít năm hơn.",
@@ -4725,6 +4737,8 @@
       "versions_sub": "CCTG giữ nguyên lãi suất từ ngày mua. Khi sửa, một phiên bản mới được lưu."
     },
     "rates": {
+      "all_interest_dates": "Tất cả ngày trả lãi",
+      "cell": "{tier}, {days}",
       "days": "{from}–{to} ngày",
       "edit": "Sửa lãi suất",
       "edit_title": "Lãi suất của {bank}",
@@ -4737,11 +4751,12 @@
       "held_here": "{count} CCTG",
       "in_force": "Áp dụng từ {date}. Phần trăm mỗi năm.",
       "interest_dates": "Ngày trả lãi định kỳ tới",
-      "none": "Không có",
       "none_saved": "Chưa lưu lãi suất nào",
       "not_entered": "Chưa nhập",
-      "other_versions": "Bảng lãi suất khác, theo ngày bắt đầu",
+      "note": "Ghi chú: {note}",
+      "other_version": "{state}. {period}. Phần trăm mỗi năm.",
       "version": "Phiên bản {version}",
+      "version_placeholder": "Chọn bảng lãi suất đã lưu",
       "versions_heading": "Các phiên bản đã lưu"
     },
     "states": {

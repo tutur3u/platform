@@ -54,7 +54,7 @@ export function NextChangeCard({
           ) : (
             <Clock className="size-4" />
           )}
-          {t('next.label')}
+          {t(isDrop ? 'next.drop_label' : 'next.label')}
         </div>
         <div className="space-y-1">
           <h2 className="text-balance font-extrabold text-xl tracking-tight">

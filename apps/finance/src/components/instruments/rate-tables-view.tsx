@@ -22,13 +22,14 @@ import {
   TableRow,
 } from '@tuturuuu/ui/table';
 import { useMemo, useState } from 'react';
+import { AmountInput } from './amount-input';
+import { readAmount } from './amount-text';
 import { instrumentsUrl } from './api';
 import { rateTableState } from './rate-table-state';
 import type {
   InstrumentProduct,
   InstrumentRateTable,
   InstrumentSeries,
-  SeriesCouponDate,
 } from './types';
 import { useInstrumentFormat } from './use-instrument-format';
 
@@ -42,7 +43,10 @@ interface RateTablesViewProps {
   today: string;
 }
 
-const STATUS_LABEL = {
+/** A date still to be filled in. The amount is the text in its box. */
+const NEW_DATE = { amount: '', pay_date: '' };
+
+export const STATUS_LABEL = {
   draft: 'rate_tables.draft_badge',
   ended: 'rate_tables.superseded_badge',
   inForce: 'rate_tables.active_badge',
@@ -61,7 +65,8 @@ export function RateTablesView({
   onChanged,
   today,
 }: RateTablesViewProps) {
-  const { day, t, tierName } = useInstrumentFormat();
+  const { day, locale, t, tierName } = useInstrumentFormat();
+  const currency = products[0]?.currency ?? 'VND';
   const [selectedTableId, setSelectedTableId] = useState<string>(
     rateTables[0]?.id ?? ''
   );
@@ -84,9 +89,7 @@ export function RateTablesView({
   // Per-series editable coupon schedule state (no hard-coded 6-month grid)
   const [seriesCode, setSeriesCode] = useState('');
   const [seriesCouponRate, setSeriesCouponRate] = useState('');
-  const [seriesDates, setSeriesDates] = useState<SeriesCouponDate[]>([
-    { pay_date: '', amount_per_certificate: null, source: 'manual' },
-  ]);
+  const [seriesDates, setSeriesDates] = useState([NEW_DATE]);
 
   const effectiveCells = useMemo(() => {
     if (!activeTable) return [];
@@ -182,6 +185,14 @@ export function RateTablesView({
     e.preventDefault();
     const productId = activeTable?.product_id ?? products[0]?.id;
     if (!productId || !seriesCode.trim()) return;
+    const { problem } =
+      seriesDates
+        .map(({ amount }) => readAmount(amount, locale))
+        .find((reading) => reading.problem) ?? {};
+    if (problem) {
+      setError(t(`amounts.${problem}`));
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -189,8 +200,8 @@ export function RateTablesView({
         .filter((d) => /^\d{4}-\d{2}-\d{2}$/u.test(d.pay_date))
         .map((d) => ({
           pay_date: d.pay_date,
-          amount_per_certificate: d.amount_per_certificate,
-          source: d.source,
+          amount_per_certificate: readAmount(d.amount, locale).amount,
+          source: 'manual',
         }));
       const res = await fetch(instrumentsUrl(wsId, 'series'), {
         method: 'POST',
@@ -210,9 +221,7 @@ export function RateTablesView({
       } else {
         setSeriesCode('');
         setSeriesCouponRate('');
-        setSeriesDates([
-          { pay_date: '', amount_per_certificate: null, source: 'manual' },
-        ]);
+        setSeriesDates([NEW_DATE]);
         await onChanged();
       }
     } finally {
@@ -338,6 +347,13 @@ export function RateTablesView({
                                     [key]: e.target.value,
                                   }))
                                 }
+                                aria-label={t('rates.cell', {
+                                  days: t('rates.days', {
+                                    from: band.min_days,
+                                    to: band.max_days,
+                                  }),
+                                  tier: tierName(tr),
+                                })}
                                 placeholder="0.00"
                                 className="h-8 w-20 text-center"
                                 disabled={!canManage}
@@ -381,6 +397,7 @@ export function RateTablesView({
                 <button
                   key={rt.id}
                   type="button"
+                  aria-pressed={rt.id === activeTable?.id}
                   onClick={() => {
                     setSelectedTableId(rt.id);
                     setEffectiveFrom(rt.effective_from);
@@ -388,7 +405,7 @@ export function RateTablesView({
                     setNote(rt.note ?? '');
                     setCellOverrides({});
                   }}
-                  className="flex w-full items-center justify-between rounded-lg border p-2.5 text-left text-sm hover:bg-muted/50"
+                  className="flex w-full items-center justify-between rounded-lg border p-2.5 text-left text-sm hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <div>
                     <div className="font-medium">
@@ -404,7 +421,13 @@ export function RateTablesView({
                     </div>
                   </div>
                   <div className="flex items-center gap-1">
-                    {rt.in_use && <Lock className="h-3.5 w-3.5" />}
+                    {rt.in_use && (
+                      <Lock
+                        role="img"
+                        aria-label={t('rate_tables.in_use_badge')}
+                        className="h-3.5 w-3.5"
+                      />
+                    )}
                     <Badge variant="outline">
                       {t(STATUS_LABEL[rateTableState(rt, today)])}
                     </Badge>
@@ -466,6 +489,7 @@ export function RateTablesView({
                     <div key={idx} className="grid gap-2 sm:max-lg:grid-cols-2">
                       <Input
                         type="date"
+                        required={Boolean(sd.amount.trim())}
                         value={sd.pay_date}
                         onChange={(e) =>
                           setSeriesDates((prev) =>
@@ -476,26 +500,21 @@ export function RateTablesView({
                             )
                           )
                         }
+                        aria-label={t('rate_tables.coupon_date_placeholder')}
                         placeholder={t('rate_tables.coupon_date_placeholder')}
                       />
-                      <Input
-                        type="number"
-                        min={1}
-                        value={sd.amount_per_certificate ?? ''}
-                        onChange={(e) =>
+                      <AmountInput
+                        id={`series-amount-${idx}`}
+                        currency={currency}
+                        value={sd.amount}
+                        onChange={(amount) =>
                           setSeriesDates((prev) =>
                             prev.map((item, i) =>
-                              i === idx
-                                ? {
-                                    ...item,
-                                    amount_per_certificate: e.target.value
-                                      ? Number(e.target.value)
-                                      : null,
-                                  }
-                                : item
+                              i === idx ? { ...item, amount } : item
                             )
                           )
                         }
+                        aria-label={t('rate_tables.coupon_amount_placeholder')}
                         placeholder={t('rate_tables.coupon_amount_placeholder')}
                       />
                     </div>
@@ -506,14 +525,7 @@ export function RateTablesView({
                       size="sm"
                       variant="outline"
                       onClick={() =>
-                        setSeriesDates((prev) => [
-                          ...prev,
-                          {
-                            pay_date: '',
-                            amount_per_certificate: null,
-                            source: 'manual',
-                          },
-                        ])
+                        setSeriesDates((prev) => [...prev, NEW_DATE])
                       }
                     >
                       <Plus className="mr-1 h-3.5 w-3.5" />

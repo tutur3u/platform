@@ -11,13 +11,17 @@ import {
   SelectValue,
 } from '@tuturuuu/ui/select';
 import { Switch } from '@tuturuuu/ui/switch';
+import { useState } from 'react';
 import { AmountInput } from './amount-input';
+import { readAmount } from './amount-text';
+import { FormError } from './form-error';
 import type { InstrumentLotRow, InstrumentProduct } from './types';
 import { useInstrumentFormat } from './use-instrument-format';
 
 export interface PlanChoices {
   alternativeRate: string;
-  cashAmount: number | undefined;
+  /** As written in the box. */
+  cashAmount: string;
   cashDate: string;
   horizon: string;
   rateOffset: string;
@@ -45,7 +49,8 @@ export function PlanChoicesForm({
   onSubmit: () => void;
   products: InstrumentProduct[];
 }) {
-  const { bankName, certificates, day, t } = useInstrumentFormat();
+  const { bankName, certificates, day, locale, t } = useInstrumentFormat();
+  const [error, setError] = useState<string | null>(null);
   const set = (change: Partial<PlanChoices>) =>
     onChange({ ...choices, ...change });
 
@@ -54,7 +59,9 @@ export function PlanChoicesForm({
       className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
-        onSubmit();
+        const { problem } = readAmount(choices.cashAmount, locale);
+        setError(problem && t(`amounts.${problem}`));
+        if (!problem) onSubmit();
       }}
     >
       <div className="space-y-1.5">
@@ -88,7 +95,7 @@ export function PlanChoicesForm({
             id="opt-cash-need"
             currency={currency}
             value={choices.cashAmount}
-            onChange={(amount) => set({ cashAmount: amount || undefined })}
+            onChange={(cashAmount) => set({ cashAmount })}
             placeholder={t('optimiser.cash_need_placeholder', { currency })}
           />
         </div>
@@ -99,6 +106,7 @@ export function PlanChoicesForm({
           <Input
             id="opt-need-date"
             type="date"
+            required={Boolean(choices.cashAmount.trim())}
             value={choices.cashDate}
             onChange={(e) => set({ cashDate: e.target.value })}
             placeholder={t('optimiser.cash_need_date_placeholder')}
@@ -174,6 +182,7 @@ export function PlanChoicesForm({
           </div>
         </div>
       )}
+      <FormError message={error} />
       <Button type="submit" disabled={isBusy} className="w-full">
         {t('actions.recalculate')}
       </Button>

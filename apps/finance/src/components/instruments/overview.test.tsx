@@ -189,7 +189,7 @@ function workspace({
 }
 
 const card = () =>
-  screen.getByText('Next rate change').closest('div')!
+  screen.getByText(/^(Next rate change|Coming rate drop)$/).closest('div')!
     .parentElement as HTMLElement;
 
 beforeEach(() => {
@@ -365,6 +365,51 @@ describe('an opened certificate', () => {
     expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
   });
 
+  it.each(['Preview a sale', 'Record interest', 'More actions'])(
+    'gives focus back to what opened a form: %s',
+    async (name) => {
+      Element.prototype.scrollIntoView ??= () => {};
+      workspace({
+        figures: valuation({ a: [] }),
+        lots: [lot('a')],
+        search: '?certificate=a',
+      });
+      const opener = screen.getByRole('button', { name });
+      opener.focus();
+      if (name === 'More actions') {
+        fireEvent.keyDown(opener, { key: 'Enter' });
+        fireEvent.click(await screen.findByRole('menuitem'));
+      } else {
+        fireEvent.click(opener);
+      }
+      const form = await screen.findByRole('dialog');
+      await waitFor(() =>
+        expect(form.contains(document.activeElement)).toBe(true)
+      );
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          screen.getByRole('button', { name })
+        )
+      );
+    }
+  );
+
+  it('names every list box and every radio choice of the forms', async () => {
+    workspace({
+      figures: valuation({ a: [] }),
+      lots: [lot('a')],
+      search: '?certificate=a',
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Preview a sale' }));
+    await screen.findByRole('dialog');
+    expect(screen.getByRole('combobox', { name: 'How many' })).toBeTruthy();
+    expect(
+      screen.getByRole('combobox', { name: 'Money goes to' })
+    ).toBeTruthy();
+  });
+
   it('never shows part of a random id', () => {
     const id = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
     workspace({
@@ -416,12 +461,13 @@ describe('the rate timeline', () => {
 });
 
 describe('the amount box', () => {
-  function Box({ onAmount }: { onAmount: (value?: number) => void }) {
-    const [value, setValue] = useState<number>();
+  function Box({ onAmount }: { onAmount: (text: string) => void }) {
+    const [value, setValue] = useState('');
     return (
       <AmountInput
         aria-label="amount"
         currency="VND"
+        id="box"
         value={value}
         onChange={(next) => {
           setValue(next);
@@ -432,17 +478,31 @@ describe('the amount box', () => {
   }
 
   it.each([
-    ['en', '203,000,000'],
-    ['vi', '203.000.000'],
-  ] as const)('groups digits as the text does in %s', (locale, shown) => {
-    const onAmount = vi.fn();
-    show(<Box onAmount={onAmount} />, locale);
-    const box = screen.getByLabelText<HTMLInputElement>('amount');
-    fireEvent.change(box, { target: { value: '203000000' } });
-    expect(box.value).toBe(shown);
-    expect(onAmount).toHaveBeenLastCalledWith(203_000_000);
-    // Typed on after the marks are there.
-    fireEvent.change(box, { target: { value: `${shown}5` } });
-    expect(onAmount).toHaveBeenLastCalledWith(2_030_000_005);
-  });
+    ['en', '203,000,000', '2,030,000,005'],
+    ['vi', '203.000.000', '2.030.000.005'],
+  ] as const)(
+    'groups digits as the text does in %s',
+    (locale, shown, longer) => {
+      const onAmount = vi.fn();
+      show(<Box onAmount={onAmount} />, locale);
+      const box = screen.getByLabelText<HTMLInputElement>('amount');
+      fireEvent.change(box, { target: { value: '203000000' } });
+      expect(box.value).toBe(shown);
+      // Typed on after the marks are there.
+      fireEvent.change(box, { target: { value: `${shown}5` } });
+      expect(box.value).toBe(longer);
+      expect(onAmount).toHaveBeenLastCalledWith(longer);
+      // A deleted mark comes back, with the caret still where it was.
+      const caret = longer.indexOf(longer[1]!) + 1;
+      fireEvent.change(box, {
+        target: {
+          selectionEnd: caret - 1,
+          selectionStart: caret - 1,
+          value: longer.slice(0, 1) + longer.slice(2),
+        },
+      });
+      expect(box.value).toBe(longer);
+      expect(box.selectionStart).toBe(1);
+    }
+  );
 });

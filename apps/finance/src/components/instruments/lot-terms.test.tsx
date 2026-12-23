@@ -168,8 +168,8 @@ describe('adding a lot', () => {
 
   it.each([
     ['304500001', 'errors.price_paid_uneven'],
-    ['304500000.5', 'errors.whole_amount'],
-    ['0', 'errors.whole_amount'],
+    ['304500000.5', 'amounts.decimals'],
+    ['0', 'amounts.not_positive'],
   ])('does not send a price of %s for three', (price, reason) => {
     open([]);
     type('lot-qty', '3');
@@ -179,11 +179,16 @@ describe('adding a lot', () => {
     expect(writes).toEqual([]);
   });
 
-  it('takes a zero as an empty box once the box is left', () => {
+  it('keeps a refused zero refused once the box is left', () => {
     open([]);
+    const box = document.getElementById('lot-price-paid') as HTMLInputElement;
     type('lot-price-paid', '0');
-    fireEvent.blur(document.getElementById('lot-price-paid')!);
-    expect(screen.getByText(/price_paid_empty/)).toBeTruthy();
+    fireEvent.blur(box);
+    submit();
+    expect(box.value).toBe('0');
+    expect(screen.queryByText(/price_paid_empty/)).toBeNull();
+    expect(screen.getByRole('alert').textContent).toBe('amounts.not_positive');
+    expect(writes).toEqual([]);
   });
 
   it('lists every tier with its rates and waits for a choice', async () => {
@@ -208,7 +213,7 @@ describe('adding a lot', () => {
   });
 
   it('never points at the tier the amount paid falls in', () => {
-    const page = () => document.querySelector('fieldset')!.innerHTML;
+    const page = () => screen.getByRole('radiogroup').parentElement!.innerHTML;
     open([table()]);
     const before = page();
     for (const price of ['100000000', '200000001', '900000000']) {

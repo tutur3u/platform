@@ -86,5 +86,7 @@ export function formatDay(
     timeZone: 'UTC',
     weekday: 'long',
   }).format(at);
-  return `${weekday.charAt(0).toLowerCase()}${weekday.slice(1)}, ${style === 'weekday' ? short : full}`;
+  // Vietnamese numbers the weekdays, except Sunday: thứ Hai, but chủ nhật.
+  const name = weekday.replace(/^T/u, 't').replace('Chủ Nhật', 'chủ nhật');
+  return `${name}, ${style === 'weekday' ? short : full}`;
 }

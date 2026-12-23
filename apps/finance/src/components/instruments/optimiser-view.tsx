@@ -15,6 +15,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { readAmount } from './amount-text';
 import { instrumentsUrl } from './api';
 import { FactRow } from './fact-row';
 import { type PlanChoices, PlanChoicesForm } from './plan-choices-form';
@@ -38,7 +39,7 @@ interface OptimiserViewProps {
 
 const firstChoices = (): PlanChoices => ({
   alternativeRate: '5.0',
-  cashAmount: undefined,
+  cashAmount: '',
   cashDate: '',
   horizon: `${Number(todayIn().slice(0, 4)) + 1}-12-31`,
   rateOffset: '0',
@@ -47,7 +48,8 @@ const firstChoices = (): PlanChoices => ({
   rolloverLotId: '',
 });
 
-function planRequest(choices: PlanChoices) {
+function planRequest(choices: PlanChoices, locale: string) {
+  const { amount } = readAmount(choices.cashAmount, locale);
   return {
     alternative_rate: Number(choices.alternativeRate),
     horizon: choices.horizon,
@@ -56,9 +58,9 @@ function planRequest(choices: PlanChoices) {
       rate_offset: Number(choices.rateOffset) || 0,
       roll_day: Math.round(Number(choices.rollDay) || 184),
     }),
-    ...(choices.cashAmount &&
+    ...(amount !== null &&
       choices.cashDate && {
-        cash_need: { amount: choices.cashAmount, date: choices.cashDate },
+        cash_need: { amount, date: choices.cashDate },
       }),
     ...(choices.rolloverLotId && { rollover_lot_id: choices.rolloverLotId }),
   };
@@ -72,7 +74,7 @@ export function OptimiserView({
   products = [],
   wsId,
 }: OptimiserViewProps) {
-  const { day, money, rate, t } = useInstrumentFormat();
+  const { day, locale, money, rate, t } = useInstrumentFormat();
   const [choices, setChoices] = useState(firstChoices);
   const [isEditing, setIsEditing] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -86,7 +88,7 @@ export function OptimiserView({
       setError(null);
       try {
         const res = await fetch(instrumentsUrl(wsId, 'optimise'), {
-          body: JSON.stringify(planRequest(next)),
+          body: JSON.stringify(planRequest(next, locale)),
           headers: { 'content-type': 'application/json' },
           method: 'POST',
         });
@@ -103,7 +105,7 @@ export function OptimiserView({
         setLoading(false);
       }
     },
-    [wsId, t]
+    [wsId, t, locale]
   );
 
   // The plan is worked out once on opening, then only when asked.
@@ -116,6 +118,7 @@ export function OptimiserView({
   }, [calculate, hasHeld]);
 
   const planCurrency = result?.currency ?? currency;
+  const cashAmount = readAmount(choices.cashAmount, locale).amount;
   const percent = (value: number) => rate(Math.round(value * 100));
 
   return (
@@ -185,9 +188,9 @@ export function OptimiserView({
                 {t(choices.reinvest ? 'plan.yes' : 'plan.no')}
               </FactRow>
               <FactRow label={t('plan.cash_needed')}>
-                {choices.cashAmount && choices.cashDate
+                {cashAmount !== null && choices.cashDate
                   ? t('plan.cash_on', {
-                      amount: money(choices.cashAmount, {
+                      amount: money(cashAmount, {
                         currency: planCurrency,
                       }),
                       date: day(choices.cashDate),

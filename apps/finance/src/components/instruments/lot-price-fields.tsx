@@ -2,12 +2,11 @@
 
 import { Label } from '@tuturuuu/ui/label';
 import { RadioGroup, RadioGroupItem } from '@tuturuuu/ui/radio-group';
-import { cn } from '@tuturuuu/utils/format';
 import { AmountInput } from './amount-input';
+import { readAmount } from './amount-text';
 import { pricePerCertificate } from './lot-terms';
 import type { InstrumentProduct, InstrumentRateTable } from './types';
 import { useInstrumentFormat } from './use-instrument-format';
-import { parseWholeAmount } from './whole-amounts';
 
 /** What was paid for the whole purchase, and what that makes for each. */
 export function PricePaidField({
@@ -18,27 +17,14 @@ export function PricePaidField({
 }: {
   product: InstrumentProduct | undefined;
   quantity: number;
-  value: number | undefined;
-  onChange: (value: number | undefined) => void;
+  value: string;
+  onChange: (value: string) => void;
 }) {
-  const { t, typedMoney } = useInstrumentFormat();
+  const { locale, t, typedMoney } = useInstrumentFormat();
   const currency = product?.currency ?? 'VND';
-  const total = parseWholeAmount(value);
-  const each = total === null ? null : pricePerCertificate(total, quantity);
-  const refused = value !== undefined && each === null;
-
-  function hint() {
-    if (!product) return null;
-    const faceValue = typedMoney(product.face_value, currency);
-    if (value === undefined)
-      return t('dialogs.price_paid_empty', { faceValue });
-    if (!total) return t('errors.whole_amount');
-    if (each === null) return t('errors.price_paid_uneven');
-    return t('dialogs.price_paid_each', {
-      each: typedMoney(each, currency),
-      faceValue,
-    });
-  }
+  const faceValue = product && typedMoney(product.face_value, currency);
+  const { amount } = readAmount(value, locale);
+  const each = amount === null ? null : pricePerCertificate(amount, quantity);
 
   return (
     <div className="space-y-1">
@@ -46,24 +32,24 @@ export function PricePaidField({
       <AmountInput
         id="lot-price-paid"
         currency={currency}
-        // Decimals are refused, so they must stay visible in the box.
-        maximumFractionDigits={2}
         value={value}
         onChange={onChange}
         placeholder={t('dialogs.price_paid_placeholder')}
-        aria-describedby="lot-price-paid-hint"
-        aria-invalid={refused || undefined}
+        emptyNote={faceValue && t('dialogs.price_paid_empty', { faceValue })}
+        problem={
+          amount !== null && each === null
+            ? t('errors.price_paid_uneven')
+            : undefined
+        }
+        note={
+          each !== null && faceValue
+            ? t('dialogs.price_paid_each', {
+                each: typedMoney(each, currency),
+                faceValue,
+              })
+            : undefined
+        }
       />
-      <p
-        id="lot-price-paid-hint"
-        className={cn(
-          'text-xs',
-          refused ? 'text-destructive' : 'text-muted-foreground'
-        )}
-        role="status"
-      >
-        {hint()}
-      </p>
     </div>
   );
 }
@@ -92,11 +78,17 @@ export function TierField({
   };
 
   return (
-    <fieldset className="space-y-2">
-      <legend className="font-medium text-sm">{t('dialogs.tier_label')}</legend>
-      <p className="text-muted-foreground text-xs">{t('dialogs.tier_hint')}</p>
+    <div className="space-y-2">
+      <p id="lot-tier-label" className="font-medium text-sm leading-none">
+        {t('dialogs.tier_label')}
+      </p>
+      <p id="lot-tier-hint" className="text-muted-foreground text-xs">
+        {t('dialogs.tier_hint')}
+      </p>
       <RadioGroup
-        aria-label={t('dialogs.tier_label')}
+        aria-labelledby="lot-tier-label"
+        aria-describedby="lot-tier-hint"
+        aria-required
         className="gap-0"
         value={value === null ? '' : String(value)}
         onValueChange={(next) => onChange(Number(next))}
@@ -128,6 +120,6 @@ export function TierField({
           </label>
         ))}
       </RadioGroup>
-    </fieldset>
+    </div>
   );
 }

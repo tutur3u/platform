@@ -249,7 +249,9 @@ describe('HoldingsView confidential masking and O1 review queue', () => {
 
       expect(sentIds[0]).toBeTruthy();
       expect(sentIds[1]).toBe(sentIds[0]);
-      expect(onCreated).toHaveBeenCalledTimes(1);
+      // After the lost reply the list is read again, and once more when saved.
+      expect(onCreated).toHaveBeenCalledTimes(2);
+      expect(onOpenChange).toHaveBeenCalledTimes(1);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -372,7 +374,7 @@ describe('HoldingsView confidential masking and O1 review queue', () => {
 
       expect(sentIds[1]).toBe(sentIds[0]);
       await waitFor(() =>
-        expect(screen.getByText(/Idempotency key conflict/i)).toBeTruthy()
+        expect(screen.getByText('errors.idempotency_conflict')).toBeTruthy()
       );
     } finally {
       vi.unstubAllGlobals();

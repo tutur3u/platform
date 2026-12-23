@@ -2,16 +2,9 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { todayIn } from '@tuturuuu/finance-core/instruments';
-import { Alert, AlertDescription } from '@tuturuuu/ui/alert';
 import { Button } from '@tuturuuu/ui/button';
 import { Checkbox } from '@tuturuuu/ui/checkbox';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@tuturuuu/ui/dialog';
+import { DialogFooter } from '@tuturuuu/ui/dialog';
 import { useFinanceConfidentialVisibility } from '@tuturuuu/ui/finance/shared/charts/use-finance-confidential-visibility';
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
@@ -25,7 +18,9 @@ import {
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { AmountInput } from './amount-input';
-import { instrumentsUrl } from './api';
+import { readAmount } from './amount-text';
+import { FormError } from './form-error';
+import { InstrumentDialog } from './instrument-dialog';
 import { formatInstrumentMoney } from './format';
 import { fetchSalePreview, SalePreview } from './sale-preview';
 import type {
@@ -33,13 +28,9 @@ import type {
   InstrumentProduct,
   WalletOption,
 } from './types';
+import { useEntryForm } from './use-entry-form';
 import { walletsInCurrency } from './wallet-options';
-import {
-  CentsNotice,
-  hasCents,
-  parseWholeAmount,
-  useCentsRefusal,
-} from './whole-amounts';
+import { CentsNotice, hasCents } from './whole-amounts';
 
 interface SellLotDialogProps {
   lot: InstrumentLotRow | null;
@@ -54,15 +45,14 @@ export function SellLotDialog({ lot, ...form }: SellLotDialogProps) {
   const t = useTranslations('finance-instruments');
   if (!lot) return null;
   return (
-    <Dialog open onOpenChange={form.onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t('dialogs.sell_title')}</DialogTitle>
-        </DialogHeader>
-        {/* Keyed by lot, so nothing typed for one lot reaches another. */}
-        <SellLotForm key={lot.id} lot={lot} {...form} />
-      </DialogContent>
-    </Dialog>
+    <InstrumentDialog
+      open
+      onOpenChange={form.onOpenChange}
+      title={t('dialogs.sell_title')}
+    >
+      {/* Keyed by lot, so nothing typed for one lot reaches another. */}
+      <SellLotForm key={lot.id} lot={lot} {...form} />
+    </InstrumentDialog>
   );
 }
 
@@ -75,20 +65,20 @@ function SellLotForm({
   onSold,
 }: SellLotDialogProps & { lot: InstrumentLotRow }) {
   const t = useTranslations('finance-instruments');
-  const centsRefusal = useCentsRefusal();
   const locale = useLocale();
   const { isConfidential: hideAmounts } = useFinanceConfidentialVisibility();
   const [mode, setMode] = useState<'one' | 'all'>('all');
   const [disposalDate, setDisposalDate] = useState(() => todayIn());
   const [counterparty, setCounterparty] = useState('');
   const [receivingWalletId, setReceivingWalletId] = useState('');
-  const [receivedAmount, setReceivedAmount] = useState<number>();
+  const [receivedAmount, setReceivedAmount] = useState('');
   const [acceptBankFigure, setAcceptBankFigure] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  // One id for as long as this form is open, so sending it again after a
-  // dropped reply cannot record a second entry.
-  const [requestId] = useState(() => crypto.randomUUID());
+  const { error, save, setError, submitting } = useEntryForm({
+    onClose: () => onOpenChange(false),
+    onSaved: onSold,
+    path: `lots/${lot.id}/dispose`,
+    wsId,
+  });
 
   const currency = products.find((p) => p.id === lot.product_id)?.currency;
   const payableWallets = walletsInCurrency(wallets, currency);
@@ -110,63 +100,34 @@ function SellLotForm({
   const money = (amount: number) =>
     formatInstrumentMoney(amount, locale, currency ?? 'VND', hideAmounts);
 
-  async function handleSubmit(e: React.FormEvent) {
+  function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!sale || !receivingWallet || hasCents(currency)) return;
-    const received = parseWholeAmount(receivedAmount);
-    if (receivedAmount !== undefined && !received) {
-      setError(t('errors.whole_amount'));
+    const received = readAmount(receivedAmount, locale);
+    if (received.problem) {
+      setError(t(`amounts.${received.problem}`));
       return;
     }
-    setSubmitting(true);
-    setError(null);
-    try {
-      const payload = {
-        disposal_date: disposalDate,
-        quantity,
-        counterparty_name: counterparty.trim(),
-        receiving_wallet_id: receivingWallet.id,
-        received_amount: received,
-        accept_bank_figure: acceptBankFigure,
-      };
-      const res = await fetch(instrumentsUrl(wsId, `lots/${lot.id}/dispose`), {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ id: requestId, ...payload }),
-      });
-      if (!res.ok) {
-        const body = await res.json();
-        setError(
-          res.status === 409
-            ? (body?.message ?? t('errors.idempotency_conflict'))
-            : (centsRefusal(body) ?? body?.message ?? t('errors.action_failed'))
-        );
-      } else {
-        onOpenChange(false);
-        await onSold();
-      }
-    } catch {
-      setError(t('errors.action_failed'));
-    } finally {
-      setSubmitting(false);
-    }
+    void save({
+      disposal_date: disposalDate,
+      quantity,
+      counterparty_name: counterparty.trim(),
+      receiving_wallet_id: receivingWallet.id,
+      received_amount: received.amount,
+      accept_bank_figure: acceptBankFigure,
+    });
   }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-3">
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
       <CentsNotice currency={currency} />
       <div className="space-y-1">
-        <Label>{t('dialogs.sell_mode_label')}</Label>
+        <Label htmlFor="sell-count">{t('dialogs.sell_mode_label')}</Label>
         <Select
           value={mode}
           onValueChange={(v) => setMode(v === 'one' ? 'one' : 'all')}
         >
-          <SelectTrigger>
+          <SelectTrigger id="sell-count">
             <SelectValue placeholder={t('dialogs.sell_mode_placeholder')} />
           </SelectTrigger>
           <SelectContent>
@@ -201,12 +162,17 @@ function SellLotForm({
         </div>
       </div>
       <div className="space-y-1">
-        <Label>{t('dialogs.receiving_wallet_label')}</Label>
+        <Label htmlFor="sell-wallet">
+          {t('dialogs.receiving_wallet_label')}
+        </Label>
         <Select
           value={receivingWallet?.id ?? ''}
           onValueChange={setReceivingWalletId}
         >
-          <SelectTrigger>
+          <SelectTrigger
+            id="sell-wallet"
+            aria-describedby={receivingWallet ? undefined : 'sell-no-wallet'}
+          >
             <SelectValue
               placeholder={t('dialogs.receiving_wallet_placeholder')}
             />
@@ -220,7 +186,7 @@ function SellLotForm({
           </SelectContent>
         </Select>
         {!receivingWallet && (
-          <p className="text-destructive text-xs">
+          <p id="sell-no-wallet" className="text-destructive text-xs">
             {t('dialogs.no_wallet_in_currency', {
               currency: currency ?? '',
             })}
@@ -239,7 +205,7 @@ function SellLotForm({
         <AmountInput
           id="sell-received"
           currency={currency ?? 'VND'}
-          maximumFractionDigits={2}
+          emptyNote={t('dialogs.received_amount_empty')}
           value={receivedAmount}
           onChange={setReceivedAmount}
           placeholder={t('dialogs.received_amount_placeholder')}
@@ -257,6 +223,7 @@ function SellLotForm({
           </span>
         </Label>
       </div>
+      <FormError message={error} />
       <DialogFooter>
         <Button
           type="button"

@@ -232,7 +232,7 @@ function CouponReviews({
                 {lot.quantity !== null && `, ${certificates(lot.quantity)}`}
               </p>
             </div>
-            {canManage && (
+            {canManage && !lot.is_redacted && (
               <div className="flex gap-2">
                 <Button
                   size="sm"

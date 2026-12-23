@@ -124,6 +124,9 @@ export const lastDayBefore = (date: string) => addDays(date, -1);
 export const needsYear = (date: string, asOf: string) =>
   daysBetween(asOf, date) > 300;
 
+/** No bank pays interest within a month of the purchase. */
+const SHORTEST_INTEREST_PERIOD = 28;
+
 /**
  * Whether the bank may already have paid interest that is not entered here.
  * Without a payment schedule only a recorded payment settles it.
@@ -137,7 +140,12 @@ export function interestMayBeMissing(
   const received = lot.coupons.filter((c) => c.status === 'received').length;
   const schedule =
     series.find((item) => item.id === lot.series_id)?.coupon_dates ?? [];
-  if (schedule.length === 0) return received === 0;
+  if (schedule.length === 0) {
+    return (
+      received === 0 &&
+      daysBetween(lot.purchase_date, asOf) >= SHORTEST_INTEREST_PERIOD
+    );
+  }
   const due = schedule.filter(
     ({ pay_date }) => pay_date > lot.purchase_date && pay_date <= asOf
   ).length;

@@ -4,13 +4,7 @@ import { todayIn } from '@tuturuuu/finance-core/instruments';
 import { Alert, AlertDescription } from '@tuturuuu/ui/alert';
 import { Button } from '@tuturuuu/ui/button';
 import { Checkbox } from '@tuturuuu/ui/checkbox';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@tuturuuu/ui/dialog';
+import { DialogFooter } from '@tuturuuu/ui/dialog';
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
 import {
@@ -20,9 +14,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@tuturuuu/ui/select';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
-import { instrumentsUrl } from './api';
+import { readAmount } from './amount-text';
+import { FormError } from './form-error';
+import { InstrumentDialog } from './instrument-dialog';
 import { PricePaidField, TierField } from './lot-price-fields';
 import { pricePerCertificate, rateTableOn } from './lot-terms';
 import type {
@@ -31,13 +27,9 @@ import type {
   InstrumentSeries,
   WalletOption,
 } from './types';
+import { useEntryForm } from './use-entry-form';
 import { walletsInCurrency } from './wallet-options';
-import {
-  CentsNotice,
-  hasCents,
-  parseWholeAmount,
-  useCentsRefusal,
-} from './whole-amounts';
+import { CentsNotice, hasCents } from './whole-amounts';
 
 interface AddLotDialogProps {
   open: boolean;
@@ -56,15 +48,14 @@ interface AddLotDialogProps {
 export function AddLotDialog({ open, ...form }: AddLotDialogProps) {
   const t = useTranslations('finance-instruments');
   return (
-    <Dialog open={open} onOpenChange={form.onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t('dialogs.add_lot_title')}</DialogTitle>
-        </DialogHeader>
-        {/* Unmounts with the dialog, so every opening starts blank. */}
-        <AddLotForm {...form} />
-      </DialogContent>
-    </Dialog>
+    <InstrumentDialog
+      open={open}
+      onOpenChange={form.onOpenChange}
+      title={t('dialogs.add_lot_title')}
+    >
+      {/* Unmounts with the dialog, so every opening starts blank. */}
+      <AddLotForm {...form} />
+    </InstrumentDialog>
   );
 }
 
@@ -80,10 +71,10 @@ function AddLotForm({
   onCreated,
 }: Omit<AddLotDialogProps, 'open'>) {
   const t = useTranslations('finance-instruments');
-  const centsRefusal = useCentsRefusal();
+  const locale = useLocale();
   const [productId, setProductId] = useState(products[0]?.id ?? '');
   const [quantity, setQuantity] = useState('1');
-  const [pricePaid, setPricePaid] = useState<number>();
+  const [pricePaid, setPricePaid] = useState('');
   const [tierChoice, setTierChoice] = useState<{
     tableId: string;
     tierIndex: number;
@@ -94,18 +85,19 @@ function AddLotForm({
   const [sellerName, setSellerName] = useState('');
   const [bankReference, setBankReference] = useState('');
   const [isConfidential, setIsConfidential] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  // One id for as long as this form is open, so sending it again after a
-  // dropped reply cannot record a second entry.
-  const [requestId] = useState(() => crypto.randomUUID());
+  const { error, save, setError, submitting } = useEntryForm({
+    onClose: () => onOpenChange(false),
+    onSaved: onCreated,
+    path: 'lots',
+    wsId,
+  });
 
   const product = products.find((p) => p.id === productId) ?? products[0];
   const payingWallets = walletsInCurrency(wallets, product?.currency);
   const fundingWallet = payingWallets.find((w) => w.id === fundingWalletId);
 
   const quantityNumber = Number(quantity);
-  const paidTotal = parseWholeAmount(pricePaid);
+  const paid = readAmount(pricePaid, locale);
   const table = rateTableOn(rateTables, product?.id, purchaseDate);
   const asksTier =
     table !== null && !table.is_redacted && table.tiers.length > 1;
@@ -114,16 +106,17 @@ function AddLotForm({
     asksTier && tierChoice?.tableId === table.id ? tierChoice.tierIndex : null;
 
   function missingInput(): string | null {
-    if (pricePaid !== undefined) {
-      if (!paidTotal) return t('errors.whole_amount');
-      if (pricePerCertificate(paidTotal, quantityNumber) === null) {
-        return t('errors.price_paid_uneven');
-      }
+    if (paid.problem) return t(`amounts.${paid.problem}`);
+    if (
+      paid.amount !== null &&
+      pricePerCertificate(paid.amount, quantityNumber) === null
+    ) {
+      return t('errors.price_paid_uneven');
     }
     return asksTier && tierIndex === null ? t('errors.tier_required') : null;
   }
 
-  async function handleSubmit(e: React.FormEvent) {
+  function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!product || hasCents(product.currency)) return;
     const missing = missingInput();
@@ -131,60 +124,26 @@ function AddLotForm({
       setError(missing);
       return;
     }
-    setSubmitting(true);
-    setError(null);
-    try {
-      const matchedSeries = series.find((s) => s.id === seriesId);
-      const payload = {
-        product_id: product.id,
-        quantity: quantityNumber,
-        ...(paidTotal === null ? {} : { price_paid: paidTotal }),
-        ...(tierIndex === null || !table
-          ? {}
-          : { rate_table_id: table.id, tier_index: tierIndex }),
-        purchase_date: purchaseDate,
-        series_id: seriesId && seriesId !== 'none' ? seriesId : null,
-        underlying_series: matchedSeries?.series_code ?? null,
-        funding_wallet_id: fundingWallet?.id ?? null,
-        seller_name: sellerName.trim() || null,
-        bank_reference: bankReference.trim() || null,
-        is_confidential: isConfidential,
-      };
-      const res = await fetch(instrumentsUrl(wsId, 'lots'), {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ id: requestId, ...payload }),
-      });
-      if (!res.ok) {
-        const body = await res.json();
-        setError(
-          res.status === 409
-            ? (body?.message ?? t('errors.idempotency_conflict'))
-            : (centsRefusal(body) ??
-                (body?.code === 'tier_required' ||
-                body?.code === 'price_paid_uneven'
-                  ? t(`errors.${body.code}`)
-                  : body?.message) ??
-                t('errors.action_failed'))
-        );
-      } else {
-        onOpenChange(false);
-        await onCreated();
-      }
-    } catch {
-      setError(t('errors.action_failed'));
-    } finally {
-      setSubmitting(false);
-    }
+    const matchedSeries = series.find((s) => s.id === seriesId);
+    void save({
+      product_id: product.id,
+      quantity: quantityNumber,
+      ...(paid.amount === null ? {} : { price_paid: paid.amount }),
+      ...(tierIndex === null || !table
+        ? {}
+        : { rate_table_id: table.id, tier_index: tierIndex }),
+      purchase_date: purchaseDate,
+      series_id: seriesId && seriesId !== 'none' ? seriesId : null,
+      underlying_series: matchedSeries?.series_code ?? null,
+      funding_wallet_id: fundingWallet?.id ?? null,
+      seller_name: sellerName.trim() || null,
+      bank_reference: bankReference.trim() || null,
+      is_confidential: isConfidential,
+    });
   }
 
   return (
     <form onSubmit={handleSubmit} className="min-w-0 space-y-3">
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
       {onAddProduct && (
         <Alert>
           <AlertDescription>
@@ -198,9 +157,9 @@ function AddLotForm({
         </Alert>
       )}
       <div className="space-y-1">
-        <Label>{t('dialogs.product_label')}</Label>
+        <Label htmlFor="lot-product">{t('dialogs.product_label')}</Label>
         <Select value={product?.id ?? ''} onValueChange={setProductId}>
-          <SelectTrigger className="[&>span]:min-w-0">
+          <SelectTrigger id="lot-product" className="[&>span]:min-w-0">
             <SelectValue placeholder={t('dialogs.product_placeholder')}>
               {product && (
                 <span className="block truncate">
@@ -261,9 +220,9 @@ function AddLotForm({
         />
       )}
       <div className="space-y-1">
-        <Label>{t('dialogs.series_label')}</Label>
+        <Label htmlFor="lot-series">{t('dialogs.series_label')}</Label>
         <Select value={seriesId} onValueChange={setSeriesId}>
-          <SelectTrigger>
+          <SelectTrigger id="lot-series">
             <SelectValue placeholder={t('dialogs.series_placeholder')} />
           </SelectTrigger>
           <SelectContent>
@@ -279,12 +238,12 @@ function AddLotForm({
         </Select>
       </div>
       <div className="space-y-1">
-        <Label>{t('dialogs.funding_wallet_label')}</Label>
+        <Label htmlFor="lot-wallet">{t('dialogs.funding_wallet_label')}</Label>
         <Select
           value={fundingWallet?.id ?? ''}
           onValueChange={setFundingWalletId}
         >
-          <SelectTrigger>
+          <SelectTrigger id="lot-wallet">
             <SelectValue
               placeholder={t('dialogs.funding_wallet_placeholder')}
             />
@@ -338,6 +297,7 @@ function AddLotForm({
           )}
         </div>
       )}
+      <FormError message={error} />
       <DialogFooter>
         <Button
           type="button"

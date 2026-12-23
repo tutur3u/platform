@@ -61,17 +61,19 @@ export function SalePreview({
     [t('overview.interest_received'), money(0 - sale.couponsNetted)],
   ];
   return (
-    <dl className="space-y-1 rounded-lg border p-3 text-sm" role="status">
-      {rows.map(([label, amount]) => (
-        <div key={label} className="flex justify-between gap-3">
-          <dt className="text-muted-foreground">{label}</dt>
-          <dd className="tabular-nums">{amount}</dd>
+    <div role="status">
+      <dl className="space-y-1 rounded-lg border p-3 text-sm">
+        {rows.map(([label, amount]) => (
+          <div key={label} className="flex justify-between gap-3">
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="tabular-nums">{amount}</dd>
+          </div>
+        ))}
+        <div className="flex justify-between gap-3 border-t pt-1 font-medium">
+          <dt>{t('dialogs.expected_proceeds')}</dt>
+          <dd className="tabular-nums">{money(sale.proceeds)}</dd>
         </div>
-      ))}
-      <div className="flex justify-between gap-3 border-t pt-1 font-medium">
-        <dt>{t('dialogs.expected_proceeds')}</dt>
-        <dd className="tabular-nums">{money(sale.proceeds)}</dd>
-      </div>
-    </dl>
+      </dl>
+    </div>
   );
 }

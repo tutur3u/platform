@@ -1,15 +1,8 @@
 'use client';
 
 import { todayIn } from '@tuturuuu/finance-core/instruments';
-import { Alert, AlertDescription } from '@tuturuuu/ui/alert';
 import { Button } from '@tuturuuu/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@tuturuuu/ui/dialog';
+import { DialogFooter } from '@tuturuuu/ui/dialog';
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
 import {
@@ -19,22 +12,20 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@tuturuuu/ui/select';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { AmountInput } from './amount-input';
-import { instrumentsUrl } from './api';
+import { readAmount } from './amount-text';
+import { FormError } from './form-error';
+import { InstrumentDialog } from './instrument-dialog';
 import type {
   InstrumentLotRow,
   InstrumentProduct,
   WalletOption,
 } from './types';
+import { useEntryForm } from './use-entry-form';
 import { walletsInCurrency } from './wallet-options';
-import {
-  CentsNotice,
-  hasCents,
-  parseWholeAmount,
-  useCentsRefusal,
-} from './whole-amounts';
+import { CentsNotice, hasCents } from './whole-amounts';
 
 interface RecordCouponDialogProps {
   lot: InstrumentLotRow | null;
@@ -49,15 +40,14 @@ export function RecordCouponDialog({ lot, ...form }: RecordCouponDialogProps) {
   const t = useTranslations('finance-instruments');
   if (!lot) return null;
   return (
-    <Dialog open onOpenChange={form.onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t('dialogs.record_coupon_title')}</DialogTitle>
-        </DialogHeader>
-        {/* Keyed by lot, so nothing typed for one lot reaches another. */}
-        <RecordCouponForm key={lot.id} lot={lot} {...form} />
-      </DialogContent>
-    </Dialog>
+    <InstrumentDialog
+      open
+      onOpenChange={form.onOpenChange}
+      title={t('dialogs.record_coupon_title')}
+    >
+      {/* Keyed by lot, so nothing typed for one lot reaches another. */}
+      <RecordCouponForm key={lot.id} lot={lot} {...form} />
+    </InstrumentDialog>
   );
 }
 
@@ -70,72 +60,44 @@ function RecordCouponForm({
   onRecorded,
 }: RecordCouponDialogProps & { lot: InstrumentLotRow }) {
   const t = useTranslations('finance-instruments');
-  const centsRefusal = useCentsRefusal();
+  const locale = useLocale();
   const [payDate, setPayDate] = useState(() => todayIn());
-  const [amountPerCert, setAmountPerCert] = useState<number>();
+  const [amountPerCert, setAmountPerCert] = useState('');
   const [receivingWalletId, setReceivingWalletId] = useState('');
   const [receiptDesc, setReceiptDesc] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  // One id for as long as this form is open, so sending it again after a
-  // dropped reply cannot record a second entry.
-  const [requestId] = useState(() => crypto.randomUUID());
+  const { error, save, setError, submitting } = useEntryForm({
+    onClose: () => onOpenChange(false),
+    onSaved: onRecorded,
+    path: `lots/${lot.id}/coupons`,
+    wsId,
+  });
 
   const currency = products.find((p) => p.id === lot.product_id)?.currency;
   const payableWallets = walletsInCurrency(wallets, currency);
 
-  async function handleSubmit(e: React.FormEvent) {
+  function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (hasCents(currency)) return;
-    const amount = parseWholeAmount(amountPerCert);
-    if (!amount) {
-      setError(t('errors.whole_amount'));
+    const { amount, problem } = readAmount(amountPerCert, locale);
+    if (amount === null) {
+      setError(t(`amounts.${problem ?? 'not_positive'}`));
       return;
     }
-    setSubmitting(true);
-    setError(null);
-    try {
-      const payload = {
-        pay_date: payDate,
-        amount_per_certificate: amount,
-        receiving_wallet_id:
-          receivingWalletId && receivingWalletId !== 'none'
-            ? receivingWalletId
-            : null,
-        source: receiptDesc.trim() ? 'receipt' : 'manual',
-        status: 'received',
-        receipt_description: receiptDesc.trim() || null,
-      };
-      const res = await fetch(instrumentsUrl(wsId, `lots/${lot.id}/coupons`), {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ id: requestId, ...payload }),
-      });
-      if (!res.ok) {
-        const body = await res.json();
-        setError(
-          res.status === 409
-            ? (body?.message ?? t('errors.idempotency_conflict'))
-            : (centsRefusal(body) ?? body?.message ?? t('errors.action_failed'))
-        );
-      } else {
-        onOpenChange(false);
-        await onRecorded();
-      }
-    } catch {
-      setError(t('errors.action_failed'));
-    } finally {
-      setSubmitting(false);
-    }
+    void save({
+      pay_date: payDate,
+      amount_per_certificate: amount,
+      receiving_wallet_id:
+        receivingWalletId && receivingWalletId !== 'none'
+          ? receivingWalletId
+          : null,
+      source: receiptDesc.trim() ? 'receipt' : 'manual',
+      status: 'received',
+      receipt_description: receiptDesc.trim() || null,
+    });
   }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-3">
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
       <CentsNotice currency={currency} />
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
@@ -153,7 +115,6 @@ function RecordCouponForm({
           <AmountInput
             id="cp-amt"
             currency={currency ?? 'VND'}
-            maximumFractionDigits={2}
             required
             value={amountPerCert}
             onChange={setAmountPerCert}
@@ -164,9 +125,9 @@ function RecordCouponForm({
         </div>
       </div>
       <div className="space-y-1">
-        <Label>{t('dialogs.receiving_wallet_label')}</Label>
+        <Label htmlFor="cp-wallet">{t('dialogs.receiving_wallet_label')}</Label>
         <Select value={receivingWalletId} onValueChange={setReceivingWalletId}>
-          <SelectTrigger>
+          <SelectTrigger id="cp-wallet">
             <SelectValue
               placeholder={t('dialogs.receiving_wallet_placeholder')}
             />
@@ -192,6 +153,7 @@ function RecordCouponForm({
           placeholder={t('dialogs.coupon_desc_placeholder')}
         />
       </div>
+      <FormError message={error} />
       <DialogFooter>
         <Button
           type="button"

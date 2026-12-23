@@ -16,8 +16,6 @@ export interface InstrumentSeriesCouponDate {
   note?: string | null;
 }
 
-export type SeriesCouponDate = InstrumentSeriesCouponDate;
-
 export interface InstrumentSeries {
   id: string;
   product_id: string;

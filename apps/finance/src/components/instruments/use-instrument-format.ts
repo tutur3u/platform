@@ -50,6 +50,12 @@ export function useInstrumentFormat() {
   const typedMoney = (amount: number, currency: string) =>
     formatInstrumentMoney(amount, locale, currency, false);
 
+  // Only when it is the same amount, so it can be compared with the figures.
+  const amountInWords = (amount: number) => {
+    const unit = [1e12, 1e9, 1e6].find((size) => amount >= size);
+    return unit && amount % (unit / 1000) === 0 ? roundAmount(amount) : null;
+  };
+
   const roundAmount = (amount: number) =>
     new Intl.NumberFormat(locale, {
       compactDisplay: 'long',
@@ -74,6 +80,7 @@ export function useInstrumentFormat() {
   };
 
   return {
+    amountInWords,
     amountsHidden,
     bankName: (product: InstrumentProduct | null | undefined) =>
       product?.issuer_name ?? t('units.unknown_bank'),

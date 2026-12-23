@@ -4442,6 +4442,15 @@
       "save_version": "Save as new version",
       "submit": "Save"
     },
+    "amounts": {
+      "decimals": "Enter the amount without decimals.",
+      "entered": "Amount entered: {amount}.",
+      "entered_words": "Amount entered: {amount} ({words}).",
+      "not_positive": "Enter an amount above zero.",
+      "too_large": "This amount is too large.",
+      "two_ways": "This can be read in two ways: as thousands or as decimals. Type it without dots and commas.",
+      "unreadable": "This can’t be read as an amount. Use digits only."
+    },
     "certificate": {
       "back": "All certificates",
       "close": "Close",
@@ -4495,6 +4504,7 @@
       "purchase_date_placeholder": "Choose a date",
       "quantity_label": "Number of certificates",
       "quantity_placeholder": "For example 3",
+      "received_amount_empty": "Leave empty to use the amount above.",
       "received_amount_label": "Amount the bank paid (optional)",
       "received_amount_placeholder": "Only if it’s different",
       "receiving_wallet_label": "Money goes to",
@@ -4518,12 +4528,13 @@
     "errors": {
       "action_failed": "That didn’t work. Please try again.",
       "currency_has_cents": "Certificates cannot use {currency} yet, because amounts with cents are not supported. Use a currency without cents, such as VND.",
-      "idempotency_conflict": "Request conflict: a previous submission may already have succeeded. Close and reopen to start a new entry.",
+      "idempotency_conflict": "An earlier try with other details may already be saved. Check the list before you save this one.",
       "load_failed": "Your certificates could not be loaded.",
       "price_paid_uneven": "This total can’t be split equally between the certificates. If they had different prices, add each price as its own purchase.",
       "rate_decimals": "Enter every rate with at most 2 decimals, e.g. 6.25.",
-      "tier_required": "Choose the tier your bank’s screen shows.",
-      "whole_amount": "Enter a whole amount above zero, without decimals."
+      "reply_lost": "No reply arrived, so this may already be saved. Check the list before you save it again.",
+      "saved_earlier": "This was already saved the first time, so nothing was added now. If you want another one just like it, save again.",
+      "tier_required": "Choose the tier your bank’s screen shows."
     },
     "holdings": {
       "coming_up": "Coming up",
@@ -4559,6 +4570,7 @@
     "nav_label": "Certificates",
     "next": {
       "drop_detail": "After that it is {after}, for every day held.",
+      "drop_label": "Coming rate drop",
       "earned_on": "Earned if sold on {date}",
       "highest_rate": "Highest rate: {rate} from {date}",
       "label": "Next rate change",
@@ -4725,6 +4737,8 @@
       "versions_sub": "Certificates keep the rates from the day they were bought. Changing rates saves a new version."
     },
     "rates": {
+      "all_interest_dates": "All interest payment dates",
+      "cell": "{tier}, {days}",
       "days": "{from}–{to} days",
       "edit": "Edit rates",
       "edit_title": "Rates for {bank}",
@@ -4737,11 +4751,12 @@
       "held_here": "{count} here",
       "in_force": "In force since {date}. Percent a year.",
       "interest_dates": "Next interest payment dates",
-      "none": "None",
       "none_saved": "No rates saved yet",
       "not_entered": "Not entered",
-      "other_versions": "Other saved rates, by start date",
+      "note": "Note: {note}",
+      "other_version": "{state}. {period}. Percent a year.",
       "version": "Version {version}",
+      "version_placeholder": "Choose saved rates",
       "versions_heading": "Saved versions"
     },
     "states": {

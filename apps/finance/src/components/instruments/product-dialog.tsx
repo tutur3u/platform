@@ -1,14 +1,7 @@
 'use client';
 
-import { Alert, AlertDescription } from '@tuturuuu/ui/alert';
 import { Button } from '@tuturuuu/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@tuturuuu/ui/dialog';
+import { DialogFooter } from '@tuturuuu/ui/dialog';
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
 import {
@@ -20,7 +13,11 @@ import {
 } from '@tuturuuu/ui/select';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { AmountInput } from './amount-input';
+import { readAmount, tidyAmount } from './amount-text';
 import { instrumentsUrl } from './api';
+import { FormError } from './form-error';
+import { InstrumentDialog } from './instrument-dialog';
 import { formatInstrumentMoney } from './format';
 import type { InstrumentProduct, WalletOption } from './types';
 import { walletsInCurrency } from './wallet-options';
@@ -42,15 +39,14 @@ interface ProductDialogProps {
 export function ProductDialog({ open, ...props }: ProductDialogProps) {
   const t = useTranslations('finance-instruments');
   return (
-    <Dialog open={open} onOpenChange={props.onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t('products.title')}</DialogTitle>
-        </DialogHeader>
-        {/* Unmounts with the dialog, so every opening starts blank. */}
-        <ProductPicker {...props} />
-      </DialogContent>
-    </Dialog>
+    <InstrumentDialog
+      open={open}
+      onOpenChange={props.onOpenChange}
+      title={t('products.title')}
+    >
+      {/* Unmounts with the dialog, so every opening starts blank. */}
+      <ProductPicker {...props} />
+    </InstrumentDialog>
   );
 }
 
@@ -62,9 +58,9 @@ function ProductPicker(props: Omit<ProductDialogProps, 'open'>) {
     <div className="space-y-3">
       {props.products.length > 0 && (
         <div className="space-y-1">
-          <Label>{t('products.choose_label')}</Label>
+          <Label htmlFor="pr-choice">{t('products.choose_label')}</Label>
           <Select value={productId} onValueChange={setProductId}>
-            <SelectTrigger>
+            <SelectTrigger id="pr-choice">
               <SelectValue placeholder={t('products.choose_placeholder')} />
             </SelectTrigger>
             <SelectContent>
@@ -99,7 +95,7 @@ function ProductForm({
   const [productName, setProductName] = useState(product?.product_name ?? '');
   const [walletId, setWalletId] = useState('');
   const [faceValue, setFaceValue] = useState(
-    currency === 'VND' ? '100000000' : ''
+    currency === 'VND' ? tidyAmount('100000000', locale) : ''
   );
   const [termMonths, setTermMonths] = useState('36');
   const [couponMonths, setCouponMonths] = useState('');
@@ -113,6 +109,11 @@ function ProductForm({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (submitting || (!product && !walletId)) return;
+    const face = readAmount(faceValue, locale);
+    if (!product && face.amount === null) {
+      setError(t(`amounts.${face.problem ?? 'not_positive'}`));
+      return;
+    }
     setSubmitting(true);
     setError(null);
     const names = {
@@ -130,7 +131,7 @@ function ProductForm({
                 ...names,
                 holding_wallet_id: walletId,
                 currency,
-                face_value: Number(faceValue),
+                face_value: face.amount,
                 underlying_term_months: Number(termMonths),
                 coupon_interval_months: couponMonths
                   ? Number(couponMonths)
@@ -171,11 +172,6 @@ function ProductForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-3">
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1">
           <Label htmlFor="pr-issuer">{t('products.issuer_label')}</Label>
@@ -214,9 +210,9 @@ function ProductForm({
       ) : (
         <>
           <div className="space-y-1">
-            <Label>{t('products.wallet_label')}</Label>
+            <Label htmlFor="pr-wallet">{t('products.wallet_label')}</Label>
             <Select value={walletId} onValueChange={setWalletId}>
-              <SelectTrigger>
+              <SelectTrigger id="pr-wallet">
                 <SelectValue placeholder={t('products.wallet_placeholder')} />
               </SelectTrigger>
               <SelectContent>
@@ -228,7 +224,7 @@ function ProductForm({
               </SelectContent>
             </Select>
             {holdingWallets.length === 0 && (
-              <p className="text-dynamic-red text-xs">
+              <p className="text-destructive text-xs">
                 {t('products.no_wallet', { currency })}
               </p>
             )}
@@ -240,15 +236,12 @@ function ProductForm({
             <Label htmlFor="pr-face">
               {t('products.face_value_label', { currency })}
             </Label>
-            <Input
+            <AmountInput
               id="pr-face"
-              type="number"
-              min={1}
-              max={100_000_000_000_000}
-              step={1}
+              currency={currency}
               required
               value={faceValue}
-              onChange={(e) => setFaceValue(e.target.value)}
+              onChange={setFaceValue}
               placeholder={t('products.face_value_placeholder')}
             />
             <p className="text-muted-foreground text-xs">
@@ -286,6 +279,7 @@ function ProductForm({
           </div>
         </>
       )}
+      <FormError message={error} />
       <DialogFooter>
         <Button
           type="button"

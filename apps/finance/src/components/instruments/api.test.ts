@@ -28,13 +28,17 @@ const sources = folders
   .filter((file) => /(?<!\.test)\.tsx?$/u.test(file))
   .map((file) => ({ file, text: readFileSync(file, 'utf8') }));
 
-/** Every address these pages ask for, with a value in each placeholder. */
-const paths = sources.flatMap(({ text }) =>
-  [...text.matchAll(/instrumentsUrl\(\s*wsId,\s*(['`])(.*?)\1/gsu)].map(
-    ([, , path]) =>
+/** The addresses a pattern finds, with a value in each placeholder. */
+const pathsOf = (pattern: RegExp) =>
+  sources.flatMap(({ text }) =>
+    [...text.matchAll(pattern)].map(([, , path]) =>
       path!.replace('${path}', '/coupons').replace(/\$\{.*?\}/gu, 'x')
-  )
-);
+    )
+  );
+const asked = pathsOf(/instrumentsUrl\(\s*wsId,\s*(['`])(.*?)\1/gsu);
+/** The forms that add something share one request and name its address. */
+const added = pathsOf(/useEntryForm\(\{[^}]*?path: (['`])(.*?)\1,/gsu);
+const paths = [...asked, ...added];
 
 describe('certificates API address', () => {
   it('is never written out in a certificates file', () => {
@@ -55,7 +59,9 @@ describe('certificates API address', () => {
       ({ text }) => text.match(/\bfetch\(\s*instrumentsUrl\(\s*wsId,/gu) ?? []
     );
     expect(built).toHaveLength(calls.length);
-    expect(paths).toHaveLength(calls.length);
+    // One of the calls is the request the three forms share.
+    expect(asked).toHaveLength(calls.length - 1);
+    expect(added).toEqual(['lots', 'lots/x/coupons', 'lots/x/dispose']);
   });
 
   it.each(paths)('reaches Finance under both of its addresses: %s', (path) => {

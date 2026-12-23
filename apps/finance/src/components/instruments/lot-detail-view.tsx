@@ -310,13 +310,15 @@ export function LotDetailView({
               {money(lot.face_value, options)}
             </FactRow>
             {tier && !lot.is_redacted && (
-              <FactRow label={t('certificate.tier')}>{tierName(tier)}</FactRow>
-            )}
-            {table && table.tiers.length > 1 && !lot.is_redacted && (
-              <p className="text-muted-foreground text-xs">
-                {lot.tier_is_manual && `${t('lot_detail.tier_is_manual')} `}
-                {t('lot_detail.tier_check')}
-              </p>
+              <FactRow label={t('certificate.tier')}>
+                {tierName(tier)}
+                {table && table.tiers.length > 1 && (
+                  <span className="block font-normal text-muted-foreground text-xs">
+                    {lot.tier_is_manual && `${t('lot_detail.tier_is_manual')} `}
+                    {t('lot_detail.tier_check')}
+                  </span>
+                )}
+              </FactRow>
             )}
             {table && !lot.is_redacted && (
               <FactRow label={t('certificate.rates_from')}>

@@ -1,18 +1,13 @@
 'use client';
 
-import { Alert, AlertDescription } from '@tuturuuu/ui/alert';
 import { Button } from '@tuturuuu/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@tuturuuu/ui/dialog';
+import { DialogFooter } from '@tuturuuu/ui/dialog';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { instrumentsUrl } from './api';
+import { FormError } from './form-error';
+import { InstrumentDialog } from './instrument-dialog';
+import { useInstrumentFormat } from './use-instrument-format';
 
 export interface VoidTarget {
   kind: 'coupon' | 'disposal' | 'lot';
@@ -37,22 +32,17 @@ interface VoidRecordDialogProps {
 }
 
 export function VoidRecordDialog({ target, ...rest }: VoidRecordDialogProps) {
-  const t = useTranslations('finance-instruments');
+  const { day, t } = useInstrumentFormat();
   if (!target) return null;
   return (
-    <Dialog open onOpenChange={rest.onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>
-            {t(`void.${target.kind}_title`, { date: target.date })}
-          </DialogTitle>
-          <DialogDescription>
-            {t(`void.${target.kind}_description`)}
-          </DialogDescription>
-        </DialogHeader>
-        <VoidRecordActions key={target.recordId} target={target} {...rest} />
-      </DialogContent>
-    </Dialog>
+    <InstrumentDialog
+      open
+      onOpenChange={rest.onOpenChange}
+      title={t(`void.${target.kind}_title`, { date: day(target.date) })}
+      description={t(`void.${target.kind}_description`)}
+    >
+      <VoidRecordActions key={target.recordId} target={target} {...rest} />
+    </InstrumentDialog>
   );
 }
 
@@ -97,11 +87,7 @@ function VoidRecordActions({
 
   return (
     <>
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
+      <FormError message={error} />
       <DialogFooter>
         <Button
           type="button"
