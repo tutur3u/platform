@@ -10,6 +10,14 @@ on:
         description: Full SHA of the commit on main to release
         required: true
         type: string
+      runner:
+        description: Which of GitHub's Macs builds and signs
+        required: true
+        type: choice
+        options:
+          - macos-latest
+          - macos-15
+        default: macos-latest
 
 permissions:
   contents: read
@@ -22,7 +30,7 @@ jobs:
   build:
     name: Build without credentials
     if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 40
     outputs:
       sha256: ${{ steps.bundle.outputs.sha256 }}
@@ -97,7 +105,7 @@ jobs:
     needs: build
     if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.build.result == 'success'
     environment: desktop-beta
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 45
     # Runs only repository scripts: no package install and no dependency code.
     steps:

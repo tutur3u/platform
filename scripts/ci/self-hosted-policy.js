@@ -84,7 +84,7 @@ function isProtectedProductionJob(file, id, workflow, job) {
   );
 }
 
-function runnerLabels(file, job, desktopPlatforms) {
+function runnerLabels(file, workflow, job, desktopPlatforms) {
   const route = job['runs-on'];
   if (route === '${{ matrix.os }}') {
     const matrix = job.strategy?.matrix;
@@ -110,6 +110,15 @@ function runnerLabels(file, job, desktopPlatforms) {
   ) {
     return ['macos-15', 'ubuntu-latest'];
   }
+  // One of two hosted Macs, chosen when the release is started by hand.
+  if (file === 'lumen-release.yaml' && route === '${{ inputs.runner }}') {
+    const input = workflow.on?.workflow_dispatch?.inputs?.runner;
+    const exact =
+      Object.keys(workflow.on ?? {}).join() === 'workflow_dispatch' &&
+      input?.type === 'choice' &&
+      JSON.stringify(input.options) === '["macos-latest","macos-15"]';
+    return exact ? input.options : [];
+  }
   return [route];
 }
 
@@ -124,7 +133,7 @@ async function lintSelfHostedWorkflows(workflows) {
     for (const [id, job] of Object.entries(workflow.jobs || {})) {
       if (!Object.hasOwn(job, 'runs-on')) continue;
       if (isProtectedProductionJob(file, id, workflow, job)) continue;
-      const labels = runnerLabels(file, job, DESKTOP_PLATFORMS);
+      const labels = runnerLabels(file, workflow, job, DESKTOP_PLATFORMS);
       if (!labels.length || labels.some((label) => !hostedLabel.test(label))) {
         errors.push(
           `${file}:${id}: runs-on must select a GitHub-hosted runner`
