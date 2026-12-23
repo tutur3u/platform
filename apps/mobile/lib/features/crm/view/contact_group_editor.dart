@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mobile/core/layout/layout.dart';
 import 'package:mobile/core/ui/ui.dart';
+import 'package:mobile/core/utils/class_day.dart';
 import 'package:mobile/data/models/crm/crm_models.dart';
 import 'package:mobile/l10n/l10n.dart';
 
@@ -31,8 +32,8 @@ class ContactGroupEditorState extends State<ContactGroupEditor> {
     _name = TextEditingController(text: group?.name ?? '');
     _notes = TextEditingController(text: group?.notes ?? '');
     _guest = group?.isGuest ?? false;
-    _start = DateTime.tryParse(group?.startingDate ?? '');
-    _end = DateTime.tryParse(group?.endingDate ?? '');
+    _start = parseClassDay(group?.startingDate);
+    _end = parseClassDay(group?.endingDate);
   }
 
   @override

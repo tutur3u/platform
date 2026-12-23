@@ -302,8 +302,8 @@ mixin FinanceRepositoryInvoices {
             (
               id: id,
               name: group['name'] as String? ?? id,
-              start: DateTime.tryParse(group['starting_date'] as String? ?? ''),
-              end: DateTime.tryParse(group['ending_date'] as String? ?? ''),
+              start: parseClassDay(group['starting_date'] as String?),
+              end: parseClassDay(group['ending_date'] as String?),
             ),
     ];
   }

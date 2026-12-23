@@ -47,6 +47,31 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('group editor keeps the class dates saved by the web form', (
+    tester,
+  ) async {
+    Map<String, dynamic>? saved;
+    await tester.pumpThemedHome(
+      ContactGroupEditor(
+        group: const CrmGroup(
+          id: 'g1',
+          name: 'Morning',
+          startingDate: '2025-06-30T17:00:00+00:00',
+          endingDate: '2025-07-31T17:00:00+00:00',
+        ),
+        onSubmit: (payload) async {
+          saved = payload;
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('contact-group-save')));
+    await tester.pumpAndSettle();
+    expect(saved?['starting_date'], '2025-07-01T00:00:00.000Z');
+    expect(saved?['ending_date'], '2025-08-01T00:00:00.000Z');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('tag editor saves a brand mark and the selected groups', (
     tester,
   ) async {

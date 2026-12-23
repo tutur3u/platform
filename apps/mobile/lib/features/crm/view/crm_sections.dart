@@ -299,9 +299,9 @@ extension _CrmSections on _CrmPageState {
     final wsId = _wsId;
     if (wsId == null) return;
     final today = DateUtils.dateOnly(DateTime.now());
-    final start = DateTime.tryParse(group.startingDate ?? '');
+    final start = parseClassDay(group.startingDate);
     final firstDate = start != null && !start.isAfter(today)
-        ? DateUtils.dateOnly(start)
+        ? start
         : DateTime(1900);
     final selected = await showAppDatePicker(
       context: context,
