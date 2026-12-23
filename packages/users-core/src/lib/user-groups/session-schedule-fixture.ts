@@ -1,3 +1,4 @@
+import type { UpdateWorkspaceUserGroupSessionPayload } from '@tuturuuu/internal-api';
 import dayjs from 'dayjs';
 import { expect } from 'vitest';
 import {
@@ -19,7 +20,8 @@ export const zone = 'Asia/Ho_Chi_Minh';
 
 /**
  * The schedule tables in memory. As in the database: the check on a series' last day,
- * the time of the last change and the function that fills a series.
+ * at most 1,000 rows in an answer, one session per day of a series, the time of the last change and the function that
+ * fills a series, which also replaces the notes of sessions that are already there.
  */
 function scheduleDatabase() {
   const tables: Record<string, Row[]> = {
@@ -54,6 +56,7 @@ function scheduleDatabase() {
     const filters: ((row: Row) => boolean)[] = [];
     let write: 'delete' | 'insert' | 'update' | undefined;
     let values: Row = {};
+    let inserted: Row[] = [];
     let sortKey = '';
     let oneRow = false;
 
@@ -79,7 +82,22 @@ function scheduleDatabase() {
         );
         if (isRefused) return { data: null, error: { code: '23514' } };
       }
-      const chosen = write === 'insert' ? [add(name, values)] : stored;
+      const isStored = (row: Row) =>
+        sessions().some(
+          (one) =>
+            one.series_id === row.series_id &&
+            one.recurrence_instance_date === row.recurrence_instance_date
+        );
+      if (
+        name === SESSIONS &&
+        inserted.some(
+          (row) => write === 'insert' && row.series_id && isStored(row)
+        )
+      ) {
+        return { data: null, error: { code: '23505' } };
+      }
+      const chosen =
+        write === 'insert' ? inserted.map((row) => add(name, row)) : stored;
       if (write === 'update') {
         for (const row of chosen) Object.assign(row, values, changedNow());
       }
@@ -91,7 +109,7 @@ function scheduleDatabase() {
         .sort((a, b) => String(a[sortKey]).localeCompare(String(b[sortKey])));
       return {
         count: found.length,
-        data: oneRow ? (found[0] ?? null) : found,
+        data: oneRow ? (found[0] ?? null) : found.slice(0, 1000),
         error: null,
       };
     };
@@ -102,9 +120,10 @@ function scheduleDatabase() {
     };
     const change =
       (kind: typeof write) =>
-      (next: Row = {}) => {
+      (next: Row | Row[] = {}) => {
         write = kind;
-        values = next;
+        inserted = [next].flat();
+        values = inserted[0] ?? {};
         return builder;
       };
     const one = () => {
@@ -121,6 +140,8 @@ function scheduleDatabase() {
       in: (key: string, allowed: unknown[]) =>
         where((row) => allowed.includes(row[key])),
       insert: change('insert'),
+      is: (key: string, value: null) =>
+        where((row) => (row[key] ?? null) === value),
       limit: () => builder,
       lte: (key: string, value: string) =>
         where((row) => row[key] != null && String(row[key]) <= value),
@@ -162,6 +183,8 @@ function scheduleDatabase() {
     for (let day = one.start_date; day <= last; day = addDate(day, 1)) {
       if (!one.days_of_week.includes(dayjs(day).day())) continue;
       const values = {
+        description: one.description,
+        description_json: one.description_json,
         end_timezone: one.end_timezone,
         ends_at: buildSeriesTimestamp(day, one.end_time, one.end_timezone),
         group_id: one.group_id,
@@ -215,6 +238,7 @@ function scheduleDatabase() {
     beforeNextWrite: (action: () => unknown) => {
       beforeFirstWrite = action;
     },
+    rows: table,
     series,
     sessions,
   };
@@ -270,13 +294,20 @@ export async function weekendClass() {
         },
         sessionId: on(day).id,
       }),
+    /** "This session and all after it", with anything else that staff can change. */
+    change: (day: string, payload: UpdateWorkspaceUserGroupSessionPayload) =>
+      updateUserGroupSession({
+        ...db.call,
+        payload: { scope: 'future', ...payload },
+        sessionId: on(day).id,
+      }),
     cancel: (day: string, scope: 'future' | 'once' = 'future') =>
       cancelUserGroupSession({ ...db.call, scope, sessionId: on(day).id }),
     /** Changes one session on its own, so it leaves the weekly plan. */
-    moveOnce: (day: string, start: string) =>
+    moveOnce: (day: string, start: string, to = day) =>
       updateUserGroupSession({
         ...db.call,
-        payload: slot(day, start),
+        payload: slot(to, start),
         sessionId: on(day).id,
       }),
     /** The stored sessions of a day, scheduled or not. */

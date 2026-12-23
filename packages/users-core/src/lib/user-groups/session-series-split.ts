@@ -52,8 +52,8 @@ export async function endSeriesBefore({
 /**
  * Lets a weekly series take over the cancelled sessions on its days. They may be left
  * from a plan of the class that has ended, or from a session that was changed on its
- * own. They stay cancelled. Without this, filling the series would create a second,
- * scheduled session on a day that staff cancelled.
+ * own. They stay cancelled and keep their notes. Without this, filling the series would
+ * create a second, scheduled session on a day that staff cancelled.
  */
 export async function takeOverCancelledSessions(
   privateDb: UntypedSchemaClient,

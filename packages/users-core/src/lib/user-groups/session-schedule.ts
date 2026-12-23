@@ -30,17 +30,16 @@ import {
 import {
   addDate,
   buildMissingOccurrence,
+  buildPlannedSession,
   compareIsoDate,
   isExpectedSeriesDate,
   isSeriesDateInActiveInterval,
   normalizeDbTime,
 } from './session-schedule-date';
 import { summarizeNextFourWeekSchedule } from './session-schedule-summary';
-import {
-  endSeriesBefore,
-  replaceSeriesFrom,
-  takeOverCancelledSessions,
-} from './session-series-split';
+import { fillSeries } from './session-series-fill';
+import { planNotes, syncChangedRelations } from './session-series-notes';
+import { endSeriesBefore, replaceSeriesFrom } from './session-series-split';
 
 const SCHEDULE_SUMMARY_DAYS = 28;
 
@@ -1453,8 +1452,7 @@ export async function reconcileDetachedUserGroupSession({
   if (!reconciled) return null;
 
   if (match.mode === 'weekly') {
-    await takeOverCancelledSessions(match.privateDb, series);
-    await materializeSeries(match.privateDb, series.id, series.until_date);
+    await fillSeries(match.privateDb, series);
   }
 
   const refreshed =
@@ -1500,37 +1498,6 @@ export async function updateUserGroupSession({
 
     const series = seriesData as SeriesRow | null;
     if (series) {
-      const relationPayload: Pick<
-        UpdateWorkspaceUserGroupSessionPayload,
-        'files' | 'tagIds' | 'tagNames'
-      > = {
-        files: payload.files,
-        tagIds: payload.tagIds,
-        tagNames: payload.tagNames,
-      };
-
-      if (
-        payload.files === undefined ||
-        (payload.tagIds === undefined && payload.tagNames === undefined)
-      ) {
-        const relations = await fetchSessionRelations(privateDb, wsId, [
-          current.id,
-        ]);
-
-        if (payload.files === undefined) {
-          relationPayload.files =
-            relations.filesBySession.get(current.id)?.map((file) => ({
-              name: file.name,
-              storagePath: file.storagePath,
-            })) ?? [];
-        }
-
-        if (payload.tagIds === undefined && payload.tagNames === undefined) {
-          relationPayload.tagIds =
-            relations.tagsBySession.get(current.id)?.map((tag) => tag.id) ?? [];
-        }
-      }
-
       const splitDate = toIsoDate(current.starts_at, current.start_timezone);
       const recurrence = payload.recurrence ?? {
         daysOfWeek: series.days_of_week,
@@ -1544,17 +1511,14 @@ export async function updateUserGroupSession({
       ) {
         throw new Error('invalid_recurrence_until');
       }
+      const notes = planNotes({ current, payload, series });
       const { affectedRows, newSeries } = await replaceSeriesFrom({
         day: splitDate,
         privateDb,
         series,
         values: {
           days_of_week: recurrence.daysOfWeek,
-          description: payload.description ?? current.description,
-          description_json:
-            payload.descriptionJson === undefined
-              ? current.description_json
-              : payload.descriptionJson,
+          ...notes.seriesNote,
           end_time: toTime(endsAt, endTimezone),
           end_timezone: endTimezone,
           group_id: current.group_id,
@@ -1573,23 +1537,12 @@ export async function updateUserGroupSession({
       for (const row of affectedRows) {
         const instanceDate = row.recurrence_instance_date;
         if (instanceDate && isExpectedSeriesDate(newSeries, instanceDate)) {
-          const occurrence = buildMissingOccurrence(
-            newSeries,
-            null,
-            instanceDate
-          );
           const { error: retainedError } = await privateDb
             .from('workspace_user_group_sessions')
             .update({
-              description: newSeries.description,
-              description_json: newSeries.description_json,
-              end_timezone: occurrence.endTimezone,
-              ends_at: occurrence.endsAt,
+              ...notes.noteFor(row),
+              ...buildPlannedSession(newSeries, instanceDate),
               series_id: newSeries.id,
-              source: 'admin_future_split',
-              start_timezone: occurrence.startTimezone,
-              starts_at: occurrence.startsAt,
-              title: newSeries.title,
             })
             .eq('ws_id', wsId)
             .eq('id', row.id);
@@ -1599,7 +1552,10 @@ export async function updateUserGroupSession({
 
         const { data: cancelled, error: cancelledError } = await privateDb
           .from('workspace_user_group_sessions')
-          .update({ status: 'cancelled' })
+          .update({
+            ...(row.id === current.id && notes.next),
+            status: 'cancelled',
+          })
           .eq('ws_id', wsId)
           .eq('id', row.id)
           .select('*')
@@ -1608,8 +1564,7 @@ export async function updateUserGroupSession({
         cancelledRows.push(cancelled as SessionRow);
       }
 
-      await takeOverCancelledSessions(privateDb, newSeries);
-      await materializeSeries(privateDb, newSeries.id, newSeries.until_date);
+      const existingIds = await fillSeries(privateDb, newSeries);
 
       const { data: rowsData, error: rowsError } = await privateDb
         .from('workspace_user_group_sessions')
@@ -1623,15 +1578,28 @@ export async function updateUserGroupSession({
       const rows = ((rowsData ?? []) as SessionRow[]).filter(
         (row) => !cancelledIds.has(row.id)
       );
-      await Promise.all(
-        rows.map((row) =>
-          syncSessionRelations(privateDb, wsId, row.id, {
-            files: relationPayload.files,
-            tagIds: relationPayload.tagIds,
-            tagNames: relationPayload.tagNames,
-          })
-        )
-      );
+      // On another weekday, the first new session takes the place of the chosen one.
+      const replacement = cancelledIds.has(current.id)
+        ? rows.find((row) => !existingIds.has(row.id))
+        : undefined;
+      if (replacement?.recurrence_instance_date === newSeries.start_date) {
+        Object.assign(replacement, notes.next);
+        const { error: noteError } = await privateDb
+          .from('workspace_user_group_sessions')
+          .update(notes.next)
+          .eq('ws_id', wsId)
+          .eq('id', replacement.id);
+        if (noteError) throw noteError;
+      }
+      await syncChangedRelations({
+        chosenId: replacement?.id ?? current.id,
+        currentId: current.id,
+        existingIds,
+        payload,
+        privateDb,
+        rows,
+        wsId,
+      });
 
       return serializeSessions(supabase, wsId, [...rows, ...cancelledRows]);
     }
@@ -1640,7 +1608,10 @@ export async function updateUserGroupSession({
   const { data, error } = await privateDb
     .from('workspace_user_group_sessions')
     .update({
-      description: payload.description ?? current.description,
+      description:
+        payload.description === undefined
+          ? current.description
+          : payload.description,
       description_json:
         payload.descriptionJson === undefined
           ? current.description_json

@@ -22,7 +22,7 @@ import type {
 export type { SeriesRow, SessionRow } from './session-schedule-types';
 
 export const DEFAULT_TIMEZONE = 'Asia/Ho_Chi_Minh';
-const ROLLING_MONTHS = 12;
+export const ROLLING_MONTHS = 12;
 
 export function privateClient(
   client: TypedSupabaseClient
@@ -266,7 +266,7 @@ export async function serializeSessions(
   );
 }
 
-async function resolveTagIds(
+export async function resolveTagIds(
   privateDb: UntypedSchemaClient,
   wsId: string,
   tagIds: string[] | undefined,

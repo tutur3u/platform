@@ -76,6 +76,48 @@ describe('changing this session and all after it', () => {
   });
 });
 
+describe('a cancelled session whose day comes back into the plan', () => {
+  it('is not planned again after a move to the wrong first day and back', async () => {
+    const db = await weekendClass();
+    const saturday = db.on('2026-12-19').id;
+    await db.move('2026-12-19', '2026-12-20', '17:45');
+    await db.move('2026-12-20', '2026-12-19', '17:45');
+
+    expect(await db.missing()).toEqual([]);
+    expect(db.held()).not.toContain('12-19 17:45');
+    await restoreUserGroupSession({ ...db.call, sessionId: saturday });
+    expect(db.held()).toContain('12-19 17:45');
+  });
+
+  it('is not planned again when a single session brings its weekday back', async () => {
+    const db = await weekendClass();
+    await db.move('2026-12-19', '2026-12-19', '17:30', [6]);
+    await db.move('2026-12-19', '2026-12-19', '17:45');
+    const single = await createUserGroupSession({
+      ...db.call,
+      payload: {
+        ...slot('2026-12-27', '17:45'),
+        endTimezone: zone,
+        groupId,
+        startTimezone: zone,
+      },
+    });
+    await reconcileDetachedUserGroupSession({
+      ...db.call,
+      payload: { mode: 'weekly' },
+      sessionId: (single as { id: string }).id,
+    });
+
+    expect(await db.missing()).toEqual([]);
+    expect(db.held().filter((day) => /^(12-20|01-03|01-10)/.test(day))).toEqual(
+      []
+    );
+    const [sunday] = db.storedOn('2027-01-03');
+    await restoreUserGroupSession({ ...db.call, sessionId: sunday?.id ?? '' });
+    expect(db.held()).toContain('01-03 17:45');
+  });
+});
+
 describe('a cancelled session', () => {
   const saturdays = ['12-26 17:45', '01-02 17:45', '01-09 17:45'];
 

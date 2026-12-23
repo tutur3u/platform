@@ -75,3 +75,17 @@ export function buildMissingOccurrence(
     title: series.title,
   };
 }
+
+/** What the session of a weekly series on a day takes from the plan, without its note. */
+export function buildPlannedSession(series: SeriesRow, date: string) {
+  const { endsAt, startsAt } = buildMissingOccurrence(series, null, date);
+  return {
+    end_timezone: series.end_timezone,
+    ends_at: endsAt,
+    group_id: series.group_id,
+    source: series.source ?? 'series',
+    start_timezone: series.start_timezone,
+    starts_at: startsAt,
+    title: series.title,
+  };
+}
