@@ -435,9 +435,8 @@ describe('checkpoint writes around a hidden amount', () => {
 
   it('does not move a checkpoint to before it', async () => {
     addCheckpoint(15);
-    const { PATCH } = await import(
-      '../walletId/checkpoints/checkpointId/route.js'
-    );
+    const { PATCH } =
+      await import('../walletId/checkpoints/checkpointId/route.js');
 
     const moved = await PATCH(
       send('PATCH', { checked_at: day(5) }),
