@@ -5,6 +5,7 @@ import {
   barAddress,
   barAppAt,
   barPageUrl,
+  drawnBeside,
   inkOn,
   isBarApp,
 } from '../src/main/app-bar.ts';
@@ -40,6 +41,24 @@ test('the bar page runs no script and asks for nothing', () => {
     for (const app of BAR_APPS)
       assert.ok(page.includes(`data-app="${app}"`) && page.includes(text[app]));
   }
+});
+
+test('a page is told about the bar only while the bar is beside it', () => {
+  for (const url of [
+    'https://tuturuuu.com/personal',
+    'https://meet.tuturuuu.com/',
+    'https://tuturuuu.com/calendar/personal',
+  ])
+    assert.equal(drawnBeside(url), 'apps', url);
+  for (const url of [
+    'https://tuturuuu.com/login',
+    'https://tuturuuu.com/finance/verify-token',
+    'https://tuturuuu.com/',
+    'https://evil.example/personal',
+    'data:text/html,offline',
+    '',
+  ])
+    assert.equal(drawnBeside(url), '', url);
 });
 
 test('the bar hides on sign-in pages and stays readable on any colour', () => {

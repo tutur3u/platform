@@ -80,7 +80,7 @@ const SINGLE_PAGES = new Set(
   parent-invite parent-links p partners pitch play portfolio pricing privacy
   products qr-generator s saved security settings share shared shortener
   socials solutions spaces store task-link-preview terms u ui users
-  visualizations women-in-tech workshops world`.split(/\s+/)
+  visualizations women-in-tech workshops world worlds ~offline`.split(/\s+/)
 );
 
 export type AppPlace = {

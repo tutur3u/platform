@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { type WebContents, WebContentsView } from 'electron';
+import { drawnBeside } from './app-bar.ts';
 import { SESSION_PARTITION } from './config.ts';
 import type { AppPage } from './kept-apps.ts';
 import {
@@ -233,7 +234,9 @@ export class WebPage implements AppPage {
       this.#moved(url, true);
     });
     contents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
-      if (isMainFrame) this.#moved(url, false);
+      if (!isMainFrame) return;
+      contents.send('page:beside', drawnBeside(url));
+      this.#moved(url, false);
     });
     contents.on(
       'did-fail-load',
@@ -254,6 +257,10 @@ export class WebPage implements AppPage {
     contents.on('destroyed', () => {
       this.#settleDrawn();
       events.closed(this);
+    });
+    // Asked before the page paints, so its first picture is right already.
+    contents.ipc.on('page:beside', (event, url: unknown) => {
+      event.returnValue = typeof url === 'string' ? drawnBeside(url) : '';
     });
     contents.ipc.on('page:answering', () => {
       if (this.#closing) contents.close({ waitForBeforeUnload: true });

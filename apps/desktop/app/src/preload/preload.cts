@@ -6,6 +6,28 @@ contextBridge.exposeInMainWorld(
   Object.freeze({ channel: 'nightly', platform: process.platform })
 );
 
+const BESIDE = 'data-desktop-shell';
+/** What the app draws beside this page. The web apps use it for looks only. */
+let beside: unknown = ipcRenderer.sendSync('page:beside', location.href);
+
+/** Marks the document again if the page has cleared or replaced it. */
+function markDocument(): void {
+  const root = document.documentElement;
+  if (!root) return;
+  documentChanges.observe(root, { attributeFilter: [BESIDE] });
+  if (typeof beside !== 'string' || !beside) root.removeAttribute(BESIDE);
+  else if (root.getAttribute(BESIDE) !== beside)
+    root.setAttribute(BESIDE, beside);
+}
+const documentChanges = new MutationObserver(markDocument);
+documentChanges.observe(document, { childList: true });
+markDocument();
+
+ipcRenderer.on('page:beside', (_event, value: unknown) => {
+  beside = value;
+  markDocument();
+});
+
 const FIRST_PAINT = 'first-contentful-paint';
 /** The first picture is often half a page: wait until it stops changing. */
 const QUIET_MS = 150;

@@ -52,6 +52,14 @@ export function barAppAt(url: string): string | null {
   return placeOf(url)?.app ?? null;
 }
 
+/**
+ * What the app draws beside this page, as a list with spaces between. The web
+ * apps read it to leave out what would show twice. It is about looks only.
+ */
+export function drawnBeside(url: string): string {
+  return barAppAt(url) ? 'apps' : '';
+}
+
 /** A page without any script or request; its preload answers the clicks. */
 export function barPageUrl(text: Strings, locale: string): string {
   const buttons = BAR_APPS.map(

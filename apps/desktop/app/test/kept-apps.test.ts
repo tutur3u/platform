@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { APEX_APPS, isLauncherLink, placeOf } from '../src/main/app-place.ts';
 import { type Identity, identityOf } from '../src/main/identity.ts';
@@ -175,6 +175,38 @@ test('only a workspace counts as a workspace in an address', () => {
   }
   for (const path of ['/w2', '/forms/w2', '/learn/w2/courses', '/tasks/w2'])
     assert.equal(placeOf(at(path))?.workspace, 'w2', path);
+});
+
+test('no page of a web app is taken for a workspace', () => {
+  const apps = new URL('../../../', import.meta.url);
+  const found: string[] = [];
+  /** Names the pages beside `[wsId]`, through folders that add no address. */
+  const walk = (app: string, folder: URL) => {
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      const { name } = entry;
+      if (!entry.isDirectory()) continue;
+      const inside = new URL(`${encodeURIComponent(name)}/`, folder);
+      if (name === '[locale]' || /^\(.*\)$/.test(name)) walk(app, inside);
+      else if (!/^[[_.]/.test(name) && hasPage(inside))
+        found.push(app ? `/${app}/${name}` : `/${name}`);
+    }
+  };
+  const hasPage = (folder: URL): boolean =>
+    readdirSync(folder, { withFileTypes: true }).some((entry) =>
+      entry.isDirectory()
+        ? hasPage(new URL(`${encodeURIComponent(entry.name)}/`, folder))
+        : /^page\.\w+$/.test(entry.name)
+    );
+  for (const app of ['', ...APEX_APPS]) {
+    const names = [`${app || 'web'}/src/app/`, `${app}-app/src/app/`];
+    for (const name of names) {
+      const folder = new URL(name, apps);
+      if (existsSync(folder)) walk(app, folder);
+    }
+  }
+  assert.ok(found.includes('/lettin/worlds') && found.length > 100);
+  const mistaken = found.filter((path) => placeOf(at(path))?.workspace);
+  assert.deepEqual(mistaken, []);
 });
 
 test('a visited app comes back without loading, where it was left', async () => {
