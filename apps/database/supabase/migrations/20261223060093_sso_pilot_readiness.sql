@@ -22,7 +22,7 @@
 -- Apply it at a quiet time: the foreign keys to auth.users hold a lock that
 -- makes sign-ins wait until it commits, and lock_timeout ends it after five
 -- seconds if it cannot get one.
--- Rollback: apps/database/rollbacks/20261222122500_sso_pilot_readiness.rollback.sql
+-- Rollback: apps/database/rollbacks/20261223060093_sso_pilot_readiness.rollback.sql
 
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';
@@ -101,7 +101,7 @@ CREATE TRIGGER sso_require_approved_email BEFORE UPDATE OF outcome ON private.ss
 -- 100,000 more starts. This limits growth; it does not clear a burst. SKIP LOCKED
 -- keeps a start from waiting for another. now() is stable, so the index on
 -- expires_at ends the search at the first newer row; clock_timestamp() is volatile
--- and would make every start read the whole table.
+-- and would read the whole table whenever fewer than two old rows are left.
 CREATE FUNCTION private.sso_remove_old_transactions() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN

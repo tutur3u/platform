@@ -28,9 +28,9 @@ const ADDITIONAL_TESTS = [
 // production rollback runs as (`postgres`, not the superuser that runs the
 // tests), so a missing CREATEROLE, ADMIN OPTION or ownership fails here.
 const PILOT_ROLLBACK =
-  'apps/database/rollbacks/20261222122500_sso_pilot_readiness.rollback.sql';
+  'apps/database/rollbacks/20261223060093_sso_pilot_readiness.rollback.sql';
 const PILOT_MIGRATION =
-  'apps/database/supabase/migrations/20261222122500_sso_pilot_readiness.sql';
+  'apps/database/supabase/migrations/20261223060093_sso_pilot_readiness.sql';
 const ROLLBACK_REHEARSALS = [
   {
     file: PILOT_ROLLBACK,

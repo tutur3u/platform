@@ -475,7 +475,7 @@ has the order of work, the variables and secrets, and how to stop.
    type-check, protocol/route and database-contract CI. Apply migrations through
    authorized staging/production workflows and verify their separate results;
    never manually push schema changes. Apply
-   `20261222122500_sso_pilot_readiness` at a quiet time: its foreign keys to
+   `20261223060093_sso_pilot_readiness` at a quiet time: its foreign keys to
    `auth.users` make sign-ins wait until it commits, and it gives up after five
    seconds without a lock. It approves no address: a manager must approve the
    address of everyone who was named before it. Run its rollback at a quiet time

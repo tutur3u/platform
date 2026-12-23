@@ -1,4 +1,4 @@
--- Rollback of 20261222122500_sso_pilot_readiness.sql.
+-- Rollback of 20261223060093_sso_pilot_readiness.sql.
 -- Turn the SAML flag off first. Clients on email NameID are disabled and set
 -- to persistent, because the earlier schema allows nothing else. While rolled
 -- back, no address is checked. The approved-address table stays, unused, so
