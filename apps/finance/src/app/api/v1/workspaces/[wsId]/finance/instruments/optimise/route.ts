@@ -64,7 +64,7 @@ const OptimiseBodySchema = z.object({
   rollover_lot_id: z.guid().optional(),
 });
 
-/** The lot as held, and the same certificates bought on `from`. */
+/** The lot as held, and the same certificates bought at face value on `from`. */
 function rolloverContexts(
   current: LotContext,
   activeTable: RateTable,
@@ -75,6 +75,7 @@ function rolloverContexts(
     fresh: {
       lot: {
         ...current.lot,
+        pricePerCertificate: undefined,
         purchaseDate: from,
         rateTableId: activeTable.id,
         tierIndex: tierAtPurchase(

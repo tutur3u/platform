@@ -143,6 +143,7 @@ const SAFE_CLIENT_ERROR_PREFIXES = [
   'New rate tables must be draft or active',
   'Invalid coupon',
   'No matching rate table tier',
+  'Price paid must',
 ];
 
 function isSafeClientMessage(message: string): boolean {
@@ -307,6 +308,75 @@ export async function refuseCentsCurrency(
   return isWholeUnitCurrency(value) ? null : centsCurrencyResponse(value);
 }
 
+interface RateRow {
+  effective_from?: string;
+  effective_to?: string | null;
+  id?: string;
+  status?: string;
+  tier_index?: number;
+  version?: number;
+}
+
+interface RateQuery extends PromiseLike<{
+  data: RateRow[] | null;
+  error: RpcErrorLike | null;
+}> {
+  eq: (column: string, value: string) => RateQuery;
+}
+
+interface RateClient {
+  from: (table: string) => { select: (columns: string) => RateQuery };
+}
+
+/**
+ * Refuses a new lot without a tier when its rate table has several. Banks differ
+ * in what sets the tier (the whole purchase, or each certificate), so a person
+ * compares with the bank's rate and chooses. A table with one tier needs no
+ * choice, and a missing table is left to the database to report.
+ */
+export async function refuseUnconfirmedTier(
+  sbAdmin: TypedSupabaseClient,
+  wsId: string,
+  lot: { productId: string; purchaseDate: string; rateTableId?: string | null }
+): Promise<NextResponse | null> {
+  const client = sbAdmin.schema('private') as unknown as RateClient;
+  const tables = await client
+    .from('finance_rate_tables')
+    .select('id, version, status, effective_from, effective_to')
+    .eq('ws_id', wsId)
+    .eq('product_id', lot.productId);
+  if (tables.error) return mapInstrumentRpcError(tables.error);
+  const date = lot.purchaseDate;
+  // The same choice create_finance_instrument_lot makes.
+  const table = lot.rateTableId
+    ? tables.data?.find((row) => row.id === lot.rateTableId)
+    : tables.data
+        ?.filter(
+          (row) =>
+            (row.status === 'active' || row.status === 'superseded') &&
+            (row.effective_from ?? '') <= date &&
+            (!row.effective_to || row.effective_to >= date)
+        )
+        .sort((a, b) => (b.version ?? 0) - (a.version ?? 0))[0];
+  if (!table?.id) return null;
+
+  const tiers = await client
+    .from('finance_rate_table_tiers')
+    .select('tier_index')
+    .eq('ws_id', wsId)
+    .eq('table_id', table.id);
+  if (tiers.error) return mapInstrumentRpcError(tiers.error);
+  const count = tiers.data?.length ?? 0;
+  if (count <= 1) return null;
+  return NextResponse.json(
+    {
+      code: 'tier_required',
+      message: `This rate table has ${count} tiers. Compare their rates with the bank's and choose one, from T1 to T${count}. Nothing was saved.`,
+    },
+    { status: 400 }
+  );
+}
+
 export function detectFallingRates(
   cells: Array<{ band_index: number; tier_index: number; annual_rate: number }>
 ): Array<{
@@ -377,6 +447,12 @@ export function sanitizeLotMutationResponse(
     tier_index: maskWhenRedacted(row, 'tier_index', redacted),
     quantity: maskWhenRedacted(row, 'quantity', redacted),
     face_value: maskWhenRedacted(row, 'face_value', redacted),
+    price_per_certificate: maskWhenRedacted(
+      row,
+      'price_per_certificate',
+      redacted
+    ),
+    tier_is_manual: maskWhenRedacted(row, 'tier_is_manual', redacted),
     purchase_date: row.purchase_date ?? null,
     underlying_series: row.underlying_series ?? null,
     coupon_anchor_date: row.coupon_anchor_date ?? null,

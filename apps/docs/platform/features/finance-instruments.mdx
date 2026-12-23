@@ -1,6 +1,6 @@
 ---
 title: "Certificates of deposit"
-description: "Currency, sale, void, date and rate rules for certificate lots in Tuturuuu Finance."
+description: "Currency, price, tier, sale, void, date and rate rules for certificate lots in Tuturuuu Finance."
 audience: users
 ---
 
@@ -57,6 +57,40 @@ series schedule, leave an amount you do not know yet empty.
 
 Interest rates have at most 2 decimals.
 
+## Price paid
+
+A lot can cost more or less than its face value. Enter what was paid for the
+whole lot in **Total price paid**, or leave it empty when each certificate cost
+its face value. The total must divide evenly by the number of certificates;
+otherwise the form and the database refuse it. Enter certificates with different
+prices as separate lots. The price cannot be changed later: void the lot and
+enter it again.
+
+The return, the money given back at a sale, the rate tier, the totals, the
+projection and the cash plan all follow the price paid. The return is calculated
+and rounded for one certificate, then multiplied by the number sold, so selling a
+lot in parts gives the same amounts as the certificates sold together on the same
+days. The face value stays visible as its own amount.
+
+A purchase linked to a transaction that already exists must be for exactly the
+price paid. New certificates in the projection and in a rollover comparison are
+assumed to be bought at face value, because a later price is not known.
+
+## Rate tiers
+
+When a rate table has several tiers, the form suggests the one the amount paid
+falls in and shows its rates. A person compares them with the bank's and chooses,
+because banks differ in what sets the tier. Without a choice the lot is not saved.
+A table with one tier needs no choice. An amount equal to a tier's upper bound
+belongs to that tier.
+
+A lot keeps its tier, also after a partial sale. **Lot detail** says when a person
+chose another tier than the calculated one.
+
+In the API, `price_paid` is the total for the lot and `tier_index` counts from 0.
+Both are optional, except that `tier_index` is required for a table with several
+tiers.
+
 ## Selling and voiding
 
 A sale covers one certificate or the whole lot. The sale form shows the expected
@@ -108,6 +142,10 @@ server records one id once, so the retry cannot create a second entry. Without
 ## Regression coverage
 
 - Database rules: `apps/database/supabase/tests/finance-instruments-integrity-guards.sql`
+- Price paid and tiers: `apps/database/supabase/tests/finance-instruments-price-paid.sql`,
+  `packages/finance-core/src/instruments/price-paid.test.ts`,
+  `packages/apis/src/finance/instruments/price-and-tier.test.ts`, `price-paid.test.ts` beside
+  the instrument routes, and `apps/finance/src/components/instruments/lot-terms.test.tsx`
 - Forms and voids: `apps/finance/src/components/instruments/lot-dialogs.test.tsx`
 - Currencies with cents: `packages/apis/src/finance/instruments/cents-currency.test.ts` and
   `apps/finance/src/components/instruments/whole-amounts.test.tsx`

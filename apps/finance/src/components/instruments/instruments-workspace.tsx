@@ -259,6 +259,7 @@ export function InstrumentsWorkspace({
             : undefined
         }
         series={portfolio.series}
+        rateTables={portfolio.rate_tables}
         wallets={wallets}
         canCreateConfidential={canCreateConfidential}
         onCreated={refresh}

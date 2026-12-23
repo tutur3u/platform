@@ -56,22 +56,33 @@ function roundHalfUp(n: bigint, d: bigint): number {
 }
 
 /**
- * Table return of ONE certificate sold after `days` days at `rate`
- * (hundredths of a percent a year): round(face * rate * days / 365).
- * Rounding is per certificate; a lot's return is quantity times this.
+ * What one certificate of the lot cost. The bank pays the return on this
+ * amount, and gives it back when the certificate is sold.
+ */
+export function certificatePrice(
+  lot: Pick<InstrumentLot, 'faceValue' | 'pricePerCertificate'>
+): number {
+  return lot.pricePerCertificate ?? lot.faceValue;
+}
+
+/**
+ * Table return of ONE certificate bought for `price` and sold after `days` days
+ * at `rate` (hundredths of a percent a year): round(price * rate * days / 365).
+ * Rounding is per certificate, as the bank does it; a lot's return is quantity
+ * times this. `dispose_finance_instrument_lot` in the database does the same.
  */
 export function certificateReturn(
-  faceValue: number,
+  price: number,
   rate: number,
   days: number
 ): number {
   if (days <= 0 || rate === 0) return 0;
-  if (Number.isSafeInteger(faceValue) && Number.isSafeInteger(rate)) {
+  if (Number.isSafeInteger(price) && Number.isSafeInteger(rate)) {
     // Exact in plain numbers while the doubled numerator is a safe integer.
     const scale = Number(RATE_SCALE) * DAY_COUNT_BASIS;
-    const doubled = 2 * faceValue * rate * days + scale;
+    const doubled = 2 * price * rate * days + scale;
     if (
-      faceValue >= 0 &&
+      price >= 0 &&
       rate > 0 &&
       Number.isInteger(days) &&
       Number.isSafeInteger(doubled)
@@ -80,7 +91,7 @@ export function certificateReturn(
     }
   }
   return roundHalfUp(
-    BigInt(faceValue) * BigInt(rate) * BigInt(days),
+    BigInt(price) * BigInt(rate) * BigInt(days),
     RATE_SCALE * BigInt(DAY_COUNT_BASIS)
   );
 }
@@ -157,6 +168,10 @@ export function saleBreakdown(
   if (!Number.isSafeInteger(lot.faceValue) || lot.faceValue <= 0) {
     throw new RangeError('The face value must be a positive safe integer.');
   }
+  const price = certificatePrice(lot);
+  if (!Number.isSafeInteger(price) || price <= 0) {
+    throw new RangeError('The price paid must be a positive safe integer.');
+  }
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > lot.quantity) {
     throw new RangeError(`Quantity must be 1..${lot.quantity}.`);
   }
@@ -169,9 +184,8 @@ export function saleBreakdown(
   // Exact arithmetic: intermediate sums can pass 2^53 even when the result
   // is safe, and a float sum there is off by a unit.
   const q = BigInt(quantity);
-  const principalN = q * BigInt(lot.faceValue);
-  const tableReturnN =
-    q * BigInt(certificateReturn(lot.faceValue, rate, daysHeld));
+  const principalN = q * BigInt(price);
+  const tableReturnN = q * BigInt(certificateReturn(price, rate, daysHeld));
   const couponsNettedN =
     q * received.reduce((s, c) => s + BigInt(c.amountPerCertificate), 0n);
   const principal = toSafeAmount(principalN);
@@ -223,6 +237,7 @@ export function rateChanges(
 ): RateChange[] {
   assertPinnedTable(lot, table);
   const held = daysBetween(lot.purchaseDate, fromDate);
+  const price = certificatePrice(lot);
   const out: RateChange[] = [];
   table.bands.forEach((band, i) => {
     if (i === 0 || band.minDays <= held) return;
@@ -237,11 +252,11 @@ export function rateChanges(
       rateAfter: after,
       tableReturnBefore: toSafeAmount(
         BigInt(lot.quantity) *
-          BigInt(certificateReturn(lot.faceValue, before, band.minDays - 1))
+          BigInt(certificateReturn(price, before, band.minDays - 1))
       ),
       tableReturnAfter: toSafeAmount(
         BigInt(lot.quantity) *
-          BigInt(certificateReturn(lot.faceValue, after, band.minDays))
+          BigInt(certificateReturn(price, after, band.minDays))
       ),
     });
   });

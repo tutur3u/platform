@@ -24,7 +24,12 @@ import {
 import { lastBandDay, MAX_RATE, rateFor, tierAtPurchase } from './rate-table';
 import { createSaleScan } from './sale-scan';
 import type { IsoDate, RateTable } from './types';
-import { certificateReturn, couponsReceived, lastSaleDate } from './valuation';
+import {
+  certificatePrice,
+  certificateReturn,
+  couponsReceived,
+  lastSaleDate,
+} from './valuation';
 
 export {
   addYears,
@@ -282,7 +287,8 @@ export function simulateReinvestScenario(
       buyDate: input.lot.purchaseDate,
       sellDay: toDayNumber(input.planSaleDate),
       sellDate: input.planSaleDate,
-      amt: input.initialValue ?? input.lot.quantity * input.lot.faceValue,
+      amt:
+        input.initialValue ?? input.lot.quantity * certificatePrice(input.lot),
       certs: input.lot.quantity,
       tierIndex: input.lot.tierIndex,
       remainder: 0,

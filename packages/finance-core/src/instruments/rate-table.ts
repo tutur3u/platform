@@ -184,7 +184,7 @@ export function findBandIndex(table: RateTable, days: number): number {
 }
 
 /**
- * Tier pinned on a new lot: from the lot value at purchase (face value times
+ * Tier of a new purchase at face value: from the lot value (face value times
  * quantity). Bounds are inclusive. The tier never changes afterwards.
  */
 export function tierAtPurchase(

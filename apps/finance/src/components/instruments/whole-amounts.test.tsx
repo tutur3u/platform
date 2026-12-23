@@ -162,6 +162,7 @@ const addLot = (product: InstrumentProduct) => (
     onOpenChange={() => {}}
     open
     products={[product]}
+    rateTables={[]}
     series={[]}
     wallets={WALLETS}
     wsId="ws-1"

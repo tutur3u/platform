@@ -310,6 +310,7 @@ describe('coupon and lot forms', () => {
         onOpenChange={() => {}}
         open={open}
         products={[PRODUCT]}
+        rateTables={[]}
         series={[]}
         wallets={WALLETS}
         wsId="ws-1"

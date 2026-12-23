@@ -198,7 +198,7 @@ describe('payoff chart', () => {
     await chart();
     expect(curveRequests()[1]).toBe('value?changes=0&curve=1&lotId=lot-2');
     // Its amounts are in dollars although the workspace uses dong.
-    expect(screen.getByText(/\$300,000,/)).toBeTruthy();
+    expect(screen.getAllByText(/\$300,000,/).length).toBeGreaterThan(1);
   });
 
   it('says when a lot has too much for a chart', async () => {

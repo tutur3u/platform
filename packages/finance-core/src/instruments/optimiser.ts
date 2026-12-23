@@ -347,7 +347,8 @@ export interface RolloverComparison {
  * Sell a lot on `opts.from` and buy the same number of certificates on the
  * current table (`fresh`, pinned by the caller with its own tier and
  * coupons). Coupons already paid lower the proceeds, so the gap is topped up
- * from cash that would otherwise earn the alternative rate.
+ * from cash that would otherwise earn the alternative rate. The new ones are
+ * bought at face value: nobody knows a later price yet.
  */
 export function compareRollover(
   ctx: LotContext,
@@ -357,6 +358,7 @@ export function compareRollover(
   if (
     fresh.lot.quantity !== ctx.lot.quantity ||
     fresh.lot.faceValue !== ctx.lot.faceValue ||
+    fresh.lot.pricePerCertificate !== undefined ||
     fresh.lot.purchaseDate !== opts.from
   ) {
     throw new RangeError(
