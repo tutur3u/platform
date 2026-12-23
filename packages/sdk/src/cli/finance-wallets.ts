@@ -4,6 +4,11 @@ import {
   confirmDevboxSetupQuestion,
 } from './devbox-setup-checkout';
 import type { FinanceCommandInput } from './finance';
+import {
+  formatFinanceAmount,
+  formatWalletBalance,
+  isBalanceHidden,
+} from './finance-balance-format';
 import { paginateFinanceArray } from './finance-pagination';
 import { getFinancePositionalName, getWalletPayload } from './finance-payloads';
 import { getRequiredFinanceId } from './finance-resources';
@@ -79,13 +84,6 @@ export function withArchivedFlag(wallet: unknown) {
   return { ...asRecord(wallet), archived: isArchivedWallet(wallet) };
 }
 
-function formatAmount(value: unknown) {
-  if (typeof value !== 'number') return value ?? '';
-  return new Intl.NumberFormat('en', { maximumFractionDigits: 2 }).format(
-    value
-  );
-}
-
 /** Table row for a wallet, with an Archived column holding the archive time. */
 export function getWalletTableRow(wallet: unknown) {
   const row = asRecord(wallet);
@@ -93,7 +91,7 @@ export function getWalletTableRow(wallet: unknown) {
     Name: asString(row.name) ?? 'Untitled wallet',
     Id: asString(row.id) ?? '',
     Type: asString(row.type) ?? '',
-    Balance: formatAmount(row.balance),
+    Balance: formatWalletBalance(row),
     Currency: asString(row.currency) ?? '',
     Archived: asString(row.archived_at) ?? '',
   };
@@ -104,18 +102,22 @@ function getWalletBalanceView(wallet: unknown) {
   return {
     id: asString(record.id),
     name: asString(record.name),
-    balance: asNumber(record.balance) ?? 0,
+    balance: isBalanceHidden(record) ? null : (asNumber(record.balance) ?? 0),
     currency: asString(record.currency),
+    ...(isBalanceHidden(record) ? { is_balance_hidden: true } : {}),
   };
 }
 
 // Archived wallets stay in balance totals: an empty one adds nothing, and one
-// that still holds money is still the workspace's money.
+// that still holds money is still the workspace's money. A wallet with a hidden
+// balance is left out, and the summary says how many are.
 function getWalletBalanceSummary(wallets: unknown[]) {
   const balanceRows = wallets.map(getWalletBalanceView);
+  const hiddenCount = balanceRows.filter(isBalanceHidden).length;
   const totalsByCurrency = new Map<string, number>();
 
   for (const wallet of balanceRows) {
+    if (wallet.balance === null) continue;
     const currency = wallet.currency || 'UNKNOWN';
     totalsByCurrency.set(
       currency,
@@ -128,6 +130,7 @@ function getWalletBalanceSummary(wallets: unknown[]) {
     totals: [...totalsByCurrency.entries()]
       .sort(([left], [right]) => left.localeCompare(right))
       .map(([currency, balance]) => ({ currency, balance })),
+    ...(hiddenCount > 0 ? { hidden_balance_count: hiddenCount } : {}),
   };
 }
 
@@ -141,14 +144,17 @@ function readBalance(value: unknown) {
 /** Warning for archiving a wallet whose balance is not known to be zero. */
 export function getArchiveBalanceWarning(wallet: unknown) {
   const record = asRecord(wallet);
+  const name = asString(record.name) || 'This wallet';
+  if (isBalanceHidden(record)) {
+    return `The balance of ${name} is hidden from you, so it may still hold money. Archived wallets keep their history and still count toward balance totals, but are no longer offered for new transactions.`;
+  }
   const balance = readBalance(record.balance);
   if (balance === 0) return null;
-  const name = asString(record.name) || 'This wallet';
   if (balance === undefined) {
     return `The balance of ${name} could not be read. Archived wallets keep their history and still count toward balance totals, but are no longer offered for new transactions.`;
   }
   const currency = asString(record.currency);
-  return `${name} still has a balance of ${formatAmount(balance)}${
+  return `${name} still has a balance of ${formatFinanceAmount(balance)}${
     currency ? ` ${currency}` : ''
   }. Archived wallets keep their history and still count toward balance totals, but are no longer offered for new transactions.`;
 }

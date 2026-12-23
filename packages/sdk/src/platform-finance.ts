@@ -57,6 +57,23 @@ export interface WalletCheckpoint {
   wallet_id: string;
 }
 
+/** A saved checkpoint of a wallet whose balance the member may not see. */
+export type SavedWalletCheckpoint =
+  | WalletCheckpoint
+  | (Omit<
+      WalletCheckpoint,
+      | 'current_ledger_balance'
+      | 'current_variance'
+      | 'ledger_balance'
+      | 'original_variance'
+    > & {
+      current_ledger_balance: null;
+      current_variance: null;
+      is_balance_hidden: true;
+      ledger_balance: null;
+      original_variance: null;
+    });
+
 export interface WalletCheckpointInterval {
   actual_delta: number;
   end_actual_balance: number;
@@ -74,6 +91,8 @@ export interface WalletCheckpointInterval {
 export interface WalletCheckpointListResponse {
   data: WalletCheckpoint[];
   intervals: WalletCheckpointInterval[];
+  /** The wallet has amounts the member may not see, so nothing is listed. */
+  is_balance_hidden?: true;
   latest: WalletCheckpoint | null;
 }
 
@@ -101,11 +120,13 @@ export interface WalletCheckpointCurrencyTotal {
 }
 
 export interface WalletCheckpointSummaryWallet {
-  balance: number;
+  /** Null when `is_balance_hidden`. */
+  balance: number | null;
   currency: string;
   icon: string | null;
   id: string;
   image_src: string | null;
+  is_balance_hidden?: true;
   name: string | null;
   type: string | null;
 }
@@ -339,7 +360,7 @@ export class FinanceClient {
     walletId: string,
     payload: WalletCheckpointPayload
   ) {
-    return this.api<WalletCheckpoint>(
+    return this.api<SavedWalletCheckpoint>(
       `/api/workspaces/${encodePathSegment(workspaceId)}/wallets/${encodePathSegment(walletId)}/checkpoints`,
       { body: payload, method: 'POST' }
     );
@@ -350,7 +371,7 @@ export class FinanceClient {
     payload: WalletCheckpointBatchPayload
   ) {
     return this.api<{
-      data: WalletCheckpoint[];
+      data: SavedWalletCheckpoint[];
       totals_by_currency: WalletCheckpointCurrencyTotal[];
     }>(
       `/api/workspaces/${encodePathSegment(workspaceId)}/wallets/checkpoints`,
@@ -638,7 +659,7 @@ export class FinanceClient {
     checkpointId: string,
     payload: Partial<WalletCheckpointPayload>
   ) {
-    return this.api<WalletCheckpoint>(
+    return this.api<SavedWalletCheckpoint>(
       `/api/workspaces/${encodePathSegment(workspaceId)}/wallets/${encodePathSegment(walletId)}/checkpoints/${encodePathSegment(checkpointId)}`,
       { body: payload, method: 'PATCH' }
     );
