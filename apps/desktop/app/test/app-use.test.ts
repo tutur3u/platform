@@ -73,8 +73,9 @@ test('nobody inherits the habits of another person', (t) => {
   nobody.belongsTo('ben');
   assert.equal(nobody.visited('docs', null), false);
   // Version 0.1.3 wrote no mark, so nobody knows whose counts these are.
-  writeFileSync(file, '{"personal":{"mail":9}}');
-  const old = new AppUse(file);
+  const before = join(folder, 'version-013.json');
+  writeFileSync(before, '{"personal":{"mail":9}}');
+  const old = new AppUse(before);
   assert.equal(old.visited('mail', null), false);
 });
 
