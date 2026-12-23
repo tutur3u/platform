@@ -281,6 +281,20 @@ describe('GET /tutoring/sessions', () => {
     expect(state.filters.filter(([method]) => method === 'in')).toEqual([]);
   });
 
+  it.each(['asc', 'desc'])('breaks slot ties by id (%s)', async (sort) => {
+    await list(`?sortOrder=${sort}&page=2`);
+
+    const ascending = sort === 'asc';
+    expect(
+      state.filters.filter(([method]) => ['order', 'range'].includes(method))
+    ).toEqual([
+      ['order', 'session_date', { ascending }],
+      ['order', 'start_time', { ascending }],
+      ['order', 'id', { ascending }],
+      ['range', 20, 39],
+    ]);
+  });
+
   it('shows linked make-up content over the stored text', async () => {
     state.sessions = {
       count: 1,

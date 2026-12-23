@@ -339,15 +339,95 @@ export async function getAccessibleCheckpointWindowStart(
     throw whitelistError;
   }
 
-  const windowStartsByWalletId = buildCheckpointWindowStarts(
+  // The rows are all for this wallet. Do not look the ID up again: the caller's
+  // spelling (such as uppercase) can differ from the stored one.
+  const [windowStart] = buildCheckpointWindowStarts(
     (whitelistRows ?? []) as WalletWhitelistWindowRow[]
-  );
+  ).values();
 
   return (
-    windowStartsByWalletId.get(walletId) ??
+    windowStart ??
     getCheckpointWindowStart({
       customDays: null,
       viewingWindow: null,
     })
   );
+}
+
+/** Whether the member may see checkpoint data for this wallet at this time. */
+export async function canAccessCheckpointAt(
+  context: CheckpointWalletContext,
+  walletId: string,
+  checkedAt: string
+) {
+  const windowStart = await getAccessibleCheckpointWindowStart(
+    context,
+    walletId
+  );
+
+  return !windowStart || isAtOrAfterWindowStart(checkedAt, windowStart);
+}
+
+/**
+ * Whether the member may see a reconciliation of this checkpoint. An interval
+ * also depends on the previous checkpoint, so both must be in the window.
+ */
+export async function canAccessCheckpointReconciliation(
+  context: CheckpointWalletContext,
+  {
+    basis,
+    checkpointId,
+    walletId,
+  }: {
+    basis: 'checkpoint' | 'interval';
+    checkpointId: string;
+    walletId: string;
+  }
+) {
+  const windowStart = await getAccessibleCheckpointWindowStart(
+    context,
+    walletId
+  );
+
+  if (!windowStart) {
+    return true;
+  }
+
+  const checkpointTimes = () =>
+    context.sbAdmin
+      .schema('private')
+      .from('workspace_wallet_checkpoints')
+      .select('checked_at')
+      .eq('wallet_id', walletId);
+
+  const { data: checkpoint, error } = await checkpointTimes()
+    .eq('id', checkpointId)
+    .maybeSingle();
+
+  if (error) {
+    throw error;
+  }
+
+  if (
+    !checkpoint ||
+    !isAtOrAfterWindowStart(checkpoint.checked_at, windowStart)
+  ) {
+    return false;
+  }
+
+  if (basis === 'checkpoint') {
+    return true;
+  }
+
+  const { data: previous, error: previousError } = await checkpointTimes()
+    .lt('checked_at', checkpoint.checked_at)
+    .order('checked_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (previousError) {
+    throw previousError;
+  }
+
+  return !!previous && isAtOrAfterWindowStart(previous.checked_at, windowStart);
 }

@@ -1,64 +1,92 @@
 import type { SupabaseClient } from '@tuturuuu/supabase';
 import type { Database } from '@tuturuuu/types';
+import {
+  canOwnUnlinkedAnswers,
+  createStoredAnswerQuestionResolver,
+  formatAnswerForQuestion,
+} from '../answer-utils';
+import type { AnswerLocale } from '../option-values';
 import type {
   FormAnswerValue,
+  FormDefinition,
   FormResponseAnswerRow,
   FormResponseRow,
 } from '../types';
 import { getPrivateFormsClient } from './client';
+import {
+  fetchAllRows,
+  fetchAllRowsByIds,
+  fetchMatchedResponseIds,
+} from './pagination';
 
 export async function fetchResponseAnswersByIds(
   supabase: SupabaseClient<Database>,
   responseIds: string[]
 ): Promise<FormResponseAnswerRow[]> {
   const formsClient = getPrivateFormsClient(supabase);
-  const answers: FormResponseAnswerRow[] = [];
-
-  for (let index = 0; index < responseIds.length; index += 500) {
-    const chunk = responseIds.slice(index, index + 500);
-
-    if (!chunk.length) {
-      continue;
-    }
-
-    const { data } = await formsClient
+  return fetchAllRowsByIds(responseIds, (chunk, from, to) =>
+    formsClient
       .from('form_response_answers')
-      .select('*')
-      .in('response_id', chunk);
-
-    answers.push(...(data ?? []));
-  }
-
-  return answers;
+      .select('*', { count: 'exact' })
+      .in('response_id', chunk)
+      .order('id')
+      .range(from, to)
+  );
 }
 
 export async function fetchResponseMetadataByIds(
   supabase: SupabaseClient<Database>,
   responseIds: string[]
-): Promise<
-  Array<Pick<FormResponseRow, 'id' | 'respondent_email' | 'respondent_user_id'>>
-> {
-  const responses: Array<
-    Pick<FormResponseRow, 'id' | 'respondent_email' | 'respondent_user_id'>
-  > = [];
+): Promise<FormResponseRow[]> {
   const formsClient = getPrivateFormsClient(supabase);
-
-  for (let index = 0; index < responseIds.length; index += 500) {
-    const chunk = responseIds.slice(index, index + 500);
-
-    if (!chunk.length) {
-      continue;
-    }
-
-    const { data } = await formsClient
+  return fetchAllRowsByIds(responseIds, (chunk, from, to) =>
+    formsClient
       .from('form_responses')
-      .select('id, respondent_email, respondent_user_id')
-      .in('id', chunk);
+      .select('*', { count: 'exact' })
+      .in('id', chunk)
+      .order('id')
+      .range(from, to)
+  );
+}
 
-    responses.push(...(data ?? []));
-  }
+/**
+ * Resolves the question of each answer in `answers`. Unless these are all the
+ * answers of the form, the others are read when an unlinked one may match a
+ * question by title, so a page or a search never decides differently.
+ */
+export async function loadStoredAnswerQuestionResolver(
+  supabase: SupabaseClient<Database>,
+  form: FormDefinition,
+  answers: FormResponseAnswerRow[],
+  isWholeForm: boolean
+) {
+  const formsClient = getPrivateFormsClient(supabase);
+  const questions = await fetchAllRows<{ id: string; created_at: string }>(
+    (from, to) =>
+      formsClient
+        .from('form_questions')
+        .select('id, created_at', { count: 'exact' })
+        .eq('form_id', form.id)
+        .order('id')
+        .range(from, to)
+  );
 
-  return responses;
+  const needsWholeForm =
+    !isWholeForm &&
+    answers.some((answer) => !answer.question_id) &&
+    questions.some((question) => canOwnUnlinkedAnswers(question.created_at));
+
+  return createStoredAnswerQuestionResolver(form, {
+    answers: needsWholeForm
+      ? await fetchResponseAnswersByIds(
+          supabase,
+          await fetchMatchedResponseIds(supabase, form.id, null)
+        )
+      : answers,
+    questionCreatedAt: new Map(
+      questions.map((question) => [question.id, question.created_at])
+    ),
+  });
 }
 
 export function serializeAnswerForStorage(answer: unknown) {
@@ -89,20 +117,39 @@ export function serializeAnswerForStorage(answer: unknown) {
   };
 }
 
-export function formatAnswerForDisplay(answer: FormResponseAnswerRow) {
-  if (typeof answer.answer_text === 'string' && answer.answer_text.trim()) {
-    return answer.answer_text;
-  }
+/**
+ * Answer rows as people read them: emails and task cards show the label of an
+ * option, not the value stored for it.
+ */
+export function describeAnswerRows(
+  form: FormDefinition,
+  rows: Array<
+    Pick<
+      FormResponseAnswerRow,
+      | 'question_id'
+      | 'question_title'
+      | 'question_type'
+      | 'answer_text'
+      | 'answer_json'
+    >
+  >,
+  locale?: AnswerLocale
+) {
+  const questions = new Map(
+    form.sections.flatMap((section) =>
+      section.questions.map((question) => [question.id, question] as const)
+    )
+  );
 
-  if (Array.isArray(answer.answer_json)) {
-    return answer.answer_json.join(', ');
-  }
-
-  if (typeof answer.answer_json === 'number') {
-    return String(answer.answer_json);
-  }
-
-  return '—';
+  return rows.map((row) => ({
+    question_title: row.question_title,
+    answer_text: formatAnswerForQuestion(
+      questions.get(row.question_id ?? ''),
+      extractStoredAnswerValue(row),
+      { locale, storedType: row.question_type }
+    ).value,
+    answer_json: null,
+  }));
 }
 
 export function extractStoredAnswerValue(

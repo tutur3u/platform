@@ -87,6 +87,8 @@ export function useRoomNavigation({
   onFollowStart,
   onReturn,
   access,
+  ready,
+  isOpen,
 }: {
   room: MeetRoomController;
   surface: CallSurfaceState;
@@ -110,6 +112,10 @@ export function useRoomNavigation({
   /** The person chose to return to their own view. */
   onReturn?: () => void;
   access: RoomViewAccess;
+  /** False until the person is in the call; requests wait until then. */
+  ready?: boolean;
+  /** Whether this person already has a view open. */
+  isOpen?: (view: MeetRoomView) => boolean;
 }) {
   const t = useTranslations('meet.call');
   const label = useSurfaceLabel();
@@ -233,6 +239,8 @@ export function useRoomNavigation({
       enabled: liveActivitiesEnabled(state),
       liveIds: selectLiveActivities(state).map((entry) => entry.id),
     },
+    ready,
+    isOpen,
   });
 
   // Give feedback when a targeted request is paced or has nobody to reach.

@@ -229,6 +229,34 @@ describe('wallet checkpoint UI', () => {
     });
   });
 
+  it('blocks an all-wallet check after an amount is cleared', async () => {
+    mocks.isConfidential = false;
+    mocks.listWallets.mockResolvedValue([
+      { balance: 50, currency: 'USD', id: 'wallet-1', name: 'Cash' },
+      { balance: 0, currency: 'VND', id: 'wallet-2', name: 'Bank' },
+    ]);
+    renderWithQueryClient(
+      <WalletTotalCheckDialog
+        wsId="ws-1"
+        canUpdateWallets
+        currency="USD"
+        defaultOpen
+      />
+    );
+    const usd = await screen.findByLabelText(
+      'actual_balance_with_currency:USD'
+    );
+    const vnd = screen.getByLabelText('actual_balance_with_currency:VND');
+    const save = screen.getByRole('button', { name: 'save_checkpoints' });
+    fireEvent.change(usd, { target: { value: '12' } });
+    fireEvent.change(vnd, { target: { value: '0' } });
+    expect(save).toBeEnabled();
+    fireEvent.change(usd, { target: { value: '' } });
+    expect(save).toBeDisabled();
+    fireEvent.click(save);
+    expect(mocks.createWalletCheckpointBatch).not.toHaveBeenCalled();
+  });
+
   it('preselects the configured reconciliation category', async () => {
     mocks.defaultReconciliationCategoryId = 'category-reconcile';
     mocks.listTransactionCategories.mockResolvedValue([

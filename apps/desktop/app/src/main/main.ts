@@ -1,0 +1,105 @@
+import { app, autoUpdater, Menu, session } from 'electron';
+import {
+  PRODUCT_NAME,
+  PROTOCOL_SCHEME,
+  SESSION_PARTITION,
+  UPDATE_FEED_URL,
+  UPDATE_INTERVAL_MS,
+} from './config.ts';
+import { protocolUrlFromArgv, resolveOpenLink } from './deep-link.ts';
+import { menuTemplate } from './menu.ts';
+import { PendingLogin } from './oauth.ts';
+import { hardenSession } from './session.ts';
+import { stringsFor } from './strings.ts';
+import { createUpdater } from './updater.ts';
+import { type AppWindow, createAppWindow } from './window.ts';
+
+const pendingLogin = new PendingLogin();
+let appWindow: AppWindow | null = null;
+/** A link that launched the app, held until the window can open it. */
+let launchUrl: string | null = null;
+
+function showWindow(initialUrl?: string): void {
+  if (appWindow) {
+    if (initialUrl) appWindow.open(initialUrl);
+    if (appWindow.window.isMinimized()) appWindow.window.restore();
+    appWindow.window.show();
+    return;
+  }
+  appWindow = createAppWindow({
+    locale: app.getLocale(),
+    text: stringsFor(app.getLocale()),
+    pendingLogin,
+    ...(initialUrl && { initialUrl }),
+  });
+  appWindow.window.on('closed', () => {
+    appWindow = null;
+  });
+}
+
+function handleProtocolUrl(raw: string): void {
+  if (!app.isReady()) {
+    launchUrl = raw;
+    return;
+  }
+  const target = resolveOpenLink(raw) ?? pendingLogin.resolve(raw);
+  if (!target) console.warn('[protocol] Ignored an unsupported link');
+  showWindow(target ?? undefined);
+}
+
+function start(): void {
+  const text = stringsFor(app.getLocale());
+  hardenSession(session.fromPartition(SESSION_PARTITION), text);
+
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate(
+      menuTemplate(text, {
+        open: (url) => showWindow(url),
+        back: () => appWindow?.window.webContents.navigationHistory.goBack(),
+        forward: () =>
+          appWindow?.window.webContents.navigationHistory.goForward(),
+        reload: () => appWindow?.reload(),
+      })
+    )
+  );
+
+  if (launchUrl) handleProtocolUrl(launchUrl);
+  else showWindow();
+
+  const updater = createUpdater({
+    feedUrl: UPDATE_FEED_URL,
+    isPackaged: app.isPackaged,
+    platform: process.platform,
+    loadBackend: () => autoUpdater,
+  });
+  updater.check();
+  setInterval(() => updater.check(), UPDATE_INTERVAL_MS);
+}
+
+app.setName(PRODUCT_NAME);
+app.enableSandbox();
+
+if (app.requestSingleInstanceLock()) {
+  // A packaged bundle declares the scheme; a source checkout must not take it.
+  if (app.isPackaged) app.setAsDefaultProtocolClient(PROTOCOL_SCHEME);
+  app.on('open-url', (event, url) => {
+    event.preventDefault();
+    handleProtocolUrl(url);
+  });
+  app.on('second-instance', (_event, argv) => {
+    const url = protocolUrlFromArgv(argv);
+    if (url) handleProtocolUrl(url);
+    else showWindow();
+  });
+  app.on('activate', () => showWindow());
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+  });
+  launchUrl = protocolUrlFromArgv(process.argv);
+  app.whenReady().then(start, (error: unknown) => {
+    console.error('[app] Startup failed', error);
+    app.exit(1);
+  });
+} else {
+  app.quit();
+}

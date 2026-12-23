@@ -50,6 +50,7 @@ export function SettingsPanel({
   isDirty,
   responseSummary,
   wsId,
+  canManageProjects = false,
   workspaceTaskLists = [],
 }: {
   form: StudioForm;
@@ -62,6 +63,7 @@ export function SettingsPanel({
   isDirty: boolean;
   responseSummary: FormResponseSummary;
   wsId: string;
+  canManageProjects?: boolean;
   workspaceTaskLists?: WorkspaceTaskListOption[];
 }) {
   const t = useTranslations('forms');
@@ -239,6 +241,7 @@ export function SettingsPanel({
 
         <NotificationsSettingsSection
           form={form}
+          canManageProjects={canManageProjects}
           workspaceTaskLists={workspaceTaskLists}
         />
 

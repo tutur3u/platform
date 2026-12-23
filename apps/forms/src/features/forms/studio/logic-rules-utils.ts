@@ -79,11 +79,17 @@ export function normalizeComparisonValue(
     return comparisonValue;
   }
 
+  // A value names one option; another option's label can have the same text.
+  if (
+    question.options.some((option) => option.value === comparisonValue.trim())
+  ) {
+    return comparisonValue.trim();
+  }
+
   const normalizedComparisonValue =
     normalizeMarkdownForComparison(comparisonValue);
   const matchedOption = question.options.find(
     (option) =>
-      option.value.trim().toLowerCase() === normalizedComparisonValue ||
       normalizeMarkdownForComparison(option.label) === normalizedComparisonValue
   );
 

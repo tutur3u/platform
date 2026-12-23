@@ -1,8 +1,11 @@
 import {
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
+  renameSync,
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -32,6 +35,7 @@ import {
 //   plan       validate the families input against families.json
 //   env-guard  refuse a build env that holds anything but the public values
 //   seal       turn one family build into the sealed directory layout
+//   layout     nest a flattened single-artifact download under its own name
 //   receipt    combine verified family seals into receipt.json
 // Values are never printed; findings name variables, rules and paths only.
 
@@ -54,6 +58,7 @@ const SECRET_NAME =
   /(?:TOKEN|SECRET|PASSWORD|PRIVATE|PEPPER|CREDENTIAL|_KEY$)/u;
 const TELEMETRY_ENV = 'CF_SEND_TELEMETRY';
 const RUNNER_PREFIX = /^(?:ACTIONS_|GITHUB_|RUNNER_)/u;
+const ARTIFACT_PREFIX = 'web-vinext-sealed-';
 
 const fail = (code, message) => {
   throw new SealError(code, message);
@@ -255,6 +260,50 @@ export function sealFamily({
   return verifySealedFamily(out, sha, { expectedFamily: family });
 }
 
+/**
+ * actions/download-artifact extracts straight into `root` when its pattern
+ * matches exactly one artifact, and into `root/<artifact-name>/` otherwise.
+ * Moves a flattened download to `root/web-vinext-sealed-<family>/`, so the
+ * verifiers only ever see the named layout. The artifact name is lost in a
+ * flattened download, so this refuses unless one family is expected and
+ * seal.json names it. It proves nothing else: the receipt command and the
+ * sealed verifier still check every file. Returns whether it moved the tree.
+ */
+export function nestSingleDownload(root, expected) {
+  const base = resolve(root);
+  const names = readdirSync(base);
+  if (!names.includes(SEAL_FILE)) return false;
+  if (expected.length !== 1) {
+    fail(
+      EXIT.tamper,
+      `flattened download cannot hold ${expected.length} expected families`
+    );
+  }
+  const family = assertFamilyId(expected[0]);
+  if (names.some((name) => name.startsWith(ARTIFACT_PREFIX))) {
+    fail(EXIT.tamper, 'download mixes the flattened and named layouts');
+  }
+  const sealPath = join(base, SEAL_FILE);
+  if (!lstatSync(sealPath).isFile()) {
+    fail(EXIT.tamper, `${SEAL_FILE} is not a regular file`);
+  }
+  let seal;
+  try {
+    seal = JSON.parse(readFileSync(sealPath, 'utf8'));
+  } catch {
+    fail(EXIT.usage, `${SEAL_FILE} is not valid JSON`);
+  }
+  if (seal?.family !== family) {
+    fail(EXIT.pin, `flattened download is not sealed for family ${family}`);
+  }
+  const staging = `${base}.flattened`;
+  if (existsSync(staging)) fail(EXIT.usage, 'staging directory already exists');
+  renameSync(base, staging);
+  mkdirSync(base);
+  renameSync(staging, join(base, `${ARTIFACT_PREFIX}${family}`));
+  return true;
+}
+
 /** Verifies every sealed directory and writes the combined receipt. */
 export function writeReceipt({ sha, familyDirs, outPath, expected, run = {} }) {
   assertSha(sha);
@@ -344,6 +393,18 @@ export function main(argv, env = process.env) {
     );
     return EXIT.ok;
   }
+  if (command === 'layout') {
+    const expected = String(option(rest, '--families') ?? '')
+      .split(',')
+      .filter(Boolean);
+    const moved = nestSingleDownload(option(rest, '--root'), expected);
+    console.log(
+      moved
+        ? `nested the single sealed download for ${expected[0]}`
+        : 'sealed downloads already use the named layout'
+    );
+    return EXIT.ok;
+  }
   if (command === 'receipt') {
     const root = option(rest, '--root');
     const expected = String(option(rest, '--families') ?? '')
@@ -352,7 +413,7 @@ export function main(argv, env = process.env) {
     const familyDirs = Object.fromEntries(
       expected.map((id) => [
         assertFamilyId(id),
-        join(root, `web-vinext-sealed-${id}`),
+        join(root, `${ARTIFACT_PREFIX}${id}`),
       ])
     );
     const { receipt, receiptSha256 } = writeReceipt({
@@ -370,7 +431,7 @@ export function main(argv, env = process.env) {
   }
   fail(
     EXIT.usage,
-    'usage: web-vinext-seal.mjs plan|env-guard|seal|receipt ...'
+    'usage: web-vinext-seal.mjs plan|env-guard|seal|layout|receipt ...'
   );
 }
 

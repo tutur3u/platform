@@ -34,6 +34,7 @@ export async function getWorkspaceRouteContext(
     return {
       adminClient,
       canManageForms: false,
+      canManageProjects: false,
       canViewAnalytics: false,
       isMember: false,
       user: null,
@@ -55,28 +56,38 @@ export async function getWorkspaceRouteContext(
     throw new Error('Invalid workspace ID');
   }
 
-  const [membership, { data: canManageForms }, { data: canViewAnalytics }] =
-    await Promise.all([
-      verifyWorkspaceMembershipType({
-        supabase: adminClient,
-        userId: user.id,
-        wsId: parsedWsId.data,
-      }),
-      adminClient.rpc('has_workspace_permission', {
-        p_permission: 'manage_forms',
-        p_user_id: user.id,
-        p_ws_id: parsedWsId.data,
-      }),
-      adminClient.rpc('has_workspace_permission', {
-        p_permission: 'view_form_analytics',
-        p_user_id: user.id,
-        p_ws_id: parsedWsId.data,
-      }),
-    ]);
+  const [
+    membership,
+    { data: canManageForms },
+    { data: canViewAnalytics },
+    { data: canManageProjects },
+  ] = await Promise.all([
+    verifyWorkspaceMembershipType({
+      supabase: adminClient,
+      userId: user.id,
+      wsId: parsedWsId.data,
+    }),
+    adminClient.rpc('has_workspace_permission', {
+      p_permission: 'manage_forms',
+      p_user_id: user.id,
+      p_ws_id: parsedWsId.data,
+    }),
+    adminClient.rpc('has_workspace_permission', {
+      p_permission: 'view_form_analytics',
+      p_user_id: user.id,
+      p_ws_id: parsedWsId.data,
+    }),
+    adminClient.rpc('has_workspace_permission', {
+      p_permission: 'manage_projects',
+      p_user_id: user.id,
+      p_ws_id: parsedWsId.data,
+    }),
+  ]);
 
   return {
     adminClient,
     canManageForms: !!canManageForms,
+    canManageProjects: canManageProjects === true,
     canViewAnalytics: !!canViewAnalytics,
     isMember: membership.ok,
     user,

@@ -158,6 +158,78 @@ describe('finance overview metrics route', () => {
     }
   );
 
+  it.each([true, false])(
+    'scopes a negative report and its details (confidential %s)',
+    async (confidential) => {
+      const day = '2026-12-01';
+      const totals = { total_income: 0, total_expense: 9, net_total: -9 };
+      const detail = {
+        id: '10000000-0000-4000-8000-000000000001',
+        taken_at: '2026-11-30T17:00:00+00:00',
+        local_day: day,
+        amount: -9,
+        description: null,
+        category_name: null,
+        one_off: true,
+      };
+      const report = {
+        currency: 'VND',
+        currencies: ['USD', 'VND'],
+        included: true,
+        count: 1,
+        current: {
+          ...totals,
+          data: [{ period: day, total_income: 0, total_expense: 9 }],
+        },
+        prior: { total_income: 0, total_expense: 0, net_total: 0 },
+        oneOff: { ...totals, visible_count: 1, count: 1 },
+        transfers: { count: 0, amount: 0 },
+        categories: [],
+        recent: [detail],
+        capital: [detail],
+      };
+      const rpc = vi.fn(async (name: string, _args: object) => ({
+        data:
+          name === 'get_finance_overview_report_v2'
+            ? report
+            : [{ net_total: 500, total_income: 500 }],
+        error: null,
+      }));
+      mocks.getFinanceRouteContext.mockResolvedValue({
+        context: {
+          normalizedWsId: 'ws-1',
+          permissions: {
+            withoutPermission: (name: string) => name !== 'view_finance_stats',
+          },
+          sbAdmin: { schema: () => ({ rpc }) },
+          user: { id: 'user-1' },
+        },
+      });
+      const { GET } = await import('./route.js');
+      const response = await GET(
+        new Request(
+          `http://localhost/api/workspaces/ws-1/finance/overview?startDate=${day}&endDate=${day}&reportCurrency=VND&includeOneOff=true&includeConfidential=${confidential}`
+        ),
+        { params: Promise.resolve({ wsId: 'ws-1' }) }
+      );
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        netTotal: -9,
+        totalExpense: 9,
+        totalIncome: 0,
+        report: { recent: [], capital: [], oneOff: { net_total: -9 } },
+      });
+      expect(rpc).toHaveBeenCalledWith(
+        'get_finance_overview_report_v2',
+        expect.objectContaining({ _include_confidential: confidential })
+      );
+      expect(rpc).toHaveBeenCalledWith(
+        'get_finance_overview_metrics',
+        expect.objectContaining({ include_confidential: confidential })
+      );
+    }
+  );
+
   it('rejects users without finance statistics access before calling the RPC', async () => {
     const schema = vi.fn();
 

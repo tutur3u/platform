@@ -122,7 +122,7 @@ beforeEach(() => {
   getUser.mockImplementation(async (authorization: string | null) =>
     authorization === `Bearer ${mobileBearer}`
       ? { data: { user: { id: actorId } }, error: null }
-      : { data: { user: null }, error: new Error('Invalid token') }
+      : { data: { user: null }, error: { status: 403, code: 'bad_jwt' } }
   );
 });
 

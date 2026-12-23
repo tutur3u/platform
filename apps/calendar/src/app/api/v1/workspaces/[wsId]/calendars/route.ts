@@ -12,6 +12,11 @@ import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper'
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { resolveSessionAuthContext } from '@/lib/api-auth';
+import {
+  CLI_CALENDAR_READ_AUTH,
+  getCliCalendarRead,
+  refuseCliCalendarRead,
+} from '@/lib/cli-calendar-read';
 import { normalizeWorkspaceId } from '@/lib/workspace-helper';
 
 interface Params {
@@ -58,8 +63,11 @@ async function authorizeWorkspaceRequest(
   | { context: AuthorizedWorkspaceContext; response: null }
   | { context: null; response: NextResponse }
 > {
+  const cliRead = getCliCalendarRead(request);
   const auth = await resolveSessionAuthContext(request, {
-    allowAppSessionAuth: CALENDAR_APP_SESSION_AUTH,
+    allowAppSessionAuth: cliRead
+      ? CLI_CALENDAR_READ_AUTH
+      : CALENDAR_APP_SESSION_AUTH,
   });
 
   if (!auth.ok) {
@@ -109,6 +117,16 @@ async function authorizeWorkspaceRequest(
       response: NextResponse.json({ error: 'Forbidden' }, { status: 403 }),
     };
   }
+
+  const cliRefusal =
+    cliRead &&
+    (await refuseCliCalendarRead({
+      cliRead,
+      supabase,
+      userId: user.id,
+      wsId: normalizedWsId,
+    }));
+  if (cliRefusal) return { context: null, response: cliRefusal };
 
   return {
     context: {

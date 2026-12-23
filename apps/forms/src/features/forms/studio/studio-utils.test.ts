@@ -111,6 +111,24 @@ describe('studio-utils export/import', () => {
     }
   });
 
+  it('importFormStudioPayload drops the task list of the source workspace', () => {
+    const input = createDefaultFormStudioInput();
+    input.settings.autoCreateTask = {
+      enabled: true,
+      listId: '50000000-0000-0000-0000-000000000099',
+      titlePrefix: '[Lead]',
+    };
+    const result = importFormStudioPayload(
+      JSON.stringify(exportFormStudioPayload(input))
+    );
+
+    expect(result.ok && result.data.settings.autoCreateTask).toEqual({
+      enabled: false,
+      listId: null,
+      titlePrefix: '',
+    });
+  });
+
   it('importFormStudioPayload normalizes legacy local datetimes', () => {
     const input = createDefaultFormStudioInput();
     input.openAt = '2026-03-16T06:57';

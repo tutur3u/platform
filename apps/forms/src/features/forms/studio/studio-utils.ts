@@ -357,7 +357,17 @@ export function importFormStudioPayload(json: string): ImportFormStudioResult {
   }
 
   const remapped = remapFormStudioIds(envelopeResult.data.form);
-  return { ok: true, data: remapped };
+  // A task list only exists in the workspace the file was exported from.
+  return {
+    ok: true,
+    data: {
+      ...remapped,
+      settings: {
+        ...remapped.settings,
+        autoCreateTask: { enabled: false, listId: null, titlePrefix: '' },
+      },
+    },
+  };
 }
 
 export function toStudioInput(form?: FormDefinition): FormStudioInput {

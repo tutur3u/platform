@@ -21,7 +21,6 @@ import {
 } from '../../dialog';
 import { Progress, progressCategoryTone } from '../../progress';
 import { LoadingRegion, Skeleton } from '../../skeleton';
-import { Switch } from '../../switch';
 import { useFinanceHref } from '../finance-route-context';
 import { FinancePanel } from '../shared/finance-page';
 import { FINANCE_HIDDEN_AMOUNT } from '../shared/use-finance-confidential-visibility';
@@ -158,7 +157,6 @@ export function Capital({
   canRead,
   confidential,
   range,
-  toggle,
   actorId,
 }: {
   details: Detail;
@@ -166,7 +164,6 @@ export function Capital({
   canRead: boolean;
   confidential: boolean;
   range: Period;
-  toggle: () => void;
   actorId: string;
 }) {
   const { report, wsId, hidden, money } = details;
@@ -205,36 +202,33 @@ export function Capital({
   const rows = current.slice(0, expanded ? 20 : 3);
   const last = rows.at(-1);
   const totals = report.oneOff;
+  if (!totals.count) return null;
   return (
     <FinancePanel title={t('capital')} icon={<Box />}>
       <p className="text-muted-foreground text-sm">
         {report.included ? t('included') : t('separate')}
       </p>
-      {totals.count > 0 ? (
-        <div className="space-y-1 rounded-xl bg-dynamic-purple/10 p-4 text-dynamic-purple tabular-nums">
-          <div className="flex justify-between gap-2 text-xs">
-            <span>{t('capital-net')}</span>
-            <span>
-              {hidden
-                ? FINANCE_HIDDEN_AMOUNT
-                : t('number', { count: totals.count })}
-            </span>
-          </div>
-          <p className="wrap-anywhere font-extrabold text-2xl text-foreground tracking-tight">
-            {money(totals.net_total)}
-          </p>
-          <div className="flex flex-wrap justify-between gap-2 text-xs">
-            <span>
-              {t('income')} · {money(totals.total_income)}
-            </span>
-            <span>
-              {t('expense')} · {money(totals.total_expense)}
-            </span>
-          </div>
+      <div className="space-y-1 rounded-xl bg-dynamic-purple/10 p-4 text-dynamic-purple tabular-nums">
+        <div className="flex justify-between gap-2 text-xs">
+          <span>{t('capital-net')}</span>
+          <span>
+            {hidden
+              ? FINANCE_HIDDEN_AMOUNT
+              : t('number', { count: totals.count })}
+          </span>
         </div>
-      ) : (
-        <p className="text-sm">{t('no-capital')}</p>
-      )}
+        <p className="wrap-anywhere font-extrabold text-2xl text-foreground tracking-tight">
+          {money(totals.net_total)}
+        </p>
+        <div className="flex flex-wrap justify-between gap-2 text-xs">
+          <span>
+            {t('income')} · {money(totals.total_income)}
+          </span>
+          <span>
+            {t('expense')} · {money(totals.total_expense)}
+          </span>
+        </div>
+      </div>
       {!hidden && totals.visible_count < totals.count && (
         <p className="text-muted-foreground text-xs">{t('limited')}</p>
       )}
@@ -300,24 +294,14 @@ export function Capital({
           )}
         </div>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-sm">
-        <label className="flex min-h-11 items-center gap-2 font-semibold">
-          {t('include')}
-          <Switch
-            aria-label={t('include')}
-            checked={report.included}
-            onCheckedChange={toggle}
-          />
-        </label>
-        {canManage && (
-          <Link
-            className="text-dynamic-purple"
-            href={'/' + wsId + financeHref('/categories')}
-          >
-            {t('categories')}
-          </Link>
-        )}
-      </div>
+      {canManage && (
+        <Link
+          className="w-fit text-dynamic-purple text-sm"
+          href={'/' + wsId + financeHref('/categories')}
+        >
+          {t('categories')}
+        </Link>
+      )}
     </FinancePanel>
   );
 }

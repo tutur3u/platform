@@ -33,7 +33,9 @@ export default async function NewFormPage({ params }: PageProps) {
             adminClient: context.adminClient,
             user: context.user,
           }),
-          listWorkspaceTaskLists(context.adminClient, wsId),
+          listWorkspaceTaskLists(context.adminClient, wsId, {
+            canManageProjects: context.canManageProjects,
+          }),
         ]);
 
         return (
@@ -43,6 +45,7 @@ export default async function NewFormPage({ params }: PageProps) {
             wsId={wsId}
             workspaceSlug={resolvedParams.wsId}
             mode="create"
+            canManageProjects={context.canManageProjects}
             workspaceTaskLists={workspaceTaskLists}
           />
         );

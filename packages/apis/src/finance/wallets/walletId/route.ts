@@ -2,6 +2,7 @@ import { getWorkspaceConfig } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import type { FinanceRouteAuthContext } from '../../request-access';
 import { attachWalletAuditData } from '../audit-balance';
+import { getAccessibleCheckpointWindowStart } from '../checkpoints/access';
 import { flattenWalletCreditData, getAccessibleWallet } from '../wallet-access';
 import { parseWalletPayload } from '../wallet-payload';
 
@@ -32,9 +33,21 @@ export async function GET(
   }
 
   const wallet = flattenWalletCreditData(result.wallet);
-  const auditResult = await attachWalletAuditData(result.context.sbAdmin, [
-    wallet,
-  ]);
+  let windowStart: string | undefined;
+
+  try {
+    windowStart = await getAccessibleCheckpointWindowStart(result.context, id);
+  } catch {
+    // Without a known window, leave the checkpoint data out.
+    return NextResponse.json(wallet);
+  }
+
+  const auditResult = await attachWalletAuditData(
+    result.context.sbAdmin,
+    [wallet],
+    // Keyed by the stored ID, whatever spelling the URL used.
+    new Map(windowStart ? [[String(result.wallet.id), windowStart]] : [])
+  );
 
   if (auditResult.error) {
     return NextResponse.json(wallet);

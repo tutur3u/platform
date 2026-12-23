@@ -6,15 +6,8 @@ import {
   listFinanceIncomeExpenseSummary,
   listTransactions,
 } from '@tuturuuu/internal-api/finance';
+import { useFinanceReportPreferences } from '@tuturuuu/ui/hooks/use-finance-report-preferences';
 import type { Transaction } from '@tuturuuu/types/primitives/Transaction';
-import { useState } from 'react';
-import {
-  Select,
-  SelectTrigger,
-  SelectValue,
-  SelectContent,
-  SelectItem,
-} from '../select';
 import { Capital, Recent, Spending, Transfers } from './overview/report-panels';
 import Link from 'next/link';
 import { useLocale } from 'next-intl';
@@ -48,18 +41,27 @@ interface Props {
 }
 
 async function loadReport(
-  { wsId, range }: Props,
+  { wsId, range, currency: defaultCurrency }: Props,
   confidential: boolean,
   reportCurrency: string,
   includeOneOff: boolean
 ) {
-  const query = { includeConfidential: confidential, ...range };
-  const metrics = await getFinanceOverviewMetrics(wsId, {
-    ...query,
-    view: 'date',
-    reportCurrency,
-    includeOneOff,
-  });
+  const load = (currency: string) =>
+    getFinanceOverviewMetrics(wsId, {
+      includeConfidential: confidential,
+      ...range,
+      view: 'date',
+      reportCurrency: currency,
+      includeOneOff,
+    });
+  let metrics = await load(reportCurrency);
+  // The saved currency may have lost its last wallet since it was chosen.
+  if (
+    reportCurrency !== defaultCurrency &&
+    metrics.report &&
+    !metrics.report.currencies.includes(reportCurrency)
+  )
+    metrics = await load(defaultCurrency);
   if (metrics.report)
     return {
       metrics,
@@ -96,8 +98,10 @@ export function FinanceOverviewMetrics(props: Props) {
     canConfidential,
     actorId,
   } = props;
-  const [currency, setCurrency] = useState(defaultCurrency);
-  const [include, setInclude] = useState(false);
+  // Settings -> Finance owns both choices.
+  const preferences = useFinanceReportPreferences(wsId);
+  const requested = preferences.reportCurrency ?? defaultCurrency;
+  const include = preferences.includeOneOff;
   const financeHref = useFinanceHref();
   const base = '/' + wsId + financeHref('');
   const t = useReportTranslation();
@@ -105,12 +109,6 @@ export function FinanceOverviewMetrics(props: Props) {
   const { isConfidential: hidden } = useFinanceConfidentialVisibility();
   const { includeConfidential } = useFinanceIncludeConfidential();
   const confidential = canConfidential && includeConfidential;
-  const formatter = new Intl.NumberFormat(locale, {
-    style: 'currency',
-    currency,
-  });
-  const money = (v: number) =>
-    hidden ? FINANCE_HIDDEN_AMOUNT : formatter.format(v);
   const dates = new Intl.DateTimeFormat(locale, {
     day: 'numeric',
     month: 'short',
@@ -129,17 +127,25 @@ export function FinanceOverviewMetrics(props: Props) {
     canViewDescription,
     canConfidential,
     confidential,
-    currency,
+    requested,
   ];
   const report = useQuery({
     queryKey: [...key, range, include],
-    queryFn: () => loadReport(props, confidential, currency, include),
+    queryFn: () => loadReport(props, confidential, requested, include),
+    enabled: !preferences.isLoading,
     staleTime: 0,
     gcTime: 0,
     retry: false,
   });
   const result = report.data;
   const scoped = result?.metrics.report;
+  const currency = scoped?.currency ?? defaultCurrency;
+  const formatter = new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency,
+  });
+  const money = (v: number) =>
+    hidden ? FINANCE_HIDDEN_AMOUNT : formatter.format(v);
   const recent = useQuery({
     queryKey: [...key, 'recent'],
     enabled: !!result && !scoped && canRead && !hidden,
@@ -156,30 +162,14 @@ export function FinanceOverviewMetrics(props: Props) {
   const details = scoped
     ? { report: scoped, wsId, canEdit: props.canEdit, hidden, money }
     : null;
-  const currencies = Array.from(
-    new Set([defaultCurrency, ...(scoped?.currencies ?? [])])
-  );
+  const showRecent = canRead && !hidden && !!scoped?.recent.length;
+  const hasSide =
+    !!scoped &&
+    (scoped.oneOff.count > 0 || scoped.transfers.count > 0 || showRecent);
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <ReportControls range={range} preset={preset} label={label(range)} />
       <BudgetAlerts wsId={wsId} currency={defaultCurrency} />
-      {scoped && currencies.length > 1 && (
-        <div className="flex items-center gap-2 self-end text-sm">
-          <span>{t('currency')}</span>
-          <Select value={currency} onValueChange={setCurrency}>
-            <SelectTrigger className="w-auto" aria-label={t('currency')}>
-              <SelectValue placeholder={t('choose-currency')} />
-            </SelectTrigger>
-            <SelectContent>
-              {currencies.map((code) => (
-                <SelectItem key={code} value={code}>
-                  {code}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      )}
       {report.isPending ? (
         <div role="status" aria-label={t('loading')}>
           <Skeleton className="h-40" />
@@ -207,6 +197,7 @@ export function FinanceOverviewMetrics(props: Props) {
             }
           />
           <Counts
+            oneOffsIncluded={scoped?.included}
             transactions={scoped?.count}
             metrics={result.metrics}
             base={base}
@@ -220,7 +211,7 @@ export function FinanceOverviewMetrics(props: Props) {
 
           <div
             className={
-              scoped
+              hasSide
                 ? 'grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(21rem,1fr)]'
                 : 'grid min-w-0 gap-4'
             }
@@ -248,7 +239,7 @@ export function FinanceOverviewMetrics(props: Props) {
                 </div>
               )}
             </div>
-            {details ? (
+            {scoped && !hasSide ? null : details ? (
               <div className="contents xl:grid xl:min-w-0 xl:content-start xl:gap-4">
                 <Capital
                   key={[
@@ -263,14 +254,11 @@ export function FinanceOverviewMetrics(props: Props) {
                   canRead={canRead}
                   confidential={confidential}
                   range={range}
-                  toggle={() => setInclude((v) => !v)}
                   actorId={actorId}
                 />
                 <div className="order-4 grid min-w-0 gap-4 xl:order-none">
                   <Transfers {...details} />
-                  {canRead && !hidden && scoped?.recent.length ? (
-                    <Recent {...details} />
-                  ) : null}
+                  {showRecent && <Recent {...details} />}
                 </div>
               </div>
             ) : (

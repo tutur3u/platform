@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { MeetCallAccessError } from '../../lib/call-access';
 import {
   buildFormDefinition,
+  createDefaultFormStudioInput,
   formLogicRuleSchema,
   formOptionSchema,
   formQuestionSchema,
@@ -187,7 +188,12 @@ export function prepareInlineDefinition(
       ),
     },
     seo: { ...input.seo, image: sanitizeMedia(input.seo.image) },
-    settings: { ...input.settings, requireTurnstile: true },
+    settings: {
+      ...input.settings,
+      requireTurnstile: true,
+      // Task cards need `manage_projects`, which this path does not check.
+      autoCreateTask: createDefaultFormStudioInput().settings.autoCreateTask,
+    },
     sections: remappedSections,
     logicRules: input.logicRules.map((rule) => {
       const sourceQuestionId = resolve(questions, rule.sourceQuestionId);

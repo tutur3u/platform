@@ -90,7 +90,14 @@ export function ResponsesPanel({
   const answerColumns = useMemo(
     () =>
       Array.from(
-        new Set(responses.flatMap((response) => Object.keys(response.answers)))
+        new Map(
+          responses.flatMap((response) =>
+            Object.entries(response.answers).map(
+              ([key, answer]) => [key, answer.label] as const
+            )
+          )
+        ),
+        ([key, label]) => ({ key, label })
       ),
     [responses]
   );

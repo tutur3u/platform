@@ -64,6 +64,7 @@ function Harness() {
       brought += 1;
     },
     onNavigate: presentation.navigate,
+    ready: true,
     access: {
       browse: true,
       account,

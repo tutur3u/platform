@@ -37,6 +37,7 @@ const room = (
   participants: Object.fromEntries(people.map((p) => [p.userId, p])),
   selfUserId: 'me',
   role: 'speaker',
+  classRole: 'participant',
   settings: { shareNotes: false },
   settingsFeatures: [],
   ...over,
@@ -316,12 +317,11 @@ it('INV-26: an ordinary room never opens Scenario practice, even as a saved defa
   expect(meetTools.some(({ id }) => id === SCENARIO_TOOL_ID)).toBe(true);
 });
 
-it('opens nothing on join in a room with live activities; its invite does', () => {
-  const settings = { shareNotes: false, defaultActivity: 'tool:live-qa' };
+it('follows nobody in a room with live activities; its invite does', () => {
   const { open, onSummoned, onBroughtIn } = mount(
     room([me, host('tool:polls')], {
-      settings,
       settingsFeatures: ['liveActivities'],
+      roomActivities: { live: [], grant: {} },
     })
   );
   expect(open).not.toHaveBeenCalled();
@@ -329,11 +329,35 @@ it('opens nothing on join in a room with live activities; its invite does', () =
   expect(onBroughtIn).not.toHaveBeenCalled();
 });
 
+it('opens the default in a room with live activities once its live list is in', () => {
+  const settings = { shareNotes: false, defaultActivity: 'tool:live-qa' };
+  const people = [me, host('tool:polls')];
+  const before = room(people, {
+    settings,
+    settingsFeatures: ['liveActivities'],
+  });
+  const { open, onSummoned, rerender } = mount(before);
+  expect(open).not.toHaveBeenCalled();
+  rerender({
+    live: true,
+    access,
+    board: { offerBoard: true, guestBoard: false },
+    isAvailable: () => false,
+    state: { ...before, roomActivities: { live: [], grant: {} } },
+  });
+  expect(open).toHaveBeenCalledExactlyOnceWith('tool:live-qa');
+  expect(onSummoned).toHaveBeenCalledExactlyOnceWith('tool:live-qa');
+});
+
 it('INV-26: a dedicated scenario room with live activities still opens Scenario practice', () => {
   const settings = { shareNotes: false, defaultActivity: 'tool:live-qa' };
   const { open } = mountIn(
     true,
-    room([me, host()], { settings, settingsFeatures: ['liveActivities'] })
+    room([me, host()], {
+      settings,
+      settingsFeatures: ['liveActivities'],
+      roomActivities: { live: [], grant: {} },
+    })
   );
   expect(open).toHaveBeenCalledExactlyOnceWith('tool:live-parley');
 });

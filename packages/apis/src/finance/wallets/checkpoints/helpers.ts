@@ -176,6 +176,14 @@ export function validationErrorResponse(error: unknown) {
   );
 }
 
+/** Refuses a time whose ledger balance the member is not allowed to see. */
+export function checkpointOutsideWindowResponse() {
+  return NextResponse.json(
+    { message: 'checked_at is outside your wallet viewing window' },
+    { status: 403 }
+  );
+}
+
 export function checkpointDatabaseErrorResponse(error: {
   code?: string;
   details?: string;

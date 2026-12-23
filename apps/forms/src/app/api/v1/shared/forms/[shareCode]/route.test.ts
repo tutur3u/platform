@@ -24,7 +24,10 @@ vi.mock('@tuturuuu/cloudflare/turnstile/server', () => ({
   isTurnstileError: () => false,
   verifyTurnstileToken: mocks.turnstile,
 }));
-vi.mock('@/features/forms/response-copy-email', () => ({
+vi.mock('@/features/forms/response-copy-email', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@/features/forms/response-copy-email')
+  >()),
   getAuthenticatedUserContext: mocks.user,
   maybeSendResponseCopyEmail: mocks.copy,
 }));
@@ -125,13 +128,20 @@ const formsClient = {
 
 const adminClient = { schema: () => formsClient, rpc: mocks.rpc };
 
-function submit(sessionId: string, answer = 'Ada') {
+function submit(
+  sessionId: string,
+  answer = 'Ada',
+  sendResponseCopy = false,
+  headers: Record<string, string> = {}
+) {
   return POST(
     new NextRequest('https://forms.test/api/v1/shared/forms/share', {
       method: 'POST',
+      headers,
       body: JSON.stringify({
         sessionId,
         answers: { [QUESTION_ID]: answer },
+        sendResponseCopy,
       }),
     }),
     { params: Promise.resolve({ shareCode: 'share' }) }
@@ -208,6 +218,48 @@ describe('shared form submission', () => {
         ],
       },
     });
+  });
+
+  it.each([
+    ['opt_0123456789ab', 'en-US,en', 'Bố'],
+    ['opt_fedcba987654', 'en-US,en', 'Removed option (FEDCBA)'],
+    ['opt_fedcba987654', 'vi-VN,vi', 'Lựa chọn đã xoá (FEDCBA)'],
+  ])('emails %s to a %s reader as %s', async (answer, language, label) => {
+    const choice = definition();
+    const question = choice.sections[0]!.questions[0]!;
+    question.type = 'single_choice';
+    question.options = [
+      {
+        id: 'option',
+        value: 'opt_0123456789ab',
+        label: '<p>Bố</p>',
+        image: { storagePath: '', url: '', alt: '' },
+      },
+    ];
+    mocks.definition.mockResolvedValue(choice);
+    mocks.user.mockResolvedValue({
+      user: { id: USER_ID },
+      authenticatedEmail: 'ada@example.invalid',
+    });
+    mocks.rpc.mockResolvedValue({
+      data: {
+        kind: 'submitted',
+        response_id: 'response-1',
+        submitted_at: UPDATED_AT,
+        replayed: false,
+      },
+      error: null,
+    });
+
+    const response = await submit(session(1), answer, true, {
+      'accept-language': language,
+    });
+
+    expect(response.status).toBe(201);
+    expect(JSON.stringify(mocks.rpc.mock.calls)).toContain(answer);
+    expect(mocks.copy.mock.calls[0]![0].answerRows).toEqual([
+      { question_title: 'Name', answer_text: label, answer_json: null },
+    ]);
   });
 
   it('accepts only the response limit under concurrent submissions', async () => {

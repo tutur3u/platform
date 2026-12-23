@@ -464,6 +464,47 @@ it('honors Forms permission revoked between the application check and creation R
   });
 });
 
+it('never takes task card settings from an inline definition', async () => {
+  const host = { ...access, canReadWorkspace: true, isHost: true };
+  mocks.rpc
+    .mockResolvedValueOnce({ data: true, error: null })
+    .mockResolvedValueOnce({
+      data: { kind: 'reserved', createdAt: now, formId, launchId },
+      error: null,
+    })
+    .mockResolvedValueOnce({ data: { kind: 'forbidden' }, error: null });
+  const operation = launchActionSchema.parse({
+    action: 'create',
+    requestId: id(10),
+    definition: {
+      ...base,
+      settings: {
+        ...base.settings,
+        confirmationTitle: 'Kept',
+        autoCreateTask: { enabled: true, listId: id(11), titlePrefix: 'Card' },
+      },
+    },
+  });
+
+  await expect(runFormLaunchAction(host, operation)).rejects.toMatchObject({
+    status: 403,
+  });
+  expect(mocks.rpc).toHaveBeenLastCalledWith(
+    'meet_form_creation',
+    expect.objectContaining({
+      p_operation: 'materialize',
+      p_value: expect.objectContaining({
+        form: expect.objectContaining({
+          settings: expect.objectContaining({
+            confirmationTitle: 'Kept',
+            autoCreateTask: { enabled: false, listId: null, titlePrefix: '' },
+          }),
+        }),
+      }),
+    })
+  );
+});
+
 it.each(['database reply', 'room reply'])(
   'recovers inline creation after a lost %s',
   async (failure) => {

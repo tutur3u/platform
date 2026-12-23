@@ -79,11 +79,44 @@ function resolveImport(root, from, specifier) {
   return sourceFile(path.join(dir, target.replace(/^\.\/dist\//, './src/')));
 }
 
+// What resolving one source tree has established so far. Audits that trace many
+// apps share it, because most of the files they reach are the same.
+function createImportCache() {
+  return { imports: new Map(), packages: new Map() };
+}
+
+// Each import of a file with the source file it resolves to, or null.
+function fileImports(root, file, scanImports, cache) {
+  if (!cache.imports.has(file)) {
+    const resolve = ({ path: specifier }) => {
+      if (!specifier.startsWith('@tuturuuu/'))
+        return resolveImport(root, file, specifier);
+      // A package import resolves the same way from every file.
+      if (!cache.packages.has(specifier))
+        cache.packages.set(specifier, resolveImport(root, file, specifier));
+      return cache.packages.get(specifier);
+    };
+    cache.imports.set(
+      file,
+      scanImports(fs.readFileSync(file, 'utf8'), file).map((entry) => ({
+        path: entry.path,
+        resolved: resolve(entry),
+      }))
+    );
+  }
+  return cache.imports.get(file);
+}
+
 function collectRenderedFiles(
   root,
   app,
   scanImports,
-  { entryDirs = ['src/app'], entryFiles = [], onUnresolvedImport } = {}
+  {
+    cache = createImportCache(),
+    entryDirs = ['src/app'],
+    entryFiles = [],
+    onUnresolvedImport,
+  } = {}
 ) {
   const pending = [];
   function walk(dir) {
@@ -110,9 +143,8 @@ function collectRenderedFiles(
     const file = pending.pop();
     if (files.has(file)) continue;
     files.add(file);
-    for (const entry of scanImports(fs.readFileSync(file, 'utf8'), file)) {
-      const resolved = resolveImport(root, file, entry.path);
-      if (resolved) pending.push(resolved);
+    for (const entry of fileImports(root, file, scanImports, cache)) {
+      if (entry.resolved) pending.push(entry.resolved);
       else if (
         /^(?:\.|@\/|@tuturuuu\/)/.test(entry.path) &&
         !/\.(?:css|json|svg|png|woff2?)$/.test(entry.path)
@@ -128,4 +160,4 @@ function collectRenderedFiles(
   return [...files].sort();
 }
 
-module.exports = { collectRenderedFiles, resolveImport };
+module.exports = { collectRenderedFiles, createImportCache, resolveImport };

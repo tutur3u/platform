@@ -36,6 +36,7 @@ import {
   resolveWalletBalanceForMode,
 } from '../../shared/wallet-balance-mode';
 import { invalidateWalletMutationQueries } from '../query-invalidation';
+import { parseCheckpointAmount } from './checkpoint-amount-input';
 import { WalletCheckpointAmount } from './wallet-checkpoint-amount';
 import { needsAllWalletCheck } from '../wallet-archive';
 
@@ -108,9 +109,8 @@ export function WalletTotalCheckDialog({
   const totals = useMemo(() => {
     const grouped = new Map<string, number>();
     for (const wallet of wallets) {
-      const rawValue = values[wallet.id];
-      const amount = rawValue === undefined ? Number.NaN : Number(rawValue);
-      if (!Number.isFinite(amount)) continue;
+      const amount = parseCheckpointAmount(values[wallet.id]);
+      if (amount === null) continue;
       grouped.set(
         wallet.currency,
         (grouped.get(wallet.currency) ?? 0) + amount
@@ -118,10 +118,16 @@ export function WalletTotalCheckDialog({
     }
     return [...grouped.entries()].sort(([a], [b]) => a.localeCompare(b));
   }, [values, wallets]);
+  const entries = wallets.flatMap((wallet) => {
+    const amount = parseCheckpointAmount(values[wallet.id]);
+    return amount === null
+      ? []
+      : [{ actual_balance: amount, wallet_id: wallet.id }];
+  });
   const canSubmit =
     !walletsQuery.isLoading &&
     wallets.length > 0 &&
-    wallets.every((wallet) => Number.isFinite(Number(values[wallet.id])));
+    entries.length === wallets.length;
 
   if (!canUpdateWallets) {
     return null;
@@ -215,10 +221,7 @@ export function WalletTotalCheckDialog({
               onClick={() => {
                 mutation.mutate({
                   checked_at: new Date().toISOString(),
-                  entries: wallets.map((wallet) => ({
-                    actual_balance: Number(values[wallet.id]),
-                    wallet_id: wallet.id,
-                  })),
+                  entries,
                 });
               }}
             >

@@ -138,9 +138,12 @@ export interface FormResponseRecord {
   submittedAt: string;
   respondentEmail: string | null;
   respondentUserId: string | null;
+  /** Keyed by question ID, or by a `removed:` key once the question is gone. */
   answers: Record<
     string,
     {
+      /** Question title, numbered when several columns share it. */
+      label: string;
       value: string;
       unresolvedValues: string[];
     }

@@ -41,6 +41,7 @@
     "planner-affected-gate"
   ],
   "desktop-beta.yaml": ["path-filters"],
+  "desktop-nightly-release.yaml": ["always"],
   "desktop-staged-cleanup.yaml": ["always"],
   "desktop-store-draft.yaml": ["always"],
   "devbox-control-cloudflare.yaml": ["path-filters", "planner-affected-gate"],

@@ -4,6 +4,10 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
+const {
+  collectRenderedFiles,
+  createImportCache,
+} = require('./i18n-rendered-imports.js');
 
 const checker = path.join(__dirname, 'i18n-rendered-settings.js');
 
@@ -113,5 +117,53 @@ test('fails when a filtered client provider omits keys present in both locale bu
   assert.deepEqual(result.missing, [
     ['auth', 'en', 'common.hidden_workspaces_description'],
     ['auth', 'vi', 'common.hidden_workspaces_description'],
+  ]);
+});
+
+test('a shared import cache traces the same files as separate runs', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'i18n-imports-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const files = {
+    'packages/ui/package.json': JSON.stringify({
+      exports: { './*': './src/*.tsx' },
+    }),
+    'packages/ui/src/card.tsx': "import './text';\nimport './gone';",
+    'packages/ui/src/text.tsx': '',
+    'apps/a/src/app/page.tsx': "import '@tuturuuu/ui/card';\nimport '@/own';",
+    'apps/a/src/own.ts': '',
+    'apps/b/src/app/page.tsx': "import '@/own';\nimport '@tuturuuu/ui/card';",
+    'apps/b/src/own.ts': '',
+  };
+  for (const [file, source] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), source);
+  }
+  const scans = [];
+  const scanImports = (source, file) => {
+    scans.push(path.relative(root, file));
+    return [...source.matchAll(/'(.+)'/g)].map(([, name]) => ({ path: name }));
+  };
+  const trace = (app, cache) => {
+    const unresolved = [];
+    const found = collectRenderedFiles(root, app, scanImports, {
+      ...(cache && { cache }),
+      onUnresolvedImport: (specifier, from) =>
+        unresolved.push([specifier, path.relative(root, from)]),
+    });
+    return { found, unresolved };
+  };
+  const apps = ['apps/a', 'apps/b'];
+  const separate = apps.map((app) => trace(app));
+  scans.length = 0;
+  const cache = createImportCache();
+  assert.deepEqual(
+    apps.map((app) => trace(app, cache)),
+    separate
+  );
+  assert.equal(scans.length, new Set(scans).size, 'each file is read once');
+  // Each app resolves `@/` in its own source and reports the shared gap.
+  assert.ok(separate[1].found.includes(path.join(root, 'apps/b/src/own.ts')));
+  assert.deepEqual(separate[1].unresolved, [
+    ['./gone', 'packages/ui/src/card.tsx'],
   ]);
 });

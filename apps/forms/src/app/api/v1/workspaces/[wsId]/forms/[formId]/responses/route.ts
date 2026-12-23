@@ -1,4 +1,5 @@
 import { connection, type NextRequest, NextResponse } from 'next/server';
+import { resolveAnswerLocale } from '@/features/forms/answer-locale';
 import {
   getWorkspaceRouteContext,
   parseFormIdParam,
@@ -48,6 +49,7 @@ export async function GET(
     const result = await listFormResponses(context.adminClient, form, {
       page,
       pageSize,
+      locale: resolveAnswerLocale(request.headers),
       query,
     });
 

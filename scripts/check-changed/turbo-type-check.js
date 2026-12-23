@@ -8,6 +8,7 @@ const path = require('node:path');
 const { pruneDist } = require('../prune-dist.js');
 const { localBinary, localRun } = require('../turbo-local.js');
 const { parseDryJson } = require('./affected.js');
+const { driveSync } = require('./drive-commands.js');
 
 const MAX_PRINTED_LINES = 120;
 // GitHub runners use 2 on four CPUs; validation hosts have more.
@@ -99,8 +100,10 @@ function clearBuildInfo(directory) {
  * - `host`: why this machine may not run checks, or null
  * - `warmOnly`: run only when every prerequisite is already cached
  * - `timeoutMs`: limit for the run, including the wait for admission
+ *
+ * Yields each Turbo command; see drive-commands.js.
  */
-function runTurboTypeCheck(steps, context) {
+function* typeCheckRequests(steps, context) {
   const states = steps.map(({ typeCheck: { workspace } }) => ({
     workspace,
     state: typeCheckState(context.root, workspace),
@@ -112,7 +115,7 @@ function runTurboTypeCheck(steps, context) {
   const missing = named('missing');
   const workspaces = named('script');
   const result = workspaces.length
-    ? checkWorkspaces(workspaces, context)
+    ? yield* checkWorkspaces(workspaces, context)
     : { status: 'skip', detail: 'no type-check script' };
   return missing.length && ['pass', 'skip'].includes(result.status)
     ? unchecked(
@@ -120,6 +123,10 @@ function runTurboTypeCheck(steps, context) {
         `TypeScript without a type-check script in ${missing.join(', ')}`
       )
     : result;
+}
+
+function runTurboTypeCheck(steps, context) {
+  return driveSync(typeCheckRequests(steps, context), context.spawn);
 }
 
 // Cached passes whose key misses a changed file that the workspace compiles.
@@ -145,7 +152,7 @@ function stalePasses(workspaces, tasks, sources) {
   });
 }
 
-function checkWorkspaces(workspaces, context) {
+function* checkWorkspaces(workspaces, context) {
   const limits = context.typeCheck ?? {};
   // A commit does not plan work that it cannot start.
   if (limits.warmOnly && limits.host) return unchecked('host', limits.host);
@@ -162,12 +169,12 @@ function checkWorkspaces(workspaces, context) {
       `stopped after ${Math.round(limits.timeoutMs / 1000)}s, including planning and the wait for a validation slot`
     );
 
-  const spawnTurbo = (
+  function* spawnTurbo(
     extra,
     prefix = [],
     options = {},
     selected = workspaces
-  ) => {
+  ) {
     const turbo = (context.turbo ?? localTurbo)(
       [
         'run',
@@ -178,14 +185,18 @@ function checkWorkspaces(workspaces, context) {
       context.env ?? process.env
     );
     const [command, ...args] = [...prefix, turbo.command, ...turbo.args];
-    return context.spawn(command, args, {
-      cwd: context.root,
-      encoding: 'utf8',
-      env: turbo.env,
-      maxBuffer: 256 * 1024 * 1024,
-      ...options,
-    });
-  };
+    return yield [
+      command,
+      args,
+      {
+        cwd: context.root,
+        encoding: 'utf8',
+        env: turbo.env,
+        maxBuffer: 256 * 1024 * 1024,
+        ...options,
+      },
+    ];
+  }
 
   const directories = (tasks) =>
     new Set(
@@ -204,7 +215,7 @@ function checkWorkspaces(workspaces, context) {
   if (!tasks || !covers(tasks)) {
     let planned;
     try {
-      planned = spawnTurbo(['--dry=json'], [], timeLeft());
+      planned = yield* spawnTurbo(['--dry=json'], [], timeLeft());
     } catch (error) {
       // Turbo is missing, as in a checkout without `bun install`.
       if (limits.host) return unchecked('host', limits.host);
@@ -254,9 +265,9 @@ function checkWorkspaces(workspaces, context) {
   for (const task of misses)
     if (task.directory) clearBuildInfo(path.join(context.root, task.directory));
 
-  const run = (selected, extra, work) => {
+  function* run(selected, extra, work) {
     // Replaying cached results is cheap. Only new work waits for admission.
-    const result = spawnTurbo(
+    const result = yield* spawnTurbo(
       [
         ...extra,
         // A dependent checked against the old declarations of a failed build
@@ -304,14 +315,14 @@ function checkWorkspaces(workspaces, context) {
       status: 'pass',
       detail: `${selected.length} workspace(s), ${cached.length} of ${tasks.length} tasks cached`,
     };
-  };
+  }
 
-  const result = run(workspaces, [], misses.length > 0);
+  const result = yield* run(workspaces, [], misses.length > 0);
   if (result.status !== 'pass' || !stale.length) return result;
   // Their declarations are in place now, so only the check itself runs again.
   for (const workspace of stale)
     clearBuildInfo(path.join(context.root, workspace));
-  const again = run(stale, ['--only', '--force'], true);
+  const again = yield* run(stale, ['--only', '--force'], true);
   return again.status === 'pass'
     ? {
         status: 'pass',
@@ -320,4 +331,4 @@ function checkWorkspaces(workspaces, context) {
     : again;
 }
 
-module.exports = { runTurboTypeCheck, typeCheckState };
+module.exports = { runTurboTypeCheck, typeCheckRequests, typeCheckState };

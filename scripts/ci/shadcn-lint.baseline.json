@@ -3,9 +3,9 @@
     "shadcn/no-arbitrary-values": 3056,
     "shadcn/no-inline-styles": 2422,
     "shadcn/no-raw-colors": 2652,
-    "shadcn/no-restyle": 18206,
+    "shadcn/no-restyle": 18203,
     "shadcn/no-unknown-classes": 1275,
-    "shadcn/require-static-classes": 414
+    "shadcn/require-static-classes": 413
   },
   "files": {
     "apps/admin/src/app/[locale]/(dashboard)/[wsId]/_components/auth-provider-stats.tsx": {
@@ -4931,10 +4931,6 @@
     "apps/web/src/app/[locale]/(marketing)/documents/[documentId]/document-content.tsx": {
       "shadcn/no-raw-colors": 1,
       "shadcn/no-restyle": 3
-    },
-    "apps/web/src/app/[locale]/(marketing)/download/accent-badge.tsx": {
-      "shadcn/no-restyle": 3,
-      "shadcn/require-static-classes": 1
     },
     "apps/web/src/app/[locale]/(marketing)/floating-elements.tsx": {
       "shadcn/no-inline-styles": 3

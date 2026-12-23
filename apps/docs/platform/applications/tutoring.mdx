@@ -214,10 +214,12 @@ warning that they list nobody until the group is restored.
 
 The detailed and payroll exports page every session read and order it by
 date, start time and `id`. Sessions sharing one teacher slot therefore never
-skip or repeat across the 1,000-row PostgREST page. Group and person names are
-read in chunks of at most 100 ids. A read stops with an error after 200 pages
-instead of looping. Regression coverage:
-`queue/route.membership.test.ts`, `export/route.test.ts`, and
+skip or repeat across the 1,000-row PostgREST page. The paged schedule list
+(`GET …/tutoring/sessions`) breaks the same ties by `id`. Group and
+person names are read in chunks of at most 100 ids. A read stops with an error
+after 200 pages instead of looping. Regression coverage:
+`queue/route.membership.test.ts`, `export/route.test.ts`,
+`sessions/route.test.ts`, and
 `packages/internal-api/src/tutoring-group-rules.test.ts`.
 
 ## Weekly repeats in the session draft

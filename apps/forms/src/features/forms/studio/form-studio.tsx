@@ -60,6 +60,7 @@ export function FormStudio({
   workspaceSlug,
   mode,
   canManageForms = true,
+  canManageProjects = false,
   currentUser,
   canRealtime = false,
   initialForm,
@@ -76,6 +77,7 @@ export function FormStudio({
   workspaceSlug: string;
   mode: 'create' | 'edit';
   canManageForms?: boolean;
+  canManageProjects?: boolean;
   /**
    * Resolved server-side from the app session. Registered satellites must not
    * read Supabase auth in the browser, so collaboration identity is passed in.
@@ -626,6 +628,7 @@ export function FormStudio({
 
             <SettingsPanel
               wsId={wsId}
+              canManageProjects={canManageProjects}
               workspaceTaskLists={workspaceTaskLists}
               form={form}
               shareCode={shareQuery?.shareLink?.code}

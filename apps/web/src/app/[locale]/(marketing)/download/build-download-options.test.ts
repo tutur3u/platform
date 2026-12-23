@@ -1,22 +1,13 @@
 import type { MacosDownloadAvailability } from '@tuturuuu/utils/desktop-availability';
 import { describe, expect, it, vi } from 'vitest';
 import { DESKTOP_PACKAGES, parseDesktopRelease } from '@/lib/desktop-downloads';
-import en from '../../../../../messages/en.json';
 
 vi.mock('server-only', () => ({}));
-vi.mock('next-intl/server', async () => {
-  const { createTranslator } = await import('next-intl');
-  return {
-    getTranslations: () =>
-      createTranslator({
-        locale: 'en',
-        messages: { desktop_download: en.desktop_download },
-        namespace: 'desktop_download',
-      }),
-  };
-});
 
-import { buildDownloadContent } from './build-download-options';
+import { buildDownloadOptions } from './build-download-options';
+import { downloadCopy } from './copy';
+
+const t = downloadCopy('en');
 
 const mobile = {
   ios: { store: null, betaUrl: null },
@@ -36,7 +27,7 @@ const listed = (macos: MacosDownloadAvailability) => ({
 const unproven = listed({ state: 'withheld', reason: 'unproven' });
 
 describe('desktop beta platform cards', () => {
-  it('shows the exact published package and no CTA for a missing platform', async () => {
+  it('shows the exact published package and no CTA for a missing platform', () => {
     const tag = 'desktop-v0.27.28-1000001';
     const base = 'https://github.com/tutur3u/platform/releases';
     const { name } = DESKTOP_PACKAGES.windows;
@@ -59,38 +50,33 @@ describe('desktop beta platform cards', () => {
       ],
     });
 
-    const { labels, options } = await buildDownloadContent(
-      release,
-      mobile,
-      unproven
-    );
+    const options = buildDownloadOptions(t, release, mobile, unproven);
 
     expect(options.windows).toMatchObject({
-      beta: true,
       architecture: 'x64',
       action: {
         href: url,
-        label: 'Download beta for Windows',
-        shortLabel: 'Download beta',
+        label: 'Download for Windows',
+        shortLabel: 'Download',
       },
-      requirements: 'Windows 10 or later · Intel / AMD 64-bit',
-      meta: ['Version 0.27.28 (build 1000001)', '1 MB'],
-      sha256,
+      requirements: 'Windows 10 or later, 64-bit Intel or AMD',
+      details: {
+        version: 'Version 0.27.28 (build 1000001)',
+        size: '1 MB',
+        links: [{ href: `${base}/tag/${tag}` }],
+        sha256,
+      },
     });
-    expect(options.windows.note).toContain('SmartScreen may warn you.');
-    expect(options.linux).toMatchObject({
-      beta: false,
-      action: null,
-      meta: [],
-    });
-    expect(options.linux.note).toBeUndefined();
-    expect(options.linux.sha256).toBeUndefined();
-    expect(labels.unavailable).toBe('Coming soon');
+    expect(options.windows.details?.note).toContain(
+      'SmartScreen may warn you.'
+    );
+    expect(options.linux.action).toBeNull();
+    expect(options.linux.missing).toBeUndefined();
+    expect(options.linux.details).toBeUndefined();
     expect(options.web.action?.href).toBe('/login');
-    expect(options.web.meta).toEqual(['Nothing to install']);
   });
 
-  it('offers the web app while the macOS download is held', async () => {
+  it('offers the web app while the macOS download is held', () => {
     const tag = 'desktop-v0.27.58-1000040';
     const base = 'https://github.com/tutur3u/platform/releases';
     // The DMG is published on the release, but no macOS build is verified.
@@ -108,72 +94,88 @@ describe('desktop beta platform cards', () => {
       })),
     });
 
-    const { options } = await buildDownloadContent(release, mobile, unproven);
+    const options = buildDownloadOptions(t, release, mobile, unproven);
 
     expect(options.macos).toEqual({
       platform: 'macos',
       name: 'macOS',
-      title: 'Tuturuuu for macOS',
-      beta: false,
-      requirements: 'macOS 13.5 or later · Apple silicon and Intel',
-      meta: ['Not available right now'],
+      requirements: 'macOS 13.5 or later',
       action: options.web.action,
-      note: 'We only offer macOS builds that pass an install check, and none is available right now. Use Tuturuuu in your browser in the meantime.',
+      missing: {
+        label: 'Not available right now',
+        note: 'We only offer macOS builds that pass an install check, and none is available right now. Use Tuturuuu in your browser in the meantime.',
+      },
     });
     expect(options.macos.action).toEqual({
       href: '/login',
       label: 'Open in browser',
-      shortLabel: 'Open',
       external: false,
     });
     expect(JSON.stringify(options)).not.toContain('.dmg');
     for (const platform of ['windows', 'linux'] as const)
       expect(options[platform]).toMatchObject({
-        beta: true,
         action: {
           href: `${base}/download/${tag}/${DESKTOP_PACKAGES[platform].name}`,
         },
-        meta: ['Version 0.27.58 (build 1000040)', '1 MB'],
+        details: { version: 'Version 0.27.58 (build 1000040)', size: '1 MB' },
       });
   });
 
-  it('claims an install problem only for a withdrawn macOS release', async () => {
-    const card = async (value: Parameters<typeof buildDownloadContent>[2]) =>
-      (await buildDownloadContent(null, mobile, value)).options;
-    const withdrawn = await card(
-      listed({ state: 'withheld', reason: 'withdrawn' })
-    );
-    expect(withdrawn.macos.meta).toEqual(['Download paused']);
-    expect(withdrawn.macos.note).toContain('has an install problem');
+  it('claims an install problem only for a withdrawn macOS release', () => {
+    const card = (value: Parameters<typeof buildDownloadOptions>[3]) =>
+      buildDownloadOptions(t, null, mobile, value);
+    const withdrawn = card(listed({ state: 'withheld', reason: 'withdrawn' }));
+    expect(withdrawn.macos.missing?.label).toBe('Download paused');
+    expect(withdrawn.macos.missing?.note).toContain('has an install problem');
 
-    for (const options of [await card(unproven), await card(status)])
-      expect(options.macos.note).not.toContain('problem');
+    for (const options of [card(unproven), card(status)])
+      expect(options.macos.missing?.note).not.toContain('problem');
   });
 
-  it('says the release data is unreadable instead of promising a download', async () => {
-    const { options } = await buildDownloadContent(null, mobile, status);
+  it('says the release data is unreadable instead of promising a download', () => {
+    const options = buildDownloadOptions(t, null, mobile, status);
     for (const [platform, name] of [
       ['macos', 'macOS'],
       ['windows', 'Windows'],
       ['linux', 'Linux'],
     ] as const)
       expect(options[platform]).toMatchObject({
-        beta: false,
-        meta: ['Release info unavailable'],
         action: options.web.action,
-        note: `We couldn't load the latest ${name} release. Try again in a few minutes, or use Tuturuuu in your browser.`,
+        missing: {
+          label: 'Release info unavailable',
+          note: `We couldn't load the latest ${name} release. Try again in a few minutes, or use Tuturuuu in your browser.`,
+        },
       });
   });
 
-  it('shows the deployed web version like the other platform cards', async () => {
-    const { options } = await buildDownloadContent(null, mobile, status, {
-      version: '0.73.0',
-      build: 'e4c1644',
-    });
+  it('offers the store first and keeps the beta in the details', () => {
+    const store = {
+      url: 'https://apps.apple.com/app/example',
+      release: { version: '1.2.0', build: null },
+    };
+    const betaUrl = 'https://testflight.apple.com/join/example';
+    const beta = { version: '1.3.0', build: 7, note: null };
+    const ios = (listing: typeof store | null) =>
+      buildDownloadOptions(
+        t,
+        null,
+        { ...mobile, ios: { store: listing, betaUrl } },
+        { ...status, ios: beta }
+      ).ios;
 
-    expect(options.web).toMatchObject({
-      meta: ['Version 0.73.0 (build e4c1644)', 'Nothing to install'],
-      requirements: 'A current version of Chrome, Edge, Firefox, or Safari',
+    expect(ios(store).action).toMatchObject({
+      href: store.url,
+      label: 'Get the app',
     });
+    expect(ios(store).details).toMatchObject({
+      version: 'Version 1.2.0',
+      links: [{ href: betaUrl, label: 'Join the beta' }, {}],
+    });
+    expect(ios(null).action).toMatchObject({
+      href: betaUrl,
+      label: 'Get the beta',
+    });
+    expect(ios(null).details?.version).toBe('Version 1.3.0 (build 7)');
+    expect(ios(null).details?.links[0]?.href).toBe('/contact');
   });
 });

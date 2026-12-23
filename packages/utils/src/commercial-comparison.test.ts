@@ -5,6 +5,7 @@ import { COMPARISON_FEATURES } from './commercial-comparison';
 
 const INTERNAL_NON_COMMERCIAL_APP_DIRECTORIES = new Set([
   'research', // Staff and partner research workspace, not sold.
+  'desktop', // Nightly Electron shell around the web apps, not a tier entitlement.
   'research-pipeline', // Internal service, not sold.
   'mount-acceptance-signer', // Internal receipt signer Worker, not sold.
   'lumen', // Free local research app without an account or paid tier.

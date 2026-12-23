@@ -4,7 +4,8 @@ export const CHECKPOINT_NOTE_MAX_LENGTH = 500;
 export const CHECKPOINT_BATCH_LIMIT = 100;
 
 const amountSchema = z
-  .union([z.number(), z.string()])
+  // A blank string coerces to 0 and would record an empty wallet.
+  .union([z.number(), z.string().trim().min(1)])
   .transform((value) => (typeof value === 'number' ? value : Number(value)))
   .refine((value) => Number.isFinite(value), {
     message: 'Amount must be a finite number',
@@ -18,15 +19,24 @@ const checkedAtSchema = z
   })
   .transform((value) => new Date(value).toISOString());
 
+const normalizeNote = (value: string | null | undefined) =>
+  value?.trim() || null;
+
 const noteSchema = z
   .string()
   .max(CHECKPOINT_NOTE_MAX_LENGTH)
   .optional()
   .nullable()
-  .transform((value) => {
-    const trimmed = value?.trim();
-    return trimmed ? trimmed : null;
-  });
+  .transform(normalizeNote);
+
+// An omitted note stays undefined so a partial update keeps the stored note.
+// An explicit null or blank note clears it.
+const noteUpdateSchema = z
+  .string()
+  .max(CHECKPOINT_NOTE_MAX_LENGTH)
+  .nullable()
+  .transform(normalizeNote)
+  .optional();
 
 export const walletCheckpointCreateSchema = z.object({
   actual_balance: amountSchema,
@@ -38,7 +48,7 @@ export const walletCheckpointUpdateSchema = z
   .object({
     actual_balance: amountSchema.optional(),
     checked_at: checkedAtSchema.optional(),
-    note: noteSchema,
+    note: noteUpdateSchema,
   })
   .refine(
     (value) =>

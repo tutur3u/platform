@@ -3465,7 +3465,10 @@ so no database column holds it.
 
 - Default: none. Choosing **None** sends `defaultActivity: null` and clears it.
 - Everyone who joins without the host's activity opening, host included, gets
-  it open when their call goes live, as if a host had summoned them.
+  it open when their call goes live, as if a host had summoned them. This holds
+  in a room with live activities too. Where **People can open activities just
+  for themselves** is off, the room refuses a participant any activity that is
+  not live, so the default opens for them only while it is live.
 - The room rejects any other value (`programming`, `document`, unknown shapes),
   and a client ignores a tool id it does not know.
 
@@ -3473,6 +3476,17 @@ Regression coverage: `room-controls.test.ts` under `packages/realtime/src/meet`
 (who may set and clear it, rejected values) and `use-join-activity.test.tsx`
 under `packages/meet-core/src/features/call/stage-layout` (the host's activity
 first, access, opens once on join, leaves people already in the call alone).
+`join-live-room.test.tsx` runs the room's own join replies through the client.
+
+#### Requests that arrive on the device preview
+
+The room admits a person as soon as their page connects, before they press
+Join, so a Summon, an invite to a live activity or a Follow can reach someone
+who is still choosing a camera. The client holds these until the call is live
+and the join activity above has opened (`settleHeldNavigation`,
+`useNavigationInbox`). It then acts on what still applies: the newest Summon
+from each person, unless its activity was closed meanwhile, and a presenter who
+is still leading. An invite to what joining already opened is not shown.
 
 ### Room settings writes
 
@@ -3920,14 +3934,19 @@ Summon and the join behavior stay as described above.
 - **Start grant.** Hosts and co-hosts see a settings button on each card that
   opens the activity's grant: **All**, then signed-in participants one by
   one with square checkboxes (a search box appears for longer lists). Guests,
-  hosts and co-hosts are never listed. Each change replaces that activity's
-  grant at once.
+  hosts and co-hosts are never listed. Below the list, **Not in this list**
+  names everyone else in the call with the reason: they already start
+  activities, they are signed in but not here as workspace members (the room
+  treats them as guests), or they have not signed in
+  (`unlistedParticipants`, `activity-grant-roster.test.ts`). Each change
+  replaces that activity's grant at once.
 - **Dock.** The Activities button shows how many live entries the viewer can
   open; there is no chip row or banner.
 - **Invite.** A Summon for a live activity shows an invite naming who
   started it, with Join and Not now. Not now only dismisses; the entry stays in Live in
-  this call. Joining a room opens nothing on its own: the room's invite for
-  the newest live entry does.
+  this call. Joining a room does not move people to a live activity: the room
+  invites them to the newest live entry. Only the host's **Open for everyone who
+  joins** choice opens on its own.
 - **In the activity.** Decision (17 December 2026): a live activity's header
   shows no Live badge or head count and asks for no confirmation. Whoever may
   run it (a host, a co-host or its signed-in starter) gets **Send invite

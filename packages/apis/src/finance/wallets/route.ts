@@ -10,6 +10,7 @@ import {
   getFinanceRouteContext,
 } from '../request-access';
 import { attachWalletAuditData } from './audit-balance';
+import { buildCheckpointWindowStarts } from './checkpoints/access';
 import {
   attachWalletCreditData,
   flattenWalletCreditList,
@@ -48,12 +49,15 @@ async function loadWorkspaceWallets({
   normalizedWsId,
   sbAdmin,
   walletIds,
+  windowStartsByWalletId,
 }: {
   invoiceSafeOnly: boolean;
   normalizedWsId: string;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   sbAdmin: any;
   walletIds?: string[];
+  /** Empty only when the caller is not limited to a viewing window. */
+  windowStartsByWalletId: Map<string, string>;
 }) {
   const select = invoiceSafeOnly
     ? INVOICE_SAFE_WALLET_SELECT
@@ -89,7 +93,8 @@ async function loadWorkspaceWallets({
 
     return attachWalletAuditData(
       sbAdmin,
-      (data ?? []) as Array<Record<string, unknown>>
+      (data ?? []) as Array<Record<string, unknown>>,
+      windowStartsByWalletId
     );
   }
 
@@ -104,7 +109,8 @@ async function loadWorkspaceWallets({
 
   return attachWalletAuditData(
     sbAdmin,
-    flattenWalletCreditList(creditResult.data)
+    flattenWalletCreditList(creditResult.data),
+    windowStartsByWalletId
   );
 }
 
@@ -151,6 +157,7 @@ export async function GET(
       invoiceSafeOnly: false,
       normalizedWsId,
       sbAdmin,
+      windowStartsByWalletId: new Map(),
     });
 
     if (error) {
@@ -171,6 +178,7 @@ export async function GET(
       invoiceSafeOnly: true,
       normalizedWsId,
       sbAdmin,
+      windowStartsByWalletId: new Map(),
     });
 
     if (error) {
@@ -244,6 +252,7 @@ export async function GET(
           normalizedWsId,
           sbAdmin,
           walletIds,
+          windowStartsByWalletId: buildCheckpointWindowStarts(whitelistData),
         })
       : { data: [], error: null };
 
@@ -262,6 +271,7 @@ export async function GET(
           normalizedWsId,
           sbAdmin,
           walletIds: [unlistedDefaultWalletId],
+          windowStartsByWalletId: new Map(),
         })
       : { data: [], error: null };
 

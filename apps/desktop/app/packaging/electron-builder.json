@@ -1,0 +1,33 @@
+{
+  "appId": "com.tuturuuu.desktop",
+  "productName": "Tuturuuu Desktop Nightly",
+  "directories": { "output": "release", "buildResources": "packaging" },
+  "files": ["dist/**/*", "package.json"],
+  "protocols": [
+    {
+      "name": "Tuturuuu Desktop Nightly",
+      "role": "Viewer",
+      "schemes": ["com.tuturuuu.desktop"]
+    }
+  ],
+  "electronFuses": {
+    "runAsNode": false,
+    "enableCookieEncryption": true,
+    "enableNodeOptionsEnvironmentVariable": false,
+    "enableNodeCliInspectArguments": false,
+    "enableEmbeddedAsarIntegrityValidation": true,
+    "onlyLoadAppFromAsar": true,
+    "grantFileProtocolExtraPrivileges": false,
+    "resetAdHocDarwinSignature": true
+  },
+  "mac": {
+    "category": "public.app-category.productivity",
+    "identity": null,
+    "extendInfo": {
+      "ElectronSquirrelPreventDowngrades": true,
+      "LSFileQuarantineEnabled": true,
+      "NSCameraUsageDescription": "Tuturuuu Meet uses the camera when you turn on video in a meeting.",
+      "NSMicrophoneUsageDescription": "Tuturuuu Meet uses the microphone when you speak in a meeting."
+    }
+  }
+}

@@ -59,10 +59,14 @@ vi.mock('@tuturuuu/utils/abuse-protection', () => ({
   recordApiAuthFailure: mocks.recordApiAuthFailure,
 }));
 
-vi.mock('@tuturuuu/utils/abuse-protection/backend-rate-limit', () => ({
-  cascadeBackendRateLimitToProxyBan: vi.fn(),
-  isBackendRateLimitError: mocks.isBackendRateLimitError,
-}));
+vi.mock(
+  '@tuturuuu/utils/abuse-protection/backend-rate-limit',
+  async (load) => ({
+    ...(await load<object>()),
+    cascadeBackendRateLimitToProxyBan: vi.fn(),
+    isBackendRateLimitError: mocks.isBackendRateLimitError,
+  })
+);
 
 vi.mock('@tuturuuu/utils/abuse-protection/edge-trust', () => ({
   writeVerifiedSessionCacheForSubjects:
@@ -378,7 +382,7 @@ describe('withSessionAuth app-session step-up controls', () => {
       },
     });
     mocks.resolveAuthenticatedSessionUser.mockResolvedValue({
-      authError: { message: 'Auth session missing' },
+      authError: { message: 'Auth session missing', status: 400 },
       user: null,
     });
 

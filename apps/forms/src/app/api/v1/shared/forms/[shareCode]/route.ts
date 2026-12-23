@@ -8,12 +8,14 @@ import { normalizeMarkdownToText } from '@/features/forms/content';
 import {
   getAuthenticatedUserContext,
   maybeSendResponseCopyEmail,
+  resolveResponseCopyLocale,
 } from '@/features/forms/response-copy-email';
 import {
   FORM_ACCESS_MODE_VALUES,
   formSubmitSchema,
 } from '@/features/forms/schema';
 import {
+  describeAnswerRows,
   fetchFormDefinition,
   getPrivateFormsClient,
   serializeAnswerForStorage,
@@ -325,6 +327,7 @@ export async function POST(
     }
 
     const response = { id: committed.response_id };
+    const describedAnswers = describeAnswerRows(definition, answerRows);
     const submittedAtIso = new Date(committed.submitted_at).toISOString();
 
     await runFormSubmissionActions({
@@ -338,14 +341,11 @@ export async function POST(
       },
       definition,
       responseId: response.id,
-      answerRows: answerRows.map((answer) => ({
-        question_title: answer.question_title,
-        answer_text: answer.answer_text,
-        answer_json: answer.answer_json,
-      })),
+      answerRows: describedAnswers,
       submittedAt: submittedAtIso,
-      respondentEmail:
-        responder.respondentEmail ?? responder.authenticatedEmail,
+      // Null unless the form collects emails. A signed-in respondent's account
+      // email must never reach the team on a form that does not disclose it.
+      respondentEmail: responder.respondentEmail,
     });
 
     let responseCopySentTo: string | null = null;
@@ -364,11 +364,11 @@ export async function POST(
           sessionId: session.id,
           responseId: response.id,
           responder,
-          answerRows: answerRows.map((answer) => ({
-            question_title: answer.question_title,
-            answer_text: answer.answer_text,
-            answer_json: answer.answer_json,
-          })),
+          answerRows: describeAnswerRows(
+            definition,
+            answerRows,
+            resolveResponseCopyLocale(request)
+          ),
           submittedAt: submittedAtIso,
         });
         responseCopyStatus = responseCopySentTo ? 'sent' : 'failed';

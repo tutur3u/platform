@@ -62,6 +62,7 @@ describe('getWorkspaceRouteContext', () => {
 
     expect(context.user).toBeNull();
     expect(context.canManageForms).toBe(false);
+    expect(context.canManageProjects).toBe(false);
     expect(context.canViewAnalytics).toBe(false);
     expect(context.isMember).toBe(false);
     // The workspace must never be resolved without an actor: doing so falls
@@ -76,8 +77,11 @@ describe('getWorkspaceRouteContext', () => {
     verifyWorkspaceMembershipType.mockResolvedValue({ ok: true });
     const rpc = vi
       .fn()
-      .mockResolvedValueOnce({ data: true })
-      .mockResolvedValueOnce({ data: false });
+      .mockImplementation(
+        async (_name: string, { p_permission }: { p_permission: string }) => ({
+          data: p_permission === 'manage_forms',
+        })
+      );
     createAdminClient.mockResolvedValue({ rpc });
 
     const context = await getWorkspaceRouteContext(request, 'personal');
@@ -90,6 +94,7 @@ describe('getWorkspaceRouteContext', () => {
     expect(context.wsId).toBe(wsId);
     expect(context.isMember).toBe(true);
     expect(context.canManageForms).toBe(true);
+    expect(context.canManageProjects).toBe(false);
     expect(context.canViewAnalytics).toBe(false);
   });
 

@@ -40,34 +40,26 @@ export const WORKSPACE_ITEM_RESOLVE_CAP = 10;
 const OFFICE_KIND = { sheets: 'sheet', slides: 'slides' } as const;
 
 /**
- * Office access for one item as a meeting sees it. A restricted ("Only me")
- * item is read by its invited members and its creator; holding
- * `manage_documents` does not open it here, so sharing it into a call never
- * widens who can see it. Other visibilities follow `resolveOfficeAccess`.
+ * Office access for one item as a meeting sees it: the same rule as Web
+ * Office (`loadOfficeItem`), without a share token. A restricted ("Only me")
+ * item opens for its explicit item members only. `manage_documents` does not
+ * open it, and neither does having created it: creating an item writes the
+ * creator's role, and a creator whose role was removed has no access.
  */
 export function resolveMeetOfficeAccess(
-  item: {
-    visibility: WikiSpaceVisibility;
-    created_by?: string | null;
-  },
+  item: { visibility: WikiSpaceVisibility },
   viewer: {
-    userId: string;
     member: boolean;
     canManageDocuments: boolean;
     role: WikiSpaceRole | null;
   }
 ) {
-  const restricted = item.visibility === 'restricted';
-  const creator =
-    restricted &&
-    viewer.member &&
-    item.created_by != null &&
-    item.created_by === viewer.userId;
   return resolveOfficeAccess(item.visibility, {
     authenticated: true,
     workspaceMember: viewer.member,
-    canManageDocuments: viewer.canManageDocuments && !restricted,
-    spaceRole: viewer.role ?? (creator ? 'admin' : null),
+    canManageDocuments:
+      viewer.canManageDocuments && item.visibility !== 'restricted',
+    spaceRole: viewer.role,
     viaShareToken: false,
   });
 }
@@ -103,7 +95,6 @@ async function resolveGroup(
     );
     for (const item of items) {
       const access = resolveMeetOfficeAccess(item, {
-        userId,
         member,
         canManageDocuments,
         role: roles.get(item.id) ?? null,

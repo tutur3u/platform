@@ -71,6 +71,8 @@ describe('gateway → Marketing response policy', () => {
     '/vi/terms',
     '/about',
     '/products/ai',
+    '/services',
+    '/vi/services',
     '/solutions/education',
   ])(
     'evaluates %s against the incoming canonical URL on MISS, HIT and STALE',
@@ -101,6 +103,9 @@ describe('gateway → Marketing response policy', () => {
     'https://evil.test/',
     'https://staging.tuturuuu.com/changelog',
     'https://tuturuuu.com:444/download',
+    'https://staging.tuturuuu.com/services',
+    'https://tuturuuu.com/outsourcing',
+    'https://tuturuuu.com/vi/outsourcing',
     'https://tuturuuu.com/products/auth',
     'https://tuturuuu.com/products/%2Fai',
     'https://tuturuuu.com/products/%ZZ',

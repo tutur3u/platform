@@ -102,6 +102,12 @@ function isPatternDateIncluded(
   return weeksSinceStart % Math.max(draft.intervalWeeks, 1) === 0;
 }
 
+export function isScheduleStartAfterEnd(
+  draft: Pick<QuickWeeklyScheduleDraft, 'endMode' | 'startDate' | 'untilDate'>
+) {
+  return draft.endMode === 'date' && draft.startDate > draft.untilDate;
+}
+
 export function isQuickWeeklyScheduleDraftValid(
   draft: QuickWeeklyScheduleDraft
 ) {
@@ -118,7 +124,7 @@ export function isQuickWeeklyScheduleDraftValid(
         !!pattern.endTime
     ) &&
     (draft.endMode === 'never' ||
-      (until.isValid() && !until.isBefore(start, 'day')))
+      (until.isValid() && !isScheduleStartAfterEnd(draft)))
   );
 }
 

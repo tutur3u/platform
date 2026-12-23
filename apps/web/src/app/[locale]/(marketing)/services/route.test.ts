@@ -52,7 +52,7 @@ describe.each(['services', 'outsourcing'] as const)('/%s document', (page) => {
   });
 
   it.each(['en', 'vi'] as const)(
-    'serves %s at a public, noindex URL with OG and accessibility metadata',
+    'serves %s at a public URL with robots, OG and accessibility metadata',
     async (locale) => {
       const { response, document } = await parse(page, locale);
       expect(response.status).toBe(200);
@@ -60,12 +60,15 @@ describe.each(['services', 'outsourcing'] as const)('/%s document', (page) => {
         'text/html; charset=utf-8'
       );
       expect(response.headers.get('content-language')).toBe(locale);
-      expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+      // /services is indexable; /outsourcing shares the renderer but is not.
+      expect(response.headers.get('x-robots-tag')).toBe(
+        page === 'services' ? null : 'noindex, nofollow'
+      );
       expect(response.headers.get('cache-control')).toBe('private, max-age=0');
       expect(document.documentElement.lang).toBe(locale);
       expect(
         document.querySelector('meta[name="robots"]')?.getAttribute('content')
-      ).toBe('noindex, nofollow');
+      ).toBe(page === 'services' ? 'index, follow' : 'noindex, nofollow');
       expect(document.title).toBe(
         page === 'services'
           ? hubCopy[locale].title
@@ -107,6 +110,16 @@ describe.each(['services', 'outsourcing'] as const)('/%s document', (page) => {
           .querySelector('link[rel="alternate"][hreflang="x-default"]')
           ?.getAttribute('href')
       ).toBe(`https://tuturuuu.com/${page}`);
+      for (const [lang, prefix] of [
+        ['en', ''],
+        ['vi', '/vi'],
+      ]) {
+        expect(
+          document
+            .querySelector(`link[rel="alternate"][hreflang="${lang}"]`)
+            ?.getAttribute('href')
+        ).toBe(`https://tuturuuu.com${prefix}/${page}`);
+      }
       for (const lang of ['en', 'vi']) {
         const anchor = document.querySelector(`a[hreflang="${lang}"]`);
         expect(anchor?.getAttribute('href')).toBe(

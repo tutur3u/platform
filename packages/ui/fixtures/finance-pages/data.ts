@@ -285,3 +285,21 @@ export const categoryBreakdown = categories
     category_color: c.color,
     total: c.amount,
   }));
+
+export const incomeWithConfidential = 62_000_000;
+export const incomeWithoutConfidential = 41_000_000;
+
+export const overviewRange = { startDate: day(0), endDate: day(29) };
+
+export const overview = {
+  walletCount: 2,
+  categoryCount: 4,
+  invoiceCount: 0,
+  inventoryPending: [],
+  inventoryReconciliation: {
+    chargebackHolds: [],
+    grossSales: [],
+    netSales: [],
+    refunds: [],
+  },
+};

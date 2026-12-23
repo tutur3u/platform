@@ -1,0 +1,53 @@
+const en = {
+  go: 'Go',
+  home: 'Home',
+  finance: 'Finance',
+  forms: 'Forms',
+  meet: 'Meet',
+  tasks: 'Tasks',
+  back: 'Back',
+  forward: 'Forward',
+  view: 'View',
+  reload: 'Reload',
+  offlineTitle: 'Tuturuuu can’t be reached',
+  offlineBody: 'Check your internet connection, then try again.',
+  retry: 'Try again',
+  screenSharingTitle: 'Screen sharing isn’t available in this version',
+  screenSharingBody:
+    'To share your screen, join this meeting in your web browser. Camera and microphone work here.',
+  browserSignInTitle: 'Use an email code to sign in here',
+  browserSignInBody:
+    'Google and other browser sign-ins can’t return to this app yet. Enter your email and use the code we send you.',
+};
+
+export type Strings = typeof en;
+
+const vi: Strings = {
+  go: 'Đi tới',
+  home: 'Trang chủ',
+  finance: 'Tài chính',
+  forms: 'Biểu mẫu',
+  meet: 'Cuộc họp',
+  tasks: 'Công việc',
+  back: 'Quay lại',
+  forward: 'Tiến tới',
+  view: 'Xem',
+  reload: 'Tải lại',
+  offlineTitle: 'Không thể kết nối tới Tuturuuu',
+  offlineBody: 'Hãy kiểm tra kết nối mạng rồi thử lại.',
+  retry: 'Thử lại',
+  screenSharingTitle: 'Phiên bản này chưa hỗ trợ chia sẻ màn hình',
+  screenSharingBody:
+    'Để chia sẻ màn hình, hãy tham gia cuộc họp bằng trình duyệt web. Camera và micrô vẫn dùng được ở đây.',
+  browserSignInTitle: 'Hãy dùng mã email để đăng nhập tại đây',
+  browserSignInBody:
+    'Đăng nhập bằng Google hoặc qua trình duyệt chưa thể quay lại ứng dụng này. Hãy nhập email và dùng mã chúng tôi gửi cho bạn.',
+};
+
+export function languageOf(locale: string): 'en' | 'vi' {
+  return /^vi(?:-|_|$)/i.test(locale) ? 'vi' : 'en';
+}
+
+export function stringsFor(locale: string): Strings {
+  return languageOf(locale) === 'vi' ? vi : en;
+}

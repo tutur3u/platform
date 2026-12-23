@@ -49,12 +49,16 @@ const instanceId = '55555555-6666-4777-8888-999999999999';
 const creatorId = '11111111-1111-4111-8111-111111111111';
 const teammateId = '33333333-3333-4333-8333-333333333333';
 
+const creatorIsAdmin = async (userId: string) =>
+  new Map(userId === creatorId ? [[itemId, 'admin']] : []);
+
 beforeEach(() => {
   fx.docsEnabled = true;
   q.readWorkspace.mockReset().mockResolvedValue({ personal: false, creatorId });
   q.isWorkspaceMember.mockReset().mockResolvedValue(true);
   q.hasWorkspacePermission.mockReset().mockResolvedValue(true);
-  q.readOfficeRoles.mockReset().mockResolvedValue(new Map());
+  // Creating an item writes the creator's admin role; nobody else has one.
+  q.readOfficeRoles.mockReset().mockImplementation(creatorIsAdmin);
   iq.readDocumentDetail.mockReset().mockResolvedValue({
     id: itemId,
     name: 'Spec',
@@ -134,8 +138,8 @@ describe('workspace item explicit sharing', () => {
       })
     ).rejects.toMatchObject({ status: 403, code: 'workspace_item_forbidden' });
 
-    // Creator grants an active workspace member editor access.
-    q.readOfficeRoles.mockResolvedValue(new Map());
+    // Creator (item admin) grants an active workspace member editor access.
+    q.readOfficeRoles.mockImplementation(creatorIsAdmin);
     await updateWorkspaceItemSharing({
       actorId: creatorId,
       meetingWsId: wsId,
@@ -193,7 +197,9 @@ describe('workspace item explicit sharing', () => {
   it('refuses downgrading or revoking an existing item admin from a call', async () => {
     const coAdminId = '66666666-6666-4666-8666-666666666666';
     q.readOfficeRoles.mockImplementation(async (userId: string) =>
-      userId === coAdminId ? new Map([[itemId, 'admin']]) : new Map()
+      userId === coAdminId
+        ? new Map([[itemId, 'admin']])
+        : creatorIsAdmin(userId)
     );
 
     await expect(

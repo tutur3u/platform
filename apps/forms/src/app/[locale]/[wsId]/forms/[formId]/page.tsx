@@ -1,6 +1,8 @@
+import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import WorkspaceWrapper from '@/components/workspace-wrapper';
+import { resolveAnswerLocale } from '@/features/forms/answer-locale';
 import {
   canJoinFormRealtime,
   resolveCollaboratorIdentity,
@@ -73,14 +75,19 @@ export default async function FormDetailPage({
             '10'
         );
 
+        const requestHeaders = await headers();
         const [responses, analytics, workspaceTaskLists] = await Promise.all([
           listFormResponses(adminClient, form, {
             query: resolvedSearchParams.q,
             page: responsesPage,
             pageSize: responsesPageSize,
+            locale: resolveAnswerLocale(requestHeaders),
           }),
           getFormAnalytics(adminClient, form),
-          listWorkspaceTaskLists(adminClient, wsId),
+          listWorkspaceTaskLists(adminClient, wsId, {
+            canManageProjects:
+              context.canManageForms && context.canManageProjects,
+          }),
         ]);
 
         return (
@@ -91,6 +98,7 @@ export default async function FormDetailPage({
             workspaceSlug={resolvedParams.wsId}
             mode="edit"
             canManageForms={!!canManageForms}
+            canManageProjects={context.canManageProjects}
             initialForm={form}
             initialResponses={responses.records}
             initialResponsesPage={responsesPage}

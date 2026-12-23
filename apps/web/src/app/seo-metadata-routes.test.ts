@@ -27,6 +27,11 @@ describe('SEO metadata routes', () => {
       entries.some((entry) => entry.url.endsWith('/vi/products/tasks'))
     ).toBe(true);
     expect(entries.some((entry) => entry.url.endsWith('/pricing'))).toBe(false);
+    const paths = entries.map((entry) => new URL(entry.url).pathname);
+    expect(paths).toEqual(
+      expect.arrayContaining(['/services', '/vi/services'])
+    );
+    expect(paths.some((path) => path.endsWith('/outsourcing'))).toBe(false);
 
     for (const entry of entries) {
       expect(entry.alternates?.languages).toMatchObject({

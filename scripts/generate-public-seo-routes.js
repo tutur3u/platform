@@ -6,6 +6,9 @@ const { parse } = require('@babel/parser');
 const ROOT = path.resolve(__dirname, '..');
 const PUBLIC_PAGES = 'apps/web/src/app/[locale]';
 const OUTPUT = 'apps/web/src/lib/seo/public-routes.generated.json';
+// Indexable documents served by a route handler, which has no page metadata to
+// read. List a path here only when its handler returns an indexable document.
+const DOCUMENT_ROUTES = new Set(['/download', '/services']);
 const HELPERS = new Set([
   'createMarketingMetadata',
   'createLocalizedMarketingMetadata',
@@ -150,8 +153,8 @@ function getMetadataPaths(source) {
 function discoverRoutes(root = ROOT) {
   const directory = path.join(root, PUBLIC_PAGES);
   const routes = new Set();
-  for (const page of walk(directory).filter(
-    (file) => path.basename(file) === 'page.tsx'
+  for (const page of walk(directory).filter((file) =>
+    ['page.tsx', 'route.ts'].includes(path.basename(file))
   )) {
     const segments = path
       .relative(directory, path.dirname(page))
@@ -160,6 +163,10 @@ function discoverRoutes(root = ROOT) {
     // Dynamic user content needs a separate, publication-aware reader.
     if (segments.some((segment) => segment.includes('['))) continue;
     const pathname = `/${segments.join('/')}`;
+    if (path.basename(page) === 'route.ts') {
+      if (DOCUMENT_ROUTES.has(pathname)) routes.add(pathname);
+      continue;
+    }
     const source = fs.readFileSync(page, 'utf8');
     if (hasRedirect(source)) continue;
     const layout = path.join(path.dirname(page), 'layout.tsx');

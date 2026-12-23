@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   metrics: vi.fn(),
   daily: vi.fn(),
   recent: vi.fn(),
+  configs: {} as Record<string, string>,
   hidden: false,
   includeConfidential: true,
 }));
@@ -18,6 +19,10 @@ vi.mock('@tuturuuu/internal-api/finance', () => ({
   getFinanceOverviewMetrics: mocks.metrics,
   listFinanceIncomeExpenseSummary: mocks.daily,
   listTransactions: mocks.recent,
+}));
+vi.mock('@tuturuuu/internal-api/users', () => ({
+  getUserConfig: async (id: string) => ({ value: mocks.configs[id] ?? null }),
+  updateUserConfig: vi.fn(),
 }));
 vi.mock('./shared/use-finance-confidential-visibility', () => ({
   FINANCE_HIDDEN_AMOUNT: '•••',
@@ -41,6 +46,7 @@ describe('FinancePage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.setSystemTime(new Date('2026-12-01T20:00:00Z'));
+    mocks.configs = {};
     mocks.hidden = false;
     mocks.includeConfidential = true;
     mocks.metrics.mockResolvedValue({
@@ -122,6 +128,23 @@ describe('FinancePage', () => {
     }
   );
 
+  it.each([
+    ['Asia/Ho_Chi_Minh', '2027-01-01', '2027-01-01'],
+    ['America/Los_Angeles', '2026-12-01', '2026-12-31'],
+  ])(
+    'starts the month on the workspace calendar in %s',
+    async (zone, startDate, endDate) => {
+      vi.setSystemTime(new Date('2026-12-31T18:00:00Z'));
+      render(page(new QueryClient(), zone, false));
+      await waitFor(() =>
+        expect(mocks.metrics).toHaveBeenCalledWith(
+          'demo',
+          expect.objectContaining({ startDate, endDate })
+        )
+      );
+    }
+  );
+
   it('isolates invoice access changes even if a cached count is nonzero', async () => {
     const client = new QueryClient({
       defaultOptions: { queries: { staleTime: 300000 } },
@@ -172,6 +195,87 @@ describe('FinancePage', () => {
       );
     }
   );
+
+  const report = (currency: string, included: boolean, oneOffs = 0) => ({
+    currency,
+    currencies: ['USD', 'VND'],
+    included,
+    count: 1,
+    current: {
+      total_income: 10,
+      total_expense: 0,
+      net_total: 10,
+      data: [{ period: '2026-12-01', total_income: 10, total_expense: 0 }],
+    },
+    prior: { total_income: 4, total_expense: 0, net_total: 4 },
+    oneOff: {
+      total_income: 5,
+      total_expense: 0,
+      net_total: 5,
+      count: oneOffs,
+      visible_count: oneOffs,
+    },
+    transfers: { count: 0, amount: 0 },
+    categories: [],
+    recent: [],
+    capital: [],
+  });
+  const echoReport = (oneOffs = 0) =>
+    mocks.metrics.mockImplementation(async (_wsId, query) => ({
+      inventoryPending: [],
+      inventoryReconciliation: {
+        grossSales: [],
+        refunds: [],
+        chargebackHolds: [],
+        netSales: [],
+      },
+      report: report(query.reportCurrency, query.includeOneOff, oneOffs),
+    }));
+
+  it('leaves one-offs out and uses the workspace currency by default', async () => {
+    echoReport();
+    render(page(new QueryClient(), 'UTC', false));
+    expect(await screen.findByText('net-everyday')).toBeInTheDocument();
+    expect(screen.getByText('+₫10')).toBeInTheDocument();
+    expect(screen.queryByText('capital')).toBeNull();
+    expect(screen.queryByText('one-offs-included')).toBeNull();
+    expect(mocks.metrics).toHaveBeenCalledTimes(1);
+    expect(mocks.metrics).toHaveBeenCalledWith(
+      'demo',
+      expect.objectContaining({ reportCurrency: 'VND', includeOneOff: false })
+    );
+  });
+
+  it('applies the saved currency and one-off choice of this workspace only', async () => {
+    echoReport(1);
+    mocks.configs = {
+      FINANCE_REPORT_CURRENCY_demo: 'USD',
+      FINANCE_INCLUDE_ONE_OFF_demo: 'true',
+      FINANCE_REPORT_CURRENCY_other: 'EUR',
+    };
+    render(page(new QueryClient(), 'UTC', false));
+    expect(await screen.findByText('net-all')).toBeInTheDocument();
+    expect(screen.getByText('+$10.00')).toBeInTheDocument();
+    expect(screen.getByText('capital')).toBeInTheDocument();
+    expect(screen.getByText('one-offs-included')).toBeInTheDocument();
+    // The first request already carries the saved choices.
+    expect(mocks.metrics).toHaveBeenCalledTimes(1);
+    expect(mocks.metrics).toHaveBeenCalledWith(
+      'demo',
+      expect.objectContaining({ reportCurrency: 'USD', includeOneOff: true })
+    );
+  });
+
+  it('falls back to the workspace currency when no wallet uses the saved one', async () => {
+    echoReport();
+    mocks.configs = { FINANCE_REPORT_CURRENCY_demo: 'EUR' };
+    render(page(new QueryClient(), 'UTC', false));
+    expect(await screen.findByText('+₫10')).toBeInTheDocument();
+    expect(mocks.metrics).toHaveBeenLastCalledWith(
+      'demo',
+      expect.objectContaining({ reportCurrency: 'VND' })
+    );
+  });
 
   it('never requests confidential amounts without the permission', async () => {
     render(page(new QueryClient(), 'UTC', false));

@@ -21,6 +21,9 @@ vi.mock('./client', () => ({
       const query = Object.assign(Promise.resolve({ error: null }), {
         select: () => query,
         eq: () => query,
+        in: () => query,
+        order: () => query,
+        range: () => query,
         maybeSingle: async () => ({
           data: state.existing,
           error: state.lookupError,
@@ -46,6 +49,7 @@ async function save(formId?: string) {
     supabase: await createAdminClient(),
     wsId: 'workspace',
     creatorId: 'actor',
+    canManageProjects: false,
     formId,
     input: createDefaultFormStudioInput(),
   });
@@ -92,6 +96,7 @@ it.each(['foreign/forms/file.png', 'workspace/forms/%2e%2e/private.png'])(
       supabase: await createAdminClient(),
       wsId: 'workspace',
       creatorId: 'actor',
+      canManageProjects: false,
       formId: 'form',
       input,
     });

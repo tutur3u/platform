@@ -59,6 +59,7 @@ export function LiveActivityLaunch({
           label={label}
           grant={live.grantOf(activityId)}
           people={live.grantable()}
+          unlisted={live.unlisted()}
           onChange={(grant) => live.setActivityStartGrant(activityId, grant)}
         />
       )}

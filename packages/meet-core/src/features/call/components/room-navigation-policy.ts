@@ -236,6 +236,59 @@ export function unseenNavigation<T extends { id: string }>(
   return fresh;
 }
 
+/**
+ * What is still worth doing, oldest first, from requests that arrived while
+ * this person was on the device preview: the room admits people before they
+ * press Join. A sender's newest Summon replaces their earlier ones, and one
+ * whose activity closed since is dropped, as is an `over` one. A presenter
+ * still leading starts once, at their latest view; one who stopped does not.
+ */
+export function settleHeldNavigation<T extends NavigationEvent>(
+  held: readonly T[],
+  over: (event: T) => boolean = () => false
+): T[] {
+  const kept = new Map<string, T>();
+  for (const event of held) {
+    const summon = `summon:${event.from}`;
+    const follow = `follow:${event.from}`;
+    switch (event.mode) {
+      case 'summon':
+        kept.delete(summon);
+        kept.set(summon, event);
+        break;
+      case 'follow':
+        kept.set(follow, event);
+        break;
+      case 'follow.update': {
+        const start = kept.get(follow);
+        // Without its start, whether the room asks first is unknown: ask.
+        kept.set(follow, {
+          ...(start ?? { ...event, mode: 'follow' as const, ask: true }),
+          view: event.view,
+          layout: event.layout,
+        } as T);
+        break;
+      }
+      case 'follow.stop':
+        kept.delete(follow);
+        break;
+      default:
+        for (const [key, entry] of kept)
+          if (
+            entry.mode === 'summon' &&
+            entry.view &&
+            event.view &&
+            sameRoomView(entry.view, event.view)
+          )
+            kept.delete(key);
+        kept.set(event.id, event);
+    }
+  }
+  return [...kept.values()].filter(
+    (event) => event.mode !== 'summon' || !over(event)
+  );
+}
+
 /** Everyone resolves against the people present now, never a stale list. */
 export function targetCount(
   targets: NavigationTargets,

@@ -1,0 +1,22 @@
+{
+  "name": "@tuturuuu/desktop-nightly",
+  "productName": "Tuturuuu Desktop Nightly",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/main/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "package:mac": "bun run build && electron-builder --config packaging/electron-builder.json --mac dir --publish never",
+    "start": "bun run build && electron .",
+    "test": "node --test \"test/*.test.ts\"",
+    "type-check": "tsc --noEmit",
+    "verify": "bun run type-check && bun run test && bun run build"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "typescript": "7.0.2"
+  }
+}

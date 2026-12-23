@@ -1,0 +1,139 @@
+name: Release Desktop Nightly
+run-name: Release Desktop Nightly from ${{ inputs.expected_sha }}
+
+# Builds and signs one version of Tuturuuu Desktop Nightly. The verified files
+# are kept as an artifact and nothing is published.
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Full SHA of the commit on main to release
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-nightly-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build without credentials
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha
+    runs-on: macos-latest
+    timeout-minutes: 30
+    outputs:
+      sha256: ${{ steps.bundle.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Fetch the pinned Bun and Electron
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          fetch() { curl -qfsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 300 -o "$1" "$2"; }
+          mkdir electron-dist
+          fetch bun.zip https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-darwin-aarch64.zip
+          fetch electron-dist/electron-v45.8.2-darwin-arm64.zip https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-darwin-arm64.zip
+          shasum -a 256 -c - <<'SUMS'
+          c240d7f0ccb90c263a849fcdb09b7ee62630d921348ed6aafda86b9d577bc510  bun.zip
+          4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e  electron-dist/electron-v45.8.2-darwin-arm64.zip
+          SUMS
+          unzip -q bun.zip
+          echo "$RUNNER_TEMP/bun-darwin-aarch64" >> "$GITHUB_PATH"
+      - name: Test the release scripts
+        run: node --test scripts/desktop-nightly/desktop-nightly.test.mjs
+      - name: Install, check and package
+        working-directory: apps/desktop/app
+        run: |
+          set -euo pipefail
+          test "$(bun --version)" = 1.4.4
+          test "$(node -p "require('./package.json').devDependencies.electron")" = 45.8.2
+          bun install --frozen-lockfile --ignore-scripts
+          bun run verify
+          node_modules/.bin/electron-builder --config packaging/electron-builder.json --mac dir --arm64 --publish never -c.electronDist="$RUNNER_TEMP/electron-dist"
+      - name: Pack the unsigned Mac app
+        id: bundle
+        run: node scripts/desktop-nightly/bundle.mjs "apps/desktop/app/release/mac-arm64/Tuturuuu Desktop Nightly.app" "$RUNNER_TEMP/desktop-nightly-unsigned"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-nightly-unsigned
+          path: ${{ runner.temp }}/desktop-nightly-unsigned/
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 3
+
+  sign:
+    name: Sign and notarize the Mac app
+    needs: build
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha && needs.build.result == 'success'
+    environment: desktop-beta
+    runs-on: macos-latest
+    timeout-minutes: 45
+    # Runs only repository scripts: no package install and no dependency code.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-nightly-unsigned
+          path: ${{ runner.temp }}/desktop-nightly-unsigned
+      - name: Sign, notarize and verify
+        env:
+          NIGHTLY_BUNDLE_SHA256: ${{ needs.build.outputs.sha256 }}
+          MACOS_DEVELOPER_ID_PROFILE_B64: ${{ secrets.MACOS_DEVELOPER_ID_PROFILE_B64 }}
+          MACOS_CERTIFICATE_P12_B64: ${{ secrets.MACOS_CERTIFICATE_P12_B64 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_SIGNING_IDENTITY: ${{ vars.MACOS_SIGNING_IDENTITY }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY_P8_B64: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY_P8_B64 }}
+        run: node scripts/desktop-nightly/sign.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-nightly-${{ github.sha }}
+          path: ${{ runner.temp }}/desktop-nightly-release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  smoke:
+    name: Start the signed app
+    needs: sign
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha && needs.sign.result == 'success'
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-nightly-${{ github.sha }}
+          path: ${{ runner.temp }}/desktop-nightly-release
+      - name: Check the disk image and the update
+        run: node scripts/desktop-nightly/verify.mjs "$RUNNER_TEMP/desktop-nightly-release" "$RUNNER_TEMP/desktop-nightly"
+      - name: Start, restart and update the app
+        run: node scripts/desktop-nightly/smoke.mjs "$RUNNER_TEMP/desktop-nightly/image/Tuturuuu Desktop Nightly.app" "$RUNNER_TEMP/desktop-nightly/zip/Tuturuuu Desktop Nightly.app" "$RUNNER_TEMP/desktop-nightly-smoke"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: desktop-nightly-smoke
+          path: ${{ runner.temp }}/desktop-nightly-smoke/
+          if-no-files-found: warn
+          retention-days: 14

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { formatAnswerForQuestion } from './answer-utils';
 import {
+  canSummarizeAnswerAs,
   isListAnswerQuestionType,
   isTextInputQuestionType,
 } from './block-utils';
@@ -113,6 +114,26 @@ describe('block type groupings', () => {
     expect(isListAnswerQuestionType('ranking')).toBe(true);
     expect(isListAnswerQuestionType('multiple_choice')).toBe(true);
     expect(isListAnswerQuestionType('single_choice')).toBe(false);
+  });
+});
+
+describe('answers given before a question changed type', () => {
+  it.each([
+    ['rating', 'rating', true],
+    ['', 'rating', true],
+    ['short_text', 'long_text', true],
+    ['number', 'short_text', true],
+    ['single_choice', 'dropdown', true],
+    ['single_choice', 'multiple_choice', true],
+    ['rating', 'nps', false],
+    ['rating', 'linear_scale', false],
+    ['phone', 'number', false],
+    ['multiple_choice', 'single_choice', false],
+    ['multiple_choice', 'ranking', false],
+    ['single_choice', 'short_text', false],
+    ['short_text', 'single_choice', false],
+  ] as const)('%s to %s: counted is %s', (stored, current, counted) => {
+    expect(canSummarizeAnswerAs(stored, current)).toBe(counted);
   });
 });
 
@@ -270,6 +291,22 @@ describe('buildQuestionAnalytics for the new types', () => {
 
     expect(nps?.nps?.promoters).toBe(0);
     expect(nps?.unmatchedAnswers?.[0]?.value).toBe('42');
+  });
+
+  it('leaves out answers given while the question was a 1-5 rating', () => {
+    const title = 'How likely are you to recommend us?';
+    const nps = buildQuestionAnalytics(form, [
+      answerRow(NPS_ID, 'rating', title, '5'),
+      answerRow(NPS_ID, 'rating', title, '1'),
+      answerRow(NPS_ID, 'nps', title, '10'),
+    ]).find((entry) => entry.questionId === NPS_ID);
+
+    expect(nps).toMatchObject({
+      totalAnswers: 1,
+      meanScore: 10,
+      nps: { score: 100, promoters: 1, passives: 0, detractors: 0 },
+    });
+    expect(nps?.unmatchedAnswers).toBeUndefined();
   });
 
   it('ranks options by mean position, best first', () => {

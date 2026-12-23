@@ -1,6 +1,9 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestFormDefinition } from '../test-support/form-fixtures';
+import {
+  createTestFormDefinition,
+  createTestFormSection,
+} from '../test-support/form-fixtures';
 
 const mocks = vi.hoisted(() => ({
   sendWorkspaceEmail: vi.fn(),
@@ -10,6 +13,7 @@ vi.mock('@tuturuuu/email-service', () => ({
   sendWorkspaceEmail: mocks.sendWorkspaceEmail,
 }));
 
+import { describeAnswerRows } from './answers';
 import {
   assertWorkspaceTaskListOwned,
   buildSubmissionNotificationEmail,
@@ -49,6 +53,77 @@ describe('form submission actions', () => {
       listId: null,
       titlePrefix: '',
     });
+  });
+
+  it('names the chosen options in emails and task cards', () => {
+    const question = (id: string, type: 'single_choice' | 'ranking') => ({
+      id,
+      sectionId: 'section',
+      type,
+      title: id,
+      description: '',
+      required: false,
+      image: { storagePath: '', url: '', alt: '' },
+      settings: {},
+      options: [
+        ['opt_0123456789ab', 'Bố'],
+        ['b', 'Bà'],
+      ].map(([value, label]) => ({
+        id: value!,
+        value: value!,
+        label: label!,
+        image: { storagePath: '', url: '', alt: '' },
+      })),
+    });
+    const form = createTestFormDefinition({
+      sections: [
+        createTestFormSection({
+          id: 'section',
+          questions: [
+            question('Who', 'single_choice'),
+            question('Order', 'ranking'),
+          ],
+        }),
+      ],
+    });
+    const answerRows = describeAnswerRows(
+      form,
+      [
+        {
+          question_id: 'Who',
+          question_title: 'Who',
+          question_type: 'single_choice',
+          answer_text: 'opt_0123456789ab',
+          answer_json: null,
+        },
+        {
+          question_id: 'Order',
+          question_title: 'Order',
+          question_type: 'ranking',
+          answer_text: null,
+          answer_json: ['b', 'opt_ffffffffffff'],
+        },
+      ],
+      'vi'
+    );
+    const content = {
+      formTitle: 'Form',
+      submittedAt: '',
+      respondentEmail: null,
+    };
+    const task = buildSubmissionTaskContent({
+      ...content,
+      titlePrefix: '',
+      answerRows,
+    });
+    const email = buildSubmissionNotificationEmail({ ...content, answerRows });
+
+    expect(task.name).toBe('Form: Bố');
+    for (const text of [task.description, email.text, email.html]) {
+      expect(text).toContain('Bố');
+      expect(text).toContain('1. Bà, 2. Lựa chọn đã xoá (FFFFFF)');
+      expect(text).not.toContain('opt_');
+    }
   });
 
   it('formats notification email and task card with preferred slot and answers', () => {

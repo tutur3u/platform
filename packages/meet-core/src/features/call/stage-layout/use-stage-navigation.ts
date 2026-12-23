@@ -86,6 +86,7 @@ export function useStageNavigation({
   onNavigate,
   openActivity,
   access,
+  ready,
   guestBoard = false,
 }: {
   room: Parameters<typeof useRoomNavigation>[0]['room'];
@@ -111,6 +112,11 @@ export function useStageNavigation({
   /** Shared activity opener; the stage's own layout model when absent. */
   openActivity?: OpenActivity;
   access: Parameters<typeof useRoomNavigation>[0]['access'];
+  /**
+   * The person is in the call and joining has opened what it opens. Follow &
+   * Summon requests that arrive on the device preview wait for it.
+   */
+  ready: boolean;
   /** A guest may follow a leader onto the Tuturuuu Whiteboard. */
   guestBoard?: boolean;
 }) {
@@ -264,6 +270,11 @@ export function useStageNavigation({
     },
     // A guest the server lets open the board may be brought to it too.
     access: guestBoard ? { ...access, board: true } : access,
+    ready,
+    isOpen: (view) => {
+      const id = activityOfView(view);
+      return !!id && latest.current.isOpen(id);
+    },
   });
   const following = !!navigation.following;
   const setLocked = stage.setLocked;

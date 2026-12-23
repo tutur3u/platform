@@ -15,6 +15,7 @@ import { Label } from '@tuturuuu/ui/label';
 import { Textarea } from '@tuturuuu/ui/textarea';
 import { useTranslations } from 'next-intl';
 import { useEffect, useMemo, useState } from 'react';
+import { parseCheckpointAmount } from './checkpoint-amount-input';
 
 function toLocalInputValue(value?: string) {
   const date = value ? new Date(value) : new Date();
@@ -60,9 +61,16 @@ export function WalletCheckpointDialog({
     setNote(checkpoint?.note ?? '');
   }, [checkpoint, open]);
 
-  const parsedAmount = useMemo(() => Number(amount), [amount]);
-  const isoTimestamp = useMemo(() => toIsoTimestamp(checkedAt), [checkedAt]);
-  const canSubmit = Number.isFinite(parsedAmount) && !!isoTimestamp;
+  const parsedAmount = useMemo(() => parseCheckpointAmount(amount), [amount]);
+  const isoTimestamp = useMemo(() => {
+    // The input has minute precision. Keep the recorded instant unless the user
+    // picks another minute, so an amount or note edit never moves the check.
+    const recorded = checkpoint?.checked_at;
+    return recorded && checkedAt === toLocalInputValue(recorded)
+      ? recorded
+      : toIsoTimestamp(checkedAt);
+  }, [checkedAt, checkpoint?.checked_at]);
+  const canSubmit = parsedAmount !== null && !!isoTimestamp;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -121,7 +129,7 @@ export function WalletCheckpointDialog({
             type="button"
             disabled={!canSubmit || isPending}
             onClick={() => {
-              if (!isoTimestamp) return;
+              if (parsedAmount === null || !isoTimestamp) return;
               onSubmit({
                 actual_balance: parsedAmount,
                 checked_at: isoTimestamp,

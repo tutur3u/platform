@@ -1,5 +1,4 @@
 import 'server-only';
-import { getTranslations } from 'next-intl/server';
 import type {
   BetaReleaseStatus,
   BetaReleaseStatuses,
@@ -11,35 +10,16 @@ import {
   type ReleaseVersion,
 } from '@/lib/download-platform';
 import type { MobileStoreListings } from '@/lib/mobile-store-listings';
-import type {
-  DownloadAction,
-  DownloadLabels,
-  DownloadOption,
-} from './download-option';
+import type { DownloadCopy } from './copy';
+import type { DownloadAction, DownloadOption } from './download-option';
 import { MOBILE_CHANGELOG_URL } from './release-links';
 
-export async function buildDownloadContent(
+export function buildDownloadOptions(
+  t: DownloadCopy,
   desktop: DesktopRelease | null,
   mobile: MobileStoreListings,
-  betaStatus: BetaReleaseStatuses,
-  webRelease: ReleaseVersion | null = null
-): Promise<{
-  labels: DownloadLabels;
-  options: Record<DownloadPlatform, DownloadOption>;
-}> {
-  const t = await getTranslations('desktop_download');
-  const labels: DownloadLabels = {
-    recommended: t('recommended'),
-    others: t('other_title'),
-    beta: t('beta_badge'),
-    checksum: t('checksum'),
-    details: t('details'),
-    newTab: t('opens_new_tab'),
-    qrTitle: t('qr.title'),
-    qrDescription: t('qr.description'),
-    qrCodeLabel: t('qr.label'),
-    unavailable: t('coming_soon'),
-  };
+  betaStatus: BetaReleaseStatuses
+): Record<DownloadPlatform, DownloadOption> {
   const versionLabel = ({ version, build }: ReleaseVersion) =>
     build ? t('version_build', { version, build }) : t('version', { version });
   // The pipeline note is shown verbatim after the localized version.
@@ -50,8 +30,6 @@ export async function buildDownloadContent(
     });
     return status.note ? `${label} · ${status.note}` : label;
   };
-  const version = (release: ReleaseVersion | null) =>
-    release ? [versionLabel(release)] : [];
   const requestAccess: DownloadAction = {
     href: '/contact',
     label: t('request_access'),
@@ -67,57 +45,36 @@ export async function buildDownloadContent(
     const { store, betaUrl } = mobile[platform];
     // A beta is offered only once the store pipeline has verified a build.
     const status = betaStatus[platform];
-    const name = t(`${platform}.name`);
     const base = {
       platform,
-      name,
-      title: t('primary_title', { platform: name }),
+      name: t(`${platform}.name`),
       requirements: t(`${platform}.requirements`),
     };
-    const betaJoin =
-      status && betaUrl
-        ? {
-            href: betaUrl,
-            label: t(`${platform}.beta_action`),
-            shortLabel: t('join_beta'),
-            external: true,
-          }
-        : undefined;
+    const beta = (label: string): DownloadAction[] =>
+      status && betaUrl ? [{ href: betaUrl, label, external: true }] : [];
 
     if (store)
       return {
         ...base,
-        beta: false,
-        meta: [...version(store.release), t(`${platform}.store_meta`)],
-        action: {
-          href: store.url,
-          label: t(`${platform}.store_action`),
-          shortLabel: t('get_app'),
-          external: true,
-        },
-        betaAction: betaJoin && {
-          ...betaJoin,
-          label: status
-            ? t('beta_opt_in_version', { version: statusLabel(status) })
-            : t('beta_opt_in'),
-        },
-        releaseNotes: mobileChangelog,
+        action: { href: store.url, label: t('get_app'), external: true },
+        details: store.release
+          ? {
+              version: versionLabel(store.release),
+              links: [...beta(t('beta_opt_in')), mobileChangelog],
+            }
+          : undefined,
       };
-    if (status)
-      return {
-        ...base,
-        beta: true,
-        meta: [statusLabel(status), t(`${platform}.beta_meta`)],
-        action: betaJoin ?? requestAccess,
-        note: betaJoin ? t('mobile_invite') : undefined,
-        noteLink: betaJoin ? requestAccess : undefined,
-        releaseNotes: mobileChangelog,
-      };
+    const [join] = beta(t('get_beta'));
     return {
       ...base,
-      beta: false,
-      meta: [t('invite_only')],
-      action: requestAccess,
+      action: join ?? requestAccess,
+      details: status
+        ? {
+            version: statusLabel(status),
+            note: join && t('mobile_invite'),
+            links: [...(join ? [requestAccess] : []), mobileChangelog],
+          }
+        : undefined,
     };
   };
 
@@ -135,7 +92,6 @@ export async function buildDownloadContent(
   const openInBrowser: DownloadAction = {
     href: '/login',
     label: t('web.action'),
-    shortLabel: t('web.short_action'),
     external: false,
   };
 
@@ -154,72 +110,67 @@ export async function buildDownloadContent(
       (item) => item.platform === platform
     );
     const name = t(`${platform}.name`);
-    // Without a package, say only what is known, and point to the web app
-    // instead of implying a download is coming or available.
-    const missing = download ? null : missingReason(platform);
-    if (missing)
-      return {
-        platform,
-        name,
-        title: t('primary_title', { platform: name }),
-        beta: false,
-        requirements: t(`${platform}.requirements`, {
-          version: DESKTOP_PACKAGES[platform].minimumOs,
-        }),
-        meta: [t(`download_${missing}`)],
-        action: openInBrowser,
-        note: t(`download_${missing}_note`, { platform: name }),
-      };
-    return {
+    const base = {
       platform,
       name,
-      title: t('primary_title', { platform: name }),
-      beta: Boolean(download),
       requirements: t(`${platform}.requirements`, {
         version: download?.minimumOs ?? DESKTOP_PACKAGES[platform].minimumOs,
       }),
-      architecture: download?.architecture,
-      meta: download
-        ? [
-            desktopVersionLabel(download.tag),
-            ...(download.size === null
-              ? []
-              : [t('size', { size: Math.ceil(download.size / 1024 / 1024) })]),
-          ]
-        : [],
-      action: download
-        ? {
-            href: download.url,
-            label: t('download_for', { platform: name }),
-            shortLabel: t('download_beta'),
-            external: false,
-          }
-        : null,
-      note: download
-        ? platform === 'windows'
-          ? [
-              t(
-                download.unsigned
-                  ? 'windows.unsigned'
-                  : 'windows.may_be_unsigned'
-              ),
-              t('windows.installation'),
-              t('windows.legacy_update'),
-            ].join(' ')
-          : t(`${platform}.installation`)
-        : undefined,
-      releaseNotes: download
-        ? {
+    };
+    if (!download) {
+      // Say only what is known, and point to the web app instead of implying
+      // a download is coming or available.
+      const reason = missingReason(platform);
+      if (!reason) return { ...base, action: null };
+      return {
+        ...base,
+        action: openInBrowser,
+        missing: {
+          label: t(`download_${reason}`),
+          note: t(`download_${reason}_note`, { platform: name }),
+        },
+      };
+    }
+    return {
+      ...base,
+      architecture: download.architecture,
+      action: {
+        href: download.url,
+        label: t('download_for', { platform: name }),
+        shortLabel: t('download'),
+        external: false,
+      },
+      details: {
+        version: desktopVersionLabel(download.tag),
+        size:
+          download.size === null
+            ? undefined
+            : t('size', { size: Math.ceil(download.size / 1024 / 1024) }),
+        note:
+          platform === 'windows'
+            ? [
+                t(
+                  download.unsigned
+                    ? 'windows.unsigned'
+                    : 'windows.may_be_unsigned'
+                ),
+                t('windows.installation'),
+                t('windows.legacy_update'),
+              ].join(' ')
+            : t(`${platform}.installation`),
+        links: [
+          {
             href: download.releaseUrl,
             label: t('release_notes'),
             external: true,
-          }
-        : undefined,
-      sha256: download?.sha256,
+          },
+        ],
+        sha256: download.sha256,
+      },
     };
   };
 
-  const options: Record<DownloadPlatform, DownloadOption> = {
+  return {
     ios: mobileOption('ios'),
     android: mobileOption('android'),
     macos: desktopOption('macos'),
@@ -227,13 +178,9 @@ export async function buildDownloadContent(
     linux: desktopOption('linux'),
     web: {
       platform: 'web',
-      name: t('web.name'),
-      title: t('web.title'),
-      beta: false,
-      meta: [...version(webRelease), t('web.meta')],
+      name: t('web.title'),
       requirements: t('web.requirements'),
       action: openInBrowser,
     },
   };
-  return { labels, options };
 }

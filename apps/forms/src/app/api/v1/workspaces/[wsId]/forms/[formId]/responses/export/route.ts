@@ -1,6 +1,6 @@
 import { connection, type NextRequest, NextResponse } from 'next/server';
-import { isAnswerableQuestionType } from '@/features/forms/block-utils';
-import { normalizeMarkdownToText } from '@/features/forms/content';
+import { uniqueLabels } from '@/features/forms/response-columns';
+import { resolveAnswerLocale } from '@/features/forms/answer-locale';
 import {
   getWorkspaceRouteContext,
   parseFormIdParam,
@@ -48,42 +48,21 @@ export async function GET(
     const responses = await listFormResponses(context.adminClient, form, {
       query: request.nextUrl.searchParams.get('q') ?? undefined,
       page: 1,
-      pageSize: 5000,
+      pageSize: Number.MAX_SAFE_INTEGER,
+      locale: resolveAnswerLocale(request.headers),
     });
     const format = request.nextUrl.searchParams.get('format');
     const resolvedFormat =
       format === 'excel' || format === 'xlsx' ? 'xlsx' : 'csv';
 
-    const knownColumns = form.sections.flatMap((section) =>
-      section.questions
-        .filter((question) => isAnswerableQuestionType(question.type))
-        .map((question) => ({
-          key: question.id,
-          label: normalizeMarkdownToText(question.title).trim() || question.id,
-        }))
-    );
-    const extraAnswerKeys = Array.from(
-      new Set(
-        responses.records.flatMap((record) => Object.keys(record.answers))
-      )
-    );
-    const columns = [
-      ...knownColumns,
-      ...extraAnswerKeys
-        .filter(
-          (answerKey) =>
-            !knownColumns.some((column) => column.key === answerKey)
-        )
-        .map((answerKey) => ({
-          key: answerKey,
-          label: answerKey,
-        })),
-    ];
-    const header = [
+    const { columns } = responses;
+    // A question may itself be titled "Responder", so the whole header row is
+    // made unique, not only the question columns.
+    const header = uniqueLabels([
       'Submitted at',
       'Responder',
       ...columns.map((column) => column.label),
-    ];
+    ]);
     const rows = responses.records.map((record) => {
       const values = columns.map((column) =>
         formResponseCell(record.answers[column.key]?.value)

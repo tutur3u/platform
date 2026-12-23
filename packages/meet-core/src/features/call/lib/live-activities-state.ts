@@ -131,15 +131,35 @@ export function canRunLiveEntry(
  * do not already run activities. Guests are never grantable.
  */
 export function grantableParticipants(state: LiveActivitiesView) {
+  return otherPeople(state).filter((person) => !unlistedReason(person));
+}
+
+/**
+ * Why a start grant never lists someone: they already run activities, they
+ * are signed in but not here as a workspace member (the room treats them as a
+ * guest, see `participantKind`), or they have not signed in.
+ */
+export type UnlistedReason = 'leads' | 'outside' | 'guest';
+
+function unlistedReason(person: MeetRealtimePresence): UnlistedReason | null {
+  if (person.guest) return 'guest';
+  if (person.role === 'host' || person.roomAdmin) return 'leads';
+  return isGuestPresence(person) ? 'outside' : null;
+}
+
+function otherPeople(state: LiveActivitiesView) {
   return Object.values(state.participants)
-    .filter(
-      (person) =>
-        !isGuestPresence(person) &&
-        person.role !== 'host' &&
-        !person.roomAdmin &&
-        person.userId !== state.selfUserId
-    )
+    .filter((person) => person.userId !== state.selfUserId)
     .sort((a, b) => a.displayName.localeCompare(b.displayName));
+}
+
+/** Everyone else in the call a start grant does not list, and why. */
+export function unlistedParticipants(state: LiveActivitiesView) {
+  return otherPeople(state).flatMap((person) => {
+    const reason = unlistedReason(person);
+    const { userId, displayName } = person;
+    return reason ? [{ userId, displayName, reason }] : [];
+  });
 }
 
 /** How many admitted people have `activityId` open, and how many there are. */

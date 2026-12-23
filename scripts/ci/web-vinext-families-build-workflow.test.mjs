@@ -190,6 +190,11 @@ test('artifacts are sealed, verified and kept for a bounded time', () => {
   );
   assert.match(workflow, /web-vinext-seal\.mjs receipt /u);
   assert.match(workflow, /web-vinext-sealed-artifact\.mjs --receipt/u);
+  // A single matched artifact downloads flat; it is nested before the receipt.
+  assert.match(
+    job('receipt'),
+    /web-vinext-seal\.mjs layout \\\n\s+--root "\$RUNNER_TEMP\/sealed" --families "\$FAMILIES"\n\s+node scripts\/ci\/web-vinext-seal\.mjs receipt /u
+  );
   const retention = [...workflow.matchAll(/retention-days: (\d+)/gu)].map(
     (match) => Number(match[1])
   );

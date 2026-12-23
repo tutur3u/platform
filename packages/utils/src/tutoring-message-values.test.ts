@@ -83,6 +83,54 @@ describe('official class time', () => {
     );
   });
 
+  it('keeps the local class time on both sides of a clock change', () => {
+    // New York leaves daylight time on 2026-11-01: 16:00 is 20:00 UTC before
+    // it and 21:00 UTC after it.
+    const inNewYork = { startTimezone: 'America/New_York' };
+    const before = classAt(
+      '2026-10-31T20:00:00Z',
+      '2026-10-31T21:30:00Z',
+      inNewYork
+    );
+    const after = classAt(
+      '2026-11-01T21:00:00Z',
+      '2026-11-01T22:30:00Z',
+      inNewYork
+    );
+    for (const date of ['2026-10-31', '2026-11-01'])
+      expect(selectTutoringClassTime([before, after], date, '15:15')).toBe(
+        '16:00-17:30'
+      );
+  });
+
+  it('files a class that runs past midnight under its start date', () => {
+    // 22:30 on the 31st to 00:30 on the 1st in Ho Chi Minh.
+    const late = classAt('2026-10-31T15:30:00Z', '2026-10-31T17:30:00Z');
+    expect(selectTutoringClassTime([late], '2026-10-31', '15:15')).toBe(
+      '22:30-00:30'
+    );
+    expect(selectTutoringClassTime([late], '2026-11-01', '15:15')).toBe(
+      TUTORING_VALUE_UNKNOWN
+    );
+  });
+
+  it('skips a class whose time zone or timestamp cannot be read', () => {
+    const badZone = classAt('2026-10-31T02:00:00Z', '2026-10-31T03:00:00Z', {
+      startTimezone: 'Not/AZone',
+    });
+    const badStart = classAt('', '2026-10-31T03:00:00Z');
+    expect(
+      selectTutoringClassTime(
+        [badZone, badStart, saturday],
+        '2026-10-31',
+        '15:15'
+      )
+    ).toBe('16:00-17:30');
+    expect(selectTutoringClassTime([badZone], '2026-10-31', '15:15')).toBe(
+      TUTORING_VALUE_UNKNOWN
+    );
+  });
+
   it('selects only a same-day class when requested', () => {
     expect(
       selectTutoringClassTime(

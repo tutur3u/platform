@@ -1,12 +1,14 @@
 import { NextResponse } from 'next/server';
 import type { FinanceRouteAuthContext } from '../../../request-access';
 import {
+  canAccessCheckpointAt,
   filterCheckpointIntervalsByWindow,
   filterCheckpointRowsByWindow,
   getAccessibleCheckpointWindowStart,
 } from '../../checkpoints/access';
 import {
   checkpointDatabaseErrorResponse,
+  checkpointOutsideWindowResponse,
   getCheckpointLimit,
   getLedgerBalanceAt,
   getLedgerBalanceForCheckpointRead,
@@ -191,6 +193,13 @@ export async function POST(
   const checkedAt = payloadResult.data.checked_at ?? new Date().toISOString();
 
   try {
+    if (
+      payloadResult.data.checked_at !== undefined &&
+      !(await canAccessCheckpointAt(access.context, walletId, checkedAt))
+    ) {
+      return checkpointOutsideWindowResponse();
+    }
+
     const ledgerBalance = await getLedgerBalanceAt({
       checkedAt,
       sbAdmin: access.context.sbAdmin,

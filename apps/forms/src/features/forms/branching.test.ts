@@ -205,4 +205,76 @@ describe('forms branching', () => {
       targetSectionId: 'a0bba3b1-8861-4f5f-b174-746f75949030',
     });
   });
+
+  it('leaves a contains rule on a text question a partial match', () => {
+    const section = baseForm.sections[0]!;
+    const question = section.questions[0]!;
+    const form: FormDefinition = {
+      ...baseForm,
+      sections: [
+        {
+          ...section,
+          questions: [{ ...question, type: 'short_text', options: [] }],
+        },
+        ...baseForm.sections.slice(1),
+      ],
+      logicRules: [
+        {
+          ...baseForm.logicRules[0]!,
+          operator: 'contains',
+          comparisonValue: 'Manager',
+        },
+      ],
+    };
+
+    expect(
+      getNextSectionTarget(form, section.id, {
+        [question.id]: 'I am a manager',
+      }).targetSectionId
+    ).toBe(baseForm.logicRules[0]!.targetSectionId);
+  });
+
+  it.each([
+    ['multiple_choice', ['b-2'], 'next'],
+    ['multiple_choice', ['b-2', 'b'], 'section'],
+    ['single_choice', 'b-2', 'next'],
+    ['dropdown', 'b', 'section'],
+  ] as const)(
+    'compares whole option values for contains on %s %j',
+    (type, answer, expected) => {
+      const section = baseForm.sections[0]!;
+      const question = section.questions[0]!;
+      const [first, second] = question.options;
+      const form: FormDefinition = {
+        ...baseForm,
+        sections: [
+          {
+            ...section,
+            questions: [
+              {
+                ...question,
+                type,
+                options: [
+                  { ...first!, label: 'Bố', value: 'b' },
+                  { ...second!, label: 'Bà', value: 'b-2' },
+                ],
+              },
+            ],
+          },
+          ...baseForm.sections.slice(1),
+        ],
+        logicRules: [
+          {
+            ...baseForm.logicRules[0]!,
+            operator: 'contains',
+            comparisonValue: 'b',
+          },
+        ],
+      };
+
+      expect(
+        getNextSectionTarget(form, section.id, { [question.id]: answer }).type
+      ).toBe(expected);
+    }
+  );
 });

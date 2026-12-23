@@ -9,8 +9,13 @@ import {
   getAuthenticatedUserContext,
   hasSentResponseCopyEmail,
   maybeSendResponseCopyEmail,
+  resolveResponseCopyLocale,
 } from '@/features/forms/response-copy-email';
-import { getPrivateFormsClient } from '@/features/forms/server';
+import {
+  describeAnswerRows,
+  fetchFormDefinition,
+  getPrivateFormsClient,
+} from '@/features/forms/server';
 
 const responseCopyRequestSchema = z.object({
   responseId: z.guid(),
@@ -137,10 +142,19 @@ export async function POST(
       );
     }
 
-    const { data: answerRows } = await formsClient
-      .from('form_response_answers')
-      .select('question_title, answer_text, answer_json')
-      .eq('response_id', response.id);
+    const [definition, { data: answerRows }] = await Promise.all([
+      fetchFormDefinition(adminClient, form.id),
+      formsClient
+        .from('form_response_answers')
+        .select(
+          'question_id, question_title, question_type, answer_text, answer_json'
+        )
+        .eq('response_id', response.id),
+    ]);
+
+    if (!definition) {
+      return NextResponse.json({ error: 'Form not found' }, { status: 404 });
+    }
 
     const responseCopySentTo = await maybeSendResponseCopyEmail({
       adminClient,
@@ -152,7 +166,11 @@ export async function POST(
         authenticatedUser: responder.user,
         authenticatedEmail: responder.authenticatedEmail,
       },
-      answerRows: answerRows ?? [],
+      answerRows: describeAnswerRows(
+        definition,
+        answerRows ?? [],
+        resolveResponseCopyLocale(request)
+      ),
       submittedAt: response.submitted_at,
     });
 

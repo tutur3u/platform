@@ -35,7 +35,7 @@ import {
 } from '../schema';
 import type { getFormToneClasses } from '../theme';
 import { parseYouTubeUrl } from '../youtube';
-import { createQuestionInput } from './block-catalog';
+import { createQuestionInput, getOptionsForType } from './block-catalog';
 import { FormMediaField } from './form-media-field';
 import type { FormsTranslator } from './studio-translator';
 import type { StudioForm } from './studio-utils';
@@ -140,6 +140,13 @@ export function renderQuestionEditorFields({
             const currentQuestion = form.getValues(
               `sections.${sectionIndex}.questions.${questionIndex}`
             );
+            // getValues returns the live question, so this has to run before the
+            // type changes below.
+            const nextOptions = getOptionsForType(
+              currentQuestion,
+              nextType,
+              nextTemplate.options
+            );
 
             form.setValue(typePath, nextType, {
               shouldDirty: true,
@@ -151,7 +158,7 @@ export function renderQuestionEditorFields({
             );
             form.setValue(
               `sections.${sectionIndex}.questions.${questionIndex}.options`,
-              nextTemplate.options,
+              nextOptions,
               { shouldDirty: true }
             );
             form.setValue(

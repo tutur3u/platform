@@ -4,9 +4,13 @@ const assert = require('node:assert/strict')
 const {createHash} = require('node:crypto')
 const {setTimeout: delay} = require('node:timers/promises')
 
+// Two minutes in polls of 150 ms, so time the Mac spends asleep does not use up the wait.
+const START_POLLS = 800
+
 async function connect(home, pid, signal) {
   let instance
-  for (let i=0; i<100; i++) {
+  // A busy or closely scanned Mac can hold the engine's first files for a long time. If the engine ends, the signal ends this wait.
+  for (let i=0; i<START_POLLS; i++) {
     signal.throwIfAborted()
     try {
       const info = JSON.parse(fs.readFileSync(path.join(home,'lumen.pid'),'utf8'))

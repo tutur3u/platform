@@ -8,12 +8,13 @@ import type {
   MeetFormsSection,
 } from './types';
 
+/** Must match `stripMarkdownToText` in the Forms app: rules compare this text. */
 export function plainFormText(value: string) {
   return value
     .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .replace(/`{3}[\s\S]*?`{3}/g, ' ')
-    .replace(/`([^`]+)`/g, '$1')
+    .replace(/`([^`]*)`/g, '$1')
     .replace(/^#{1,6}\s+/gm, '')
     .replace(/^\s*>\s?/gm, '')
     .replace(/^\s*([-*+]|\d+\.)\s+/gm, '')
@@ -56,6 +57,17 @@ export function isAnswered(value: MeetFormsAnswer | undefined) {
   return typeof value === 'number' || Boolean(value?.trim());
 }
 
+const FIXED_CHOICE_TYPES: readonly MeetFormsQuestion['type'][] = [
+  'single_choice',
+  'multiple_choice',
+  'dropdown',
+  'ranking',
+  'linear_scale',
+  'rating',
+  'nps',
+];
+
+/** `ruleMatches` in the Forms app's `branching.ts` must decide the same. */
 function matchesRule(
   rule: MeetFormsLogicRule,
   questions: Map<string, MeetFormsQuestion>,
@@ -74,12 +86,21 @@ function matchesRule(
   }
 
   const question = questions.get(questionId);
-  const optionValue = question?.options?.find(
-    (option) =>
-      plainFormText(option.label).toLowerCase() ===
-      plainFormText(comparison).toLowerCase()
-  )?.value;
-  const comparisons = optionValue ? [comparison, optionValue] : [comparison];
+  const isFixedChoice =
+    !!question && FIXED_CHOICE_TYPES.includes(question.type);
+  // Any other question is answered with text, even if it has options left from
+  // an earlier type.
+  const options = (isFixedChoice && question.options) || [];
+  // A value names one option. Only a rule that stores a label instead of a
+  // value is resolved by label.
+  const labelledOption = options.some((option) => option.value === comparison)
+    ? undefined
+    : options.find(
+        (option) =>
+          plainFormText(option.label).toLowerCase() ===
+          plainFormText(comparison).toLowerCase()
+      );
+  const expected = labelledOption?.value || comparison;
   const values = (Array.isArray(value) ? value : [String(value)])
     .map((item) => item.trim())
     .filter(Boolean);
@@ -87,17 +108,16 @@ function matchesRule(
 
   switch (rule.operator ?? 'equals') {
     case 'not_equals':
-      return comparisons.some((candidate) =>
-        values.every((item) => item !== candidate)
-      );
+      return values.every((item) => item !== expected);
     case 'equals':
-      return values.some((item) => comparisons.includes(item));
+      return values.includes(expected);
     case 'contains':
-      return values.some((item) =>
-        comparisons.some((candidate) =>
-          item.toLowerCase().includes(candidate.toLowerCase())
-        )
-      );
+      // Part of a value can belong to another option, such as "b" in "b-2".
+      return isFixedChoice
+        ? values.includes(expected)
+        : values.some((item) =>
+            item.toLowerCase().includes(expected.toLowerCase())
+          );
   }
 }
 

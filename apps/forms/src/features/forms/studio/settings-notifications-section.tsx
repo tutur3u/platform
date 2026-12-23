@@ -43,9 +43,12 @@ function parseNotificationEmails(raw: string): string[] {
  */
 export function NotificationsSettingsSection({
   form,
+  canManageProjects,
   workspaceTaskLists,
 }: {
   form: StudioForm;
+  /** Task automation is hidden without it; the server refuses the change. */
+  canManageProjects: boolean;
   workspaceTaskLists: WorkspaceTaskListOption[];
 }) {
   const t = useTranslations('forms');
@@ -104,84 +107,86 @@ export function NotificationsSettingsSection({
           </p>
         </div>
 
-        <div className="space-y-4 rounded-xl border p-4">
-          <label className="flex cursor-pointer items-start gap-3">
-            <Checkbox
-              checked={taskEnabled}
-              onCheckedChange={(checked) =>
-                form.setValue(
-                  'settings.autoCreateTask.enabled',
-                  Boolean(checked),
-                  { shouldDirty: true }
-                )
-              }
-            />
-            <span className="space-y-1">
-              <span className="flex items-center gap-1.5 font-medium text-sm">
-                <CheckSquare className="h-4 w-4" />
-                {t('settings.auto_create_task')}
+        {canManageProjects ? (
+          <div className="space-y-4 rounded-xl border p-4">
+            <label className="flex cursor-pointer items-start gap-3">
+              <Checkbox
+                checked={taskEnabled}
+                onCheckedChange={(checked) =>
+                  form.setValue(
+                    'settings.autoCreateTask.enabled',
+                    Boolean(checked),
+                    { shouldDirty: true }
+                  )
+                }
+              />
+              <span className="space-y-1">
+                <span className="flex items-center gap-1.5 font-medium text-sm">
+                  <CheckSquare className="h-4 w-4" />
+                  {t('settings.auto_create_task')}
+                </span>
+                <span className="block text-muted-foreground text-xs">
+                  {t('settings.auto_create_task_hint')}
+                </span>
               </span>
-              <span className="block text-muted-foreground text-xs">
-                {t('settings.auto_create_task_hint')}
-              </span>
-            </span>
-          </label>
+            </label>
 
-          {taskEnabled ? (
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="space-y-2">
-                <Label>{t('settings.auto_create_task_list')}</Label>
-                <Select
-                  value={selectedListId || '__none__'}
-                  onValueChange={(value) =>
-                    form.setValue(
-                      'settings.autoCreateTask.listId',
-                      value === '__none__' ? null : value,
-                      { shouldDirty: true }
-                    )
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue
-                      placeholder={t(
-                        'settings.auto_create_task_list_placeholder'
-                      )}
-                    />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__none__">
-                      {t('settings.auto_create_task_list_none')}
-                    </SelectItem>
-                    {workspaceTaskLists.map((list) => (
-                      <SelectItem key={list.id} value={list.id}>
-                        {list.boardName} / {list.name}
+            {taskEnabled ? (
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="space-y-2">
+                  <Label>{t('settings.auto_create_task_list')}</Label>
+                  <Select
+                    value={selectedListId || '__none__'}
+                    onValueChange={(value) =>
+                      form.setValue(
+                        'settings.autoCreateTask.listId',
+                        value === '__none__' ? null : value,
+                        { shouldDirty: true }
+                      )
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue
+                        placeholder={t(
+                          'settings.auto_create_task_list_placeholder'
+                        )}
+                      />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">
+                        {t('settings.auto_create_task_list_none')}
                       </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+                      {workspaceTaskLists.map((list) => (
+                        <SelectItem key={list.id} value={list.id}>
+                          {list.boardName} / {list.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="form-task-title-prefix">
-                  {t('settings.auto_create_task_prefix')}
-                </Label>
-                <Input
-                  id="form-task-title-prefix"
-                  maxLength={FORM_TASK_TITLE_PREFIX_MAX_LENGTH}
-                  value={titlePrefix}
-                  placeholder="[Consultation]"
-                  onChange={(event) =>
-                    form.setValue(
-                      'settings.autoCreateTask.titlePrefix',
-                      event.target.value,
-                      { shouldDirty: true }
-                    )
-                  }
-                />
+                <div className="space-y-2">
+                  <Label htmlFor="form-task-title-prefix">
+                    {t('settings.auto_create_task_prefix')}
+                  </Label>
+                  <Input
+                    id="form-task-title-prefix"
+                    maxLength={FORM_TASK_TITLE_PREFIX_MAX_LENGTH}
+                    value={titlePrefix}
+                    placeholder="[Consultation]"
+                    onChange={(event) =>
+                      form.setValue(
+                        'settings.autoCreateTask.titlePrefix',
+                        event.target.value,
+                        { shouldDirty: true }
+                      )
+                    }
+                  />
+                </div>
               </div>
-            </div>
-          ) : null}
-        </div>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </SettingsSection>
   );

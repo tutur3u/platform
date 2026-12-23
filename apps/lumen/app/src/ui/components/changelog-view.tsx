@@ -13,6 +13,26 @@ type Note = {
 
 const versions: { version: string; en: string; vi: string; notes: Note[] }[] = [
   {
+    version: '0.5.2',
+    en: 'Your settings stay',
+    vi: 'Giữ nguyên cài đặt của bạn',
+    notes: [
+      { en: 'The theme, language, sidebar and other choices made in the Mac app are kept after Lumen quits or updates.',
+        vi: 'Giao diện, ngôn ngữ, thanh bên và các lựa chọn khác trong ứng dụng Mac được giữ lại sau khi thoát hoặc cập nhật Lumen.' },
+    ],
+  },
+  {
+    version: '0.5.1',
+    en: 'Starts on busy Macs',
+    vi: 'Khởi động được trên máy Mac đang bận',
+    notes: [
+      { en: 'Lumen waits longer while a busy Mac is still checking its files, instead of closing.',
+        vi: 'Lumen chờ lâu hơn khi máy Mac đang bận kiểm tra tệp, thay vì tự đóng.' },
+      { en: 'If Lumen cannot start, a message says so and shows where the details are.',
+        vi: 'Nếu không mở được, Lumen hiện thông báo và cho biết chi tiết nằm ở đâu.' },
+    ],
+  },
+  {
     version: '0.5.0',
     en: 'A Mac app and looks you can switch',
     vi: 'Ứng dụng cho Mac và giao diện tùy chọn',

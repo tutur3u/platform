@@ -70,6 +70,26 @@ The Web tests in `src/app/[locale]/(marketing)/home/new/route.test.ts`
 cover language selection, asset fingerprints, demo controls and billing
 destinations. `next.config.test.ts` checks the shared headers.
 
+## Download page
+
+`/download` is a GET handler that returns a complete document with the header,
+footer, tokens and styles of `/home/new`, from `components/landing/flagship`.
+Changing those modules changes both pages. The header and styles are sent
+first. The release data follows, from the same cached readers and with the same
+refresh times on every request. A source that cannot be read leaves its rows
+without a download, and the web app link stays. Versions, checksums and install
+help appear once, in a closed section below the platforms.
+
+The server picks the visitor's platform from the user agent. Chromium hides the
+processor, so the response asks for it with `Accept-CH` and `Critical-CH`;
+without it, Windows and Linux visitors are sent to the web app. An inline script
+corrects iPads, which report a Mac, before the first paint. Every download is a
+plain link, so the page works without scripts. Because a route handler has no
+page metadata, `download/document.ts` writes the head and `DOCUMENT_ROUTES` in
+`scripts/generate-public-seo-routes.js` keeps the page in the sitemap. The
+tests in `src/app/[locale]/(marketing)/download` compare the stored QR code
+modules with the page addresses.
+
 ## Proxy Responsibilities
 
 `apps/web/src/proxy.ts` is the routing coordinator at the edge.

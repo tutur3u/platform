@@ -171,6 +171,8 @@ vi.mock('./form-media-field', () => ({
   FormMediaField: () => <div>media-field</div>,
 }));
 
+let studioForm: StudioForm;
+
 function TestHarness() {
   const form = useForm<FormStudioInput>({
     defaultValues: {
@@ -263,6 +265,7 @@ function TestHarness() {
       logicRules: [],
     },
   });
+  studioForm = form as StudioForm;
 
   return (
     <QuestionEditor
@@ -304,5 +307,31 @@ describe('QuestionEditor scale settings', () => {
 
     expect(minLabelInput).toHaveValue('Not great');
     expect(maxLabelInput).toHaveValue('Excellent');
+  });
+
+  it('keeps score values and their rules when the scale shrinks and grows', () => {
+    render(<TestHarness />);
+    studioForm.setValue('logicRules', [
+      {
+        id: 'rule',
+        triggerType: 'question',
+        sourceQuestionId: 'question-1',
+        operator: 'equals',
+        comparisonValue: '3',
+        actionType: 'submit',
+        targetSectionId: null,
+      },
+    ]);
+    const scaleMaxInput = screen.getAllByRole('spinbutton')[1]!;
+
+    for (const maximum of [2, 6]) {
+      fireEvent.change(scaleMaxInput, { target: { value: String(maximum) } });
+      expect(
+        studioForm
+          .getValues('sections.0.questions.0.options')
+          .map((option) => option.value)
+      ).toEqual(Array.from({ length: maximum }, (_, index) => `${index + 1}`));
+      expect(studioForm.getValues('logicRules.0.comparisonValue')).toBe('3');
+    }
   });
 });

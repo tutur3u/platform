@@ -1,0 +1,95 @@
+import { UPDATE_RELEASES_URL } from './config.ts';
+
+/** The part of Electron's `autoUpdater` this app relies on. */
+export type UpdateBackend = {
+  setFeedURL(options: { url: string; serverType: 'json' }): void;
+  checkForUpdates(): void;
+  on(event: 'error', listener: (error: Error) => void): unknown;
+  on(event: 'update-downloaded', listener: () => void): unknown;
+};
+
+export type UpdaterOptions = {
+  feedUrl: string | null;
+  isPackaged: boolean;
+  platform: string;
+  /** Loaded only when updates can run, so local runs never touch it. */
+  loadBackend: () => UpdateBackend;
+  log?: (message: string) => void;
+};
+
+export type Updater = {
+  status:
+    | 'enabled'
+    | 'no-feed'
+    | 'development'
+    | 'unsupported-platform'
+    | 'invalid-feed'
+    | 'unavailable';
+  check(): void;
+};
+
+/** The normalized address must be the same text, so `..` cannot leave the path. */
+function isReleaseFeed(raw: string): boolean {
+  try {
+    const url = new URL(raw);
+    return (
+      url.href === raw &&
+      raw.startsWith(UPDATE_RELEASES_URL) &&
+      !url.search &&
+      !url.hash
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Binds a feed when one is configured for a packaged macOS build. Any failure,
+ * such as an unsigned build that macOS refuses to update, leaves the app
+ * running without updates.
+ */
+export function createUpdater({
+  feedUrl,
+  isPackaged,
+  platform,
+  loadBackend,
+  log = console.warn,
+}: UpdaterOptions): Updater {
+  const inert = (status: Updater['status']): Updater => ({
+    status,
+    check() {},
+  });
+  if (feedUrl === null) return inert('no-feed');
+  if (!isPackaged) return inert('development');
+  if (platform !== 'darwin') return inert('unsupported-platform');
+  if (!isReleaseFeed(feedUrl)) return inert('invalid-feed');
+
+  const report = (error: unknown) =>
+    log(
+      `[updater] ${error instanceof Error ? error.message : 'Unknown error'}`
+    );
+  // macOS installs a downloaded update when the app quits.
+  let downloaded = false;
+  try {
+    const backend = loadBackend();
+    backend.on('error', report);
+    backend.on('update-downloaded', () => {
+      downloaded = true;
+    });
+    backend.setFeedURL({ url: feedUrl, serverType: 'json' });
+    return {
+      status: 'enabled',
+      check() {
+        if (downloaded) return;
+        try {
+          backend.checkForUpdates();
+        } catch (error) {
+          report(error);
+        }
+      },
+    };
+  } catch (error) {
+    report(error);
+    return inert('unavailable');
+  }
+}

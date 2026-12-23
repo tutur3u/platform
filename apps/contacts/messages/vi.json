@@ -11267,6 +11267,7 @@
     "set_recurring_schedule_description": "Tạo nhiều phiên học cùng lúc dựa trên mô hình hàng tuần.",
     "shorten_session": "Rút ngắn phiên học",
     "show_cancelled": "Hiện các buổi đã hủy",
+    "start_after_end": "Ngày bắt đầu đang sau ngày kết thúc. Hãy chọn ngày bắt đầu sớm hơn hoặc ngày kết thúc muộn hơn.",
     "start_date": "Ngày bắt đầu",
     "start_date_help": "Ngày mà lịch trình định kỳ sẽ bắt đầu",
     "start_time": "Giờ bắt đầu",

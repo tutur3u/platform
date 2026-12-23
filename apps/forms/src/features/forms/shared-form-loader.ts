@@ -19,6 +19,7 @@ import {
   getSessionMetadata,
 } from '@/features/forms/server';
 import { stripInternalFormSettings } from '@/features/forms/server/submission-actions';
+import { resolveAnswerLocale } from './answer-locale';
 import type {
   SharedFormFetchResult,
   SharedFormPayload,
@@ -201,7 +202,7 @@ export function buildSharedFormSnapshotResult(
   return {
     status: 200,
     data: {
-      form: resolved.form,
+      form: stripInternalFormSettings(resolved.form),
     },
   };
 }
@@ -262,6 +263,7 @@ export async function loadSharedFormForPage(
           {
             formId: form.id,
             respondentUserId: responder.user.id,
+            locale: resolveAnswerLocale(headersList),
           }
         );
         const responseCopyAlreadySent = readOnlyAnswers.sessionId

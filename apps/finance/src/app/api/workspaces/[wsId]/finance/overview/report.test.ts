@@ -75,5 +75,22 @@ describe('everyday reports', () => {
     };
     await expect(load(data).result).resolves.toEqual(data);
     await expect(load({ ...data, included: true }).result).rejects.toThrow();
+    for (const patch of [
+      { currency: 'USD', currencies: ['USD', 'VND'] },
+      { current: { ...data.current, data: [] } },
+      {
+        current: {
+          ...data.current,
+          data: [...data.current.data, ...data.current.data],
+        },
+      },
+    ])
+      await expect(load({ ...data, ...patch }).result).rejects.toThrow();
+    const loss = {
+      ...data,
+      currencies: ['USD', 'VND'],
+      current: { ...data.current, total_expense: 9, net_total: -9 },
+    };
+    await expect(load(loss).result).resolves.toEqual(loss);
   });
 });

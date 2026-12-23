@@ -6,18 +6,37 @@ function brand(loading: 'eager' | 'lazy') {
   return `<a class="brand" href="/home"><img src="${TUTURUUU_LOCAL_LOGO_URL}" alt="" width="32" height="32" loading="${loading}"><span>Tuturuuu</span></a>`;
 }
 
-export function navigation(t: Copy, locale: Locale) {
+export interface Destinations {
+  /** Links in the bar, and in the menu on small screens. */
+  links: string;
+  menu: string;
+  language: (code: Locale) => string;
+}
+
+function tourDestinations(t: Copy): Destinations {
+  const links = `<a href="#apps">${t.products}</a>
+    <a href="#pricing">${t.price}</a><a href="#open">${t.open}</a>
+    <a href="/about">${t.about}</a>`;
+  return {
+    links,
+    menu: `<a href="#task">${t.follow}</a>${links}`,
+    language: (code) => `?lang=${code}`,
+  };
+}
+
+export function navigation(
+  t: Copy,
+  locale: Locale,
+  { links, menu, language }: Destinations = tourDestinations(t)
+) {
   const languages = `<div class="lang" role="group" aria-label="${t.languagesNav}">${(
     ['en', 'vi'] as const
   )
     .map(
       (code) =>
-        `<a href="?lang=${code}" lang="${code}" hreflang="${code}" ${code === locale ? 'aria-current="true"' : ''} aria-label="${code === 'en' ? 'EN · English' : 'VI · Tiếng Việt'}">${code.toUpperCase()}</a>`
+        `<a href="${language(code)}" lang="${code}" hreflang="${code}" ${code === locale ? 'aria-current="true"' : ''} aria-label="${code === 'en' ? 'EN · English' : 'VI · Tiếng Việt'}">${code.toUpperCase()}</a>`
     )
     .join('')}</div>`;
-  const links = `<a href="#apps">${t.products}</a>
-    <a href="#pricing">${t.price}</a><a href="#open">${t.open}</a>
-    <a href="/about">${t.about}</a>`;
   return `<a class="skip" href="#main">${t.skip}</a>
     <header class="top"><nav class="bar wrap" aria-label="${t.nav}">
       ${brand('eager')}
@@ -30,17 +49,18 @@ export function navigation(t: Copy, locale: Locale) {
         <a class="scrim" href="#closed" tabindex="-1" aria-hidden="true"></a>
         <div class="panel">
           <a class="x" href="#closed" aria-label="${t.closeMenu}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19" fill="none" stroke="currentColor" stroke-width="2"/></svg></a>
-          <div class="jump"><a href="#task">${t.follow}</a>${links}</div>${languages}
+          <div class="jump">${menu}</div>${languages}
           <a class="btn quiet" href="/login">${t.login}</a>
         </div>
       </div><span id="closed" tabindex="-1"></span>
     </nav></header>`;
 }
 
-export function footer(t: Copy) {
+/** The note belongs on pages whose pictures visitors can change. */
+export function footer(t: Copy, note = `<p>${t.sample}</p>`) {
   return `<footer><div class="wrap">${brand('lazy')}<nav aria-label="${t.footer}">
     <a href="/products">${t.products}</a><a href="/about">${t.about}</a>
     <a href="/careers">${t.careers}</a><a href="/security">${t.security}</a>
     <a href="/privacy">${t.privacy}</a><a href="/terms">${t.terms}</a>
-  </nav><p>${t.sample}</p></div></footer>`;
+  </nav>${note}</div></footer>`;
 }

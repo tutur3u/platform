@@ -249,7 +249,9 @@ const RESPONSE_COPY_MESSAGES: Record<
   },
 };
 
-function resolveResponseCopyLocale(request: NextRequest): ResponseCopyLocale {
+export function resolveResponseCopyLocale(
+  request: NextRequest
+): ResponseCopyLocale {
   const acceptLanguage = request.headers.get('accept-language')?.toLowerCase();
 
   if (acceptLanguage?.startsWith('vi')) {

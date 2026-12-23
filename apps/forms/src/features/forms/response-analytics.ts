@@ -3,7 +3,9 @@ import {
   restoreAnswerForQuestion,
 } from './answer-utils';
 import {
+  canSummarizeAnswerAs,
   isAnswerableQuestionType,
+  isOptionListQuestionType,
   isTextInputQuestionType,
 } from './block-utils';
 import { normalizeMarkdownToText } from './content';
@@ -13,6 +15,11 @@ import {
   isValidNpsScore,
   NPS_SCORES,
 } from './nps';
+import {
+  type AnswerLocale,
+  isGeneratedOptionValue,
+  removedOptionLabel,
+} from './option-values';
 import type {
   FormAnswerValue,
   FormDefinition,
@@ -180,7 +187,9 @@ export function buildResponseSummary(
 
 export function buildQuestionAnalytics(
   form: FormDefinition,
-  answerRows: FormResponseAnswerRow[]
+  answerRows: FormResponseAnswerRow[],
+  resolveStoredQuestion = createStoredAnswerQuestionResolver(form),
+  locale: AnswerLocale = 'en'
 ): FormResponsesQuestionAnalytics[] {
   const questions = form.sections.flatMap((section) =>
     section.questions.filter((question) =>
@@ -201,7 +210,6 @@ export function buildQuestionAnalytics(
       },
     ])
   );
-  const resolveStoredQuestion = createStoredAnswerQuestionResolver(form);
 
   for (const answer of answerRows) {
     const question = resolveStoredQuestion(answer);
@@ -209,7 +217,11 @@ export function buildQuestionAnalytics(
       continue;
     }
     const analytics = questionMap.get(question.id);
-    if (!analytics) {
+    // The question may have had another type when this was answered.
+    if (
+      !analytics ||
+      !canSummarizeAnswerAs(answer.question_type, analytics.question.type)
+    ) {
       continue;
     }
 
@@ -455,7 +467,14 @@ export function buildQuestionAnalytics(
       parsed.unmatchedAnswers = sortUnmatchedAnswers(
         analytics!.unmatchedCounts,
         analytics?.totalAnswers ?? 0
-      );
+      ).map((item) => ({
+        ...item,
+        value:
+          isOptionListQuestionType(question.type) ||
+          isGeneratedOptionValue(item.value)
+            ? removedOptionLabel(item.value, locale)
+            : item.value,
+      }));
     }
 
     if ((analytics?.textCounts.size ?? 0) > 0) {

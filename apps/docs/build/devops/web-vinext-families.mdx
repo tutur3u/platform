@@ -159,8 +159,12 @@ The workflow:
    with `scripts/ci/web-vinext-sealed-artifact.mjs`, and uploads the artifact
    `web-vinext-sealed-<family>`.
 4. Downloads every family artifact in a fresh job, verifies each one again and
-   uploads `web-vinext-sealed-receipt` (`receipt.json`). The receipt job runs
-   only when every family succeeded, so a run without a receipt is not
+   uploads `web-vinext-sealed-receipt` (`receipt.json`). A single-family run
+   downloads flat (`actions/download-artifact` adds no directory for one match),
+   so `web-vinext-seal.mjs layout` first moves it to
+   `web-vinext-sealed-<family>`; it refuses when more than one family is
+   expected or `seal.json` names another family. The receipt job runs only when
+   every family succeeded, so a run without a receipt is not
    publishable even if some family artifacts exist. Artifacts are kept 7 days.
 5. Signs a build provenance attestation for every artifact zip in the
    `attest` job. It is the only job with `id-token: write` and
