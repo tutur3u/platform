@@ -149,7 +149,7 @@ export default function GroupIndicatorsSelector({
       if (!selectedGroupId) return [];
 
       const res = await mountedFetch(
-        `/api/v1/workspaces/${wsId}/user-groups/${selectedGroupId}/members?limit=1000`,
+        `/api/v1/workspaces/${wsId}/user-groups/${selectedGroupId}/members?limit=1000&fields=names`,
         { cache: 'no-store' }
       );
       if (!res.ok) throw new Error('Failed to fetch users');

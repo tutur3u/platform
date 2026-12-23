@@ -15,6 +15,8 @@ const ALLOWED_ENVIRONMENTS = {
     'meet-production',
     'supabase-production-migrations',
   ],
+  // Creates the published-credits Hyperdrive; short-lived, removed after the run.
+  CREDITS_HYPERDRIVE_API_TOKEN: ['supabase-production-migrations'],
   // Each control Worker reads its own dedicated Supabase secret key.
   CRON_CONTROL_SUPABASE_SECRET_KEY: ['cron-control-production'],
   DEVBOX_CONTROL_SUPABASE_SECRET_KEY: ['devbox-control-production'],

@@ -9,6 +9,7 @@ import {
   withRequireAttentionFlag,
 } from '@tuturuuu/users-core/lib/require-attention-users';
 import { getGroupRow } from '@tuturuuu/users-core/lib/user-groups/server-data';
+import { nameWithoutEmail } from '@tuturuuu/utils/person-names';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
@@ -62,7 +63,11 @@ export default async function UserGroupIndicatorsPage({ params }: Props) {
             getIndicators(groupId),
             getGroupIndicators(groupId),
             getMetricCategories(wsId),
-            getUserData(wsId, groupId),
+            getUserData({
+              canViewPrivateInfo: containsPermission('view_users_private_info'),
+              groupId,
+              wsId,
+            }),
           ]);
         if (!group) notFound();
         const { data: users } = userData;
@@ -207,7 +212,15 @@ async function getIndicators(groupId: string) {
   return data;
 }
 
-async function getUserData(wsId: string, groupId: string) {
+async function getUserData({
+  canViewPrivateInfo,
+  groupId,
+  wsId,
+}: {
+  canViewPrivateInfo: boolean;
+  groupId: string;
+  wsId: string;
+}) {
   const sbAdmin = await createAdminClient();
 
   const queryBuilder = sbAdmin
@@ -223,13 +236,19 @@ async function getUserData(wsId: string, groupId: string) {
         count: 'exact',
       }
     )
-    .select('*')
+    .select('id, full_name')
     .order('full_name', { ascending: true, nullsFirst: false });
 
   const { data, error, count } = await queryBuilder;
   if (error) throw error;
 
-  const users = (data ?? []) as unknown as WorkspaceUser[];
+  const rows = (data ?? []) as unknown as WorkspaceUser[];
+  const users = canViewPrivateInfo
+    ? rows
+    : rows.map((user) => ({
+        ...user,
+        full_name: nameWithoutEmail(user.full_name),
+      }));
   const requireAttentionUserIds = await fetchRequireAttentionUserIds(sbAdmin, {
     wsId,
     userIds: users.map((user) => user.id),

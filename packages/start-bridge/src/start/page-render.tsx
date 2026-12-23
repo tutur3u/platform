@@ -342,10 +342,12 @@ export async function resolveBridgePage<Page extends BridgePage>(
     params: Promise.resolve(params),
     searchParams: Promise.resolve(searchParams),
   };
-  const [metadata, viewport, scope] = await Promise.all([
+  // Its lookup runs beside the page, which only waits for it at the end.
+  const scope = resolvePageScope(params.wsId, url.searchParams);
+  void scope.catch(() => {});
+  const [metadata, viewport] = await Promise.all([
     resolveMetadata(chain, props),
     resolveViewport(chain, props.params),
-    resolvePageScope(params.wsId, url.searchParams),
   ]);
   let element: ReactNode = await renderSegments(
     page,
@@ -388,7 +390,7 @@ export async function resolveBridgePage<Page extends BridgePage>(
   }
   return {
     status: 200,
-    scope,
+    scope: await scope,
     pattern: match.page.pattern,
     head: toHead(metadata, viewport),
     html,

@@ -19,6 +19,7 @@ class FinanceFlowSummary extends StatelessWidget {
     required this.income,
     required this.expense,
     required this.currency,
+    this.approximate = false,
     this.chart,
     super.key,
   });
@@ -28,6 +29,9 @@ class FinanceFlowSummary extends StatelessWidget {
   /// Money out as a negative (or zero) amount.
   final double expense;
   final String currency;
+
+  /// Marks the figures as estimates, such as converted totals.
+  final bool approximate;
   final Widget? chart;
 
   @override
@@ -69,7 +73,11 @@ class FinanceFlowSummary extends StatelessWidget {
                   spacing: AppSpacing.sm,
                   children: [
                     for (final figure in figures)
-                      _FigureLine(figure: figure, currency: currency),
+                      _FigureLine(
+                        figure: figure,
+                        currency: currency,
+                        approximate: approximate,
+                      ),
                   ],
                 );
               }
@@ -79,7 +87,11 @@ class FinanceFlowSummary extends StatelessWidget {
                 children: [
                   for (final figure in figures)
                     Expanded(
-                      child: _FigureColumn(figure: figure, currency: currency),
+                      child: _FigureColumn(
+                        figure: figure,
+                        currency: currency,
+                        approximate: approximate,
+                      ),
                     ),
                 ],
               );
@@ -150,11 +162,13 @@ class _FigureAmount extends StatelessWidget {
   const _FigureAmount({
     required this.figure,
     required this.currency,
+    required this.approximate,
     this.alignment = AlignmentDirectional.centerStart,
   });
 
   final _Figure figure;
   final String currency;
+  final bool approximate;
   final AlignmentGeometry alignment;
 
   @override
@@ -169,6 +183,7 @@ class _FigureAmount extends StatelessWidget {
         figure.amount,
         currency,
         signed: true,
+        approximate: approximate,
         color: positive && figure.tone == FinanceTone.income
             ? colors.success
             : colors.foreground,
@@ -183,10 +198,15 @@ class _FigureAmount extends StatelessWidget {
 }
 
 class _FigureColumn extends StatelessWidget {
-  const _FigureColumn({required this.figure, required this.currency});
+  const _FigureColumn({
+    required this.figure,
+    required this.currency,
+    required this.approximate,
+  });
 
   final _Figure figure;
   final String currency;
+  final bool approximate;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -195,16 +215,25 @@ class _FigureColumn extends StatelessWidget {
     spacing: AppSpacing.xs,
     children: [
       _FigureLabel(figure: figure),
-      _FigureAmount(figure: figure, currency: currency),
+      _FigureAmount(
+        figure: figure,
+        currency: currency,
+        approximate: approximate,
+      ),
     ],
   );
 }
 
 class _FigureLine extends StatelessWidget {
-  const _FigureLine({required this.figure, required this.currency});
+  const _FigureLine({
+    required this.figure,
+    required this.currency,
+    required this.approximate,
+  });
 
   final _Figure figure;
   final String currency;
+  final bool approximate;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -216,6 +245,7 @@ class _FigureLine extends StatelessWidget {
         child: _FigureAmount(
           figure: figure,
           currency: currency,
+          approximate: approximate,
           alignment: AlignmentDirectional.centerEnd,
         ),
       ),

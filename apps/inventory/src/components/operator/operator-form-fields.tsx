@@ -235,7 +235,7 @@ export function SelectField({
   onChange: (value: string) => void;
   onCreate?: (value: string) => ComboboxCreateResult | Promise<unknown>;
   onSearchChange?: (value: string) => void;
-  options?: { id: string; name?: string | null }[];
+  options?: { id: string; name?: string | null; searchText?: string }[];
   placeholder: string;
   searchPlaceholder?: string;
   value: string;
@@ -260,7 +260,9 @@ export function SelectField({
         : []),
       ...options.map((item) => ({
         label: item.name ?? item.id,
-        searchValue: `${item.name ?? ''} ${item.id}`,
+        searchValue: [item.name ?? '', item.searchText, item.id]
+          .filter((text) => text !== undefined)
+          .join(' '),
         value: item.id,
       })),
     ],

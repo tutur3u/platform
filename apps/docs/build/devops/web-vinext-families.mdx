@@ -97,9 +97,11 @@ are served from the prebuilt bytes with the Next.js headers
 Hashed assets are cached when first fetched.
 
 `build-family.sh` also exports `PLATFORM_DEPLOYMENT_STAMP` as the first 12
-characters of the build commit. `cloudflare.config.ts` binds it as a text var,
-so the `/serwist/sw.js?v=<stamp>` cache-buster in `src/app/[locale]/layout.tsx`
-changes with each build. `cloudflare/vinext/service-worker.test.ts` checks the
+characters of the build commit, and `cloudflare.config.ts` binds it as a text
+var. The worker address does not use it: every family registers
+`WEB_OFFLINE_WORKER_URL` (`src/lib/offline-worker-config.ts`), and the root
+layout checks for a new worker version once per page load.
+`cloudflare/vinext/service-worker.test.ts` checks the
 single owner, the order of the build steps, the binding and the parity with the
 Next.js route.
 
@@ -510,7 +512,8 @@ makes GitHub create it unprotected, and `vars.*` then falls back to
 repository and organization variables. The provenance check refuses a run
 when the environment is missing or open to another branch, and the env guard
 fails the build when any of the eight values is empty. The environment holds
-eight **variables** and no secrets:
+eight **variables** and no secrets. The credits Hyperdrive id is a repository
+variable, not one of the eight, and is never inlined into a bundle:
 
 | Variable | Sensitivity |
 | --- | --- |
@@ -793,6 +796,9 @@ rollback.
 - `CHATGPT_FILES`, the private R2 bucket `tuturuuu-web-chatgpt-files`, on
   `api-ops` and the whole-app build only. See
   [ChatGPT credential storage](#chatgpt-credential-storage).
+- `CREDITS_HYPERDRIVE`, on `api-core` and the whole-app build only, when the
+  build has `CREDITS_HYPERDRIVE_ID`. See
+  [Published credits database](/build/devops/published-credits-database).
 - Secret names only for Supabase, app coordination and the abuse-guard
   pepper. `@opennextjs/cloudflare` resolves to
   `cloudflare/vinext/cloudflare-context.ts`, which reads `cloudflare:workers`.

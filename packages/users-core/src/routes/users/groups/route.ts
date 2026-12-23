@@ -8,7 +8,9 @@ import {
 } from '@tuturuuu/users-core/lib/user-groups/contacts-route-read-scope';
 import {
   applyAttendanceMemberCounts,
+  applyTodayAttendanceSnapshot,
   fetchManagersForGroups,
+  fetchTodayAttendanceForGroups,
   getShouldCountManagersInAttendance,
 } from '@tuturuuu/users-core/lib/user-groups/groups-utils';
 import { getUserGroupRoutePermissions } from '@tuturuuu/users-core/lib/user-groups/route-auth';
@@ -34,6 +36,7 @@ function normalizeListParam(value: string | undefined) {
 }
 
 const SearchParamsSchema = z.object({
+  attendanceDate: z.iso.date().optional(),
   includeArchived: z
     .enum(['true', 'false'])
     .optional()
@@ -187,16 +190,32 @@ export async function GET(request: Request, { params }: Params) {
     let data = fetchedData as UserGroup[];
     if (data.length > 0) {
       const fetchedGroupIds = data.map((group) => group.id);
-      const [managersByGroup, countManagersInAttendance] = await Promise.all([
-        fetchManagersForGroups(sbAdmin, fetchedGroupIds),
-        getShouldCountManagersInAttendance(wsId),
-      ]);
+      const { attendanceDate } = sp;
+      const [managersByGroup, countManagersInAttendance, attendanceByGroup] =
+        await Promise.all([
+          fetchManagersForGroups(sbAdmin, fetchedGroupIds),
+          getShouldCountManagersInAttendance(wsId),
+          attendanceDate
+            ? fetchTodayAttendanceForGroups(
+                sbAdmin,
+                fetchedGroupIds,
+                attendanceDate
+              )
+            : null,
+        ]);
 
       data = applyAttendanceMemberCounts(
         data,
         managersByGroup,
         countManagersInAttendance
       );
+      if (attendanceDate && attendanceByGroup) {
+        data = applyTodayAttendanceSnapshot(
+          data,
+          attendanceByGroup,
+          attendanceDate
+        );
+      }
     }
 
     if (!containsPermission('view_users_private_info')) {

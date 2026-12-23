@@ -98,6 +98,22 @@ test('a secret-write head proves the origin through its pipeline release', async
   }
 });
 
+test('the secret of the browser check may be added on the way to the release', async () => {
+  const { message } = await run([
+    version(9, upload(), base),
+    version(10, secret, added('TURNSTILE_SECRET_KEY')),
+  ]);
+  assert.equal(message, `contacts ${LIVE}`);
+  const removed = await run([
+    version(9, upload(), added('TURNSTILE_SECRET_KEY')),
+    version(10, secret, base),
+  ]);
+  assert.equal(removed.message, null);
+  assert.deepEqual(removed.logs, [
+    'Secret-write origin not admitted: secret-baseline-secret-name',
+  ]);
+});
+
 test('a head that is not a secret write is answered from one read, unchanged', async () => {
   for (const annotations of [
     upload(`contacts ${OTHER_SHA}`),

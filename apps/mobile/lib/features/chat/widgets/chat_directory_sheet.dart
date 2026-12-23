@@ -124,7 +124,7 @@ class _ChatDirectorySheetState extends State<ChatDirectorySheet> {
       id: request.requesterUserId.isNotEmpty
           ? request.requesterUserId
           : request.requester.id,
-      displayName: request.requester.displayName,
+      displayName: chatPersonName(context, request.requester),
       avatarUrl: request.requester.avatarUrl,
       handle: request.requester.handle,
     );

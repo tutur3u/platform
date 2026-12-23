@@ -9,6 +9,7 @@ import {
   publishWorkspaceCourse,
   type WorkspaceCourseListItem,
 } from '@tuturuuu/internal-api';
+import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { CourseCreatePanel } from './course-create-panel';
@@ -156,10 +157,12 @@ export function ModulesPageClient({
   });
 
   const invalidateCourses = () => queryClient.invalidateQueries({ queryKey });
+  const showSaveError = () => toast.error(t('common.error_saving_content'));
 
   const createCourse = useMutation({
     mutationFn: (payload: { description?: string; name: string }) =>
       createWorkspaceCourse(wsId, payload),
+    onError: showSaveError,
     onSuccess: invalidateCourses,
   });
 
@@ -171,11 +174,13 @@ export function ModulesPageClient({
       courseId: string;
       isPublished: boolean;
     }) => publishWorkspaceCourse(wsId, courseId, isPublished),
+    onError: showSaveError,
     onSuccess: invalidateCourses,
   });
 
   const archiveCourse = useMutation({
     mutationFn: (courseId: string) => archiveWorkspaceCourse(wsId, courseId),
+    onError: showSaveError,
     onSuccess: invalidateCourses,
   });
 
@@ -193,7 +198,7 @@ export function ModulesPageClient({
 
         <CourseCreatePanel
           isPending={createCourse.isPending}
-          onCreate={(payload) => createCourse.mutate(payload)}
+          onCreate={(payload) => createCourse.mutateAsync(payload)}
         />
 
         {/* Summary bar */}

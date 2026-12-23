@@ -4,6 +4,7 @@ import {
   type PeriodicReport,
 } from '@tuturuuu/internal-api/reports';
 import {
+  hasRecipientAddress,
   isHeldPeriodicReport,
   periodicDeliveryCategory,
 } from './periodic-delivery-category';
@@ -18,7 +19,7 @@ export function periodicResendReason(
 ): ResendRowReason | null {
   if (!hasReportFeedback(report.feedback)) return null;
   if (report.report_approval_status !== 'APPROVED') return null;
-  if (!report.user_email?.trim()) return null;
+  if (!hasRecipientAddress(report)) return null;
   // A test delivery is never resent as a real send.
   if (report.test_delivery) return null;
   const category = periodicDeliveryCategory(report);

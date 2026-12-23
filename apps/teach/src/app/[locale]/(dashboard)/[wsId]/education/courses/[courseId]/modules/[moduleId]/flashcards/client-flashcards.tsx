@@ -14,12 +14,14 @@ import {
   AlertDialogTrigger,
 } from '@tuturuuu/ui/alert-dialog';
 import { Button } from '@tuturuuu/ui/button';
+import { toast } from '@tuturuuu/ui/sonner';
 import { cn } from '@tuturuuu/utils/format';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import type React from 'react';
 import { type ReactElement, useState } from 'react';
 import { Flashcard } from 'react-quizlet-flashcard';
+import { useClassRefusal } from '@/lib/use-class-refusal';
 import FlashcardForm from '../../../../../flashcards/form';
 
 export default function ClientFlashcards({
@@ -53,6 +55,7 @@ export default function ClientFlashcards({
 }) {
   const router = useRouter();
   const t = useTranslations();
+  const explainRefusal = useClassRefusal();
 
   const [editingCardId, setEditingCardId] = useState<string | null>(null);
 
@@ -62,6 +65,10 @@ export default function ClientFlashcards({
       router.refresh();
     } catch (error) {
       console.log(error);
+      toast.error(t('settings-account.error-occurred'), {
+        description:
+          explainRefusal(error) ?? t('settings-account.please-try-again'),
+      });
     }
   };
 

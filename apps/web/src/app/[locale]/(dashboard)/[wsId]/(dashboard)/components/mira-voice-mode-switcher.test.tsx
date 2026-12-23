@@ -90,8 +90,10 @@ function Harness({ beforeStart }: { beforeStart?: () => Promise<void> } = {}) {
       onBeforeVoiceStart={beforeStart}
       creditSource="personal"
       creditWsId="personal-workspace"
-      header={(modeControl) => (
-        <div data-testid="assistant-header">{modeControl}</div>
+      header={(modeControl, voiceActive) => (
+        <div data-testid="assistant-header" data-live={voiceActive}>
+          {modeControl}
+        </div>
       )}
       inputRef={inputRef}
       wsId="workspace-1"
@@ -210,6 +212,9 @@ describe('MiraVoiceModeSwitcher', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Start voice' }));
     expect(await screen.findByTestId('voice-canvas')).toBeVisible();
+    // The header names the workspace that Live reads from.
+    const header = screen.getByTestId('assistant-header');
+    expect(header).toHaveAttribute('data-live', 'true');
     expect(screen.getByRole('textbox', { name: 'Message' })).toBe(
       originalInput
     );
@@ -219,6 +224,7 @@ describe('MiraVoiceModeSwitcher', () => {
 
     const input = await screen.findByRole('textbox', { name: 'Message' });
     expect(input).toHaveValue('Keep this draft');
+    expect(header).toHaveAttribute('data-live', 'false');
     await waitFor(() => expect(input).toHaveFocus());
   });
 

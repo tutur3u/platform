@@ -156,4 +156,27 @@ describe('chat notifications', () => {
       })
     );
   });
+
+  it.each([
+    ['channel', 'Product', 'Product'],
+    ['group', null, 'Tuturuuu'],
+    ['direct', 'Product', 'Tuturuuu'],
+  ] as const)(
+    'uses no English placeholder for a nameless sender in a %s titled %s',
+    async (type, title, expected) => {
+      const { notifyChatMessageRecipients } = await import('./notifications');
+
+      await notifyChatMessageRecipients({
+        actorUserId: 'user-1',
+        conversation: { ...conversation, title, type },
+        message: { ...message, sender: null },
+        wsId: conversation.wsId,
+      });
+
+      expect(mocks.privateRpc).toHaveBeenCalledWith(
+        'create_chat_message_push_notification',
+        expect.objectContaining({ p_title: expected })
+      );
+    }
+  );
 });

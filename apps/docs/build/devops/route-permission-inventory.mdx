@@ -1,10 +1,12 @@
 ---
 title: Route permission inventory
-description: What the nightly API route authorization scan accepts, and what it cannot see.
+description: What the API route authorization scan accepts, and what it cannot see.
 ---
 
-Security Checks runs `node scripts/ci/security-route-permissions.js` to
-report uncovered API routes and expired or changed signed-in reviews.
+The daily `route-permissions.yaml` workflow runs
+`node scripts/ci/security-route-permissions.js` to report uncovered API routes
+and expired or changed signed-in reviews. It is separate from the daily secret
+scan, so each reports its own result.
 
 ## What passes
 
@@ -18,11 +20,36 @@ report uncovered API routes and expired or changed signed-in reviews.
   another review.
 - A signed-in route whose reviewer has verified every exported HTTP method.
   Its entry records the enforced permissions or scope, reviewer, review-by
-  date and SHA-256 digests of the route and its imported authorization
-  modules. Reviewers verify that the entry pins every module that enforces
-  the scope. The scanner requires at least one import pin. The UTC review-by
-  date must be today through 30 days ahead. The scan reports `reviewed-signed-in` separately from the baseline
-  and flags incomplete, expired or changed entries for review.
+  date, the SHA-256 digest of the route and the names of the shared files its
+  authorization relies on. Reviewers verify that the entry names every module
+  that enforces the scope. The scanner requires at least one. The UTC review-by
+  date must be today through 30 days ahead.
+
+The scan reports `reviewed-signed-in` separately from the baseline and flags
+incomplete, expired or changed entries for review.
+
+## Shared files
+
+`scripts/ci/security-route-shared-reviews.json` pins each file that reviewed
+routes rely on, once, with its reviewer and review-by date. A change to such a
+file is one finding. The report lists every reviewed route that waits for it,
+and none of those routes counts as reviewed until the file is reviewed again.
+
+Before you update a digest there, check the change against every route in the
+finding. The new review holds for all of them. The baseline never covers a
+shared file.
+
+## Pull requests and pushes
+
+The same workflow checks each pull request and each push to `main`. It fails for
+the routes and shared files the change touches, and for a finding the base does
+not have, such as a guard removed from a module that a route delegates to. It
+does not fail for older findings elsewhere. The daily run reports those.
+
+The check, its lists and its baseline come from the base commit. A change that
+edits them runs the base version first and then its own version, because a
+review can only be renewed by such an edit. The log names every file that only
+the base version reports. The code owner confirms each of them before approval.
 
 ## Fixing a finding
 

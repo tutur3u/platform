@@ -1,4 +1,9 @@
-import { completeInventorySquareOAuthCallback } from '@tuturuuu/inventory-core/commerce/square';
+import { authorizeInventoryWorkspace } from '@tuturuuu/inventory-core/commerce/auth';
+import {
+  completeInventorySquareOAuthCallback,
+  getInventorySquareOAuthWorkspaceId,
+} from '@tuturuuu/inventory-core/commerce/square';
+import { canManageInventorySetup } from '@tuturuuu/inventory-core/permissions';
 import { NextResponse } from 'next/server';
 
 export async function GET(request: Request) {
@@ -20,10 +25,25 @@ export async function GET(request: Request) {
   }
 
   try {
+    // The signed-in person must be the one who started this connection and
+    // must still be allowed to manage inventory setup.
+    const wsId = await getInventorySquareOAuthWorkspaceId(state);
+    const authorization = wsId
+      ? await authorizeInventoryWorkspace(request, wsId)
+      : null;
+    if (
+      !authorization?.ok ||
+      !canManageInventorySetup(authorization.value.permissions)
+    ) {
+      return NextResponse.redirect(new URL('/?square=oauth_error', url.origin));
+    }
+
     const result = await completeInventorySquareOAuthCallback({
       code,
       origin: url.origin,
       state,
+      userId: authorization.value.userId,
+      wsId: authorization.value.wsId,
     });
     const redirect = new URL(result.returnTo || '/', url.origin);
     redirect.searchParams.set('square', 'connected');

@@ -1,12 +1,14 @@
 import type { TaskProgressMetric } from '@tuturuuu/tasks-api';
 import { Card, CardContent, CardHeader, CardTitle } from '@tuturuuu/ui/card';
 import { cn } from '@tuturuuu/utils/format';
+import { format } from 'date-fns';
 import type { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 
 export type Translate = ReturnType<typeof useTranslations>;
 
-export const today = () => new Date().toISOString().slice(0, 10);
+// The person's own calendar day, not the UTC one.
+export const today = () => format(new Date(), 'yyyy-MM-dd');
 
 const NUMBER = new Intl.NumberFormat();
 export function formatNumber(

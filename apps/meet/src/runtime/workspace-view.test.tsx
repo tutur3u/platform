@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render } from '@testing-library/react';
+import { act, cleanup, render } from '@testing-library/react';
 import type { NavLink } from '@tuturuuu/ui/custom/navigation';
 import type { WorkspaceUser } from '@tuturuuu/types/primitives/WorkspaceUser';
 import { isValidElement, type ReactNode } from 'react';
@@ -81,7 +81,7 @@ describe('WorkspaceView', () => {
     ['an ended meeting', { id: 'm', host: false, ended: true }, 'ended'],
   ])(
     'puts the Meet settings of %s on the shared settings host, with no link in the navigation',
-    (_page, meeting, place) => {
+    async (_page, meeting, place) => {
       render(
         <WorkspaceView
           canManageVersionBadge={false}
@@ -93,8 +93,7 @@ describe('WorkspaceView', () => {
             canManageMeetSettings: true,
             defaultCollapsed: false,
             kind: 'workspace',
-            profile,
-            profileRead: true,
+            profile: Promise.resolve({ user: profile, profileRead: true }),
             user: { id: 'user-1' },
             workspace: {
               id: 'ws-1',
@@ -110,6 +109,13 @@ describe('WorkspaceView', () => {
           <div>body</div>
         </WorkspaceView>
       );
+      // Settings open before the name; their account page reads it itself.
+      expect(captured.hostProps?.user).toEqual({ id: 'user-1' });
+      expect(captured.hostProps?.settingsDialog).toMatchObject({
+        props: { surface: { account: { id: 'user-1', user: null } } },
+      });
+      await act(async () => {});
+      expect(captured.hostProps?.user).toBe(profile);
 
       const hrefs = captured.links
         .filter((link): link is NavLink => Boolean(link))

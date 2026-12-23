@@ -2,9 +2,14 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from '@tuturuuu/icons';
+import { InternalApiError } from '@tuturuuu/internal-api/client';
 import { updateWorkspaceConfig } from '@tuturuuu/internal-api/workspace-configs';
+import { Button } from '@tuturuuu/ui/button';
 import { SettingItemTab } from '@tuturuuu/ui/custom/settings-item-tab';
-import { SettingsSection } from '@tuturuuu/ui/custom/settings-section';
+import {
+  SettingsSection,
+  SettingsSectionMessage,
+} from '@tuturuuu/ui/custom/settings-section';
 import { useWorkspaceConfig } from '@tuturuuu/ui/hooks/use-workspace-config';
 import { Label } from '@tuturuuu/ui/label';
 import { toast } from '@tuturuuu/ui/sonner';
@@ -30,7 +35,7 @@ export default function InvoiceModuleSettings({ workspaceId }: Props) {
     workspaceId,
     FINANCE_INVOICES_CONFIG_ID,
   ];
-  // Reading this config needs manage_workspace_settings, so a failed read
+  // Reading this config needs manage_workspace_settings, so a refused read
   // means the viewer cannot change it either.
   const config = useWorkspaceConfig<string>(
     workspaceId,
@@ -65,7 +70,33 @@ export default function InvoiceModuleSettings({ workspaceId }: Props) {
     );
   }
 
-  const canManage = !config.isError;
+  const denied =
+    config.error instanceof InternalApiError && config.error.status === 403;
+
+  // The switch would show a setting that could not be read as off.
+  if (config.isError && !denied) {
+    return (
+      <SettingsSection>
+        <SettingsSectionMessage
+          tone="error"
+          action={
+            <Button
+              disabled={config.isFetching}
+              onClick={() => config.refetch()}
+              size="sm"
+              variant="outline"
+            >
+              {tModule('retry')}
+            </Button>
+          }
+        >
+          {tModule('unavailable_title')}
+        </SettingsSectionMessage>
+      </SettingsSection>
+    );
+  }
+
+  const canManage = !denied;
   const enabled = update.isPending
     ? Boolean(update.variables)
     : isFinanceInvoicesConfigEnabled(config.data);

@@ -5,48 +5,69 @@ import {
 
 export type { TransactionExportRow };
 
-export type ExportSummary = {
-  totalTransactions: number;
+/** Income and spending in one currency. Spending is a positive number. */
+export type ExportCurrencyTotals = {
+  currency: string | null;
   totalIncome: number;
   totalExpense: number;
   netTotal: number;
+};
+
+export type ExportSummary = {
+  totalTransactions: number;
+  transferCount: number;
+  /** One entry per currency, because raw amounts of two cannot be added. */
+  totals: ExportCurrencyTotals[];
   hasRedactedAmounts: boolean;
 };
 
+/** Transfers after everything else, each group in its original order. */
+export function separateTransfers(data: TransactionExportRow[]) {
+  return {
+    flows: data.filter((row) => row.transaction_type !== 'transfer'),
+    transfers: data.filter((row) => row.transaction_type === 'transfer'),
+  };
+}
+
 /**
- * Calculates summary statistics from exported transaction data
- *
- * Note: Expense amounts are stored as negative values in the database,
- * so we use Math.abs() to get the positive total for display purposes.
- *
- * @param data - Array of transaction export rows
- * @returns Summary object with totals and redaction flag
+ * Income and spending of the exported rows. Transfers between wallets are
+ * counted but are neither, as on screen. Hidden amounts are left out.
  */
 export function calculateExportSummary(
   data: TransactionExportRow[]
 ): ExportSummary {
-  let totalIncome = 0;
-  let totalExpense = 0;
+  const { flows, transfers } = separateTransfers(data);
+  const totals = new Map<string | null, ExportCurrencyTotals>();
   let hasRedactedAmounts = false;
 
-  for (const row of data) {
+  for (const row of flows) {
     if (row.amount === null) {
       hasRedactedAmounts = true;
       continue;
     }
+
+    const currency = row.currency ?? null;
+    const total = totals.get(currency) ?? {
+      currency,
+      totalIncome: 0,
+      totalExpense: 0,
+      netTotal: 0,
+    };
     if (row.transaction_type === 'income') {
-      totalIncome += row.amount;
+      total.totalIncome += row.amount;
     } else if (row.transaction_type === 'expense') {
-      // Use Math.abs since expense amounts are stored as negative values
-      totalExpense += Math.abs(row.amount);
+      total.totalExpense += Math.abs(row.amount);
     }
+    total.netTotal = total.totalIncome - total.totalExpense;
+    totals.set(currency, total);
   }
 
   return {
     totalTransactions: data.length,
-    totalIncome,
-    totalExpense,
-    netTotal: totalIncome - totalExpense,
+    transferCount: transfers.length,
+    totals: [...totals.values()].sort((a, b) =>
+      (a.currency ?? '').localeCompare(b.currency ?? '')
+    ),
     hasRedactedAmounts,
   };
 }

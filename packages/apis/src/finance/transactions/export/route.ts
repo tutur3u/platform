@@ -29,6 +29,8 @@ type ExportTransactionRow = {
 type ExportTransactionEnrichmentRow = {
   tags: unknown;
   transaction_id: string;
+  transfer?: unknown;
+  wallet_currency?: string | null;
 };
 
 type ExportInvoiceRow = {
@@ -294,9 +296,11 @@ export async function GET(
   }
 
   const tagNamesByTransactionId = new Map<string, string[]>();
+  const enrichmentById = new Map<string, ExportTransactionEnrichmentRow>();
 
   for (const row of (enrichmentResult.data ??
     []) as ExportTransactionEnrichmentRow[]) {
+    enrichmentById.set(row.transaction_id, row);
     const tagNames = getTagNames(row.tags);
 
     if (tagNames.length === 0) {
@@ -325,12 +329,15 @@ export async function GET(
         : undefined) ?? invoicesByTransactionId.get(transaction.id);
     const invoiceCustomer = invoice?.customer ?? null;
     const tagNames = tagNamesByTransactionId.get(transaction.id) ?? [];
+    const enrichment = enrichmentById.get(transaction.id);
 
     return {
       amount: transaction.amount ?? null,
       description: transaction.description ?? null,
       category: transaction.category_name ?? null,
-      transaction_type: getTransactionType(transaction.amount),
+      transaction_type: enrichment?.transfer
+        ? 'transfer'
+        : getTransactionType(transaction.amount),
       wallet: transaction.wallet_name ?? null,
       tags: tagNames.length > 0 ? tagNames.join(', ') : null,
       taken_at: transaction.taken_at ?? null,
@@ -341,6 +348,7 @@ export async function GET(
       invoice_for_name:
         invoiceCustomer?.display_name || invoiceCustomer?.full_name || null,
       invoice_for_email: invoiceCustomer?.email ?? null,
+      currency: enrichment?.wallet_currency?.toUpperCase() ?? null,
     };
   });
 

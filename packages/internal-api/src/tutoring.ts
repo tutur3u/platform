@@ -28,7 +28,6 @@ export interface TutoringSessionRecord {
   /** True while a pending make-up session follows the missed lesson's notes. */
   content_linked?: boolean;
   attendance_status: TutoringAttendanceStatus;
-  parent_message_preview: string;
   /** The learner's own tutoring campus, when staff set one. */
   learner_campus?: string | null;
   source_feedback_id: string | null;

@@ -57,6 +57,11 @@ export interface MergeResult {
   collisionDetails?: CollisionDetail[];
   /** Number of custom field values merged */
   customFieldsMerged: number;
+  /**
+   * Kinds of data on the source user that a merge does not move. When set, the
+   * merge was refused and changed nothing.
+   */
+  blockedBy?: string[];
   /** When both users are linked to different platform accounts (error case) */
   sourcePlatformUserId?: string;
   targetPlatformUserId?: string;

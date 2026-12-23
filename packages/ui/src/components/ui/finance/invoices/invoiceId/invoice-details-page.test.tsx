@@ -224,6 +224,24 @@ describe('InvoiceDetailsPage', () => {
     expect(screen.getByText('ws-invoices.discount')).toBeInTheDocument();
   });
 
+  it.each([
+    ['Asia/Ho_Chi_Minh', '01/05/2026, 07:00:00'],
+    ['America/New_York', '30/04/2026, 20:00:00'],
+  ])(
+    'shows the creation time in the workspace zone %s',
+    async (timezone, time) => {
+      render(
+        await InvoiceDetailsPage({
+          invoiceId: 'invoice-1',
+          locale: 'en',
+          timezone,
+          wsId: 'workspace-1',
+        })
+      );
+      expect(screen.getByText(time)).toBeInTheDocument();
+    }
+  );
+
   it('does not load invoice children when the invoice is outside the workspace', async () => {
     mocks.invoice = null;
 

@@ -120,6 +120,90 @@ describe('monthly report automatic sending configuration', () => {
   });
 });
 
+describe('recent delivery errors', () => {
+  const attempts = [
+    { id: 'a', status: 'failed', error_message: 'Rejected: x@example.invalid' },
+    {
+      id: 'b',
+      status: 'blocked',
+      error_message: 'Subject profile email is missing.',
+    },
+    { id: 'c', status: 'sent', error_message: null },
+  ];
+  const runs = [
+    { id: 'r', status: 'failed', last_error: 'No access: x@example.invalid' },
+  ];
+  async function load(...denied: string[]) {
+    mocks.permissions.mockResolvedValue({
+      containsPermission: (name: string) => !denied.includes(name),
+    });
+    function from(table: string) {
+      const data =
+        table === 'user_report_email_attempts'
+          ? attempts.map((row) => ({
+              ...row,
+              user_report_email_queue: { ws_id: 'workspace-1' },
+            }))
+          : table === 'workspaces'
+            ? { timezone: 'UTC' }
+            : table === 'user_report_automation_runs'
+              ? runs
+              : table.startsWith('user_report_')
+                ? []
+                : null;
+      const builder = Object.assign(
+        Promise.resolve({ data, error: null }),
+        {} as Record<string, unknown>
+      );
+      for (const method of [
+        'select',
+        'eq',
+        'order',
+        'limit',
+        'single',
+        'maybeSingle',
+      ])
+        builder[method] = () => builder;
+      return builder;
+    }
+    mocks.admin.mockResolvedValue({ from, schema: () => ({ from }) });
+    const response = await GET(
+      new Request('https://contacts.example/schedules'),
+      context
+    );
+    expect(response.status).toBe(200);
+    return response.json();
+  }
+
+  it('gives a short reason without contact details', async () => {
+    const body = await load('view_users_private_info');
+    expect(body.recentRuns).toEqual([
+      { id: 'r', status: 'failed', last_error: null },
+    ]);
+    expect(body.recentDeliveries).toEqual([
+      {
+        id: 'a',
+        status: 'failed',
+        error_message: null,
+        error_reason: 'sending_failed',
+      },
+      {
+        id: 'b',
+        status: 'blocked',
+        error_message: null,
+        error_reason: 'address_missing',
+      },
+      { id: 'c', status: 'sent', error_message: null, error_reason: null },
+    ]);
+  });
+
+  it('keeps the stored messages with contact details', async () => {
+    const body = await load();
+    expect(body.recentRuns).toEqual(runs);
+    expect(body.recentDeliveries).toEqual(attempts);
+  });
+});
+
 describe('server-computed report email gate capability', () => {
   it.each([
     ['manage_workspace_secrets', false, true],

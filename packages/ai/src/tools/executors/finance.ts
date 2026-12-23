@@ -1,8 +1,26 @@
 import type { TablesInsert, TablesUpdate } from '@tuturuuu/types';
+import {
+  deleteTransactions,
+  TRANSACTIONS_CHANGED_MESSAGE,
+} from '@tuturuuu/utils/finance/delete-transactions';
+import { checkPaymentCurrency } from '@tuturuuu/utils/finance/payment-currency';
+import {
+  checkPaymentInvoices,
+  deleteUnlinkedWallet,
+  deleteUnusedTransactionCategory,
+  paymentDeleteFailure,
+} from '@tuturuuu/utils/finance/safe-delete';
 import { z } from 'zod';
 import type { MiraToolContext } from '../mira-tools';
 import { getWorkspaceContextWorkspaceId } from '../workspace-context';
+import {
+  hideConfidentialFields,
+  hideToolWalletBalances,
+  loadConfidentialAccess,
+  TOOL_TRANSACTION_SELECT,
+} from './hidden-amounts';
 import { hasTransactionCategoryAccess, hasWalletAccess } from './scope-helpers';
+import { checkTransactionChange } from './transaction-access';
 
 const createWalletArgsSchema = z.object({
   name: z.string().trim().min(1),
@@ -147,54 +165,6 @@ export async function executeLogTransaction(
   };
 }
 
-export async function executeGetSpendingSummary(
-  args: Record<string, unknown>,
-  ctx: MiraToolContext
-) {
-  const days = (args.days as number) || 30;
-  const since = new Date();
-  since.setDate(since.getDate() - days);
-
-  const { data: wallets } = await ctx.supabase
-    .schema('private')
-    .from('workspace_wallets')
-    .select('id, name, currency, balance')
-    .eq('ws_id', getWorkspaceContextWorkspaceId(ctx));
-
-  if (!wallets?.length)
-    return { wallets: [], totalIncome: 0, totalExpenses: 0, net: 0 };
-
-  type Wallet = { id: string; name: string; currency: string; balance: number };
-  const walletIds = (wallets as Wallet[]).map((w) => w.id);
-
-  const { data: transactions } = await ctx.supabase
-    .from('wallet_transactions')
-    .select('amount, wallet_id')
-    .in('wallet_id', walletIds)
-    .gte('taken_at', since.toISOString());
-
-  let totalIncome = 0;
-  let totalExpenses = 0;
-
-  for (const tx of transactions || []) {
-    if (tx.amount && tx.amount > 0) totalIncome += tx.amount;
-    else if (tx.amount && tx.amount < 0) totalExpenses += Math.abs(tx.amount);
-  }
-
-  return {
-    period: `Last ${days} days`,
-    totalIncome,
-    totalExpenses,
-    net: totalIncome - totalExpenses,
-    wallets: (wallets as Wallet[]).map((w) => ({
-      id: w.id,
-      name: w.name,
-      currency: w.currency,
-      balance: w.balance,
-    })),
-  };
-}
-
 // ── New CRUD tools ──
 
 export async function executeListWallets(
@@ -209,7 +179,12 @@ export async function executeListWallets(
     .order('created_at', { ascending: true });
 
   if (error) return { error: error.message };
-  return { count: data?.length ?? 0, wallets: data ?? [] };
+  try {
+    const wallets = await hideToolWalletBalances(ctx, data ?? []);
+    return { count: wallets.length, wallets };
+  } catch {
+    return { error: 'Could not check which wallet balances are hidden' };
+  }
 }
 
 export async function executeCreateWallet(
@@ -263,6 +238,16 @@ export async function executeUpdateWallet(
   if (validated.balance !== undefined) updates.balance = validated.balance;
   if (validated.type !== undefined) updates.type = validated.type;
 
+  if (validated.balance !== undefined) {
+    try {
+      const [wallet] = await hideToolWalletBalances(ctx, [{ id: walletId }]);
+      if (wallet?.is_balance_hidden)
+        return { error: 'The balance of this wallet is hidden from this user' };
+    } catch {
+      return { error: 'Could not check whether this balance is hidden' };
+    }
+  }
+
   const { error } = await ctx.supabase
     .schema('private')
     .from('workspace_wallets')
@@ -280,14 +265,20 @@ export async function executeDeleteWallet(
 ) {
   const walletId = args.walletId as string;
 
-  const { error } = await ctx.supabase
-    .schema('private')
-    .from('workspace_wallets')
-    .delete()
-    .eq('id', walletId)
-    .eq('ws_id', getWorkspaceContextWorkspaceId(ctx));
+  // Loaded on use, so importing this module does not pull in server-only code.
+  const { resolveToolAdminClient } =
+    await import('./helpers/tool-admin-client');
 
-  if (error) return { error: error.message };
+  const failure = await deleteUnlinkedWallet({
+    // The tool itself requires manage_finance.
+    canManageFinance: true,
+    db: ctx.supabase,
+    sbAdmin: await resolveToolAdminClient(ctx),
+    walletId,
+    wsId: getWorkspaceContextWorkspaceId(ctx),
+  });
+
+  if (failure) return { error: failure.message };
   return { success: true, message: `Wallet ${walletId} deleted` };
 }
 
@@ -307,17 +298,22 @@ export async function executeListTransactions(
   if (!wallets?.length) return { count: 0, transactions: [] };
 
   const walletIds = wallets.map((w: { id: string }) => w.id);
+  const access = await loadConfidentialAccess(ctx);
 
   let query = ctx.supabase
     .from('wallet_transactions')
-    .select('id, amount, description, taken_at, wallet_id, category_id')
+    .select(TOOL_TRANSACTION_SELECT)
     .in('wallet_id', walletIds)
     .order('taken_at', { ascending: false })
     .limit(limit);
 
   if (args.walletId) query = query.eq('wallet_id', args.walletId as string);
-  if (args.categoryId)
+  if (args.categoryId) {
     query = query.eq('category_id', args.categoryId as string);
+    // Finding a transaction by its category would name the hidden category.
+    if (access.withoutPermission('view_confidential_category'))
+      query = query.eq('is_category_confidential', false);
+  }
   if (args.days) {
     const since = new Date();
     since.setDate(since.getDate() - (args.days as number));
@@ -327,7 +323,12 @@ export async function executeListTransactions(
   const { data, error } = await query;
 
   if (error) return { error: error.message };
-  return { count: data?.length ?? 0, transactions: data ?? [] };
+  return {
+    count: data?.length ?? 0,
+    transactions: (data ?? []).map((row) =>
+      hideConfidentialFields(row, access)
+    ),
+  };
 }
 
 export async function executeGetTransaction(
@@ -347,13 +348,18 @@ export async function executeGetTransaction(
 
   const { data, error } = await ctx.supabase
     .from('wallet_transactions')
-    .select('id, amount, description, taken_at, wallet_id, category_id')
+    .select(TOOL_TRANSACTION_SELECT)
     .eq('id', transactionId)
     .in('wallet_id', walletIds)
     .single();
 
   if (error) return { error: error.message };
-  return { transaction: data };
+  return {
+    transaction: hideConfidentialFields(
+      data,
+      await loadConfidentialAccess(ctx)
+    ),
+  };
 }
 
 export async function executeUpdateTransaction(
@@ -416,6 +422,28 @@ export async function executeUpdateTransaction(
     return { success: true, message: 'No fields to update' };
   }
 
+  const change = await checkTransactionChange(ctx, transactionId, 'update');
+  if ('error' in change) return change;
+  if (updates.wallet_id) {
+    const currency = await checkPaymentCurrency(change.sbAdmin, {
+      moves: [
+        {
+          currentWalletId: change.walletId,
+          transactionId,
+          walletId: updates.wallet_id,
+        },
+      ],
+      wsId: getWorkspaceContextWorkspaceId(ctx),
+    });
+    if (currency !== 'allowed')
+      return {
+        error:
+          currency === 'refused'
+            ? 'This transaction pays an invoice, so it cannot move to a wallet in another currency'
+            : 'Could not check whether this transaction pays an invoice',
+      };
+  }
+
   const { data: wallets } = await ctx.supabase
     .schema('private')
     .from('workspace_wallets')
@@ -440,24 +468,34 @@ export async function executeDeleteTransaction(
   ctx: MiraToolContext
 ) {
   const transactionId = args.transactionId as string;
+  const change = await checkTransactionChange(ctx, transactionId, 'delete');
+  if ('error' in change) return change;
 
-  const { data: wallets } = await ctx.supabase
-    .schema('private')
-    .from('workspace_wallets')
-    .select('id')
-    .eq('ws_id', getWorkspaceContextWorkspaceId(ctx));
-  const walletIds = wallets?.map((w) => w.id) ?? [];
+  const failure = await checkPaymentInvoices(
+    change.sbAdmin,
+    change.transactionIds
+  );
+  if (failure) return { error: failure.message };
 
-  if (!walletIds.length) return { error: 'No wallets in workspace' };
-
-  const { error } = await ctx.supabase
-    .from('wallet_transactions')
-    .delete()
-    .eq('id', transactionId)
-    .in('wallet_id', walletIds);
-
-  if (error) return { error: error.message };
-  return { success: true, message: `Transaction ${transactionId} deleted` };
+  const result = await deleteTransactions(change.sbAdmin, {
+    allowConfidential: change.allowConfidential,
+    transactionIds: change.transactionIds,
+    walletIds: change.walletIds,
+    wsId: getWorkspaceContextWorkspaceId(ctx),
+  });
+  if (result.status === 'changed')
+    return { error: TRANSACTIONS_CHANGED_MESSAGE };
+  if (result.status === 'failed') {
+    console.error('Failed to delete transaction', result.error);
+    return { error: paymentDeleteFailure(result.error).message };
+  }
+  const otherSides = change.transactionIds.filter((id) => id !== transactionId);
+  return {
+    success: true,
+    message: otherSides.length
+      ? `Transfer deleted from both wallets: transaction ${transactionId} and its other side ${otherSides.join(', ')}`
+      : `Transaction ${transactionId} deleted`,
+  };
 }
 
 export async function executeListTransactionCategories(
@@ -535,13 +573,17 @@ export async function executeDeleteTransactionCategory(
 ) {
   const categoryId = args.categoryId as string;
 
-  const { error } = await ctx.supabase
-    .from('transaction_categories')
-    .delete()
-    .eq('id', categoryId)
-    .eq('ws_id', getWorkspaceContextWorkspaceId(ctx));
+  const { resolveToolAdminClient } =
+    await import('./helpers/tool-admin-client');
 
-  if (error) return { error: error.message };
+  const failure = await deleteUnusedTransactionCategory({
+    categoryId,
+    db: ctx.supabase,
+    sbAdmin: await resolveToolAdminClient(ctx),
+    wsId: getWorkspaceContextWorkspaceId(ctx),
+  });
+
+  if (failure) return { error: failure.message };
   return { success: true, message: `Category ${categoryId} deleted` };
 }
 

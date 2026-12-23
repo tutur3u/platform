@@ -1,13 +1,21 @@
+import {
+  isBalanceHidden,
+  listHiddenBalanceWallets,
+} from '@tuturuuu/utils/finance/hidden-balances';
 import { NextResponse } from 'next/server';
 import type { FinanceRouteAuthContext } from '../../request-access';
 import { getAccessibleWallets, getWalletRouteContext } from '../wallet-access';
 import {
   canAccessCheckpointAt,
-  filterCheckpointRowsByWindow,
-  getOldestCheckpointWindowStart,
   listAccessibleCheckpointWallets,
+  listLatestCheckpointRows,
 } from './access';
 import {
+  hideCheckpointLedger,
+  isBeforeHiddenAmount,
+} from './confidential-balances';
+import {
+  checkpointBeforeHiddenAmountResponse,
   checkpointDatabaseErrorResponse,
   checkpointOutsideWindowResponse,
   getLedgerBalanceForCheckpointRead,
@@ -16,7 +24,6 @@ import {
   parseJsonBody,
   summarizeCheckpointTotals,
   validationErrorResponse,
-  WALLET_CHECKPOINT_SELECT,
 } from './helpers';
 import { walletCheckpointBatchCreateSchema } from './schema';
 import type { WalletCheckpointRow } from './types';
@@ -47,35 +54,30 @@ export async function GET(
   try {
     const { wallets, windowStartsByWalletId } =
       await listAccessibleCheckpointWallets(access.context);
-    const walletIds = wallets.map((wallet) => wallet.id);
+    // A checkpoint gives the balance of its time, so it is hidden with it.
+    const walletIds = wallets
+      .filter((wallet) => !wallet.is_balance_hidden)
+      .map((wallet) => wallet.id);
 
     if (walletIds.length === 0) {
       return NextResponse.json({
         latest_checkpoints: [],
         totals_by_currency: [],
-        wallets: [],
+        wallets,
       });
     }
 
-    let checkpointQuery = access.context.sbAdmin
-      .schema('private')
-      .from('workspace_wallet_checkpoints')
-      .select(WALLET_CHECKPOINT_SELECT)
-      .in('wallet_id', walletIds);
-
-    const oldestWindowStart = getOldestCheckpointWindowStart(
-      windowStartsByWalletId
-    );
-    if (oldestWindowStart) {
-      checkpointQuery = checkpointQuery.gte('checked_at', oldestWindowStart);
-    }
-
-    const { data, error } = await checkpointQuery
-      .order('checked_at', { ascending: false })
-      .order('created_at', { ascending: false });
-
-    if (error) {
-      if (isCheckpointStorageMissing(error)) {
+    let latestRows: WalletCheckpointRow[];
+    try {
+      latestRows = await listLatestCheckpointRows({
+        sbAdmin: access.context.sbAdmin,
+        walletIds,
+        windowStartsByWalletId,
+      });
+    } catch (error) {
+      if (
+        isCheckpointStorageMissing(error as { code?: string; message?: string })
+      ) {
         return NextResponse.json({
           latest_checkpoints: [],
           totals_by_currency: [],
@@ -89,19 +91,8 @@ export async function GET(
       );
     }
 
-    const checkpointRows = filterCheckpointRowsByWindow(
-      (data ?? []) as WalletCheckpointRow[],
-      windowStartsByWalletId
-    );
-    const latestRows = new Map<string, WalletCheckpointRow>();
-    for (const row of checkpointRows) {
-      if (!latestRows.has(row.wallet_id)) {
-        latestRows.set(row.wallet_id, row);
-      }
-    }
-
     const latestCheckpoints = await Promise.all(
-      [...latestRows.values()].map(async (row) =>
+      latestRows.map(async (row) =>
         normalizeCheckpoint(
           row,
           await getLedgerBalanceForCheckpointRead({
@@ -173,9 +164,10 @@ export async function POST(
   }
 
   const checkedAt = payload.checked_at ?? new Date().toISOString();
+  let hidden: Set<string>;
 
-  if (payload.checked_at !== undefined) {
-    try {
+  try {
+    if (payload.checked_at !== undefined) {
       const allowed = await Promise.all(
         walletIds.map((walletId) =>
           canAccessCheckpointAt(access.context, walletId, checkedAt)
@@ -185,12 +177,24 @@ export async function POST(
       if (allowed.includes(false)) {
         return checkpointOutsideWindowResponse();
       }
-    } catch {
-      return NextResponse.json(
-        { message: 'Error saving wallet checkpoint' },
-        { status: 500 }
-      );
     }
+
+    const revealing = await Promise.all(
+      walletIds.map((walletId) =>
+        isBeforeHiddenAmount(access.context, walletId, checkedAt)
+      )
+    );
+
+    if (revealing.includes(true)) {
+      return checkpointBeforeHiddenAmountResponse();
+    }
+
+    hidden = await listHiddenBalanceWallets(access.context, walletIds);
+  } catch {
+    return NextResponse.json(
+      { message: 'Error saving wallet checkpoint' },
+      { status: 500 }
+    );
   }
 
   const { data, error } = await access.context.sbAdmin
@@ -212,8 +216,14 @@ export async function POST(
 
   return NextResponse.json(
     {
-      data: checkpoints,
-      totals_by_currency: summarizeCheckpointTotals(checkpoints),
+      data: checkpoints.map((checkpoint) =>
+        hideCheckpointLedger(checkpoint, hidden)
+      ),
+      totals_by_currency: summarizeCheckpointTotals(
+        checkpoints.filter(
+          (checkpoint) => !isBalanceHidden(hidden, checkpoint.wallet_id)
+        )
+      ),
     },
     { status: 201 }
   );

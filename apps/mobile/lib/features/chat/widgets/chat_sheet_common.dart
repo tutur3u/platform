@@ -20,7 +20,7 @@ class _UserSelectionList extends StatelessWidget {
           AppCheckboxRow(
             value: selectedUserIds.contains(user.id),
             onChanged: (_) => onToggle(user.id),
-            title: Text(user.displayName),
+            title: Text(chatPersonName(context, user)),
             subtitle: user.handle == null ? null : Text(user.handle!),
           ),
       ],
@@ -40,7 +40,7 @@ class _DirectoryResults extends StatelessWidget {
       children: [
         for (final user in users)
           AppRichRow(
-            title: user.displayName,
+            title: chatPersonName(context, user),
             subtitle: user.handle,
             leading: const AppIconTile(icon: LucideIcons.user),
           ),
@@ -80,8 +80,8 @@ class _FriendRequestGroup extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          '${request.requester.displayName} -> '
-                          '${request.recipient.displayName}',
+                          '${chatPersonName(context, request.requester)} -> '
+                          '${chatPersonName(context, request.recipient)}',
                         ),
                       ),
                       if (actionsBuilder != null)

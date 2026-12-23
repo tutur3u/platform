@@ -23,14 +23,18 @@ import {
 } from '../utils';
 
 interface UseSubscriptionAutoSelectionProps {
-  enabled: boolean;
+  enabled?: boolean;
+  /** Classes, marks, lessons and older invoices are loaded. */
+  dataReady: boolean;
   selectedGroupIds: string[];
   selectedMonth: string;
+  /** The number in the link, shown only until the data is loaded. */
   prefillAmount?: number | null;
   groupProducts: UserGroupProducts[];
   products: Product[];
   userGroups: UserGroup[];
-  useAttendanceBased: boolean;
+  /** Undefined until the workspace's setting is known. */
+  useAttendanceBased: boolean | undefined;
   userAttendance: { status: string; date: string; group_id?: string }[];
   latestSubscriptionInvoices: SubscriptionCoverageInvoice[];
   onSelectedProductsChange: Dispatch<SetStateAction<SelectedProductItem[]>>;
@@ -210,14 +214,15 @@ const computeFallbackAttendanceDays = ({
 };
 
 export function useSubscriptionAutoSelection({
-  enabled,
+  enabled = true,
+  dataReady: formDataReady,
   selectedGroupIds,
   selectedMonth,
   prefillAmount,
   groupProducts,
   products,
   userGroups,
-  useAttendanceBased,
+  useAttendanceBased: billingMode,
   userAttendance,
   latestSubscriptionInvoices,
   onSelectedProductsChange,
@@ -225,10 +230,16 @@ export function useSubscriptionAutoSelection({
   workspaceTimezone,
 }: UseSubscriptionAutoSelectionProps): UseSubscriptionAutoSelectionResult {
   const t = useTranslations();
+  const useAttendanceBased = billingMode ?? true;
+  const dataReady = formDataReady && billingMode !== undefined;
   const blocked = hasInvalidSubscriptionLinks(groupProducts, products);
   const previousGroupIdRef = useRef<string>('');
   const fallbackToastShownRef = useRef<boolean>(false);
-  const initialPrefillUsedRef = useRef<boolean>(false);
+  const prefillDoneRef = useRef<boolean>(false);
+  const placeholderRef = useRef<{
+    items: SelectedProductItem[];
+    selection: string;
+  } | null>(null);
   const selectedGroupIdsKey = useMemo(
     () => [...selectedGroupIds].sort().join(','),
     [selectedGroupIds]
@@ -264,7 +275,8 @@ export function useSubscriptionAutoSelection({
   const updateSelectedProducts = useCallback(
     (
       attendanceDays: number,
-      groupAttendanceDaysMap: Record<string, number>
+      groupAttendanceDaysMap: Record<string, number>,
+      placeholder?: SelectedProductItem[]
     ) => {
       const { autoSelected, fallbackTriggered } =
         buildAutoSelectedProductsForGroup(
@@ -274,9 +286,15 @@ export function useSubscriptionAutoSelection({
           groupAttendanceDaysMap
         );
 
-      onSelectedProductsChange((prev) =>
-        areSelectedProductsEqual(prev, autoSelected) ? prev : autoSelected
-      );
+      onSelectedProductsChange((prev) => {
+        // Someone already changed the placeholder by hand, so their choice stays.
+        if (placeholder && !areSelectedProductsEqual(prev, placeholder)) {
+          return prev;
+        }
+        return areSelectedProductsEqual(prev, autoSelected)
+          ? prev
+          : autoSelected;
+      });
 
       if (fallbackTriggered && !fallbackToastShownRef.current) {
         toast(
@@ -287,11 +305,18 @@ export function useSubscriptionAutoSelection({
         );
         fallbackToastShownRef.current = true;
       }
+
+      return autoSelected;
     },
     [groupProducts, products, t, onSelectedProductsChange]
   );
 
   useEffect(() => {
+    // Another student or class: the link's number was for the first one.
+    if (placeholderRef.current && sortedSelectedGroupIds.length === 0) {
+      placeholderRef.current = null;
+      prefillDoneRef.current = true;
+    }
     if (
       !enabled ||
       blocked ||
@@ -307,10 +332,21 @@ export function useSubscriptionAutoSelection({
 
     if (isGroupChanged) fallbackToastShownRef.current = false;
 
+    const selection = `${currentGroupIdsKey}|${selectedMonth}|${prepaidMonthCount}`;
+    if (
+      placeholderRef.current &&
+      placeholderRef.current.selection !== selection
+    ) {
+      placeholderRef.current = null;
+      prefillDoneRef.current = true;
+    }
+    if (dataReady) prefillDoneRef.current = true;
+
+    const placeholder = placeholderRef.current?.items;
     const shouldUsePrefill =
       prepaidMonthCount === 1 &&
       prefillAmount != null &&
-      !initialPrefillUsedRef.current;
+      !prefillDoneRef.current;
     const attendanceDays = shouldUsePrefill
       ? prefillAmount
       : computeFallbackAttendanceDays({
@@ -324,16 +360,15 @@ export function useSubscriptionAutoSelection({
           userGroups,
         });
 
-    updateSelectedProducts(
+    const items = updateSelectedProducts(
       attendanceDays,
-      shouldUsePrefill ? {} : groupAttendanceDaysMap
+      shouldUsePrefill ? {} : groupAttendanceDaysMap,
+      placeholder
     );
-
-    if (shouldUsePrefill) {
-      initialPrefillUsedRef.current = true;
-    }
+    placeholderRef.current = shouldUsePrefill ? { items, selection } : null;
   }, [
     enabled,
+    dataReady,
     blocked,
     sortedSelectedGroupIds,
     selectedMonth,

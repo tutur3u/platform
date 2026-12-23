@@ -2870,6 +2870,9 @@ class AppLocalizationsVi extends AppLocalizations {
   }
 
   @override
+  String get contactsAttendanceLessonRequired => 'Lớp có nhiều buổi học trong ngày này. Hãy mở buổi học trong Lịch để điểm danh. Với ngày đã qua, hãy dùng trang web.';
+
+  @override
   String get contactsAttendanceSaved => 'Đã lưu điểm danh.';
 
   @override
@@ -3385,6 +3388,36 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get crmLinkedUser => 'Người dùng đã liên kết';
+
+  @override
+  String crmMergeBlocked(String kinds) {
+    return 'Chưa thể hợp nhất liên hệ có những dữ liệu sau, liên hệ vẫn giữ nguyên: $kinds. Có thể hợp nhất lại sau một bản cập nhật.';
+  }
+
+  @override
+  String crmMergeBlockedKind(String kind) {
+    String _temp0 = intl.Intl.selectLogic(
+      kind,
+      {
+        'absence_credits': 'lượt bù do vắng',
+        'announcements': 'thông báo chủ đề',
+        'bank_accounts': 'tài khoản ngân hàng',
+        'bill_splits': 'hóa đơn chia sẻ',
+        'calendar_guests': 'lời mời lịch',
+        'email_history': 'lịch sử email',
+        'mail_blocks': 'người gửi thư bị chặn',
+        'parent_links': 'liên kết phụ huynh',
+        'people': 'hồ sơ trong People',
+        'post_history': 'lịch sử bài đăng',
+        'profile_links': 'liên kết hồ sơ',
+        'stock_owners': 'quyền sở hữu hàng tồn kho',
+        'tutoring_records': 'dữ liệu phụ đạo',
+        'tutoring_sessions': 'buổi phụ đạo',
+        'other': 'dữ liệu liên kết khác',
+      },
+    );
+    return '$_temp0';
+  }
 
   @override
   String get crmMergeTarget => 'Bản ghi đích';
@@ -4953,7 +4986,13 @@ class AppLocalizationsVi extends AppLocalizations {
   String get financeDeleteCategory => 'Xóa danh mục';
 
   @override
-  String get financeDeleteCategoryConfirm => 'Xóa danh mục này?';
+  String get financeDeleteCategoryConfirm => 'Xóa danh mục này? Chỉ xóa được danh mục không còn được dùng.';
+
+  @override
+  String get financeDeleteCategoryInUse => 'Danh mục này vẫn đang được dùng nên không thể xóa. Hãy chuyển các giao dịch và ngân sách sang danh mục khác trước. Danh mục đã dùng trong hóa đơn thì không thể xóa. Một số mục có thể nằm trong ví mà bạn không xem được.';
+
+  @override
+  String get financeDeletePaymentHasInvoice => 'Giao dịch này, hoặc giao dịch ở đầu kia của khoản chuyển tiền, thuộc về một hóa đơn nên không thể xóa riêng. Hãy mở hóa đơn để sửa hoặc xóa.';
 
   @override
   String get financeDeleteTag => 'Xóa thẻ';
@@ -4965,13 +5004,31 @@ class AppLocalizationsVi extends AppLocalizations {
   String get financeDeleteTransaction => 'Xóa giao dịch';
 
   @override
-  String get financeDeleteTransactionConfirm => 'Xóa giao dịch này?';
+  String get financeDeleteTransactionConfirm => 'Xóa giao dịch này? Nếu giao dịch này thanh toán một khoản nợ hoặc cho vay, khoản thanh toán đó cũng sẽ bị xóa khỏi khoản nợ hoặc cho vay.';
+
+  @override
+  String get financeDeleteTransferConfirm => 'Xóa chuyển khoản này ở cả hai ví? Nếu một trong hai giao dịch thanh toán một khoản nợ hoặc cho vay, khoản thanh toán đó cũng sẽ bị xóa khỏi khoản nợ hoặc cho vay.';
 
   @override
   String get financeDeleteWallet => 'Xóa ví';
 
   @override
-  String get financeDeleteWalletConfirm => 'Xóa ví này?';
+  String get financeDeleteWalletConfirm => 'Xóa ví này? Tất cả giao dịch, ngân sách, giao dịch định kỳ, cài đặt lãi suất, cài đặt thẻ tín dụng, điểm kiểm tra, liên kết SePay và quyền truy cập theo vai trò của ví cũng sẽ bị xóa.';
+
+  @override
+  String get financeDeleteWalletHasDebtPayments => 'Ví này có khoản thanh toán nợ hoặc cho vay nên không thể xóa. Hãy lưu trữ ví này ở trang Điểm kiểm tra ví.';
+
+  @override
+  String get financeDeleteWalletHasInvoices => 'Ví này có hóa đơn hoặc khoản thanh toán hóa đơn nên không thể xóa. Hãy lưu trữ ví này ở trang Điểm kiểm tra ví.';
+
+  @override
+  String get financeDeleteWalletHasSepayEvents => 'Ví này có dữ liệu ngân hàng từ SePay nên không thể xóa. Hãy lưu trữ ví này ở trang Điểm kiểm tra ví.';
+
+  @override
+  String get financeDeleteWalletHasTransfers => 'Ví này có giao dịch chuyển tiền với ví khác nên không thể xóa. Hãy lưu trữ ví này ở trang Điểm kiểm tra ví.';
+
+  @override
+  String get financeDeleteWalletInUse => 'Ví này vẫn đang được sử dụng nên không thể xóa. Hãy lưu trữ ví này ở trang Điểm kiểm tra ví.';
 
   @override
   String get financeDescription => 'Mô tả';
@@ -5469,6 +5526,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get financeBudgetEndAfterStart => 'Chọn ngày kết thúc từ ngày bắt đầu trở đi';
 
   @override
+  String get financeBudgetIncomplete => 'Một số khoản chi chưa có tỷ giá nên chưa được tính';
+
+  @override
   String financeBudgetLeft(String amount) {
     return 'Còn $amount';
   }
@@ -5536,7 +5596,15 @@ class AppLocalizationsVi extends AppLocalizations {
   String get financeEditBudget => 'Chỉnh sửa ngân sách';
 
   @override
+  String get financeBalanceHidden => 'Số dư bị ẩn';
+
+  @override
   String get financeHiddenAmount => 'Số tiền đã ẩn';
+
+  @override
+  String financeHiddenBalanceCount(int count) {
+    return '$count số dư bị ẩn';
+  }
 
   @override
   String get financeIn => 'Thu';
@@ -18430,6 +18498,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get financeInvoiceSubscriptionNew => 'Thu phí đăng ký';
 
   @override
+  String get financeInvoiceCurrencyRefused => 'Hóa đơn giữ nguyên loại tiền tệ. Hãy chọn ví cùng loại tiền tệ.';
+
+  @override
   String get financeInvoiceEmpty => 'Không tìm thấy hóa đơn';
 
   @override
@@ -18699,7 +18770,7 @@ class AppLocalizationsVi extends AppLocalizations {
   String get financeReportRatesMissing => 'Chưa có tỷ giá cho báo cáo này.';
 
   @override
-  String get financeReportConverted => 'Ước tính theo tỷ giá mới nhất.';
+  String get financeReportConverted => 'Ước tính. Một số khoản được quy đổi từ loại tiền khác.';
 
   @override
   String get financeExportInvoices => 'Xuất hóa đơn';
@@ -18934,6 +19005,11 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get settingsWorkspaceRolesAdminNote => 'Quản trị viên có mọi quyền trong không gian làm việc này.';
+
+  @override
+  String settingsWorkspaceRolesMembersIncomplete(int added, int total) {
+    return 'Đã thêm $added trong số $total thành viên mới trước khi có lỗi. Hãy lưu lại để hoàn tất.';
+  }
 
   @override
   String get settingsWorkspaceSecretsReveal => 'Hiện giá trị';

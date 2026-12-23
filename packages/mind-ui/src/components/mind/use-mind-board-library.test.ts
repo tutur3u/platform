@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useMindBoardLibrary } from './use-mind-board-library';
@@ -7,9 +7,18 @@ import { useMindBoardLibrary } from './use-mind-board-library';
 const pushMock = vi.fn();
 const listMindBoardsMock = vi.fn();
 const createMindBoardMock = vi.fn();
+const toastErrorMock = vi.fn();
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: pushMock }),
+}));
+
+vi.mock('next-intl', () => ({
+  useTranslations: () => (key: string) => key,
+}));
+
+vi.mock('@tuturuuu/ui/sonner', () => ({
+  toast: { error: (...args: unknown[]) => toastErrorMock(...args) },
 }));
 
 vi.mock('@tuturuuu/internal-api/mind', () => ({
@@ -36,6 +45,7 @@ describe('useMindBoardLibrary', () => {
     pushMock.mockReset();
     listMindBoardsMock.mockReset();
     createMindBoardMock.mockReset();
+    toastErrorMock.mockReset();
     listMindBoardsMock.mockResolvedValue({ boards: [] });
   });
 
@@ -70,7 +80,7 @@ describe('useMindBoardLibrary', () => {
       { wrapper: createWrapper() }
     );
 
-    result.current.onCreateBoard('Roadmap');
+    void result.current.onCreateBoard('Roadmap');
 
     await waitFor(() => {
       expect(createMindBoardMock).toHaveBeenCalledWith(
@@ -79,5 +89,30 @@ describe('useMindBoardLibrary', () => {
       );
       expect(pushMock).toHaveBeenCalledWith('/personal/mind/boards/board-new');
     });
+    expect(toastErrorMock).not.toHaveBeenCalled();
+  });
+
+  it('shows one error and rejects when the board is not created', async () => {
+    const failure = new Error('refused');
+    createMindBoardMock.mockRejectedValue(failure);
+
+    const { result } = renderHook(
+      () =>
+        useMindBoardLibrary({
+          mindPrefix: '/mind',
+          workspaceSlug: 'personal',
+          wsId: 'ws-1',
+        }),
+      { wrapper: createWrapper() }
+    );
+
+    await act(async () => {
+      await expect(result.current.onCreateBoard('Roadmap')).rejects.toBe(
+        failure
+      );
+    });
+
+    expect(toastErrorMock.mock.calls).toEqual([['ai.errorTitle']]);
+    expect(pushMock).not.toHaveBeenCalled();
   });
 });

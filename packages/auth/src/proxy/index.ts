@@ -31,6 +31,7 @@ import {
   extractForwardedHeaderValue,
   isLoopbackBrowserHostname,
   resolveCanonicalRequestOrigin,
+  shouldPreserveCentralLoopbackCookies,
 } from './canonical-origin';
 import { appSessionFailureResponse } from './mfa-failure';
 import {
@@ -63,6 +64,7 @@ import {
   bindRequestAppToken,
   hasVerifiedTotpFactor,
 } from './verified-request-user';
+import { noteVerifiedLogin, readRequestLogin } from './verified-page-session';
 import {
   readVerifyTokenResponse,
   redirectToNormalizedVerifyTarget,
@@ -84,24 +86,6 @@ export {
   getRequestHeadersWithResponseCookies,
   propagateAuthCookies,
 } from './response-cookies';
-function shouldPreserveCentralLoopbackCookies(
-  req: NextRequest,
-  webAppUrl: string
-): boolean {
-  try {
-    const requestUrl = req.nextUrl;
-    const centralUrl = new URL(webAppUrl);
-
-    return (
-      isLoopbackBrowserHostname(requestUrl.hostname) &&
-      isLoopbackBrowserHostname(centralUrl.hostname) &&
-      requestUrl.hostname === centralUrl.hostname &&
-      requestUrl.origin !== centralUrl.origin
-    );
-  } catch {
-    return false;
-  }
-}
 
 type ConsumeVerifyTokenRequestOptions = {
   fallbackPath?: string;
@@ -272,6 +256,8 @@ function createSupabaseBackedAppSessionResponse(
   res: NextResponse,
   claims: AppCoordinationTokenClaims,
   options: {
+    /** The provider claims and the login cookie they were read from. */
+    provider: { claims: unknown; login: ReturnType<typeof readRequestLogin> };
     now: Date;
     targetApp: AppName | string;
   }
@@ -298,6 +284,11 @@ function createSupabaseBackedAppSessionResponse(
   const response = createNextResponseWithRequestHeaders(requestHeaders);
   copySetCookieHeaders(getSetCookieHeaders(res.headers), response);
   clearAppSessionCookie(response);
+  const { provider } = options;
+  noteVerifiedLogin(req, provider.login, provider.claims, {
+    authorization: `Bearer ${token}`,
+    mfa: claims.mfa,
+  });
   return { requestHeaders, response };
 }
 
@@ -330,6 +321,7 @@ async function resolveAppSessionForRequest(
     options.sessionMode === 'supabase-first' &&
     hasSupportedSupabaseAuthCookie(req)
   ) {
+    const login = readRequestLogin(req);
     const { res, claims } = await updateSession(req);
     if (claims && !req.headers.has('authorization'))
       discardAppCookiesForVerifiedProvider(req);
@@ -358,6 +350,7 @@ async function resolveAppSessionForRequest(
 
       const { requestHeaders, response } =
         createSupabaseBackedAppSessionResponse(req, res, appSessionClaims, {
+          provider: { claims, login },
           now,
           targetApp: options.targetApp,
         });
@@ -704,6 +697,7 @@ export function createCentralizedAuthProxy(options: CentralizedAuthOptions) {
           !hasAppLogoutFence(req) &&
           hasSupportedSupabaseAuthCookie(req)
         ) {
+          const login = readRequestLogin(req);
           const { res, claims } = await updateSession(req);
 
           if (claims) {
@@ -744,6 +738,7 @@ export function createCentralizedAuthProxy(options: CentralizedAuthOptions) {
                 res,
                 appSessionClaims,
                 {
+                  provider: { claims, login },
                   now,
                   targetApp: appSession.targetApp,
                 }
@@ -805,6 +800,7 @@ export function createCentralizedAuthProxy(options: CentralizedAuthOptions) {
         return NextResponse.next();
       }
 
+      const login = readRequestLogin(req);
       const { res, claims } = await updateSession(req);
       if (claims && !req.headers.has('authorization')) {
         discardAppCookiesForVerifiedProvider(req);
@@ -847,6 +843,7 @@ export function createCentralizedAuthProxy(options: CentralizedAuthOptions) {
         }
       }
 
+      if (claims) noteVerifiedLogin(req, login, claims);
       return res;
     } catch (error) {
       console.error('Error updating session:', error);

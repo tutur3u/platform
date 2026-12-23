@@ -84,6 +84,22 @@ describe('AnalyticsPage', () => {
     await waitFor(() => expectLastRequests(false));
   });
 
+  it('asks for calendar dates and names the viewer time zone', async () => {
+    renderPage();
+    await waitFor(() => expectLastRequests(true));
+
+    const date = expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/);
+    for (const request of [mocks.summary, mocks.balance])
+      expect(request).toHaveBeenLastCalledWith(
+        'ws-1',
+        expect.objectContaining({ endDate: date, startDate: date })
+      );
+    expect(mocks.summary).toHaveBeenLastCalledWith(
+      'ws-1',
+      expect.objectContaining({ timezone: expect.any(String) })
+    );
+  });
+
   it('excludes confidential rows without masking the remaining amounts', async () => {
     setPreference('include-confidential', false);
     renderPage();
@@ -102,5 +118,23 @@ describe('AnalyticsPage', () => {
     await waitFor(() => expect(mocks.balance).toHaveBeenCalled());
     expect(screen.queryByText('$1,234')).toBeNull();
     expect(screen.queryByText('$4,321')).toBeNull();
+  });
+
+  it('names the currency of the totals and marks converted ones', async () => {
+    mocks.summary.mockResolvedValue({
+      average_expense: 0,
+      average_income: 0,
+      currency: 'GBP',
+      data: [],
+      is_estimated: true,
+      net_total: 1234,
+      total_expense: 0,
+      total_income: 1234,
+    });
+    renderPage();
+
+    expect(await screen.findAllByText('≈ £1,234')).toHaveLength(2);
+    expect(screen.getByText('GBP')).toBeInTheDocument();
+    expect(screen.getByText('£4,321')).toBeInTheDocument();
   });
 });

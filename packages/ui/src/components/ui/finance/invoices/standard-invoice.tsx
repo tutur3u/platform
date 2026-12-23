@@ -27,6 +27,7 @@ import { InvoiceDataState } from './components/invoice-data-state';
 import {
   InvoiceSessionBanner,
   liveError,
+  invoiceRefusalReason,
   notifyInvoiceCreateFailure,
 } from './components/invoice-session';
 import { InvoicePaymentSettings } from './components/invoice-payment-settings';
@@ -53,6 +54,7 @@ import {
 import { useBestPromotionSelection } from './hooks/use-best-promotion-selection';
 import { useInvoiceRounding } from './hooks/use-invoice-rounding';
 import { useInvoiceSubtotal } from './hooks/use-invoice-subtotal';
+import { useReferralDiscountMap } from './hooks/use-referral-discount-map';
 import { createInvoiceWithInternalApi } from './internal-api';
 import { formatInvoiceRecalculationDescription } from './invoice-visibility-format';
 import { ProductSelection } from './product-selection';
@@ -182,6 +184,10 @@ export function StandardInvoice({
   const [selectedWalletId, setSelectedWalletId] = useState<string>(
     defaultWalletId || ''
   );
+  const walletCurrency = wallets.find(
+    (wallet) => wallet.id === selectedWalletId
+  )?.currency;
+  const currency = walletCurrency || defaultCurrency;
   const isWalletSelectionLocked = shouldLockFinanceWalletSelectionOnCreate({
     defaultWalletId,
     canChangeFinanceWallets,
@@ -240,15 +246,7 @@ export function StandardInvoice({
     return [...missingPermissions];
   }, [canReadInvoiceProductStock, canReadInvoiceProducts, productsError]);
 
-  const referralDiscountMap = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const row of referralDiscountRows || []) {
-      if (row?.promo_id) {
-        map.set(row.promo_id, row.calculated_discount_value ?? 0);
-      }
-    }
-    return map;
-  }, [referralDiscountRows]);
+  const referralDiscountMap = useReferralDiscountMap(referralDiscountRows);
 
   // Calculate totals
   const subtotal = useInvoiceSubtotal(selectedProducts);
@@ -282,8 +280,8 @@ export function StandardInvoice({
   ]);
 
   const totalBeforeRounding = subtotal - discountAmount;
-  const { roundedTotal, roundUp, roundDown, resetRounding } =
-    useInvoiceRounding(totalBeforeRounding);
+  const { canRound, roundedTotal, roundUp, roundDown, resetRounding } =
+    useInvoiceRounding(totalBeforeRounding, walletCurrency);
   const linkedFinanceCategoryIds = useMemo(
     () => [
       ...new Set(
@@ -395,7 +393,7 @@ export function StandardInvoice({
           description: formatInvoiceRecalculationDescription({
             areNumbersHidden,
             calculatedTotal: calculated_values.total,
-            currency: defaultCurrency,
+            currency,
             frontendTotal: frontend_values?.total || 0,
             roundingApplied: calculated_values.rounding_applied,
             t,
@@ -436,21 +434,15 @@ export function StandardInvoice({
     } catch (error) {
       if (notifyInvoiceCreateFailure(error, t)) return;
       // Show error message
-      const rawMessage = error instanceof Error ? error.message : '';
-      const friendlyMessage = rawMessage
-        .toLowerCase()
-        .includes('promotion usage limit reached')
-        ? t('ws-invoices.promotion_limit_reached')
-        : rawMessage || t('ws-invoices.failed_to_create_invoice');
+      const friendlyMessage =
+        invoiceRefusalReason(error, t) ||
+        t('ws-invoices.failed_to_create_invoice');
       toast(
         t('ws-invoices.error_creating_invoice', {
           error: friendlyMessage,
         }),
         { description: t('ws-invoices.create_check_list_first') }
       );
-
-      // You might want to show an error toast here
-      // For example: toast.error(error.message || 'Failed to create invoice');
     } finally {
       setIsCreating(false);
     }
@@ -522,7 +514,7 @@ export function StandardInvoice({
               products={products}
               selectedProducts={selectedProducts}
               onSelectedProductsChange={setSelectedProducts}
-              currency={defaultCurrency}
+              currency={currency}
             />
             <InvoiceProductsPermissionWarning
               missingPermissions={invoiceProductMissingPermissions}
@@ -558,7 +550,7 @@ export function StandardInvoice({
                   walletDisabled={isWalletSelectionLocked}
                   walletPermissionWarning={walletPermissionWarning}
                   showPromotion
-                  currency={defaultCurrency}
+                  currency={currency}
                   promotionsAllowed={promotionsAllowed}
                   selectedUserId={selectedUserId}
                   selectedPromotionId={selectedPromotionId}
@@ -642,10 +634,9 @@ export function StandardInvoice({
                         onRoundUp={roundUp}
                         onRoundDown={roundDown}
                         onResetRounding={resetRounding}
-                        roundingDisabled={
-                          Math.abs(roundedTotal - totalBeforeRounding) < 0.01
-                        }
-                        currency={defaultCurrency}
+                        showRoundingControls={canRound}
+                        roundingDisabled={roundedTotal === totalBeforeRounding}
+                        currency={currency}
                       />
 
                       <Button

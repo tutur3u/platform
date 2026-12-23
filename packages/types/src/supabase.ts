@@ -32540,6 +32540,15 @@ export type Database = {
         Args: { p_checkout_id: string; p_now?: string; p_ws_id: string };
         Returns: number;
       };
+      contact_merge_unmoved_links: {
+        Args: never;
+        Returns: {
+          kind: string;
+          link_column: string;
+          link_schema: string;
+          link_table: string;
+        }[];
+      };
       count_ai_studio_retention: {
         Args: Record<PropertyKey, never>;
         Returns: Json;
@@ -37957,6 +37966,10 @@ export type Database = {
           p_pack_id: string;
         };
         Returns: boolean;
+      };
+      refuse_contact_merge_with_unmoved_data: {
+        Args: { p_all_moved: boolean; p_source_id: string };
+        Returns: undefined;
       };
       release_discord_interaction: {
         Args: {
@@ -43713,6 +43726,7 @@ export type Database = {
           amount: number;
           category_id: string | null;
           created_at: string | null;
+          currency: string;
           description: string | null;
           end_date: string | null;
           id: string;
@@ -43731,6 +43745,7 @@ export type Database = {
           amount?: number;
           category_id?: string | null;
           created_at?: string | null;
+          currency?: string;
           description?: string | null;
           end_date?: string | null;
           id?: string;
@@ -43748,6 +43763,7 @@ export type Database = {
           amount?: number;
           category_id?: string | null;
           created_at?: string | null;
+          currency?: string;
           description?: string | null;
           end_date?: string | null;
           id?: string;
@@ -65504,6 +65520,8 @@ export type Database = {
           amount: number;
           budget_id: string;
           budget_name: string;
+          currency: string;
+          is_incomplete: boolean;
           is_near_threshold: boolean;
           is_over_budget: boolean;
           percentage_used: number;

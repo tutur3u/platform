@@ -1,4 +1,5 @@
 import type { InventoryStockMovement } from '@tuturuuu/internal-api/inventory';
+import { nameWithoutEmail } from '@tuturuuu/utils/person-names';
 
 type RawNamedRelation = {
   id: string;
@@ -28,7 +29,8 @@ export type RawStockMovement = {
 };
 
 export function mapStockMovement(
-  movement: RawStockMovement
+  movement: RawStockMovement,
+  canViewContactDetails: boolean
 ): InventoryStockMovement {
   const beneficiary = firstRelation(movement.beneficiary);
   const operator = firstRelation(movement.operator);
@@ -36,13 +38,15 @@ export function mapStockMovement(
   const warehouse = firstRelation(movement.warehouse);
 
   return {
-    beneficiary: beneficiary ? mapPerson(beneficiary) : null,
+    beneficiary: beneficiary
+      ? mapPerson(beneficiary, canViewContactDetails)
+      : null,
     beneficiaryId: movement.beneficiary_id,
     delta: movement.amount,
     direction: movement.amount >= 0 ? 'added' : 'removed',
     id: movement.id,
     note: movement.note,
-    operator: operator ? mapPerson(operator) : null,
+    operator: operator ? mapPerson(operator, canViewContactDetails) : null,
     operatorId: movement.creator_id,
     quantity: Math.abs(movement.amount),
     timestamp: movement.created_at,
@@ -57,7 +61,16 @@ function firstRelation<T>(value: T | T[] | null): T | null {
   return Array.isArray(value) ? (value[0] ?? null) : value;
 }
 
-function mapPerson(person: RawPersonRelation) {
+function mapPerson(person: RawPersonRelation, canViewContactDetails: boolean) {
+  if (!canViewContactDetails) {
+    return {
+      email: null,
+      id: person.id,
+      name:
+        nameWithoutEmail(person.full_name) ??
+        nameWithoutEmail(person.display_name),
+    };
+  }
   return {
     email: person.email,
     id: person.id,

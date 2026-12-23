@@ -24,7 +24,7 @@ interface ModuleGroupSectionProps {
   group: ModuleGroupWithModules;
   wsId: string;
   courseId: string;
-  onAddModule: (moduleGroupId: string, name: string) => void;
+  onAddModule: (moduleGroupId: string, name: string) => Promise<unknown>;
   onDeleteGroup: (moduleGroupId: string) => void;
   onRenameGroup: (moduleGroupId: string, title: string) => void;
   onRenameModule: (moduleId: string, name: string) => void;
@@ -212,8 +212,8 @@ export function ModuleGroupSection({
           {addingModule ? (
             <AddModuleRow
               isAdding={isAddingModule}
-              onAdd={(name) => {
-                onAddModule(group.id, name);
+              onAdd={async (name) => {
+                await onAddModule(group.id, name);
                 setAddingModule(false);
               }}
               onCancel={() => setAddingModule(false)}

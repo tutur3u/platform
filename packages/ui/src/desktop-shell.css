@@ -1,0 +1,74 @@
+/*
+  Pages inside the Tuturuuu desktop app. The app draws its own column of apps
+  beside the page and says so on <html> before the first paint:
+
+    <html data-desktop-shell="apps">
+
+  The value lists what the app draws itself, separated by spaces. A page hides
+  only the parts on that list, so an older app without the column, and every
+  browser, keep the whole sidebar. Look only: the attribute proves nothing and
+  must never decide what someone may open or see.
+
+  Rules stay unlayered, because they replace the display utilities of the parts
+  they hide. desktop-shell.test.tsx checks that every rule is scoped.
+*/
+
+/*
+  The logo, the app menu, "All apps" with its hint, and a phone dock that leads
+  to other apps. A dock with the app's own pages has no mark and stays.
+*/
+:root[data-desktop-shell~="apps"]
+  :is(
+    [data-slot="app-sidebar"] [data-shell-brand],
+    [data-slot="mobile-top-bar"] [data-shell-brand],
+    [data-slot="sidebar-apps-discoverability"],
+    [data-slot="sidebar-suite-all-apps"],
+    [data-slot="mobile-dock"][data-app-switcher],
+    [data-slot="mobile-dock-fade"][data-app-switcher]
+  ) {
+  display: none;
+}
+
+/*
+  "All apps" goes with its wrapper. The wrapper also holds the "Apps" heading,
+  but only when no other app is listed, so the heading never stands alone.
+*/
+:root[data-desktop-shell~="apps"]
+  nav
+  > div:has(> [data-slot="sidebar-suite-all-apps"]) {
+  display: none;
+}
+
+@media (min-width: 48rem) {
+  /*
+    The header row that held only the logo and the app menu closes up. It stays
+    where an app keeps its own actions there (Chat), and in minimal mode, whose
+    floating button sits over it.
+  */
+  :root[data-desktop-shell~="apps"]
+    [data-slot="app-sidebar"]:not([data-minimal-sidebar])
+    [data-slot="sidebar-header-row"]:has([data-shell-brand]):not(
+      :has([data-shell-brand-actions])
+    ) {
+    display: none;
+  }
+
+  :root[data-desktop-shell~="apps"]
+    [data-slot="app-sidebar"]:not([data-minimal-sidebar])
+    [data-slot="sidebar-header-row"]:has([data-shell-brand]):not(
+      :has([data-shell-brand-actions])
+    )
+    + * {
+    padding-top: 0.5rem;
+  }
+}
+
+/* Without that dock, a narrow page needs no room for it at the bottom. */
+@media (max-width: 767.98px) {
+  :root[data-desktop-shell~="apps"][data-ui="sorbet"]:has(
+      [data-slot="mobile-dock"][data-app-switcher]
+    ) {
+    --sorbet-content-bottom-clearance: 0.5rem;
+    --mobile-dock-clearance: 0px;
+  }
+}

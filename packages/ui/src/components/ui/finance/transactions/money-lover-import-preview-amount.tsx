@@ -9,7 +9,7 @@ export function MoneyLoverImportPreviewAmount({
   areNumbersHidden,
   invalidLabel,
 }: {
-  row: { amount: string; date: string; wallet: string };
+  row: { amount: string; currency?: string; date: string; wallet: string };
   currency: string;
   areNumbersHidden: boolean;
   invalidLabel: string;

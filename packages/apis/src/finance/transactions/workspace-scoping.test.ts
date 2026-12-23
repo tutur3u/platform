@@ -41,6 +41,7 @@ const rows: Record<string, Row[]> = {
   ],
   wallet_transactions: [{ id: transactionId, wallet_id: walletId }],
   workspace_user_linked_users: [],
+  workspace_wallet_transfers: [],
 };
 
 // Apply the requested filters to synthetic rows so an unscoped lookup fails.
@@ -51,6 +52,15 @@ function from(table: string) {
     eq: (key: string, value: unknown) => {
       matches = matches.filter((row) => row[key] === value);
       return query;
+    },
+    or: async (either: string) => {
+      const pairs = either.split(',').map((filter) => filter.split('.eq.'));
+      return {
+        data: matches.filter((row) =>
+          pairs.some(([key = '', value]) => row[key] === value)
+        ),
+        error: null,
+      };
     },
     maybeSingle: async () => {
       let error = null;
@@ -88,7 +98,10 @@ describe('transaction workspace references', () => {
     mocks.failureSkip = 0;
     const client = {
       from,
-      schema: () => ({ from }),
+      schema: () => ({
+        from,
+        rpc: async () => ({ data: null, error: null }),
+      }),
       rpc: async () => ({ data: null, error: null }),
     };
     mocks.access.mockResolvedValue({

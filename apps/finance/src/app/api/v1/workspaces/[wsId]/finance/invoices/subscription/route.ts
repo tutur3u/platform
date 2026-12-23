@@ -5,6 +5,7 @@ import { getWorkspaceConfig } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { isGroupBlockedForSubscriptionInvoices } from '@/utils/workspace-config';
 import { normalizeInvoiceStoredAmount } from '../amount';
+import { invoiceValuesErrorResponse } from '../invoice-values';
 import {
   type CalculatedValues,
   getCalculatedInvoiceValuesFromRpc,
@@ -259,13 +260,13 @@ export async function POST(req: Request, { params }: Params) {
       );
     }
 
-    const invalidReferences = await validateSubscriptionReferences(
+    const references = await validateSubscriptionReferences(
       sbAdmin,
       wsId,
       wallet_id,
       groupIds
     );
-    if (invalidReferences) return invalidReferences;
+    if (references instanceof NextResponse) return references;
 
     // Block creating subscription invoices for groups configured as blocked
     for (const groupId of groupIds) {
@@ -376,16 +377,12 @@ export async function POST(req: Request, { params }: Params) {
         products,
         promotionId: promotion_id,
         supabase: sbAdmin,
+        walletCurrency: references.walletCurrency,
         wsId,
       });
     } catch (e) {
-      if ((e as { code?: string })?.code === 'PROMOTION_LIMIT_REACHED') {
-        return NextResponse.json(
-          { message: 'Promotion usage limit reached' },
-          { status: 400 }
-        );
-      }
-
+      const refusal = invoiceValuesErrorResponse(e);
+      if (refusal) return refusal;
       throw e;
     }
 

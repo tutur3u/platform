@@ -6,8 +6,10 @@ import {
   listFinanceIncomeExpenseSummary,
 } from '@tuturuuu/internal-api/finance';
 import { cn } from '@tuturuuu/utils/format';
+import { getBrowserTimezone } from '@tuturuuu/utils/timezone';
 import { useTranslations } from 'next-intl';
 import { useAnalyticsFilters } from '../../../../hooks/use-analytics-filters';
+import { Badge } from '../../badge';
 import { Skeleton } from '../../skeleton';
 import { CategoryBreakdownChart } from '../shared/charts/category-breakdown-chart';
 import {
@@ -24,13 +26,17 @@ import { InventoryProviderSummary } from './inventory-provider-summary';
 interface AnalyticsPageProps {
   canManageFinance?: boolean;
   wsId: string;
+  /** Currency the workspace shows amounts in by default */
   currency?: string;
+  /** Currency the totals are added in, when it is known */
+  reportCurrency?: string;
 }
 
 export default function AnalyticsPage({
   canManageFinance = false,
   wsId,
   currency = 'USD',
+  reportCurrency: pageReportCurrency = currency,
 }: AnalyticsPageProps) {
   const t = useTranslations('finance-analytics');
   const filters = useAnalyticsFilters({ preset: '30d' });
@@ -56,10 +62,12 @@ export default function AnalyticsPage({
         includeConfidential,
         interval: summaryInterval,
         startDate: filters.apiDateRange.startDate,
+        timezone: getBrowserTimezone(),
       }),
     staleTime: 30_000,
   });
 
+  const reportCurrency = incomeExpenseSummary?.currency ?? pageReportCurrency;
   const incomeExpenseChartData = (incomeExpenseSummary?.data ?? []).map(
     (item) => ({
       day: item.period,
@@ -85,7 +93,15 @@ export default function AnalyticsPage({
 
   return (
     <div className="space-y-6">
-      <FinancePageHeader title={t('title')} description={t('description')} />
+      <FinancePageHeader
+        title={t('title')}
+        description={
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <span>{t('description')}</span>
+            <Badge variant="secondary">{reportCurrency}</Badge>
+          </span>
+        }
+      />
 
       <FinancePanel>
         <AnalyticsDateControls
@@ -102,15 +118,16 @@ export default function AnalyticsPage({
         <InventoryProviderSummary
           canManageFinance={canManageFinance}
           currency={currency}
-          endDate={filters.apiDateRange.endDate}
-          startDate={filters.apiDateRange.startDate}
+          // Inventory filters by exact moments, not calendar dates.
+          endDate={filters.dateRange.endDate}
+          startDate={filters.dateRange.startDate}
           wsId={wsId}
         />
         <IncomeExpenseChart
           data={incomeExpenseChartData}
           isLoading={isSummaryLoading}
           error={summaryError}
-          currency={currency}
+          currency={reportCurrency}
           title={t('income-vs-expense')}
           interval={filters.interval}
         />
@@ -118,14 +135,14 @@ export default function AnalyticsPage({
         {/* Category Breakdown Chart */}
         <CategoryBreakdownChart
           wsId={wsId}
-          currency={currency}
+          currency={reportCurrency}
           includeConfidential={includeConfidential}
         />
 
         {/* Balance Trend Chart */}
         <BalanceTrendChart
           wsId={wsId}
-          currency={currency}
+          currency={reportCurrency}
           startDate={filters.apiDateRange.startDate}
           endDate={filters.apiDateRange.endDate}
           includeConfidential={includeConfidential}
@@ -137,7 +154,7 @@ export default function AnalyticsPage({
           summary={incomeExpenseSummary}
           isLoading={isSummaryLoading}
           error={summaryError}
-          currency={currency}
+          currency={reportCurrency}
         />
       </div>
     </div>
@@ -163,12 +180,13 @@ function SpendingTrendsSummary({
   const locale = currency === 'VND' ? 'vi-VN' : 'en-US';
 
   const formatValue = (value: number) => {
-    return new Intl.NumberFormat(locale, {
+    const amount = new Intl.NumberFormat(locale, {
       style: 'currency',
       currency,
       minimumFractionDigits: 0,
       maximumFractionDigits: 0,
     }).format(value);
+    return summary?.is_estimated ? `≈ ${amount}` : amount;
   };
 
   const totalIncome = summary?.total_income ?? 0;

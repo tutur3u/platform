@@ -2,7 +2,7 @@ import FinancePage from '@tuturuuu/ui/finance/finance-page';
 import type { FinanceDashboardSearchParams } from '@tuturuuu/ui/finance/shared/metrics';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
-import { isFinanceInvoicesEnabled } from '@/lib/invoices-module';
+import { getFinanceInvoicesState } from '@/lib/invoices-state';
 import { getFinanceWorkspaceContext } from '@/lib/workspace';
 
 interface Props {
@@ -23,7 +23,7 @@ export default async function WorkspaceFinancePage({
   if (!context) notFound();
   const canViewInvoices =
     context.permissions.containsPermission('view_invoices') &&
-    (await isFinanceInvoicesEnabled(context.wsId));
+    (await getFinanceInvoicesState(context.wsId)) === 'on';
   const sp = await searchParams;
   return (
     <FinancePage

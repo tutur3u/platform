@@ -13,6 +13,7 @@ import { Button } from '@tuturuuu/ui/button';
 import { Card, CardContent } from '@tuturuuu/ui/card';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { formatSessionTimeRange } from './group-attendance-utils';
 
 interface AttendanceSummary {
   absent: number;
@@ -33,24 +34,6 @@ interface Props {
   sessions: WorkspaceUserGroupSession[];
   summary: AttendanceSummary;
   wsId: string;
-}
-
-function formatSessionTimeRange(
-  session: WorkspaceUserGroupSession,
-  locale: string
-) {
-  const start = new Intl.DateTimeFormat(locale, {
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: session.startTimezone || 'Asia/Ho_Chi_Minh',
-  });
-  const end = new Intl.DateTimeFormat(locale, {
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone:
-      session.endTimezone || session.startTimezone || 'Asia/Ho_Chi_Minh',
-  });
-  return `${start.format(new Date(session.startsAt))} - ${end.format(new Date(session.endsAt))}`;
 }
 
 export function GroupAttendanceOverview({

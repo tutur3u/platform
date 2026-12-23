@@ -29,6 +29,7 @@ import { TransactionCategoryForm } from '@tuturuuu/ui/finance/transactions/categ
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { useFinanceDeleteError } from '../../use-finance-delete-error';
 
 interface Props {
   row: Row<TransactionCategory>;
@@ -37,6 +38,7 @@ interface Props {
 export function TransactionCategoryRowActions(props: Props) {
   const t = useTranslations();
   const queryClient = useQueryClient();
+  const deleteErrorText = useFinanceDeleteError();
 
   const data = props.row.original;
   const deleteMutation = useMutation({
@@ -56,7 +58,12 @@ export function TransactionCategoryRowActions(props: Props) {
       });
     },
     onError: (error: Error) => {
-      toast.error(error.message);
+      toast.error(
+        deleteErrorText(
+          error,
+          t('ws-transaction-categories.failed_to_delete_category')
+        )
+      );
     },
   });
 

@@ -1,10 +1,14 @@
 import { getFinanceRouteContext } from '@/lib/invoice-route-access';
+import { refuseInvoiceCurrencyChange } from '@tuturuuu/apis/finance/invoices/currency-change';
+import { validateLinkedTransactionAccess } from '@tuturuuu/apis/finance/transfers/linked-transaction-access';
 import { resolveFinanceRouteAuthContext } from '@tuturuuu/finance-core/route-auth';
 import { canReassignFinanceWallet } from '@tuturuuu/utils/finance';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { feeLockLinkedInvoiceResponse } from '../subscription/fee-lock-delete-block';
+import { validateInvoiceWallet } from '../invoice-wallet';
 import { loadInvoiceDetail } from './detail';
+import { paymentLinkResponse } from './payment-link-block';
 
 interface Params {
   params: Promise<{
@@ -96,7 +100,7 @@ export async function PUT(req: Request, { params }: Params) {
 
   const { data: existingInvoice, error: existingInvoiceError } = await sbAdmin
     .from('finance_invoices')
-    .select('id, wallet_id')
+    .select('id, wallet_id, transaction_id')
     .eq('id', invoiceId)
     .eq('ws_id', wsId)
     .maybeSingle();
@@ -128,25 +132,36 @@ export async function PUT(req: Request, { params }: Params) {
   }
 
   if (payload.wallet_id) {
-    const { data: wallet, error: walletError } = await sbAdmin
-      .schema('private')
-      .from('workspace_wallets')
-      .select('id')
-      .eq('id', payload.wallet_id)
-      .eq('ws_id', wsId)
-      .maybeSingle();
-
-    if (walletError) {
+    const wallet = await validateInvoiceWallet({
+      sbAdmin,
+      walletId: payload.wallet_id,
+      wsId,
+    });
+    if (!wallet.ok)
       return NextResponse.json(
-        { message: 'Failed to validate wallet' },
-        { status: 500 }
+        { message: wallet.message },
+        { status: wallet.status }
       );
-    }
 
-    if (!wallet) {
-      return NextResponse.json({ message: 'Invalid wallet' }, { status: 400 });
-    }
+    const deniedCurrency = await refuseInvoiceCurrencyChange({
+      currentWalletId: existingInvoice.wallet_id,
+      sbAdmin,
+      walletId: payload.wallet_id,
+      wsId,
+    });
+    if (deniedCurrency) return deniedCurrency;
   }
+
+  // Saving the invoice also writes its payment. When that payment is one side of
+  // a transfer, the other wallet changes too.
+  const deniedTransfer = existingInvoice.transaction_id
+    ? await validateLinkedTransactionAccess(
+        access.context,
+        [existingInvoice.transaction_id],
+        'update'
+      )
+    : null;
+  if (deniedTransfer) return deniedTransfer;
 
   const updatePayload = {
     notice: payload.notice,
@@ -210,11 +225,17 @@ export async function DELETE(req: Request, { params }: Params) {
   });
 
   if (error) {
-    const feeLockBlock =
+    const knownBlock =
       error.code === '23503'
-        ? await feeLockLinkedInvoiceResponse(sbAdmin, wsId, invoiceId)
+        ? ((await feeLockLinkedInvoiceResponse(sbAdmin, wsId, invoiceId)) ??
+          (await paymentLinkResponse({
+            invoiceId,
+            permissions,
+            sbAdmin,
+            wsId,
+          })))
         : null;
-    if (feeLockBlock) return feeLockBlock;
+    if (knownBlock) return knownBlock;
     const status =
       error.code === '23503' ? 409 : error.code === 'PGRST202' ? 503 : 500;
     return NextResponse.json(

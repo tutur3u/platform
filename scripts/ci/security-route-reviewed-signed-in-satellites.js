@@ -1,44 +1,62 @@
-// Scope covers all exported HTTP methods. Digests pin the route and its authorization dependencies.
+// Scope covers all exported HTTP methods. Each digest pins
+// the route. `imports` names the shared files its authorization relies on, which
+// security-route-shared-reviews.json pins once for every route.
 const {
   supabaseCookieImports,
   workspaceRolePermissionImports,
 } = require('./security-route-reviewed-signed-in-auth-pins');
-const appTokenImports = {
-  'packages/utils/src/required-mfa-policy.ts':
-    '93c91e5e5a3e808db9e28df33659c74cfefa8ef6a34c87159402acf14dbe9a12',
-  'packages/utils/src/app-coordination-token.ts':
-    '4181a4157bf4080ddcc4eaaaf4f87d6acf0261953974c076ec12640499f089c1',
-  'packages/utils/src/session-assurance.ts':
-    '5caf06a962827a4bbac95983dbe626aaf926d28e79e242b47f09b3c2cad10504',
-};
+const appTokenImports = [
+  'packages/utils/src/required-mfa-policy.ts',
+  'packages/utils/src/app-coordination-token.ts',
+  'packages/utils/src/session-assurance.ts',
+];
 
-const workspaceRoleImports = {
-  'packages/utils/src/creator-grant-permissions.ts':
-    '5724ea06fffde342eef16b8f4893a12800ea4f60cf113d4ef5d74860721fc980',
-  'packages/utils/src/explicit-grant-permissions.ts':
-    '40743b07abf38a67f83ffbe8b7e4850f0c59ea87f4360177592f0dfb59eb0eda',
-};
+const workspaceRoleImports = [
+  'packages/utils/src/creator-grant-permissions.ts',
+  'packages/utils/src/explicit-grant-permissions.ts',
+];
 
-const commonImports = {
+const commonImports = [
   ...supabaseCookieImports,
   ...appTokenImports,
-  'packages/auth/src/app-coordination.ts':
-    '599cdcd17ab8e27fae3809f18ca404564f2ca2bbf79495e0fe55b1e23d083cad',
-  'packages/auth/src/app-session-core.ts':
-    'f6c76761a83dbdea2a6d06984152e1e5df40bd9f4556fdf27b87fb34b69417c8',
-  'packages/auth/src/app-session-policy.ts':
-    '87f3339229c899ca5be1fd585d09dd1242df1a2c4fbcc513b611622b896f230b',
-  'packages/auth/src/app-session-user.ts':
-    '14755299e45a5620cbce3fd1eaef6c011ddfa0bbcd8ef5500e8e9cb293351992',
-  'packages/auth/src/app-session.ts':
-    '0f74ac429a24eb5131959ffdf889675662c63a272a907790975fe40bfdb7a07d',
-  'packages/supabase/src/next/auth-session-user.ts':
-    'f032d69bd3949b56f7a1199e5fd7aba9ef60cb190caa808862ac81d3e8f6b13a',
-  'packages/supabase/src/next/server.ts':
-    '3111c531a34c61ebbbdda83d168889ab3a1c2fe85a23976a6e679fea4376ff41',
-};
+  'packages/auth/src/app-coordination.ts',
+  'packages/auth/src/app-session-core.ts',
+  'packages/auth/src/app-session-policy.ts',
+  'packages/auth/src/app-session-user.ts',
+  'packages/auth/src/app-session.ts',
+  'packages/supabase/src/next/auth-session-user.ts',
+  'packages/supabase/src/next/server.ts',
+];
 
-const review = { reviewer: 'Codex', review_by: '2027-01-08' };
+const review = {
+  reviewer: 'helper t1',
+  reviewed: '2026-12-23',
+  review_by: '2027-01-21',
+};
+const taskAnswersReview = {
+  ...review,
+  reviewer: 'independent reviewer (task answers)',
+};
+const certificatesReview = {
+  ...review,
+  reviewer: 'independent reviewer (certificates of deposit)',
+};
+// The Finance routes for certificates only pass the request on. Each handler
+// in packages/apis checks the permission itself.
+const certificatesImports = [
+  ...workspaceRoleImports,
+  ...commonImports,
+  'packages/apis/src/finance/instruments/shared.ts',
+  'packages/apis/src/finance/request-access.ts',
+  'packages/auth/src/cli-session.ts',
+  'packages/finance-core/src/route-auth.ts',
+  'packages/utils/src/ai-consent-session.ts',
+  'packages/utils/src/permissions.tsx',
+  'packages/utils/src/workspace-helper.ts',
+  ...workspaceRolePermissionImports,
+];
+// These reviews ended early, so the scan lists their routes until a new review.
+const endedReview = { reviewer: 'Codex', review_by: '2026-12-21' };
 
 module.exports = {
   'apps/calendar/src/app/api/v1/calendar/auth/accounts/route.ts': {
@@ -46,111 +64,192 @@ module.exports = {
     digest: 'd912f496a90f188704272216e743662bb74d076defcda3cecce8c8b83e0c7875',
     scope:
       'GET and DELETE require a Supabase session (cookie or access bearer) or Calendar/Tasks app session. Reads filter by caller and workspace. DELETE checks the same ownership and workspace before clearing that account and disabling its same-workspace connections.',
-    imports: {
+    imports: [
       ...workspaceRoleImports,
       ...commonImports,
-      'apps/calendar/src/lib/api-auth.ts':
-        'b9c62cff73db2315b81e3b435df17fa1e0da0038e9b3fca576409628edef77fe',
-      'apps/calendar/src/lib/private-calendar-response.ts':
-        '45d930f698f47f6443a3a8d24fbece0ee706d1d89929b215feb0887b23415454',
-      'apps/calendar/src/lib/workspace-helper.ts':
-        '9848aed7c9cbea825b5fa5c9d363eacf600d721d8cb6266fcdd1f54c9b2c1e47',
-      'packages/utils/src/permissions.tsx':
-        'ae1021ff826e5c520e8482da0ed38c1d5ad45524224882d0167022d6410948d7',
-      'packages/utils/src/workspace-helper.ts':
-        'f985b8b4577a058fbc9d88434d67b4c41d9518699107793d9c227a70ac6a7f6c',
+      'apps/calendar/src/lib/api-auth.ts',
+      'apps/calendar/src/lib/private-calendar-response.ts',
+      'apps/calendar/src/lib/workspace-helper.ts',
+      'packages/utils/src/permissions.tsx',
+      'packages/utils/src/workspace-helper.ts',
       ...workspaceRolePermissionImports,
-    },
+    ],
   },
   'apps/calendar/src/app/api/v1/calendar/auth/tokens/route.ts': {
     ...review,
     digest: '48b341394558d3abeb55e44a34ec887d546f358f5ccd7bf083a194781a76b4ef',
     scope:
       'GET and DELETE require a Supabase session (cookie or access bearer) or Calendar/Tasks app session. GET reads only the caller’s token metadata and additionally verifies membership when a workspace is supplied. DELETE requires a workspace and membership, then deletes only the caller’s tokens there.',
-    imports: {
+    imports: [
       ...workspaceRoleImports,
       ...commonImports,
-      'apps/calendar/src/lib/api-auth.ts':
-        'b9c62cff73db2315b81e3b435df17fa1e0da0038e9b3fca576409628edef77fe',
-      'apps/calendar/src/lib/private-calendar-response.ts':
-        '45d930f698f47f6443a3a8d24fbece0ee706d1d89929b215feb0887b23415454',
-      'apps/calendar/src/lib/workspace-helper.ts':
-        '9848aed7c9cbea825b5fa5c9d363eacf600d721d8cb6266fcdd1f54c9b2c1e47',
-      'packages/utils/src/calendar-auth-token.ts':
-        'eb25d2e48a481533af60f928912f19534de8caf1ee50b92cbc256e861f85cf7e',
-      'packages/utils/src/permissions.tsx':
-        'ae1021ff826e5c520e8482da0ed38c1d5ad45524224882d0167022d6410948d7',
-      'packages/utils/src/workspace-helper.ts':
-        'f985b8b4577a058fbc9d88434d67b4c41d9518699107793d9c227a70ac6a7f6c',
+      'apps/calendar/src/lib/api-auth.ts',
+      'apps/calendar/src/lib/private-calendar-response.ts',
+      'apps/calendar/src/lib/workspace-helper.ts',
+      'packages/utils/src/calendar-auth-token.ts',
+      'packages/utils/src/permissions.tsx',
+      'packages/utils/src/workspace-helper.ts',
       ...workspaceRolePermissionImports,
-    },
+    ],
   },
   'apps/calendar/src/app/api/v1/calendar/connections/route.ts': {
     ...review,
     digest: '58b37b3b401e0a7f48e328cd96715c990deedead1f00de219590a2167c7e4067',
     scope:
       'GET, POST, PATCH and DELETE require a Supabase session (cookie or access bearer) or Calendar/Tasks app session and workspace membership. GET lists that workspace; POST checks ownership of any supplied account token. PATCH checks membership against the saved connection workspace or requested workspace and binds the update to it. DELETE is bound to the authorized workspace.',
-    imports: {
+    imports: [
       ...workspaceRoleImports,
       ...commonImports,
-      'apps/calendar/src/lib/api-auth.ts':
-        'b9c62cff73db2315b81e3b435df17fa1e0da0038e9b3fca576409628edef77fe',
-      'apps/calendar/src/lib/private-calendar-response.ts':
-        '45d930f698f47f6443a3a8d24fbece0ee706d1d89929b215feb0887b23415454',
-      'apps/calendar/src/lib/workspace-helper.ts':
-        '9848aed7c9cbea825b5fa5c9d363eacf600d721d8cb6266fcdd1f54c9b2c1e47',
-      'packages/utils/src/permissions.tsx':
-        'ae1021ff826e5c520e8482da0ed38c1d5ad45524224882d0167022d6410948d7',
-      'packages/utils/src/workspace-helper.ts':
-        'f985b8b4577a058fbc9d88434d67b4c41d9518699107793d9c227a70ac6a7f6c',
+      'apps/calendar/src/lib/api-auth.ts',
+      'apps/calendar/src/lib/private-calendar-response.ts',
+      'apps/calendar/src/lib/workspace-helper.ts',
+      'packages/utils/src/permissions.tsx',
+      'packages/utils/src/workspace-helper.ts',
       ...workspaceRolePermissionImports,
-    },
+    ],
   },
   'apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/schedule/route.ts': {
-    ...review,
+    ...endedReview,
     digest: 'bc531d002a7e1ba8434fec4d0ebd3eadc76f8c19e84211bde6cae3cdaed42efb',
     scope:
       'GET and the user branch of POST require a Supabase cookie or access bearer or Calendar/Tasks app session plus workspace MEMBER access and canReadWorkspaceTasks. A personal workspace also requires creator ownership. POST also accepts a configured cron bearer (CRON_SECRET with VERCEL_CRON_SECRET fallback). POST uses an admin client to read the workspace personal flag before user authentication and withholds it on refusal (route.ts:117–131). The cron branch refuses workspaces identified as personal. A missing classification is treated as non-personal (route.ts:117–122,148–154).',
-    imports: {
+    imports: [
       ...workspaceRoleImports,
       ...commonImports,
-      'apps/calendar/src/lib/api-auth.ts':
-        'b9c62cff73db2315b81e3b435df17fa1e0da0038e9b3fca576409628edef77fe',
-      'apps/calendar/src/lib/calendar/task-workspace-access.ts':
-        'aa09e919a93b46d02c306876788bd0b80c986c7c2c4a427b06d6e88fea614406',
-      'packages/utils/src/permissions.tsx':
-        'ae1021ff826e5c520e8482da0ed38c1d5ad45524224882d0167022d6410948d7',
-      'packages/utils/src/workspace-helper.ts':
-        'f985b8b4577a058fbc9d88434d67b4c41d9518699107793d9c227a70ac6a7f6c',
+      'apps/calendar/src/lib/api-auth.ts',
+      'apps/calendar/src/lib/calendar/task-workspace-access.ts',
+      'packages/utils/src/permissions.tsx',
+      'packages/utils/src/workspace-helper.ts',
       ...workspaceRolePermissionImports,
-      'packages/utils/src/workspace-task-read-access.ts':
-        '44a734add5c3c975470a00366f51d749da65ed8cc7cf65690e35c10b3522b0c8',
-    },
+      'packages/utils/src/workspace-task-read-access.ts',
+    ],
     evidence:
       'Security Desk approval. CLASSIFICATION-corrections.tsv SHA-256 6ccde46e22e1737082161a94635d71daeddae83f5a96db5a85d79164105068bc. GET: resolveSessionAuthContext({allowAppSessionAuth: true}); refuseCalendarTaskWorkspace() || POST: either a Bearer CRON_SECRET (fallback VERCEL_CRON_SECRET) service credential, non-personal workspaces only, never accepted when no secret is configured (route.ts:110-147), or resolveSessionAuthContext({allowAppSessionAuth: true}); refuseCalendarTaskWorkspace(). User branches accept a Supabase session or Calendar/Tasks app session and require membership, plus creator ownership in a personal workspace. GH-1151 tracks the service credential comparison with ===.',
   },
+  'apps/finance/src/app/api/v1/workspaces/[wsId]/finance/instruments/lots/[lotId]/coupons/route.ts':
+    {
+      ...certificatesReview,
+      digest:
+        'dbe30589d81dcb1e176745f53ac341f90085d9b6fadd7fac5873b6d6ea6d242e',
+      scope:
+        'GET, POST, PATCH and DELETE require a Supabase cookie or access bearer or Finance/Platform app session (including Platform-target CLI access) and workspace access. GET needs manage_finance or view_transactions; the others need manage_finance. Every database call carries the checked workspace and the caller. PATCH and DELETE each find the record by its own id in that workspace; the certificate in the address is not compared. Confidential amounts are masked without view_confidential_amount.',
+      imports: [
+        ...certificatesImports,
+        'packages/apis/src/finance/instruments/lots/[lotId]/coupons/route.ts',
+      ],
+    },
+  'apps/finance/src/app/api/v1/workspaces/[wsId]/finance/instruments/lots/[lotId]/dispose/route.ts':
+    {
+      ...certificatesReview,
+      digest:
+        '3c277da4802eccd0a519bc276561e293a2eed5b217c36ecdded416196aa52011',
+      scope:
+        'POST and DELETE require a Supabase cookie or access bearer or Finance/Platform app session (including Platform-target CLI access) and workspace access. Both need manage_finance. Every database call carries the checked workspace and the caller. DELETE finds the record by its own id in that workspace; the certificate in the address is not compared. Confidential amounts are masked without view_confidential_amount.',
+      imports: [
+        ...certificatesImports,
+        'packages/apis/src/finance/instruments/lots/[lotId]/dispose/route.ts',
+      ],
+    },
+  'apps/finance/src/app/api/v1/workspaces/[wsId]/finance/instruments/lots/[lotId]/route.ts':
+    {
+      ...certificatesReview,
+      digest:
+        '35cc2d5beed0ed10774c750b18fb9318a925784debde797dd6f15e70b02fc183',
+      scope:
+        'GET, PATCH and DELETE require a Supabase cookie or access bearer or Finance/Platform app session (including Platform-target CLI access) and workspace access. GET needs manage_finance or view_transactions; PATCH and DELETE need manage_finance. PATCH also needs update_confidential_transactions to change the confidential mark. Every database call carries the checked workspace and the caller. Confidential amounts are masked without view_confidential_amount.',
+      imports: [
+        ...certificatesImports,
+        'packages/apis/src/finance/instruments/lots/[lotId]/route.ts',
+      ],
+    },
+  'apps/finance/src/app/api/v1/workspaces/[wsId]/finance/instruments/lots/route.ts':
+    {
+      ...certificatesReview,
+      digest:
+        '7eae20ca2eb68dace675961b9ddd23e85c3c4de4dc38ad5a08a361a6f392951f',
+      scope:
+        'GET and POST require a Supabase cookie or access bearer or Finance/Platform app session (including Platform-target CLI access) and workspace access. GET needs manage_finance or view_transactions; POST needs manage_finance, and create_confidential_transactions for a confidential certificate. Every database call carries the checked workspace and the caller. Confidential amounts are masked without view_confidential_amount.',
+      imports: [
+        ...certificatesImports,
+        'packages/apis/src/finance/instruments/lots/route.ts',
+      ],
+    },
+  'apps/finance/src/app/api/v1/workspaces/[wsId]/finance/instruments/portfolio/route.ts':
+    {
+      ...certificatesReview,
+      digest:
+        '54c79888cc6aa24de14272fc56c7ad4a20d978ab4be06f2c509108449c0ac2a7',
+      scope:
+        'GET requires a Supabase cookie or access bearer or Finance/Platform app session (including Platform-target CLI access) and workspace access. It needs manage_finance or view_transactions. The database call carries the checked workspace and the caller.',
+      imports: [
+        ...certificatesImports,
+        'packages/apis/src/finance/instruments/portfolio/route.ts',
+      ],
+    },
+  'apps/finance/src/app/api/v1/workspaces/[wsId]/finance/instruments/products/route.ts':
+    {
+      ...certificatesReview,
+      digest:
+        '828a4d01a26c9692afe5005c8be4f2cdfe50e88d564d9089c9070c1fcf951cd0',
+      scope:
+        'GET, POST and PATCH require a Supabase cookie or access bearer or Finance/Platform app session (including Platform-target CLI access) and workspace access. GET needs manage_finance or view_transactions; POST and PATCH need manage_finance. Every read and write is limited to the checked workspace.',
+      imports: [
+        ...certificatesImports,
+        'packages/apis/src/finance/instruments/products/route.ts',
+      ],
+    },
+  'apps/finance/src/app/api/v1/workspaces/[wsId]/finance/instruments/rate-tables/[tableId]/route.ts':
+    {
+      ...certificatesReview,
+      digest:
+        '0cca1ea8bcca4adf9095475ed8be2db1eec779f80ac361909a1aa2f8aa83746d',
+      scope:
+        'PATCH and POST require a Supabase cookie or access bearer or Finance/Platform app session (including Platform-target CLI access) and workspace access. Both need manage_finance. Every database call carries the checked workspace and the caller.',
+      imports: [
+        ...certificatesImports,
+        'packages/apis/src/finance/instruments/rate-tables/[tableId]/route.ts',
+        'packages/apis/src/finance/instruments/rate-tables/route.ts',
+      ],
+    },
+  'apps/finance/src/app/api/v1/workspaces/[wsId]/finance/instruments/rate-tables/route.ts':
+    {
+      ...certificatesReview,
+      digest:
+        'c977ce74fea79fa2b4866f4bea85f13c12d991dc925838cd29a954e86cb589f7',
+      scope:
+        'GET and POST require a Supabase cookie or access bearer or Finance/Platform app session (including Platform-target CLI access) and workspace access. GET needs manage_finance or view_transactions; POST needs manage_finance. Every database call carries the checked workspace and the caller.',
+      imports: [
+        ...certificatesImports,
+        'packages/apis/src/finance/instruments/rate-tables/route.ts',
+      ],
+    },
+  'apps/finance/src/app/api/v1/workspaces/[wsId]/finance/instruments/series/route.ts':
+    {
+      ...certificatesReview,
+      digest:
+        'caa6af25af46eb1ba9caaa1a4c4bd204e7a1cbae0b705e055ce6c420774228b7',
+      scope:
+        'GET and POST require a Supabase cookie or access bearer or Finance/Platform app session (including Platform-target CLI access) and workspace access. GET needs manage_finance or view_transactions; POST needs manage_finance. Every database call carries the checked workspace and the caller.',
+      imports: [
+        ...certificatesImports,
+        'packages/apis/src/finance/instruments/series/route.ts',
+      ],
+    },
   'apps/learn/src/app/api/v1/tulearn/parent-links/route.ts': {
     ...review,
     digest: 'c75476e58d5d3bcce4e9efbc5e51d07ce89291d9be226d13cb0a4f9e5ee7bc12',
     scope:
       'GET requires a verified Learn app session or its Supabase session fallback. Only pending links where the caller is the parent are returned, from education-enabled workspaces.',
-    imports: {
-      'packages/education-core/src/education/education-flag.ts':
-        'b0aaf8ba81413080f5517bd3e2d50ab7b0b17212596bcfb395e8fd9ea2eb9ff5',
-      'packages/education-core/src/tulearn/access.ts':
-        '38107b8a3279f130210c123460bfc1bcd3b1f2339537c42caf2816aea90356cf',
+    imports: [
+      'packages/education-core/src/education/education-flag.ts',
+      'packages/education-core/src/tulearn/access.ts',
       ...commonImports,
-      'apps/learn/src/lib/parent-pending-links.ts':
-        '3763c9fc41c9be10ed8c52ca0584d22fd949ab0ce63d16b054ad3a5e5e734df9',
-      'packages/auth/src/supabase-session-user.ts':
-        '01ff6cf4358d6fdca5260aa198c4d1a5226d88367b6504d1f700587ef64b9d39',
-      'packages/education-core/src/tulearn/service.ts':
-        'fc9b6468a91ac63f792f0fe390f80ecdda6ce35207606cf27b11b5b127ccc431',
-      'packages/satellite/src/auth-request.ts':
-        '2fb5de2d498a4b6e0d98d8cf1bc494dc69e489878da8904e2715d71343669402',
-      'packages/satellite/src/auth.ts':
-        '99cd1b2909862fc0a58c790cc7e4477f211e42eddd5f74065eda00da2e901b3d',
-    },
+      'apps/learn/src/lib/parent-pending-links.ts',
+      'packages/auth/src/supabase-session-user.ts',
+      'packages/education-core/src/tulearn/service.ts',
+      'packages/satellite/src/auth-request.ts',
+      'packages/satellite/src/auth.ts',
+    ],
   },
   'apps/learn/src/app/api/v1/workspaces/[wsId]/tulearn/parent-links/[linkId]/accept/route.ts':
     {
@@ -159,150 +258,107 @@ module.exports = {
         'a7523b95f719aa416116f6ff85e8639eb16842f5811dffb7b5e0062e78794b10',
       scope:
         'POST requires a verified Learn app session or its Supabase session fallback. It accepts only the caller’s own link in the specified education-enabled workspace and verifies the student binding before activating a pending link.',
-      imports: {
-        'packages/education-core/src/education/education-flag.ts':
-          'b0aaf8ba81413080f5517bd3e2d50ab7b0b17212596bcfb395e8fd9ea2eb9ff5',
-        'packages/education-core/src/tulearn/access.ts':
-          '38107b8a3279f130210c123460bfc1bcd3b1f2339537c42caf2816aea90356cf',
+      imports: [
+        'packages/education-core/src/education/education-flag.ts',
+        'packages/education-core/src/tulearn/access.ts',
         ...workspaceRoleImports,
         ...commonImports,
-        'apps/learn/src/lib/parent-links.ts':
-          'db92e68e8679320d802f943df4f9605463605f6f342a191199b3d15c7f121812',
-        'packages/auth/src/supabase-session-user.ts':
-          '01ff6cf4358d6fdca5260aa198c4d1a5226d88367b6504d1f700587ef64b9d39',
-        'packages/education-core/src/tulearn/service.ts':
-          'fc9b6468a91ac63f792f0fe390f80ecdda6ce35207606cf27b11b5b127ccc431',
-        'packages/satellite/src/auth-request.ts':
-          '2fb5de2d498a4b6e0d98d8cf1bc494dc69e489878da8904e2715d71343669402',
-        'packages/satellite/src/auth.ts':
-          '99cd1b2909862fc0a58c790cc7e4477f211e42eddd5f74065eda00da2e901b3d',
-        'packages/utils/src/permissions.tsx':
-          'ae1021ff826e5c520e8482da0ed38c1d5ad45524224882d0167022d6410948d7',
-        'packages/utils/src/workspace-helper.ts':
-          'f985b8b4577a058fbc9d88434d67b4c41d9518699107793d9c227a70ac6a7f6c',
+        'apps/learn/src/lib/parent-links.ts',
+        'packages/auth/src/supabase-session-user.ts',
+        'packages/education-core/src/tulearn/service.ts',
+        'packages/satellite/src/auth-request.ts',
+        'packages/satellite/src/auth.ts',
+        'packages/utils/src/permissions.tsx',
+        'packages/utils/src/workspace-helper.ts',
         ...workspaceRolePermissionImports,
-      },
+      ],
     },
   'apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/[taskId]/embedding/route.ts':
     {
-      ...review,
+      ...taskAnswersReview,
       digest:
-        'f54bf153a578b1be20e97acbbf98b57c912009b54aa12942ecfdc596c60a0ece',
+        'ceb817fe8dff1ebdf1a792c21ac3ce9709d7b9e697264da4d665f5b3321dfbcc',
       scope:
         'POST requires a Supabase cookie or access bearer or Platform/Calendar/Tasks app session (including Platform-target CLI access), applicable AI data consent and workspace membership. The task lookup and write are scoped to the checked workspace.',
-      imports: {
-        'packages/auth/src/cli-session.ts':
-          '11211ca637eca42648e490c02cdaa69f59a1b4bd43449bf76cd0674efe31c7d6',
-        'packages/ai/src/chat/ai-data-consent.ts':
-          '5ea609e4540cc1882decd062bac126d8f997eebe2aea69b72196193a01cd09f7',
-        'packages/supabase/src/request/server.ts':
-          'b38ed23ba505ebd702f9a9cdaa3739f096778051232b379c9e373a64d55e0585',
-        'packages/utils/src/ai-consent-session.ts':
-          'e630236216550dec343f23d46b67bf333f59447a73c37d4e6d35f3a78cc07041',
-        'packages/utils/src/ai-data-consent-store.ts':
-          '3e4763acc16a497514ec17c9e024bcad17ee93b3bbe2bc3690df876ccb6dd5d1',
+      imports: [
+        'packages/auth/src/cli-session.ts',
+        'packages/ai/src/chat/ai-data-consent.ts',
+        'packages/supabase/src/request/server.ts',
+        'packages/utils/src/ai-consent-session.ts',
+        'packages/utils/src/ai-data-consent-store.ts',
         ...workspaceRoleImports,
         ...commonImports,
-        'apps/tasks/src/lib/app-session-user.ts':
-          'f9ffd2b966a4073399ce2f7e06e9d9d593dae0c6c2cee2577a752f008f9e99d9',
-        'packages/auth/src/supabase-session-user.ts':
-          '01ff6cf4358d6fdca5260aa198c4d1a5226d88367b6504d1f700587ef64b9d39',
-        'packages/utils/src/permissions.tsx':
-          'ae1021ff826e5c520e8482da0ed38c1d5ad45524224882d0167022d6410948d7',
-        'packages/utils/src/workspace-helper.ts':
-          'f985b8b4577a058fbc9d88434d67b4c41d9518699107793d9c227a70ac6a7f6c',
+        'apps/tasks/src/lib/app-session-user.ts',
+        'packages/auth/src/supabase-session-user.ts',
+        'packages/utils/src/permissions.tsx',
+        'packages/utils/src/workspace-helper.ts',
         ...workspaceRolePermissionImports,
-      },
+      ],
     },
   'apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/embeddings/generate/route.ts':
     {
-      ...review,
+      ...taskAnswersReview,
       digest:
-        'bbbc1123956396fd08f1ca50a8e955b180907d552df23081d1a085eb41cc6e10',
+        '1b4c43d6cab689ecbe9466eb8ed3bdcefa8e6158528651a2eaa26fd876e723ec',
       scope:
         'POST requires a Supabase browser cookie or Platform/Calendar/Tasks app session (including Platform-target CLI access), applicable AI data consent and membership before generating embeddings for that workspace’s tasks.',
-      imports: {
-        'packages/auth/src/cli-session.ts':
-          '11211ca637eca42648e490c02cdaa69f59a1b4bd43449bf76cd0674efe31c7d6',
-        'packages/ai/src/chat/ai-data-consent.ts':
-          '5ea609e4540cc1882decd062bac126d8f997eebe2aea69b72196193a01cd09f7',
-        'packages/supabase/src/request/server.ts':
-          'b38ed23ba505ebd702f9a9cdaa3739f096778051232b379c9e373a64d55e0585',
-        'packages/utils/src/ai-consent-session.ts':
-          'e630236216550dec343f23d46b67bf333f59447a73c37d4e6d35f3a78cc07041',
-        'packages/utils/src/ai-data-consent-store.ts':
-          '3e4763acc16a497514ec17c9e024bcad17ee93b3bbe2bc3690df876ccb6dd5d1',
+      imports: [
+        'packages/auth/src/cli-session.ts',
+        'packages/ai/src/chat/ai-data-consent.ts',
+        'packages/supabase/src/request/server.ts',
+        'packages/utils/src/ai-consent-session.ts',
+        'packages/utils/src/ai-data-consent-store.ts',
         ...workspaceRoleImports,
         ...commonImports,
-        'apps/tasks/src/lib/app-session-user.ts':
-          'f9ffd2b966a4073399ce2f7e06e9d9d593dae0c6c2cee2577a752f008f9e99d9',
-        'packages/auth/src/supabase-session-user.ts':
-          '01ff6cf4358d6fdca5260aa198c4d1a5226d88367b6504d1f700587ef64b9d39',
-        'packages/utils/src/permissions.tsx':
-          'ae1021ff826e5c520e8482da0ed38c1d5ad45524224882d0167022d6410948d7',
-        'packages/utils/src/workspace-helper.ts':
-          'f985b8b4577a058fbc9d88434d67b4c41d9518699107793d9c227a70ac6a7f6c',
+        'apps/tasks/src/lib/app-session-user.ts',
+        'packages/auth/src/supabase-session-user.ts',
+        'packages/utils/src/permissions.tsx',
+        'packages/utils/src/workspace-helper.ts',
         ...workspaceRolePermissionImports,
-      },
+      ],
     },
   'apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/journal/route.ts': {
     ...review,
-    digest: '58b0d0847828fc4bfb0b9239117bcf57c4400e22145a02e344514861e1f7ff8d',
+    reviewer: 'independent reviewer (sign-in and account tasks)',
+    digest: '7621f96ef631b75d6b9e3550a451b981ee709e1aeb7f004b10af80330fe31cc2',
     scope:
-      'POST requires a Supabase cookie or access bearer or Platform/Calendar/Tasks app session (including Platform-target CLI access) and workspace membership. Task creation is scoped to the authorized workspace and selected list. AI generation also enforces the caller’s AI data consent policy.',
-    imports: {
-      'packages/auth/src/cli-session.ts':
-        '11211ca637eca42648e490c02cdaa69f59a1b4bd43449bf76cd0674efe31c7d6',
-      'packages/supabase/src/request/server.ts':
-        'b38ed23ba505ebd702f9a9cdaa3739f096778051232b379c9e373a64d55e0585',
+      'POST requires a Supabase cookie or access bearer or Platform/Calendar/Tasks app session (including Platform-target CLI access) and workspace membership. Task creation is scoped to the authorized workspace and selected list. A request that names an assignee outside that workspace is refused before any task is saved. AI generation also enforces the caller’s AI data consent policy.',
+    imports: [
+      'packages/auth/src/cli-session.ts',
+      'packages/supabase/src/request/server.ts',
       ...workspaceRoleImports,
       ...appTokenImports,
       ...commonImports,
-      'apps/tasks/src/lib/app-session-user.ts':
-        'f9ffd2b966a4073399ce2f7e06e9d9d593dae0c6c2cee2577a752f008f9e99d9',
-      'packages/ai/src/chat/ai-data-consent.ts':
-        '5ea609e4540cc1882decd062bac126d8f997eebe2aea69b72196193a01cd09f7',
-      'packages/auth/src/supabase-session-user.ts':
-        '01ff6cf4358d6fdca5260aa198c4d1a5226d88367b6504d1f700587ef64b9d39',
-      'packages/utils/src/ai-consent-session.ts':
-        'e630236216550dec343f23d46b67bf333f59447a73c37d4e6d35f3a78cc07041',
-      'packages/utils/src/ai-data-consent-store.ts':
-        '3e4763acc16a497514ec17c9e024bcad17ee93b3bbe2bc3690df876ccb6dd5d1',
-      'packages/utils/src/permissions.tsx':
-        'ae1021ff826e5c520e8482da0ed38c1d5ad45524224882d0167022d6410948d7',
-      'packages/utils/src/workspace-helper.ts':
-        'f985b8b4577a058fbc9d88434d67b4c41d9518699107793d9c227a70ac6a7f6c',
+      'apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/journal/assignees.ts',
+      'apps/tasks/src/lib/app-session-user.ts',
+      'packages/ai/src/chat/ai-data-consent.ts',
+      'packages/auth/src/supabase-session-user.ts',
+      'packages/utils/src/ai-consent-session.ts',
+      'packages/utils/src/ai-data-consent-store.ts',
+      'packages/utils/src/permissions.tsx',
+      'packages/utils/src/workspace-helper.ts',
       ...workspaceRolePermissionImports,
-    },
+    ],
   },
   'apps/tasks/src/app/api/v1/workspaces/[wsId]/tasks/suggestions/route.ts': {
     ...review,
     digest: '0ac7651a88988453077313b1d31431404ea380394fe7de7c3328678173058eac',
     scope:
       'POST requires a Supabase cookie or access bearer or Platform/Calendar/Tasks app session (including Platform-target CLI access), the caller’s AI data consent policy and workspace membership. The board and all suggestion data are scoped to the authorized workspace.',
-    imports: {
-      'packages/auth/src/cli-session.ts':
-        '11211ca637eca42648e490c02cdaa69f59a1b4bd43449bf76cd0674efe31c7d6',
-      'packages/supabase/src/request/server.ts':
-        'b38ed23ba505ebd702f9a9cdaa3739f096778051232b379c9e373a64d55e0585',
+    imports: [
+      'packages/auth/src/cli-session.ts',
+      'packages/supabase/src/request/server.ts',
       ...workspaceRoleImports,
       ...appTokenImports,
       ...commonImports,
-      'apps/tasks/src/lib/app-session-user.ts':
-        'f9ffd2b966a4073399ce2f7e06e9d9d593dae0c6c2cee2577a752f008f9e99d9',
-      'packages/ai/src/chat/ai-data-consent.ts':
-        '5ea609e4540cc1882decd062bac126d8f997eebe2aea69b72196193a01cd09f7',
-      'packages/auth/src/supabase-session-user.ts':
-        '01ff6cf4358d6fdca5260aa198c4d1a5226d88367b6504d1f700587ef64b9d39',
-      'packages/utils/src/ai-consent-session.ts':
-        'e630236216550dec343f23d46b67bf333f59447a73c37d4e6d35f3a78cc07041',
-      'packages/utils/src/ai-data-consent-store.ts':
-        '3e4763acc16a497514ec17c9e024bcad17ee93b3bbe2bc3690df876ccb6dd5d1',
-      'packages/utils/src/permissions.tsx':
-        'ae1021ff826e5c520e8482da0ed38c1d5ad45524224882d0167022d6410948d7',
-      'packages/utils/src/workspace-helper.ts':
-        'f985b8b4577a058fbc9d88434d67b4c41d9518699107793d9c227a70ac6a7f6c',
+      'apps/tasks/src/lib/app-session-user.ts',
+      'packages/ai/src/chat/ai-data-consent.ts',
+      'packages/auth/src/supabase-session-user.ts',
+      'packages/utils/src/ai-consent-session.ts',
+      'packages/utils/src/ai-data-consent-store.ts',
+      'packages/utils/src/permissions.tsx',
+      'packages/utils/src/workspace-helper.ts',
       ...workspaceRolePermissionImports,
-    },
+    ],
   },
 };

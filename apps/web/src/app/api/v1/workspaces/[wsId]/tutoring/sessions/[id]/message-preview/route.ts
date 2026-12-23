@@ -13,7 +13,9 @@ import {
   formatTutoringDate,
   formatTutoringTimeRange,
   getTutoringWeekdayLabel,
+  hasTutoringClassOn,
   selectTutoringClassTime,
+  selectTutoringShiftSchedule,
   TUTORING_VALUE_UNKNOWN,
   type TutoringClassTimeSession,
 } from '@tuturuuu/utils/tutoring-message-values';
@@ -26,11 +28,11 @@ interface Params {
   params: Promise<{ wsId: string; id: string }>;
 }
 
+/** The preview is saved and shared, so names in it never use the email. */
 function displayName(
   value: {
     full_name: string | null;
     display_name: string | null;
-    email: string | null;
   } | null
 ) {
   return resolveUserFullName(value, { fallback: 'N/A' });
@@ -122,13 +124,13 @@ export async function POST(request: Request, { params }: Params) {
       .maybeSingle(),
     sbAdmin
       .from('workspace_users')
-      .select('full_name,display_name,email')
+      .select('full_name,display_name')
       .eq('id', data.student_user_id)
       .maybeSingle(),
     data.teacher_user_id
       ? sbAdmin
           .from('workspace_users')
-          .select('full_name,display_name,email')
+          .select('full_name,display_name')
           .eq('id', data.teacher_user_id)
           .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
@@ -200,7 +202,23 @@ export async function POST(request: Request, { params }: Params) {
   // The class time is optional context: a failed read or a template without
   // the field must not stop the preview.
   let classTime = TUTORING_VALUE_UNKNOWN;
-  if (template.includes('{{class_time}}')) {
+  const assignedShift = policy.shiftByGroupId[data.group_id];
+  const shiftSchedule = () =>
+    selectTutoringShiftSchedule(policy.timeRules, {
+      assignedShift,
+      date: data.session_date,
+      durationMinutes: data.duration_minutes,
+      startTime: String(data.start_time),
+    });
+  if (
+    template.includes('{{class_time}}') &&
+    assignedShift &&
+    policy.timeRules.length > 0
+  ) {
+    // The class's own shift is its official schedule; the times on its class
+    // calendar may be placeholders.
+    classTime = shiftSchedule();
+  } else if (template.includes('{{class_time}}')) {
     // Widen by a day for time zone offsets; the zoned local date decides.
     const classSessionsResult = await tutoringSessionsClient
       .from('workspace_user_group_sessions')
@@ -234,6 +252,13 @@ export async function POST(request: Request, { params }: Params) {
         String(data.start_time),
         Boolean(centreName)
       );
+      // The slot alone could belong to another class's shift, so it counts only
+      // on a day the class itself meets.
+      if (
+        classTime === TUTORING_VALUE_UNKNOWN &&
+        hasTutoringClassOn(classSessions, data.session_date)
+      )
+        classTime = shiftSchedule();
     }
   }
   const messageTemplate =

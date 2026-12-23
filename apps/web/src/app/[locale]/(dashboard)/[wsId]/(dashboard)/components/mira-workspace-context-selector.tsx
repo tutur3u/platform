@@ -28,11 +28,19 @@ import {
   WORKSPACE_CONTEXT_STORAGE_KEY_PREFIX,
 } from './mira-chat-constants';
 
-export function MiraWorkspaceContextSelector({ wsId }: { wsId: string }) {
+export function MiraWorkspaceContextSelector({
+  hideWhenPersonal = false,
+  wsId,
+}: {
+  /** Leaves the selector out until Mira reads from another workspace. */
+  hideWhenPersonal?: boolean;
+  wsId: string;
+}) {
   const t = useTranslations('dashboard.mira_chat');
   const [workspaceContextId, setWorkspaceContextId] =
     useState<string>('personal');
   const [open, setOpen] = useState(false);
+  const [wasElsewhere, setWasElsewhere] = useState(false);
 
   const storageKey = `${WORKSPACE_CONTEXT_STORAGE_KEY_PREFIX}${wsId}`;
 
@@ -113,6 +121,11 @@ export function MiraWorkspaceContextSelector({ wsId }: { wsId: string }) {
 
   const Icon = Brain;
   const isPersonalWorkspaceContext = workspaceContextId === 'personal';
+  // Once it named another workspace it stays, so choosing Personal in it does
+  // not take it, and the keyboard focus with it, away.
+  if (!isPersonalWorkspaceContext && !wasElsewhere) setWasElsewhere(true);
+  if (hideWhenPersonal && isPersonalWorkspaceContext && !wasElsewhere)
+    return null;
 
   return (
     <Popover open={open} onOpenChange={setOpen}>

@@ -1,15 +1,12 @@
 import type { NextRequest, NextResponse } from 'next/server';
-import {
-  extractIPFromRequest,
-  isIPBlockedEdge,
-  readEdgeAbuseProtectionControls,
-} from './abuse-protection/edge';
+import { extractIPFromRequest, isIPBlockedEdge } from './abuse-protection/edge';
 import {
   type CachedTrustEntry,
   getCachedTrustEntries,
   hasCachedIpBlockAppealRelief,
 } from './abuse-protection/edge-trust';
 import { abuseSubject } from './abuse-protection/abuse-subject';
+import { readGateValues } from './api-proxy-gate-reads';
 import { trustLookupKeys } from './api-proxy-trust-keys';
 import { AUTH_PROXY_ROUTE_POLICIES } from './api-proxy-auth-policies';
 import { guardApiProxyContentLength } from './api-proxy-body';
@@ -930,21 +927,23 @@ export async function guardApiProxyRequest(
     const resolveRateLimitIp = routePolicy.resolveRateLimitIp;
     const ip = resolveRateLimitIp?.(req.headers) ?? ingressIp;
     const identity = await resolveProxyIdentity(req, ip);
-    const abuseProtectionControls = await readEdgeAbuseProtectionControls();
     const isRead = req.method === 'GET' || req.method === 'HEAD';
+    const blockSubject = abuseSubject(req.headers, ingressIp);
+    const trustKeys =
+      !resolveRateLimitIp && edgeTrustEnabled()
+        ? trustLookupKeys(identity, ip, isRead)
+        : null;
+    const stored = await readGateValues(blockSubject, trustKeys);
+    const abuseProtectionControls = stored.controls;
     // The trust read overlaps the IP block check; a block discards it.
     const pendingTrust =
-      abuseProtectionControls.rateLimitsEnabled &&
-      !resolveRateLimitIp &&
-      edgeTrustEnabled()
-        ? getCachedTrustEntries(trustLookupKeys(identity, ip, isRead))
+      abuseProtectionControls.rateLimitsEnabled && trustKeys
+        ? getCachedTrustEntries(trustKeys, stored.storedTrust)
         : null;
     pendingTrust?.catch(() => {});
 
     if (abuseProtectionControls.ipBlockingEnabled) {
-      const blockInfo = await isIPBlockedEdge(
-        abuseSubject(req.headers, ingressIp)
-      );
+      const blockInfo = await isIPBlockedEdge(blockSubject, stored.storedBlock);
       if (blockInfo) {
         const hasTemporaryRelief =
           routePolicy.key === 'rate-limit-appeal' ||

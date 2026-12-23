@@ -16,10 +16,11 @@ const GroupAttendanceStats = ({
 }) => {
   const t = useTranslations();
 
-  const available = snapshot?.available ?? false;
-  const attended = snapshot?.attended ?? 0;
-  const absent = snapshot?.absent ?? 0;
-  const count = snapshot?.count ?? 0;
+  if (!snapshot) {
+    return <div className="text-center text-muted-foreground">-</div>;
+  }
+
+  const { available, attended, absent, count } = snapshot;
 
   return (
     <div

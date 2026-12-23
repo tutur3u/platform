@@ -3,6 +3,7 @@ import { EMPTY_FOLDER_PLACEHOLDER_NAME } from '@tuturuuu/types/primitives/Storag
 import { sanitizePath } from '@tuturuuu/utils/storage-path';
 import { isExcludedDrivePath } from './drive-path-policy';
 import { readStorageUsageBytes } from './storage-quota';
+import { HELD_UPLOAD_FOLDER } from './workspace-storage-roots';
 
 const STORAGE_ANALYTICS_PAGE_SIZE = 1000;
 
@@ -56,9 +57,11 @@ async function walkWorkspaceStorage(
   onFile: (
     file: Required<Pick<StorageListEntry, 'name'>> & StorageListEntry,
     fullPath: string
-  ) => void
+  ) => void,
+  firstPath?: string
 ) {
-  const pendingPaths = [workspacePath];
+  // Taken from the end, so `firstPath` is read before anything else.
+  const pendingPaths = firstPath ? [workspacePath, firstPath] : [workspacePath];
 
   while (pendingPaths.length > 0) {
     const currentPath = pendingPaths.pop();
@@ -98,7 +101,7 @@ async function walkWorkspaceStorage(
           continue;
         }
 
-        pendingPaths.push(entryPath);
+        if (entryPath !== firstPath) pendingPaths.push(entryPath);
       }
 
       if (entries.length < STORAGE_ANALYTICS_PAGE_SIZE) {
@@ -119,11 +122,23 @@ export async function getWorkspaceStorageMetrics(
   let largestFile: WorkspaceStorageMetrics['largestFile'] = null;
   let smallestFile: WorkspaceStorageMetrics['smallestFile'] = null;
   let totalSize = 0;
+  // The walk is not one moment in time. A held upload moves into Drive and keeps
+  // its id, so the holding folder is read first and an id seen there counts once:
+  // that move can neither hide a file nor count it twice. A folder renamed during
+  // the walk still can hide its files.
+  const holdingPath = includeReservedForQuota
+    ? buildWorkspaceStoragePath(wsId, HELD_UPLOAD_FOLDER)
+    : undefined;
+  const heldIds = new Set<string>();
 
   await walkWorkspaceStorage(
     supabase,
     buildWorkspaceStoragePath(wsId),
     (file, fullPath) => {
+      if (file.id && heldIds.has(file.id)) return;
+      if (file.id && holdingPath && fullPath.startsWith(`${holdingPath}/`))
+        heldIds.add(file.id);
+
       const relativePath = fullPath.startsWith(`${wsId}/`)
         ? fullPath.slice(wsId.length + 1)
         : fullPath;
@@ -149,7 +164,8 @@ export async function getWorkspaceStorageMetrics(
       if (!smallestFile || size < smallestFile.size) {
         smallestFile = record;
       }
-    }
+    },
+    holdingPath
   );
 
   return {

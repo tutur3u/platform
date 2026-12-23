@@ -178,14 +178,20 @@ function splitAccept(value: string, delimiter: ',' | ';') {
   return parts;
 }
 
+// RFC 9110 tokens: `type/subtype`, `type/*` or `*/*`, but never `*/subtype`.
+const MEDIA_RANGE =
+  /^(?:\*\/\*|(?!\*\/)[\w!#$%&'*+.^`|~-]+\/[\w!#$%&'*+.^`|~-]+)$/u;
+
 function parseAccept(accept: string): AcceptRange[] | null {
   const entries = splitAccept(accept, ',');
   if (!entries) return null;
   const ranges: AcceptRange[] = [];
   for (const entry of entries) {
     const [media, ...attributes] = splitAccept(entry, ';') ?? [];
-    const type = media?.trim().toLowerCase();
-    if (!type) continue;
+    const type = media?.trim().toLowerCase() ?? '';
+    // Empty list items are allowed, but one malformed range spoils the header.
+    if (!type && attributes.length === 0) continue;
+    if (!MEDIA_RANGE.test(type)) return null;
     const parameters = new Map<string, string>();
     let quality = 1;
     let weighted = false;

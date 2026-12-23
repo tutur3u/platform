@@ -1,3 +1,7 @@
+import {
+  isBalanceHidden,
+  listHiddenBalanceWallets,
+} from '@tuturuuu/utils/finance/hidden-balances';
 import { NextResponse } from 'next/server';
 import type { FinanceRouteAuthContext } from '../../../request-access';
 import {
@@ -7,6 +11,11 @@ import {
   getAccessibleCheckpointWindowStart,
 } from '../../checkpoints/access';
 import {
+  hideCheckpointLedger,
+  isBeforeHiddenAmount,
+} from '../../checkpoints/confidential-balances';
+import {
+  checkpointBeforeHiddenAmountResponse,
   checkpointDatabaseErrorResponse,
   checkpointOutsideWindowResponse,
   getCheckpointLimit,
@@ -61,6 +70,17 @@ export async function GET(
   const limit = getCheckpointLimit(req);
   let checkpointWindowStart: string | undefined;
   try {
+    // A checkpoint gives the balance of its time, so it is hidden with it.
+    const hidden = await listHiddenBalanceWallets(access.context, [walletId]);
+    if (isBalanceHidden(hidden, walletId)) {
+      return NextResponse.json({
+        data: [],
+        intervals: [],
+        is_balance_hidden: true,
+        latest: null,
+      });
+    }
+
     checkpointWindowStart = await getAccessibleCheckpointWindowStart(
       access.context,
       walletId
@@ -200,6 +220,11 @@ export async function POST(
       return checkpointOutsideWindowResponse();
     }
 
+    if (await isBeforeHiddenAmount(access.context, walletId, checkedAt)) {
+      return checkpointBeforeHiddenAmountResponse();
+    }
+
+    const hidden = await listHiddenBalanceWallets(access.context, [walletId]);
     const ledgerBalance = await getLedgerBalanceAt({
       checkedAt,
       sbAdmin: access.context.sbAdmin,
@@ -225,7 +250,10 @@ export async function POST(
     }
 
     return NextResponse.json(
-      normalizeCheckpoint(data as WalletCheckpointRow, ledgerBalance),
+      hideCheckpointLedger(
+        normalizeCheckpoint(data as WalletCheckpointRow, ledgerBalance),
+        hidden
+      ),
       { status: 201 }
     );
   } catch (error) {

@@ -76,8 +76,8 @@ select is(
       'private.get_category_breakdown(uuid,uuid,timestamptz,timestamptz,boolean,text,text,boolean,text,uuid[])'::regprocedure
       and config like 'search_path=%'
   ),
-  'search_path=private, public, pg_temp',
-  'category breakdown resolves the private wallet schema first'
+  'search_path=pg_catalog, pg_temp',
+  'category breakdown resolves unqualified names only in pg_catalog'
 );
 
 select * from finish();

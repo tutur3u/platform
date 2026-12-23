@@ -55,6 +55,7 @@ const CREDENTIAL_REFERENCE_PATTERN = new RegExp(
 describe('workspace secret policy', () => {
   it.each([
     ['ENABLE_CHAT', 'config', 'boolean'],
+    ['ENABLE_EXTERNAL_PROJECT_DRIVE_SIGNED_UPLOADS', 'config', 'boolean'],
     ['DISABLE_INVITE', 'config', 'boolean'],
     ['PREVENT_WORKSPACE_DELETION', 'config', 'boolean'],
     ['STORAGE_LIMIT_BYTES', 'config', 'number'],

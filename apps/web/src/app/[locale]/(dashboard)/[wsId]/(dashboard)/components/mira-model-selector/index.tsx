@@ -25,6 +25,7 @@ export default function MiraModelSelector({
   model,
   onChange,
   shortcutLabel,
+  showModelName = false,
   wsId,
 }: MiraModelSelectorProps) {
   const t = useTranslations('dashboard.mira_chat');
@@ -75,7 +76,13 @@ export default function MiraModelSelector({
             <MiraModelSelectorTriggerButton
               aria-label={`${t('model_picker')}: ${model.label}`}
               disabled={disabled}
-              label={modelT('singular')}
+              className={
+                // A narrow message box keeps its room for the message.
+                showModelName
+                  ? 'max-sm:[&>span]:hidden sm:max-w-48 [&>span]:truncate'
+                  : undefined
+              }
+              label={showModelName ? model.label : modelT('singular')}
             />
           </PopoverTrigger>
         </TooltipTrigger>

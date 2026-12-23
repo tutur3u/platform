@@ -29,7 +29,8 @@ export const financeToolDefinitions = {
   }),
 
   list_wallets: tool({
-    description: 'List all wallets in the workspace.',
+    description:
+      'List all wallets in the workspace. A wallet with `is_balance_hidden` holds confidential amounts this user may not see: say its balance is hidden, and leave it out of any total.',
     inputSchema: z.object({}),
   }),
 
@@ -55,14 +56,16 @@ export const financeToolDefinitions = {
   }),
 
   delete_wallet: tool({
-    description: 'Delete a wallet.',
+    description:
+      'Delete a wallet with its own transactions, budgets, recurring transactions, interest settings, credit card settings, checkpoints, SePay link and role access. Refused when the wallet has transfers with another wallet, invoices, invoice payments, debt or loan payments, or SePay events.',
     inputSchema: z.object({
       walletId: z.guid().describe('Wallet UUID'),
     }),
   }),
 
   list_transactions: tool({
-    description: 'List transactions with optional filters.',
+    description:
+      'List transactions with optional filters. Fields named in `hidden_fields` are confidential for this user: say they are hidden.',
     inputSchema: z.object({
       walletId: z.guid().optional().describe('Filter by wallet UUID'),
       categoryId: z.guid().optional().describe('Filter by category UUID'),
@@ -102,7 +105,8 @@ export const financeToolDefinitions = {
   }),
 
   delete_transaction: tool({
-    description: 'Delete a transaction.',
+    description:
+      'Delete a transaction. If it is one side of a transfer, the other side is deleted from the other wallet too. If either side pays a debt or loan, that payment is removed from the debt or loan. Tell the person this and get their agreement before you call it. Refused when either side belongs to an invoice.',
     inputSchema: z.object({
       transactionId: z.guid().describe('Transaction UUID'),
     }),
@@ -134,7 +138,8 @@ export const financeToolDefinitions = {
   }),
 
   delete_transaction_category: tool({
-    description: 'Delete a transaction category.',
+    description:
+      'Delete a transaction category. Refused while transactions, invoices or budgets still use it.',
     inputSchema: z.object({
       categoryId: z.guid().describe('Category UUID'),
     }),

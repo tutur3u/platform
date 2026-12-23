@@ -82,7 +82,7 @@ describe('wallet checkpoint detail route', () => {
       eq: vi.fn().mockReturnValue({
         eq: vi.fn().mockReturnValue({
           select: vi.fn().mockReturnValue({
-            single: updateSingle,
+            maybeSingle: updateSingle,
           }),
         }),
       }),
@@ -107,6 +107,7 @@ describe('wallet checkpoint detail route', () => {
     };
     mocks.getAccessibleWallet.mockResolvedValue({
       context: {
+        permissions: { withoutPermission: () => false },
         sbAdmin,
       },
       wallet: {
@@ -159,6 +160,7 @@ describe('wallet checkpoint detail route', () => {
     };
     mocks.getAccessibleWallet.mockResolvedValue({
       context: {
+        permissions: { withoutPermission: () => false },
         sbAdmin,
       },
       wallet: {
@@ -197,6 +199,7 @@ describe('wallet checkpoint detail route', () => {
     };
     mocks.getAccessibleWallet.mockResolvedValue({
       context: {
+        permissions: { withoutPermission: () => false },
         sbAdmin,
       },
       wallet: {

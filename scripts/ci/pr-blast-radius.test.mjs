@@ -17,6 +17,7 @@ const CALENDAR_STARTS = [
   'calendar-cloudflare.yaml',
   'mail-calendar-tasks-builds.yaml',
   'pr-checks.yaml',
+  'route-permissions.yaml',
   'security-checks.yaml',
   'turbo-unit-tests.yaml',
   'type-check.yaml',
@@ -46,9 +47,9 @@ test('a flow path list and a block path list select the same file', () => {
   );
 });
 
-test('calendar-only page avoids 95 of 102 pull_request workflows', () => {
+test('calendar-only page avoids 95 of 103 pull_request workflows', () => {
   const result = runsAvoided(inventory, [CALENDAR_FILE]);
-  assert.equal(result.total, 102);
+  assert.equal(result.total, 103);
   assert.deepEqual(result.started, CALENDAR_STARTS);
   assert.equal(result.avoided, 95);
   for (const unrelated of [

@@ -7,11 +7,13 @@ type HiveStudioEngine = ReturnType<typeof useHiveStudioEngine>;
 
 type HiveStudioToolDockProps = {
   engine: HiveStudioEngine;
+  onExpand: () => void;
   onToggle: () => void;
 };
 
 export function HiveStudioToolDock({
   engine,
+  onExpand,
   onToggle,
 }: HiveStudioToolDockProps) {
   return (
@@ -27,6 +29,7 @@ export function HiveStudioToolDock({
       eventsCount={engine.eventsCount}
       gaplessMode={engine.gaplessMode}
       isRunningSimulationTick={engine.isRunningSimulationTick}
+      onExpand={onExpand}
       onRotateSelection={engine.rotateSelection}
       onRunSimulationTick={engine.runSimulationTick}
       onSelectBuildMode={engine.setActiveBuildMode}

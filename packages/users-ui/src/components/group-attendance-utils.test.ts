@@ -5,6 +5,7 @@ import {
   buildAttendanceMap,
   filterAttendanceSessions,
   getAttendanceMonth,
+  keepInitialPhones,
 } from './group-attendance-utils';
 
 const rows = [
@@ -167,5 +168,21 @@ describe('group attendance state helpers', () => {
       '2026-08-01T00:00:00.000Z',
       '2026-09-01T00:00:00.000Z',
     ]);
+  });
+});
+
+describe('keepInitialPhones', () => {
+  const initial = [{ id: 'student', phone: '0900000123' }];
+
+  it('keeps the first phone number when the reload has none', () => {
+    expect(keepInitialPhones([{ id: 'student' }], initial)).toEqual(initial);
+  });
+
+  it('uses a phone number that was changed or removed', () => {
+    const changed = [{ id: 'student', phone: '0900000456' }];
+    const removed = [{ id: 'student', phone: null }];
+
+    expect(keepInitialPhones(changed, initial)).toEqual(changed);
+    expect(keepInitialPhones(removed, initial)).toEqual(removed);
   });
 });

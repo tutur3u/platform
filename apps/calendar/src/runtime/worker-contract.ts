@@ -16,6 +16,8 @@ export interface CalendarWorkerEnvironment {
    * Production shadow keeps `calendar.tuturuuu.com` serving.
    */
   TTR_ONE_ORIGIN_CALENDAR?: string;
+  /** `off` (default), `report` or `enforce`: writes on Calendar's own host. */
+  TTR_ORIGIN_CHECK_CALENDAR?: string;
 }
 export interface CalendarExecutionContext {
   waitUntil(work: Promise<unknown>): void;

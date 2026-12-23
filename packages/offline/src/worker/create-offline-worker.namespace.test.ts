@@ -103,7 +103,7 @@ describe('cache namespaces on a shared origin', () => {
     ]);
   });
 
-  it("keeps another app's caches when one app activates", async () => {
+  it('clears only its own runtime cache when it activates', async () => {
     const web = boot({ cacheNamespace: 'tuturuuu-offline' }, [
       `${ORIGIN}/~offline`,
     ]);
@@ -118,9 +118,6 @@ describe('cache namespaces on a shared origin', () => {
     const [calendarPrecache] = precacheNames('calendar');
 
     await calendar.activate();
-    await boot({ cacheNamespace: 'tuturuuu-offline' }, [
-      `${ORIGIN}/~offline`,
-    ]).activate();
 
     expect(stores.get(webPrecache!)?.has(`${ORIGIN}/~offline`)).toBe(true);
     expect(stores.get(calendarPrecache!)?.has(`${ORIGIN}/offline.html`)).toBe(
@@ -131,11 +128,7 @@ describe('cache namespaces on a shared origin', () => {
         .get('tuturuuu-offline-runtime-v1')
         ?.has(`${ORIGIN}/_next/static/web.js`)
     ).toBe(true);
-    expect(
-      stores
-        .get('calendar-runtime-v1')
-        ?.has(`${ORIGIN}/_next/static/calendar.js`)
-    ).toBe(true);
+    expect(stores.has('calendar-runtime-v1')).toBe(false);
   });
 
   it('still prunes stale precaches within its own namespace', async () => {

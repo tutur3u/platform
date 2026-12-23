@@ -29,11 +29,12 @@ import { computeAccessibleLabelStyles } from '@tuturuuu/utils/label-colors';
 import dayjs from 'dayjs';
 import timezone from 'dayjs/plugin/timezone';
 import utc from 'dayjs/plugin/utc';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useMemo, useState } from 'react';
 import type { SessionWithRelations } from '../../types';
 import { TaskCombobox } from '../task-combobox';
 import { useWorkspaceTasks } from '../use-workspace-tasks';
+import { formatShortDate } from './session-dates';
 import type { EditFormState } from './session-types';
 import {
   isDatetimeMoreThanThresholdAgo,
@@ -71,6 +72,7 @@ export function EditSessionDialog({
   categories,
 }: EditSessionDialogProps) {
   const t = useTranslations('time-tracker.session_history');
+  const locale = useLocale();
   const userTimezone = dayjs.tz.guess();
 
   // Fetch tasks on-demand only when dialog is open
@@ -288,10 +290,12 @@ export function EditSessionDialog({
                 <p className="mt-2 text-orange-600 text-sm dark:text-orange-400">
                   {thresholdDays === 0
                     ? t('all_edits_require_approval', {
-                        date: dayjs
-                          .utc(session.start_time)
-                          .tz(userTimezone)
-                          .format('MMM D, YYYY'),
+                        date: formatShortDate(
+                          dayjs.utc(session.start_time),
+                          locale,
+                          userTimezone,
+                          { withYear: true }
+                        ),
                       })
                     : t('cannot_edit_old_session', {
                         days: thresholdDays ?? 0,
@@ -299,10 +303,12 @@ export function EditSessionDialog({
                           (thresholdDays ?? 0) === 1
                             ? t('day_singular')
                             : t('day_plural'),
-                        date: dayjs
-                          .utc(session.start_time)
-                          .tz(userTimezone)
-                          .format('MMM D, YYYY'),
+                        date: formatShortDate(
+                          dayjs.utc(session.start_time),
+                          locale,
+                          userTimezone,
+                          { withYear: true }
+                        ),
                       })}
                 </p>
               </div>

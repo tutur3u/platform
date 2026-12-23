@@ -1,11 +1,16 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
+import { isPhoneRequest } from '@tuturuuu/users-core/lib/user-groups/phone-request';
 import { getUserGroupRoutePermissions } from '@tuturuuu/users-core/lib/user-groups/route-auth';
 import {
   hasUserGroupInWorkspace,
   resolveRequestActorAuthUid,
   resolveUserGroupRouteWorkspaceId,
 } from '@tuturuuu/users-core/lib/user-groups/route-helpers';
+import {
+  listScheduledLessonIds,
+  saveClassAttendance,
+} from '@tuturuuu/utils/class-attendance-save';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
@@ -43,61 +48,51 @@ type AttendanceResponseRow = {
 
 type UntypedSchemaClient = {
   from: (table: string) => any;
-  rpc: (fn: string, args: Record<string, unknown>) => Promise<{ error: any }>;
 };
 
 function privateSchema(sbAdmin: TypedSupabaseClient): UntypedSchemaClient {
   return (sbAdmin as any).schema('private') as UntypedSchemaClient;
 }
 
-async function validateSessionIds({
-  allowCancelled = false,
+async function isLessonOnDate({
   date,
   groupId,
   sbAdmin,
-  sessionIds,
+  sessionId,
   wsId,
 }: {
-  allowCancelled?: boolean;
   date: string;
   groupId: string;
   sbAdmin: TypedSupabaseClient;
-  sessionIds: string[];
+  sessionId: string;
   wsId: string;
 }) {
-  const uniqueSessionIds = Array.from(new Set(sessionIds.filter(Boolean)));
-  if (uniqueSessionIds.length === 0) return true;
-
-  let sessionQuery = privateSchema(sbAdmin)
+  const { data, error } = (await privateSchema(sbAdmin)
     .from('workspace_user_group_sessions')
     .select('id, starts_at, start_timezone, status')
     .eq('ws_id', wsId)
-    .eq('group_id', groupId);
-
-  if (!allowCancelled) {
-    sessionQuery = sessionQuery.eq('status', 'scheduled');
-  }
-
-  const { data, error } = (await sessionQuery.in('id', uniqueSessionIds)) as {
+    .eq('group_id', groupId)
+    .in('id', [sessionId])) as {
     data: PrivateSessionRow[] | null;
     error: unknown;
   };
 
   if (error) throw error;
 
-  const validIds = new Set(
-    (data ?? [])
-      .filter((session) => {
-        const localDate = new Date(session.starts_at).toLocaleDateString(
-          'en-CA',
-          { timeZone: session.start_timezone }
-        );
-        return localDate === date;
-      })
-      .map((session) => session.id)
+  return (data ?? []).some(
+    (session) =>
+      new Date(session.starts_at).toLocaleDateString('en-CA', {
+        timeZone: session.start_timezone,
+      }) === date
   );
+}
 
-  return uniqueSessionIds.every((sessionId) => validIds.has(sessionId));
+/** One mark per student: the lesson's own, else the mark without a lesson. */
+function pickLessonMarks(rows: AttendanceResponseRow[]) {
+  const marked = new Set(
+    rows.filter((row) => row.session_id).map((row) => row.user_id)
+  );
+  return rows.filter((row) => row.session_id || !marked.has(row.user_id));
 }
 
 export async function GET(req: Request, { params }: Params) {
@@ -149,14 +144,42 @@ export async function GET(req: Request, { params }: Params) {
     );
   }
 
-  if (sessionId) {
+  let lessonId = sessionId;
+  if (!sessionId) {
     try {
-      const validSession = await validateSessionIds({
-        allowCancelled: true,
+      const lessonIds = await listScheduledLessonIds(
+        { groupId, sbAdmin, wsId: normalizedWsId },
+        date
+      );
+      // Saving without a lesson puts the mark on the day's only lesson, so the
+      // same read returns it. Installed phone apps save and read this way.
+      if (lessonIds.length === 1) lessonId = lessonIds[0]!;
+      // They also show nothing when a save is refused, but do show a refused
+      // read.
+      if (lessonIds.length > 1 && isPhoneRequest(req)) {
+        return NextResponse.json(
+          {
+            code: 'ATTENDANCE_LESSON_REQUIRED',
+            message:
+              'Lớp có nhiều buổi học trong ngày này. Hãy mở buổi học trong Lịch để điểm danh. Với ngày đã qua, hãy dùng trang web. (This class has several lessons that day. Open the lesson in Schedule to mark attendance. For an earlier day, use the web page.)',
+          },
+          { status: 400 }
+        );
+      }
+    } catch (error) {
+      console.error('Error finding the lessons of the day:', error);
+      return NextResponse.json(
+        { message: 'Error fetching attendance' },
+        { status: 500 }
+      );
+    }
+  } else {
+    try {
+      const validSession = await isLessonOnDate({
         date,
         groupId,
         sbAdmin,
-        sessionIds: [sessionId],
+        sessionId,
         wsId: normalizedWsId,
       });
 
@@ -181,9 +204,9 @@ export async function GET(req: Request, { params }: Params) {
     .eq('group_id', groupId)
     .eq('date', date);
 
-  if (sessionId) {
+  if (lessonId) {
     attendanceQuery = attendanceQuery.or(
-      `session_id.eq.${sessionId},session_id.is.null`
+      `session_id.eq.${lessonId},session_id.is.null`
     );
   } else {
     attendanceQuery = attendanceQuery.is('session_id', null);
@@ -202,7 +225,7 @@ export async function GET(req: Request, { params }: Params) {
     );
   }
 
-  return NextResponse.json(data || []);
+  return NextResponse.json(pickLessonMarks(data ?? []));
 }
 
 export async function POST(req: Request, { params }: Params) {
@@ -236,55 +259,20 @@ export async function POST(req: Request, { params }: Params) {
     );
   }
 
-  const payload = parsed.data;
-  const date = payload[0]?.date;
-
-  if (!date) {
+  if (!parsed.data.length) {
     return NextResponse.json({ message: 'Date is required' }, { status: 400 });
   }
 
-  const sbAdmin = await createAdminClient();
-  const sessionIds = payload
-    .map((entry) => entry.session_id)
-    .filter((sessionId): sessionId is string => Boolean(sessionId));
-
   try {
-    const validSessions = await validateSessionIds({
-      date,
+    const problem = await saveClassAttendance({
+      actorAuthUid: await resolveRequestActorAuthUid(req),
+      entries: parsed.data,
       groupId,
-      sbAdmin,
-      sessionIds,
+      sbAdmin: await createAdminClient(),
       wsId: normalizedWsId,
     });
-
-    if (!validSessions) {
-      return NextResponse.json(
-        { message: 'Invalid attendance session' },
-        { status: 400 }
-      );
-    }
+    if (problem) return NextResponse.json(problem, { status: 400 });
   } catch (error) {
-    console.error('Error validating group attendance session:', error);
-    return NextResponse.json(
-      { message: 'Error saving attendance' },
-      { status: 500 }
-    );
-  }
-
-  const actorAuthUid = await resolveRequestActorAuthUid(req);
-
-  const { error } = await privateSchema(sbAdmin).rpc(
-    'admin_save_user_group_attendance_with_audit_actor',
-    {
-      p_actor_auth_uid: actorAuthUid ?? undefined,
-      p_date: date,
-      p_group_id: groupId,
-      p_payload: payload,
-      p_ws_id: normalizedWsId,
-    }
-  );
-
-  if (error) {
     console.error('Error saving group attendance:', error);
     return NextResponse.json(
       { message: 'Error saving attendance' },

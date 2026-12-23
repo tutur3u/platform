@@ -311,3 +311,43 @@ it('does not revive an old dialog when server capability is revoked and restored
   expect(mocks.update).not.toHaveBeenCalled();
   client.clear();
 });
+
+it('shows the short reason of a failed delivery', async () => {
+  mocks.get.mockResolvedValue({
+    canManage: false,
+    defaults: [],
+    overrides: [],
+    recentRuns: [],
+    recentDeliveries: [
+      {
+        attempted_at: '2026-10-01T00:00:00Z',
+        error_message: null,
+        error_reason: 'address_missing',
+        id: 'attempt-1',
+        status: 'blocked',
+      },
+    ],
+    workspaceTimezone: 'UTC',
+    emailDelivery: {
+      canConfigureReportEmailGate: false,
+      periodicGateEnabled: true,
+      globalGateEnabled: true,
+      senderConfigured: true,
+      ready: true,
+    },
+  });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <WorkspaceVisibilityProvider actorId="actor-a">
+        <AutomationsPanel canManage={false} wsId="workspace-1" />
+      </WorkspaceVisibilityProvider>
+    </QueryClientProvider>
+  );
+  expect(
+    await screen.findByText('delivery_error_address_missing')
+  ).toBeInTheDocument();
+  client.clear();
+});

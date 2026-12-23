@@ -31,6 +31,7 @@ import {
   ToggleField,
 } from './operator-form-fields';
 import { stockAmountFromRecords } from './operator-stock';
+import { stockPersonOptions } from './stock-person-options';
 import { useHybridSearchResults } from './use-hybrid-search-results';
 
 export type ProductStockRowState = {
@@ -414,10 +415,14 @@ function StockBeneficiaryField({
     serverQuery: debouncedSearch,
     visibleItems: beneficiaries.data?.data ?? [],
   });
-  const options = beneficiarySearch.results.map((person) => ({
-    id: person.id,
-    name: person.name ?? person.email ?? person.id,
-  }));
+  const options = stockPersonOptions({
+    found:
+      search === debouncedSearch && !beneficiaries.isPlaceholderData
+        ? (beneficiaries.data?.data ?? [])
+        : [],
+    people: beneficiarySearch.results,
+    search,
+  });
   const mergedOptions = [
     ...(selectedOption && !options?.some((option) => option.id === value)
       ? [selectedOption]

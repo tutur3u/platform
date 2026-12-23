@@ -91,6 +91,7 @@ const create = () =>
   POST(
     new Request('http://localhost/api/v1/infrastructure/changelog', {
       body: JSON.stringify(ENTRY),
+      headers: { origin: 'http://localhost' },
       method: 'POST',
     })
   );
@@ -98,6 +99,7 @@ const edit = () =>
   PUT(
     new Request('http://localhost/api/v1/infrastructure/changelog/entry-1', {
       body: JSON.stringify({ title: 'Edited' }),
+      headers: { origin: 'http://localhost' },
       method: 'PUT',
     }),
     { params: Promise.resolve({ id: 'entry-1' }) }

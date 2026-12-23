@@ -22,6 +22,7 @@ import { zodResolver } from '@tuturuuu/ui/resolvers';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import * as z from 'zod';
+import { useClassRefusal } from '@/lib/use-class-refusal';
 
 interface Props {
   wsId: string;
@@ -45,6 +46,7 @@ export default function FlashcardForm({
   onFinish,
 }: Props) {
   const t = useTranslations('ws-flashcards');
+  const explainRefusal = useClassRefusal();
   const router = useRouter();
 
   const form = useForm({
@@ -82,7 +84,9 @@ export default function FlashcardForm({
     } catch (error) {
       toast({
         title: `Failed to ${payload.id ? 'edit' : 'create'} flashcard`,
-        description: error instanceof Error ? error.message : String(error),
+        description:
+          explainRefusal(error) ??
+          (error instanceof Error ? error.message : String(error)),
       });
     }
   };

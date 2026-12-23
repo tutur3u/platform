@@ -3,16 +3,22 @@ import {
   canUseRequestedFinanceWalletOnCreate,
 } from '@tuturuuu/utils/finance';
 import {
+  hasTransferChain,
+  loadTransferLinks,
+} from '@tuturuuu/utils/finance/transfer-links';
+import {
   getWorkspaceConfig,
   verifyWorkspaceMembershipType,
 } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
+import { refusePaymentCurrencyChange } from '../invoices/currency-change';
 import {
   type FinanceRouteAuthContext,
   getFinanceRouteContext,
 } from '../request-access';
 import { validateTransactionTagIdsForWorkspace } from '../transactions/tag-enrichment';
 import { notifyTransferIntegrityIncident } from './integrity';
+import { TRANSFER_CHAIN_MESSAGES } from './linked-transaction-access';
 import {
   MigrateTransferSchema,
   TransferSchema,
@@ -20,6 +26,7 @@ import {
 } from './schemas';
 import { checkTransferReplay } from './transfer-replay';
 import { loadTransferWallets } from './wallet-validation';
+import { guardInstrumentLinkedWrites as guardInst } from '../instruments/linked-transaction-guard';
 
 interface Params {
   params: Promise<{
@@ -55,6 +62,15 @@ function confidentialTransferUpdateResponse() {
   );
 }
 
+// A transaction belongs to one transfer, because editing or deleting one side
+// also changes the other.
+function alreadyLinkedResponse() {
+  return NextResponse.json(
+    { message: 'One of these transactions already belongs to a transfer' },
+    { status: 409 }
+  );
+}
+
 export async function PATCH(
   req: Request,
   { params }: Params,
@@ -62,10 +78,9 @@ export async function PATCH(
 ) {
   const { wsId } = await params;
   const access = await getFinanceRouteContext(req, wsId, authContext);
-
   if (access.response) return access.response;
 
-  const { normalizedWsId, permissions, sbAdmin, supabase } = access.context;
+  const { normalizedWsId, permissions, sbAdmin } = access.context;
 
   if (permissions.withoutPermission('update_transactions')) {
     return NextResponse.json(
@@ -75,14 +90,12 @@ export async function PATCH(
   }
 
   const parsed = MigrateTransferSchema.safeParse(await req.json());
-
   if (!parsed.success) {
     return NextResponse.json(
       { message: 'Invalid request data', errors: parsed.error.issues },
       { status: 400 }
     );
   }
-
   const data = parsed.data;
   const tagValidation = await validateTransactionTagIdsForWorkspace(
     sbAdmin,
@@ -105,36 +118,14 @@ export async function PATCH(
     data.destination_transaction_id,
   ];
 
-  const { data: linkedTransfers, error: linkedTransfersError } = await sbAdmin
-    .from('workspace_wallet_transfers')
-    .select('from_transaction_id, to_transaction_id')
-    .in('from_transaction_id', pairTransactionIds)
-    .in('to_transaction_id', pairTransactionIds);
-
-  if (linkedTransfersError) {
+  const links = await loadTransferLinks(sbAdmin, pairTransactionIds);
+  if (!links) {
     return NextResponse.json(
       { message: 'Error checking transfer link' },
       { status: 500 }
     );
   }
-
-  const linkedTransfer = linkedTransfers?.find((transfer) => {
-    const idSet = new Set([
-      transfer.from_transaction_id,
-      transfer.to_transaction_id,
-    ]);
-    return (
-      idSet.has(data.origin_transaction_id) &&
-      idSet.has(data.destination_transaction_id)
-    );
-  });
-
-  if (linkedTransfer) {
-    return NextResponse.json(
-      { message: 'Transfer pair is already linked' },
-      { status: 409 }
-    );
-  }
+  if (links.length > 0) return alreadyLinkedResponse();
 
   const { data: existingTransactions, error: existingTransactionsError } =
     await sbAdmin
@@ -159,13 +150,14 @@ export async function PATCH(
   const existingDestinationTransaction = existingTransactions.find(
     (transaction) => transaction.id === data.destination_transaction_id
   );
-
   if (!existingOriginTransaction || !existingDestinationTransaction) {
     return NextResponse.json(
       { message: 'Transfer transactions not found' },
       { status: 404 }
     );
   }
+  const conflict = await guardInst(access.context, pairTransactionIds);
+  if (conflict) return conflict;
 
   if (
     (isConfidentialTransaction(existingOriginTransaction) ||
@@ -205,6 +197,23 @@ export async function PATCH(
     ]
   );
   if (wallets.response) return wallets.response;
+  const deniedCurrency = await refusePaymentCurrencyChange(
+    sbAdmin,
+    normalizedWsId,
+    [
+      {
+        currentWalletId: existingOriginTransaction.wallet_id,
+        transactionId: data.origin_transaction_id,
+        walletId: data.origin_wallet_id,
+      },
+      {
+        currentWalletId: existingDestinationTransaction.wallet_id,
+        transactionId: data.destination_transaction_id,
+        walletId: data.destination_wallet_id,
+      },
+    ]
+  );
+  if (deniedCurrency) return deniedCurrency;
   const { originWallet, destWallet } = wallets;
 
   const isCrossCurrency =
@@ -223,24 +232,6 @@ export async function PATCH(
     ? data.destination_amount!
     : data.amount;
 
-  const { data: transferTransactions, error: transferTransactionsError } =
-    await supabase
-      .from('wallet_transactions')
-      .select('id, wallet_id')
-      .in('id', pairTransactionIds)
-      .in('wallet_id', [data.origin_wallet_id, data.destination_wallet_id]);
-
-  if (
-    transferTransactionsError ||
-    !transferTransactions ||
-    transferTransactions.length !== 2
-  ) {
-    return NextResponse.json(
-      { message: 'Transfer transactions not found' },
-      { status: 404 }
-    );
-  }
-
   const linkPayload = {
     from_transaction_id: data.origin_transaction_id,
     to_transaction_id: data.destination_transaction_id,
@@ -249,6 +240,8 @@ export async function PATCH(
     .from('workspace_wallet_transfers')
     .insert(linkPayload);
 
+  // Another request linked one of the rows after the check above.
+  if (linkError?.code === '23505') return alreadyLinkedResponse();
   if (linkError) {
     return NextResponse.json(
       { message: 'Error linking transfer transactions' },
@@ -342,10 +335,9 @@ export async function PUT(
 ) {
   const { wsId } = await params;
   const access = await getFinanceRouteContext(req, wsId, authContext);
-
   if (access.response) return access.response;
 
-  const { normalizedWsId, permissions, sbAdmin, supabase } = access.context;
+  const { normalizedWsId, permissions, sbAdmin } = access.context;
 
   const { withoutPermission } = permissions;
 
@@ -357,14 +349,12 @@ export async function PUT(
   }
 
   const parsed = UpdateTransferSchema.safeParse(await req.json());
-
   if (!parsed.success) {
     return NextResponse.json(
       { message: 'Invalid request data', errors: parsed.error.issues },
       { status: 400 }
     );
   }
-
   const data = parsed.data;
   const tagValidation = await validateTransactionTagIdsForWorkspace(
     sbAdmin,
@@ -388,27 +378,29 @@ export async function PUT(
     data.destination_transaction_id,
   ];
 
-  const { data: linkedTransfers, error: linkedTransfersError } = await supabase
-    .from('workspace_wallet_transfers')
-    .select('from_transaction_id, to_transaction_id')
-    .in('from_transaction_id', pairTransactionIds)
-    .in('to_transaction_id', pairTransactionIds);
-
-  const linkedTransfer = linkedTransfers?.find((transfer) => {
-    const idSet = new Set([
-      transfer.from_transaction_id,
-      transfer.to_transaction_id,
-    ]);
-    return (
-      idSet.has(data.origin_transaction_id) &&
-      idSet.has(data.destination_transaction_id)
+  const links = await loadTransferLinks(sbAdmin, pairTransactionIds);
+  if (!links) {
+    return NextResponse.json(
+      { message: 'Error checking transfer link' },
+      { status: 500 }
     );
-  });
-
-  if (linkedTransfersError || !linkedTransfer) {
+  }
+  const isTransfer = links.some(
+    (link) =>
+      pairTransactionIds.includes(link.from_transaction_id) &&
+      pairTransactionIds.includes(link.to_transaction_id)
+  );
+  if (!isTransfer) {
     return NextResponse.json(
       { message: 'Transfer not found' },
       { status: 404 }
+    );
+  }
+  // The database would pass the new values on to the rows of the other transfer.
+  if (hasTransferChain(links)) {
+    return NextResponse.json(
+      { message: TRANSFER_CHAIN_MESSAGES.update },
+      { status: 409 }
     );
   }
 
@@ -435,13 +427,14 @@ export async function PUT(
   const existingDestinationTransaction = existingTransferTransactions.find(
     (transaction) => transaction.id === data.destination_transaction_id
   );
-
   if (!existingOriginTransaction || !existingDestinationTransaction) {
     return NextResponse.json(
       { message: 'Transfer transactions not found' },
       { status: 404 }
     );
   }
+  const conflict = await guardInst(access.context, pairTransactionIds);
+  if (conflict) return conflict;
 
   if (
     (isConfidentialTransaction(existingOriginTransaction) ||
@@ -481,6 +474,23 @@ export async function PUT(
     ]
   );
   if (wallets.response) return wallets.response;
+  const deniedCurrency = await refusePaymentCurrencyChange(
+    sbAdmin,
+    normalizedWsId,
+    [
+      {
+        currentWalletId: existingOriginTransaction.wallet_id,
+        transactionId: data.origin_transaction_id,
+        walletId: data.origin_wallet_id,
+      },
+      {
+        currentWalletId: existingDestinationTransaction.wallet_id,
+        transactionId: data.destination_transaction_id,
+        walletId: data.destination_wallet_id,
+      },
+    ]
+  );
+  if (deniedCurrency) return deniedCurrency;
   const { originWallet, destWallet } = wallets;
 
   const isCrossCurrency =
@@ -498,24 +508,6 @@ export async function PUT(
   const destinationAmount = isCrossCurrency
     ? data.destination_amount!
     : data.amount;
-
-  const { data: transferTransactions, error: transferTransactionsError } =
-    await supabase
-      .from('wallet_transactions')
-      .select('id, wallet_id')
-      .in('id', pairTransactionIds)
-      .in('wallet_id', [data.origin_wallet_id, data.destination_wallet_id]);
-
-  if (
-    transferTransactionsError ||
-    !transferTransactions ||
-    transferTransactions.length !== 2
-  ) {
-    return NextResponse.json(
-      { message: 'Transfer transactions not found' },
-      { status: 404 }
-    );
-  }
 
   const originUpdate: {
     id: string;
@@ -604,7 +596,6 @@ export async function POST(
 ) {
   const { wsId } = await params;
   const access = await getFinanceRouteContext(req, wsId, authContext);
-
   if (access.response) return access.response;
 
   const { normalizedWsId, permissions, sbAdmin, supabase, user } =
@@ -674,14 +665,12 @@ export async function POST(
   }
 
   const parsed = TransferSchema.safeParse(await req.json());
-
   if (!parsed.success) {
     return NextResponse.json(
       { message: 'Invalid request data', errors: parsed.error.issues },
       { status: 400 }
     );
   }
-
   const data = parsed.data;
   const tagValidation = await validateTransactionTagIdsForWorkspace(
     sbAdmin,

@@ -168,6 +168,7 @@ class StoreFinance {
       _launch => (0.0, _amount(1980, 49500000)),
       _petty => (0.0, _amount(410, 10250000)),
       _card => (0.0, _amount(1350, 33750000)),
+      null => (_amount(14200, 355000000), _amount(7380, 184500000)),
       _ => (0.0, 0.0),
     };
     return TransactionStats(

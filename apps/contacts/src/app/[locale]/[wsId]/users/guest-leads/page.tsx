@@ -2,6 +2,7 @@ import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { GuestUserLead } from '@tuturuuu/types/primitives/GuestUserLead';
 import { CustomDataTable } from '@tuturuuu/ui/custom/tables/custom-data-table';
 import { Separator } from '@tuturuuu/ui/separator';
+import { nameWithoutEmail } from '@tuturuuu/utils/person-names';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
@@ -46,7 +47,14 @@ export default async function GuestUserLeadsPage({
           notFound();
         }
         const searchParamsResolved = await searchParams;
-        const { data, count } = await getData(wsId, searchParamsResolved);
+        const canViewPrivateInfo = containsPermission(
+          'view_users_private_info'
+        );
+        const { data, count } = await getData(
+          wsId,
+          searchParamsResolved,
+          canViewPrivateInfo
+        );
         const settingsRow = await getWorkspaceSettings(wsId);
         return (
           <>
@@ -59,6 +67,7 @@ export default async function GuestUserLeadsPage({
             <CustomDataTable
               data={data}
               columnGenerator={getGuestLeadColumns}
+              extraData={{ canViewPrivateInfo }}
               namespace="guest-lead-data-table"
               count={count}
               defaultVisibility={{
@@ -79,7 +88,8 @@ async function getData(
     q,
     page = '1',
     pageSize = '10',
-  }: { q?: string; page?: string; pageSize?: string }
+  }: { q?: string; page?: string; pageSize?: string },
+  canViewPrivateInfo: boolean
 ) {
   const supabase = await createAdminClient({ noCookie: true });
 
@@ -115,10 +125,12 @@ async function getData(
   // Transform the data to match our GuestUserLead interface
   const transformedData: GuestUserLead[] = results.map((user) => ({
     id: user.id,
-    full_name: user.full_name,
-    email: user.email,
-    phone: user.phone,
-    gender: user.gender,
+    full_name: canViewPrivateInfo
+      ? user.full_name
+      : nameWithoutEmail(user.full_name),
+    email: canViewPrivateInfo ? user.email : null,
+    phone: canViewPrivateInfo ? user.phone : null,
+    gender: canViewPrivateInfo ? user.gender : null,
     attendance_count: user.attendance_count,
     group_id: user.group_id,
     group_name: user.group_name,

@@ -35,7 +35,7 @@ import dayjs from 'dayjs';
 import isoWeek from 'dayjs/plugin/isoWeek';
 import timezone from 'dayjs/plugin/timezone';
 import utc from 'dayjs/plugin/utc';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SessionWithRelations } from '../../types';
 import MissedEntryDialog from '../missed-entry-dialog';
@@ -44,6 +44,7 @@ import { EditSessionDialog } from './edit-session-dialog';
 import { MonthView } from './month-view';
 import { PendingRequestsBanner } from './pending-requests-banner';
 import { PeriodNavigation } from './period-navigation';
+import { formatDayHeading, getSessionGroupKey } from './session-dates';
 import { SessionFilters } from './session-filters';
 import { SessionStats } from './session-stats';
 import type {
@@ -78,6 +79,7 @@ export function SessionHistory({
   canBypassTimeTrackingRequestApproval,
 }: Omit<SessionHistoryProps, 'tasks'>) {
   const t = useTranslations('time-tracker.session_history');
+  const locale = useLocale();
   const { data: thresholdData, isLoading: isLoadingThreshold } =
     useWorkspaceTimeThreshold(wsId);
 
@@ -253,21 +255,7 @@ export function SessionHistory({
     stackedSessions
       .sort((a, b) => dayjs(b.firstStartTime).diff(dayjs(a.firstStartTime)))
       .forEach((stackedSession) => {
-        const dateToUse = stackedSession.displayDate
-          ? dayjs.tz(stackedSession.displayDate, userTimezone)
-          : dayjs.utc(stackedSession.firstStartTime).tz(userTimezone);
-
-        let key = '';
-
-        if (viewMode === 'day') {
-          key = 'Sessions';
-        } else if (viewMode === 'week') {
-          key = dateToUse.format('dddd, MMMM D, YYYY');
-        } else if (viewMode === 'month') {
-          const weekStart = dateToUse.startOf('isoWeek');
-          const weekEnd = dateToUse.endOf('isoWeek');
-          key = `Week ${weekStart.format('MMM D')} - ${weekEnd.format('MMM D')}`;
-        }
+        const key = getSessionGroupKey(stackedSession, viewMode, userTimezone);
         if (!groups[key]) groups[key] = [];
         groups[key]?.push(stackedSession);
       });
@@ -381,7 +369,6 @@ export function SessionHistory({
               periodStats={periodStats}
               isLoadingStats={isPeriodStatsLoading}
               groupedStackedSessions={groupedStackedSessions}
-              startOfPeriod={startOfPeriod}
               onResume={resumeSession}
               onEdit={openEditDialog}
               onMove={openMoveDialog}
@@ -432,18 +419,20 @@ export function SessionHistory({
 
               <div className="space-y-6">
                 {sortSessionGroups(Object.entries(groupedStackedSessions)).map(
-                  ([groupTitle, groupSessions]) => {
+                  ([groupKey, groupSessions]) => {
                     const groupTotalDuration = groupSessions.reduce(
                       (sum, session) => sum + session.periodDuration,
                       0
                     );
 
                     return (
-                      <div key={groupTitle}>
+                      <div key={groupKey}>
                         <div className="flex items-center justify-between">
                           <div className="flex items-center">
                             <h3 className="pr-3 font-medium text-muted-foreground text-sm">
-                              {groupTitle}
+                              {viewMode === 'day'
+                                ? t('sessions')
+                                : formatDayHeading(groupKey, locale)}
                             </h3>
                             <div className="h-px flex-1 bg-border" />
                           </div>

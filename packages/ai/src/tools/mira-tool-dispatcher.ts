@@ -18,7 +18,6 @@ import {
   executeDeleteTransactionCategory,
   executeDeleteTransactionTag,
   executeDeleteWallet,
-  executeGetSpendingSummary,
   executeGetTransaction,
   executeListTransactionCategories,
   executeListTransactions,
@@ -31,6 +30,7 @@ import {
   executeUpdateTransactionTag,
   executeUpdateWallet,
 } from './executors/finance';
+import { executeGetSpendingSummary } from './executors/finance-summary';
 import {
   executeGetBodyWeightHistory,
   executeListHabitTrackers,

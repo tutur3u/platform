@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(26);
+select plan(27);
 
 insert into auth.users (id, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data)
 values
@@ -180,8 +180,18 @@ select is(
 select is(
   pg_temp.as_user('37900000-0000-4000-8000-000000000002',
     $q$update public.workspace_users set display_name = 'SePay' where id = '37900000-0000-4000-8000-0000000000c1'$q$),
+  '42501',
+  'members cannot edit contacts directly; the server does'
+);
+-- With write access, for this test only, the mail_blocked guard still refuses.
+grant insert, update on public.workspace_users to authenticated;
+create policy n72_test_writes on public.workspace_users
+for all to authenticated using (true) with check (true);
+select is(
+  pg_temp.as_user('37900000-0000-4000-8000-000000000002',
+    $q$update public.workspace_users set display_name = 'SePay' where id = '37900000-0000-4000-8000-0000000000c1'$q$),
   'ok',
-  'members keep editing other contact fields'
+  'the guard leaves other contact fields alone'
 );
 select is(
   pg_temp.as_user('37900000-0000-4000-8000-000000000002',
@@ -196,6 +206,8 @@ select is(
   '42501',
   'members cannot create a contact already marked blocked'
 );
+drop policy n72_test_writes on public.workspace_users;
+revoke insert, update on public.workspace_users from authenticated;
 select is(
   pg_temp.as_service($q$update public.workspace_users set mail_blocked = true
     where id = '37900000-0000-4000-8000-0000000000c1'$q$),

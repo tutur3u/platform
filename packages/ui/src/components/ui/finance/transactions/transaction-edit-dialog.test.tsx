@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TransactionEditDialog } from './transaction-edit-dialog';
@@ -9,6 +9,12 @@ const mocks = vi.hoisted(() => ({
   listTransactionTagLinks: vi.fn(),
   listTransactionTags: vi.fn(),
   listWallets: vi.fn(),
+  toastError: vi.fn(),
+  updateTransaction: vi.fn(),
+}));
+
+vi.mock('@tuturuuu/ui/sonner', () => ({
+  toast: { error: mocks.toastError, success: vi.fn() },
 }));
 
 vi.mock('@tuturuuu/internal-api/finance', () => ({
@@ -25,7 +31,7 @@ vi.mock('@tuturuuu/internal-api/finance', () => ({
   ) => mocks.listTransactionTags(...args),
   listWallets: (...args: Parameters<typeof mocks.listWallets>) =>
     mocks.listWallets(...args),
-  updateTransaction: vi.fn(),
+  updateTransaction: (...args: unknown[]) => mocks.updateTransaction(...args),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -92,6 +98,25 @@ describe('TransactionEditDialog', () => {
     ]);
   });
 
+  it('says in the user language that an invoice payment keeps its currency', async () => {
+    mocks.updateTransaction.mockRejectedValue(
+      Object.assign(new Error('server message'), {
+        code: 'INVOICE_CURRENCY_CHANGE_NOT_ALLOWED',
+      })
+    );
+    renderDialog();
+    const [save] = await screen.findAllByRole('button', {
+      name: /save_changes/,
+    });
+    await waitFor(() => expect(save).toBeEnabled());
+    fireEvent.click(save as HTMLElement);
+    await waitFor(() =>
+      expect(mocks.toastError).toHaveBeenCalledWith(
+        'transaction-data-table.payment_currency_refused'
+      )
+    );
+  });
+
   it('masks the summary amount when finance numbers are globally hidden', async () => {
     document.cookie = 'finance-confidential-mode=true;path=/;Secure';
 
@@ -119,6 +144,39 @@ describe('TransactionEditDialog', () => {
         name: 'transaction-data-table.include_time',
       })
     ).toBeDisabled();
+  });
+
+  it.each([
+    [
+      'a transfer',
+      {
+        linked_transaction_id: 'transaction-2',
+        linked_wallet_id: 'wallet-2',
+        linked_wallet_name: 'Savings',
+        is_origin: true,
+      },
+      'workspace-finance-transactions.transfer-delete-warning',
+    ],
+    [
+      'an ordinary transaction',
+      undefined,
+      'ws-transactions.confirm_delete_transaction',
+    ],
+  ])('says what deleting %s removes', async (_label, transfer, warning) => {
+    renderDialog({
+      canDeleteTransactions: true,
+      transaction: {
+        amount: -50,
+        id: 'transaction-1',
+        taken_at: '2026-05-27T00:00:00.000Z',
+        transfer,
+        wallet_id: 'wallet-1',
+      } as never,
+    });
+
+    fireEvent.click(await screen.findByTitle('Delete transaction'));
+
+    expect(await screen.findByText(warning)).toBeVisible();
   });
 
   it('locks provider-controlled amount and occurrence controls', async () => {

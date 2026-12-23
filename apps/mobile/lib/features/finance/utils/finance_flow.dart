@@ -28,7 +28,10 @@ class FinanceFlow extends Equatable {
   List<Object?> get props => [currency, income, expense, approximate];
 }
 
-/// The server aggregates each wallet in its own currency.
+/// The money in and out of one wallet in its own currency, or of the workspace
+/// in the currency the server reports it in. A server that does not name that
+/// currency adds raw amounts, so its wallets are read one by one and converted
+/// into [currency] here.
 Future<FinanceFlow> loadFinanceFlow({
   required FinanceRepository repository,
   required String wsId,
@@ -39,6 +42,21 @@ Future<FinanceFlow> loadFinanceFlow({
   String? walletId,
   String? search,
 }) async {
+  if (walletId == null && wallets.isNotEmpty) {
+    final totals = await repository.getTransactionStats(
+      wsId: wsId,
+      search: search,
+      filters: query,
+    );
+    if (totals.currency case final reported? when reported.isNotEmpty) {
+      return FinanceFlow(
+        currency: reported.toUpperCase(),
+        income: totals.totalIncome,
+        expense: -totals.totalExpense.abs(),
+        approximate: totals.hasRedactedAmounts,
+      );
+    }
+  }
   final selected = walletId == null
       ? wallets
       : wallets.where((wallet) => wallet.id == walletId);

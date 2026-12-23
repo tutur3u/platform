@@ -98,9 +98,9 @@ describe('workspace wallet checkpoint route', () => {
 
       return {
         select: vi.fn().mockReturnValue({
-          in: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
             order: vi.fn().mockReturnValue({
-              order: vi.fn().mockResolvedValue({
+              limit: vi.fn().mockResolvedValue({
                 data: null,
                 error: {
                   code: '42P01',
@@ -152,18 +152,6 @@ describe('workspace wallet checkpoint route', () => {
     vi.setSystemTime(new Date('2026-06-15T00:00:00.000Z'));
 
     try {
-      const oldCheckpoint = {
-        actual_balance: '40',
-        checked_at: '2026-06-01T10:00:00.000Z',
-        created_at: '2026-06-01T10:01:00.000Z',
-        created_by: 'user-1',
-        currency: 'USD',
-        id: 'checkpoint-old',
-        ledger_balance: '38',
-        note: null,
-        updated_at: '2026-06-01T10:01:00.000Z',
-        wallet_id: walletIdA,
-      };
       const visibleCheckpoint = {
         actual_balance: '50',
         checked_at: '2026-06-10T10:00:00.000Z',
@@ -178,8 +166,8 @@ describe('workspace wallet checkpoint route', () => {
       };
 
       const checkpointOrder = vi.fn().mockReturnValue({
-        order: vi.fn().mockResolvedValue({
-          data: [visibleCheckpoint, oldCheckpoint],
+        limit: vi.fn().mockResolvedValue({
+          data: [visibleCheckpoint],
           error: null,
         }),
       });
@@ -217,7 +205,7 @@ describe('workspace wallet checkpoint route', () => {
         if (table === 'workspace_wallet_checkpoints') {
           return {
             select: vi.fn().mockReturnValue({
-              in: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
                 gte: checkpointGte,
                 order: checkpointOrder,
               }),
@@ -333,6 +321,7 @@ describe('workspace wallet checkpoint route', () => {
     const rpc = vi.fn();
     mocks.getAccessibleWallets.mockResolvedValue({
       context: {
+        permissions: { withoutPermission: () => false },
         sbAdmin: {
           schema: vi.fn(() => ({ rpc })),
         },
@@ -393,6 +382,7 @@ describe('workspace wallet checkpoint route', () => {
     });
     mocks.getAccessibleWallets.mockResolvedValue({
       context: {
+        permissions: { withoutPermission: () => false },
         normalizedWsId: 'workspace-1',
         sbAdmin: {
           schema: vi.fn(() => ({ rpc })),
@@ -466,6 +456,7 @@ describe('workspace wallet checkpoint route', () => {
   it('maps duplicate batch timestamps to conflict responses', async () => {
     mocks.getAccessibleWallets.mockResolvedValue({
       context: {
+        permissions: { withoutPermission: () => false },
         normalizedWsId: 'workspace-1',
         sbAdmin: {
           schema: vi.fn(() => ({

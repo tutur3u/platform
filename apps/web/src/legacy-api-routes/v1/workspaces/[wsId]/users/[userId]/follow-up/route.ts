@@ -215,7 +215,8 @@ export async function POST(
         );
       }
 
-      message = result.error || 'Failed to send email';
+      // The provider's text can name the recipient, so it stays in the log.
+      message = 'Failed to send email';
       console.error('Email sending failed:', result.error);
     }
 

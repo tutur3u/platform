@@ -7,8 +7,14 @@ import dayjs from 'dayjs';
 import isoWeek from 'dayjs/plugin/isoWeek';
 import timezone from 'dayjs/plugin/timezone';
 import utc from 'dayjs/plugin/utc';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useMemo } from 'react';
+import {
+  formatLongDay,
+  formatMonth,
+  formatWeek,
+  toDayKey,
+} from './session-dates';
 import type { ViewMode } from './session-types';
 
 dayjs.extend(utc);
@@ -33,19 +39,19 @@ export function PeriodNavigation({
   onToday,
 }: PeriodNavigationProps) {
   const t = useTranslations('time-tracker.session_history');
+  const locale = useLocale();
   const userTimezone = dayjs.tz.guess();
   const today = dayjs().tz(userTimezone);
 
   const formatPeriod = useMemo(() => {
-    if (viewMode === 'day') return currentDate.format('MMMM D, YYYY');
+    if (viewMode === 'day') return formatLongDay(toDayKey(currentDate), locale);
     if (viewMode === 'week') {
-      const start = currentDate.startOf('isoWeek');
-      const end = currentDate.endOf('isoWeek');
-      return `${start.format('MMM D')} - ${end.format('MMM D, YYYY')}`;
+      const monday = currentDate.startOf('isoWeek');
+      return formatWeek(toDayKey(monday), locale, { withYear: true });
     }
-    if (viewMode === 'month') return currentDate.format('MMMM YYYY');
+    if (viewMode === 'month') return formatMonth(toDayKey(currentDate), locale);
     return '';
-  }, [currentDate, viewMode]);
+  }, [currentDate, locale, viewMode]);
 
   const isCurrentPeriod = useMemo(() => {
     return today.isSame(currentDate, viewMode);

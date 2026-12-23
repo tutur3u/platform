@@ -1,5 +1,6 @@
 import { AlertTriangleIcon } from '@tuturuuu/icons';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { nameWithoutEmail } from '@tuturuuu/utils/person-names';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
@@ -27,7 +28,7 @@ export default async function GuestLeadFollowUpPage({ params }: Props) {
 
   return (
     <WorkspaceWrapper params={params}>
-      {async ({ wsId, userId }) => {
+      {async ({ workspace, wsId, userId }) => {
         const permissions = await getContactsWorkspacePermissions(wsId);
         if (!permissions) notFound();
         const { containsPermission } = permissions;
@@ -42,6 +43,9 @@ export default async function GuestLeadFollowUpPage({ params }: Props) {
 
         const canCheckUserAttendance = containsPermission(
           'check_user_attendance'
+        );
+        const canViewPrivateInfo = containsPermission(
+          'view_users_private_info'
         );
 
         // Check if user is eligible for lead generation email
@@ -65,10 +69,30 @@ export default async function GuestLeadFollowUpPage({ params }: Props) {
         // Fetch user info and their groups for context
         const { data: user } = await sbAdmin
           .from('workspace_users')
-          .select('id, full_name, email, ws_id, archived, archived_until, note')
+          .select('id, full_name, archived, archived_until')
           .eq('ws_id', wsId)
           .eq('id', userId)
           .maybeSingle();
+
+        const { data: privateInfo } = canViewPrivateInfo
+          ? await sbAdmin
+              .from('workspace_users')
+              .select('email, note')
+              .eq('ws_id', wsId)
+              .eq('id', userId)
+              .maybeSingle()
+          : { data: null };
+
+        // Without the permission, the page only knows that there is an email.
+        const { count: emailCount } = canViewPrivateInfo
+          ? { count: null }
+          : await sbAdmin
+              .from('workspace_users')
+              .select('id', { count: 'exact', head: true })
+              .eq('ws_id', wsId)
+              .eq('id', userId)
+              .not('email', 'is', null)
+              .neq('email', '');
 
         const { data: userGroups } = await sbAdmin
           .from('workspace_user_groups_users')
@@ -114,12 +138,18 @@ export default async function GuestLeadFollowUpPage({ params }: Props) {
             )}
             <FollowUpClient
               wsId={wsId}
+              workspaceName={workspace.name ?? undefined}
               userId={userId}
-              userName={user?.full_name ?? undefined}
-              userEmail={user?.email ?? undefined}
+              userName={
+                (canViewPrivateInfo
+                  ? user?.full_name
+                  : nameWithoutEmail(user?.full_name)) ?? undefined
+              }
+              userEmail={privateInfo?.email ?? undefined}
+              hasHiddenEmail={Boolean(emailCount)}
               userArchived={user?.archived ?? undefined}
               userArchivedUntil={user?.archived_until ?? undefined}
-              userNote={user?.note ?? undefined}
+              userNote={privateInfo?.note ?? undefined}
               emailCredentials={emailCreds ?? undefined}
               userGroups={
                 userGroups?.map((ug) => ({

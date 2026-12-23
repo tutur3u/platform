@@ -93,6 +93,29 @@ describe('route message preparation YouTube video inputs', () => {
       source: 'Mira',
     });
   });
+
+  it('keeps database error text out of the logs and the thrown error', async () => {
+    const logged = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    await expect(
+      persistLatestUserMessage({
+        processedMessages: [
+          { role: 'system', content: 'System prompt' },
+          { role: 'user', content: 'Hello' },
+        ],
+        chatId: 'chat_1',
+        insertChatMessage: vi.fn().mockResolvedValue({
+          error: { code: '23514', message: 'PRIVATE_CHAT_TEXT' },
+        }),
+        source: 'Mira',
+      })
+    ).rejects.toThrow('Failed to save user message');
+    expect(logged.mock.calls).toEqual([
+      ['Failed to save user message', { code: '23514' }],
+    ]);
+    logged.mockRestore();
+  });
 });
 
 describe('request-scoped user-message persistence', () => {

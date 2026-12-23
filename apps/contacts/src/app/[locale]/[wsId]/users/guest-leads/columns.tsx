@@ -14,6 +14,7 @@ import Link from 'next/link';
 export const getGuestLeadColumns = ({
   t,
   namespace,
+  extraData,
 }: ColumnGeneratorOptions<GuestUserLead>): ColumnDef<GuestUserLead>[] => [
   {
     accessorKey: 'id',
@@ -37,28 +38,33 @@ export const getGuestLeadColumns = ({
     ),
     cell: ({ row }) => <div>{row.getValue('full_name') || '-'}</div>,
   },
-  {
-    accessorKey: 'email',
-    header: ({ column }) => (
-      <DataTableColumnHeader
-        t={t}
-        column={column}
-        title={t(`${namespace}.email`)}
-      />
-    ),
-    cell: ({ row }) => <div>{row.getValue('email') || '-'}</div>,
-  },
-  {
-    accessorKey: 'phone',
-    header: ({ column }) => (
-      <DataTableColumnHeader
-        t={t}
-        column={column}
-        title={t(`${namespace}.phone`)}
-      />
-    ),
-    cell: ({ row }) => <div>{row.getValue('phone') || '-'}</div>,
-  },
+  // Without the permission, the rows have no email or phone number.
+  ...(extraData?.canViewPrivateInfo
+    ? ([
+        {
+          accessorKey: 'email',
+          header: ({ column }) => (
+            <DataTableColumnHeader
+              t={t}
+              column={column}
+              title={t(`${namespace}.email`)}
+            />
+          ),
+          cell: ({ row }) => <div>{row.getValue('email') || '-'}</div>,
+        },
+        {
+          accessorKey: 'phone',
+          header: ({ column }) => (
+            <DataTableColumnHeader
+              t={t}
+              column={column}
+              title={t(`${namespace}.phone`)}
+            />
+          ),
+          cell: ({ row }) => <div>{row.getValue('phone') || '-'}</div>,
+        },
+      ] satisfies ColumnDef<GuestUserLead>[])
+    : []),
   {
     accessorKey: 'attendance_count',
     header: ({ column }) => (

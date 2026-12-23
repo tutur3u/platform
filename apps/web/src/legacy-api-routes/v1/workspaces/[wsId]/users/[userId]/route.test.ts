@@ -1,3 +1,4 @@
+import { createDeleteClient } from '@tuturuuu/utils/finance/safe-delete.fixture';
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -54,6 +55,19 @@ import {
   DELETE,
   PUT,
 } from '@/app/api/v1/workspaces/[wsId]/users/[userId]/route';
+
+const cleared = {
+  email: null,
+  phone: '',
+  birthday: null,
+  gender: '',
+  ethnicity: '',
+  guardian: '',
+  national_id: '',
+  address: '',
+  note: '',
+};
+const clearedNames = { full_name: '', display_name: '', avatar_url: null };
 
 describe('workspace user write routes preserve audit actor context', () => {
   beforeEach(() => {
@@ -229,7 +243,53 @@ describe('workspace user write routes preserve audit actor context', () => {
     });
   });
 
+  it.each([
+    ['view_users_public_info', clearedNames],
+    ['view_users_private_info', cleared],
+  ])('keeps hidden fields for an editor with %s', async (allowed, visible) => {
+    getPermissionsMock.mockResolvedValue({
+      containsPermission: (permission: string) =>
+        permission === 'update_users' || permission === allowed,
+    });
+
+    const response = await PUT(
+      new NextRequest('http://localhost/api', {
+        method: 'PUT',
+        body: JSON.stringify({ ...cleared, ...clearedNames }),
+      }),
+      { params: Promise.resolve({ wsId: 'ws-1', userId: 'user-1' }) }
+    );
+
+    expect(response.status).toBe(200);
+    expect(adminRpcMock.mock.calls[0]?.[1].p_payload).toEqual(visible);
+  });
+
+  it('keeps a contact who has invoices', async () => {
+    getPermissionsMock.mockResolvedValue({ containsPermission: () => true });
+    const { client, deleted } = createDeleteClient({
+      finance_invoices: [{ customer_id: 'user-1', id: 'invoice-1' }],
+      workspace_users: [{ id: 'user-1', ws_id: 'ws-1' }],
+    });
+    createAdminClientMock.mockResolvedValue(client);
+
+    const response = await DELETE(
+      new NextRequest('http://localhost/api', { method: 'DELETE' }),
+      { params: Promise.resolve({ wsId: 'ws-1', userId: 'user-1' }) }
+    );
+
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toEqual({
+      code: 'CONTACT_IN_USE',
+      message: expect.stringContaining('still in use'),
+    });
+    expect(deleted).toEqual([]);
+  });
+
   it('deletes users through an admin RPC that forwards actor_auth_uid', async () => {
+    const { client, rpcCalls } = createDeleteClient({
+      workspace_users: [{ id: 'user-1', ws_id: 'ws-1' }],
+    });
+    createAdminClientMock.mockResolvedValue(client);
     getPermissionsMock.mockResolvedValue({
       containsPermission: (permission: string) => permission === 'delete_users',
     });
@@ -253,14 +313,16 @@ describe('workspace user write routes preserve audit actor context', () => {
       request,
     });
     expect(createClientMock).toHaveBeenCalledWith(request);
-    expect(adminRpcMock).toHaveBeenCalledWith(
-      'admin_delete_workspace_user_with_audit_actor',
-      {
-        p_ws_id: 'ws-1',
-        p_user_id: 'user-1',
-        p_actor_auth_uid: 'actor-auth-1',
-      }
-    );
+    expect(rpcCalls).toEqual([
+      [
+        'admin_delete_workspace_user_with_audit_actor',
+        {
+          p_ws_id: 'ws-1',
+          p_user_id: 'user-1',
+          p_actor_auth_uid: 'actor-auth-1',
+        },
+      ],
+    ]);
     expect(response.status).toBe(200);
   });
 });

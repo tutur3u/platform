@@ -1,5 +1,6 @@
 import { retarget } from '@tuturuuu/start-bridge/base-path';
 import { createNonce } from '@tuturuuu/start-bridge/csp';
+import { matchEndpoint } from '@tuturuuu/start-bridge/endpoints';
 import { classifyFunctionPathForBases } from '@tuturuuu/start-bridge/function-path';
 import { APP_BASE_HEADER } from '@tuturuuu/start-bridge/mounts';
 import { withBridgeRequest } from '@tuturuuu/start-bridge/request-context';
@@ -8,6 +9,7 @@ import {
   admitMountedMutation,
   isolateMountedRequest,
   refuseMountedSessionMinting,
+  refuseOtherOriginWrite,
   scopeMountedResponseCookies,
 } from '@tuturuuu/start-bridge/start/handler';
 import { createBridgeStartHandler } from '@tuturuuu/start-bridge/start/server-entry';
@@ -16,7 +18,10 @@ import { workerBuildInfo } from '@tuturuuu/utils/worker-build-info';
 import { isCalendarApexMountUrl } from '../lib/calendar-mount-hosts';
 import { proxy } from '../proxy';
 import { beforeLocalApiOwner, forwardToOwner } from './api-owner-routing';
-import { dispatchCalendarEndpoint } from './api-registry.server';
+import {
+  calendarEndpoints,
+  dispatchCalendarEndpoint,
+} from './api-registry.server';
 import { registerCalendarServerApiPaths } from './calendar-api-server';
 import { calendarBase, calendarMounts } from './calendar-mount';
 import { isCalendarStagingArtifact } from './deployment-profile';
@@ -164,6 +169,16 @@ async function dispatchCalendarRequest(
     });
     if (rejected) return rejected;
     request = isolateMountedRequest(request, mountedCookies);
+  } else {
+    const rejected = refuseOtherOriginWrite({
+      app: 'calendar',
+      appPath: path,
+      env,
+      request,
+      routePattern: (value) =>
+        matchEndpoint(calendarEndpoints, value)?.endpoint.pattern,
+    });
+    if (rejected) return rejected;
   }
   if (
     path === CALENDAR_LEGACY_FUNCTION_BASE ||

@@ -111,6 +111,8 @@ async function pinnedServingState({ base, worker, read }) {
  * Inspect the services response cf asked for. Returns the payload to send cf:
  * the same bytes, or the same JSON with only
  * `result.default_environment.script.last_deployed_from` deleted.
+ * satellite-upload-gate-secret-ack.mjs passes its own Worker, state check and
+ * log text; the defaults are Drive's.
  */
 export async function acknowledgeDriveServingScriptApi({
   payload,
@@ -121,9 +123,12 @@ export async function acknowledgeDriveServingScriptApi({
   now = Date.now,
   log = (line) => console.error(line),
   summaryPath = process.env.GITHUB_STEP_SUMMARY,
+  accepts = isAckWorker,
+  servingState = pinnedServingState,
+  serving = `serving version ${ACK_VERSION_ID} (#${ACK_VERSION_NUMBER}) of deployment ${ACK_DEPLOYMENT_ID} is the acknowledged script-API upload`,
 }) {
   const unchanged = { payload, acknowledged: false };
-  if (!isAckWorker(worker)) return unchanged;
+  if (!accepts(worker)) return unchanged;
   let parsed;
   try {
     parsed = JSON.parse(payload.toString('utf8'));
@@ -137,7 +142,7 @@ export async function acknowledgeDriveServingScriptApi({
   else if (!isBeforeExpiry(now())) reason = 'expired';
   else {
     try {
-      reason = await pinnedServingState({ base, worker, read });
+      reason = await servingState({ base, worker, read });
     } catch {
       reason = 'history read';
     }
@@ -148,7 +153,7 @@ export async function acknowledgeDriveServingScriptApi({
     );
     return unchanged;
   }
-  const line = `removed last_deployed_from=api from the services response for ${worker}: serving version ${ACK_VERSION_ID} (#${ACK_VERSION_NUMBER}) of deployment ${ACK_DEPLOYMENT_ID} is the acknowledged script-API upload`;
+  const line = `removed last_deployed_from=api from the services response for ${worker}: ${serving}`;
   if (summaryPath) appendFileSync(summaryPath, `${line}\n`);
   log(`Satellite upload gate ${line}`);
   delete service.default_environment.script.last_deployed_from;

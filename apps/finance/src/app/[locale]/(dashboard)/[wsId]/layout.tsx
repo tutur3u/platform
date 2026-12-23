@@ -28,7 +28,7 @@ import { type ReactNode, Suspense } from 'react';
 import { FinanceDashboardProvider } from '@/components/finance-dashboard-provider';
 import { SidebarProvider } from '@/context/sidebar-context';
 import { isFeeLockEnabled } from '@/lib/fee-lock-access';
-import { isFinanceInvoicesEnabled } from '@/lib/invoices-module';
+import { getFinanceInvoicesState } from '@/lib/invoices-state';
 import NavbarActions from '../../navbar-actions';
 import { UserNav } from '../../user-nav';
 import { getNavigationLinks } from './navigation';
@@ -73,14 +73,17 @@ export default async function Layout({ children, params }: LayoutProps) {
   const workspaceSlug = toWorkspaceSlug(wsId, {
     personal: !!workspace.personal,
   });
-  const [permissions, currency, invoicesEnabled] = await Promise.all([
+  const [permissions, currency, invoicesState] = await Promise.all([
     getPermissions({ user, wsId }),
     getWorkspaceConfig(wsId, 'DEFAULT_CURRENCY'),
-    isFinanceInvoicesEnabled(wsId),
+    getFinanceInvoicesState(wsId),
   ]);
+  const invoicesEnabled = invoicesState === 'on';
+  // A failed lookup keeps the sidebar entries: they lead to a retry page.
+  const invoicesListed = invoicesState !== 'off';
   // Skip the secret read unless this member can see invoices.
   const feeLockEnabled =
-    invoicesEnabled &&
+    invoicesListed &&
     permissions &&
     !permissions.withoutPermission('view_invoices')
       ? await isFeeLockEnabled(wsId)
@@ -110,7 +113,7 @@ export default async function Layout({ children, params }: LayoutProps) {
           defaultCollapsed={defaultCollapsed}
           links={await getNavigationLinks({
             feeLockEnabled,
-            invoicesEnabled,
+            invoicesEnabled: invoicesListed,
             permissions: permissions ?? undefined,
             personalOrWsId: workspaceSlug,
           })}

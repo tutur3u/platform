@@ -36,6 +36,7 @@ export type RetryAfterInit = {
 
 export type RetryAfterDependencies = {
   defaultSignal?: AbortSignal | undefined;
+  maxRetries?: number | undefined;
   /** Defaults to the server or browser total cap for this runtime. */
   maxTotalDelayMs?: number;
   random?: () => number;
@@ -124,6 +125,7 @@ export function withRetryAfter<Init extends RetryAfterInit>(
       ? RETRY_AFTER_POLICY.serverMaxTotalDelayMs
       : RETRY_AFTER_POLICY.maxTotalDelayMs,
     defaultSignal,
+    maxRetries = RETRY_AFTER_POLICY.maxRetries,
     random = Math.random,
     sleep = abortableSleep,
   }: RetryAfterDependencies = {}
@@ -146,10 +148,7 @@ export function withRetryAfter<Init extends RetryAfterInit>(
     let waitedMs = 0;
     for (let attempt = 0; ; attempt += 1) {
       const response = await send(path, request);
-      if (
-        attempt >= RETRY_AFTER_POLICY.maxRetries ||
-        !RETRY_STATUSES.has(response.status)
-      ) {
+      if (attempt >= maxRetries || !RETRY_STATUSES.has(response.status)) {
         return response;
       }
       const seconds = parseRetryAfterSeconds(

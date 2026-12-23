@@ -36,7 +36,6 @@ import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import { LoadingRegion, Skeleton } from '@tuturuuu/ui/skeleton';
 import { toast } from '@tuturuuu/ui/sonner';
-import { convertCurrency } from '@tuturuuu/utils/exchange-rates';
 import { cn, getCurrencyLocale } from '@tuturuuu/utils/format';
 import { resolveAutoTimezone } from '@tuturuuu/utils/timezone';
 import dayjs from 'dayjs';
@@ -66,17 +65,25 @@ import {
   FINANCE_HIDDEN_COMPACT_AMOUNT,
   useFinanceConfidentialVisibility,
 } from '../shared/use-finance-confidential-visibility';
+import { getDeleteWarningKey } from './delete-warning';
 import { TransactionForm } from './form';
 import {
   getTransactionStatsWithInternalApi,
   listInfiniteTransactionsWithInternalApi,
   listTransactionPeriodsWithInternalApi,
+  type TransactionResponse,
 } from './internal-api';
 import { PeriodBreakdownPanel } from './period-charts';
 import { invalidateTransactionMutationQueries } from './query-invalidation';
 import { TransactionCard } from './transaction-card';
+import {
+  rowsReportCurrency,
+  serverTotalsCurrency,
+  sumTransactionFlows,
+} from './transaction-flows';
 import { TransactionStatistics } from './transaction-statistics';
 import { mergeLinkedTransferTransactions } from './transfer-merge';
+import { useTransactionDeleteErrorToast } from './use-transaction-delete-error-toast';
 
 interface InfiniteTransactionsListProps {
   wsId: string;
@@ -103,12 +110,6 @@ interface InfiniteTransactionsListProps {
   permissionRequestUser?: FinancePermissionRequestUser | null;
 }
 
-interface TransactionResponse {
-  data: Transaction[];
-  nextCursor: string | null;
-  hasMore: boolean;
-}
-
 interface GroupedTransactions {
   date: string;
   label: string;
@@ -120,6 +121,7 @@ interface GroupedTransactions {
     totalExpense: number;
     netTotal: number;
     transactionCount: number;
+    currency?: string;
     hasRedactedAmounts?: boolean;
   };
 }
@@ -145,6 +147,7 @@ export function InfiniteTransactionsList({
   permissionRequestUser,
 }: InfiniteTransactionsListProps) {
   const t = useTranslations();
+  const showDeleteError = useTransactionDeleteErrorToast(wsId);
   const locale = useLocale();
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -193,23 +196,17 @@ export function InfiniteTransactionsList({
   };
 
   const deleteMutation = useMutation({
-    mutationFn: (transactionId: string) =>
-      deleteTransaction(wsId, transactionId),
+    mutationFn: (id: string) => deleteTransaction(wsId, id),
     onSuccess: () => {
       toast.success(t('ws-transactions.transaction_deleted'));
       handleTransactionUpdate();
       setTransactionToDelete(null);
     },
-    onError: (error: Error) => {
-      toast.error(
-        error.message || t('ws-transactions.failed_to_delete_transaction')
-      );
+    onError: (error) => {
+      const fallback = t('ws-transactions.failed_to_delete_transaction');
+      showDeleteError(error, fallback);
     },
   });
-
-  const handleDeleteClick = (transaction: Transaction) => {
-    setTransactionToDelete(transaction);
-  };
 
   const handleConfirmDelete = () => {
     if (transactionToDelete?.id) {
@@ -507,6 +504,7 @@ export function InfiniteTransactionsList({
             totalIncome: period.totalIncome,
             totalExpense: period.totalExpense,
             netTotal: period.netTotal,
+            currency: period.currency,
             transactionCount: transactions.length,
             hasRedactedAmounts: period.hasRedactedAmounts,
           },
@@ -653,67 +651,31 @@ export function InfiniteTransactionsList({
         // Use pre-computed period stats if available (for period-based views)
         const hasPeriodStats = !!group.periodStats;
 
-        // Helper to convert a transaction amount to the target currency
-        const convertTxAmount = (tx: Transaction): number => {
-          const amt = tx.amount || 0;
-          if (
-            tx.wallet_currency &&
-            currency &&
-            tx.wallet_currency.toUpperCase() !== currency.toUpperCase() &&
-            exchangeRates.length > 0
-          ) {
-            return (
-              convertCurrency(
-                amt,
-                tx.wallet_currency,
-                currency,
-                exchangeRates
-              ) ?? amt
-            );
-          }
-          return amt;
-        };
-
-        // Detect if any transaction requires currency conversion
-        const hasConvertedAmounts = group.transactions.some(
-          (tx: Transaction) =>
-            tx.wallet_currency &&
-            currency &&
-            tx.wallet_currency.toUpperCase() !== currency.toUpperCase()
+        const periodCurrency = serverTotalsCurrency(
+          group.periodStats,
+          group.transactions,
+          currency
         );
-
-        // When mixed currencies exist, always use client-side conversion
-        // because server periodStats sum raw amounts without currency conversion
-        const useClientSideStats = hasConvertedAmounts;
-
-        // Calculate stats from transactions if not pre-computed (or forced by mixed currencies)
-        const dailyTotal =
-          hasPeriodStats && !useClientSideStats
-            ? group.periodStats!.netTotal
-            : group.transactions.reduce(
-                (sum: number, transaction: Transaction) => {
-                  if (
-                    transaction.amount === null &&
-                    transaction.is_amount_confidential
-                  ) {
-                    return sum;
-                  }
-                  return sum + convertTxAmount(transaction);
-                },
-                0
-              );
+        const useClientSideStats = !periodCurrency;
+        const groupCurrency =
+          periodCurrency ??
+          rowsReportCurrency(group.transactions) ??
+          currency ??
+          'USD';
+        const {
+          totalIncome: income,
+          totalExpense: expense,
+          netTotal: dailyTotal,
+          hasRedactedAmounts,
+        } = hasPeriodStats && !useClientSideStats
+          ? group.periodStats!
+          : sumTransactionFlows(
+              group.transactions,
+              groupCurrency,
+              exchangeRates
+            );
 
         const isPositive = dailyTotal >= 0;
-
-        const hasRedactedAmounts =
-          hasPeriodStats && !useClientSideStats
-            ? group.periodStats!.hasRedactedAmounts
-            : hasConvertedAmounts ||
-              group.transactions.some(
-                (transaction: Transaction) =>
-                  transaction.amount === null &&
-                  transaction.is_amount_confidential
-              );
 
         const allAmountsRedacted =
           hasPeriodStats && !useClientSideStats
@@ -734,32 +696,6 @@ export function InfiniteTransactionsList({
         const transactionCount = hasPeriodStats
           ? group.periodStats!.transactionCount
           : group.transactions.length;
-
-        let income: number;
-        let expense: number;
-
-        if (hasPeriodStats && !useClientSideStats) {
-          income = group.periodStats!.totalIncome;
-          expense = group.periodStats!.totalExpense;
-        } else {
-          let incomeSum = 0;
-          let expenseSum = 0;
-          group.transactions.forEach((transaction: Transaction) => {
-            if (
-              transaction.amount === null &&
-              transaction.is_amount_confidential
-            )
-              return;
-            const converted = convertTxAmount(transaction);
-            if (converted > 0) {
-              incomeSum += converted;
-            } else {
-              expenseSum += converted;
-            }
-          });
-          income = incomeSum;
-          expense = expenseSum;
-        }
 
         return (
           <div
@@ -805,10 +741,10 @@ export function InfiniteTransactionsList({
                             {areNumbersHidden
                               ? FINANCE_HIDDEN_COMPACT_AMOUNT
                               : Intl.NumberFormat(
-                                  getCurrencyLocale(currency || 'USD'),
+                                  getCurrencyLocale(groupCurrency),
                                   {
                                     style: 'currency',
-                                    currency: currency || 'USD',
+                                    currency: groupCurrency,
                                     notation: 'compact',
                                     maximumFractionDigits: 1,
                                   }
@@ -823,10 +759,10 @@ export function InfiniteTransactionsList({
                             {areNumbersHidden
                               ? FINANCE_HIDDEN_COMPACT_AMOUNT
                               : Intl.NumberFormat(
-                                  getCurrencyLocale(currency || 'USD'),
+                                  getCurrencyLocale(groupCurrency),
                                   {
                                     style: 'currency',
-                                    currency: currency || 'USD',
+                                    currency: groupCurrency,
                                     notation: 'compact',
                                     maximumFractionDigits: 1,
                                   }
@@ -873,10 +809,10 @@ export function InfiniteTransactionsList({
                           {areNumbersHidden
                             ? FINANCE_HIDDEN_AMOUNT
                             : `${hasRedactedAmounts ? '≈ ' : ''}${Intl.NumberFormat(
-                                getCurrencyLocale(currency || 'USD'),
+                                getCurrencyLocale(groupCurrency),
                                 {
                                   style: 'currency',
-                                  currency: currency || 'USD',
+                                  currency: groupCurrency,
                                   minimumFractionDigits: 0,
                                   maximumFractionDigits: 0,
                                   signDisplay: 'always',
@@ -953,9 +889,9 @@ export function InfiniteTransactionsList({
                             undefined,
                         }}
                         wsId={wsId}
-                        currency={currency}
+                        currency={groupCurrency}
                         onEdit={() => handleTransactionClick(transaction)}
-                        onDelete={() => handleDeleteClick(transaction)}
+                        onDelete={() => setTransactionToDelete(transaction)}
                         canEdit={canUpdateTransactions}
                         canDelete={canDeleteTransactions}
                         showCreator={!isPersonalWorkspace}
@@ -996,11 +932,12 @@ export function InfiniteTransactionsList({
                     transactions={group.transactions}
                     viewMode={viewMode}
                     periodStart={group.date}
-                    currency={currency}
+                    currency={groupCurrency}
                     timezone={resolvedTimezone}
                     periodStats={group.periodStats}
                     workspaceId={wsId}
                     walletId={walletId}
+                    filters={buildQueryInput()}
                   />
                 </div>
               </aside>
@@ -1125,7 +1062,7 @@ export function InfiniteTransactionsList({
           <AlertDialogHeader>
             <AlertDialogTitle>{t('ws-transactions.delete')}</AlertDialogTitle>
             <AlertDialogDescription>
-              {t('ws-transactions.confirm_delete_transaction')}
+              {t(getDeleteWarningKey(transactionToDelete))}
               {transactionToDelete?.description && (
                 <span className="mt-2 block font-medium text-foreground">
                   "{transactionToDelete.description}"

@@ -284,7 +284,7 @@ describe('users-core products/options route', () => {
     );
   });
 
-  it('keeps stock quantities, prices, and stock changes for callers with catalog and stock permissions', async () => {
+  it('keeps stock quantities and prices, without stock changes, for callers with catalog and stock permissions', async () => {
     mocks.getUserGroupRoutePermissions.mockResolvedValue(
       makePermissions('view_inventory_catalog', 'view_stock_quantity')
     );
@@ -312,7 +312,8 @@ describe('users-core products/options route', () => {
         warehouse_id: WAREHOUSE_ID,
       }),
     ]);
-    expect(body.data[0].product_stock_changes).toHaveLength(1);
+    expect(body.data[0]).not.toHaveProperty('product_stock_changes');
+    expect(JSON.stringify(body)).not.toContain('@');
   });
 
   it('denies callers with neither inventory catalog nor update_user_groups permission', async () => {

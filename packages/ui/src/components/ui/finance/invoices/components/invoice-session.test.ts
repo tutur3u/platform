@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   classifyInvoiceCreateFailure,
+  invoiceRefusalReason,
   isSessionExpiredRequestError,
 } from './invoice-session';
 
@@ -50,5 +51,36 @@ describe('invoice create failure triage', () => {
       undefined,
     ])
       expect(classifyInvoiceCreateFailure(error)).toBe('unknown');
+  });
+});
+
+describe('invoice refusal reason', () => {
+  const t = (key: string) => key;
+
+  it('explains known refusals in the reader language', () => {
+    expect(
+      invoiceRefusalReason(
+        Object.assign(withStatus(409), { code: 'INVOICE_TOTAL_MISMATCH' }),
+        t
+      )
+    ).toBe('ws-invoices.total_mismatch');
+    expect(
+      invoiceRefusalReason(
+        Object.assign(withStatus(409), {
+          code: 'INVOICE_CURRENCY_CHANGE_NOT_ALLOWED',
+        }),
+        t
+      )
+    ).toBe('ws-invoices.wallet_currency_refused');
+    expect(
+      invoiceRefusalReason(new Error('Promotion usage limit reached'), t)
+    ).toBe('ws-invoices.promotion_limit_reached');
+  });
+
+  it('passes other messages through and leaves the rest to the caller', () => {
+    expect(invoiceRefusalReason(new Error('Invalid invoice wallet'), t)).toBe(
+      'Invalid invoice wallet'
+    );
+    expect(invoiceRefusalReason('offline', t)).toBe('');
   });
 });

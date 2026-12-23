@@ -3,9 +3,12 @@ import {
   formatTutoringDate,
   formatTutoringTimeRange,
   getTutoringWeekdayLabel,
+  hasTutoringClassOn,
   selectTutoringClassTime,
+  selectTutoringShiftSchedule,
   TUTORING_VALUE_UNKNOWN,
   type TutoringClassTimeSession,
+  type TutoringShiftScheduleRule,
 } from './tutoring-message-values';
 
 const classAt = (
@@ -243,5 +246,138 @@ describe('official class time', () => {
         )
       ).toBe('07:00-08:00');
     });
+  });
+});
+
+describe('class days', () => {
+  it('counts a scheduled class on its local date, whatever its time', () => {
+    const classes = [
+      // 07:00 on 23 December and 06:30 on the 24th in Vietnam.
+      classAt('2026-12-23T00:00:00Z', '2026-12-23T01:00:00Z'),
+      classAt('2026-12-23T23:30:00Z', '2026-12-24T01:00:00Z'),
+    ];
+    expect(hasTutoringClassOn(classes, '2026-12-23')).toBe(true);
+    expect(hasTutoringClassOn(classes, '2026-12-24')).toBe(true);
+    expect(hasTutoringClassOn(classes, '2026-12-22')).toBe(false);
+  });
+
+  it('ignores a cancelled class and an unreadable time', () => {
+    const end = '2026-12-23T01:00:00Z';
+    expect(
+      hasTutoringClassOn(
+        [
+          classAt('2026-12-23T00:00:00Z', end, { status: 'cancelled' }),
+          classAt('soon', end),
+        ],
+        '2026-12-23'
+      )
+    ).toBe(false);
+  });
+});
+
+describe('official schedule from shift rules', () => {
+  const shift = (
+    label: string,
+    hours: string,
+    classWeekdays: number[],
+    tutoringStartTime: string,
+    weekdays = classWeekdays,
+    durationMinutes = 45
+  ): TutoringShiftScheduleRule => {
+    const [classStartTime = '', classEndTime] = hours.split('-');
+    return {
+      classStartTime,
+      classWeekdays,
+      durationMinutes,
+      label,
+      tutoringStartTime,
+      weekdays,
+      ...(classEndTime ? { classEndTime } : {}),
+    };
+  };
+  const evening = shift('Ca A', '18:00-19:30', [1, 3, 5], '17:15', [3, 5]);
+  const rules = [
+    evening,
+    shift('Ca B', '18:00-19:30', [2, 4], '17:15'),
+    shift('Ca C', '08:00-09:30', [0, 6], '09:30', [0, 6], 60),
+    shift('Ca D', '18:00-19:30', [0, 6], '17:15'),
+    shift('Ca E', '19:00', [0, 6], '18:15'),
+  ];
+  // 2026-12-21 is a Monday.
+  const select = (
+    date: string,
+    startTime = '17:15:00',
+    options: { assignedShift?: string; durationMinutes?: number } = {},
+    from = rules
+  ) =>
+    selectTutoringShiftSchedule(from, {
+      date,
+      durationMinutes: 45,
+      startTime,
+      ...options,
+    });
+
+  it.each([
+    ['Monday', '2026-12-21', TUTORING_VALUE_UNKNOWN],
+    ['Tuesday', '2026-12-22', '18:00–19:30 · T3, T5'],
+    ['Wednesday', '2026-12-23', '18:00–19:30 · T2, T4, T6'],
+    ['Thursday', '2026-12-24', '18:00–19:30 · T3, T5'],
+    ['Friday', '2026-12-25', '18:00–19:30 · T2, T4, T6'],
+    ['Saturday', '2026-12-26', '18:00–19:30 · CN, T7'],
+    ['Sunday', '2026-12-27', '18:00–19:30 · CN, T7'],
+  ])('matches 17:15 on %s by weekday as well as time', (_, date, expected) => {
+    expect(select(date)).toBe(expected);
+  });
+
+  it('shows only the parts a shift has, never its name', () => {
+    expect(select('2026-12-26', '18:15')).toBe('19:00 · CN, T7');
+    const { classWeekdays: _, ...withoutDays } = evening;
+    expect(select('2026-12-23', '17:15', {}, [withoutDays])).toBe(
+      '18:00–19:30'
+    );
+  });
+
+  it('does not guess when no shift or more than one fits', () => {
+    expect(select('2026-12-23', '16:30')).toBe(TUTORING_VALUE_UNKNOWN);
+    expect(select('2026-12-23', '17:15', { durationMinutes: 60 })).toBe(
+      TUTORING_VALUE_UNKNOWN
+    );
+    expect(select('soon')).toBe(TUTORING_VALUE_UNKNOWN);
+    expect(select('2026-12-23', '17:15', {}, [])).toBe(TUTORING_VALUE_UNKNOWN);
+    const second = shift('Ca F', '19:30-21:00', [3], '17:15');
+    expect(select('2026-12-23', '17:15', {}, [...rules, second])).toBe(
+      TUTORING_VALUE_UNKNOWN
+    );
+    // The class's own shift settles which of the two it is.
+    expect(
+      select('2026-12-23', '17:15', { assignedShift: 'Ca F' }, [
+        ...rules,
+        second,
+      ])
+    ).toBe('19:30–21:00 · T4');
+  });
+
+  it("prefers the class's own shift and stops when the slot belongs to another", () => {
+    expect(select('2026-12-23', '17:15', { assignedShift: 'Ca A' })).toBe(
+      '18:00–19:30 · T2, T4, T6'
+    );
+    expect(select('2026-12-23', '17:15', { assignedShift: 'Ca B' })).toBe(
+      TUTORING_VALUE_UNKNOWN
+    );
+    // A moved session fits no shift, so nothing contradicts the class's own.
+    expect(select('2026-12-21', '14:00', { assignedShift: 'Ca B' })).toBe(
+      '18:00–19:30 · T3, T5'
+    );
+    // The class belonged to a shift that no longer exists, not to this one.
+    expect(select('2026-12-23', '17:15', { assignedShift: 'Ca X' })).toBe(
+      TUTORING_VALUE_UNKNOWN
+    );
+    // Two shifts with the assigned name do not tell which one it is.
+    expect(
+      select('2026-12-21', '14:00', { assignedShift: 'Ca A' }, [
+        evening,
+        shift('Ca A', '16:00-17:30', [0], '15:15'),
+      ])
+    ).toBe(TUTORING_VALUE_UNKNOWN);
   });
 });

@@ -1,6 +1,6 @@
-import { createClient } from '@tuturuuu/supabase/next/server';
 import { getTranslations } from 'next-intl/server';
 import StatisticCard from '@/components/cards/StatisticCard';
+import { getWorkspaceCronReader } from '@/lib/managed-cron/workspace-reader';
 
 export default async function JobsStatistics({
   wsId,
@@ -10,22 +10,14 @@ export default async function JobsStatistics({
   className?: string;
   redirect?: boolean;
 }) {
-  const supabase = await createClient();
+  const reader = await getWorkspaceCronReader(wsId);
+  if (!reader) return null;
   const t = await getTranslations();
 
-  const enabled = true;
-
-  const { count } = enabled
-    ? await supabase
-        .from('workspace_cron_jobs')
-        .select('*', {
-          count: 'exact',
-          head: true,
-        })
-        .eq('ws_id', wsId)
-    : { count: 0 };
-
-  if (!enabled) return null;
+  const { count } = await reader.sbAdmin
+    .from('workspace_cron_jobs')
+    .select('id', { count: 'exact', head: true })
+    .eq('ws_id', reader.wsId);
 
   return (
     <StatisticCard

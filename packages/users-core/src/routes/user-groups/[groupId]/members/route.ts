@@ -1,4 +1,7 @@
-import { getGroupRouteReadScope } from '@tuturuuu/users-core/lib/user-groups/contacts-route-read-scope';
+import {
+  canReachGroupForMemberChange,
+  getGroupRouteReadScope,
+} from '@tuturuuu/users-core/lib/user-groups/contacts-route-read-scope';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { revalidateUserGroupCache } from '@tuturuuu/users-core/lib/user-groups/revalidate';
 import { getUserGroupRoutePermissions } from '@tuturuuu/users-core/lib/user-groups/route-auth';
@@ -29,6 +32,7 @@ export async function GET(req: Request, { params }: Params) {
   const { searchParams } = new URL(req.url);
   const offset = Number.parseInt(searchParams.get('offset') ?? '0', 10);
   const limit = Number.parseInt(searchParams.get('limit') ?? '10', 10);
+  const namesOnly = searchParams.get('fields') === 'names';
 
   // Check permissions
   const permissions = await getUserGroupRoutePermissions(wsId, req);
@@ -79,6 +83,7 @@ export async function GET(req: Request, { params }: Params) {
       limit,
       canViewPersonalInfo,
       canViewPublicInfo,
+      namesOnly,
     });
 
     return NextResponse.json(page);
@@ -129,11 +134,24 @@ export async function POST(req: Request, { params }: Params) {
     );
   }
 
-  const sbAdmin = await createAdminClient();
   const actorAuthUid = await resolveRequestActorAuthUid(req);
   if (!actorAuthUid)
     return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+  if (
+    !(await canReachGroupForMemberChange(
+      req,
+      permissions,
+      groupId,
+      actorAuthUid
+    ))
+  ) {
+    return NextResponse.json(
+      { message: 'Workspace user group not found' },
+      { status: 404 }
+    );
+  }
 
+  const sbAdmin = await createAdminClient();
   const { error: groupError } = await sbAdmin
     .schema('private')
     .rpc('admin_upsert_workspace_user_group_members_with_audit_actor', {

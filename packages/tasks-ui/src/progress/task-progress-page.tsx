@@ -39,6 +39,7 @@ import {
 } from './task-progress-panels';
 import { QuickLogProgressDialog } from './task-progress-quick-log-dialog';
 import { RecommendationsPanel } from './task-progress-recommendations-panel';
+import { today } from './task-progress-shared';
 import { TaskProgressWritingPackCard } from './task-progress-writing-pack-card';
 import { useTaskProgressIntelligence } from './use-task-progress-intelligence';
 
@@ -55,7 +56,6 @@ interface TaskProgressPageProps {
   wsId: string;
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
 const AUTOMATIC_METRIC_KINDS = new Set([
   'focus_sessions',
   'minutes',
@@ -139,10 +139,14 @@ export function TaskProgressPage({
     queryKey: [...queryRoot, 'goals'],
     queryFn: () => listTaskProgressGoals(wsId, { status: 'active' }),
   });
+  const currentDay = today();
   const statsQuery = useQuery({
-    queryKey: [...queryRoot, 'stats', selectedMetric?.id],
+    queryKey: [...queryRoot, 'stats', selectedMetric?.id, currentDay],
     queryFn: () =>
-      getTaskProgressStats(wsId, { metric_id: selectedMetric?.id }),
+      getTaskProgressStats(wsId, {
+        metric_id: selectedMetric?.id,
+        today: currentDay,
+      }),
     enabled: metrics.length > 0,
   });
   const leaderboardsQuery = useQuery({

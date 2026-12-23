@@ -20,6 +20,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useFinanceHref } from '../../finance-route-context';
+import { useFinanceDeleteError } from '../../use-finance-delete-error';
 import { invalidateWalletMutationQueries } from '../query-invalidation';
 
 interface WalletDeleteButtonProps {
@@ -37,6 +38,7 @@ export function WalletDeleteButton({
   const router = useRouter();
   const financeHref = useFinanceHref();
   const queryClient = useQueryClient();
+  const deleteErrorText = useFinanceDeleteError();
   const [isDeleting, setIsDeleting] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
 
@@ -51,9 +53,7 @@ export function WalletDeleteButton({
       router.refresh();
     } catch (error) {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t('ws-wallets.failed_to_delete_wallet')
+        deleteErrorText(error, t('ws-wallets.failed_to_delete_wallet'))
       );
     } finally {
       setIsDeleting(false);

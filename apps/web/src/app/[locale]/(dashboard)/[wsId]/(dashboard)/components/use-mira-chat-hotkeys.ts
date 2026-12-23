@@ -1,6 +1,7 @@
 'use client';
 
 import { formatForDisplay, useHotkey } from '@tanstack/react-hotkeys';
+import { useInDesktopShell } from '@tuturuuu/ui/hooks/use-desktop-shell';
 import { useMemo, useState } from 'react';
 import {
   HOTKEY_CREDIT_SOURCE,
@@ -34,6 +35,7 @@ export function useMiraChatHotkeys({
   onToggleViewOnly,
 }: UseMiraChatHotkeysParams) {
   const [modelPickerHotkeySignal, setModelPickerHotkeySignal] = useState(0);
+  const inDesktopShell = useInDesktopShell();
 
   const hotkeyLabels = useMemo(
     () => ({
@@ -87,7 +89,7 @@ export function useMiraChatHotkeys({
       onToggleViewOnly();
     },
     {
-      enabled: hasMessages,
+      enabled: hasMessages && !inDesktopShell,
       preventDefault: true,
     }
   );

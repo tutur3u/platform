@@ -15,6 +15,7 @@ import {
 } from './testing/education-scope-fixtures';
 import { createFakeSupabase } from './testing/fake-supabase';
 
+vi.mock('./class-scope', () => ({ requireClassScope: vi.fn() }));
 vi.mock('@tuturuuu/education-core/education/access', () => ({
   requireEducationWorkspaceAccess: vi.fn(),
 }));

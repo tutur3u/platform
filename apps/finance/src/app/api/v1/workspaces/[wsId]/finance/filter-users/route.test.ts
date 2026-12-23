@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   eq: vi.fn(),
   order: vi.fn(),
   range: vi.fn(),
-  invoicesEnabled: vi.fn(),
+  invoicesDenial: vi.fn(),
 }));
 vi.mock('@tuturuuu/apis/finance/request-access', () => ({
   getFinanceRouteContext: mocks.access,
@@ -17,9 +17,7 @@ vi.mock('@tuturuuu/finance-core/route-auth', () => ({
   resolveFinanceRouteAuthContext: mocks.auth,
 }));
 vi.mock('@/lib/invoice-route-access', () => ({
-  readFinanceInvoicesEnabled: mocks.invoicesEnabled,
-  financeInvoicesDisabledResponse: () =>
-    Response.json({ code: 'FINANCE_INVOICES_DISABLED' }, { status: 404 }),
+  financeInvoicesDenial: mocks.invoicesDenial,
 }));
 
 import { GET } from './route';
@@ -64,18 +62,15 @@ beforeEach(() => {
   mocks.eq.mockReturnValue({ order: mocks.order });
   mocks.order.mockReturnValue({ range: mocks.range });
   mocks.range.mockResolvedValue({ data: [], error: null });
-  mocks.invoicesEnabled.mockResolvedValue(true);
+  mocks.invoicesDenial.mockResolvedValue(null);
 });
 
 describe('invoice creator options', () => {
-  it('answers 404 without reading invoices when the Invoices module is off', async () => {
-    mocks.invoicesEnabled.mockResolvedValue(false);
-    const response = await request();
-    expect(response.status).toBe(404);
-    expect(await response.json()).toEqual({
-      code: 'FINANCE_INVOICES_DISABLED',
-    });
-    expect(mocks.invoicesEnabled).toHaveBeenCalledWith(
+  it('returns the module refusal without reading invoices', async () => {
+    const denial = Response.json({}, { status: 503 });
+    mocks.invoicesDenial.mockResolvedValue(denial);
+    expect(await request()).toBe(denial);
+    expect(mocks.invoicesDenial).toHaveBeenCalledWith(
       { from: mocks.from },
       'workspace'
     );
@@ -194,4 +189,156 @@ describe('invoice creator options', () => {
     expect((await request()).status).toBe(403);
     expect(mocks.from).not.toHaveBeenCalled();
   });
+});
+
+describe('customer options', () => {
+  const contact = {
+    id: 'contact',
+    full_name: 'Synthetic Person',
+    display_name: 'Synthetic',
+    email: 'person@example.invalid',
+    avatar_url: 'https://example.invalid/avatar.png',
+  };
+  const sessionFrom = vi.fn();
+  const list = () =>
+    GET(
+      new Request(
+        'http://localhost/api/v1/workspaces/ws/finance/filter-users?type=all'
+      ),
+      { params: Promise.resolve({ wsId: 'alias' }) }
+    );
+  const grant = (...granted: string[]) =>
+    mocks.access.mockResolvedValue({
+      context: {
+        normalizedWsId: 'workspace',
+        permissions: {
+          withoutPermission: (permission: string) =>
+            !granted.includes(permission),
+        },
+        sbAdmin: { from: mocks.from },
+        supabase: { from: sessionFrom },
+      },
+    });
+
+  beforeEach(() => {
+    mocks.order.mockResolvedValue({ data: [contact], error: null });
+  });
+
+  it('returns names and pictures without email to people who view transactions', async () => {
+    grant('view_transactions');
+    const response = await list();
+    expect(response.status).toBe(200);
+    const { email: _email, ...visible } = contact;
+    expect(await response.json()).toEqual({ users: [visible] });
+    expect(mocks.from).toHaveBeenCalledWith('workspace_users');
+    expect(mocks.eq).toHaveBeenCalledWith('ws_id', 'workspace');
+    expect(sessionFrom).not.toHaveBeenCalled();
+  });
+
+  it('adds email with the private contact permission', async () => {
+    grant('view_transactions', 'view_users_private_info');
+    expect(await (await list()).json()).toEqual({ users: [contact] });
+  });
+
+  it('leaves out names that repeat the email without that permission', async () => {
+    const unnamed = {
+      ...contact,
+      full_name: null,
+      display_name: 'Person@example.invalid',
+    };
+    mocks.order.mockResolvedValue({ data: [unnamed], error: null });
+    grant('view_transactions');
+    const { email: _email, ...visible } = { ...unnamed, display_name: null };
+    expect(await (await list()).json()).toEqual({ users: [visible] });
+    grant('view_transactions', 'view_users_private_info');
+    expect(await (await list()).json()).toEqual({ users: [unnamed] });
+  });
+
+  it('applies the same rule to transaction creators', async () => {
+    const creators = [
+      { id: 'a', display_name: contact.email, full_name: 'Full Name' },
+      { id: 'b', display_name: contact.email, full_name: null },
+      { id: 'c', display_name: 'Named', full_name: null },
+    ].map((creator) => ({ ...creator, email: contact.email }));
+    mocks.eq.mockResolvedValue({ data: creators, error: null });
+    const names = async () => {
+      const response = await GET(
+        new Request(
+          'http://localhost/api/v1/workspaces/ws/finance/filter-users?type=transaction_creators'
+        ),
+        { params: Promise.resolve({ wsId: 'alias' }) }
+      );
+      return (await response.json()).users;
+    };
+    grant('view_transactions');
+    expect(await names()).toEqual([
+      { id: 'a', display_name: 'Full Name' },
+      { id: 'b', display_name: null },
+      { id: 'c', display_name: 'Named' },
+    ]);
+    grant('view_transactions', 'view_users_private_info');
+    expect(await names()).toEqual([
+      { id: 'a', display_name: contact.email },
+      { id: 'b', display_name: contact.email },
+      { id: 'c', display_name: 'Named' },
+    ]);
+  });
+
+  it('refuses people who cannot view transactions before any read', async () => {
+    grant('view_users_private_info');
+    expect((await list()).status).toBe(403);
+    expect(mocks.from).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'contact',
+      {
+        creator_id: 'legacy',
+        legacy_creator: { ...legacy, email: contact.email },
+      },
+    ],
+    [
+      'email-named contact',
+      {
+        creator_id: 'legacy',
+        legacy_creator: {
+          ...legacy,
+          display_name: contact.email,
+          email: contact.email,
+        },
+      },
+    ],
+    [
+      'account',
+      {
+        platform_creator_id: 'platform',
+        platform_creator: {
+          ...platform,
+          display_name: null,
+          user_private_details: { full_name: null, email: contact.email },
+        },
+      },
+    ],
+  ])(
+    'names an unnamed %s creator by email only with the private contact permission',
+    async (_case, creator) => {
+      mocks.order.mockReturnValue({ range: mocks.range });
+      rows([
+        {
+          creator_id: null,
+          platform_creator_id: null,
+          legacy_creator: null,
+          platform_creator: null,
+          ...creator,
+        },
+      ]);
+      const name = async () =>
+        (await (await request()).json()).users[0].display_name;
+      grant('view_transactions', 'view_invoices');
+      expect(await name()).toBeNull();
+      grant('view_transactions', 'view_invoices', 'view_users_private_info');
+      expect(await name()).toBe(contact.email);
+    }
+  );
 });

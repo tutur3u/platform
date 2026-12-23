@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { requireBudgetAccess } from '../shared';
+import { loadBudgetStatus, requireBudgetAccess } from '../shared';
 
 interface Params {
   params: Promise<{
@@ -14,17 +14,14 @@ export async function GET(request: Request, { params }: Params) {
   }
 
   const { sbAdmin, wsId } = access;
-  const { data, error } = await sbAdmin.rpc('get_budget_status', {
-    _ws_id: wsId,
-  });
+  const status = await loadBudgetStatus(sbAdmin, wsId);
 
-  if (error) {
-    console.error('Error fetching budget status:', error);
+  if (!status) {
     return NextResponse.json(
       { message: 'Error fetching budget status' },
       { status: 500 }
     );
   }
 
-  return NextResponse.json(data ?? []);
+  return NextResponse.json(status);
 }

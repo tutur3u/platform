@@ -31,9 +31,10 @@ import {
 import { useId, useState } from 'react';
 import { XLSX } from '../../../../xlsx';
 import { financeRowsToCsv } from '../shared/export-csv';
+import { buildExportSheets, EXPORT_COLUMNS } from './export-sheets';
 import {
-  calculateExportSummary,
   getData,
+  separateTransfers,
   type TransactionExportRow,
 } from './export-utils';
 
@@ -116,7 +117,8 @@ export default function ExportDialogContent({
   const defaultFilename = `${exportType}_export.${getFileExtension(exportFileType)}`;
 
   const downloadCSV = (data: TransactionExportRow[], filename: string) => {
-    const csv = financeRowsToCsv(data);
+    const { flows, transfers } = separateTransfers(data);
+    const csv = financeRowsToCsv([...flows, ...transfers]);
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
@@ -127,115 +129,44 @@ export default function ExportDialogContent({
   };
 
   const downloadExcel = (data: TransactionExportRow[], filename: string) => {
-    const summary = calculateExportSummary(data);
-
-    // Define headers for the export
-    const headers = [
-      'amount',
-      'description',
-      'category',
-      'transaction_type',
-      'wallet',
-      'tags',
-      'taken_at',
-      'created_at',
-      'report_opt_in',
-      'creator_name',
-      'creator_email',
-      'invoice_for_name',
-      'invoice_for_email',
-    ];
-
-    // Build worksheet data as array-of-arrays for full control
-    const worksheetData: (string | number | boolean | null)[][] = [
-      headers,
-      ...data.map((row) => [
-        row.amount,
-        row.description,
-        row.category,
-        row.transaction_type,
-        row.wallet,
-        row.tags,
-        row.taken_at,
-        row.created_at,
-        row.report_opt_in,
-        row.creator_name,
-        row.creator_email,
-        row.invoice_for_name,
-        row.invoice_for_email,
-      ]),
-      [], // Empty row separator
-      [t('workspace-finance-transactions.statistics-summary')],
-      [
-        t('workspace-finance-transactions.total-transactions'),
-        summary.totalTransactions,
-      ],
-      [t('workspace-finance-transactions.total-income'), summary.totalIncome],
-      [
-        t('workspace-finance-transactions.total-expenses'),
-        summary.totalExpense,
-      ],
-      [t('workspace-finance-transactions.net-total'), summary.netTotal],
-    ];
-
-    // Add note about redacted amounts if applicable
-    if (summary.hasRedactedAmounts) {
-      worksheetData.push([
-        t('workspace-finance-transactions.redacted-amounts-note'),
-      ]);
-    }
-
-    const worksheet = XLSX.utils.aoa_to_sheet(
-      escapeSpreadsheetMatrix(worksheetData)
-    );
-
-    // Set column widths for better readability
-    worksheet['!cols'] = [
-      { wch: 12 }, // amount
-      { wch: 30 }, // description
-      { wch: 15 }, // category
-      { wch: 12 }, // transaction_type
-      { wch: 15 }, // wallet
-      { wch: 25 }, // tags
-      { wch: 20 }, // taken_at
-      { wch: 20 }, // created_at
-      { wch: 12 }, // report_opt_in
-      { wch: 20 }, // creator_name
-      { wch: 25 }, // creator_email
-      { wch: 20 }, // invoice_for_name
-      { wch: 25 }, // invoice_for_email
-    ];
-
-    // Apply header styling
-    const headerStyle = {
+    const { summaryRow, transactions, transfers } = buildExportSheets(data, {
+      summary: t('workspace-finance-transactions.statistics-summary'),
+      totalTransactions: t('workspace-finance-transactions.total-transactions'),
+      transfers: t('workspace-finance-transactions.transfer'),
+      totalIncome: t('workspace-finance-transactions.total-income'),
+      totalExpenses: t('workspace-finance-transactions.total-expenses'),
+      netTotal: t('workspace-finance-transactions.net-total'),
+      redactedNote: t('workspace-finance-transactions.redacted-amounts-note'),
+    });
+    const headingStyle = (horizontal: 'center' | 'left') => ({
       font: { bold: true, color: { rgb: '000000' } },
       fill: { fgColor: { rgb: 'E0E0E0' } },
-      alignment: { horizontal: 'center', vertical: 'center' },
+      alignment: { horizontal, vertical: 'center' },
+    });
+    const toWorksheet = (cells: typeof transactions) => {
+      const worksheet = XLSX.utils.aoa_to_sheet(escapeSpreadsheetMatrix(cells));
+      worksheet['!cols'] = EXPORT_COLUMNS.map(([, wch]) => ({ wch }));
+      for (let c = 0; c < EXPORT_COLUMNS.length; c++) {
+        const cell = worksheet[XLSX.utils.encode_cell({ r: 0, c })];
+        if (cell) cell.s = headingStyle('center');
+      }
+      return worksheet;
     };
 
-    for (let i = 0; i < headers.length; i++) {
-      const cellAddress = XLSX.utils.encode_cell({ r: 0, c: i });
-      if (worksheet[cellAddress]) {
-        worksheet[cellAddress].s = headerStyle;
-      }
-    }
-
-    // Apply summary header styling
-    const summaryHeaderRowIndex = data.length + 2; // After empty row
-    const summaryHeaderCell = XLSX.utils.encode_cell({
-      r: summaryHeaderRowIndex,
-      c: 0,
-    });
-    if (worksheet[summaryHeaderCell]) {
-      worksheet[summaryHeaderCell].s = {
-        font: { bold: true, color: { rgb: '000000' } },
-        fill: { fgColor: { rgb: 'E0E0E0' } },
-        alignment: { horizontal: 'left' },
-      };
-    }
+    const worksheet = toWorksheet(transactions);
+    const summaryHeading =
+      worksheet[XLSX.utils.encode_cell({ r: summaryRow, c: 0 })];
+    if (summaryHeading) summaryHeading.s = headingStyle('left');
 
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, 'Transactions');
+    if (transfers) {
+      XLSX.utils.book_append_sheet(
+        workbook,
+        toWorksheet(transfers),
+        'Transfers'
+      );
+    }
 
     const excelBuffer = XLSX.write(workbook, {
       bookType: 'xlsx',

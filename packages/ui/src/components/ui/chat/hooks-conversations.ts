@@ -114,6 +114,25 @@ export function useDeleteChatConversation(wsId: string) {
         (current = []) =>
           current.filter((item) => item.id !== result.conversationId)
       );
+      // At once, so the next conversation opens instead of this one again.
+      queryClient.setQueriesData<InfiniteData<ChatConversationPage>>(
+        {
+          queryKey: [
+            ...chatQueryKeys.conversations(wsId, 'active'),
+            'infinite',
+          ],
+        },
+        (current) =>
+          current && {
+            ...current,
+            pages: current.pages.map((page) => ({
+              ...page,
+              conversations: page.conversations.filter(
+                (item) => item.id !== result.conversationId
+              ),
+            })),
+          }
+      );
       queryClient.invalidateQueries({
         queryKey: [...chatQueryKeys.all(wsId), 'conversations'],
       });

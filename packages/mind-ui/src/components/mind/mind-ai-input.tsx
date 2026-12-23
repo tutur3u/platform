@@ -130,6 +130,10 @@ export function MindAiInput({
             onChange={(event) => onInputChange(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey) {
+                // With some input methods, Enter confirms a word first.
+                if (event.nativeEvent.isComposing || event.keyCode === 229) {
+                  return;
+                }
                 event.preventDefault();
                 if (canSubmit) onSubmit();
               }

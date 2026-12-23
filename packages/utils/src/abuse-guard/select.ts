@@ -21,6 +21,7 @@ import {
   createGuardBreakerState,
   type GuardBreakerState,
   withGuardBreaker,
+  withUncountedFailures,
 } from './breaker';
 import { isStrongGuardSecret, resolveGuardOrigin } from './crypto';
 import { safeErrorFields } from '../log-safety';
@@ -44,18 +45,20 @@ export type AbuseGuardSelection =
   | { kind: 'off' };
 
 export const ABUSE_GUARD_DEFAULT_TIMEOUT_MS = 750;
-/** Fail-closed replay calls allow cold-object admission, bounded to two seconds. */
+/** Fail-closed family calls allow cold-object admission, bounded to two seconds. */
 export const ABUSE_GUARD_REPLAY_TIMEOUT_MS = 2000;
 
 /**
  * Families with callers that refuse requests when the store cannot answer.
  * The shared rate limiter serves external app admission and other fail-closed
- * paths. Give these families one bounded call to allow cold-object admission.
+ * paths, and live voice refuses a session it cannot admit. Give these families
+ * one bounded call to allow cold-object admission.
  */
 const COLD_ADMISSION_FAMILIES: ReadonlySet<AbuseGuardFamily> = new Set([
   'replay',
   'meet',
   'ratelimit',
+  'live',
 ]);
 
 const warnedFamilyNames = new Set<string>();
@@ -111,7 +114,10 @@ type RuntimeOverride = {
   families: ReadonlySet<AbuseGuardFamily>;
   /** Null when the injected configuration is unusable: assigned families are off. */
   usable: {
-    transport: (family: AbuseGuardFamily) => AbuseGuardTransport;
+    transport: (
+      family: AbuseGuardFamily,
+      uncounted?: boolean
+    ) => AbuseGuardTransport;
     pepper: string;
   } | null;
 };
@@ -292,15 +298,19 @@ function deriveOverride(input: RuntimeInput): RuntimeOverride | null {
     families,
     usable: pepper
       ? {
-          transport: (family) =>
-            withGuardBreaker(
-              createBindingGuardTransport(
-                binding,
-                parseAbuseGuardTimeout(timeoutMs, family)
-              ),
-              breakerFor(BINDING_TARGET, family),
-              { target: BINDING_TARGET, family }
-            ),
+          transport: (family, uncounted) => {
+            const transport = createBindingGuardTransport(
+              binding,
+              parseAbuseGuardTimeout(timeoutMs, family)
+            );
+            const breaker = breakerFor(BINDING_TARGET, family);
+            return uncounted
+              ? withUncountedFailures(transport, breaker)
+              : withGuardBreaker(transport, breaker, {
+                  target: BINDING_TARGET,
+                  family,
+                });
+          },
           pepper,
         }
       : null,
@@ -349,11 +359,16 @@ export function isAbuseGuardFamilyAssigned(
  * invalid configuration reports `off` and never falls back to the legacy
  * store: a fresh legacy store would forget consumed tokens and spent limits.
  * `legacy` is only for an unassigned family or ABUSE_GUARD_BACKEND=upstash.
+ *
+ * `uncounted` is for a call that the caller repeats when it fails; see
+ * `withUncountedFailures`.
  */
 export function selectAbuseGuard(
   family: AbuseGuardFamily,
-  env: AbuseGuardEnv = processEnv()
+  env: AbuseGuardEnv = processEnv(),
+  { uncounted = false }: { uncounted?: boolean } = {}
 ): AbuseGuardSelection {
+  const variant = uncounted ? ':uncounted' : '';
   const backend = env.ABUSE_GUARD_BACKEND?.trim().toLowerCase();
   if (backend === 'upstash') return { kind: 'legacy' };
   const runtimeOverride = runtimeState().override;
@@ -369,11 +384,11 @@ export function selectAbuseGuard(
     if (!usable) return { kind: 'off' };
     return {
       kind: 'durable-object',
-      client: cachedClient(`binding:${family}`, () =>
+      client: cachedClient(`binding:${family}${variant}`, () =>
         createAbuseGuardClient({
           family,
           pepper: usable.pepper,
-          transport: usable.transport(family),
+          transport: usable.transport(family, uncounted),
         })
       ),
     };
@@ -385,19 +400,22 @@ export function selectAbuseGuard(
   if (!url || !secret || !pepper) return { kind: 'off' };
 
   const timeoutMs = parseAbuseGuardTimeout(env.ABUSE_GUARD_TIMEOUT_MS, family);
+  const createTransport = () => {
+    const transport = createHttpGuardTransport({ url, secret, timeoutMs });
+    const breaker = breakerFor(`http:${url}`, family);
+    return uncounted
+      ? withUncountedFailures(transport, breaker)
+      : withGuardBreaker(transport, breaker, { target: 'http', family });
+  };
   return {
     kind: 'durable-object',
     client: cachedClient(
-      `http:${family}:${url}:${timeoutMs}:${secret}:${pepper}`,
+      `http:${family}:${url}:${timeoutMs}:${secret}:${pepper}${variant}`,
       () =>
         createAbuseGuardClient({
           family,
           pepper,
-          transport: withGuardBreaker(
-            createHttpGuardTransport({ url, secret, timeoutMs }),
-            breakerFor(`http:${url}`, family),
-            { target: 'http', family }
-          ),
+          transport: createTransport(),
         })
     ),
   };

@@ -156,7 +156,7 @@ export default function BillingHistory({ orders }: { orders: OrderItem[] }) {
         throw new Error('Invoice URL not found');
       }
     } catch (error) {
-      toast.error('Failed to download invoice');
+      toast.error(t('failed-to-download-invoice'));
       console.error(error);
     } finally {
       setGeneratingInvoice(null);
@@ -214,7 +214,7 @@ export default function BillingHistory({ orders }: { orders: OrderItem[] }) {
                   {t('status')}
                 </TableHead>
                 <TableHead className="font-semibold text-xs uppercase tracking-wider">
-                  Actions
+                  {t('actions')}
                 </TableHead>
               </TableRow>
             </TableHeader>
@@ -314,7 +314,7 @@ export default function BillingHistory({ orders }: { orders: OrderItem[] }) {
                             size="sm"
                             className="h-8 w-8 p-0"
                           >
-                            <span className="sr-only">Open menu</span>
+                            <span className="sr-only">{t('open-menu')}</span>
                             <MoreHorizontal className="h-4 w-4" />
                           </Button>
                         </DropdownMenuTrigger>
@@ -325,8 +325,8 @@ export default function BillingHistory({ orders }: { orders: OrderItem[] }) {
                           >
                             <Download className="mr-2 h-4 w-4" />
                             {generatingInvoice === order.id
-                              ? 'Generating...'
-                              : 'Download Invoice'}
+                              ? t('generating-invoice')
+                              : t('download-invoice')}
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>

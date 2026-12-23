@@ -30,6 +30,7 @@ import {
   createCliAppSession,
   createCliSessionResponseBody,
 } from '../cli-session';
+import { isCrossSiteSessionRequest } from './cross-site-request';
 
 type CrossAppTokenRow = {
   session_data?: {
@@ -456,6 +457,13 @@ async function createCliAppSessionResponse(
   });
 }
 
+function crossSiteRefusal() {
+  return jsonNoStore(
+    { code: 'CSRF_REJECTED', error: 'Cross-origin request rejected' },
+    { status: 403 }
+  );
+}
+
 export function createRefreshPOST(
   appName: AppName,
   options: CreatePostOptions = {}
@@ -476,6 +484,14 @@ export function createRefreshPOST(
         ? body.refreshToken
         : (getWebAppSessionRefreshTokenFromRequest(request) ??
           getAppSessionRefreshTokenFromRequest(request));
+
+    // A refresh from this browser's own cookies cannot change who is signed in.
+    if (
+      typeof body?.refreshToken === 'string' &&
+      isCrossSiteSessionRequest(request.headers)
+    ) {
+      return crossSiteRefusal();
+    }
 
     if (!refreshToken) {
       return jsonNoStore(
@@ -531,6 +547,14 @@ export function createRefreshPOST(
  */
 export function createPOST(appName: AppName, options: CreatePostOptions = {}) {
   return async function POST(request: NextRequest) {
+    // The CLI exchange returns its tokens in the body and sets no cookie.
+    if (
+      options.sessionKind !== 'cli-app-session' &&
+      isCrossSiteSessionRequest(request.headers)
+    ) {
+      return crossSiteRefusal();
+    }
+
     try {
       const body = (await request.json()) as {
         token?: unknown;

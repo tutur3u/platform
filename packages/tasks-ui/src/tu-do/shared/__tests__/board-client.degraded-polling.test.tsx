@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BoardClient } from '../board-client';
 
@@ -37,6 +37,20 @@ vi.mock('../use-progressive-board-loader', async (importOriginal) => ({
 
 vi.mock('../recent-sidebar-events', () => ({
   dispatchRecentSidebarVisit: vi.fn(),
+}));
+
+vi.mock('../board-sync-verification', () => ({
+  BoardSyncVerification: ({
+    state,
+    onVerify,
+  }: {
+    state: string;
+    onVerify: (token: string) => void;
+  }) => (
+    <button type="button" onClick={() => onVerify('solved')}>
+      {state}
+    </button>
+  ),
 }));
 
 vi.mock('../board-views', () => ({
@@ -115,6 +129,32 @@ describe('BoardClient degraded realtime polling', () => {
       visibility.mockRestore();
       vi.useRealTimers();
     }
+  });
+
+  it('shows the verification step beside the board only while it is needed', () => {
+    const verify = vi.fn();
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    useBoardRealtimeMock.mockReturnValue({
+      broadcast: null,
+      isDegraded: true,
+      verification: 'required',
+      verify,
+    });
+    const { rerender } = render(renderBoard(queryClient));
+    expect(screen.getByTestId('board-views')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'required' }));
+    expect(verify).toHaveBeenCalledWith('solved');
+
+    useBoardRealtimeMock.mockReturnValue({
+      broadcast: null,
+      isDegraded: false,
+      verification: null,
+      verify,
+    });
+    rerender(renderBoard(queryClient));
+    expect(screen.queryByRole('button', { name: 'required' })).toBeNull();
   });
 
   it('skips overlapping degraded polls while a previous revalidation is still in flight', async () => {

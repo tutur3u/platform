@@ -3,6 +3,7 @@ import { getSupabaseSessionUser } from '@tuturuuu/auth/supabase-session-user';
 import type { SignedInLoaderTiming } from '@tuturuuu/utils/signed-in-loader-timing';
 import { headers } from 'next/headers';
 import {
+  deferSatelliteCurrentUserFromRequest,
   getSatelliteAppSessionFromRequest,
   getSatelliteAppSessionUserFromRequest,
   getSatelliteConfirmedSessionEmailFromRequest,
@@ -10,7 +11,11 @@ import {
   readSatelliteCurrentUserFromRequest,
 } from './auth-request';
 
-export { isRefreshRequested } from './auth-request';
+export {
+  isRefreshRequested,
+  type SatelliteCurrentUserRead,
+  satelliteUserForActor,
+} from './auth-request';
 
 export async function getSatelliteSupabaseSessionUser() {
   return getSupabaseSessionUser();
@@ -60,6 +65,17 @@ export async function readSatelliteCurrentUser(
   timing?: SignedInLoaderTiming
 ) {
   return readSatelliteCurrentUserFromRequest({
+    ...(await requestOptions(targetApp)),
+    timing,
+  });
+}
+
+/** The current user for a page that is sent before the profile arrives. */
+export async function deferSatelliteCurrentUser(
+  targetApp?: AppSessionTargetApp,
+  timing?: SignedInLoaderTiming
+) {
+  return deferSatelliteCurrentUserFromRequest({
     ...(await requestOptions(targetApp)),
     timing,
   });

@@ -233,10 +233,12 @@ function isActiveEntry(entry: CachedTrustEntry): boolean {
  * entry above the neutral baseline, admin-mode entries, or neutral verified
  * session entries. Missing keys are omitted. Returns an empty map on any Redis
  * error (fail-open). Lets callers distinguish account trust (session key) from
- * location trust (cidr/ip keys).
+ * location trust (cidr/ip keys). `stored` holds the values in key order when
+ * the caller has just read them.
  */
 export async function getCachedTrustEntries(
-  subjectKeys: string[]
+  subjectKeys: string[],
+  stored?: unknown[]
 ): Promise<Map<string, CachedTrustEntry>> {
   const result = new Map<string, CachedTrustEntry>();
   if (subjectKeys.length === 0) {
@@ -244,16 +246,19 @@ export async function getCachedTrustEntries(
   }
 
   try {
-    const redis = await getTrustRedisClient();
-    if (!redis) {
-      return result;
+    let values = stored;
+    if (!values) {
+      const redis = await getTrustRedisClient();
+      if (!redis) {
+        return result;
+      }
+      values = await redis.mget<unknown[]>(
+        ...subjectKeys.map(buildTrustCacheKey)
+      );
     }
 
-    const cacheKeys = subjectKeys.map(buildTrustCacheKey);
-    const values = await redis.mget<unknown[]>(...cacheKeys);
-
     subjectKeys.forEach((subjectKey, index) => {
-      const entry = parseEntry(values[index]);
+      const entry = parseEntry(values?.[index]);
       if (entry && isActiveEntry(entry)) {
         result.set(subjectKey, entry);
       }

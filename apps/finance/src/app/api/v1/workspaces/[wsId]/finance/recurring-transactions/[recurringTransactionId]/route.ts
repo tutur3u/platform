@@ -31,7 +31,7 @@ export async function PUT(request: Request, { params }: Params) {
     return access.response;
   }
 
-  const { normalizedWsId, permissions, sbAdmin, supabase } = access.context;
+  const { normalizedWsId, permissions, sbAdmin } = access.context;
   if (!permissions || permissions.withoutPermission('manage_finance')) {
     return NextResponse.json({ message: 'Unauthorized' }, { status: 403 });
   }
@@ -44,7 +44,7 @@ export async function PUT(request: Request, { params }: Params) {
     );
   }
 
-  // `private.workspace_wallets` is service-role only; this runs after the
+  // Wallets and schedules are service-role only; these calls run after the
   // manage_finance check above.
   const invalidReference = await validateFinanceReferences(
     sbAdmin,
@@ -53,7 +53,7 @@ export async function PUT(request: Request, { params }: Params) {
   );
   if (invalidReference) return invalidReference;
 
-  const { data, error } = await supabase
+  const { data, error } = await sbAdmin
     .from('recurring_transactions')
     .update(parsed.data)
     .eq('ws_id', normalizedWsId)
@@ -91,12 +91,12 @@ export async function DELETE(request: Request, { params }: Params) {
     return access.response;
   }
 
-  const { normalizedWsId, permissions, supabase } = access.context;
+  const { normalizedWsId, permissions, sbAdmin } = access.context;
   if (!permissions || permissions.withoutPermission('manage_finance')) {
     return NextResponse.json({ message: 'Unauthorized' }, { status: 403 });
   }
 
-  const { data, error } = await supabase
+  const { data, error } = await sbAdmin
     .from('recurring_transactions')
     .delete()
     .eq('ws_id', normalizedWsId)

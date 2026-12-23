@@ -54,6 +54,14 @@ describe('Retry-After retries', () => {
     expect(sleep.mock.calls.map(([ms]) => ms)).toEqual([2000, 2000]);
   });
 
+  it('sends once when no retries are allowed', async () => {
+    const send = vi.fn(async () => limited(503));
+    const request = withRetryAfter(send, { maxRetries: 0 });
+
+    expect((await request('/x')).status).toBe(503);
+    expect(send).toHaveBeenCalledOnce();
+  });
+
   it('returns the first success after a retry', async () => {
     const { request, send } = harness([limited(503), ok()]);
 

@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   filters: [] as string[],
   conditions: [] as [string, unknown][],
   tables: [] as string[],
+  sessionTables: [] as string[],
   missingMailBlocked: false,
   contactSelects: [] as string[],
 }));
@@ -107,6 +108,7 @@ vi.mock('@/lib/api-auth', () => ({
           supabase: {
             from: (table: string) => {
               state.tables.push(table);
+              state.sessionTables.push(table);
               return new Query(table);
             },
           },
@@ -145,6 +147,7 @@ describe('workspace people resolve route', () => {
     state.filters = [];
     state.conditions = [];
     state.tables = [];
+    state.sessionTables = [];
     state.missingMailBlocked = false;
     state.contactSelects = [];
   });
@@ -231,5 +234,12 @@ describe('workspace people resolve route', () => {
     ]);
     const { data } = await response.json();
     expect(data[0].kind).toBe('member');
+  });
+
+  it('reads contacts with the service role, not as the member', async () => {
+    expect((await resolve({ emails: ['test@example.com'] })).status).toBe(200);
+    expect(state.tables).toContain('workspace_users');
+    expect(state.sessionTables).toEqual(['workspace_members_and_invites']);
+    expect(state.conditions).toContainEqual(['ws_id', 'workspace-1']);
   });
 });

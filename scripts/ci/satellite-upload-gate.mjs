@@ -9,10 +9,8 @@ import {
   assetManifest,
   assetSessionPlan,
 } from './satellite-upload-gate-assets.mjs';
-import {
-  acknowledgeDriveServingScriptApi,
-  GATE_READ_USER_AGENT,
-} from './satellite-upload-gate-drive-ack.mjs';
+import { GATE_READ_USER_AGENT } from './satellite-upload-gate-drive-ack.mjs';
+import { acknowledgeServingScriptApi } from './satellite-upload-gate-secret-ack.mjs';
 import { SERVING_WORKERS } from './serving-workers-apps.mjs';
 import { cfCallCap, PUBLISHER_CALL_MS } from './serving-workers-deadline.mjs';
 import { runGroup } from './serving-workers-process.mjs';
@@ -436,7 +434,7 @@ export async function gatedSatelliteUpload({
         const claim = !acknowledged && !acknowledging;
         if (claim) acknowledging = true;
         try {
-          const outcome = await acknowledgeDriveServingScriptApi({
+          const outcome = await acknowledgeServingScriptApi({
             payload,
             base: accountBase,
             worker,

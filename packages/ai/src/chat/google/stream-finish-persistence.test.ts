@@ -272,6 +272,44 @@ describe('stream finish persistence', () => {
     expect(mocks.recordUnbilledAiCharge).not.toHaveBeenCalled();
   });
 
+  it('keeps database error text out of the logs and the thrown error', async () => {
+    const logged = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    const single = vi.fn().mockResolvedValue({
+      data: null,
+      error: { code: '23514', message: 'PRIVATE_CHAT_TEXT' },
+    });
+    await expect(
+      persistAssistantResponse({
+        chatId: 'chat-1',
+        effectiveSource: 'Mira',
+        model: 'google/gemini-3-flash',
+        response: {
+          finishReason: 'stop',
+          text: 'Answer',
+          totalUsage: { inputTokens: 10, outputTokens: 5 },
+        },
+        sbAdmin: {
+          from: () => ({ insert: () => ({ select: () => ({ single }) }) }),
+        },
+        settleCreditReservation: vi
+          .fn()
+          .mockRejectedValue(new Error('PRIVATE_SETTLEMENT_MESSAGE')),
+        userId: 'user-1',
+        wsId: 'workspace-1',
+      })
+    ).rejects.toThrow('Failed to save AI response');
+    expect(logged.mock.calls).toEqual([
+      ['Failed to save AI response', { code: '23514' }],
+      [
+        'Failed to settle reservation after persistence error',
+        { name: 'Error' },
+      ],
+    ]);
+    logged.mockRestore();
+  });
+
   it('reports empty streams as not persisted', async () => {
     const sbAdmin = { from: vi.fn() };
 

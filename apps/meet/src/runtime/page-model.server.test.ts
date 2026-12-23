@@ -6,7 +6,6 @@ const mocks = vi.hoisted(() => ({
   sessionUser: vi.fn(),
   legacyPlans: vi.fn(),
   currentUser: vi.fn(),
-  profileRead: { value: true },
   profileTiming: vi.fn(),
   invitation: vi.fn(),
   workspaceContext: vi.fn(),
@@ -65,13 +64,16 @@ vi.mock('@tuturuuu/meet-core/features/call/lib/meeting-duration', () => ({
 vi.mock('@tuturuuu/satellite/auth', () => ({
   getSatelliteAppSessionUser: mocks.sessionUser,
   getSatelliteCurrentUser: mocks.currentUser,
-  readSatelliteCurrentUser: async (app: string, timing?: unknown) => {
+  deferSatelliteCurrentUser: async (app: string, timing?: unknown) => {
     mocks.profileTiming(timing);
     return {
-      user: await mocks.currentUser(app),
-      profileRead: mocks.profileRead.value,
+      read: Promise.resolve(mocks.currentUser(app)).then((user) => ({
+        user,
+        profileRead: true,
+      })),
     };
   },
+  satelliteUserForActor: (read: Promise<unknown>) => read,
 }));
 vi.mock('@tuturuuu/satellite/workspace-invitation', () => ({
   getPendingWorkspaceInvitation: mocks.invitation,
@@ -185,7 +187,6 @@ beforeEach(() => {
   mocks.canHost.mockResolvedValue(true);
   mocks.hostIdentity.mockResolvedValue({ data: { user: {} }, error: null });
   mocks.currentUser.mockResolvedValue({ id: 'member', display_name: 'M' });
-  mocks.profileRead.value = true;
   mocks.invitation.mockResolvedValue(null);
   mocks.workspaceContext.mockResolvedValue({
     user: { id: 'member', email: 'member@example.com' },
@@ -528,9 +529,12 @@ describe('workspace pages', () => {
         kind: 'workspace',
         wsId: 'workspace',
         user: { id: 'member' },
-        profile: { id: 'member', display_name: 'M' },
-        profileRead: true,
       },
+    });
+    if (model.kind !== 'meetings') throw new Error('expected meetings');
+    await expect(model.workspace.profile).resolves.toEqual({
+      user: { id: 'member', display_name: 'M' },
+      profileRead: true,
     });
     expect(mocks.invitation).toHaveBeenCalledTimes(1);
     expect(mocks.workspaceContext).toHaveBeenCalledTimes(1);
@@ -539,14 +543,6 @@ describe('workspace pages', () => {
     expect(mocks.canHost).toHaveBeenCalledTimes(1);
     expect(mocks.from).not.toHaveBeenCalled();
     expect(model).not.toHaveProperty('schedule');
-  });
-
-  it('drops a profile that belongs to another identity', async () => {
-    signIn('member');
-    mocks.currentUser.mockResolvedValue({ id: 'other', display_name: 'O' });
-    expect(await loadPageModel('/workspace/meetings')).toMatchObject({
-      workspace: { user: { id: 'member' }, profile: null, profileRead: false },
-    });
   });
 
   it('keeps a non-member out when there is no invitation', async () => {

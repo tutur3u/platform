@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   getFinanceRouteContext: vi.fn(),
   isFeeLockEnabled: vi.fn(),
-  getWorkspaceConfig: vi.fn(),
+  from: vi.fn(),
+  readInvoicesSetting: vi.fn(),
 }));
 
 vi.mock('@tuturuuu/apis/finance/request-access', () => ({
@@ -18,7 +19,7 @@ vi.mock('@tuturuuu/finance-core/fee-lock/access', () => ({
     new Response(JSON.stringify({ error: 'Not found' }), { status: 404 }),
 }));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
-  getWorkspaceConfig: mocks.getWorkspaceConfig,
+  getWorkspaceConfig: vi.fn(),
 }));
 
 const { feeLockErrorResponse, getFeeLockRouteContext } =
@@ -28,15 +29,23 @@ const context = (granted: string[]) => ({
   context: {
     normalizedWsId: 'ws-normalized',
     permissions: { containsPermission: (p: string) => granted.includes(p) },
+    sbAdmin: { from: mocks.from },
   },
 });
 
 describe('getFeeLockRouteContext', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.getWorkspaceConfig.mockImplementation(async (_ws, id) =>
-      id === 'ENABLE_FINANCE_INVOICES' ? 'true' : null
-    );
+    const query = {
+      select: () => query,
+      eq: () => query,
+      maybeSingle: mocks.readInvoicesSetting,
+    };
+    mocks.from.mockReturnValue(query);
+    mocks.readInvoicesSetting.mockResolvedValue({
+      data: { value: 'true' },
+      error: null,
+    });
   });
 
   it('passes through a non-member response before any other check', async () => {
@@ -57,6 +66,7 @@ describe('getFeeLockRouteContext', () => {
     ]);
     expect(access.response?.status).toBe(403);
     expect(mocks.isFeeLockEnabled).not.toHaveBeenCalled();
+    expect(mocks.from).not.toHaveBeenCalled();
   });
 
   it('answers 404 when ENABLE_FEE_LOCK is off for the normalized workspace', async () => {
@@ -78,23 +88,35 @@ describe('getFeeLockRouteContext', () => {
     expect(access.context?.normalizedWsId).toBe('ws-normalized');
   });
 
-  it('answers 404 FINANCE_INVOICES_DISABLED when the Invoices module is off', async () => {
-    mocks.getFinanceRouteContext.mockResolvedValue(context(['view_invoices']));
-    mocks.isFeeLockEnabled.mockResolvedValue(true);
-    mocks.getWorkspaceConfig.mockResolvedValue(null);
-    const access = await getFeeLockRouteContext(request, 'ws', [
-      'view_invoices',
-    ]);
-    expect(access.context).toBeUndefined();
-    expect(access.response?.status).toBe(404);
-    expect(await access.response?.json()).toMatchObject({
-      code: 'FINANCE_INVOICES_DISABLED',
-    });
-    expect(mocks.getWorkspaceConfig).toHaveBeenCalledWith(
-      'ws-normalized',
-      'ENABLE_FINANCE_INVOICES'
-    );
-  });
+  it.each([
+    ['off', { data: null, error: null }, 404, 'FINANCE_INVOICES_DISABLED'],
+    [
+      'not readable',
+      { data: null, error: { message: 'boom' } },
+      503,
+      'FINANCE_INVOICES_UNAVAILABLE',
+    ],
+  ])(
+    'refuses when the Invoices setting is %s',
+    async (_case, read, status, code) => {
+      const consoleError = vi
+        .spyOn(console, 'error')
+        .mockImplementation(() => undefined);
+      mocks.getFinanceRouteContext.mockResolvedValue(
+        context(['view_invoices'])
+      );
+      mocks.isFeeLockEnabled.mockResolvedValue(true);
+      mocks.readInvoicesSetting.mockResolvedValue(read);
+      const access = await getFeeLockRouteContext(request, 'ws', [
+        'view_invoices',
+      ]);
+      expect(access.context).toBeUndefined();
+      expect(access.response?.status).toBe(status);
+      expect(await access.response?.json()).toMatchObject({ code });
+      expect(mocks.from).toHaveBeenCalledWith('workspace_configs');
+      consoleError.mockRestore();
+    }
+  );
 });
 
 describe('feeLockErrorResponse', () => {

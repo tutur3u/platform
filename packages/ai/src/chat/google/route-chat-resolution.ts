@@ -1,3 +1,4 @@
+import { safeErrorFields } from '@tuturuuu/utils/log-safety';
 import { z } from 'zod';
 
 type AdminClientLike = {
@@ -33,8 +34,8 @@ export async function resolveChatIdForUser(
     const { data, error } = await fetchRequestedChatId(chatId);
 
     if (error) {
-      console.error(error.message);
-      return { error: new Response(error.message, { status: 500 }) };
+      console.error('Failed to look up chat', safeErrorFields(error));
+      return { error: new Response('Internal Server Error', { status: 500 }) };
     }
 
     if (!data) {
@@ -47,8 +48,8 @@ export async function resolveChatIdForUser(
   const { data, error } = await fetchLatestChatId();
 
   if (error) {
-    console.error(error.message);
-    return { error: new Response(error.message, { status: 500 }) };
+    console.error('Failed to look up latest chat', safeErrorFields(error));
+    return { error: new Response('Internal Server Error', { status: 500 }) };
   }
 
   if (!data) {
@@ -87,7 +88,7 @@ export async function moveTempFilesToThread({
   const { data: files, error: listError } = await listFiles(tempStoragePath);
 
   if (listError) {
-    console.error('Error getting files:', listError);
+    console.error('Error getting files:', safeErrorFields(listError));
     return new Response('Could not load chat attachments. Please retry.', {
       status: 502,
     });
@@ -106,7 +107,7 @@ export async function moveTempFilesToThread({
       );
 
       if (copyError) {
-        console.error('File copy error:', { fileName, copyError });
+        console.error('File copy error:', safeErrorFields(copyError));
       }
       return copyError;
     })

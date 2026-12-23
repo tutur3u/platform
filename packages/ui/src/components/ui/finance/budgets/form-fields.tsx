@@ -76,7 +76,10 @@ export function BudgetBasicsFields({ form }: BudgetFormSectionProps) {
   );
 }
 
-export function BudgetAmountFields({ form }: BudgetFormSectionProps) {
+export function BudgetAmountFields({
+  currency,
+  form,
+}: BudgetFormSectionProps & { currency: string }) {
   const t = useTranslations('finance-budgets');
 
   return (
@@ -86,7 +89,7 @@ export function BudgetAmountFields({ form }: BudgetFormSectionProps) {
         name="amount"
         render={({ field }) => (
           <FormItem>
-            <FormLabel>{t('budget_amount')}</FormLabel>
+            <FormLabel>{`${t('budget_amount')} (${currency})`}</FormLabel>
             <FormControl>
               <Input
                 type="number"

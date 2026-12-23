@@ -164,7 +164,7 @@ class _FinanceReportsSheetState extends State<_FinanceReportsSheet> {
               return _ReportBody(
                 report: report,
                 period: _period,
-                currency: currency,
+                currency: report.currency ?? currency,
               );
             },
           ),

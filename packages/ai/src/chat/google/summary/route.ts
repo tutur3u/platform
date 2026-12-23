@@ -3,6 +3,7 @@ import { legacyAiProviderRefusal } from '../../../routing/legacy-provider-policy
 import { PLATFORM_LANGUAGE_MODEL_NAME } from '@tuturuuu/utils/ai-model-defaults';
 import { enforceAiDataConsent } from '../../ai-data-consent';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { safeErrorFields } from '@tuturuuu/utils/log-safety';
 import { convertToModelMessages, generateText, type UIMessage } from 'ai';
 import { type NextRequest, NextResponse } from 'next/server';
 import {
@@ -22,6 +23,12 @@ type RawChatMessage = {
   id: string;
   role: string;
 };
+
+/** Database errors can quote the conversation, so log only safe fields. */
+function databaseFailure(step: string, error: unknown) {
+  console.error(`AI chat summary could not ${step}`, safeErrorFields(error));
+  return new Response('Internal Server Error', { status: 500 });
+}
 
 export function createPATCH(
   options: {
@@ -81,8 +88,7 @@ export function createPATCH(
         .eq('creator_id', auth.user.id)
         .maybeSingle();
 
-      if (chatAccessError)
-        return new Response(chatAccessError.message, { status: 500 });
+      if (chatAccessError) return databaseFailure('load', chatAccessError);
       if (!ownedChat) return new Response('Chat not found', { status: 404 });
 
       const { data: rawMessages, error: messagesError } = await admin
@@ -93,7 +99,7 @@ export function createPATCH(
         .order('created_at', { ascending: true });
 
       if (messagesError)
-        return new Response(messagesError.message, { status: 500 });
+        return databaseFailure('read its messages', messagesError);
 
       if (!rawMessages)
         return new Response('Internal Server Error', { status: 500 });
@@ -169,15 +175,15 @@ export function createPATCH(
         .select('id')
         .maybeSingle();
 
-      if (error) return new Response(error.message, { status: 500 });
+      if (error) return databaseFailure('be saved', error);
       if (!updatedChat) return new Response('Chat not found', { status: 404 });
 
       return new Response(JSON.stringify({ response: completion }), {
         status: 200,
       });
     } catch (error) {
-      // Keep stack traces in server logs; never return them to the client.
-      console.error('AI chat request failed', error);
+      // Provider errors can quote the conversation, so log only safe fields.
+      console.error('AI chat request failed', safeErrorFields(error));
       return NextResponse.json(
         { message: 'Could not complete the request. Please try again.' },
         { status: 200 }

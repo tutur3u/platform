@@ -1,9 +1,13 @@
-import { createClient } from '@tuturuuu/supabase/next/server';
 import FeatureSummary from '@tuturuuu/ui/custom/feature-summary';
 import { Separator } from '@tuturuuu/ui/separator';
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { CustomDataTable } from '@/components/custom-data-table';
+import {
+  CRON_RUN_LIST_COLUMNS,
+  getWorkspaceCronReader,
+} from '@/lib/managed-cron/workspace-reader';
 import type { ManagedWorkspaceCronExecution } from '../types';
 import { getColumns } from './columns';
 
@@ -11,6 +15,10 @@ export const metadata: Metadata = {
   title: 'Executions',
   description: 'Manage Executions in the Cron area of your Tuturuuu workspace.',
 };
+
+type CronReader = NonNullable<
+  Awaited<ReturnType<typeof getWorkspaceCronReader>>
+>;
 
 interface SearchParams {
   q?: string;
@@ -32,7 +40,9 @@ export default async function WorkspaceCronExecutionsPage({
 }: Props) {
   const t = await getTranslations();
   const { locale, wsId } = await params;
-  const { data, count } = await getData(wsId, await searchParams);
+  const reader = await getWorkspaceCronReader(wsId);
+  if (!reader) notFound();
+  const { data, count } = await getData(reader, await searchParams);
 
   const executions = data.map((e) => ({
     ...e,
@@ -65,7 +75,7 @@ export default async function WorkspaceCronExecutionsPage({
 }
 
 async function getData(
-  wsId: string,
+  reader: CronReader,
   {
     q,
     page = '1',
@@ -73,12 +83,12 @@ async function getData(
     retry = true,
   }: SearchParams & { retry?: boolean } = {}
 ) {
-  const supabase = await createClient();
-
-  const queryBuilder = supabase
+  const queryBuilder = reader.sbAdmin
     .from('workspace_cron_executions')
-    .select('*, workspace_cron_jobs!inner(ws_id, name)', { count: 'exact' })
-    .eq('workspace_cron_jobs.ws_id', wsId)
+    .select(`${CRON_RUN_LIST_COLUMNS}, workspace_cron_jobs!inner(name)`, {
+      count: 'exact',
+    })
+    .eq('workspace_cron_jobs.ws_id', reader.wsId)
     .order('created_at', { ascending: false });
 
   if (page && pageSize) {
@@ -93,7 +103,7 @@ async function getData(
 
   if (error) {
     if (!retry) throw error;
-    return getData(wsId, { q, pageSize, retry: false });
+    return getData(reader, { q, pageSize, retry: false });
   }
 
   return { data, count } as unknown as {

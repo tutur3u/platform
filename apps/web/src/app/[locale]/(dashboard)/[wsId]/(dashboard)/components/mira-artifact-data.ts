@@ -5,6 +5,7 @@ import { getUserTaskDashboard } from '@tuturuuu/internal-api/tasks';
 import { getWorkspace } from '@tuturuuu/internal-api/workspaces';
 import type { TaskLabelSummary } from '@tuturuuu/types/db';
 import { resolveUserDisplayName } from '@tuturuuu/utils/name-helper';
+import { eventJoinUrl } from './home-glance/event-join-url';
 import type { ArtifactKind } from './mira-workspace-state';
 
 export interface ArtifactRow {
@@ -12,11 +13,13 @@ export interface ArtifactRow {
   title: string;
   detail?: string;
   date?: string;
-  amount?: number;
+  /** Null when the server keeps the balance from this member. */
+  amount?: number | null;
   currency?: string;
   icon?: string;
   imageSrc?: string;
   endDate?: string;
+  joinUrl?: string;
   allDay?: boolean;
   color?: string;
   group?: string;
@@ -99,6 +102,7 @@ export async function loadArtifactRows(
       date: event.start_at,
       endDate: event.end_at,
       detail: event.location,
+      joinUrl: eventJoinUrl(event),
       color: event.color,
     }));
   }
@@ -107,7 +111,7 @@ export async function loadArtifactRows(
     return wallets.map((wallet, index) => ({
       id: wallet.id ?? String(index),
       title: wallet.name ?? '',
-      amount: wallet.balance,
+      amount: wallet.is_balance_hidden ? null : wallet.balance,
       currency: wallet.currency,
       icon: wallet.icon ?? undefined,
       imageSrc: wallet.image_src ?? undefined,

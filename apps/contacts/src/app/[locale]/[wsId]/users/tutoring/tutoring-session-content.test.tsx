@@ -30,7 +30,6 @@ const session: TutoringSessionRecord = {
   reason_detail: '',
   content,
   attendance_status: 'PENDING',
-  parent_message_preview: '',
   source_feedback_id: null,
   resolved_at: null,
   created_at: '2030-01-01T00:00:00Z',

@@ -12,6 +12,7 @@ import {
   Tailwind,
   Text,
 } from '@react-email/components';
+import { formatDueDate } from './email-dates';
 
 interface DeadlineReminderEmailProps {
   userName?: string;
@@ -21,6 +22,8 @@ interface DeadlineReminderEmailProps {
   dueDate?: string;
   reminderInterval?: string;
   taskUrl?: string;
+  /** IANA zone of the reader; defaults to the server's zone */
+  timeZone?: string;
 }
 
 const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://tuturuuu.com';
@@ -33,19 +36,11 @@ export const DeadlineReminderEmail = ({
   dueDate,
   reminderInterval = '24 hours',
   taskUrl,
+  timeZone,
 }: DeadlineReminderEmailProps) => {
   const previewText = `Task "${taskName}" is due in ${reminderInterval}`;
 
-  const formattedDueDate = dueDate
-    ? new Date(dueDate).toLocaleString('en-US', {
-        weekday: 'short',
-        month: 'short',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
-        timeZoneName: 'short',
-      })
-    : 'soon';
+  const formattedDueDate = dueDate ? formatDueDate(dueDate, timeZone) : 'soon';
 
   const actionUrl = taskUrl || baseUrl;
 

@@ -2,6 +2,7 @@ import type {
   TeachAttendanceDaySummary,
   TeachAttendanceEntry,
   TeachAttendanceStatus,
+  WorkspaceUserGroupSession,
 } from '@tuturuuu/internal-api';
 
 export const ATTENDANCE_STATUSES = [
@@ -116,6 +117,42 @@ export function isInCourseDateRange(
 
 export function sessionsForDate(sessions: string[], isoDate: string) {
   return sessions.filter((session) => session.startsWith(isoDate));
+}
+
+export function lessonsForDate(
+  sessions: WorkspaceUserGroupSession[],
+  isoDate: string
+) {
+  return sessions
+    .filter(
+      (session) =>
+        session.status === 'scheduled' &&
+        formatDateInTimezone(session.startsAt, session.startTimezone) ===
+          isoDate
+    )
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+}
+
+/**
+ * The marks to show for the chosen lesson. A mark saved without a lesson
+ * belongs to the day's only lesson; with several lessons nobody can tell which
+ * one it was for.
+ */
+export function marksForLesson(
+  marks: TeachAttendanceEntry[],
+  lessonId: string | null,
+  lessonCount: number
+) {
+  const own = lessonId
+    ? marks.filter((mark) => mark.session_id === lessonId)
+    : [];
+  if (lessonCount > 1) return own;
+
+  const marked = new Set(own.map((mark) => mark.user_id));
+  return [
+    ...own,
+    ...marks.filter((mark) => !mark.session_id && !marked.has(mark.user_id)),
+  ];
 }
 
 export function getAttendanceSummary(

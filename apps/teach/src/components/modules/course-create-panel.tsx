@@ -2,28 +2,42 @@
 
 import { Plus } from '@tuturuuu/icons';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 export function CourseCreatePanel({
   isPending,
   onCreate,
 }: {
   isPending: boolean;
-  onCreate: (payload: { description?: string; name: string }) => void;
+  /** Rejects when the course was not created; the caller reports the error. */
+  onCreate: (payload: {
+    description?: string;
+    name: string;
+  }) => Promise<unknown>;
 }) {
   const t = useTranslations('teachModules');
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  // Blocks a second click that arrives before `isPending` is rendered.
+  const isSubmitting = useRef(false);
 
-  function submit() {
+  async function submit() {
     const trimmedName = name.trim();
-    if (!trimmedName || isPending) return;
-    onCreate({
-      description: description.trim() || undefined,
-      name: trimmedName,
-    });
-    setName('');
-    setDescription('');
+    if (!trimmedName || isPending || isSubmitting.current) return;
+    isSubmitting.current = true;
+    try {
+      await onCreate({
+        description: description.trim() || undefined,
+        name: trimmedName,
+      });
+      // Keep anything typed for the next course in the meantime.
+      setName((current) => (current === name ? '' : current));
+      setDescription((current) => (current === description ? '' : current));
+    } catch {
+      // The typed text stays, so the course can be tried again.
+    } finally {
+      isSubmitting.current = false;
+    }
   }
 
   return (
@@ -32,7 +46,7 @@ export function CourseCreatePanel({
         className="h-11 rounded-lg border border-border bg-background px-3 font-bold outline-none focus:border-primary"
         onChange={(event) => setName(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === 'Enter') submit();
+          if (event.key === 'Enter') void submit();
         }}
         placeholder={t('createNamePlaceholder')}
         type="text"
@@ -42,7 +56,7 @@ export function CourseCreatePanel({
         className="h-11 rounded-lg border border-border bg-background px-3 outline-none focus:border-primary"
         onChange={(event) => setDescription(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === 'Enter') submit();
+          if (event.key === 'Enter') void submit();
         }}
         placeholder={t('createDescriptionPlaceholder')}
         type="text"
@@ -51,7 +65,7 @@ export function CourseCreatePanel({
       <button
         className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-border bg-primary px-4 font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:opacity-60"
         disabled={!name.trim() || isPending}
-        onClick={submit}
+        onClick={() => void submit()}
         type="button"
       >
         <Plus className="h-4 w-4" />

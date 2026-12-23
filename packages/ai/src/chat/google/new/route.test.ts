@@ -565,4 +565,56 @@ describe('chat google new route', () => {
     expect((await response).status).toBe(200);
     expect(mocks.generateText).not.toHaveBeenCalled();
   });
+
+  it.each(['chat', 'message', 'thrown'])(
+    'keeps raw %s error text out of the reply and the logs',
+    async (stage) => {
+      const failure = {
+        code: '23514',
+        details: 'Failing row contains (PRIVATE_CHAT_TEXT)',
+        message: 'PRIVATE_DATABASE_MESSAGE',
+      };
+      const logged = vi
+        .spyOn(console, 'error')
+        .mockImplementation(() => undefined);
+      const printed = vi
+        .spyOn(console, 'log')
+        .mockImplementation(() => undefined);
+      const single = vi.fn(async () => {
+        if (stage === 'thrown') throw new Error('PRIVATE_DATABASE_MESSAGE');
+        return stage === 'chat'
+          ? { data: null, error: failure }
+          : { data: { id: 'chat-1' }, error: null };
+      });
+      mocks.createClient.mockResolvedValue({
+        auth: {
+          getUser: vi.fn().mockResolvedValue({
+            data: { user: { id: 'user-1' } },
+            error: null,
+          }),
+        },
+        from: () => ({ insert: () => ({ select: () => ({ single }) }) }),
+        rpc: vi.fn().mockResolvedValue({ error: failure }),
+      });
+
+      const response = await createPOST()(
+        new Request('http://localhost/api/ai/chat/new', {
+          method: 'POST',
+          body: JSON.stringify({ message: 'hello' }),
+        })
+      );
+
+      expect(response.status).toBe(500);
+      await expect(response.json()).resolves.toEqual({
+        message: 'Could not complete the request. Please try again.',
+      });
+      expect(logged).toHaveBeenCalledTimes(1);
+      expect(logged.mock.calls[0]?.[1]).toEqual(
+        stage === 'thrown' ? { name: 'Error' } : { code: '23514' }
+      );
+      expect(printed).not.toHaveBeenCalled();
+      logged.mockRestore();
+      printed.mockRestore();
+    }
+  );
 });

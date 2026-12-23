@@ -6,7 +6,9 @@ import {
   filterCheckpointRowsByWindow,
   getOldestCheckpointWindowStart,
   listAccessibleCheckpointWallets,
+  listLatestCheckpointRows,
   sanitizeAuditStatusesByWindow,
+  sortNewestFirst,
 } from '../access';
 import {
   getCheckpointLimit,
@@ -50,7 +52,10 @@ export async function GET(
     const limit = getCheckpointLimit(req);
     const { wallets, windowStartsByWalletId } =
       await listAccessibleCheckpointWallets(access.context);
-    const walletIds = wallets.map((wallet) => wallet.id);
+    // A checkpoint gives the balance of its time, so it is hidden with it.
+    const walletIds = wallets
+      .filter((wallet) => !wallet.is_balance_hidden)
+      .map((wallet) => wallet.id);
 
     if (walletIds.length === 0) {
       return NextResponse.json({
@@ -59,7 +64,7 @@ export async function GET(
         intervals: [],
         latest_checkpoints: [],
         totals_by_currency: [],
-        wallets: [],
+        wallets,
       });
     }
 
@@ -103,8 +108,19 @@ export async function GET(
       (data ?? []) as WalletCheckpointRow[],
       windowStartsByWalletId
     );
+    // The list above shares one row limit, so a quiet wallet's latest checkpoint
+    // can be missing from it. Read the latest ones on their own and add them.
+    const latestRows = await listLatestCheckpointRows({
+      sbAdmin: access.context.sbAdmin,
+      walletIds,
+      windowStartsByWalletId,
+    });
+    const listedIds = new Set(checkpointRows.map((row) => row.id));
     const checkpoints = await Promise.all(
-      checkpointRows.map(async (row) =>
+      sortNewestFirst([
+        ...checkpointRows,
+        ...latestRows.filter((row) => !listedIds.has(row.id)),
+      ]).map(async (row) =>
         normalizeCheckpoint(
           row,
           await getLedgerBalanceForCheckpointRead({
@@ -117,25 +133,9 @@ export async function GET(
       )
     );
 
-    const latestRows = new Map<string, WalletCheckpointRow>();
-    for (const row of checkpointRows) {
-      if (!latestRows.has(row.wallet_id)) {
-        latestRows.set(row.wallet_id, row);
-      }
-    }
-
-    const latestCheckpoints = await Promise.all(
-      [...latestRows.values()].map(async (row) =>
-        normalizeCheckpoint(
-          row,
-          await getLedgerBalanceForCheckpointRead({
-            checkedAt: row.checked_at,
-            fallbackLedgerBalance: row.ledger_balance,
-            sbAdmin: access.context.sbAdmin,
-            walletId: row.wallet_id,
-          })
-        )
-      )
+    const latestIds = new Set(latestRows.map((row) => row.id));
+    const latestCheckpoints = checkpoints.filter((checkpoint) =>
+      latestIds.has(checkpoint.id)
     );
 
     const walletById = new Map(wallets.map((wallet) => [wallet.id, wallet]));

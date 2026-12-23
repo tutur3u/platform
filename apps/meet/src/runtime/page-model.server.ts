@@ -35,9 +35,10 @@ import { isMeetGuestWhiteboardEnabled } from '@tuturuuu/meet-core/features/call/
 import { isMeetSameRoomAudioAllowedForActor } from '@tuturuuu/meet-core/features/call/server/same-room-audio';
 import { isMeetUxV2Enabled } from '@tuturuuu/meet-core/features/call/server/ux-v2';
 import {
+  deferSatelliteCurrentUser,
   getSatelliteAppSessionUser,
   getSatelliteCurrentUser,
-  readSatelliteCurrentUser,
+  satelliteUserForActor,
 } from '@tuturuuu/satellite/auth';
 import { getPendingWorkspaceInvitation } from '@tuturuuu/satellite/workspace-invitation';
 import {
@@ -266,13 +267,12 @@ async function workspaceModel(id: string) {
             getPendingWorkspaceInvitation(id, requestHeaders)
           )
         );
+  // Settles once the session is checked; the profile follows after the page.
   const userPromise = timeMeetPhase(
     'profile',
-    readSatelliteCurrentUser('meet', meetProfileTiming).catch(() => ({
-      user: null,
-      profileRead: false,
-    }))
+    deferSatelliteCurrentUser('meet', meetProfileTiming)
   );
+  userPromise.catch(() => undefined);
   const contextPromise = timeMeetPhase('context', getMeetWorkspaceContext(id));
   contextPromise.catch(() => undefined);
   const invitation = await invitationPromise.catch(async (error: unknown) => {
@@ -300,18 +300,16 @@ async function workspaceModel(id: string) {
     .catch(() => false);
   const cookieStore = await cookies();
   const behavior = parseSidebarBehavior(cookieStore);
-  const { user, profileRead } = await userPromise;
-  // A profile for another identity than the workspace actor (mismatched
-  // session cookies) neither describes nor confirms the actor.
-  const isActorProfile = user?.id === context.user.id;
+  const { read } = await userPromise;
   return {
     kind: 'workspace' as const,
     ...context,
     canManageMeetSettings: await canManageMeetSettings,
     permissions,
     user: { id: context.user.id },
-    profile: isActorProfile ? user : null,
-    profileRead: profileRead && isActorProfile,
+    // A profile for another identity than the workspace actor (mismatched
+    // session cookies) neither describes nor confirms the actor.
+    profile: satelliteUserForActor(read, context.user.id),
     behavior,
     behaviorUpdatedAt: getSidebarBehaviorUpdatedAt(cookieStore),
     defaultCollapsed: getSidebarCollapsedState(cookieStore, behavior),

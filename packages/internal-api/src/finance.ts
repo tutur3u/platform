@@ -92,6 +92,14 @@ export {
   setWalletCheckpointReview,
 } from './finance-checkpoint-review';
 import type {
+  SavedWalletCheckpoint,
+  WalletCheckpoint,
+} from './finance-checkpoint-types';
+export type {
+  SavedWalletCheckpoint,
+  WalletCheckpoint,
+} from './finance-checkpoint-types';
+import type {
   InfiniteWalletsQuery,
   InfiniteWalletsResponse,
 } from './finance-wallet-list';
@@ -202,23 +210,6 @@ export async function deleteWallet(
   );
 }
 
-export interface WalletCheckpoint {
-  actual_balance: number;
-  checked_at: string;
-  created_at: string;
-  created_by: string | null;
-  currency: string;
-  current_ledger_balance: number;
-  current_variance: number;
-  id: string;
-  ledger_balance: number;
-  note: string | null;
-  original_variance: number;
-  reviewed_at?: string | null;
-  updated_at: string;
-  wallet_id: string;
-}
-
 export interface WalletCheckpointInterval {
   actual_delta: number;
   end_actual_balance: number;
@@ -256,6 +247,8 @@ export interface WalletCheckpointHistoryInterval extends WalletCheckpointInterva
 export interface WalletCheckpointListResponse {
   data: WalletCheckpoint[];
   intervals: WalletCheckpointInterval[];
+  /** The wallet has amounts the member may not see, so nothing is listed. */
+  is_balance_hidden?: true;
   latest: WalletCheckpoint | null;
 }
 
@@ -283,11 +276,13 @@ export interface WalletCheckpointCurrencyTotal {
 }
 
 export interface WalletCheckpointSummaryWallet {
-  balance: number;
+  /** Null when `is_balance_hidden`. */
+  balance: number | null;
   currency: string;
   icon: string | null;
   id: string;
   image_src: string | null;
+  is_balance_hidden?: true;
   name: string | null;
   type: string | null;
 }
@@ -342,7 +337,7 @@ export async function createWalletCheckpoint(
   options?: InternalApiClientOptions
 ) {
   const client = getInternalApiClient(withFinanceApiBaseUrl(options));
-  return client.json<WalletCheckpoint>(
+  return client.json<SavedWalletCheckpoint>(
     `/api/workspaces/${encodePathSegment(workspaceId)}/wallets/${encodePathSegment(walletId)}/checkpoints`,
     {
       body: JSON.stringify(payload),
@@ -363,7 +358,7 @@ export async function updateWalletCheckpoint(
   options?: InternalApiClientOptions
 ) {
   const client = getInternalApiClient(withFinanceApiBaseUrl(options));
-  return client.json<WalletCheckpoint>(
+  return client.json<SavedWalletCheckpoint>(
     `/api/workspaces/${encodePathSegment(workspaceId)}/wallets/${encodePathSegment(walletId)}/checkpoints/${encodePathSegment(checkpointId)}`,
     {
       body: JSON.stringify(payload),
@@ -432,7 +427,7 @@ export async function createWalletCheckpointBatch(
 ) {
   const client = getInternalApiClient(withFinanceApiBaseUrl(options));
   return client.json<{
-    data: WalletCheckpoint[];
+    data: SavedWalletCheckpoint[];
     totals_by_currency: WalletCheckpointCurrencyTotal[];
   }>(`/api/workspaces/${encodePathSegment(workspaceId)}/wallets/checkpoints`, {
     body: JSON.stringify(payload),
@@ -710,6 +705,8 @@ export interface FinanceBudgetUpsertPayload {
   alert_threshold?: number | null;
   category_id?: string | null;
   wallet_id?: string | null;
+  /** Currency of the limit, set once. The server picks one when left out. */
+  currency?: string;
 }
 
 export type WalletPayload = Partial<
@@ -877,7 +874,8 @@ export type TransactionExportRow = {
   amount: number | null;
   description: string | null;
   category: string | null;
-  transaction_type: 'expense' | 'income' | null;
+  /** `transfer` moves money between wallets and counts in no total. */
+  transaction_type: 'expense' | 'income' | 'transfer' | null;
   wallet: string | null;
   tags: string | null;
   taken_at: string | null;
@@ -887,6 +885,8 @@ export type TransactionExportRow = {
   creator_email: string | null;
   invoice_for_name: string | null;
   invoice_for_email: string | null;
+  /** Currency of the amount */
+  currency: string | null;
 };
 
 export type TransactionExportQuery = {
@@ -1997,26 +1997,9 @@ export async function listFinanceCategoryBreakdown(
   return payload.data ?? [];
 }
 
-export async function getTransactionStats(
-  workspaceId: string,
-  query?: InternalApiQuery,
-  options?: InternalApiClientOptions
-) {
-  const client = getInternalApiClient(withFinanceApiBaseUrl(options));
-  return client.json<{
-    totalTransactions: number;
-    totalIncome: number;
-    totalExpense: number;
-    netTotal: number;
-    hasRedactedAmounts: boolean;
-  }>(`/api/workspaces/${encodePathSegment(workspaceId)}/transactions/stats`, {
-    query,
-    cache: 'no-store',
-  });
-}
-
 export { listFinancePromotions } from './finance-promotions';
 export {
   getCategoryBreakdown,
   getSpendingTrends,
+  getTransactionStats,
 } from './finance-transaction-charts';

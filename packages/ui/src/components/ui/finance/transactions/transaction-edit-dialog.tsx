@@ -77,7 +77,10 @@ import {
 import { selectableWallets } from '../wallets/wallet-archive';
 import { getWalletImagePath } from '../wallets/wallet-images';
 import { ConfidentialToggle } from './confidential-field';
+import { getDeleteWarningKey } from './delete-warning';
 import { invalidateTransactionMutationQueries } from './query-invalidation';
+import { transactionSaveError } from './transaction-save-error';
+import { useTransactionDeleteErrorToast } from './use-transaction-delete-error-toast';
 
 // Helper to get category icon - extracted to avoid lint warnings about JSX in iterables
 function getCategoryIcon(
@@ -169,6 +172,7 @@ export function TransactionEditDialog({
   timezone,
 }: TransactionEditDialogProps) {
   const t = useTranslations();
+  const showDeleteError = useTransactionDeleteErrorToast(wsId);
   const sourceT = useTranslations('inventory-finance-reconciliation');
   const locale = useLocale();
   const router = useRouter();
@@ -334,12 +338,6 @@ export function TransactionEditDialog({
   const handleSave = useCallback(async () => {
     if (!canSave) return;
 
-    // Check permissions before making API call
-    if (!canUpdateTransactions) {
-      toast.error(t('common.insufficient_permissions'));
-      return;
-    }
-
     setIsLoading(true);
 
     try {
@@ -383,16 +381,17 @@ export function TransactionEditDialog({
       onClose();
     } catch (error) {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t('ws-transactions.error_saving_transaction')
+        transactionSaveError(
+          error,
+          t,
+          'ws-transactions.error_saving_transaction'
+        )
       );
     } finally {
       setIsLoading(false);
     }
   }, [
     canSave,
-    canUpdateTransactions,
     isExpense,
     isProviderLinked,
     amount,
@@ -438,20 +437,14 @@ export function TransactionEditDialog({
       }
       onClose();
     } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : t('ws-transactions.error_deleting_transaction')
-      );
+      showDeleteError(error, t('ws-transactions.error_deleting_transaction'));
     } finally {
       setIsLoading(false);
       setShowDeleteConfirm(false);
     }
   };
 
-  const handleClose = useCallback(() => {
-    onClose();
-  }, [onClose]);
+  const handleClose = useCallback(() => onClose(), [onClose]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -960,7 +953,7 @@ export function TransactionEditDialog({
           <AlertDialogHeader>
             <AlertDialogTitle>{t('ws-transactions.delete')}</AlertDialogTitle>
             <AlertDialogDescription>
-              {t('ws-transactions.delete_description')}
+              {t(getDeleteWarningKey(transaction))}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

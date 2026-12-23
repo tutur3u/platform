@@ -9,6 +9,7 @@ import {
   Receipt,
   Repeat,
   Tags,
+  Landmark,
   Wallet,
 } from '@tuturuuu/icons';
 import type { NavLink } from '@tuturuuu/ui/custom/navigation';
@@ -113,6 +114,16 @@ export async function getNavigationLinks({
       icon: <HandCoins className="h-4 w-4" />,
       disabled: withoutPermission('view_transactions'),
     },
+    ...(process.env.ENABLE_FINANCE_INSTRUMENTS === 'true' &&
+    !withoutPermission('view_transactions')
+      ? [
+          {
+            title: t('sidebar_tabs.certificates'),
+            href: `/${personalOrWsId}/instruments`,
+            icon: <Landmark className="h-4 w-4" />,
+          },
+        ]
+      : []),
     process.env.ENABLE_FINANCE_BILL_SPLITS === 'true'
       ? {
           title: t('bill-splits.title'),

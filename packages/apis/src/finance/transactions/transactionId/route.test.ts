@@ -84,7 +84,16 @@ describe('transaction detail route', () => {
       data: [],
       error: null,
     });
-    mocks.deleteEq.mockResolvedValue({
+    mocks.transferLinks.mockResolvedValue({ data: [], error: null });
+    mocks.deleteRowsIn.mockImplementation(
+      async (_key: string, ids: string[]) => ({
+        data: ids.map((id) => ({ id, invoice_id: null })),
+        error: null,
+      })
+    );
+    // Without the database function, the rows are deleted directly.
+    mocks.deleteChecked.mockResolvedValue({ error: { code: 'PGRST202' } });
+    mocks.deleteIn.mockResolvedValue({
       error: null,
     });
     mocks.updateEq.mockResolvedValue({
@@ -181,19 +190,18 @@ describe('transaction detail route', () => {
     expect(mocks.adminSupabase.from).toHaveBeenCalledWith(
       'wallet_transactions'
     );
-    expect(mocks.deleteEq).toHaveBeenCalledWith(
-      'id',
-      '8206f54b-4cae-4373-9a89-d09f80dd017d'
-    );
+    expect(mocks.deleteIn).toHaveBeenCalledWith('id', [
+      '8206f54b-4cae-4373-9a89-d09f80dd017d',
+    ]);
   });
 
-  it('runs transaction file cleanup before deleting the transaction row', async () => {
+  it('removes the files after the transaction row', async () => {
     const { deleteTransaction } = await import('./route.js');
     const events: string[] = [];
-    const onBeforeDeleteFiles = vi.fn(async () => {
+    const onDeleteFiles = vi.fn(async () => {
       events.push('files');
     });
-    mocks.deleteEq.mockImplementationOnce(() => {
+    mocks.deleteIn.mockImplementationOnce(() => {
       events.push('transaction');
       return Promise.resolve({ error: null });
     });
@@ -206,19 +214,69 @@ describe('transaction detail route', () => {
           wsId: '00000000-0000-0000-0000-000000000000',
         }),
       },
-      { onBeforeDeleteFiles }
+      { onDeleteFiles }
     );
 
     expect(response.status).toBe(200);
-    expect(onBeforeDeleteFiles).toHaveBeenCalledWith({
+    expect(onDeleteFiles).toHaveBeenCalledWith({
       request: expect.any(Request),
       transactionId: '8206f54b-4cae-4373-9a89-d09f80dd017d',
       wsId: '00000000-0000-0000-0000-000000000000',
     });
-    expect(events).toEqual(['files', 'transaction']);
+    expect(events).toEqual(['transaction', 'files']);
   });
 
-  it('does not delete the transaction row when file cleanup fails', async () => {
+  it('removes the files of both sides of a transfer', async () => {
+    const { deleteTransaction } = await import('./route.js');
+    const originId = '8206f54b-4cae-4373-9a89-d09f80dd017d';
+    const linkedId = '9206f54b-4cae-4373-9a89-d09f80dd017d';
+    mocks.transferLinks.mockResolvedValue({
+      data: [{ from_transaction_id: originId, to_transaction_id: linkedId }],
+      error: null,
+    });
+    const onDeleteFiles = vi.fn();
+
+    const response = await deleteTransaction(
+      new Request('http://localhost/api/workspaces/ws-1/transactions/tx-1'),
+      {
+        params: Promise.resolve({
+          transactionId: originId,
+          wsId: normalizedWsId,
+        }),
+      },
+      { onDeleteFiles }
+    );
+
+    expect(response.status).toBe(200);
+    expect(
+      onDeleteFiles.mock.calls.map(([input]) => input.transactionId)
+    ).toEqual([originId, linkedId]);
+    expect(mocks.deleteIn).toHaveBeenCalledWith('id', [originId, linkedId]);
+  });
+
+  it('deletes nothing when the transfer link cannot be read', async () => {
+    const { DELETE } = await import('./route.js');
+    mocks.transferLinks.mockResolvedValue({
+      data: null,
+      error: { message: 'unavailable' },
+    });
+
+    const response = await DELETE(
+      new Request('http://localhost/api/workspaces/ws-1/transactions/tx-1'),
+      {
+        params: Promise.resolve({
+          transactionId: '8206f54b-4cae-4373-9a89-d09f80dd017d',
+          wsId: normalizedWsId,
+        }),
+      }
+    );
+
+    expect(response.status).toBe(500);
+    expect(mocks.deleteIn).not.toHaveBeenCalled();
+  });
+
+  it('reports success and logs a file that could not be removed', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { deleteTransaction } = await import('./route.js');
 
     const response = await deleteTransaction(
@@ -230,17 +288,55 @@ describe('transaction detail route', () => {
         }),
       },
       {
-        onBeforeDeleteFiles: () => {
+        onDeleteFiles: () => {
           throw new Error('cleanup failed');
         },
       }
     );
 
-    expect(response.status).toBe(500);
-    await expect(response.json()).resolves.toEqual({
-      message: 'Failed to delete transaction files',
+    expect(response.status).toBe(200);
+    expect(mocks.deleteIn).toHaveBeenCalledOnce();
+    expect(log).toHaveBeenCalledWith(
+      'Files of a deleted transaction were not removed:',
+      {
+        error: 'cleanup failed',
+        transactionId: '8206f54b-4cae-4373-9a89-d09f80dd017d',
+        wsId: normalizedWsId,
+      }
+    );
+    log.mockRestore();
+  });
+
+  it('keeps the files when the transaction changed after the checks', async () => {
+    const { deleteTransaction } = await import('./route.js');
+    const onDeleteFiles = vi.fn();
+    mocks.deleteChecked.mockResolvedValueOnce({
+      error: { code: 'P0001', message: 'TRANSACTIONS_CHANGED' },
     });
-    expect(mocks.deleteEq).not.toHaveBeenCalled();
+
+    const response = await deleteTransaction(
+      new Request('http://localhost/api/workspaces/ws-1/transactions/tx-1'),
+      {
+        params: Promise.resolve({
+          transactionId: '8206f54b-4cae-4373-9a89-d09f80dd017d',
+          wsId: normalizedWsId,
+        }),
+      },
+      { onDeleteFiles }
+    );
+
+    expect(response.status).toBe(409);
+    expect(mocks.deleteChecked).toHaveBeenCalledWith(
+      'delete_wallet_transactions_checked',
+      {
+        p_allow_confidential: true,
+        p_transaction_ids: ['8206f54b-4cae-4373-9a89-d09f80dd017d'],
+        p_wallet_ids: ['wallet-1'],
+        p_ws_id: normalizedWsId,
+      }
+    );
+    expect(mocks.deleteIn).not.toHaveBeenCalled();
+    expect(onDeleteFiles).not.toHaveBeenCalled();
   });
 
   describe('everyday reporting override', () => {

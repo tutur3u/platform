@@ -1,3 +1,4 @@
+import { PersonalWorkspaceNotice } from '@tuturuuu/ui/custom/personal-workspace-notice';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
@@ -134,9 +135,12 @@ export default async function WorkspaceHomePage({ params }: Props) {
         </Suspense>
       )}
 
+      {workspace.personal && <PersonalWorkspaceNotice wsId={wsId} />}
+
       <MiraDashboardClient
         currentUser={currentUser}
         initialAssistantName={DEFAULT_ASSISTANT_NAME}
+        isPersonalWorkspace={workspace.personal}
         wsId={wsId}
       />
     </DashboardHomeFrame>

@@ -1,7 +1,8 @@
 import { getSatelliteAppSessionUser } from '@tuturuuu/satellite/auth';
-import { createClient } from '@tuturuuu/supabase/next/server';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import FeatureSummary from '@tuturuuu/ui/custom/feature-summary';
 import { Separator } from '@tuturuuu/ui/separator';
+import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
@@ -9,6 +10,7 @@ import { getTranslations } from 'next-intl/server';
 import { z } from 'zod';
 import { CustomDataTable } from '@/components/custom-data-table';
 import WorkspaceWrapper from '@/components/workspace-wrapper';
+import { enforceInfrastructureRootWorkspace } from '../enforce-infrastructure-root';
 import { withAddedByNames } from './added-by-names';
 import { getEmailBlacklistColumns } from './columns';
 import Filters from './filters';
@@ -52,9 +54,13 @@ export default async function EmailBlacklistPage({
   return (
     <WorkspaceWrapper params={params}>
       {async ({ wsId, locale }) => {
+        await enforceInfrastructureRootWorkspace(wsId);
         const t = await getTranslations();
 
-        const permissions = await getPermissions({ wsId, user: viewer });
+        const permissions = await getPermissions({
+          wsId: ROOT_WORKSPACE_ID,
+          user: viewer,
+        });
         if (!permissions) notFound();
         const { containsPermission } = permissions;
         const canViewInfrastructure = containsPermission('view_infrastructure');
@@ -112,7 +118,9 @@ async function getData({
   type,
   retry = true,
 }: SearchParams & { retry?: boolean } = {}) {
-  const supabase = await createClient();
+  // Read with the server client after the page checks view_infrastructure in
+  // the root workspace.
+  const supabase = await createAdminClient();
 
   let queryBuilder = supabase
     .from('email_blacklist')

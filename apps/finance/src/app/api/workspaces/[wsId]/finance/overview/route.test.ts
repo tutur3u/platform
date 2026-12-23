@@ -7,8 +7,8 @@ const mocks = vi.hoisted(() => ({
   serverError: vi.fn(),
 }));
 
-vi.mock('@/lib/invoice-route-access', () => ({
-  readFinanceInvoicesEnabled: mocks.invoices,
+vi.mock('@/lib/invoices-state', () => ({
+  readFinanceInvoicesState: mocks.invoices,
 }));
 vi.mock('@tuturuuu/apis/finance/request-access', () => ({
   getFinanceRouteContext: mocks.getFinanceRouteContext,
@@ -62,13 +62,14 @@ describe('finance overview metrics route', () => {
     }
   );
   it.each([
-    [true, true, 7],
-    [false, true, 0],
-    [true, false, 0],
+    ['on', true, 7],
+    ['off', true, 0],
+    ['unknown', true, 0],
+    ['on', false, 0],
   ] as const)(
     'gates the private RPC invoice count (module %s, permission %s)',
-    async (enabled, permitted, expected) => {
-      mocks.invoices.mockResolvedValue(enabled);
+    async (state, permitted, expected) => {
+      mocks.invoices.mockResolvedValue(state);
       const rpc = vi.fn().mockResolvedValue({
         data: [
           {

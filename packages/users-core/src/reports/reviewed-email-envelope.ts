@@ -69,7 +69,9 @@ export function buildReviewedEmailEnvelope(
   ] as const;
   if (
     identityKeys.some((key) => !Object.hasOwn(input, key)) ||
-    [...textKeys, 'score'].some((key) => !Object.hasOwn(input.report, key)) ||
+    [...textKeys, 'score', 'aiAssisted'].some(
+      (key) => !Object.hasOwn(input.report, key)
+    ) ||
     configKeys.some((key) => !Object.hasOwn(input.configs, key))
   )
     return { ok: false, reason: 'missing-input' };
@@ -90,6 +92,7 @@ export function buildReviewedEmailEnvelope(
     (input.report.score !== null &&
       (typeof input.report.score !== 'number' ||
         !Number.isFinite(input.report.score))) ||
+    typeof input.report.aiAssisted !== 'boolean' ||
     Object.keys(input.configs).some((key) => !configKeys.includes(key)) ||
     configKeys.some((key) => typeof input.configs[key] !== 'string')
   )
@@ -103,6 +106,7 @@ export function buildReviewedEmailEnvelope(
     userName: input.report.userName,
     groupName: input.report.groupName,
     teacherName: input.report.teacherName,
+    aiAssisted: input.report.aiAssisted,
   };
   const configs = Object.fromEntries(
     configKeys.map((key) => [key, input.configs[key]!])

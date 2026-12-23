@@ -1,5 +1,8 @@
 import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
-import { createClient } from '@tuturuuu/supabase/next/server';
+import {
+  createAdminClient,
+  createClient,
+} from '@tuturuuu/supabase/next/server';
 import type { TablesUpdate } from '@tuturuuu/types';
 import {
   MAX_COLOR_LENGTH,
@@ -12,6 +15,7 @@ import {
 } from '@tuturuuu/utils/workspace-helper';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { redactWorkforceContact } from '../contact-fields';
 
 const updateContractSchema = z.object({
   contract_id: z.guid(),
@@ -71,19 +75,12 @@ export async function GET(
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    // Get user with contracts, compensation, and benefits
-    const { data: workspaceUser, error: userError } = await supabase
+    // The check above allows this one contact, with named fields only. Contracts
+    // are read as the caller, so their own policies still decide them.
+    const sbAdmin = await createAdminClient();
+    const { data: contact, error: userError } = await sbAdmin
       .from('workspace_users')
-      .select(
-        `
-        *,
-        workforce_contracts (
-          *,
-          workforce_compensation (*),
-          workforce_benefits (*)
-        )
-      `
-      )
+      .select('id, ws_id, full_name, display_name, avatar_url, email, phone')
       .eq('id', userId)
       .eq('ws_id', normalizedWsId)
       .single();
@@ -93,6 +90,22 @@ export async function GET(
         return NextResponse.json({ error: 'User not found' }, { status: 404 });
       }
       console.error('Error fetching workforce user:', userError);
+      return NextResponse.json(
+        { error: 'Failed to fetch user' },
+        { status: 500 }
+      );
+    }
+
+    const { data: contracts, error: contractsError } = await supabase
+      .from('workforce_contracts')
+      .select(
+        'id, contract_type, employment_status, job_title, department, start_date, end_date, created_at'
+      )
+      .eq('user_id', userId)
+      .eq('ws_id', normalizedWsId);
+
+    if (contractsError) {
+      console.error('Error fetching workforce contracts:', contractsError);
       return NextResponse.json(
         { error: 'Failed to fetch user' },
         { status: 500 }
@@ -118,14 +131,18 @@ export async function GET(
     }
 
     // Find current active contract
-    const contracts = workspaceUser.workforce_contracts || [];
     const currentContract =
       contracts.find(
-        (c: any) => !c.end_date || new Date(c.end_date) >= new Date()
+        (c) => !c.end_date || new Date(c.end_date) >= new Date()
       ) || null;
 
     return NextResponse.json({
-      ...workspaceUser,
+      // The name is part of every answer. Email and phone need their own
+      // permission, except on the own contact.
+      ...(isLinkedUser
+        ? contact
+        : redactWorkforceContact(contact, permissions)),
+      workforce_contracts: contracts,
       platform_user: platformUser,
       current_contract: currentContract,
       contracts_count: contracts.length,

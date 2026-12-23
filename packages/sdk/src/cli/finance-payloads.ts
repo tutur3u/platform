@@ -494,6 +494,7 @@ export function getBudgetPayload(
     'amount',
     parseFinanceNumber(pickFinanceString(flags, 'amount'))
   );
+  assignDefined(payload, 'currency', pickFinanceString(flags, 'currency'));
   assignDefined(payload, 'period', pickFinanceString(flags, 'period'));
   assignDefined(payload, 'start_date', pickFinanceString(flags, 'start-date'));
   assignDefined(payload, 'end_date', pickFinanceString(flags, 'end-date'));

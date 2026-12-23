@@ -150,7 +150,7 @@ export async function POST(req: Request, { params }: Params) {
   }
 
   // Verify the transaction belongs to this workspace
-  const { data: transaction, error: transactionError } = await supabase
+  const { data: transaction, error: transactionError } = await sbAdmin
     .from('wallet_transactions')
     .select('id, wallet_id')
     .eq('id', body.transaction_id)

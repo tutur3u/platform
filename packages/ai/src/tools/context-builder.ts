@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@tuturuuu/supabase';
 import type { PermissionId } from '@tuturuuu/types';
+import { hideWalletBalances } from '@tuturuuu/utils/finance/hidden-balances';
 import { canReadWorkspaceTasks } from '@tuturuuu/utils/workspace-task-read-access';
 import type { MiraSoulConfig } from '../chat/mira-system-instruction';
 import { buildAiMemoryContext, resolveAiMemoryScope } from '../memory';
@@ -191,14 +192,22 @@ export async function buildMiraContext(
 
     // Wallets with balances
     loadFinance
-      ? timeStage(timings, 'finance', () =>
-          supabase
+      ? timeStage(timings, 'finance', async () => {
+          const { data } = await supabase
             .schema('private')
             .from('workspace_wallets')
-            .select('name, currency, balance')
+            .select('id, name, currency, balance')
             .eq('ws_id', wsId)
-            .limit(10)
-        )
+            .limit(10);
+          const permissions = withoutPermission && { withoutPermission };
+          return {
+            // Without knowing which balances are hidden, there are no wallets.
+            data: await hideWalletBalances(
+              { permissions, sbAdmin: supabase },
+              data ?? []
+            ).catch(() => null),
+          };
+        })
       : SKIPPED,
 
     // Mira AI memories, scoped to the current user + workspace. The memory
@@ -394,9 +403,10 @@ export async function buildMiraContext(
   // ── Finance ──
   const wallets = walletsResult.data;
   if (wallets?.length) {
-    const walletLines = wallets.map(
-      (w: { name: string | null; balance: number | null; currency: string }) =>
-        `- ${w.name || 'Wallet'}: ${w.balance ?? 0} ${w.currency}`
+    const walletLines = wallets.map((w) =>
+      w.is_balance_hidden
+        ? `- ${w.name || 'Wallet'}: balance hidden from this user, ${w.currency}`
+        : `- ${w.name || 'Wallet'}: ${w.balance ?? 0} ${w.currency}`
     );
 
     sections.push(

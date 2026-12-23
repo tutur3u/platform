@@ -3,6 +3,7 @@ import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import {
   parseMoneyLoverAmount,
+  parseMoneyLoverCurrency,
   parseMoneyLoverDate,
   parseMoneyLoverRow,
 } from './parse';
@@ -137,7 +138,7 @@ export async function POST(req: Request, { params }: Params) {
     const { data: existingWallets, error: walletsError } = await sbAdmin
       .schema('private')
       .from('workspace_wallets')
-      .select('id, name')
+      .select('id, name, currency')
       .eq('ws_id', wsId);
 
     if (walletsError) {
@@ -161,12 +162,26 @@ export async function POST(req: Request, { params }: Params) {
 
     const errors: string[] = [];
 
+    // A wallet holds one currency. An existing wallet keeps its own; a new one
+    // takes the currency of its first row that names one.
+    const walletCurrencies = new Map(
+      existingWallets?.map((w) => [w.name?.toLowerCase(), w.currency]) || []
+    );
+
     // Wallets and categories are created only for rows that will import, so
     // a file of rejected rows leaves the workspace unchanged. Each row is
     // parsed once and its result reused below.
     const importableTransactions = transactions.flatMap((transaction) => {
       const parsed = parseMoneyLoverRow(transaction);
-      return parsed ? [{ transaction, parsed }] : [];
+      if (!parsed) return [];
+      if (parsed.currency) {
+        const walletKey = transaction.wallet.toLowerCase();
+        const walletCurrency =
+          walletCurrencies.get(walletKey) ?? parsed.currency;
+        if (walletCurrency !== parsed.currency) return [];
+        walletCurrencies.set(walletKey, walletCurrency);
+      }
+      return [{ transaction, parsed }];
     });
 
     // Step 1: Extract unique wallets from importable transactions
@@ -201,9 +216,12 @@ export async function POST(req: Request, { params }: Params) {
             ws_id: wsId,
             name: wallet,
             balance: 0,
-          }))
+            currency: walletCurrencies.get(wallet.toLowerCase()),
+          })),
+          // A file without currencies leaves new wallets on the default one.
+          { defaultToNull: false }
         )
-        .select('id, name');
+        .select('id, name, currency');
 
       if (walletCreateError) {
         console.error('[Money Lover Import] Failed to create wallets', {
@@ -314,6 +332,20 @@ export async function POST(req: Request, { params }: Params) {
         if (!wallet) {
           errors.push(
             `Wallet "${transaction.wallet}" not found for transaction on ${transaction.date}`
+          );
+          continue;
+        }
+
+        const currency = parseMoneyLoverCurrency(transaction.currency);
+        if (currency === null) {
+          errors.push(
+            `Unknown currency "${transaction.currency}" for transaction on ${transaction.date}`
+          );
+          continue;
+        }
+        if (currency && currency !== wallet.currency) {
+          errors.push(
+            `Wallet "${transaction.wallet}" uses ${wallet.currency}, so the ${currency} transaction on ${transaction.date} was not imported`
           );
           continue;
         }

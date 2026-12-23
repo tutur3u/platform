@@ -21,6 +21,15 @@ import {
   SqlScanError,
 } from './production-migration-sql-classify.mjs';
 import { REVIEWED_EXCEPTIONS } from './production-migration-sql-exceptions.mjs';
+import { readPlpgsql } from './production-migration-sql-plpgsql.mjs';
+import { exact, optionReader } from './production-migration-sql-rules.mjs';
+import {
+  charOffset,
+  dollarQuote,
+  leadingTrivia,
+  lineOf,
+  readSql,
+} from './production-migration-sql-text.mjs';
 
 export { SqlScanError };
 export const findDestructive = classifyMigrationSql;
@@ -42,6 +51,104 @@ export function decodeMigration(bytes) {
   }
 }
 
+const CHANGES = { DeleteStmt: 'DELETE', UpdateStmt: 'UPDATE' };
+
+// What parse tree `tree` holds: the kinds of its changes, the columns or
+// variables it names, the parameters it reads and its DO statements.
+function contents(tree) {
+  const found = { kinds: new Set(), columns: [], params: [], blocks: [] };
+  JSON.stringify(tree, (key, value) => {
+    if (CHANGES[key]) found.kinds.add(CHANGES[key]);
+    if (key === 'ColumnRef') found.columns.push(exact(value.fields));
+    if (key === 'ParamRef') found.params.push(value.number);
+    if (key === 'DoStmt') found.blocks.push(value);
+    return value;
+  });
+  return found;
+}
+
+// [{ kind, line }] for each DELETE or UPDATE that reads a variable in DO
+// statement `stmt`, which starts on `line` with `text`, or in a DO block it
+// runs. The guard does not follow a variable's value, so it says where one
+// is read. This only informs: SQL it cannot read, inspectMigrationSql
+// refuses.
+function blockChanges(stmt, text, line) {
+  const source = optionReader(stmt.args)?.('as').arg?.String?.sval;
+  if (source === undefined) return [];
+  const changes = [];
+  const nested = [];
+  let variables = new Set();
+  let using = null;
+  const reads = (columns) =>
+    columns
+      .filter(([first]) => variables.has(first))
+      .map((fields) => fields.filter(Boolean).join('.'));
+  // Takes the place of the classifier, which readPlpgsql hands each SQL text
+  // of the body in turn: the text of a constant EXECUTE, one level deeper,
+  // then the expressions its USING passes.
+  const reader = {
+    variables,
+    loops: [],
+    add() {},
+    withVariables(names, read) {
+      variables = new Set(names);
+      read();
+    },
+    sqlText(sql, at, level) {
+      let tree;
+      try {
+        tree = readSql(sql);
+      } catch (error) {
+        if (!(error instanceof SqlScanError)) throw error;
+        return;
+      }
+      const { kinds, columns, params, blocks } = contents(tree);
+      if (using) {
+        using.passed += 1;
+        if (using.params.includes(using.passed))
+          for (const name of reads(columns)) using.names.add(name);
+      }
+      for (const block of blocks) nested.push(...blockChanges(block, sql, at));
+      if (kinds.size === 0) return;
+      // Executed text sees no variable of the block but what USING passes.
+      const names = new Set(level > 0 ? [] : reads(columns));
+      using = level > 0 ? { names, params, passed: 0 } : null;
+      changes.push({ line: at, kinds: [...kinds], names });
+    },
+  };
+  const index = text.indexOf(source);
+  readPlpgsql(
+    reader,
+    (body) =>
+      `CREATE FUNCTION pg_temp.guard_do() RETURNS void LANGUAGE plpgsql AS ${dollarQuote(body)}`,
+    source,
+    index === -1 ? line : line + lineOf(text, index) - 1,
+    0
+  );
+  const told = changes
+    .filter(({ names }) => names.size > 0)
+    .map(({ line: at, kinds, names }) => ({
+      kind: `${kinds.join(' and ')} in the DO block on line ${line} reads ${names.size > 1 ? 'variables' : 'variable'} ${[...names].join(', ')}`,
+      line: at,
+    }));
+  return [...told, ...nested];
+}
+
+// The changes blockChanges finds in the DO blocks of migration `source`.
+function variableChanges(source) {
+  if (!/\bdo\b/iu.test(source)) return [];
+  return (readSql(source).stmts ?? []).flatMap(({ stmt, stmt_location }) => {
+    if (!stmt.DoStmt) return [];
+    const start = charOffset(source, stmt_location ?? 0);
+    const first = start + leadingTrivia(source.slice(start));
+    return blockChanges(
+      stmt.DoStmt,
+      source.slice(first),
+      lineOf(source, first)
+    );
+  });
+}
+
 const hash = (text) => createHash('sha256').update(text).digest('hex');
 
 // entries: [{ status, mode, path }] from `git diff --raw`.
@@ -50,7 +157,8 @@ const hash = (text) => createHash('sha256').update(text).digest('hex');
 // statement in another does. earlier(name) returns the definitions of a
 // routine in the migrations already applied (see earlierRoutines). `notices`
 // names what a reviewer should read, which does not refuse: also each refusal
-// that `exceptions` (see REVIEWED_EXCEPTIONS) admits. `reviewable` holds, for
+// that `exceptions` (see REVIEWED_EXCEPTIONS) admits, and each change in a DO
+// block that reads a variable (see blockChanges). `reviewable` holds, for
 // each refused file, the { path, sha256, context, refusals } of one.
 export function classifyPending(
   entries,
@@ -81,7 +189,8 @@ export function classifyPending(
       const sha256 = hash(source);
       const inspection = inspectMigrationSql(source);
       inspection.file = path.split('/').at(-1);
-      slots.push({ path, sha256, inspection });
+      const changes = variableChanges(source);
+      slots.push({ path, sha256, inspection, changes });
     } catch (error) {
       if (!(error instanceof SqlScanError)) throw error;
       slots.push([`${path}: ${error.message}`]);
@@ -140,7 +249,7 @@ export function classifyPending(
       });
     for (const text of found.filter(admits))
       notices.push(`${text}; admitted: ${entry.reason}`);
-    notices.push(...told(slot, callees[i].notices));
+    notices.push(...told(slot, [...slot.changes, ...callees[i].notices]));
   }
   return { pending: pending.sort(), refusals, notices, reviewable };
 }

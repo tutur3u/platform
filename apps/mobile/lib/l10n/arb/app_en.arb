@@ -1096,6 +1096,16 @@
       }
     }
   },
+  "@settingsWorkspaceRolesMembersIncomplete": {
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "@settingsWorkspaceRolesPermissionCount": {
     "placeholders": {
       "count": {
@@ -2505,6 +2515,7 @@
       }
     }
   },
+  "contactsAttendanceLessonRequired": "This class has several lessons that day. Open the lesson in Schedule to mark attendance. For an earlier day, use the web page.",
   "contactsAttendanceSaved": "Attendance saved.",
   "contactsAttentionCaption": "In the loaded list",
   "contactsColorEnergy": "Energy",
@@ -2756,6 +2767,22 @@
   "crmIncludedGroups": "Included groups",
   "crmLinkStatus": "Link status",
   "crmLinkedUser": "Linked user",
+  "crmMergeBlocked": "Contacts with this data cannot be merged yet and stay unchanged: {kinds}. Merging will work again after an update.",
+  "@crmMergeBlocked": {
+    "placeholders": {
+      "kinds": {
+        "type": "String"
+      }
+    }
+  },
+  "crmMergeBlockedKind": "{kind, select, absence_credits{absence credits} announcements{topic announcements} bank_accounts{bank account} bill_splits{shared bills} calendar_guests{calendar invitations} email_history{email history} mail_blocks{blocked mail senders} parent_links{parent links} people{People entry} post_history{post history} profile_links{profile links} stock_owners{stock ownership} tutoring_records{tutoring records} tutoring_sessions{tutoring sessions} other{other linked data}}",
+  "@crmMergeBlockedKind": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
   "crmMergeTarget": "Merge target",
   "crmMergeUsers": "Merge users",
   "crmNationalId": "National ID",
@@ -3322,13 +3349,21 @@
   "financeCreateWallet": "Create wallet",
   "financeCurrencyPickerSubtitle": "Choose the code that best matches how this wallet is tracked.",
   "financeDeleteCategory": "Delete category",
-  "financeDeleteCategoryConfirm": "Delete this category?",
+  "financeDeleteCategoryConfirm": "Delete this category? Only a category that nothing uses can be deleted.",
+  "financeDeleteCategoryInUse": "This category is still in use, so it can't be deleted. Move its transactions and budgets to another category first. A category used by an invoice can't be deleted. Some records may be in wallets you can't see.",
+  "financeDeletePaymentHasInvoice": "This transaction, or the other side of its transfer, belongs to an invoice, so it can't be deleted on its own. Open the invoice to change or delete it.",
   "financeDeleteTag": "Delete tag",
   "financeDeleteTagConfirm": "Delete this tag?",
   "financeDeleteTransaction": "Delete transaction",
-  "financeDeleteTransactionConfirm": "Delete this transaction?",
+  "financeDeleteTransactionConfirm": "Delete this transaction? If it pays a debt or loan, that payment is removed from the debt or loan too.",
+  "financeDeleteTransferConfirm": "Delete this transfer from both wallets? If either transaction pays a debt or loan, that payment is removed from the debt or loan too.",
   "financeDeleteWallet": "Delete wallet",
-  "financeDeleteWalletConfirm": "Delete this wallet?",
+  "financeDeleteWalletConfirm": "Delete this wallet? All of its transactions, budgets, recurring transactions, interest settings, credit card settings, checkpoints, SePay link and role access will be deleted too.",
+  "financeDeleteWalletHasDebtPayments": "This wallet has debt or loan payments, so it can't be deleted. Archive it on the Wallet checkpoints page instead.",
+  "financeDeleteWalletHasInvoices": "This wallet has invoices or invoice payments, so it can't be deleted. Archive it on the Wallet checkpoints page instead.",
+  "financeDeleteWalletHasSepayEvents": "This wallet has SePay bank events, so it can't be deleted. Archive it on the Wallet checkpoints page instead.",
+  "financeDeleteWalletHasTransfers": "This wallet has transfers with another wallet, so it can't be deleted. Archive it on the Wallet checkpoints page instead.",
+  "financeDeleteWalletInUse": "This wallet is still in use, so it can't be deleted. Archive it on the Wallet checkpoints page instead.",
   "financeDescription": "Description",
   "financeDestinationAmountAuto": "Auto",
   "financeDestinationAmountAutoHint": "Auto-filled from live exchange rate",
@@ -3496,6 +3531,7 @@
   "financeBudgetDeleted": "Budget deleted",
   "financeBudgetEnd": "End date",
   "financeBudgetEndAfterStart": "Choose an end date on or after the start date",
+  "financeBudgetIncomplete": "Some spending has no exchange rate and is not counted",
   "financeBudgetLeft": "{amount} left",
   "@financeBudgetLeft": {
     "placeholders": {
@@ -3550,7 +3586,16 @@
   "financeDeleteBudget": "Delete budget",
   "financeDeleteBudgetBody": "Delete this budget? Its transactions will be kept.",
   "financeEditBudget": "Edit budget",
+  "financeBalanceHidden": "Balance hidden",
   "financeHiddenAmount": "Hidden amount",
+  "financeHiddenBalanceCount": "{count, plural, one{1 balance hidden} other{{count} balances hidden}}",
+  "@financeHiddenBalanceCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "financeIn": "In",
   "financeMonthUnavailable": "Monthly totals are unavailable",
   "financeMonth": "Month",
@@ -9078,6 +9123,7 @@
   "financeInvoiceSubscriptions": "Subscriptions",
   "financeInvoiceNew": "New invoice",
   "financeInvoiceSubscriptionNew": "Collect subscription payment",
+  "financeInvoiceCurrencyRefused": "An invoice keeps its currency. Choose a wallet in the same currency.",
   "financeInvoiceEmpty": "No invoices found",
   "financeInvoiceNoPending": "No outstanding subscriptions found",
   "financeInvoiceContent": "Invoice description",
@@ -9215,7 +9261,7 @@
   "financeInvoiceByWallet": "By wallet",
   "financeInvoiceByCreator": "By creator",
   "financeReportRatesMissing": "Exchange rates are unavailable for this report.",
-  "financeReportConverted": "Estimated using the latest exchange rates.",
+  "financeReportConverted": "Estimated. Some amounts were converted from another currency.",
   "financeExportInvoices": "Export invoices",
   "financeInvoiceShareFile": "Share file",
   "financeInvoiceExportFormat": "File format",
@@ -9357,6 +9403,7 @@
   "settingsWorkspaceRolesSelectGroup": "Select all",
   "settingsWorkspaceRolesClearGroup": "Clear all",
   "settingsWorkspaceRolesAdminNote": "Administrators have every permission in this workspace.",
+  "settingsWorkspaceRolesMembersIncomplete": "{added} of {total} new members were added before an error stopped the rest. Save again to finish.",
   "settingsWorkspaceSecretsReveal": "Show value",
   "settingsWorkspaceSecretsHide": "Hide value",
   "settingsWorkspaceSecretsCopied": "Secret value copied",

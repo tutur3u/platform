@@ -1,7 +1,7 @@
 'use client';
 
 import { Card, CardContent } from '@tuturuuu/ui/card';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 
 interface AnalyticsSummaryProps {
   analytics: {
@@ -14,6 +14,7 @@ interface AnalyticsSummaryProps {
 
 export function AnalyticsSummary({ analytics }: AnalyticsSummaryProps) {
   const t = useTranslations();
+  const locale = useLocale();
 
   if (!analytics.first_click_at) {
     return null;
@@ -30,10 +31,10 @@ export function AnalyticsSummary({ analytics }: AnalyticsSummaryProps) {
             </h4>
             <div className="space-y-1">
               <p className="font-semibold text-lg">
-                {new Date(analytics.first_click_at).toLocaleDateString()}
+                {new Date(analytics.first_click_at).toLocaleDateString(locale)}
               </p>
               <p className="text-muted-foreground text-sm">
-                {new Date(analytics.first_click_at).toLocaleTimeString()}
+                {new Date(analytics.first_click_at).toLocaleTimeString(locale)}
               </p>
             </div>
           </div>
@@ -45,12 +46,12 @@ export function AnalyticsSummary({ analytics }: AnalyticsSummaryProps) {
             <div className="space-y-1">
               <p className="font-semibold text-lg">
                 {analytics.last_click_at
-                  ? new Date(analytics.last_click_at).toLocaleDateString()
+                  ? new Date(analytics.last_click_at).toLocaleDateString(locale)
                   : t('link-shortener.analytics.never')}
               </p>
               {analytics.last_click_at && (
                 <p className="text-muted-foreground text-sm">
-                  {new Date(analytics.last_click_at).toLocaleTimeString()}
+                  {new Date(analytics.last_click_at).toLocaleTimeString(locale)}
                 </p>
               )}
             </div>
@@ -76,7 +77,9 @@ export function AnalyticsSummary({ analytics }: AnalyticsSummaryProps) {
                     )
                   : 0}
               </p>
-              <p className="text-muted-foreground text-sm">Daily average</p>
+              <p className="text-muted-foreground text-sm">
+                {t('link-shortener.analytics.avg_per_day')}
+              </p>
             </div>
           </div>
 

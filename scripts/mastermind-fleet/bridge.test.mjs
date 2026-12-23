@@ -121,7 +121,11 @@ test('accepts only a reply Web sealed and signed for this machine, intact and in
         box: other.box,
         textDigest: other.textDigest,
       }),
-    (f) => (f.envelope.box.data = `${f.envelope.box.data.slice(0, -2)}AA`),
+    // The first character always differs from the sealed one.
+    (f) => {
+      const { data } = f.envelope.box;
+      f.envelope.box.data = `${data.startsWith('A') ? 'B' : 'A'}${data.slice(1)}`;
+    },
     (f) => (f.envelope.box.extra = 'x'),
     (f) => (f.envelope.threadId = 'thread:other'),
     (f) => (f.envelope.environmentId = 'env-9'),

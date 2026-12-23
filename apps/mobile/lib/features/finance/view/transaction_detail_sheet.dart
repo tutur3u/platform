@@ -30,6 +30,8 @@ import 'package:mobile/data/models/finance/transaction.dart';
 import 'package:mobile/data/models/finance/wallet.dart';
 import 'package:mobile/data/repositories/finance_repository.dart';
 import 'package:mobile/data/sources/api_client.dart';
+import 'package:mobile/features/finance/finance_save_error.dart';
+import 'package:mobile/features/finance/utils/transaction_amount.dart';
 import 'package:mobile/features/finance/utils/transaction_icon.dart';
 import 'package:mobile/features/finance/widgets/finance_modal_scaffold.dart';
 import 'package:mobile/features/finance/widgets/finance_money.dart'
@@ -230,13 +232,10 @@ class _TransactionDetailSheetState extends State<_TransactionDetailSheet> {
       }
     } on ApiException catch (error) {
       if (toastContext.mounted) {
-        final message = error.message.trim();
         shad.showToast(
           context: toastContext,
           builder: (ctx, _) => shad.Alert.destructive(
-            content: Text(
-              message.isEmpty ? ctx.l10n.commonSomethingWentWrong : message,
-            ),
+            content: Text(financeSaveErrorMessage(ctx.l10n, error)),
           ),
         );
       }
@@ -717,7 +716,7 @@ class _TransactionDetailSheetState extends State<_TransactionDetailSheet> {
         toastContext: context,
         maxWidth: MediaQuery.of(context).size.width * 0.85,
         title: l10n.financeDeleteTransaction,
-        message: l10n.financeDeleteTransactionConfirm,
+        message: _deleteConfirmMessage(l10n, _transaction),
         cancelLabel: l10n.commonCancel,
         confirmLabel: l10n.financeDeleteTransaction,
         onConfirm: () async {

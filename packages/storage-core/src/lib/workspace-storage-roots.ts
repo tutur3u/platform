@@ -19,6 +19,9 @@ const SERVICE_ONLY_ROOTS = new Set([
   '.tuturuuu',
 ]);
 
+/** Where a direct upload waits for its check (workspace-storage-held-upload.ts). */
+export const HELD_UPLOAD_FOLDER = '.tuturuuu/drive-holding';
+
 /** Service-only roots whose owning API lists them through storage-core. */
 export type WorkspaceStorageServiceListingRoot = 'external-projects';
 

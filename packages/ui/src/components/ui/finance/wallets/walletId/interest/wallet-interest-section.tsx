@@ -209,22 +209,24 @@ export function WalletInterestSection({
         {/* Expandable details section */}
         {showDetails && (
           <div className="space-y-4">
-            {/* Interactive chart */}
-            {hasProjections && preferences.showChart && (
-              <WalletInterestChart
-                projections={summary.projections}
-                currency={currency}
-                currentBalance={wallet.balance ?? 0}
-                defaultPeriod={preferences.chartPeriod}
-                showProjections={preferences.showProjections}
-                onPeriodChange={(period) =>
-                  updatePreference('chartPeriod', period)
-                }
-                onShowProjectionsChange={(show) =>
-                  updatePreference('showProjections', show)
-                }
-              />
-            )}
+            {/* Interactive chart; it starts from the balance */}
+            {hasProjections &&
+              preferences.showChart &&
+              !wallet.is_balance_hidden && (
+                <WalletInterestChart
+                  projections={summary.projections}
+                  currency={currency}
+                  currentBalance={wallet.balance ?? 0}
+                  defaultPeriod={preferences.chartPeriod}
+                  showProjections={preferences.showProjections}
+                  onPeriodChange={(period) =>
+                    updatePreference('chartPeriod', period)
+                  }
+                  onShowProjectionsChange={(show) =>
+                    updatePreference('showProjections', show)
+                  }
+                />
+              )}
 
             {/* Pending deposits */}
             {summary.pendingDeposits.length > 0 && (

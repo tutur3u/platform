@@ -1,4 +1,5 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { safeErrorFields } from './log-safety';
 
 /**
  * Mira AI data consent (Apple 5.1.2(i)) storage lookup. The decision lives in
@@ -37,7 +38,9 @@ export async function lookupAiDataConsent(
         p_policy_version: AI_DATA_CONSENT_POLICY_VERSION,
       });
     if (error) {
-      console.error('AI data consent lookup failed', { code: error.code });
+      console.error('AI data consent lookup failed', {
+        code: safeErrorFields(error).code,
+      });
       return false;
     }
     return data === true;

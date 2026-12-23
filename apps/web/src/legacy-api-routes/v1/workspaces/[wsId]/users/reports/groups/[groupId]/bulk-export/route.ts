@@ -1,4 +1,8 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import {
+  mapReportExportItem,
+  REPORT_EXPORT_FIELDS,
+} from '@tuturuuu/users-core/reports/screen-fields';
 import { getReportReadGroupIds } from '@tuturuuu/users-core/routes/users/reports/group-read-access';
 import {
   getPermissions,
@@ -57,7 +61,7 @@ export async function GET(request: Request, { params }: Params) {
 
     let query = privateDb
       .from('external_user_monthly_reports_workspace_view')
-      .select('*')
+      .select(REPORT_EXPORT_FIELDS)
       .eq('group_id', groupId)
       .eq('user_ws_id', permissions.wsId)
       .eq('group_ws_id', permissions.wsId)
@@ -80,16 +84,10 @@ export async function GET(request: Request, { params }: Params) {
       );
     }
 
-    const mappedReports = (
-      (data || []) as unknown as Array<Record<string, any>>
-    ).map((raw) => {
-      return {
-        ...raw,
-        user_name: raw.user_full_name,
-        creator_name: raw.creator_full_name,
-        group_name: raw.group_name,
-      };
-    });
+    const canViewPrivateInfo = containsPermission('view_users_private_info');
+    const mappedReports = (data ?? []).map((report) =>
+      mapReportExportItem(report, canViewPrivateInfo)
+    );
 
     return NextResponse.json(mappedReports);
   } catch (error) {

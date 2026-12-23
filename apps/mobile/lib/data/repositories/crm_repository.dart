@@ -13,6 +13,7 @@ import 'package:mobile/core/config/api_config.dart';
 import 'package:mobile/data/models/crm/crm_group_post.dart';
 import 'package:mobile/data/models/crm/crm_models.dart';
 import 'package:mobile/data/models/finance/finance_invoice.dart';
+import 'package:mobile/data/repositories/timezone_settings_repository.dart';
 import 'package:mobile/data/sources/api_client.dart';
 import 'package:mobile/features/crm/utils/contact_sections.dart';
 import 'package:mobile/features/crm/utils/crm_visibility.dart';
@@ -335,6 +336,14 @@ class CrmRepository
         .map(CrmGroupMember.fromJson)
         .where((member) => member.id.isNotEmpty)
         .toList(growable: false);
+  }
+
+  /// The workspace's time zone, or 'auto' when none is chosen.
+  Future<String?> getWorkspaceTimezone(String wsId) async {
+    final settings = await _api.getJson(
+      TimezoneSettingsRepository.workspacePath(wsId),
+    );
+    return settings['timezone'] as String?;
   }
 
   Future<List<CrmAttendanceMark>> getAttendance(

@@ -2,6 +2,7 @@ import type { InventoryStockBeneficiariesResponse } from '@tuturuuu/internal-api
 import { authorizeInventoryWorkspace } from '@tuturuuu/inventory-core/commerce/auth';
 import { canAdjustInventoryStock } from '@tuturuuu/inventory-core/permissions';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { nameWithoutEmail } from '@tuturuuu/utils/person-names';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
@@ -30,7 +31,7 @@ export async function GET(req: Request, { params }: Params) {
     appSessionTargets: ['inventory'],
   });
   if (!auth.ok) return auth.response;
-  const { permissions, wsId } = auth.value;
+  const { permissions, userId, wsId } = auth.value;
   if (!canAdjustInventoryStock(permissions)) {
     return NextResponse.json({ message: 'Unauthorized' }, { status: 403 });
   }
@@ -65,12 +66,36 @@ export async function GET(req: Request, { params }: Params) {
     );
   }
 
+  const canViewContactDetails = permissions.containsPermission(
+    'view_users_private_info'
+  );
+  // Without the permission, only the viewer's own row has an email.
+  const { data: ownLink } = canViewContactDetails
+    ? { data: null }
+    : await sbAdmin
+        .from('workspace_user_linked_users')
+        .select('virtual_user_id')
+        .eq('ws_id', wsId)
+        .eq('platform_user_id', userId)
+        .maybeSingle();
+
   const response: InventoryStockBeneficiariesResponse = {
-    data: (data ?? []).map((person) => ({
-      email: person.email,
-      id: person.id,
-      name: person.full_name ?? person.display_name,
-    })),
+    data: (data ?? []).map((person) => {
+      if (canViewContactDetails || person.id === ownLink?.virtual_user_id) {
+        return {
+          email: person.email,
+          id: person.id,
+          name: person.full_name ?? person.display_name,
+        };
+      }
+      const nickname = nameWithoutEmail(person.display_name);
+      return {
+        email: null,
+        id: person.id,
+        name: nameWithoutEmail(person.full_name) ?? nickname,
+        nickname,
+      };
+    }),
   };
   return NextResponse.json(response);
 }

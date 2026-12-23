@@ -309,6 +309,11 @@ const expectedVerifiedIdentities = [
     'public.has_workspace_permission(uuid,uuid,text)',
     'public-execute',
   ],
+  [
+    'apps/database/supabase/migrations/20261222100000_refuse_merge_with_unmoved_data.sql',
+    '<dynamic-execute-acl>',
+    'dynamic-execute-acl',
+  ],
 ];
 const identity = ({ file, signature, rule }) => [file, signature, rule];
 const sortedIdentities = (entries) =>
@@ -345,6 +350,7 @@ test('verified findings remain separate from the historical debt inventory', () 
             : entry.file.includes('030500') ||
                 entry.file.includes('20261104213040') ||
                 entry.file.includes('20261120194100') ||
+                entry.file.includes('20261222100000') ||
                 (entry.file.includes('20261121140000') &&
                   entry.rule === 'dynamic-execute-acl') ||
                 // Grants only to the NOLOGIN workspace_secrets_definer role.

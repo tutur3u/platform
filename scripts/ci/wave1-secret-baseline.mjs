@@ -5,7 +5,8 @@
 // version id, refused it. This finds the pipeline upload behind such a
 // version through the bounded walk in gh446-secret-chain.mjs (Desk e E229,
 // on E225i(b) terms), from the inventory preflight already read: no new
-// Cloudflare reads. Every app goes through the same path.
+// Cloudflare reads. Every app goes through the same path; only the switches
+// in SWITCH_SECRET_NAMES belong to one app.
 //
 // Module equality is the per-step script etag, Cloudflare's content hash:
 // module bytes are not re-read here (about 17 MB a version for Finance, and
@@ -23,6 +24,16 @@ import {
   annotatedSourceSha,
   servingVersionId,
 } from './wave1-production-supersede.mjs';
+
+/**
+ * On/off switches of one app, kept as a secret on its live Worker so that they
+ * change without a build and stay through releases. A step may set or remove
+ * them, for that app only:
+ * - ENABLE_FINANCE_INSTRUMENTS turns on certificates of deposit in Finance.
+ */
+export const SWITCH_SECRET_NAMES = Object.freeze({
+  finance: Object.freeze(['ENABLE_FINANCE_INSTRUMENTS']),
+});
 
 const DIGEST = /^[a-f0-9]{64}$/u;
 const CHECKS = new Map(SECRET_CHAIN_CHECKS);
@@ -48,6 +59,7 @@ function pipelineUpload(version) {
  * its fixed check name is logged, never a value.
  */
 export async function servingProof({
+  app,
   rollback,
   versionItems,
   observedVersions,
@@ -74,6 +86,9 @@ export async function servingProof({
       moduleDigests: async (id) => ({
         etag: find(id)?.resources?.script?.etag,
       }),
+      switchNames: Object.hasOwn(SWITCH_SECRET_NAMES, app ?? '')
+        ? SWITCH_SECRET_NAMES[app]
+        : [],
     }));
   } catch (error) {
     console.error(

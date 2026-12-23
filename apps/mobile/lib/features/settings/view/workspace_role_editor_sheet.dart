@@ -171,6 +171,19 @@ class _WorkspaceRoleEditorSheetState extends State<WorkspaceRoleEditorSheet> {
         );
       }
       if (mounted) Navigator.of(context).pop(WorkspaceRoleEditorResult.saved);
+    } on RoleMembersIncompleteException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        // Saving again sends only the changes that are still missing.
+        _currentMemberIds = error.memberIds;
+        _saveError = error.addedCount < error.totalToAdd
+            ? l10n.settingsWorkspaceRolesMembersIncomplete(
+                error.addedCount,
+                error.totalToAdd,
+              )
+            : describeWorkspaceAdminError(context, error.cause);
+      });
     } on Exception catch (error) {
       if (!mounted) return;
       setState(() {

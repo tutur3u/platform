@@ -1,4 +1,5 @@
 import type { NavLink } from '@tuturuuu/ui/custom/navigation';
+import { supportedLocales } from '@/i18n/routing';
 
 export function getNavigationChildCount(link: NavLink | null | undefined) {
   return link?.children?.filter(Boolean).length ?? 0;
@@ -40,4 +41,12 @@ export function getNavigationStateSignature(state: {
     state.titleHistory.join('>'),
     state.direction,
   ].join('::');
+}
+
+/** Whether a path in the `[wsId]` layout is the workspace's own Home. */
+export function isWorkspaceHomePath(pathname: string) {
+  const segments = pathname.split('/').filter(Boolean);
+  const [first = ''] = segments;
+  if ((supportedLocales as readonly string[]).includes(first)) segments.shift();
+  return segments.length === 1;
 }

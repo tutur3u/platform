@@ -9,8 +9,10 @@
 // either dispatches on the existing `release/<app>/<sha12>` tag, which pins the
 // source, or reruns an earlier main dispatch whose source is that SHA. A rerun
 // repeats the original inputs, which the runs API does not return, so it is
-// offered only for workflows that publish exactly one catalog app. It prints
-// the `gh` command by default; `--execute` runs it.
+// offered only for workflows that publish exactly one catalog app. The deploy
+// coordinator refuses every release tag while main-follow is off, so the tag
+// route is refused here first when main turns it off. It prints the `gh`
+// command by default; `--execute` runs it.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
@@ -28,6 +30,9 @@ import {
 const REPOSITORY = 'tutur3u/platform';
 const SHA = /^[0-9a-f]{40}$/u;
 const RUN_ID = /^[1-9][0-9]{0,19}$/u;
+const COORDINATOR_CONFIG = 'apps/deploy-coordinator/cloudflare.config.ts';
+const MAIN_FOLLOW_SWITCH =
+  /^\s*DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED: bindings\.text\('([^']*)'\),$/gmu;
 
 /** The tag's commit, or null when the tag does not exist. */
 function tagCommit(tagName, gh) {
@@ -44,19 +49,55 @@ const appsPublishedBy = (workflow) =>
     (app) => CATALOG_BY_APP[app].workflow === workflow
   );
 
+/**
+ * Why the coordinator would refuse any release tag, or null when main has
+ * main-follow on. Reads main's current config, not this checkout's. A switch
+ * that cannot be read counts as off. The coordinator still decides: it runs
+ * the last published config and also needs an active claim for the tag.
+ */
+function releaseTagRefusal(gh) {
+  try {
+    const file = gh([
+      'api',
+      `repos/${REPOSITORY}/contents/${COORDINATOR_CONFIG}?ref=main`,
+    ]);
+    assert.equal(file?.encoding, 'base64', 'unexpected file encoding');
+    const config = Buffer.from(file.content, 'base64').toString('utf8');
+    const values = [...config.matchAll(MAIN_FOLLOW_SWITCH)];
+    assert.equal(values.length, 1, 'expected exactly one switch');
+    if (values[0][1] === 'true') return null;
+    return (
+      'main-follow is off (DEPLOY_COORDINATOR_MAIN_FOLLOW_ENABLED in ' +
+      `${COORDINATOR_CONFIG} on main), so the deploy coordinator refuses ` +
+      'every release tag'
+    );
+  } catch (error) {
+    return (
+      'cannot confirm that main-follow is on, and the deploy coordinator ' +
+      'refuses every release tag while it is off: ' +
+      `${error instanceof Error ? error.message : String(error)}`
+    );
+  }
+}
+
 const dispatchFields = (inputs) =>
   Object.entries(inputs).flatMap(([key, value]) => ['-f', `${key}=${value}`]);
 
 /**
  * The single safe way to start `app`'s publisher at `sha`, or a refusal.
  * Refuses unless `sha` has all four gates green and the publisher's admission
- * accepts it.
+ * accepts it. While main-follow is off, only a rerun is possible.
  */
 export function planReleaseDispatch({ app, sha, gh, rerunRunId, admits }) {
   assert.ok(Object.hasOwn(CATALOG_BY_APP, app), `Not a catalog app: ${app}`);
   assert.match(sha ?? '', SHA, 'Release dispatch needs a full SHA');
   const { workflow, inputs } = CATALOG_BY_APP[app];
   const refuse = (reason) => ({ kind: 'refuse', app, sha, reason });
+
+  const tagRefusal = releaseTagRefusal(gh);
+  const canRerun =
+    rerunRunId !== undefined && appsPublishedBy(workflow).length === 1;
+  if (tagRefusal && !canRerun) return refuse(tagRefusal);
 
   const gates = gateVerdicts(sha, gh);
   const red = RELEASE_GATE_WORKFLOWS.filter((wf) => !gates[wf].green);
@@ -72,6 +113,7 @@ export function planReleaseDispatch({ app, sha, gh, rerunRunId, admits }) {
 
   const tagName = `release/${app}/${sha.slice(0, 12)}`;
   if (tagCommit(tagName, gh) === sha) {
+    if (tagRefusal) return refuse(tagRefusal);
     assertAllowedDispatchTarget({
       app,
       workflow,
@@ -97,7 +139,7 @@ export function planReleaseDispatch({ app, sha, gh, rerunRunId, admits }) {
 
   if (rerunRunId !== undefined) {
     assert.match(String(rerunRunId), RUN_ID, 'Invalid run id');
-    if (appsPublishedBy(workflow).length !== 1) {
+    if (!canRerun) {
       return refuse(
         `${workflow} publishes several apps and the run does not record which ` +
           `one; dispatch on the ${tagName} tag instead`

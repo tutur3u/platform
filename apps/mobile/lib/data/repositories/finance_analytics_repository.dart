@@ -29,11 +29,14 @@ class FinanceAnalyticsRepository {
   String _path(String base, Map<String, String> query) =>
       Uri(path: base, queryParameters: query).toString();
 
+  /// Totals bucketed by the workspace's day boundaries, or by those of the
+  /// device's IANA [timezone] when the workspace has no zone of its own.
   Future<FinanceIncomeExpenseSummary> incomeExpense(
     String wsId, {
     required DateTime start,
     required DateTime last,
     required bool monthly,
+    required String timezone,
     bool forceRefresh = false,
   }) async => FinanceIncomeExpenseSummary.fromJson(
     await readThroughJson(
@@ -45,6 +48,7 @@ class FinanceAnalyticsRepository {
         'endDate': _day(last),
         'interval': monthly ? 'monthly' : 'daily',
         'includeConfidential': 'true',
+        'timezone': timezone,
       }),
       forceRefresh: forceRefresh,
     ),

@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET as group } from '../../user-groups/[groupId]/route';
-import { GET as members } from '../../user-groups/[groupId]/members/route';
+import { DELETE as removeMember } from '../../user-groups/[groupId]/members/[userId]/route';
+import {
+  POST as addMembers,
+  GET as members,
+} from '../../user-groups/[groupId]/members/route';
 import { GET as sessions } from '../../user-groups/sessions/route';
 import { GET as rawGroups } from '../../user-groups/route';
 import { GET as groups } from './route';
@@ -329,6 +333,84 @@ describe('Contacts group read policy', () => {
       limit: 5,
       canViewPersonalInfo: false,
       canViewPublicInfo: false,
+      namesOnly: false,
+    });
+
+    await members(request('fields=names'), groupParams('teacher-b'));
+    expect(mocks.members).toHaveBeenLastCalledWith(
+      expect.objectContaining({ groupId: 'teacher-b', namesOnly: true })
+    );
+  });
+
+  describe('member changes', () => {
+    const memberId = '33333333-3333-4333-8333-333333333333';
+    const grant = (...granted: string[]) =>
+      mocks.permissions.mockResolvedValue({
+        containsPermission: (name: string) => granted.includes(name),
+        withoutPermission: (name: string) => !granted.includes(name),
+        membershipType: 'MEMBER',
+        wsId: 'workspace-a',
+      });
+    const add = (groupId: string) =>
+      addMembers(
+        new Request('https://contacts.example.invalid/api', {
+          method: 'POST',
+          body: JSON.stringify({ memberIds: [memberId] }),
+        }),
+        groupParams(groupId)
+      );
+    const remove = (groupId: string) =>
+      removeMember(
+        new Request('https://contacts.example.invalid/api', {
+          method: 'DELETE',
+        }),
+        {
+          params: Promise.resolve({
+            wsId: 'workspace-a',
+            groupId,
+            userId: memberId,
+          }),
+        }
+      );
+
+    it.each([
+      ['a group they are a student in', 'student-a'],
+      ['a group someone else manages', 'other-a'],
+      ['a group in another workspace', 'foreign'],
+    ])('refuses update_user_groups alone on %s', async (_name, groupId) => {
+      grant('update_user_groups');
+
+      expect((await add(groupId)).status).toBe(404);
+      expect((await remove(groupId)).status).toBe(404);
+      expect(client.rpc).not.toHaveBeenCalled();
+    });
+
+    it('refuses update_user_groups alone outside a Contacts session', async () => {
+      grant('update_user_groups');
+      mocks.verifySession.mockReturnValue({ ok: false });
+
+      expect((await add('teacher-a')).status).toBe(404);
+      expect((await remove('teacher-a')).status).toBe(404);
+      expect(client.rpc).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['the manager of the group', ['update_user_groups'], 'teacher-a'],
+      [
+        'staff who can view every group',
+        ['update_user_groups', 'view_user_groups'],
+        'other-a',
+      ],
+      ['a course manager', ['manage_courses'], 'other-a'],
+    ])('lets %s change members', async (_name, granted, groupId) => {
+      grant(...granted);
+
+      expect((await add(groupId)).status).toBe(200);
+      expect((await remove(groupId)).status).toBe(200);
+      expect(client.rpc.mock.calls.map(([name]) => name)).toEqual([
+        'admin_upsert_workspace_user_group_members_with_audit_actor',
+        'admin_delete_workspace_user_group_member_with_audit_actor',
+      ]);
     });
   });
 });

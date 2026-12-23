@@ -11,6 +11,7 @@ import {
   isBackendRateLimitError,
 } from '@tuturuuu/utils/abuse-protection/backend-rate-limit';
 import { validateAiTempAuthRequest } from '@tuturuuu/utils/ai-temp-auth';
+import { safeErrorFields } from '@tuturuuu/utils/log-safety';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { normalizeStableModelId } from '../../../credits/model-mapping';
@@ -60,17 +61,12 @@ async function buildRateLimitResponse(
   );
 }
 
-function getErrorMessage(error: unknown): string {
-  if (
-    error &&
-    typeof error === 'object' &&
-    'message' in error &&
-    typeof error.message === 'string'
-  ) {
-    return error.message;
-  }
+const SAFE_ERROR_MESSAGE = 'Could not complete the request. Please try again.';
 
-  return 'Internal server error.';
+/** Logs safe fields only: raw errors can hold chat text or database detail. */
+function failedResponse(label: string, error: unknown) {
+  console.error(label, safeErrorFields(error));
+  return NextResponse.json({ message: SAFE_ERROR_MESSAGE }, { status: 500 });
 }
 
 type GatewayAuthenticatedClient = {
@@ -220,8 +216,7 @@ export function createPOST(options: CreatePostOptions = {}) {
           });
         }
 
-        console.log(chatError);
-        return NextResponse.json(getErrorMessage(chatError), { status: 500 });
+        return failedResponse('Failed to create AI chat', chatError);
       }
 
       const source = isMiraMode ? 'Mira' : 'Rewise';
@@ -247,18 +242,12 @@ export function createPOST(options: CreatePostOptions = {}) {
           });
         }
 
-        console.log(msgError);
-        return NextResponse.json(getErrorMessage(msgError), { status: 500 });
+        return failedResponse('Failed to save AI chat message', msgError);
       }
 
       return NextResponse.json({ id: chat.id, title }, { status: 200 });
     } catch (error: unknown) {
-      // Keep stack traces in server logs; never return them to the client.
-      console.error('AI chat request failed', error);
-      return NextResponse.json(
-        { message: 'Could not complete the request. Please try again.' },
-        { status: 500 }
-      );
+      return failedResponse('AI chat request failed', error);
     }
   };
 }

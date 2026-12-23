@@ -1,6 +1,7 @@
 import { MeetSettingsButton } from '@tuturuuu/meet-core/features/meet-settings/settings-button';
+import { useDeferredUser } from '@tuturuuu/satellite/use-deferred-user';
 import { useTranslations } from 'next-intl';
-import { lazy, Suspense } from 'react';
+import { type ComponentProps, lazy, Suspense } from 'react';
 import { MeetingsContent } from '../app/[locale]/[wsId]/meetings/meetings-content';
 import { instantLobbyIdentity } from './instant-lobby-identity';
 import type { MeetPageModel } from './page-model.server';
@@ -29,6 +30,29 @@ function settingsMeeting({
     recordings: ended ? detail.canReadRecordings : undefined,
     ended,
   };
+}
+
+/** New meeting opens the room directly until the saved name has arrived. */
+function MeetingsWithLobby({
+  instantLobby,
+  profile,
+  ...props
+}: Omit<ComponentProps<typeof MeetingsContent>, 'instantLobby'> & {
+  accountId: string;
+  instantLobby: boolean;
+  profile: WorkspacePageModel['workspace']['profile'];
+}) {
+  const { user, profileRead } = useDeferredUser(profile, props.accountId);
+  return (
+    <MeetingsContent
+      {...props}
+      instantLobby={
+        instantLobby
+          ? instantLobbyIdentity({ profile: user, profileRead })
+          : undefined
+      }
+    />
+  );
 }
 
 /**
@@ -86,14 +110,11 @@ export default function WorkspacePage({
                 )}
               </p>
             )}
-            <MeetingsContent
+            <MeetingsWithLobby
               accountId={model.workspace.user.id}
               canCreate={model.hosting.canCreate}
-              instantLobby={
-                model.hosting.instantLobby
-                  ? instantLobbyIdentity(model.workspace)
-                  : undefined
-              }
+              instantLobby={model.hosting.instantLobby}
+              profile={model.workspace.profile}
               search={model.paging.search}
               wsId={model.workspace.wsId}
             />

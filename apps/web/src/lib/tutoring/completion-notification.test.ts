@@ -26,10 +26,19 @@ function matches(row: Row, filters: Filter[]) {
 
 function query(table: string) {
   const filters: Filter[] = [];
+  let columns: string[] = [];
+  // Like the database, return only the selected columns.
   const rows = () =>
-    (tables[table] ?? []).filter((row) => matches(row, filters));
+    (tables[table] ?? [])
+      .filter((row) => matches(row, filters))
+      .map((row) =>
+        Object.fromEntries(columns.map((column) => [column, row[column]]))
+      );
   const builder = {
-    select: () => builder,
+    select: (selected: string) => {
+      columns = selected.split(',');
+      return builder;
+    },
     eq: (column: string, value: unknown) => {
       filters.push(['eq', column, value]);
       return builder;
@@ -128,6 +137,31 @@ describe('tutoring completion notification', () => {
           'Lan (IELTS 6A) completed a tutoring session on 2026-10-26.',
       })
     );
+  });
+
+  it('uses a placeholder for a learner without a name', async () => {
+    tables.workspace_users = [
+      {
+        id: 'student-1',
+        full_name: null,
+        display_name: ' ',
+        email: 'learner@example.com',
+      },
+    ];
+
+    await notifyHomeroomTeachersOfCompletion({
+      actorUserId: 'tutor',
+      sbAdmin: client(),
+      sessionId,
+      wsId,
+    });
+
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc.mock.calls[0]?.[1]).toMatchObject({
+      p_description:
+        'A learner (IELTS 6A) completed a tutoring session on 2026-10-26.',
+    });
+    expect(JSON.stringify(rpc.mock.calls)).not.toContain('@example.com');
   });
 
   it('does not duplicate the notice when completion is retried', async () => {

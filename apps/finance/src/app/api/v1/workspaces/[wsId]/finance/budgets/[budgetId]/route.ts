@@ -5,6 +5,7 @@ import {
   budgetPayloadSchema,
   requireBudgetAccess,
   toBudgetMutationPayload,
+  withCurrentSpending,
 } from '../shared';
 
 interface Params {
@@ -47,7 +48,7 @@ export async function PATCH(request: Request, { params }: Params) {
   const { sbAdmin, wsId } = access;
   const existing = await sbAdmin
     .from('finance_budgets')
-    .select('id')
+    .select('*')
     .eq('ws_id', wsId)
     .eq('id', resolvedParams.budgetId)
     .maybeSingle();
@@ -62,6 +63,19 @@ export async function PATCH(request: Request, { params }: Params) {
 
   if (!existing.data) {
     return NextResponse.json({ message: 'Budget not found' }, { status: 404 });
+  }
+
+  // The limit was typed in this currency, so it would mean another amount.
+  const { currency } = parsed.data;
+  if (
+    currency &&
+    existing.data.currency &&
+    existing.data.currency !== currency
+  ) {
+    return NextResponse.json(
+      { message: 'The currency of a budget cannot be changed' },
+      { status: 409 }
+    );
   }
 
   const invalidReference = await validateFinanceReferences(
@@ -94,7 +108,8 @@ export async function PATCH(request: Request, { params }: Params) {
     return NextResponse.json({ message: 'Budget not found' }, { status: 404 });
   }
 
-  return NextResponse.json(data);
+  const saved = await withCurrentSpending(sbAdmin, wsId, [data]);
+  return NextResponse.json(saved?.[0] ?? data);
 }
 
 export async function DELETE(request: Request, { params }: Params) {

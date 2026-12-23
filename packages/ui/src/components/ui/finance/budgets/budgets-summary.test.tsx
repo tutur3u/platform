@@ -26,7 +26,7 @@ describe('BudgetsSummary', () => {
   it('totals the budgets and counts the ones over budget', () => {
     document.cookie = 'finance-confidential-mode=false;path=/;Secure';
 
-    render(<BudgetsSummary budgets={budgets} currency="USD" locale="en-US" />);
+    render(<BudgetsSummary budgets={budgets} currency="USD" />);
 
     expect(statFor('budget_amount')).toHaveTextContent('$1,800');
     expect(statFor('spent')).toHaveTextContent('$1,250');
@@ -36,12 +36,40 @@ describe('BudgetsSummary', () => {
     expect(statFor('over_budget')).toHaveAttribute('data-tone', 'negative');
   });
 
-  it('marks a negative remaining total', () => {
+  it('never adds limits of different currencies', () => {
     document.cookie = 'finance-confidential-mode=false;path=/;Secure';
 
     render(
-      <BudgetsSummary budgets={[budgets[1]!]} currency="USD" locale="en-US" />
+      <BudgetsSummary
+        budgets={
+          [
+            { id: 'a', amount: 1000, currency: 'USD', spent: 250 },
+            {
+              id: 'b',
+              amount: 5_000_000,
+              currency: 'VND',
+              is_incomplete: true,
+              spent: 6_000_000,
+            },
+          ] as FinanceBudget[]
+        }
+        currency="USD"
+      />
     );
+
+    expect(statFor('budget_amount')).toHaveTextContent('$1,000');
+    expect(statFor('budget_amount')).toHaveTextContent(/5.000.000\s₫/);
+    expect(statFor('spent')).toHaveTextContent('$250');
+    expect(statFor('spent')).toHaveTextContent('incomplete');
+    // One currency is over its limits, whatever the other has left.
+    expect(statFor('remaining')).toHaveTextContent('$750');
+    expect(statFor('remaining')).toHaveAttribute('data-tone', 'negative');
+  });
+
+  it('marks a negative remaining total', () => {
+    document.cookie = 'finance-confidential-mode=false;path=/;Secure';
+
+    render(<BudgetsSummary budgets={[budgets[1]!]} currency="USD" />);
 
     expect(statFor('remaining')).toHaveTextContent('-$200');
     expect(statFor('remaining')).toHaveAttribute('data-tone', 'negative');
@@ -50,7 +78,7 @@ describe('BudgetsSummary', () => {
   it('masks amounts but keeps the over-budget count when numbers are hidden', () => {
     document.cookie = 'finance-confidential-mode=true;path=/;Secure';
 
-    render(<BudgetsSummary budgets={budgets} currency="USD" locale="en-US" />);
+    render(<BudgetsSummary budgets={budgets} currency="USD" />);
 
     expect(screen.getAllByText('•••••')).toHaveLength(3);
     expect(screen.queryByText(/\$1,800/)).toBeNull();

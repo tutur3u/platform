@@ -37,6 +37,23 @@ const sourceDirectories = [
   'packages/email-service/src',
 ];
 
+/**
+ * The origin check logs through one local `log` helper. Its lines hold fixed
+ * words only, so the scan reads the calls to the helper instead. This holds for
+ * exactly this function: renamed, exported or changed, it is refused.
+ */
+const reviewedLog = {
+  fields: new Set(['app', 'method', 'mismatch', 'route', 'setting']),
+  file: 'packages/start-bridge/src/start/own-host-origin-check.ts',
+  helper: `function log(level: 'info' | 'warn', message: string, fields: object) {
+  try {
+    console[level](message, fields);
+  } catch {
+    /* The request continues without the line. */
+  }
+}`,
+};
+
 function isNode(value: unknown): value is SyntaxNode {
   return (
     typeof value === 'object' &&
@@ -262,6 +279,37 @@ function safePrefix(node: unknown): boolean {
   return node.type === 'StringLiteral' && !textOf(node).includes('@');
 }
 
+function isReviewedLogCall(node: SyntaxNode): boolean {
+  if (!isCall(node) || textOf(node.callee) !== 'log') return false;
+  const [, message, fields, ...others] = nodes(node.arguments);
+  return (
+    message?.type === 'StringLiteral' &&
+    fields?.type === 'ObjectExpression' &&
+    others.length === 0 &&
+    nodes(fields.properties).every(
+      (property) =>
+        property.type === 'ObjectProperty' &&
+        property.computed !== true &&
+        reviewedLog.fields.has(textOf(property.key))
+    )
+  );
+}
+
+/** Every use of `log` other than the helper's own name and its reviewed calls. */
+function unreviewedLogUses(
+  tree: SyntaxNode[],
+  helper: SyntaxNode
+): SyntaxNode[] {
+  const reviewed = new Set<unknown>([helper.id]);
+  for (const node of tree) {
+    if (isReviewedLogCall(node)) reviewed.add(node.callee);
+  }
+  return tree.filter(
+    (node) =>
+      node.type === 'Identifier' && node.name === 'log' && !reviewed.has(node)
+  );
+}
+
 function logViolations(
   source: string,
   file = mailSanitizer + '-fixture.ts'
@@ -286,13 +334,30 @@ function logViolations(
 
   const tree = [...descendants(ast.program)];
   const imports = trustedImports(tree, file);
-  return consoleCalls(tree).flatMap((call) => {
+  const offset = (node: SyntaxNode) =>
+    typeof node.start === 'number' ? node.start : 0;
+  const calls = consoleCalls(tree);
+  // Top-level statements only: an exported function sits inside its export.
+  const helper =
+    file === reviewedLog.file
+      ? nodes(ast.program.body).find(
+          (node) =>
+            node.type === 'FunctionDeclaration' &&
+            typeof node.end === 'number' &&
+            source.slice(offset(node), node.end) === reviewedLog.helper
+        )
+      : undefined;
+  const reviewed = new Set(helper ? descendants(helper) : []);
+  const violations = calls.filter((call) => {
+    if (reviewed.has(call)) return false;
     const [prefix, ...payloads] = nodes(call.arguments);
-    return safePrefix(prefix) &&
+    return !(
+      safePrefix(prefix) &&
       payloads.every((payload) => safePayload(payload, imports))
-      ? []
-      : [typeof call.start === 'number' ? call.start : 0];
+    );
   });
+  if (helper) violations.push(...unreviewedLogUses(tree, helper));
+  return violations.map(offset);
 }
 
 function serverSource(file: string): boolean {
@@ -379,6 +444,51 @@ describe('Mail and shared server log safety', () => {
         "import { safeErrorFields, safeStackFrames } from './log-safety'; console.warn('failure', { error: safeErrorFields(error), frames: safeStackFrames(error) })"
       )
     ).toEqual([]);
+  });
+
+  describe('the reviewed log helper of the origin check', () => {
+    const helper = `${reviewedLog.helper}\n`;
+
+    it('allows a fixed message with the reviewed fields', () => {
+      expect(
+        logViolations(
+          helper +
+            "log('info', 'off', { app, setting: value ? 'unknown' : 'missing' }); log('warn', 'write', { app, route, method, mismatch });",
+          reviewedLog.file
+        )
+      ).toEqual([]);
+    });
+
+    it.each([
+      "log('warn', 'write', { app, url })",
+      "log('warn', 'write', { app, ...request })",
+      "log('warn', 'write', { [key]: app })",
+      "log('warn', 'write', request)",
+      "log('warn', 'write', { app }, request)",
+      "log('warn', message, { app })",
+      "log('warn', `write ${url}`, { app })",
+      "const report = log; report('warn', url, request)",
+      'console[level](message, fields)',
+      'console.warn(message, fields)',
+    ])('rejects %s', (source) => {
+      expect(logViolations(helper + source, reviewedLog.file)).toHaveLength(1);
+    });
+
+    it.each([
+      ['renamed', helper.replace('function log(', 'function report(')],
+      ['exported', `export ${helper}`],
+      ['exported later', `${helper}export { log as report };`],
+      ['inside another function', `function outer() {\n${helper}}`],
+      ['changed', helper.replace('fields);', 'fields); send(fields);')],
+    ])('rejects the helper when it is %s', (_, source) => {
+      expect(logViolations(source, reviewedLog.file)).toHaveLength(1);
+    });
+
+    it('rejects the same helper in another file', () => {
+      expect(
+        logViolations(helper, 'packages/start-bridge/src/start/handler.ts')
+      ).toHaveLength(1);
+    });
   });
 
   it('skips client modules with an explicit directive', () => {

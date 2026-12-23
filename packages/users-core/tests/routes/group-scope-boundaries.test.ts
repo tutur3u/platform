@@ -212,6 +212,68 @@ describe('linked product workspace scope', () => {
     });
   }
 });
+describe('report contact details', () => {
+  const contacts = {
+    creator_display_name: 'teacher@example.invalid',
+    creator_email: 'teacher@example.invalid',
+    creator_full_name: 'Synthetic Teacher',
+    user_email: 'student@example.invalid',
+    user_full_name: 'student@example.invalid',
+    user_note: 'private note',
+  };
+  for (const [name, handler] of [
+    ['contacts export', exportReports],
+    ['web export', webExport],
+    ['contacts logs', reportLogs],
+    ['web logs', webLogs],
+  ] as const) {
+    const isExport = name.includes('export');
+    it.each([true, false])(
+      `${name} follows view_users_private_info: %s`,
+      async (canViewPrivateInfo) => {
+        for (const table of Object.keys(tables).filter((key) =>
+          key.startsWith('external_user_monthly_report')
+        ))
+          tables[table] = (tables[table] ?? []).map((row) => ({
+            ...row,
+            ...contacts,
+          }));
+        mocks.permissions.mockResolvedValue({
+          wsId: 'ws-a',
+          containsPermission: (permission: string) =>
+            permission === 'view_user_groups_reports' ||
+            (permission === 'view_users_private_info' && canViewPrivateInfo),
+          withoutPermission: (permission: string) =>
+            permission !== 'view_user_groups_reports',
+        });
+        const response = await handler(
+          new Request('https://example.invalid/reports?title=Synthetic'),
+          params()
+        );
+        expect(response.status).toBe(200);
+        const [row] = await response.json();
+        if (isExport) {
+          // Only what the export prints, whatever the row holds.
+          expect(row).toEqual({
+            id: 'report-a',
+            title: 'Synthetic',
+            content: 'content-a',
+            creator_name: 'Synthetic Teacher',
+            user_name: canViewPrivateInfo ? 'student@example.invalid' : null,
+          });
+          return;
+        }
+        expect(row.creator_full_name).toBe('Synthetic Teacher');
+        if (canViewPrivateInfo) {
+          expect(row).toMatchObject(contacts);
+        } else {
+          expect(JSON.stringify(row)).not.toMatch(/@|private note/);
+          expect(row.has_user_email).toBe(true);
+        }
+      }
+    );
+  }
+});
 describe('SR-218 report group access', () => {
   for (const [name, handler, isExport] of [
     ['contacts export', exportReports, true],

@@ -4,10 +4,10 @@ import 'package:mobile/core/layout/layout_tokens.dart';
 import 'package:mobile/core/ui/components/app_tooltip.dart';
 import 'package:mobile/core/ui/kit/app_rich_row.dart';
 import 'package:mobile/core/ui/tokens/app_tokens.dart';
-import 'package:mobile/core/utils/currency_conversion.dart';
 import 'package:mobile/data/models/finance/exchange_rate.dart';
 import 'package:mobile/data/models/finance/transaction.dart';
 import 'package:mobile/features/finance/utils/finance_period.dart';
+import 'package:mobile/features/finance/utils/transaction_amount.dart';
 import 'package:mobile/features/finance/utils/transaction_icon.dart';
 import 'package:mobile/features/finance/widgets/finance_hue.dart';
 import 'package:mobile/features/finance/widgets/finance_money.dart';
@@ -48,12 +48,15 @@ class FinanceTransactionRow extends StatelessWidget {
     final amount = transaction.amount;
     final colors = context.tokens.colorScheme;
     final currency = transaction.walletCurrency ?? fallbackCurrency;
+    final target = transaction.reportCurrency ?? fallbackCurrency;
     final visible = financeAmountsVisible(context);
-    final converted =
-        visible &&
-            amount != null &&
-            currency.toUpperCase() != fallbackCurrency.toUpperCase()
-        ? convertCurrency(amount, currency, fallbackCurrency, exchangeRates)
+    final converted = visible && currency.toUpperCase() != target.toUpperCase()
+        ? transactionAmountIn(
+            transaction,
+            source: currency,
+            target: target,
+            rates: exchangeRates,
+          )
         : null;
     final time = transaction.takenAt ?? transaction.createdAt;
     final subtitle = [
@@ -101,7 +104,7 @@ class FinanceTransactionRow extends StatelessWidget {
                 if (converted != null)
                   FinanceAmountText(
                     converted,
-                    fallbackCurrency,
+                    target,
                     approximate: true,
                     style: context.tokens.typography.caption,
                   ),

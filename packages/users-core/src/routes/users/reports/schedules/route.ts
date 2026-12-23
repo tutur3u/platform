@@ -15,6 +15,7 @@ import {
   deliveryMigrationPendingResponse,
   isDeliveryMigrationPending,
 } from '../delivery-readiness';
+import { getDeliveryErrorReason } from '../report-private-fields';
 
 const ScheduleSchema = z.object({
   cadence: z.enum(['weekly', 'monthly', 'quarterly', 'yearly']),
@@ -129,6 +130,9 @@ export async function GET(request: Request, { params }: Params) {
       rootPermissions?.containsPermission('manage_workspace_secrets') ||
       rootPermissions?.containsPermission('manage_workspace_roles')
     );
+    const canViewPrivateInfo = permissions.containsPermission(
+      'view_users_private_info'
+    );
     const schedules = schedulesResult.data ?? [];
     return NextResponse.json({
       canManage: permissions.containsPermission(
@@ -150,9 +154,19 @@ export async function GET(request: Request, { params }: Params) {
       },
       overrides: schedules.filter((schedule) => Boolean(schedule.group_id)),
       recentDeliveries: (deliveriesResult.data ?? []).map(
-        ({ user_report_email_queue: _queue, ...attempt }) => attempt
+        ({ user_report_email_queue: _queue, ...attempt }) =>
+          canViewPrivateInfo
+            ? attempt
+            : {
+                ...attempt,
+                error_message: null,
+                error_reason: getDeliveryErrorReason(attempt.error_message),
+              }
       ),
-      recentRuns: runsResult.data ?? [],
+      // The stored error is free text; the status says if a run failed.
+      recentRuns: (runsResult.data ?? []).map((run) =>
+        canViewPrivateInfo ? run : { ...run, last_error: null }
+      ),
       workspaceTimezone: workspaceResult.data.timezone,
     });
   } catch (error) {

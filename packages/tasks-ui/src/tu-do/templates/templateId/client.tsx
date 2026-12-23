@@ -42,9 +42,10 @@ import { Separator } from '@tuturuuu/ui/separator';
 import { toast } from '@tuturuuu/ui/sonner';
 import { cn } from '@tuturuuu/utils/format';
 import { format } from 'date-fns';
+import { vi } from 'date-fns/locale';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import type { BoardTemplateWithContent, TemplateTask } from '../types';
 import { EditTemplateDialog } from './edit-template-dialog';
@@ -134,6 +135,11 @@ function TaskPreviewCard({ task }: { task: TemplateTask }) {
   const priority = task.priority || 'normal';
   const config = priorityConfig[priority];
   const PriorityIcon = config.icon;
+  const locale = useLocale();
+  const dateLabel = (value: string) =>
+    locale === 'vi'
+      ? format(new Date(value), 'PP', { locale: vi })
+      : format(new Date(value), 'MMM dd, yyyy');
 
   return (
     <div
@@ -197,9 +203,7 @@ function TaskPreviewCard({ task }: { task: TemplateTask }) {
                 {task.start_date && (
                   <div className="flex items-center gap-1">
                     <Calendar className="h-3 w-3" />
-                    <span>
-                      {format(new Date(task.start_date), 'MMM dd, yyyy')}
-                    </span>
+                    <span>{dateLabel(task.start_date)}</span>
                   </div>
                 )}
                 {task.start_date && task.end_date && (
@@ -208,9 +212,7 @@ function TaskPreviewCard({ task }: { task: TemplateTask }) {
                 {task.end_date && (
                   <div className="flex items-center gap-1">
                     <Clock className="h-3 w-3" />
-                    <span>
-                      {format(new Date(task.end_date), 'MMM dd, yyyy')}
-                    </span>
+                    <span>{dateLabel(task.end_date)}</span>
                   </div>
                 )}
               </div>

@@ -1,3 +1,9 @@
+import {
+  hideWalletBalances,
+  isBalanceHidden,
+  listHiddenBalanceWallets,
+} from '@tuturuuu/utils/finance/hidden-balances';
+import { deleteUnlinkedWallet } from '@tuturuuu/utils/finance/safe-delete';
 import { getWorkspaceConfig } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import type { FinanceRouteAuthContext } from '../../request-access';
@@ -33,27 +39,42 @@ export async function GET(
   }
 
   const wallet = flattenWalletCreditData(result.wallet);
+  const { permissions, sbAdmin } = result.context;
+  const withoutCheckpointData = async () => {
+    try {
+      const [shown] = await hideWalletBalances({ permissions, sbAdmin }, [
+        { ...wallet, id: result.wallet.id },
+      ]);
+      return NextResponse.json(shown);
+    } catch {
+      return NextResponse.json(
+        { message: 'Error fetching wallet' },
+        { status: 500 }
+      );
+    }
+  };
   let windowStart: string | undefined;
 
   try {
     windowStart = await getAccessibleCheckpointWindowStart(result.context, id);
   } catch {
     // Without a known window, leave the checkpoint data out.
-    return NextResponse.json(wallet);
+    return withoutCheckpointData();
   }
 
   const auditResult = await attachWalletAuditData(
-    result.context.sbAdmin,
+    sbAdmin,
     [wallet],
     // Keyed by the stored ID, whatever spelling the URL used.
-    new Map(windowStart ? [[String(result.wallet.id), windowStart]] : [])
+    new Map(windowStart ? [[String(result.wallet.id), windowStart]] : []),
+    permissions
   );
 
   if (auditResult.error) {
-    return NextResponse.json(wallet);
+    return withoutCheckpointData();
   }
 
-  return NextResponse.json(auditResult.data[0] ?? wallet);
+  return NextResponse.json(auditResult.data[0]);
 }
 
 export async function PUT(
@@ -80,6 +101,26 @@ export async function PUT(
 
   if (access.response) {
     return access.response;
+  }
+
+  if (data.balance !== undefined) {
+    try {
+      const hidden = await listHiddenBalanceWallets(access.context, [id]);
+      if (isBalanceHidden(hidden, id)) {
+        return NextResponse.json(
+          {
+            code: 'WALLET_BALANCE_HIDDEN',
+            message: 'The balance of this wallet is hidden from you',
+          },
+          { status: 403 }
+        );
+      }
+    } catch {
+      return NextResponse.json(
+        { message: 'Error updating workspace wallets' },
+        { status: 500 }
+      );
+    }
   }
 
   // New transactions and invoices default to this wallet, and members without
@@ -193,19 +234,18 @@ export async function DELETE(
     return access.response;
   }
 
-  const { error } = await access.context.sbAdmin
-    .schema('private')
-    .from('workspace_wallets')
-    .delete()
-    .eq('id', id)
-    .eq('ws_id', access.context.normalizedWsId);
+  const failure = await deleteUnlinkedWallet({
+    canManageFinance:
+      !access.context.permissions.withoutPermission('manage_finance'),
+    db: access.context.sbAdmin,
+    sbAdmin: access.context.sbAdmin,
+    walletId: id,
+    wsId: access.context.normalizedWsId,
+  });
 
-  if (error) {
-    console.log(error);
-    return NextResponse.json(
-      { message: 'Error deleting workspace wallets' },
-      { status: 500 }
-    );
+  if (failure) {
+    const { status, ...body } = failure;
+    return NextResponse.json(body, { status });
   }
 
   return NextResponse.json({ message: 'success' });

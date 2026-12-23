@@ -2,10 +2,8 @@ import { getFinanceRouteContext } from '@tuturuuu/apis/finance/request-access';
 import { resolveFinanceRouteAuthContext } from '@tuturuuu/finance-core/route-auth';
 import { normalizeCreator } from '@tuturuuu/utils/finance/transform-invoice-results';
 import { NextResponse } from 'next/server';
-import {
-  financeInvoicesDisabledResponse,
-  readFinanceInvoicesEnabled,
-} from '@/lib/invoice-route-access';
+import { firstNameWithoutEmail } from '@/lib/contact-names';
+import { financeInvoicesDenial } from '@/lib/invoice-route-access';
 
 interface Params {
   params: Promise<{ wsId: string }>;
@@ -25,20 +23,17 @@ export async function GET(request: Request, { params }: Params) {
     return access.response;
   }
 
-  const {
-    normalizedWsId: wsId,
-    permissions,
-    sbAdmin,
-    supabase,
-  } = access.context;
+  const { normalizedWsId: wsId, permissions, sbAdmin } = access.context;
   if (!permissions || permissions.withoutPermission('view_transactions')) {
     return NextResponse.json({ message: 'Unauthorized' }, { status: 403 });
   }
+  // Without this, a name that only repeats the person's email is left out too.
+  const showsEmail = !permissions.withoutPermission('view_users_private_info');
 
   if (type === 'transaction_creators') {
     const { data, error } = await sbAdmin
       .from('distinct_transaction_creators')
-      .select('id, display_name')
+      .select('id, display_name, full_name, email')
       .eq('ws_id', wsId);
 
     if (error) {
@@ -49,16 +44,22 @@ export async function GET(request: Request, { params }: Params) {
       );
     }
 
-    return NextResponse.json({ users: data ?? [] });
+    return NextResponse.json({
+      users: (data ?? []).map(({ id, display_name, full_name, email }) => ({
+        id,
+        display_name: showsEmail
+          ? display_name
+          : firstNameWithoutEmail([display_name, full_name], [email]),
+      })),
+    });
   }
 
   if (type === 'invoice_creators') {
     if (permissions.withoutPermission('view_invoices')) {
       return NextResponse.json({ message: 'Unauthorized' }, { status: 403 });
     }
-    if (!(await readFinanceInvoicesEnabled(sbAdmin, wsId))) {
-      return financeInvoicesDisabledResponse();
-    }
+    const denial = await financeInvoicesDenial(sbAdmin, wsId);
+    if (denial) return denial;
 
     // Read the same creator relations as the invoice table. Keep legacy IDs for
     // existing userIds URLs; platform-only invoices use their platform ID.
@@ -94,11 +95,18 @@ export async function GET(request: Request, { params }: Params) {
         );
         users.set(id, {
           id,
-          display_name:
-            creator?.display_name ||
-            creator?.full_name ||
-            creator?.email ||
-            null,
+          display_name: showsEmail
+            ? creator?.display_name ||
+              creator?.full_name ||
+              creator?.email ||
+              null
+            : firstNameWithoutEmail(
+                [creator?.display_name, creator?.full_name],
+                [
+                  invoice.platform_creator?.user_private_details?.email,
+                  invoice.legacy_creator?.email,
+                ]
+              ),
         });
       }
       if (!data || data.length < pageSize) break;
@@ -107,7 +115,8 @@ export async function GET(request: Request, { params }: Params) {
     return NextResponse.json({ users: [...users.values()] });
   }
 
-  const { data, error } = await supabase
+  // The filter needs names and pictures. Email needs the contact permission.
+  const { data, error } = await sbAdmin
     .from('workspace_users')
     .select('id, full_name, display_name, email, avatar_url')
     .eq('ws_id', wsId)
@@ -121,5 +130,15 @@ export async function GET(request: Request, { params }: Params) {
     );
   }
 
-  return NextResponse.json({ users: data ?? [] });
+  return NextResponse.json({
+    users: (data ?? []).map(({ email, ...user }) =>
+      showsEmail
+        ? { ...user, email }
+        : {
+            ...user,
+            full_name: firstNameWithoutEmail([user.full_name], [email]),
+            display_name: firstNameWithoutEmail([user.display_name], [email]),
+          }
+    ),
+  });
 }

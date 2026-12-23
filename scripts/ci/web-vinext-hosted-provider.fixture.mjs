@@ -121,6 +121,10 @@ export function providerFixture(
     providerOptions = {},
     uploaderOutputBytes = 0,
     workerVersions = {},
+    family = FAMILY,
+    placement,
+    emittedEnv = {},
+    creditsHyperdriveId,
   } = {}
 ) {
   const dir = mkdtempSync(join(tmpdir(), 'vinext-provider-'));
@@ -132,7 +136,8 @@ export function providerFixture(
   writeFileSync(
     join(output, 'worker.config.json'),
     JSON.stringify({
-      name: `tuturuuu-web-vinext-${FAMILY}`,
+      name: `tuturuuu-web-vinext-${family}`,
+      ...(placement && { placement }),
       compatibilityDate: '2026-11-01',
       compatibilityFlags: ['global_fetch_strictly_public', 'nodejs_compat'],
       assets: {
@@ -144,6 +149,7 @@ export function providerFixture(
         [STAMP]: { type: 'text', value: NEXT.slice(0, 12) },
         SITE: { type: 'text', value: 'https://tuturuuu.com' },
         ASSETS: { type: 'assets' },
+        ...emittedEnv,
       },
     })
   );
@@ -151,7 +157,8 @@ export function providerFixture(
   const moduleBytes = MODULE_BYTES;
   const digest = 'd'.repeat(64);
   const target = {
-    family: FAMILY,
+    family,
+    ...(creditsHyperdriveId && { creditsHyperdriveId }),
     dir,
     digest,
     seal: {
@@ -168,7 +175,7 @@ export function providerFixture(
     },
   };
   const candidate = version('00000000-0000-4000-8000-000000000003', 78, NEXT, {
-    'workers/message': `vinext ${FAMILY} ${NEXT}`,
+    'workers/message': `vinext ${family} ${NEXT}`,
     'workers/tag': digest,
     'workers/triggered_by': 'version_upload',
   });
@@ -220,10 +227,10 @@ writeFileSync(process.env['${uploadTool.toUpperCase()}_OUTPUT_FILE_PATH'], JSON.
     [uploadTool]: uploader,
     fetcher: async (url, init) => {
       assert.equal(init.method ?? 'GET', 'GET');
-      const prefix = `/workers/scripts/tuturuuu-web-vinext-${FAMILY}/`;
+      const prefix = `/workers/scripts/tuturuuu-web-vinext-${family}/`;
       const request = new URL(url);
       // Workers API version reads, which include module content.
-      const versionsApi = `/workers/workers/tuturuuu-web-vinext-${FAMILY}/versions/`;
+      const versionsApi = `/workers/workers/tuturuuu-web-vinext-${family}/versions/`;
       if (request.pathname.includes(versionsApi)) {
         const key = request.pathname.split(versionsApi)[1] + request.search;
         assert.ok(Object.hasOwn(workerVersions, key), `Unexpected read ${key}`);

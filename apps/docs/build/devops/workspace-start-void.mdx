@@ -249,7 +249,7 @@ build time:
 
 | Name | Production |
 | --- | --- |
-| `INTERNAL_WEB_API_ORIGIN` | Inherit the existing Worker secret. Omit it from production artifact vars and keep strict verification enabled. |
+| `INTERNAL_WEB_API_ORIGIN` | Not needed in production. Inherit the Worker secret if one exists. Omit it from production artifact vars and keep strict verification enabled. |
 | `TUTURUUU_WEB_API_HOSTS` | unset. Extra Web hosts are refused. |
 
 Runtime secrets, set on the Worker and never inlined by Vite:
@@ -352,7 +352,7 @@ host answer `404`; the same paths on `tuturuuu.com` stay on Web.
 
 1. Dispatch `workspace-cloudflare.yaml` on `main` only after that commit contains `#7981` (`b84abea571`) and its required workflows are green. The `production-artifact` job seals `workspace-native-<sha>-production` for the satellite publisher. The dispatch-only `workspace-cutover-<sha>` is a separate qualification artifact.
 2. Confirm the sealed config name is `tuturuuu-workspace`, `workers_dev` is false, and `routes` is absent.
-3. On the production Worker, preserve the inherited `INTERNAL_WEB_API_ORIGIN` secret and leave `TUTURUUU_WEB_API_HOSTS` unset. Set `TUTURUUU_APP_COORDINATION_SECRET` to exactly Web's signer value and set the same `SUPABASE_SECRET_KEY`. Leave Web's `TTR_CSRF_MODE` off `enforce` until Web is deployed with `apps/web/src/lib/security/csrf.ts`.
+3. On the production Worker, preserve an inherited `INTERNAL_WEB_API_ORIGIN` secret if there is one, and leave `TUTURUUU_WEB_API_HOSTS` unset. Set `TUTURUUU_APP_COORDINATION_SECRET` to exactly Web's signer value and set the same `SUPABASE_SECRET_KEY`. Leave Web's `TTR_CSRF_MODE` off `enforce` until Web is deployed with `apps/web/src/lib/security/csrf.ts`.
 4. Use the strict satellite publisher for the sealed production artifact. It verifies bindings, stages at 0%, checks the subdomain build stamp and page probes, then promotes in the same job. A direct deploy bypasses those checks.
 5. Attach only `workspace.tuturuuu.com`.
 
@@ -413,10 +413,10 @@ Before any cutover or promotion, record:
 2. The captured serving `tuturuuu-workspace` deployment ID, version ID, and
    `workspace.tuturuuu.com` hostname attachment.
 3. Compare serving and latest binding inventories by name and type before
-   upload. The latest version must carry `INTERNAL_WEB_API_ORIGIN` as
-   `secret_text`; it may be absent on the first serving baseline. The sealed
+   upload. `INTERNAL_WEB_API_ORIGIN` may be absent on both; where it exists it
+   must be `secret_text`. Do not add it for a release. The sealed
    artifact supplies both public URL variables even if latest lacks them.
-   Leave `TUTURUUU_WEB_API_HOSTS` unset. The strict publisher requires exactly
+   Leave `TUTURUUU_WEB_API_HOSTS` unset. The strict publisher accepts at most
    one inherited origin secret on the upload and preserves serving bindings.
    The production bundle pins Web independently of its value. Verify the
    subdomain build stamp and, once the gateway mount is active, the apex stamp.

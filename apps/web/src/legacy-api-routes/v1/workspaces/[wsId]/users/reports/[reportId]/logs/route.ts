@@ -1,5 +1,6 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { getReportReadGroupIds } from '@tuturuuu/users-core/routes/users/reports/group-read-access';
+import { hideReportPrivateFields } from '@tuturuuu/users-core/routes/users/reports/report-private-fields';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 
@@ -51,7 +52,11 @@ export async function GET(req: Request, { params }: Params) {
     );
   }
 
-  const mappedLogs = (data || []).map((entry) => {
+  const canViewPrivateInfo = permissions.containsPermission(
+    'view_users_private_info'
+  );
+  const mappedLogs = (data || []).map((log) => {
+    const entry = canViewPrivateInfo ? log : hideReportPrivateFields(log);
     return {
       ...entry,
       creator_name: entry.creator_display_name || entry.creator_full_name,

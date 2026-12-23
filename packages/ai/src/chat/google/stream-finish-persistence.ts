@@ -2,6 +2,7 @@ import {
   deductAiCredits,
   recordUnbilledAiCharge,
 } from '@tuturuuu/ai/credits/check-credits';
+import { safeErrorFields } from '@tuturuuu/utils/log-safety';
 import { normalizeAiTokenUsage } from '../../credits/token-usage';
 import type { CreditDeductionResult } from '../../credits/types';
 import { assistantMessageContentPreview } from '../assistant-message-content';
@@ -584,8 +585,7 @@ export async function persistAssistantResponse({
   }
 
   if (error) {
-    console.log('ERROR ORIGIN: ROOT COMPLETION');
-    console.log(error);
+    console.error('Failed to save AI response', safeErrorFields(error));
     if (!skipCreditDeduction && settleCreditReservation) {
       await settleCreditReservation({
         inputTokens,
@@ -594,11 +594,11 @@ export async function persistAssistantResponse({
         searchCount: countGoogleSearchQueries(model, response, allToolCalls),
       }).catch((settleErr) => {
         console.error('Failed to settle reservation after persistence error', {
-          error: settleErr,
+          ...safeErrorFields(settleErr),
         });
       });
     }
-    throw new Error(error.message);
+    throw new Error('Failed to save AI response');
   }
 
   console.log('AI Response saved to database');

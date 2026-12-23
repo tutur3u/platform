@@ -3,6 +3,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { verifyBaseCheck } from './finance-instruments-base-check.mjs';
 import { ensureSupabaseBinary, runCommand } from './run-supabase.js';
 import {
   chooseAvailablePortBlock,
@@ -111,6 +112,28 @@ function psqlExec(container, sql) {
     ],
     { encoding: 'utf8' }
   );
+}
+
+function psqlScript(container, sql) {
+  const connection = ['-U', 'supabase_admin', '--dbname', 'postgres'];
+  return execFileSync(
+    'docker',
+    ['exec', '-i', container, 'psql', '-X', '-q', '-A', '-t'].concat([
+      '-v',
+      'ON_ERROR_STOP=1',
+      ...connection,
+      '-f',
+      '-',
+    ]),
+    // The list of removable pieces can pass the default limit of 1 MiB.
+    { encoding: 'utf8', input: sql, maxBuffer: 64 * 1024 * 1024 }
+  );
+}
+
+function readMigrations(pattern) {
+  const files = trackedFiles.filter((file) => pattern.test(file));
+  if (files.length === 0) throw new Error(`No migration matches ${pattern}`);
+  return files.map((file) => readFileSync(file, 'utf8')).join('\n');
 }
 
 async function runConcurrencyRaces(container) {
@@ -505,6 +528,10 @@ const runner = async (command, args, cwd) => {
       )
         return { code: 1 };
     }
+    verifyBaseCheck((sql) => psqlScript(container, sql), {
+      baseMigrations: readMigrations(/\/202612220916\d\d_[a-z_]+\.sql$/),
+      migration: readMigrations(/_finance_instruments_integrity_guards\.sql$/),
+    });
     await runConcurrencyRaces(container);
     return { code: 0 };
   }

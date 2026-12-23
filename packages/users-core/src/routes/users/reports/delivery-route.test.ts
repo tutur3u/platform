@@ -150,7 +150,8 @@ describe('periodic report delivery route', () => {
       expect.anything(),
       'workspace-1',
       'report-1',
-      null
+      null,
+      true
     );
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
@@ -231,6 +232,116 @@ describe('periodic report delivery route', () => {
       });
     }
   );
+
+  describe('without contact details', () => {
+    beforeEach(() => {
+      mocks.permissions.mockResolvedValue({
+        wsId: 'workspace-1',
+        containsPermission: (permission: string) =>
+          permission !== 'view_users_private_info',
+      });
+    });
+    const history = {
+      external_user_monthly_reports_workspace_view: {
+        ...report,
+        last_delivery_error: 'Rejected: user@example.com',
+      },
+      user_report_email_queue: {
+        id: 'queue-1',
+        recipient_email: 'user@example.com',
+        last_error: 'Rejected: <user@example.com>',
+      },
+      user_report_email_attempts: [
+        { id: 'attempt-1', error_message: 'Bounced for user@example.com.' },
+      ],
+    };
+
+    it('returns the delivery status without any address', async () => {
+      database(history);
+      const response = await GET(request('preview'), context);
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(JSON.stringify(body)).not.toContain('@');
+      expect(body).toMatchObject({
+        report: {
+          has_user_email: true,
+          last_delivery_error: 'Rejected: [hidden]',
+        },
+        queue: { id: 'queue-1', last_error: 'Rejected: <[hidden]>' },
+        attempts: [{ id: 'attempt-1' }],
+      });
+    });
+    it('says when no address is on file', async () => {
+      database({
+        external_user_monthly_reports_workspace_view: {
+          ...report,
+          user_email: ' ',
+        },
+      });
+      const body = await (await GET(request('preview'), context)).json();
+      expect(body).toMatchObject({
+        report: { has_user_email: false, user_email: null },
+        queue: null,
+      });
+    });
+    it('returns both previews without the recipient', async () => {
+      database();
+      const read = await GET(
+        new Request('https://example.com/delivery?preview=true'),
+        context
+      );
+      expect(await read.json()).toEqual({
+        html: '<html>Branded report</html>',
+        recipient: null,
+      });
+      const { preview } = await (
+        await POST(request('preview'), context)
+      ).json();
+      expect(preview.recipient).toBeNull();
+    });
+    it('sends by report id to the address the server holds', async () => {
+      database();
+      expect((await POST(request('send'), context)).status).toBe(200);
+      expect(mocks.rpc).toHaveBeenCalledWith(
+        'request_periodic_report_delivery',
+        {
+          p_report_id: 'report-1',
+          p_ws_id: 'workspace-1',
+          p_action: 'send',
+          p_delivery_enabled: true,
+        }
+      );
+    });
+    it('refuses a person without an address whatever the client says', async () => {
+      database();
+      mocks.rpc.mockResolvedValue({
+        data: { code: 409, message: 'Subject profile email is missing.' },
+        error: null,
+      });
+      const response = await POST(
+        new Request('https://example.com/api/delivery', {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'send',
+            has_user_email: true,
+            user_email: 'client@example.com',
+          }),
+        }),
+        context
+      );
+      expect(response.status).toBe(409);
+      expect((await response.json()).queued).toBe(false);
+      expect(JSON.stringify(mocks.rpc.mock.calls)).not.toMatch(
+        /client@|has_user_email/
+      );
+    });
+  });
+  it('returns the addresses to viewers with contact details', async () => {
+    database({ user_report_email_queue: { recipient_email: 'a@example.com' } });
+    const body = await (await GET(request('preview'), context)).json();
+    expect(body.report.user_email).toBe('user@example.com');
+    expect(body.queue.recipient_email).toBe('a@example.com');
+  });
 
   it('cannot mark a sent report cancelled', async () => {
     const calls = database({

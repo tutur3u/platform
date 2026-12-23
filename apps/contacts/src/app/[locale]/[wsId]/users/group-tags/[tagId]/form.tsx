@@ -9,6 +9,7 @@ import type { UserGroup } from '@tuturuuu/types/primitives/UserGroup';
 import { Button } from '@tuturuuu/ui/button';
 import SearchBar from '@tuturuuu/ui/custom/search-bar';
 import { Filter } from '@tuturuuu/ui/custom/user-filters';
+import { toast } from '@tuturuuu/ui/sonner';
 import { cn } from '@tuturuuu/utils/format';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -24,6 +25,7 @@ export default function UserGroupForm({ wsId, tagId }: UserGroupFormProps) {
   const router = useRouter();
 
   const [query, setQuery] = useState('');
+  const [removingIds, setRemovingIds] = useState<string[]>([]);
 
   const workspaceGroupsQuery = useQuery({
     queryKey: ['workspaces', wsId, 'group-tags', 'user-groups', { query }],
@@ -56,36 +58,36 @@ export default function UserGroupForm({ wsId, tagId }: UserGroupFormProps) {
   const groups = workspaceGroupsQuery.data?.data || [];
   const userGroups = userGroupsQuery.data?.data || [];
 
-  const handleNewGroups = async (groupIds: string[]) => {
-    const res = await mountedFetch(
-      `/api/v1/workspaces/${wsId}/group-tags/${tagId}/user-groups`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ groupIds }),
-      }
-    );
-
-    if (res.ok) {
-      userGroupsQuery.refetch();
-      router.refresh();
+  const saveChange = async (path: string, init: RequestInit) => {
+    try {
+      const res = await mountedFetch(
+        `/api/v1/workspaces/${wsId}/group-tags/${tagId}/user-groups${path}`,
+        init
+      );
+      if (!res.ok) throw new Error(`Group tag change failed: ${res.status}`);
+    } catch (error) {
+      console.error(error);
+      toast.error(t('common.error_saving'));
     }
+
+    // A lost answer can still mean a saved change, so always read the list.
+    router.refresh();
+    await userGroupsQuery.refetch();
   };
 
-  const handleRemoveGroup = async (groupId: string) => {
-    const res = await mountedFetch(
-      `/api/v1/workspaces/${wsId}/group-tags/${tagId}/user-groups/${groupId}`,
-      {
-        method: 'DELETE',
-      }
-    );
+  const handleNewGroups = (groupIds: string[]) =>
+    saveChange('', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ groupIds }),
+    });
 
-    if (res.ok) {
-      userGroupsQuery.refetch();
-      router.refresh();
-    }
+  const handleRemoveGroup = async (groupId: string) => {
+    setRemovingIds((ids) => [...ids, groupId]);
+    await saveChange(`/${groupId}`, { method: 'DELETE' });
+    setRemovingIds((ids) => ids.filter((id) => id !== groupId));
   };
 
   return (
@@ -96,7 +98,7 @@ export default function UserGroupForm({ wsId, tagId }: UserGroupFormProps) {
           title={t('ws-user-group-tags.add_group')}
           icon={<Users className="mr-2 h-4 w-4" />}
           options={groups.map((group) => ({
-            label: group.name || 'No name',
+            label: group.name || t('common.unnamed'),
             value: group.id,
             // checked: userGroups.some((u) => u.id === user.id),
             // disabled: userGroups.some((u) => u.id === user.id),
@@ -120,7 +122,7 @@ export default function UserGroupForm({ wsId, tagId }: UserGroupFormProps) {
               <div className="flex items-center gap-2 p-2">
                 <div className="flex flex-col">
                   <div className="font-semibold">
-                    {group?.name || 'No name'}
+                    {group?.name || t('common.unnamed')}
                   </div>
                 </div>
               </div>
@@ -128,6 +130,8 @@ export default function UserGroupForm({ wsId, tagId }: UserGroupFormProps) {
                 size="xs"
                 type="button"
                 variant="destructive"
+                aria-label={t('common.remove')}
+                disabled={removingIds.includes(group.id)}
                 onClick={() => handleRemoveGroup(group.id)}
               >
                 <X className="h-4 w-4" />
@@ -137,7 +141,7 @@ export default function UserGroupForm({ wsId, tagId }: UserGroupFormProps) {
         </div>
       ) : (
         <div className="mt-4 rounded border border-dashed p-4 text-center font-semibold text-foreground/50 md:p-8">
-          This tag has no user groups yet.
+          {t('ws-user-groups.no_groups')}
         </div>
       )}
     </>

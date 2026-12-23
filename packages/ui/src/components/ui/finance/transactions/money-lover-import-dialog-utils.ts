@@ -19,10 +19,11 @@ export function formatMoneyLoverImportPreviewAmount(
 
 /**
  * Preview cell for one parsed row, using the import route's own rules: a row
- * the server would reject is `invalid` and shows its raw amount text.
+ * the server would reject is `invalid` and shows its raw amount text. Amounts
+ * use the row's currency, or `currency` when the file leaves it out.
  */
 export function moneyLoverImportPreviewCell(
-  row: { amount: string; date: string; wallet: string },
+  row: { amount: string; currency?: string; date: string; wallet: string },
   currency: string,
   areNumbersHidden: boolean
 ) {
@@ -39,7 +40,7 @@ export function moneyLoverImportPreviewCell(
     isExpense: parsed.amount < 0,
     text: formatMoneyLoverImportPreviewAmount(
       parsed.amount,
-      currency,
+      parsed.currency || currency,
       areNumbersHidden
     ),
   };
@@ -47,7 +48,12 @@ export function moneyLoverImportPreviewCell(
 
 /** Rows of the whole file the import route would reject, by its own parser. */
 export function countInvalidMoneyLoverRows(
-  rows: readonly { amount: string; date: string; wallet: string }[]
+  rows: readonly {
+    amount: string;
+    currency?: string;
+    date: string;
+    wallet: string;
+  }[]
 ) {
   return rows.reduce(
     (count, row) => (parseMoneyLoverRow(row) ? count : count + 1),

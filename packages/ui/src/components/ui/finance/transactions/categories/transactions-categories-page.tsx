@@ -1,5 +1,4 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
-import type { TransactionCategoryWithStats } from '@tuturuuu/types/primitives/TransactionCategory';
 import FeatureSummary from '@tuturuuu/ui/custom/feature-summary';
 import { CategoryBreakdownChart } from '@tuturuuu/ui/finance/shared/charts/category-breakdown-chart';
 import { AmountFilterWrapper } from '@tuturuuu/ui/finance/transactions/categories/amount-filter-wrapper';
@@ -28,13 +27,10 @@ export default async function TransactionsCategoriesPage({
   if (!resolvedWorkspace) notFound();
   const wsId = resolvedWorkspace.id;
 
-  // Fetch initial data for SSR hydration (first page with default params)
-  const initialData = await getInitialData(wsId);
   const t = await getTranslations();
-
-  // Determine default chart mode based on category types
-  // If all categories are income (is_expense: false), default to 'income' mode
-  const defaultChartType = initialData.allAreIncome ? 'income' : 'expense';
+  const defaultChartType = (await hasOnlyIncomeCategories(wsId))
+    ? 'income'
+    : 'expense';
 
   return (
     <>
@@ -55,7 +51,6 @@ export default async function TransactionsCategoriesPage({
       <Separator className="my-4" />
       <CategoriesDataTable
         wsId={wsId}
-        initialData={initialData}
         currency={currency}
         filters={[
           <TypeFilterWrapper key="type-filter" />,
@@ -67,30 +62,21 @@ export default async function TransactionsCategoriesPage({
 }
 
 /**
- * Fetch initial data for SSR hydration.
- * Returns the first page of categories with default page size (10).
+ * Reads category types only. The table loads totals through the API, which
+ * limits them to the transactions the signed-in member may see.
  */
-async function getInitialData(wsId: string) {
+async function hasOnlyIncomeCategories(wsId: string) {
   const supabase = await createAdminClient({ noCookie: true });
 
-  const { data: categories, error } = await supabase.rpc(
-    'get_transaction_categories_with_amount_by_workspace',
-    { p_ws_id: wsId }
-  );
+  const { data: categories, error } = await supabase
+    .from('transaction_categories')
+    .select('is_expense')
+    .eq('ws_id', wsId);
 
   if (error) throw error;
 
-  const allCategories = (categories || []) as TransactionCategoryWithStats[];
-  const count = allCategories.length;
-
-  // Return first page (10 items) for initial hydration
-  const pageSize = 10;
-  const data = allCategories.slice(0, pageSize);
-
-  // Check if all categories are income (for chart default mode)
-  const allAreIncome =
-    allCategories.length > 0 &&
-    allCategories.every((cat) => cat.is_expense === false);
-
-  return { data, count, allAreIncome };
+  return (
+    categories.length > 0 &&
+    categories.every((category) => category.is_expense === false)
+  );
 }

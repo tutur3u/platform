@@ -5,7 +5,6 @@ import { Info, Loader2, UserIcon } from '@tuturuuu/icons';
 import {
   createWorkspaceUser,
   updateWorkspaceUser,
-  type WorkspaceUserMutationPayload,
 } from '@tuturuuu/internal-api/users';
 import type { WorkspaceUser } from '@tuturuuu/types/primitives/WorkspaceUser';
 import { Avatar, AvatarFallback, AvatarImage } from '@tuturuuu/ui/avatar';
@@ -34,6 +33,7 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import * as z from 'zod';
 import { uploadWorkspaceUserAvatarWithLimitNotice } from './avatar-upload-limit';
+import { toChangedUserPayload, toUserPayload } from './user-form-payload';
 
 interface Props {
   wsId: string;
@@ -117,36 +117,37 @@ export default function UserForm({
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [, setIsConverting] = useState(false);
 
+  const loadedValues = {
+    id: data?.id,
+    full_name: data?.full_name || '',
+    display_name: data?.display_name || '',
+    email: data?.email || undefined,
+    phone: data?.phone || '',
+    gender: data?.gender?.toLocaleUpperCase() as
+      | 'MALE'
+      | 'FEMALE'
+      | 'OTHER'
+      | undefined,
+    birthday: data?.birthday ? new Date(data.birthday) : undefined,
+    ethnicity: data?.ethnicity || '',
+    guardian: data?.guardian || '',
+    national_id: data?.national_id || '',
+    address: data?.address || '',
+    note: data?.note || '',
+    // Initialize from provided data (if present), else undefined so edits don't change unless toggled
+    is_guest:
+      (data as unknown as { is_guest?: boolean })?.is_guest ?? undefined,
+    archived:
+      (data as unknown as { archived?: boolean })?.archived ?? undefined,
+    archived_until:
+      data?.archived_until &&
+      !Number.isNaN(new Date(data.archived_until).getTime())
+        ? new Date(data.archived_until)
+        : undefined,
+  };
   const form = useForm({
     resolver: zodResolver(FormSchema),
-    values: {
-      id: data?.id,
-      full_name: data?.full_name || '',
-      display_name: data?.display_name || '',
-      email: data?.email || undefined,
-      phone: data?.phone || '',
-      gender: data?.gender?.toLocaleUpperCase() as
-        | 'MALE'
-        | 'FEMALE'
-        | 'OTHER'
-        | undefined,
-      birthday: data?.birthday ? new Date(data.birthday) : undefined,
-      ethnicity: data?.ethnicity || '',
-      guardian: data?.guardian || '',
-      national_id: data?.national_id || '',
-      address: data?.address || '',
-      note: data?.note || '',
-      // Initialize from provided data (if present), else undefined so edits don't change unless toggled
-      is_guest:
-        (data as unknown as { is_guest?: boolean })?.is_guest ?? undefined,
-      archived:
-        (data as unknown as { archived?: boolean })?.archived ?? undefined,
-      archived_until:
-        data?.archived_until &&
-        !Number.isNaN(new Date(data.archived_until).getTime())
-          ? new Date(data.archived_until)
-          : undefined,
-    },
+    values: loadedValues,
   });
 
   // Existing dates must not override the stored archive intent on form load.
@@ -297,18 +298,14 @@ export default function UserForm({
         avatarUrl = await uploadImageToSupabase(file, wsId);
       }
 
-      const payload: WorkspaceUserMutationPayload = {
-        ...formData,
-        avatar_url: avatarUrl,
-        birthday: formData.birthday
-          ? dayjs(formData.birthday).format('YYYY/MM/DD')
-          : null,
-        archived_until: formData.archived_until
-          ? dayjs(formData.archived_until).format('YYYY/MM/DD HH:mm:ss')
-          : undefined,
-      };
+      const payload = toUserPayload(formData, avatarUrl);
+      const loaded = toUserPayload(loadedValues, data?.avatar_url || null);
       const response = formData.id
-        ? await updateWorkspaceUser(wsId, formData.id, payload)
+        ? await updateWorkspaceUser(
+            wsId,
+            formData.id,
+            toChangedUserPayload(payload, loaded)
+          )
         : await createWorkspaceUser(wsId, payload);
 
       if (response.warning) {

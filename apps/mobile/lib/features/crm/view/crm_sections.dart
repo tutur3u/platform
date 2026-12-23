@@ -299,9 +299,11 @@ extension _CrmSections on _CrmPageState {
     final wsId = _wsId;
     if (wsId == null) return;
     final today = DateUtils.dateOnly(DateTime.now());
-    final start = DateTime.tryParse(group.startingDate ?? '');
+    final timezone = await _classTimezone(wsId, group);
+    if (!mounted) return;
+    final start = parseClassDay(group.startingDate, timezone);
     final firstDate = start != null && !start.isAfter(today)
-        ? DateUtils.dateOnly(start)
+        ? start
         : DateTime(1900);
     final selected = await showAppDatePicker(
       context: context,
@@ -341,7 +343,7 @@ extension _CrmSections on _CrmPageState {
       );
     } on ApiException catch (error) {
       if (!mounted) return;
-      _toast(error.message, destructive: true);
+      _toast(contactAttendanceError(context.l10n, error), destructive: true);
     }
   }
 

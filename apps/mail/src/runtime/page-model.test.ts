@@ -48,10 +48,20 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
   }),
 }));
 vi.mock('@tanstack/react-start/server-only', () => ({}));
-vi.mock('@tuturuuu/satellite/auth', () => ({
+vi.mock('@tuturuuu/satellite/auth', async () => ({
   getSatelliteAppSessionUser: mocks.actor,
   getSatelliteSupabaseSessionUser: mocks.verifiedSession,
-  getSatelliteCurrentUser: mocks.profile,
+  deferSatelliteCurrentUser: async (app: string) => ({
+    read: Promise.resolve(mocks.profile(app)).then((user) => ({
+      user,
+      profileRead: true,
+    })),
+  }),
+  satelliteUserForActor: (
+    await vi.importActual<typeof import('@tuturuuu/satellite/auth-request')>(
+      '@tuturuuu/satellite/auth-request'
+    )
+  ).satelliteUserForActor,
 }));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   getWorkspace: mocks.workspace,
@@ -164,6 +174,33 @@ describe('Mail page authorization and projections', () => {
     expect(deniedHeaders.has('server-timing')).toBe(false);
   });
 
+  it('sends the page while the profile is pending, but not before access', async () => {
+    mocks.profile.mockReturnValue(new Promise(() => {}));
+    const access = Promise.withResolvers<unknown>();
+    mocks.workspace.mockReturnValue(access.promise);
+    const settled = vi.fn();
+    const page = load(`/${tenant}/inbox`);
+    page.then(settled, settled);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(settled).not.toHaveBeenCalled();
+    expect(mocks.profile).not.toHaveBeenCalled();
+    access.resolve({ id: tenant, personal: false, joined: true });
+    await expect(page).resolves.toMatchObject({ kind: 'folder' });
+  });
+
+  it.each([
+    ['actor', { user: { id: 'actor', display_name: 'N' }, profileRead: true }],
+    ['other', { user: null, profileRead: false }],
+  ])(
+    "hands the page only its own actor's profile (%s)",
+    async (id, expected) => {
+      mocks.profile.mockResolvedValue({ id, display_name: 'N' });
+      const model = await load(`/${tenant}/inbox`);
+      if (model.kind !== 'folder') throw new Error('expected a folder');
+      await expect(model.workspace.profile).resolves.toEqual(expected);
+    }
+  );
+
   it('rejects anonymous callers before workspace or invitation reads', async () => {
     mocks.actor.mockResolvedValue(null);
     await expect(load(`/${tenant}/inbox`)).rejects.toMatchObject({
@@ -171,6 +208,7 @@ describe('Mail page authorization and projections', () => {
     });
     expect(mocks.workspace).not.toHaveBeenCalled();
     expect(mocks.invitation).not.toHaveBeenCalled();
+    expect(mocks.profile).not.toHaveBeenCalled();
   });
   it('retains nonstaff personal-only policy and exact-domain check', async () => {
     for (const email of [

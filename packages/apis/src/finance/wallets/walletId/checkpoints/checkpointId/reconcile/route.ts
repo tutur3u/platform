@@ -1,3 +1,7 @@
+import {
+  isBalanceHidden,
+  listHiddenBalanceWallets,
+} from '@tuturuuu/utils/finance/hidden-balances';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import type { FinanceRouteAuthContext } from '../../../../../request-access';
@@ -88,12 +92,15 @@ export async function POST(
   const basis = payloadResult.data.basis ?? 'checkpoint';
 
   try {
+    const target = { basis, checkpointId, walletId };
+
     if (
-      !(await canAccessCheckpointReconciliation(access.context, {
-        basis,
-        checkpointId,
-        walletId,
-      }))
+      !(await canAccessCheckpointReconciliation(access.context, target)) ||
+      // The offset is the difference to the balance.
+      isBalanceHidden(
+        await listHiddenBalanceWallets(access.context, [walletId]),
+        walletId
+      )
     ) {
       return NextResponse.json(
         { message: 'Checkpoint not found' },

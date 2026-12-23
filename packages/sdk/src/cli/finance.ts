@@ -17,6 +17,7 @@ import {
   getTransactionPayload,
   getTransferPayload,
 } from './finance-payloads';
+import { handleInstruments } from './finance-instruments';
 import { handleRecurring } from './finance-recurring';
 import { handleWallets } from './finance-wallets';
 import {
@@ -507,6 +508,8 @@ export async function runFinanceCommand(input: FinanceCommandInput) {
       return handleCategories(input, action);
     case 'checkpoints':
       return handleCheckpoints(input, action);
+    case 'instruments':
+      return handleInstruments(input, action);
     case 'recurring':
       return handleRecurring(input, action);
     case 'tags':

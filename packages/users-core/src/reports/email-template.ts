@@ -7,6 +7,8 @@ export interface ReportEmailData {
   userName: string | null;
   groupName: string | null;
   teacherName: string | null;
+  /** AI drafted the report; the email says so. */
+  aiAssisted: boolean;
 }
 
 export function escapeReportText(value: string | null | undefined): string {
@@ -76,12 +78,17 @@ export function renderReportEmail(
         content: 'Nội dung đã học trong tháng',
         score: 'Điểm đánh giá',
         feedback: 'Nhận xét chung',
+        // The preview opens before approval, so this must be true then too.
+        aiAssisted:
+          'Được soạn với sự hỗ trợ của AI. Báo cáo chỉ được gửi sau khi được duyệt.',
       }
     : {
         report: 'Progress report',
         content: 'Learning content',
         score: 'Representative score',
         feedback: 'Feedback and next steps',
+        aiAssisted:
+          'Drafted with AI. Reports are only sent after they are approved.',
       };
   const heading = (value: string) =>
     `<p style="margin:0 0 16px;color:#64748b;font-size:11px;font-weight:600;letter-spacing:2px;text-transform:uppercase">${text(value)}</p>`;
@@ -121,6 +128,9 @@ export function renderReportEmail(
       : '',
     configs.REPORT_CLOSING?.trim()
       ? `<tr><td style="padding:8px 0 24px;font-size:15px;line-height:1.8">${dynamicText(configs.REPORT_CLOSING)}</td></tr>`
+      : '',
+    report.aiAssisted
+      ? `<tr><td style="padding:0 0 20px;color:#64748b;font-size:12px;line-height:1.6">${text(labels.aiAssisted)}</td></tr>`
       : '',
   ].join('');
   return `<!doctype html><html><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>${text(title)}</title></head><body style="margin:0;background:#f1f5f9;color:#0f172a;font-family:Arial,Helvetica,sans-serif"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:20px 8px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:760px;background:#ffffff;border:1px solid #e2e8f0;border-radius:28px"><tr><td style="padding:28px 24px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td style="padding-bottom:24px;border-bottom:1px solid #e2e8f0">${logo ? `<img src="${logo}" alt="${escapeReportText(configs.BRAND_NAME || labels.report)}" width="120" style="max-width:120px;height:auto;display:block" />` : `<strong>${text(configs.BRAND_NAME || labels.report)}</strong>`}</td><td align="right" style="padding-bottom:24px;border-bottom:1px solid #e2e8f0;font-size:12px;letter-spacing:1px">${text(configs.BRAND_PHONE_NUMBER)}</td></tr><tr><td colspan="2" style="padding:28px 0;text-align:center">${heading(labels.report)}<h1 style="margin:0;font-size:28px;line-height:1.35;overflow-wrap:anywhere">${text(title)}</h1></td></tr></table><table role="presentation" width="100%" cellspacing="0" cellpadding="0">${body}</table><div style="border-top:1px solid #e2e8f0;padding-top:20px;color:#64748b;font-size:12px;line-height:1.6">${text(configs.BRAND_NAME)}${configs.BRAND_LOCATION ? `<br />${text(configs.BRAND_LOCATION)}` : ''}</div></td></tr></table></td></tr></table></body></html>`;

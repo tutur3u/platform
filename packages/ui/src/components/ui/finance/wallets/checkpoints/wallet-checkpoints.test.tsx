@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { WalletCheckpointAdjustmentDialog } from './wallet-checkpoint-adjustment-dialog';
 import { WalletCheckpointAmount } from './wallet-checkpoint-amount';
 import { WalletCheckpointHistoryDialog } from './wallet-checkpoint-history-dialog';
+import { WalletCheckpointPanel } from './wallet-checkpoint-panel';
 import { WalletTotalCheckDialog } from './wallet-total-check-dialog';
 
 const mocks = vi.hoisted(() => ({
@@ -227,6 +228,58 @@ describe('wallet checkpoint UI', () => {
         ],
       });
     });
+  });
+
+  it('takes a count for a wallet whose balance is hidden', async () => {
+    mocks.listWallets.mockResolvedValue([
+      {
+        balance: null,
+        currency: 'USD',
+        id: 'wallet-1',
+        is_balance_hidden: true,
+        name: 'Payroll',
+      },
+    ]);
+
+    renderWithQueryClient(
+      <WalletTotalCheckDialog
+        wsId="ws-1"
+        canUpdateWallets
+        currency="USD"
+        defaultOpen
+      />
+    );
+
+    expect(await screen.findByText('balance_hidden')).toBeInTheDocument();
+    expect(screen.queryByText('ledger')).not.toBeInTheDocument();
+    expect(
+      screen.getByLabelText('actual_balance_with_currency:USD')
+    ).toBeInTheDocument();
+  });
+
+  it('tells hidden checkpoints from none', async () => {
+    mocks.listWalletCheckpoints.mockResolvedValue({
+      data: [],
+      intervals: [],
+      is_balance_hidden: true,
+      latest: null,
+    });
+
+    renderWithQueryClient(
+      <WalletCheckpointPanel
+        canCreateTransactions
+        canUpdateWallets
+        currency="USD"
+        walletId="wallet-1"
+        walletName="Payroll"
+        wsId="ws-1"
+      />
+    );
+
+    expect(
+      await screen.findByText('balance_hidden_description')
+    ).toBeInTheDocument();
+    expect(screen.queryByText('empty_state')).not.toBeInTheDocument();
   });
 
   it('blocks an all-wallet check after an amount is cleared', async () => {

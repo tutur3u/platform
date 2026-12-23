@@ -32,7 +32,6 @@ import {
   DropdownMenuSubTrigger,
 } from '@tuturuuu/ui/dropdown-menu';
 import type { WorkspaceMember } from '@tuturuuu/ui/hooks/use-workspace-members';
-import { toast } from '@tuturuuu/ui/sonner';
 import { resolveUserDisplayName } from '@tuturuuu/utils/name-helper';
 import type { BoardConfig } from '@tuturuuu/utils/task-helper';
 import { useTranslations } from 'next-intl';
@@ -84,6 +83,8 @@ interface BulkActionsMenuProps {
     bulkRemoveAssignee: (id: string) => void;
     bulkClearAssignees: () => void;
   };
+  onCreateLabel: () => void;
+  onCreateProject: () => void;
   onOpenCustomDate: () => void;
   onConfirmDelete: () => void;
 }
@@ -98,6 +99,8 @@ export function BulkActionsMenu({
   filtered,
   search,
   actions,
+  onCreateLabel,
+  onCreateProject,
   onOpenCustomDate,
   onConfirmDelete,
 }: BulkActionsMenuProps) {
@@ -401,10 +404,8 @@ export function BulkActionsMenu({
 
           <div className="border-t">
             <DropdownMenuItem
-              onClick={(e) => {
-                e.preventDefault();
-                toast.info(tc('feature_coming_soon'));
-              }}
+              disabled={bulkWorking}
+              onClick={onCreateLabel}
               className="cursor-pointer text-muted-foreground hover:text-foreground"
             >
               <Plus className="h-4 w-4" />
@@ -489,10 +490,8 @@ export function BulkActionsMenu({
 
           <div className="border-t">
             <DropdownMenuItem
-              onClick={(e) => {
-                e.preventDefault();
-                toast.info('Create project feature coming soon');
-              }}
+              disabled={bulkWorking}
+              onClick={onCreateProject}
               className="cursor-pointer text-muted-foreground hover:text-foreground"
             >
               <Plus className="h-4 w-4" />

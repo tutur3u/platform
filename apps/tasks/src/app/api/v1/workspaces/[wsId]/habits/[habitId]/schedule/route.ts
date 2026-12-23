@@ -39,10 +39,6 @@ export async function POST(
       );
     }
 
-    if (!(await isHabitsEnabled(wsId))) {
-      return habitsNotFoundResponse();
-    }
-
     const sbAdmin = await createAdminClient();
 
     // Get authenticated user
@@ -74,6 +70,10 @@ export async function POST(
         { error: "You don't have access to this workspace" },
         { status: 403 }
       );
+    }
+
+    if (!(await isHabitsEnabled(wsId))) {
+      return habitsNotFoundResponse();
     }
 
     // Fetch habit
@@ -152,10 +152,6 @@ export async function GET(
       );
     }
 
-    if (!(await isHabitsEnabled(wsId))) {
-      return habitsNotFoundResponse();
-    }
-
     const sbAdmin = await createAdminClient();
 
     // Get authenticated user
@@ -187,6 +183,10 @@ export async function GET(
         { error: "You don't have access to this workspace" },
         { status: 403 }
       );
+    }
+
+    if (!(await isHabitsEnabled(wsId))) {
+      return habitsNotFoundResponse();
     }
 
     // Fetch habit

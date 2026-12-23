@@ -1,4 +1,5 @@
 'use client';
+import { useInDesktopShell } from '@tuturuuu/ui/hooks/use-desktop-shell';
 import { cn } from '@tuturuuu/utils/format';
 import { lazy, type ReactNode, Suspense } from 'react';
 import { useMiraWorkspace } from './mira-workspace-state';
@@ -11,6 +12,7 @@ const MiraArtifactPanel = lazy(() =>
 
 export function MiraWorkspaceLayout({ children }: { children: ReactNode }) {
   const workspace = useMiraWorkspace();
+  const inDesktopShell = useInDesktopShell();
   const count = workspace?.artifacts.length ?? 0;
   const automatic = workspace?.layout === 'auto';
   const grid = count > 1 && workspace?.layout === 'grid';
@@ -44,7 +46,14 @@ export function MiraWorkspaceLayout({ children }: { children: ReactNode }) {
                 : '@3xl:grid-cols-2 grid-cols-1 @3xl:grid-rows-1 grid-rows-[minmax(26rem,1fr)_minmax(20rem,1fr)]'
       )}
     >
-      <div className="relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border bg-card/60 @lg:p-3 p-2">
+      <div
+        className={cn(
+          'relative flex min-h-0 min-w-0 flex-col overflow-hidden',
+          // The desktop app draws the frame, so a page of one part needs none.
+          !(inDesktopShell && count === 0) &&
+            '@lg:p-3 rounded-xl border bg-card/60 p-2'
+        )}
+      >
         {children}
       </div>
       {grid

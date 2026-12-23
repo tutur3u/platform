@@ -79,6 +79,17 @@ describe('wallet balance badge rendering', () => {
     expect(screen.queryByText('ledger')).not.toBeInTheDocument();
     expect(screen.queryByText('variance')).not.toBeInTheDocument();
   });
+
+  it('names a balance the server hides instead of showing zero', () => {
+    renderBalanceCell({
+      balance: null,
+      currency: 'USD',
+      is_balance_hidden: true,
+    } as Wallet);
+
+    expect(screen.getByText('balance_hidden')).toBeInTheDocument();
+    expect(screen.queryByText(/0/)).not.toBeInTheDocument();
+  });
 });
 
 function renderNameCell(wallet: Wallet, showCreditLimit?: boolean) {

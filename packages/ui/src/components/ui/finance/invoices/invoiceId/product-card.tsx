@@ -3,6 +3,7 @@ import { Badge } from '@tuturuuu/ui/badge';
 import { Card, CardContent } from '@tuturuuu/ui/card';
 import { FinanceDisplayAmount } from '@tuturuuu/ui/finance/shared/finance-display-amount';
 import { formatCurrency } from '@tuturuuu/utils/format';
+import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 
 interface ProductCardProps {
@@ -22,6 +23,7 @@ export function ProductCard({
   workspaceId,
   currency = 'USD',
 }: ProductCardProps) {
+  const t = useTranslations();
   const totalPrice = product.amount * product.price;
   const isHighQuantity = product.amount > 10;
 
@@ -29,7 +31,7 @@ export function ProductCard({
     <Card className="group cursor-pointer border-border bg-card shadow-sm transition-all duration-300 ease-in-out hover:scale-[1.02] hover:shadow-lg">
       <CardContent className="p-4">
         <div className="flex items-start justify-between gap-3">
-          <div className="flex flex-1 items-center gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
             <div className="rounded-lg bg-primary/10 p-2 transition-colors duration-200 group-hover:bg-primary/20">
               <Box className="h-5 w-5 text-primary transition-transform duration-200 group-hover:scale-110" />
             </div>
@@ -37,7 +39,7 @@ export function ProductCard({
               <h4 className="truncate font-semibold text-card-foreground text-sm transition-colors duration-200 group-hover:text-primary">
                 {product.product_name}
               </h4>
-              <div className="mt-1 flex items-center gap-2">
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="text-muted-foreground text-xs">
                   {product.amount} {product.product_unit}
                 </span>
@@ -46,7 +48,7 @@ export function ProductCard({
                     variant="secondary"
                     className="px-2 py-0.5 text-xs transition-colors duration-200 group-hover:bg-primary/20"
                   >
-                    Bulk
+                    {t('invoices.bulk_quantity')}
                   </Badge>
                 )}
               </div>
@@ -60,7 +62,9 @@ export function ProductCard({
             </div>
             <div className="text-muted-foreground text-xs">
               <FinanceDisplayAmount
-                value={`${formatCurrency(product.price, currency)} each`}
+                value={t('invoices.price_each', {
+                  price: formatCurrency(product.price, currency),
+                })}
               />
             </div>
           </div>

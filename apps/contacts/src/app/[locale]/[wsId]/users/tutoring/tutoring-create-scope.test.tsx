@@ -150,56 +150,36 @@ vi.mock('./tutoring-queue-card', () => ({
     </>
   ),
 }));
-vi.mock('./tutoring-sessions-card', async () => {
+vi.mock('./tutoring-sessions-card', () => ({
+  TutoringSessionsCard: ({
+    actions,
+  }: {
+    actions: { onCreate: () => void };
+  }) => (
+    <button type="button" onClick={actions.onCreate}>
+      new draft
+    </button>
+  ),
+}));
+vi.mock('./tutoring-create-dialog', async () => {
   const { TutoringCreateCard } = await import('./tutoring-create-card');
   return {
-    TutoringSessionsCard: ({
-      actions,
-      create,
-      policy: currentPolicy,
-      wsId,
-    }: {
-      actions: {
-        onCreateDialogOpenChange: (open: boolean) => void;
-        onCreate: () => void;
-        onCreateFormChange: ComponentProps<
-          typeof TutoringCreateCard
-        >['onChange'];
-      };
-      create: {
-        open: boolean;
-        isSubmitting: boolean;
-        form: ComponentProps<typeof TutoringCreateCard>['form'];
-      };
-      policy: ComponentProps<typeof TutoringCreateCard>['policy'];
-      wsId: string;
+    TutoringCreateDialog: ({
+      onOpenChange,
+      open,
+      ...card
+    }: ComponentProps<typeof TutoringCreateCard> & {
+      onOpenChange: (open: boolean) => void;
+      open: boolean;
     }) => (
       <>
-        <button
-          type="button"
-          onClick={() => actions.onCreateDialogOpenChange(true)}
-        >
-          new draft
-        </button>
-        <button
-          type="button"
-          onClick={() => actions.onCreateDialogOpenChange(false)}
-        >
+        <button type="button" onClick={() => onOpenChange(false)}>
           close draft
         </button>
-        {create.open && (
+        {open && (
           <div role="dialog">
-            <output aria-label="student">{create.form.studentUserId}</output>
-            <TutoringCreateCard
-              form={create.form}
-              groups={[]}
-              students={[]}
-              policy={currentPolicy}
-              wsId={wsId}
-              isSubmitting={create.isSubmitting}
-              onSubmit={actions.onCreate}
-              onChange={actions.onCreateFormChange}
-            />
+            <output aria-label="student">{card.form.studentUserId}</output>
+            <TutoringCreateCard {...card} />
           </div>
         )}
       </>

@@ -29,6 +29,7 @@ import {
 } from './board-broadcast-context';
 import type { BoardPreferenceSeed } from './board-preference-seed';
 import { getBoardSprintsQueryKey } from './board-sprints/use-board-sprints';
+import { BoardSyncVerification } from './board-sync-verification';
 import { BoardViews, type ViewType } from './board-views';
 import { ProgressiveLoaderProvider } from './progressive-loader-context';
 import { dispatchRecentSidebarVisit } from './recent-sidebar-events';
@@ -388,9 +389,10 @@ function BoardClientBody({
     []
   );
 
-  const { broadcast, isDegraded } = useBoardRealtime(boardId, {
-    onTaskRelationsChange: scheduleRelationRefresh,
-  });
+  const { broadcast, isDegraded, verification, verify } = useBoardRealtime(
+    boardId,
+    { onTaskRelationsChange: scheduleRelationRefresh }
+  );
 
   useEffect(() => {
     if (!isDegraded || typeof window === 'undefined') return;
@@ -504,6 +506,9 @@ function BoardClientBody({
             <BoardViews {...boardViewsProps} tasks={tasks} />
           )}
         </TaskCardHotkeysProvider>
+        {verification && (
+          <BoardSyncVerification state={verification} onVerify={verify} />
+        )}
       </ProgressiveLoaderProvider>
     </BoardBroadcastProvider>
   );

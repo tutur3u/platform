@@ -17,7 +17,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@tuturuuu/ui/dropdown-menu';
+import { useInDesktopShell } from '@tuturuuu/ui/hooks/use-desktop-shell';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
+import { cn } from '@tuturuuu/utils/format';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 
@@ -29,6 +31,8 @@ interface MiraChatHeaderProps {
     newChat: string;
     viewOnly: string;
   };
+  /** The desktop app's Home greets here, where a conversation has its buttons. */
+  greeting?: ReactNode;
   isFullscreen?: boolean;
   modeControl?: ReactNode;
   onExportChat: () => void;
@@ -41,6 +45,7 @@ interface MiraChatHeaderProps {
 }
 
 export function MiraChatHeader({
+  greeting,
   hasMessages,
   hotkeyLabels,
   isFullscreen,
@@ -54,37 +59,43 @@ export function MiraChatHeader({
   workspaceContextBadge,
 }: MiraChatHeaderProps) {
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
+  const inDesktopShell = useInDesktopShell();
 
   return (
     <div
       data-mira-chat-header=""
-      className="flex min-w-0 items-center justify-between gap-1 pb-1 sm:flex-wrap sm:gap-2 sm:pb-2"
+      className={cn(
+        'flex min-w-0 items-center justify-between gap-1 pb-1 sm:flex-wrap sm:gap-2 sm:pb-2',
+        greeting && 'px-1 sm:px-4'
+      )}
     >
       {/* Left: workspace context badge */}
       <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden sm:flex-none">
+        {greeting}
         {workspaceContextBadge}
         {modeControl}
       </div>
 
       {/* Right: actions */}
       <div className="flex shrink-0 items-center gap-0.5 sm:max-w-full sm:flex-wrap sm:gap-1">
-        {/* New conversation */}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-11 sm:size-8"
-              onClick={onNewConversation}
-              aria-label={t('new_conversation')}
-            >
-              <MessageSquarePlus className="h-4 w-4" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            {`${t('new_conversation')} (${hotkeyLabels.newChat})`}
-          </TooltipContent>
-        </Tooltip>
+        {!greeting && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-11 sm:size-8"
+                onClick={onNewConversation}
+                aria-label={t('new_conversation')}
+              >
+                <MessageSquarePlus className="h-4 w-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {`${t('new_conversation')} (${hotkeyLabels.newChat})`}
+            </TooltipContent>
+          </Tooltip>
+        )}
 
         {/* More actions */}
         <Tooltip open={isMoreMenuOpen ? false : undefined}>
@@ -123,26 +134,31 @@ export function MiraChatHeader({
                   </span>
                 </DropdownMenuItem>
               )}
-              <DropdownMenuItem
-                disabled={!hasMessages}
-                onSelect={() => {
-                  onToggleViewOnly();
-                  setIsMoreMenuOpen(false);
-                }}
-              >
-                {viewOnly ? (
-                  <PanelBottomOpen className="h-4 w-4" />
-                ) : (
-                  <Eye className="h-4 w-4" />
-                )}
-                {viewOnly ? t('show_input_panel') : t('view_only')}
-                <span className="ml-auto text-muted-foreground text-xs">
-                  {hotkeyLabels.viewOnly}
-                </span>
-              </DropdownMenuItem>
+              {/* The desktop app's message box has no toolbar to put away. */}
+              {!inDesktopShell && (
+                <DropdownMenuItem
+                  disabled={!hasMessages}
+                  onSelect={() => {
+                    onToggleViewOnly();
+                    setIsMoreMenuOpen(false);
+                  }}
+                >
+                  {viewOnly ? (
+                    <PanelBottomOpen className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                  {viewOnly ? t('show_input_panel') : t('view_only')}
+                  <span className="ml-auto text-muted-foreground text-xs">
+                    {hotkeyLabels.viewOnly}
+                  </span>
+                </DropdownMenuItem>
+              )}
               {onToggleFullscreen && (
                 <>
-                  <DropdownMenuSeparator />
+                  {(hasMessages || !inDesktopShell) && (
+                    <DropdownMenuSeparator />
+                  )}
                   <DropdownMenuItem
                     onSelect={() => {
                       onToggleFullscreen();

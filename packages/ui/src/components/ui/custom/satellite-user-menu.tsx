@@ -12,6 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../dropdown-menu';
+import { SkeletonLine } from '../skeleton';
 import { AnimatedSlotText } from './animated-slot-text';
 import { AccountUnreadBadge, useAccountHubLabel } from './account-hub-ui';
 import { useAccountHub, useSidebarFooter } from './sidebar-footer-context';
@@ -26,6 +27,7 @@ export function SatelliteUserMenu({
   online = false,
   label,
   loading = false,
+  disabled = false,
   triggerRef,
   presence,
   onNameClick,
@@ -38,7 +40,10 @@ export function SatelliteUserMenu({
   hideMetadata?: boolean;
   online?: boolean;
   label?: string;
+  /** The name is on its way: placeholders stand in and the menu works. */
   loading?: boolean;
+  /** Nobody can open the menu, e.g. until it is known who is signed in. */
+  disabled?: boolean;
   triggerRef?: Ref<HTMLButtonElement>;
   /** Replaces the online dot, e.g. with a live presence indicator. */
   presence?: ReactNode;
@@ -54,6 +59,12 @@ export function SatelliteUserMenu({
     name
   );
   const localTrigger = useRef<HTMLButtonElement | null>(null);
+  const namePlaceholder = loading && !name && (
+    <>
+      <SkeletonLine className="w-full" barClassName="w-24" />
+      <SkeletonLine className="w-full" barClassName="w-32" size="xs" />
+    </>
+  );
   return (
     <DropdownMenu
       modal={false}
@@ -72,7 +83,7 @@ export function SatelliteUserMenu({
           data-slot="account-trigger"
           aria-label={buttonLabel}
           aria-busy={loading || undefined}
-          disabled={loading}
+          disabled={disabled}
           className={cn(
             'flex h-10 w-full gap-0 rounded-md p-0 text-start transition pointer-coarse:h-11',
             hideMetadata
@@ -98,13 +109,17 @@ export function SatelliteUserMenu({
           </span>
           {!hideMetadata && (
             <div className="flex w-full min-w-0 flex-col items-start justify-center pr-1">
-              <div className="line-clamp-1 break-all font-semibold text-sm">
-                {name}
-              </div>
-              <AnimatedSlotText
-                className="text-xs opacity-70"
-                text={secondaryLabel ?? email ?? ''}
-              />
+              {namePlaceholder || (
+                <>
+                  <div className="line-clamp-1 break-all font-semibold text-sm">
+                    {name}
+                  </div>
+                  <AnimatedSlotText
+                    className="text-xs opacity-70"
+                    text={secondaryLabel ?? email ?? ''}
+                  />
+                </>
+              )}
             </div>
           )}
         </button>
@@ -118,20 +133,26 @@ export function SatelliteUserMenu({
       >
         <DropdownMenuLabel className="font-normal">
           <div className="flex flex-col">
-            {onNameClick ? (
-              <button
-                type="button"
-                onClick={onNameClick}
-                className="line-clamp-1 w-fit break-all text-start font-medium text-sm hover:underline"
-              >
-                {name}
-              </button>
-            ) : (
-              <span className="line-clamp-1 break-all font-medium text-sm">
-                {name}
-              </span>
+            {namePlaceholder || (
+              <>
+                {onNameClick ? (
+                  <button
+                    type="button"
+                    onClick={onNameClick}
+                    className="line-clamp-1 w-fit break-all text-start font-medium text-sm hover:underline"
+                  >
+                    {name}
+                  </button>
+                ) : (
+                  <span className="line-clamp-1 break-all font-medium text-sm">
+                    {name}
+                  </span>
+                )}
+                <p className="line-clamp-1 break-all text-xs opacity-70">
+                  {email}
+                </p>
+              </>
             )}
-            <p className="line-clamp-1 break-all text-xs opacity-70">{email}</p>
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />

@@ -7,6 +7,8 @@ import type { PeriodicReportDeliveryStatus } from './reports';
 
 export interface PeriodicReportDeliveryDiagnostics {
   report: {
+    /** Set when `user_email` is hidden: whether an address is on file. */
+    has_user_email?: boolean;
     user_email: string | null;
     delivery_status: PeriodicReportDeliveryStatus;
     delivered_at: string | null;
@@ -15,7 +17,8 @@ export interface PeriodicReportDeliveryDiagnostics {
   };
   queue: {
     status: PeriodicReportDeliveryStatus;
-    recipient_email: string;
+    /** Null when the viewer may not see the address. */
+    recipient_email: string | null;
     delivery_kind: 'send' | 'test';
     attempt_count: number;
     next_attempt_at: string;

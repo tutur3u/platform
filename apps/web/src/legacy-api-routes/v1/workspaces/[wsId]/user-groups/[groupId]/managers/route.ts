@@ -1,6 +1,13 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { nameWithoutEmail } from '@tuturuuu/utils/person-names';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
+
+interface ManagerRow {
+  display_name: string | null;
+  full_name: string | null;
+  id: string;
+}
 
 interface Params {
   params: Promise<{
@@ -23,7 +30,7 @@ export async function GET(req: Request, { params }: Params) {
   const { data, error } = await sbAdmin
     .from('workspace_user_groups_users')
     .select(
-      'user:workspace_users!workspace_user_roles_users_user_id_fkey!inner(id, full_name, ws_id)'
+      'user:workspace_users!workspace_user_roles_users_user_id_fkey!inner(id, full_name, display_name, ws_id)'
     )
     .eq('group_id', groupId)
     .eq('role', 'TEACHER')
@@ -37,19 +44,19 @@ export async function GET(req: Request, { params }: Params) {
     );
   }
 
+  const canViewPrivateInfo = permissions.containsPermission(
+    'view_users_private_info'
+  );
   const managers = (data || []).map((row) => {
-    const u = row.user as unknown as
-      | { id: string; full_name: string | null }
-      | { id: string; full_name: string | null }[];
-    if (Array.isArray(u)) {
-      return {
-        id: u[0]?.id,
-        full_name: u[0]?.full_name || null,
-      };
-    }
+    const user = row.user as unknown as ManagerRow | ManagerRow[];
+    const manager = Array.isArray(user) ? user[0] : user;
     return {
-      id: u?.id,
-      full_name: u?.full_name || null,
+      id: manager?.id,
+      // Without the permission, an email address is not used as a name.
+      full_name: canViewPrivateInfo
+        ? manager?.full_name || manager?.display_name || null
+        : (nameWithoutEmail(manager?.full_name) ??
+          nameWithoutEmail(manager?.display_name)),
     };
   });
 

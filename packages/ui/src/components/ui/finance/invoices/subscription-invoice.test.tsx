@@ -45,6 +45,9 @@ const testState = vi.hoisted(() => {
     actualAutoSelection: false,
     groupProducts: [] as UserGroupProducts[],
     contextLoading: false,
+    attendanceBased: true as boolean | undefined,
+    billingModeError: null as Error | null,
+    refetchBillingMode: vi.fn(),
     scheduleMap: { 'group-1': ['2026-07-05'] } as
       | Record<string, string[]>
       | undefined,
@@ -143,7 +146,8 @@ vi.mock('./components/invoice-payment-settings', () => ({
 
 vi.mock('./components/invoice-products-permission-warning', () => ({
   InvoiceProductsPermissionWarning: () => null,
-  isPermissionRequestError: () => false,
+  isPermissionRequestError: (error: { status?: number } | null) =>
+    error?.status === 401 || error?.status === 403,
 }));
 
 vi.mock('./components/subscription-attendance-summary', () => ({
@@ -187,7 +191,11 @@ vi.mock('./hooks', () => ({
     testState.useCategories(wsId, options);
     return { data: testState.categories };
   },
-  useInvoiceAttendanceConfig: () => ({ data: true }),
+  useInvoiceAttendanceConfig: () => ({
+    data: testState.attendanceBased,
+    error: testState.billingModeError,
+    refetch: testState.refetchBillingMode,
+  }),
   useInvoiceBlockedGroups: () => ({ data: [] }),
   useInvoiceCustomerSearch: () => ({
     customers: [],
@@ -320,6 +328,9 @@ describe('SubscriptionInvoice checkout defaults', () => {
     testState.groupProductsError = null;
     testState.contextError = null;
     testState.contextLoading = false;
+    testState.attendanceBased = true;
+    testState.billingModeError = null;
+    testState.refetchBillingMode.mockClear();
     testState.scheduleMap = { 'group-1': ['2026-07-05'] };
     testState.actualAutoSelection = false;
     testState.groupProducts = [];
@@ -387,6 +398,52 @@ describe('SubscriptionInvoice checkout defaults', () => {
       expect(testState.createInvoice).not.toHaveBeenCalled();
     }
   );
+
+  it('blocks creation until it knows whether the workspace bills by attendance', async () => {
+    testState.attendanceBased = undefined;
+    const { rerender } = renderSubscriptionInvoice();
+    expect(
+      await screen.findByText('ws-invoices.subscription_context_not_ready')
+    ).toBeInTheDocument();
+    const create = screen.getByRole('button', {
+      name: 'ws-invoices.create_subscription_invoice',
+    });
+    expect(create).toBeDisabled();
+    fireEvent.click(create);
+    expect(testState.createInvoice).not.toHaveBeenCalled();
+
+    testState.attendanceBased = false;
+    rerender(
+      <SubscriptionInvoice wsId="ws-1" createMultipleInvoices={false} />
+    );
+    expect(
+      screen.queryByText('ws-invoices.subscription_context_not_ready')
+    ).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['times out', {}],
+    ['is refused', { status: 403 }],
+  ])('offers a retry when reading the billing setting %s', (_, details) => {
+    testState.attendanceBased = undefined;
+    testState.billingModeError = Object.assign(new Error('Failed'), details);
+    const { rerender } = renderSubscriptionInvoice();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'ws-invoices.load_failed'
+    );
+    expect(
+      screen.queryByText('ws-invoices.subscription_context_not_ready')
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'common.retry' }));
+    expect(testState.refetchBillingMode).toHaveBeenCalledOnce();
+
+    testState.attendanceBased = false;
+    testState.billingModeError = null;
+    rerender(
+      <SubscriptionInvoice wsId="ws-1" createMultipleInvoices={false} />
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
 
   it('shows a retry when product loading fails and reopens the form after recovery', async () => {
     testState.productsError = new Error('Timed out');

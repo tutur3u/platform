@@ -46,6 +46,26 @@ The post email queue now treats provider-accepted delivery as durable once it is
 - The cron defaults are tuned for production backlogs: `limit=500` and `sendLimit=200`. Query parameters may still lower those values for focused recovery runs.
 - When a recipient is approved but still shown as queued in the Posts dashboard, inspect the selected-recipient delivery diagnostics before assuming approval failed. Queue age over 1 hour is a warning; queue age over 24 hours should be treated as an incident.
 
+### Reading The Reconcile Counts
+
+Each cron run looks for approved recipients whose email never reached the queue and queues the ones it can. Its counts appear under `reconciliationDiagnostics` in the cron response and log. They come from `private.reconcile_orphaned_approved_post_email_queue` and describe the state at that moment, so they are not a list of new failures.
+
+A recipient is checked when their post check is approved, its completion is recorded, and the post is at most 60 days old.
+
+| Count | Meaning | What happens next |
+| --- | --- | --- |
+| `orphaned` | Checked recipients with no queue row in any status and no sent email. Includes every group below, and archived people. | Depends on the group. |
+| `eligibleRecipients` | Orphaned, active, and with a usable address. Includes recipients whose sender is missing. | Queued in the same run unless the sender is missing. |
+| `upserted` | Queue rows this run added. A recipient who already gained a row in the meantime is left alone and not counted. | Fixes itself: the normal batch sends them. |
+| `missingEmail` | Orphaned and active, but the address is empty, malformed, or blocked by the email blacklist. | A person must correct an empty or malformed address. A blocked address stays unqueued while its blacklist entry exists. |
+| `missingSenderPlatformUser` | Eligible, but the approver's workspace profile is not linked to a platform account, so there is no sender. | A person must link the approver's profile. |
+| `missingUserRecord` | Orphaned, but the recipient has no user profile in the post's workspace. | Does not fix itself. Check why the profile is absent. |
+
+- The reconcile writes nothing for a recipient it cannot queue, so the same person is counted again on every run that reaches their post. A steady `missingEmail` or `orphaned` count is the same unresolved recipients, not new failures.
+- After the address or link is corrected, a later run queues the recipient without a manual retry. Once the post is more than 60 days old, it is no longer checked and the recipient leaves the counts without being emailed.
+- Archived people, including those archived until a future date, count only in `orphaned`. They are not queued while archived.
+- `orphaned` covers all checked posts. The other counts in the table cover only the posts handled in that run, which takes posts with someone to queue first, then the oldest. They therefore need not add up to `orphaned`; `remainingPosts` in the `reconciliation` output shows how many posts with orphaned recipients were left.
+
 ## Attendance Exports
 
 The workspace attendance page now supports exporting attendance for everyone across a selected date range.

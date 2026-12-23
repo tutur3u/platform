@@ -36,6 +36,7 @@ import {
   buildAttendanceMap,
   filterAttendanceSessions,
   getAttendanceMonth,
+  keepInitialPhones,
   sessionAttendanceDate,
 } from './group-attendance-utils';
 
@@ -144,7 +145,28 @@ export default function GroupAttendanceClient({
     return map;
   }, [sessions]);
 
-  const currentDateSessions = sessionsByDate.get(dateStr) ?? [];
+  // Pending changes tracking for batch save
+  type PendingAttendance = {
+    user_id: string;
+    status?: AttendanceStatus;
+    note?: string | null;
+  };
+  const [pendingMap, setPendingMap] = useState<Map<string, PendingAttendance>>(
+    new Map()
+  );
+
+  // Showing another month can load a list without the lesson being marked, so
+  // that lesson stays available until its marks are saved or reset.
+  const [markedSession, setMarkedSession] =
+    useState<WorkspaceUserGroupSession | null>(null);
+  const loadedDateSessions = sessionsByDate.get(dateStr) ?? [];
+  const currentDateSessions =
+    loadedDateSessions.length === 0 &&
+    pendingMap.size > 0 &&
+    markedSession &&
+    sessionAttendanceDate(markedSession) === dateStr
+      ? [markedSession]
+      : loadedDateSessions;
   const selectedSession =
     currentDateSessions.find((session) => session.id === sessionId) ?? null;
   const activeSessionId = selectedSession?.id ?? null;
@@ -205,8 +227,11 @@ export default function GroupAttendanceClient({
     !isRefreshingManagersConfig &&
     !isManagersConfigError;
   const members = useMemo(() => {
-    return filterWorkspaceUserGroupAttendanceMembers(allMembers, showManagers);
-  }, [allMembers, showManagers]);
+    return filterWorkspaceUserGroupAttendanceMembers(
+      keepInitialPhones(allMembers, initialMembers),
+      showManagers
+    );
+  }, [allMembers, initialMembers, showManagers]);
 
   // Server attendance is cached independently from pending edits.
   const attendanceKey = [
@@ -244,16 +269,6 @@ export default function GroupAttendanceClient({
     staleTime: 60 * 1000,
   });
 
-  // Pending changes tracking for batch save
-  type PendingAttendance = {
-    user_id: string;
-    status?: AttendanceStatus;
-    note?: string | null;
-  };
-  const [pendingMap, setPendingMap] = useState<Map<string, PendingAttendance>>(
-    new Map()
-  );
-
   // Reset pending changes when the attendance scope changes
   const attendanceScope = `${wsId}:${groupId}:${dateStr}:${activeSessionId ?? 'legacy'}`;
   useEffect(() => {
@@ -283,6 +298,7 @@ export default function GroupAttendanceClient({
     userId: string,
     update: { status?: AttendanceStatus; note?: string | null }
   ) => {
+    setMarkedSession(selectedSession);
     setPendingMap((prev) => {
       const draft = new Map(prev);
       const existing = draft.get(userId) || { user_id: userId };
@@ -389,6 +405,12 @@ export default function GroupAttendanceClient({
     });
   };
 
+  // Another day or lesson has its own marks, so unsaved ones must be saved or
+  // reset first.
+  const hasUnsavedMarks =
+    pendingMap.size > 0 || saveAttendanceMutation.isPending;
+  const warnUnsavedMarks = () => toast.warning(tAtt('unsaved_changes_message'));
+
   // Calendar helpers (mimic schedule.tsx)
   const localeStr = useLocale();
 
@@ -469,8 +491,12 @@ export default function GroupAttendanceClient({
     return { total, present, absent, late, notAttended };
   }, [members, getEffectiveEntry]);
 
+  // With several lessons that day, a mark needs one of them.
+  const needsLesson = currentDateSessions.length > 1 && !selectedSession;
   const canEditSelectedAttendance =
-    canUpdateAttendance && selectedSession?.status !== 'cancelled';
+    canUpdateAttendance &&
+    !needsLesson &&
+    selectedSession?.status !== 'cancelled';
 
   return (
     <div className="@container grid min-w-0 @min-[72rem]:grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)] @min-[72rem]:items-start gap-4">
@@ -516,6 +542,11 @@ export default function GroupAttendanceClient({
         onMonthChange={setCalendarMonth}
         onDateSelect={(day, daySessions) => {
           const nextDate = format(day, 'yyyy-MM-dd');
+          if (hasUnsavedMarks) {
+            if (nextDate === dateStr) setCalendarMonth(getAttendanceMonth(day));
+            else warnUnsavedMarks();
+            return;
+          }
           setCalendarMonth(new Date(day.getFullYear(), day.getMonth(), 1));
           void setDateStr(nextDate);
           void setSessionId(daySessions.length === 1 ? daySessions[0]!.id : '');
@@ -530,7 +561,11 @@ export default function GroupAttendanceClient({
           isSessionsError={isSessionsError}
           locale={locale}
           onRetrySessions={() => void refetchSessions()}
-          onSelectSession={(nextSessionId) => void setSessionId(nextSessionId)}
+          onSelectSession={(nextSessionId) => {
+            if (nextSessionId === activeSessionId) return;
+            if (hasUnsavedMarks) warnUnsavedMarks();
+            else void setSessionId(nextSessionId);
+          }}
           selectedSession={selectedSession}
           sessions={currentDateSessions}
           summary={summary}

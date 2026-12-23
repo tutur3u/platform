@@ -6,6 +6,7 @@ const state = vi.hoisted(() => ({
   context: vi.fn(),
   permissions: vi.fn(),
 }));
+vi.mock('server-only', () => ({}));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: state.admin,
   createClient: vi.fn(),

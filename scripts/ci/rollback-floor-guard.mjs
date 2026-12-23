@@ -14,7 +14,7 @@
 //        at or after that Worker's step-4 signer version.
 // An unknown, unreadable or failed check refuses. A refused rollback writes
 // nothing: the candidate stays in place and the release fixes forward, or an
-// operator rolls back by hand under a per-Worker Desk ACK. Set the switch to
+// operator restores the old version after an independent review. Set the switch to
 // false only in its own reviewed, Desk-ACKed change.
 export const ROLLBACK_FLOOR_GUARD_ACTIVE = true;
 export const ROLLBACK_SOURCE_FLOOR = '1647144d9ff0d779e80a4aae6ef11c7ece95655d';
@@ -27,7 +27,8 @@ export class RollbackRefusedError extends Error {
     super(
       `Automatic rollback refused by the GH-446 E17/E46 guard: ${reason}. ` +
         'Nothing was rolled back; the candidate stays in place. Fix forward, ' +
-        'or roll back by hand under a per-Worker Desk ACK.'
+        "or restore the receipt's rollbackVersion by hand after an " +
+        'independent review for this Worker.'
     );
     this.name = 'RollbackRefusedError';
     this.reason = reason;
@@ -57,13 +58,14 @@ export async function assertRollbackAllowed({
   versionId,
   isDescendant,
   readVersion,
+  unknownSource = 'the pre-image source SHA is unknown',
   active = ROLLBACK_FLOOR_GUARD_ACTIVE,
 }) {
   if (active === false) return;
   let reason;
   try {
     if (typeof sourceSha !== 'string' || !SHA.test(sourceSha))
-      reason = 'the pre-image source SHA is unknown';
+      reason = unknownSource;
     else if ((await isDescendant(ROLLBACK_SOURCE_FLOOR, sourceSha)) !== true)
       reason = `pre-image source ${sourceSha} is not ${ROLLBACK_SOURCE_FLOOR} or a descendant of it`;
     else if (typeof versionId !== 'string' || versionId === '')
@@ -82,14 +84,25 @@ export async function assertRollbackAllowed({
  * `source` step recorded: the origin's build-info commit, not the version's
  * annotation. Check (ii) reads the real `rollbackVersion`, so a mismatched
  * origin cannot pass on its own; a baseline whose build is unreadable or
- * hand-uploaded never gets an automatic rollback (fail-closed by design).
+ * hand-uploaded never gets an automatic rollback (fail-closed by design). A
+ * hand upload pinned without a commit has another app's build-info, so its
+ * source is unknown here, even when a later secret write bound the signer.
  * Ancestry comes from the job's full-depth checkout.
  */
 export function rollbackFloorGuard({ cf, worker, receipt, isAncestor }) {
+  const last = (name) => receipt?.steps?.findLast(({ step }) => step === name);
+  const foreignBuild = () => {
+    const pin = last('hand-uploaded-baseline-accepted');
+    return pin !== undefined && pin.commit === undefined;
+  };
   return () =>
     assertRollbackAllowed({
-      sourceSha: receipt?.steps?.findLast(({ step }) => step === 'source')
-        ?.live,
+      ...(foreignBuild()
+        ? {
+            unknownSource:
+              'the pre-image is a hand upload and its source is unknown',
+          }
+        : { sourceSha: last('source')?.live }),
       versionId: receipt?.rollbackVersion,
       isDescendant: async (ancestor, descendant) =>
         typeof isAncestor === 'function' &&

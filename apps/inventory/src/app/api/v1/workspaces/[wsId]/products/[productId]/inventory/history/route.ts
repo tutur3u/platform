@@ -136,8 +136,13 @@ export async function GET(req: Request, { params }: Params) {
     unit: units.get(row.unit_id) ?? null,
     warehouse: warehouses.get(row.warehouse_id) ?? null,
   })) as RawStockMovement[];
+  const canViewContactDetails = permissions.containsPermission(
+    'view_users_private_info'
+  );
   const response: InventoryStockHistoryResponse = {
-    data: rows.slice(0, limit).map(mapStockMovement),
+    data: rows
+      .slice(0, limit)
+      .map((row) => mapStockMovement(row, canViewContactDetails)),
     pagination: {
       hasMore: rows.length > limit,
       limit,

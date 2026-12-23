@@ -31,6 +31,7 @@ import {
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import {
+  hasRecipientAddress,
   isBlockingDeliveryCategory,
   periodicDeliveryCategory,
 } from './periodic-delivery-category';
@@ -134,7 +135,12 @@ export function PeriodicReportRow({
             </p>
             <p className="mt-1 flex items-center gap-1 truncate text-muted-foreground text-xs">
               <Mail className="size-3 shrink-0" />
-              {report.user_email?.trim() || t('missing_email')}
+              {report.user_email?.trim() ||
+                t(
+                  hasRecipientAddress(report)
+                    ? 'email_on_file'
+                    : 'missing_email'
+                )}
             </p>
             {report.creator_name ? (
               <p className="truncate text-muted-foreground text-xs">
@@ -245,7 +251,7 @@ export function PeriodicReportRow({
           </Button>
           {permissions.canUpdateUsers &&
             onEditRecipient &&
-            (!report.user_email?.trim() || !report.user_name?.trim()) && (
+            (!hasRecipientAddress(report) || !report.user_name?.trim()) && (
               <Button size="sm" variant="outline" onClick={onEditRecipient}>
                 <Pencil className="size-3.5" />
                 {t('edit_recipient')}
@@ -253,7 +259,7 @@ export function PeriodicReportRow({
             )}
           {permissions.canSendReports &&
           report.report_approval_status === 'APPROVED' &&
-          report.user_email?.trim() &&
+          hasRecipientAddress(report) &&
           !['queued', 'processing', 'sent', 'failed', 'blocked'].includes(
             report.delivery_status
           ) &&

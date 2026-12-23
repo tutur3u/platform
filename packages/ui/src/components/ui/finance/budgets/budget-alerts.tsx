@@ -30,14 +30,6 @@ export function BudgetAlerts({
   const financeHref = useFinanceHref();
   const { isConfidential: areNumbersHidden } =
     useFinanceConfidentialVisibility();
-  const currencyFormatter = new Intl.NumberFormat(getCurrencyLocale(currency), {
-    style: 'currency',
-    currency,
-  });
-  const formatVisibleCurrency = (amount: string | number) =>
-    areNumbersHidden
-      ? FINANCE_HIDDEN_AMOUNT
-      : currencyFormatter.format(Number(amount));
   const formatVisiblePercentage = (percentage: number) =>
     areNumbersHidden ? FINANCE_HIDDEN_AMOUNT : percentage.toFixed(1);
 
@@ -48,6 +40,17 @@ export function BudgetAlerts({
 
   if (!budgetStatus || budgetStatus.length === 0) return null;
 
+  // Every budget has its own currency, not always the default one.
+  const formatVisibleCurrency = (
+    amount: string | number,
+    budgetCurrency = currency
+  ) =>
+    areNumbersHidden
+      ? FINANCE_HIDDEN_AMOUNT
+      : new Intl.NumberFormat(getCurrencyLocale(budgetCurrency), {
+          style: 'currency',
+          currency: budgetCurrency,
+        }).format(Number(amount));
   const overBudgetAlerts = budgetStatus.filter((b) => b.is_over_budget);
   const nearThresholdAlerts = budgetStatus.filter(
     (b) => b.is_near_threshold && !b.is_over_budget
@@ -68,9 +71,9 @@ export function BudgetAlerts({
           <AlertDescription className="mt-2 flex flex-col gap-2">
             <p>
               {t('alert_exceeded_description', {
-                amount: formatVisibleCurrency(budget.amount),
+                amount: formatVisibleCurrency(budget.amount, budget.currency),
                 percentage: formatVisiblePercentage(budget.percentage_used),
-                spent: formatVisibleCurrency(budget.spent),
+                spent: formatVisibleCurrency(budget.spent, budget.currency),
               })}
             </p>
             <Link href={`/${wsId}${financeHref('/budgets')}`}>

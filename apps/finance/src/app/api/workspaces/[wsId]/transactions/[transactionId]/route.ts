@@ -52,7 +52,7 @@ async function deleteTransactionFiles(wsId: string, transactionId: string) {
 export async function DELETE(request: Request, context: Params) {
   return deleteTransaction(request, context, {
     authContext: await resolveFinanceRouteAuthContext(request),
-    onBeforeDeleteFiles: ({ transactionId, wsId }) =>
+    onDeleteFiles: ({ transactionId, wsId }) =>
       deleteTransactionFiles(wsId, transactionId),
   });
 }

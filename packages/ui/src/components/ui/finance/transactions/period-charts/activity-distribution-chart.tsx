@@ -2,6 +2,7 @@
 
 import type { Transaction } from '@tuturuuu/types/primitives/Transaction';
 import type { TransactionViewMode } from '@tuturuuu/types/primitives/TransactionPeriod';
+import type { ExchangeRate } from '@tuturuuu/utils/exchange-rates';
 import { cn } from '@tuturuuu/utils/format';
 import moment from 'moment';
 import { useLocale, useTranslations } from 'next-intl';
@@ -18,12 +19,14 @@ import {
   FINANCE_HIDDEN_AMOUNT,
   useFinanceConfidentialVisibility,
 } from '../../shared/use-finance-confidential-visibility';
+import { isWalletTransfer, transactionAmountIn } from '../transaction-flows';
 
 interface ActivityDistributionChartProps {
   transactions: Transaction[];
   viewMode: TransactionViewMode;
   periodStart: string;
   currency?: string;
+  exchangeRates?: ExchangeRate[];
   className?: string;
 }
 
@@ -39,6 +42,7 @@ export function ActivityDistributionChart({
   viewMode,
   periodStart,
   currency = 'USD',
+  exchangeRates,
   className,
 }: ActivityDistributionChartProps) {
   const t = useTranslations('finance-transactions');
@@ -117,8 +121,10 @@ export function ActivityDistributionChart({
 
     // Distribute transactions into buckets
     transactions.forEach((tx) => {
-      if (tx.amount === null && tx.is_amount_confidential) return;
-      if (!tx.taken_at || !tx.amount) return;
+      if (!tx.taken_at || isWalletTransfer(tx)) return;
+      const { amount } = transactionAmountIn(tx, currency, exchangeRates ?? []);
+      // Hidden, without an exchange rate, or zero.
+      if (!amount) return;
 
       const txMoment = moment(tx.taken_at);
       let bucketIndex = 0;
@@ -148,17 +154,17 @@ export function ActivityDistributionChart({
       if (bucketIndex >= 0 && bucketIndex < buckets.length) {
         const bucket = buckets[bucketIndex];
         if (bucket) {
-          if (tx.amount > 0) {
-            bucket.income += tx.amount;
+          if (amount > 0) {
+            bucket.income += amount;
           } else {
-            bucket.expense += Math.abs(tx.amount);
+            bucket.expense += Math.abs(amount);
           }
         }
       }
     });
 
     return buckets;
-  }, [transactions, viewMode, periodStart, t]);
+  }, [transactions, viewMode, periodStart, currency, exchangeRates, t]);
 
   // Find busiest bucket
   const busiestBucket = useMemo(() => {

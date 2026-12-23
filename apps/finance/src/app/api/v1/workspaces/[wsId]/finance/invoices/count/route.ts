@@ -1,7 +1,6 @@
 import {
-  financeInvoicesDisabledResponse,
+  financeInvoicesDenial,
   getFinanceRouteContext,
-  readFinanceInvoicesEnabled,
 } from '@/lib/invoice-route-access';
 import { resolveFinanceRouteAuthContext } from '@tuturuuu/finance-core/route-auth';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
@@ -52,9 +51,8 @@ async function getDataWithApiKey({
     return NextResponse.json({ message: 'Invalid API key' }, { status: 401 });
   }
 
-  if (!(await readFinanceInvoicesEnabled(sbAdmin, wsId))) {
-    return financeInvoicesDisabledResponse();
-  }
+  const denial = await financeInvoicesDenial(sbAdmin, wsId);
+  if (denial) return denial;
 
   const { data, error } = response;
 

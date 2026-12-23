@@ -56,6 +56,8 @@ export function ReportsPage({ wsId }: { wsId: string }) {
 }
 
 function ReportCard({ report }: { report: TulearnReportSummary }) {
+  const t = useTranslations();
+
   return (
     <Card>
       <CardHeader>
@@ -65,6 +67,11 @@ function ReportCard({ report }: { report: TulearnReportSummary }) {
         <p className="mt-3 line-clamp-5 text-muted-foreground leading-7">
           {report.feedback || report.content}
         </p>
+        {report.ai_assisted ? (
+          <p className="mt-3 text-muted-foreground text-sm">
+            {t('reports.ai_assisted')}
+          </p>
+        ) : null}
         <div className="mt-5 flex flex-wrap items-center gap-2">
           {report.course ? (
             <Badge className="border border-border bg-background text-foreground hover:bg-background">

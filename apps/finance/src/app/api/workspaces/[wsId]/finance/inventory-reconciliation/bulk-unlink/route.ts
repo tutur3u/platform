@@ -3,6 +3,7 @@ import { resolveFinanceRouteAuthContext } from '@tuturuuu/finance-core/route-aut
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { privateFinanceDataClient } from '../private-client';
+import { deleteEntryPayments } from './payment-deletes';
 
 const payloadSchema = z.object({
   entryIds: z.array(z.guid()).min(1).max(100),
@@ -36,22 +37,50 @@ export async function POST(request: Request, { params }: Params) {
       );
     }
 
-    const { data, error } = await privateFinanceDataClient(sbAdmin).rpc<{
-      entry_id: string;
-      reconciliation_status: string;
-      wallet_transaction_id: string | null;
-    }>('bulk_unlink_inventory_finance_entries', {
-      p_actor_id: user.id,
-      p_entry_ids: payload.data.entryIds,
-      p_ws_id: normalizedWsId,
-    });
+    const entryIds = [...new Set(payload.data.entryIds)];
+    const privateClient = privateFinanceDataClient(sbAdmin);
+    const { data: linkedEntries, error: linkedEntriesError } =
+      await privateClient
+        .from<{ wallet_transaction_id: string | null }>(
+          'inventory_finance_entries'
+        )
+        .select('wallet_transaction_id')
+        .eq('ws_id', normalizedWsId)
+        .in('id', entryIds);
+    if (linkedEntriesError) throw linkedEntriesError;
+    // The database refuses the whole request when an entry is missing, which
+    // would come after its payments are gone.
+    if (linkedEntries?.length !== entryIds.length) {
+      return NextResponse.json(
+        { message: 'Some of these entries are not in this workspace' },
+        { status: 400 }
+      );
+    }
+    const denied = await deleteEntryPayments(
+      access.context,
+      linkedEntries.flatMap((entry) =>
+        entry.wallet_transaction_id ? [entry.wallet_transaction_id] : []
+      )
+    );
+    if (denied) return denied;
+
+    const { error } = await privateClient.rpc(
+      'bulk_unlink_inventory_finance_entries',
+      {
+        p_actor_id: user.id,
+        p_entry_ids: entryIds,
+        p_ws_id: normalizedWsId,
+      }
+    );
     if (error) throw error;
-    const entries = (data ?? []).map((entry) => ({
-      entryId: entry.entry_id,
-      status: entry.reconciliation_status,
-      transactionId: entry.wallet_transaction_id,
-    }));
-    return NextResponse.json({ count: entries.length, entries });
+    return NextResponse.json({
+      count: entryIds.length,
+      entries: entryIds.map((entryId) => ({
+        entryId,
+        status: 'pending',
+        transactionId: null,
+      })),
+    });
   } catch (error) {
     console.error('Inventory Finance bulk unlink failed', error);
     return NextResponse.json(

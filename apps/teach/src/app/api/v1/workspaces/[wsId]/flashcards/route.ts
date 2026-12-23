@@ -2,6 +2,7 @@ import { requireEducationWorkspaceAccess } from '@tuturuuu/education-core/educat
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withSessionAuth } from '@/lib/api-auth';
+import { requireClassScope } from '@/lib/class-scope';
 import { requireWorkspaceModules } from '@/lib/quiz-module-access';
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -134,6 +135,10 @@ export const POST = withSessionAuth(
         [moduleId]
       );
       if (moduleFailure) return moduleFailure;
+      const scopeFailure = await requireClassScope(context, access, {
+        lessonIds: [moduleId],
+      });
+      if (scopeFailure) return scopeFailure;
     }
 
     const { data, error } = await context.supabase
@@ -154,7 +159,7 @@ export const POST = withSessionAuth(
     }
 
     if (moduleId != null) {
-      const { error: linkError } = await context.supabase
+      const { error: linkError } = await access.sbAdmin
         .from('course_module_flashcards')
         .insert({
           module_id: moduleId,

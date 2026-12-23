@@ -64,7 +64,6 @@ import { cn } from '@tuturuuu/utils/format';
 import { usePlatform } from '@tuturuuu/utils/hooks/use-platform';
 import { getDescriptionText } from '@tuturuuu/utils/text-helper';
 import Image from 'next/image';
-import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import type { ComponentProps, ElementType } from 'react';
@@ -81,6 +80,7 @@ import {
 } from '../utils';
 import MissedEntryDialog, { type ChainSummary } from './missed-entry-dialog';
 import { PomodoroSettingsDialog } from './pomodoro-settings-dialog';
+import { TasksBoardsLink } from './tasks-boards-link';
 
 interface SessionTemplate {
   title: string;
@@ -3796,15 +3796,14 @@ export function TimerControls({
                         <p className="mb-3 text-muted-foreground text-xs">
                           {t('create_tasks_instruction')}
                         </p>
-                        <Link href={`/${wsId}/tasks/boards`}>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="text-xs"
-                          >
-                            {t('go_to_tasks_tab')}
-                          </Button>
-                        </Link>
+                        <TasksBoardsLink
+                          wsId={wsId}
+                          variant="outline"
+                          size="sm"
+                          className="text-xs"
+                        >
+                          {t('go_to_tasks_tab')}
+                        </TasksBoardsLink>
                       </div>
                     ) : (
                       <>

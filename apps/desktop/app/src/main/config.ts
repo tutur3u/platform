@@ -1,11 +1,27 @@
-export const PRODUCT_NAME = 'Tuturuuu Desktop Nightly';
+export const PRODUCT_NAME = 'Tuturuuu (Nightly)';
+/**
+ * The first name of the app. The data folder and the keychain entry that
+ * protects the sign-in keep it, so a new name signs nobody out.
+ */
+export const DATA_NAME = 'Tuturuuu Desktop Nightly';
 export const BUNDLE_ID = 'com.tuturuuu.desktop';
 export const PROTOCOL_SCHEME = 'com.tuturuuu.desktop';
 
 export const APP_ORIGIN = 'https://tuturuuu.com';
 export const MEET_ORIGIN = 'https://meet.tuturuuu.com';
 
-/** Persistent partition: Chromium owns the session cookies, no code reads them. */
+/** Websites read brackets in a browser's name as a comment, so they go out. */
+export function browserName(userAgent: string): string {
+  return userAgent.replace(
+    `${PRODUCT_NAME.replaceAll(' ', '')}/`,
+    `${DATA_NAME.replaceAll(' ', '')}/`
+  );
+}
+
+/**
+ * Persistent partition: Chromium owns the session cookies. Only identity.ts
+ * reads one, to tell whether the person changed; it is never stored or logged.
+ */
 export const SESSION_PARTITION = 'persist:tuturuuu-desktop';
 
 /** Exact hostnames that may render inside the app window. */
@@ -42,19 +58,3 @@ export const UPDATE_RELEASES_URL =
 export const UPDATE_FEED_URL: string | null =
   `${UPDATE_RELEASES_URL}latest/releases.json`;
 export const UPDATE_INTERVAL_MS = 60 * 60 * 1000;
-
-export const QUICK_LINKS = [
-  { id: 'home', url: `${APP_ORIGIN}/`, accelerator: 'CmdOrCtrl+1' },
-  {
-    id: 'finance',
-    url: 'https://finance.tuturuuu.com/',
-    accelerator: 'CmdOrCtrl+2',
-  },
-  {
-    id: 'forms',
-    url: 'https://forms.tuturuuu.com/',
-    accelerator: 'CmdOrCtrl+3',
-  },
-  { id: 'meet', url: `${MEET_ORIGIN}/`, accelerator: 'CmdOrCtrl+4' },
-  { id: 'tasks', url: `${APP_ORIGIN}/tasks`, accelerator: 'CmdOrCtrl+5' },
-] as const;

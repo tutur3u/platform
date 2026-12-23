@@ -186,8 +186,14 @@ function buildChatNotificationTitle({
   conversation: ChatConversation;
   message: ChatMessage;
 }) {
-  const senderName = message.sender?.displayName?.trim() || 'Someone';
+  const senderName = message.sender?.displayName?.trim();
   const conversationTitle = conversation.title?.trim();
+
+  // The recipient's language is not known here, so a nameless sender gets a
+  // title that needs no translation.
+  if (!senderName) {
+    return (conversation.type !== 'direct' && conversationTitle) || 'Tuturuuu';
+  }
 
   if (!conversationTitle || conversation.type === 'direct') {
     return senderName;

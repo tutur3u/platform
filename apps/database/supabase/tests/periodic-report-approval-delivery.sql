@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(66);
+select plan(68);
 
 insert into public.users (id, display_name) values
 ('40000000-0000-4000-8000-000000009101', 'Report test owner');
@@ -77,6 +77,8 @@ insert into private.external_user_monthly_reports (id, user_id, group_id, title,
 update private.external_user_monthly_reports set report_approval_status = 'APPROVED', approved_by = '40000000-0000-4000-8000-000000009103', approved_at = now() where id = '40000000-0000-4000-8000-000000009106';
 select is((select delivery_status from private.external_user_monthly_reports where id = '40000000-0000-4000-8000-000000009106'), 'blocked', 'missing email is visibly blocked');
 select is((select count(*)::int from private.user_report_email_queue where report_id = '40000000-0000-4000-8000-000000009106'), 0, 'missing email never enters the queue');
+select is(private.request_periodic_report_delivery('40000000-0000-4000-8000-000000009106', '40000000-0000-4000-8000-000000009102', 'send', true)->>'message', 'Subject profile email is missing.', 'a manual send without an email is refused');
+select is((select count(*)::int from private.user_report_email_queue where report_id = '40000000-0000-4000-8000-000000009106'), 0, 'a refused manual send never enters the queue');
 
 select ok(not has_function_privilege('authenticated', 'private.request_periodic_report_delivery(uuid,uuid,text,boolean)', 'execute'), 'direct authenticated RPC calls are forbidden');
 select ok(has_function_privilege('service_role', 'private.request_periodic_report_delivery(uuid,uuid,text,boolean)', 'execute'), 'authorized server can request delivery');

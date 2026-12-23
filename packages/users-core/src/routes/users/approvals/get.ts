@@ -18,6 +18,10 @@ import {
   summarizePostEmailQueue,
 } from './shared';
 
+import {
+  hidePersonAddress,
+  hideReportPrivateFields,
+} from '../reports/report-private-fields';
 import { isReportBulkApprovalEnabled } from './report-bulk-approval';
 
 type ReportApprovalRow = {
@@ -81,6 +85,9 @@ export async function handleGetApprovalsRequest(
       return NextResponse.json({ message: 'Unauthorized' }, { status: 403 });
     }
 
+    const canViewPrivateInfo = permissions.containsPermission(
+      'view_users_private_info'
+    );
     const sbAdmin = await createAdminClient({ noCookie: true });
     const privateDb = sbAdmin.schema('private');
     const from = (page - 1) * limit;
@@ -143,7 +150,10 @@ export async function handleGetApprovalsRequest(
       const rows = (data ?? []) as unknown as ReportApprovalRow[];
       return NextResponse.json({
         bulkApprovalEnabled,
-        items: rows.map((row) => {
+        items: rows.map((report) => {
+          const row = canViewPrivateInfo
+            ? report
+            : hideReportPrivateFields(report);
           const creator = {
             full_name: row.creator_full_name,
             display_name: row.creator_display_name,
@@ -267,7 +277,12 @@ export async function handleGetApprovalsRequest(
           group_name: row.post?.workspace_user_groups?.name,
           id: itemId,
           is_completed: row.is_completed,
-          modifier_name: resolveUserDisplayName(row.post?.modifier) || null,
+          modifier_name:
+            resolveUserDisplayName(
+              canViewPrivateInfo
+                ? row.post?.modifier
+                : hidePersonAddress(row.post?.modifier)
+            ) || null,
           notes: row.notes ?? row.post?.notes ?? null,
           post_approval_status: row.approval_status,
           post_id: row.post_id,
@@ -277,7 +292,10 @@ export async function handleGetApprovalsRequest(
           title: row.post?.title,
           updated_by: row.post?.updated_by,
           user_id: row.user_id,
-          user_name: resolveUserFullName(row.user) || null,
+          user_name:
+            resolveUserFullName(
+              canViewPrivateInfo ? row.user : hidePersonAddress(row.user)
+            ) || null,
         };
       }),
       totalCount: count ?? 0,

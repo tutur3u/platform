@@ -44,7 +44,7 @@ describe('workspace transaction detail route', () => {
           }>;
         },
         options: {
-          onBeforeDeleteFiles: (input: {
+          onDeleteFiles: (input: {
             request: Request;
             transactionId: string;
             wsId: string;
@@ -52,7 +52,7 @@ describe('workspace transaction detail route', () => {
         }
       ) => {
         const params = await context.params;
-        await options.onBeforeDeleteFiles({
+        await options.onDeleteFiles({
           request,
           transactionId: params.transactionId,
           wsId: params.wsId,

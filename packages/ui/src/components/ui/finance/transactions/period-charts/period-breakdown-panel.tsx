@@ -11,13 +11,12 @@ import {
 import { getTransactionStats } from '@tuturuuu/internal-api/finance';
 import type { Transaction } from '@tuturuuu/types/primitives/Transaction';
 import type { TransactionViewMode } from '@tuturuuu/types/primitives/TransactionPeriod';
-import { convertCurrency } from '@tuturuuu/utils/exchange-rates';
 import { cn, getCurrencyLocale } from '@tuturuuu/utils/format';
 import dayjs from 'dayjs';
 import timezonePlugin from 'dayjs/plugin/timezone';
 import utc from 'dayjs/plugin/utc';
 import { useTranslations } from 'next-intl';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 // Initialize dayjs plugins for timezone-aware date operations
 dayjs.extend(utc);
@@ -35,8 +34,26 @@ import {
   FINANCE_HIDDEN_COMPACT_AMOUNT,
   useFinanceConfidentialVisibility,
 } from '../../shared/use-finance-confidential-visibility';
+import type { InfiniteTransactionsQuery } from '../internal-api';
 import { ActivityDistributionChart } from './activity-distribution-chart';
 import { CategoryDonutChart } from './category-donut-chart';
+import { getPeriodDates } from './period-dates';
+import {
+  serverTotalsCurrency,
+  sumTransactionFlows,
+} from '../transaction-flows';
+
+type PeriodBreakdownFilters = Pick<
+  InfiniteTransactionsQuery,
+  | 'categoryIds'
+  | 'end'
+  | 'q'
+  | 'start'
+  | 'tagIds'
+  | 'transactionType'
+  | 'userIds'
+  | 'walletIds'
+>;
 
 interface PeriodBreakdownPanelProps {
   transactions: Transaction[];
@@ -51,6 +68,7 @@ interface PeriodBreakdownPanelProps {
     totalExpense: number;
     netTotal: number;
     transactionCount: number;
+    currency?: string;
     hasRedactedAmounts?: boolean;
   };
   previousPeriodStats?: {
@@ -60,8 +78,10 @@ interface PeriodBreakdownPanelProps {
   className?: string;
   /** Workspace ID for immersive category breakdown dialog */
   workspaceId?: string;
-  /** Wallet ID to scope category breakdown to a specific wallet */
+  /** Wallet ID to scope the statistics and category breakdown to a wallet */
   walletId?: string;
+  /** Filters of the list this panel belongs to, so both count the same rows */
+  filters?: PeriodBreakdownFilters;
 }
 
 export function PeriodBreakdownPanel({
@@ -77,6 +97,7 @@ export function PeriodBreakdownPanel({
   className,
   workspaceId,
   walletId,
+  filters = {},
 }: PeriodBreakdownPanelProps) {
   const t = useTranslations('finance-transactions');
   const { isConfidential } = useFinanceConfidentialVisibility();
@@ -92,58 +113,24 @@ export function PeriodBreakdownPanel({
     setIsExpanded(viewMode !== 'daily');
   }, [viewMode]);
 
-  // Extract date string from period timestamps (handles both YYYY-MM-DD and full ISO timestamps)
-  // IMPORTANT: Do NOT convert to UTC - extract the date directly from the local ISO string
-  const extractDateString = useCallback((timestamp: string): string => {
-    // If it's already just a date (YYYY-MM-DD), return as-is
-    if (/^\d{4}-\d{2}-\d{2}$/.test(timestamp)) {
-      return timestamp;
-    }
-    // ISO timestamps start with YYYY-MM-DDTHH:MM:SS
-    // Extract the date part directly WITHOUT converting to UTC
-    // This preserves the local date when timezone offset is included
-    const dateMatch = timestamp.match(/^(\d{4}-\d{2}-\d{2})/);
-    if (dateMatch?.[1]) {
-      return dateMatch[1];
-    }
-    // Fallback: use original timestamp
-    return timestamp;
-  }, []);
-
-  const periodStartDate = useMemo(
-    () => extractDateString(periodStart),
-    [periodStart, extractDateString]
+  const { start: periodStartDate, end: computedPeriodEnd } = useMemo(
+    () => getPeriodDates({ periodEnd, periodStart, timezone, viewMode }),
+    [periodEnd, periodStart, timezone, viewMode]
   );
-
-  // Calculate period end date based on viewMode if not provided
-  const computedPeriodEnd = useMemo(() => {
-    if (periodEnd) return extractDateString(periodEnd);
-
-    const start = new Date(periodStartDate);
-    switch (viewMode) {
-      case 'daily':
-        return periodStartDate; // Same day
-      case 'weekly': {
-        const end = new Date(start);
-        end.setDate(end.getDate() + 6); // 7 days
-        return end.toISOString().split('T')[0];
-      }
-      case 'monthly': {
-        const end = new Date(start.getFullYear(), start.getMonth() + 1, 0); // Last day of month
-        return end.toISOString().split('T')[0];
-      }
-      case 'yearly': {
-        const end = new Date(start.getFullYear(), 11, 31); // Dec 31st
-        return end.toISOString().split('T')[0];
-      }
-      default:
-        return periodStartDate;
-    }
-  }, [periodStartDate, periodEnd, viewMode, extractDateString]);
 
   // For daily view without pre-computed stats, fetch from RPC
   const shouldFetchStats =
     viewMode === 'daily' && !periodStats && !!workspaceId;
+  const {
+    categoryIds,
+    end,
+    q,
+    start,
+    tagIds,
+    transactionType,
+    userIds,
+    walletIds,
+  } = filters;
 
   const { data: rpcStats, isLoading: isStatsLoading } = useQuery({
     queryKey: [
@@ -153,20 +140,37 @@ export function PeriodBreakdownPanel({
       computedPeriodEnd,
       viewMode,
       timezone,
+      walletId,
+      walletIds,
+      categoryIds,
+      userIds,
+      tagIds,
+      transactionType,
+      q,
+      start,
+      end,
     ],
     queryFn: async () => {
       // Create start/end timestamps in the user's timezone
       // IMPORTANT: Use the resolved timezone, not UTC, to ensure we query the correct local day
-      const startDate = dayjs
-        .tz(`${periodStartDate} 00:00:00`, timezone)
-        .toISOString();
-      const endDate = dayjs
-        .tz(`${computedPeriodEnd} 23:59:59.999`, timezone)
-        .toISOString();
+      const periodFrom = dayjs.tz(`${periodStartDate} 00:00:00`, timezone);
+      const periodTo = dayjs.tz(`${computedPeriodEnd} 23:59:59.999`, timezone);
 
       const row = await getTransactionStats(workspaceId!, {
-        start: startDate,
-        end: endDate,
+        categoryIds,
+        q,
+        tagIds,
+        transactionType,
+        userIds,
+        walletId,
+        walletIds,
+        // A date filter can start or end within this period.
+        start:
+          start && dayjs(start).isAfter(periodFrom)
+            ? start
+            : periodFrom.toISOString(),
+        end:
+          end && dayjs(end).isBefore(periodTo) ? end : periodTo.toISOString(),
       });
 
       if (!row) {
@@ -175,6 +179,7 @@ export function PeriodBreakdownPanel({
           totalExpense: 0,
           netTotal: 0,
           transactionCount: 0,
+          currency,
           hasRedactedAmounts: false,
         };
       }
@@ -184,6 +189,7 @@ export function PeriodBreakdownPanel({
         totalExpense: Number(row.totalExpense) || 0,
         netTotal: Number(row.netTotal) || 0,
         transactionCount: Number(row.totalTransactions) || 0,
+        currency: row.currency,
         hasRedactedAmounts: row.hasRedactedAmounts || false,
       };
     },
@@ -193,82 +199,23 @@ export function PeriodBreakdownPanel({
   });
 
   // Calculate stats from transactions as fallback if RPC not available
-  const clientStats = useMemo(() => {
-    let totalIncome = 0;
-    let totalExpense = 0;
-    let hasRedactedAmounts = false;
-    let hasConvertedAmounts = false;
-
-    transactions.forEach((tx) => {
-      if (tx.amount === null && tx.is_amount_confidential) {
-        hasRedactedAmounts = true;
-        return;
-      }
-      if (!tx.amount) return;
-
-      let amount = tx.amount;
-
-      // Convert to target currency if different
-      if (
-        tx.wallet_currency &&
-        currency &&
-        tx.wallet_currency.toUpperCase() !== currency.toUpperCase() &&
-        exchangeRates.length > 0
-      ) {
-        const converted = convertCurrency(
-          amount,
-          tx.wallet_currency,
-          currency,
-          exchangeRates
-        );
-        if (converted !== null) {
-          amount = converted;
-          hasConvertedAmounts = true;
-        }
-      }
-
-      if (amount > 0) {
-        totalIncome += amount;
-      } else {
-        totalExpense += amount;
-      }
-    });
-
-    return {
-      totalIncome,
-      totalExpense,
-      netTotal: totalIncome + totalExpense,
+  const clientStats = useMemo(
+    () => ({
+      ...sumTransactionFlows(transactions, currency, exchangeRates),
       transactionCount: transactions.length,
-      hasRedactedAmounts: hasRedactedAmounts || hasConvertedAmounts,
-    };
-  }, [transactions, currency, exchangeRates]);
+    }),
+    [transactions, currency, exchangeRates]
+  );
 
-  // Detect if any transaction requires currency conversion
-  const hasMixedCurrencies = useMemo(() => {
-    if (!currency) return false;
-    return transactions.some(
-      (tx) =>
-        tx.wallet_currency &&
-        tx.wallet_currency.toUpperCase() !== currency.toUpperCase()
-    );
-  }, [transactions, currency]);
-
-  // Use pre-computed periodStats, RPC stats, or client-calculated stats
-  const stats = useMemo(() => {
-    // When mixed currencies need conversion, always prefer client-side calculation
-    // because RPC sums raw amounts without currency conversion
-    if (hasMixedCurrencies) return clientStats;
-    // Priority: periodStats (from parent) > rpcStats (from RPC) > clientStats (calculated)
-    if (periodStats) return periodStats;
-    if (shouldFetchStats && rpcStats) return rpcStats;
-    return clientStats;
-  }, [
-    hasMixedCurrencies,
-    periodStats,
-    shouldFetchStats,
-    rpcStats,
-    clientStats,
-  ]);
+  // The server's totals cover every row, so they win when they are in the
+  // currency shown here.
+  const serverStats = periodStats ?? (shouldFetchStats ? rpcStats : undefined);
+  const stats =
+    serverStats &&
+    serverTotalsCurrency(serverStats, transactions, currency) ===
+      currency.toUpperCase()
+      ? serverStats
+      : clientStats;
 
   // Show loading state when fetching RPC stats
   const isStatsFetching = shouldFetchStats && isStatsLoading;
@@ -482,6 +429,7 @@ export function PeriodBreakdownPanel({
                 viewMode={viewMode}
                 periodStart={periodStartDate}
                 currency={currency}
+                exchangeRates={exchangeRates}
               />
             </div>
           )}

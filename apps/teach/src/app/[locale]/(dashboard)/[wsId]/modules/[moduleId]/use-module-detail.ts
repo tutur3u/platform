@@ -17,6 +17,8 @@ import type {
   WorkspaceCourseModule,
   WorkspaceCourseModuleGroup,
 } from '@tuturuuu/types/db';
+import { toast } from '@tuturuuu/ui/sonner';
+import { useTranslations } from 'next-intl';
 
 // ─── Query keys ───────────────────────────────────────────────────────────────
 
@@ -42,6 +44,12 @@ export type ModuleGroupWithModules = WorkspaceCourseModuleGroup & {
 
 export function useModuleDetail(wsId: string, courseId: string) {
   const qc = useQueryClient();
+  const t = useTranslations();
+  const showSectionError = () =>
+    toast.error(t('ws-course-modules.group_save_error'));
+  const showReorderError = () =>
+    toast.error(t('ws-course-modules.reorder_failed'));
+  const showModuleError = () => toast.error(t('common.error_saving_content'));
 
   // Fetch module groups
   const groupsQuery = useQuery({
@@ -75,6 +83,7 @@ export function useModuleDetail(wsId: string, courseId: string) {
   const createGroup = useMutation({
     mutationFn: (title: string) =>
       createWorkspaceCourseModuleGroup(wsId, courseId, { title }),
+    onError: showSectionError,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: moduleGroupsKey(wsId, courseId) });
     },
@@ -91,6 +100,7 @@ export function useModuleDetail(wsId: string, courseId: string) {
       updateWorkspaceCourseModuleGroup(wsId, courseId, moduleGroupId, {
         title,
       }),
+    onError: showSectionError,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: moduleGroupsKey(wsId, courseId) });
     },
@@ -99,6 +109,7 @@ export function useModuleDetail(wsId: string, courseId: string) {
   const deleteGroup = useMutation({
     mutationFn: (moduleGroupId: string) =>
       deleteWorkspaceCourseModuleGroup(wsId, courseId, moduleGroupId),
+    onError: showSectionError,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: moduleGroupsKey(wsId, courseId) });
       qc.invalidateQueries({ queryKey: modulesKey(wsId, courseId) });
@@ -122,6 +133,7 @@ export function useModuleDetail(wsId: string, courseId: string) {
       return { prev };
     },
     onError: (_err, _ids, ctx) => {
+      showReorderError();
       if (ctx?.prev) {
         qc.setQueryData(moduleGroupsKey(wsId, courseId), ctx.prev);
       }
@@ -145,6 +157,7 @@ export function useModuleDetail(wsId: string, courseId: string) {
         module_group_id: moduleGroupId,
         name,
       }),
+    onError: showModuleError,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: modulesKey(wsId, courseId) });
     },
@@ -153,6 +166,7 @@ export function useModuleDetail(wsId: string, courseId: string) {
   const renameModule = useMutation({
     mutationFn: ({ moduleId, name }: { moduleId: string; name: string }) =>
       updateWorkspaceCourseModule(wsId, moduleId, { name }),
+    onError: showModuleError,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: modulesKey(wsId, courseId) });
     },
@@ -179,6 +193,7 @@ export function useModuleDetail(wsId: string, courseId: string) {
       return { prev };
     },
     onError: (_err, _vars, ctx) => {
+      showModuleError();
       if (ctx?.prev) {
         qc.setQueryData(modulesKey(wsId, courseId), ctx.prev);
       }
@@ -191,6 +206,7 @@ export function useModuleDetail(wsId: string, courseId: string) {
   const deleteModule = useMutation({
     mutationFn: (moduleId: string) =>
       deleteWorkspaceCourseModule(wsId, moduleId),
+    onError: showModuleError,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: modulesKey(wsId, courseId) });
     },
@@ -235,6 +251,7 @@ export function useModuleDetail(wsId: string, courseId: string) {
       return { prev };
     },
     onError: (_err, _vars, ctx) => {
+      showReorderError();
       if (ctx?.prev) {
         qc.setQueryData(modulesKey(wsId, courseId), ctx.prev);
       }

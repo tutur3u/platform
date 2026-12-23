@@ -1,7 +1,7 @@
 import { CheckCircle2Icon, InfoIcon, XCircleIcon } from '@tuturuuu/icons';
-import { format } from 'date-fns';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import type { ExtendedTimeTrackingRequest } from '../page';
+import { formatRequestDateTime } from './request-dates';
 
 interface ApprovalStatusCardProps {
   request: ExtendedTimeTrackingRequest;
@@ -9,6 +9,7 @@ interface ApprovalStatusCardProps {
 
 export function ApprovalStatusCard({ request }: ApprovalStatusCardProps) {
   const t = useTranslations('time-tracker.requests');
+  const locale = useLocale();
 
   // Approved status
   if (request.approval_status === 'APPROVED' && request.approved_by_user) {
@@ -21,7 +22,7 @@ export function ApprovalStatusCard({ request }: ApprovalStatusCardProps) {
             {t('detail.approvedDate', {
               name: request.approved_by_user.display_name,
               date: request.approved_at
-                ? format(new Date(request.approved_at), 'MMM d, yyyy · h:mm a')
+                ? formatRequestDateTime(request.approved_at, locale)
                 : '',
             })}
           </p>
@@ -46,10 +47,7 @@ export function ApprovalStatusCard({ request }: ApprovalStatusCardProps) {
               {t('detail.rejectedDate', {
                 name: request.rejected_by_user.display_name,
                 date: request.rejected_at
-                  ? format(
-                      new Date(request.rejected_at),
-                      'MMM d, yyyy · h:mm a'
-                    )
+                  ? formatRequestDateTime(request.rejected_at, locale)
                   : '',
               })}
             </p>
@@ -83,9 +81,9 @@ export function ApprovalStatusCard({ request }: ApprovalStatusCardProps) {
               {t('detail.needsInfoDate', {
                 name: request.needs_info_requested_by_user.display_name,
                 date: request.needs_info_requested_at
-                  ? format(
-                      new Date(request.needs_info_requested_at),
-                      'MMM d, yyyy · h:mm a'
+                  ? formatRequestDateTime(
+                      request.needs_info_requested_at,
+                      locale
                     )
                   : '',
               })}

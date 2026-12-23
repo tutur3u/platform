@@ -209,6 +209,7 @@ export default async function WalletDetailsPage({
                   auditVariance={wallet.audit_variance}
                   currency={currency}
                   exchangeRates={exchangeRates}
+                  isBalanceHidden={wallet.is_balance_hidden}
                   ledgerBalance={wallet.balance ?? 0}
                   primary={Intl.NumberFormat(getCurrencyLocale(currency), {
                     style: 'currency',

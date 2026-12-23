@@ -62,6 +62,8 @@ interface SettingsDialogProps {
 interface UserNavClientProps extends SettingsDialogProps {
   locale: string | undefined;
   hideMetadata?: boolean;
+  /** The name and picture are still on their way: the menu works without. */
+  loading?: boolean;
   /** The app name used in the logout redirect URL (e.g., "Rewise", "Tasks") */
   appName?: string;
   /** The URL of the central Tuturuuu web app */
@@ -182,6 +184,7 @@ export default function UserNavClient({
   user,
   locale,
   hideMetadata = false,
+  loading = false,
   ttrUrl,
   settingsDialog,
   sidebarSettingsTab,
@@ -276,9 +279,15 @@ export default function UserNavClient({
       )}
 
       <SatelliteUserMenu
-        name={user?.display_name || user?.handle || t('common.unnamed')}
+        name={
+          loading
+            ? ''
+            : user?.display_name || user?.handle || t('common.unnamed')
+        }
         email={user?.email}
         avatarUrl={user?.avatar_url}
+        label={loading ? t('account_switcher.current_account') : undefined}
+        loading={loading}
         secondaryLabel={secondaryLabel}
         hideMetadata={hideMetadata}
         triggerRef={menuTrigger}

@@ -7,6 +7,7 @@ import {
   MAX_NAME_LENGTH,
   MAX_URL_LENGTH,
 } from '@tuturuuu/utils/constants';
+import { deleteContactWithoutInvoices } from '@tuturuuu/utils/finance/safe-delete';
 import {
   getPermissions,
   normalizeWorkspaceId,
@@ -15,6 +16,8 @@ import { getWorkspaceUserLinkForUser } from '@tuturuuu/utils/workspace-user-link
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { syncWorkspaceUserGuestMembership } from '../../lib/user-groups/guest-membership';
+import { keepHiddenFields } from '../../lib/workspace-user-read-access';
+import { hidePersonAddress } from './reports/report-private-fields';
 
 export interface WorkspaceUserMutationParams {
   params: Promise<{
@@ -126,13 +129,23 @@ export async function handleGetWorkspaceUserRequest(
     if (error)
       return respond({ message: 'Error fetching workspace user' }, 500);
     if (!data) return respond({ error: 'Not found' }, 404);
+    const canViewPrivateInfo = permissions.containsPermission(
+      'view_users_private_info'
+    );
     return respond(
-      {
-        id: data.id,
-        full_name: data.full_name,
-        display_name: data.display_name,
-        email: data.email,
-      },
+      canViewPrivateInfo
+        ? {
+            id: data.id,
+            full_name: data.full_name,
+            display_name: data.display_name,
+            email: data.email,
+          }
+        : {
+            id: data.id,
+            ...hidePersonAddress(data),
+            email: null,
+            has_email: Boolean(data.email?.trim()),
+          },
       200
     );
   } catch {
@@ -185,7 +198,8 @@ export async function handleUpdateWorkspaceUserRequest(
   }
 
   const { archived, archived_until } = result.data;
-  const { is_guest, ...userPayload } = result.data;
+  const { is_guest, ...changes } = result.data;
+  const userPayload = keepHiddenFields(changes, permissions);
   if (archived === false) {
     userPayload.archived_until = null;
   } else if (archived_until !== undefined) {
@@ -325,21 +339,15 @@ export async function handleDeleteWorkspaceUserRequest(
   }
 
   const sbAdmin = await createAdminClient({ noCookie: true });
-  const { error } = await sbAdmin.rpc(
-    'admin_delete_workspace_user_with_audit_actor',
-    {
-      p_ws_id: wsId,
-      p_user_id: userId,
-      p_actor_auth_uid: actor.id,
-    }
-  );
-
-  if (error) {
-    console.error('Error deleting workspace user:', error);
-    return NextResponse.json(
-      { message: 'Error deleting workspace user' },
-      { status: 500 }
-    );
+  const failure = await deleteContactWithoutInvoices({
+    actorId: actor.id,
+    contactId: userId,
+    sbAdmin,
+    wsId,
+  });
+  if (failure) {
+    const { status, ...body } = failure;
+    return NextResponse.json(body, { status });
   }
 
   return NextResponse.json({ message: 'success' });

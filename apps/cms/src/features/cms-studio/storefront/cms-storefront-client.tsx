@@ -7,6 +7,10 @@ import { Button } from '@tuturuuu/ui/button';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
+import {
+  getStorefrontPublishErrorKey,
+  type StorefrontPublishErrorKey,
+} from '@/lib/storefront-publish-error';
 
 interface StorefrontListing {
   id: string;
@@ -31,6 +35,12 @@ interface CommerceProduct {
   name: string;
   price: number | null;
   stock: number;
+}
+
+class StorefrontPublishError extends Error {
+  constructor(readonly messageKey: StorefrontPublishErrorKey) {
+    super('Failed to publish');
+  }
 }
 
 const numberFormatter = new Intl.NumberFormat();
@@ -79,8 +89,20 @@ export function CmsStorefrontClient({ workspaceId }: { workspaceId: string }) {
         method: 'POST',
       });
       if (!response.ok) {
-        throw new Error('Failed to publish');
+        const body = await response.json().catch(() => null);
+        throw new StorefrontPublishError(
+          getStorefrontPublishErrorKey(body?.code)
+        );
       }
+    },
+    onError: (error) => {
+      toast.error(
+        t(
+          error instanceof StorefrontPublishError
+            ? error.messageKey
+            : 'epm.storefront_publish_failed'
+        )
+      );
     },
     onSuccess: () => {
       toast.success(t('epm.storefront_published_toast'));

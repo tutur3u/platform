@@ -17,7 +17,7 @@ import type {
   UpdateChatConversationPayload,
 } from '@tuturuuu/internal-api';
 import { useTranslations } from 'next-intl';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, type Ref, useEffect, useState } from 'react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -44,7 +44,11 @@ import {
 import { Input } from '../input';
 import { Popover, PopoverContent, PopoverTrigger } from '../popover';
 import { Separator } from '../separator';
-import { getChatInitials, isReadOnlyChatConversation } from './utils';
+import {
+  getChatInitials,
+  isArchivedPersonalChat,
+  isReadOnlyChatConversation,
+} from './utils';
 
 export function ChatHeader({
   conversation,
@@ -59,6 +63,7 @@ export function ChatHeader({
   onUpdateConversation,
   sharedContentOpen,
   title,
+  titleRef,
 }: {
   conversation: ChatConversation | null;
   currentUserId: string;
@@ -74,12 +79,15 @@ export function ChatHeader({
   ) => Promise<void> | void;
   sharedContentOpen?: boolean;
   title: string;
+  /** Takes the focus when the control that had it goes away. */
+  titleRef?: Ref<HTMLHeadingElement>;
 }) {
   const t = useTranslations('chat');
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [draftTitle, setDraftTitle] = useState(title);
-  const readOnly = isReadOnlyChatConversation(conversation);
+  const archived = isArchivedPersonalChat(conversation);
+  const readOnly = archived || isReadOnlyChatConversation(conversation);
   const actorMember = conversation?.members.find(
     (member) => member.userId === currentUserId
   );
@@ -122,7 +130,11 @@ export function ChatHeader({
     <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b px-4">
       <div className="min-w-0 flex-1 overflow-hidden">
         <div className="flex min-w-0 items-center gap-2">
-          <h1 className="line-clamp-1 min-w-0 break-all font-semibold text-base">
+          <h1
+            className="line-clamp-1 min-w-0 break-all rounded-sm font-semibold text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            ref={titleRef}
+            tabIndex={-1}
+          >
             {title}
           </h1>
           {conversation?.aiEnabled && conversation.type !== 'ai' && (
@@ -168,7 +180,7 @@ export function ChatHeader({
         {isFetching && (
           <LoaderCircle className="size-4 shrink-0 animate-spin text-muted-foreground" />
         )}
-        {conversation ? (
+        {conversation && !archived ? (
           <Button
             aria-label={t('toggle_shared_content')}
             className="hidden md:inline-flex"

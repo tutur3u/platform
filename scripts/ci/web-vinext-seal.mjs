@@ -1,8 +1,11 @@
 import {
+  closeSync,
+  constants,
   cpSync,
   existsSync,
-  lstatSync,
+  fstatSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
   renameSync,
@@ -260,6 +263,36 @@ export function sealFamily({
   return verifySealedFamily(out, sha, { expectedFamily: family });
 }
 
+/** Checks and reads one descriptor, so the checked file is the one read. */
+function readFlatSeal(sealPath) {
+  let fd;
+  try {
+    // O_NONBLOCK: a pipe under this name must be refused, not waited on.
+    fd = openSync(
+      sealPath,
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+    );
+  } catch (error) {
+    if (error?.code === 'EACCES') {
+      fail(EXIT.usage, `${SEAL_FILE} is not valid JSON`);
+    }
+    // O_NOFOLLOW refuses a symlink here.
+    fail(EXIT.tamper, `${SEAL_FILE} is not a regular file`);
+  }
+  try {
+    if (!fstatSync(fd).isFile()) {
+      fail(EXIT.tamper, `${SEAL_FILE} is not a regular file`);
+    }
+    try {
+      return JSON.parse(readFileSync(fd, 'utf8'));
+    } catch {
+      return fail(EXIT.usage, `${SEAL_FILE} is not valid JSON`);
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
+
 /**
  * actions/download-artifact extracts straight into `root` when its pattern
  * matches exactly one artifact, and into `root/<artifact-name>/` otherwise.
@@ -283,16 +316,7 @@ export function nestSingleDownload(root, expected) {
   if (names.some((name) => name.startsWith(ARTIFACT_PREFIX))) {
     fail(EXIT.tamper, 'download mixes the flattened and named layouts');
   }
-  const sealPath = join(base, SEAL_FILE);
-  if (!lstatSync(sealPath).isFile()) {
-    fail(EXIT.tamper, `${SEAL_FILE} is not a regular file`);
-  }
-  let seal;
-  try {
-    seal = JSON.parse(readFileSync(sealPath, 'utf8'));
-  } catch {
-    fail(EXIT.usage, `${SEAL_FILE} is not valid JSON`);
-  }
+  const seal = readFlatSeal(join(base, SEAL_FILE));
   if (seal?.family !== family) {
     fail(EXIT.pin, `flattened download is not sealed for family ${family}`);
   }

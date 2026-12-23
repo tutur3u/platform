@@ -10,6 +10,16 @@ export type FinanceChartRangeQuery = {
   startDate?: string | null;
 };
 
+export interface FinanceTransactionStats {
+  /** Currency of the totals. Absent while the database cannot name it. */
+  currency?: string;
+  hasRedactedAmounts: boolean;
+  netTotal: number;
+  totalExpense: number;
+  totalIncome: number;
+  totalTransactions: number;
+}
+
 export type FinanceOverviewMetricsView = 'date' | 'month' | 'year';
 
 export type FinanceOverviewMetricsQuery = FinanceChartRangeQuery & {
@@ -44,6 +54,8 @@ export type FinanceIncomeExpenseSummaryInterval = 'daily' | 'monthly';
 
 export type FinanceIncomeExpenseSummaryQuery = FinanceChartRangeQuery & {
   interval: FinanceIncomeExpenseSummaryInterval;
+  /** The viewer's IANA time zone, for workspaces without one of their own. */
+  timezone?: string;
 };
 
 export type FinanceBalanceAtDateQuery = {
@@ -84,7 +96,11 @@ export interface FinanceIncomeExpenseSummary {
   average_expense: number;
   average_income: number;
   closing_balance: number;
+  /** Currency of the totals. Absent while the database cannot name it. */
+  currency?: string;
   data: FinanceIncomeExpenseSummaryPoint[];
+  /** Some amounts were converted into that currency */
+  is_estimated?: boolean;
   net_total: number;
   opening_balance: number;
   total_expense: number;

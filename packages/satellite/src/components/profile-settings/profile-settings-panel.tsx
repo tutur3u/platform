@@ -31,16 +31,21 @@ export function SatelliteProfileSettingsPanel({
 }) {
   const t = useTranslations('settings-account');
   const profileQuery = useQuery({
-    placeholderData: {
-      id: user.id,
-      avatar_url: user.avatar_url ?? null,
-      created_at: user.created_at ?? new Date(0).toISOString(),
-      default_workspace_id: null,
-      display_name: user.display_name ?? null,
-      email: user.email ?? null,
-      full_name: user.full_name ?? null,
-      new_email: user.new_email ?? null,
-    },
+    // Only the id is known until the page's profile arrives. An empty form would
+    // then look like an account without a name, so the skeleton stays.
+    placeholderData:
+      user.email === undefined
+        ? undefined
+        : {
+            id: user.id,
+            avatar_url: user.avatar_url ?? null,
+            created_at: user.created_at ?? new Date(0).toISOString(),
+            default_workspace_id: null,
+            display_name: user.display_name ?? null,
+            email: user.email ?? null,
+            full_name: user.full_name ?? null,
+            new_email: user.new_email ?? null,
+          },
     queryFn: () => getCurrentUserProfile(),
     queryKey: [...satelliteProfileQueryKey],
     staleTime: 30_000,

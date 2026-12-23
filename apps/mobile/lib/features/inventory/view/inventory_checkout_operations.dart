@@ -326,7 +326,11 @@ extension _InventoryCheckoutOperations on _InventoryCheckoutPageState {
       if (!mounted || !_matchesSaveScope(revision, actor, wsId)) {
         return;
       }
-      showInventoryToast(context, error.message, destructive: true);
+      showInventoryToast(
+        context,
+        financeSaveErrorMessage(context.l10n, error),
+        destructive: true,
+      );
     } on Object catch (error) {
       if (!mounted || !_matchesSaveScope(revision, actor, wsId)) {
         return;

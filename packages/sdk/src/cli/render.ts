@@ -1,5 +1,11 @@
 import { inspect } from 'node:util';
 import {
+  formatFinanceAmount,
+  formatWalletBalance,
+  hiddenBalanceNote,
+  hiddenCheckpointsNote,
+} from './finance-balance-format';
+import {
   asArray,
   asRecord,
   asString,
@@ -10,9 +16,7 @@ import {
   type RenderableRecord,
 } from './render-format';
 import { escapeTerminalText } from './select';
-
 import { getDateParts, inferUserTimeZone } from './timezone';
-
 export { renderWhoami } from './render-whoami';
 
 type TableCellStyle = (input: {
@@ -707,13 +711,6 @@ function formatFinanceDate(value: unknown) {
   }).format(date);
 }
 
-function formatFinanceAmount(value: unknown) {
-  if (typeof value !== 'number') return value ?? '';
-  return new Intl.NumberFormat('en', {
-    maximumFractionDigits: 2,
-  }).format(value);
-}
-
 function financeRows(data: unknown, resource?: string) {
   const record = asRecord(data);
   const rows =
@@ -727,7 +724,7 @@ function financeRows(data: unknown, resource?: string) {
           Name: asString(row.name, 'Untitled wallet'),
           Id: asString(row.id),
           Type: asString(row.type),
-          Balance: formatFinanceAmount(row.balance),
+          Balance: formatWalletBalance(row),
           Currency: asString(row.currency),
         };
       });
@@ -737,7 +734,7 @@ function financeRows(data: unknown, resource?: string) {
         return {
           Name: asString(row.name, 'Untitled wallet'),
           Id: asString(row.id),
-          Balance: formatFinanceAmount(row.balance),
+          Balance: formatWalletBalance(row),
           Currency: asString(row.currency),
         };
       });
@@ -775,7 +772,7 @@ function financeRows(data: unknown, resource?: string) {
         return {
           Name: asString(row.name, 'Untitled wallet'),
           Id: asString(row.id),
-          Balance: formatFinanceAmount(row.balance),
+          Balance: formatWalletBalance(row),
           Currency: asString(row.currency),
           Type: asString(row.type),
         };
@@ -893,6 +890,7 @@ function renderFinance(data: unknown, resource?: string) {
     if (Array.isArray(record.totals_by_currency)) {
       process.stdout.write(`${color.bold('Totals')}\n`);
       renderTable(financeRows(record.totals_by_currency, 'checkpoint-totals'));
+      process.stdout.write(hiddenBalanceNote(record.wallets));
     }
     return;
   }
@@ -903,6 +901,7 @@ function renderFinance(data: unknown, resource?: string) {
   ) {
     process.stdout.write(`${color.bold('Checkpoints')}\n`);
     renderTable(financeRows(record.data, 'checkpoints'));
+    process.stdout.write(hiddenCheckpointsNote(record));
     if (Array.isArray(record.intervals)) {
       process.stdout.write(`${color.bold('Intervals')}\n`);
       renderTable(financeRows(record.intervals, 'checkpoint-intervals'));
@@ -931,6 +930,7 @@ function renderFinance(data: unknown, resource?: string) {
         };
       })
     );
+    process.stdout.write(hiddenBalanceNote(record.wallets));
     return;
   }
 

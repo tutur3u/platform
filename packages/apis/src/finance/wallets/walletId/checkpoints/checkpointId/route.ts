@@ -1,6 +1,14 @@
+import {
+  isBalanceHidden,
+  listHiddenBalanceWallets,
+} from '@tuturuuu/utils/finance/hidden-balances';
 import { NextResponse } from 'next/server';
 import type { FinanceRouteAuthContext } from '../../../../request-access';
-import { canAccessCheckpointAt } from '../../../checkpoints/access';
+import {
+  getAccessibleCheckpointWindowStart,
+  isInsideCheckpointWindow,
+  limitToCheckpointWindow,
+} from '../../../checkpoints/access';
 import {
   checkpointDatabaseErrorResponse,
   checkpointOutsideWindowResponse,
@@ -79,13 +87,29 @@ export async function PATCH(
     return access.response;
   }
 
-  const { data: existing, error: existingError } = await access.context.sbAdmin
-    .schema('private')
-    .from('workspace_wallet_checkpoints')
-    .select(WALLET_CHECKPOINT_SELECT)
-    .eq('id', checkpointId)
-    .eq('wallet_id', walletId)
-    .maybeSingle();
+  let windowStart: string | undefined;
+  try {
+    windowStart = await getAccessibleCheckpointWindowStart(
+      access.context,
+      walletId
+    );
+  } catch {
+    return NextResponse.json(
+      { message: 'Error fetching wallet checkpoint' },
+      { status: 500 }
+    );
+  }
+
+  const { data: existing, error: existingError } =
+    await limitToCheckpointWindow(
+      access.context.sbAdmin
+        .schema('private')
+        .from('workspace_wallet_checkpoints')
+        .select(WALLET_CHECKPOINT_SELECT)
+        .eq('id', checkpointId)
+        .eq('wallet_id', walletId),
+      windowStart
+    ).maybeSingle();
 
   if (existingError) {
     if (isCheckpointStorageMissing(existingError)) {
@@ -109,14 +133,11 @@ export async function PATCH(
   const checkedAt = payloadResult.data.checked_at ?? existingRow.checked_at;
 
   try {
-    // Same answer as a missing row, so the window does not reveal it exists.
-    if (
-      !(await canAccessCheckpointAt(
-        access.context,
-        walletId,
-        existingRow.checked_at
-      ))
-    ) {
+    const hidden = await listHiddenBalanceWallets(access.context, [walletId]);
+
+    // Before any check of the new time, so a hidden checkpoint answers like a
+    // missing one whatever the request asks for.
+    if (isBalanceHidden(hidden, walletId)) {
       return NextResponse.json(
         { message: 'Checkpoint not found' },
         { status: 404 }
@@ -125,7 +146,7 @@ export async function PATCH(
 
     if (
       payloadResult.data.checked_at !== undefined &&
-      !(await canAccessCheckpointAt(access.context, walletId, checkedAt))
+      !isInsideCheckpointWindow(checkedAt, windowStart)
     ) {
       return checkpointOutsideWindowResponse();
     }
@@ -153,17 +174,27 @@ export async function PATCH(
       ledger_balance: ledgerBalance,
     };
 
-    const { data, error } = await access.context.sbAdmin
-      .schema('private')
-      .from('workspace_wallet_checkpoints')
-      .update(updatePayload)
-      .eq('id', checkpointId)
-      .eq('wallet_id', walletId)
+    const { data, error } = await limitToCheckpointWindow(
+      access.context.sbAdmin
+        .schema('private')
+        .from('workspace_wallet_checkpoints')
+        .update(updatePayload)
+        .eq('id', checkpointId)
+        .eq('wallet_id', walletId),
+      windowStart
+    )
       .select(WALLET_CHECKPOINT_SELECT)
-      .single();
+      .maybeSingle();
 
     if (error) {
       return checkpointDatabaseErrorResponse(error);
+    }
+
+    if (!data) {
+      return NextResponse.json(
+        { message: 'Checkpoint not found' },
+        { status: 404 }
+      );
     }
 
     return NextResponse.json(
@@ -210,12 +241,47 @@ export async function DELETE(
     return access.response;
   }
 
-  const { data, error } = await access.context.sbAdmin
-    .schema('private')
-    .from('workspace_wallet_checkpoints')
-    .delete()
-    .eq('id', checkpointId)
-    .eq('wallet_id', walletId)
+  let windowStart: string | undefined;
+  try {
+    windowStart = await getAccessibleCheckpointWindowStart(
+      access.context,
+      walletId
+    );
+  } catch {
+    return NextResponse.json(
+      { message: 'Error deleting wallet checkpoint' },
+      { status: 500 }
+    );
+  }
+
+  try {
+    const hidden = await listHiddenBalanceWallets(access.context, [walletId]);
+
+    if (isBalanceHidden(hidden, walletId)) {
+      return NextResponse.json(
+        { message: 'Checkpoint not found' },
+        { status: 404 }
+      );
+    }
+  } catch (error) {
+    const failure = error as { code?: string; message?: string };
+    return isCheckpointStorageMissing(failure)
+      ? checkpointDatabaseErrorResponse(failure)
+      : NextResponse.json(
+          { message: 'Error deleting wallet checkpoint' },
+          { status: 500 }
+        );
+  }
+
+  const { data, error } = await limitToCheckpointWindow(
+    access.context.sbAdmin
+      .schema('private')
+      .from('workspace_wallet_checkpoints')
+      .delete()
+      .eq('id', checkpointId)
+      .eq('wallet_id', walletId),
+    windowStart
+  )
     .select('id')
     .maybeSingle();
 

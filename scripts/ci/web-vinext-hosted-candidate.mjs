@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { activeMountNames } from './web-mount-publication.mjs';
 import { WEB_ACTIVE_MOUNTS_BINDING } from './web-mount-serving.mjs';
+import {
+  boundCreditsId,
+  updateCreditsBinding,
+} from './web-vinext-credits-binding.mjs';
 
 function updateMountBinding(bindings, value) {
   if (value === undefined) return;
@@ -75,6 +79,7 @@ export function assertCandidate(target, before, candidate) {
   const bindings = bindingMap(structuredClone(old.bindings));
   bindings[STAMP].text = target.seal.sha.slice(0, 12);
   updateMountBinding(bindings, target.activeMounts);
+  updateCreditsBinding(bindings, target.family, target.creditsHyperdriveId);
   assert.deepEqual(
     bindingMap(next.bindings),
     bindings,
@@ -118,6 +123,7 @@ export function expectedSettings(target, before, candidate) {
     );
     bindings[STAMP].text = target.seal.sha.slice(0, 12);
     updateMountBinding(bindings, target.activeMounts);
+    updateCreditsBinding(bindings, target.family, target.creditsHyperdriveId);
     expected.bindings = Object.values(bindings);
     expected.annotations = candidate.annotations;
   }
@@ -185,6 +191,10 @@ export function assertSettingsProjection({
         family,
         digest: annotations[TAG],
         seal: { sha: projectedSha },
+        creditsHyperdriveId: boundCreditsId(
+          family,
+          bindingMap(projected.resources.bindings)
+        ),
         activeMounts: bindingMap(projected.resources.bindings)[
           WEB_ACTIVE_MOUNTS_BINDING
         ]?.text,
@@ -234,6 +244,18 @@ export function assertSettingsProjection({
       'Latest version and settings differ'
     );
   return projectedSha;
+}
+
+/** The one version a deployment serves; a split rollout is refused. */
+export function serving(deployment) {
+  assert.match(deployment.id, UUID);
+  assert.ok(
+    deployment.versions.length === 1 &&
+      deployment.versions[0].percentage === 100,
+    'Active rollout is split'
+  );
+  assert.match(deployment.versions[0].version_id, UUID);
+  return deployment.versions[0].version_id;
 }
 
 export const deploymentShares = (deployment) =>

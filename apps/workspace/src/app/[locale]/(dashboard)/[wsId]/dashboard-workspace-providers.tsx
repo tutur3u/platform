@@ -8,9 +8,9 @@ import type { ComponentType, ReactNode } from 'react';
 import { useLazyClientComponent } from '@/hooks/use-lazy-client-component';
 import { preloadTaskDialogManager } from './task-dialog-manager-loader';
 
-type PersonalWorkspaceCollaborationBannerComponent = ComponentType<
-  Record<string, never>
->;
+type PersonalWorkspaceCollaborationBannerComponent = ComponentType<{
+  wsId: string;
+}>;
 
 interface DashboardWorkspaceProvidersProps {
   children: ReactNode;
@@ -22,8 +22,8 @@ interface DashboardWorkspaceProvidersProps {
 }
 
 function loadPersonalWorkspaceCollaborationBanner(): Promise<PersonalWorkspaceCollaborationBannerComponent> {
-  return import('./personal-workspace-collaboration-banner').then(
-    (module) => module.PersonalWorkspaceCollaborationBanner
+  return import('@tuturuuu/ui/custom/personal-workspace-toast').then(
+    (module) => module.PersonalWorkspaceToast
   );
 }
 
@@ -50,7 +50,7 @@ export function DashboardWorkspaceProviders({
       >
         <TaskDialogProvider isPersonalWorkspace={isPersonalWorkspace}>
           {PersonalWorkspaceCollaborationBanner && (
-            <PersonalWorkspaceCollaborationBanner />
+            <PersonalWorkspaceCollaborationBanner wsId={wsId} />
           )}
           {children}
           {TaskDialogManager && <TaskDialogManager wsId={wsId} />}

@@ -402,6 +402,25 @@ export type BuildUpdatedInvoiceProductsResult = Awaited<
   ReturnType<typeof buildUpdatedInvoiceProducts>
 >;
 
+/** The transactions that change with the sale, or null when unreadable. */
+export async function loadSaleTransactionIds(
+  sbAdmin: TypedSupabaseClient,
+  sale: SaleInvoiceRow,
+  saleId: string
+): Promise<string[] | null> {
+  const { data, error } = await sbAdmin
+    .from('wallet_transactions')
+    .select('id')
+    .eq('invoice_id', saleId);
+  if (error || !data) return null;
+  return [
+    ...new Set([
+      ...(sale.transaction_id ? [sale.transaction_id] : []),
+      ...data.map((row) => row.id),
+    ]),
+  ];
+}
+
 export async function syncInvoiceTransaction(
   sbAdmin: TypedSupabaseClient,
   params: {

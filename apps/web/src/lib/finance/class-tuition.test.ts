@@ -13,17 +13,20 @@ let flag: { value: string } | null;
 let blockedIds: string[];
 let groups: Row[];
 let memberships: { user_id: string; group_id: string }[];
+let classDates: Row;
+let joinedAt: string;
+let pending: { user_id: string }[];
+let invoices: Row[];
 
 function result(call: Call, single: boolean) {
   const { table, filters } = call;
   if (table === 'workspace_configs') return flag;
-  if (table === 'finance_invoices') return [];
+  if (table === 'finance_invoices') return invoices;
   if (table === 'workspace_user_groups_users') {
     const ids = filters.group_id as string[];
     return memberships.filter(({ group_id }) => ids.includes(group_id));
   }
-  if (table === 'get_pending_invoices_base')
-    return [{ user_id: 'guest' }, { user_id: 'student' }];
+  if (table === 'get_pending_invoices_base') return pending;
   if (table === 'fetch_workspace_invoice_configs')
     return {
       use_attendance_based: true,
@@ -31,11 +34,10 @@ function result(call: Call, single: boolean) {
     };
   if (single)
     return {
-      starting_date: null,
-      ending_date: null,
+      ...classDates,
       roster: ['guest', 'student'].map((user_id) => ({
         user_id,
-        created_at: '2025-11-01T00:00:00Z',
+        created_at: joinedAt,
       })),
     };
   const ids = filters.id as string[];
@@ -95,10 +97,18 @@ async function statuses(id = classId) {
 
 beforeEach(() => {
   calls = [];
+  joinedAt = '2025-11-01T00:00:00Z';
   flag = null;
   blockedIds = ['guests'];
   groups = [group('guests')];
   memberships = [{ user_id: 'guest', group_id: 'guests' }];
+  classDates = {
+    starting_date: null,
+    ending_date: null,
+    workspace: { timezone: 'auto' },
+  };
+  pending = [{ user_id: 'guest' }, { user_id: 'student' }];
+  invoices = [];
 });
 
 describe('class tuition group exclusions', () => {
@@ -168,5 +178,96 @@ describe('class tuition group exclusions', () => {
       student: 'excluded',
     });
     expect(calls.map(({ table }) => table)).not.toContain('workspace_configs');
+  });
+});
+
+describe('class start and end days', () => {
+  beforeEach(() => {
+    blockedIds = [];
+    pending = [];
+    invoices = [
+      {
+        customer_id: 'student',
+        subscription_months: ['2025-11-01'],
+        valid_until: null,
+      },
+    ];
+  });
+
+  it.each([
+    ['web form in Vietnam', '2025-10-31T17:00:00+00:00', 'auto'],
+    ['Teach and phone app', '2025-11-01T00:00:00+00:00', 'America/New_York'],
+    ['web form in Auckland', '2025-10-31T11:00:00+00:00', 'Pacific/Auckland'],
+  ])(
+    'keeps the last month of a class ending on the 1st: %s',
+    async (_, ending_date, timezone) => {
+      classDates = {
+        starting_date: null,
+        ending_date,
+        workspace: { timezone },
+      };
+      await expect(statuses()).resolves.toMatchObject({ student: 'paid' });
+    }
+  );
+
+  it('leaves out the month after a class ended', async () => {
+    classDates = {
+      starting_date: null,
+      ending_date: '2025-10-30T17:00:00+00:00',
+      workspace: { timezone: 'auto' },
+    };
+    await expect(statuses()).resolves.toMatchObject({
+      student: 'no_billable_activity',
+    });
+  });
+
+  it.each([
+    // 31 October in New York is already 1 November in Vietnam.
+    ['America/New_York', 'no_billable_activity'],
+    ['auto', 'paid'],
+  ])(
+    'reads the current month in the workspace time zone: %s',
+    async (timezone, student) => {
+      vi.useFakeTimers({ now: new Date('2025-11-01T01:00:00Z') });
+      try {
+        joinedAt = '2025-10-01T00:00:00Z';
+        classDates = {
+          starting_date: null,
+          ending_date: null,
+          workspace: { timezone },
+        };
+        await expect(statuses()).resolves.toMatchObject({ student });
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it.each([
+    // 21:00 on 30 November in New York is already December in Vietnam.
+    ['America/New_York', 'paid'],
+    ['auto', 'no_billable_activity'],
+  ])(
+    'reads the joining month in the workspace time zone: %s',
+    async (timezone, student) => {
+      joinedAt = '2025-12-01T02:00:00Z';
+      classDates = {
+        starting_date: null,
+        ending_date: null,
+        workspace: { timezone },
+      };
+      await expect(statuses()).resolves.toMatchObject({ student });
+    }
+  );
+
+  it('leaves out the month before a class starts', async () => {
+    classDates = {
+      starting_date: '2025-11-30T17:00:00+00:00',
+      ending_date: null,
+      workspace: { timezone: 'auto' },
+    };
+    await expect(statuses()).resolves.toMatchObject({
+      student: 'no_billable_activity',
+    });
   });
 });

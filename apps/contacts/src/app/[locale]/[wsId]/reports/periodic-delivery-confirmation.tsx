@@ -15,6 +15,7 @@ import {
 import { useWorkspaceActor } from '@tuturuuu/ui/hooks/use-workspace-visibility';
 import { useTranslations } from 'next-intl';
 import { useRef } from 'react';
+import { hasRecipientAddress } from './periodic-delivery-category';
 import type { PeriodicDeliveryAction } from './periodic-report-row';
 
 export type PeriodicDeliveryIntent = {
@@ -85,7 +86,13 @@ export function PeriodicDeliveryConfirmation({
           </AlertDialogTitle>
           <AlertDialogDescription>
             {t(`confirm_${intent?.action ?? 'send'}_description`, {
-              email: intent?.report.user_email ?? t('missing_email'),
+              email:
+                intent?.report.user_email ??
+                t(
+                  intent && hasRecipientAddress(intent.report)
+                    ? 'email_on_file'
+                    : 'missing_email'
+                ),
             })}
             {uncertain && (
               <span className="mt-2 block text-destructive">

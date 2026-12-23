@@ -45,13 +45,20 @@ String chatDayLabel(BuildContext context, DateTime day, {DateTime? now}) {
   return DateFormat.yMMMMEEEEd(locale).format(day);
 }
 
+/// A person's name, or the localized "Unknown" when they have none.
+String chatPersonName(BuildContext context, ChatUserProfile? user) {
+  final name = user?.displayName.trim() ?? '';
+  return name.isEmpty ? context.l10n.chatUnknownSender : name;
+}
+
 /// Sender label for a message, matching web's assistant/unknown fallbacks.
 String chatSenderName(BuildContext context, ChatMessage message) {
+  final sender = message.sender;
   if (message.kind == ChatMessageKind.assistant) {
-    return message.sender?.displayName ?? 'Mira';
+    final name = sender?.displayName.trim() ?? '';
+    return name.isEmpty ? 'Mira' : name;
   }
-  final name = message.sender?.displayName.trim();
-  return name == null || name.isEmpty ? context.l10n.chatUnknownSender : name;
+  return chatPersonName(context, sender);
 }
 
 /// One-line text for previews and reply quotes.

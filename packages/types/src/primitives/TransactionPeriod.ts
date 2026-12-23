@@ -22,6 +22,8 @@ export interface TransactionPeriod {
   totalExpense: number;
   /** Net total (income + expense) */
   netTotal: number;
+  /** Currency of the totals above, when the server knows it */
+  currency?: string;
   /** Number of transactions in this period */
   transactionCount: number;
   /** Transactions within this period (may be paginated) */

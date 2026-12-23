@@ -37,6 +37,7 @@ import { SubscriptionGroupSelector } from './components/subscription-group-selec
 import { SubscriptionInvoiceProposal } from './components/subscription-invoice-proposal';
 import { SubscriptionPrepaidControls } from './components/subscription-prepaid-controls';
 import { CreatePromotionDialog } from './create-promotion-dialog';
+import { getDefaultBillingMonth } from './default-billing-month';
 import type { AvailablePromotion } from './hooks';
 import {
   useAvailablePromotions,
@@ -56,6 +57,7 @@ import { useBestPromotionSelection } from './hooks/use-best-promotion-selection'
 import { useInvoiceRounding } from './hooks/use-invoice-rounding';
 import { useInvoiceSubtotal } from './hooks/use-invoice-subtotal';
 import { usePrepaidMonthCount } from './hooks/use-prepaid-month-count';
+import { useReferralDiscountMap } from './hooks/use-referral-discount-map';
 import { useSubscriptionAutoSelection } from './hooks/use-subscription-auto-selection';
 import { useSubscriptionCreate } from './hooks/use-subscription-create';
 import { useSubscriptionGroupSelection } from './hooks/use-subscription-group-selection';
@@ -221,6 +223,10 @@ export function SubscriptionInvoice({
   const [selectedWalletId, setSelectedWalletId] = useState<string>(
     defaultWalletId || ''
   );
+  const walletCurrency = wallets.find(
+    (wallet) => wallet.id === selectedWalletId
+  )?.currency;
+  const currency = walletCurrency || defaultCurrency;
   const isWalletSelectionLocked = shouldLockFinanceWalletSelectionOnCreate({
     defaultWalletId,
     canChangeFinanceWallets,
@@ -276,9 +282,12 @@ export function SubscriptionInvoice({
     enabled: canReadGroupLinkedProducts,
   });
 
-  const { data: useAttendanceBased = true } = useInvoiceAttendanceConfig(wsId, {
-    enabled: hasSelectedGroups,
-  });
+  const {
+    data: useAttendanceBased,
+    error: billingModeError,
+    refetch: refetchBillingMode,
+  } = useInvoiceAttendanceConfig(wsId, { enabled: hasSelectedGroups });
+  const billingModeKnown = useAttendanceBased !== undefined;
 
   const availableMonthOptions = useMemo(
     () =>
@@ -305,25 +314,15 @@ export function SubscriptionInvoice({
 
     const { earliestStart, latestEnd } = getGroupsDateRange(
       userGroups,
-      selectedGroupIds
+      selectedGroupIds,
+      workspaceTimezone
     );
 
     if (!selectedGroupIds.length || !earliestStart) {
       return selectedMonth;
     }
 
-    const now = getCurrentBillingDate(workspaceTimezone);
-    let defaultMonth: Date;
-
-    if (!latestEnd || (now >= earliestStart && now <= latestEnd)) {
-      defaultMonth = now;
-    } else if (now > latestEnd) {
-      defaultMonth = latestEnd;
-    } else {
-      defaultMonth = earliestStart;
-    }
-
-    return formatMonthValue(defaultMonth);
+    return getDefaultBillingMonth(earliestStart, latestEnd, workspaceTimezone);
   }, [
     availableMonthOptions,
     selectedGroupIds,
@@ -533,18 +532,10 @@ export function SubscriptionInvoice({
     subscriptionInvoiceContextError,
   ]);
 
-  const referralDiscountMap = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const row of referralDiscountRows || []) {
-      if (row?.promo_id) {
-        map.set(row.promo_id, row.calculated_discount_value ?? 0);
-      }
-    }
-    return map;
-  }, [referralDiscountRows]);
+  const referralDiscountMap = useReferralDiscountMap(referralDiscountRows);
 
   const autoSelection = useSubscriptionAutoSelection({
-    enabled: true,
+    dataReady: !isLoadingSubscriptionData && !!subscriptionInvoiceContext,
     selectedGroupIds,
     selectedMonth: effectiveSelectedMonth,
     prefillAmount: prefillQuantity,
@@ -615,11 +606,12 @@ export function SubscriptionInvoice({
 
   const totalBeforeRounding = subtotal - discountAmount;
   const {
+    canRound,
     roundedTotal: subscriptionRoundedTotal,
     roundUp: roundUpSubscription,
     roundDown: roundDownSubscription,
     resetRounding: resetRoundingSubscription,
-  } = useInvoiceRounding(totalBeforeRounding);
+  } = useInvoiceRounding(totalBeforeRounding, walletCurrency);
 
   useEffect(() => {
     // URL-prefilled customer, group and month are one initial selection.
@@ -706,7 +698,11 @@ export function SubscriptionInvoice({
     }
     lastMonthSyncRef.current = null;
 
-    const { earliestStart } = getGroupsDateRange(userGroups, selectedGroupIds);
+    const { earliestStart } = getGroupsDateRange(
+      userGroups,
+      selectedGroupIds,
+      workspaceTimezone
+    );
 
     if (!earliestStart) return;
 
@@ -755,13 +751,14 @@ export function SubscriptionInvoice({
 
   const blockedReason = getSubscriptionBlockReason(
     autoSelection?.blocked ?? false,
-    !!scheduleWindow,
+    !!scheduleWindow && billingModeKnown,
     isLoadingSubscriptionData || productsLoading,
     [
       subscriptionInvoiceContextError,
       groupProductsError,
       productsError,
       userGroupsError,
+      billingModeError,
     ],
     selectedGroupIds,
     subscriptionInvoiceContext?.scheduledSessionsByGroupId
@@ -809,7 +806,7 @@ export function SubscriptionInvoice({
       blockedReason,
       checkoutReady,
       areNumbersHidden,
-      currency: defaultCurrency,
+      currency,
       onReset: () => {
         setSubscriptionSelectedProducts([]);
         setSelectedPromotionId('none');
@@ -828,6 +825,7 @@ export function SubscriptionInvoice({
   const dataErrors = [
     usersError,
     selectedUserId ? userGroupsError : null,
+    hasSelectedGroups ? billingModeError : null,
     hasSelectedGroups && canReadGroupLinkedProducts ? groupProductsError : null,
     selectedUserId && hasSelectedGroups
       ? subscriptionInvoiceContextError
@@ -838,6 +836,7 @@ export function SubscriptionInvoice({
     void refetchUsers();
     if (selectedUserId) void refetchUserGroups();
     if (selectedUserId && hasSelectedGroups) void refetchSubscriptionContext();
+    if (hasSelectedGroups) void refetchBillingMode();
     if (hasSelectedGroups && canReadGroupLinkedProducts)
       void refetchGroupProducts();
     if (canReadInvoiceProducts && hasSelectedGroups) void refetchProducts();
@@ -847,7 +846,7 @@ export function SubscriptionInvoice({
     isLoadingData ||
     dataErrors
       .map(liveError)
-      .some((e, i) => e && (i < 2 || !isPermissionRequestError(e)))
+      .some((e, i) => e && (i < 3 || !isPermissionRequestError(e)))
   ) {
     return (
       <InvoiceDataState
@@ -894,6 +893,7 @@ export function SubscriptionInvoice({
             locale={locale}
             selectedMonth={effectiveSelectedMonth}
             latestSubscriptionInvoices={latestSubscriptionInvoices}
+            workspaceTimezone={workspaceTimezone}
           />
         )}
 
@@ -912,7 +912,7 @@ export function SubscriptionInvoice({
               products={products}
               selectedProducts={subscriptionSelectedProducts}
               onSelectedProductsChange={setSubscriptionSelectedProducts}
-              currency={defaultCurrency}
+              currency={currency}
               groupLinkedProducts={(groupProducts || [])
                 .map((item) => ({
                   productId: item.workspace_products?.id,
@@ -965,7 +965,7 @@ export function SubscriptionInvoice({
             {suggestedTotal != null && (
               <SubscriptionInvoiceProposal
                 billableQuantity={prefillQuantity}
-                currency={defaultCurrency}
+                currency={currency}
                 currentTotal={subscriptionRoundedTotal}
                 hasSelectedProducts={hasSelectedProducts}
                 suggestedTotal={suggestedTotal}
@@ -1014,7 +1014,7 @@ export function SubscriptionInvoice({
                       walletDisabled={isWalletSelectionLocked}
                       walletPermissionWarning={walletPermissionWarning}
                       showPromotion
-                      currency={defaultCurrency}
+                      currency={currency}
                       promotionsAllowed={true}
                       selectedUserId={selectedUserId}
                       selectedPromotionId={selectedPromotionId}
@@ -1086,16 +1086,11 @@ export function SubscriptionInvoice({
                         onRoundUp={roundUpSubscription}
                         onRoundDown={roundDownSubscription}
                         onResetRounding={resetRoundingSubscription}
-                        showRoundingControls={
-                          totalBeforeRounding > 0 &&
-                          totalBeforeRounding % 1000 !== 0
-                        }
+                        showRoundingControls={canRound}
                         roundingDisabled={
-                          Math.abs(
-                            subscriptionRoundedTotal - totalBeforeRounding
-                          ) < 0.01
+                          subscriptionRoundedTotal === totalBeforeRounding
                         }
-                        currency={defaultCurrency}
+                        currency={currency}
                       />
 
                       <SubscriptionCreateAction

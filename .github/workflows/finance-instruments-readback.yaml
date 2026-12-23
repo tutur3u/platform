@@ -1,0 +1,195 @@
+name: Finance instruments production readback
+
+# Read-only. A pass proves three things at the time of the run: one lookup with
+# random IDs returned null to the service role, signed-out callers were refused,
+# and ENABLE_FINANCE_INSTRUMENTS was off on the serving Worker versions. It says
+# nothing about tables, triggers, RLS or other grants. It takes no inputs, keeps
+# no artifacts and prints fixed words, HTTP statuses and error codes only.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: finance-instruments-readback
+  cancel-in-progress: false
+
+jobs:
+  # Holds no production credential. A wrong ref or actor fails here instead of
+  # skipping, so a run that checked nothing cannot look successful.
+  verify-main-reachability:
+    name: Verify main reachability
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    outputs:
+      attempt: ${{ steps.attempt.outputs.attempt }}
+    steps:
+      - name: Verify main-only dispatch and commit reachability
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          const repo = process.env.GITHUB_REPOSITORY || '';
+          const ref = process.env.GITHUB_REF || '';
+          const targetSha = process.env.GITHUB_SHA || '';
+          const eventName = process.env.GITHUB_EVENT_NAME || '';
+          const token = process.env.GH_TOKEN || '';
+          const SHA = /^[a-f0-9]{40}$/u;
+          const fail = (msg) => { console.error(`::error::${msg}`); process.exit(1); };
+          if (repo !== 'tutur3u/platform') fail(`Unexpected repository: ${repo}`);
+          if (eventName !== 'workflow_dispatch') fail(`Disallowed event: ${eventName}`);
+          if (ref !== 'refs/heads/main') fail(`Disallowed ref: ${ref} (only refs/heads/main is allowed)`);
+          if (!SHA.test(targetSha)) fail(`Invalid GITHUB_SHA: ${targetSha}`);
+          if (!token) fail('Missing GITHUB_TOKEN');
+          const api = async (path) => {
+            const res = await fetch(`https://api.github.com/repos/${repo}/${path}`, {
+              headers: {
+                Authorization: `Bearer ${token}`,
+                Accept: 'application/vnd.github+json',
+                'User-Agent': 'tuturuuu-release-gate',
+              },
+              redirect: 'error',
+              signal: AbortSignal.timeout(10_000),
+            });
+            if (!res.ok) fail(`GitHub API ${path} returned ${res.status}`);
+            return res.json();
+          };
+          const refData = await api('git/ref/heads/main');
+          const main_sha = refData?.object?.sha || '';
+          if (refData?.ref !== 'refs/heads/main' || !SHA.test(main_sha)) fail('Cannot read refs/heads/main');
+          const TARGET_SHA = targetSha;
+          const cmp = await api(`compare/${TARGET_SHA}...${main_sha}`);
+          if (cmp?.status !== 'ahead' && cmp?.status !== 'identical') {
+            fail(`${TARGET_SHA} is not reachable from refs/heads/main (status=${cmp?.status}, behind=${cmp?.behind_by})`);
+          }
+          console.log(`Verified ${TARGET_SHA} reachable from refs/heads/main.`);
+          NODE
+      - name: Verify dispatch and both actors
+        shell: bash
+        env:
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          test "$GITHUB_REPOSITORY" = tutur3u/platform
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_REF_PROTECTED" = true
+          test "$GITHUB_REF" = refs/heads/main
+          for actor in "$GITHUB_ACTOR" "$TRIGGERING_ACTOR"; do
+            [[ "$actor" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]]
+            trusted=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$actor/permission" \
+              --jq '.user.type == "User" and (.permission == "admin" or .role_name == "maintain")')
+            test "$trusted" = true
+          done
+      - name: Record the attempt
+        id: attempt
+        shell: bash
+        run: echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+
+  lookup:
+    name: Transaction link lookup
+    needs: verify-main-reachability
+    if: >-
+      github.repository == 'tutur3u/platform' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref_protected &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: supabase-production-migrations
+    steps:
+      # A partial re-run keeps the gate's earlier output, so this refuses to
+      # join an old result with a new one. Re-run all jobs instead.
+      - name: Require one full attempt
+        shell: bash
+        env:
+          ADMITTED_ATTEMPT: ${{ needs.verify-main-reachability.outputs.attempt }}
+        run: test "$ADMITTED_ATTEMPT" = "$GITHUB_RUN_ATTEMPT"
+      - name: Verify dispatch and both actors
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          test "$GITHUB_REPOSITORY" = tutur3u/platform
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_REF_PROTECTED" = true
+          test "$GITHUB_REF" = refs/heads/main
+          for actor in "$GITHUB_ACTOR" "$TRIGGERING_ACTOR"; do
+            [[ "$actor" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]]
+            trusted=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$actor/permission" \
+              --jq '.user.type == "User" and (.permission == "admin" or .role_name == "maintain")')
+            test "$trusted" = true
+          done
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check the service, signed-out and keyless answers
+        env:
+          PRODUCTION_SUPABASE_PUBLISHABLE_KEY: ${{ vars.PRODUCTION_SUPABASE_PUBLISHABLE_KEY }}
+          PRODUCTION_SUPABASE_SECRET_KEY: ${{ secrets.PRODUCTION_SUPABASE_SECRET_KEY }}
+        run: node scripts/ci/finance-instruments-readback.mjs lookup
+
+  # One job per Worker, so a read token that does not cover Web fails only the
+  # Web result. Finance decides: Web does not read the flag.
+  flag:
+    name: Flag on ${{ matrix.worker }}
+    needs: verify-main-reachability
+    if: >-
+      github.repository == 'tutur3u/platform' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref_protected &&
+      github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        worker: [finance, web]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # This publishes nothing, so it leaves no deployment record. The
+    # environment's branch policy still applies.
+    environment:
+      name: wave1-finance-production
+      deployment: false
+    steps:
+      # A partial re-run keeps the gate's earlier output, so this refuses to
+      # join an old result with a new one. Re-run all jobs instead.
+      - name: Require one full attempt
+        shell: bash
+        env:
+          ADMITTED_ATTEMPT: ${{ needs.verify-main-reachability.outputs.attempt }}
+        run: test "$ADMITTED_ATTEMPT" = "$GITHUB_RUN_ATTEMPT"
+      - name: Verify dispatch and both actors
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+        run: |
+          test "$GITHUB_REPOSITORY" = tutur3u/platform
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_REF_PROTECTED" = true
+          test "$GITHUB_REF" = refs/heads/main
+          for actor in "$GITHUB_ACTOR" "$TRIGGERING_ACTOR"; do
+            [[ "$actor" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]]
+            trusted=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$actor/permission" \
+              --jq '.user.type == "User" and (.permission == "admin" or .role_name == "maintain")')
+            test "$trusted" = true
+          done
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check the flag on every serving version
+        env:
+          WAVE1_PRODUCTION_CLOUDFLARE_READ_TOKEN: ${{ secrets.WAVE1_PRODUCTION_CLOUDFLARE_READ_TOKEN }}
+          WORKER: ${{ matrix.worker }}
+        run: node scripts/ci/finance-instruments-readback.mjs flag "$WORKER"

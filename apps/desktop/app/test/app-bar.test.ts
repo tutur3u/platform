@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  BAR_APPS,
+  barAddress,
+  barAppAt,
+  barPageUrl,
+  drawnBeside,
+  inkOn,
+  isBarApp,
+} from '../src/main/app-bar.ts';
+import { isLauncherLink, placeOf } from '../src/main/app-place.ts';
+import { stringsFor } from '../src/main/strings.ts';
+
+test('each button opens its own app, in the workspace now open', () => {
+  for (const app of BAR_APPS) {
+    const url = barAddress(app, 'team-1');
+    assert.ok(isLauncherLink(url), url);
+    assert.equal(barAppAt(url), app);
+    if (app !== 'meet' && app !== 'apps')
+      assert.equal(placeOf(url)?.workspace, 'team-1');
+  }
+  assert.equal(
+    barAddress('calendar', null),
+    'https://tuturuuu.com/calendar/personal?source=sidebar-apps'
+  );
+});
+
+test('the bar names apps from the list and nothing else', () => {
+  assert.ok(isBarApp('mail'));
+  for (const bad of ['admin', 'toString', '__proto__', '', null, 3, {}])
+    assert.equal(isBarApp(bad), false);
+});
+
+test('the bar page runs no script and asks for nothing', () => {
+  for (const locale of ['en', 'vi']) {
+    const text = stringsFor(locale);
+    const page = decodeURIComponent(barPageUrl(text, locale));
+    assert.match(page, /default-src 'none'/);
+    assert.doesNotMatch(page, /<script|https?:|url\(/i);
+    for (const app of BAR_APPS)
+      assert.ok(page.includes(`data-app="${app}"`) && page.includes(text[app]));
+  }
+});
+
+test('a page is told about the bar only while the bar is beside it', () => {
+  for (const url of [
+    'https://tuturuuu.com/personal',
+    'https://meet.tuturuuu.com/',
+    'https://tuturuuu.com/calendar/personal',
+  ])
+    assert.equal(drawnBeside(url), 'apps', url);
+  for (const url of [
+    'https://tuturuuu.com/login',
+    'https://tuturuuu.com/finance/verify-token',
+    'https://tuturuuu.com/',
+    'https://evil.example/personal',
+    'data:text/html,offline',
+    '',
+  ])
+    assert.equal(drawnBeside(url), '', url);
+});
+
+test('the bar hides on sign-in pages and stays readable on any colour', () => {
+  assert.equal(barAppAt('https://tuturuuu.com/login'), null);
+  assert.equal(inkOn('#1d1a22'), '246 239 244');
+  assert.equal(inkOn('#fffbfa'), '38 33 43');
+});

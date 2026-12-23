@@ -10,7 +10,10 @@ import type { Tables } from '@tuturuuu/types/supabase';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { readLearnerCampusMap } from '@/lib/tutoring/learner-preferences';
-import { resolveTutoringReadScope } from '@/lib/tutoring/read-scope';
+import {
+  resolveTutoringEmailAccess,
+  resolveTutoringReadScope,
+} from '@/lib/tutoring/read-scope';
 import type { resolveTutoringRouteAccess } from '@/lib/tutoring/route-access';
 import { readAllRows, readByIds } from '../queue/all-rows';
 
@@ -169,7 +172,7 @@ export async function getTutoringData(
     ),
   ];
 
-  const [groupsResult, usersResult] = await Promise.all([
+  const [groupsResult, usersResult, canSeeEmail] = await Promise.all([
     readByIds<Pick<Tables<'workspace_user_groups'>, 'id' | 'name'>>(
       groupIds,
       (chunk) =>
@@ -186,6 +189,7 @@ export async function getTutoringData(
         .select('id,full_name,display_name,email')
         .in('id', chunk)
     ),
+    resolveTutoringEmailAccess({ request, access, sbAdmin }),
   ]);
 
   if (groupsResult.error || usersResult.error) {
@@ -200,7 +204,11 @@ export async function getTutoringData(
     (groupsResult.data ?? []).map((group) => [group.id, group])
   );
   const userMap = new Map(
-    (usersResult.data ?? []).map((user) => [user.id, user])
+    // Names fall back to the email, so it is dropped before they are built.
+    (usersResult.data ?? []).map((user) => [
+      user.id,
+      { ...user, email: canSeeEmail(user.id) ? user.email : null },
+    ])
   );
   const dataWithRelations = data.map((row) => ({
     ...row,

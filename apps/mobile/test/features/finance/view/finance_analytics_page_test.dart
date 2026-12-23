@@ -66,8 +66,12 @@ void main() {
       WidgetTester tester, {
       Brightness brightness = Brightness.light,
       Exception? failure,
+      String? currency,
     }) async {
-      final repository = FinanceSceneAnalyticsRepository(failure: failure);
+      final repository = FinanceSceneAnalyticsRepository(
+        failure: failure,
+        currency: currency,
+      );
       DesignRender.setSize(tester, DesignRender.sizes['phone']!);
       await tester.pumpWidget(
         DesignRenderApp(
@@ -139,6 +143,14 @@ void main() {
       await tester.tap(find.text('Year'));
       await tester.pumpAndSettle();
       expect(repository.requests, contains('flow:1-31:true'));
+    });
+
+    testWidgets('shows totals in the currency the server names', (
+      tester,
+    ) async {
+      await pump(tester, currency: 'USD');
+      expect(find.text(r'≈ $64,780,000.00'), findsOneWidget);
+      expect(find.textContaining('₫'), findsNothing);
     });
 
     testWidgets('shows the forbidden state without Retry', (tester) async {

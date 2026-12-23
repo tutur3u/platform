@@ -200,6 +200,7 @@ export function HiveStudio({
         bottom={
           <HiveStudioToolDock
             engine={engine}
+            onExpand={() => setBottomCollapsed(false)}
             onToggle={() => setBottomCollapsed(true)}
           />
         }

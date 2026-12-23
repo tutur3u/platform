@@ -4,8 +4,9 @@ import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-sess
 import '@tanstack/react-start/server-only';
 import { notFound, redirect } from '@tanstack/react-router';
 import {
+  deferSatelliteCurrentUser,
   getSatelliteAppSessionUser,
-  getSatelliteCurrentUser,
+  satelliteUserForActor,
 } from '@tuturuuu/satellite/auth';
 import { getPendingWorkspaceInvitation } from '@tuturuuu/satellite/workspace-invitation';
 import {
@@ -68,6 +69,9 @@ export async function loadMailWorkspace(
   }
   if (!workspace) throw notFound();
   if (!workspace.joined) throw redirect({ href: withAppBase('/') });
+  const profile = await timing.measure('profile', () =>
+    deferSatelliteCurrentUser('mail')
+  );
   const store = await cookies();
   const behavior = parseSidebarBehavior(store);
   return {
@@ -81,9 +85,8 @@ export async function loadMailWorkspace(
     notificationWebAppUrl: resolveNotificationWebAppUrl(),
     canConnectAccounts: isStaff && Boolean(workspace.personal),
     connectedByDefault: !isStaff,
-    profile: await timing.measure('profile', () =>
-      getSatelliteCurrentUser('mail')
-    ),
+    // Settles after the page is sent; see useDeferredUser.
+    profile: satelliteUserForActor(profile.read, user.id),
     behavior,
     behaviorUpdatedAt: getSidebarBehaviorUpdatedAt(store),
     defaultCollapsed: getSidebarCollapsedState(store, behavior),

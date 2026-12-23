@@ -258,7 +258,10 @@ describe('wallets route', () => {
     mocks.getFinanceRouteContext.mockResolvedValue({
       context: {
         normalizedWsId: 'ws-1',
-        permissions: withPermissions(['manage_finance']),
+        permissions: withPermissions([
+          'manage_finance',
+          'view_confidential_amount',
+        ]),
         sbAdmin: createAdminClient(),
         user: {
           id: 'user-1',

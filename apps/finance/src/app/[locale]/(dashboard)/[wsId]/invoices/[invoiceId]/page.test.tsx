@@ -32,7 +32,10 @@ function contextWithPermission(canViewInvoices: boolean) {
       withoutPermission: (permission: string) =>
         permission === 'view_invoices' && !canViewInvoices,
     },
+    // The context replaces a missing choice with UTC; the workspace does not.
+    timezone: 'UTC',
     user: { email: 'member@example.com', id: 'user-1' },
+    workspace: { timezone: null },
     wsId: 'workspace-resolved',
   };
 }
@@ -70,6 +73,7 @@ describe('Finance invoice detail access', () => {
       currency: 'VND',
       invoiceId: 'invoice-1',
       locale: 'en',
+      timezone: null,
       wsId: 'workspace-resolved',
     });
   });

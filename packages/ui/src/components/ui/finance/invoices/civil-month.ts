@@ -1,3 +1,5 @@
+import { resolveClassTimezone } from '@tuturuuu/utils/class-day';
+
 const MONTH_VALUE_PATTERN = /^(\d{4})-(\d{2})$/;
 const DATE_VALUE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T\s])/;
 
@@ -176,19 +178,10 @@ export const formatCoverageRangeLabel = ({
   )}`;
 };
 
+/** Billing months follow the same zone as class days. */
 export const resolveBillingTimezone = (
   timezone: string | null | undefined
-): string => {
-  const trimmed = timezone?.trim();
-  if (!trimmed || trimmed === 'auto') return 'UTC';
-
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: trimmed }).format(new Date(0));
-    return trimmed;
-  } catch {
-    return 'UTC';
-  }
-};
+): string => resolveClassTimezone(timezone?.trim());
 
 export const getCurrentBillingDate = (
   timezone: string | null | undefined,

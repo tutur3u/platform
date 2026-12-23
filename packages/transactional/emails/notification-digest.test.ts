@@ -430,6 +430,78 @@ describe('notification-digest utilities', () => {
     });
   });
 
+  describe('time zones in the summary email', () => {
+    const at = (id: string, createdAt: string): NotificationItem => ({
+      id,
+      type: 'task_assigned',
+      title: `Task ${id}`,
+      createdAt,
+    });
+    // Some ICU versions put a narrow no-break space before AM and PM.
+    const range = (timeZone: string | undefined, ...times: string[]) =>
+      formatTimeRange(
+        undefined,
+        undefined,
+        times.map((time, index) => at(String(index), time)),
+        timeZone
+      ).replace(/\s+/gu, ' ');
+
+    it.each([
+      {
+        name: 'a single time',
+        times: ['2026-12-22T10:00:00Z'],
+        utc: 'Dec 22 at 10:00 AM UTC',
+        vietnam: 'Dec 22 at 5:00 PM GMT+7',
+      },
+      {
+        name: 'a range that is on the next day for the reader',
+        times: ['2026-12-22T17:30:00Z', '2026-12-22T19:00:00Z'],
+        utc: 'Dec 22, 5:30 PM - 7:00 PM UTC',
+        vietnam: 'Dec 23, 12:30 AM - 2:00 AM GMT+7',
+      },
+      {
+        name: 'a range that crosses midnight for the reader',
+        times: ['2026-12-22T16:00:00Z', '2026-12-22T18:00:00Z'],
+        utc: 'Dec 22, 4:00 PM - 6:00 PM UTC',
+        vietnam: 'Dec 22 - Dec 23 (GMT+7)',
+      },
+    ])('follows the zone and names it for $name', ({ times, utc, vietnam }) => {
+      expect(range('UTC', ...times)).toBe(utc);
+      expect(range('Asia/Ho_Chi_Minh', ...times)).toBe(vietnam);
+    });
+
+    it('applies the zone to the batch window', () => {
+      expect(
+        formatTimeRange(
+          '2026-12-22T17:30:00Z',
+          '2026-12-22T19:00:00Z',
+          undefined,
+          'Asia/Ho_Chi_Minh'
+        ).replace(/\s+/gu, ' ')
+      ).toBe('Dec 23, 12:30 AM - 2:00 AM GMT+7');
+    });
+
+    it("uses the server's zone, with its name, when no zone is given", () => {
+      const time = '2026-12-22T10:00:00Z';
+      const serverZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+      expect(range(undefined, time)).toBe(range(serverZone, time));
+      expect(range(undefined, time)).toMatch(/ [AP]M \S+$/u);
+    });
+
+    it('shows the header range and older items in the given zone', async () => {
+      const html = await render(
+        NotificationDigestEmail({
+          notifications: [at('1', '2025-12-22T18:00:00Z')],
+          timeZone: 'Asia/Ho_Chi_Minh',
+        })
+      );
+
+      expect(html.replace(/\s+/gu, ' ')).toContain('Dec 23 at 1:00 AM GMT+7');
+      expect(html).toContain('>Dec 23<');
+    });
+  });
+
   describe('task_moved list names in subject', () => {
     const createNotification = (
       type: string,

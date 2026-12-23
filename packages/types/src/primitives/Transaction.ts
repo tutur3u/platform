@@ -24,6 +24,13 @@ export interface Transaction {
   id?: string;
   href?: string;
   amount?: number;
+  /**
+   * The amount in `report_currency`, at the rate of its own day. Null when the
+   * amount is hidden or has no rate.
+   */
+  report_amount?: number | null;
+  /** Currency of the totals. Absent while the server cannot name it. */
+  report_currency?: string;
   description?: string;
   category_id?: string;
   category?: string;

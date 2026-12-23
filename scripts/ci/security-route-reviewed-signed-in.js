@@ -1,9 +1,7 @@
 const { createHash } = require('node:crypto');
 const fs = require('node:fs');
-const path = require('node:path');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const SHA256 = /^[a-f0-9]{64}$/;
 const REVIEW_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const BRIDGE_PREFIX = '@tuturuuu/start-bridge/';
 
@@ -317,24 +315,6 @@ function reviewDateIsCurrent(reviewBy, now) {
   return deadline >= today && deadline <= today + 30 * DAY_MS;
 }
 
-function matchesReviewedImport(root, route, file, expectedDigest) {
-  if (
-    file === route ||
-    !file.split('/').every((part) => part && part !== '.' && part !== '..') ||
-    /[\\:]/.test(file) ||
-    typeof expectedDigest !== 'string' ||
-    !SHA256.test(expectedDigest)
-  ) {
-    return false;
-  }
-  try {
-    const contents = readRegularFile(path.join(root, file));
-    return contents !== null && digest(contents) === expectedDigest;
-  } catch {
-    return false;
-  }
-}
-
 // Opens the path once without following a final symlink, then checks and reads
 // that same handle, so the file that is checked is the file that is hashed.
 // O_NONBLOCK lets a FIFO open without waiting for a writer; fstat then rejects it.
@@ -351,7 +331,9 @@ function readRegularFile(absolute) {
   }
 }
 
-function matchesReviewedSignedIn(root, route, contents, entry, now) {
+// Whether the route itself still matches its review. The shared files it names
+// are checked separately, once each, by security-route-shared-reviews.js.
+function routeReviewIsCurrent(route, contents, entry, now) {
   return (
     typeof entry?.scope === 'string' &&
     Boolean(entry.scope.trim()) &&
@@ -359,14 +341,16 @@ function matchesReviewedSignedIn(root, route, contents, entry, now) {
     Boolean(entry.reviewer.trim()) &&
     reviewDateIsCurrent(entry.review_by, now) &&
     entry.digest === digest(contents) &&
-    entry.imports !== null &&
-    typeof entry.imports === 'object' &&
-    Object.getPrototypeOf(entry.imports) === Object.prototype &&
-    Object.keys(entry.imports).length > 0 &&
-    Object.entries(entry.imports).every(([file, expectedDigest]) =>
-      matchesReviewedImport(root, route, file, expectedDigest)
-    )
+    Array.isArray(entry.imports) &&
+    entry.imports.length > 0 &&
+    entry.imports.every((file) => typeof file === 'string' && file !== route)
   );
 }
 
-module.exports = { digest, matchesReviewedSignedIn, REVIEWED_SIGNED_IN_ROUTES };
+module.exports = {
+  digest,
+  readRegularFile,
+  reviewDateIsCurrent,
+  REVIEWED_SIGNED_IN_ROUTES,
+  routeReviewIsCurrent,
+};

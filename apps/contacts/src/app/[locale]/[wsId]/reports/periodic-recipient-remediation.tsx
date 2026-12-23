@@ -194,14 +194,11 @@ function RecipientForm({
   const inFlight = useRef(false);
   const baseline = useRef(user).current;
   const emailChanged = email.trim() !== (baseline.email ?? '');
-  const changed =
-    emailChanged || displayName.trim() !== (baseline.display_name ?? '');
+  const nameChanged = displayName.trim() !== (baseline.display_name ?? '');
+  const changed = emailChanged || nameChanged;
   const save = async () => {
     if (inFlight.current || !changed || (emailChanged && !confirmed)) return;
-    if (
-      (emailChanged || email.trim()) &&
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
-    ) {
+    if (emailChanged && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       setError('recipient_email_invalid');
       return;
     }
@@ -221,14 +218,15 @@ function RecipientForm({
       if (
         latest.id !== intent.userId ||
         latest.email !== baseline.email ||
+        latest.has_email !== baseline.has_email ||
         latest.display_name !== baseline.display_name
       ) {
         setError('recipient_changed');
         return;
       }
       await updateWorkspaceUser(intent.wsId, intent.userId, {
-        display_name: displayName.trim() || null,
-        email: email.trim() || null,
+        ...(nameChanged && { display_name: displayName.trim() || null }),
+        ...(emailChanged && { email: email.trim() }),
       });
       assertActive();
       onSaved();
@@ -284,8 +282,15 @@ function RecipientForm({
             setConfirmed(false);
           }}
           autoComplete="off"
-          aria-describedby={`${id}-notice`}
+          aria-describedby={
+            baseline.has_email ? `${id}-on-file ${id}-notice` : `${id}-notice`
+          }
         />
+        {baseline.has_email && (
+          <p id={`${id}-on-file`} className="text-muted-foreground text-sm">
+            {t('recipient_email_on_file')}
+          </p>
+        )}
       </div>
       <p id={`${id}-notice`} className="text-muted-foreground text-sm">
         {t('recipient_save_notice')}

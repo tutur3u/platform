@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PiggyBank, Plus } from '@tuturuuu/icons';
 import { deleteBudget, listBudgets } from '@tuturuuu/internal-api';
 import type { FinanceBudget } from '@tuturuuu/types';
+import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import { Card } from '@tuturuuu/ui/card';
 import {
@@ -37,11 +38,10 @@ interface BudgetsPageProps {
 
 export default function BudgetsPage({
   wsId,
-  currency = 'USD',
+  currency: defaultCurrency = 'USD',
   searchParams,
 }: BudgetsPageProps) {
   const t = useTranslations('finance-budgets');
-  const locale = getCurrencyLocale(currency);
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(
     searchParams.create === 'budget'
   );
@@ -59,6 +59,12 @@ export default function BudgetsPage({
     queryKey: ['budgets', wsId],
     queryFn: () => listBudgets(wsId),
   });
+  // A budget keeps its own currency, and a new one starts in the report currency.
+  const currencyOf = (budget: FinanceBudget) =>
+    budget.currency ?? defaultCurrency;
+  const currencies = budgets?.length
+    ? [...new Set(budgets.map(currencyOf))]
+    : [defaultCurrency];
 
   const deleteBudgetMutation = useMutation({
     mutationFn: async (id: string) => {
@@ -82,7 +88,16 @@ export default function BudgetsPage({
     <div className="space-y-6">
       <FinancePageHeader
         title={t('plural')}
-        description={t('title_description')}
+        description={
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <span>{t('title_description')}</span>
+            {currencies.map((currency) => (
+              <Badge key={currency} variant="secondary">
+                {currency}
+              </Badge>
+            ))}
+          </span>
+        }
         actions={
           <Dialog
             open={isCreateDialogOpen}
@@ -100,6 +115,7 @@ export default function BudgetsPage({
               </DialogHeader>
               <BudgetForm
                 wsId={wsId}
+                currency={defaultCurrency}
                 onSuccess={() => setIsCreateDialogOpen(false)}
               />
             </DialogContent>
@@ -122,19 +138,15 @@ export default function BudgetsPage({
         </div>
       ) : budgets && budgets.length > 0 ? (
         <div className="space-y-4">
-          <BudgetsSummary
-            budgets={budgets}
-            currency={currency}
-            locale={locale}
-          />
+          <BudgetsSummary budgets={budgets} currency={defaultCurrency} />
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {budgets.map((budget) => (
               <BudgetCard
                 key={budget.id}
                 budget={budget}
-                currency={currency}
+                currency={currencyOf(budget)}
                 deletingId={deletingId}
-                locale={locale}
+                locale={getCurrencyLocale(currencyOf(budget))}
                 onDelete={(id) => deleteBudgetMutation.mutate(id)}
                 onEdit={setEditingBudget}
               />
@@ -159,6 +171,7 @@ export default function BudgetsPage({
           {editingBudget && (
             <BudgetForm
               wsId={wsId}
+              currency={currencyOf(editingBudget)}
               budgetId={editingBudget.id}
               initialData={{
                 name: editingBudget.name,

@@ -52,4 +52,39 @@ describe('TransactionStatistics', () => {
     expect(screen.getByText('$40')).toBeVisible();
     expect(screen.getByText('+$60')).toBeVisible();
   });
+
+  it('shows totals in the currency they were added up in', () => {
+    document.cookie = 'finance-confidential-mode=false;path=/;Secure';
+
+    render(
+      <TransactionStatistics
+        currency="VND"
+        stats={{ ...stats, currency: 'USD' }}
+        transactions={[]}
+      />
+    );
+
+    expect(screen.getByText('$100')).toBeVisible();
+  });
+
+  it('adds loaded rows in the currency the server converts them into', () => {
+    document.cookie = 'finance-confidential-mode=false;path=/;Secure';
+
+    render(
+      <TransactionStatistics
+        currency="VND"
+        transactions={[
+          {
+            amount: 50_000,
+            id: 'cash',
+            report_amount: 2,
+            report_currency: 'USD',
+            wallet_currency: 'VND',
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByText('≈ $2')).toBeVisible();
+  });
 });

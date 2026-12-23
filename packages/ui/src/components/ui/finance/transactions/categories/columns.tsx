@@ -68,6 +68,14 @@ function CategoryCountCell({ count }: { count: number }) {
   );
 }
 
+/**
+ * The API leaves totals out when it cannot limit them to the transactions this
+ * member may see. A zero would claim there are none.
+ */
+function UnavailableTotal({ label }: { label: string }) {
+  return <div className="text-muted-foreground">{label}</div>;
+}
+
 export const transactionCategoryColumns = ({
   t,
   namespace,
@@ -181,8 +189,11 @@ export const transactionCategoryColumns = ({
         />
       ),
       cell: ({ row }) => {
-        const count = Number(row.getValue('transaction_count')) || 0;
-        return <CategoryCountCell count={count} />;
+        const count = row.original.transaction_count;
+        if (count == null) {
+          return <UnavailableTotal label={t(`${namespace}.not_available`)} />;
+        }
+        return <CategoryCountCell count={Number(count) || 0} />;
       },
     },
     {
@@ -195,12 +206,15 @@ export const transactionCategoryColumns = ({
         />
       ),
       cell: ({ row }) => {
-        const amount = Number(row.getValue('amount')) || 0;
+        const { amount } = row.original;
+        if (amount == null) {
+          return <UnavailableTotal label={t(`${namespace}.not_available`)} />;
+        }
         const isExpense = Boolean(row.original.is_expense);
 
         return (
           <CategoryAmountCell
-            amount={amount}
+            amount={Number(amount) || 0}
             currency={currency}
             isExpense={isExpense}
           />

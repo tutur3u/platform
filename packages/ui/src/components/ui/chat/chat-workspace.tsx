@@ -10,8 +10,10 @@ import { Button } from '../button';
 import { toast } from '../sonner';
 import { ChatAgentDetailsSidebar } from './chat-agent-details-sidebar';
 import { ChatAiDetailsSidebar } from './chat-ai-details-sidebar';
+import { ChatConversationNotice } from './chat-conversation-notice';
 import { ChatConversationThread } from './chat-conversation-thread';
 import { ChatExternalContextSidebar } from './chat-external-context-sidebar';
+import { LoadingState } from './chat-loading-state';
 import { ChatSharedContentSidebar } from './chat-shared-content-sidebar';
 import { ChatConversationFilterMenu, ChatSidebar } from './chat-sidebar';
 import { ChatHeader, EmptyConversationState } from './chat-workspace-header';
@@ -28,23 +30,31 @@ import {
   useGenerateChatConversationTitle,
   useInfiniteChatConversations,
   useInfiniteChatMessages,
-  useMarkChatConversationRead,
   useOpenChatAttachment,
   useToggleChatReaction,
   useUpdateChatConversation,
   useUploadChatAttachment,
 } from './hooks';
-import { type ChatDetailsTarget, replaceChatSelection } from './selection';
+import {
+  type ChatDetailsTarget,
+  isLeavingChatConversation,
+  replaceChatSelection,
+} from './selection';
+import { useChatNotice } from './use-chat-notice';
+import { useLinkedConversation } from './use-linked-conversation';
+import { useMarkVisibleConversationRead } from './use-mark-visible-conversation-read';
 import {
   CHAT_CONVERSATION_TYPE_FILTERS,
   type ChatConversationArchiveFilter,
   type ChatConversationScope,
   canPersistChatReadState,
   filterChatConversations,
+  getChatConversationScope,
   getChatConversationTypesForScope,
   getChatSelectionStorageKey,
   getChatSourceGroupStorageKey,
   getConversationTitle,
+  isArchivedPersonalChat,
   isPostgresUuid,
   isReadOnlyChatConversation,
   normalizeChatConversationScope,
@@ -118,10 +128,6 @@ export function ChatWorkspace({
     () => conversations.map((conversation) => conversation.id),
     [conversations]
   );
-  const conversationIds = useMemo(
-    () => new Set(conversationIdList),
-    [conversationIdList]
-  );
   const requestedConversationId = searchParams.get('conversationId');
   const selectionStorageKey = conversationScope
     ? getChatSelectionStorageKey(wsId, conversationScope)
@@ -129,37 +135,34 @@ export function ChatWorkspace({
   const sourceGroupStorageKey = conversationScope
     ? getChatSourceGroupStorageKey(wsId, conversationScope)
     : null;
-  const requestedConversationPending = Boolean(
-    requestedConversationId &&
-    !conversationIds.has(requestedConversationId) &&
-    conversationsQuery.isFetching
-  );
-  const selectedConversationId = resolveChatConversationSelection({
+  const linked = useLinkedConversation({
+    conversationId: requestedConversationId,
+    conversations: allConversations,
+    listPending: conversationsQuery.isPending,
+    scope: conversationScope === 'external' ? 'external' : undefined,
+    wsId,
+  });
+  const linkedScope = linked.conversation
+    ? getChatConversationScope(linked.conversation)
+    : null;
+  const linkedAllowed =
+    !enforcedConversationScope || linkedScope === enforcedConversationScope;
+  const defaultConversationId = resolveChatConversationSelection({
     conversationIds: conversationIdList,
-    requestedConversationId,
     storedConversationId,
   });
-  const selectedConversation = useMemo(() => {
-    if (requestedConversationPending) return null;
-
-    if (selectedConversationId && conversationIds.has(selectedConversationId)) {
-      return (
-        conversations.find((item) => item.id === selectedConversationId) ??
-        conversations[0] ??
-        null
-      );
-    }
-
-    return conversations[0] ?? null;
-  }, [
-    conversationIds,
-    conversations,
-    requestedConversationPending,
-    selectedConversationId,
-  ]);
+  const selectedConversation = requestedConversationId
+    ? linkedAllowed
+      ? linked.conversation
+      : null
+    : (conversations.find((item) => item.id === defaultConversationId) ?? null);
   const activeConversationId = selectedConversation?.id ?? null;
-  const activeNativeConversationId = isPostgresUuid(activeConversationId)
-    ? activeConversationId
+  // Nothing is asked about an archived direct or group chat: the server refuses.
+  const readableConversationId = isArchivedPersonalChat(selectedConversation)
+    ? null
+    : activeConversationId;
+  const activeNativeConversationId = isPostgresUuid(readableConversationId)
+    ? readableConversationId
     : null;
   const conversationReadOnly = isReadOnlyChatConversation(selectedConversation);
   const selectedReadOnly = readOnly || conversationReadOnly;
@@ -178,7 +181,7 @@ export function ChatWorkspace({
   const selectedExternalConversation =
     selectedConversation?.metadata.externalChat === true;
   const messagesQuery = useInfiniteChatMessages({
-    conversationId: selectedVirtualReadOnly ? null : activeConversationId,
+    conversationId: selectedVirtualReadOnly ? null : readableConversationId,
     wsId,
   });
   const fetchedMessages = selectedVirtualReadOnly
@@ -211,10 +214,6 @@ export function ChatWorkspace({
     conversationId: activeConversationId,
     wsId,
   });
-  const { mutate: markConversationRead } = useMarkChatConversationRead({
-    conversationId: activeConversationId,
-    wsId,
-  });
   const searchQuery = useChatMessageSearch({
     query: searchValue,
     wsId,
@@ -238,12 +237,15 @@ export function ChatWorkspace({
   const detailsOpen = Boolean(
     (selectedExternalConversation
       ? externalDetailsOpen
-      : sharedContentOpen || agentDetailsOpen) && activeConversationId
+      : sharedContentOpen || agentDetailsOpen) && readableConversationId
   );
 
   const realtime = useChatRealtime(wsId, {
-    activeConversationId,
-    conversations: allConversations,
+    activeConversationId: readableConversationId,
+    conversations:
+      selectedConversation && !allConversations.includes(selectedConversation)
+        ? [...allConversations, selectedConversation]
+        : allConversations,
   });
 
   useEffect(() => {
@@ -261,13 +263,29 @@ export function ChatWorkspace({
   useEffect(() => {
     if (!activeConversationId) return;
     if (!storedSelectionLoaded && !requestedConversationId) return;
-    if (requestedConversationPending) return;
 
-    if (selectionStorageKey) {
-      localStorage.setItem(selectionStorageKey, activeConversationId);
+    if (requestedConversationId) {
+      // A link may name a conversation of another list, such as a channel in a
+      // personal workspace. Show that list, so both sides agree.
+      if (isLeavingChatConversation(requestedConversationId, searchParams))
+        return;
+      if (conversationScope && linkedScope && linkedScope !== conversationScope)
+        replaceChatSelection({
+          conversationId: requestedConversationId,
+          details:
+            requestedDetails === 'agent' || requestedDetails === 'external'
+              ? requestedDetails
+              : null,
+          pathname,
+          router,
+          scope: linkedScope,
+          searchParams,
+          storageKey: getChatSelectionStorageKey(wsId, linkedScope),
+        });
+      else if (selectionStorageKey)
+        localStorage.setItem(selectionStorageKey, requestedConversationId);
+      return;
     }
-
-    if (requestedConversationId === activeConversationId) return;
 
     replaceChatSelection({
       conversationId: activeConversationId,
@@ -278,34 +296,29 @@ export function ChatWorkspace({
     });
   }, [
     activeConversationId,
+    conversationScope,
+    linkedScope,
     pathname,
     requestedConversationId,
+    requestedDetails,
     router,
     searchParams,
     selectionStorageKey,
     storedSelectionLoaded,
-    requestedConversationPending,
+    wsId,
   ]);
 
-  useEffect(() => {
-    if (
-      !canPersistChatReadState({
-        externalChat: selectedExternalConversation,
-        hasMembership: selectedMembership,
-        readOnly: conversationReadOnly,
-      })
-    )
-      return;
-    if (!activeNativeConversationId || !latestPersistedMessageId) return;
-    markConversationRead(latestPersistedMessageId);
-  }, [
-    activeNativeConversationId,
-    latestPersistedMessageId,
-    markConversationRead,
-    selectedMembership,
-    selectedExternalConversation,
-    conversationReadOnly,
-  ]);
+  useMarkVisibleConversationRead({
+    conversationId: canPersistChatReadState({
+      externalChat: selectedExternalConversation,
+      hasMembership: selectedMembership,
+      readOnly: conversationReadOnly,
+    })
+      ? activeNativeConversationId
+      : null,
+    messageId: latestPersistedMessageId,
+    wsId,
+  });
 
   const selectedTitle = selectedConversation
     ? getConversationTitle(selectedConversation, currentUserId, {
@@ -317,6 +330,22 @@ export function ChatWorkspace({
         group: t('group_chat'),
       })
     : t('title');
+
+  const { notice, titleRef } = useChatNotice({
+    conversation: selectedConversation,
+    currentUserId,
+    linked,
+    onShowConversations: () =>
+      replaceChatSelection({
+        conversationId: null,
+        pathname,
+        router,
+        searchParams,
+        storageKey: selectionStorageKey,
+      }),
+    requested: Boolean(requestedConversationId),
+    wsId,
+  });
 
   async function handleOpenAttachment(attachment: ChatAttachment) {
     try {
@@ -538,9 +567,11 @@ export function ChatWorkspace({
           onUpdateConversation={handleUpdateConversation}
           sharedContentOpen={detailsOpen}
           title={selectedTitle}
+          titleRef={titleRef}
         />
 
-        {selectedConversation ? (
+        <ChatConversationNotice notice={notice} />
+        {notice ? null : selectedConversation ? (
           <ChatConversationThread
             conversationId={selectedConversation.id}
             currentUserId={currentUserId}
@@ -566,6 +597,10 @@ export function ChatWorkspace({
             readOnly={selectedReadOnly}
             wsId={wsId}
           />
+        ) : requestedConversationId ? (
+          <div className="min-h-0 flex-1">
+            <LoadingState srLabel={t('loading_messages')} />
+          </div>
         ) : (
           <EmptyConversationState
             onCreate={
@@ -597,7 +632,7 @@ export function ChatWorkspace({
         />
       ) : (
         <ChatSharedContentSidebar
-          conversationId={activeConversationId}
+          conversationId={readableConversationId}
           onOpenAttachment={handleOpenAttachment}
           open={detailsOpen}
           wsId={wsId}

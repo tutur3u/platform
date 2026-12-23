@@ -1,4 +1,5 @@
 import { CalendarDays, CheckSquare } from '@tuturuuu/icons';
+import { useDeferredUser } from '@tuturuuu/satellite/use-deferred-user';
 import { RealtimeLogProvider } from '@tuturuuu/supabase/next/realtime-log-provider';
 import { WorkspacePresenceProvider } from '@tuturuuu/tasks-ui/tu-do/providers/workspace-presence-provider';
 import { CalendarSyncProvider } from '@tuturuuu/ui/hooks/use-calendar-sync';
@@ -25,11 +26,17 @@ export function WorkspaceView({
 }) {
   const t = useTranslations('sidebar_tabs');
   const { workspace, user } = model;
+  const profile = useDeferredUser(model.profile, user.id);
   const slug = toWorkspaceSlug(workspace.id, {
     personal: !!workspace.personal,
   });
   const userPopover = (
-    <UserNavClient user={model.profile} locale={locale} hideMetadata />
+    <UserNavClient
+      user={profile.account}
+      loading={profile.pending}
+      locale={locale}
+      hideMetadata
+    />
   );
   const notifications = <NotificationPopover userId={user.id} />;
   return (
@@ -65,7 +72,11 @@ export function WorkspaceView({
               actions={
                 <div className="flex w-full items-center gap-1">
                   <div className="min-w-0 flex-1">
-                    <UserNavClient user={model.profile} locale={locale} />
+                    <UserNavClient
+                      user={profile.account}
+                      loading={profile.pending}
+                      locale={locale}
+                    />
                   </div>
                   {notifications}
                 </div>
@@ -80,7 +91,7 @@ export function WorkspaceView({
                   enabled={!workspace.personal}
                 >
                   <SettingsDialogHost
-                    user={model.profile}
+                    user={profile.account}
                     wsId={workspace.id}
                   />
                   {children}

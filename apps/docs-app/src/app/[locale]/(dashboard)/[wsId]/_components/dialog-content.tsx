@@ -21,6 +21,7 @@ import {
 import { useForm } from '@tuturuuu/ui/hooks/use-form';
 import { Input } from '@tuturuuu/ui/input';
 import { zodResolver } from '@tuturuuu/ui/resolvers';
+import { toast } from '@tuturuuu/ui/sonner';
 import { useRouter } from '@/i18n/routing';
 import { docsKeys } from '../_lib/queries';
 import { useTranslations } from 'next-intl';
@@ -62,6 +63,7 @@ export default function MyDialogContent({ wsId }: MyDialogContentProps) {
     } catch (error) {
       setLoading(false);
       console.error('Failed to create document:', error);
+      toast.error(t('documents.create-document-error'));
     }
   };
 
@@ -111,11 +113,7 @@ async function createDocumentAction(
   router: ReturnType<typeof useRouter>,
   callback: () => void
 ) {
-  try {
-    const { id } = await createWorkspaceDocument(wsId, { name: documentName });
-    callback();
-    router.push(`/${wsId}/${id}`);
-  } catch (error) {
-    console.error('Error creating document:', error);
-  }
+  const { id } = await createWorkspaceDocument(wsId, { name: documentName });
+  callback();
+  router.push(`/${wsId}/${id}`);
 }

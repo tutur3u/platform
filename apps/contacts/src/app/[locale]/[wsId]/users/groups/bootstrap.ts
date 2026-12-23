@@ -11,6 +11,7 @@ import {
   countUserGroupsForTable,
   listUserGroupsForTable,
 } from '@tuturuuu/users-core/lib/user-groups/table-repository';
+import { getWorkspaceToday } from '@/lib/attendance-today';
 
 export type UserGroupStatusFilter = 'all' | 'active' | 'archived';
 
@@ -44,7 +45,7 @@ export async function loadInitialUserGroups({
       100
     );
 
-    const [fetchedGroups, filteredCount] = await Promise.all([
+    const [fetchedGroups, filteredCount, today] = await Promise.all([
       listUserGroupsForTable({
         accessibleGroupIds,
         client: sbAdmin,
@@ -61,12 +62,12 @@ export async function loadInitialUserGroups({
         status,
         wsId,
       }),
+      getWorkspaceToday(sbAdmin, wsId),
     ]);
 
     let groups = fetchedGroups as UserGroup[];
     if (groups.length > 0) {
       const groupIds = groups.map((group) => group.id);
-      const today = new Date().toISOString().split('T')[0] ?? '';
       const [managersByGroup, countManagers, attendanceByGroup] =
         await Promise.all([
           fetchManagersForGroups(sbAdmin, groupIds),

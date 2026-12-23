@@ -362,7 +362,12 @@ async function publish({
         observeRead: read,
         readOptions: historyReadOptions,
         requireOwnerBaseline: needsOwnerBaseline(env, app),
-        ...(await servingProof({ rollback, versionItems, observedVersions })),
+        ...(await servingProof({
+          app,
+          rollback,
+          versionItems,
+          observedVersions,
+        })),
         preflightDeadline: deadline,
         preflightLimitMs: preflightTimeoutMs,
         onRestoredReceipt: (receipt, context) => {

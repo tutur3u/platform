@@ -30,6 +30,7 @@ import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { useEffect, useMemo, useState } from 'react';
+import { HiddenWalletBalance } from '../../shared/hidden-wallet-balance';
 import { useFinanceBalanceMode } from '../../shared/use-finance-balance-mode';
 import {
   getWalletBalanceTone,
@@ -47,6 +48,7 @@ type WalletInput = {
   balance?: number | null;
   currency: string;
   id: string;
+  is_balance_hidden?: boolean;
   name?: string | null;
 };
 
@@ -87,6 +89,7 @@ export function WalletTotalCheckDialog({
             balance: wallet.balance,
             currency: wallet.currency || currency,
             id: wallet.id,
+            is_balance_hidden: wallet.is_balance_hidden,
             name: wallet.name,
           },
         ];
@@ -299,6 +302,7 @@ function WalletTotalCheckRow({
     contextBalance,
     displayBalance,
     hasAuditedBalance,
+    isBalanceHidden,
     usesAuditedBalance,
   } = resolveWalletBalanceForMode(wallet, isAuditedMode ? 'audited' : 'ledger');
   const displayTone = getWalletBalanceTone(displayBalance);
@@ -316,18 +320,22 @@ function WalletTotalCheckRow({
         <div className="min-w-0">
           <div className="truncate font-medium text-sm">{wallet.name}</div>
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
-            <AmountBadge
-              amount={displayBalance}
-              currency={wallet.currency}
-              icon={
-                displayTone === 'positive' ? (
-                  <TrendingUp className="h-3 w-3" />
-                ) : displayTone === 'negative' ? (
-                  <TrendingDown className="h-3 w-3" />
-                ) : undefined
-              }
-              label={usesAuditedBalance ? t('audited') : t('ledger')}
-            />
+            {isBalanceHidden ? (
+              <HiddenWalletBalance />
+            ) : (
+              <AmountBadge
+                amount={displayBalance}
+                currency={wallet.currency}
+                icon={
+                  displayTone === 'positive' ? (
+                    <TrendingUp className="h-3 w-3" />
+                  ) : displayTone === 'negative' ? (
+                    <TrendingDown className="h-3 w-3" />
+                  ) : undefined
+                }
+                label={usesAuditedBalance ? t('audited') : t('ledger')}
+              />
+            )}
             {showAuditContext && contextBalance !== null && (
               <>
                 <AmountBadge

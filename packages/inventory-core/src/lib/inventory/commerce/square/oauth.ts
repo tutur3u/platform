@@ -59,21 +59,52 @@ export async function createInventorySquareOAuthStart({
   };
 }
 
+/** The workspace a pending connection belongs to, so its caller can be checked. */
+export async function getInventorySquareOAuthWorkspaceId(state: string) {
+  const privateAdmin = await getPrivateAdmin();
+  const { data, error } = (await privateAdmin
+    .from('inventory_square_oauth_states' as never)
+    .select('ws_id')
+    .eq('state', state)
+    .is('consumed_at', null)
+    .maybeSingle()) as {
+    data: Pick<SquareOAuthStateRow, 'ws_id'> | null;
+    error: SupabaseErrorLike;
+  };
+
+  if (error) throw new Error(error.message ?? 'OAuth failed');
+  return data?.ws_id ?? null;
+}
+
+/**
+ * Finishes a connection for the person who started it. The caller must have
+ * checked that `userId` may manage inventory setup in `wsId`.
+ */
 export async function completeInventorySquareOAuthCallback({
   code,
   origin,
   state,
+  userId,
+  wsId,
 }: {
   code: string;
   origin: string;
   state: string;
+  userId: string;
+  wsId: string;
 }) {
   const privateAdmin = await getPrivateAdmin();
+  const now = new Date().toISOString();
+  // One conditional update claims the state, so of two callbacks only one wins.
   const result = (await privateAdmin
     .from('inventory_square_oauth_states' as never)
-    .select('state, ws_id, environment, created_by, return_to, expires_at')
+    .update({ consumed_at: now } as never)
     .eq('state', state)
+    .eq('ws_id', wsId)
+    .eq('created_by', userId)
     .is('consumed_at', null)
+    .gt('expires_at', now)
+    .select('state, ws_id, environment, created_by, return_to, expires_at')
     .maybeSingle()) as {
     data: SquareOAuthStateRow | null;
     error: SupabaseErrorLike;
@@ -81,9 +112,6 @@ export async function completeInventorySquareOAuthCallback({
 
   if (result.error) throw new Error(result.error.message ?? 'OAuth failed');
   if (!result.data) throw new Error('Square OAuth state is invalid');
-  if (new Date(result.data.expires_at).getTime() < Date.now()) {
-    throw new Error('Square OAuth state expired');
-  }
 
   const config = await getSquareOAuthAppConfig({
     environment: result.data.environment,
@@ -117,11 +145,6 @@ export async function completeInventorySquareOAuthCallback({
     environment: result.data.environment,
     wsId: result.data.ws_id,
   });
-
-  await privateAdmin
-    .from('inventory_square_oauth_states' as never)
-    .update({ consumed_at: new Date().toISOString() } as never)
-    .eq('state', state);
 
   return {
     returnTo: result.data.return_to,

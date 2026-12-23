@@ -28,7 +28,7 @@ const baseMovement: RawStockMovement = {
 
 describe('stock movement mapping', () => {
   it('maps an added movement and its related labels', () => {
-    expect(mapStockMovement(baseMovement)).toEqual({
+    expect(mapStockMovement(baseMovement, true)).toEqual({
       beneficiary: {
         email: 'ada@example.com',
         id: 'beneficiary-1',
@@ -54,16 +54,44 @@ describe('stock movement mapping', () => {
     });
   });
 
+  it('keeps the names and leaves out emails without contact details', () => {
+    expect(mapStockMovement(baseMovement, false)).toMatchObject({
+      beneficiary: { email: null, id: 'beneficiary-1', name: 'Ada Lovelace' },
+      operator: { email: null, id: 'operator-1', name: 'Grace' },
+    });
+  });
+
+  it('leaves out names that are email addresses without contact details', () => {
+    const beneficiary = {
+      display_name: 'ada@example.com',
+      email: 'ada@example.com',
+      full_name: 'ada@example.com',
+      id: 'beneficiary-1',
+    };
+    const movement = { ...baseMovement, beneficiary };
+    expect(mapStockMovement(movement, false).beneficiary).toEqual({
+      email: null,
+      id: 'beneficiary-1',
+      name: null,
+    });
+    expect(mapStockMovement(movement, true).beneficiary?.name).toBe(
+      'ada@example.com'
+    );
+  });
+
   it('maps removals and preserves ids when related records are unavailable', () => {
     expect(
-      mapStockMovement({
-        ...baseMovement,
-        amount: -3,
-        beneficiary: null,
-        operator: [],
-        unit: null,
-        warehouse: [],
-      })
+      mapStockMovement(
+        {
+          ...baseMovement,
+          amount: -3,
+          beneficiary: null,
+          operator: [],
+          unit: null,
+          warehouse: [],
+        },
+        true
+      )
     ).toMatchObject({
       beneficiary: null,
       beneficiaryId: 'beneficiary-1',

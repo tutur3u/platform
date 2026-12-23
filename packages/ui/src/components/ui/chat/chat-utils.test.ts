@@ -550,7 +550,7 @@ describe('chat utils', () => {
         requestedConversationId: 'missing',
         storedConversationId: 'stored',
       })
-    ).toBe('stored');
+    ).toBe('missing');
     expect(
       resolveChatConversationSelection({
         conversationIds,
@@ -561,7 +561,7 @@ describe('chat utils', () => {
     expect(
       resolveChatConversationSelection({
         conversationIds: [],
-        requestedConversationId: 'requested',
+        requestedConversationId: null,
         storedConversationId: 'stored',
       })
     ).toBeNull();

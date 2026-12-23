@@ -39,6 +39,15 @@ export interface TokenRefreshResult {
   error?: string;
 }
 
+/** Logs carry a short error code only, never the error itself. */
+function errorCode(error: unknown): string {
+  const { errorCode, code } = (error ?? {}) as Record<string, unknown>;
+  const value = errorCode ?? code;
+  return typeof value === 'string' && /^[a-z0-9_]{1,40}$/iu.test(value)
+    ? value
+    : 'unknown';
+}
+
 // Buffer time before token expiry to trigger refresh (5 minutes)
 const REFRESH_BUFFER_MS = 5 * 60 * 1000;
 
@@ -95,7 +104,10 @@ async function refreshGoogleToken(
       refreshed: true,
     };
   } catch (error) {
-    console.error('[TokenRefresh] Google token refresh failed:', error);
+    console.error(
+      '[TokenRefresh] Google token refresh failed:',
+      errorCode(error)
+    );
     return {
       accessToken: authToken.access_token,
       expiresAt: authToken.expires_at ? new Date(authToken.expires_at) : null,
@@ -150,7 +162,10 @@ async function refreshMicrosoftToken(
       refreshed: true,
     };
   } catch (error) {
-    console.error('[TokenRefresh] Microsoft token refresh failed:', error);
+    console.error(
+      '[TokenRefresh] Microsoft token refresh failed:',
+      errorCode(error)
+    );
     return {
       accessToken: authToken.access_token,
       expiresAt: authToken.expires_at ? new Date(authToken.expires_at) : null,
@@ -180,9 +195,7 @@ export async function ensureValidToken(
     };
   }
 
-  console.log(
-    `[TokenRefresh] Refreshing ${authToken.provider} token for account ${authToken.account_email}`
-  );
+  console.log(`[TokenRefresh] Refreshing ${authToken.provider} token`);
 
   // Refresh based on provider
   const result =
@@ -203,7 +216,7 @@ export async function ensureValidToken(
     if (updateError) {
       console.error(
         '[TokenRefresh] Failed to update token in database:',
-        updateError
+        errorCode(updateError)
       );
     } else {
       console.log(
@@ -214,9 +227,7 @@ export async function ensureValidToken(
 
   // If refresh failed, mark token as inactive
   if (result.error) {
-    console.warn(
-      `[TokenRefresh] Token refresh failed for ${authToken.account_email}: ${result.error}`
-    );
+    console.warn(`[TokenRefresh] ${authToken.provider} token refresh failed`);
 
     // Don't mark as inactive immediately - the token might still be valid
     // Only mark inactive on specific errors like 'invalid_grant'
@@ -251,7 +262,10 @@ export async function getWorkspaceAuthTokens(
     .order('created_at', { ascending: true });
 
   if (error) {
-    console.error('[TokenRefresh] Failed to fetch auth tokens:', error);
+    console.error(
+      '[TokenRefresh] Failed to fetch auth tokens:',
+      errorCode(error)
+    );
     return [];
   }
 

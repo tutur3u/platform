@@ -1,7 +1,10 @@
 import 'server-only';
 
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
-import { majorToMinor } from '@tuturuuu/utils/money';
+import {
+  getPreferredStockRow,
+  toListingPrice,
+} from '@tuturuuu/utils/listing-price';
 import { getWorkspaceDefaultCurrency } from '../workspace-currency';
 import { getDefaultStorefrontSlug } from './auto-listing-slug';
 import { createStorefront, createStorefrontListing } from './repository';
@@ -67,8 +70,10 @@ async function listingExistsForProduct(wsId: string, productId: string) {
 }
 
 /**
- * Best-effort: create a draft listing for a freshly created product. Never
- * throws — a listing/Polar problem must not fail product creation.
+ * Best-effort: create a draft listing for a freshly created product. A product
+ * without a price above zero gets no listing until it has one ("Re-sync now"
+ * then picks it up). Never throws — a listing/Polar problem must not fail
+ * product creation.
  */
 export async function autoCreateProductListing(
   wsId: string,
@@ -83,9 +88,11 @@ export async function autoCreateProductListing(
   try {
     if (await listingExistsForProduct(wsId, params.productId)) return;
     const storefront = await ensureDefaultStorefront(wsId);
+    const price = toListingPrice(params.priceMajor, storefront.currency);
+    if (price === null) return;
     await createStorefrontListing(wsId, storefront.id, {
       listingType: 'product',
-      price: majorToMinor(params.priceMajor || 0, storefront.currency),
+      price,
       productId: params.productId,
       status: 'draft',
       title: params.title,
@@ -98,7 +105,7 @@ export async function autoCreateProductListing(
 }
 
 /**
- * Create draft listings for every workspace product that has stock but no
+ * Create draft listings for every workspace product that has priced stock but no
  * (non-archived) listing yet. Returns the number of listings created. Used by
  * the manual "Re-sync now" action so existing catalogs converge in one click.
  */
@@ -126,19 +133,19 @@ export async function backfillProductListings(wsId: string): Promise<number> {
   let created = 0;
 
   for (const product of missing) {
-    const { data: stock } = await sbAdmin
+    const { data: stockRows } = await sbAdmin
       .schema('private')
       .from('inventory_products')
-      .select('unit_id, warehouse_id, price')
-      .eq('product_id', product.id)
-      .limit(1)
-      .maybeSingle();
-    if (!stock) continue;
+      .select('amount, created_at, price, unit_id, warehouse_id')
+      .eq('product_id', product.id);
+    const stock = getPreferredStockRow(stockRows ?? []);
+    const price = toListingPrice(stock?.price, storefront.currency);
+    if (!stock || price === null) continue;
 
     try {
       await createStorefrontListing(wsId, storefront.id, {
         listingType: 'product',
-        price: majorToMinor(Number(stock.price ?? 0), storefront.currency),
+        price,
         productId: product.id,
         status: 'draft',
         title: product.name ?? 'Product',

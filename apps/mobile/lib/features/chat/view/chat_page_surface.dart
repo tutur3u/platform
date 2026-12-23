@@ -126,7 +126,7 @@ class _ThreadPane extends StatelessWidget {
       for (final member
           in conversation?.members ?? const <ChatConversationMember>[])
         if (typists.contains(member.userId) && member.userId != currentUserId)
-          member.user.displayName,
+          chatPersonName(context, member.user),
     ];
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),

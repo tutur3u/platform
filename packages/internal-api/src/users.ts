@@ -19,7 +19,6 @@ import type {
   PostLogEntry,
   ReportApprovalItem,
   ReportLogEntry,
-  WorkspaceUser,
 } from '@tuturuuu/types/db';
 import {
   encodePathSegment,
@@ -37,7 +36,6 @@ export interface CurrentWorkspaceUserLink {
   virtual_user_id: string;
   ws_id: string;
   created_at: string;
-  workspace_users?: WorkspaceUser;
 }
 
 export interface CurrentWorkspaceUserResponse {
@@ -258,6 +256,8 @@ export interface WorkspaceBasicUserRecord {
   full_name: string | null;
   display_name: string | null;
   email: string | null;
+  /** Set when the answer leaves the address out: whether one is on file. */
+  has_email?: boolean;
   avatar_url?: string | null;
   archived?: boolean | null;
 }

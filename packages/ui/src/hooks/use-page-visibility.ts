@@ -19,6 +19,8 @@ export function usePageVisibility(): boolean {
 
   useEffect(() => {
     const handleChange = () => setVisible(isPageVisible());
+    // The page may have been hidden or shown since the first render.
+    handleChange();
     document.addEventListener('visibilitychange', handleChange);
     return () => document.removeEventListener('visibilitychange', handleChange);
   }, []);

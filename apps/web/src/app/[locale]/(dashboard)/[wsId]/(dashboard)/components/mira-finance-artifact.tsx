@@ -4,6 +4,10 @@ import { WalletIconDisplay } from '@tuturuuu/ui/finance/wallets/wallet-icon-disp
 import { useFormatter, useTranslations } from 'next-intl';
 import type { ArtifactRow } from './mira-artifact-data';
 
+function isBalanceHidden(row: ArtifactRow) {
+  return row.amount === null;
+}
+
 export function MiraFinanceArtifact({
   rows,
   href,
@@ -20,6 +24,7 @@ export function MiraFinanceArtifact({
         const wallets = rows
           .filter((row) => (row.currency ?? '') === currency)
           .sort((a, b) => Math.abs(b.amount ?? 0) - Math.abs(a.amount ?? 0));
+        const hiddenCount = wallets.filter(isBalanceHidden).length;
         const total = wallets.reduce((sum, row) => sum + (row.amount ?? 0), 0);
         const magnitude = wallets.reduce(
           (sum, row) => sum + Math.abs(row.amount ?? 0),
@@ -41,11 +46,18 @@ export function MiraFinanceArtifact({
               <p
                 className={`mt-1 font-semibold text-2xl tabular-nums tracking-tight [overflow-wrap:anywhere] ${total < 0 ? 'text-dynamic-red' : ''}`}
               >
-                {format.number(total, { maximumFractionDigits: 2 })}
+                {hiddenCount === wallets.length
+                  ? t('balance_hidden')
+                  : format.number(total, { maximumFractionDigits: 2 })}
               </p>
               <p className="mt-1 text-[11px] text-muted-foreground">
                 {t('wallet_count', { count: wallets.length })}
               </p>
+              {hiddenCount > 0 && (
+                <p className="mt-1 text-muted-foreground text-xs">
+                  {t('hidden_balance_count', { count: hiddenCount })}
+                </p>
+              )}
             </div>
             <ul className="grid min-w-0 grid-cols-1 gap-1.5">
               {wallets.map((row) => (
@@ -81,33 +93,39 @@ export function MiraFinanceArtifact({
                     <span
                       className={`max-w-full pt-1 text-right font-semibold text-sm tabular-nums [overflow-wrap:anywhere] ${(row.amount ?? 0) < 0 ? 'text-dynamic-red' : ''}`}
                     >
-                      {format.number(row.amount ?? 0, {
-                        maximumFractionDigits: 2,
-                      })}
+                      {isBalanceHidden(row)
+                        ? t('balance_hidden')
+                        : format.number(row.amount ?? 0, {
+                            maximumFractionDigits: 2,
+                          })}
                     </span>
                   </div>
-                  <meter
-                    className="sr-only"
-                    aria-label={t('balance_share', { name: row.title })}
-                    min={0}
-                    max={100}
-                    value={
-                      magnitude
-                        ? (Math.abs(row.amount ?? 0) / magnitude) * 100
-                        : 0
-                    }
-                  />
-                  <div
-                    aria-hidden
-                    className="mt-2.5 h-1 overflow-hidden rounded-full bg-muted"
-                  >
-                    <div
-                      className={`h-full rounded-full ${(row.amount ?? 0) < 0 ? 'bg-destructive/70' : 'bg-chart-2/70'}`}
-                      style={{
-                        width: `${magnitude ? (Math.abs(row.amount ?? 0) / magnitude) * 100 : 0}%`,
-                      }}
-                    />
-                  </div>
+                  {!isBalanceHidden(row) && (
+                    <>
+                      <meter
+                        className="sr-only"
+                        aria-label={t('balance_share', { name: row.title })}
+                        min={0}
+                        max={100}
+                        value={
+                          magnitude
+                            ? (Math.abs(row.amount ?? 0) / magnitude) * 100
+                            : 0
+                        }
+                      />
+                      <div
+                        aria-hidden
+                        className="mt-2.5 h-1 overflow-hidden rounded-full bg-muted"
+                      >
+                        <div
+                          className={`h-full rounded-full ${(row.amount ?? 0) < 0 ? 'bg-destructive/70' : 'bg-chart-2/70'}`}
+                          style={{
+                            width: `${magnitude ? (Math.abs(row.amount ?? 0) / magnitude) * 100 : 0}%`,
+                          }}
+                        />
+                      </div>
+                    </>
+                  )}
                 </li>
               ))}
             </ul>

@@ -105,6 +105,8 @@ export function TaskNewLabelDialog({
               onChange={(e) => onNameChange(e.target.value)}
               placeholder="e.g., Bug, Feature, Priority"
               onKeyDown={(e) => {
+                // Enter can be confirming a word that is still being composed.
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === 'Enter' && newLabelName.trim()) {
                   onConfirm();
                 }

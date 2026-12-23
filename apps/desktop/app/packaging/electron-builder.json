@@ -1,11 +1,11 @@
 {
   "appId": "com.tuturuuu.desktop",
-  "productName": "Tuturuuu Desktop Nightly",
+  "productName": "Tuturuuu (Nightly)",
   "directories": { "output": "release", "buildResources": "packaging" },
   "files": ["dist/**/*", "package.json"],
   "protocols": [
     {
-      "name": "Tuturuuu Desktop Nightly",
+      "name": "Tuturuuu (Nightly)",
       "role": "Viewer",
       "schemes": ["com.tuturuuu.desktop"]
     }

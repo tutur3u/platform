@@ -3,10 +3,15 @@ import {
   resolveSupportedCurrency,
 } from '@tuturuuu/utils/currencies';
 import { canSetAnyFinanceWalletOnCreate } from '@tuturuuu/utils/finance';
+import {
+  isBalanceHidden,
+  listHiddenBalanceWallets,
+} from '@tuturuuu/utils/finance/hidden-balances';
 import { getWorkspaceConfig } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import {
   type FinanceRouteAuthContext,
+  type FinanceRouteContext,
   getFinanceRouteContext,
 } from '../request-access';
 import { attachWalletAuditData } from './audit-balance';
@@ -47,12 +52,14 @@ interface Params {
 async function loadWorkspaceWallets({
   invoiceSafeOnly,
   normalizedWsId,
+  permissions,
   sbAdmin,
   walletIds,
   windowStartsByWalletId,
 }: {
   invoiceSafeOnly: boolean;
   normalizedWsId: string;
+  permissions: FinanceRouteContext['permissions'];
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   sbAdmin: any;
   walletIds?: string[];
@@ -94,7 +101,8 @@ async function loadWorkspaceWallets({
     return attachWalletAuditData(
       sbAdmin,
       (data ?? []) as Array<Record<string, unknown>>,
-      windowStartsByWalletId
+      windowStartsByWalletId,
+      permissions
     );
   }
 
@@ -110,7 +118,8 @@ async function loadWorkspaceWallets({
   return attachWalletAuditData(
     sbAdmin,
     flattenWalletCreditList(creditResult.data),
-    windowStartsByWalletId
+    windowStartsByWalletId,
+    permissions
   );
 }
 
@@ -156,6 +165,7 @@ export async function GET(
     const { data, error } = await loadWorkspaceWallets({
       invoiceSafeOnly: false,
       normalizedWsId,
+      permissions,
       sbAdmin,
       windowStartsByWalletId: new Map(),
     });
@@ -177,6 +187,7 @@ export async function GET(
     const { data, error } = await loadWorkspaceWallets({
       invoiceSafeOnly: true,
       normalizedWsId,
+      permissions,
       sbAdmin,
       windowStartsByWalletId: new Map(),
     });
@@ -250,6 +261,7 @@ export async function GET(
       ? await loadWorkspaceWallets({
           invoiceSafeOnly: !canReadWalletFinancialFields,
           normalizedWsId,
+          permissions,
           sbAdmin,
           walletIds,
           windowStartsByWalletId: buildCheckpointWindowStarts(whitelistData),
@@ -269,6 +281,7 @@ export async function GET(
       ? await loadWorkspaceWallets({
           invoiceSafeOnly: true,
           normalizedWsId,
+          permissions,
           sbAdmin,
           walletIds: [unlistedDefaultWalletId],
           windowStartsByWalletId: new Map(),
@@ -412,6 +425,20 @@ export async function POST(
       );
     }
     if (existing) {
+      let comparesBalance = false;
+      try {
+        comparesBalance =
+          data.balance !== undefined &&
+          !isBalanceHidden(
+            await listHiddenBalanceWallets({ permissions, sbAdmin }, [data.id]),
+            data.id
+          );
+      } catch {
+        return NextResponse.json(
+          { message: 'Error checking wallet ID' },
+          { status: 500 }
+        );
+      }
       const replayFields = [
         'balance',
         'description',
@@ -427,7 +454,11 @@ export async function POST(
         existing.type === data.type &&
         existing.currency === walletCurrency &&
         replayFields.every(
-          (key) => data[key] === undefined || existing[key] === data[key]
+          (key) =>
+            data[key] === undefined ||
+            // The answer must not confirm a guess of a hidden balance.
+            (key === 'balance' && !comparesBalance) ||
+            existing[key] === data[key]
         );
       if (!isReplay)
         return NextResponse.json(

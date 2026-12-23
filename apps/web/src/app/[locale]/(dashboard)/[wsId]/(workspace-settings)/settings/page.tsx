@@ -21,6 +21,7 @@ import { connection } from 'next/server';
 import { getTranslations } from 'next-intl/server';
 import { resolveWorkspaceExternalProjectBinding } from '@/lib/external-projects/access';
 import { readExternalProjectEmailPolicy } from '@/lib/external-projects/email-policy';
+import { readPublicCreditsSwitch } from '@/lib/external-projects/public-credits';
 import AdminTaskEmbeddings from './admin-task-embeddings';
 import WorkspaceAvatarSettings from './avatar';
 import BasicInfo from './basic-info';
@@ -28,6 +29,7 @@ import ExternalEmailPolicy from './external-email-policy';
 import NewsletterSettings from './newsletter-settings';
 import WorkspaceLogoSettings from './logo';
 import ProfileLinkDefaultsSettings from './profile-link-defaults';
+import PublicCreditsSettings from './public-credits-settings';
 import RemoveYourself from './remove-yourself';
 
 export const metadata: Metadata = {
@@ -87,6 +89,7 @@ export default async function WorkspaceSettingsPage({ params }: Props) {
   const externalProjectBinding = enableSecurity
     ? await resolveWorkspaceExternalProjectBinding(wsId)
     : null;
+  const publicCredits = await readPublicCreditsSwitch(wsId, permissions);
 
   return (
     <>
@@ -171,6 +174,14 @@ export default async function WorkspaceSettingsPage({ params }: Props) {
             initialPolicy={readExternalProjectEmailPolicy(
               externalProjectBinding.settings
             )}
+            wsId={wsId}
+          />
+        ) : null}
+
+        {publicCredits ? (
+          <PublicCreditsSettings
+            key={publicCredits.project}
+            {...publicCredits}
             wsId={wsId}
           />
         ) : null}

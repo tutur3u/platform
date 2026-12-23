@@ -22,13 +22,18 @@ type Call = {
 
 const mocks = vi.hoisted(() => {
   const calls: Call[] = [];
-  const state = { upsertError: null as { message: string } | null };
+  const state = {
+    linkError: null as { code: string; message: string } | null,
+    upsertError: null as { message: string } | null,
+  };
   const notify = vi.fn();
   const getPermissions = vi.fn();
 
   const respond = (call: Call) => {
     if (call.table === 'workspace_wallet_transfers') {
-      return { data: call.op === 'select' ? [] : null, error: null };
+      return call.op === 'select'
+        ? { data: [], error: null }
+        : { data: null, error: state.linkError };
     }
     if (call.table === 'wallet_transactions') {
       if (call.op === 'upsert') return { data: null, error: state.upsertError };
@@ -80,6 +85,7 @@ const mocks = vi.hoisted(() => {
       },
       eq: () => query,
       in: () => query,
+      or: () => query,
       then: (
         resolve: (value: unknown) => unknown,
         reject?: (reason: unknown) => unknown
@@ -97,6 +103,15 @@ const mocks = vi.hoisted(() => {
     from: (table: string) => builder(table),
     schema: (schema: string) => ({
       from: (table: string) => builder(`${schema}.${table}`),
+      rpc: vi.fn(async (fn: string) => {
+        if (
+          schema === 'private' &&
+          fn === 'lookup_finance_instrument_transaction_link'
+        ) {
+          return { data: null, error: null };
+        }
+        throw new Error(`Unexpected ${schema} rpc: ${fn}`);
+      }),
     }),
   };
 
@@ -151,6 +166,7 @@ const routeParams = () => ({ params: Promise.resolve({ wsId: WS_ID }) });
 describe('transfer migration when the row update fails', () => {
   beforeEach(() => {
     mocks.calls.length = 0;
+    mocks.state.linkError = null;
     mocks.state.upsertError = null;
     mocks.notify.mockReset();
     mocks.getPermissions.mockResolvedValue({
@@ -187,6 +203,25 @@ describe('transfer migration when the row update fails', () => {
       toTransactionId: DESTINATION_TX,
       updateError: 'synthetic update failure',
     });
+  });
+
+  it('changes nothing when another request links a row first', async () => {
+    mocks.state.linkError = {
+      code: '23505',
+      message: 'A transaction can belong to one transfer only',
+    };
+    const { PATCH } = await import('./route.js');
+
+    const response = await PATCH(
+      migrateRequest(),
+      routeParams(),
+      appSessionContext
+    );
+
+    expect(response.status).toBe(409);
+    expect(
+      mocks.calls.filter((call) => call.table === 'wallet_transactions')
+    ).toEqual([expect.objectContaining({ op: 'select' })]);
   });
 
   it('still links and updates the pair when the update succeeds', async () => {

@@ -8,10 +8,15 @@ import {
 const shouldReport = createCsrfReportLimiter();
 
 export interface BridgeCsrfOptions<Env> {
-  /** Resolved by the app from its own bindings; `off` admits everything. */
-  mode: (env: Env) => CsrfMode;
+  /** Not read: mounts always enforce, own hosts use their own variable. */
+  mode?: (env: Env) => CsrfMode;
   /** App-relative paths that authenticate cross-site mutations themselves. */
   exemptions?: readonly CsrfExemption[];
+  /**
+   * Exact origins of other first-party pages that call this app on its own
+   * host (see `own-host-origin-check`). Mounts accept only their own origin.
+   */
+  trustedOrigins?: readonly string[];
 }
 
 /**

@@ -39,6 +39,12 @@ export function createMeetWorkspaceTools(
   withoutPermission: (permission: PermissionId) => boolean
 ): ToolSet {
   const tools: ToolSet = {};
+  // Finance tools ask for the rights to confidential amounts themselves.
+  const financeContext: MiraToolContext = {
+    ...ctx,
+    authorizeWorkspaceTools: async (wsId, permissions) =>
+      wsId === ctx.wsId && !permissions.some(withoutPermission),
+  };
   const definitions = {
     ...taskToolDefinitions,
     ...calendarToolDefinitions,
@@ -60,7 +66,11 @@ export function createMeetWorkspaceTools(
     tools[name] = {
       ...definition,
       execute: (args: Record<string, unknown>) =>
-        executeMeetWorkspaceTool(name, args, ctx),
+        executeMeetWorkspaceTool(
+          name,
+          args,
+          name in financeToolDefinitions ? financeContext : ctx
+        ),
     } as ToolSet[string];
   }
   return tools;

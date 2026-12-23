@@ -66,6 +66,8 @@ void main() {
       'average_expense': 25,
       'average_income': 100,
       'closing_balance': 200,
+      'currency': 'USD',
+      'is_estimated': true,
       'data': [
         {'period': '2026-11-02', 'total_expense': -25, 'total_income': 100},
       ],
@@ -80,6 +82,7 @@ void main() {
       start: DateTime(2026, 11),
       last: DateTime(2026, 11, 30),
       monthly: false,
+      timezone: 'Asia/Ho_Chi_Minh',
     );
 
     final url = requests.single.url;
@@ -89,9 +92,12 @@ void main() {
       'endDate': '2026-11-30',
       'interval': 'daily',
       'includeConfidential': 'true',
+      'timezone': 'Asia/Ho_Chi_Minh',
     });
     expect(summary.closingBalance, 200);
     expect(summary.openingBalance, 125);
+    expect(summary.currency, 'USD');
+    expect(summary.approximate, isTrue);
     expect(summary.points.single.date, DateTime(2026, 11, 2));
     expect(summary.points.single.expense, 25);
   });

@@ -12,7 +12,6 @@ import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import messages from '../../../../../../messages/en.json';
 import { DEFAULT_SESSION_FILTERS } from './tutoring-filters';
-import { DEFAULT_FORM } from './tutoring-types';
 
 const mocks = vi.hoisted(() => ({
   error: vi.fn(),
@@ -32,7 +31,6 @@ vi.mock('./tutoring-export', () => ({ runTutoringExport: vi.fn() }));
 vi.mock('./tutoring-session-filters', () => ({
   TutoringSessionFiltersBar: () => null,
 }));
-vi.mock('./tutoring-create-card', () => ({ TutoringCreateCard: () => null }));
 vi.mock('./tutoring-parent-message-dialog', () => ({
   TutoringParentMessageDialog: () => null,
 }));
@@ -100,8 +98,6 @@ function mount({
         <TutoringSessionsCard
           actions={{
             onCreate: vi.fn(),
-            onCreateDialogOpenChange: vi.fn(),
-            onCreateFormChange: vi.fn(),
             onFiltersChange: vi.fn(),
             onMark: vi.fn(),
             onParamsChange: vi.fn(),
@@ -109,7 +105,6 @@ function mount({
           }}
           canManage={canManage}
           canReassignTeacher={canReassignTeacher}
-          create={{ form: DEFAULT_FORM, isSubmitting: false, open: false }}
           error={null}
           exportQuery={{}}
           filters={DEFAULT_SESSION_FILTERS}
@@ -122,7 +117,6 @@ function mount({
           pagination={{ count: 1, page: 1, pageSize: 20 }}
           policy={STANDARD_TUTORING_POLICY}
           sessions={[{ ...session, attendance_status: status }]}
-          students={[]}
           wsId="center"
         />
       </NextIntlClientProvider>

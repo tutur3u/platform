@@ -14,6 +14,7 @@ import {
 import { formatInvoiceRecalculationDescription } from '../invoice-visibility-format';
 import {
   classifyInvoiceCreateFailure,
+  invoiceRefusalReason,
   openSignInTab,
 } from '../components/invoice-session';
 import { invalidateInvoiceMutationQueries } from '../query-invalidation';
@@ -215,9 +216,8 @@ export function useSubscriptionCreate({
         toast(
           t('ws-invoices.error_creating_subscription_invoice', {
             error:
-              error instanceof Error
-                ? error.message
-                : t('ws-invoices.failed_to_create_subscription_invoice'),
+              invoiceRefusalReason(error, t) ||
+              t('ws-invoices.failed_to_create_subscription_invoice'),
           }),
           { description: t('ws-invoices.create_check_list_first') }
         );

@@ -175,6 +175,8 @@ export interface PeriodicReport {
   generation_status: 'draft' | 'generating' | 'ready' | 'failed';
   group_id: string;
   group_name: string | null;
+  /** Set when `user_email` is hidden: whether an address is on file. */
+  has_user_email?: boolean;
   id: string;
   last_delivery_error: string | null;
   manager_instruction: string | null;
@@ -297,6 +299,8 @@ export interface PeriodicReportSchedulesResponse {
   recentDeliveries: Array<{
     attempted_at: string;
     error_message: string | null;
+    /** Replaces the message when the viewer may not see contact details. */
+    error_reason?: 'address_missing' | 'sending_failed' | null;
     id: string;
     status: 'sent' | 'failed' | 'blocked';
   }>;

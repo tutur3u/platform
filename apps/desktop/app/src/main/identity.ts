@@ -1,0 +1,57 @@
+/** Who the window is signed in as. Compared only, never stored or logged. */
+export type Identity = { person: string; session: string };
+
+export type CookieLike = { name: string; value: string; domain?: string };
+
+const AUTH_COOKIE = /^sb-[a-z0-9]+-auth-token(?:\.(\d+))?$/;
+
+export function isAuthCookie({ name, domain }: Omit<CookieLike, 'value'>) {
+  return (
+    AUTH_COOKIE.test(name) &&
+    (domain === undefined || /^\.?tuturuuu\.com$/.test(domain))
+  );
+}
+
+/**
+ * Reads the person and session ids from the sign-in cookie. This decides which
+ * pages to close; the server alone decides what a page may show. Returns null
+ * when signed out and undefined when the cookie cannot be read.
+ */
+export function identityOf(
+  cookies: readonly CookieLike[]
+): Identity | null | undefined {
+  const parts = cookies
+    .filter(isAuthCookie)
+    .map(({ name, value }) => ({
+      index: Number(AUTH_COOKIE.exec(name)?.[1] ?? 0),
+      value,
+    }))
+    .sort((a, b) => a.index - b.index);
+  if (parts.length === 0) return null;
+  try {
+    const joined = decodeURIComponent(parts.map(({ value }) => value).join(''));
+    const json = joined.startsWith('base64-')
+      ? Buffer.from(joined.slice('base64-'.length), 'base64url').toString()
+      : joined;
+    const { access_token: token } = JSON.parse(json);
+    const claims = JSON.parse(
+      Buffer.from(String(token).split('.')[1] ?? '', 'base64url').toString()
+    );
+    if (typeof claims.sub !== 'string' || !claims.sub) return undefined;
+    if (typeof claims.session_id !== 'string' || !claims.session_id)
+      return undefined;
+    return {
+      person: claims.sub,
+      session: `${claims.session_id}/${claims.aal ?? ''}`,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+export function sameIdentity(
+  a: Identity | null | undefined,
+  b: Identity | null | undefined
+): boolean {
+  return Boolean(a && b && a.person === b.person && a.session === b.session);
+}

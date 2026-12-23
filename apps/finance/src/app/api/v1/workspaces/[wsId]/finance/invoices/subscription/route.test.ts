@@ -550,7 +550,10 @@ describe('subscription invoice create route', () => {
       const schema = vi.fn(() => ({ from, rpc }));
       return { sbAdmin: { from, schema }, inserts, rpc };
     }
-    const post = async (db: ReturnType<typeof sbAdminWith>) => {
+    const post = async (
+      db: ReturnType<typeof sbAdminWith>,
+      extra: Record<string, unknown> = {}
+    ) => {
       mocks.getFinanceRouteContext.mockImplementation(async () => ({
         context: {
           normalizedWsId: WS,
@@ -579,6 +582,7 @@ describe('subscription invoice create route', () => {
           },
         ],
         fee_lock_ref: { fee_lock_id: LOCK, revision: 2 },
+        ...extra,
       };
       return POST(
         new Request('http://localhost/x', {
@@ -628,6 +632,30 @@ describe('subscription invoice create route', () => {
         'FEE_LOCK_DISABLED',
       ]);
       expect(mocks.isFeeLockEnabled).toHaveBeenCalledWith(WS);
+      expect(db.inserts).toHaveLength(0);
+    });
+
+    it('refuses a total the stored wallet cannot be rounded to', async () => {
+      mocks.isFeeLockEnabled.mockResolvedValue(true);
+      const { getCalculatedInvoiceValuesFromRpc } =
+        await import('../invoice-values');
+      const rpc = async () => ({ data: { total: 1_200_400 }, error: null });
+      mocks.getCalculatedInvoiceValuesFromRpc.mockImplementation((input) =>
+        getCalculatedInvoiceValuesFromRpc({
+          ...input,
+          supabase: { schema: () => ({ rpc }) },
+        })
+      );
+      const wallet = { id: 'wallet-1', currency: 'USD' };
+      const db = sbAdminWith({ ...reads, workspace_wallets: { data: wallet } });
+      const response = await post(db, {
+        currency: 'VND',
+        frontend_total: 1_201_000,
+      });
+      expect([response.status, (await response.json()).code]).toEqual([
+        409,
+        'INVOICE_TOTAL_MISMATCH',
+      ]);
       expect(db.inserts).toHaveLength(0);
     });
 

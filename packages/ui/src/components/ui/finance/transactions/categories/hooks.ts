@@ -69,13 +69,18 @@ export function useTransactionCategories(
         }
       }
 
-      // Amount filters
+      // Amount filters keep a category whose total is not available: leaving it
+      // out would say that its total is outside the range.
       if (minAmount !== undefined && !Number.isNaN(minAmount)) {
-        filtered = filtered.filter((cat) => Number(cat.amount) >= minAmount);
+        filtered = filtered.filter(
+          (cat) => cat.amount == null || Number(cat.amount) >= minAmount
+        );
       }
 
       if (maxAmount !== undefined && !Number.isNaN(maxAmount)) {
-        filtered = filtered.filter((cat) => Number(cat.amount) <= maxAmount);
+        filtered = filtered.filter(
+          (cat) => cat.amount == null || Number(cat.amount) <= maxAmount
+        );
       }
 
       const count = filtered.length;

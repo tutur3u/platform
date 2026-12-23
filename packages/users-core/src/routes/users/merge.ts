@@ -15,6 +15,7 @@ import {
 } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { mergeBlockedMessage, mergeBlockers } from './merge-blocked';
 
 type AnySupabaseClient = any;
 
@@ -235,10 +236,14 @@ export async function POST(req: Request, { params }: Params) {
       );
     }
 
-    // Validate source and target users exist in this workspace BEFORE
-    // creating the admin client. Uses user-context client so RLS ensures
-    // the caller can actually see these workspace users.
-    const { data: sourceUser, error: sourceError } = await supabaseAuth
+    // The admin client is created only after the membership and permission
+    // checks above. It bypasses RLS and auth.uid()-based triggers (e.g.
+    // handle_post_approval on user_group_posts which resets approval status on
+    // any UPDATE when the caller lacks approve_posts permission).
+    const sbAdmin = await createAdminClient();
+
+    // Validate source and target users exist in this workspace.
+    const { data: sourceUser, error: sourceError } = await sbAdmin
       .from('workspace_users')
       .select('id')
       .eq('id', sourceId)
@@ -258,7 +263,7 @@ export async function POST(req: Request, { params }: Params) {
       );
     }
 
-    const { data: targetUser, error: targetError } = await supabaseAuth
+    const { data: targetUser, error: targetError } = await sbAdmin
       .from('workspace_users')
       .select('id')
       .eq('id', targetId)
@@ -303,12 +308,6 @@ export async function POST(req: Request, { params }: Params) {
       }
     }
 
-    // Admin client for data migration — only created AFTER workspace
-    // membership is validated above. Bypasses RLS and auth.uid()-based
-    // triggers (e.g. handle_post_approval on user_group_posts which
-    // resets approval status on any UPDATE when the caller lacks
-    // approve_posts permission).
-    const sbAdmin = await createAdminClient();
     const privateDb = sbAdmin.schema('private') as unknown as {
       rpc: (
         name: 'clear_phased_contact_merge_provenance',
@@ -318,7 +317,9 @@ export async function POST(req: Request, { params }: Params) {
           p_target_id: string;
           p_actor_id: string;
         }
-      ) => Promise<{ error: { code?: string } | null }>;
+      ) => Promise<{
+        error: { code?: string; message?: string; details?: string } | null;
+      }>;
     };
     const { error: provenanceError } = await privateDb.rpc(
       'clear_phased_contact_merge_provenance',
@@ -329,6 +330,23 @@ export async function POST(req: Request, { params }: Params) {
         p_actor_id: user.id,
       }
     );
+    const blockedBy = provenanceError && mergeBlockers(provenanceError);
+    if (blockedBy) {
+      const message = mergeBlockedMessage(blockedBy);
+      return NextResponse.json(
+        {
+          success: false,
+          message,
+          error: message,
+          // Clients that keep only the error code can still name the kinds.
+          code: `CONTACT_MERGE_BLOCKED:${blockedBy.join(',')}`,
+          blockedBy,
+          sourceUserId: sourceId,
+          targetUserId: targetId,
+        },
+        { status: 409 }
+      );
+    }
     // The API can roll out before the migration reaches the workspace database.
     if (provenanceError && provenanceError.code !== 'PGRST202') {
       return NextResponse.json(

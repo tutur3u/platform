@@ -28,6 +28,8 @@ export interface WorkspaceCronHeaderConfig {
   name: string;
   secretName?: string | null;
   value?: string | null;
+  /** Keep the stored value of this header, which the server never returns. */
+  keepValue?: boolean;
 }
 
 export interface SaveWorkspaceCronJobPayload {

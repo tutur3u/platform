@@ -37,7 +37,6 @@ import { getDescriptionText } from '@tuturuuu/utils/text-helper';
 import dayjs from 'dayjs';
 import timezone from 'dayjs/plugin/timezone';
 import utc from 'dayjs/plugin/utc';
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { mountedFetch } from '@/lib/mounted-api';
@@ -52,6 +51,7 @@ import {
   getFilteredAndSortedSidebarTasks,
   useTaskCounts,
 } from '../utils';
+import { TasksBoardsLink } from './tasks-boards-link';
 import { TimerControls } from './timer-controls';
 import { TimeTrackerSkeleton } from './time-tracker-skeleton';
 
@@ -821,15 +821,14 @@ export default function TimeTrackerContent({
                         <p className="mb-3 text-muted-foreground text-xs">
                           {t('createTasksInstruction')}
                         </p>
-                        <Link href={`/${wsId}/tasks/boards`}>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="text-xs"
-                          >
-                            {t('goToTasksTab')}
-                          </Button>
-                        </Link>
+                        <TasksBoardsLink
+                          wsId={wsId}
+                          variant="outline"
+                          size="sm"
+                          className="text-xs"
+                        >
+                          {t('goToTasksTab')}
+                        </TasksBoardsLink>
                       </div>
                     );
                   }
@@ -1203,34 +1202,14 @@ export default function TimeTrackerContent({
                     </p>
 
                     <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
-                      <Button
-                        onClick={() => {
-                          // Open command palette to create task
-                          setShowTaskSelector(false);
-                          // Simulate Ctrl+K to open command palette
-                          const event = new KeyboardEvent('keydown', {
-                            key: 'k',
-                            ctrlKey: true,
-                            metaKey: true,
-                          });
-                          document.dispatchEvent(event);
-                        }}
-                        className="gap-2"
-                      >
+                      <TasksBoardsLink wsId={wsId}>
                         <PlusCircle className="h-4 w-4" />
                         {t('createTask')}
-                      </Button>
-                      <Button
-                        variant="outline"
-                        onClick={() => {
-                          setShowTaskSelector(false);
-                          window.location.href = `/${wsId}/tasks/boards`;
-                        }}
-                        className="gap-2"
-                      >
+                      </TasksBoardsLink>
+                      <TasksBoardsLink wsId={wsId} variant="outline">
                         <LayoutDashboard className="h-4 w-4" />
                         {t('viewBoards')}
-                      </Button>
+                      </TasksBoardsLink>
                     </div>
                   </div>
                 </div>
@@ -1321,16 +1300,9 @@ export default function TimeTrackerContent({
                     {availableTasks.length} task
                     {availableTasks.length !== 1 ? 's' : ''} prioritized
                   </p>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setShowTaskSelector(false);
-                      window.location.href = `/${wsId}/tasks/boards`;
-                    }}
-                  >
+                  <TasksBoardsLink wsId={wsId} variant="outline" size="sm">
                     {t('viewAllTasks')}
-                  </Button>
+                  </TasksBoardsLink>
                 </div>
               )}
             </div>

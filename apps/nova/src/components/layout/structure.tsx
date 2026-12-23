@@ -45,7 +45,7 @@ export default function Structure({
   const t = useTranslations('command_launcher');
 
   const sidebarHeader = isCollapsed ? (
-    <Link aria-label="Tuturuuu" href={TTR_URL}>
+    <Link data-shell-brand="" aria-label="Tuturuuu" href={TTR_URL}>
       <TuturuuLogo alt="" className="size-8" height={32} width={32} />
     </Link>
   ) : (

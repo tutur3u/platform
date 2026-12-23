@@ -2,6 +2,7 @@ import { Calendar, Video } from '@tuturuuu/icons';
 import { LazyMeetSettingsDialog } from '@tuturuuu/meet-core/features/meet-settings/settings-mount';
 import type { MeetSettingsSurface } from '@tuturuuu/meet-core/features/meet-settings/surface';
 import { SidebarProvider } from '@tuturuuu/satellite/sidebar-context';
+import { useDeferredUser } from '@tuturuuu/satellite/use-deferred-user';
 import UserNavClient, {
   SatelliteSettingsDialogHost,
 } from '@tuturuuu/satellite/user-nav-client';
@@ -36,11 +37,13 @@ export function WorkspaceView({
   meeting?: MeetSettingsSurface['meeting'] & { ended: boolean };
 }) {
   const t = useTranslations();
-  const { workspaceSlug, wsId, user, profile } = workspace;
+  const { workspaceSlug, wsId, user } = workspace;
+  const profile = useDeferredUser(workspace.profile, user.id);
   const userPopover = (
     <UserNavClient
       externalSettingsHost
-      user={profile}
+      user={profile.account}
+      loading={profile.pending}
       locale={locale}
       hideMetadata
     />
@@ -63,7 +66,7 @@ export function WorkspaceView({
                     : meeting.ended
                       ? 'ended'
                       : 'meeting',
-                  account: { id: user.id, user: profile },
+                  account: { id: user.id, user: profile.user },
                   workspace: {
                     id: wsId,
                     name: workspace.workspace.name ?? undefined,
@@ -76,7 +79,7 @@ export function WorkspaceView({
                 }}
               />
             }
-            user={profile}
+            user={profile.account}
           />
         </MeetingAiSettingsAvailability>
         <Structure
@@ -85,7 +88,8 @@ export function WorkspaceView({
               <div className="min-w-0 flex-1">
                 <UserNavClient
                   externalSettingsHost
-                  user={profile}
+                  user={profile.account}
+                  loading={profile.pending}
                   locale={locale}
                 />
               </div>

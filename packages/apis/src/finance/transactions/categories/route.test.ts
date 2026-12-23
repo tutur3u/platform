@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   categoriesOrder: vi.fn(),
   categoriesSelect: vi.fn(),
   order: vi.fn(),
+  privateRpc: vi.fn(),
   rpc: vi.fn(),
 }));
 
@@ -185,31 +186,8 @@ describe('transaction categories route', () => {
     expect(mocks.categoriesEq).toHaveBeenCalledWith('ws_id', 'ws-1');
   });
 
-  it('keeps transaction aggregates for users who can view transactions', async () => {
-    mocks.getFinanceRouteContext.mockResolvedValue({
-      context: {
-        normalizedWsId: 'ws-1',
-        permissions: withPermissions(['view_transactions']),
-        sbAdmin: {
-          rpc: mocks.rpc,
-        },
-      },
-    });
-
-    const { GET } = await import('./route.js');
-    const response = await GET(
-      new Request(
-        'http://localhost/api/workspaces/ws-1/transactions/categories'
-      ),
-      {
-        params: Promise.resolve({
-          wsId: 'ws-1',
-        }),
-      }
-    );
-
-    expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual([
+  describe('totals', () => {
+    const totals = [
       {
         amount: 1200,
         description: 'School payments',
@@ -217,13 +195,133 @@ describe('transaction categories route', () => {
         name: 'Tuition',
         transaction_count: 4,
       },
-    ]);
-    expect(mocks.rpc).toHaveBeenCalledWith(
-      'get_transaction_categories_with_amount_by_workspace',
-      {
-        p_ws_id: 'ws-1',
-      }
-    );
+    ];
+    const missingFunction = {
+      data: null,
+      error: { code: 'PGRST202', message: 'Could not find the function' },
+    };
+
+    async function getCategories(granted: string[]) {
+      mocks.getFinanceRouteContext.mockResolvedValue({
+        context: {
+          normalizedWsId: 'ws-1',
+          permissions: withPermissions(['view_transactions', ...granted]),
+          sbAdmin: {
+            from: vi.fn(() => ({ select: mocks.categoriesSelect })),
+            rpc: mocks.rpc,
+            schema: vi.fn((schema: string) => {
+              if (schema !== 'private') throw new Error(`Schema ${schema}`);
+              return { rpc: mocks.privateRpc };
+            }),
+          },
+          user: { id: 'member-1' },
+        },
+      });
+
+      const { GET } = await import('./route.js');
+      return GET(
+        new Request(
+          'http://localhost/api/workspaces/ws-1/transactions/categories'
+        ),
+        { params: Promise.resolve({ wsId: 'ws-1' }) }
+      );
+    }
+
+    it('come from the transactions the signed-in member may see', async () => {
+      mocks.privateRpc.mockResolvedValue({ data: totals, error: null });
+
+      const response = await getCategories([]);
+
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toEqual(totals);
+      expect(mocks.privateRpc).toHaveBeenCalledWith(
+        'get_transaction_categories_with_amount',
+        { _actor_id: 'member-1', _ws_id: 'ws-1' }
+      );
+      expect(mocks.rpc).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a member without finance management', []],
+      [
+        'a manager without confidential amounts',
+        ['manage_finance', 'view_confidential_category'],
+      ],
+      [
+        'a manager without confidential categories',
+        ['manage_finance', 'view_confidential_amount'],
+      ],
+      [
+        'a manager limited to expenses',
+        [
+          'manage_finance',
+          'view_confidential_amount',
+          'view_confidential_category',
+          'view_expenses',
+        ],
+      ],
+    ])('are left out before the migration for %s', async (_, granted) => {
+      mocks.privateRpc.mockResolvedValue(missingFunction);
+
+      const response = await getCategories(granted);
+
+      expect(response.status).toBe(200);
+      const [category] = await response.json();
+      expect(category.name).toBe('Tuition');
+      expect(category).not.toHaveProperty('amount');
+      expect(category).not.toHaveProperty('transaction_count');
+      expect(mocks.rpc).not.toHaveBeenCalled();
+    });
+
+    it('stay complete before the migration for a member who sees everything', async () => {
+      mocks.privateRpc.mockResolvedValue(missingFunction);
+
+      const response = await getCategories([
+        'manage_finance',
+        'view_confidential_amount',
+        'view_confidential_category',
+      ]);
+
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toEqual(totals);
+      expect(mocks.rpc).toHaveBeenCalledWith(
+        'get_transaction_categories_with_amount_by_workspace',
+        { p_ws_id: 'ws-1' }
+      );
+    });
+
+    it('are left out when the database refuses the caller, as for a guest', async () => {
+      mocks.privateRpc.mockResolvedValue({
+        data: null,
+        error: { code: '42501', message: 'Permission denied' },
+      });
+
+      const response = await getCategories([
+        'manage_finance',
+        'view_confidential_amount',
+        'view_confidential_category',
+      ]);
+
+      expect(response.status).toBe(200);
+      const [category] = await response.json();
+      expect(category.name).toBe('Tuition');
+      expect(category).not.toHaveProperty('amount');
+      expect(category).not.toHaveProperty('transaction_count');
+      expect(mocks.rpc).not.toHaveBeenCalled();
+    });
+
+    it('fail on any other database error', async () => {
+      mocks.privateRpc.mockResolvedValue({
+        data: null,
+        error: { code: 'XX000', message: 'Internal error' },
+      });
+
+      const response = await getCategories(['manage_finance']);
+
+      expect(response.status).toBe(500);
+      expect(mocks.rpc).not.toHaveBeenCalled();
+      expect(mocks.categoriesSelect).not.toHaveBeenCalled();
+    });
   });
 
   it('rejects users without transaction view or invoice creation access', async () => {

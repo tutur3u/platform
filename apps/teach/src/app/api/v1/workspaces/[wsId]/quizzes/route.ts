@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withSessionAuth } from '@/lib/api-auth';
+import { requireClassScope } from '@/lib/class-scope';
 
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
@@ -242,6 +243,13 @@ export const POST = withSessionAuth(
           );
         }
       }
+      const scopeFailure = await requireClassScope(context, access, {
+        lessonIds: moduleId == null ? [] : [moduleId],
+        quizIds: quizzes.flatMap(({ id }) => id ?? []),
+        setIds: setId == null ? [] : [setId],
+      });
+      if (scopeFailure) return scopeFailure;
+
       for (const quiz of quizzes) {
         let quizId: string;
         const newQuizId = quiz.id ?? randomUUID();

@@ -28,6 +28,9 @@ interface Params {
   }>;
 }
 
+// Read by apps/finance/src/lib/invoices-module.ts, which owns the setting.
+const FINANCE_INVOICES_CONFIG_ID = 'ENABLE_FINANCE_INVOICES';
+
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
@@ -36,6 +39,11 @@ const UUID_PATTERN =
 // currency, so its app session must be accepted for that config alongside the
 // finance/platform audiences. Other finance-gated configs stay finance-only.
 const INVENTORY_FINANCE_CONFIG_IDS = new Set(['DEFAULT_CURRENCY']);
+
+// The invoice form bills by this setting, so a failed read must not look like
+// "not set", which means billing by attendance.
+const INVOICE_BILLING_MODE_CONFIG_ID =
+  'INVOICE_USE_ATTENDANCE_BASED_CALCULATION';
 
 // Non-sensitive workspace UI configuration ids that any active workspace member
 // may read through GET /settings/[configId]. All other config ids require
@@ -49,7 +57,7 @@ const MEMBER_READABLE_WORKSPACE_CONFIG_IDS = new Set<string>([
   'INVOICE_ALLOW_PROMOTIONS_FOR_STANDARD',
   'INVOICE_BLOCKED_GROUP_IDS_FOR_CREATION',
   'INVOICE_GROUP_PENDING_INVOICES_BY_USER',
-  'INVOICE_USE_ATTENDANCE_BASED_CALCULATION',
+  INVOICE_BILLING_MODE_CONFIG_ID,
   'user_status_labels',
   ATTENDANCE_SHOW_MANAGERS_CONFIG_ID,
   DATABASE_DEFAULT_INCLUDED_GROUPS_CONFIG_ID,
@@ -325,7 +333,13 @@ export async function GET(req: Request, { params }: Params) {
 
   const { normalizedWsId: wsId, permissions, sbAdmin } = access.context;
 
-  if (permissions.membershipType !== 'MEMBER') {
+  // A guest who may create invoices needs this one setting to bill correctly.
+  const isInvoicingGuest =
+    id === INVOICE_BILLING_MODE_CONFIG_ID &&
+    permissions.membershipType === 'GUEST' &&
+    !permissions.withoutPermission('create_invoices');
+
+  if (permissions.membershipType !== 'MEMBER' && !isInvoicingGuest) {
     return NextResponse.json(
       { message: 'Guests cannot read workspace settings' },
       { status: 403 }
@@ -365,6 +379,43 @@ export async function GET(req: Request, { params }: Params) {
         { status: 503 }
       );
     return NextResponse.json({ value: String(enabled) });
+  }
+
+  if (id === INVOICE_BILLING_MODE_CONFIG_ID) {
+    const { data, error } = await sbAdmin
+      .from('workspace_configs')
+      .select('value')
+      .eq('ws_id', wsId)
+      .eq('id', id)
+      .maybeSingle();
+    if (error) {
+      console.error('Error reading the invoice billing setting:', error);
+      return NextResponse.json(
+        { message: 'Invoice billing setting unavailable' },
+        { status: 503 }
+      );
+    }
+    return data?.value
+      ? NextResponse.json({ value: data.value })
+      : NextResponse.json({}, { status: 404 });
+  }
+
+  // A 404 means "never set", which the settings page shows as off. A failed
+  // lookup must not look the same.
+  if (id === FINANCE_INVOICES_CONFIG_ID) {
+    const { data, error } = await sbAdmin
+      .from('workspace_configs')
+      .select('value')
+      .eq('ws_id', wsId)
+      .eq('id', id)
+      .maybeSingle();
+    if (error)
+      return NextResponse.json(
+        { message: 'Invoices setting unavailable' },
+        { status: 503 }
+      );
+    if (!data?.value) return NextResponse.json({}, { status: 404 });
+    return NextResponse.json({ value: data.value });
   }
 
   const value = await getWorkspaceConfig(wsId, id);

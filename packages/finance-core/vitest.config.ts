@@ -8,5 +8,8 @@ export default defineConfig({
   test: {
     environment: 'node',
     exclude: ['**/dist/**', '**/node_modules/**'],
+    // One check of the reinvesting maths takes about 6 seconds on a hosted
+    // runner with coverage on.
+    testTimeout: 30_000,
   },
 });

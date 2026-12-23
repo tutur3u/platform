@@ -22,7 +22,9 @@ class _PeerSafetyActionsState extends State<_PeerSafetyActions> {
       if (mounted) {
         showAppToast(
           context,
-          message: l10n.chatSafetyUnblocked(widget.peer.displayName),
+          message: l10n.chatSafetyUnblocked(
+            chatPersonName(context, widget.peer),
+          ),
           variant: AppAlertVariant.success,
         );
       }
@@ -43,7 +45,7 @@ class _PeerSafetyActionsState extends State<_PeerSafetyActions> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final cubit = context.read<ChatCubit>();
-    final name = widget.peer.displayName;
+    final name = chatPersonName(context, widget.peer);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

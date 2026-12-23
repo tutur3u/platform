@@ -1,5 +1,11 @@
-import { createClient } from '@tuturuuu/supabase/next/server';
-import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
+import {
+  createAdminClient,
+  createClient,
+} from '@tuturuuu/supabase/next/server';
+import {
+  getPermissions,
+  verifyWorkspaceMembershipType,
+} from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 
 interface Params {
@@ -31,14 +37,24 @@ export async function GET(_: Request, { params }: Params) {
   if (!membership.ok) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
-  const { data, error } = await supabase
+
+  const permissions = await getPermissions({ wsId });
+  if (!permissions?.containsPermission('view_users_private_info')) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  }
+
+  const sbAdmin = await createAdminClient();
+  const { data, error } = await sbAdmin
     .from('workspace_users')
     .select('email')
     .eq('ws_id', wsId);
 
   if (error) {
     console.log('Error getting users', error.message);
-    return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json(
+      { error: 'Failed to fetch contact emails' },
+      { status: 400 }
+    );
   }
   const email = data?.map((email) => email.email) || [];
 

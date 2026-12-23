@@ -86,6 +86,12 @@ interface StructureProps {
   sidebarExpandedWidth?: string;
   sidebarHeaderClassName?: string;
   sidebarHeaderHeight?: string;
+  /**
+   * Replaces the sidebar with one row above the page: these items first, then
+   * settings and account. For a page whose app switcher is drawn elsewhere and
+   * that has no lists of its own.
+   */
+  topRow?: ReactNode;
 }
 
 export function Structure({
@@ -109,14 +115,17 @@ export function Structure({
   contentFullBleed = false,
   onMouseEnter,
   onMouseLeave,
-  sidebarHidden = false,
+  sidebarHidden: sidebarHiddenProp = false,
   sidebarMinimal = false,
   minimalLogo,
   sidebarCollapsedWidth = '4rem',
   sidebarExpandedWidth = '16rem',
   sidebarHeaderClassName,
   sidebarHeaderHeight,
+  topRow,
 }: StructureProps) {
+  const hasTopRow = Boolean(topRow);
+  const sidebarHidden = sidebarHiddenProp || hasTopRow;
   const isMobile = useIsMobile();
   const panelId = useId();
   const isMinimal = sidebarMinimal && !sidebarHidden;
@@ -149,11 +158,16 @@ export function Structure({
   // Content clears the measured top bar, which grows with the top safe area
   // when the app runs from the home screen.
   useLayoutEffect(() => {
-    if (sidebarHidden) return;
-    const nav = mobileNavRef.current;
     const main = mainRef.current;
+    if (hasTopRow && main) {
+      // Set here, not in the style below: when the measured bar goes, its
+      // cleanup removes the value after React has written that style.
+      main.style.setProperty('--mobile-nav-height', '3rem');
+      return () => main.style.removeProperty('--mobile-nav-height');
+    }
+    const nav = mobileNavRef.current;
     if (nav && main) return observeMobileHeaderHeight(nav, main);
-  }, [sidebarHidden]);
+  }, [hasTopRow, sidebarHidden]);
 
   const sidebarStyle = {
     '--sidebar-collapsed-width': sidebarCollapsedWidth,
@@ -163,6 +177,9 @@ export function Structure({
     // icon the same slot, so every icon sits at one x in both states.
     '--sidebar-rail-slot': 'calc(var(--sidebar-collapsed-width) - 1rem - 1px)',
     ...MINIMAL_GEOMETRY,
+    // How much further down than the usual 1rem the page starts below a top
+    // row. A viewport-tall page subtracts it from its height.
+    '--page-top-row-offset': topRow ? '2.25rem' : undefined,
     ...(sidebarHeaderHeight
       ? { '--sidebar-header-height': sidebarHeaderHeight }
       : {}),
@@ -342,6 +359,7 @@ export function Structure({
                         brand's logo is centered on the rail, so the logo and
                         the icons below stay put when the rail expands. */}
                     <div
+                      data-slot="sidebar-header-row"
                       className={cn(
                         sidebarHeaderHeight
                           ? 'flex h-[var(--sidebar-header-height)] shrink-0 items-center px-2 py-1'
@@ -464,6 +482,22 @@ export function Structure({
             )}
             style={sidebarStyle}
           >
+            {topRow && (
+              <div
+                data-slot="page-top-row"
+                className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-1 bg-background px-2 md:px-4"
+              >
+                <div hidden data-slot="account-hub-host">
+                  {notificationPopover}
+                  {feedbackButton}
+                </div>
+                <div className="flex min-w-0 flex-1 items-center gap-2">
+                  {topRow}
+                </div>
+                <div className="flex w-10 shrink-0">{sidebarUtility}</div>
+                <div className="flex w-10 shrink-0">{userPopover}</div>
+              </div>
+            )}
             {header && <div className="mb-4 hidden md:block">{header}</div>}
             <div
               data-slot="structure-content"
@@ -475,10 +509,13 @@ export function Structure({
                     ? 'flex min-h-0 flex-1 flex-col'
                     : 'flex min-h-0 flex-1 flex-col pt-[var(--mobile-nav-height,calc(4.25rem+env(safe-area-inset-top,0px)))] md:pt-0'
                   : [
-                      'h-full p-2 md:p-4 md:pt-4',
-                      sidebarHidden
-                        ? 'pt-2'
-                        : 'pt-[calc(var(--mobile-nav-height,calc(3.5rem+env(safe-area-inset-top,0px)))+0.75rem)] pl-2',
+                      'h-full p-2 md:p-4',
+                      topRow ? 'md:pt-1' : 'md:pt-4',
+                      topRow
+                        ? 'pt-3'
+                        : sidebarHidden
+                          ? 'pt-2'
+                          : 'pt-[calc(var(--mobile-nav-height,calc(3.5rem+env(safe-area-inset-top,0px)))+0.75rem)] pl-2',
                     ]
               )}
             >

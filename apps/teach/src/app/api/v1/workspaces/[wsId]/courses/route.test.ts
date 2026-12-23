@@ -41,7 +41,7 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   verifyWorkspaceMembershipType: mocks.membership,
 }));
 
-import { POST } from './route';
+import { GET, POST } from './route';
 
 function post(body: object) {
   return POST(
@@ -113,4 +113,43 @@ it('lets a staff actor with both permissions publish on creation', async () => {
       is_course_published: true,
     })
   );
+});
+
+it.each([
+  ['web form in Vietnam', 'auto', '2026-06-30T17:00:00+00:00'],
+  ['web form in New York', 'America/New_York', '2026-07-01T04:00:00+00:00'],
+  ['web form in Auckland', 'Pacific/Auckland', '2026-06-30T12:00:00+00:00'],
+  ['Teach', 'America/New_York', '2026-07-01T00:00:00+00:00'],
+])('lists class dates as plain days: %s', async (_, timezone, saved) => {
+  const query: Record<string, unknown> = {};
+  for (const method of ['select', 'eq', 'order', 'ilike', 'range'])
+    query[method] = () => query;
+  // Supabase builders are thenable.
+  query.then = (resolve: (value: unknown) => unknown) =>
+    Promise.resolve({
+      count: 1,
+      data: [
+        {
+          id: 'course',
+          starting_date: saved,
+          ending_date: null,
+          workspace: { timezone },
+        },
+      ],
+      error: null,
+    }).then(resolve);
+  mocks.from.mockReturnValue(query);
+  mocks.permissions.mockResolvedValue({ withoutPermission: () => false });
+
+  const response = await GET(
+    new NextRequest(
+      'https://tuturuuu.com/teach/api/v1/workspaces/alias/courses'
+    ),
+    { params: Promise.resolve({ wsId: 'alias' }) }
+  );
+
+  expect(response.status).toBe(200);
+  await expect(response.json()).resolves.toMatchObject({
+    data: [{ id: 'course', starting_date: '2026-07-01', ending_date: null }],
+  });
 });

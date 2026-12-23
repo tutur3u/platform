@@ -109,6 +109,10 @@ interface ChatInputBarProps {
    * `sm` up only.
    */
   leading?: (composer: ChatInputLeadingContext) => ReactNode;
+  /** Shows `leading` in place of the attach button at every width. */
+  leadingAtEveryWidth?: boolean;
+  /** Shown just before the send button. */
+  trailing?: ReactNode;
 }
 
 export interface ChatInputLeadingContext {
@@ -131,6 +135,8 @@ export default function ChatInputBar({
   onFileRemove,
   canUploadFiles = true,
   leading,
+  leadingAtEveryWidth = false,
+  trailing,
 }: ChatInputBarProps) {
   const t = useTranslations('dashboard.mira_chat');
   const internalRef = useRef<HTMLTextAreaElement>(null);
@@ -218,7 +224,10 @@ export default function ChatInputBar({
       }}
       className={cn(
         'flex min-w-0 flex-col justify-center rounded-xl border border-border/50 bg-background/80 backdrop-blur-sm',
-        'transition-colors focus-within:border-dynamic-purple/30'
+        'transition-colors',
+        leadingAtEveryWidth
+          ? 'focus-within:border-dynamic-purple'
+          : 'focus-within:border-dynamic-purple/30'
       )}
     >
       {/* File preview chips — shown above the textarea when files are attached */}
@@ -235,7 +244,7 @@ export default function ChatInputBar({
       {/* Textarea + action buttons row */}
       <div className="flex min-w-0 items-end gap-1 p-1 sm:items-center sm:gap-2 sm:p-2">
         {leading ? (
-          <div className="shrink-0 sm:hidden">
+          <div className={cn('shrink-0', !leadingAtEveryWidth && 'sm:hidden')}>
             {leading({
               canAttach:
                 fileUploadsEnabled &&
@@ -262,7 +271,7 @@ export default function ChatInputBar({
 
         <div className="flex shrink-0 items-center gap-1">
           {/* Attach files button */}
-          {fileUploadsEnabled && (
+          {fileUploadsEnabled && !(leading && leadingAtEveryWidth) && (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -312,6 +321,8 @@ export default function ChatInputBar({
               <TooltipContent>{t('voice_input')}</TooltipContent>
             </Tooltip>
           )}
+
+          {trailing}
 
           <Tooltip>
             <TooltipTrigger asChild>

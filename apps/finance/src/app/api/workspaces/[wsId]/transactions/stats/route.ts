@@ -7,6 +7,7 @@ import {
 } from '@tuturuuu/utils/constants';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { loadReportCurrency } from '@/lib/report-currency';
 
 const querySchema = z.object({
   q: z.string().max(MAX_SEARCH_LENGTH).optional().nullable(),
@@ -42,7 +43,8 @@ export async function GET(
       return access.response;
     }
 
-    const { normalizedWsId, permissions, supabase, user } = access.context;
+    const { normalizedWsId, permissions, sbAdmin, supabase, user } =
+      access.context;
     const { searchParams } = new URL(req.url);
 
     // Validate query parameters
@@ -86,19 +88,21 @@ export async function GET(
       return NextResponse.json({ message: 'Unauthorized' }, { status: 403 });
     }
 
-    // Use dedicated RPC for stats
-    const { data, error } = await supabase.rpc('get_transaction_stats', {
-      p_ws_id: normalizedWsId,
-      p_user_id: user.id,
-      p_wallet_ids: finalWalletIds,
-      p_category_ids: categoryIds.length > 0 ? categoryIds : undefined,
-      p_creator_ids: userIds.length > 0 ? userIds : undefined,
-      p_tag_ids: tagIds.length > 0 ? tagIds : undefined,
-      p_transaction_type: transactionType || undefined,
-      p_search_query: q || undefined,
-      p_start_date: startDate || undefined,
-      p_end_date: endDate || undefined,
-    });
+    const [{ data, error }, currency] = await Promise.all([
+      supabase.rpc('get_transaction_stats', {
+        p_ws_id: normalizedWsId,
+        p_user_id: user.id,
+        p_wallet_ids: finalWalletIds,
+        p_category_ids: categoryIds.length > 0 ? categoryIds : undefined,
+        p_creator_ids: userIds.length > 0 ? userIds : undefined,
+        p_tag_ids: tagIds.length > 0 ? tagIds : undefined,
+        p_transaction_type: transactionType || undefined,
+        p_search_query: q || undefined,
+        p_start_date: startDate || undefined,
+        p_end_date: endDate || undefined,
+      }),
+      loadReportCurrency(sbAdmin, normalizedWsId, finalWalletIds),
+    ]);
 
     if (error) throw error;
 
@@ -116,6 +120,7 @@ export async function GET(
       totalExpense: Number(stats.total_expense),
       netTotal: Number(stats.net_total),
       hasRedactedAmounts: Boolean(stats.has_redacted_amounts),
+      currency,
     });
   } catch (error) {
     console.error('Error fetching transaction stats:', error);

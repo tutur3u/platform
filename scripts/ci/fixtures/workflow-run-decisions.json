@@ -35,6 +35,7 @@
   "coordination-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "coordinator-db-production-state.yaml": ["always"],
   "creator-identity-contract.yaml": ["path-filters"],
+  "credits-reader-provision.yaml": ["always"],
   "cron-control-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "deploy-coordinator-cloudflare.yaml": [
     "path-filters",
@@ -63,6 +64,7 @@
   "external-project-storage-analytics-contract.yaml": ["path-filters"],
   "fee-lock-database-contract.yaml": ["path-filters"],
   "finance-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
+  "finance-instruments-readback.yaml": ["always"],
   "forms-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "gateway-cloudflare.yaml": ["path-filters"],
   "git-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
@@ -153,6 +155,7 @@
   "research-cloudflare.yaml": ["path-filters"],
   "rewise-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "roadmap-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
+  "route-permissions.yaml": ["always"],
   "rust-backend.yml": ["path-filters"],
   "rust-verify.yml": ["always"],
   "satellite-workers-production.yaml": ["always"],

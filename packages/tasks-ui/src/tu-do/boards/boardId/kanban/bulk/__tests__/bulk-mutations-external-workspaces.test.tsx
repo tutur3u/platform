@@ -388,6 +388,36 @@ describe('bulk mutations with personal external tasks', () => {
     );
   });
 
+  it('shows the real details of a label and project created just now', async () => {
+    const result = await renderBulkOperations();
+    const label = {
+      id: 'label-new',
+      ws_id: 'personal-ws',
+      name: 'Urgent',
+      color: '#ef4444',
+      created_at: '2026-04-09T10:00:00.000Z',
+    };
+    const project = { id: 'project-new', name: 'Launch', status: 'active' };
+
+    await act(async () => {
+      await result.current.bulkAddLabel(label.id, label);
+      await result.current.bulkAddProject(project.id, project);
+    });
+
+    const tasks = queryClient.getQueryData<Task[]>(['tasks', 'board-1']);
+    expect(tasks).toHaveLength(2);
+    for (const task of tasks ?? []) {
+      expect(task.labels).toEqual([
+        expect.objectContaining({
+          id: 'label-new',
+          name: 'Urgent',
+          color: '#ef4444',
+        }),
+      ]);
+      expect(task.projects).toEqual([project]);
+    }
+  });
+
   it('keeps label and project overlays on the personal workspace route', async () => {
     const result = await renderBulkOperations();
 

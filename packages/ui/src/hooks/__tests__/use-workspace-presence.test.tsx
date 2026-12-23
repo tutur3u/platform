@@ -214,4 +214,89 @@ describe('useWorkspacePresence', () => {
     expect(result.current.getBoardPresenceCount('board-1')).toBe(2);
     expect(result.current.isBoardOverLimit('board-1')).toBe(true);
   });
+
+  describe('while the page is or is not in view', () => {
+    let visibility: DocumentVisibilityState;
+    const turn = (next: DocumentVisibilityState) =>
+      act(async () => {
+        visibility = next;
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+    const onBoard = { boardId: 'board-1', type: 'board' as const };
+    const said = () =>
+      mockChannel.track.mock.calls.map(([{ away, location }]) => ({
+        away,
+        location,
+      }));
+
+    beforeEach(() => {
+      vi.spyOn(document, 'visibilityState', 'get').mockImplementation(
+        () => visibility
+      );
+      mockChannel.subscribe.mockImplementation(
+        (callback: SubscribeCallback) => {
+          callback('SUBSCRIBED');
+          return mockChannel;
+        }
+      );
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('says nothing on a page that was never in view', async () => {
+      visibility = 'hidden';
+      const { result, unmount } = renderHook(() =>
+        useWorkspacePresence({ wsId: 'ws-1' })
+      );
+      await act(async () => {
+        await result.current.updateLocation(onBoard);
+        await result.current.updateMetadata({ filter: 'mine' });
+      });
+      await turn('hidden');
+      unmount();
+      expect(createClientMock).not.toHaveBeenCalled();
+      expect(mockChannel.track).not.toHaveBeenCalled();
+    });
+
+    it('says where the person is as soon as the page comes into view', async () => {
+      visibility = 'hidden';
+      const { result } = renderHook(() =>
+        useWorkspacePresence({ wsId: 'ws-1' })
+      );
+      await act(async () => {
+        await result.current.updateLocation(onBoard);
+      });
+      await turn('visible');
+      expect(said()).toEqual([{ away: false, location: onBoard }]);
+    });
+
+    it('opens no channel on coming into view when nobody asked for one', async () => {
+      visibility = 'hidden';
+      renderHook(() => useWorkspacePresence({ wsId: 'ws-1' }));
+      await turn('visible');
+      expect(createClientMock).not.toHaveBeenCalled();
+    });
+
+    it('says away when the page is hidden, and back when it returns', async () => {
+      visibility = 'visible';
+      const { result } = renderHook(() =>
+        useWorkspacePresence({ wsId: 'ws-1' })
+      );
+      await act(async () => {
+        await result.current.updateLocation(onBoard);
+      });
+      await turn('hidden');
+      await act(async () => {
+        await result.current.updateLocation({ ...onBoard, taskId: 'task-1' });
+      });
+      await turn('visible');
+      expect(said()).toEqual([
+        { away: false, location: onBoard },
+        { away: true, location: onBoard },
+        { away: true, location: { ...onBoard, taskId: 'task-1' } },
+        { away: false, location: { ...onBoard, taskId: 'task-1' } },
+      ]);
+    });
+  });
 });

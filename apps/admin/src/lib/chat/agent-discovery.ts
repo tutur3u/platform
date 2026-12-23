@@ -658,16 +658,14 @@ function getAiChatUserProfile(
   user: SessionAuthContext['user']
 ): ChatUserProfile {
   const metadata = user.user_metadata as Record<string, unknown> | undefined;
+  // Never the email: a chat name and handle are shown as public labels.
   const displayName =
-    readString(metadata?.full_name) ??
-    readString(metadata?.name) ??
-    user.email ??
-    'You';
+    readString(metadata?.full_name) ?? readString(metadata?.name) ?? 'You';
 
   return {
     avatarUrl: readString(metadata?.avatar_url),
     displayName,
-    handle: user.email ?? null,
+    handle: null,
     id: user.id,
   };
 }

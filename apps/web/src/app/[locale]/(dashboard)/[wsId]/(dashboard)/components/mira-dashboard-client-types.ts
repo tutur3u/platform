@@ -7,5 +7,6 @@ export interface MiraDashboardClientProps {
     id: string;
   };
   initialAssistantName: string;
+  isPersonalWorkspace: boolean;
   wsId: string;
 }

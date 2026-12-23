@@ -112,9 +112,7 @@ class BudgetDetailSheet extends StatelessWidget {
               Flexible(
                 child: FinanceMaskedText(
                   context,
-                  l10n.financeBudgetOfLimit(
-                    financeMoney(context, budget.amount, currency),
-                  ),
+                  budgetLimitLabel(context, budget.amount, currency),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: tokens.typography.uiSm.copyWith(
@@ -147,6 +145,7 @@ class BudgetDetailSheet extends StatelessWidget {
               ),
             ],
           ),
+          if (budget.isIncomplete) const BudgetIncompleteNote(),
           const SizedBox(height: AppSpacing.lg),
           _FactsGrid(
             facts: [

@@ -13,11 +13,12 @@ import {
 import { Input } from '@tuturuuu/ui/input';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 type Props = {
   creating?: boolean;
-  onCreateBoard: (title: string) => void;
+  /** Rejects when the board could not be created; the caller reports it. */
+  onCreateBoard: (title: string) => Promise<unknown>;
   trigger?: ReactNode;
 };
 
@@ -25,13 +26,21 @@ export function CreateBoardDialog({ creating, onCreateBoard, trigger }: Props) {
   const t = useTranslations('mind');
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
+  const submittingRef = useRef(false);
 
-  const submit = () => {
+  const submit = async () => {
     const value = title.trim();
-    if (!value) return;
-    onCreateBoard(value);
-    setTitle('');
-    setOpen(false);
+    if (!value || submittingRef.current) return;
+    submittingRef.current = true;
+    try {
+      await onCreateBoard(value);
+      setTitle('');
+      setOpen(false);
+    } catch {
+      // Keep the dialog and its title so the person can try again.
+    } finally {
+      submittingRef.current = false;
+    }
   };
 
   return (
@@ -52,7 +61,7 @@ export function CreateBoardDialog({ creating, onCreateBoard, trigger }: Props) {
           className="grid gap-4"
           onSubmit={(event) => {
             event.preventDefault();
-            submit();
+            void submit();
           }}
         >
           <Input

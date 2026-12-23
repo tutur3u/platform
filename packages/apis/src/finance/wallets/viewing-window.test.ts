@@ -6,6 +6,7 @@ const state = vi.hoisted(() => ({
   granted: [] as string[],
   rows: {} as Record<string, Array<Record<string, unknown>>>,
   failTable: null as string | null,
+  onRpc: null as (() => void) | null,
   rpcs: [] as Array<{ args: Record<string, unknown>; name: string }>,
   writes: [] as string[],
 }));
@@ -35,6 +36,9 @@ const RECENT = '33333333-3333-4333-8333-333333333333';
 const OLD = '44444444-4444-4444-8444-444444444444';
 const OLDER = '55555555-5555-4555-8555-555555555555';
 
+// PostgREST returns at most this many rows (max_rows in supabase/config.toml).
+const MAX_ROWS = 1000;
+
 const daysAgo = (days: number) =>
   new Date(Date.now() - days * 86_400_000).toISOString();
 
@@ -42,19 +46,34 @@ const daysAgo = (days: number) =>
 function query(table: string) {
   let rows = [...(state.rows[table] ?? [])];
   let patch: Row | null = null;
+  let deleting = false;
   const filter = (keep: (row: Row) => boolean) => {
     rows = rows.filter(keep);
     return builder;
   };
-  const result = () =>
-    state.failTable === table
-      ? { data: null, error: { code: 'XX000', message: 'failed' } }
-      : { data: rows.map((row) => ({ ...row, ...patch })), error: null };
+  const result = () => {
+    if (state.failTable === table) {
+      return { data: null, error: { code: 'XX000', message: 'failed' } };
+    }
+    if (deleting) {
+      state.rows[table] = (state.rows[table] ?? []).filter(
+        (row) => !rows.includes(row)
+      );
+    }
+    return {
+      data: rows.slice(0, MAX_ROWS).map((row) => ({ ...row, ...patch })),
+      error: null,
+    };
+  };
   const single = async () => {
     const { data, error } = result();
     return { data: data?.[0] ?? null, error };
   };
   const builder: Record<string, unknown> = {
+    delete: () => {
+      deleting = true;
+      return builder;
+    },
     // Postgres compares UUIDs by value, whatever their case.
     eq: (column: string, value: unknown) =>
       filter(
@@ -125,6 +144,7 @@ const client = {
     from: query,
     rpc: async (name: string, args: Record<string, unknown>) => {
       state.rpcs.push({ args, name });
+      state.onRpc?.();
       if (name === 'get_wallet_checkpoint_audit_status') {
         return {
           data: (args._wallet_ids as string[]).map(auditStatus),
@@ -222,6 +242,7 @@ beforeEach(() => {
     'create_transactions',
   ];
   state.failTable = null;
+  state.onRpc = null;
   state.rpcs = [];
   state.writes = [];
   state.rows = {
@@ -319,6 +340,20 @@ describe.each(['list', 'infinite', 'detail'])(
   }
 );
 
+it('applies the roles and windows when the permissions are not known', async () => {
+  const access = await import('./checkpoints/access.js');
+  const context = { normalizedWsId: 'ws-1', sbAdmin: client, userId: 'user-1' };
+
+  const { wallets } = await access.listAccessibleCheckpointWallets(context);
+  const windowStart = await access.getAccessibleCheckpointWindowStart(
+    context,
+    SHARED
+  );
+
+  expect(wallets.map((wallet) => wallet.id)).toEqual([SHARED]);
+  expect(windowStart).toEqual(expect.any(String));
+});
+
 it('applies the window whatever the case of the wallet ID', async () => {
   const upper = 'ABCDEFAB-1111-4111-8111-111111111111';
   const stored = upper.toLowerCase();
@@ -367,11 +402,87 @@ it('leaves checkpoint data out of the detail when the window lookup fails', asyn
   }
 });
 
+describe('a quiet wallet beside a busy one', () => {
+  const QUIET = PRIVATE;
+
+  // Fills the busy wallet with checkpoints newer than the quiet wallet's.
+  function fill(count: number) {
+    state.rows.workspace_wallet_checkpoints = [
+      ...Array.from({ length: count }, (_, index) =>
+        checkpoint(`busy-${index}`, 1 + index / 1000)
+      ),
+      checkpoint('quiet-latest', 5, QUIET),
+      checkpoint('quiet-older', 6, QUIET),
+    ];
+  }
+
+  async function readSummary() {
+    const { GET } = await import('./checkpoints/route.js');
+    return (await GET(new Request(url), params())).json();
+  }
+
+  const bothWallets = {
+    latest_checkpoints: [{ id: 'busy-0' }, { id: 'quiet-latest' }],
+    totals_by_currency: [
+      {
+        actual_total: 1300,
+        checkpoint_count: 2,
+        currency: 'USD',
+        ledger_total: 1600,
+        variance_total: -300,
+      },
+    ],
+  };
+
+  it('counts both in the summary when one fills the row limit', async () => {
+    state.granted.push('manage_finance');
+    fill(MAX_ROWS);
+
+    expect(await readSummary()).toMatchObject(bothWallets);
+  });
+
+  it('counts and lists both in the history when one fills the page', async () => {
+    state.granted.push('manage_finance');
+    // The page holds 25 rows for each of the two wallets.
+    fill(50);
+
+    const history = await readHistory();
+    expect(history).toMatchObject(bothWallets);
+    expect(history.checkpoints).toHaveLength(51);
+    expect(history.checkpoints.at(-1)).toMatchObject({ id: 'quiet-latest' });
+  });
+
+  it('keeps each wallet inside its own viewing window', async () => {
+    state.rows.workspace_role_wallet_whitelist?.push({
+      custom_days: null,
+      role_id: 'role-1',
+      viewing_window: '3_days',
+      wallet_id: QUIET,
+    });
+    fill(50);
+
+    for (const body of [await readSummary(), await readHistory()]) {
+      expect(body.latest_checkpoints).toMatchObject([{ id: 'busy-0' }]);
+      expect(body.totals_by_currency).toMatchObject([{ checkpoint_count: 1 }]);
+      expect(JSON.stringify(body)).not.toContain('quiet-');
+    }
+  });
+});
+
 describe('checkpoint writes outside the window', () => {
   async function patch(checkpointId: string, body: unknown) {
     const { PATCH } =
       await import('./walletId/checkpoints/checkpointId/route.js');
     return PATCH(send('PATCH', body), params(SHARED, checkpointId));
+  }
+
+  async function remove(checkpointId: string, walletId = SHARED) {
+    const { DELETE } =
+      await import('./walletId/checkpoints/checkpointId/route.js');
+    return DELETE(
+      new Request(url, { method: 'DELETE' }),
+      params(walletId, checkpointId)
+    );
   }
 
   async function reconcile(checkpointId: string, basis: string) {
@@ -399,6 +510,8 @@ describe('checkpoint writes outside the window', () => {
     );
   }
 
+  const stored = () =>
+    state.rows.workspace_wallet_checkpoints?.map((row) => row.id);
   const ran = (name: string) => state.rpcs.some((rpc) => rpc.name === name);
 
   it('hides an old checkpoint from edits and still allows a recent one', async () => {
@@ -412,6 +525,92 @@ describe('checkpoint writes outside the window', () => {
     expect((await patch(RECENT, { note: 'x' })).status).toBe(200);
     expect((await patch(RECENT, { checked_at: daysAgo(30) })).status).toBe(403);
     expect(state.writes).toEqual(['workspace_wallet_checkpoints']);
+  });
+
+  it('keeps a checkpoint outside the window when a member deletes it', async () => {
+    state.rows.workspace_wallet_checkpoints?.push(checkpoint(RECENT, 2));
+
+    expect((await remove(OLD)).status).toBe(404);
+    expect((await remove(OLD.toUpperCase(), SHARED.toUpperCase())).status).toBe(
+      404
+    );
+    expect(stored()).toEqual([OLD, 'private-checkpoint', RECENT]);
+
+    expect((await remove(RECENT)).status).toBe(200);
+    expect(stored()).toEqual([OLD, 'private-checkpoint']);
+  });
+
+  it.each([
+    ['delete', (id: string) => remove(id)],
+    ['edit', (id: string) => patch(id, { note: 'x' })],
+    ['backdated edit', (id: string) => patch(id, { checked_at: daysAgo(40) })],
+    ['reconcile', (id: string) => reconcile(id, 'checkpoint')],
+    ['interval reconcile', (id: string) => reconcile(id, 'interval')],
+  ])(
+    'answers a hidden and a missing checkpoint alike on %s',
+    async (_, act) => {
+      const hidden = await act(OLD);
+      const missing = await act(OLDER);
+
+      expect(hidden.status).toBe(404);
+      expect(missing.status).toBe(404);
+      expect(await hidden.text()).toBe(await missing.text());
+    }
+  );
+
+  it('answers a left-out and a missing checkpoint alike on a backdated edit', async () => {
+    state.rows.workspace_wallet_checkpoints = [checkpoint(RECENT, 2)];
+    state.rows.wallet_transactions = [
+      {
+        is_amount_confidential: true,
+        taken_at: daysAgo(1),
+        wallet_id: SHARED,
+      },
+    ];
+
+    const hidden = await patch(RECENT, { checked_at: daysAgo(40) });
+    const missing = await patch(OLDER, { checked_at: daysAgo(40) });
+
+    expect([hidden.status, missing.status]).toEqual([404, 404]);
+    expect(await hidden.text()).toBe(await missing.text());
+    expect(state.writes).toEqual([]);
+  });
+
+  it('deletes and edits nothing when the window cannot be read', async () => {
+    vi.resetModules();
+    vi.doMock('./wallet-access', () => ({
+      getAccessibleWallet: async () => ({
+        context: {
+          normalizedWsId: 'ws-1',
+          permissions: { withoutPermission: () => true },
+          sbAdmin: client,
+          userId: 'user-1',
+        },
+        wallet: { currency: 'USD', id: SHARED },
+      }),
+    }));
+    state.failTable = 'workspace_role_wallet_whitelist';
+
+    try {
+      expect((await remove(OLD)).status).toBe(500);
+      expect((await patch(OLD, { note: 'x' })).status).toBe(500);
+      expect(stored()).toContain(OLD);
+      expect(state.writes).toEqual([]);
+    } finally {
+      vi.doUnmock('./wallet-access');
+      vi.resetModules();
+    }
+  });
+
+  it('refuses an edit when the checkpoint leaves the window before the write', async () => {
+    state.rows.workspace_wallet_checkpoints = [checkpoint(RECENT, 2)];
+    state.onRpc = () => {
+      state.rows.workspace_wallet_checkpoints = [checkpoint(RECENT, 30)];
+    };
+
+    const response = await patch(RECENT, { checked_at: daysAgo(1) });
+    expect(response.status).toBe(404);
+    expect(await response.text()).not.toContain('650');
   });
 
   it('refuses backdated creates before reading the old ledger balance', async () => {
@@ -443,5 +642,7 @@ describe('checkpoint writes outside the window', () => {
     expect((await create(daysAgo(30))).status).toBe(201);
     expect((await createBatch(daysAgo(30))).status).toBe(201);
     expect((await reconcile(OLD, 'interval')).status).toBe(200);
+    expect((await remove(OLD)).status).toBe(200);
+    expect(stored()).not.toContain(OLD);
   });
 });

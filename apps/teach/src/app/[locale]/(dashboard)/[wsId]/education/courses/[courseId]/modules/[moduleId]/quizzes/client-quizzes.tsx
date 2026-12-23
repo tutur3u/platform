@@ -19,10 +19,12 @@ import {
 } from '@tuturuuu/education-core/education/quiz-answer-key';
 import { Button } from '@tuturuuu/ui/button';
 import { Separator } from '@tuturuuu/ui/separator';
+import { toast } from '@tuturuuu/ui/sonner';
 import { cn } from '@tuturuuu/utils/format';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { useClassRefusal } from '@/lib/use-class-refusal';
 import DynamicQuizForm from './dynamic-form';
 
 type MultipleChoiceOptionView = {
@@ -110,6 +112,7 @@ export default function ClientQuizzes({
 }) {
   const router = useRouter();
   const t = useTranslations();
+  const explainRefusal = useClassRefusal();
   const [editingQuizId, setEditingQuizId] = useState<string | null>(null);
 
   const onDelete = async (id: string) => {
@@ -118,6 +121,10 @@ export default function ClientQuizzes({
       router.refresh();
     } catch (error) {
       console.log(error);
+      toast.error(t('settings-account.error-occurred'), {
+        description:
+          explainRefusal(error) ?? t('settings-account.please-try-again'),
+      });
     }
   };
 

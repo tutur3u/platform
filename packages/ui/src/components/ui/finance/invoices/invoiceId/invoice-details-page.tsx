@@ -23,11 +23,11 @@ import {
   resolveUserFullName,
 } from '@tuturuuu/utils/name-helper';
 import 'dayjs/locale/vi';
-import moment from 'moment';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { getSavedInvoiceDiscount } from '../invoice-discount';
 import InvoiceCard from './invoice-card';
+import { InvoiceCreatedAt } from './invoice-created-at';
 import InvoiceEditForm from './invoice-edit-form';
 
 interface Props {
@@ -37,6 +37,8 @@ interface Props {
   canUpdateInvoices?: boolean;
   canChangeFinanceWallets?: boolean;
   currency?: string;
+  /** The workspace's saved time zone; empty or 'auto' when none is chosen. */
+  timezone?: string | null;
 }
 
 export default async function InvoiceDetailsPage({
@@ -46,6 +48,7 @@ export default async function InvoiceDetailsPage({
   canUpdateInvoices = false,
   canChangeFinanceWallets = false,
   currency = 'USD',
+  timezone,
 }: Props) {
   const t = await getTranslations();
 
@@ -72,9 +75,9 @@ export default async function InvoiceDetailsPage({
         createDescription={t('ws-invoices.create_description')}
       />
       <Separator className="my-4" />
-      <div className="grid h-fit gap-4 md:grid-cols-2">
+      <div className="grid h-fit grid-cols-1 gap-4 md:grid-cols-2">
         <div className="flex h-full flex-col gap-4">
-          <div className="grid h-fit gap-2 rounded-lg border p-4">
+          <div className="grid h-fit grid-cols-1 gap-2 rounded-lg border p-4">
             <div className="font-semibold text-lg">
               {t('invoices.basic-info')}
             </div>
@@ -128,9 +131,10 @@ export default async function InvoiceDetailsPage({
                 icon={<Calendar className="h-5 w-5" />}
                 label={t('invoice-data-table.created_at')}
                 value={
-                  invoice.created_at
-                    ? moment(invoice.created_at).format('DD/MM/YYYY, HH:mm:ss')
-                    : '-'
+                  <InvoiceCreatedAt
+                    value={invoice.created_at}
+                    timezone={timezone}
+                  />
                 }
               />
               <DetailItem
@@ -158,11 +162,12 @@ export default async function InvoiceDetailsPage({
             products={products}
             promotions={promotions}
             currency={currency}
+            timezone={timezone}
           />
         </div>
 
         <div className="flex h-full flex-col gap-4">
-          <div className="grid h-fit gap-2 rounded-lg border p-4">
+          <div className="grid h-fit grid-cols-1 gap-2 rounded-lg border p-4">
             <div className="font-semibold text-lg">
               {t('invoices.products')}
             </div>
@@ -186,7 +191,7 @@ export default async function InvoiceDetailsPage({
             )}
           </div>
           <div className="h-fit rounded-lg border p-4">
-            <div className="grid h-full content-start gap-2">
+            <div className="grid h-full grid-cols-1 content-start gap-2">
               <div className="font-semibold text-lg">
                 {t('workspace-inventory-tabs.promotions')}
               </div>
@@ -243,9 +248,10 @@ function DetailItem({
 }) {
   if (!value) return undefined;
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex items-center gap-1 [&>svg]:shrink-0">
       {icon}
-      <span className="font-semibold">{label}:</span> {value}
+      <span className="shrink-0 font-semibold">{label}:</span>
+      <div className="wrap-anywhere min-w-0">{value}</div>
     </div>
   );
 }

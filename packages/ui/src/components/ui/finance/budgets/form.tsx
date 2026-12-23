@@ -13,6 +13,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 import { useForm } from 'react-hook-form';
+import { localToday } from '../shared/local-today';
 import { usePickerWallets } from '../wallets/use-picker-wallets';
 import {
   BudgetAmountFields,
@@ -31,6 +32,8 @@ import {
 
 interface BudgetFormProps {
   wsId: string;
+  /** The currency of the limit. It is stored with a new budget. */
+  currency: string;
   budgetId?: string;
   initialData?: Partial<BudgetFormValues>;
   onSuccess?: () => void;
@@ -38,6 +41,7 @@ interface BudgetFormProps {
 
 export function BudgetForm({
   wsId,
+  currency,
   budgetId,
   initialData,
   onSuccess,
@@ -63,7 +67,7 @@ export function BudgetForm({
       description: '',
       amount: '',
       period: 'monthly',
-      start_date: new Date().toISOString().split('T')[0],
+      start_date: localToday(),
       end_date: '',
       alert_threshold: '80',
       category_id: NO_CATEGORY_VALUE,
@@ -100,6 +104,7 @@ export function BudgetForm({
       name: data.name,
       description: data.description || null,
       amount: parseFloat(data.amount),
+      currency,
       period: data.period,
       start_date: data.start_date,
       end_date: data.end_date || null,
@@ -121,7 +126,7 @@ export function BudgetForm({
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
         <BudgetBasicsFields form={form} />
-        <BudgetAmountFields form={form} />
+        <BudgetAmountFields currency={currency} form={form} />
         <BudgetPeriodField form={form} />
         <BudgetScopeFields
           categories={categories}

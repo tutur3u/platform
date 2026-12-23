@@ -429,32 +429,32 @@ select ok(
     'public.workspace_user_audit_feed(uuid,timestamptz,timestamptz)',
     'execute'
   )
-  and has_function_privilege(
+  and not has_function_privilege(
     'authenticated',
     'public.workspace_user_audit_filtered_feed(uuid,timestamptz,timestamptz,text,text,text,text)',
     'execute'
   )
-  and has_function_privilege(
+  and not has_function_privilege(
     'authenticated',
     'public.list_workspace_user_audit_feed(uuid,timestamptz,timestamptz,text,text,text,text,integer,integer)',
     'execute'
   )
-  and has_function_privilege(
+  and not has_function_privilege(
     'authenticated',
     'public.summarize_workspace_user_audit_feed(uuid,timestamptz,timestamptz,text,text,text,text)',
     'execute'
   )
-  and has_function_privilege(
+  and not has_function_privilege(
     'authenticated',
     'public.list_workspace_user_audit_bucket_counts(uuid,timestamptz,timestamptz,text,text,text,text,text)',
     'execute'
   )
-  and has_function_privilege(
+  and not has_function_privilege(
     'authenticated',
     'public.get_workspace_user_audit_view(uuid,timestamptz,timestamptz,text,text,text,text,text,integer,integer)',
     'execute'
   ),
-  'authenticated can execute only guarded workspace user audit RPCs'
+  'authenticated cannot execute workspace user audit RPCs'
 );
 
 select ok(
@@ -491,8 +491,7 @@ select ok(
   'service_role can execute workspace user audit RPCs for server-side access'
 );
 
-set local role authenticated;
-
+-- The owner calls with the claims of a signed-in user, to test the check inside.
 select set_config(
   'request.jwt.claims',
   jsonb_build_object(
@@ -517,7 +516,7 @@ select throws_ok(
   $$,
   '42501',
   'workspace_user_audit_permission_denied',
-  'authenticated callers without audit-log permission cannot read filtered audit rows'
+  'signed-in claims without audit-log permission cannot read filtered audit rows'
 );
 
 select throws_ok(
@@ -537,7 +536,7 @@ select throws_ok(
   $$,
   '42501',
   'workspace_user_audit_permission_denied',
-  'authenticated callers without audit-log permission cannot read the audit view'
+  'signed-in claims without audit-log permission cannot read the audit view'
 );
 
 select set_config(
@@ -562,7 +561,7 @@ select lives_ok(
       null
     )
   $$,
-  'authenticated callers with audit-log permission can read filtered audit rows'
+  'signed-in claims with audit-log permission can read filtered audit rows'
 );
 
 select lives_ok(
@@ -580,7 +579,7 @@ select lives_ok(
       0
     )
   $$,
-  'authenticated callers with audit-log permission can read the audit view'
+  'signed-in claims with audit-log permission can read the audit view'
 );
 
 reset role;
@@ -611,7 +610,6 @@ select lives_ok(
 );
 
 reset role;
-set local role authenticated;
 
 select set_config(
   'request.jwt.claims',

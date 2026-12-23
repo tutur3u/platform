@@ -1,5 +1,8 @@
 import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
-import { createClient } from '@tuturuuu/supabase/next/server';
+import {
+  createAdminClient,
+  createClient,
+} from '@tuturuuu/supabase/next/server';
 import type {
   BulkMergeUsersRequest,
   BulkMergeUsersResponse,
@@ -13,6 +16,7 @@ import {
 } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { mergeBlockedMessage, mergeBlockers } from './merge-blocked';
 
 interface Params {
   params: Promise<{
@@ -119,11 +123,13 @@ export async function POST(req: Request, { params }: Params) {
       }
     }
 
-    // Validate all source/target users belong to this workspace (RLS-enforced)
+    // Validate all source/target users belong to this workspace. The merge
+    // permissions are checked above.
+    const sbAdmin = await createAdminClient();
     const allUserIds = [
       ...new Set(merges.flatMap((m) => [m.sourceId, m.targetId])),
     ];
-    const { data: wsUsers, error: wsUsersError } = await supabase
+    const { data: wsUsers, error: wsUsersError } = await sbAdmin
       .from('workspace_users')
       .select('id')
       .eq('ws_id', wsId)
@@ -172,13 +178,15 @@ export async function POST(req: Request, { params }: Params) {
         );
 
         if (error) {
+          const blockedBy = mergeBlockers(error);
           console.error(
             `Error merging users ${merge.sourceId} -> ${merge.targetId}:`,
             error
           );
           results.push({
             success: false,
-            error: error.message,
+            error: blockedBy ? mergeBlockedMessage(blockedBy) : error.message,
+            ...(blockedBy && { blockedBy }),
             sourceUserId: merge.sourceId,
             targetUserId: merge.targetId,
             migratedTables: [],

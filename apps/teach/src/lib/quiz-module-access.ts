@@ -2,6 +2,7 @@ import { requireEducationWorkspaceAccess } from '@tuturuuu/education-core/educat
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { NextResponse } from 'next/server';
 import type { SessionAuthContext } from './api-auth';
+import { requireClassScope } from './class-scope';
 
 export type WorkspaceScopeCheck = 'ok' | 'not_found' | 'error';
 
@@ -115,6 +116,11 @@ export async function requireQuizModuleAccess(
     moduleIds
   );
   if (moduleFailure) return moduleFailure;
+
+  const scopeFailure = await requireClassScope(context, access, {
+    lessonIds: moduleIds,
+  });
+  if (scopeFailure) return scopeFailure;
 
   return access;
 }

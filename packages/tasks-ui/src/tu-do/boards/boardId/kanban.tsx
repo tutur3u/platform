@@ -46,6 +46,7 @@ import {
 } from '../../shared/task-search-empty-state';
 import { BoardSelector } from '../board-selector';
 import { BulkActionsIsland } from './kanban/bulk/bulk-actions-island';
+import { useBulkCreateResourceDialogs } from './kanban/bulk/bulk-create-resource-dialogs';
 import { BulkCustomDateDialog } from './kanban/bulk/bulk-custom-date-dialog';
 import { BulkDeleteDialog } from './kanban/bulk/bulk-delete-dialog';
 import { useBulkOperations } from './kanban/bulk/bulk-operations';
@@ -276,6 +277,12 @@ export function KanbanBoard({
     broadcast,
   });
 
+  const createResource = useBulkCreateResourceDialogs({
+    workspaceId: workspace.id,
+    bulkAddLabel: bulkOps.bulkAddLabel,
+    bulkAddProject: bulkOps.bulkAddProject,
+  });
+
   // Unified move handler — dispatches to the correct bulk operation
   const handleBoardMove = useCallback(
     async (targetBoardId: string, targetListId: string) => {
@@ -492,6 +499,8 @@ export function KanbanBoard({
               bulkRemoveAssignee: bulkOps.bulkRemoveAssignee,
               bulkClearAssignees: bulkOps.bulkClearAssignees,
             },
+            onCreateLabel: createResource.openLabelDialog,
+            onCreateProject: createResource.openProjectDialog,
             onOpenCustomDate: () => setBulkCustomDateOpen(true),
             onConfirmDelete: () => setBulkDeleteOpen(true),
           }}
@@ -607,6 +616,8 @@ export function KanbanBoard({
             }}
             isLoading={bulkWorking}
           />
+
+          {createResource.dialogs}
 
           {filters && onFiltersChange && (
             <ManualTaskOrderingDialog

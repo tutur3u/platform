@@ -11,7 +11,6 @@ import {
   preLimitReplayAttempt,
   rememberReplay,
 } from '@tuturuuu/utils/abuse-guard/replay-guard';
-import { isAbuseGuardFamilyAssigned } from '@tuturuuu/utils/abuse-guard/select';
 import { guardSourceBucket } from '@tuturuuu/utils/abuse-guard/source';
 import { extractIPFromRequest } from '@tuturuuu/utils/abuse-protection/edge';
 import { AI_CONSENT_REQUIRED_SCOPE } from '@tuturuuu/utils/ai-consent-session';
@@ -23,6 +22,7 @@ import { getUpstashRestRedisClient } from '@tuturuuu/utils/upstash-rest';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getCliAppSessionPolicy } from '@/lib/app-coordination/session-policy';
+import { mayRefreshWithoutFence } from '@/lib/auth/external-app-refresh';
 import { readCliSessionLabel } from '@/lib/cli-sessions/remote-token';
 import { supabaseCliSessionStore } from '@/lib/cli-sessions/store';
 
@@ -126,9 +126,8 @@ export async function POST(request: NextRequest) {
     );
   }
   if (consumeResult === 'unavailable') {
-    // Legacy policy continues without the fence; once the guard store owns
-    // replay fences, an unavailable store fails closed.
-    if (isAbuseGuardFamilyAssigned('replay')) {
+    // Without the fence a stolen, already used token would work again.
+    if (!mayRefreshWithoutFence()) {
       return NextResponse.json(
         { error: 'Refresh temporarily unavailable' },
         { status: 503, headers: { 'Retry-After': '30' } }

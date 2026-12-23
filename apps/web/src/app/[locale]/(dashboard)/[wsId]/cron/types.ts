@@ -5,7 +5,8 @@ export type ManagedCronHttpMethod = 'DELETE' | 'GET' | 'PATCH' | 'POST' | 'PUT';
 export interface ManagedCronHeaderConfig {
   name?: string;
   secretName?: string | null;
-  value?: string | null;
+  /** A value is stored. The server never sends the value itself. */
+  hasValue?: boolean;
 }
 
 export type ManagedWorkspaceCronJob = Omit<WorkspaceCronJob, 'dataset_id'> & {
@@ -21,10 +22,12 @@ export type ManagedWorkspaceCronJob = Omit<WorkspaceCronJob, 'dataset_id'> & {
   timeout_ms: number | null;
 };
 
-export type ManagedWorkspaceCronExecution = WorkspaceCronExecution & {
+/** A run as the lists show it, without the stored answer and error. */
+export type ManagedWorkspaceCronExecution = Pick<
+  WorkspaceCronExecution,
+  'created_at' | 'end_time' | 'id' | 'job_id' | 'start_time' | 'status'
+> & {
   duration_ms?: number | null;
-  endpoint_url?: string | null;
-  error?: string | null;
   href?: string;
   http_status?: number | null;
   job?: string | null;

@@ -1,4 +1,5 @@
 import { getFinanceRouteContext } from '@tuturuuu/apis/finance/request-access';
+import { validateLinkedTransactionAccess } from '@tuturuuu/apis/finance/transfers/linked-transaction-access';
 import { resolveFinanceRouteAuthContext } from '@tuturuuu/finance-core/route-auth';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -38,7 +39,27 @@ export async function POST(request: Request, { params }: Params) {
       );
     }
 
-    const { data, error } = await privateFinanceDataClient(sbAdmin).rpc<{
+    // An entry that already has a transaction moves it to the chosen wallet.
+    const privateClient = privateFinanceDataClient(sbAdmin);
+    const { data: linkedEntries, error: linkedEntriesError } =
+      await privateClient
+        .from<{ wallet_transaction_id: string | null }>(
+          'inventory_finance_entries'
+        )
+        .select('wallet_transaction_id')
+        .eq('ws_id', normalizedWsId)
+        .in('id', payload.data.entryIds);
+    if (linkedEntriesError) throw linkedEntriesError;
+    const deniedTransfer = await validateLinkedTransactionAccess(
+      access.context,
+      (linkedEntries ?? []).flatMap((entry) =>
+        entry.wallet_transaction_id ? [entry.wallet_transaction_id] : []
+      ),
+      'update'
+    );
+    if (deniedTransfer) return deniedTransfer;
+
+    const { data, error } = await privateClient.rpc<{
       entry_id: string;
       reconciliation_status: string;
       wallet_transaction_id: string | null;

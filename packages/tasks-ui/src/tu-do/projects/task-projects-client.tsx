@@ -7,7 +7,7 @@ import {
   DialogTitle,
 } from '@tuturuuu/ui/dialog';
 import { useRouter } from 'next/navigation';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTasksHref } from '../tasks-route-context';
 import {
   ProjectGridCard,
@@ -94,9 +94,35 @@ export function TaskProjectsClient({
     : null;
 
   // Handlers
+  // Blocks a second click that arrives before `isCreating` is rendered.
+  const isCreateRunning = useRef(false);
+  const handleCreateProject = (data: {
+    name: string;
+    description?: string;
+  }) => {
+    if (isCreateRunning.current) return;
+    isCreateRunning.current = true;
+    taskProjects.createProject(data, {
+      onSuccess: () => setIsCreateDialogOpen(false),
+      onSettled: () => {
+        isCreateRunning.current = false;
+      },
+    });
+  };
+
   const handleEditProject = (project: TaskProject) => {
     setEditingProject(project);
     setIsEditDialogOpen(true);
+  };
+
+  const closeEditDialog = () => {
+    setIsEditDialogOpen(false);
+    setEditingProject(null);
+  };
+
+  const handleEditOpenChange = (open: boolean) => {
+    if (open) setIsEditDialogOpen(true);
+    else if (!taskProjects.isUpdating) closeEditDialog();
   };
 
   const handleUpdateProject = (data: {
@@ -105,12 +131,10 @@ export function TaskProjectsClient({
     ticket_key?: string;
   }) => {
     if (!editingProject) return;
-    taskProjects.updateProject({
-      projectId: editingProject.id,
-      ...data,
-    });
-    setIsEditDialogOpen(false);
-    setEditingProject(null);
+    taskProjects.updateProject(
+      { projectId: editingProject.id, ...data },
+      { onSuccess: closeEditDialog }
+    );
   };
 
   const handleOpenManageTasks = (project: TaskProject) => {
@@ -224,13 +248,13 @@ export function TaskProjectsClient({
       <CreateProjectDialog
         open={isCreateDialogOpen}
         onOpenChange={setIsCreateDialogOpen}
-        onSubmit={taskProjects.createProject}
+        onSubmit={handleCreateProject}
         isCreating={taskProjects.isCreating}
       />
 
       <EditProjectDialog
         open={isEditDialogOpen}
-        onOpenChange={setIsEditDialogOpen}
+        onOpenChange={handleEditOpenChange}
         project={editingProject}
         onSubmit={handleUpdateProject}
         isUpdating={taskProjects.isUpdating}

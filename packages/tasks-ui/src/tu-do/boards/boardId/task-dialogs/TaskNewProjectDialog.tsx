@@ -84,6 +84,8 @@ export function TaskNewProjectDialog({
               onChange={(e) => onNameChange(e.target.value)}
               placeholder="e.g., Website Redesign, Q4 Campaign"
               onKeyDown={(e) => {
+                // Enter can be confirming a word that is still being composed.
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === 'Enter' && newProjectName.trim()) {
                   if (creatingProject) {
                     e.preventDefault();

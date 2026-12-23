@@ -23,6 +23,7 @@ function input(): ReviewedReportEmailInput {
       userName: 'Learner',
       groupName: 'Class',
       teacherName: 'Teacher',
+      aiAssisted: false,
     },
     configs: {
       ...Object.fromEntries(reportConfigs.map(({ id }) => [id!, ''])),
@@ -118,6 +119,7 @@ describe('unwired reviewed report presentation envelope', () => {
       userName: null,
       groupName: null,
       teacherName: null,
+      aiAssisted: false,
     };
     cleared.creatorId = null;
     cleared.configs = Object.fromEntries(
@@ -182,6 +184,26 @@ describe('unwired reviewed report presentation envelope', () => {
       });
     }
   );
+  it('binds the AI notice and refuses a value that is not yes or no', () => {
+    const value = input();
+    value.report.aiAssisted = true;
+    const drafted = envelope(value);
+    expect(drafted.snapshot.report.aiAssisted).toBe(true);
+    expect(drafted.html).toContain('Drafted with AI.');
+    expect(drafted.digest).not.toBe(envelope().digest);
+    for (const wrong of ['ai', 1, null]) {
+      value.report.aiAssisted = wrong as never;
+      expect(buildReviewedEmailEnvelope(value)).toEqual({
+        ok: false,
+        reason: 'invalid-input',
+      });
+    }
+    Reflect.deleteProperty(value.report, 'aiAssisted');
+    expect(buildReviewedEmailEnvelope(value)).toEqual({
+      ok: false,
+      reason: 'missing-input',
+    });
+  });
   it('rejects unallowlisted or non-text configuration values', () => {
     const value = input();
     value.configs = { ...value.configs, EXTRA: 'Not reviewed' };

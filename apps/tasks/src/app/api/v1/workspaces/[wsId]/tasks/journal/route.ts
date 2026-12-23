@@ -41,6 +41,11 @@ import utc from 'dayjs/plugin/utc';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { resolveAuthenticatedSessionUser } from '@/lib/app-session-user';
+import {
+  assignJournalTasks,
+  journalAssigneeIdsSchema,
+  loadJournalAssigneeIds,
+} from './assignees';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -73,7 +78,7 @@ const requestSchema = z.object({
   tasks: z.array(providedTaskSchema).optional(),
   generatedWithAI: z.boolean().optional(),
   labelIds: z.array(z.string().max(MAX_NAME_LENGTH)).optional(),
-  assigneeIds: z.array(z.string()).optional(),
+  assigneeIds: journalAssigneeIdsSchema.optional(),
   generateDescriptions: z.boolean().optional(),
   generatePriority: z.boolean().optional(),
   generateLabels: z.boolean().optional(),
@@ -632,6 +637,15 @@ export async function POST(
       listCheck = listResult.list;
     }
 
+    const assignees = await loadJournalAssigneeIds(
+      sbAdmin,
+      wsId,
+      previewOnly ? undefined : assigneeIds
+    );
+    if (assignees.kind === 'error') {
+      return NextResponse.json(assignees.body, { status: assignees.status });
+    }
+
     const providedTasks = normalizeProvidedTasks(tasks);
     const shouldInvokeAI = !providedTasks || previewOnly;
     const { timezoneContext, clientIsoTimestamp, localTimeDescription } =
@@ -1091,24 +1105,7 @@ export async function POST(
       }
     }
 
-    // Assign users to tasks (e.g. auto-assign to creator)
-    const validAssigneeIds = (assigneeIds ?? []).filter(Boolean);
-    if (validAssigneeIds.length > 0 && insertedTasks.length > 0) {
-      const assigneeAssignments = insertedTasks.flatMap((task) =>
-        validAssigneeIds.map((uid) => ({
-          task_id: task.id,
-          user_id: uid,
-        }))
-      );
-
-      const { error: assigneeInsertError } = await sbAdmin
-        .from('task_assignees')
-        .insert(assigneeAssignments);
-
-      if (assigneeInsertError) {
-        console.error('Error assigning users to tasks:', assigneeInsertError);
-      }
-    }
+    await assignJournalTasks(sbAdmin, insertedTasks, assignees.assigneeIds);
 
     return NextResponse.json(
       {

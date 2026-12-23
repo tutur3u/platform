@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@tuturuuu/ui/card';
 import { cn } from '@tuturuuu/utils/format';
 import { format } from 'date-fns';
 import { useTranslations } from 'next-intl';
+import { formatSessionTimeRange } from './group-attendance-utils';
 
 interface Props {
   calendarMonth: Date;
@@ -19,24 +20,6 @@ interface Props {
   onDateSelect: (day: Date, sessions: WorkspaceUserGroupSession[]) => void;
   onMonthChange: (month: Date) => void;
   sessionsByDate: Map<string, WorkspaceUserGroupSession[]>;
-}
-
-function formatSessionTimeRange(
-  session: WorkspaceUserGroupSession,
-  locale: string
-) {
-  const start = new Intl.DateTimeFormat(locale, {
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: session.startTimezone || 'Asia/Ho_Chi_Minh',
-  });
-  const end = new Intl.DateTimeFormat(locale, {
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone:
-      session.endTimezone || session.startTimezone || 'Asia/Ho_Chi_Minh',
-  });
-  return `${start.format(new Date(session.startsAt))} - ${end.format(new Date(session.endsAt))}`;
 }
 
 export function GroupAttendanceCalendar({

@@ -388,6 +388,7 @@ it('admits Mastermind and Web OpenNext main releases only in their environment',
     ['mastermind', 'mastermind-cloudflare.yaml', 'mastermind-production'],
     ['gateway', 'web-opennext.yaml', 'colab-production'],
     ['web-public-docs', 'web-opennext.yaml', 'colab-production'],
+    ['web-api-auth', 'web-opennext.yaml', 'colab-production'],
   ] as const) {
     const project = findProject(id);
     if (!project) throw new Error(`missing project ${id}`);
@@ -434,6 +435,19 @@ it('admits Mastermind and Web OpenNext main releases only in their environment',
     expect(authorizeForEnvironment(claims, project, 'staging'), id).toBe(
       'BAD_WORKFLOW'
     );
+    // Another workflow can run in the same environment, as Colab does in
+    // colab-production, so both workflow claims have to match as well.
+    const other = workflow.replace(file, 'colab-cloudflare.yaml');
+    for (const refs of [
+      { job_workflow_ref: other, workflow_ref: other },
+      { workflow_ref: other },
+      { job_workflow_ref: other },
+    ]) {
+      expect(
+        authorizeForEnvironment({ ...claims, ...refs }, project, 'production'),
+        `${id} ${Object.keys(refs).join(' ')}`
+      ).toBe('BAD_WORKFLOW');
+    }
   }
 });
 

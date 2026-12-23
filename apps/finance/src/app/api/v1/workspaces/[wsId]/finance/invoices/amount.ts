@@ -1,3 +1,8 @@
+import {
+  exactInvoiceTotal,
+  invoiceRoundingChoices,
+} from '@tuturuuu/utils/finance/invoice-rounding';
+
 /**
  * Finance invoice amounts are stored in major currency units with up to six
  * decimals. Trim JavaScript floating-point noise while preserving cents and
@@ -67,4 +72,40 @@ export function resolveCustomInvoicePricing({
       ok: false as const,
     };
   }
+}
+
+const STORED_PRECISION = 0.000001;
+
+/**
+ * Settles what an invoice charges in the currency of its wallet. The
+ * calculated total wins; a requested total only picks between it and the
+ * amounts the checkout's rounding buttons produce. Anything else returns null:
+ * a stale price, a tampered amount, a negative total, or a rounding the wallet
+ * does not allow.
+ */
+export function settleInvoiceTotal(
+  calculatedTotal: number,
+  requestedTotal: number | null | undefined,
+  walletCurrency: string | null
+): { rounding: number; total: number } | null {
+  if (!Number.isFinite(calculatedTotal) || calculatedTotal < 0) return null;
+  const exact = exactInvoiceTotal(calculatedTotal, walletCurrency);
+  if (requestedTotal === undefined || requestedTotal === null)
+    return { rounding: 0, total: exact };
+  if (typeof requestedTotal !== 'number' || !Number.isFinite(requestedTotal))
+    return null;
+  if (
+    [exact, normalizeInvoiceStoredAmount(calculatedTotal)].some(
+      (total) => Math.abs(requestedTotal - total) <= STORED_PRECISION
+    )
+  )
+    return { rounding: 0, total: exact };
+
+  const choices = invoiceRoundingChoices(calculatedTotal, walletCurrency);
+  if (requestedTotal !== choices?.down && requestedTotal !== choices?.up)
+    return null;
+  return {
+    rounding: normalizeInvoiceStoredAmount(requestedTotal - exact),
+    total: requestedTotal,
+  };
 }

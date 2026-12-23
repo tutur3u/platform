@@ -31,6 +31,7 @@
   "release-typescript-config-package.yaml": "Package publication runs under an ordered npm release lock.",
   "release-ui-package.yaml": "Package publication runs under an ordered npm release lock.",
   "release-utils-package.yaml": "Package publication runs under an ordered npm release lock.",
+  "route-permissions.yaml": "The route check compares each push with its own base.",
   "rust-backend.yml": "The paused Rust and TanStack workflow contains Cloudflare deployment.",
   "supabase-baseline.yaml": "Database baseline validation shares the workflow with image seed operations.",
   "supabase-staging.yaml": "Staging migrations and exact-SHA markers require ordered delivery.",

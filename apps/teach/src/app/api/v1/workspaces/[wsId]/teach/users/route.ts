@@ -1,4 +1,6 @@
 import { requireTeachWorkspaceAccess } from '@tuturuuu/education-core/teach/api';
+import { nameWithoutEmail } from '@tuturuuu/utils/person-names';
+import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withSessionAuth } from '@/lib/api-auth';
@@ -52,6 +54,7 @@ export const GET = withSessionAuth(
         },
         { count: 'exact' }
       )
+      .select('id, full_name, display_name, email, avatar_url')
       .order('full_name', { ascending: true, nullsFirst: false })
       .order('display_name', { ascending: true, nullsFirst: false })
       .range(from, from + limit - 1);
@@ -66,7 +69,35 @@ export const GET = withSessionAuth(
       );
     }
 
-    return NextResponse.json({ count: count ?? 0, data: data ?? [] });
+    const permissions = await getPermissions({
+      wsId: access.normalizedWsId,
+      user: context.user,
+    });
+    if (permissions?.containsPermission('view_users_private_info')) {
+      return NextResponse.json({ count: count ?? 0, data: data ?? [] });
+    }
+
+    // Without the permission, only the viewer's own row has an email.
+    const { data: ownLink } = await access.sbAdmin
+      .from('workspace_user_linked_users')
+      .select('virtual_user_id')
+      .eq('ws_id', access.normalizedWsId)
+      .eq('platform_user_id', context.user.id)
+      .maybeSingle();
+
+    return NextResponse.json({
+      count: count ?? 0,
+      data: (data ?? []).map((user) =>
+        user.id === ownLink?.virtual_user_id
+          ? user
+          : {
+              id: user.id,
+              full_name: nameWithoutEmail(user.full_name),
+              display_name: nameWithoutEmail(user.display_name),
+              avatar_url: user.avatar_url,
+            }
+      ),
+    });
   },
   {
     allowAppSessionAuth: { targetApp: 'teach' },

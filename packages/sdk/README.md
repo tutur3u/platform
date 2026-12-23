@@ -613,6 +613,7 @@ ttr external templates list --json
 ttr external templates create --file template.json --confirm CREATE_SITE_TEMPLATE
 ttr external binding get --workspace <workspace-id>
 ttr external binding set --workspace <workspace-id> --template rennu --confirm LINK_SITE_TEMPLATE
+ttr external binding set --workspace <workspace-id> --clear --confirm LINK_SITE_TEMPLATE
 ```
 
 `app.json` contains only `id`, `displayName`, `enabled`, `origins`,

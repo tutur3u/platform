@@ -1,6 +1,7 @@
 import type {
   TeachAttendanceDaySummary,
   TeachAttendanceEntry,
+  WorkspaceUserGroupSession,
 } from '@tuturuuu/internal-api';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -16,6 +17,8 @@ import {
   getWeekdayIndex,
   inferWeekdaysFromSessions,
   isInCourseDateRange,
+  lessonsForDate,
+  marksForLesson,
   parseIsoDate,
   pickInitialAttendanceDate,
   sessionsForDate,
@@ -255,5 +258,54 @@ describe('getDayTone', () => {
     expect(getDayTone(summary({ present: 1, totalMarked: 1 }), true, 0)).toBe(
       'complete'
     );
+  });
+});
+
+describe('marks of a day with lessons', () => {
+  const lesson = (
+    id: string,
+    startsAt: string,
+    status: WorkspaceUserGroupSession['status'] = 'scheduled'
+  ) =>
+    ({
+      id,
+      startsAt,
+      startTimezone: 'Asia/Ho_Chi_Minh',
+      status,
+    }) as WorkspaceUserGroupSession;
+  const mark = (user_id: string, session_id: string | null) =>
+    ({
+      date: '2026-05-04',
+      session_id,
+      status: 'PRESENT',
+      user_id,
+    }) satisfies TeachAttendanceEntry;
+
+  it("lists the day's scheduled lessons in order, in the lesson's time zone", () => {
+    expect(
+      lessonsForDate(
+        [
+          lesson('evening', '2026-05-04T11:00:00Z'),
+          lesson('early', '2026-05-03T23:00:00Z'),
+          lesson('cancelled', '2026-05-04T02:00:00Z', 'cancelled'),
+          lesson('next', '2026-05-04T23:00:00Z'),
+        ],
+        '2026-05-04'
+      ).map(({ id }) => id)
+    ).toEqual(['early', 'evening']);
+  });
+
+  it("shows an older mark on the day's only lesson unless that lesson has one", () => {
+    const lessonMark = mark('a', 'evening');
+    const olderMark = mark('b', null);
+    expect(
+      marksForLesson([mark('a', null), lessonMark, olderMark], 'evening', 1)
+    ).toEqual([lessonMark, olderMark]);
+  });
+
+  it('shows only the chosen lesson when the day has several', () => {
+    const marks = [mark('a', 'early'), mark('a', 'evening'), mark('b', null)];
+    expect(marksForLesson(marks, 'early', 2)).toEqual([marks[0]]);
+    expect(marksForLesson(marks, null, 2)).toEqual([]);
   });
 });

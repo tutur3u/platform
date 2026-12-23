@@ -1,0 +1,108 @@
+---
+title: "Certificates of deposit"
+description: "Currency, sale, void, date and rate rules for certificate lots in Tuturuuu Finance."
+audience: users
+---
+
+## Scope
+
+These rules cover certificate lots in Finance on the web, the instruments API,
+and `ttr finance instruments`. The feature is off unless
+`ENABLE_FINANCE_INSTRUMENTS` is exactly `true`. While it is off, its pages and
+endpoints answer as if they do not exist.
+
+## Money and wallets
+
+Money moves between a wallet and a lot without an exchange rate. The holding
+wallet, the wallet that pays for a purchase, and the wallet that receives a
+coupon or a sale must all use the product's currency. The forms list only those
+wallets, and the database refuses any other. A wallet whose currency changes
+later is refused the next time it is used.
+
+A new product uses the workspace's default currency, and any other is refused. For
+certificates in Vietnamese dong, first choose Vietnamese Dong in **Settings >
+Finance > Default Currency**. While a workspace has no default currency, a product
+is created only if you ask for US dollars by name. If the setting cannot be read,
+no product is created. Each refusal says what to change. A product in Vietnamese
+dong has a face value of 100,000,000 unless you give another. In any other
+currency the face value is required.
+
+People with permission to manage finance add a product from **Products**, next to
+**Add lot**. The form names the currency it uses. An existing product can be
+renamed there. Its face value, currency, holding wallet and term cannot be
+changed, because lots are calculated with them.
+
+If a workspace changes its default currency later, its existing products keep
+theirs, and each amount is shown in its product's currency. Lots in different
+currencies are never added together: the totals, the charts across lots and the
+cash plan are left out, and the page says why.
+
+A coupon can be linked to a transaction that already exists only when that
+transaction is for exactly the coupon's total amount. When one bank payment
+covers two coupons, or the bank took a fee from a coupon, record each coupon at
+its full amount without a receiving wallet and without a linked transaction. The
+bank payment stays in the wallet as its own transaction and is not counted twice.
+
+A coupon's amount per certificate must be a whole number above zero. In a
+series schedule, leave an amount you do not know yet empty.
+
+Interest rates have at most 2 decimals.
+
+## Selling and voiding
+
+A sale covers one certificate or the whole lot. The sale form shows the expected
+proceeds for the chosen day before it can be confirmed.
+
+Selling one certificate closes the lot and opens a new one with the rest. That
+new lot belongs to the sale, so it cannot be voided by itself. Void the sale, and
+the certificates return to the original lot. A coupon paid on or before the day
+of an earlier sale was part of that sale's price. To record it late, void the
+sale first, record the coupon, then enter the sale again.
+
+People with permission to manage finance can void a coupon, a sale, or a lot
+from **Lot detail**. A coupon already counted in a sale stays until that sale is
+voided, and a lot stays until its coupons and sales are.
+
+A sale cannot be dated before a coupon already received for the same
+certificates, because its price would not deduct that coupon. Void the coupon
+first, or use its date or later. After a partial sale, the rest cannot be sold on
+a date before that sale. The same day is accepted in both cases.
+
+## Dates
+
+"Today" is the date in the workspace's time zone. A workspace without one uses
+Vietnam time. New entries in the forms start on the date of the person's device.
+
+Reinvestment and rollover plans use the rate table in force on the plan's start
+date. A version entered for a later date does not affect them until then.
+
+## Large projections and charts
+
+Each projection and plan has a work limit. When a portfolio is too large for the
+chosen horizon, the projection keeps its totals and lots, leaves out the charts,
+and says so.
+
+The chart of return by sell date is calculated for one held lot at a time, when
+that lot is opened. A lot with too many bands or coupons is still priced, without
+the chart. In the API, `curve=1` needs a `lotId`.
+
+## Retrying from the command line
+
+`lots add`, `lots sell` and `coupons add` print a request id before they send.
+When a reply is lost, run the same command again with `--id <request-id>`. The
+server records one id once, so the retry cannot create a second entry. Without
+`--id`, the command is a new entry.
+
+`lots void <lot-id>`, `lots void-sale <lot-id> --sale <sale-id>` and
+`coupons void <lot-id> --coupon <coupon-id>` need `--yes`.
+
+## Regression coverage
+
+- Database rules: `apps/database/supabase/tests/finance-instruments-integrity-guards.sql`
+- Forms and voids: `apps/finance/src/components/instruments/lot-dialogs.test.tsx`
+- Payoff chart, currencies and the coupon amount: `currency-and-curve.test.ts` beside the instrument
+  routes, and `apps/finance/src/components/instruments/payoff-and-currency.test.tsx`
+- Dates, tables and limits: `calendar-and-tables.test.ts` beside the instrument
+  routes, and `packages/finance-core/src/instruments/projection-limits.test.ts`
+- Access and input: `packages/apis/src/finance/instruments/handler-guards.test.ts`
+- Command line: `packages/sdk/src/cli/finance-instruments-retry.test.ts`

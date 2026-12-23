@@ -5,12 +5,12 @@ export const TUTORING_COMPLETED_CODE = 'tutoring_session_completed';
 export const TUTORING_SESSION_ENTITY = 'tutoring_session';
 const NOTIFY_TIMEOUT_MS = 3000;
 
+/** Notices go to staff, so a learner without a name gets a placeholder. */
 function nameOf(
   user:
     | {
         full_name: string | null;
         display_name: string | null;
-        email: string | null;
       }
     | null
     | undefined
@@ -89,7 +89,7 @@ export async function notifyHomeroomTeachersOfCompletion({
       .maybeSingle(),
     sbAdmin
       .from('workspace_users')
-      .select('full_name,display_name,email')
+      .select('full_name,display_name')
       .eq('id', session.student_user_id)
       .maybeSingle(),
   ]);

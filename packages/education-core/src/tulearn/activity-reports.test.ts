@@ -89,16 +89,19 @@ function report({
       ? 'PENDING'
       : 'APPROVED',
   day,
+  generationMode = 'manual',
 }: {
   stage: Stage;
   approval?: 'APPROVED' | 'PENDING' | 'REJECTED';
   day: number;
+  generationMode?: 'ai' | 'manual';
 }): Row {
   reportSeq += 1;
   return {
     content: `Synthetic ${stage} body`,
     created_at: `2026-10-${String(day).padStart(2, '0')}T00:00:00.000Z`,
     feedback: `Synthetic ${stage} feedback`,
+    generation_mode: generationMode,
     group_id: COURSE_ID,
     group_ws_id: WS_ID,
     group_name: 'Synthetic Course',
@@ -191,6 +194,7 @@ describe.each<TulearnRole>(['parent', 'student'])(
 
       expect(await reports).toEqual([
         {
+          ai_assisted: false,
           content: 'Synthetic sent body',
           course: { id: COURSE_ID, name: 'Synthetic Course' },
           created_at: sent.created_at,
@@ -200,6 +204,26 @@ describe.each<TulearnRole>(['parent', 'student'])(
           title: 'sent report',
         },
       ]);
+    });
+
+    it('says only whether AI helped write a report', async () => {
+      const { mock, reports } = load(
+        [
+          report({ stage: 'sent', day: 1 }),
+          report({ stage: 'sent', day: 2, generationMode: 'ai' }),
+        ],
+        viewerRole
+      );
+      const result = await reports;
+
+      expect(result.map((row) => row.ai_assisted)).toEqual([true, false]);
+      for (const row of result) {
+        expect(row).not.toHaveProperty('generation_mode');
+      }
+      // The mock returns whole rows, so also check the column is requested.
+      const [, columns] =
+        mock.reportQueries[0]?.calls.find(([name]) => name === 'select') ?? [];
+      expect(String(columns).split(', ')).toContain('generation_mode');
     });
 
     it('shows the grade only after the report is approved and sent', async () => {

@@ -95,7 +95,17 @@ export function useMiraChatPersistence({
     setMessageAttachments(restoredChatQuery.data.messageAttachments);
   }, [restoredChatQuery.data, setMessageAttachments, storedChatId, wsId]);
 
+  // True only while a saved chat is on its way, so a failed or offline read
+  // does not keep Home waiting.
+  const isOpeningChat =
+    storedChatId != null &&
+    (restoredChatQuery.data
+      ? chat?.id !== storedChatId
+      : restoredChatQuery.fetchStatus === 'fetching' &&
+        restoredChatQuery.failureCount === 0);
+
   return {
+    isOpeningChat,
     isRestoring:
       storedChatId != null &&
       (restoredChatQuery.isFetching || chat?.id !== storedChatId),

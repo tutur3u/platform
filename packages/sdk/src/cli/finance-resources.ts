@@ -2,6 +2,7 @@ export type FinanceResource =
   | 'budgets'
   | 'categories'
   | 'checkpoints'
+  | 'instruments'
   | 'recurring'
   | 'tags'
   | 'transfers'
@@ -23,6 +24,11 @@ export function normalizeFinanceResource(
     case 'wallet-checkpoint':
     case 'wallet-checkpoints':
       return 'checkpoints';
+    case 'instrument':
+    case 'instruments':
+    case 'cctg':
+    case 'certificates':
+      return 'instruments';
     case 'recurring':
     case 'recurring-transaction':
     case 'recurring-transactions':

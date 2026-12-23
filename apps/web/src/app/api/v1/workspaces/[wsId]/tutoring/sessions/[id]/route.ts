@@ -153,6 +153,19 @@ export async function PUT(request: Request, { params }: Params) {
   });
   if (deniedWeakContent) return deniedWeakContent;
 
+  // Payroll pays the assigned teacher of a completed session, so only a pending
+  // session may change hands. Resending the current teacher is not a change.
+  const sendsTeacher = parsed.data.teacherUserId !== undefined;
+  const changesTeacher =
+    sendsTeacher &&
+    parsed.data.teacherUserId !== currentSession.teacher_user_id;
+  if (changesTeacher && currentSession.attendance_status !== 'PENDING') {
+    return NextResponse.json(
+      { message: 'Only pending sessions can change teacher' },
+      { status: 409 }
+    );
+  }
+
   if (parsed.data.teacherUserId) {
     const teacherCheck = await listWorkspaceTeacherIds({
       normalizedWsId,
@@ -253,6 +266,16 @@ export async function PUT(request: Request, { params }: Params) {
             currentSession.source_feedback_id
           );
   }
+  // Pin what the teacher check above read: a session completed meanwhile must
+  // not change hands, and a resent teacher must not undo a concurrent change.
+  if (changesTeacher) {
+    updateQuery = updateQuery.eq('attendance_status', 'PENDING');
+  } else if (sendsTeacher) {
+    updateQuery =
+      currentSession.teacher_user_id === null
+        ? updateQuery.is('teacher_user_id', null)
+        : updateQuery.eq('teacher_user_id', currentSession.teacher_user_id);
+  }
   const { data, error } = await updateQuery.select('id').maybeSingle();
 
   if (error) {
@@ -264,7 +287,7 @@ export async function PUT(request: Request, { params }: Params) {
   }
 
   if (!data) {
-    if (pinsReason) {
+    if (pinsReason || sendsTeacher) {
       return NextResponse.json(
         { message: 'Session changed before the update' },
         { status: 409 }

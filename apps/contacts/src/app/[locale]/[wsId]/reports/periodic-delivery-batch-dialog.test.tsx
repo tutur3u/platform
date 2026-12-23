@@ -282,3 +282,46 @@ it('stops before the next request when its recipient changes during an admitted 
   });
   expect(screen.getByText(en['reports-hub'].queue_stopped)).toBeInTheDocument();
 });
+
+const hiddenReports = [
+  { ...reports[0]!, has_user_email: true, user_email: null },
+] as PeriodicReport[];
+
+it.each([
+  ['the address was removed', { has_user_email: false }],
+  ['the person changed', { user_id: 'other-user' }],
+  ['the status changed', { delivery_status: 'queued' }],
+] as Array<[string, Partial<PeriodicReport>]>)(
+  'stops a batch with hidden addresses when %s',
+  (_reason, change) => {
+    const result = show(hiddenReports);
+    result.rerender(
+      result.view(0, true, [{ ...hiddenReports[0]!, ...change }])
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Queue reviewed reports' })
+    );
+    expect(batch).not.toHaveBeenCalled();
+    expect(result.close).toHaveBeenCalledOnce();
+  }
+);
+
+// Accepted: a replaced address looks the same to viewers without contact
+// details. The request names only the report, so it goes to the current one.
+it('queues by report id when a hidden address was replaced', async () => {
+  batch.mockResolvedValue(complete);
+  const result = show(hiddenReports);
+  expect(screen.getByRole('dialog')).toHaveTextContent(
+    en['reports-hub'].email_on_file
+  );
+  result.rerender(result.view(0, true, [{ ...hiddenReports[0]! }]));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Queue reviewed reports' })
+  );
+  await waitFor(() => expect(result.queued).toHaveBeenCalledOnce());
+  expect(batch).toHaveBeenCalledExactlyOnceWith(
+    'workspace-a',
+    [hiddenReports[0]!.id],
+    expect.anything()
+  );
+});

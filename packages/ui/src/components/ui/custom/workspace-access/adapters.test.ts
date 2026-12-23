@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createExternalProjectWorkspaceAccessAdapter,
   createStandardWorkspaceAccessAdapter,
@@ -6,7 +6,21 @@ import {
 } from './adapters';
 
 const mocks = vi.hoisted(() => ({
+  addRoleMembers: vi.fn(),
+  createWorkspaceRole: vi.fn(),
   inviteWorkspaceMember: vi.fn().mockResolvedValue({ message: 'success' }),
+  updateWorkspaceDefaultPermissions: vi.fn(),
+}));
+
+vi.mock('@tuturuuu/internal-api/roles', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tuturuuu/internal-api/roles')>()),
+  addRoleMembers: mocks.addRoleMembers,
+}));
+
+vi.mock('@tuturuuu/internal-api/settings', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tuturuuu/internal-api/settings')>()),
+  createWorkspaceRole: mocks.createWorkspaceRole,
+  updateWorkspaceDefaultPermissions: mocks.updateWorkspaceDefaultPermissions,
 }));
 
 vi.mock('@tuturuuu/internal-api/workspaces', async (importOriginal) => ({
@@ -99,6 +113,73 @@ describe('workspace access adapters', () => {
       email: 'editor@example.com',
       memberType: 'MEMBER',
       roleIds: ['role-editor', 'role-reviewer'],
+    });
+  });
+
+  describe('removing default admin', () => {
+    const memberIds = Array.from({ length: 250 }, (_, i) => `member-${i}`);
+    const payload = {
+      memberIds,
+      permissions: [{ enabled: true, id: 'admin' }],
+      roleName: 'Admin',
+    };
+
+    beforeEach(() => {
+      vi.clearAllMocks();
+      mocks.addRoleMembers.mockResolvedValue({ message: 'success' });
+      mocks.createWorkspaceRole.mockResolvedValue({ id: 'role-admin' });
+    });
+
+    it('adds 250 members in batches of at most 100, then removes the default', async () => {
+      await createStandardWorkspaceAccessAdapter().hardenDefaultAdmin?.(
+        'ws-1',
+        payload
+      );
+
+      const batches = mocks.addRoleMembers.mock.calls.map((call) => call[2]);
+      expect(batches.map((batch) => batch.length)).toEqual([100, 100, 50]);
+      expect(batches.flat()).toEqual(memberIds);
+      expect(
+        mocks.updateWorkspaceDefaultPermissions
+      ).toHaveBeenCalledExactlyOnceWith('ws-1', 'MEMBER', {
+        permissions: [{ enabled: false, id: 'admin' }],
+      });
+      expect(
+        mocks.updateWorkspaceDefaultPermissions.mock.invocationCallOrder[0]
+      ).toBeGreaterThan(
+        mocks.addRoleMembers.mock.invocationCallOrder[2] as number
+      );
+    });
+
+    it('sends one more request for the 101st member', async () => {
+      await createStandardWorkspaceAccessAdapter().hardenDefaultAdmin?.(
+        'ws-1',
+        { ...payload, memberIds: memberIds.slice(0, 101) }
+      );
+
+      expect(
+        mocks.addRoleMembers.mock.calls.map((call) => call[2].length)
+      ).toEqual([100, 1]);
+    });
+
+    it('keeps the default when a later batch fails and says how far it got', async () => {
+      mocks.addRoleMembers
+        .mockResolvedValueOnce({ message: 'success' })
+        .mockRejectedValueOnce(new Error('Server error'));
+
+      await expect(
+        createStandardWorkspaceAccessAdapter().hardenDefaultAdmin?.(
+          'ws-1',
+          payload
+        )
+      ).rejects.toMatchObject({
+        addedCount: 100,
+        message: 'Server error',
+        name: 'RoleMembersIncompleteError',
+        totalCount: 250,
+      });
+      expect(mocks.addRoleMembers).toHaveBeenCalledTimes(2);
+      expect(mocks.updateWorkspaceDefaultPermissions).not.toHaveBeenCalled();
     });
   });
 });

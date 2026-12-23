@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   getSatelliteAppSessionUser: vi.fn(),
 }));
 
+vi.mock('server-only', () => ({}));
+
 vi.mock('@tuturuuu/satellite/auth', () => ({
   getSatelliteAppSessionUser: mocks.getSatelliteAppSessionUser,
 }));
@@ -39,6 +41,9 @@ function createAttendanceQuery(result: {
     gte: vi.fn(() => query),
     in: vi.fn(() => query),
     lt: vi.fn(() => query),
+    lte: vi.fn(() => query),
+    order: vi.fn(() => query),
+    range: vi.fn(() => query),
     select: vi.fn(() => query),
     maybeSingle: vi.fn(async () => ({
       data: result.data?.[0] ?? null,
@@ -47,7 +52,11 @@ function createAttendanceQuery(result: {
     then: (
       resolve: (value: typeof result) => unknown,
       reject?: (reason: unknown) => unknown
-    ) => Promise.resolve(result).then(resolve, reject),
+    ) =>
+      Promise.resolve({ ...result, count: result.data?.length ?? null }).then(
+        resolve,
+        reject
+      ),
   };
   return query;
 }
@@ -118,6 +127,49 @@ describe('Contacts user attendance route', () => {
     expect(query.gte).toHaveBeenCalledWith('date', '2026-07-01T00:00:00.000Z');
     expect(query.lt).toHaveBeenCalledWith('date', '2026-08-01T00:00:00.000Z');
     expect(query.in).toHaveBeenCalledWith('group_id', ['group-1', 'group-2']);
+  });
+
+  it('flags a mark without a lesson that the lesson mark replaces', async () => {
+    const lessonId = '00000000-0000-4000-8000-000000000001';
+    const mark = (date: string, session_id: string | null) => ({
+      date,
+      group_id: 'group-1',
+      groups: { id: 'group-1', name: 'Class' },
+      session_id,
+      status: 'PRESENT',
+    });
+    const marks = [
+      mark('2026-07-18', lessonId),
+      mark('2026-07-18', null),
+      mark('2026-07-19', null),
+    ];
+    const lessons = [
+      {
+        group_id: 'group-1',
+        id: lessonId,
+        start_timezone: 'Asia/Ho_Chi_Minh',
+        starts_at: '2026-07-18T02:00:00Z',
+      },
+    ];
+    const query = createAttendanceQuery({ data: marks, error: null });
+    const lessonQuery = createAttendanceQuery({ data: lessons, error: null });
+    mocks.createAdminClient.mockResolvedValue({
+      from: vi.fn(() => query),
+      schema: vi.fn(() => ({ from: vi.fn(() => lessonQuery) })),
+    });
+
+    const response = await GET(
+      new Request(
+        'https://contacts.tuturuuu.com/api/v1/workspaces/workspace-1/users/user-1/attendance?month=2026-07'
+      ),
+      context
+    );
+
+    expect((await response.json()).attendance).toEqual([
+      marks[0],
+      { ...marks[1], superseded: true },
+      marks[2],
+    ]);
   });
 
   it('rejects requests without a Contacts app-session actor', async () => {

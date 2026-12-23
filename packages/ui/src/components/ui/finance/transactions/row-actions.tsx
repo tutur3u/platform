@@ -31,7 +31,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { getDeleteWarningKey } from './delete-warning';
 import { invalidateTransactionMutationQueries } from './query-invalidation';
+import { useTransactionDeleteErrorToast } from './use-transaction-delete-error-toast';
 
 interface Props {
   row: Row<Transaction>;
@@ -44,6 +46,7 @@ export function TransactionRowActions(props: Props) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const data = props.row.original;
+  const showDeleteError = useTransactionDeleteErrorToast(data.ws_id);
   const [isDeleting, setIsDeleting] = useState(false);
 
   const deleteTransaction = async () => {
@@ -56,11 +59,7 @@ export function TransactionRowActions(props: Props) {
       toast.success(t('ws-transactions.transaction_deleted'));
       router.refresh();
     } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : t('ws-transactions.failed_to_delete_transaction')
-      );
+      showDeleteError(error, t('ws-transactions.failed_to_delete_transaction'));
     } finally {
       setIsDeleting(false);
     }
@@ -114,7 +113,7 @@ export function TransactionRowActions(props: Props) {
                   {t('common.confirm_delete_title')}
                 </AlertDialogTitle>
                 <AlertDialogDescription>
-                  {t('ws-transactions.confirm_delete_transaction')}
+                  {t(getDeleteWarningKey(data))}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>

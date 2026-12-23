@@ -111,6 +111,7 @@ function Form({
   const [selected, setSelected] = useState<SelectedProductItem[]>([]);
   useSubscriptionAutoSelection({
     enabled: !!context.data,
+    dataReady: !!context.data,
     selectedGroupIds: groupIds,
     selectedMonth: '2026-01',
     groupProducts: links.filter((link) =>

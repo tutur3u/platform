@@ -11,6 +11,7 @@ import { configureAbuseGuardRuntime } from '@tuturuuu/utils/abuse-guard/select';
 import { proxy, config as proxyConfig } from '../src/proxy';
 import { centralFirst } from '../src/start-bridge/central-first';
 import { publicAssets } from '../src/start-bridge/public-assets.bridge.gen';
+import { INVENTORY_TRUSTED_ORIGINS } from '../src/start-bridge/trusted-origins';
 import appConfig from '../start-bridge.config';
 
 import {
@@ -55,6 +56,7 @@ const handler = (
     matches: createProxyMatcher(proxyConfig.matcher, defaultProxyMatches),
     endpoints,
     centralFirst,
+    csrf: { trustedOrigins: INVENTORY_TRUSTED_ORIGINS },
     functionBase: '/_serverFn',
     functionProxy: createFunctionProxy({ targetApp: 'inventory' }),
     publicAssets,

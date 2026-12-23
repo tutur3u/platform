@@ -13,6 +13,13 @@ const keyRevokeBindingEnabled =
 // build-family.sh sets the build commit; the service-worker URL uses it as
 // its cache-buster.
 const deploymentStamp = process.env.PLATFORM_DEPLOYMENT_STAMP?.trim();
+// Cache-disabled Hyperdrive configuration for published credits. It logs in as
+// `credits_reader` and verifies the Supabase pooler with verify-full. Without
+// an id no Worker gets the binding and the credits route answers 503.
+const creditsHyperdriveId = process.env.CREDITS_HYPERDRIVE_ID?.trim();
+if (creditsHyperdriveId && !/^[0-9a-f]{32}$/u.test(creditsHyperdriveId)) {
+  throw new Error('CREDITS_HYPERDRIVE_ID is not a Hyperdrive id');
+}
 
 // Names only. Values come from deployment secrets, or `.dev.vars` locally.
 const runtimeVariables = [
@@ -89,6 +96,11 @@ export default defineConfig({
       CRON_CONTROL:
         (!family || family === 'api-core') &&
         bindings.worker({ worker: 'tuturuuu-cron-control' }),
+      // api-core serves the public credits route, the only reader.
+      CREDITS_HYPERDRIVE:
+        Boolean(creditsHyperdriveId) &&
+        (!family || family === 'api-core') &&
+        bindings.hyperdrive({ id: creditsHyperdriveId! }),
       // Key administration and the broker used by Web shared chat.
       WORKSPACE_SECRETS:
         (byokEnabled || providerAdminEnabled) &&

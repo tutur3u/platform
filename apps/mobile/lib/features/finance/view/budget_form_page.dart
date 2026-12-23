@@ -85,6 +85,12 @@ class _BudgetFormPageState extends State<BudgetFormPage> {
   late double _threshold = widget.budget?.effectiveThreshold ?? 80;
   late String? _categoryId = widget.budget?.categoryId;
   late String? _walletId = widget.budget?.walletId;
+
+  /// Fixed while the form is open, so the limit is saved as it was asked.
+  late final String _currency = switch (widget.budget) {
+    final budget? => widget.cubit.state.currencyOf(budget),
+    null => widget.cubit.state.currency,
+  };
   bool _saving = false;
   bool _editingAmount = false;
   bool _submitted = false;
@@ -151,6 +157,9 @@ class _BudgetFormPageState extends State<BudgetFormPage> {
         _amount.text,
         decimalSeparator: _decimalSeparator,
       )!,
+      currency: _isNew && _currency.isNotEmpty
+          ? _currency
+          : widget.budget?.currency,
       period: _period,
       startDate: _start,
       endDate: _period == FinanceBudgetPeriod.custom ? _end : null,
@@ -304,7 +313,7 @@ class _BudgetFormPageState extends State<BudgetFormPage> {
             key: const ValueKey('finance-budget-amount'),
             controller: _amount,
             obscureText: !_editingAmount && !financeAmountsVisible(context),
-            label: l10n.financeBudgetLimit(state.workspaceCurrency),
+            label: l10n.financeBudgetLimit(_currency),
             placeholder: '0',
             errorText: _amountError(context),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),

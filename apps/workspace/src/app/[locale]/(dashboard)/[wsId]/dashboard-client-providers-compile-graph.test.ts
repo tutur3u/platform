@@ -65,7 +65,7 @@ describe('[wsId] dashboard client providers compile graph', () => {
       '@tuturuuu/tasks-ui/tu-do/providers/task-dialog-provider',
       '@tuturuuu/tasks-ui/tu-do/providers/workspace-presence-provider',
       '@tuturuuu/tasks-ui/tu-do/shared/task-dialog-manager',
-      './personal-workspace-collaboration-banner',
+      '@tuturuuu/ui/custom/personal-workspace-toast',
     ] as const) {
       expect(dashboardClientProvidersSource).not.toMatch(
         staticImportPattern(modulePath)
@@ -108,13 +108,13 @@ describe('[wsId] dashboard client providers compile graph', () => {
       staticImportPattern('next/dynamic')
     );
     expect(dashboardWorkspaceProvidersSource).not.toMatch(
-      staticImportPattern('./personal-workspace-collaboration-banner')
+      staticImportPattern('@tuturuuu/ui/custom/personal-workspace-toast')
     );
     expect(dashboardWorkspaceProvidersSource).not.toMatch(
       staticImportPattern('@tuturuuu/tasks-ui/tu-do/shared/task-dialog-manager')
     );
     expect(dashboardWorkspaceProvidersSource).toContain(
-      "import('./personal-workspace-collaboration-banner')"
+      "import('@tuturuuu/ui/custom/personal-workspace-toast')"
     );
     expect(dashboardWorkspaceProvidersSource).toMatch(
       staticImportPattern('./task-dialog-manager-loader')

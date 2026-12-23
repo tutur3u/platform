@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 // @vitest-environment-options {"url":"https://tuturuuu.com/docs/internal"}
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   cleanup,
@@ -205,5 +207,45 @@ describe('Office suite sidebar Apps section', () => {
       expect(section.getByRole('link', { name: 'Forms' })).toBeTruthy()
     );
     expect(section.getByRole('button', { name: 'All apps' })).toBeTruthy();
+  });
+
+  describe('in the desktop app, which draws the apps itself', () => {
+    const root = document.documentElement;
+    const style = document.createElement('style');
+    style.textContent = readFileSync(
+      resolve(__dirname, '../../../ui/src/desktop-shell.css'),
+      'utf8'
+    );
+    const shown = (element: Element) => {
+      for (let at: Element | null = element; at; at = at.parentElement)
+        if (getComputedStyle(at).display === 'none') return false;
+      return true;
+    };
+
+    beforeEach(() => {
+      document.head.append(style);
+      root.setAttribute('data-desktop-shell', 'apps');
+    });
+    afterEach(() => {
+      style.remove();
+      root.removeAttribute('data-desktop-shell');
+    });
+
+    it('leaves no "Apps" heading over an empty section', () => {
+      mock.load.mockReturnValue(new Promise(() => {}));
+      renderSection({ currentApp: 'documents' });
+      const heading = screen.getByText('Apps');
+      expect(shown(heading)).toBe(false);
+      root.removeAttribute('data-desktop-shell');
+      expect(shown(heading)).toBe(true);
+    });
+
+    it('keeps the heading and the other office apps', async () => {
+      mock.load.mockResolvedValue({ available: ['documents', 'slides'] });
+      const { section } = renderSection({ currentApp: 'documents' });
+      expect(await section.findByRole('link', { name: 'Slides' })).toBeTruthy();
+      expect(shown(screen.getByText('Apps'))).toBe(true);
+      expect(section.queryByRole('button', { name: 'All apps' })).toBeNull();
+    });
   });
 });

@@ -11,6 +11,11 @@
 
 export const TURNSTILE_ORIGIN = 'https://challenges.cloudflare.com';
 export const TURNSTILE_SCRIPT_URL = `${TURNSTILE_ORIGIN}/turnstile/v0/api.js`;
+/**
+ * The exact address the React widget loads. A page with a Trusted Types
+ * `default` policy must admit it, query included, or the widget can't load.
+ */
+export const TURNSTILE_WIDGET_SCRIPT_URL = `${TURNSTILE_SCRIPT_URL}?onload=onloadTurnstileCallback&render=explicit`;
 
 /**
  * CSP directives Turnstile needs: its script, challenge iframe and API calls.

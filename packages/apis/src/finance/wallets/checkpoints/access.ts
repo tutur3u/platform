@@ -1,4 +1,5 @@
-import { normalizeSummaryWallet } from './helpers';
+import { hideWalletBalances } from '@tuturuuu/utils/finance/hidden-balances';
+import { normalizeSummaryWallet, WALLET_CHECKPOINT_SELECT } from './helpers';
 import type {
   WalletCheckpointAuditStatus,
   WalletCheckpointInterval,
@@ -9,7 +10,9 @@ import type {
 export type CheckpointWalletContext = {
   normalizedWsId: string;
   permissions?: {
-    withoutPermission: (permission: 'manage_finance') => boolean;
+    withoutPermission: (
+      permission: 'manage_finance' | 'view_confidential_amount'
+    ) => boolean;
   };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   sbAdmin: any;
@@ -184,6 +187,24 @@ export function filterCheckpointIntervalsByWindow<
   );
 }
 
+/** Reports the wallet without its latest checkpoint: only the ledger. */
+function withoutLatestCheckpoint(
+  status: WalletCheckpointAuditStatus
+): WalletCheckpointAuditStatus {
+  return {
+    ...status,
+    audited_balance: status.ledger_balance,
+    checkpoint_ledger_balance: null,
+    latest_actual_balance: null,
+    latest_checked_at: null,
+    latest_checkpoint_id: null,
+    post_checkpoint_delta: 0,
+    post_checkpoint_transaction_count: 0,
+    status: 'no_checkpoint',
+    variance: 0,
+  };
+}
+
 export function sanitizeAuditStatusesByWindow(
   auditStatuses: WalletCheckpointAuditStatus[],
   windowStartsByWalletId: Map<string, string>
@@ -204,26 +225,19 @@ export function sanitizeAuditStatusesByWindow(
       return status;
     }
 
-    return {
-      ...status,
-      audited_balance: status.ledger_balance,
-      checkpoint_ledger_balance: null,
-      latest_actual_balance: null,
-      latest_checked_at: null,
-      latest_checkpoint_id: null,
-      post_checkpoint_delta: 0,
-      post_checkpoint_transaction_count: 0,
-      status: 'no_checkpoint' as const,
-      variance: 0,
-    };
+    return withoutLatestCheckpoint(status);
   });
+}
+
+/** Without known permissions, the member's roles and windows apply. */
+function managesFinance({ permissions }: CheckpointWalletContext) {
+  return permissions?.withoutPermission('manage_finance') === false;
 }
 
 export async function listAccessibleCheckpointWallets(
   context: CheckpointWalletContext
 ): Promise<CheckpointWalletAccess> {
-  const hasManageFinance =
-    !context.permissions?.withoutPermission('manage_finance');
+  const hasManageFinance = managesFinance(context);
 
   let walletIds: string[] | undefined;
   let windowStartsByWalletId = new Map<string, string>();
@@ -289,10 +303,13 @@ export async function listAccessibleCheckpointWallets(
     throw error;
   }
 
+  const shown = await hideWalletBalances(
+    { permissions: context.permissions, sbAdmin: context.sbAdmin },
+    (data ?? []) as Array<Record<string, unknown>>
+  );
+
   return {
-    wallets: ((data ?? []) as Array<Record<string, unknown>>).map(
-      normalizeSummaryWallet
-    ),
+    wallets: shown.map(normalizeSummaryWallet),
     windowStartsByWalletId,
   };
 }
@@ -301,8 +318,7 @@ export async function getAccessibleCheckpointWindowStart(
   context: CheckpointWalletContext,
   walletId: string
 ) {
-  const hasManageFinance =
-    !context.permissions?.withoutPermission('manage_finance');
+  const hasManageFinance = managesFinance(context);
 
   if (hasManageFinance) {
     return undefined;
@@ -354,6 +370,70 @@ export async function getAccessibleCheckpointWindowStart(
   );
 }
 
+/** No window start means the member sees every checkpoint. */
+export function isInsideCheckpointWindow(
+  checkedAt: string,
+  windowStart: string | undefined
+) {
+  return !windowStart || isAtOrAfterWindowStart(checkedAt, windowStart);
+}
+
+/**
+ * Limits a checkpoint query to the rows the member may see. On an update or
+ * delete the window is then part of the write itself, and a hidden checkpoint
+ * matches nothing, the same as one that does not exist.
+ */
+export function limitToCheckpointWindow<
+  T extends { gte: (column: string, value: string) => T },
+>(query: T, windowStart: string | undefined): T {
+  return windowStart ? query.gte('checked_at', windowStart) : query;
+}
+
+/**
+ * Each wallet's latest checkpoint inside its viewing window, newest first.
+ * Every wallet has its own query. One query for all of them shares a single
+ * row limit, and a busy wallet can fill it and hide a quiet one.
+ */
+export async function listLatestCheckpointRows({
+  sbAdmin,
+  walletIds,
+  windowStartsByWalletId,
+}: {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  sbAdmin: any;
+  walletIds: string[];
+  windowStartsByWalletId: Map<string, string>;
+}): Promise<WalletCheckpointRow[]> {
+  const rows = await Promise.all(
+    walletIds.map(async (walletId) => {
+      const { data, error } = await limitToCheckpointWindow(
+        sbAdmin
+          .schema('private')
+          .from('workspace_wallet_checkpoints')
+          .select(WALLET_CHECKPOINT_SELECT)
+          .eq('wallet_id', walletId),
+        windowStartsByWalletId.get(walletId)
+      )
+        .order('checked_at', { ascending: false })
+        .limit(1);
+
+      if (error) {
+        throw error;
+      }
+
+      return (data ?? []) as WalletCheckpointRow[];
+    })
+  );
+
+  return sortNewestFirst(rows.flat());
+}
+
+export function sortNewestFirst<T extends { checked_at: string }>(rows: T[]) {
+  return rows.sort(
+    (a, b) => Date.parse(b.checked_at) - Date.parse(a.checked_at)
+  );
+}
+
 /** Whether the member may see checkpoint data for this wallet at this time. */
 export async function canAccessCheckpointAt(
   context: CheckpointWalletContext,
@@ -365,7 +445,7 @@ export async function canAccessCheckpointAt(
     walletId
   );
 
-  return !windowStart || isAtOrAfterWindowStart(checkedAt, windowStart);
+  return isInsideCheckpointWindow(checkedAt, windowStart);
 }
 
 /**

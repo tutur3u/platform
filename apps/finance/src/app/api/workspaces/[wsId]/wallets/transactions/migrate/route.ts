@@ -1,3 +1,8 @@
+import {
+  refuseInvoiceLinkCurrency,
+  refusePaymentCurrencyChange,
+} from '@tuturuuu/apis/finance/invoices/currency-change';
+import { validateLinkedTransactionAccess } from '@tuturuuu/apis/finance/transfers/linked-transaction-access';
 import { resolveSatelliteRequestActor } from '@tuturuuu/satellite/workspace-access';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
@@ -55,7 +60,9 @@ export async function PUT(request: Request, { params }: Params) {
   const { data: existing, error: existingError } = ids.length
     ? await actor.admin
         .from('wallet_transactions')
-        .select('id, wallet_id')
+        .select(
+          'id, wallet_id, invoice_id, is_amount_confidential, is_description_confidential, is_category_confidential'
+        )
         .in('id', ids)
     : { data: [], error: null };
   if (existingError) {
@@ -89,6 +96,47 @@ export async function PUT(request: Request, { params }: Params) {
       { status: 403 }
     );
   }
+
+  if (
+    existing?.some(
+      (transaction) =>
+        transaction.is_amount_confidential ||
+        transaction.is_description_confidential ||
+        transaction.is_category_confidential
+    ) &&
+    permissions.withoutPermission('update_confidential_transactions')
+  ) {
+    return NextResponse.json(
+      {
+        message: 'Insufficient permissions to update confidential transactions',
+      },
+      { status: 403 }
+    );
+  }
+  const deniedTransfer = await validateLinkedTransactionAccess(
+    {
+      normalizedWsId: permissions.wsId,
+      permissions,
+      sbAdmin: actor.admin,
+      user: actor.user,
+    },
+    (existing ?? []).map((transaction) => transaction.id),
+    'update'
+  );
+  if (deniedTransfer) return deniedTransfer;
+  const walletById = new Map(
+    transactions.map((transaction) => [transaction.id, transaction.wallet_id])
+  );
+  const deniedCurrency = await refusePaymentCurrencyChange(
+    actor.admin,
+    permissions.wsId,
+    (existing ?? []).map((transaction) => ({
+      currentWalletId: transaction.wallet_id,
+      transactionId: transaction.id,
+      walletId: walletById.get(transaction.id) ?? transaction.wallet_id,
+    }))
+  );
+  if (deniedCurrency) return deniedCurrency;
 
   const categoryIds = [
     ...new Set(
@@ -140,6 +188,19 @@ export async function PUT(request: Request, { params }: Params) {
         { status: 403 }
       );
     }
+    const currentInvoice = new Map(
+      existing?.map((transaction) => [transaction.id, transaction.invoice_id])
+    );
+    const deniedInvoice = await refuseInvoiceLinkCurrency(
+      actor.admin,
+      permissions.wsId,
+      transactions.flatMap(({ id, invoice_id, wallet_id }) =>
+        invoice_id && (!id || currentInvoice.get(id) !== invoice_id)
+          ? [{ invoiceId: invoice_id, walletId: wallet_id }]
+          : []
+      )
+    );
+    if (deniedInvoice) return deniedInvoice;
   }
 
   const { error } = await actor.admin.from('wallet_transactions').upsert(

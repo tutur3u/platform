@@ -153,7 +153,7 @@ describe('workspace user group members route', () => {
       count: 1,
     });
     expect(membersQuery.select).toHaveBeenCalledWith(
-      'workspace_users!workspace_user_roles_users_user_id_fkey!inner(id, display_name, full_name, avatar_url, archived, archived_until, note, birthday, gender, email, phone), role, created_at',
+      'workspace_users!workspace_user_roles_users_user_id_fkey!inner(id, display_name, full_name, avatar_url, archived, archived_until, birthday, gender, email, phone, note), role, created_at',
       { count: 'exact' }
     );
     expect(membersQuery.eq).toHaveBeenCalledWith('group_id', 'group-1');

@@ -5497,6 +5497,12 @@ abstract class AppLocalizations {
   /// **'{group} · {date}'**
   String contactsAttendanceForDay(String group, String date);
 
+  /// No description provided for @contactsAttendanceLessonRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'This class has several lessons that day. Open the lesson in Schedule to mark attendance. For an earlier day, use the web page.'**
+  String get contactsAttendanceLessonRequired;
+
   /// No description provided for @contactsAttendanceSaved.
   ///
   /// In en, this message translates to:
@@ -6474,6 +6480,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Linked user'**
   String get crmLinkedUser;
+
+  /// No description provided for @crmMergeBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Contacts with this data cannot be merged yet and stay unchanged: {kinds}. Merging will work again after an update.'**
+  String crmMergeBlocked(String kinds);
+
+  /// No description provided for @crmMergeBlockedKind.
+  ///
+  /// In en, this message translates to:
+  /// **'{kind, select, absence_credits{absence credits} announcements{topic announcements} bank_accounts{bank account} bill_splits{shared bills} calendar_guests{calendar invitations} email_history{email history} mail_blocks{blocked mail senders} parent_links{parent links} people{People entry} post_history{post history} profile_links{profile links} stock_owners{stock ownership} tutoring_records{tutoring records} tutoring_sessions{tutoring sessions} other{other linked data}}'**
+  String crmMergeBlockedKind(String kind);
 
   /// No description provided for @crmMergeTarget.
   ///
@@ -9376,8 +9394,20 @@ abstract class AppLocalizations {
   /// No description provided for @financeDeleteCategoryConfirm.
   ///
   /// In en, this message translates to:
-  /// **'Delete this category?'**
+  /// **'Delete this category? Only a category that nothing uses can be deleted.'**
   String get financeDeleteCategoryConfirm;
+
+  /// No description provided for @financeDeleteCategoryInUse.
+  ///
+  /// In en, this message translates to:
+  /// **'This category is still in use, so it can\'t be deleted. Move its transactions and budgets to another category first. A category used by an invoice can\'t be deleted. Some records may be in wallets you can\'t see.'**
+  String get financeDeleteCategoryInUse;
+
+  /// No description provided for @financeDeletePaymentHasInvoice.
+  ///
+  /// In en, this message translates to:
+  /// **'This transaction, or the other side of its transfer, belongs to an invoice, so it can\'t be deleted on its own. Open the invoice to change or delete it.'**
+  String get financeDeletePaymentHasInvoice;
 
   /// No description provided for @financeDeleteTag.
   ///
@@ -9400,8 +9430,14 @@ abstract class AppLocalizations {
   /// No description provided for @financeDeleteTransactionConfirm.
   ///
   /// In en, this message translates to:
-  /// **'Delete this transaction?'**
+  /// **'Delete this transaction? If it pays a debt or loan, that payment is removed from the debt or loan too.'**
   String get financeDeleteTransactionConfirm;
+
+  /// No description provided for @financeDeleteTransferConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this transfer from both wallets? If either transaction pays a debt or loan, that payment is removed from the debt or loan too.'**
+  String get financeDeleteTransferConfirm;
 
   /// No description provided for @financeDeleteWallet.
   ///
@@ -9412,8 +9448,38 @@ abstract class AppLocalizations {
   /// No description provided for @financeDeleteWalletConfirm.
   ///
   /// In en, this message translates to:
-  /// **'Delete this wallet?'**
+  /// **'Delete this wallet? All of its transactions, budgets, recurring transactions, interest settings, credit card settings, checkpoints, SePay link and role access will be deleted too.'**
   String get financeDeleteWalletConfirm;
+
+  /// No description provided for @financeDeleteWalletHasDebtPayments.
+  ///
+  /// In en, this message translates to:
+  /// **'This wallet has debt or loan payments, so it can\'t be deleted. Archive it on the Wallet checkpoints page instead.'**
+  String get financeDeleteWalletHasDebtPayments;
+
+  /// No description provided for @financeDeleteWalletHasInvoices.
+  ///
+  /// In en, this message translates to:
+  /// **'This wallet has invoices or invoice payments, so it can\'t be deleted. Archive it on the Wallet checkpoints page instead.'**
+  String get financeDeleteWalletHasInvoices;
+
+  /// No description provided for @financeDeleteWalletHasSepayEvents.
+  ///
+  /// In en, this message translates to:
+  /// **'This wallet has SePay bank events, so it can\'t be deleted. Archive it on the Wallet checkpoints page instead.'**
+  String get financeDeleteWalletHasSepayEvents;
+
+  /// No description provided for @financeDeleteWalletHasTransfers.
+  ///
+  /// In en, this message translates to:
+  /// **'This wallet has transfers with another wallet, so it can\'t be deleted. Archive it on the Wallet checkpoints page instead.'**
+  String get financeDeleteWalletHasTransfers;
+
+  /// No description provided for @financeDeleteWalletInUse.
+  ///
+  /// In en, this message translates to:
+  /// **'This wallet is still in use, so it can\'t be deleted. Archive it on the Wallet checkpoints page instead.'**
+  String get financeDeleteWalletInUse;
 
   /// No description provided for @financeDescription.
   ///
@@ -10333,6 +10399,12 @@ abstract class AppLocalizations {
   /// **'Choose an end date on or after the start date'**
   String get financeBudgetEndAfterStart;
 
+  /// No description provided for @financeBudgetIncomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Some spending has no exchange rate and is not counted'**
+  String get financeBudgetIncomplete;
+
   /// No description provided for @financeBudgetLeft.
   ///
   /// In en, this message translates to:
@@ -10447,11 +10519,23 @@ abstract class AppLocalizations {
   /// **'Edit budget'**
   String get financeEditBudget;
 
+  /// No description provided for @financeBalanceHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Balance hidden'**
+  String get financeBalanceHidden;
+
   /// No description provided for @financeHiddenAmount.
   ///
   /// In en, this message translates to:
   /// **'Hidden amount'**
   String get financeHiddenAmount;
+
+  /// No description provided for @financeHiddenBalanceCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 balance hidden} other{{count} balances hidden}}'**
+  String financeHiddenBalanceCount(int count);
 
   /// No description provided for @financeIn.
   ///
@@ -34327,6 +34411,12 @@ abstract class AppLocalizations {
   /// **'Collect subscription payment'**
   String get financeInvoiceSubscriptionNew;
 
+  /// No description provided for @financeInvoiceCurrencyRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'An invoice keeps its currency. Choose a wallet in the same currency.'**
+  String get financeInvoiceCurrencyRefused;
+
   /// No description provided for @financeInvoiceEmpty.
   ///
   /// In en, this message translates to:
@@ -34840,7 +34930,7 @@ abstract class AppLocalizations {
   /// No description provided for @financeReportConverted.
   ///
   /// In en, this message translates to:
-  /// **'Estimated using the latest exchange rates.'**
+  /// **'Estimated. Some amounts were converted from another currency.'**
   String get financeReportConverted;
 
   /// No description provided for @financeExportInvoices.
@@ -35274,6 +35364,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Administrators have every permission in this workspace.'**
   String get settingsWorkspaceRolesAdminNote;
+
+  /// No description provided for @settingsWorkspaceRolesMembersIncomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'{added} of {total} new members were added before an error stopped the rest. Save again to finish.'**
+  String settingsWorkspaceRolesMembersIncomplete(int added, int total);
 
   /// No description provided for @settingsWorkspaceSecretsReveal.
   ///

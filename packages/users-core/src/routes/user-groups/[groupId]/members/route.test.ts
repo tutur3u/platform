@@ -37,6 +37,8 @@ vi.mock('@tuturuuu/users-core/lib/user-groups/server-data', () => ({
 vi.mock(
   '@tuturuuu/users-core/lib/user-groups/contacts-route-read-scope',
   () => ({
+    // Group reach has its own tests in users/groups/contacts-read-scope.test.ts.
+    canReachGroupForMemberChange: async () => true,
     getGroupRouteReadScope: vi.fn(),
   })
 );

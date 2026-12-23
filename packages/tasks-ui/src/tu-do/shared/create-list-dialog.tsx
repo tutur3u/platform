@@ -314,6 +314,8 @@ export function CreateListDialog({
               onChange={(e) => setNewListName(e.target.value)}
               placeholder={t.listNamePlaceholder}
               onKeyDown={(e) => {
+                // Enter can be confirming a word that is still being composed.
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === 'Enter' && newListName.trim()) {
                   e.preventDefault();
                   handleCreateList();

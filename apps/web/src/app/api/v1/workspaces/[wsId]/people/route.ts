@@ -101,7 +101,9 @@ export const GET = withSessionAuth<{ wsId: string }>(
         }
       }
       if (contactFilters.length) {
-        const contacts = await supabase
+        // The contact permissions are checked above and the result is projected
+        // below.
+        const contacts = await admin
           .from('workspace_users')
           .select('id, display_name, full_name, email, avatar_url')
           .eq('ws_id', wsId)

@@ -7,7 +7,9 @@ name: Web E2E Fixture Smoke (report-only)
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled, converted_to_draft]
+    # Every workspace package that the fixture pages load at runtime.
     paths:
+      - ".github/actions/setup-bun-with-retry/**"
       - ".github/workflows/e2e-fixture-smoke-report-only.yaml"
       - "apps/meet/messages/**"
       - "apps/web/e2e/*.fixture.ts"
@@ -15,12 +17,19 @@ on:
       - "apps/web/playwright.meet-activities.config.ts"
       - "bun.lock"
       - "package.json"
+      - "packages/ai/**"
       - "packages/icons/**"
       - "packages/internal-api/**"
       - "packages/meet-core/**"
+      - "packages/office-sheets-core/**"
+      - "packages/office-slides-core/**"
       - "packages/realtime/**"
+      - "packages/satellite/**"
       - "packages/supabase/**"
+      - "packages/types/**"
       - "packages/ui/**"
+      - "packages/utils/**"
+      - "scripts/ci/run-with-backoff.sh"
   schedule:
     - cron: '07 20 * * *'
   workflow_dispatch:
@@ -94,6 +103,8 @@ jobs:
         working-directory: apps/web
         env:
           CI: "1"
+          # Inside the uploaded directory; without it the XML goes to the log.
+          PLAYWRIGHT_JUNIT_OUTPUT_NAME: test-results/junit.xml
         run: bun x playwright test -c playwright.meet-activities.config.ts --reporter=list,junit
 
       - name: Summarize report-only outcome

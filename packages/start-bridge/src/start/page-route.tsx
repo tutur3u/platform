@@ -94,6 +94,7 @@ export function createBridgePageRoute(options: BridgePageRouteOptions) {
       scope?.session,
       scope?.workspace,
       scope?.capability,
+      scope?.access,
     ]);
   }
   function BridgePageView() {

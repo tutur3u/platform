@@ -118,6 +118,7 @@ describe('wallet checkpoint route', () => {
     };
     mocks.getAccessibleWallet.mockResolvedValue({
       context: {
+        permissions: { withoutPermission: () => false },
         sbAdmin,
         userId: 'user-1',
       },
@@ -172,6 +173,7 @@ describe('wallet checkpoint route', () => {
     };
     mocks.getAccessibleWallet.mockResolvedValue({
       context: {
+        permissions: { withoutPermission: () => false },
         sbAdmin,
         userId: 'user-1',
       },
@@ -247,6 +249,7 @@ describe('wallet checkpoint route', () => {
     };
     mocks.getAccessibleWallet.mockResolvedValue({
       context: {
+        permissions: { withoutPermission: () => false },
         sbAdmin,
       },
       wallet: {
@@ -483,6 +486,7 @@ describe('wallet checkpoint route', () => {
     };
     mocks.getAccessibleWallet.mockResolvedValue({
       context: {
+        permissions: { withoutPermission: () => false },
         sbAdmin,
       },
       wallet: {
@@ -516,6 +520,7 @@ describe('wallet checkpoint route', () => {
     };
     mocks.getAccessibleWallet.mockResolvedValue({
       context: {
+        permissions: { withoutPermission: () => false },
         sbAdmin,
         userId: 'user-1',
       },

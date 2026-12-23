@@ -63,6 +63,7 @@
   "description": "Quản lý và mời thành viên cộng tác trong không gian làm việc của bạn. Kiểm soát vai trò và quyền hạn để giữ cho nhóm của bạn có tổ chức.",
   "invitation-sent": "Lời mời đã được gửi",
   "creator_removal_refused": "Không thể xóa người tạo không gian làm việc.",
+  "default_admin_incomplete": "Quyền Quản trị viên mặc định vẫn đang bật. {added} trong số {total} thành viên cần vai trò Quản trị viên đã được gán trước khi có lỗi. Hãy thử lại để hoàn tất.",
   "last_manager_removal_refused": "Phải có ít nhất một thành viên có quyền quản lý thành viên. Hãy cấp quyền đó cho một thành viên khác trước.",
   "last_manager_leave_refused": "Bạn là người duy nhất có quyền quản lý thành viên trong không gian làm việc này. Hãy cấp quyền đó cho một thành viên khác trước.",
   "profile_display_name_update_error": "Không thể cập nhật tên hiển thị trong không gian làm việc.",

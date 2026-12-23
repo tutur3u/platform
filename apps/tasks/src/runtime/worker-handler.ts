@@ -11,6 +11,7 @@ import { withTasksDocumentUrl } from './document-start.server';
 import { PUBLIC_ASSETS } from './public-assets';
 import {
   createTasksRequestHandler,
+  TASKS_TRUSTED_ORIGINS,
   type TasksExecutionContext,
   type TasksWorkerEnv,
 } from './worker-request';
@@ -39,6 +40,7 @@ export const handleTasksRequest = createTasksRequestHandler((mounts) =>
     matches: tasksProxyMatches,
     endpoints,
     centralFirst: TASKS_CENTRAL_FIRST_API_PATTERNS,
+    csrf: { trustedOrigins: TASKS_TRUSTED_ORIGINS },
     functionBase: '/_serverFn',
     functionProxy: createFunctionProxy({ targetApp: 'tasks' }),
     publicAssets: PUBLIC_ASSETS,

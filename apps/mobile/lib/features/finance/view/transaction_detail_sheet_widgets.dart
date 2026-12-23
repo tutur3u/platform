@@ -39,10 +39,14 @@ class _TransactionSummaryCard extends StatelessWidget {
         : transfer.isOrigin
         ? '$walletName → ${transfer.linkedWalletName}'
         : '${transfer.linkedWalletName} → $walletName';
-    final converted =
-        amount != null &&
-            currency.toUpperCase() != workspaceCurrency.toUpperCase()
-        ? convertCurrency(amount, currency, workspaceCurrency, exchangeRates)
+    final target = transaction.reportCurrency ?? workspaceCurrency;
+    final converted = currency.toUpperCase() != target.toUpperCase()
+        ? transactionAmountIn(
+            transaction,
+            source: currency,
+            target: target,
+            rates: exchangeRates,
+          )
         : null;
     final linkedCurrency = transfer?.linkedWalletCurrency;
     return AppSummaryHero(
@@ -69,8 +73,8 @@ class _TransactionSummaryCard extends StatelessWidget {
           )
         else if (converted != null)
           AppHeroFact(
-            label: workspaceCurrency,
-            value: _money(converted, workspaceCurrency, approximate: true),
+            label: target,
+            value: _money(converted, target, approximate: true),
             valueSemanticsLabel: hiddenAmount,
           ),
         if (!transaction.isTransfer && transaction.walletName != null)
@@ -410,4 +414,13 @@ List<Widget> _transactionPrivacyChips(
         color: theme.colorScheme.destructive,
       ),
   ];
+}
+
+/// Deleting a linked transfer also removes its row in the other wallet. A
+/// synthetic pair is only a display guess, so its rows are deleted separately.
+String _deleteConfirmMessage(AppLocalizations l10n, Transaction transaction) {
+  final transfer = transaction.transfer;
+  return transfer != null && !transfer.isSynthetic
+      ? l10n.financeDeleteTransferConfirm
+      : l10n.financeDeleteTransactionConfirm;
 }

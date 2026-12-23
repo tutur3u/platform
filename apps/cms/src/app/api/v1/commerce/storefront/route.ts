@@ -1,11 +1,13 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
+import { resolveListingPrice } from '@tuturuuu/utils/listing-price';
 import { NextResponse } from 'next/server';
 import {
   getCmsWorkspaceAccess,
   hasCmsCommerceStorefrontPublishPermission,
   hasCmsCommerceStorefrontReadPermission,
 } from '@/lib/external-projects/access';
+import type { StorefrontPublishErrorCode } from '@/lib/storefront-publish-error';
 
 export interface CmsStorefrontListing {
   id: string;
@@ -39,14 +41,23 @@ async function resolveStorefront(admin: TypedSupabaseClient, wsId: string) {
   return data;
 }
 
+function refusePublish(
+  code: StorefrontPublishErrorCode,
+  error: string,
+  status: number
+) {
+  return NextResponse.json({ code, error }, { status });
+}
+
 /**
  * CMS-owned storefront endpoint — a deep integration with apps/storefront.
  *
  * GET returns the workspace storefront + its product listings. POST publishes a
  * product (from inventory) as a storefront listing — i.e. the CMS authors what
- * the storefront renders. Reads/writes go through the admin client, authorized
- * by the CMS workspace-access layer (satellite session), mirroring the other
- * commerce endpoints.
+ * the storefront renders. The listing goes live at once, so POST refuses any
+ * product without one clear price above zero. Reads/writes go through the admin
+ * client, authorized by the CMS workspace-access layer (satellite session),
+ * mirroring the other commerce endpoints.
  */
 export async function GET(request: Request) {
   const wsId = new URL(request.url).searchParams.get('wsId');
@@ -155,21 +166,43 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Product not found' }, { status: 404 });
     }
 
-    const { data: stock } = await admin
+    const { data: stockRows, error: stockError } = await admin
       .schema('private')
       .from('inventory_products')
-      .select('price')
-      .eq('product_id', productId)
-      .order('price', { ascending: true })
-      .limit(1)
-      .maybeSingle();
+      .select('amount, created_at, price, unit_id, warehouse_id')
+      .eq('product_id', productId);
+    if (stockError) {
+      return refusePublish(
+        'price_unavailable',
+        'The product price could not be read. Nothing was published.',
+        503
+      );
+    }
+
+    const listingPrice = resolveListingPrice(
+      stockRows ?? [],
+      storefront.currency
+    );
+    if (!listingPrice.ok) {
+      return listingPrice.reason === 'conflict'
+        ? refusePublish(
+            'price_conflict',
+            'This product has different prices in Inventory. Nothing was published.',
+            409
+          )
+        : refusePublish(
+            'price_missing',
+            'This product has no price above zero. Nothing was published.',
+            409
+          );
+    }
 
     const { error: insertError } = await admin
       .schema('private')
       .from('inventory_storefront_listings')
       .insert({
         listing_type: 'product',
-        price: stock?.price ?? 0,
+        price: listingPrice.price,
         product_id: productId,
         status: 'published',
         storefront_id: storefront.id,

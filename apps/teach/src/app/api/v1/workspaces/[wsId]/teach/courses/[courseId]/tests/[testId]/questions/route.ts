@@ -10,6 +10,7 @@ import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withSessionAuth } from '@/lib/api-auth';
+import { requireClassScope } from '@/lib/class-scope';
 
 const RouteParamsSchema = z.object({
   courseId: z.guid(),
@@ -341,6 +342,12 @@ export const POST = withSessionAuth(
       testId,
     });
     if (moduleValidationError) return moduleValidationError;
+
+    const scopeFailure = await requireClassScope(context, access, {
+      classIds: [courseId],
+      quizIds: quizzes.flatMap(({ id }) => id ?? []),
+    });
+    if (scopeFailure) return scopeFailure;
 
     try {
       const rpcClient = access.sbAdmin as unknown as UntypedRpcClient;

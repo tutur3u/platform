@@ -29,6 +29,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Fragment, useState } from 'react';
 import * as z from 'zod';
+import { useClassRefusal } from '@/lib/use-class-refusal';
 
 interface Props {
   wsId: string;
@@ -66,6 +67,7 @@ const FormSchema = z.object({
 
 export default function QuizForm({ wsId, moduleId, data, onFinish }: Props) {
   const t = useTranslations();
+  const explainRefusal = useClassRefusal();
   const router = useRouter();
   const [loadingIndex, setLoadingIndex] = useState<number | null>(null);
 
@@ -123,7 +125,9 @@ export default function QuizForm({ wsId, moduleId, data, onFinish }: Props) {
     } catch (error) {
       toast({
         title: `Failed to ${payload.id ? 'edit' : 'create'} quiz`,
-        description: error instanceof Error ? error.message : String(error),
+        description:
+          explainRefusal(error) ??
+          (error instanceof Error ? error.message : String(error)),
       });
     }
   };

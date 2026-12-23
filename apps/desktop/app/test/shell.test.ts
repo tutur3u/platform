@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { BAR_APPS } from '../src/main/app-bar.ts';
 import {
   BUNDLE_ID,
+  browserName,
+  DATA_NAME,
   PRODUCT_NAME,
   PROTOCOL_SCHEME,
-  QUICK_LINKS,
   SESSION_PARTITION,
   START_URL,
   UPDATE_FEED_URL,
@@ -25,7 +27,7 @@ const readJson = (path: string) =>
   JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 
 test('the package and the bundle carry the same identity as the code', () => {
-  assert.equal(PRODUCT_NAME, 'Tuturuuu Desktop Nightly');
+  assert.equal(PRODUCT_NAME, 'Tuturuuu (Nightly)');
   assert.equal(BUNDLE_ID, 'com.tuturuuu.desktop');
   const builder = readJson('../packaging/electron-builder.json');
   assert.equal(builder.appId, BUNDLE_ID);
@@ -37,15 +39,22 @@ test('the package and the bundle carry the same identity as the code', () => {
 // Changing any of these signs everyone out, because the session is stored under them.
 test('an update keeps the place where the sign-in is stored', () => {
   assert.equal(SESSION_PARTITION, 'persist:tuturuuu-desktop');
-  assert.equal(PRODUCT_NAME, 'Tuturuuu Desktop Nightly');
+  assert.equal(DATA_NAME, 'Tuturuuu Desktop Nightly');
   assert.equal(BUNDLE_ID, 'com.tuturuuu.desktop');
   assert.ok(isFirstPartyUrl(START_URL));
 });
 
-test('the Go menu opens each quick link and history action', () => {
+test('websites see the same browser name as before the app was renamed', () => {
+  assert.equal(
+    browserName('Mozilla/5.0 (X) Tuturuuu(Nightly)/0.1.3 Chrome/156.0.0.0'),
+    'Mozilla/5.0 (X) TuturuuuDesktopNightly/0.1.3 Chrome/156.0.0.0'
+  );
+});
+
+test('the Go menu opens each app of the bar and each history action', () => {
   const calls: string[] = [];
   const template = menuTemplate(stringsFor('en'), {
-    open: (url) => calls.push(url),
+    open: (app) => calls.push(app),
     back: () => calls.push('back'),
     forward: () => calls.push('forward'),
     reload: () => calls.push('reload'),
@@ -55,19 +64,9 @@ test('the Go menu opens each quick link and history action', () => {
   );
   for (const item of items)
     if (item.click) (item.click as unknown as () => void)();
-  assert.deepEqual(calls, [
-    'reload',
-    'back',
-    'forward',
-    'https://tuturuuu.com/',
-    'https://finance.tuturuuu.com/',
-    'https://forms.tuturuuu.com/',
-    'https://meet.tuturuuu.com/',
-    'https://tuturuuu.com/tasks',
-  ]);
+  assert.deepEqual(calls, ['reload', 'back', 'forward', ...BAR_APPS]);
   const accelerators = items.flatMap(({ accelerator }) => accelerator ?? []);
   assert.equal(new Set(accelerators).size, accelerators.length);
-  assert.ok(QUICK_LINKS.every(({ url }) => isFirstPartyUrl(url)));
 });
 
 test('only a failed main-frame load shows the offline page', () => {

@@ -2,6 +2,11 @@ import { NextResponse } from 'next/server';
 import type { FinanceRouteContext } from '../request-access';
 import { validateFinanceWalletWriteAccess } from '../workspace-references';
 
+/**
+ * Loads the wallets a transfer moves between. `previousWalletIds` are the
+ * wallets its stored rows sit in: they must belong to the same workspace, or a
+ * finance manager could pull another workspace's rows into their own wallets.
+ */
 export async function loadTransferWallets(
   context: FinanceRouteContext,
   data: { origin_wallet_id: string; destination_wallet_id: string },
@@ -17,12 +22,13 @@ export async function loadTransferWallets(
     { defaultWalletId }
   );
   if (response) return { response };
+  const allIds = [...new Set([...ids, ...previousWalletIds])];
   const { data: wallets, error } = await context.sbAdmin
     .schema('private')
     .from('workspace_wallets')
     .select('id, currency')
     .eq('ws_id', context.normalizedWsId)
-    .in('id', ids);
+    .in('id', allIds);
   const originWallet = wallets?.find(
     (wallet: { id: string; currency: string }) =>
       wallet.id === data.origin_wallet_id
@@ -31,16 +37,20 @@ export async function loadTransferWallets(
     (wallet: { id: string; currency: string }) =>
       wallet.id === data.destination_wallet_id
   );
-  if (
-    error ||
-    wallets?.length !== 2 ||
-    !originWallet?.currency ||
-    !destWallet?.currency
-  ) {
+  if (error || !originWallet?.currency || !destWallet?.currency) {
     return {
       response: NextResponse.json(
         { message: 'Invalid wallets' },
         { status: 400 }
+      ),
+    };
+  }
+  const found = new Set(wallets?.map((wallet: { id: string }) => wallet.id));
+  if (!previousWalletIds.every((id) => found.has(id))) {
+    return {
+      response: NextResponse.json(
+        { message: 'Transfer transactions not found' },
+        { status: 404 }
       ),
     };
   }

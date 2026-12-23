@@ -1,3 +1,8 @@
+import { refuseInvoiceCurrencyChange } from '@tuturuuu/apis/finance/invoices/currency-change';
+import {
+  type LinkedTransactionContext,
+  validateLinkedTransactionAccess,
+} from '@tuturuuu/apis/finance/transfers/linked-transaction-access';
 import { getInventoryActorContext } from '@tuturuuu/inventory-core/actor';
 import {
   createInventoryAuditLog,
@@ -12,17 +17,23 @@ import {
 } from '@tuturuuu/inventory-core/permissions';
 import { getSalesPeriodAssignments } from '@tuturuuu/inventory-core/sales-periods';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import {
+  checkOtherInvoices,
+  type FinanceDeleteFailure,
+  invoiceDeleteFailure,
+} from '@tuturuuu/utils/finance/safe-delete';
 import { NextResponse } from 'next/server';
 import {
   type BuildUpdatedInvoiceProductsResult,
   buildUpdatedInvoiceProducts,
   loadSale,
+  loadSaleTransactionIds,
   makeSaleLineKey,
   normalizeSaleDetail,
   resolveInventorySaleCategoryId,
   syncInvoiceTransaction,
 } from './queries';
-import { type Params, UpdateSaleSchema } from './types';
+import { type Params, type SaleInvoiceRow, UpdateSaleSchema } from './types';
 
 export async function handleGetSale(req: Request, { params }: Params) {
   const { wsId: id, saleId } = await params;
@@ -64,13 +75,38 @@ export async function handleGetSale(req: Request, { params }: Params) {
   });
 }
 
+const refuseDelete = ({ code, message, status }: FinanceDeleteFailure) =>
+  NextResponse.json({ code, message }, { status });
+
+// Changing or deleting a sale does the same to its payment. When that payment is
+// one side of a transfer, the other wallet changes too.
+async function validateSaleTransfer(
+  context: LinkedTransactionContext,
+  sale: SaleInvoiceRow,
+  saleId: string,
+  action: 'update' | 'delete'
+) {
+  const transactionIds = await loadSaleTransactionIds(
+    context.sbAdmin,
+    sale,
+    saleId
+  );
+  if (!transactionIds) {
+    return NextResponse.json(
+      { message: 'Failed to check the sale payment' },
+      { status: 500 }
+    );
+  }
+  return validateLinkedTransactionAccess(context, transactionIds, action);
+}
+
 export async function handlePutSale(req: Request, { params }: Params) {
   const { wsId: id, saleId } = await params;
   const authorization = await authorizeInventoryWorkspace(req, id);
   if (!authorization.ok) return authorization.response;
 
   const sbAdmin = await createAdminClient();
-  const { permissions, wsId } = authorization.value;
+  const { permissions, userId, wsId } = authorization.value;
 
   if (!canUpdateInventorySales(permissions)) {
     return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
@@ -102,6 +138,14 @@ export async function handlePutSale(req: Request, { params }: Params) {
   if (!existing) {
     return NextResponse.json({ message: 'Sale not found' }, { status: 404 });
   }
+
+  const deniedTransfer = await validateSaleTransfer(
+    { normalizedWsId: wsId, permissions, sbAdmin, user: { id: userId } },
+    existing,
+    saleId,
+    'update'
+  );
+  if (deniedTransfer) return deniedTransfer;
 
   const payload = parsed.data;
 
@@ -135,6 +179,14 @@ export async function handlePutSale(req: Request, { params }: Params) {
   if (!wallet) {
     return NextResponse.json({ message: 'Invalid wallet' }, { status: 400 });
   }
+
+  const deniedCurrency = await refuseInvoiceCurrencyChange({
+    currentWalletId: existing.wallet_id,
+    sbAdmin,
+    walletId: nextWalletId,
+    wsId,
+  });
+  if (deniedCurrency) return deniedCurrency;
 
   let nextCategoryId =
     'category_id' in payload ? (payload.category_id ?? null) : null;
@@ -403,7 +455,7 @@ export async function handleDeleteSale(req: Request, { params }: Params) {
   if (!authorization.ok) return authorization.response;
 
   const sbAdmin = await createAdminClient();
-  const { permissions, wsId } = authorization.value;
+  const { permissions, userId, wsId } = authorization.value;
 
   if (!canDeleteInventorySales(permissions)) {
     return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
@@ -427,6 +479,14 @@ export async function handleDeleteSale(req: Request, { params }: Params) {
     return NextResponse.json({ message: 'Sale not found' }, { status: 404 });
   }
 
+  const deniedTransfer = await validateSaleTransfer(
+    { normalizedWsId: wsId, permissions, sbAdmin, user: { id: userId } },
+    existing,
+    saleId,
+    'delete'
+  );
+  if (deniedTransfer) return deniedTransfer;
+
   const before = normalizeSaleDetail(existing);
   const actor = await getInventoryActorContext(req, wsId);
   const actorWorkspaceUserId = actor.workspaceUserId;
@@ -438,70 +498,50 @@ export async function handleDeleteSale(req: Request, { params }: Params) {
     );
   }
 
-  const stockRestores = before.lines.map((line) => ({
-    product_id: line.product_id,
-    unit_id: line.unit_id,
-    warehouse_id: line.warehouse_id,
-    amount: line.quantity,
-    creator_id: actorWorkspaceUserId,
-    beneficiary_id: null,
-  }));
+  const otherInvoice = await checkOtherInvoices(sbAdmin, saleId);
+  if (otherInvoice) return refuseDelete(otherInvoice);
 
-  if (stockRestores.length > 0) {
-    const { error: stockError } = await sbAdmin
-      .from('product_stock_changes')
-      .insert(stockRestores);
-
-    if (stockError) {
-      console.error(
-        'Error restoring stock for deleted inventory sale',
-        stockError
-      );
-      return NextResponse.json(
-        { message: 'Failed to restore stock for inventory sale' },
-        { status: 500 }
-      );
-    }
-  }
-
-  const { error: promotionsError } = await sbAdmin
-    .from('finance_invoice_promotions')
-    .delete()
-    .eq('invoice_id', saleId);
-
-  if (promotionsError) {
-    console.error('Error deleting inventory sale promotions', promotionsError);
-    return NextResponse.json(
-      { message: 'Failed to delete inventory sale' },
-      { status: 500 }
-    );
-  }
-
-  const { error: productsError } = await sbAdmin
-    .from('finance_invoice_products')
-    .delete()
-    .eq('invoice_id', saleId);
-
-  if (productsError) {
-    console.error('Error deleting inventory sale lines', productsError);
-    return NextResponse.json(
-      { message: 'Failed to delete inventory sale' },
-      { status: 500 }
-    );
-  }
-
-  const { error: invoiceError } = await sbAdmin
+  // One statement, so a refused delete changes nothing. The database removes the
+  // lines, promotions and payment with the invoice and puts the stock back.
+  const { data: deleted, error: invoiceError } = await sbAdmin
     .from('finance_invoices')
     .delete()
     .eq('id', saleId)
-    .eq('ws_id', wsId);
+    .eq('ws_id', wsId)
+    .select('id');
 
   if (invoiceError) {
     console.error('Error deleting inventory sale invoice', invoiceError);
-    return NextResponse.json(
-      { message: 'Failed to delete inventory sale' },
-      { status: 500 }
-    );
+    return refuseDelete(invoiceDeleteFailure(invoiceError));
+  }
+
+  // Another request deleted it in the meantime and recorded it.
+  if (deleted.length === 0) {
+    return NextResponse.json({ message: 'Sale not found' }, { status: 404 });
+  }
+
+  if (before.lines.length > 0) {
+    // Only the stock history. The amounts are already right, so the sale stays
+    // deleted when this fails.
+    const { error: historyError } = await sbAdmin
+      .from('product_stock_changes')
+      .insert(
+        before.lines.map((line) => ({
+          product_id: line.product_id,
+          unit_id: line.unit_id,
+          warehouse_id: line.warehouse_id,
+          amount: line.quantity,
+          creator_id: actorWorkspaceUserId,
+          beneficiary_id: null,
+        }))
+      );
+
+    if (historyError) {
+      console.error(
+        'Error recording the stock of a deleted inventory sale',
+        historyError
+      );
+    }
   }
 
   await createInventoryAuditLog(sbAdmin, {

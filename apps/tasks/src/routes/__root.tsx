@@ -1,4 +1,5 @@
 import { createRootRoute, Outlet } from '@tanstack/react-router';
+import { TURNSTILE_WIDGET_SCRIPT_URL } from '@tuturuuu/cloudflare/turnstile/client';
 import {
   appBaseHeadScript,
   speculationRulesHeadScripts,
@@ -18,7 +19,7 @@ export const Route = createRootRoute({
   head: () => ({
     scripts: [
       appBaseHeadScript(),
-      trustedTypesHeadScript(),
+      trustedTypesHeadScript(undefined, [TURNSTILE_WIDGET_SCRIPT_URL]),
       ...speculationRulesHeadScripts(),
     ],
     meta: [

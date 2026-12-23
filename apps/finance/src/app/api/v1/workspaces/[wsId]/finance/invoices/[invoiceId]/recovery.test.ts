@@ -7,6 +7,10 @@ const mocks = vi.hoisted(() => ({
   access: vi.fn(),
   rpc: vi.fn(),
   maybeSingle: vi.fn(),
+  linkedAccess: vi.fn(),
+}));
+vi.mock('@tuturuuu/apis/finance/transfers/linked-transaction-access', () => ({
+  validateLinkedTransactionAccess: mocks.linkedAccess,
 }));
 vi.mock('@tuturuuu/apis/finance/request-access', () => ({
   getFinanceRouteContext: mocks.access,
@@ -19,6 +23,14 @@ import { DELETE, PUT } from './route';
 
 const invoiceId = '11111111-1111-4111-8111-111111111111';
 const params = { params: Promise.resolve({ wsId: 'personal', invoiceId }) };
+const [dong, otherDong, dollar] = [1, 2, 3].map(
+  (n) => `22222222-2222-4222-8222-22222222222${n}`
+) as [string, string, string];
+const currencies: Record<string, string> = {
+  [dong]: 'VND',
+  [otherDong]: 'VND',
+  [dollar]: 'USD',
+};
 const request = (method: string, body?: unknown) =>
   new Request('https://finance.test/invoice', {
     method,
@@ -33,12 +45,34 @@ describe('atomic invoice mutations', () => {
       limit: () => builder,
       maybeSingle: mocks.maybeSingle,
     };
+    let walletId = '';
+    const walletBuilder = {
+      select: () => walletBuilder,
+      in: (_: string, ids: string[]) => ({
+        eq: async () => ({
+          data: ids.map((id) => ({ id, currency: currencies[id] })),
+          error: null,
+        }),
+      }),
+      eq: (column: string, value: string) => {
+        if (column === 'id') walletId = value;
+        return walletBuilder;
+      },
+      maybeSingle: async () => ({
+        data: { id: walletId, currency: currencies[walletId] },
+        error: null,
+      }),
+    };
     mocks.access.mockResolvedValue({
       context: {
         normalizedWsId: 'workspace-id',
         user: { id: 'actor-id' },
         permissions: { withoutPermission: () => false },
-        sbAdmin: { rpc: mocks.rpc, from: () => builder },
+        sbAdmin: {
+          rpc: mocks.rpc,
+          from: () => builder,
+          schema: () => ({ from: () => walletBuilder }),
+        },
       },
     });
     mocks.rpc.mockResolvedValue({ data: true, error: null });
@@ -46,6 +80,24 @@ describe('atomic invoice mutations', () => {
       data: { id: invoiceId, wallet_id: 'wallet-id' },
       error: null,
     });
+  });
+  it('keeps the invoice when its payment is a transfer out of reach', async () => {
+    mocks.maybeSingle.mockResolvedValue({
+      data: {
+        id: invoiceId,
+        transaction_id: 'transaction-id',
+        wallet_id: 'wallet-id',
+      },
+      error: null,
+    });
+    mocks.linkedAccess.mockResolvedValue(new Response(null, { status: 403 }));
+    expect((await PUT(request('PUT', { note: 'x' }), params)).status).toBe(403);
+    expect(mocks.linkedAccess).toHaveBeenCalledWith(
+      expect.objectContaining({ normalizedWsId: 'workspace-id' }),
+      ['transaction-id'],
+      'update'
+    );
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
   it('uses one actor-stamped RPC instead of sequential destructive writes', async () => {
     expect((await DELETE(request('DELETE'), params)).status).toBe(200);
@@ -86,6 +138,27 @@ describe('atomic invoice mutations', () => {
       200
     );
     expect(mocks.rpc.mock.calls[0]?.[1].p_payload.note).toBeNull();
+  });
+  it.each([
+    ['its own wallet', dong, dong, 200],
+    ['a wallet in the same currency', dong, otherDong, 200],
+    ['a wallet in another currency', dong, dollar, 409],
+    ['a wallet in another currency, the other way', dollar, dong, 409],
+  ])('saves an invoice with %s', async (_, from, to, status) => {
+    mocks.maybeSingle.mockResolvedValue({
+      data: { id: invoiceId, wallet_id: from },
+      error: null,
+    });
+    const response = await PUT(
+      request('PUT', { note: 'Same', wallet_id: to }),
+      params
+    );
+    expect(response.status).toBe(status);
+    expect(mocks.rpc).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
+    if (status === 409)
+      expect((await response.json()).code).toBe(
+        'INVOICE_CURRENCY_CHANGE_NOT_ALLOWED'
+      );
   });
   it('rejects invalid JSON', async () => {
     expect(

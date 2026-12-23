@@ -20,6 +20,8 @@ class ContextBuilderSupabaseMock {
   /** The caller's `workspace_members` row in WS_ID. */
   public membership: { user_id: string } | null = { user_id: 'user-1' };
   public failingTable: string | null = null;
+  /** Answers with an error, where `failingTable` throws. */
+  public unreadableTable: string | null = null;
   public readonly started: string[] = [];
 
   constructor(
@@ -43,6 +45,8 @@ class ContextBuilderSupabaseMock {
       this.started.push(table);
       await this.gate;
       if (this.failingTable === table) throw new Error(`${table} failed`);
+      if (this.unreadableTable === table)
+        return { data: null, error: { code: '57014' } };
       switch (table) {
         case 'mira_soul':
           return { data: this.soul, error: null };
@@ -60,9 +64,14 @@ class ContextBuilderSupabaseMock {
           };
         case 'workspace_wallets':
           return {
-            data: [{ name: 'Main', currency: 'USD', balance: 120 }],
+            data: [
+              { id: 'main', name: 'Main', currency: 'USD', balance: 120 },
+              { id: 'till', name: 'Till', currency: 'USD', balance: 45 },
+            ],
             error: null,
           };
+        case 'wallet_transactions':
+          return { data: [{ wallet_id: 'main' }], error: null };
         case 'mira_memories':
           return { data: [], error: null };
         case 'workspaces':
@@ -81,6 +90,7 @@ class ContextBuilderSupabaseMock {
           select: () => makeBuilder(),
           eq: () => makeBuilder(),
           gte: () => makeBuilder(),
+          in: () => makeBuilder(),
           lte: () => makeBuilder(),
           order: () => makeBuilder(),
           limit: () => makeBuilder(),
@@ -350,6 +360,52 @@ describe('buildMiraContext', () => {
     const { result } = buildFor('hello', supabase);
     await expect(result).resolves.toMatchObject({ isFirstInteraction: true });
     memories.mockReset();
+  });
+
+  describe('wallet with a confidential amount', () => {
+    const walletContext = async (
+      missing: string[] | undefined,
+      supabase = new ContextBuilderSupabaseMock()
+    ) =>
+      (
+        await buildMiraContext({
+          latestUserMessage: 'what is my wallet balance',
+          supabase: supabase as unknown as SupabaseClient,
+          userId: 'user-1',
+          withoutPermission:
+            missing && ((permission) => missing.includes(permission)),
+          wsId: WS_ID,
+        })
+      ).contextString;
+
+    it('gives its balance to a member who may see it', async () => {
+      expect(await walletContext([])).toContain(
+        '- Main: 120 USD\n- Till: 45 USD'
+      );
+    });
+
+    it.each([[['view_confidential_amount']], [undefined]])(
+      'says it is hidden without the permission (%j)',
+      async (missing) => {
+        const context = await walletContext(missing);
+        expect(context).toContain(
+          '- Main: balance hidden from this user, USD\n- Till: 45 USD'
+        );
+        expect(context).not.toContain('120');
+      }
+    );
+
+    it('has no wallets when that cannot be checked, or for a guest', async () => {
+      const supabase = new ContextBuilderSupabaseMock();
+      supabase.unreadableTable = 'wallet_transactions';
+
+      for (const context of [
+        await walletContext(['view_confidential_amount'], supabase),
+        await walletContext(['manage_finance', 'view_confidential_amount']),
+      ]) {
+        expect(context).not.toMatch(/Main|Till|120/u);
+      }
+    });
   });
 
   it("skips the task RPC for another user's personal workspace despite a member row", async () => {

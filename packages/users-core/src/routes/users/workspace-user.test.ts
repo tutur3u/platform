@@ -1,3 +1,4 @@
+import { createDeleteClient } from '@tuturuuu/utils/finance/safe-delete.fixture';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -41,6 +42,19 @@ const actor = { email: 'manager@example.com', id: 'actor-1' };
 const context = {
   params: Promise.resolve({ userId: 'user-1', wsId: 'workspace-1' }),
 };
+
+const cleared = {
+  email: null,
+  phone: '',
+  birthday: null,
+  gender: '',
+  ethnicity: '',
+  guardian: '',
+  national_id: '',
+  address: '',
+  note: '',
+};
+const clearedNames = { full_name: '', display_name: '', avatar_url: null };
 
 describe('workspace user mutation handlers', () => {
   beforeEach(() => {
@@ -117,6 +131,32 @@ describe('workspace user mutation handlers', () => {
     await expect(response.json()).resolves.toEqual({ message: 'success' });
   });
 
+  it.each([
+    ['view_users_public_info', clearedNames],
+    ['view_users_private_info', cleared],
+  ])('keeps hidden fields for an editor with %s', async (allowed, visible) => {
+    mocks.getPermissions.mockResolvedValue({
+      containsPermission: (permission: string) =>
+        permission === 'update_users' || permission === allowed,
+    });
+
+    const response = await handleUpdateWorkspaceUserRequest(
+      new Request('https://contacts.tuturuuu.com/api', {
+        method: 'PUT',
+        body: JSON.stringify({ ...cleared, ...clearedNames, archived: false }),
+      }),
+      context,
+      actor
+    );
+
+    expect(response.status).toBe(200);
+    expect(mocks.adminRpc.mock.calls[0]?.[1].p_payload).toEqual({
+      ...visible,
+      archived: false,
+      archived_until: null,
+    });
+  });
+
   it('does not touch protected data when update permission is missing', async () => {
     mocks.getPermissions.mockResolvedValue({
       containsPermission: () => false,
@@ -136,7 +176,36 @@ describe('workspace user mutation handlers', () => {
     expect(mocks.createAdminClient).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['a contact with invoices', undefined, 409],
+    ['a contact it cannot check', { message: 'connection lost' }, 503],
+  ])('keeps %s', async (_name, error, status) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { client, deleted } = createDeleteClient(
+      {
+        finance_invoices: [{ customer_id: 'user-1', id: 'invoice-1' }],
+        workspace_users: [{ id: 'user-1', ws_id: 'workspace-1' }],
+      },
+      error && { 'select finance_invoices': error }
+    );
+    mocks.createAdminClient.mockResolvedValue(client);
+
+    const response = await handleDeleteWorkspaceUserRequest(
+      new Request('https://contacts.tuturuuu.com/api', { method: 'DELETE' }),
+      context,
+      actor
+    );
+
+    expect(response.status).toBe(status);
+    expect(JSON.stringify(await response.json())).not.toMatch(/invoice/i);
+    expect(deleted).toEqual([]);
+  });
+
   it('deletes the user with the satellite actor as audit context', async () => {
+    const { client, rpcCalls } = createDeleteClient({
+      workspace_users: [{ id: 'user-1', ws_id: 'workspace-1' }],
+    });
+    mocks.createAdminClient.mockResolvedValue(client);
     const request = new Request(
       'https://contacts.tuturuuu.com/api/v1/workspaces/workspace-1/users/user-1',
       { method: 'DELETE' }
@@ -149,14 +218,16 @@ describe('workspace user mutation handlers', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(mocks.adminRpc).toHaveBeenCalledWith(
-      'admin_delete_workspace_user_with_audit_actor',
-      {
-        p_actor_auth_uid: 'actor-1',
-        p_user_id: 'user-1',
-        p_ws_id: 'workspace-1',
-      }
-    );
+    expect(rpcCalls).toEqual([
+      [
+        'admin_delete_workspace_user_with_audit_actor',
+        {
+          p_actor_auth_uid: 'actor-1',
+          p_user_id: 'user-1',
+          p_ws_id: 'workspace-1',
+        },
+      ],
+    ]);
   });
 });
 
@@ -223,6 +294,30 @@ describe('workspace user recipient read handler', () => {
     ]);
     expect(mocks.userGetMaybeSingle).toHaveBeenCalledOnce();
     expect(await response.json()).toEqual({
+      id: 'user-1',
+      full_name: 'Full name',
+      display_name: 'Display',
+      email: null,
+      has_email: true,
+    });
+  });
+
+  it('never returns an address in place of a name', async () => {
+    mocks.userGetMaybeSingle.mockResolvedValue({
+      data: { ...user, display_name: user.email },
+      error: null,
+    });
+    const body = await (await read()).json();
+    expect(JSON.stringify(body)).not.toContain('@');
+    expect(body.display_name).toBeNull();
+  });
+
+  it('returns the address to people who may see contact details', async () => {
+    mocks.getPermissions.mockResolvedValue({
+      containsPermission: (p: string) =>
+        ['update_users', 'view_users_private_info'].includes(p),
+    });
+    expect(await (await read()).json()).toEqual({
       id: 'user-1',
       full_name: 'Full name',
       display_name: 'Display',
@@ -302,6 +397,7 @@ describe('workspace user recipient read handler', () => {
       full_name: null,
       display_name: null,
       email: null,
+      has_email: false,
     });
   });
 });

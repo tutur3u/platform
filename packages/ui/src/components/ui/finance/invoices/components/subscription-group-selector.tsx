@@ -59,6 +59,7 @@ interface SubscriptionGroupSelectorProps {
   locale: string;
   selectedMonth: string;
   latestSubscriptionInvoices?: LatestInvoice[];
+  workspaceTimezone?: string | null;
 }
 
 function statusBadgeClass(status: GroupPaymentStatus): string {
@@ -84,6 +85,7 @@ function GroupRow({
   isLoadingSubscriptionData,
   onToggle,
   t,
+  workspaceTimezone,
 }: {
   group: WorkspaceUserGroup;
   isSelected: boolean;
@@ -94,11 +96,13 @@ function GroupRow({
   isLoadingSubscriptionData: boolean;
   onToggle: () => void;
   t: (key: string) => string;
+  workspaceTimezone?: string | null;
 }) {
   const paymentStatus = getGroupPaymentStatus(
     group,
     latestInvoice,
-    coverageInvoices
+    coverageInvoices,
+    workspaceTimezone
   );
   return (
     <button
@@ -195,6 +199,7 @@ export function SubscriptionGroupSelector({
   locale,
   selectedMonth,
   latestSubscriptionInvoices = [],
+  workspaceTimezone,
 }: SubscriptionGroupSelectorProps): React.ReactElement {
   const t = useTranslations();
   const [showNoSchedule, setShowNoSchedule] = useState(false);
@@ -290,6 +295,7 @@ export function SubscriptionGroupSelector({
                     isLoadingSubscriptionData={isLoadingSubscriptionData}
                     onToggle={() => onGroupSelect(group.id)}
                     t={t as (key: string) => string}
+                    workspaceTimezone={workspaceTimezone}
                   />
                 );
               })}
@@ -340,6 +346,7 @@ export function SubscriptionGroupSelector({
                           isLoadingSubscriptionData={isLoadingSubscriptionData}
                           onToggle={() => onGroupSelect(group.id)}
                           t={t as (key: string) => string}
+                          workspaceTimezone={workspaceTimezone}
                         />
                       );
                     })}

@@ -1,5 +1,9 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import {
+  hidePersonAddress,
+  hideReportPrivateFields,
+} from '@tuturuuu/users-core/routes/users/reports/report-private-fields';
+import {
   resolveUserDisplayName,
   resolveUserFullName,
 } from '@tuturuuu/utils/name-helper';
@@ -37,6 +41,7 @@ export async function GET(request: Request, { params }: Params) {
     const { containsPermission } = permissions;
     const canApproveReports = containsPermission('approve_reports');
     const canApprovePosts = containsPermission('approve_posts');
+    const canViewPrivateInfo = containsPermission('view_users_private_info');
 
     const { searchParams } = new URL(request.url);
     const parsed = SearchParamsSchema.safeParse(
@@ -112,7 +117,10 @@ export async function GET(request: Request, { params }: Params) {
       if (error) throw error;
 
       const rows = (data ?? []) as unknown as Array<Record<string, any>>;
-      const items = rows.map((row) => {
+      const items = rows.map((report) => {
+        const row = canViewPrivateInfo
+          ? report
+          : hideReportPrivateFields(report);
         return {
           id: row.id,
           title: row.title,
@@ -258,7 +266,10 @@ export async function GET(request: Request, { params }: Params) {
           row.approval_status === 'APPROVED' &&
           !sentRecipientIds.has(itemId) &&
           queueRow?.status !== 'sent';
-        const userName = resolveUserFullName(row.user) || null;
+        const userName =
+          resolveUserFullName(
+            canViewPrivateInfo ? row.user : hidePersonAddress(row.user)
+          ) || null;
 
         return {
           id: itemId,
@@ -277,7 +288,10 @@ export async function GET(request: Request, { params }: Params) {
           user_name: userName,
           post_id: row.post_id,
           is_completed: row.is_completed,
-          modifier_name: resolveUserDisplayName(modifier) || null,
+          modifier_name:
+            resolveUserDisplayName(
+              canViewPrivateInfo ? modifier : hidePersonAddress(modifier)
+            ) || null,
           can_remove_approval: canRemoveApproval,
           queue_counts: summarizePostEmailQueue(queueRow ? [queueRow] : []),
         };

@@ -34,6 +34,7 @@ export function SatelliteBrand({
 }: SatelliteBrandProps) {
   const appControl = onAppClick ? (
     <button
+      data-shell-brand=""
       aria-haspopup="dialog"
       aria-label={launcherLabel}
       className="group flex min-w-0 items-center gap-1.5 rounded-lg px-1.5 py-1 pointer-coarse:min-h-11 font-semibold text-lg tracking-tight transition hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -48,6 +49,7 @@ export function SatelliteBrand({
     </button>
   ) : (
     <Link
+      data-shell-brand=""
       className="min-w-0 truncate rounded-md font-semibold text-lg tracking-tight transition hover:text-foreground/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       href={appHref}
     >
@@ -58,6 +60,7 @@ export function SatelliteBrand({
   return (
     <div className={cn('flex min-w-0 flex-1 items-center gap-2.5', className)}>
       <Link
+        data-shell-brand=""
         aria-label="Tuturuuu"
         className="flex size-9 shrink-0 items-center justify-center rounded-xl pointer-coarse:size-11 transition hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:group-data-[minimal-sidebar=true]:hidden"
         href={centralHref}
@@ -65,11 +68,16 @@ export function SatelliteBrand({
         {logo}
       </Link>
       <span
+        data-shell-brand=""
         aria-hidden
         className="h-5 w-px shrink-0 self-center rounded-full bg-foreground/10"
       />
       {appControl}
-      {actions ? <div className="ml-auto flex-none">{actions}</div> : null}
+      {actions ? (
+        <div data-shell-brand-actions="" className="ml-auto flex-none">
+          {actions}
+        </div>
+      ) : null}
     </div>
   );
 }

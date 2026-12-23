@@ -37,6 +37,7 @@ class _UserFormSheetState extends State<_UserFormSheet> {
   DateTime? _archivedUntil;
   XFile? _avatarFile;
   bool _saving = false;
+  late final Map<String, dynamic> _loadedValues;
 
   @override
   void initState() {
@@ -74,6 +75,7 @@ class _UserFormSheetState extends State<_UserFormSheet> {
     _archivedUntil = widget.initialUser?.archivedUntil == null
         ? null
         : DateTime.tryParse(widget.initialUser!.archivedUntil!);
+    _loadedValues = _formValues(widget.initialUser?.avatarUrl);
   }
 
   @override
@@ -88,6 +90,30 @@ class _UserFormSheetState extends State<_UserFormSheet> {
     _nationalIdController.dispose();
     super.dispose();
   }
+
+  Map<String, dynamic> _formValues(String? avatarUrl) => {
+    'full_name': _fullNameController.text.trim(),
+    'display_name': _displayNameController.text.trim(),
+    'email': _present(_emailController.text),
+    'phone': _present(_phoneController.text),
+    'address': _present(_addressController.text),
+    'note': _present(_noteController.text),
+    if (widget.canEditPrivateProfile) ...{
+      if (_ethnicityController.text.trim() !=
+          (widget.initialUser?.ethnicity ?? ''))
+        'ethnicity': _present(_ethnicityController.text),
+      if (_nationalIdController.text.trim() !=
+          (widget.initialUser?.nationalId ?? ''))
+        'national_id': _present(_nationalIdController.text),
+      if (_gender != (widget.initialUser?.gender?.toUpperCase() ?? ''))
+        'gender': _present(_gender),
+    },
+    'birthday': _birthday?.toIso8601String(),
+    'is_guest': _isGuest,
+    'archived': _archived,
+    'archived_until': _archivedUntil?.toIso8601String(),
+    'avatar_url': avatarUrl,
+  };
 
   Future<void> _submit() async {
     setState(() => _saving = true);
@@ -109,37 +135,12 @@ class _UserFormSheetState extends State<_UserFormSheet> {
         );
       }
 
-      await widget.onSubmit({
-        'full_name': _fullNameController.text.trim(),
-        'display_name': _displayNameController.text.trim(),
-        'email': _emailController.text.trim().isEmpty
-            ? null
-            : _emailController.text.trim(),
-        'phone': _phoneController.text.trim().isEmpty
-            ? null
-            : _phoneController.text.trim(),
-        'address': _addressController.text.trim().isEmpty
-            ? null
-            : _addressController.text.trim(),
-        'note': _noteController.text.trim().isEmpty
-            ? null
-            : _noteController.text.trim(),
-        if (widget.canEditPrivateProfile) ...{
-          if (_ethnicityController.text.trim() !=
-              (widget.initialUser?.ethnicity ?? ''))
-            'ethnicity': _present(_ethnicityController.text),
-          if (_nationalIdController.text.trim() !=
-              (widget.initialUser?.nationalId ?? ''))
-            'national_id': _present(_nationalIdController.text),
-          if (_gender != (widget.initialUser?.gender?.toUpperCase() ?? ''))
-            'gender': _present(_gender),
-        },
-        'birthday': _birthday?.toIso8601String(),
-        'is_guest': _isGuest,
-        'archived': _archived,
-        'archived_until': _archivedUntil?.toIso8601String(),
-        'avatar_url': avatarUrl,
-      });
+      final values = _formValues(avatarUrl);
+      await widget.onSubmit(
+        widget.initialUser == null
+            ? values
+            : contactChanges(values, _loadedValues),
+      );
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } on ApiException catch (error) {

@@ -5,6 +5,8 @@ import {
   type FinanceRouteAuthContext,
   getFinanceRouteContext,
 } from '../../request-access';
+import { refusePaymentCurrencyChange } from '../../invoices/currency-change';
+import { validateLinkedTransactionAccess } from '../../transfers/linked-transaction-access';
 import {
   validateFinanceReferences,
   validateFinanceWalletWriteAccess,
@@ -13,14 +15,17 @@ import {
   enrichTransactionsWithTags,
   validateTransactionTagIdsForWorkspace,
 } from '../tag-enrichment';
+import { deleteTransaction } from './delete-transaction';
 import { loadInventoryTransactionSource } from './inventory-source';
+import { guardInstrumentLinkedWrites as guardInst } from '../../instruments/linked-transaction-guard';
 import {
-  type DeleteTransactionOptions,
   type Params,
   TransactionRouteParamsSchema,
   TransactionUpdateSchema,
   verifyTransactionWorkspace,
 } from './transaction-validation';
+
+export { deleteTransaction };
 
 export async function GET(
   req: Request,
@@ -119,7 +124,6 @@ export async function PUT(
   authContext?: FinanceRouteAuthContext
 ) {
   const paramsValidation = TransactionRouteParamsSchema.safeParse(await params);
-
   if (!paramsValidation.success) {
     return NextResponse.json(
       { message: 'Invalid transaction or workspace ID' },
@@ -130,7 +134,6 @@ export async function PUT(
   const access = await getFinanceRouteContext(req, wsId, authContext);
 
   const parsed = TransactionUpdateSchema.safeParse(await req.json());
-
   if (!parsed.success) {
     return NextResponse.json(
       { message: 'Invalid request data', errors: parsed.error.issues },
@@ -139,7 +142,6 @@ export async function PUT(
   }
 
   const data = parsed.data;
-
   if (access.response) {
     return access.response;
   }
@@ -168,7 +170,6 @@ export async function PUT(
     normalizedWsId,
     sbAdmin
   );
-
   if (!transaction) {
     return NextResponse.json(
       { message: 'Transaction not found' },
@@ -189,7 +190,6 @@ export async function PUT(
       { status: 500 }
     );
   }
-
   if (!existingTransaction) {
     return NextResponse.json(
       { message: 'Transaction not found' },
@@ -197,6 +197,8 @@ export async function PUT(
     );
   }
 
+  const conflict = await guardInst(access.context, [transactionId]);
+  if (conflict) return conflict;
   const source = await loadInventoryTransactionSource(
     sbAdmin,
     transactionId,
@@ -375,6 +377,27 @@ export async function PUT(
     'update_transactions'
   );
   if (deniedWallet) return deniedWallet;
+  // The database passes an edit of one side of a transfer on to the other.
+  const deniedTransfer = await validateLinkedTransactionAccess(
+    access.context,
+    [transactionId],
+    'update'
+  );
+  if (deniedTransfer) return deniedTransfer;
+  const deniedCurrency = await refusePaymentCurrencyChange(
+    sbAdmin,
+    normalizedWsId,
+    newData.wallet_id
+      ? [
+          {
+            currentWalletId: existingTransaction.wallet_id,
+            transactionId,
+            walletId: newData.wallet_id,
+          },
+        ]
+      : []
+  );
+  if (deniedCurrency) return deniedCurrency;
   const invalidCategory = await validateFinanceReferences(
     sbAdmin,
     normalizedWsId,
@@ -487,197 +510,6 @@ export async function PUT(
         // Don't fail the entire transaction if tags fail
       }
     }
-  }
-
-  return NextResponse.json({ message: 'success' });
-}
-
-export async function deleteTransaction(
-  req: Request,
-  { params }: Params,
-  options: DeleteTransactionOptions = {}
-) {
-  const paramsValidation = TransactionRouteParamsSchema.safeParse(await params);
-
-  if (!paramsValidation.success) {
-    return NextResponse.json(
-      { message: 'Invalid transaction or workspace ID' },
-      { status: 400 }
-    );
-  }
-  const { transactionId, wsId } = paramsValidation.data;
-  const access = await getFinanceRouteContext(req, wsId, options.authContext);
-
-  if (access.response) {
-    return access.response;
-  }
-
-  const { normalizedWsId, permissions, sbAdmin, user } = access.context;
-  const { withoutPermission } = permissions;
-
-  if (withoutPermission('delete_transactions')) {
-    return NextResponse.json(
-      { message: 'Insufficient permissions' },
-      { status: 403 }
-    );
-  }
-
-  // Verify transaction belongs to workspace
-  const transaction = await verifyTransactionWorkspace(
-    transactionId,
-    normalizedWsId,
-    sbAdmin
-  );
-
-  if (!transaction) {
-    return NextResponse.json(
-      { message: 'Transaction not found' },
-      { status: 404 }
-    );
-  }
-
-  const deniedWallet = await validateFinanceWalletWriteAccess(
-    access.context,
-    [transaction.wallet_id],
-    'delete_transactions'
-  );
-  if (deniedWallet) return deniedWallet;
-
-  // Check if transaction is confidential
-  const { data: txData } = await sbAdmin
-    .from('wallet_transactions')
-    .select(
-      'is_amount_confidential, is_description_confidential, is_category_confidential'
-    )
-    .eq('id', transactionId)
-    .single();
-
-  const isConfidential =
-    txData?.is_amount_confidential ||
-    txData?.is_description_confidential ||
-    txData?.is_category_confidential;
-
-  // If transaction is confidential, require permission to delete
-  if (isConfidential && withoutPermission('delete_confidential_transactions')) {
-    return NextResponse.json(
-      {
-        message: 'Insufficient permissions to delete confidential transactions',
-      },
-      { status: 403 }
-    );
-  }
-
-  const { data: linkedTransaction } = await sbAdmin
-    .from('wallet_transactions')
-    .select('invoice_id')
-    .eq('id', transactionId)
-    .maybeSingle();
-
-  let inventorySaleAuditPayload: {
-    invoiceId: string;
-    entityLabel: string;
-    actorAuthUid: string | null;
-    actorWorkspaceUserId: string | null;
-  } | null = null;
-
-  if (linkedTransaction?.invoice_id) {
-    const [{ count: inventoryLineCount }, { data: invoice }] =
-      await Promise.all([
-        sbAdmin
-          .from('finance_invoice_products')
-          .select('invoice_id', { count: 'exact', head: true })
-          .eq('invoice_id', linkedTransaction.invoice_id),
-        sbAdmin
-          .from('finance_invoices')
-          .select('id, notice')
-          .eq('id', linkedTransaction.invoice_id)
-          .maybeSingle(),
-      ]);
-
-    if ((inventoryLineCount ?? 0) > 0 && invoice) {
-      const authUserId = user.id;
-      let workspaceUserId: string | null = null;
-
-      if (authUserId) {
-        const { data: linkedUser } = await sbAdmin
-          .from('workspace_user_linked_users')
-          .select('virtual_user_id')
-          .eq('platform_user_id', authUserId)
-          .eq('ws_id', normalizedWsId)
-          .maybeSingle();
-        workspaceUserId = linkedUser?.virtual_user_id ?? null;
-      }
-
-      inventorySaleAuditPayload = {
-        invoiceId: invoice.id,
-        entityLabel:
-          typeof invoice.notice === 'string' && invoice.notice.trim().length > 0
-            ? invoice.notice.trim()
-            : invoice.id,
-        actorAuthUid: authUserId,
-        actorWorkspaceUserId: workspaceUserId,
-      };
-    }
-  }
-
-  if (options.onBeforeDeleteFiles) {
-    try {
-      await options.onBeforeDeleteFiles({
-        request: req,
-        transactionId,
-        wsId: normalizedWsId,
-      });
-    } catch {
-      return NextResponse.json(
-        { message: 'Failed to delete transaction files' },
-        { status: 500 }
-      );
-    }
-  }
-
-  const { error } = await sbAdmin
-    .from('wallet_transactions')
-    .delete()
-    .eq('id', transactionId);
-
-  if (error) {
-    console.error('Error deleting transaction:', {
-      transactionId,
-      error: error.message,
-    });
-    return NextResponse.json(
-      { message: 'Error deleting transaction' },
-      { status: 500 }
-    );
-  }
-
-  if (inventorySaleAuditPayload) {
-    await sbAdmin
-      .schema('private')
-      .from('inventory_audit_logs')
-      .insert([
-        {
-          ws_id: normalizedWsId,
-          event_kind: 'updated',
-          entity_kind: 'sale',
-          entity_id: inventorySaleAuditPayload.invoiceId,
-          entity_label: inventorySaleAuditPayload.entityLabel,
-          summary: `Removed linked finance transaction for sale ${inventorySaleAuditPayload.entityLabel}`,
-          changed_fields: ['transaction_id', 'transaction_missing'],
-          before: {
-            transaction_id: transactionId,
-            transaction_missing: false,
-          },
-          after: {
-            transaction_id: null,
-            transaction_missing: true,
-          },
-          actor_auth_uid: inventorySaleAuditPayload.actorAuthUid,
-          actor_workspace_user_id:
-            inventorySaleAuditPayload.actorWorkspaceUserId,
-          source: 'live',
-        },
-      ]);
   }
 
   return NextResponse.json({ message: 'success' });

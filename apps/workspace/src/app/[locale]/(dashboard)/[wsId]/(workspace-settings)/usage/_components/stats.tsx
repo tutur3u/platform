@@ -19,7 +19,6 @@ import { getAppWorkspacePermissions, getWorkspaceActor } from '@/lib/workspace';
 // ============================================================================
 
 export async function WorkspaceMembersStats({ wsId }: { wsId: string }) {
-  const supabase = await createClient();
   const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
@@ -28,9 +27,12 @@ export async function WorkspaceMembersStats({ wsId }: { wsId: string }) {
     return <StatisticCard title="Members" value="***" className="opacity-50" />;
   }
 
-  const { data: count } = await supabase.rpc('get_workspace_users_count', {
-    ws_id: wsId,
-  });
+  // Counted with the server client after the permission check above.
+  const sbAdmin = await createAdminClient();
+  const { count } = await sbAdmin
+    .from('workspace_users')
+    .select('id', { count: 'exact', head: true })
+    .eq('ws_id', wsId);
 
   return <StatisticCard title="Members" value={count || 0} />;
 }
@@ -232,7 +234,6 @@ export async function FinanceUsageStats({ wsId }: { wsId: string }) {
 }
 
 export async function InvoicesUsageStats({ wsId }: { wsId: string }) {
-  const supabase = await createClient();
   const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
@@ -246,7 +247,9 @@ export async function InvoicesUsageStats({ wsId }: { wsId: string }) {
     );
   }
 
-  const { count } = await supabase
+  // Counted with the server client after the permission check above.
+  const sbAdmin = await createAdminClient();
+  const { count } = await sbAdmin
     .from('finance_invoices')
     .select('*', { count: 'exact', head: true })
     .eq('ws_id', wsId);
@@ -511,7 +514,6 @@ export async function AIDatasetsStats({ wsId }: { wsId: string }) {
 }
 
 export async function AICronJobsStats({ wsId }: { wsId: string }) {
-  const supabase = await createClient();
   const permissions = await getAppWorkspacePermissions(wsId);
   if (!permissions) notFound();
   const { containsPermission } = permissions;
@@ -522,9 +524,11 @@ export async function AICronJobsStats({ wsId }: { wsId: string }) {
     );
   }
 
-  const { count } = await supabase
+  // Counted with the server client after the permission check above.
+  const sbAdmin = await createAdminClient();
+  const { count } = await sbAdmin
     .from('workspace_cron_jobs')
-    .select('*', { count: 'exact', head: true })
+    .select('id', { count: 'exact', head: true })
     .eq('ws_id', wsId);
 
   return <StatisticCard title="Cron Jobs" value={count || 0} />;

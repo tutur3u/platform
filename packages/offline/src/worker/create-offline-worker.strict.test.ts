@@ -158,7 +158,7 @@ describe('strict bypass prefixes', () => {
     expect(await observe(STRICT)).toEqual(await observe(withoutStrict));
   });
 
-  it('purges strict-mount entries from owned caches on activate and keeps the rest', async () => {
+  it('purges strict-mount entries from owned caches on activate and clears the runtime cache', async () => {
     const runtime = store('tuturuuu-offline-runtime-v1');
     runtime.set(`${ORIGIN}/mastermind/_next/static/a.js`, new Response('x'));
     runtime.set(`${ORIGIN}/mastermind`, new Response('x'));
@@ -166,6 +166,7 @@ describe('strict bypass prefixes', () => {
     runtime.set(`${ORIGIN}/mastermind-notes`, new Response('web'));
     const custom = store('web-fonts');
     custom.set(`${ORIGIN}/mastermind/font.woff2`, new Response('x'));
+    custom.set(`${ORIGIN}/mastermind-notes`, new Response('web'));
     const foreign = store('meet-runtime-v1');
     foreign.set(`${ORIGIN}/mastermind/foreign.js`, new Response('x'));
     const web = boot({
@@ -182,11 +183,8 @@ describe('strict bypass prefixes', () => {
 
     await web.activate();
 
-    expect([...runtime.keys()].sort()).toEqual([
-      `${ORIGIN}/_next/static/web.js`,
-      `${ORIGIN}/mastermind-notes`,
-    ]);
-    expect(custom.size).toBe(0);
+    expect(stores.has('tuturuuu-offline-runtime-v1')).toBe(false);
+    expect([...custom.keys()]).toEqual([`${ORIGIN}/mastermind-notes`]);
     expect([...store(precache!).keys()]).toEqual([`${ORIGIN}/~offline`]);
     // Caches of other namespaces are not this worker's to edit.
     expect(foreign.size).toBe(1);

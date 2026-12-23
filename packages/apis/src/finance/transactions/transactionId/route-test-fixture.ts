@@ -18,7 +18,10 @@ const mocks = vi.hoisted(() => {
       maybeSingle: linkedTransactionMaybeSingle,
     })),
   }));
-  const deleteEq = vi.fn();
+  const deleteChecked = vi.fn();
+  const deleteIn = vi.fn();
+  const deleteRowsIn = vi.fn();
+  const transferLinks = vi.fn();
   const updateEq = vi.fn();
   const update = vi.fn(() => ({ eq: updateEq }));
   const transferLimit = vi.fn();
@@ -37,6 +40,11 @@ const mocks = vi.hoisted(() => {
   };
 
   const privateSupabase = {
+    // No transaction here belongs to a certificate.
+    rpc: (fn: string, args: unknown) =>
+      fn === 'lookup_finance_instrument_transaction_link'
+        ? Promise.resolve({ data: null, error: null })
+        : deleteChecked(fn, args),
     from: vi.fn((table: string) => {
       if (table === 'workspace_wallets') {
         return {
@@ -101,7 +109,12 @@ const mocks = vi.hoisted(() => {
 
       if (table === 'workspace_wallet_transfers') {
         return {
-          select: () => ({ or: () => ({ limit: transferLimit }) }),
+          select: (query: string) => ({
+            or: () =>
+              query.includes('to_transaction_id')
+                ? transferLinks()
+                : { limit: transferLimit },
+          }),
         };
       }
 
@@ -120,10 +133,12 @@ const mocks = vi.hoisted(() => {
             };
           }
 
+          if (query.startsWith('id, is_amount')) return { in: deleteRowsIn };
+
           return walletTransactionsSelect(query);
         }),
         delete: vi.fn(() => ({
-          eq: deleteEq,
+          in: deleteIn,
         })),
         update,
       };
@@ -137,7 +152,9 @@ const mocks = vi.hoisted(() => {
   return {
     adminSupabase,
     confidentialSingle,
-    deleteEq,
+    deleteChecked,
+    deleteIn,
+    deleteRowsIn,
     getPermissions,
     getUser,
     linkedTransactionMaybeSingle,
@@ -151,6 +168,7 @@ const mocks = vi.hoisted(() => {
     transactionTagsEq,
     transactionTagsIn,
     transferLimit,
+    transferLinks,
     update,
     updateEq,
     verifyWorkspaceSingle,
@@ -168,6 +186,14 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 vi.mock('../../workspace-references', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../workspace-references')>()),
   validateFinanceWalletWriteAccess: vi.fn().mockResolvedValue(null),
+}));
+
+// The invoice check is covered by delete-rules.test.ts.
+vi.mock('@tuturuuu/utils/finance/safe-delete', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('@tuturuuu/utils/finance/safe-delete')
+  >()),
+  checkPaymentInvoices: vi.fn().mockResolvedValue(null),
 }));
 
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({

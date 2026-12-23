@@ -24,10 +24,18 @@ function createSupabaseMock(tableResults: Record<string, TableResult>) {
   };
 
   const from = (table: string) => {
+    let emailInvitationsOnly = false;
     const query = {
       eq: () => query,
+      gt: () => query,
       in: () => query,
+      is: () => {
+        emailInvitationsOnly = true;
+        return query;
+      },
+      limit: () => query,
       order: () => query,
+      range: () => query,
       select: (value: string) => {
         selects[table] = [...(selects[table] ?? []), value];
         return query;
@@ -37,7 +45,11 @@ function createSupabaseMock(tableResults: Record<string, TableResult>) {
 
     Object.defineProperty(query, 'then', {
       value: (resolve: (value: QueryResult) => unknown) =>
-        Promise.resolve(resolveTableResult(table)).then(resolve),
+        Promise.resolve(
+          emailInvitationsOnly
+            ? { data: [], error: null }
+            : resolveTableResult(table)
+        ).then(resolve),
     });
 
     return query;

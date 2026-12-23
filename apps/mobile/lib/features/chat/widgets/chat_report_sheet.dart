@@ -5,6 +5,7 @@ import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/data/sources/api_client.dart';
 import 'package:mobile/features/chat/cubit/chat_cubit.dart';
 import 'package:mobile/features/chat/models/chat_models.dart';
+import 'package:mobile/features/chat/widgets/chat_format.dart';
 import 'package:mobile/l10n/l10n.dart';
 
 /// Opens the report sheet for [subject], or for [message] when given (its
@@ -124,7 +125,7 @@ class _ChatReportSheetState extends State<ChatReportSheet> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final tokens = AppTokens.of(context);
-    final name = widget.subject.displayName;
+    final name = chatPersonName(context, widget.subject);
     final error = _error;
     return AppSheetScaffold(
       title: widget.message == null

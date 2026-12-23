@@ -20,6 +20,7 @@ export function FullInvoiceTemplate({
   isDarkPreview,
   lang,
   currency = 'VND',
+  timezone,
 }: {
   invoice: Invoice & {
     customer_display_name: string | null;
@@ -38,6 +39,7 @@ export function FullInvoiceTemplate({
   isDarkPreview: boolean;
   lang: string;
   currency?: string;
+  timezone?: string | null;
 }) {
   const t = useTranslations();
   const getConfig = (id: string) => configs.find((c) => c.id === id)?.value;
@@ -45,7 +47,11 @@ export function FullInvoiceTemplate({
   const brandLogoAlt = brandName
     ? t('invoices.brand_logo_alt', { brand: brandName })
     : t('invoices.logo_alt');
-  const invoiceDate = formatInvoiceTemplateDate(invoice.created_at, lang);
+  const invoiceDate = formatInvoiceTemplateDate(
+    invoice.created_at,
+    lang,
+    timezone
+  );
 
   const subtotal = products.reduce((total, product) => {
     return total + product.price * product.amount;
@@ -108,7 +114,7 @@ export function FullInvoiceTemplate({
       <Separator className="my-8" />
 
       {/* Invoice Details */}
-      <div className="mb-8 flex justify-between">
+      <div className="mb-8 flex justify-between gap-4">
         <div>
           <h3
             className={`mb-2 font-semibold ${isDarkPreview ? 'text-foreground/70' : 'text-black'}`}
@@ -161,17 +167,17 @@ export function FullInvoiceTemplate({
               {t('invoices.description')}
             </th>
             <th
-              className={`py-2 text-right ${isDarkPreview ? 'text-foreground/70' : 'text-black'}`}
+              className={`py-2 pl-3 text-right ${isDarkPreview ? 'text-foreground/70' : 'text-black'}`}
             >
               {t('invoices.quantity')}
             </th>
             <th
-              className={`py-2 text-right ${isDarkPreview ? 'text-foreground/70' : 'text-black'}`}
+              className={`py-2 pl-3 text-right ${isDarkPreview ? 'text-foreground/70' : 'text-black'}`}
             >
               {t('invoices.price')}
             </th>
             <th
-              className={`py-2 text-right ${isDarkPreview ? 'text-foreground/70' : 'text-black'}`}
+              className={`py-2 pl-3 text-right ${isDarkPreview ? 'text-foreground/70' : 'text-black'}`}
             >
               {t('invoices.total')}
             </th>
@@ -186,12 +192,12 @@ export function FullInvoiceTemplate({
                 {product.product_name}
               </td>
               <td
-                className={`py-2 text-right ${isDarkPreview ? 'text-foreground/70' : 'text-black'}`}
+                className={`py-2 pl-3 text-right ${isDarkPreview ? 'text-foreground/70' : 'text-black'}`}
               >
                 {product.amount}
               </td>
               <td
-                className={`py-2 text-right ${isDarkPreview ? 'text-foreground/70' : 'text-black'}`}
+                className={`py-2 pl-3 text-right ${isDarkPreview ? 'text-foreground/70' : 'text-black'}`}
               >
                 <FinanceDisplayAmount
                   value={formatCurrency(product.price, currency, undefined, {
@@ -200,7 +206,7 @@ export function FullInvoiceTemplate({
                 />
               </td>
               <td
-                className={`py-2 text-right ${isDarkPreview ? 'text-foreground/70' : 'text-black'}`}
+                className={`py-2 pl-3 text-right ${isDarkPreview ? 'text-foreground/70' : 'text-black'}`}
               >
                 <FinanceDisplayAmount
                   value={formatCurrency(

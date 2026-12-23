@@ -31,6 +31,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { toast } from '../../sonner';
+import { useFinanceDeleteError } from '../use-finance-delete-error';
 import { invalidateWalletMutationQueries } from './query-invalidation';
 import { useWalletArchive } from './use-wallet-archive';
 
@@ -53,6 +54,7 @@ export function WalletRowActions({
 
   const router = useRouter();
   const queryClient = useQueryClient();
+  const deleteErrorText = useFinanceDeleteError();
   const data = row.original;
   const [isDeleting, setIsDeleting] = useState(false);
   const walletArchive = useWalletArchive({ wsId: data.ws_id, wallet: data });
@@ -68,9 +70,7 @@ export function WalletRowActions({
       router.refresh();
     } catch (error) {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t('ws-wallets.failed_to_delete_wallet')
+        deleteErrorText(error, t('ws-wallets.failed_to_delete_wallet'))
       );
     } finally {
       setIsDeleting(false);

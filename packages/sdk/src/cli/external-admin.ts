@@ -168,7 +168,12 @@ export async function runExternalCommand(options: Options) {
     if (action === 'get' || action === 'list')
       return emit(await admin.binding(workspace));
     if (action === 'set') {
-      const template = required(flags, 'template');
+      const clear = flags.clear !== undefined;
+      if (clear && flags.clear !== true)
+        throw new Error('Pass --clear without a value.');
+      if (clear && flags.template !== undefined)
+        throw new Error('Use --template or --clear, not both.');
+      const template = clear ? null : required(flags, 'template');
       if (flags['dry-run'] === true)
         return emit({
           workspace,
@@ -200,6 +205,7 @@ export function externalAdminHelp(group?: string) {
   ttr external templates create --file template.json --confirm CREATE_SITE_TEMPLATE
   ttr external binding get --workspace <id>
   ttr external binding set --workspace <id> --template <key> --confirm LINK_SITE_TEMPLATE
+  ttr external binding set --workspace <id> --clear --confirm LINK_SITE_TEMPLATE
   ttr external projects --help
   ttr external upskii --help
 
@@ -208,6 +214,7 @@ optional requirePkce and callbackPaths (omitted fields keep their stored value).
 Scopes replace the approved list; use --dry-run to review or --clear-scopes to revoke all. Workspace allowlists must be explicit.
 Template JSON: id (same as custom app ID), display_name, adapter: custom.
 Secrets never print; --secret-out creates a NEW owner-only file. Rotation invalidates the old secret.
+binding set --clear removes the workspace's site template; use --dry-run to see the current one first.
 Use projects setup/diff/apply with a manifest after linking; apply requires --confirm APPLY_EXTERNAL_PROJECT_SYNC.
 --json works without prompts.
 `;

@@ -189,7 +189,9 @@ export async function validateTutoringSessionScope({
     return NextResponse.json({ message: 'Group not found' }, { status: 404 });
   }
 
-  const { data: student, error: studentError } = await supabase
+  // The group above was read as the caller; this only confirms that the
+  // learner belongs to the same workspace.
+  const { data: student, error: studentError } = await sbAdmin
     .from('workspace_users')
     .select('id')
     .eq('id', payload.studentUserId)

@@ -9,7 +9,10 @@ import {
   revalidatePublicStorefront,
 } from '@tuturuuu/inventory-core/commerce/public-storefront';
 import { checkoutCreatePayloadSchema } from '@tuturuuu/inventory-core/commerce/schemas';
-import { createSimulatedCheckoutResponse } from '@tuturuuu/inventory-core/commerce/simulated-checkout';
+import {
+  createSimulatedCheckoutResponse,
+  SimulatedCheckoutPriceError,
+} from '@tuturuuu/inventory-core/commerce/simulated-checkout';
 import {
   assertInventorySquarePosReady,
   assertInventorySquareReady,
@@ -205,6 +208,11 @@ export async function POST(request: Request, { params }: Params) {
           { status: 409 }
         );
       }
+      const simulatedCheckout = createSimulatedCheckoutResponse({
+        payload: checkoutPayload,
+        storeSlug: slug,
+        storefrontPayload,
+      });
       await recordCheckoutAnalyticsEventWithAdmin({
         customerAuthUid: checkoutPayload.customerAuthUid,
         eventType: 'checkout_created',
@@ -212,14 +220,7 @@ export async function POST(request: Request, { params }: Params) {
         storefront: storefrontPayload.storefront,
       });
 
-      return NextResponse.json(
-        createSimulatedCheckoutResponse({
-          payload: checkoutPayload,
-          storeSlug: slug,
-          storefrontPayload,
-        }),
-        { status: 201 }
-      );
+      return NextResponse.json(simulatedCheckout, { status: 201 });
     }
 
     if (resolvedCheckoutMethod === 'cash' && !cash) {
@@ -662,6 +663,10 @@ export async function POST(request: Request, { params }: Params) {
         { message: 'Invalid checkout payload', errors: error.issues },
         { status: 400 }
       );
+    }
+
+    if (error instanceof SimulatedCheckoutPriceError) {
+      return NextResponse.json({ message: error.message }, { status: 409 });
     }
 
     console.error('Failed to create inventory checkout', error);

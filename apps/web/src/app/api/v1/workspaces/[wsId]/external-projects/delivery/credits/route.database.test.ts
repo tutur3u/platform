@@ -3,7 +3,19 @@ import { PGlite } from '@electric-sql/pglite';
 import { expect, it, vi } from 'vitest';
 import { GET, HEAD } from './route';
 
-const sql = vi.hoisted(() => vi.fn());
+const sql = vi.hoisted(() =>
+  Object.assign(vi.fn(), { end: async () => undefined })
+);
+vi.mock('@opennextjs/cloudflare/cloudflare-context', () => ({
+  getCloudflareContext: () => ({
+    env: {
+      CREDITS_HYPERDRIVE: {
+        connectionString: 'postgresql://reader@example.hyperdrive.local/db',
+      },
+    },
+    ctx: { waitUntil: () => undefined },
+  }),
+}));
 vi.mock('@/lib/rate-limit', () => ({
   checkRateLimitRedis: async () => ({ allowed: true }),
 }));
@@ -15,7 +27,6 @@ const other = '223e4567-e89b-12d3-a456-426614174000';
 
 it('isolates published settings and rechecks binding on both methods', async () => {
   const db = new PGlite();
-  vi.stubEnv('CREDITS_READ_DATABASE_URL', 'postgres://reader@localhost/db');
   try {
     sql.mockImplementation(
       async (parts: TemplateStringsArray, ...values: string[]) => {
@@ -149,7 +160,6 @@ it('isolates published settings and rechecks binding on both methods', async () 
     );
     expect((await read('*', true)).status).toBe(503);
   } finally {
-    vi.unstubAllEnvs();
     await db.close();
   }
 }, 30_000);

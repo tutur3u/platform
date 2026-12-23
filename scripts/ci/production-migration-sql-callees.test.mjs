@@ -185,6 +185,73 @@ for (const [name, sql] of [
       );
   });
 
+// Applied SQL that reads the body of public.f and who may EXECUTE it, then
+// does `more`. `privilege` is what it compares with privilege_type.
+const check = (more = '', privilege = "'EXECUTE'") =>
+  `DO $o$ DECLARE v text; BEGIN SELECT p.prosrc INTO v FROM pg_proc p, aclexplode(p.proacl) a WHERE p.proname = 'f' AND a.privilege_type = ${privilege} AND has_function_privilege('anon', 'public.f()'::regprocedure, 'EXECUTE'); ${more} END $o$;`;
+const JOB = "PERFORM cron.schedule('j', '* * * * *',";
+
+test('a run of a safe routine passes after applied SQL that checks who may EXECUTE it', () => {
+  for (const sql of [check(), check().replaceAll('EXECUTE', 'execute')])
+    assert.deepEqual(
+      classify([define('public.f', SAFE), sql], 'SELECT public.f();').refusals,
+      []
+    );
+});
+
+for (const [name, sql] of [
+  ['runs its body', check('EXECUTE v;')],
+  ['runs a computed string', check("EXECUTE 'CREATE ' || v;")],
+  ['runs a variable that holds EXECUTE', check("v := 'EXECUTE'; EXECUTE v;")],
+  ['returns what a query it runs does', check('RETURN QUERY EXECUTE v;')],
+  ['joins EXECUTE to a string after it', check('', "'EXECUTE' || ' v'")],
+  ['joins a cast EXECUTE', check('', "'EXECUTE'::text || ' v'")],
+  ['joins EXECUTE to a string before it', check('', "'x' || 'EXECUTE'")],
+  ['joins EXECUTE to a string on the next line', check('', "'EXECUTE'\n' v'")],
+  ['holds EXECUTE in a longer string', check('', "'EXECUTE v'")],
+  ['holds EXECUTE twice in a string', check('', "'EXECUTE''EXECUTE'")],
+  [
+    'assigns EXECUTE to a variable of a command',
+    check(`v := 'EXECUTE'; ${JOB} v || ' f');`),
+  ],
+  [
+    'assigns EXECUTE to a variable named as the column',
+    check(`privilege_type = 'EXECUTE'; ${JOB} privilege_type || ' f');`),
+  ],
+  [
+    'passes EXECUTE to another routine',
+    check("PERFORM format('%s %s', v, 'EXECUTE');"),
+  ],
+  [
+    'asks for the privilege of a string it joins',
+    check("PERFORM has_function_privilege('anon', v, 'EXECUTE' || v);"),
+  ],
+])
+  test(`a run of a routine refuses after applied SQL that checks who may EXECUTE it and ${name}`, () => {
+    assert.deepEqual(
+      classify([define('public.f', SAFE), sql], 'SELECT public.f();').refusals,
+      at([unread('public.f', 1)])
+    );
+  });
+
+test('a rule that calls has_workspace_permission passes after its applied grants', () => {
+  const file = '20261221080500_credits_r3_companion_acl.sql';
+  const grants = readFileSync(
+    new URL(`../../${MIGRATIONS_DIR}/${file}`, import.meta.url),
+    'utf8'
+  );
+  const name = 'public.has_workspace_permission';
+  const safe = define(name, SAFE, 'uuid, uuid, text');
+  const rule = `CREATE POLICY p ON public.log FOR SELECT TO authenticated USING (${name}(ws_id, auth.uid(), 'x'));`;
+  assert.deepEqual(classify([safe, grants], rule).refusals, []);
+  const runs = grants.replace('end $$;', (end) => `execute 'select 1'; ${end}`);
+  assert.notEqual(runs, grants);
+  assert.deepEqual(
+    classify([safe, runs], rule).refusals,
+    at([unread(name, 1)])
+  );
+});
+
 const run = (code) => `DO $o$ BEGIN EXECUTE ${code}; END $o$;`;
 for (const [name, sql] of [
   ['in a string', run("'ALTER FUNCTION public.g() RENAME TO f'")],

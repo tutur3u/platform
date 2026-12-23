@@ -58,9 +58,8 @@ balances, budget progress, transaction amounts, and checkpoint totals. The
 eye control updates all Finance screens and remembers the choice on the device.
 Read-only amounts, previews, and suggestions follow this setting. An amount field
 shows its value while it has editing focus, and masks it again when focus leaves.
-The budget summary covers active monthly budgets in the workspace currency.
-It omits workspace-wide budgets when their spending can combine different
-wallet currencies.
+The budget summary covers active monthly budgets, with one card for each budget
+currency.
 Offline budget edits stay pending until the server confirms them.
 Transaction totals use the server ledger figures, which follow the server's
 transaction visibility and filter rules.
@@ -98,11 +97,24 @@ While the module is off:
   the workspace API-key path of `/count` checks the flag itself. The fee-lock
   handlers check it in `fee-locks/access.ts` after their own `ENABLE_FEE_LOCK`
   check, and `filter-users?type=invoice_creators` checks it after
-  `view_invoices`. A failed flag lookup counts as off. On the
+  `view_invoices`. On the
   `/finance/invoices/**` handlers a member without the route's own permission
   also gets the `404` while the module is off; the fee-lock and
   invoice-creator checks answer `403` for a missing permission first.
 - Existing invoices are kept and reappear when the module is turned on.
+
+When the setting can't be read, Invoices stay closed but are not shown as off:
+
+- The invoice pages offer **Try again** and no **Enable invoices** button, so
+  nobody overrides a module that was turned off on purpose.
+- Finance settings → Invoices shows a retry in place of the switch. The settings
+  route answers `503` for this setting instead of the `404` that means it was
+  never saved.
+- The gated handlers answer `503` with
+  `{ "code": "FINANCE_INVOICES_UNAVAILABLE" }` instead of the `404`.
+- The sidebar keeps its Invoices entry, which leads to the retry page. The
+  overview, quick actions and command palette leave invoices out until the
+  setting can be read.
 
 Intentional exceptions:
 
@@ -126,12 +138,47 @@ the not-enabled state (no data reaches the client), and the undeployed Rust
 backend in `apps/backend` has no copy of this gate.
 
 Regression coverage: `apps/finance/src/lib/invoice-route-access.test.ts` (gate
-states, fail-closed lookup, the sale-create exemption limited to
+states, failed lookup, the sale-create exemption limited to
 `POST /finance/invoices`, no session-type exemption),
 `apps/finance/src/lib/invoice-routes-gated.test.ts` (every invoice route, the
 fee-lock helper and the invoice-creator filter use the gate), Finance's
 `finance/fee-locks/access.test.ts`, `apps/finance/src/app/[locale]/(dashboard)/[wsId]/invoices/layout.test.tsx`
 and the navigation tests.
+
+### Product decision: the server decides what a catalog invoice charges
+
+Scope: `POST /finance/invoices` and `POST /finance/invoices/subscription` when
+prices come from the catalog. The total is worked out from the workspace's
+catalog prices and promotion, at the precision of the chosen wallet's currency
+(whole đồng, cents for US dollars). `frontend_total` is optional and must equal
+that total. Any other value answers `409` with `INVOICE_TOTAL_MISMATCH` before
+anything is saved, so a stale price never charges the wrong amount.
+
+Rounding: only for a wallet in VND and an exact total of at least 10,000 ₫ may
+`frontend_total` also be the nearest 1,000 above or below, which are the
+checkout's round-up and round-down buttons. The buttons are hidden everywhere
+else. The currency is read from the stored wallet, never from the request, and
+the checkout shows its amounts in that currency. A wallet without a known
+currency is never rounded.
+
+An invoice keeps its currency. Its total is a plain number, and its wallet says
+which currency it is in, so changing to a wallet in another currency answers
+`409` with `INVOICE_CURRENCY_CHANGE_NOT_ALLOWED`, rounded or not. The same rule
+applies to an inventory sale and to the invoice's payment, whether a transaction
+edit, a transfer edit, a bulk save or the assistant moves it. A bulk save cannot
+attach an invoice to a transaction in another currency either. A payment that is
+already in another currency may move back to the currency of its invoice's own
+wallet. A rounded invoice can always be saved again.
+
+Exceptions: `price_mode: "custom"` sales use the operator's line prices, and
+sales in an Inventory period use the period's own prices. Neither reads
+`frontend_total`.
+
+Regression coverage: `invoices/amount.test.ts`, `invoices/route.test.ts`,
+`invoices/subscription/route.test.ts` and `invoices/[invoiceId]/recovery.test.ts`
+in the Finance app, `finance/invoice-rounding.test.ts` and
+`finance/payment-currency.test.ts` in `@tuturuuu/utils`, and
+`use-invoice-rounding.test.tsx` in the shared UI.
 
 ## Invoice creator names
 
@@ -164,6 +211,13 @@ sum and count only transactions whose wallet belongs to the category workspace.
 Historical cross-workspace references therefore cannot expose another workspace's
 category metadata or alter its category totals. Categories with no matching
 transactions remain visible with zero totals.
+
+The category API returns a total only when it can limit it to the transactions
+the member may see. Until the database function for that exists, and for members
+who may not view transactions, `amount` and `transaction_count` are left out.
+The category table then shows "Not available", never a zero, and its amount
+filter keeps those categories. Regression: `categories/columns.test.tsx` and
+`categories/hooks.test.tsx` in `packages/ui`.
 
 Direct client reads and writes to `wallet_transactions` remain closed. Migration
 `20260312113000_lock_description_tables_to_server_apis.sql` already removed its
@@ -286,12 +340,22 @@ behavior. Regression evidence is in `finance_http_contract_test.dart`,
   over-limit declared sizes before issuing a URL, and finalize must inspect the
   actual stored object size/count and delete over-limit uploads before any
   follow-up processing.
-- Finance transaction type filters must not classify confidential amount signs
-  for callers without `view_confidential_amount`. RPCs that accept
-  `p_transaction_type` should apply income/expense predicates only when the row
-  is non-confidential or the caller can view confidential amounts; otherwise
-  typed filters should omit those redacted rows instead of using the raw amount
-  sign.
+- `private.visible_finance_transactions` is the one rule for which transactions
+  and fields a member may see: wallet whitelists, viewing windows, granular
+  income/expense permissions and confidential fields. Database functions that
+  read transactions for a member read through it instead of repeating its
+  conditions. A hidden amount, category or description is `NULL`, so a type,
+  search or category filter, a sort or a sum never uses it. Under an income or
+  expense filter, statistics still report `has_redacted_amounts` when a hidden
+  amount matches the other filters. One exception: a member with only
+  `view_expenses` or only `view_incomes` gets the rows of that type, also when
+  the amount is hidden, so they learn its sign. Members with
+  `view_finance_stats` keep workspace-wide category breakdowns, without hidden
+  amounts. Guests get categories without totals. Regression:
+  `finance-transaction-visibility.sql`.
+- Tag totals come from `private.get_transaction_tag_stats`. Signed-in members
+  cannot call `public.get_transaction_count_by_tag`, which includes confidential
+  amounts.
 - Finance invoice customer IDs must be validated against `workspace_users`
   with the route workspace before insert, and admin-backed invoice reads should
   resolve customer display fields with an explicit `ws_id` filter instead of a
@@ -326,6 +390,51 @@ role whitelists keeps the fields that role is permitted to read. The
 single-config and bulk workspace settings routes accept a `default_wallet_id`
 change only from holders of `change_finance_wallets`, and only for a wallet in
 the same workspace.
+Deleting a transfer from either wallet deletes both rows in one statement, on
+web, mobile and the CLI. The writer needs delete access to both wallets, and the
+confidential delete permission when either row is confidential; otherwise the
+request returns 403 and nothing is deleted. The delete dialog names the effect
+on the other wallet. The database repeats these checks while it holds the rows;
+a transaction that changed in between returns 409. Attached files are removed
+after the transaction, and one that cannot be removed is logged with its
+transaction and workspace id.
+Editing one side of a transfer also changes the other: the amount when both
+wallets share a currency, and the report setting always. An edit of any other
+field, a contact merge or deletion, and a category that switches between income
+and expense leave the amounts of both sides alone, also when they differ, as in a
+transfer with a fee. The writer therefore
+needs update access to both wallets, and the confidential update permission when
+either row is confidential. Moving a side to another wallet follows the same
+rule, and so do sale and invoice edits, sale deletion, bulk saves, inventory
+reconciliation and the assistant.
+A transaction belongs to one transfer. Linking a pair returns 409 when either
+row is already in a transfer, and the database refuses such a link as well.
+Older data can still hold a row in two transfers; editing or deleting any row
+reached that way returns 409, and the database never passes an amount on to or
+from such a row. Regression coverage:
+`supabase/tests/finance-transfer-sides-real-changes.sql`.
+
+The database refuses four deletes that would silently remove records elsewhere.
+Each fails with SQLSTATE `23503` and a fixed message:
+
+| Delete | Refused while | Message |
+| --- | --- | --- |
+| Wallet | a transfer links it to another wallet | `WALLET_HAS_TRANSFERS` |
+| Wallet | it has an invoice or the payment of an invoice | `WALLET_HAS_INVOICES` |
+| Wallet | one of its transactions pays a debt or loan | `WALLET_HAS_DEBT_PAYMENTS` |
+| Wallet | it has a SePay event | `WALLET_HAS_SEPAY_EVENTS` |
+| Transaction category | a transaction, an invoice or a budget uses it | `TRANSACTION_CATEGORY_IN_USE` |
+| Contact | it has an invoice | `CONTACT_HAS_INVOICES` |
+| Payment | it belongs to an invoice; the error detail is the invoice id | `PAYMENT_HAS_INVOICE` |
+
+Deleting an invoice still deletes its payment, merging contacts moves the
+invoices first, and deleting a whole workspace is not affected. A wallet with
+invoices can be archived instead. Deleting any other wallet deletes its
+transactions. Signed-in clients have no direct delete right on transactions,
+wallets, categories or invoices; the API deletes them. Regression coverage:
+`supabase/tests/finance-refuse-deletes.sql` and
+`supabase/tests/finance-refuse-deletes-race.sql`.
+
 Database-level enforcement of `default_wallet_id` (the `workspace_configs` RLS
 and the `update_workspace_configs_with_approval_transitions` RPC) is a tracked
 follow-up; today the API routes enforce it.
@@ -335,13 +444,52 @@ category ids as UUIDs, then check workspace ownership with the service-role
 client after the `manage_finance` check. Wallet creation accepts a matching
 replay without writing and rejects other uses of an existing id; editing an
 existing wallet uses its update route. Money Lover import requires
-`manage_finance`. The retired wallet migration endpoint remains disabled: it
+`manage_finance` and keeps each row's currency: a new wallet takes the currency
+of its rows, and a row in another currency than its wallet is reported and not
+imported. The retired wallet migration endpoint remains disabled: it
 returns 403 outside development and 410 in development without writing wallets.
 
 Regression coverage: `finance-boundaries.test.ts`,
 `finance-write-boundaries.test.ts`, the wallets route `default-wallet.test.ts`,
 `workspace-settings-configs-route.test.ts`, and the subscription invoice and
 role wallet route tests.
+
+## Wallet balances and confidential amounts
+
+A wallet balance includes the confidential amounts in that wallet. Next to the
+visible transactions, it would give them away. So only a member with
+`view_confidential_amount` sees the balance of a wallet that has one or more
+confidential amounts. For everyone else, including guests and members whose
+rights cannot be read:
+
+- The server returns `balance: null` and `is_balance_hidden: true`, without
+  audit fields. A screen shows "Balance hidden", never zero. This holds for the
+  wallet list and page, pickers, role wallet access, the mobile app,
+  `ttr finance` and Mira.
+- Totals of wallet balances leave the wallet out and say how many are left out.
+  When every wallet is hidden, there is no total.
+- Overview totals, charts, credit and interest figures count only the amounts
+  the member can see. They give nothing away, so they stay.
+- The wallet's checkpoints, intervals and audit status are hidden, and its
+  checkpoints cannot be edited, reviewed, reconciled or deleted. The member can
+  still save a count, but not for a time before a confidential amount. The answer
+  leaves out the ledger balance and the variance.
+- Writing `balance` is refused, so a guess cannot be checked against it.
+- Mira also leaves out the confidential amounts themselves.
+
+If the server cannot tell which balances to hide, it returns an error instead of
+a balance. Members with `view_confidential_amount` see everything. The rule
+follows the wallet, not its history: once no amount in it is confidential, the
+balance is visible again.
+
+The helpers are in `@tuturuuu/utils/finance/hidden-balances`. A new reader of
+`workspace_wallets.balance` uses `hideWalletBalances`. The infrastructure
+wallet routes in `apps/admin` read raw rows, so only platform staff may call
+them.
+
+Regression: `hidden-balances.test.ts`, `confidential-balances.test.ts`,
+`hidden-amounts.test.ts`, `finance-hidden-balances.test.ts`, the role wallet
+route tests and the `apps/admin` `infrastructure/wallets` route test.
 
 ## Wallet checkpoint reconciliation submission
 
@@ -356,6 +504,58 @@ to recompute the adjustment amount from the checkpoint rather than trusting a
 client preview. This applies to shared Web and satellite Finance dialogs.
 Regression: `wallet-checkpoints.test.tsx` covers configured defaults, explicit
 clearing, a subsequent edit before mutation execution, and retargeting before completion.
+
+## Deleting finance records
+
+- **Category:** only a category that no transaction, invoice or budget uses can
+  be deleted. Otherwise the route answers `409 TRANSACTION_CATEGORY_IN_USE` and
+  asks to move its transactions and budgets first. An invoice keeps its
+  category, so a category used by one stays.
+- **Wallet:** deleting a wallet also deletes its transactions, budgets,
+  recurring transactions, interest settings, credit card settings, checkpoints,
+  SePay link and role access, and the dialog says so. A wallet with a transfer
+  to or from another wallet answers `409 WALLET_HAS_TRANSFERS`. A wallet with an
+  invoice, or with the payment of an invoice in any wallet, answers `409
+  WALLET_HAS_INVOICES`. A wallet with a transaction that pays a debt or loan
+  answers `409 WALLET_HAS_DEBT_PAYMENTS`, because the debt would show less paid.
+  A wallet with a SePay event answers `409 WALLET_HAS_SEPAY_EVENTS`, because the
+  record of the bank transfer would be lost. Members without `manage_finance`
+  get `409 WALLET_IN_USE` for either of these two, which does not say what uses
+  the wallet. Archive it instead; on the phone, on the Wallet checkpoints page.
+- **Contact:** a contact with invoices answers `409 CONTACT_IN_USE`; archive it
+  instead. The answer does not mention invoices, because the member may not be
+  allowed to see them.
+- **Payment:** a transaction that belongs to an invoice answers
+  `409 PAYMENT_HAS_INVOICE`. So does a transfer when its other side belongs to
+  one, because both sides are deleted together. Deleting the invoice still
+  deletes its payment. The answer includes `invoiceId` only for members with
+  `view_invoices`, and the web app then links to the invoice.
+- **Unlinking inventory entries:** this deletes their payments, the other side of
+  a transfer and any debt or loan payment, so a dialog says so first. An entry
+  whose payment, or the other side of its transfer, belongs to an invoice answers
+  `409 PAYMENT_HAS_INVOICE` without an `invoiceId`, and nothing is unlinked.
+- **Files:** the files of a transaction are removed after the transaction, so a
+  refused delete keeps them. A file that cannot be removed is logged with its
+  transaction and workspace id, and the delete still succeeds.
+- **Debt or loan payment:** a single transaction or transfer that pays a debt or
+  loan can be deleted. The payment then no longer counts toward the debt or loan,
+  and the dialog says so.
+- **Database refusals:** a delete refused with SQLSTATE `23503` and one of the
+  messages `WALLET_HAS_TRANSFERS`, `WALLET_HAS_INVOICES`,
+  `WALLET_HAS_DEBT_PAYMENTS`, `WALLET_HAS_SEPAY_EVENTS`,
+  `TRANSACTION_CATEGORY_IN_USE`, `CONTACT_HAS_INVOICES` or `PAYMENT_HAS_INVOICE`
+  gives the same answers. Its details may hold an invoice id and go to the log
+  only.
+- **Checks:** the check covers wallets the member cannot see, and the answer
+  names no record or amount. A check that cannot be read answers
+  `503 DELETE_CHECK_FAILED` and deletes nothing.
+
+Web, mobile, SDK, CLI and the assistant share these rules through
+`packages/utils/src/finance/safe-delete.ts`. A new table that cascades from
+`transaction_categories` must be added there. Regression: `safe-delete.test.ts`,
+`delete-rules.test.ts`, `finance-delete.test.ts` and the contact route tests.
+`safe-delete.integration.test.ts` runs the wallet rules against a local Supabase
+when `TEST_SUPABASE_URL` and `TEST_SUPABASE_SERVICE_ROLE_KEY` are set.
 
 ## Archived wallets
 
@@ -434,6 +634,9 @@ Deleting or explicitly unlinking a provider transaction removes only the
 ledger row and returns the immutable source entry to pending. Provider,
 reference, signed amount, and occurrence date remain provider-controlled;
 wallet, category, tags, description, and confidentiality remain editable.
+Bulk unlinking checks every selected payment first and follows the delete rules
+for transfers and confidential rows. If one payment may not go or belongs to an
+invoice, or an entry is not in the workspace, nothing is unlinked.
 
 For rollout and recovery:
 
@@ -474,7 +677,10 @@ privileged restore transaction, so recovery cannot mint a second payment. Restor
 reuses original IDs and timestamps, restores the payment link, and runs in one
 transaction. Repeated requests cannot duplicate the payment.
 Restore requires `view_invoices`, `create_invoices`, and `delete_invoices`.
-Transactions linked to unrelated records block deletion and require review.
+Transactions linked to unrelated records block deletion and require review. The
+409 answer names the kind of record only to members who may see it:
+`INVOICE_PAYMENT_HAS_DEBT` and `INVOICE_PAYMENT_HAS_TRANSFER` need
+`manage_finance`, `INVOICE_PAYMENT_HAS_SALE` needs `view_inventory_sales`.
 An invalid or conflicting reference blocks the entire restore.
 
 Historical deletions do not automatically have a recovery snapshot. To investigate
@@ -641,7 +847,8 @@ the current month bill present or late attendance, while future prepaid months
 use planned sessions. When the
 setting is off, every planned session in the coverage months is billable,
 regardless of the student's attendance. Completed paid months remain visible in
-the preview but cannot be billed again.
+the preview but cannot be billed again. Neither count goes past a class's
+[last day](#marks-without-a-lesson-and-a-classs-first-and-last-day).
 
 The planned session count includes scheduled records and the group's recurring
 occurrences in the selected coverage period, even when those future occurrences
@@ -746,7 +953,7 @@ Pending tuition begins no earlier than the student's recorded class membership
 date or the class start date, whichever is later. A class's earlier scheduled
 sessions and attendance are never assigned to a student who joined later,
 including earlier days in the joining month. Membership dates
-are read in the workspace's Ho Chi Minh time zone. Contacts group member cards
+are read in the workspace's time zone, or Vietnam time when none is chosen. Contacts group member cards
 show the current membership's join date. Adding, removing, and re-adding a
 member creates separate membership events in the existing group audit feed;
 the active membership timestamp is stable when a member's role is changed.
@@ -854,6 +1061,82 @@ Pending row months) and `apps/database/supabase/tests/subscription-coverage.sql`
 Rollback restores the previous definition with
 `apps/database/rollbacks/20261026172000_pending_tuition_legacy_floor_before_first_explicit_month.rollback.sql`.
 
+#### Marks without a lesson, and a class's first and last day
+
+Decision: one attended lesson is billed once, and nothing outside the class's
+own days is billed. The rules ship in
+`20261222110000_pending_tuition_ignore_marks_without_lesson.sql` and
+`20261222110100_pending_tuition_class_days_in_workspace_time.sql`.
+
+- **Marks without a lesson:** a student can have a mark on a lesson and another
+  mark for the same class and day that names no lesson. The mark without a
+  lesson counts when the student has no lesson mark in that class that day, or
+  when the class still has a scheduled lesson that day without a mark for them.
+  It counts at most once a day. A lesson marked twice is billed once, a lesson
+  marked absent is not billed, and a second lesson attended the same day is
+  billed even when its mark names no lesson. Canceled lessons and repeating
+  lessons that are not saved yet do not count as an open lesson.
+- **Class days:** a class's start and end date are calendar days in the
+  workspace's time zone, or Vietnam time when the workspace has not chosen one.
+  A date saved at exactly 00:00 UTC, as Teach and the phone app do, stays that
+  day in every time zone.
+- **One calendar:** lesson dates, joining dates, the current month and the
+  months themselves use that same time zone in the Pending tab, the invoice
+  form, the class tuition list, Teach and the phone app. A New York class that
+  ends on 1 August owes its lesson of 18:00 that day, although it is already
+  2 August in Vietnam.
+  The invoice form suggests the current month in that zone from midnight on the
+  1st. Regression coverage: `default-billing-month.test.ts` and the new invoice
+  `page.test.tsx`.
+- **First day:** lessons and marks count from the class's first day or the day
+  the student joined, whichever is later. The Pending tab and the invoice form
+  both apply it.
+- **Last day:** lessons and marks count up to and including the end date. A
+  class that ends on 1 August owes at most its lessons of 1 August for that
+  month, and a class that ended mid-month owes nothing for the days after it.
+  This applies to attendance billing and to planned-session billing. A class
+  without an end date has no limit.
+- **Scope:** every surface that reads `get_pending_invoices_base`, and the
+  subscription context that fills the invoice form. The form can therefore show
+  a lower count for a month that is already paid; the invoice itself does not
+  change.
+- **Paid months:** the rules are applied when owed months are worked out. They
+  change no saved mark, invoice or payment, and a month covered by a completed
+  invoice is left out first.
+- **Exceptions:** a mark keeps the day it was saved for, which is its lesson's
+  day in the lesson's own time zone. The paid-until date of a legacy invoice is
+  read in Vietnam time by the Pending tab and the invoice form, so no paid month
+  can reopen. When that date falls inside a month, both leave out the days
+  before it. The fee lock uses Vietnam time in every workspace.
+- **Quantity from the Pending tab:** its link carries the number of lessons, which
+  the invoice form shows only until its own data is loaded. After that the form
+  uses its own calculation. A quantity someone typed stays, unless the student,
+  class, month or billing data changes.
+- **Attendance without a lesson:** the class attendance API puts a mark that
+  names no lesson on the day's only lesson, and reads and clears it the same
+  way. When the class has several lessons that day it asks for one with
+  `ATTENDANCE_LESSON_REQUIRED`. The phone app is told when it opens the day,
+  because app versions already installed do not show a refused save.
+- **Class dates from the phone app:** older versions send both class dates on
+  every save, read as UTC days. The class API ignores a date they send back
+  unchanged. Newer versions send only a changed date, with `changed_dates_only`.
+- **Release order:** three separate releases, because one push applies every
+  pending migration: first migration, then the Finance, web, Contacts and Teach
+  code, then the second migration. The code saves marks on a lesson beside older
+  marks without one, which only the first migration counts once. The code must
+  be live before or together with the second migration, so the invoice form and
+  the Pending tab agree.
+- **Undo:** the second migration first, then the code. Keep the first migration:
+  the new code has saved lesson marks beside older marks without a lesson, and
+  without it each such pair is billed twice.
+
+Regression coverage: `apps/database/supabase/tests/pending-tuition-lesson-marks.sql`,
+`apps/database/supabase/tests/pending-tuition-class-days.sql`,
+`packages/users-core/src/lib/user-groups/counted-marks.test.ts`,
+`packages/utils/src/class-day.test.ts` and the Finance subscription context
+route test. The Rust port of the subscription context does not have these rules
+yet and must gain them before it serves production.
+
 ### Exchange-rate session boundary
 
 Exchange rates are authenticated global reference data. Web Supabase sessions and
@@ -914,7 +1197,9 @@ and prepaid range. A returned empty group schedule means no scheduled charges
 in that range; removed or cancelled dates from the older group-session list do
 not become extra charges. Dates outside the fetched range remain unchanged.
 Missing, loading, failed, or malformed context is not an authoritative empty
-schedule and blocks creation until billing data is available. Completed invoice
+schedule and blocks creation until billing data is available. The same holds
+while the attendance setting is loading or could not be read: the form offers a
+retry and never assumes the default. Completed invoice
 coverage, attendance rules, recurrence cancellation and stored history retain
 their existing behavior.
 
@@ -1159,9 +1444,88 @@ This is a rendering boundary only: invoice timestamps, accounting, recurrence,
 and API date authority are unchanged. The original customer's crash cause and
 presence of malformed customer timestamps remain unproven.
 
+The creation time on a saved invoice and the date on its full and compact card
+are read in the workspace's time zone, so everyone sees and prints the same day.
+Without a chosen zone (empty or `auto`) both use the viewer's time zone, as the
+invoice list always does; the server then leaves the time to the browser instead
+of showing its own. Regression coverage: `invoice-created-at.test.tsx`,
+`invoice-details-page.test.tsx`, and the finance invoice `page.test.tsx`.
+
 `invoice-card-date.test.tsx` covers actual card/template transitions in both
 locales and preview modes, malformed date boundaries, missing dates, and valid
 formatting. Source checks do not establish a live customer export or deployment.
+
+## Calendar days in Finance reports
+
+### Product decision: reports use the workspace's own days
+
+The analytics income and expense summary, its months and its opening and
+closing balances change at midnight in the workspace's time zone. A workspace
+set to `auto` uses the viewer's time zone, and UTC applies when neither is
+known. Clients send calendar dates, not instants, because 1 January in Vietnam
+is still 31 December in UTC.
+
+Exception: the balance trend takes the same dates but still closes each day at
+midnight UTC.
+
+Regression coverage: `finance-chart-summary-local-days.sql`, the
+`income-expense-summary` route test, `use-analytics-filters.test.ts` and
+`analytics-page.test.tsx`.
+
+## Income and spending totals
+
+Moving money between wallets is neither income nor spending. The transaction
+statistics, period totals, category breakdowns and spending trends leave both
+sides of a transfer out, for one wallet as well as for the workspace. Transfers
+stay in the transaction list, its count and the wallet balances.
+
+None of these totals, nor budgets or the income and expense summary, add raw
+amounts of different currencies. Totals over several currencies are in the
+report currency: the one shared by the wallets that have transactions, otherwise
+the workspace currency, otherwise the one with the most transactions. Totals
+over wallets that share one currency stay in that currency, whatever the
+workspace currency. A budget keeps the currency its limit was entered in.
+
+Each amount is converted at the rate of its own day, so a closed month does not
+move with the rates. Listed transactions carry the result in `report_amount` and
+`report_currency`, and totals of loaded rows, such as a day in the transaction
+list, add those. The mobile rows and reports use them too. Only wallet balances,
+and rows from a server without these fields, use the latest stored rate. An
+amount without a rate is left out of totals and shown as it is. Statistics,
+period totals, the summary and totals of loaded rows mark a converted total as
+an estimate (`≈`); budgets and the server's category and trend totals convert
+without the mark.
+
+The statistics, period, summary and budget APIs name the currency of their
+amounts in `currency`. Screens format an amount with that currency, not with the
+workspace currency, which only stands in while the field is absent. The Budgets
+and Analytics pages name it under the title, and the budget form next to the
+limit, also before the first budget is saved. The mobile app reads the month and
+filter totals of a workspace in one request and keeps the server's currency;
+only with a server that names none does it read each wallet and convert.
+
+The balance trend and the totals beside categories and tags still add raw
+amounts, so they are only right when all wallets share one currency.
+
+An export marks both sides of a transfer with the type `transfer` and names the
+currency of every amount. The Excel file lists transfers on a sheet of their own
+and gives one set of totals per currency, so the amounts on the first sheet add
+up to them. CSV files list transfers last. The API, the CLI and the mobile
+export carry the same type and currency.
+
+`private.visible_finance_flows` is the database rule and
+`sumTransactionFlows` in `packages/ui` is the same rule for loaded rows.
+Regression coverage: `supabase/tests/finance-totals-transfers-currencies.sql`,
+`transaction-flows.test.ts`, `period-breakdown-currency.test.tsx`,
+`export-utils.test.ts` and the statistics, periods and export route tests.
+
+## Transaction list paging
+
+The list is ordered by transaction time, creation time and id, newest first.
+The page cursor holds all three, because an import gives many rows the same two
+times. The API also accepts a cursor without an id, from a page that was open
+before the id was added. Regression coverage:
+`supabase/tests/finance-transaction-page-cursor.sql` and the infinite route test.
 
 ## Finance aggregate access and budget calculations
 
@@ -1173,7 +1537,40 @@ Cached totals are corrected during migration without deleting budget rows or
 changing their configured references. Historical invalid references require
 explicit repair before those budgets can be edited.
 
-Regression coverage: `finance-workspace-boundaries.sql`. Invoice analytics sibling RPCs
+### Product decision: monthly and yearly budgets restart
+
+A monthly budget counts the current calendar month and a yearly budget the
+current calendar year, both in the workspace's time zone (UTC when it is not
+set). A period never reaches before the budget's start date or past its end
+date, and a budget whose end date has passed keeps showing its last period. A
+custom budget counts its whole range and never restarts. Transfers between
+wallets are not spending. The budgets API and `get_budget_status` answer with
+this figure on web, mobile, SDK and CLI; the stored `spent` column still adds up
+since the start date and is not for display.
+
+### Product decision: a budget keeps its currency
+
+`finance_budgets.currency` is the currency the limit was entered in. It is set
+once, when the budget is created, and stays when the report currency changes. To
+use another currency, create a new budget. The form names the currency before
+saving. A request without one comes from an older app. The budget then gets the
+workspace currency, which those apps show next to the limit, or the report
+currency when the workspace sets none. The answer names it.
+
+Limits from before the column were compared with plain wallet amounts. They got
+the currency of their wallet, or the one all wallets of the workspace share, and
+otherwise the report currency at the time of the migration.
+
+Spending is converted into the currency of each budget at the rate of its day.
+When some spending has no rate, the budget is marked with `is_incomplete`, on web
+and mobile too, because its real spending is higher. Limits in different
+currencies are never added up: the page shows one total for each currency.
+
+Regression coverage: `finance-budget-currency.sql`,
+`finance-budget-current-period.sql`, `budgets-summary.test.tsx`,
+`budgets-page.test.tsx`, `budget_form_test.dart`,
+`apps/finance/src/__tests__/budgets-routes.test.ts`,
+`finance-workspace-boundaries.sql`. Invoice analytics sibling RPCs
 are service-only behind the existing authorized routes. Transaction statistics
 bind authenticated calls to the current user; service calls must provide an
 actor with finance read permission.

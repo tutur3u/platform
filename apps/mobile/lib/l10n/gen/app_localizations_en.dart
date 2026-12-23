@@ -2885,6 +2885,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get contactsAttendanceLessonRequired => 'This class has several lessons that day. Open the lesson in Schedule to mark attendance. For an earlier day, use the web page.';
+
+  @override
   String get contactsAttendanceSaved => 'Attendance saved.';
 
   @override
@@ -3400,6 +3403,36 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get crmLinkedUser => 'Linked user';
+
+  @override
+  String crmMergeBlocked(String kinds) {
+    return 'Contacts with this data cannot be merged yet and stay unchanged: $kinds. Merging will work again after an update.';
+  }
+
+  @override
+  String crmMergeBlockedKind(String kind) {
+    String _temp0 = intl.Intl.selectLogic(
+      kind,
+      {
+        'absence_credits': 'absence credits',
+        'announcements': 'topic announcements',
+        'bank_accounts': 'bank account',
+        'bill_splits': 'shared bills',
+        'calendar_guests': 'calendar invitations',
+        'email_history': 'email history',
+        'mail_blocks': 'blocked mail senders',
+        'parent_links': 'parent links',
+        'people': 'People entry',
+        'post_history': 'post history',
+        'profile_links': 'profile links',
+        'stock_owners': 'stock ownership',
+        'tutoring_records': 'tutoring records',
+        'tutoring_sessions': 'tutoring sessions',
+        'other': 'other linked data',
+      },
+    );
+    return '$_temp0';
+  }
 
   @override
   String get crmMergeTarget => 'Merge target';
@@ -4971,7 +5004,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get financeDeleteCategory => 'Delete category';
 
   @override
-  String get financeDeleteCategoryConfirm => 'Delete this category?';
+  String get financeDeleteCategoryConfirm => 'Delete this category? Only a category that nothing uses can be deleted.';
+
+  @override
+  String get financeDeleteCategoryInUse => 'This category is still in use, so it can\'t be deleted. Move its transactions and budgets to another category first. A category used by an invoice can\'t be deleted. Some records may be in wallets you can\'t see.';
+
+  @override
+  String get financeDeletePaymentHasInvoice => 'This transaction, or the other side of its transfer, belongs to an invoice, so it can\'t be deleted on its own. Open the invoice to change or delete it.';
 
   @override
   String get financeDeleteTag => 'Delete tag';
@@ -4983,13 +5022,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String get financeDeleteTransaction => 'Delete transaction';
 
   @override
-  String get financeDeleteTransactionConfirm => 'Delete this transaction?';
+  String get financeDeleteTransactionConfirm => 'Delete this transaction? If it pays a debt or loan, that payment is removed from the debt or loan too.';
+
+  @override
+  String get financeDeleteTransferConfirm => 'Delete this transfer from both wallets? If either transaction pays a debt or loan, that payment is removed from the debt or loan too.';
 
   @override
   String get financeDeleteWallet => 'Delete wallet';
 
   @override
-  String get financeDeleteWalletConfirm => 'Delete this wallet?';
+  String get financeDeleteWalletConfirm => 'Delete this wallet? All of its transactions, budgets, recurring transactions, interest settings, credit card settings, checkpoints, SePay link and role access will be deleted too.';
+
+  @override
+  String get financeDeleteWalletHasDebtPayments => 'This wallet has debt or loan payments, so it can\'t be deleted. Archive it on the Wallet checkpoints page instead.';
+
+  @override
+  String get financeDeleteWalletHasInvoices => 'This wallet has invoices or invoice payments, so it can\'t be deleted. Archive it on the Wallet checkpoints page instead.';
+
+  @override
+  String get financeDeleteWalletHasSepayEvents => 'This wallet has SePay bank events, so it can\'t be deleted. Archive it on the Wallet checkpoints page instead.';
+
+  @override
+  String get financeDeleteWalletHasTransfers => 'This wallet has transfers with another wallet, so it can\'t be deleted. Archive it on the Wallet checkpoints page instead.';
+
+  @override
+  String get financeDeleteWalletInUse => 'This wallet is still in use, so it can\'t be deleted. Archive it on the Wallet checkpoints page instead.';
 
   @override
   String get financeDescription => 'Description';
@@ -5505,6 +5562,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get financeBudgetEndAfterStart => 'Choose an end date on or after the start date';
 
   @override
+  String get financeBudgetIncomplete => 'Some spending has no exchange rate and is not counted';
+
+  @override
   String financeBudgetLeft(String amount) {
     return '$amount left';
   }
@@ -5572,7 +5632,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get financeEditBudget => 'Edit budget';
 
   @override
+  String get financeBalanceHidden => 'Balance hidden';
+
+  @override
   String get financeHiddenAmount => 'Hidden amount';
+
+  @override
+  String financeHiddenBalanceCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count balances hidden',
+      one: '1 balance hidden',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get financeIn => 'In';
@@ -18662,6 +18736,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get financeInvoiceSubscriptionNew => 'Collect subscription payment';
 
   @override
+  String get financeInvoiceCurrencyRefused => 'An invoice keeps its currency. Choose a wallet in the same currency.';
+
+  @override
   String get financeInvoiceEmpty => 'No invoices found';
 
   @override
@@ -18943,7 +19020,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get financeReportRatesMissing => 'Exchange rates are unavailable for this report.';
 
   @override
-  String get financeReportConverted => 'Estimated using the latest exchange rates.';
+  String get financeReportConverted => 'Estimated. Some amounts were converted from another currency.';
 
   @override
   String get financeExportInvoices => 'Export invoices';
@@ -19178,6 +19255,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsWorkspaceRolesAdminNote => 'Administrators have every permission in this workspace.';
+
+  @override
+  String settingsWorkspaceRolesMembersIncomplete(int added, int total) {
+    return '$added of $total new members were added before an error stopped the rest. Save again to finish.';
+  }
 
   @override
   String get settingsWorkspaceSecretsReveal => 'Show value';

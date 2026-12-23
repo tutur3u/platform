@@ -1,5 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { createRealtimeClient } from '@tuturuuu/internal-api/realtime';
+import {
+  createRealtimeClient,
+  describeRealtimeJoinFailure,
+} from '@tuturuuu/internal-api/realtime';
 import type { Task } from '@tuturuuu/types/primitives/Task';
 import type { TaskList } from '@tuturuuu/types/primitives/TaskList';
 import { toast } from '@tuturuuu/ui/hooks/use-toast';
@@ -25,6 +28,18 @@ import {
 } from './useBoardRealtime.types';
 import { useBoardRealtimeEventHandler } from './useBoardRealtimeEventHandler';
 
+/**
+ * Why live sync waits for the user, or null: `required` needs a solved
+ * verification check, `unresolved` needs a page reload.
+ */
+export type BoardSyncVerificationState = 'required' | 'unresolved' | null;
+
+function getVerificationState(error?: Error): BoardSyncVerificationState {
+  const { kind } = describeRealtimeJoinFailure(error);
+  if (kind === 'challenge') return 'required';
+  return kind === 'challenge_unresolved' ? 'unresolved' : null;
+}
+
 export function useBoardRealtime(
   boardId: string,
   options?: {
@@ -39,7 +54,13 @@ export function useBoardRealtime(
     ) => void;
     onTaskRelationsChange?: (taskIds: string[]) => void;
   }
-): { broadcast: BoardBroadcastFn; isDegraded: boolean } {
+): {
+  broadcast: BoardBroadcastFn;
+  isDegraded: boolean;
+  verification: BoardSyncVerificationState;
+  /** Joins again with the token of a solved verification check. */
+  verify: (turnstileToken: string) => void;
+} {
   const {
     enabled = true,
     onTaskChange,
@@ -49,6 +70,8 @@ export function useBoardRealtime(
   const queryClient = useQueryClient();
   const t = useTranslations('common');
   const [isDegraded, setIsDegraded] = useState(false);
+  const [verification, setVerification] =
+    useState<BoardSyncVerificationState>(null);
 
   // Hold channel ref so the returned broadcast fn always targets the current channel
   const activeBoardIdRef = useRef(boardId);
@@ -195,6 +218,7 @@ export function useBoardRealtime(
   useEffect(() => {
     if (!boardId || !enabled) {
       setIsDegraded(false);
+      setVerification(null);
       return;
     }
 
@@ -241,6 +265,8 @@ export function useBoardRealtime(
     );
     channelRef.current = channel;
     channelBoardIdRef.current = boardId;
+    let channelVerification: BoardSyncVerificationState = null;
+    setVerification(null);
 
     channel
       .on('broadcast', { event: 'task:upsert' }, ({ payload }) => {
@@ -328,6 +354,13 @@ export function useBoardRealtime(
         setIsDegraded(true);
       }
 
+      // TIMED_OUT carries no reason: it keeps the one reported before it.
+      if (status === 'SUBSCRIBED' || status === 'CHANNEL_ERROR') {
+        channelVerification =
+          status === 'CHANNEL_ERROR' ? getVerificationState(err) : null;
+        setVerification(channelVerification);
+      }
+
       if (DEV_MODE) {
         if (status === 'SUBSCRIBED') {
           console.log(
@@ -347,6 +380,8 @@ export function useBoardRealtime(
 
       if (
         (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') &&
+        // The verification notice explains this one and offers the way out.
+        !channelVerification &&
         !hasShownConnectionToastRef.current
       ) {
         hasShownConnectionToastRef.current = true;
@@ -458,5 +493,11 @@ export function useBoardRealtime(
     };
   }, [boardId]);
 
-  return { broadcast, isDegraded };
+  const verify = useCallback((turnstileToken: string) => {
+    // A refused token reports a new failure, which offers a fresh check.
+    setVerification(null);
+    channelRef.current?.resume({ turnstileToken });
+  }, []);
+
+  return { broadcast, isDegraded, verification, verify };
 }

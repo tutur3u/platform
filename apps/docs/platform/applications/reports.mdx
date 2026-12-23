@@ -568,6 +568,11 @@ saved representative score; save editor changes before previewing or sending.
 Emails use a continuous responsive document rather than A4 page breaks. No PDF
 is attached. The full report editor remains available from the preview.
 
+When AI drafted a report (`generation_mode` is `ai`), one small line near the end
+of the email says so, in the email's language, and adds that reports are only
+sent after they are approved. The preview shows the same line before approval.
+Reports written by hand have no such line.
+
 `GET /api/v1/workspaces/:wsId/users/reports/:reportId/delivery?preview=true`
 requires report view permission and returns private, uncached HTML without
 queueing mail. Sending still requires send permission, approval, and enabled

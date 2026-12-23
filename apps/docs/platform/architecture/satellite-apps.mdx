@@ -304,8 +304,13 @@ Adapter coverage composes real signing, verification and final deadline checks
 with mocked provider, refresh transport and locale boundaries. CI and browser
 acceptance are required before claiming deployed outage behavior.
 
-The CLI refresh endpoint has an explicit outage-continuation policy and is outside
-this browser decision. Changing it requires a separate policy review.
+The CLI refresh endpoint is outside this browser decision. It also answers **503**
+with `Retry-After: 30` when the replay store is unavailable, and continues only in
+a non-production runtime with no replay store configured.
+
+Policy decision, 23 December 2026: while the refresh store is unavailable,
+command-line users wait or sign in again. No fallback accepts a session that the
+store has not checked. This replaces the earlier outage-continuation policy.
 
 Regression coverage lives in
 `apps/web/src/app/api/v1/auth/cross-app-session/refresh/route.test.ts`: unavailable

@@ -395,6 +395,19 @@ export function isReadOnlyChatConversation(
   );
 }
 
+/**
+ * A direct or group chat that the person archived, which means leaving it: the
+ * server then refuses its messages. An archived channel stays readable.
+ */
+export function isArchivedPersonalChat(
+  conversation?: Pick<ChatConversation, 'archivedAt' | 'type'> | null
+) {
+  return (
+    (conversation?.type === 'direct' || conversation?.type === 'group') &&
+    Boolean(conversation.archivedAt)
+  );
+}
+
 export function canPersistChatReadState({
   externalChat,
   hasMembership,
@@ -421,6 +434,10 @@ export function getChatSourceGroupStorageKey(
   return `tuturuuu.chat.collapsedSourceGroups.${wsId}.${scope}`;
 }
 
+/**
+ * The conversation to open. One that is asked for is never replaced by another,
+ * even when it is not in the list: opening the wrong one marks it as read.
+ */
 export function resolveChatConversationSelection({
   conversationIds,
   requestedConversationId,
@@ -430,13 +447,9 @@ export function resolveChatConversationSelection({
   requestedConversationId?: string | null;
   storedConversationId?: string | null;
 }) {
-  const ids = new Set(conversationIds);
+  if (requestedConversationId) return requestedConversationId;
 
-  if (requestedConversationId && ids.has(requestedConversationId)) {
-    return requestedConversationId;
-  }
-
-  if (storedConversationId && ids.has(storedConversationId)) {
+  if (storedConversationId && conversationIds.includes(storedConversationId)) {
     return storedConversationId;
   }
 

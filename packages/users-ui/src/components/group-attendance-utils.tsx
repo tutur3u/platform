@@ -1,6 +1,7 @@
 import type { WorkspaceUserGroupSession } from '@tuturuuu/internal-api';
 import type {
   AttendanceEntry,
+  AttendanceMember,
   AttendanceStatus,
 } from './group-attendance-member-card';
 
@@ -33,6 +34,24 @@ export function buildAttendanceMap(
   return result;
 }
 
+/**
+ * The reloaded members have no phone number for some viewers. Those members
+ * keep the number that the page was opened with.
+ */
+export function keepInitialPhones(
+  members: AttendanceMember[],
+  initialMembers: AttendanceMember[]
+) {
+  const phones = new Map(
+    initialMembers.map((member) => [member.id, member.phone])
+  );
+  return members.map((member) =>
+    member.phone === undefined
+      ? { ...member, phone: phones.get(member.id) }
+      : member
+  );
+}
+
 export function getAttendanceMonth(date: Date) {
   return new Date(date.getFullYear(), date.getMonth(), 1);
 }
@@ -61,6 +80,24 @@ export function sessionAttendanceDate(session: WorkspaceUserGroupSession) {
     new Date(session.startsAt),
     session.startTimezone || DEFAULT_ATTENDANCE_TIMEZONE
   );
+}
+
+export function formatSessionTimeRange(
+  session: WorkspaceUserGroupSession,
+  locale: string
+) {
+  const start = new Intl.DateTimeFormat(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: session.startTimezone || 'Asia/Ho_Chi_Minh',
+  });
+  const end = new Intl.DateTimeFormat(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone:
+      session.endTimezone || session.startTimezone || 'Asia/Ho_Chi_Minh',
+  });
+  return `${start.format(new Date(session.startsAt))} - ${end.format(new Date(session.endsAt))}`;
 }
 
 /**

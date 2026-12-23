@@ -309,21 +309,24 @@ export function verifyVersion({
   // Versions inherit secrets from the latest version, which can be newer
   // than the serving one; callers name those secrets, and each must arrive.
   const latestSecrets = new Set(inheritedSecrets);
-  // Workspace inherits this secret from the latest version, which can differ
-  // from serving. Require exactly one production secret and no emitted override.
+  // Workspace may inherit this secret from the latest version, which can differ
+  // from serving. Its production build pins the origin itself, so none is fine;
+  // one must be a production secret that no emitted variable overrides.
   if (strict && receipt.worker === 'tuturuuu-workspace') {
     const name = 'INTERNAL_WEB_API_ORIGIN';
     const matches = uploaded.bindings.filter((b) => b.name === name);
-    const [binding] = matches;
     if (
       Object.hasOwn(workerConfig.env, name) ||
       receipt.varOverrides.includes(name) ||
-      matches.length !== 1 ||
-      binding.type !== 'secret_text' ||
-      (binding.environment != null && binding.environment !== 'production')
+      matches.length > 1 ||
+      matches.some(
+        ({ type, environment }) =>
+          type !== 'secret_text' ||
+          (environment != null && environment !== 'production')
+      )
     )
-      problems.push(`${name}: expected one inherited Workspace secret`);
-    else latestSecrets.add(name);
+      problems.push(`${name}: expected at most one inherited Workspace secret`);
+    else if (matches.length === 1) latestSecrets.add(name);
   }
   for (const name of latestSecrets)
     if (
@@ -414,6 +417,20 @@ export function verifyVersion({
   return problems;
 }
 
+/** The serving version's plain variables a strict upload would lose or change. */
+export function changedVariables({ workerConfig, receipt, live }) {
+  return live.bindings
+    .filter(({ name, type, text }) => {
+      if (type !== 'plain_text' || receipt.varOverrides.includes(name))
+        return false;
+      const want = Object.hasOwn(workerConfig.env, name)
+        ? workerConfig.env[name]
+        : undefined;
+      return want?.type !== 'text' || want.value !== text;
+    })
+    .map(({ name }) => name);
+}
+
 export function verifyVoidCfOutput(build) {
   const receipt = JSON.parse(
     readRegularFileSync(join(build, 'void-cf-receipt.json'), {
@@ -446,6 +463,16 @@ export function publish(
     live.version.migration_tag ?? null,
     receipt.migrationTag ?? null,
     'pending Durable Object migration: versioned publication cannot apply it'
+  );
+  // verifyVersion refuses these too, but only once the upload exists, and a
+  // rejected upload stays the Worker's newest version.
+  const changed = strict
+    ? changedVariables({ workerConfig, receipt, live: live.version })
+    : [];
+  assert.equal(
+    changed.length,
+    0,
+    `refusing before the upload: ${changed} differ from the serving version`
   );
   deps.beforeWrite?.();
   const output = cf(

@@ -324,6 +324,37 @@ describe('vinext route families', () => {
     }
   });
 
+  it('binds the credits Hyperdrive on api-core only and only with an id', async () => {
+    const id = '0123456789abcdef0123456789abcdef';
+    const workerEnv = async (family: string, value?: string) => {
+      vi.resetModules();
+      vi.stubEnv('WEB_VINEXT_FAMILY', family);
+      vi.stubEnv('CREDITS_HYPERDRIVE_ID', value);
+      try {
+        const { default: config } = await import('../../cloudflare.config');
+        return (config as { worker: { env: Record<string, unknown> } }).worker
+          .env;
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    };
+    for (const family of ['', ...config.families.map((entry) => entry.id)]) {
+      for (const unset of [undefined, '', ' '])
+        expect(
+          (await workerEnv(family, unset)).CREDITS_HYPERDRIVE,
+          family
+        ).toBeFalsy();
+      const bound = (await workerEnv(family, id)).CREDITS_HYPERDRIVE;
+      if (!family || family === 'api-core')
+        expect(bound).toEqual({ type: 'hyperdrive', id });
+      else expect(bound, family).toBeFalsy();
+    }
+    for (const value of ['x', id.toUpperCase(), `${id}0`])
+      await expect(workerEnv('api-core', value)).rejects.toThrow(
+        'CREDITS_HYPERDRIVE_ID is not a Hyperdrive id'
+      );
+  });
+
   it('assigns the replay and live guard families on api-core only', async () => {
     const families = async (family?: string) => {
       vi.resetModules();

@@ -39,6 +39,7 @@ export default function InvoiceCard({
   products,
   promotions,
   currency = 'VND',
+  timezone,
 }: {
   wsId: string;
   lang: string;
@@ -57,6 +58,7 @@ export default function InvoiceCard({
   products: InvoiceProduct[];
   promotions: InvoicePromotion[];
   currency?: string;
+  timezone?: string | null;
 }) {
   const t = useTranslations();
 
@@ -76,6 +78,7 @@ export default function InvoiceCard({
     renderInputs: [
       lang,
       currency,
+      timezone,
       invoice,
       configs,
       products,
@@ -216,7 +219,7 @@ export default function InvoiceCard({
 
   return (
     <div className="overflow-x-auto xl:flex-none">
-      <div className="mb-4 flex justify-end gap-2 print:hidden">
+      <div className="mb-4 flex flex-wrap justify-end gap-2 print:hidden">
         {isCompactInitialized ? (
           <Tabs
             value={isCompact ? 'compact' : 'full'}
@@ -291,7 +294,7 @@ export default function InvoiceCard({
         <div
           ref={printableRef}
           id="printable-area"
-          className={`h-full rounded-lg p-6 text-foreground md:p-12 print:rounded-none ${isDarkPreview ? 'bg-foreground/10 text-foreground' : 'bg-white text-black'}`}
+          className={`h-full w-fit min-w-full rounded-lg p-6 text-foreground md:p-12 print:rounded-none ${isDarkPreview ? 'bg-foreground/10 text-foreground' : 'bg-white text-black'}`}
         >
           {!isCompactInitialized ? (
             <div className="flex h-full min-h-100 items-center justify-center">
@@ -304,6 +307,7 @@ export default function InvoiceCard({
               isDarkPreview={isDarkPreview}
               lang={lang}
               currency={currency}
+              timezone={timezone}
             />
           ) : (
             <FullInvoiceTemplate
@@ -314,6 +318,7 @@ export default function InvoiceCard({
               isDarkPreview={isDarkPreview}
               lang={lang}
               currency={currency}
+              timezone={timezone}
             />
           )}
         </div>

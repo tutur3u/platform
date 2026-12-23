@@ -981,6 +981,16 @@
       }
     }
   },
+  "@settingsWorkspaceRolesMembersIncomplete": {
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "@settingsWorkspaceRolesPermissionCount": {
     "placeholders": {
       "count": {
@@ -2282,6 +2292,7 @@
   "contactsPreviousMonth": "Tháng trước",
   "contactsNextMonth": "Tháng sau",
   "contactsAttendanceForDay": "{group} · {date}",
+  "contactsAttendanceLessonRequired": "Lớp có nhiều buổi học trong ngày này. Hãy mở buổi học trong Lịch để điểm danh. Với ngày đã qua, hãy dùng trang web.",
   "contactsAttendanceSaved": "Đã lưu điểm danh.",
   "contactsAttentionCaption": "Trong danh sách đã tải",
   "contactsDetails": "Chi tiết",
@@ -2437,6 +2448,8 @@
   "crmIncludedGroups": "Nhóm được bao gồm",
   "crmLinkStatus": "Trạng thái liên kết",
   "crmLinkedUser": "Người dùng đã liên kết",
+  "crmMergeBlocked": "Chưa thể hợp nhất liên hệ có những dữ liệu sau, liên hệ vẫn giữ nguyên: {kinds}. Có thể hợp nhất lại sau một bản cập nhật.",
+  "crmMergeBlockedKind": "{kind, select, absence_credits{lượt bù do vắng} announcements{thông báo chủ đề} bank_accounts{tài khoản ngân hàng} bill_splits{hóa đơn chia sẻ} calendar_guests{lời mời lịch} email_history{lịch sử email} mail_blocks{người gửi thư bị chặn} parent_links{liên kết phụ huynh} people{hồ sơ trong People} post_history{lịch sử bài đăng} profile_links{liên kết hồ sơ} stock_owners{quyền sở hữu hàng tồn kho} tutoring_records{dữ liệu phụ đạo} tutoring_sessions{buổi phụ đạo} other{dữ liệu liên kết khác}}",
   "crmMergeTarget": "Bản ghi đích",
   "crmMergeUsers": "Gộp người dùng",
   "crmNationalId": "Số định danh",
@@ -2955,13 +2968,21 @@
   "financeCreateWallet": "Tạo ví",
   "financeCurrencyPickerSubtitle": "Chọn mã tiền tệ phù hợp nhất với cách ví này được theo dõi.",
   "financeDeleteCategory": "Xóa danh mục",
-  "financeDeleteCategoryConfirm": "Xóa danh mục này?",
+  "financeDeleteCategoryConfirm": "Xóa danh mục này? Chỉ xóa được danh mục không còn được dùng.",
+  "financeDeleteCategoryInUse": "Danh mục này vẫn đang được dùng nên không thể xóa. Hãy chuyển các giao dịch và ngân sách sang danh mục khác trước. Danh mục đã dùng trong hóa đơn thì không thể xóa. Một số mục có thể nằm trong ví mà bạn không xem được.",
+  "financeDeletePaymentHasInvoice": "Giao dịch này, hoặc giao dịch ở đầu kia của khoản chuyển tiền, thuộc về một hóa đơn nên không thể xóa riêng. Hãy mở hóa đơn để sửa hoặc xóa.",
   "financeDeleteTag": "Xóa thẻ",
   "financeDeleteTagConfirm": "Xóa thẻ này?",
   "financeDeleteTransaction": "Xóa giao dịch",
-  "financeDeleteTransactionConfirm": "Xóa giao dịch này?",
+  "financeDeleteTransactionConfirm": "Xóa giao dịch này? Nếu giao dịch này thanh toán một khoản nợ hoặc cho vay, khoản thanh toán đó cũng sẽ bị xóa khỏi khoản nợ hoặc cho vay.",
+  "financeDeleteTransferConfirm": "Xóa chuyển khoản này ở cả hai ví? Nếu một trong hai giao dịch thanh toán một khoản nợ hoặc cho vay, khoản thanh toán đó cũng sẽ bị xóa khỏi khoản nợ hoặc cho vay.",
   "financeDeleteWallet": "Xóa ví",
-  "financeDeleteWalletConfirm": "Xóa ví này?",
+  "financeDeleteWalletConfirm": "Xóa ví này? Tất cả giao dịch, ngân sách, giao dịch định kỳ, cài đặt lãi suất, cài đặt thẻ tín dụng, điểm kiểm tra, liên kết SePay và quyền truy cập theo vai trò của ví cũng sẽ bị xóa.",
+  "financeDeleteWalletHasDebtPayments": "Ví này có khoản thanh toán nợ hoặc cho vay nên không thể xóa. Hãy lưu trữ ví này ở trang Điểm kiểm tra ví.",
+  "financeDeleteWalletHasInvoices": "Ví này có hóa đơn hoặc khoản thanh toán hóa đơn nên không thể xóa. Hãy lưu trữ ví này ở trang Điểm kiểm tra ví.",
+  "financeDeleteWalletHasSepayEvents": "Ví này có dữ liệu ngân hàng từ SePay nên không thể xóa. Hãy lưu trữ ví này ở trang Điểm kiểm tra ví.",
+  "financeDeleteWalletHasTransfers": "Ví này có giao dịch chuyển tiền với ví khác nên không thể xóa. Hãy lưu trữ ví này ở trang Điểm kiểm tra ví.",
+  "financeDeleteWalletInUse": "Ví này vẫn đang được sử dụng nên không thể xóa. Hãy lưu trữ ví này ở trang Điểm kiểm tra ví.",
   "financeDescription": "Mô tả",
   "financeDestinationAmountAuto": "Tự động",
   "financeDestinationAmountAutoHint": "Tự động điền từ tỷ giá thực tế",
@@ -3129,6 +3150,7 @@
   "financeBudgetDeleted": "Đã xóa ngân sách",
   "financeBudgetEnd": "Ngày kết thúc",
   "financeBudgetEndAfterStart": "Chọn ngày kết thúc từ ngày bắt đầu trở đi",
+  "financeBudgetIncomplete": "Một số khoản chi chưa có tỷ giá nên chưa được tính",
   "financeBudgetLeft": "Còn {amount}",
   "@financeBudgetLeft": {
     "placeholders": {
@@ -3183,7 +3205,16 @@
   "financeDeleteBudget": "Xóa ngân sách",
   "financeDeleteBudgetBody": "Xóa ngân sách này? Các giao dịch vẫn được giữ lại.",
   "financeEditBudget": "Chỉnh sửa ngân sách",
+  "financeBalanceHidden": "Số dư bị ẩn",
   "financeHiddenAmount": "Số tiền đã ẩn",
+  "financeHiddenBalanceCount": "{count} số dư bị ẩn",
+  "@financeHiddenBalanceCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "financeIn": "Thu",
   "financeMonthUnavailable": "Chưa có tổng thu chi trong tháng",
   "financeMonth": "Tháng",
@@ -8148,6 +8179,7 @@
   "financeInvoiceSubscriptions": "Đăng ký",
   "financeInvoiceNew": "Hóa đơn mới",
   "financeInvoiceSubscriptionNew": "Thu phí đăng ký",
+  "financeInvoiceCurrencyRefused": "Hóa đơn giữ nguyên loại tiền tệ. Hãy chọn ví cùng loại tiền tệ.",
   "financeInvoiceEmpty": "Không tìm thấy hóa đơn",
   "financeInvoiceNoPending": "Không tìm thấy khoản đăng ký chưa thanh toán",
   "financeInvoiceContent": "Nội dung hóa đơn",
@@ -8233,7 +8265,7 @@
   "financeInvoiceByWallet": "Theo ví",
   "financeInvoiceByCreator": "Theo người tạo",
   "financeReportRatesMissing": "Chưa có tỷ giá cho báo cáo này.",
-  "financeReportConverted": "Ước tính theo tỷ giá mới nhất.",
+  "financeReportConverted": "Ước tính. Một số khoản được quy đổi từ loại tiền khác.",
   "financeExportInvoices": "Xuất hóa đơn",
   "financeInvoiceShareFile": "Chia sẻ tệp",
   "financeInvoiceExportFormat": "Định dạng tệp",
@@ -8330,6 +8362,7 @@
   "settingsWorkspaceRolesSelectGroup": "Chọn tất cả",
   "settingsWorkspaceRolesClearGroup": "Bỏ chọn tất cả",
   "settingsWorkspaceRolesAdminNote": "Quản trị viên có mọi quyền trong không gian làm việc này.",
+  "settingsWorkspaceRolesMembersIncomplete": "Đã thêm {added} trong số {total} thành viên mới trước khi có lỗi. Hãy lưu lại để hoàn tất.",
   "settingsWorkspaceSecretsReveal": "Hiện giá trị",
   "settingsWorkspaceSecretsHide": "Ẩn giá trị",
   "settingsWorkspaceSecretsCopied": "Đã sao chép giá trị bí mật",

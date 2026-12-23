@@ -16,7 +16,7 @@ type Props = {
   error?: boolean;
   loading?: boolean;
   onClose?: () => void;
-  onCreateBoard: (title: string) => void;
+  onCreateBoard: (title: string) => Promise<unknown>;
   onRetry?: () => void;
   onSelectBoard: (boardId: string) => void;
   selectedBoardId?: string | null;

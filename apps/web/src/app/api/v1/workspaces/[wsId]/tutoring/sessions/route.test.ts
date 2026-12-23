@@ -467,7 +467,7 @@ describe('POST /tutoring/sessions', () => {
         )
       );
       mocks.requestClient.mockResolvedValueOnce({ from: requestFrom });
-      const adminFrom = vi.fn(() =>
+      const adminFrom = vi.fn((_table: string) =>
         builder(() => ({ data: { id: feedbackId }, error: null }))
       );
       mocks.admin.mockResolvedValueOnce({
@@ -493,10 +493,12 @@ describe('POST /tutoring/sessions', () => {
       expect(await response.json()).toMatchObject({
         createdCount: sessionCount,
       });
-      expect(adminFrom).toHaveBeenCalledExactlyOnceWith('user_feedbacks');
+      expect(adminFrom.mock.calls).toEqual([
+        ['workspace_users'],
+        ['user_feedbacks'],
+      ]);
       expect(requestFrom.mock.calls).toEqual([
         ['workspace_user_groups'],
-        ['workspace_users'],
         ['workspace_user_groups_users'],
       ]);
       expect(state.inserted).toEqual(

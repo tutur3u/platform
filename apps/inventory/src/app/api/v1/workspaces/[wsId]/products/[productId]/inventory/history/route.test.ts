@@ -15,7 +15,11 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 
 const PRODUCT_ID = '22222222-2222-4222-8222-222222222222';
 
-function createClient({ product = true, rows = [] as unknown[] } = {}) {
+function createClient({
+  people = [] as unknown[],
+  product = true,
+  rows = [] as unknown[],
+} = {}) {
   const productQuery = {
     eq: vi.fn(() => productQuery),
     maybeSingle: vi.fn(async () => ({
@@ -40,7 +44,7 @@ function createClient({ product = true, rows = [] as unknown[] } = {}) {
   };
   const unitQuery = relationQuery([{ id: 'unit-1', name: 'Box' }]);
   const warehouseQuery = relationQuery([{ id: 'warehouse-1', name: 'Main' }]);
-  const peopleQuery = relationQuery([]);
+  const peopleQuery = relationQuery(people);
   return {
     from: vi.fn((table: string) => {
       if (table === 'workspace_products') return productQuery;
@@ -118,6 +122,56 @@ describe('product stock history route', () => {
       ascending: false,
     });
     expect(client.historyQuery.range).toHaveBeenCalledWith(5, 7);
+  });
+
+  it.each([
+    [[], null],
+    [['view_users_private_info'], 'hidden@example.invalid'],
+  ])('returns email by permission (%j)', async (allowed, email) => {
+    authorizeMock.mockResolvedValue({
+      ok: true,
+      value: {
+        permissions: {
+          containsPermission: (permission: string) =>
+            ['view_stock_quantity', ...allowed].includes(permission),
+        },
+        wsId: 'workspace-1',
+      },
+    });
+    createAdminClientMock.mockResolvedValue(
+      createClient({
+        people: [
+          {
+            display_name: 'Synthetic Person',
+            email: 'hidden@example.invalid',
+            full_name: null,
+            id: 'person-1',
+          },
+        ],
+        rows: [
+          {
+            amount: 1,
+            beneficiary_id: 'person-1',
+            created_at: '2026-07-10T02:00:00.000Z',
+            creator_id: 'person-1',
+            id: 'movement-1',
+            note: null,
+            unit_id: 'unit-1',
+            warehouse_id: 'warehouse-1',
+          },
+        ],
+      })
+    );
+
+    const { GET } = await import('./route');
+    const response = await GET(new Request('http://localhost/history'), {
+      params: Promise.resolve({ productId: PRODUCT_ID, wsId: 'personal' }),
+    });
+
+    expect(response.status).toBe(200);
+    const [movement] = (await response.json()).data;
+    const person = { email, id: 'person-1', name: 'Synthetic Person' };
+    expect(movement).toMatchObject({ beneficiary: person, operator: person });
   });
 
   it('requires stock-view permission', async () => {

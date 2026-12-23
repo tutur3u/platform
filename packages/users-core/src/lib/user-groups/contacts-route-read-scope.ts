@@ -24,3 +24,18 @@ export async function getGroupRouteReadScope(
   const { getContactsGroupReadScope } = await import('./contacts-read-scope');
   return getContactsGroupReadScope(permissions, actorId);
 }
+
+/**
+ * A member change needs a group the caller can see: any group with
+ * `view_user_groups` or `manage_courses`, else only the groups they manage.
+ */
+export async function canReachGroupForMemberChange(
+  request: Request,
+  permissions: PermissionsResult,
+  groupId: string,
+  actorId: string
+) {
+  if (permissions.containsPermission('manage_courses')) return true;
+  const groupIds = await getGroupRouteReadScope(request, permissions, actorId);
+  return groupIds === null || groupIds.includes(groupId);
+}

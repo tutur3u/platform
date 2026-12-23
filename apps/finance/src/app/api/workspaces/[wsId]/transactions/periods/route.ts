@@ -6,6 +6,8 @@ import type {
   TransactionViewMode,
 } from '@tuturuuu/types/primitives';
 import { NextResponse } from 'next/server';
+import { firstNameWithoutEmail } from '@/lib/contact-names';
+import { loadReportAmounts, loadReportCurrency } from '@/lib/report-currency';
 import { loadTransactionListEnrichment } from '../list-enrichment';
 
 interface Params {
@@ -89,25 +91,28 @@ export async function GET(req: Request, { params }: Params) {
       walletIds.length > 0 ? walletIds : walletId ? [walletId] : undefined;
 
     // Call the RPC function
-    const { data, error } = await supabase.rpc('get_transactions_by_period', {
-      p_ws_id: normalizedWsId,
-      p_interval: viewMode,
-      p_user_id: user.id,
-      p_wallet_ids: finalWalletIds,
-      p_category_ids: categoryIds.length > 0 ? categoryIds : undefined,
-      p_creator_ids: userIds.length > 0 ? userIds : undefined,
-      p_tag_ids: tagIds.length > 0 ? tagIds : undefined,
-      p_transaction_type:
-        transactionType === 'income' || transactionType === 'expense'
-          ? transactionType
-          : undefined,
-      p_search_query: q || undefined,
-      p_start_date: startDate || undefined,
-      p_end_date: endDate || undefined,
-      p_cursor_period_start: cursor || undefined,
-      p_limit: limit,
-      p_timezone: timezone,
-    });
+    const [{ data, error }, currency] = await Promise.all([
+      supabase.rpc('get_transactions_by_period', {
+        p_ws_id: normalizedWsId,
+        p_interval: viewMode,
+        p_user_id: user.id,
+        p_wallet_ids: finalWalletIds,
+        p_category_ids: categoryIds.length > 0 ? categoryIds : undefined,
+        p_creator_ids: userIds.length > 0 ? userIds : undefined,
+        p_tag_ids: tagIds.length > 0 ? tagIds : undefined,
+        p_transaction_type:
+          transactionType === 'income' || transactionType === 'expense'
+            ? transactionType
+            : undefined,
+        p_search_query: q || undefined,
+        p_start_date: startDate || undefined,
+        p_end_date: endDate || undefined,
+        p_cursor_period_start: cursor || undefined,
+        p_limit: limit,
+        p_timezone: timezone,
+      }),
+      loadReportCurrency(sbAdmin, normalizedWsId, finalWalletIds),
+    ]);
 
     if (error) throw error;
 
@@ -126,14 +131,22 @@ export async function GET(req: Request, { params }: Params) {
       }
     });
 
-    const enrichmentByTransaction = await loadTransactionListEnrichment({
-      normalizedWsId,
-      route: 'transactions/periods',
-      sbAdmin,
-      supabase,
-      transactionIds: allTransactionIds,
-      userId: user.id,
-    });
+    const [enrichmentByTransaction, toReportAmount] = await Promise.all([
+      loadTransactionListEnrichment({
+        normalizedWsId,
+        route: 'transactions/periods',
+        sbAdmin,
+        supabase,
+        transactionIds: allTransactionIds,
+        userId: user.id,
+      }),
+      loadReportAmounts(
+        sbAdmin,
+        normalizedWsId,
+        allTransactionIds,
+        finalWalletIds
+      ),
+    ]);
 
     // Collect all creator IDs for user info fetching
     const creatorIds = new Set<string>();
@@ -166,11 +179,15 @@ export async function GET(req: Request, { params }: Params) {
         .select('user_id, full_name, email')
         .in('user_id', creatorIdsArray);
 
-      // Fetch workspace users
-      const { data: workspaceUsers } = await supabase
+      // Creators recorded as contacts. Email needs the contact permission.
+      const { data: workspaceUsers } = await sbAdmin
         .from('workspace_users')
         .select('id, full_name, email, avatar_url')
+        .eq('ws_id', normalizedWsId)
         .in('id', creatorIdsArray);
+      const showsContactEmail = !permissions.withoutPermission(
+        'view_users_private_info'
+      );
 
       // Build user info map
       platformUsers?.forEach((u) => {
@@ -190,9 +207,15 @@ export async function GET(req: Request, { params }: Params) {
       workspaceUsers?.forEach((wu) => {
         if (!userInfoMap[wu.id]) userInfoMap[wu.id] = {};
         userInfoMap[wu.id]!.full_name =
-          userInfoMap[wu.id]!.full_name || wu.full_name || undefined;
+          userInfoMap[wu.id]!.full_name ||
+          (showsContactEmail
+            ? wu.full_name
+            : firstNameWithoutEmail([wu.full_name], [wu.email])) ||
+          undefined;
         userInfoMap[wu.id]!.email =
-          userInfoMap[wu.id]!.email || wu.email || undefined;
+          userInfoMap[wu.id]!.email ||
+          (showsContactEmail ? wu.email : null) ||
+          undefined;
         userInfoMap[wu.id]!.avatar_url =
           userInfoMap[wu.id]!.avatar_url || wu.avatar_url || undefined;
       });
@@ -204,10 +227,12 @@ export async function GET(req: Request, { params }: Params) {
         (tx: RawTransaction) => {
           const creatorId = tx.creator_id || tx.platform_creator_id;
           const userInfo = creatorId ? userInfoMap[creatorId] : undefined;
+          const enrichment = enrichmentByTransaction.get(tx.id);
 
           return {
             id: tx.id,
             amount: tx.amount,
+            ...toReportAmount(tx),
             description: tx.description || undefined,
             category_id: tx.category_id || undefined,
             category: tx.category || undefined,
@@ -229,9 +254,10 @@ export async function GET(req: Request, { params }: Params) {
                   avatar_url: userInfo.avatar_url,
                 }
               : undefined,
-            tags: enrichmentByTransaction.get(tx.id)?.tags || [],
-            source: enrichmentByTransaction.get(tx.id)?.source,
-            transfer: enrichmentByTransaction.get(tx.id)?.transfer,
+            wallet_currency: enrichment?.wallet_currency || undefined,
+            tags: enrichment?.tags || [],
+            source: enrichment?.source,
+            transfer: enrichment?.transfer,
           };
         }
       );
@@ -243,6 +269,7 @@ export async function GET(req: Request, { params }: Params) {
         totalIncome: Number(period.total_income) || 0,
         totalExpense: Number(period.total_expense) || 0,
         netTotal: Number(period.net_total) || 0,
+        currency,
         transactionCount: Number(period.transaction_count) || 0,
         hasRedactedAmounts: period.has_redacted_amounts || false,
         transactions,

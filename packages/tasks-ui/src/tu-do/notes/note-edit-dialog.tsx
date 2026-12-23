@@ -82,6 +82,8 @@ export function NoteEditDialog({
                   value={title}
                   onChange={(e) => onTitleChange(e.target.value)}
                   onKeyDown={(e) => {
+                    // Enter can be confirming a word that is still being composed.
+                    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                     // Enter key moves to description
                     if (e.key === 'Enter') {
                       e.preventDefault();

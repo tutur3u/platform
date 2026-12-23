@@ -30,6 +30,8 @@ export interface TransactionResponse {
 }
 
 export interface TransactionStatsResponse {
+  /** Currency of the totals. Absent while the database cannot name it. */
+  currency?: string;
   hasRedactedAmounts: boolean;
   netTotal: number;
   totalExpense: number;

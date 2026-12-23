@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TuturuuuUserClient } from '../platform';
-import { runExternalCommand } from './external-admin';
+import { parseArgs } from './args';
+import { externalAdminHelp, runExternalCommand } from './external-admin';
 
 const configuration = {
   id: 'rennu',
@@ -124,6 +125,39 @@ describe('external app CLI', () => {
       configuration.allowedWorkspaceIds[0],
       'rennu'
     );
+  });
+  it('clears a binding only with --clear alone and confirmation', async () => {
+    const { run, client, output } = fixture();
+    const workspace = configuration.allowedWorkspaceIds[0]!;
+    const current = { canonicalId: 'rennu' };
+    vi.spyOn(client.external.admin, 'binding').mockResolvedValue(current);
+    const bind = vi.spyOn(client.external.admin, 'bind').mockResolvedValue({});
+    // Through the real parser, so an unregistered flag fails here.
+    const set = (...args: string[]) =>
+      run(
+        ['binding', 'set'],
+        parseArgs(['--workspace', workspace, ...args]).flags
+      );
+    const confirmed = ['--confirm', 'LINK_SITE_TEMPLATE'];
+
+    await expect(set('--clear')).rejects.toThrow('LINK_SITE_TEMPLATE');
+    await expect(
+      set('--clear', '--template', 'rennu', ...confirmed)
+    ).rejects.toThrow('not both');
+    await expect(set('--clear', 'rennu', ...confirmed)).rejects.toThrow(
+      'without a value'
+    );
+    await set('--clear', '--dry-run');
+    expect(JSON.parse(String(output.mock.calls.at(-1)?.[0]))).toEqual({
+      workspace,
+      current,
+      template: null,
+    });
+    expect(bind).not.toHaveBeenCalled();
+
+    await set('--clear', ...confirmed);
+    expect(bind).toHaveBeenCalledExactlyOnceWith(workspace, null);
+    expect(externalAdminHelp('external')).toContain('--clear');
   });
   it('writes a rotated secret privately and refuses to overwrite before rotation', async () => {
     const { run, client, output } = fixture();

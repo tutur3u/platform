@@ -65,12 +65,16 @@ describe('resolveMiraTimezone', () => {
   it('continues to the workspace when the personal read fails', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { client } = supabaseWith({
-      userError: new Error('unavailable'),
+      userError: new Error('PRIVATE_DATABASE_MESSAGE'),
       workspace: { timezone: 'Asia/Tokyo' },
     });
     await expect(
       resolveMiraTimezone({ supabase: client, userId: 'user-1', wsId: 'ws-1' })
     ).resolves.toEqual({ source: 'workspace', timezone: 'Asia/Tokyo' });
+    expect(warn).toHaveBeenCalledWith(
+      'Failed to read personal timezone for Mira',
+      { name: 'Error' }
+    );
     warn.mockRestore();
   });
 

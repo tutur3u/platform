@@ -1,5 +1,9 @@
+import { join } from 'node:path';
 import { app, autoUpdater, Menu, session } from 'electron';
+import { AppUse } from './app-use.ts';
 import {
+  browserName,
+  DATA_NAME,
   PRODUCT_NAME,
   PROTOCOL_SCHEME,
   SESSION_PARTITION,
@@ -7,6 +11,7 @@ import {
   UPDATE_INTERVAL_MS,
 } from './config.ts';
 import { protocolUrlFromArgv, resolveOpenLink } from './deep-link.ts';
+import { keepOffLocalNetwork, neverListenForDevices } from './local-network.ts';
 import { menuTemplate } from './menu.ts';
 import { PendingLogin } from './oauth.ts';
 import { hardenSession } from './session.ts';
@@ -30,6 +35,7 @@ function showWindow(initialUrl?: string): void {
     locale: app.getLocale(),
     text: stringsFor(app.getLocale()),
     pendingLogin,
+    use: new AppUse(join(app.getPath('userData'), 'app-use.json')),
     ...(initialUrl && { initialUrl }),
   });
   appWindow.window.on('closed', () => {
@@ -48,16 +54,25 @@ function handleProtocolUrl(raw: string): void {
 }
 
 function start(): void {
+  // Electron has named the keychain entry by now.
+  app.setName(PRODUCT_NAME);
   const text = stringsFor(app.getLocale());
-  hardenSession(session.fromPartition(SESSION_PARTITION), text);
+  const webSession = session.fromPartition(SESSION_PARTITION);
+  keepOffLocalNetwork(webSession);
+  hardenSession(webSession, text, {
+    isWanted: (contents) => appWindow?.isWanted(contents) ?? false,
+    inFront: async (contents) => (await appWindow?.inFront(contents)) ?? false,
+  });
 
   Menu.setApplicationMenu(
     Menu.buildFromTemplate(
       menuTemplate(text, {
-        open: (url) => showWindow(url),
-        back: () => appWindow?.window.webContents.navigationHistory.goBack(),
-        forward: () =>
-          appWindow?.window.webContents.navigationHistory.goForward(),
+        open(app) {
+          showWindow();
+          appWindow?.openApp(app);
+        },
+        back: () => appWindow?.back(),
+        forward: () => appWindow?.forward(),
         reload: () => appWindow?.reload(),
       })
     )
@@ -76,8 +91,13 @@ function start(): void {
   setInterval(() => updater.check(), UPDATE_INTERVAL_MS);
 }
 
-app.setName(PRODUCT_NAME);
+app.setName(DATA_NAME);
+// A test run brings its own folder.
+if (!app.commandLine.hasSwitch('user-data-dir'))
+  app.setPath('userData', join(app.getPath('appData'), DATA_NAME));
+app.userAgentFallback = browserName(app.userAgentFallback);
 app.enableSandbox();
+neverListenForDevices(app.commandLine);
 
 if (app.requestSingleInstanceLock()) {
   // A packaged bundle declares the scheme; a source checkout must not take it.

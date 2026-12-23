@@ -111,11 +111,6 @@ export function ChatSidebarPanel({
     wsId,
     conversationScope
   );
-  const requestedConversationPending = Boolean(
-    requestedConversationId &&
-    !scopedConversationIdList.includes(requestedConversationId) &&
-    conversationsQuery.isFetching
-  );
   const selectedConversationId = resolveChatConversationSelection({
     conversationIds: scopedConversationIdList,
     requestedConversationId,
@@ -129,12 +124,9 @@ export function ChatSidebarPanel({
   }, [selectionStorageKey]);
 
   useEffect(() => {
-    if (!selectedConversationId) return;
-    if (!storedSelectionLoaded && !requestedConversationId) return;
-    if (requestedConversationPending) return;
-
-    localStorage.setItem(selectionStorageKey, selectedConversationId);
-    if (requestedConversationId === selectedConversationId) return;
+    // ChatWorkspace opens the conversation a link names, or says it is missing.
+    if (requestedConversationId) return;
+    if (!selectedConversationId || !storedSelectionLoaded) return;
 
     replaceChatSelection({
       conversationId: selectedConversationId,
@@ -151,7 +143,6 @@ export function ChatSidebarPanel({
     selectedConversationId,
     selectionStorageKey,
     storedSelectionLoaded,
-    requestedConversationPending,
   ]);
 
   function selectConversation(

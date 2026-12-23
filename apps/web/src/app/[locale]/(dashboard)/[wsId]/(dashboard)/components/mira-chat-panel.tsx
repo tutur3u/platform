@@ -27,6 +27,7 @@ import { MiraChatDenialBanner } from './mira-chat-denial-banner';
 import { MiraChatEmptyState } from './mira-chat-empty-state';
 import { MiraChatHeader } from './mira-chat-header';
 import { MiraChatStreamError } from './mira-chat-stream-error';
+import { HomeGreeting } from './home-glance/home-greeting';
 import { MiraVoiceModeSwitcher } from './mira-voice-mode-switcher';
 import { useMiraChatActions } from './use-mira-chat-actions';
 import { useMiraChatAttachments } from './use-mira-chat-attachments';
@@ -57,6 +58,7 @@ function loadRichConversation() {
 }
 
 const MiraRichConversation = lazy(loadRichConversation);
+const HomeGlance = lazy(() => import('./home-glance/home-glance'));
 
 export interface MiraChatPanelProps {
   wsId: string;
@@ -65,8 +67,11 @@ export interface MiraChatPanelProps {
   assistantName: string;
   userName?: string;
   userAvatarUrl?: string | null;
-  workspaceContextBadge?: ReactNode;
+  workspaceContextBadge?: (voiceActive: boolean) => ReactNode;
   taskBoardContext?: MiraTaskBoardContext;
+  /** Greeting, message box, then the day at a glance. The desktop app's Home. */
+  homeGlance?: boolean;
+  userId?: string;
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
   onResetPanelState?: () => void;
@@ -81,6 +86,8 @@ export default function MiraChatPanel({
   userAvatarUrl,
   workspaceContextBadge,
   taskBoardContext,
+  homeGlance,
+  userId,
   isFullscreen,
   onToggleFullscreen,
   onResetPanelState,
@@ -176,6 +183,7 @@ export default function MiraChatPanel({
     chat,
     fallbackChatId,
     initialMessages,
+    isOpeningChat,
     isRestoring,
     pendingPrompt,
     setChat,
@@ -524,6 +532,15 @@ export default function MiraChatPanel({
       ? (personalWorkspaceId ?? 'personal')
       : chatRequestBody.workspaceContextId;
 
+  const showGlance = homeGlance && !hasMessages && !isOpeningChat;
+  // The remounted panel restores the stored chat on mount.
+  const openChat =
+    onResetPanelState &&
+    ((id: string) => {
+      localStorage.setItem(`${STORAGE_KEY_PREFIX}${wsId}`, id);
+      onResetPanelState();
+    });
+
   return (
     <div
       ref={panelRef}
@@ -548,8 +565,9 @@ export default function MiraChatPanel({
         composerRef={composerRef}
         creditSource={activeCreditSource}
         creditWsId={creditWsId}
-        header={(modeControl) => (
+        header={(modeControl, voiceActive) => (
           <MiraChatHeader
+            greeting={showGlance ? <HomeGreeting userName={userName} /> : null}
             hasMessages={hasMessages}
             hotkeyLabels={hotkeyLabels}
             isFullscreen={isFullscreen}
@@ -560,7 +578,7 @@ export default function MiraChatPanel({
             onToggleViewOnly={() => setViewOnly((value) => !value)}
             t={t}
             viewOnly={viewOnly}
-            workspaceContextBadge={workspaceContextBadge}
+            workspaceContextBadge={workspaceContextBadge?.(voiceActive)}
           />
         )}
         inputRef={inputRef}
@@ -589,19 +607,14 @@ export default function MiraChatPanel({
                   userName={userName}
                 />
               </Suspense>
+            ) : homeGlance ? (
+              isOpeningChat && <div aria-hidden className="flex-1" />
             ) : (
               <MiraChatEmptyState
                 assistantName={assistantName}
                 greetingKey={greetingKey}
                 greetingT={greetingT}
-                onOpenChat={
-                  // The remounted panel restores the stored chat on mount.
-                  onResetPanelState &&
-                  ((id) => {
-                    localStorage.setItem(`${STORAGE_KEY_PREFIX}${wsId}`, id);
-                    onResetPanelState();
-                  })
-                }
+                onOpenChat={openChat}
                 onQuickAction={handlePromptSubmit}
                 t={t}
                 userName={userName}
@@ -674,6 +687,11 @@ export default function MiraChatPanel({
               workspaceCreditLocked={workspaceCreditLocked}
               wsId={wsId}
             />
+            {showGlance && (
+              <Suspense fallback={<div aria-hidden className="flex-1" />}>
+                <HomeGlance onOpenChat={openChat} userId={userId} wsId={wsId} />
+              </Suspense>
+            )}
           </div>
         )}
       </MiraVoiceModeSwitcher>

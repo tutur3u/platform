@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   getFinanceWorkspace: vi.fn(),
   getFinanceWorkspacePermissions: vi.fn(),
-  getWorkspaceConfig: vi.fn(),
+  from: vi.fn(),
+  read: vi.fn(),
 }));
 
 vi.mock('next/server', () => ({ connection: async () => undefined }));
@@ -17,8 +18,8 @@ vi.mock('@/lib/workspace', () => ({
   getFinanceWorkspace: mocks.getFinanceWorkspace,
   getFinanceWorkspacePermissions: mocks.getFinanceWorkspacePermissions,
 }));
-vi.mock('@tuturuuu/utils/workspace-helper', () => ({
-  getWorkspaceConfig: mocks.getWorkspaceConfig,
+vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createAdminClient: async () => ({ from: mocks.from }),
 }));
 vi.mock('@/components/invoices/invoices-disabled-state', () => ({
   InvoicesDisabledState: ({
@@ -30,7 +31,15 @@ vi.mock('@/components/invoices/invoices-disabled-state', () => ({
   }) => <div data-disabled={wsId} data-can-enable={String(canEnable)} />,
 }));
 
+vi.mock('@/components/invoices/invoices-unavailable-state', () => ({
+  InvoicesUnavailableState: () => <div data-unavailable />,
+}));
+
 import InvoicesLayout from './layout';
+
+const filters: Array<[string, string]> = [];
+const setting = (value: string | null) =>
+  mocks.read.mockResolvedValue({ data: value && { value }, error: null });
 
 async function render(wsId = 'personal') {
   const element = await InvoicesLayout({
@@ -42,6 +51,16 @@ async function render(wsId = 'personal') {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  filters.length = 0;
+  const query = {
+    select: () => query,
+    eq: (column: string, value: string) => {
+      filters.push([column, value]);
+      return query;
+    },
+    maybeSingle: mocks.read,
+  };
+  mocks.from.mockReturnValue(query);
   mocks.getFinanceWorkspace.mockResolvedValue({ id: 'ws-resolved' });
   mocks.getFinanceWorkspacePermissions.mockResolvedValue({
     containsPermission: (permission: string) =>
@@ -51,21 +70,22 @@ beforeEach(() => {
 
 describe('Finance invoices layout (Invoices module gate)', () => {
   it('shows the not-enabled state by default', async () => {
-    mocks.getWorkspaceConfig.mockResolvedValue(null);
+    setting(null);
 
     const html = await render();
 
     expect(html).toContain('data-disabled="ws-resolved"');
     expect(html).toContain('data-can-enable="true"');
     expect(html).not.toContain('data-invoices-page');
-    expect(mocks.getWorkspaceConfig).toHaveBeenCalledWith(
-      'ws-resolved',
-      'ENABLE_FINANCE_INVOICES'
-    );
+    expect(mocks.from).toHaveBeenCalledWith('workspace_configs');
+    expect(filters).toEqual([
+      ['ws_id', 'ws-resolved'],
+      ['id', 'ENABLE_FINANCE_INVOICES'],
+    ]);
   });
 
   it('offers no enable action without manage_workspace_settings', async () => {
-    mocks.getWorkspaceConfig.mockResolvedValue('false');
+    setting('false');
     mocks.getFinanceWorkspacePermissions.mockResolvedValue({
       containsPermission: () => false,
     });
@@ -74,12 +94,26 @@ describe('Finance invoices layout (Invoices module gate)', () => {
   });
 
   it('renders the invoice pages when the module is on', async () => {
-    mocks.getWorkspaceConfig.mockResolvedValue('true');
+    setting('true');
 
     const html = await render();
 
     expect(html).toContain('data-invoices-page');
     expect(html).not.toContain('data-disabled');
+  });
+
+  it('offers a retry, not the off state, when the setting cannot be read', async () => {
+    mocks.read.mockResolvedValue({ data: null, error: { message: 'boom' } });
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+
+    const html = await render();
+
+    expect(html).toContain('data-unavailable');
+    expect(html).not.toContain('data-disabled');
+    expect(html).not.toContain('data-invoices-page');
+    consoleError.mockRestore();
   });
 
   it('404s an unknown workspace', async () => {

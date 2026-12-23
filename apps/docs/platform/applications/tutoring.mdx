@@ -20,6 +20,9 @@ payroll.
 - **Needs support** is the queue of learners with an absence deficit within the
   configured recent attendance window
   (`ABSENT_RECOVERY`), a `require_attention` feedback (`WEAK_SUPPORT`), or both.
+  A learner with both reasons appears under either single-reason filter; the
+  **Both** filter lists only learners who have the two reasons together
+  ([`queue/route.membership.test.ts`](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/tutoring/queue/route.membership.test.ts)).
   An optional **Count absences from** date (`absenceCountFromDate`,
   workspace-local `YYYY-MM-DD`) narrows that window further: the queue counts
   only absences on or after the later of the rolling lookback start and that
@@ -37,7 +40,8 @@ payroll.
   [`tutoring-absence-cutoff.test.ts`](https://github.com/tutur3u/platform/blob/main/packages/internal-api/src/tutoring-absence-cutoff.test.ts),
   [`linked-content.test.ts`](https://github.com/tutur3u/platform/blob/main/apps/web/src/lib/tutoring/linked-content.test.ts)).
   Scheduling from a queue row fills the learner, group, reason, and suggested
-  times for the missing sessions. Staff choose the tutoring teacher separately. A pending recovery
+  times for the missing sessions. The window opens over the queue, and staff stay
+  there after saving. Staff choose the tutoring teacher separately. A pending recovery
   session reserves one absence, so staff do not schedule the same make-up twice.
   Feedback already linked to a pending support session does not create another
   scheduling suggestion. It can still appear as an office-review-only row when
@@ -435,8 +439,10 @@ admins can change them. Coverage: `tutoring-policy-card.test.tsx`.
 Some learners study at one campus and are tutored at another, can attend
 tutoring only on certain days, or need no make-up after an absence. Staff set
 this per learner in the **Tutoring** section at the bottom of the student edit
-dialog (Contacts → Users → Database → a learner → Edit). The section applies
-to every workspace with tutoring enabled and has no workspace setting.
+dialog, opened either from a learner's row actions (Contacts → Users →
+Database → Edit) or from the learner page. Creating a student does not show it.
+The section applies to every workspace with tutoring enabled and has no
+workspace setting.
 
 | Field | Default | Effect |
 | --- | --- | --- |
@@ -469,7 +475,8 @@ Regression coverage: `tutoring-learner-preferences.test.ts` (internal-api),
 the learner preferences `route.test.ts`, the queue
 `route.learner-preferences.test.ts`, the export `route.cong.test.ts`,
 `tutoring-suggestion-apply.test.ts`, `tutoring-preferences-section.test.tsx`,
-and the pgTAP `tutoring-learner-preferences.sql`.
+the Contacts database `row-actions.test.tsx`, and the pgTAP
+`tutoring-learner-preferences.sql`.
 
 When scheduling from **Needs support**, the draft's content follows the
 [content-to-teach rule](#content-to-teach-follows-the-reason). Staff can review
@@ -554,7 +561,7 @@ The parent message is a per-workspace template. Besides `student`, `reason`,
 | --- | --- |
 | `{{time_range}}` | Tutoring start and end from the start time and duration, e.g. `15:15-16:00`. A range that runs past midnight renders without a day marker, e.g. `23:30-00:15`. |
 | `{{weekday}}` | Vietnamese weekday of the tutoring date: `thứ 2` to `thứ 7`, `Chủ nhật`; `Chưa xác định` for a malformed date. Templates are not locale-aware, so there is no English variant. |
-| `{{class_time}}` | The learner's official class time for that group on the tutoring date, `HH:MM-HH:MM` in the class session's own time zone, from scheduled `workspace_user_group_sessions`. With no class that day it is the next scheduled class after the tutoring time with its date, e.g. `16:00-17:30 ngày 02/11/2026`. With none, or when the class sessions cannot be read, `Chưa xác định`. Sessions imported from date-only legacy schedules carry a 07:00-08:00 placeholder; that time is never shown, and a class day known only from one gives `Chưa xác định`; the preview route only queries them when the template uses the field. |
+| `{{class_time}}` | For a class with an assigned shift under **Giờ học đặc biệt**, the official schedule of that shift, e.g. `18:00–19:30 · T2, T4, T6`. Without one, the shift that matches the session can fill in a class day whose time is unknown ([rules](#official-schedule-from-the-shift-list)). Otherwise the learner's official class time for that group on the tutoring date, `HH:MM-HH:MM` in the class session's own time zone, from scheduled `workspace_user_group_sessions`. With no class that day it is the next scheduled class after the tutoring time with its date, e.g. `16:00-17:30 ngày 02/11/2026`. With none, or when the class sessions cannot be read, `Chưa xác định`. Sessions imported from date-only legacy schedules carry a 07:00-08:00 placeholder; that time is never shown, and a class day known only from one gives `Chưa xác định`; the preview route only queries them when the template uses the field. |
 
 Parents often assume a learner attends only the tutoring slot and goes home, so
 the learning-centre default template also states the official class time:
@@ -573,9 +580,42 @@ it until staff edit it in the policy card, which lists the available fields.
 The preview route (`message-preview`) computes the fields when it renders and
 stores the draft.
 
+#### Official schedule from the shift list
+
+A shift fits a tutoring session when the session's weekday is one of the
+shift's tutoring days and its start time and duration are the shift's. Session
+dates and times are stored as the workspace's local values, so no time zone
+conversion applies.
+
+A class with an assigned shift uses the shift list and never its calendar,
+whose times may be import placeholders:
+
+| Shifts that fit the slot | Shown |
+| --- | --- |
+| The assigned shift is among them | The assigned shift |
+| None, such as a session moved to another day | The assigned shift |
+| Only other shifts | `Chưa xác định`; staff fill in the schedule after copying |
+| Any, but the assigned shift was removed from the list | `Chưa xác định` |
+
+A class without an assigned shift uses its calendar first:
+
+| Class calendar | Shown |
+| --- | --- |
+| Gives a time | That time |
+| Has a class on the tutoring date without a known time, and exactly one shift fits | That shift |
+| Anything else, such as a make-up session on a day the class does not meet | `Chưa xác định` |
+
+Several shifts can share the same days. A session outside the slot of the
+class's own shift can then match another one, so assign classes to their shifts
+under **Ca học theo nhóm**. An empty shift list leaves the calendar rule alone.
+
+The value has the shift's class hours and class days as the settings list shows
+them. The shift name stays internal. A shift without an end time shows its start
+time only.
+
 Regression coverage:
 `tutoring-message-values.test.ts` (time range, weekdays, same-day, next and no
-class time, time zones), `tutoring-policy.test.ts` (renderer),
+class time, time zones, shift schedules), `tutoring-policy.test.ts` (renderer),
 [`message-preview/route.test.ts`](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/tutoring/sessions/%5Bid%5D/message-preview/route.test.ts)
 (class session filters, error fallback, template values),
 `session-create-helpers.test.ts` (per-slot content and fallback),
@@ -923,6 +963,12 @@ Student membership in that class, staff management permission, and scheduling
 conflict checks still apply. Users without a teacher role and teachers belonging
 only to another workspace remain ineligible.
 
+Only a pending session can change teacher, because payroll pays the assigned
+teacher of a completed one. The session update API answers `409` for a done,
+no-show or cancelled session, and for one that leaves pending while the change is
+being saved. Return the session to pending first to correct its teacher.
+Regression coverage: the session `route.teacher-status.test.ts`.
+
 The teacher selector uses the paginated, searchable tutoring teacher catalog,
 not the general people directory or the currently loaded class managers. Multiple
 teacher memberships produce one catalog identity. This contract applies to the
@@ -1254,6 +1300,14 @@ access. Detailed session exports, session lists, and teacher picker lists also r
 Numbers display two decimals; spreadsheet totals retain full precision.
 Regression coverage: export `route.payroll.test.ts`, `route.access.test.ts`,
 the tutoring `read-scope.routes.test.ts` permission matrix, and Contacts `tutoring-filters.test.ts`.
+
+Session lists, the queue and exports show another person's email only with
+`view_users_private_info`; everyone can see their own. Without it, a person who
+has no name appears as a placeholder. Saved parent-message previews and
+completion notices always use the placeholder, because several people can read
+them. The session list does not return saved previews; the dialog generates a new
+one. Regression coverage: the tutoring `contact-details.routes.test.ts`, the
+message-preview route tests and `completion-notification.test.ts`.
 
 Parent-message previews retain the editor permission and also apply the same
 teacher read scope to both the session read and preview save. Editors without

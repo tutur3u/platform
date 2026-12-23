@@ -74,6 +74,22 @@ describe('useWalletArchive', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('asks before archiving a wallet whose balance is hidden', async () => {
+    renderHarness({
+      id: 'payroll',
+      name: 'Payroll',
+      balance: null,
+      is_balance_hidden: true,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'ws-wallets.archive' }));
+
+    expect(
+      await screen.findByText('ws-wallets.archive_hidden_title')
+    ).toBeInTheDocument();
+    expect(mocks.updateWallet).not.toHaveBeenCalled();
+  });
+
   it('asks before archiving a wallet that still holds money', async () => {
     renderHarness({ id: 'card', name: 'Card', balance: -250 });
 

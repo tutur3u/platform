@@ -37,7 +37,7 @@ class ChatBlockedUser extends Equatable {
   /// A just-blocked person, before the list is refetched.
   factory ChatBlockedUser.fromProfile(ChatUserProfile user) => ChatBlockedUser(
     userId: user.id,
-    displayName: user.displayName,
+    displayName: user.displayName.trim().isEmpty ? null : user.displayName,
     avatarUrl: user.avatarUrl,
     createdAt: DateTime.now().toUtc(),
   );

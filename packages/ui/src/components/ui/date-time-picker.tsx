@@ -711,7 +711,7 @@ export function DateTimePicker({
           <PopoverTrigger asChild>{triggerButton}</PopoverTrigger>
         )}
         <PopoverContent
-          className="flex max-h-[85vh] w-auto max-w-[calc(100vw-1rem)] flex-col p-0 sm:max-w-[calc(100vw-2rem)]"
+          className={DATE_TIME_PICKER_LAYOUT_CLASS_NAMES.popup(showTimeSelect)}
           align={align}
           side={side}
           sideOffset={4}

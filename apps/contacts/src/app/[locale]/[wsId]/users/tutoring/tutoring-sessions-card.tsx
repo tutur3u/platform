@@ -12,7 +12,6 @@ import {
 import type {
   TutoringAttendanceStatus,
   TutoringSessionRecord,
-  WorkspaceBasicUserRecord,
 } from '@tuturuuu/internal-api';
 import { updateTutoringSession } from '@tuturuuu/internal-api';
 import type { ListTutoringSessionsParams } from '@tuturuuu/internal-api/tutoring';
@@ -42,7 +41,6 @@ import { Textarea } from '@tuturuuu/ui/textarea';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { TutoringChangeTeacherDialog } from './tutoring-change-teacher-dialog';
-import { TutoringCreateCard } from './tutoring-create-card';
 import { isTutoringContentRestricted } from './tutoring-errors';
 import {
   runTutoringExport,
@@ -58,7 +56,6 @@ import {
 import { TutoringParentMessageDialog } from './tutoring-parent-message-dialog';
 import { buildTutoringSessionColumns } from './tutoring-session-columns';
 import { TutoringSessionFiltersBar } from './tutoring-session-filters';
-import type { TutoringFormValues } from './tutoring-types';
 import { getDisplayName } from './tutoring-types';
 
 const EXPORT_FORMATS: TutoringExportFormat[] = [
@@ -68,12 +65,6 @@ const EXPORT_FORMATS: TutoringExportFormat[] = [
   'payroll-xlsx',
 ];
 
-interface TutoringSessionsCreateState {
-  form: TutoringFormValues;
-  isSubmitting: boolean;
-  open: boolean;
-}
-
 interface TutoringSessionsPagination {
   count: number;
   page: number;
@@ -81,9 +72,8 @@ interface TutoringSessionsPagination {
 }
 
 interface TutoringSessionsActions {
+  /** Opens the window for a new session. */
   onCreate: () => void;
-  onCreateDialogOpenChange: (open: boolean) => void;
-  onCreateFormChange: (next: TutoringFormValues) => void;
   onFiltersChange: (next: Partial<TutoringSessionFilters>) => void;
   onMark: (id: string, status: TutoringAttendanceStatus) => void;
   onParamsChange: (params: { page?: number; pageSize?: string }) => void;
@@ -94,13 +84,10 @@ interface Props {
   actions: TutoringSessionsActions;
   canManage: boolean;
   canReassignTeacher: boolean;
-  create: TutoringSessionsCreateState;
   exportQuery: ListTutoringSessionsParams;
   error: string | null;
   filters: TutoringSessionFilters;
   groups: UserGroup[];
-  /** Class tag names, loaded only when the policy has a tag exclusion rule. */
-  groupTags?: ReadonlyMap<string, readonly string[]>;
   isLoading: boolean;
   isRefreshing: boolean;
   isMarking: boolean;
@@ -109,7 +96,6 @@ interface Props {
   pagination: TutoringSessionsPagination;
   policy: TutoringPolicy;
   sessions: TutoringSessionRecord[];
-  students: WorkspaceBasicUserRecord[];
   wsId: string;
 }
 
@@ -159,12 +145,10 @@ export function TutoringSessionsCard({
   actions,
   canManage,
   canReassignTeacher,
-  create,
   exportQuery,
   error,
   filters,
   groups,
-  groupTags,
   isLoading,
   isRefreshing,
   isMarking,
@@ -173,7 +157,6 @@ export function TutoringSessionsCard({
   pagination,
   policy,
   sessions,
-  students,
   wsId,
 }: Props) {
   const t = useTranslations('ws-tutoring');
@@ -342,10 +325,7 @@ export function TutoringSessionsCard({
           </DropdownMenu>
 
           {canManage ? (
-            <Button
-              onClick={() => actions.onCreateDialogOpenChange(true)}
-              size="sm"
-            >
+            <Button onClick={actions.onCreate} size="sm">
               <CalendarPlus className="h-4 w-4" />
               {t('create')}
             </Button>
@@ -401,7 +381,7 @@ export function TutoringSessionsCard({
             <SessionsEmptyState
               canManage={canManage}
               isFiltered={isTutoringSessionFiltered(filters)}
-              onCreate={() => actions.onCreateDialogOpenChange(true)}
+              onCreate={actions.onCreate}
               onReset={actions.onResetFilters}
             />
           }
@@ -413,29 +393,6 @@ export function TutoringSessionsCard({
           t={tCommon}
         />
       )}
-
-      <Dialog
-        onOpenChange={actions.onCreateDialogOpenChange}
-        open={create.open}
-      >
-        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-4xl">
-          <DialogHeader>
-            <DialogTitle>{t('create_session')}</DialogTitle>
-            <DialogDescription>{t('create_description')}</DialogDescription>
-          </DialogHeader>
-          <TutoringCreateCard
-            form={create.form}
-            groups={groups}
-            groupTags={groupTags}
-            isSubmitting={create.isSubmitting}
-            onChange={actions.onCreateFormChange}
-            onSubmit={actions.onCreate}
-            policy={policy}
-            students={students}
-            wsId={wsId}
-          />
-        </DialogContent>
-      </Dialog>
 
       <TutoringParentMessageDialog
         onOpenChange={(open) => !open && setParentMessageSession(null)}

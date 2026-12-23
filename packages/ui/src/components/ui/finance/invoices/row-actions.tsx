@@ -37,6 +37,12 @@ type DeleteInvoiceAction = (
   invoiceId: string
 ) => Promise<{ success: boolean; message?: string }>;
 
+const LINK_TEXTS: Record<string, string> = {
+  INVOICE_PAYMENT_HAS_DEBT: 'ws-invoices.delete_linked_debt',
+  INVOICE_PAYMENT_HAS_SALE: 'ws-invoices.delete_linked_sale',
+  INVOICE_PAYMENT_HAS_TRANSFER: 'ws-invoices.delete_linked_transfer',
+};
+
 interface InvoiceRowActionsProps {
   row: Row<Invoice>;
   href?: string;
@@ -106,7 +112,8 @@ export function InvoiceRowActions({
       toast.error(
         t(
           error instanceof InternalApiError && error.status === 409
-            ? 'ws-invoices.delete_linked_records'
+            ? (LINK_TEXTS[error.code ?? ''] ??
+                'ws-invoices.delete_linked_records')
             : error instanceof InternalApiError && error.status === 503
               ? 'ws-invoices.delete_unavailable'
               : 'ws-invoices.failed_delete_invoice'

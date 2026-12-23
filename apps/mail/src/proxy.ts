@@ -39,6 +39,7 @@ import {
 } from './constants/common';
 import { defaultLocale, type Locale, supportedLocales } from './i18n/routing';
 import { mailAttachmentUploadPayloadPolicy } from './lib/mail/attachment-upload-policy';
+import { refuseCrossOriginMailWrite } from './lib/mail/write-origin';
 
 const NOT_AVAILABLE_PATHS = [
   '/not-available',
@@ -100,6 +101,9 @@ function withMailApiCors(request: NextRequest, response: NextResponse) {
 const mountedAuth = createMountedAppAuth({ targetApp: 'mail' });
 
 async function handleProxy(req: NextRequest): Promise<NextResponse> {
+  const refusedWrite = refuseCrossOriginMailWrite(req);
+  if (refusedWrite) return withMailApiCors(req, refusedWrite);
+
   const mounted = mountedAuth.isMounted(req);
   const alternateMount =
     req.nextUrl.basePath === '/mail' && req.nextUrl.host === 'web.tutur3u.com';

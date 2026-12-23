@@ -1132,7 +1132,10 @@ export type InventoryStockHistoryResponse = {
   pagination: { hasMore: boolean; limit: number; offset: number };
 };
 
-export type InventoryStockBeneficiaryOption = InventoryStockMovementPerson;
+export type InventoryStockBeneficiaryOption = InventoryStockMovementPerson & {
+  /** Present when the email is left out, to tell people apart. */
+  nickname?: string | null;
+};
 
 export type InventoryStockBeneficiariesResponse = {
   data: InventoryStockBeneficiaryOption[];

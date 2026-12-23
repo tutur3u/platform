@@ -3,6 +3,7 @@ import {
   validateTeachCourse,
 } from '@tuturuuu/education-core/teach/api';
 import type { Tables } from '@tuturuuu/types';
+import { nameWithoutEmail } from '@tuturuuu/utils/person-names';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -83,15 +84,37 @@ export const GET = withSessionAuth(
     });
     const canViewPrivateInfo =
       permissions?.containsPermission('view_users_private_info') ?? false;
+    // Without the permission, only the viewer's own row keeps its email, and an
+    // email address is not used as a name.
+    const { data: ownLink } = canViewPrivateInfo
+      ? { data: null }
+      : await access.sbAdmin
+          .from('workspace_user_linked_users')
+          .select('virtual_user_id')
+          .eq('ws_id', access.normalizedWsId)
+          .eq('platform_user_id', context.user.id)
+          .maybeSingle();
 
     return NextResponse.json({
-      data: (data ?? []).map((row: CourseMemberRow) => ({
-        ...(Array.isArray(row.workspace_users)
+      data: (data ?? []).map((row: CourseMemberRow) => {
+        const member = Array.isArray(row.workspace_users)
           ? row.workspace_users[0]
-          : row.workspace_users),
-        ...(!canViewPrivateInfo ? { email: null } : {}),
-        role: row.role,
-      })),
+          : row.workspace_users;
+        const canViewEmail =
+          canViewPrivateInfo ||
+          (!!member && member.id === ownLink?.virtual_user_id);
+        return {
+          ...member,
+          ...(canViewEmail
+            ? {}
+            : {
+                display_name: nameWithoutEmail(member?.display_name),
+                email: null,
+                full_name: nameWithoutEmail(member?.full_name),
+              }),
+          role: row.role,
+        };
+      }),
     });
   },
   {

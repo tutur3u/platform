@@ -10,16 +10,26 @@ import {
   WorkspaceStorageError,
 } from '@tuturuuu/storage-core/workspace-storage-provider';
 import { validateWorkspaceStorageUploadMetadata } from '@tuturuuu/storage-core/workspace-storage-upload-policy';
+import { sweepWorkspaceStorageHeldUploads } from '@tuturuuu/storage-core/workspace-storage-held-upload';
 import type { StorageObject } from '@tuturuuu/types/primitives/StorageObject';
 import {
   sanitizeFilename,
   sanitizeFolderName,
-  sanitizePath,
 } from '@tuturuuu/utils/storage-path';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireWorkspaceExternalProjectAccess } from '@/lib/external-projects/access';
+import {
+  handleDriveSignedUpload,
+  isDriveSignedUpload,
+} from '@/lib/external-projects/drive-signed-upload';
 import { externalProjectSignedReadPath } from '@/lib/external-projects/signed-read-path';
+import {
+  sanitizeRelativePath,
+  splitRelativeEntryPath,
+  toRelativePath,
+  toScopedPath,
+} from '@/lib/external-projects/storage-paths';
 import {
   MALFORMED_IMAGE_MESSAGE,
   sanitizeExternalProjectUpload,
@@ -66,46 +76,6 @@ const deleteEntrySchema = z.object({
 
 function getExternalProjectStoragePrefix(access: ExternalProjectAccess) {
   return posix.join('external-projects', access.binding.adapter ?? 'shared');
-}
-
-function toScopedPath(prefix: string, relativePath = '') {
-  return relativePath ? posix.join(prefix, relativePath) : prefix;
-}
-
-function toRelativePath(prefix: string, scopedPath: string) {
-  if (scopedPath === prefix) {
-    return '';
-  }
-
-  const prefixWithSlash = `${prefix}/`;
-  return scopedPath.startsWith(prefixWithSlash)
-    ? scopedPath.slice(prefixWithSlash.length)
-    : scopedPath;
-}
-
-function sanitizeRelativePath(path: string) {
-  return sanitizePath(path);
-}
-
-function splitRelativeEntryPath(path: string) {
-  const sanitizedPath = sanitizeRelativePath(path);
-
-  if (!sanitizedPath) {
-    return null;
-  }
-
-  const name = posix.basename(sanitizedPath);
-  const parentPath = posix.dirname(sanitizedPath);
-
-  if (!name || name === '.' || name === '..') {
-    return null;
-  }
-
-  return {
-    name,
-    parentPath: parentPath === '.' ? '' : parentPath,
-    path: sanitizedPath,
-  };
 }
 
 function sanitizeEntryName(
@@ -450,6 +420,12 @@ export async function GET(
       return errorJson('Invalid path', 400);
     }
 
+    // Opening the project's folder also clears expired direct uploads, whether
+    // or not they are still switched on. It never fails the listing.
+    const sweep =
+      !sanitizedPath && !parsed.data.offset && !parsed.data.search
+        ? sweepWorkspaceStorageHeldUploads(access.normalizedWorkspaceId)
+        : undefined;
     const result = await listWorkspaceStorageDirectory(
       access.normalizedWorkspaceId,
       {
@@ -462,6 +438,8 @@ export async function GET(
         sortOrder: parsed.data.sortOrder,
       }
     );
+
+    await sweep;
 
     return NextResponse.json({
       data: {
@@ -505,7 +483,11 @@ export async function POST(
       return await handleUpload({ access, prefix, request });
     }
 
-    const parsed = createFolderSchema.safeParse(await parseJsonBody(request));
+    const body = await parseJsonBody(request);
+    if (isDriveSignedUpload(body))
+      return await handleDriveSignedUpload(access, body);
+
+    const parsed = createFolderSchema.safeParse(body);
     if (!parsed.success) {
       return errorJson('Invalid folder body', 400);
     }

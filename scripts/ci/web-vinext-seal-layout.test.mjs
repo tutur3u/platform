@@ -183,11 +183,40 @@ test('mixed layouts and a symlinked seal.json are refused', (t) => {
   const linked = flatDownload(t, 'api-core');
   renameSync(join(linked.root, 'seal.json'), join(linked.work, 'seal.json'));
   symlinkSync(join(linked.work, 'seal.json'), join(linked.root, 'seal.json'));
+  const before = readdirSync(linked.root);
   assertCode(
     () => nestSingleDownload(linked.root, ['api-core']),
     EXIT.tamper,
     /not a regular file/u
   );
+  assert.deepEqual(readdirSync(linked.root), before);
+});
+
+test('a seal.json that is a directory or not JSON is refused', (t) => {
+  const { root } = flatDownload(t, 'api-core');
+  const sealPath = join(root, 'seal.json');
+  writeFileSync(sealPath, '{');
+  assertCode(
+    () => nestSingleDownload(root, ['api-core']),
+    EXIT.usage,
+    /not valid JSON/u
+  );
+  rmSync(sealPath);
+  mkdirSync(sealPath);
+  assertCode(
+    () => nestSingleDownload(root, ['api-core']),
+    EXIT.tamper,
+    /not a regular file/u
+  );
+});
+
+test('the seal is checked and read through one descriptor', () => {
+  const source = readFileSync(
+    new URL('./web-vinext-seal.mjs', import.meta.url),
+    'utf8'
+  );
+  assert.match(source, /constants\.O_NOFOLLOW/u);
+  assert.doesNotMatch(source, /\bl?statSync\(/u);
 });
 
 test('a download without any seal still fails the receipt', (t) => {

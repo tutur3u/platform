@@ -67,6 +67,25 @@ export function isLoopbackBrowserHostname(hostname: string): boolean {
   );
 }
 
+export function shouldPreserveCentralLoopbackCookies(
+  req: NextRequest,
+  webAppUrl: string
+): boolean {
+  try {
+    const requestUrl = req.nextUrl;
+    const centralUrl = new URL(webAppUrl);
+
+    return (
+      isLoopbackBrowserHostname(requestUrl.hostname) &&
+      isLoopbackBrowserHostname(centralUrl.hostname) &&
+      requestUrl.hostname === centralUrl.hostname &&
+      requestUrl.origin !== centralUrl.origin
+    );
+  } catch {
+    return false;
+  }
+}
+
 function isGatewayOriginAliasHostname(hostname: string): boolean {
   const normalized = hostname.toLowerCase();
   if (

@@ -78,6 +78,21 @@ describe('duplicate citation recovery', () => {
   );
 });
 
+describe('payment of an invoice', () => {
+  const id = 'c4f7f9d2-5b72-4a02-8867-39850ec60c44';
+
+  it.each([
+    ['PAYMENT_HAS_INVOICE', id, id],
+    ['PAYMENT_HAS_INVOICE', '../other-workspace', undefined],
+    ['PAYMENT_HAS_INVOICE', undefined, undefined],
+    ['OTHER', id, undefined],
+  ])('reads the invoice id of %s (%s)', async (code, invoiceId, expected) => {
+    const { parseInternalApiError } = await import('./internal-api-error');
+    const response = Response.json({ code, invoiceId }, { status: 409 });
+    expect((await parseInternalApiError(response)).invoiceId).toBe(expected);
+  });
+});
+
 describe('retry hints', () => {
   const respond = (body: unknown, headers: HeadersInit = {}, status = 429) =>
     new Response(JSON.stringify(body), { status, headers });

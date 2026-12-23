@@ -51,6 +51,8 @@ export function AccountMenu({
       online={Boolean(identity)}
       label={c.accountMenu}
       loading={loading}
+      // Until the session answers, it is not known whether to offer Log in.
+      disabled={loading}
     >
       {!signedIn && (
         <>

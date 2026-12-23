@@ -80,7 +80,8 @@ export class ExternalAdminClient {
       { cache: 'no-store' }
     );
   }
-  bind(workspaceId: string, canonicalId: string) {
+  /** Links a workspace to a site template; null clears the link. */
+  bind(workspaceId: string, canonicalId: string | null) {
     return this.api.json<unknown>(
       `/api/v1/admin/external-project-bindings/${encodePathSegment(workspaceId)}`,
       {
