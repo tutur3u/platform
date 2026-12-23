@@ -10363,6 +10363,7 @@
     "file_name_placeholder": "Enter file name",
     "file_renamed": "File renamed successfully",
     "no_description": "No description provided",
+    "open_invoice": "Open invoice",
     "payment_has_invoice": "This payment belongs to an invoice, so it can't be deleted on its own. Open the invoice to change or delete it.",
     "plural": "Transactions",
     "rename_file": "Rename file",
@@ -11670,8 +11671,11 @@
     "wallet": "Payment Method",
     "wallet_archived": "Wallet archived",
     "wallet_deleted": "Wallet deleted successfully",
+    "wallet_has_debt_payments": "This wallet has debt or loan payments, so it can't be deleted. Archive it instead.",
     "wallet_has_invoices": "This wallet has invoices or invoice payments, so it can't be deleted. Archive it instead.",
+    "wallet_has_sepay_events": "This wallet has SePay bank events, so it can't be deleted. Archive it instead.",
     "wallet_has_transfers": "This wallet has transfers with another wallet, so it can't be deleted. Archive it instead.",
+    "wallet_in_use": "This wallet is still in use, so it can't be deleted. Archive it instead.",
     "wallet_restored": "Wallet restored"
   },
   "account-integrations": {
