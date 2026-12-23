@@ -1,4 +1,4 @@
--- Reverses apps/database/supabase/migrations/20261223030100_connect_external_calendar_with_permission.sql.
+-- Reverses apps/database/supabase/migrations/20261223060620_connect_external_calendar_with_permission.sql.
 -- Restores the function as
 -- 20260601032251_fix_private_workspace_calendar_helpers.sql defined it. It
 -- changes no rows, and no app calls the function.
