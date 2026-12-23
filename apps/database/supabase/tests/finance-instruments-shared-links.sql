@@ -181,6 +181,8 @@ select lives_ok($$select pg_temp.buy('1031', 3, 300, null, null, true)$$, 'a hid
 select is(pg_temp.outcome($$select pg_temp.link('1031', '9015', null, null, 'purchase_out', '0002')$$),
   '42501: Insufficient permissions for confidential instruments', 'a hidden lot needs the right to change it');
 select lives_ok($$select pg_temp.link('1031', '9015')$$, 'with the right it links a hidden payment');
+select is(pg_temp.outcome($$select pg_temp.link('1031', null, '9015', null, 'purchase_out', '0002')$$),
+  '42501: Insufficient permissions for confidential instruments', 'and only with the right it is taken off again');
 
 -- 5. After a partial sale the payment stays with the lot that was bought
 select private.dispose_finance_instrument_lot(pg_temp.id('0010'), pg_temp.id('0001'), pg_temp.id('3001'),
