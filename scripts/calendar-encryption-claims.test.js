@@ -16,6 +16,8 @@ const CLAIM = /\bE2EE\b|end[- ]to[- ]end[- ]encrypt|mã h[oó]a đầu[- ]cuối
 const DENIAL = /\bnot end-to-end encrypted|không được mã hóa đầu cuối/giu;
 
 const claimIn = (text) => CLAIM.exec(text.replace(DENIAL, ''))?.[0];
+/** In code, lower-case `e2ee` is an id or a search word, never shown copy. */
+const claimInCode = (line) => claimIn(line.replace(/\be2ee\b/gu, ''));
 
 const tracked = (...patterns) =>
   execFileSync('git', ['ls-files', '-z', '--', ...patterns], {
@@ -49,6 +51,16 @@ test('the pattern catches the removed claims and keeps the denial', () => {
     assert.equal(claimIn(fine), undefined, fine);
 });
 
+test('in code, only a lower-case id or search word is let through', () => {
+  for (const name of ["id: 'security-e2ee-events',", 'matches: /event|e2ee/,'])
+    assert.equal(claimInCode(name), undefined, name);
+  for (const claim of [
+    "title: 'E2EE for calendar events',",
+    "id: 'security-e2ee-events', title: 'End-to-end encrypted events',",
+  ])
+    assert.ok(claimInCode(claim), claim);
+});
+
 test('no message catalog calls server-side encryption end-to-end', () => {
   const catalogs = tracked(
     'apps/*/messages/*.json',
@@ -79,7 +91,7 @@ test('the roadmap, the assistant and the TanStack pages do not call it end-to-en
     readFileSync(resolve(root, file), 'utf8')
       .split('\n')
       .flatMap((line, index) =>
-        !/^\s*(?:\/\/|\/?\*)/u.test(line) && claimIn(line)
+        !/^\s*(?:\/\/|\/?\*)/u.test(line) && claimInCode(line)
           ? [`${file}:${index + 1}: ${line.trim()}`]
           : []
       )
