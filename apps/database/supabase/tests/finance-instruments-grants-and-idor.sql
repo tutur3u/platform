@@ -474,7 +474,7 @@ select throws_ok(
   'Unknown wallet_transaction link returns identical Resource not found'
 );
 
--- 14. UNIQUE(transaction_id) blocks double-linking the same transaction
+-- 14. A transaction already explained in full cannot be linked again
 insert into public.wallet_transactions (id, amount, description, taken_at, wallet_id)
 values ('16810000-0000-4000-8000-000000009002', 100000000, 'WS A tx', now(), '16810000-0000-4000-8000-000000000101');
 
@@ -499,9 +499,9 @@ select throws_ok(
       'purchase_in',
       'linked'
     )$$,
-  '23505',
-  null,
-  'UNIQUE(transaction_id) prevents double-linking a transaction'
+  '22023',
+  'Linked transaction is smaller than the entries it would pay for',
+  'A fully explained transaction cannot be linked a second time'
 );
 
 -- 15. Cross-workspace lot_id on coupon & disposal matches unknown lot_id (§11.3)
