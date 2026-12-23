@@ -2,57 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { FlagValue } from './args';
 import type { FinanceCommandInput } from './finance';
+import {
+  boolFlag,
+  numFlag,
+  pricePaidFlag,
+  strFlag,
+  tierFlag,
+} from './finance-instruments-flags';
 import { render } from './render';
-
-function strFlag(flags: Record<string, FlagValue>, ...names: string[]) {
-  for (const name of names) {
-    const val = flags[name];
-    if (typeof val === 'string' && val.trim().length > 0) return val.trim();
-  }
-  return undefined;
-}
-
-function boolFlag(flags: Record<string, FlagValue>, ...names: string[]) {
-  for (const name of names) {
-    const val = flags[name];
-    if (val === true || val === 'true') return true;
-  }
-  return false;
-}
-
-function numFlag(flags: Record<string, FlagValue>, ...names: string[]) {
-  const raw = strFlag(flags, ...names);
-  if (raw === undefined) return undefined;
-  const n = Number(raw);
-  if (!Number.isFinite(n)) {
-    throw new Error(`Expected a number for --${names[0]}.`);
-  }
-  return n;
-}
-
-// A flag typed without a usable value is refused, not taken as left out.
-
-/** Tiers are shown from T1, and sent from 0. */
-function tierFlag(flags: Record<string, FlagValue>) {
-  if (flags.tier === undefined) return undefined;
-  const tier = /^t?([1-9]|10)$/iu.exec(strFlag(flags, 'tier') ?? '')?.[1];
-  if (!tier) {
-    throw new Error('Use --tier T1, T2 and so on, as the rate table shows it.');
-  }
-  return Number(tier) - 1;
-}
-
-function pricePaidFlag(flags: Record<string, FlagValue>) {
-  if (flags['price-paid'] === undefined) return undefined;
-  const raw = strFlag(flags, 'price-paid') ?? '';
-  const total = /^\d+$/u.test(raw) ? Number(raw) : 0;
-  if (!Number.isSafeInteger(total) || total < 1) {
-    throw new Error(
-      '--price-paid must be the total paid for the lot, as a whole number.'
-    );
-  }
-  return total;
-}
 
 function parseNeedSpec(raw: string): { amount: number; date: string } {
   const parts = raw.split('@');
@@ -74,16 +31,18 @@ function parseNeedSpec(raw: string): { amount: number; date: string } {
  * Sends a money-recording request under an id the caller can reuse. The server
  * records one id once, so a retry with the same id is safe when the reply was
  * lost. The id goes to stderr first, where it survives a killed process and
- * stays out of --json output.
+ * stays out of --json output. The body is built before that, so a mistyped
+ * option never looks like an entry that may already be recorded.
  */
 async function sendWithRequestId<T>(
   flags: Record<string, FlagValue>,
-  send: (id: string) => Promise<T>
+  body: Record<string, unknown>,
+  send: (body: Record<string, unknown>) => Promise<T>
 ): Promise<T> {
   const id = strFlag(flags, 'id') ?? randomUUID();
   process.stderr.write(`Request id: ${id}\n`);
   try {
-    return await send(id);
+    return await send({ id, ...body });
   } catch (error) {
     const status = (error as { status?: unknown } | null)?.status;
     const refused = typeof status === 'number' && status >= 400 && status < 500;
@@ -290,9 +249,9 @@ export async function handleInstruments(
       const pricePaid = pricePaidFlag(flags);
       const tierIndex = tierFlag(flags);
       render(
-        await sendWithRequestId(flags, (id) =>
-          api.createLot(workspaceId, {
-            id,
+        await sendWithRequestId(
+          flags,
+          {
             product_id: productId,
             quantity: qty,
             purchase_date: date,
@@ -307,7 +266,8 @@ export async function handleInstruments(
             is_confidential: boolFlag(flags, 'confidential'),
             funding_wallet_id: strFlag(flags, 'from-wallet') ?? null,
             link_to_transaction_id: strFlag(flags, 'link-transaction') ?? null,
-          })
+          },
+          (body) => api.createLot(workspaceId, body)
         ),
         { financeResource: 'instruments-lots', group: 'finance', json }
       );
@@ -423,9 +383,9 @@ export async function handleInstruments(
       }
 
       render(
-        await sendWithRequestId(flags, (id) =>
-          api.disposeLot(workspaceId, arg, {
-            id,
+        await sendWithRequestId(
+          flags,
+          {
             disposal_date: date,
             quantity,
             counterparty_name: counterparty,
@@ -433,7 +393,8 @@ export async function handleInstruments(
             received_amount: received ?? null,
             accept_bank_figure: boolFlag(flags, 'accept-bank-figure'),
             source: 'cli',
-          })
+          },
+          (body) => api.disposeLot(workspaceId, arg, body)
         ),
         { financeResource: 'instruments-disposal', group: 'finance', json }
       );
@@ -485,15 +446,16 @@ export async function handleInstruments(
         throw new Error('coupons add requires --date and --amount.');
       }
       render(
-        await sendWithRequestId(flags, (id) =>
-          api.recordCoupon(workspaceId, arg, {
-            id,
+        await sendWithRequestId(
+          flags,
+          {
             pay_date: date,
             amount_per_certificate: amount,
             receiving_wallet_id: strFlag(flags, 'to-wallet') ?? null,
             source: strFlag(flags, 'description') ? 'receipt' : 'manual',
             receipt_description: strFlag(flags, 'description') ?? null,
-          })
+          },
+          (body) => api.recordCoupon(workspaceId, arg, body)
         ),
         { financeResource: 'instruments-coupons', group: 'finance', json }
       );

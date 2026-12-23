@@ -68,7 +68,10 @@ export function parseArgs(
   args: string[],
   validFlags:
     | ReadonlySet<string>
-    | ((group: string | undefined) => ReadonlySet<string>) = argumentFlags
+    | ((
+        group: string | undefined,
+        resource?: string
+      ) => ReadonlySet<string>) = argumentFlags
 ): ParsedArgs {
   const flags: Record<string, FlagValue> = {};
   const positionals: string[] = [];
@@ -90,7 +93,7 @@ export function parseArgs(
     const key = rawKey || '';
     const allowedFlags =
       typeof validFlags === 'function'
-        ? validFlags(positionals[0])
+        ? validFlags(positionals[0], positionals[1])
         : validFlags;
     if (/\s/u.test(key) || !allowedFlags.has(key))
       throw InvalidFlagError.unknown(key, allowedFlags, precedingFlag);
