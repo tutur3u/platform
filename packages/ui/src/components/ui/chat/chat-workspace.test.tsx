@@ -60,7 +60,6 @@ vi.mock('./chat-sidebar', () => ({
 vi.mock('./chat-workspace-header', () => ({
   ChatHeader: () => null,
   EmptyConversationState: () => null,
-  LinkedConversationState: () => null,
 }));
 vi.mock('./create-conversation-dialog', () => ({
   CreateConversationDialog: () => null,

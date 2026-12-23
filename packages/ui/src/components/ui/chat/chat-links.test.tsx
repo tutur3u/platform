@@ -3,6 +3,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import type { ChatConversation } from '@tuturuuu/internal-api';
 import { type Ref, useEffect, useSyncExternalStore } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toast } from '../sonner';
 import { ChatSidebarPanel } from './chat-sidebar-panel';
 import { ChatWorkspace } from './chat-workspace';
 import { chatQueryKeys } from './query-keys';
@@ -450,6 +451,73 @@ describe('an archived chat', () => {
     await waitFor(() => expect(state.create).toHaveBeenCalled());
     expect(await screen.findByText('restore_chat')).toBeTruthy();
     expect(state.mounted).toEqual([]);
+  });
+
+  it('does not open another chat that the server restored instead', async () => {
+    const failed = vi.spyOn(toast, 'error');
+    const direct = { members: [other] as never, type: 'direct' as const };
+    state.archived = [chat(500, { ...direct, archivedAt })];
+    state.create.mockResolvedValue({ conversation: chat(400, direct) });
+    openLink(link(500));
+    await screen.findByText('restore_chat');
+    press('restore_chat');
+    await waitFor(() =>
+      expect(failed).toHaveBeenCalledWith('restore_chat_failed', {
+        description: undefined,
+      })
+    );
+    expect(screen.getByTestId('chosen').textContent).toBe(id(500));
+    expect(screen.getByText('restore_chat')).toBeTruthy();
+    expect(state.mounted).toEqual([]);
+  });
+
+  it('does not pull the person back from the chat they moved to', async () => {
+    const direct = { members: [other] as never, type: 'direct' as const };
+    state.archived = [chat(500, { ...direct, archivedAt })];
+    let answer = () => {};
+    state.create.mockReturnValue(
+      new Promise((resolve) => {
+        answer = () => resolve({ conversation: chat(500, direct) });
+      })
+    );
+    openLink(link(500));
+    await screen.findByText('restore_chat');
+    press('restore_chat');
+    await waitFor(() => expect(state.create).toHaveBeenCalled());
+    press('choose 5');
+    await opened(5);
+    await act(async () => answer());
+    await opened(5);
+    expect(screen.getByTestId('chosen').textContent).toBe(id(5));
+    expect(state.mounted).toEqual([id(5)]);
+  });
+
+  it('stays restored when an older lookup answers late', async () => {
+    const direct = { members: [other] as never, type: 'direct' as const };
+    state.archived = [chat(500, { ...direct, archivedAt })];
+    state.create.mockResolvedValue({ conversation: chat(500, direct) });
+    openLink(link(500));
+    await screen.findByText('restore_chat');
+    const list = state.list.getMockImplementation();
+    let late = () => {};
+    state.list.mockImplementation(async (...args) => {
+      const page = await list?.(...args);
+      if (args[1].limit === 100)
+        await new Promise<void>((resolve) => {
+          late = resolve;
+        });
+      return page;
+    });
+    const queryKey = chatQueryKeys.linkedConversation('ws', id(500), 'all');
+    void client.refetchQueries({ queryKey });
+    await waitFor(() => expect(client.isFetching({ queryKey })).toBe(1));
+    press('restore_chat');
+    await opened(500);
+    // The late one goes on to the archived chats, where it finds the old state.
+    state.list.mockImplementation(async (...args) => list?.(...args));
+    await act(async () => late());
+    await opened(500);
+    expect(screen.queryByText('conversation_is_archived')).toBeNull();
   });
 
   it('closes when it is archived on another device', async () => {

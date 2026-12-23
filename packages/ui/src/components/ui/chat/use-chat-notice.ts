@@ -18,7 +18,6 @@ export function useChatNotice({
   conversation,
   currentUserId,
   linked,
-  onOpen,
   onShowConversations,
   requested,
   wsId,
@@ -29,7 +28,6 @@ export function useChatNotice({
     ReturnType<typeof useLinkedConversation>,
     'failed' | 'pending' | 'retry' | 'retrying'
   >;
-  onOpen: (conversationId: string) => void;
   onShowConversations: () => void;
   /** True when the address names a conversation. */
   requested: boolean;
@@ -50,19 +48,26 @@ export function useChatNotice({
   const other = others.length === 1 ? others[0]?.userId : undefined;
   const restoreWith = other && isPostgresUuid(other) ? other : undefined;
 
-  async function restore(participantUserId: string) {
+  async function restore(archivedId: string, participantUserId: string) {
     try {
       const { conversation: restored } = await createConversation.mutateAsync({
         participantUserIds: [participantUserId],
         type: 'direct',
       });
+      // Two people may have several direct chats from Chat's first days, and the
+      // server brings back the oldest. That is not the one shown here.
+      if (restored.id !== archivedId)
+        throw new Error('Another direct chat was restored');
       // The lookup may still hold the archived one, and an old chat is not
-      // among the newest ones in the list.
-      queryClient.setQueryData(
-        chatQueryKeys.linkedConversation(wsId, restored.id, 'all'),
-        restored
+      // among the newest ones in the list. One that is running would put the
+      // archived one back.
+      const queryKey = chatQueryKeys.linkedConversation(
+        wsId,
+        restored.id,
+        'all'
       );
-      onOpen(restored.id);
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData(queryKey, restored);
     } catch (error) {
       toast.error(t('restore_chat_failed'), {
         description: getCreateConversationErrorDescription(error, t),
@@ -76,13 +81,13 @@ export function useChatNotice({
   };
 
   let notice: ChatNotice | null = null;
-  if (isArchivedPersonalChat(conversation)) {
+  if (conversation && isArchivedPersonalChat(conversation)) {
     notice = {
       action: restoreWith
         ? {
             busy: createConversation.isPending,
             label: t('restore_chat'),
-            onClick: act(() => void restore(restoreWith)),
+            onClick: act(() => void restore(conversation.id, restoreWith)),
           }
         : undefined,
       description: t(

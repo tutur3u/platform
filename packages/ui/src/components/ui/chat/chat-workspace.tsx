@@ -335,7 +335,6 @@ export function ChatWorkspace({
     conversation: selectedConversation,
     currentUserId,
     linked,
-    onOpen: selectConversation,
     onShowConversations: () =>
       replaceChatSelection({
         conversationId: null,
