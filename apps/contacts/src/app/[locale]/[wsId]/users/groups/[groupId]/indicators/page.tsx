@@ -223,7 +223,7 @@ async function getUserData(wsId: string, groupId: string) {
         count: 'exact',
       }
     )
-    .select('*')
+    .select('id, full_name')
     .order('full_name', { ascending: true, nullsFirst: false });
 
   const { data, error, count } = await queryBuilder;

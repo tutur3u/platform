@@ -52,6 +52,7 @@ export const GET = withSessionAuth(
         },
         { count: 'exact' }
       )
+      .select('id, full_name, display_name, email, avatar_url')
       .order('full_name', { ascending: true, nullsFirst: false })
       .order('display_name', { ascending: true, nullsFirst: false })
       .range(from, from + limit - 1);
