@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  ADDED_SECRET_NAMES,
   SECRET_CHAIN_CAP,
   SECRET_CHAIN_CHECKS,
   SECRET_CHAIN_FAILURES as FAIL,
@@ -119,6 +120,24 @@ for (const count of [1, 2, 3, SECRET_CHAIN_CAP]) {
   });
 }
 
+test('a secret write may add the secret of the browser check', async () => {
+  const value = chain({
+    edit: (versions) => {
+      versions.at(-1).resources.bindings.push({
+        name: 'TURNSTILE_SECRET_KEY',
+        type: 'secret_text',
+      });
+    },
+  });
+  const { servingSourceSha, secretRelease } = await proofOf(value);
+  assert.equal(servingSourceSha, null);
+  assert.equal(secretRelease?.sha, releasedSha);
+});
+
+test('the names a secret write may add are exactly the reviewed ones', () => {
+  assert.deepEqual([...ADDED_SECRET_NAMES], ['TURNSTILE_SECRET_KEY']);
+});
+
 test('an annotated serving version keeps today’s proof and walks nothing', async () => {
   const value = chain({ count: 0 });
   assert.deepEqual(await proofOf(value), { servingSourceSha: releasedSha });
@@ -151,6 +170,49 @@ const refusals = [
         name: 'OTHER_SECRET',
         type: 'secret_text',
       });
+    },
+    FAIL.secretName,
+  ],
+  [
+    'an add-only name that is not secret_text',
+    (versions) => {
+      versions.at(-1).resources.bindings.push({
+        name: 'TURNSTILE_SECRET_KEY',
+        type: 'plain_text',
+        text: 'x',
+      });
+    },
+    FAIL.secretType,
+  ],
+  [
+    'an add-only name with an extra field',
+    (versions) => {
+      versions.at(-1).resources.bindings.push({
+        name: 'TURNSTILE_SECRET_KEY',
+        type: 'secret_text',
+        text: 'x',
+      });
+    },
+    FAIL.secretType,
+  ],
+  [
+    'an add-only name removed again',
+    (versions) => {
+      versions[0].resources.bindings.push({
+        name: 'TURNSTILE_SECRET_KEY',
+        type: 'secret_text',
+      });
+    },
+    FAIL.secretName,
+  ],
+  [
+    'an add-only name that turns into another type',
+    (versions) => {
+      for (const [index, version] of versions.entries())
+        version.resources.bindings.push({
+          name: 'TURNSTILE_SECRET_KEY',
+          type: index === versions.length - 1 ? 'secret_key' : 'secret_text',
+        });
     },
     FAIL.secretName,
   ],
