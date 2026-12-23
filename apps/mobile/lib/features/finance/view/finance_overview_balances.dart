@@ -98,17 +98,25 @@ class _TotalCard extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: AlignmentDirectional.centerStart,
-            child: FinanceAmountText(
-              state.totalBalance,
-              state.workspaceCurrency,
-              approximate: state.hasCrossCurrencyWallets,
-              color: ink,
-              style: tokens.typography.numeric.copyWith(
-                fontSize: 26,
-                height: 32 / 26,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
+            child: state.isTotalHidden
+                ? Text(
+                    l10n.financeBalanceHidden,
+                    style: tokens.typography.ui.copyWith(
+                      color: ink,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  )
+                : FinanceAmountText(
+                    state.totalBalance,
+                    state.workspaceCurrency,
+                    approximate: state.hasCrossCurrencyWallets,
+                    color: ink,
+                    style: tokens.typography.numeric.copyWith(
+                      fontSize: 26,
+                      height: 32 / 26,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
           ),
           const SizedBox(height: 2),
           Text(

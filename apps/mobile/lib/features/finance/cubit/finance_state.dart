@@ -41,6 +41,10 @@ class FinanceState extends Equatable {
   int get hiddenBalanceCount =>
       wallets.where((wallet) => wallet.isBalanceHidden).length;
 
+  /// Whether no wallet is left to add up, so there is no total to show.
+  bool get isTotalHidden =>
+      wallets.isNotEmpty && hiddenBalanceCount == wallets.length;
+
   double get totalBalance {
     if (!hasWorkspaceCurrency) {
       return 0;

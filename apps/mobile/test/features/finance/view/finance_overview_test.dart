@@ -84,20 +84,20 @@ void main() {
     );
     addTearDown(preferences.close);
     await preferences.toggleShowAmounts();
+    final hidden = Wallet.fromJson(const {
+      'id': 'hidden',
+      'name': 'Payroll',
+      'balance': null,
+      'is_balance_hidden': true,
+    });
     final state = FinanceState(
       workspaceCurrency: 'USD',
       wallets: [
         const Wallet(id: 'open', name: 'Everyday', balance: 50),
-        Wallet.fromJson(const {
-          'id': 'hidden',
-          'name': 'Payroll',
-          'balance': null,
-          'is_balance_hidden': true,
-        }),
+        hidden,
       ],
     );
-
-    await tester.pumpThemedHome(
+    Future<void> pumpOverview(FinanceState state) => tester.pumpThemedHome(
       BlocProvider.value(
         value: preferences,
         child: FinanceOverviewContent(
@@ -109,10 +109,26 @@ void main() {
       ),
     );
 
+    await pumpOverview(state);
+
     expect(state.totalBalance, 50);
     expect(find.text('2 wallets · 1 balance hidden'), findsOneWidget);
     expect(find.text('Balance hidden'), findsOneWidget);
-    expect(Wallet.fromJson(state.wallets.last.toJson()), state.wallets.last);
+    expect(Wallet.fromJson(hidden.toJson()), hidden);
+
+    await pumpOverview(
+      FinanceState(workspaceCurrency: 'USD', wallets: [hidden]),
+    );
+
+    final total = find.byKey(const ValueKey('finance-total-card'));
+    expect(
+      find.descendant(of: total, matching: find.text('Balance hidden')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: total, matching: find.byType(FinanceAmountText)),
+      findsNothing,
+    );
   });
 
   for (final sorbet in [null, const SorbetTheme()]) {
