@@ -162,16 +162,20 @@ test('an unsupported second step returns to sign-in with guidance', async () => 
   expect(screen.queryByText('Reading')).toBeNull();
 });
 
-test('second step rate limit is shown', async () => {
+test.each([
+  [45, /45 seconds/],
+  [899, /15 minutes/],
+  [23.5 * 3600, /24 hours/],
+])('a wait of %i seconds is shown', async (retryAfter, message) => {
   const auth = needsCode();
   auth.nextMfaFailure = {
     status: 'failed',
     failure: 'rateLimited',
-    retryAfter: 45,
+    retryAfter,
   };
   await renderApp({ auth });
   await signIn('p@example.test');
   await submitCode('654321');
-  expect(screen.getByText(/45 seconds/)).toBeOnTheScreen();
+  expect(screen.getByText(message)).toBeOnTheScreen();
   expect(screen.getByText('Two-step verification')).toBeOnTheScreen();
 });

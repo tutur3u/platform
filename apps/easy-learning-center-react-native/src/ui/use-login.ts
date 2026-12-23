@@ -16,6 +16,19 @@ type Field = 'email' | 'password' | 'code';
 const emailPattern = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const sixDigits = /^\d{6}$/;
 
+/** The server's waits reach from seconds to a day. */
+function waitMessage(seconds: number): LoginError {
+  if (seconds <= 90) {
+    return { key: 'retryAfter', args: { seconds: String(seconds) } };
+  }
+  const minutes = Math.ceil(seconds / 60);
+  if (minutes <= 90) {
+    return { key: 'retryAfterMinutes', args: { minutes: String(minutes) } };
+  }
+  const hours = String(Math.ceil(minutes / 60));
+  return { key: 'retryAfterHours', args: { hours } };
+}
+
 function failureMessage(
   result: Extract<AuthResult, { status: 'failed' }>
 ): LoginError {
@@ -23,10 +36,7 @@ function failureMessage(
     case 'invalidCredentials':
       return { key: 'signInFailed', refused: true };
     case 'rateLimited':
-      return {
-        key: 'retryAfter',
-        args: { seconds: String(result.retryAfter ?? 60) },
-      };
+      return waitMessage(result.retryAfter ?? 60);
     case 'securityCheck':
       return { key: 'securityCheckRejected' };
     case 'mfaRequired':
