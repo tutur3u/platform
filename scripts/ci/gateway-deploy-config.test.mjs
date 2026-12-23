@@ -485,8 +485,12 @@ test('names the Worker and required secrets for OpenNext and vinext families', (
   const vinext = vinextTable();
   assert.deepEqual(familySpec('api-core', families, vinext), {
     worker: 'tuturuuu-web-vinext-api-core',
-    required: vinext.requiredSecrets,
+    required: [...vinext.requiredSecrets, 'TURNSTILE_SECRET_KEY'],
   });
+  assert.deepEqual(
+    familySpec('public-auth', families, vinext).required,
+    vinext.requiredSecrets
+  );
   assert.ok(vinext.requiredSecrets.includes('SUPABASE_SECRET_KEY'));
   assert.equal(
     familySpec('public-docs', families, vinext).worker,

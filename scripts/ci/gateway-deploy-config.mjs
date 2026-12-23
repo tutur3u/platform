@@ -378,8 +378,9 @@ export function deployConfig(
 
 /**
  * The Worker a flagged family id names and the secret names it must hold: a
- * vinext family's `worker` and its table's `requiredSecrets`, or an OpenNext
- * family's `tuturuuu-web-<id>` and its committed Worker config.
+ * vinext family's `worker` with the `requiredSecrets` of the table and of its
+ * own entry, or an OpenNext family's `tuturuuu-web-<id>` and its committed
+ * Worker config.
  */
 export function familySpec(
   id,
@@ -397,7 +398,10 @@ export function familySpec(
   if (vinextFamily) {
     return {
       worker: vinextFamily.worker,
-      required: vinext.requiredSecrets ?? [],
+      required: [
+        ...(vinext.requiredSecrets ?? []),
+        ...(vinextFamily.requiredSecrets ?? []),
+      ],
     };
   }
   const family = openNext.families.find((candidate) => candidate.id === id);

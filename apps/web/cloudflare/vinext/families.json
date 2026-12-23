@@ -9,6 +9,7 @@
     {
       "id": "api-core",
       "worker": "tuturuuu-web-vinext-api-core",
+      "requiredSecrets": ["TURNSTILE_SECRET_KEY"],
       "kind": "api",
       "enabled": true,
       "held": null,
