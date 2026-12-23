@@ -26,42 +26,27 @@ Future<void> pumpHelp(
 );
 
 void main() {
-  testWidgets('code sign-in shows center contacts on the email step only', (
+  testWidgets('code sign-in never says whether the email is registered', (
     tester,
   ) async {
     await pumpApp(tester, auth: FakeAuth(), backend: twoChildren());
     expect(find.byType(ContactHelp), findsNothing);
     await tester.tap(find.text('Email me a sign-in code instead'));
     await tester.pump();
-    expect(find.byType(ContactHelp), findsOneWidget);
+    expect(find.textContaining('Email not registered with'), findsOneWidget);
     await tester.enterText(
       find.byKey(const Key('emailField')),
-      'known@example.test',
+      'person@example.test',
     );
     await submit(tester);
     expect(find.byKey(const Key('codeField')), findsOneWidget);
-    expect(find.byType(ContactHelp), findsNothing);
-  });
-
-  testWidgets('an unknown email stays on the email step with contacts', (
-    tester,
-  ) async {
-    await pumpApp(
-      tester,
-      auth: FakeAuth()
-        ..nextResult = const AuthResult.failed(AuthFailure.accountNotFound),
-      backend: twoChildren(),
+    expect(
+      find.text(
+        'If person@example.test is registered, a 6-digit code is on its way.',
+      ),
+      findsOneWidget,
     );
-    await tester.tap(find.text('Email me a sign-in code instead'));
-    await tester.pump();
-    await tester.enterText(
-      find.byKey(const Key('emailField')),
-      'unknown@example.test',
-    );
-    await submit(tester);
-    expect(find.byKey(const Key('codeField')), findsNothing);
-    expect(find.textContaining('This email is not registered'), findsOneWidget);
-    expect(find.textContaining('Email not registered with'), findsNothing);
+    expect(find.textContaining('No code? Contact'), findsOneWidget);
     expect(find.text(CenterContact.email), findsOneWidget);
     expect(find.text(CenterContact.phone), findsOneWidget);
   });

@@ -25,10 +25,6 @@ class ParentUser {
 
 enum AuthFailure {
   invalidCredentials,
-
-  /// No account uses this email. The center provides accounts; the app never
-  /// creates one.
-  accountNotFound,
   rateLimited,
 
   /// The platform rejected or did not receive a security check token.
@@ -406,9 +402,6 @@ AuthResult mapAuthResponse(http.Response response) {
       response.statusCode < 300 &&
       json['error'] == null) {
     return const AuthResult.ok();
-  }
-  if (response.statusCode == 404 && json['code'] == 'account_not_found') {
-    return const AuthResult.failed(AuthFailure.accountNotFound);
   }
   final error = json['error'];
   if (response.statusCode == 400 &&

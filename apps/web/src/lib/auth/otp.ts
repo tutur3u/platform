@@ -1,3 +1,4 @@
+import { getCloudflareContext } from '@opennextjs/cloudflare/cloudflare-context';
 import {
   isTurnstileError,
   resolveTurnstileToken,
@@ -42,6 +43,7 @@ import {
   isBrowserRequest,
   refuseMobileSessionForBrowser,
 } from './browser-request';
+import { createAuthDiagnosticCode, logAuthDiagnostic } from './diagnostics';
 import { shouldBypassSupabaseAuthCaptchaForDev } from './local-e2e';
 import { prepareNormalAuthRecoveryOverrideUse } from './recovery';
 import { issueCredentialAfterMobileLogin } from './mastermind-mobile-provenance';
@@ -50,9 +52,6 @@ export const OTP_UNAVAILABLE_ERROR =
   'Verification code sign-in is unavailable right now.';
 export const OTP_SEND_GENERIC_ERROR =
   'Unable to send a verification code right now.';
-export const OTP_ACCOUNT_NOT_FOUND_ERROR =
-  'No account is registered with this email.';
-export const OTP_ACCOUNT_NOT_FOUND_CODE = 'account_not_found';
 export const OTP_VERIFY_GENERIC_ERROR =
   'Verification failed. Please try again.';
 export const OTP_SPAM_BLOCK_ERROR = 'Unable to continue right now.';
@@ -65,7 +64,8 @@ export const OtpSendRequestSchema = z
     locale: z.string().max(MAX_CODE_LENGTH).optional(),
     deviceId: z.string().max(MAX_LONG_TEXT_LENGTH).optional(),
     captchaToken: z.string().max(MAX_LONG_TEXT_LENGTH).optional(),
-    // Apps whose accounts are provisioned elsewhere never create one here.
+    // Apps whose accounts are provisioned elsewhere never create one here, and
+    // get the same answer whether or not the email has an account.
     signInOnly: z.boolean().optional(),
     client: z.enum(['web', 'mobile', 'tulearn']),
     platform: z.enum(['ios', 'android']).optional(),
@@ -273,6 +273,150 @@ export async function getPublicOtpSettings({
   return { otpEnabled: availability.otpEnabled };
 }
 
+interface OtpDelivery {
+  classification: ReturnType<typeof classifyPotentialSpamUserAgent>;
+  context: OtpRequestContext;
+  email: string;
+  input: z.infer<typeof OtpSendRequestSchema>;
+  ipAddress: string;
+  turnstile: ReturnType<typeof resolveTurnstileToken>;
+  userAgent: string | null;
+}
+
+async function logSendFailure(
+  { context, email, input, ipAddress, userAgent }: OtpDelivery,
+  metadata: Record<string, unknown> & { stage: string }
+) {
+  await logAbuseEvent(ipAddress, 'otp_send', {
+    email,
+    endpoint: context.endpoint,
+    success: false,
+    userAgent: userAgent || undefined,
+    metadata: {
+      client: input.client,
+      platform: input.platform,
+      ...metadata,
+    },
+  });
+}
+
+/** Applies a staff recovery override, or else checks for a delivery block. */
+async function checkEmailDelivery(delivery: OtpDelivery) {
+  const { classification, email, input } = delivery;
+  const recoveryOverride = await prepareNormalAuthRecoveryOverrideUse({
+    email,
+    metadata: {
+      client: input.client,
+      platform: input.platform,
+      stage: 'otp_send',
+    },
+  });
+  if (recoveryOverride) {
+    return { isBlocked: false, recoveryOverride };
+  }
+
+  const { blockType, isBlocked } = await checkEmailInfrastructureBlocked(email);
+  if (isBlocked) {
+    await logSendFailure(delivery, {
+      blockType,
+      stage: 'infrastructure_block',
+      uaMatchedPattern: classification.matchedPattern,
+      uaReason: classification.reason,
+      uaRiskLevel: classification.riskLevel,
+    });
+  }
+  return { isBlocked, recoveryOverride: null };
+}
+
+/** Emails a code, creating the account first unless the app forbids it. */
+async function requestCode(
+  delivery: OtpDelivery
+): Promise<OtpFailureResult | VerifyOtpSuccessResult> {
+  const { context, email, input, ipAddress, turnstile, userAgent } = delivery;
+  const userId = await checkIfUserExists({ email });
+  if (!userId && input.signInOnly) {
+    await logSendFailure(delivery, { stage: 'account_not_found' });
+    return createGenericSendErrorResult();
+  }
+
+  // A sign-in-only send must not set a cookie: only known emails would get one.
+  const supabase =
+    turnstile.shouldBypassForDev || input.signInOnly
+      ? createDetachedClient({ userAgent })
+      : await createClient(context.request);
+  const metadata = buildOtpMetadata({
+    client: input.client,
+    deviceId: input.deviceId,
+    locale: input.locale || 'en',
+    platform: input.platform,
+  });
+
+  const { error } = userId
+    ? await supabase.auth.signInWithOtp({
+        email,
+        options: {
+          data: metadata,
+          // Supabase creates missing users by default, so a stale lookup must
+          // not turn a sign-in into a sign-up.
+          ...(input.signInOnly ? { shouldCreateUser: false } : {}),
+          ...turnstile.captchaOptions,
+        },
+      })
+    : await supabase.auth.signUp({
+        email,
+        password: generateRandomPassword(),
+        options: {
+          data: metadata,
+          ...turnstile.captchaOptions,
+        },
+      });
+
+  if (error) {
+    await logSendFailure(delivery, {
+      code: error.code,
+      message: error.message,
+      stage: userId ? 'sign_in_with_otp' : 'sign_up',
+      status: error.status,
+    });
+    return createGenericSendErrorResult();
+  }
+
+  await recordOTPSendSuccess(ipAddress, email);
+
+  return {
+    body: { success: true },
+    status: 200,
+  };
+}
+
+/** The response does not wait for this, so only the logs say how it ended. */
+async function requestSignInOnlyCode(delivery: OtpDelivery) {
+  try {
+    const { isBlocked } = await checkEmailDelivery(delivery);
+    if (!isBlocked) await requestCode(delivery);
+  } catch (error) {
+    logAuthDiagnostic({
+      authMethod: 'otp',
+      client: delivery.input.client,
+      code: createAuthDiagnosticCode('otp_send'),
+      error,
+      message: 'Sign-in-only OTP send failed',
+      platform: delivery.input.platform,
+      route: delivery.context.endpoint,
+      stage: 'otp_send',
+    });
+  }
+}
+
+/** Keeps the Worker alive for a task the response does not wait for. */
+function finishInBackground(task: Promise<void>) {
+  try {
+    getCloudflareContext().ctx.waitUntil(task);
+  } catch {
+    // Outside a Worker, the server process outlives the request.
+  }
+}
+
 export async function sendOtp(
   input: z.infer<typeof OtpSendRequestSchema>,
   context: OtpRequestContext
@@ -290,7 +434,6 @@ export async function sendOtp(
     return createUnavailableResult();
   }
 
-  const normalizedLocale = input.locale || 'en';
   let validatedEmail: string;
   try {
     validatedEmail = await validateEmail(input.email);
@@ -316,48 +459,32 @@ export async function sendOtp(
     );
   }
 
-  const ipAddress = suspiciousAgentCheck.ipAddress;
-  const userAgent = suspiciousAgentCheck.userAgent;
-  const recoveryOverride = await prepareNormalAuthRecoveryOverrideUse({
+  const { classification, ipAddress, userAgent } = suspiciousAgentCheck;
+  const delivery: OtpDelivery = {
+    classification,
+    context,
     email: validatedEmail,
-    metadata: {
-      client: input.client,
-      platform: input.platform,
-      stage: 'otp_send',
-    },
-  });
+    input,
+    ipAddress,
+    turnstile,
+    userAgent,
+  };
 
-  if (!recoveryOverride) {
-    const infrastructureCheck =
-      await checkEmailInfrastructureBlocked(validatedEmail);
-    if (infrastructureCheck.isBlocked) {
-      await logAbuseEvent(ipAddress, 'otp_send', {
-        email: validatedEmail,
-        endpoint: context.endpoint,
-        success: false,
-        userAgent: userAgent || undefined,
-        metadata: {
-          blockType: infrastructureCheck.blockType,
-          client: input.client,
-          platform: input.platform,
-          stage: 'infrastructure_block',
-          uaMatchedPattern: suspiciousAgentCheck.classification.matchedPattern,
-          uaReason: suspiciousAgentCheck.classification.reason,
-          uaRiskLevel: suspiciousAgentCheck.classification.riskLevel,
-        },
-      });
-      return createGenericSendErrorResult();
-    }
+  // Sign-in-only requests must not reveal whether the email has an account,
+  // a delivery block or a recovery override. The response never waits for any
+  // of that, so its content and timing are the same for every email. The send
+  // limits count every email alike.
+  let limitedEmail: string | undefined = validatedEmail;
+  if (!input.signInOnly) {
+    const { isBlocked, recoveryOverride } = await checkEmailDelivery(delivery);
+    if (isBlocked) return createGenericSendErrorResult();
+    if (recoveryOverride) limitedEmail = undefined;
   }
 
-  const abuseCheck = await checkOTPSendAllowed(
-    ipAddress,
-    recoveryOverride ? undefined : validatedEmail,
-    {
-      route: context.endpoint,
-      source: 'otp-send',
-    }
-  );
+  const abuseCheck = await checkOTPSendAllowed(ipAddress, limitedEmail, {
+    route: context.endpoint,
+    source: 'otp-send',
+  });
   if (!abuseCheck.allowed) {
     return {
       body: {
@@ -369,104 +496,15 @@ export async function sendOtp(
     };
   }
 
-  const userId = await checkIfUserExists({ email: validatedEmail });
-  // This answer reveals whether an email has an account, so it stays behind
-  // the security check and the send limits above.
-  if (!userId && input.signInOnly) {
-    await logAbuseEvent(ipAddress, 'otp_send', {
-      email: validatedEmail,
-      endpoint: context.endpoint,
-      success: false,
-      userAgent: userAgent || undefined,
-      metadata: {
-        client: input.client,
-        platform: input.platform,
-        stage: 'account_not_found',
-      },
-    });
+  if (input.signInOnly) {
+    finishInBackground(requestSignInOnlyCode(delivery));
     return {
-      body: {
-        code: OTP_ACCOUNT_NOT_FOUND_CODE,
-        error: OTP_ACCOUNT_NOT_FOUND_ERROR,
-      },
-      status: 404,
+      body: { success: true },
+      status: 200,
     };
   }
 
-  const supabase = turnstile.shouldBypassForDev
-    ? createDetachedClient({ userAgent })
-    : await createClient(context.request);
-  const metadata = buildOtpMetadata({
-    client: input.client,
-    deviceId: input.deviceId,
-    locale: normalizedLocale,
-    platform: input.platform,
-  });
-
-  if (userId) {
-    const { error } = await supabase.auth.signInWithOtp({
-      email: validatedEmail,
-      options: {
-        data: metadata,
-        // Supabase creates missing users by default, so a stale lookup must
-        // not turn a sign-in into a sign-up.
-        ...(input.signInOnly ? { shouldCreateUser: false } : {}),
-        ...turnstile.captchaOptions,
-      },
-    });
-
-    if (error) {
-      await logAbuseEvent(ipAddress, 'otp_send', {
-        email: validatedEmail,
-        endpoint: context.endpoint,
-        success: false,
-        userAgent: userAgent || undefined,
-        metadata: {
-          client: input.client,
-          code: error.code,
-          message: error.message,
-          platform: input.platform,
-          stage: 'sign_in_with_otp',
-          status: error.status,
-        },
-      });
-      return createGenericSendErrorResult();
-    }
-  } else {
-    const { error } = await supabase.auth.signUp({
-      email: validatedEmail,
-      password: generateRandomPassword(),
-      options: {
-        data: metadata,
-        ...turnstile.captchaOptions,
-      },
-    });
-
-    if (error) {
-      await logAbuseEvent(ipAddress, 'otp_send', {
-        email: validatedEmail,
-        endpoint: context.endpoint,
-        success: false,
-        userAgent: userAgent || undefined,
-        metadata: {
-          client: input.client,
-          code: error.code,
-          message: error.message,
-          platform: input.platform,
-          stage: 'sign_up',
-          status: error.status,
-        },
-      });
-      return createGenericSendErrorResult();
-    }
-  }
-
-  await recordOTPSendSuccess(ipAddress, validatedEmail);
-
-  return {
-    body: { success: true },
-    status: 200,
-  };
+  return requestCode(delivery);
 }
 
 export async function verifyOtp(

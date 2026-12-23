@@ -33,7 +33,7 @@ class AppStrings {
       'useCodeInstead': 'Email me a sign-in code instead',
       'usePasswordInstead': 'Sign in with a password instead',
       'sendCode': 'Send code',
-      'codeSent': 'We sent a 6-digit code to {email}.',
+      'codeSent': 'If {email} is registered, a 6-digit code is on its way.',
       'code': 'Sign-in code',
       'codeInvalid': 'Enter the 6-digit code.',
       'verifyCode': 'Verify and sign in',
@@ -61,9 +61,7 @@ class AppStrings {
       'contactHelp':
           'Email not registered with EASY Learning Center? Contact the '
           'center for help.',
-      'emailNotRegistered':
-          'This email is not registered. Contact EASY Learning Center for '
-          'help.',
+      'codeMissing': 'No code? Contact EASY Learning Center for help.',
       'copied': 'Copied {value}',
       'mfaTitle': 'Two-step verification',
       'mfaBody':
@@ -149,7 +147,8 @@ class AppStrings {
       'useCodeInstead': 'Gửi mã đăng nhập qua email',
       'usePasswordInstead': 'Đăng nhập bằng mật khẩu',
       'sendCode': 'Gửi mã',
-      'codeSent': 'Chúng tôi đã gửi mã 6 chữ số đến {email}.',
+      'codeSent':
+          'Nếu {email} đã được đăng ký, mã 6 chữ số sẽ sớm được gửi đến.',
       'code': 'Mã đăng nhập',
       'codeInvalid': 'Nhập mã 6 chữ số.',
       'verifyCode': 'Xác minh và đăng nhập',
@@ -177,9 +176,9 @@ class AppStrings {
       'contactHelp':
           'Email chưa được đăng ký tại EASY Learning Center? Hãy liên hệ '
           'trung tâm để được hỗ trợ.',
-      'emailNotRegistered':
-          'Email này chưa được đăng ký. Hãy liên hệ EASY Learning Center '
-          'để được hỗ trợ.',
+      'codeMissing':
+          'Không nhận được mã? Hãy liên hệ EASY Learning Center để được hỗ '
+          'trợ.',
       'copied': 'Đã sao chép {value}',
       'mfaTitle': 'Xác minh hai bước',
       'mfaBody':

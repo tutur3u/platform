@@ -139,17 +139,20 @@ new link requires fresh verification and separate releases. The center can
 also withdraw an individual item without removing the child.
 
 The Flutter app never creates accounts. It sends `signInOnly: true` to
-`/api/v1/auth/otp/send`, which answers an email without a Tuturuuu account with
-`404` and code `account_not_found`, sends no code and creates nothing. The app
-then says the email is not registered and shows the center's support email and
-phone number. The email step and a refused password sign-in show the same
-contacts. The other Tuturuuu apps omit the field, so their email codes still
-sign new users up. A new parent gets a Tuturuuu account there first.
+`/api/v1/auth/otp/send`, which then gives every email the same `200` answer. An
+email without a Tuturuuu account gets no code, and nothing is created. The app
+says a code is on its way if the email is registered, and shows the center's
+support email and phone number. The email step and a refused password sign-in
+show the same contacts. The other Tuturuuu apps omit the field, so their email
+codes still sign new users up. A new parent gets a Tuturuuu account there first.
 
-The answer reveals whether an email has an account. It is given only after the
-security check and the per-IP and per-email send limits.
+The answer must not reveal whether an email has an account. It never waits for the
+account lookup or the email, which finish in the background with the Worker's
+`waitUntil`, so neither its content nor its timing depends on them. A failed send shows only in the
+server logs and abuse events. The security check and the per-IP and per-email
+send limits come first and treat every email alike.
 
-Regression coverage: `apps/web/src/lib/auth/otp.test.ts`,
+Regression coverage: `apps/web/src/lib/auth/otp-sign-in-only.test.ts`,
 `apps/easy-learning-center/test/auth_service_test.dart` and
 `apps/easy-learning-center/test/contact_help_test.dart`.
 
