@@ -182,7 +182,13 @@ test('a request is judged by its address, its name and where it leads', async ()
   ])
     assert.equal(await isLocal(url), false, url);
   // Our own pages make most requests; they need no lookup.
-  assert.equal(asked.includes('tuturuuu.com'), false);
+  assert.deepEqual(asked, [
+    'printer.example.com',
+    'both.example.com',
+    'cdn.example.com',
+    'proxied.example.com',
+    'gone.example.com',
+  ]);
 });
 
 test('calls reach far public addresses and the servers of Meet only', async () => {

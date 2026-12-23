@@ -66,7 +66,9 @@ function browser() {
   runInContext('var self = this', context);
   return {
     run(html: string) {
-      for (const [, script] of html.matchAll(/<script[^>]*>(.*?)<\/script>/gsu))
+      for (const [, script] of html.matchAll(
+        /<script[^>]*>(.*?)<\/script[^>]*>/gisu
+      ))
         runInContext(script!, context);
     },
     deferred: () =>
@@ -94,7 +96,7 @@ it('sends the page first and a pending loader value in a later nonced script', a
   expect(page.first).not.toContain('Synthetic Name');
   expect(rest).toContain('Synthetic Name');
   expect(rest).toContain('</html>');
-  const scripts = `${page.first}${rest}`.match(/<script[^>]*>/gu) ?? [];
+  const scripts = `${page.first}${rest}`.match(/<script[^>]*>/giu) ?? [];
   expect(scripts.length).toBeGreaterThan(1);
   for (const script of scripts) expect(script).toContain('nonce="page-nonce"');
 });
@@ -110,7 +112,7 @@ it('keeps a hostile name inside its script and restores it unchanged', async () 
   expect(rest).not.toContain('</script><script>self.hostile');
   expect(rest).not.toContain('<!--');
   expect(rest).not.toMatch(/[\u2028\u2029]/u);
-  for (const script of rest.match(/<script[^>]*>/gu) ?? [])
+  for (const script of rest.match(/<script[^>]*>/giu) ?? [])
     expect(script).toContain('nonce="page-nonce"');
 
   const client = browser();
