@@ -278,7 +278,9 @@ describe('resolveCheckpointVisibility', () => {
 
   it('tells times within a millisecond apart', () => {
     const [checkpoint] = resolveCheckpointVisibility({
-      checkpoints: [{ checked_at: '2026-12-10T00:00:00.123455+00:00', id: 'a' }],
+      checkpoints: [
+        { checked_at: '2026-12-10T00:00:00.123455+00:00', id: 'a' },
+      ],
       hiddenAmountTimes: ['2026-12-10T00:00:00.123456+00:00'],
       isComplete: true,
     });
