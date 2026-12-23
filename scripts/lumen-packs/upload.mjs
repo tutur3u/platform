@@ -9,7 +9,8 @@ export const BUCKET = 'tuturuuu-lumen-packs';
 export const LIMIT = 100_000_000;
 const LATEST = 'catalogue/latest.json';
 
-const sha256 = (value) => createHash('sha256').update(value).digest('hex');
+export const sha256 = (value) =>
+  createHash('sha256').update(value).digest('hex');
 const hmac = (key, value) => createHmac('sha256', key).update(value).digest();
 
 /** Signs one S3 request (AWS Signature Version 4). Every header is signed. */
@@ -50,14 +51,19 @@ export function sign({ method, url, headers, body, date, region, key }) {
 }
 
 /** Talks to one bucket. Errors name the step and status, never a credential. */
-export function bucket({ account, token, send = fetch }) {
+export function bucket({
+  account,
+  token,
+  name: bucketName = BUCKET,
+  send = fetch,
+}) {
   if (!/^[0-9a-f]{32}$/u.test(account)) throw new Error('Pass the account ID');
   if (!/^[0-9a-f]{32}$/u.test(token?.id) || !token.value)
     throw new Error('Pass the token as {"id", "value"} on standard input');
   // Cloudflare derives the S3 secret from the token value this way.
   const key = { id: token.id, secret: sha256(token.value) };
   return async (method, name, headers = {}, body) => {
-    const url = `https://${account}.r2.cloudflarestorage.com/${BUCKET}/${name}`;
+    const url = `https://${account}.r2.cloudflarestorage.com/${bucketName}/${name}`;
     return send(url, {
       method,
       headers: sign({
@@ -71,7 +77,7 @@ export function bucket({ account, token, send = fetch }) {
       }),
       body,
       redirect: 'error',
-      signal: AbortSignal.timeout(300_000),
+      signal: AbortSignal.timeout(900_000),
     });
   };
 }
@@ -147,7 +153,8 @@ export async function plan(directory, approved) {
   return items.sort((a, b) => rank(a) - rank(b));
 }
 
-async function read(call, key) {
+/** Reads one stored file, or returns null when there is none. */
+export async function read(call, key) {
   const response = await call('GET', key);
   if (response.status === 404) return null;
   if (response.status !== 200)
@@ -156,6 +163,30 @@ async function read(call, key) {
     bytes: Buffer.from(await response.arrayBuffer()),
     etag: response.headers.get('etag'),
   };
+}
+
+/** Uploads one file when the condition holds, and reads it back. */
+export async function store(call, item, condition) {
+  const { status } = await call(
+    'PUT',
+    item.key,
+    { 'content-type': item.type, ...condition },
+    item.bytes
+  );
+  if (status !== 200)
+    throw new Error(`Uploading ${item.path} failed with ${status}`);
+  const stored = await read(call, item.key);
+  if (!stored?.bytes.equals(item.bytes))
+    throw new Error(`${item.path} was not stored as sent`);
+}
+
+/** Stores a file that never changes. Returns false when it is there already. */
+export async function storeFixed(call, item) {
+  const stored = await read(call, item.key);
+  if (stored && !stored.bytes.equals(item.bytes))
+    throw new Error(`${item.path} is already published with other bytes`);
+  if (!stored) await store(call, item, { 'if-none-match': '*' });
+  return !stored;
 }
 
 async function publishLatest(call, item) {
@@ -174,28 +205,13 @@ async function publishLatest(call, item) {
 export async function publish(items, call) {
   const done = [];
   for (const item of items) {
-    let condition;
-    if (item.path === LATEST) condition = await publishLatest(call, item);
-    else {
-      const stored = await read(call, item.key);
-      if (stored && !stored.bytes.equals(item.bytes))
-        throw new Error(`${item.path} is already published with other bytes`);
-      condition = stored ? null : { 'if-none-match': '*' };
-    }
-    if (condition) {
-      const { status } = await call(
-        'PUT',
-        item.key,
-        { 'content-type': item.type, ...condition },
-        item.bytes
-      );
-      if (status !== 200)
-        throw new Error(`Uploading ${item.path} failed with ${status}`);
-      const stored = await read(call, item.key);
-      if (!stored?.bytes.equals(item.bytes))
-        throw new Error(`${item.path} was not stored as sent`);
-    }
-    done.push(`${condition ? 'uploaded' : 'unchanged'} ${item.path}`);
+    let written;
+    if (item.path === LATEST) {
+      const condition = await publishLatest(call, item);
+      if (condition) await store(call, item, condition);
+      written = condition !== null;
+    } else written = await storeFixed(call, item);
+    done.push(`${written ? 'uploaded' : 'unchanged'} ${item.path}`);
   }
   return done;
 }

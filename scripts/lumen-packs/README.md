@@ -35,13 +35,38 @@ Running it again after an interruption finishes the same release.
 ## Publish the Worker
 
 ```sh
-node scripts/lumen-packs/build.mjs <new folder>
+node scripts/lumen-packs/build.mjs packs <new folder>
 cd <new folder>
 cf deploy --prebuilt --mode production --no-provision
 ```
 
 The route `tuturuuu.com/lumen/packs/*` is set on the zone and is not part of the
 build. Check after each deployment that it is still there.
+
+## Lumen's own releases
+
+`https://tuturuuu.com/lumen/download/` serves the signed release files of Lumen
+from a second bucket and Worker, both called `tuturuuu-lumen-downloads`. They
+answer in the same way as the packs.
+
+| Path | Changes |
+| --- | --- |
+| `<X.Y.Z>/<file>`, the 12 files of a release | never |
+| `latest.json`, exactly `{"version":"X.Y.Z"}` | with each release |
+| `latest/Lumen-macos-arm64.dmg`, a redirect to that version | with each release |
+
+Download all 12 files of a published GitHub release to an empty folder first.
+
+```sh
+node scripts/lumen-packs/downloads.upload.mjs <folder> <X.Y.Z>
+node scripts/lumen-packs/downloads.upload.mjs <folder> <X.Y.Z> --write < token.json
+node scripts/lumen-packs/build.mjs downloads <new folder>
+```
+
+The upload checks `SHA256SUMS.sig` against the key that installed copies trust,
+and every file against `SHA256SUMS`. It writes `latest.json` last and never goes
+to a lower version, so a bad release is fixed by a higher one. The route is
+`tuturuuu.com/lumen/download/*`.
 
 ## Test
 

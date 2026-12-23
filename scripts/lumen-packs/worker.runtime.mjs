@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import { after, before, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { build, workerConfig } from './build.mjs';
+import { build, workers } from './build.mjs';
 import { describe } from './files.mjs';
 
 const require = createRequire(
@@ -27,13 +27,14 @@ let directory;
 let runtime;
 let address;
 
-before(async () => {
-  directory = await mkdtemp(join(tmpdir(), 'lumen-packs-runtime-'));
-  const output = await build(join(directory, 'out'));
-  runtime = new Miniflare(
+/** Starts one built Worker with an empty local bucket. */
+async function start(which, binding) {
+  const output = await build(which, join(directory, which));
+  const { compatibilityDate, manifest } = workers[which];
+  return new Miniflare(
     convertV4MiniflareOptions({
       modules: await Promise.all(
-        Object.keys(workerConfig.manifest.modules).map(async (path) => ({
+        Object.keys(manifest.modules).map(async (path) => ({
           type: 'ESModule',
           path,
           contents: await readFile(
@@ -42,13 +43,18 @@ before(async () => {
           ),
         }))
       ),
-      compatibilityDate: workerConfig.compatibilityDate,
-      r2Buckets: ['PACKS'],
+      compatibilityDate,
+      r2Buckets: [binding],
       https: true,
       host: '127.0.0.1',
       telemetry: { enabled: false },
     })
   );
+}
+
+before(async () => {
+  directory = await mkdtemp(join(tmpdir(), 'lumen-packs-runtime-'));
+  runtime = await start('packs', 'PACKS');
   address = await runtime.ready;
   const bucket = await runtime.getR2Bucket('PACKS');
   await bucket.put(describe(ZIP).key, content);
@@ -65,13 +71,13 @@ after(async () => {
 });
 
 /** Reads the answer as it is sent, without a client changing its headers. */
-const ask = (path, headers = {}, method = 'GET') =>
+const ask = (path, headers = {}, method = 'GET', to = address, at = 'packs') =>
   new Promise((done, fail) => {
     request(
       {
-        host: address.hostname,
-        port: address.port,
-        path: `/lumen/packs/${path}`,
+        host: to.hostname,
+        port: to.port,
+        path: `/lumen/${at}/${path}`,
         method,
         // The local certificate is self-signed.
         rejectUnauthorized: false,
@@ -157,4 +163,38 @@ test('catalogues are read, and nothing else is', async () => {
     assert.equal((await ask(path)).status, 404, path);
   assert.equal((await ask(ZIP, {}, 'DELETE')).status, 405);
   assert.equal((await ask(ZIP, {}, 'HEAD')).status, 200);
+});
+
+test('the download link leads to the newest disk image', async () => {
+  const downloads = await start('downloads', 'DOWNLOADS');
+  try {
+    const to = await downloads.ready;
+    const from = (path, method = 'GET') =>
+      ask(path, {}, method, to, 'download');
+    const link = 'latest/Lumen-macos-arm64.dmg';
+    assert.equal((await from(link)).status, 503);
+    const bucket = await downloads.getR2Bucket('DOWNLOADS');
+    await bucket.put('current/latest.json', '{"version":"0.6.1"}');
+    await bucket.put('fixed/0.6.1/Lumen-macos-arm64.dmg', 'image');
+    for (const method of ['GET', 'HEAD']) {
+      const { status, headers, body } = await from(link, method);
+      assert.equal(status, 302);
+      assert.equal(
+        headers.location,
+        '/lumen/download/0.6.1/Lumen-macos-arm64.dmg'
+      );
+      assert.equal(
+        headers['cache-control'],
+        'public, max-age=300, no-transform'
+      );
+      assert.equal(body.length, 0);
+    }
+    const file = await from('0.6.1/Lumen-macos-arm64.dmg');
+    assert.equal(file.status, 200);
+    assert.equal(file.headers['content-type'], 'application/x-apple-diskimage');
+    assert.equal(String(file.body), 'image');
+    assert.equal((await from('0.6.1/VERSION')).status, 404);
+  } finally {
+    await downloads.dispose();
+  }
 });

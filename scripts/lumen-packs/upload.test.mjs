@@ -11,7 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { build, rootConfig, workerConfig } from './build.mjs';
+import { build, rootConfig, workers } from './build.mjs';
 import { bucket, LIMIT, plan, publish, sign } from './upload.mjs';
 
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
@@ -236,25 +236,34 @@ test('a file that is stored differently stops the run', async (t) => {
   );
 });
 
-test('the Worker is private apart from its route and keeps no logs', async (t) => {
+test('each Worker is private apart from its route and keeps no logs', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'lumen-packs-build-'));
   t.after(() => rm(directory, { recursive: true }));
-  const output = await build(join(directory, 'out'));
-  const read = async (path) => JSON.parse(await readFile(join(output, path)));
-  assert.deepEqual(await read('config.json'), rootConfig);
-  const config = await read('workers/default/worker.config.json');
-  assert.deepEqual(config, workerConfig);
-  assert.deepEqual(config.env, {
-    PACKS: { type: 'r2', name: 'tuturuuu-lumen-packs' },
-  });
-  assert.equal(config.workersDev, false);
-  assert.equal(config.previewUrls, false);
-  assert.equal(config.observability.enabled, false);
-  assert.equal(config.triggers, undefined);
-  for (const name of ['worker.mjs', 'files.mjs'])
-    assert.deepEqual(
-      await readFile(join(output, 'workers/default/bundle', name)),
-      await readFile(new URL(name, import.meta.url))
-    );
-  await assert.rejects(build(join(directory, 'out')), { code: 'EEXIST' });
+  for (const [which, binding] of [
+    ['packs', 'PACKS'],
+    ['downloads', 'DOWNLOADS'],
+  ]) {
+    const output = await build(which, join(directory, which));
+    const read = async (path) => JSON.parse(await readFile(join(output, path)));
+    assert.deepEqual(await read('config.json'), rootConfig);
+    const config = await read('workers/default/worker.config.json');
+    assert.deepEqual(config, workers[which]);
+    assert.equal(config.name, `tuturuuu-lumen-${which}`);
+    assert.deepEqual(config.env, {
+      [binding]: { type: 'r2', name: `tuturuuu-lumen-${which}` },
+    });
+    assert.equal(config.workersDev, false);
+    assert.equal(config.previewUrls, false);
+    assert.equal(config.observability.enabled, false);
+    assert.equal(config.triggers, undefined);
+    for (const name of Object.keys(config.manifest.modules))
+      assert.deepEqual(
+        await readFile(join(output, 'workers/default/bundle', name)),
+        await readFile(new URL(name, import.meta.url))
+      );
+    await assert.rejects(build(which, join(directory, which)), {
+      code: 'EEXIST',
+    });
+  }
+  await assert.rejects(build('toString', join(directory, 'x')), /Name packs/u);
 });
