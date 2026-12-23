@@ -429,7 +429,9 @@ test('public config discovery preserves finite configured policies before choosi
     `const {test}=require(${JSON.stringify(api)});test('case',()=>{});`
   );
   for (const policy of [
-    { globalTimeout: 1000 },
+    // Playwright also applies this limit to the discovery run below, so it must
+    // be finite but far above the time a busy host needs to list one case.
+    { globalTimeout: 3_600_000 },
     { maxFailures: 2 },
     { repeatEach: 2 },
   ]) {

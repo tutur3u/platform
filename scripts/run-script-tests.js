@@ -13,6 +13,7 @@ const DEFAULT_ROOTS = ['scripts'];
 // These files assert real subprocess deadlines. Isolate them from concurrent
 // fixture setup so that contention cannot consume the process-start budget.
 const TIMING_SENSITIVE_TESTS = new Set([
+  'scripts/auth-ops/fleet-qa-main.test.mjs',
   'scripts/check-cli-options.test.js',
   'scripts/ci/cf-worker-settings-cli.test.mjs',
   'scripts/ci/mail-node-imports.test.mjs',

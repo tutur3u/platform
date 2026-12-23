@@ -1,4 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import CheckoutPage from './checkout/page';
+import CheckoutsPage from './checkouts/page';
+import CommercePage from './commerce/page';
+import SalesPage from './sales/page';
 
 const redirectMock = vi.hoisted(() =>
   vi.fn((href: string) => {
@@ -22,9 +26,6 @@ vi.mock('@tuturuuu/satellite/auth', () => ({
 
 describe('Inventory commerce route redirects', () => {
   it('redirects legacy checkout pages to the checkout commerce tab', async () => {
-    const { default: CheckoutPage } = await import('./checkout/page');
-    const { default: CheckoutsPage } = await import('./checkouts/page');
-
     await expect(
       CheckoutPage({ params: Promise.resolve({ wsId: 'acme' }) })
     ).rejects.toThrow('redirect:/acme/commerce?tab=checkouts');
@@ -34,8 +35,6 @@ describe('Inventory commerce route redirects', () => {
   });
 
   it('renders sales as a first-class Inventory workspace', async () => {
-    const { default: SalesPage } = await import('./sales/page');
-
     const page = await SalesPage({
       params: Promise.resolve({ wsId: 'acme' }),
     });
@@ -44,8 +43,6 @@ describe('Inventory commerce route redirects', () => {
   });
 
   it('redirects the legacy Commerce sales tab to first-class Sales', async () => {
-    const { default: CommercePage } = await import('./commerce/page');
-
     await expect(
       CommercePage({
         params: Promise.resolve({ wsId: 'acme' }),
