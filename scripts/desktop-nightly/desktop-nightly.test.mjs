@@ -3,7 +3,13 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { assertInfo, DATA_NAME, IDENTIFIER, PRODUCT, VERSION } from './app-info.mjs';
+import {
+  assertInfo,
+  DATA_NAME,
+  IDENTIFIER,
+  PRODUCT,
+  VERSION,
+} from './app-info.mjs';
 import {
   checksums,
   FEED_URL,
