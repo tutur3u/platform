@@ -2,14 +2,17 @@ import { LoadingWord } from './loading';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { Check, ChevronsUpDown, RefreshCw } from '@tuturuuu/icons/lucide';
-import { catalogQuery, usd, useRefreshCatalog } from '../model-catalog-api';
+import { catalogQuery, usePrice, useRefreshCatalog } from '../model-catalog-api';
 import type { CatalogModel } from '../../model-catalog/types';
+import { CatalogEmpty } from './catalog-empty';
 import { Button } from '@tuturuuu/ui/button';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@tuturuuu/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
 import { type ReactNode, useState } from 'react';
 import { api } from '../api';
 import { useI18n } from '../i18n';
+import { modelTitle } from '../lib/local-model-list';
+import { sourcePart } from '../lib/model-sources';
 import { modelHistory } from '../lib/model-memory';
 import { KeyChoice } from './key-choice';
 import type { LocalProviderStatus, ProviderInfo } from '../types';
@@ -23,8 +26,8 @@ export const localStatusQuery = (id: string) => ({
 });
 
 /**
- * Chooses a model: a local server's installed models, or a cloud provider's default and
- * the models used with it before. Any other name can be typed. `compact` keeps the picker
+ * Chooses a model: a local server's installed models, or a cloud provider's default, the
+ * chosen one and the models used with it before. Any other name can be typed. `compact` keeps the picker
  * one control high, for a composer: the chosen model's details, and a local server that
  * does not answer, are shown inside the picker when it is opened instead of below it.
  */
@@ -36,6 +39,7 @@ export function ModelPicker({
   onChange,
   providerChoice,
   compact = false,
+  kind = 'chat',
 }: {
   id: string;
   history?: string[];
@@ -44,6 +48,8 @@ export function ModelPicker({
   onChange: (model: string) => void;
   providerChoice?: { mark: ReactNode; menu: ReactNode };
   compact?: boolean;
+  /** What the model is for. Installed models that cannot do it are left out. */
+  kind?: 'chat' | 'embedding';
 }) {
   const { t, language, errorMessage } = useI18n();
   const [open, setOpen] = useState(false);
@@ -54,14 +60,13 @@ export function ModelPicker({
   const refresh = useRefreshCatalog();
   const models = catalog.data?.models ?? [];
   const catalogModels = models.filter((item) => item.provider === provider.id);
-  const listed: { id: string; detail?: string; catalog?: CatalogModel }[] = provider.local
-    ? (local.data?.models ?? [])
-    : [...new Set([provider.defaultModel, ...(history ?? modelHistory(provider.id)), ...catalogModels.map((item) => item.model)].filter(Boolean))]
+  const listed: { id: string; title?: string; detail?: string; catalog?: CatalogModel }[] = provider.local
+    ? (local.data?.models ?? []).filter((item) => !item.kind || item.kind === kind).map((item) => ({ ...item, title: modelTitle(item.id, item) }))
+    : [...new Set([provider.defaultModel, value, ...(history ?? modelHistory(provider.id)), ...catalogModels.map((item) => item.model)].filter(Boolean))]
       .map((model) => ({ id: model, catalog: catalogModels.find((item) => item.model === model) }));
   const displayed = listed.find((item) => item.id === value)?.catalog;
   const labels = new Intl.NumberFormat(language, { notation: 'compact' });
-  const price = (item: CatalogModel) => item.input === undefined || item.output === undefined ? ''
-    : t('catalog.price', { input: usd(Number(item.input) * 1_000_000, language), output: usd(Number(item.output) * 1_000_000, language) });
+  const price = usePrice();
   const custom = typed.trim() && !listed.some((model) => model.id === typed.trim()) ? typed.trim() : '';
 
   const offline = provider.local && local.data && local.data.state !== 'running'
@@ -111,8 +116,8 @@ export function ModelPicker({
       <PopoverTrigger asChild>
         <Button type="button" id={id} variant="outline" role="combobox" aria-expanded={open} title={value || t('models.choose')} className="w-full min-w-0 justify-between font-normal">
           {providerChoice?.mark}
-          <span className={value ? 'min-w-0 truncate' : 'min-w-0 truncate text-muted-foreground'}>
-            {value || (provider.local && local.isLoading ? <LoadingWord srLabel={t('models.loading')} /> : t('models.choose'))}
+          <span className={value ? 'min-w-0 flex-1 truncate text-left' : 'min-w-0 flex-1 truncate text-left text-muted-foreground'}>
+            {(value && (listed.find((item) => item.id === value)?.title ?? value)) || (provider.local && local.isLoading ? <LoadingWord srLabel={t('models.loading')} /> : t('models.choose'))}
           </span>
           <ChevronsUpDown className="size-4 opacity-50" aria-hidden="true" />
         </Button>
@@ -130,14 +135,14 @@ export function ModelPicker({
                     key={model.id}
                     value={model.id}
                     title={[model.catalog?.name, model.id, model.catalog ? price(model.catalog) : model.detail].filter(Boolean).join(' · ')}
-                    keywords={model.catalog ? [model.catalog.name, ...model.catalog.capabilities] : undefined}
+                    keywords={model.catalog ? [model.catalog.name, ...model.catalog.capabilities] : model.title ? [model.title] : undefined}
                     onSelect={() => {
                       onChange(model.id);
                       setOpen(false);
                     }}
                   >
                     <Check className={value === model.id ? 'opacity-100' : 'opacity-0'} aria-hidden="true" />
-                    <span className="min-w-0 truncate">{model.catalog?.name ?? model.id}</span>
+                    <span className="min-w-0 truncate">{model.catalog?.name ?? model.title ?? model.id}</span>
                     {(model.catalog?.context || model.detail) && (
                       <span className="ml-auto max-w-20 shrink-0 truncate text-muted-foreground text-xs">
                         {model.catalog?.context ? labels.format(model.catalog.context) : model.detail}
@@ -170,22 +175,22 @@ export function ModelPicker({
         )}
         {provider.local ? (
           <div className="flex flex-wrap items-center justify-between gap-1 border-t p-2">
-            <Button type="button" variant="ghost" size="sm" onClick={() => void local.refetch()} disabled={local.isFetching}>
+            <Button type="button" variant="ghost" size="sm" onClick={() => void local.refetch()} disabled={local.isFetching} aria-label={t('local.refreshModels')}>
               <RefreshCw className={local.isFetching ? 'motion-safe:animate-spin' : undefined} aria-hidden="true" />
-              {t('local.refreshModels')}
+              {t('app.refresh')}
             </Button>
             <Button variant="ghost" size="sm" asChild>
-              <Link to="/settings" search={{ settingsTab: 'local' }} onClick={() => setOpen(false)}>
+              <Link to="/settings" search={{ settingsTab: 'models', settingsPart: sourcePart(provider.id) }} onClick={() => setOpen(false)}>
                 {t('local.manageModels')}
               </Link>
             </Button>
           </div>
         ) : (
           <div className="space-y-1 border-t p-2">
-            <Button type="button" variant="ghost" size="sm" onClick={() => refresh.mutate()} disabled={refresh.isPending}>
-              <RefreshCw className={refresh.isPending ? 'animate-spin' : undefined} aria-hidden="true" />{t('catalog.refresh')}
+            <Button type="button" variant="ghost" size="sm" onClick={() => refresh.mutate()} disabled={refresh.isPending} aria-label={t('catalog.refresh')}>
+              <RefreshCw className={refresh.isPending ? 'animate-spin' : undefined} aria-hidden="true" />{t('app.refresh')}
             </Button>
-            {refresh.error && <p className="px-2 text-destructive text-xs" role="alert">{errorMessage(refresh.error)}</p>}
+            {refresh.error ? <p className="px-2 text-destructive text-xs" role="alert">{errorMessage(refresh.error)}</p> : <CatalogEmpty busy={refresh.isPending} className="px-2 text-xs" />}
           </div>
         )}
       </PopoverContent>
@@ -223,7 +228,7 @@ export function LocalOffline({
           {t('local.retry')}
         </Button>
         <Button size="sm" variant="ghost" asChild>
-          <Link to="/settings" search={{ settingsTab: 'local' }}>
+          <Link to="/settings" search={{ settingsTab: 'models', settingsPart: sourcePart(status.id) }}>
             {t('local.change')}
           </Link>
         </Button>

@@ -33,6 +33,8 @@ export interface ServerOptions {
   routes: Route[];
   assets: Assets;
   rootProjectId?: string;
+  /** Another address for the main page, asked at each visit. The browser keeps what follows the #, such as the session. */
+  startPath?: () => string | undefined;
   logger?: Logger;
 }
 
@@ -40,7 +42,7 @@ export interface ServerOptions {
  * Serves the UI and API on the loopback interface only. No CORS headers are
  * ever sent: nothing but Lumen's own page may read a response.
  */
-export function startServer({ port, token, routes, assets, logger, rootProjectId }: ServerOptions) {
+export function startServer({ port, token, routes, assets, logger, rootProjectId, startPath }: ServerOptions) {
   registerSecret(token);
   const serverFailure = () => {
     logger?.log('error', 'server', 'dispatch', 'internal_error');
@@ -68,6 +70,8 @@ export function startServer({ port, token, routes, assets, logger, rootProjectId
         if (request.method === 'GET' && rootProjectId && pathname === '/project/' + rootProjectId) {
           return new Response(null, { status: 302, headers: { ...SECURITY_HEADERS, Location: '/' + new URL(request.url).search } });
         }
+        const start = request.method === 'GET' && pathname === '/' ? startPath?.() : undefined;
+        if (start) return new Response(null, { status: 302, headers: { ...SECURITY_HEADERS, Location: start + new URL(request.url).search } });
         const shell = /^\/project\/[0-9a-f-]{36}$/.test(pathname) ? '/' : pathname;
         const asset = request.method === 'GET' ? assets[shell] : undefined;
         if (!asset) return json({ error: 'not_found' }, 404);

@@ -287,7 +287,7 @@ describe('the key file lock', () => {
   }, 30_000); // longer than the hard stop, so the test cannot time out before the child is stopped
 
   test("two recoverers cannot both get in: a dead lock and a dead break guard are left alone and no live lock is unlinked", async () => {
-    // The reviewer's interleaving. A dead lock and a dead break guard are on disk. One waiter has
+    // Interleaving: a dead lock and a dead break guard are on disk. One waiter has
     // taken a new guard and is between checking the dead lock and removing it; the other
     // waiter's delayed removal of that guard lets a second process take the lock and start writing.
     const guard = `${lock}.break`;

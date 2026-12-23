@@ -1,0 +1,260 @@
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { FileText, Pencil } from '@tuturuuu/icons/lucide';
+import { Badge } from '@tuturuuu/ui/badge';
+import { Button } from '@tuturuuu/ui/button';
+import { toast } from '@tuturuuu/ui/sonner';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { startInLine } from '../../domain/value-lists';
+import type { RecordSource } from '../../data/record-timeline-types';
+import { api, ApiError } from '../api';
+import { historyQuery, timelineQuery } from '../data-api';
+import { useI18n } from '../i18n';
+import { isChoice } from '../lib/choices';
+import { dayOf } from '../lib/dates';
+import { conflicts, recordDrafts, useRecordDraft } from '../lib/record-drafts';
+import { isAsOf, isEmpty } from '../lib/record-values';
+import { splitTags, tagField } from '../lib/records';
+import { useInvalidate } from '../queries';
+import type { Collection, LinkedRecord, StoredRecord } from '../types';
+import { ChoiceBadge } from './choice-badge';
+import { CollectionIcon } from './collection-icon';
+import { useLensName } from './data-lens';
+import { DateText, useDates } from './date-text';
+import { Loading } from './loading';
+import { MineButton } from './mine-button';
+import { RawDetailDialog } from './raw-detail';
+import { RecordFacts } from './record-facts';
+import { IconButton, RecordFields, shownFields, useEditing } from './record-fields';
+import { FrameButtons, FrameDescription, FrameTitle } from './record-frame';
+import { RecordGuidance } from './record-guidance';
+import { RelevanceTrend } from './record-history';
+import { RecordLinks } from './record-links';
+import { RecordTimeline, useAuthor } from './record-timeline';
+import { RelatedRecords } from './related-records';
+
+/** Saves what was typed over the newest version, so a change made elsewhere to another field stays. */
+function useSaveDraft() {
+  const { t, errorMessage } = useI18n();
+  const invalidate = useInvalidate();
+  return async (record: StoredRecord) => {
+    const { values } = recordDrafts.get(record.id);
+    const put = (current: StoredRecord) => api<StoredRecord>(`/api/records/${record.id}`, {
+      method: 'PUT', body: { data: { ...current.data, ...values }, updatedAt: current.updatedAt },
+    });
+    try {
+      await put(record).catch(async (error) => {
+        if (!(error instanceof ApiError) || error.code !== 'record_changed') throw error;
+        const newest = await api<StoredRecord>(`/api/records/${record.id}`);
+        // Someone changed a field that is being edited: show both and let the person choose.
+        if (conflicts(recordDrafts.get(record.id), newest.data).length) throw error;
+        return put(newest);
+      });
+      recordDrafts.drop(record.id, Object.keys(values), values);
+      toast.success(t('records.saved'));
+      return true;
+    } catch (error) {
+      toast.error(errorMessage(error));
+      return false;
+    } finally {
+      await invalidate();
+    }
+  };
+}
+
+/** As wide as the text and what stands beside it, together. */
+const WIDTH = 'max-w-[48rem] @4xl:max-w-[70.5rem] @6xl:max-w-[74.5rem]';
+/** Puts the collection's name above the title, while the buttons stay in the corner. */
+const INDENT = '@6xl:pl-[max(0px,calc((100cqw-77rem)/2))]';
+
+/** One record in full, the same on Graph and in Data: a short summary, details, the text, connections, sources and timeline. */
+export function RecordView({ record, collection, onOpen, onTag, back, actions, notes, suggestions, footer }: {
+  record: StoredRecord; collection: Collection;
+  onOpen: (target: LinkedRecord) => void;
+  onTag?: (tag: string) => void;
+  /** Before the collection's name, such as a way back. */
+  back?: ReactNode;
+  /** Beside the size buttons. */
+  actions?: ReactNode;
+  /** Above the summary. */
+  notes?: ReactNode;
+  /** Among the connections. */
+  suggestions?: ReactNode;
+  footer?: ReactNode;
+}) {
+  const { t, collectionName, fieldLabel, errorMessage } = useI18n();
+  const lensName = useLensName();
+  const draft = useRecordDraft(record.id);
+  const save = useSaveDraft();
+  const [saving, setSaving] = useState(false);
+  const { id, editing, change, stop } = useEditing();
+  const versions = useQuery(historyQuery(record.id)).data?.versions ?? [];
+  const timeline = useInfiniteQuery(timelineQuery(record.id));
+  const [raw, setRaw] = useState<string>();
+  const [titleField] = collection.fields;
+  const title = (titleField && String(record.data[titleField.key] ?? '')) || t('records.untitled');
+  const typed = collection.fields.filter((field) => field.key in draft.values);
+  const label = (key: string) => { const field = collection.fields.find((item) => item.key === key); return field ? fieldLabel(collection, field) : key; };
+  const tags = tagField(collection.fields);
+
+  // Closing the panel or opening another record keeps what was typed, and says so once.
+  const name = useRef(title);
+  name.current = title;
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      // A development double mount is not a close.
+      queueMicrotask(() => {
+        if (!mounted.current && Object.keys(recordDrafts.get(record.id).values).length) toast.info(t('record.draftKept', { name: name.current }), { id: `draft-${record.id}` });
+      });
+    };
+    // The record is the key of this view, and the language only words the message.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const write = (key: string, value?: string) => {
+    change(key, true);
+    if (value !== undefined && !(key in recordDrafts.get(record.id).values)) recordDrafts.type(record.id, key, value, record.data[key] ?? null);
+    requestAnimationFrame(() => document.getElementById(`${id}-${key}`)?.focus());
+  };
+  const submit = async () => {
+    if (saving || !typed.length) return;
+    setSaving(true);
+    if (await save(record)) stop();
+    setSaving(false);
+  };
+  const discard = () => {
+    const kept = recordDrafts.get(record.id);
+    recordDrafts.drop(record.id);
+    stop();
+    toast(t('record.discarded'), { action: { label: t('app.undo'), onClick: () => recordDrafts.put(record.id, kept) } });
+  };
+  const pages = timeline.data?.pages;
+  const lens = versions[0]?.lens;
+  const fields = { collection, record, draft, editing, onEditing: change, versions, onSubmit: () => void submit() };
+  const hasBody = shownFields('body', fields).length > 0;
+  return (
+    <>
+      <header className="shrink-0 space-y-2 border-b px-5 py-4">
+        <div className="flex min-h-8 items-center gap-1">
+          <div className={`mr-auto min-w-0 ${INDENT}`}><FrameDescription>
+            {back}<CollectionIcon collection={collection} className="size-4 shrink-0" />
+            <span className="truncate">{collectionName(collection)}</span>
+            {record.synthetic && <Badge variant="secondary">{t('data.synthetic')}</Badge>}
+          </FrameDescription></div>
+          {actions}<FrameButtons />
+        </div>
+        <div className={`mx-auto flex items-start gap-1 ${WIDTH}`}>
+          <div className="min-w-0 flex-1"><FrameTitle>{title}</FrameTitle></div>
+          {titleField && !editing.has(titleField.key) && !(titleField.key in draft.values) && (
+            <IconButton label={t('record.edit', { field: fieldLabel(collection, titleField) })} onClick={() => write(titleField.key)}><Pencil aria-hidden="true" /></IconButton>
+          )}
+        </div>
+      </header>
+      <div data-record-scroll="" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4"><div className={`mx-auto space-y-6 ${WIDTH}`}>
+        {notes}
+        <Summary record={record} collection={collection} pages={pages}>
+          {lens && <Badge variant="outline">{t('lens.version', { name: lensName(lens), n: lens.version })}</Badge>}
+          <RelevanceTrend versions={versions} />
+          {tags && splitTags(record.data[tags.key]).map((tag) => onTag
+            ? <Badge key={tag} variant="secondary" asChild><button type="button" className="cursor-pointer" onClick={() => onTag(tag)}>{tag}</button></Badge>
+            : <Badge key={tag} variant="secondary">{tag}</Badge>)}
+        </Summary>
+        {/* With room, the text is one readable column and everything about it stands beside it. Without any text, both share the space. */}
+        <div className="grid gap-x-10 gap-y-6 @4xl:grid-cols-[minmax(0,48rem)_20rem] @4xl:grid-rows-[auto_1fr] @6xl:grid-cols-[minmax(0,48rem)_24rem]">
+          <div className={`min-w-0 space-y-6 ${hasBody ? '@4xl:col-start-2' : ''}`}>
+            <RecordGuidance record={record} collection={collection} title={title} onOpen={onOpen} onEdit={write} />
+            <Section title={t('record.details')}><RecordFields id={id} part="details" {...fields} /></Section>
+              <Section title={t('facts.title')}><RecordFacts record={record} collection={collection} /></Section>
+          </div>
+          {hasBody && <div data-record-body="" className="min-w-0 @4xl:col-start-1 @4xl:row-span-2 @4xl:row-start-1"><RecordFields id={id} part="body" {...fields} /></div>}
+          <div className="min-w-0 space-y-6 @4xl:col-start-2">
+            <Section title={t('record.connections')}>
+              <MineButton record={record} />
+              <RecordLinks record={record} collection={collection} onOpen={onOpen} />
+              {suggestions}
+              <RelatedRecords record={record} onOpen={onOpen} />
+            </Section>
+            {pages?.[0] && <Section title={t('record.sources')}><Sources sources={pages[0].sources} onOpen={setRaw} /></Section>}
+            <Section title={t('record.timeline')}>
+              {timeline.error ? <p role="alert" className="text-destructive text-sm">{errorMessage(timeline.error)}</p>
+                : !pages ? <Loading />
+                  : <RecordTimeline record={record} collection={collection} pages={pages} onOpen={onOpen} onSource={setRaw}
+                      more={timeline.hasNextPage && !timeline.isFetchingNextPage ? () => void timeline.fetchNextPage() : undefined} />}
+            </Section>
+          </div>
+        </div>
+      </div></div>
+      {typed.length > 0 ? (
+        <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t bg-background px-5 py-3">
+          <p role="status" className="mr-auto min-w-0 text-sm [overflow-wrap:anywhere]">{t('record.unsaved', { fields: typed.map((field) => label(field.key)).join(', ') })}</p>
+          <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={discard}>{t('record.discard')}</Button>
+          <Button type="submit" size="sm" form={id} disabled={saving} title="⌘ ↵ / Ctrl ↵">{t('app.save')}</Button>
+        </footer>
+      ) : footer && <footer className="flex shrink-0 justify-end gap-2 border-t px-5 py-3">{footer}</footer>}
+      <RawDetailDialog id={raw} recordId={record.id} close={() => setRaw(undefined)} />
+    </>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  const id = useId();
+  return <section aria-labelledby={id} className="space-y-3"><h3 id={id} className="font-semibold text-sm">{title}</h3>{children}</section>;
+}
+
+/** The status, how old it is and the first words, before any detail. */
+function Summary({ record, collection, pages, children }: { record: StoredRecord; collection: Collection; pages?: Parameters<typeof RecordTimeline>[0]['pages']; children: ReactNode }) {
+  const { t } = useI18n();
+  const dates = useDates();
+  const author = useAuthor();
+  const status = collection.fields.find((field) => isChoice(field) && !isEmpty(record.data[field.key]));
+  const asOf = collection.fields.find((field) => isAsOf(field) && dayOf(record.data[field.key]) !== null);
+  const text = collection.fields.find((field) => field.type === 'longtext' && !isEmpty(record.data[field.key]));
+  const long = text && String(record.data[text.key]);
+  const start = long && long.length > 400 ? startInLine(collection.id, text.key, long, 200, { noHeadings: true, day: (day) => dates.exact(day) }) : '';
+  const last = pages?.[0]?.entries.find((entry) => entry.type === 'version');
+  return (
+    <section aria-label={t('record.summary')} className="space-y-2 text-sm">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        {status && <ChoiceBadge collection={collection} value={String(record.data[status.key])} />}
+        {asOf && <span>{t('record.asOf', { when: dates.full(String(record.data[asOf.key])) })}</span>}
+        {children}
+      </div>
+      {start && <p className="@4xl:hidden [overflow-wrap:anywhere]">{start}</p>}
+      {last && <p className="text-muted-foreground text-xs">{t('record.lastChanged', { when: dates.full(last.ts, 'minutes') })} · {author(last.author)}</p>}
+    </section>
+  );
+}
+
+function Sources({ sources, onOpen }: { sources: RecordSource[]; onOpen: (id: string) => void }) {
+  const { t } = useI18n();
+  if (!sources.length) return <p className="text-muted-foreground text-sm">{t('sources.none')}</p>;
+  return (
+    <ul className="space-y-2 text-sm">
+      {sources.map((source) => (
+        <li key={source.type + source.id} className="flex gap-3">
+          <FileText aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+          {source.type === 'gone' ? <p className="text-muted-foreground">{t('sources.gone')}</p> : (
+            <div className="min-w-0 [overflow-wrap:anywhere]">
+              {source.type === 'original'
+                ? <button type="button" className="text-left underline underline-offset-2" onClick={() => onOpen(source.id)}>{source.title || t('records.untitled')}</button>
+                : <p>{source.title || t('records.untitled')}</p>}
+              <p className="text-muted-foreground text-xs">
+                {source.type === 'original' && `${t(`data.kind.${source.kind}`)} · `}
+                <SourceDate label={source.type === 'original' ? 'sources.added' : 'sources.read'} ts={source.ts} />
+                {source.type === 'file' && source.missing && ` · ${t('sources.missing')}`}
+              </p>
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function SourceDate({ label, ts }: { label: 'sources.added' | 'sources.read'; ts: number }) {
+  const { t } = useI18n();
+  const [before, after] = t(label, { when: '\n' }).split('\n');
+  return <>{before}<DateText value={ts} clock="minutes" />{after}</>;
+}

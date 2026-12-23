@@ -21,6 +21,9 @@ export function exportResearch(store: Store, raw: RawStore) {
   function* entries() {
     yield { name: 'processed.json', content: new Blob([processed]) };
     yield archiveJson('raw-inputs.json', { version: 1, inputs: inputMetadata });
+    yield archiveJson('facts.json', { version: 1,
+      facts: store.db.query('SELECT f.* FROM facts f JOIN records r ON r.id = f.record_id WHERE r.deleted = 0 ORDER BY f.rowid').all(),
+      sources: store.db.query('SELECT s.* FROM fact_sources s JOIN facts f ON f.id = s.fact_id JOIN records r ON r.id = f.record_id WHERE r.deleted = 0 ORDER BY s.id').all() });
     const extraction = store.db.query('SELECT text FROM raw_extracts WHERE raw_id = ?');
     for (const { id, hasExtract } of originals) {
       if (!hasExtract) continue;

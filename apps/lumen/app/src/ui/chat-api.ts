@@ -53,7 +53,24 @@ export function needsStudioReview(reviewed: ChatDetail['studio'], current: ChatD
 
 export interface ComposerState {
   draft: Draft;
+  /** What was being written when an earlier message took the composer. It returns once that one is sent or dropped. */
+  aside?: Draft;
   failures: FailedMessage[];
+}
+
+/** Puts an earlier message in the composer without losing the words already there. */
+export function replaceDraft(state: ComposerState, draft: Draft): ComposerState {
+  const { text, quote, editing } = state.draft;
+  return { ...state, draft, aside: !editing && (text.trim() || quote) ? state.draft : state.aside };
+}
+
+/** After sending: empty, or the words that were set aside. */
+export const emptyDraft = (state: ComposerState): ComposerState => ({ ...state, draft: state.aside ?? { text: '' }, aside: undefined });
+
+/** Typing keeps going; leaving an edit brings back what it set aside. */
+export function changeDraft(state: ComposerState, draft: Draft): ComposerState {
+  const left = state.draft.editing && !draft.editing && !draft.text && !draft.quote;
+  return left ? emptyDraft(state) : { ...state, draft };
 }
 
 // A follow-up can already be in the composer by the time a streamed conflict arrives.
@@ -75,13 +92,14 @@ export function useChatPrefill(threadId: string) {
 
 export function useOpenChat() {
   const navigate = useNavigate();
-  return async (scope: ChatScope = { kind: 'all' }, title?: string, prefill?: string) => {
+  return async (scope: ChatScope = { kind: 'all' }, title?: string, prefill?: string, prepare?: (id: string) => Promise<void>) => {
     const thread = await api<ChatThread>('/api/chat', { method: 'POST', body: { scope, title } });
     if (prefill) {
       prefills.set(thread.id, prefill);
       setTimeout(() => prefills.delete(thread.id), 60_000);
     }
     try {
+      await prepare?.(thread.id);
       await navigate({ to: '/chat', search: { thread: openDraft(thread.id) } });
     } catch (error) {
       leaveDraft(thread.id);

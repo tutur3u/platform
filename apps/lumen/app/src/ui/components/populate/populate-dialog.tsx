@@ -4,6 +4,7 @@ import { Button } from '@tuturuuu/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@tuturuuu/ui/dialog';
 import { toast } from '@tuturuuu/ui/sonner';
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { NO_MODEL } from '../../../local-ai/catalog';
 import { useI18n } from '../../i18n';
 import { abortableWait, datasetTitles, generateBatch, saveGenerated, saveReviewed } from '../../lib/populate/api';
 import { normalizeSettings, planBatches, plannedRecords, type PopulateSettings } from '../../lib/populate/plan';
@@ -28,6 +29,7 @@ type Phase = 'form' | 'running' | 'finished' | 'saved' | 'history';
 export const populateProviders = (providers: ProviderInfo[]) => providers.filter((item) => item.ready && item.id !== 'sample');
 
 function firstProvider(providers: ProviderInfo[], store: PreferenceStore, preferred?: string | null) {
+  if (preferred === NO_MODEL) return '';
   return (providers.find((item) => item.id === preferred) ?? providers.find((item) => item.id === store.read('lumen.populate.provider')) ?? providers[0])?.id ?? '';
 }
 

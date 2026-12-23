@@ -3,13 +3,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { Check, LoaderCircle, Sparkles, Undo2 } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { ChatScope, ChatTurn } from '../../chat/types';
 import { MAX_ATTEMPTS, type Plan } from '../../plans/types';
 import { api, ApiError } from '../api';
 import { chatQuery } from '../chat-api';
 import { useI18n } from '../i18n';
 import { collectionsQuery, metaQuery, useInvalidate } from '../queries';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './single-line-select';
 import { type PlanAction, PlanEditor } from './plan-editor';
 import { UsageCharge } from './usage-charge';
 
@@ -148,20 +149,23 @@ export function PlanActions({ threadId, turn, onReply, target }: {
 
 function PlanSetup({ target, run, close }: { target?: PlanTarget; run: (selection: Selection) => void; close: () => void }) {
   const { t } = useI18n();
+  const from = useId();
   const [source, setSource] = useState<Plan['source']>('answer');
   const providers = useQuery({ ...metaQuery, enabled: false }).data?.providers;
   const provider = providers?.find((item) => item.id === target?.provider);
   const model = target?.model;
   return (
     <>
-      <label className="flex min-w-0 flex-wrap items-center gap-2">
-        {t('plan.from')}
-        <select className="h-9 min-w-0 max-w-full rounded-md border bg-background px-2" value={source}
-          onChange={(event) => setSource(event.target.value === 'answer' ? 'answer' : 'question')}>
-          <option value="answer">{t('plan.answer')}</option>
-          <option value="question">{t('plan.question')}</option>
-        </select>
-      </label>
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <span id={from}>{t('plan.from')}</span>
+        <Select value={source} onValueChange={(value) => setSource(value as Plan['source'])}>
+          <SelectTrigger aria-labelledby={from} className="w-auto min-w-40 max-w-full"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="answer">{t('plan.answer')}</SelectItem>
+            <SelectItem value="question">{t('plan.question')}</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
       <p className="text-muted-foreground text-xs">{provider && model
         ? t('plan.request', { model: `${provider.label} / ${model}` }) : t('error.cannot_answer')}</p>
       <div className="flex flex-wrap gap-2">

@@ -1,9 +1,12 @@
 import { standalone } from './standalone';
-import { methods } from './retrieval/types';
+import { DEFAULT_METHOD, methods } from './retrieval/types';
 import type { Store } from './db/store';
+import { endCloudChoice } from './embeddings/cloud-choice';
+import { cloudProvider } from './embeddings/cloud-models';
 import { GEMMA } from './embeddings/gemma-config';
 import { EMBEDDING_PROVIDERS } from './embeddings/config';
 import { LumenError } from './errors';
+import { NO_MODEL } from './local-ai/catalog';
 import { DEFAULT_RETENTION_DAYS } from './logs/logger';
 import { redactStoredText } from './secrets/redact';
 
@@ -13,11 +16,16 @@ const optionalName = (value: unknown): value is string | null =>
 const boolean = (value: unknown): value is boolean => typeof value === 'boolean';
 
 const definitions = {
-  'retrieval.method': { initial: 'classic', valid: (value: unknown) => methods.some(method => method === value) },
+  'retrieval.method': { initial: DEFAULT_METHOD, valid: (value: unknown) => methods.some(method => method === value) },
   'default.generate.provider': { initial: null, valid: optionalName },
   'default.generate.model': { initial: null, valid: optionalName },
   'default.ask.provider': { initial: null, valid: optionalName },
   'default.ask.model': { initial: null, valid: optionalName },
+  // Without a value these use the model for questions.
+  'default.suggest.provider': { initial: null, valid: optionalName },
+  'default.suggest.model': { initial: null, valid: optionalName },
+  'default.connect.provider': { initial: null, valid: optionalName },
+  'default.connect.model': { initial: null, valid: optionalName },
   'embeddings.provider': { initial: standalone ? 'off' : 'builtin', valid: (value: unknown) => (!standalone || value !== 'builtin') && EMBEDDING_PROVIDERS.some((item) => item === value) },
   'embeddings.model': { initial: '', valid: (value: unknown) => typeof value === 'string' && optionalName(value) },
   'ui.density': { initial: 'comfortable', valid: (value: unknown) => value === 'comfortable' || value === 'compact' },
@@ -46,20 +54,39 @@ export function settingValues(store: Store) {
   return values;
 }
 
+/** How often each setting was saved while Lumen runs. Choosing the same value again is a choice too, and the value cannot show it. */
+const saves = new WeakMap<Store, Map<string, number>>();
+
+export const timesSaved = (store: Store, key: string) => saves.get(store)?.get(key) ?? 0;
+
+const NONE = 'none for questions';
+/** How often None was chosen for questions while Lumen runs. It stops what waits, also when a model is chosen again after it. */
+export const timesNone = (store: Store) => timesSaved(store, NONE);
+
+const KEPT_APART = { 'default.suggest.provider': null, 'default.suggest.model': null, 'default.connect.provider': null, 'default.connect.model': null };
+
 export function setSettings(store: Store, values: unknown) {
   if (typeof values !== 'object' || values === null || Array.isArray(values)) {
     throw new LumenError('invalid_setting');
   }
-  const changes = Object.entries(values);
+  // None for questions also takes back the models kept for work that otherwise uses that one.
+  const none = (values as Record<string, unknown>)['default.ask.provider'] === NO_MODEL;
+  const changes = Object.entries({ ...(none && KEPT_APART), ...values });
   for (const [key, value] of changes) {
     if (key === 'privacy.telemetry' && value === true) {
       throw new LumenError('telemetry_disabled', 400, 'Lumen does not collect telemetry.');
     }
+    // A model on the internet is chosen with a confirmation, on its own route.
+    if (key === 'embeddings.provider' && cloudProvider(value)) throw new LumenError('embeddings_consent_required', 409);
     if (!Object.hasOwn(definitions, key) || !definitions[key as SettingKey].valid(value)) {
       throw new LumenError('invalid_setting');
     }
   }
   store.db.transaction(() => {
     for (const [key, value] of changes) store.setSetting(key, value === null ? null : String(value));
+    if (changes.some(([key]) => key === 'embeddings.provider' || key === 'embeddings.model')) endCloudChoice(store);
   })();
+  const counts = saves.get(store) ?? new Map<string, number>();
+  for (const key of [...changes.map(([key]) => key), ...(none ? [NONE] : [])]) counts.set(key, (counts.get(key) ?? 0) + 1);
+  saves.set(store, counts);
 }

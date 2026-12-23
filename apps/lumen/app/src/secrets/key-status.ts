@@ -1,15 +1,18 @@
 import { LumenError } from '../errors';
 import { type KeySlots, storageName } from './key-slots';
+import type { KeyAccess } from './key-reads';
 import type { SecretStore } from './store';
 
+/** No entry was found for it, or its save failed. */
+const MISSING: (KeyAccess | null)[] = ['gone', 'unsaved'];
 const UNUSABLE = ['keychain_unavailable', 'keychain_off', 'key_generations_damaged'];
 
 /**
- * Which keys are set, per provider, and which one each provider uses. Never a value. A
- * provider's first key is read as before (at most one keychain read per provider); an
- * added key counts as set when its save is recorded, so listing many keys never raises a
- * keychain prompt per key. A call reads the key afresh. A damaged list of keys is
- * reported as such, with no key in use for any provider.
+ * Which keys are set, per provider, and which one each provider uses. Never a value, and
+ * never a keychain read: a key counts as set when its save is recorded, unless a read of
+ * this run did not find it. `access` says whether the key in use was read, is being asked
+ * for or was refused. A damaged list of keys is reported as such, with no key in use for
+ * any provider.
  */
 export async function keyStatus(store: SecretStore) {
   const backend = store.backend;
@@ -19,6 +22,14 @@ export async function keyStatus(store: SecretStore) {
     const removal = pending?.get(name);
     // An unreadable record of removals counts every key as pending.
     return { pending: pending === null || Boolean(removal), removal: removal?.id ?? null, otherFolder: store.otherFolder(name, removal) };
+  };
+  /** Null as well for a record that cannot be read, which is reported on its own. */
+  const accessOf = (name: string) => {
+    try {
+      return store.accessOf(name);
+    } catch {
+      return null;
+    }
   };
   const first = async (name: string) => {
     const base = removalOf(name);
@@ -33,7 +44,7 @@ export async function keyStatus(store: SecretStore) {
   };
   const added = (name: string) => {
     const base = removalOf(name);
-    return { set: !base.pending && store.recorded(name), ...base };
+    return { set: !base.pending && store.recorded(name) && !MISSING.includes(accessOf(name)), ...base };
   };
   let lists: Map<string, ReturnType<KeySlots['of']>> | null;
   try {
@@ -51,13 +62,19 @@ export async function keyStatus(store: SecretStore) {
       const stored = storageName(name, slot.id);
       return { ...(stored === name ? own : added(stored)), id: slot.id, label: slot.label, name: stored };
     });
-    providers.push({ name, label, active: list?.active ?? null, slots });
+    const active = list?.active ?? null;
+    const access = active === null ? null : accessOf(storageName(name, active));
+    // The last read or save this run tried did not work, so the page offers what else can be done.
+    if (access === 'unavailable' || access === 'unsaved') available = false;
+    providers.push({ name, label, active, access, slots });
   }
   return {
     store: backend,
     keychain: store.keychainSetting,
     homeId: store.homeId,
     available,
+    /** The system that asks: only macOS has an Always Allow button. */
+    mac: process.platform === 'darwin',
     slots: lists ? ('ok' as const) : ('damaged' as const),
     keys,
     providers,

@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import tailwind from 'bun-plugin-tailwind';
+import { bundledStyles } from './bundled-styles';
 
 export interface Assets {
   [path: string]: { body: string | Blob; type: string };
@@ -31,7 +32,21 @@ export function buildAssets(): Promise<Assets> {
   });
 }
 
-export async function compileAssets(standalone = false): Promise<Assets> {
+/** Moves the fonts of formulas out of the stylesheet. Most pages show no formula, and the browser asks for a font when it does. */
+export function mathFonts(css: string, assets: Assets) {
+  return css.replace(/@font-face\s*{[^}]*}/g, (face) => {
+    const font = /font-family:\s*["']?KaTeX/.test(face) && face.match(/url\(["']?data:font\/woff2;base64,([A-Za-z0-9+/=]+)["']?\)/);
+    if (!font) return face;
+    const bytes = Buffer.from(font[1]!, 'base64');
+    const path = `/assets/math-${Bun.hash(bytes).toString(36)}.woff2`;
+    assets[path] = { body: new Blob([bytes]), type: 'font/woff2' };
+    // Every browser that runs Lumen reads woff2, so the older formats are never asked for.
+    return face.replace(/src:[^;}]*(?:;base64,[^;}]*)*/, `src:url(${path})format("woff2")`);
+  });
+}
+
+/** `seen` is told which files went into the bundle. */
+export async function compileAssets(standalone = false, seen?: (files: string[]) => void): Promise<Assets> {
   const result = await Bun.build({
     entrypoints: [
       join(import.meta.dir, '..', 'ui', 'main.tsx'),
@@ -42,22 +57,38 @@ export async function compileAssets(standalone = false): Promise<Assets> {
     splitting: true,
     naming: { entry: '[name].[ext]', chunk: '[name]-[hash].[ext]', asset: '[name]-[hash].[ext]' },
     minify: true,
+    metafile: true,
     // Compiles the Tuturuuu design system (Tailwind CSS) into the one stylesheet.
-    plugins: [tailwind],
+    plugins: [bundledStyles, tailwind],
     define: { LUMEN_STANDALONE: String(standalone), 'process.env.NODE_ENV': '"production"' },
   });
   if (!result.success) {
     throw new AggregateError(result.logs, 'The user interface failed to build');
   }
-  const assets: Assets = { '/': { body: HTML, type: 'text/html; charset=utf-8' } };
+  seen?.(Object.keys(result.metafile!.inputs));
+  const nameOf = (path: string) => path.split('/').at(-1)!;
+  const files = new Map(Object.entries(result.metafile!.outputs).map(([path, output]) => [nameOf(path), output]));
+  const start = new Set<string>();
+  const follow = (file: string) => {
+    for (const { path, kind } of files.get(file)?.imports ?? []) {
+      const next = nameOf(path);
+      if (kind !== 'import-statement' || !files.has(next) || start.has(next)) continue;
+      start.add(next);
+      follow(next);
+    }
+  };
+  follow('main.js');
+  // Named in the page, the files of the start are read side by side instead of one finding the next.
+  const links = [...start].map((file) => `    <link rel="modulepreload" href="/assets/${file}" />\n`).join('');
+  const assets: Assets = { '/': { body: HTML.replace('  </head>', `${links}  </head>`), type: 'text/html; charset=utf-8' } };
   const types: Record<string, string> = {
     css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8',
     png: 'image/png', woff2: 'font/woff2', woff: 'font/woff', ttf: 'font/ttf', wasm: 'application/wasm',
   };
   for (const output of result.outputs) {
-    const name = output.path.split('/').at(-1)!;
+    const name = nameOf(output.path);
     const type = types[name.split('.').at(-1)!];
-    if (type) assets[`/assets/${name === 'main.js' ? 'app.js' : name === 'main.css' ? 'app.css' : name}`] = { body: output, type };
+    if (type) assets[`/assets/${name === 'main.js' ? 'app.js' : name === 'main.css' ? 'app.css' : name}`] = { body: name === 'main.css' ? new Blob([mathFonts(await output.text(), assets)]) : output, type };
   }
   assets['/assets/lumen.svg'] = {
     body: Bun.file(join(import.meta.dir, '..', 'ui', 'brand', 'lumen.svg')), type: 'image/svg+xml',

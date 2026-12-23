@@ -126,7 +126,7 @@ describe('a legacy record that names no key', () => {
 
 describe('any other record shape', () => {
   for (const text of [
-    // The unreleased 7ec7abd candidate's record: entries without a keychain account.
+    // Entries without a keychain account.
     '{"removals":[{"name":"openai","id":"0123456789abcdef","fileDone":true}]}',
     '{"names":["openai"],"extra":1}',
     '{"names":["openai"],"removals":[]}',

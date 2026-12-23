@@ -3,15 +3,20 @@ import { Button } from '@tuturuuu/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@tuturuuu/ui/dialog';
 import { useState } from 'react';
 import { useI18n } from '../i18n';
+import { voiceShown } from '../lib/voice-shown';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './single-line-menu';
 import { VoiceChat } from './voice-chat';
 import { VoiceDictation } from './voice-dictation';
+
+type VoiceProps = { room: number; disabled: boolean; onText: (text: string) => void };
 
 /**
  * Dictate and Talk, for the chat composer. Opening either sends nothing. `onText` is
  * called only from "Add to message", with text to add to the unsent message.
  */
-export function VoiceControls({ room, disabled, onText }: { room: number; disabled: boolean; onText: (text: string) => void }) {
+export const VoiceControls = (props: VoiceProps) => voiceShown() ? <Controls {...props} /> : null;
+
+function Controls({ room, disabled, onText }: VoiceProps) {
   const { t } = useI18n();
   const [mode, setMode] = useState<'dictate' | 'talk'>();
   const close = () => setMode(undefined);

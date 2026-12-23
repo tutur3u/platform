@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { RefreshCw } from '@tuturuuu/icons/lucide';
+import { ArrowUpCircle, CircleAlert, CircleCheck, CircleHelp, Download, RefreshCw, TimerReset } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
 import { Switch } from '@tuturuuu/ui/switch';
 import { useEffect } from 'react';
 import { useI18n } from '../i18n';
-import { SettingsRow, SettingsSection } from './settings-section';
+import { Setting } from './setting-parts';
+import { SettingsSection } from './settings-section';
 
 type Status = {
   version: string;
@@ -26,6 +27,7 @@ export const desktopBridge = () =>
   typeof window === 'undefined' ? undefined : (window as Window & { lumenDesktop?: Bridge }).lumenDesktop;
 
 const KEY = ['desktop-update'];
+const ICONS = { idle: CircleHelp, checking: RefreshCw, downloading: Download, current: CircleCheck, ready: ArrowUpCircle, failed: CircleAlert };
 
 export function DesktopUpdates({ bridge }: { bridge: Bridge }) {
   const { t, errorMessage } = useI18n();
@@ -40,23 +42,19 @@ export function DesktopUpdates({ bridge }: { bridge: Bridge }) {
   const busy = phase === 'checking' || phase === 'downloading';
   return (
     <SettingsSection id="updates" title={t('settings.updates')}>
-      <SettingsRow
-        label={t('settings.version')}
-        hint={phase === 'idle' ? undefined : <span role="status">{t(`desktopUpdate.${phase}`)}</span>}
-      >
-        <code>{data?.version}</code>
+      <Setting icon={ICONS[phase]} label={<span role="status">{t(phase === 'idle' ? 'updates.notChecked' : `desktopUpdate.${phase}`)}</span>}>
         {phase === 'ready'
           ? <Button size="sm" onClick={() => run(bridge.install())}>{t('desktopUpdate.install')}</Button>
           : <Button size="sm" variant="outline" disabled={!data || busy} onClick={() => run(bridge.check())}>
               <RefreshCw aria-hidden="true" className={busy ? 'animate-spin' : undefined} />{t('updates.check')}
             </Button>}
-      </SettingsRow>
-      <SettingsRow label={t('desktopUpdate.automatic')} hint={t('desktopUpdate.source')}>
+      </Setting>
+      <Setting icon={TimerReset} label={t('desktopUpdate.automatic')} hint={t('desktopUpdate.source')}>
         <Switch
           aria-label={t('desktopUpdate.automatic')} disabled={!data} checked={data?.automatic ?? true}
           onCheckedChange={(value) => run(bridge.automatic(value))}
         />
-      </SettingsRow>
+      </Setting>
     </SettingsSection>
   );
 }

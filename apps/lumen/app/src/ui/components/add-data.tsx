@@ -13,8 +13,10 @@ import { RAW_MAX_BYTES, type RawInput } from '../../data/raw-types';
 import { ApiError, apiUpload } from '../api';
 import { collectionLensQuery, lensesQuery } from '../data-api';
 import { useI18n } from '../i18n';
+import { addEntries } from '../lib/add-entries';
 import { droppedFiles, fileBase64, limitedFiles } from '../lib/import-files';
-import { catalogQuery, usd } from '../model-catalog-api';
+import { usd } from '../model-catalog-api';
+import { useCatalogModels } from '../model-choice-api';
 import { collectionsQuery, metaQuery, useInvalidate } from '../queries';
 import { useLensName } from './data-lens';
 import { filesize } from './local-job-progress';
@@ -57,6 +59,8 @@ function AddForm({ draft, collection, close, onReview }: {
   const [choice, setChoice] = useState<ProcessingChoice>({ provider: 'sample', model: '' });
   const [progress, setProgress] = useState<{ index: number; fraction: number }>();
   const [rows, setRows] = useState<{ name: string; input?: RawInput; error?: unknown }[]>([]);
+  /** How many were added without the model, after its key or the model itself was refused. */
+  const [without, setWithout] = useState(0);
   const upload = useRef<AbortController | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
@@ -66,7 +70,7 @@ function AddForm({ draft, collection, close, onReview }: {
   const allLenses = useQuery(lensesQuery);
   const displayLens = allLenses.data?.find((item) => item.id === activeLens) ?? lens.data;
   const local = useQuery(metaQuery).data?.providers.find((item) => item.id === choice.provider)?.local;
-  const models = useQuery(catalogQuery).data?.models;
+  const models = useCatalogModels(local === false && choice.provider !== 'sample');
   const syntheticPrompt = t('data.syntheticPrompt', { name: collections.data?.find((item) => item.id === collectionId)?.name ?? '', lens: lens.data ? lensName(lens.data) : '' });
 
   useEffect(() => () => upload.current?.abort(), []);
@@ -81,24 +85,28 @@ function AddForm({ draft, collection, close, onReview }: {
     upload.current = signal;
     const results: typeof rows = [];
     setRows([]);
+    setWithout(0);
     try {
-      for (const [index, item] of entries.entries()) {
-        if (signal.signal.aborted) break;
+      setWithout(await addEntries<string | File>(entries, signal.signal, async (item, index, model) => {
         setProgress({ index, fraction: 0 });
         const name = typeof item === 'string' ? item.slice(0, 80) : item.webkitRelativePath || item.name;
+        let problem: unknown;
         try {
           if (typeof item !== 'string' && item.size > RAW_MAX_BYTES) throw new ApiError('data_size');
           const value = typeof item === 'string' ? item : await fileBase64(item);
           const result = await apiUpload<{ input: RawInput; processingError?: string }>('/api/data/raw', {
             collectionId, source, value, ...(source === 'chat' ? { origin: draft.chatOrigin } : {}), ...(typeof item === 'string' ? {} : { name: name.slice(0, 200) }),
-            ...choice, lensId: activeLens, locale: language, prepare, review: review || mode === 'synthetic',
+            ...choice, lensId: activeLens, locale: language, prepare: prepare && model, review: review || mode === 'synthetic',
           }, (fraction) => setProgress({ index, fraction }), signal.signal);
-          results.push({ name, input: result.input, error: result.processingError ? new ApiError(result.processingError) : undefined });
+          problem = result.processingError ? new ApiError(result.processingError) : undefined;
+          results.push({ name, input: result.input, error: problem });
         } catch (error) {
+          problem = error;
           if (!signal.signal.aborted) results.push({ name, error });
         }
         setRows([...results]);
-      }
+        return problem ? problem instanceof ApiError ? problem.code : 'data_failed' : undefined;
+      }));
     } finally {
       setProgress(undefined);
       upload.current = null;
@@ -169,9 +177,11 @@ function AddForm({ draft, collection, close, onReview }: {
           <li key={index} className="flex min-w-0 flex-wrap justify-between gap-1">
             <span className="max-w-72 truncate" title={row.name}>{row.name}</span>
             {Boolean(row.error) && <span role="alert" className="text-destructive">{errorMessage(row.error)}</span>}
+            {row.input?.cut && <span role="alert" className="order-last w-full text-warning text-xs">{t('data.cut')}</span>}
             {row.input && <Button variant="ghost" size="sm" onClick={() => { close(); onReview(row.input!.id); }}>{t('data.viewInput')}</Button>}
           </li>
         ))}</ul>}
+        {without > 0 && <p role="status" className="text-sm">{t('data.withoutModel', { n: without })}</p>}
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={() => progress ? upload.current?.abort() : close()}>{t(progress ? 'app.cancel' : 'app.close')}</Button>

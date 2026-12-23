@@ -36,6 +36,8 @@ import {
   type OutlineLeaf,
   type OutlineNode,
 } from './outline-tree';
+import { strongest, supports } from './long-question';
+import { spread } from './spread';
 import type { Document, Hit } from './types';
 
 export const RETRIEVAL_PARAMS = Object.freeze({
@@ -57,7 +59,6 @@ export const RETRIEVAL_PARAMS = Object.freeze({
     maxFlatDocTerms: MAX_FLAT_DOC_TERMS,
     maxFlatDocBigrams: MAX_FLAT_DOC_BIGRAMS,
   },
-  coverage: { minConcepts: 5, fraction: 1 / 3 },
   bm25: {
     k1: 1.2,
     docB: 0.75,
@@ -94,14 +95,12 @@ export const RETRIEVAL_PARAMS = Object.freeze({
     lexicalWeight: 0.85,
     vectorWeight: 0.9,
     lexicalExcerptOverrideRatio: 1.15,
+    /** Places in the list by meaning that count without a shared word. */
+    meaningAlone: 10,
+    /** Records from the top of each list that come before the rest. */
+    bestAlone: 3,
   },
 });
-
-// Avoid sending a passage for a long question just because a generic word overlapped.
-function enoughEvidence(query: QueryProfile, matches: number) {
-  const { minConcepts, fraction } = RETRIEVAL_PARAMS.coverage;
-  return matches > 0 && (query.conceptCount < minConcepts || matches >= query.conceptCount * fraction);
-}
 
 const TIE_EPSILON = 1e-12;
 const EMPTY_MATCH: BagMatchResult = { score: 0, matchedConcepts: new Set<number>() };
@@ -150,6 +149,11 @@ export function makeHit(doc: IndexedOutlineDoc, start: number, end: number, path
     end: safeEnd,
     score: Number.isFinite(score) && score > 0 ? score : 0,
   };
+}
+
+/** The best hits, without letting many records that say the same take every place. */
+export function takeHits(corpus: PreparedCorpus, ranked: Hit[], limit: number): Hit[] {
+  return spread(ranked, limit, (hit) => `${corpus.docById.get(hit.id)?.title ?? ''}\n${hit.excerpt}`);
 }
 
 function addPosting(index: Map<string, number[]>, term: string, docIndex: number): void {
@@ -293,7 +297,7 @@ export function runLexicalSearch(corpus: PreparedCorpus, query: QueryProfile, li
       k1,
       docB,
     );
-    if (docRes.score <= 0 || !enoughEvidence(query, docRes.matchedConcepts.size)) continue;
+    if (docRes.score <= 0 || !supports(query, docRes.matchedConcepts, doc.titleTerms)) continue;
 
     let bestStart = 0;
     let bestEnd = 0;
@@ -334,13 +338,7 @@ export function runLexicalSearch(corpus: PreparedCorpus, query: QueryProfile, li
 
   scored.sort((a, b) => compareScoresDesc(a.score, b.score) || compareIds(a.doc.id, b.doc.id));
 
-  const out: Hit[] = [];
-  const count = Math.min(limit, scored.length);
-  for (let i = 0; i < count; i += 1) {
-    const item = scored[i];
-    if (item) out.push(makeHit(item.doc, item.start, item.end, [], item.score));
-  }
-  return out;
+  return takeHits(corpus, strongest(corpus, query, scored).map((item) => makeHit(item.doc, item.start, item.end, [], item.score)), limit);
 }
 
 export function runOutlineSearch(corpus: PreparedCorpus, query: QueryProfile, limit: number): Hit[] {
@@ -410,7 +408,7 @@ export function runOutlineSearch(corpus: PreparedCorpus, query: QueryProfile, li
 
       const combined = new Set<number>(ancestorConcepts);
       for (const c of leafRes.matchedConcepts) combined.add(c);
-      if (!enoughEvidence(query, combined.size)) return;
+      if (!supports(query, combined, doc.titleTerms)) return;
 
       const combinedCoverage = sumConceptWeight(combined) / totalConceptWeight;
       let complementaryWeight = 0;
@@ -542,7 +540,7 @@ export function runOutlineSearch(corpus: PreparedCorpus, query: QueryProfile, li
 
     if (bestLeaf && bestScore > 0) {
       scoredDocs.push({ doc, start: bestLeaf.start, end: bestLeaf.end, path: bestLeaf.path, score: bestScore });
-    } else if (doc.leaves.length === 0 && enoughEvidence(query, titleRes.matchedConcepts.size)) {
+    } else if (doc.leaves.length === 0 && supports(query, titleRes.matchedConcepts, doc.titleTerms)) {
       const titleCov = sumConceptWeight(titleRes.matchedConcepts) / totalConceptWeight;
       const titleOnlyScore = titleRes.score * op.titleWeight * (0.55 + 0.9 * titleCov) * op.noBodyFactor;
       if (titleOnlyScore > 0) {
@@ -553,13 +551,7 @@ export function runOutlineSearch(corpus: PreparedCorpus, query: QueryProfile, li
 
   scoredDocs.sort((a, b) => compareScoresDesc(a.score, b.score) || compareIds(a.doc.id, b.doc.id));
 
-  const out: Hit[] = [];
-  const count = Math.min(limit, scoredDocs.length);
-  for (let i = 0; i < count; i += 1) {
-    const item = scoredDocs[i];
-    if (item) out.push(makeHit(item.doc, item.start, item.end, item.path, item.score));
-  }
-  return out;
+  return takeHits(corpus, strongest(corpus, query, scoredDocs).map((item) => makeHit(item.doc, item.start, item.end, item.path, item.score)), limit);
 }
 
 export function scoreExcerptEvidence(

@@ -1,0 +1,53 @@
+/*
+  A setting's icon and name, at one height with or without a hint, and the row that opens More.
+  The space around rows belongs to settings-section.tsx.
+  Unlayered with its own class names, like models.css, so it works in every design.
+*/
+
+.setting-name {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.setting-name > svg {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+}
+
+.setting-name:has([data-slot='settings-row-description']) { align-items: flex-start; }
+.setting-name:has([data-slot='settings-row-description']) > svg { margin-top: 0.125rem; }
+
+@media (min-width: 640px) {
+  .setting-name { min-height: 2.5rem; }
+}
+
+.setting-more > summary {
+  display: flex;
+  min-height: 3rem;
+  cursor: pointer;
+  list-style: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border-radius: var(--radius-md);
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.setting-more > summary::-webkit-details-marker { display: none; }
+.setting-more > summary:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.setting-more > summary > svg { width: 1rem; height: 1rem; flex-shrink: 0; color: var(--muted-foreground); }
+.setting-more[open] > summary > svg { transform: rotate(90deg); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .setting-more > summary > svg { transition: transform 120ms ease; }
+}
+
+@media (min-width: 768px) {
+  .setting-more > summary { padding-inline: 1.25rem; }
+}

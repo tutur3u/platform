@@ -4,34 +4,19 @@
 import { afterEach, expect, test } from 'bun:test';
 import { chmodSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { naming, recordFrom } from './own-processes';
 import { collect, prepare, scratchFolders } from './smoke-harness';
+import { until } from './start-helpers';
 
 const cleanups: (() => void)[] = [];
-afterEach(() => {
-  for (const cleanup of cleanups.splice(0)) cleanup();
+// The last thing made goes first, so processes end before their folder is removed.
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
 function run(prepared: ReturnType<typeof prepare>, env: Record<string, string> = {}) {
   const result = Bun.spawnSync(prepared.command, { env: { ...prepared.env, ...env }, stdout: 'pipe', stderr: 'pipe' });
   return { code: result.exitCode, output: result.stdout.toString() + result.stderr.toString() };
-}
-
-/** Processes, other than this test, whose command line names the test folder. */
-function leftovers(prepared: ReturnType<typeof prepare>) {
-  return Bun.spawnSync(['ps', '-A', '-ww', '-o', 'pid=,command='])
-    .stdout.toString()
-    .split('\n')
-    .filter((line) => line.includes(prepared.root) && !line.trim().startsWith(`${process.pid} `));
-}
-
-function endLeftovers(prepared: ReturnType<typeof prepare>) {
-  for (const line of leftovers(prepared)) {
-    try {
-      process.kill(Number(line.trim().split(/\s+/)[0]), 'SIGKILL');
-    } catch {
-      // Already gone.
-    }
-  }
 }
 
 test('a scratch folder path with whitespace is refused before any app is started', () => {
@@ -47,13 +32,16 @@ test('a scratch folder path with whitespace is refused before any app is started
 });
 
 /**
- * Runs the smoke with a perl first on PATH that, once, kills the runner where the app's run id is
- * drawn: after the log reader started on its pipe, before the app that writes to it.
+ * Runs the smoke with a perl first on PATH that, once, waits where the app's run id is drawn: after
+ * the log reader started on its pipe, before the app that writes to it. There this test records what
+ * runs and kills the runner.
  */
 async function killBeforeTheApp(prepared: ReturnType<typeof prepare>) {
   const bin = join(prepared.root, 'bin');
   mkdirSync(bin);
   const flag = join(prepared.root, 'kill-once');
+  const reached = join(prepared.root, 'reached');
+  const killedNow = join(prepared.root, 'killed');
   writeFileSync(flag, '');
   writeFileSync(
     join(bin, 'perl'),
@@ -61,7 +49,9 @@ async function killBeforeTheApp(prepared: ReturnType<typeof prepare>) {
 case "$*" in *urandom*)
   if [ -f "${flag}" ]; then
     rm -f "${flag}"
-    kill -KILL "$(cat "${prepared.root}"/lumen-smoke-scratch.*/owner)"
+    : >"${reached}"
+    i=0
+    while [ ! -e "${killedNow}" ] && [ "$i" -lt 400 ]; do sleep 0.05; i=$((i + 1)); done
     exit 1
   fi ;;
 esac
@@ -69,14 +59,25 @@ exec /usr/bin/perl "$@"
 `
   );
   chmodSync(join(bin, 'perl'), 0o755);
-  cleanups.push(() => endLeftovers(prepared));
   // The output goes to a file: a reader left on the pipe would hold a stdout pipe open for good.
   const killed = Bun.spawn(prepared.command, {
     env: { ...prepared.env, PATH: `${bin}:${prepared.env.PATH}` },
     stdout: Bun.file(join(prepared.root, 'killed-output.txt')),
     stderr: Bun.file(join(prepared.root, 'killed-output.txt')),
   });
-  expect(await killed.exited).not.toBe(0);
+  const own = recordFrom(killed, prepared.root);
+  cleanups.push(async () => { await own.end(); });
+  expect(await until(() => existsSync(reached), 20_000)).toBe(true);
+  // Until its pipe opens, the reader is a copy of the runner's shell: the runner's one child that is neither
+  // this perl nor the shell waiting for it.
+  const rows = own.look();
+  const readers = rows.filter(({ pid, parent, command }) =>
+    parent === killed.pid && !command.includes('urandom') && !rows.some((row) => row.parent === pid));
+  expect(readers).toHaveLength(1);
+  killed.kill('SIGKILL');
+  await killed.exited;
+  writeFileSync(killedNow, '');
+  expect(killed.signalCode).toBe('SIGKILL');
   const [folder] = scratchFolders(prepared).map((name) => join(prepared.root, name));
   expect(folder).toBeDefined();
   expect(readdirSync(folder as string).some((name) => name.endsWith('.fifo'))).toBe(true);
@@ -87,12 +88,12 @@ test('a runner killed before its app started leaves no log reader once the next 
   const prepared = prepare(cleanups, {});
   const folder = await killBeforeTheApp(prepared);
   // The reader waits on the pipe for a writer that will never come.
-  expect(leftovers(prepared).length).toBeGreaterThan(0);
+  expect(naming(prepared.root).length).toBeGreaterThan(0);
 
   const swept = run(prepared);
   expect(swept.output).toContain(`removed stale scratch folder ${folder}`);
   expect(existsSync(folder)).toBe(false);
-  expect(leftovers(prepared)).toEqual([]);
+  expect(naming(prepared.root)).toEqual([]);
 }, 60_000);
 
 test('a log reader that will not let go of its pipe keeps the scratch folder as NOT CLEANED', async () => {

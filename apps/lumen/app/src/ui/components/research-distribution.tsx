@@ -84,7 +84,7 @@ export function ResearchDistribution({ collection, profile, other, select }: Sum
           <div className="max-h-40 overflow-y-auto">
             {groups.map(({ label, rows }, index) => {
               const name = typeof label === 'boolean' ? t(label ? 'app.yes' : 'app.no')
-                : label === undefined ? t('research.group', { n: index + 1 }) : optionLabel(collection, label);
+                : label === undefined ? t('research.group', { n: index + 1 }) : field.type === 'choice' ? optionLabel(collection, label) : label;
               const matches = compare ? compare.distribution.find((group) => group.label === label)?.rows.length ?? 0 : 0;
               const share = percent(rows.length, profile.present);
               return (

@@ -1,4 +1,6 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { EmbeddingProvider } from '../embeddings/config';
+import type { IndexStatus } from '../embeddings/types';
 import { api } from './api';
 
 export interface SettingValues {
@@ -7,13 +9,17 @@ export interface SettingValues {
   'default.generate.model'?: string | null;
   'default.ask.provider'?: string | null;
   'default.ask.model'?: string | null;
+  'default.suggest.provider'?: string | null;
+  'default.suggest.model'?: string | null;
+  'default.connect.provider'?: string | null;
+  'default.connect.model'?: string | null;
   'ui.density'?: 'comfortable' | 'compact';
   'updates.channel'?: 'main';
   'updates.autoCheck'?: boolean;
   'logs.retentionDays'?: number;
   'logs.verbose'?: boolean;
   'privacy.telemetry'?: boolean;
-  'embeddings.provider'?: 'off' | 'builtin' | 'ollama' | 'lmstudio';
+  'embeddings.provider'?: EmbeddingProvider;
   'embeddings.model'?: string;
 }
 
@@ -92,17 +98,13 @@ export const logsQuery = (filters: { level: LogLevel | ''; source: string; q: st
     placeholderData: (previous) => previous,
   });
 
-export interface EmbeddingsStatus {
-  provider: 'off' | 'builtin' | 'ollama' | 'lmstudio';
-  model: string;
-  state: 'off' | 'ready' | 'unavailable' | 'indexing';
-  indexed: number;
-  total: number;
-  error?: string;
-}
-
 export const embeddingsQuery = queryOptions({
   queryKey: ['embeddings'],
-  queryFn: () => api<EmbeddingsStatus>('/api/embeddings/status'),
-  refetchInterval: (query) => (query.state.data?.state === 'indexing' ? 2_000 : false),
+  queryFn: () => api<IndexStatus>('/api/embeddings/status'),
+  // Lumen indexes by itself, so the numbers change without a click.
+  refetchInterval: ({ state: { data } }) => {
+    const states = data ? [data.state, data.next?.state] : [];
+    if (states.includes('indexing') || states.includes('waiting')) return 2_000;
+    return !data || (data.state === 'off' && !data.next) ? false : 10_000;
+  },
 });

@@ -1,7 +1,9 @@
 import type { RecordData } from '../../types';
 
 export const modes = ['month', 'week', 'agenda'] as const;
-export function calendarMode(value: string | null) {
+/** The view to start with. A month does not fit on a phone, so a narrow window starts with the agenda. */
+export function calendarMode(value: string | null, narrow = false) {
+  if (narrow) return 'agenda';
   return modes.find((mode) => mode === value) ?? 'month';
 }
 

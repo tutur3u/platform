@@ -1,4 +1,6 @@
-import { expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { Workbook } from 'exceljs';
 import { openApp } from '../src/app';
 import { AuditStore } from '../src/audit/store';
@@ -93,6 +95,113 @@ test('keeping everything preserves category preferences and invalidates existing
   }
 });
 
+describe('clearing old media', () => {
+  const setup = () => {
+    const temporary = temporaryHome();
+    const app = openApp(temporary.home, { keychain: memoryKeychain(), logsPath: ':memory:' });
+    const call = <T>(path: string, method: string, body: unknown) =>
+      dispatch(app.routes, new Request(`http://lumen.test${path}`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })) as Promise<T>;
+    return {
+      app,
+      stored: (input: RawInput) => existsSync(join(temporary.home, 'raw', input.hash)),
+      add: async (name: string) => (await call<{ input: RawInput }>('/api/data/raw', 'POST',
+        { collectionId: 'default-notes', source: 'file', name, value: Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), Buffer.from(name)]).toString('base64') })).input,
+      write: (body: string) => app.store.createRecords('default-notes', [{ title: 'Plan', body }])[0]!.id,
+      age: () => {
+        const old = Date.now() - 40 * 86_400_000;
+        app.db.query('UPDATE raw_inputs SET ts = ?').run(old);
+        app.db.query('UPDATE raw_blobs SET created_at = ?').run(old);
+      },
+      preview: () => call<RetentionPreview>('/api/retention/preview', 'POST', { category: 'media', keep: 30 }),
+      confirm: (plan: RetentionPreview) => call(`/api/retention/${plan.token}/confirm`, 'POST', { confirm: true }),
+      left: () => (app.db.query('SELECT id FROM raw_inputs').all() as { id: string }[]).map((row) => row.id).sort(),
+      close: () => { app.close(); temporary.cleanup(); },
+    };
+  };
+  const shows = (input: RawInput) => `Before\n\n\`\`\`file\nname: ${input.title}\nid: ${input.id}\n\`\`\``;
+
+  test('keeps a picture that an entry shows in its text, and its file, and removes one nothing shows', async () => {
+    const { stored, add, write, age, preview, confirm, left, close } = setup();
+    try {
+      const [shown, loose] = [await add('shown.png'), await add('loose.png')];
+      expect([shown.kind, loose.kind]).toEqual(['media', 'media']);
+      write(shows(shown));
+      age();
+      const plan = await preview();
+      expect(plan.remove).toBe(1);
+      await confirm(plan);
+      expect(left()).toEqual([shown.id]);
+      expect([stored(shown), stored(loose)]).toEqual([true, false]);
+    } finally { close(); }
+  });
+
+  test('keeps a picture that only an earlier version or a deleted record shows, so both can be brought back', async () => {
+    const { app, add, write, age, preview, confirm, left, close } = setup();
+    try {
+      const [earlier, deleted] = [await add('earlier.png'), await add('deleted.png')];
+      app.store.updateRecord(write(shows(earlier)), { title: 'Plan', body: 'Without it' });
+      app.store.deleteRecord(write(shows(deleted)));
+      age();
+      const plan = await preview();
+      expect(plan.remove).toBe(0);
+      await confirm(plan);
+      expect(left()).toEqual([earlier.id, deleted.id].sort());
+    } finally { close(); }
+  });
+
+  test('finds an id wherever it stands in a text with a file, and an id of another form too', async () => {
+    const { app, add, write, age, preview, confirm, left, close } = setup();
+    try {
+      const names = ['first', 'glued', 'after', 'other', 'capital', 'plain', 'loose'];
+      const [first, glued, after, other, capital, plain, loose] = await Promise.all(names.map((name) => add(`${name}.png`))) as [RawInput, RawInput, RawInput, RawInput, RawInput, RawInput, RawInput];
+      app.db.query('DELETE FROM raw_extracts').run();
+      app.db.query("UPDATE raw_inputs SET id = 'old_form-7' WHERE id = ?").run(other.id);
+      // An id that starts inside the end of another one: both stand in the text.
+      const inside = `${first.id.slice(-8)}-1111-4111-8111-111111111111`;
+      app.db.query('UPDATE raw_inputs SET id = ? WHERE id = ?').run(inside, after.id);
+      write(`file ${first.id}${inside.slice(8)} abc${glued.id}def old_form-7 ${capital.id.toUpperCase()}`);
+      write(`No such word here, only ${plain.id}`);
+      age();
+      const plan = await preview();
+      expect(plan.remove).toBe(3);
+      await confirm(plan);
+      expect(left()).toEqual([first.id, glued.id, inside, 'old_form-7'].sort());
+      expect([capital, plain, loose].some((input) => left().includes(input.id))).toBe(false);
+    } finally { close(); }
+  });
+
+  test('keeps an old upload that was just added again, while its text is not saved yet', async () => {
+    const { add, stored, age, preview, confirm, left, close } = setup();
+    try {
+      const [again, loose] = [await add('again.png'), await add('loose.png')];
+      age();
+      const before = await preview();
+      expect(before.remove).toBe(2);
+      const reused = await add('again.png');
+      expect(reused.id).toBe(again.id);
+      expect(reused.ts).toBeLessThan(Date.now() - 39 * 86_400_000);
+      await expect(confirm(before)).rejects.toMatchObject({ code: 'retention_changed' });
+      const plan = await preview();
+      expect(plan.remove).toBe(1);
+      await confirm(plan);
+      expect(left()).toEqual([again.id]);
+      expect([stored(again), stored(loose)]).toEqual([true, false]);
+    } finally { close(); }
+  });
+
+  test('removes nothing when a picture was put into a text after the preview', async () => {
+    const { add, write, age, preview, confirm, left, close } = setup();
+    try {
+      const picture = await add('late.png');
+      age();
+      const plan = await preview();
+      expect(plan.remove).toBe(1);
+      write(shows(picture));
+      await expect(confirm(plan)).rejects.toMatchObject({ code: 'retention_changed' });
+      expect(left()).toEqual([picture.id]);
+    } finally { close(); }
+  });
+});
 
 test('extracts a normal workbook before presenting rows for review', async () => {
   const workbook = new Workbook();

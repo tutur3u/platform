@@ -1,17 +1,15 @@
-import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { ArrowLeft, ArrowRight, CircleHelp, X } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { SCENARIOS, TOUR_STEPS, type TourStep } from '../../guide/scenario-catalog';
-import { setupQuery } from '../guide-api';
 import { useI18n } from '../i18n';
 import { useSettingsNavigation } from '../settings-navigation';
-import { Onboarding } from './onboarding';
 
 const Context = createContext<{
-  setup: () => void; jump: (feature: string) => void; tour: (from?: TourStep) => void;
+  /** The ways to begin, with the examples already open when they are asked for. */
+  setup: (examples?: boolean) => void; jump: (feature: string) => void; tour: (from?: TourStep) => void;
   scenarioTour: (id: string, collection: string) => void;
 } | null>(null);
 
@@ -25,28 +23,30 @@ export function GuideProvider({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const settings = useSettingsNavigation();
-  const setupState = useQuery(setupQuery);
-  const [setupOpen, setSetup] = useState<boolean>();
   const [steps, setSteps] = useState<readonly TourStep[]>(TOUR_STEPS);
   const [targetCollection, setTarget] = useState<string>();
   const [index, setIndex] = useState<number>();
   const [anchor, setAnchor] = useState<HTMLElement>();
   const current = index === undefined ? undefined : steps[index];
-  const setup = () => setSetup(true);
+  const setup = (examples = false) => void navigate({ to: '/home', search: { start: examples ? 'examples' : true } });
 
   function jump(feature: string, collection = targetCollection) {
     if (feature === 'generate' || feature === 'relations') {
       if (settings.tab) settings.close();
       void navigate({ to: '/c/$collectionId', params: { collectionId: collection ?? 'default-notes' } });
     } else if (feature === 'embeddings' || feature === 'retention' || feature === 'settings') {
-      settings.open(feature === 'embeddings' ? 'local' : feature === 'retention' ? 'data' : 'general');
-    } else if (feature === 'graph' || feature === 'chat' || feature === 'insights' || feature === 'guide') {
+      if (feature === 'embeddings') settings.open('models');
+      else if (feature === 'retention') settings.open('data', 'retention');
+      else settings.open('general');
+    } else if (feature === 'insights' || feature === 'guide') {
+      settings.open(feature);
+    } else if (feature === 'graph' || feature === 'chat') {
       void navigate({ to: `/${feature}` });
-    } else if (feature === 'scenarios') setup();
+    } else if (feature === 'scenarios') setup(true);
     else if (collection && feature === 'import') void navigate({
-      to: '/c/$collectionId', params: { collectionId: collection }, search: { layer: 'raw', add: true },
+      to: '/explorer/sources', search: { collection, add: true },
     });
-    else void navigate({ to: '/data', search: { add: feature === 'import' ? true : undefined } });
+    else void navigate({ to: '/explorer', search: { add: feature === 'import' ? true : undefined } });
   }
 
   function tour(from?: TourStep) {
@@ -112,8 +112,6 @@ export function GuideProvider({ children }: { children: ReactNode }) {
   return (
     <Context.Provider value={{ setup, jump, tour, scenarioTour }}>
       {children}
-      {(setupOpen ?? setupState.data?.firstRun) && <Onboarding open initial={setupState.data} onClose={() => setSetup(false)}
-        onTour={(id, collection) => { setSetup(false); scenarioTour(id, collection); }} />}
       {tourControls && createPortal(tourControls, container)}
     </Context.Provider>
   );

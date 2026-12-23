@@ -1,5 +1,7 @@
+import type { BuiltinChoice, BuiltinKey } from './builtin';
+
 export const STUDIO_LIMITS = { title: 80, memory: 1200, skill: 2000, entries: 64, recall: 6, summary: 240, records: 200 };
-export const TOOLS = ['duplicates', 'completeness', 'dreaming'] as const;
+export const TOOLS = ['duplicates', 'completeness'] as const;
 export type Tool = typeof TOOLS[number];
 export type Kind = 'memory' | 'skill';
 export type StudioSource = 'user' | 'mcp';
@@ -19,26 +21,24 @@ export interface Library {
   revision: string;
   enabled: Record<Tool, boolean>;
   entries: Entry[];
+  /** The built-in skills the person turned off. */
+  builtinOff: BuiltinKey[];
 }
 
-export type Choice = Pick<Entry, 'id' | 'kind' | 'title' | 'updatedAt'> & { preview: string; selected: boolean };
+export type Choice = Pick<Entry, 'id' | 'kind' | 'title' | 'updatedAt'> & {
+  preview: string; selected: boolean;
+  /** Set on a skill that comes with the app. The page has its name and words. */
+  builtin?: BuiltinChoice;
+};
 export interface ChatChoices {
   revision: string;
   chatRevision: string;
   entries: Choice[];
 }
 
-export interface Proposal {
-  id: string;
-  left: string;
-  right: string;
-  common: string[];
-}
-
 export type Report = { scanned: number; limited: boolean } & (
   | { tool: 'duplicates'; groups: { title: string; count: number }[] }
   | { tool: 'completeness'; gaps: { key: string; field: string; missing: number }[] }
-  | { tool: 'dreaming'; proposals: Proposal[]; expires: number }
 );
 
 /** The picker, library and generation all display or send the same extract. */

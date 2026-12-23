@@ -50,12 +50,24 @@ export class HistoryStore {
     return versionValue(row);
   }
 
-  restore(recordId: string, id: number, reconnect = true) {
+  /** Adds a version that repeats an earlier one. `expect` is the newest version the person saw. */
+  restore(recordId: string, id: number, reconnect = true, expect?: number) {
     const version = this.find(recordId, id);
     if (version.deleted) throw new LumenError('history_deleted_version', 409);
+    if (expect !== undefined && this.latest(recordId)?.id !== expect) throw new LumenError('record_changed', 409);
     return withVersionContext(this.db, {
       ...version, baseVersion: version.id, actor: 'user', kind: 'restore',
     }, () => this.store.restoreRecord(recordId, version.data, reconnect));
+  }
+
+  /** A restore with what taking it back needs: the version from before, and the one it made. */
+  restoreWithUndo(recordId: string, id: number, expect?: number) {
+    return this.db.transaction(() => {
+      const previous = this.latest(recordId);
+      const record = this.restore(recordId, id, true, expect);
+      const made = this.latest(recordId);
+      return { ...record, undo: previous && !previous.deleted && made ? { id: previous.id, expect: made.id } : null };
+    }).immediate();
   }
 
   /** Give Undo the exact deletion versions. A second delete cannot reuse a stale receipt. */
@@ -66,7 +78,7 @@ export class HistoryStore {
     return this.db.transaction(() => {
       const live = [...new Set<string>(ids)].filter((id) =>
         this.db.query('SELECT 1 FROM records WHERE id = ? AND deleted = 0').get(id));
-      const deleted = this.store.deleteRecords(live);
+      const deleted = live.reduce((n, id) => n + this.deleteAs(id, 'user'), 0);
       const undo = live.map((id) => {
         const version = this.latest(id);
         if (!version?.deleted) throw new LumenError('invalid_request');
@@ -74,6 +86,14 @@ export class HistoryStore {
       });
       return { deleted, undo };
     }).immediate();
+  }
+
+  /** Without this, a deleted version could not say who deleted it. */
+  deleteAs(id: string, actor: 'user' | 'model', model: string | null = null) {
+    const latest = this.latest(id);
+    return withVersionContext(this.db, {
+      actor, kind: 'delete', model, rawId: latest?.rawId, lens: latest?.lens, baseVersion: latest?.id,
+    }, () => this.store.deleteRecords([id]));
   }
 
   undoDelete(items: unknown) {
@@ -122,8 +142,8 @@ export class HistoryStore {
     if (!collection || collection.deleted) throw new LumenError('history_snapshot_missing', 404);
     const rows = this.db.query(`
       SELECT ${VERSION_COLUMNS} FROM record_versions
-      WHERE id IN (SELECT MAX(id) FROM record_versions WHERE collection_id = ? AND ts <= ? GROUP BY record_id)
-      AND deleted = 0 ORDER BY id DESC LIMIT ?
+      WHERE id IN (SELECT MAX(id) FROM record_versions WHERE record_id IN (SELECT record_id FROM record_versions WHERE collection_id = ?1) AND ts <= ?2 GROUP BY record_id)
+      AND collection_id = ?1 AND deleted = 0 ORDER BY id DESC LIMIT ?3
     `).all(collectionId, at, limit + 1) as VersionRow[];
     return {
       at,

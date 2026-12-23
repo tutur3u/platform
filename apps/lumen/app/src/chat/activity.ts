@@ -1,12 +1,17 @@
+import { liveText } from '../llm/live-text';
 import { redactStoredText } from '../secrets/redact';
-import type { ActivityStep, ChatActivity, ThinkingMode } from './types';
+import type { ActivityStep, ChatActivity, ThinkingKind, ThinkingMode } from './types';
+
+/** The most thinking kept with an answer. A model on this computer can write far more than anyone reads. */
+export const THINKING_LIMIT = 8_000;
 
 /** Keep the execution record structured. Provider messages, prompts and tool arguments never enter it. */
-export function trackActivity(mode: ThinkingMode, publish: (step: ActivityStep) => void, now = Date.now) {
+export function trackActivity(mode: ThinkingMode, publish: (step: ActivityStep) => void,
+  think?: (text: string, kind: ThinkingKind) => void, now = Date.now) {
   const activity: ChatActivity = { mode, steps: [] };
   const started = now();
-  function mark(kind: ActivityStep['kind'], count?: number) {
-    const step = { kind, elapsedMs: Math.max(0, now() - started), count };
+  function mark(kind: ActivityStep['kind'], count?: number, of?: number) {
+    const step = { kind, elapsedMs: Math.max(0, now() - started), count, of };
     activity.steps.push(step);
     publish(step);
   }
@@ -17,5 +22,34 @@ export function trackActivity(mode: ThinkingMode, publish: (step: ActivityStep) 
       activity.reasoningTokens = reasoningTokens;
     }
   }
-  return { activity, mark, summary };
+  let thought: { live: ReturnType<typeof liveText>; left: number; began: number } | undefined;
+  let word: number | undefined;
+  /** The next piece of the model's thinking. What is kept is exactly what was shown, with secrets hidden. */
+  function thinking(part: string, kind: ThinkingKind) {
+    if (!part) return;
+    thought ??= { left: THINKING_LIMIT, began: now(), live: liveText('', (piece) => {
+      const kept = activity.thinking?.text ?? '';
+      // Spaces alone are not thinking.
+      let text = kept ? piece : piece.trimStart();
+      // Hiding a secret can make the text longer than what came in. Then it ends at the last whole word that fits.
+      if (kept.length + text.length > THINKING_LIMIT) {
+        text = text.slice(0, THINKING_LIMIT - kept.length).replace(/\S+$/, '');
+        thought!.left = 0;
+      }
+      if (!text) return;
+      activity.thinking = { text: kept + text, kind, ms: 0 };
+      think?.(text, kind);
+    }) };
+    if (thought.left) thought.live.push(part.slice(0, thought.left));
+    thought.left = Math.max(0, thought.left - part.length);
+  }
+  /** Visible words arrived, so the model stopped thinking about how to begin. */
+  function answering() { word ??= now(); }
+  /** The answer is complete. A word the limit cut in two is left out, because it could be part of a secret. */
+  function answered() {
+    if (!thought) return;
+    if (thought.left) thought.live.end();
+    if (activity.thinking) activity.thinking.ms = Math.max(0, (word ?? now()) - thought.began);
+  }
+  return { activity, mark, summary, thinking, answering, answered };
 }

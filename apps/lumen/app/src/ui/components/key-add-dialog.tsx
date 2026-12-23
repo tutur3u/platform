@@ -9,6 +9,7 @@ import { type FormEvent, useState } from 'react';
 import { api } from '../api';
 import { useI18n } from '../i18n';
 import { keysQuery, type ProviderKeys, refreshAfterKeyChange } from '../keys-api';
+import { KeychainTrouble, keepKeysIn, keychainRefused } from './keychain-trouble';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './single-line-select';
 
 /** Adds a labeled key: the provider is picked first, so a key is only ever saved under one provider. */
@@ -29,6 +30,7 @@ export function KeyAddDialog({
   const [label, setLabel] = useState('');
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
+  const [refused, setRefused] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const close = (next: boolean) => {
@@ -37,21 +39,25 @@ export function KeyAddDialog({
       setValue('');
       setLabel('');
       setError('');
+      setRefused(false);
     } else setProvider(initialProvider ?? '');
     onOpenChange(next);
   };
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
+  /** `inFile`: the reader chose the key file after the keychain refused this key. */
+  const save = async (inFile = false) => {
     setBusy(true);
     setError('');
+    setRefused(false);
     try {
+      if (inFile) await keepKeysIn('file');
       await api(`/api/keys/${encodeURIComponent(provider)}/slots`, { method: 'POST', body: { label, value } });
       await refreshAfterKeyChange(client);
       toast.success(t('keys.added'));
       close(false);
     } catch (failure) {
-      setError(errorMessage(failure));
+      if (keychainRefused(failure)) setRefused(true);
+      else setError(errorMessage(failure));
       // The key can be saved even if marking it as active fails.
       await client.invalidateQueries({ queryKey: keysQuery.queryKey });
     } finally {
@@ -66,7 +72,7 @@ export function KeyAddDialog({
           <DialogTitle>{t('keys.addTitle')}</DialogTitle>
           <DialogDescription>{t('keys.help')}</DialogDescription>
         </DialogHeader>
-        <form id="key-add-form" className="grid gap-4" noValidate onSubmit={(event) => void submit(event)}>
+        <form id="key-add-form" className="grid gap-4" noValidate onSubmit={(event: FormEvent) => { event.preventDefault(); void save(); }}>
           <div className="grid gap-2">
             <Label htmlFor="key-add-provider">{t('keys.provider')}</Label>
             <Select value={provider} onValueChange={setProvider}>
@@ -105,6 +111,7 @@ export function KeyAddDialog({
               onChange={(event) => setValue(event.target.value)}
             />
           </div>
+          {refused && <KeychainTrouble busy={busy} onFile={() => void save(true)} />}
           {error && (
             <p className="text-destructive text-sm" role="alert">
               {error}

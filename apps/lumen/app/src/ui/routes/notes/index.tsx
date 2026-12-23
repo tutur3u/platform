@@ -1,136 +1,209 @@
-import { Loading } from '../../components/loading';
+import { useDates } from '../../components/date-text';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useBlocker } from '@tanstack/react-router';
+import { sameText } from '../../../domain/same-text';
+import { useBlocker, useNavigate } from '@tanstack/react-router';
+import { ChevronLeft, FileCode2, NotebookText, Search, SquarePen, Trash2 } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
-import { useEffect, useRef, useState } from 'react';
+import { toast } from '@tuturuuu/ui/sonner';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../api';
-import { Markdown } from '../../components/markdown';
+import { EntryContext } from '../../components/entry/context';
+import { Loading } from '../../components/loading';
+import { Page, PAGE_X } from '../../components/page';
 import { RecordLinks } from '../../components/record-links';
 import { WikilinkTextarea } from '../../components/wikilink-textarea';
 import { useI18n } from '../../i18n';
-import { collectionsQuery, RECORD_PAGE, recordsQuery, useCreateRecords, useUpdateRecord } from '../../queries';
+import { useDeleteOne } from '../../lib/use-delete-one';
+import { collectionsQuery, RECORD_PAGE, recordsQuery, titlesQuery, useCreateRecords, useUpdateRecord } from '../../queries';
+import { useQueryClient } from '@tanstack/react-query';
 import type { StoredRecord } from '../../types';
-import { changed, fields, mergeNote, notesId, ready } from './draft';
+import { changed, fields, mergeNote, type NoteFields, notesId, ready, snippet, titleOf } from './draft';
 
+const PageEditor = lazy(() => import('./page-editor'));
+const DAY = 86_400_000;
+
+interface Sheet { record?: StoredRecord; draft: NoteFields; saved: NoteFields; failure: string; key: number; rich: boolean | null }
+const sheet = (record: StoredRecord | undefined, key: number): Sheet =>
+  ({ record, draft: fields(record?.data), saved: fields(record?.data), failure: '', key, rich: null });
+
+/** Notes on the left, one page on the right. Everything saves by itself. */
 export function NotesView() {
-  const { language, t, errorMessage } = useI18n();
-  const vi = language === 'vi';
+  const { t, errorMessage } = useI18n();
+  const dates = useDates();
   const [query, search] = useState('');
   const [limit, setLimit] = useState(RECORD_PAGE);
   const results = useQuery(recordsQuery(notesId, query, limit));
-  const collections = useQuery(collectionsQuery);
-  const collection = collections.data?.find(item => item.id === notesId);
+  const collection = useQuery(collectionsQuery).data?.find((item) => item.id === notesId);
   const create = useCreateRecords(notesId);
   const update = useUpdateRecord();
-  const [record, select] = useState<StoredRecord>();
-  const [draft, edit] = useState(() => fields());
-  const [baseline, markSaved] = useState(() => fields());
-  const [preview, showPreview] = useState(false);
-  const [failure, fail] = useState('');
+  const { deleteOne } = useDeleteOne();
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const [page, setPage] = useState<Sheet>(() => sheet(undefined, 0));
+  // On a phone the list and the page take turns.
+  const [reading, setReading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const writing = useRef(false);
-  const dirty = changed(baseline, draft);
-  const locked = dirty || saving;
+  const now = useRef(page);
+  const writing = useRef<Promise<void> | null>(null);
   const title = useRef<HTMLInputElement>(null);
-  const stay = vi ? 'Đợi lưu hoặc bỏ thay đổi trước khi rời đi.' : 'Wait for saving to finish or discard your changes before leaving.';
-  useBlocker({
-    shouldBlockFn: () => locked || writing.current,
-    enableBeforeUnload: locked,
-  });
-  function open(item?: StoredRecord) {
-    if (writing.current) return;
-    select(item);
-    edit(fields(item?.data));
-    markSaved(fields(item?.data));
-    fail('');
-    showPreview(false);
-    title.current?.focus();
-  }
+  const put = (change: Partial<Sheet>) => { now.current = { ...now.current, ...change }; setPage(now.current); };
+  const edit = (change: Partial<NoteFields>) => put({ draft: { ...now.current.draft, ...change } });
+  const dirty = changed(page.saved, page.draft);
+  const named = titleOf(page.draft);
 
-  async function save() {
-    if (writing.current || !ready(dirty, draft.title, saving, !!failure)) return;
-    writing.current = true;
+  async function write() {
+    const { record, draft, saved, failure, key } = now.current;
+    const data = { ...draft, title: titleOf(draft) };
+    if (!ready(changed(saved, draft), data.title, false, Boolean(failure))) return;
     setSaving(true);
     try {
-      let saved: StoredRecord | undefined;
+      let stored: StoredRecord | undefined;
       if (record) {
-        const current = await api<StoredRecord>(`/api/records/${record.id}`);
-        const data = mergeNote(record, current, draft);
-        if (!data) {
-          fail(vi ? 'Ghi chú đã thay đổi. Sao chép bản nháp rồi mở lại.' : 'This note changed elsewhere. Copy your draft and reopen it.');
-          return;
-        }
-        saved = await update.mutateAsync({ id: record.id, data });
-      } else {
-        [saved] = await create.mutateAsync([draft]);
-      }
-      if (!saved) throw new Error('Missing saved note');
-      select(saved);
-      // A later keystroke must remain dirty until its own write finishes.
-      markSaved(draft);
+        const latest = await api<StoredRecord>(`/api/records/${record.id}`);
+        const merged = mergeNote(record, latest, data);
+        if (!merged) return put({ failure: t('notes.stale') });
+        stored = await update.mutateAsync({ id: record.id, before: latest.data, data: merged });
+      } else [stored] = await create.mutateAsync([data]);
+      if (!stored) throw new Error('Missing saved note');
+      // Anything typed meanwhile stays unsaved until its own turn.
+      if (now.current.key === key) put({ record: stored, saved: draft });
     } catch (error) {
-      fail(errorMessage(error));
+      if (now.current.key === key) put({ failure: errorMessage(error) });
     } finally {
-      writing.current = false;
       setSaving(false);
     }
   }
-
+  /** Finishes every pending write. False when something could not be saved. */
+  async function flush() {
+    for (let turn = 0; turn < 4; turn++) {
+      if (writing.current) await writing.current;
+      const { draft, saved, failure } = now.current;
+      if (!changed(saved, draft)) return true;
+      if (failure || !titleOf(draft)) break;
+      writing.current = write().finally(() => { writing.current = null; });
+    }
+    // Only spaces were typed, so there is nothing to keep.
+    const { draft, record, failure } = now.current;
+    return !failure && !record && !titleOf(draft) && !draft.tags.trim();
+  }
   useEffect(() => {
-    if (!ready(dirty, draft.title, saving, !!failure)) return;
-    const timer = window.setTimeout(() => void save(), 700);
+    if (!ready(dirty, named, saving, Boolean(page.failure))) return;
+    const timer = window.setTimeout(() => void flush(), 700);
     return () => window.clearTimeout(timer);
-  }, [draft, dirty, saving, failure, record]);
+  }, [page, dirty, saving, named]);
+  useBlocker({
+    shouldBlockFn: async () => {
+      if (await flush()) return false;
+      toast.error(now.current.failure || t('notes.needsTitle'), { description: t('notes.stay') });
+      return true;
+    },
+    enableBeforeUnload: () => changed(now.current.saved, now.current.draft) || writing.current !== null,
+  });
+
+  async function open(record?: StoredRecord) {
+    if (!(await flush())) return void toast.error(now.current.failure || t('notes.needsTitle'), { description: t('notes.stay') });
+    put(sheet(record, now.current.key + 1));
+    setReading(true);
+    if (!record) requestAnimationFrame(() => title.current?.focus());
+  }
+  async function follow(name: string) {
+    const found = (await client.fetchQuery(titlesQuery(name, undefined, 8))).find((item) => sameText(item.title, name));
+    if (!found) return;
+    if (found.collectionId === notesId) return open(await api<StoredRecord>(`/api/records/${found.id}`));
+    void navigate({ to: '/c/$collectionId', params: { collectionId: found.collectionId }, search: { record: found.id } });
+  }
+  async function discard() {
+    if (writing.current) await writing.current;
+    const { record } = now.current;
+    const fresh = record && await api<StoredRecord>(`/api/records/${record.id}`).catch(() => record);
+    put(sheet(fresh, now.current.key + 1));
+  }
+  async function erase() {
+    if (writing.current) await writing.current;
+    const { record } = now.current;
+    if (record && !(await deleteOne(record.id, t('notes.deleted')))) return;
+    put(sheet(undefined, now.current.key + 1));
+    setReading(false);
+  }
 
   const list = results.isPlaceholderData ? undefined : results.data;
-  const searchLabel = vi ? 'Tìm ghi chú' : 'Search notes';
-  const titleLabel = vi ? 'Tiêu đề ghi chú' : 'Note title';
-  const bodyLabel = vi ? 'Nội dung Markdown' : 'Markdown body';
-  const tags = vi ? 'Thẻ, cách nhau bằng dấu phẩy' : 'Tags, separated by commas';
-  return <main className="mx-auto h-full max-w-6xl space-y-5 overflow-y-auto p-4 sm:p-6">
-    <header className="flex flex-wrap items-center gap-3">
-      <h1 className="mr-auto text-2xl font-semibold">{t('collection.notes')}</h1>
-      <Button variant="outline" asChild><Link to="/graph">{t('nav.graph')}</Link></Button>
-      <Button disabled={locked} onClick={() => open()}>{vi ? 'Tạo ghi chú' : 'New note'}</Button>
-    </header>
-    <div className="grid gap-5 md:grid-cols-[16rem_minmax(0,1fr)]">
-      <aside className="space-y-2">
-        <Input aria-label={searchLabel} placeholder={searchLabel} value={query}
-          onChange={event => { search(event.target.value); setLimit(RECORD_PAGE); }} />
-        {results.isError ? <p role="alert">{errorMessage(results.error)}</p> : !list ? <Loading /> :
-          <div className="max-h-48 space-y-1 overflow-y-auto md:max-h-[70dvh]">
-            {!list.records.length && <p className="p-2 text-sm text-muted-foreground">{vi ? 'Không có ghi chú' : 'No notes found'}</p>}
-            {list.records.map(item => <Button key={item.id} disabled={locked} onClick={() => open(item)}
-              variant={record?.id === item.id ? 'secondary' : 'ghost'} aria-current={record?.id === item.id ? 'true' : undefined}
-              className="h-auto w-full flex-col items-start gap-1 py-2">
-              <span className="w-full truncate text-left">{fields(item.data).title}</span>
-              <span className="text-xs text-muted-foreground">{new Date(item.updatedAt).toLocaleDateString(language)}</span>
-            </Button>)}
-            {list.records.length < list.total && <Button variant="outline" onClick={() => setLimit(n => n + RECORD_PAGE)}>{t('records.more')}</Button>}
-          </div>}
-      </aside>
-      <section className="min-w-0 space-y-3">
-        <Input ref={title} className="font-semibold" aria-label={titleLabel} placeholder={titleLabel} value={draft.title}
-          onChange={event => edit({ ...draft, title: event.target.value })} />
-        <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="outline" aria-pressed={preview} onClick={() => showPreview(!preview)}>
-            {preview ? (vi ? 'Chỉnh sửa' : 'Edit') : (vi ? 'Xem trước' : 'Preview')}
-          </Button>
-          <span role="status" className="flex-1 text-xs text-muted-foreground">
-            {failure ? '' : saving ? (vi ? 'Đang lưu…' : 'Saving…') : dirty ? (draft.title.trim() ? stay : titleLabel)
-              : record ? (vi ? 'Đã lưu' : 'Saved') : (vi ? 'Tự động lưu' : 'Autosave on')}
-          </span>
-          {dirty && !saving && <Button size="sm" variant="ghost" onClick={() => open(record)}>{vi ? 'Bỏ thay đổi' : 'Discard changes'}</Button>}
+  const today = new Date().setHours(0, 0, 0, 0);
+  const group = (at: number) => at >= today ? t('auto.today') : at >= today - 7 * DAY ? t('notes.week') : t('notes.earlier');
+  const sorted = [...list?.records ?? []].sort((a, b) => b.updatedAt - a.updatedAt);
+  const status = page.failure ? '' : dirty || saving ? (named ? t('notes.saving') : t('notes.needsTitle')) : page.record ? t('notes.edited', { time: dates.full(page.record.updatedAt, 'minutes') }) : '';
+
+  return (
+    <div className="flex h-full min-h-0">
+      <aside aria-label={t('collection.notes')} className={`${reading ? 'hidden md:flex' : 'flex'} w-full shrink-0 flex-col md:w-72 md:border-r`}>
+        <header data-page="" className={`flex items-center gap-2 pt-4 pb-2 md:pt-6 ${PAGE_X}`}>
+          <h1 className="mr-auto font-semibold text-lg">{t('collection.notes')}</h1>
+          <Button size="icon" variant="ghost" aria-label={t('notes.new')} title={t('notes.new')} onClick={() => void open()}><SquarePen aria-hidden="true" /></Button>
+        </header>
+        <div className={`relative pb-2 ${PAGE_X}`}><Search aria-hidden="true" className="pointer-events-none absolute top-2.5 left-7 size-4 md:left-9 text-muted-foreground" />
+          <Input type="search" className="pl-9" aria-label={t('notes.search')} placeholder={t('app.find')} value={query} onChange={(event) => { search(event.target.value); setLimit(RECORD_PAGE); }} /></div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-24 md:px-3">
+          {results.isError ? <p role="alert" className="p-3">{errorMessage(results.error)}</p> : !list ? <Loading /> : <>
+            {!sorted.length && <p className="p-3 text-muted-foreground text-sm">{query ? t('notes.noMatch') : t('notes.none')}</p>}
+            {sorted.map((item, index) => {
+              const note = fields(item.data);
+              const heading = group(item.updatedAt);
+              const current = page.record?.id === item.id;
+              return <div key={item.id}>
+                {(index === 0 || heading !== group(sorted[index - 1]!.updatedAt)) && <h2 className="px-3 pt-4 pb-1 font-medium text-muted-foreground text-xs">{heading}</h2>}
+                <button type="button" aria-current={current || undefined} onClick={() => void open(item)}
+                  className={`w-full rounded-lg px-3 py-2 text-left focus-visible:ring-2 focus-visible:ring-ring ${current ? 'bg-accent text-accent-foreground' : 'hover:bg-muted'}`}>
+                  <span className="block truncate font-medium text-sm">{note.title}</span>
+                  <span className="flex gap-2 text-muted-foreground text-xs"><span className="shrink-0 tabular-nums">{dates.exact(item.updatedAt)}</span><span className="truncate">{snippet(note) || t('notes.empty')}</span></span>
+                </button>
+              </div>;
+            })}
+            {list.records.length < list.total && <Button variant="ghost" className="mt-2 w-full" onClick={() => setLimit((n) => n + RECORD_PAGE)}>{t('records.more')}</Button>}
+          </>}
         </div>
-        {failure && <p role="alert">{failure} {stay}</p>}
-        {preview ? <div className="min-h-64 rounded-lg border p-4 wrap-anywhere"><Markdown text={draft.body} /></div> :
-          <WikilinkTextarea aria-label={bodyLabel} className="min-h-64" value={draft.body}
-            placeholder={vi ? 'Viết Markdown. Nhập [[ để liên kết.' : 'Write Markdown. Type [[ to link a record.'}
-            onValueChange={body => edit(current => ({ ...current, body }))} />}
-        <Input aria-label={tags} placeholder={tags} value={draft.tags} onChange={event => edit({ ...draft, tags: event.target.value })} />
-        {record && collection && <RecordLinks key={record.id} record={record} collection={collection} />}
+      </aside>
+      <section aria-label={named || t('notes.new')} className={`${reading ? 'flex' : 'hidden md:flex'} min-w-0 flex-1 flex-col overflow-y-auto`}>
+        <Page className="flex flex-1 flex-col pb-24 md:pb-24">
+          <div className="flex min-h-9 items-center gap-1">
+            <Button size="sm" variant="ghost" className="-ml-2 md:hidden" onClick={() => void flush().then((done) => { if (done) setReading(false); })}><ChevronLeft aria-hidden="true" />{t('notes.back')}</Button>
+            <span role="status" className="mr-auto text-muted-foreground text-xs">{status}</span>
+            {page.failure && <Button size="sm" variant="ghost" onClick={() => void discard()}>{t('notes.discard')}</Button>}
+            {page.record && <Button size="icon" variant="ghost" className="size-8" aria-label={t('app.delete')} title={t('app.delete')} onClick={() => void erase()}><Trash2 aria-hidden="true" className="size-4" /></Button>}
+          </div>
+          <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col">
+            {page.failure && <p role="alert" className="mb-2 rounded-lg border border-destructive/50 p-3 text-sm">{page.failure} {t('notes.stay')}</p>}
+            <input ref={title} aria-label={t('notes.title')} placeholder={t('notes.title')} value={page.draft.title} onChange={(event) => edit({ title: event.target.value })}
+              onKeyDown={(event) => {
+                if ((event.key !== 'Enter' && event.key !== 'ArrowDown') || event.nativeEvent.isComposing) return;
+                event.preventDefault();
+                event.currentTarget.closest('section')?.querySelector<HTMLElement>('.lumen-note,textarea')?.focus();
+              }}
+              className="w-full bg-transparent py-1 font-semibold text-2xl outline-none placeholder:text-muted-foreground" />
+            <Body key={page.key} page={page} onBody={(body) => edit({ body })} onRich={(rich) => put({ rich })} onOpen={(name) => void follow(name)} />
+            <input aria-label={t('notes.tags')} placeholder={t('notes.tags')} value={page.draft.tags} onChange={(event) => edit({ tags: event.target.value })}
+              className="mt-6 w-full border-t bg-transparent py-3 text-muted-foreground text-sm outline-none focus-visible:text-foreground placeholder:text-muted-foreground" />
+            {page.record && collection && <RecordLinks key={page.record.id} record={page.record} collection={collection} />}
+          </div>
+        </Page>
       </section>
     </div>
-  </main>;
+  );
+}
+
+function Body({ page, onBody, onRich, onOpen }: { page: Sheet; onBody: (body: string) => void; onRich: (rich: boolean) => void; onOpen: (title: string) => void }) {
+  const { t } = useI18n();
+  const { body } = page.draft;
+  const place = useMemo(() => ({ entry: page.record?.id, collection: notesId, depth: 0 }), [page.record?.id]);
+  if (page.rich !== false) return (
+    <EntryContext value={place}><Suspense fallback={<p className="min-h-64 whitespace-pre-wrap break-words py-3">{body}</p>}>
+      <PageEditor value={body} label={t('notes.body')} focus={page.rich === true} onChange={onBody} onOpen={onOpen}
+        tools={<Button type="button" size="icon" variant="ghost" className="size-8" aria-label={t('notes.markdown')} title={t('notes.markdown')} onClick={() => onRich(false)}><FileCode2 aria-hidden="true" className="size-4" /></Button>} />
+    </Suspense></EntryContext>
+  );
+  return (
+    <div className="space-y-2 py-2">
+      <Button type="button" size="sm" variant="ghost" className="-ml-2" onClick={() => onRich(true)}><NotebookText aria-hidden="true" />{t('notes.rich')}</Button>
+      <WikilinkTextarea aria-label={t('notes.body')} className="min-h-64 font-mono text-sm" value={body} placeholder={t('notes.start')} onValueChange={onBody} />
+    </div>
+  );
 }

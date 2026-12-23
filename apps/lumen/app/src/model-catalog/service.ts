@@ -1,12 +1,18 @@
 import { join } from 'node:path';
 import { LumenError } from '../errors';
+import type { Fetch } from '../net/pinned-fetch';
 import { writePrivateFile } from '../server/token';
-import snapshot from './snapshot.json';
 import { parseGateway } from './gateway';
-import { CATALOG_URL, type CatalogSnapshot } from './types';
+import { CATALOG_URL, CLOUD_CATALOG_PROVIDERS, type CatalogSnapshot } from './types';
 
 export const CATALOG_TTL_MS = 24 * 60 * 60_000;
 const MAX_BODY = 4 * 1024 * 1024;
+/** Until the first list is there. No model but the default and chosen ones is offered, and no price is known. */
+const EMPTY: CatalogSnapshot = { updatedAt: 0, models: [] };
+/** How long a failed fetch is not tried again by itself. */
+const PAUSE_MS = 5 * 60_000, FIRST_PAUSE_MS = 30_000;
+/** The providers whose models the list has prices for. AI Studio names its models as the list does. */
+const PRICED: ReadonlySet<string> = new Set([...CLOUD_CATALOG_PROVIDERS, 'tuturuuu-ai']);
 
 export class ModelCatalog {
   private readonly path: string;
@@ -14,8 +20,9 @@ export class ModelCatalog {
   private readonly readCache: Promise<void>;
   private refreshing?: Promise<CatalogSnapshot>;
   private lastAttempt = 0;
+  private readonly over = new AbortController();
 
-  constructor(home: string, private readonly fetcher: typeof fetch = fetch) {
+  constructor(home: string, private readonly fetcher: Fetch = fetch) {
     this.path = join(home, 'model-catalog.json');
     this.readCache = this.load();
   }
@@ -29,20 +36,31 @@ export class ModelCatalog {
         this.current = stored;
       }
     } catch {
-      // An interrupted write or unreadable cache leaves the bundled catalog available.
+      // An interrupted write or unreadable cache counts as none.
     }
   }
 
   get(): CatalogSnapshot {
-    return this.current ?? snapshot as CatalogSnapshot;
+    return this.current ?? EMPTY;
   }
+
+  /**
+   * A request to `provider` is leaving. Its cost needs the price, so a list that was never fetched is fetched now.
+   * The request does not wait for it, and a cost that is counted before it is there stays unknown.
+   */
+  wanted(provider: string) {
+    if (PRICED.has(provider)) void this.readCache.then(() => this.current ? undefined : this.list());
+  }
+
+  /** Ends a fetch that is under way, so that nothing waits for it and no file is written afterwards. */
+  close() { this.over.abort(); }
 
   async list() {
     await this.readCache;
-    if (Date.now() - this.get().updatedAt >= CATALOG_TTL_MS && Date.now() - this.lastAttempt >= 5 * 60_000) {
-      // Keep the model picker responsive and retain the offline snapshot on network failure.
-      void this.refresh().catch(() => {});
-    }
+    const due = Date.now() - this.get().updatedAt >= CATALOG_TTL_MS && Date.now() - this.lastAttempt >= (this.current ? PAUSE_MS : FIRST_PAUSE_MS);
+    const fetched = (due ? this.refresh() : this.refreshing)?.catch(() => {});
+    // An older list is shown at once. Without one, the answer waits for the first.
+    if (!this.current) await fetched;
     return this.get();
   }
 
@@ -54,8 +72,10 @@ export class ModelCatalog {
   }
 
   private async fetch() {
+    const signal = AbortSignal.any([this.over.signal, AbortSignal.timeout(8_000)]);
     try {
-      const response = await this.fetcher(CATALOG_URL, { redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(8_000) });
+      signal.throwIfAborted();
+      const response = await this.fetcher(CATALOG_URL, { redirect: 'error', credentials: 'omit', signal });
       if (!response.ok || !response.body) throw new Error();
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
@@ -74,6 +94,7 @@ export class ModelCatalog {
       }
       const models = parseGateway(JSON.parse(json + decoder.decode()));
       if (!models.length) throw new Error();
+      signal.throwIfAborted();
       const next = { updatedAt: Date.now(), models };
       writePrivateFile(this.path, JSON.stringify(next));
       this.current = next;

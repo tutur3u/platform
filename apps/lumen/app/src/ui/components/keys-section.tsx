@@ -13,83 +13,77 @@ import {
 import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useState } from 'react';
-import { api } from '../api';
 import { useI18n } from '../i18n';
 import { pendingNotice } from '../key-removal';
 import { keysQuery, savedKeyRows, refreshAfterKeyChange } from '../keys-api';
+import { KeyAccessRow } from './key-access';
 import { KeyAddDialog } from './key-add-dialog';
-import { KeySlotRow } from './key-slot-row';
+import { KeychainTrouble, keepKeysIn } from './keychain-trouble';
 import { SettingsSection } from './settings-section';
+import { KeySlotRow } from './key-slot-row';
 import '../keys.css';
 
-/** Settings > Models > AI keys: any number of named keys per provider, one of them in use. */
-export function KeysSection() {
+/** One provider's named keys, one of them in use. Where they are kept is said only when it is not the keychain. */
+export function KeysSection({ provider, name }: { provider: string; name: string }) {
   const { t, errorMessage } = useI18n();
   const client = useQueryClient();
   const status = useQuery(keysQuery);
   const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
 
   const changeStore = async (store: 'file' | 'keychain') => {
+    setBusy(true);
     try {
-      await api('/api/key-store', { method: 'PUT', body: { store } });
+      await keepKeysIn(store);
       toast.success(t('keys.savedToast'));
       await refreshAfterKeyChange(client);
     } catch (failure) {
       toast.error(errorMessage(failure));
+    } finally {
+      setBusy(false);
     }
   };
 
   const notice = pendingNotice(status.data ?? null);
   const data = status.data;
-  const rows = savedKeyRows(data?.providers ?? []);
+  const current = data?.providers.find((item) => item.name === provider);
+  const rows = savedKeyRows(data?.providers ?? []).filter((row) => row.provider.name === provider);
 
   return (
-    <SettingsSection id="keys" title={t('keys.title')} action={
-        <Button size="sm" onClick={() => setAdding(true)} disabled={!data || data.slots === 'damaged'}>
-          <Plus aria-hidden="true" />
-          {t('keys.add')}
-        </Button>
-    }>
-      {status.error ? <p className="p-4 text-destructive text-sm" role="alert">{errorMessage(status.error)}</p> : null}
+    <SettingsSection id="keys" title={t('models.keys')} description={t('models.cloudState', { name })}
+      action={<Button size="sm" variant="outline" className="h-8" onClick={() => setAdding(true)} disabled={!data || data.slots === 'damaged'}><Plus aria-hidden="true" />{t('keys.add')}</Button>}>
+      {data && adding && <KeyAddDialog open onOpenChange={setAdding} providers={data.providers} initialProvider={provider} />}
+      {status.error ? <p className="p-4 md:px-5 text-destructive text-sm" role="alert">{errorMessage(status.error)}</p> : null}
       {data?.slots === 'damaged' && (
-        <p className="p-4 text-destructive text-sm" role="alert">
+        <p className="p-4 md:px-5 text-destructive text-sm" role="alert">
           {t('error.key_slots_damaged')}
         </p>
       )}
       {notice && (
-        <p className="p-4 text-destructive text-sm" role="status">
+        <p className="p-4 md:px-5 text-destructive text-sm" role="status">
           {t(notice)}
         </p>
       )}
       {data?.slots === 'ok' && (rows.length ? (
         <ul className="keys-slots" aria-label={t('keys.savedList')}>
-          {rows.map(({ provider, slot }) => (
-            <li key={provider.name + '/' + slot.id}>
-              <KeySlotRow provider={provider} slot={slot} />
+          {rows.map(({ provider: owner, slot }) => (
+            <li key={slot.id}>
+              <KeySlotRow provider={owner} slot={slot} />
             </li>
           ))}
         </ul>
       ) : !status.error && (
         <p className="keys-empty" role="status">{t('keys.empty')}</p>
       ))}
-      {data && (
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-          <span className={data.available || data.store === 'file' ? 'text-muted-foreground text-sm' : 'text-destructive text-sm'}>
-            {data.store === 'file' ? t('keys.inFile') : t(data.available ? 'keys.inKeychain' : 'keys.unavailable')}
-          </span>
-          {data.store === 'file' ? (
-            <Button variant="ghost" size="sm" onClick={() => setConfirming(true)}>
-              {t('keys.useKeychain')}
-            </Button>
-          ) : (
-            <Button variant="ghost" size="sm" onClick={() => void changeStore('file')}>
-              {t('keys.useFile')}
-            </Button>
-          )}
+      {data && current && <KeyAccessRow provider={current} mac={data.mac === true} />}
+      {data?.store === 'keychain' && !data.available && <div className="p-4 md:px-5"><KeychainTrouble busy={busy} onFile={() => void changeStore('file')} /></div>}
+      {data?.store === 'file' && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 md:px-5">
+          <p className="min-w-0 flex-1 basis-60 text-muted-foreground text-sm">{t('keys.inFile')}</p>
+          {data.keychain === 'on' && <Button variant="outline" size="sm" disabled={busy} onClick={() => setConfirming(true)}>{t('keys.useKeychain')}</Button>}
         </div>
       )}
-      {data && adding && <KeyAddDialog open onOpenChange={setAdding} providers={data.providers} />}
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>
           <AlertDialogHeader>

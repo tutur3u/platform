@@ -65,7 +65,7 @@ export function VoiceDraft({ room, initial, disabled, onAdd, children }: {
   return (
     <>
       <div className="space-y-1.5">
-        <Textarea value={text} onChange={(event) => setText(event.target.value)} aria-label={t('voice.transcript')} aria-invalid={tooLong}
+        <Textarea value={text} placeholder={t('voice.transcript')} onChange={(event) => setText(event.target.value)} aria-label={t('voice.transcript')} aria-invalid={tooLong}
           className="max-h-[40dvh] min-h-32 overflow-y-auto text-base leading-6" />
         {tooLong && <p role="status" className="text-destructive text-sm">{t('voice.tooLong', { n: value.length, max: room })}</p>}
       </div>

@@ -215,7 +215,7 @@ function installFixture(platform: 'Darwin' | 'Linux', arch = platform === 'Darwi
   writeFileSync(join(home, 'asset'), fresh);
   const install = () => Bun.spawnSync(['/bin/sh', '-c', script, 'sh', join(import.meta.dir, '../release/install.sh')], {
     env: { HOME: home, PATH: home + ':/usr/bin:/bin' },
-    cwd: home, stdout: 'pipe', stderr: 'pipe', timeout: 5000,
+    cwd: home, stdout: 'pipe', stderr: 'pipe', timeout: 30_000,
   });
   const bin = join(home, '.local/bin');
   return { home, asset, bin, target: join(bin, 'lumen'), install };

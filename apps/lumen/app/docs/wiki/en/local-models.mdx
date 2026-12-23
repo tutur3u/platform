@@ -7,17 +7,21 @@ audience: public
 publishable: true
 ---
 
-In **Settings → Local AI**, download and use **EmbeddingGemma 2**. Select **Index now** to make semantic related records and Chat ranking available. To use a local generation model, start Ollama or LM Studio, then pick a model and what it should be used for.
+In **Settings → Models**, download and use **EmbeddingGemma 2**. Lumen then indexes your records by itself, a few at a time, so related records and Chat can search by meaning. It waits while Chat is answering and goes on after a restart. To use a local generation model, start Ollama or LM Studio, then pick a model and what it should be used for.
 
 ## EmbeddingGemma 2
 
-The built-in 310 MB text model runs on this computer after you select **Download and use**. Lumen checks the download against a published SHA-256 digest. Choose **Off** to use keyword search instead. After changing models, index your records again.
+The built-in 310 MB text model runs on this computer after you select **Download and use**. Lumen checks the download against a published SHA-256 digest. Choose **Off** to use keyword search instead. After you change models, Lumen indexes your records again. Until that is done, Chat searches by words or only among the records that are ready. A model on another computer starts only after you select **Index now**.
 
 [EmbeddingGemma 2 model card](https://huggingface.co/google/embeddinggemma-2) · [Apache 2.0 license](https://www.apache.org/licenses/LICENSE-2.0)
 
+## Google Gemini
+
+Under **Find related records**, choose **Google Gemini** to use a model in the cloud with your saved Google key. Lumen shows how many records go to Google and the cost before anything is sent. New and changed records and each question in Chat go there too. On Google's free tier, your content is used to improve Google's products. The model you use now keeps working until every record is ready. **Off**, another model or removing the key ends it, but what was sent cannot be called back. When your budget is used up or there is no connection, Chat searches by words.
+
 ## Ollama and LM Studio
 
-If a supported installer is available for your computer, Lumen shows its size and verifies it before starting setup. Start the runtime, then download or choose a model for Generate, Chat, or embeddings. LM Studio may require enabling its local server in the application.
+If a supported installer is available for your computer, Lumen shows its size and verifies it before starting setup. Start the runtime, then download or choose a model for Generate, Chat, or finding related records. LM Studio may require enabling its local server in the application.
 
 [Ollama downloads](https://ollama.com/download) · [LM Studio downloads](https://lmstudio.ai/download)
 

@@ -1,13 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Store } from '../db/store';
+import { forgetChatFacts } from '../facts/sources';
 import { LumenError } from '../errors';
 import { learningMode, type LearningMode } from '../learning/mode';
 import { redactStoredText } from '../secrets/redact';
-import { selectedVersions } from '../studio/context';
+import { chosenBuiltin, saveBuiltin } from '../studio/chosen';
+import { ownVersions, selectedVersions } from '../studio/context';
 import type { UsageStore } from '../usage/service';
 import { drafts } from './drafts';
 import { checkChat } from './observation';
+import { forgetRepeatAnswers } from './repeat-answers';
 import type { ChatDetail, ChatObservation, ChatScope, ChatThread, ChatTurn } from './types';
 
 const MAX_THREADS = 1_000;
@@ -54,7 +57,7 @@ export class ChatStore {
     const needle = search.trim().slice(0, 120);
     const rows = this.db.query(`
       SELECT ${THREAD} FROM chat_threads t
-      WHERE EXISTS (SELECT 1 FROM chat_turns WHERE thread_id = t.id AND receipt_for IS NULL)
+      WHERE (t.pinned = 1 OR EXISTS (SELECT 1 FROM chat_turns WHERE thread_id = t.id AND receipt_for IS NULL))
         AND (? = '' OR instr(lower(t.title), lower(?)) > 0 OR EXISTS (
         SELECT 1 FROM chat_turns c WHERE c.thread_id = t.id AND instr(lower(c.question), lower(?)) > 0
       ))
@@ -117,7 +120,7 @@ export class ChatStore {
     return this.db.transaction(() => {
       if (drafts(this.store).has(id)) this.checkCapacity();
       const studio = checkChat(this.store, id, observed);
-      return { turns: this.turns(id), observed: { ...observed, studio } };
+      return { turns: this.turns(id), observed: { ...observed, studio }, erasures: this.store.erasures };
     })();
   }
 
@@ -170,9 +173,10 @@ export class ChatStore {
       thread.provider, thread.model, thread.createdAt, thread.updatedAt);
     if (draft.revision) {
       this.db.query('INSERT INTO studio_chats(thread_id, revision) VALUES (?, ?)').run(thread.id, draft.revision);
-      for (const entry of selectedVersions(this.store, thread.id)) {
+      for (const entry of ownVersions(this.store, thread.id)) {
         this.db.query('INSERT INTO studio_selections(thread_id, entry_id) VALUES (?, ?)').run(thread.id, entry.id);
       }
+      if (chosenBuiltin(this.store, thread.id)) saveBuiltin(this.store, thread.id, draft.builtin);
     }
   }
 
@@ -202,7 +206,11 @@ export class ChatStore {
   remove(id: string) {
     if (drafts(this.store).has(id)) return this.discardDraft(id);
     this.get(id);
-    this.db.query('DELETE FROM chat_threads WHERE id = ?').run(id);
+    this.db.transaction(() => {
+      forgetChatFacts(this.db, id);
+      this.db.query('DELETE FROM chat_threads WHERE id = ?').run(id);
+      forgetRepeatAnswers(this.store);
+    }).immediate();
     return { ok: true };
   }
 
@@ -211,10 +219,12 @@ export class ChatStore {
   }
 
   append(id: string, input: Omit<ChatTurn, 'id' | 'createdAt' | 'priorReceipts' | 'learnOnSend' | 'hasLearningReceipt'>,
-    submission?: { observed: ChatObservation; replace?: string }, submittedMode: LearningMode = this.learningMode()) {
+    submission?: { observed: ChatObservation; replace?: string; erasures?: string }, submittedMode: LearningMode = this.learningMode()) {
     if (!input.question.trim()) throw new LumenError('invalid_request');
     const detail = this.db.transaction(() => {
       if (submission) checkChat(this.store, id, submission.observed);
+      // The answer may repeat a record that was deleted for good while it was written.
+      if (submission?.erasures !== undefined && submission.erasures !== this.store.erasures) throw new LumenError('chat_stale', 409);
       const replace = submission?.replace;
       const thread = this.get(id);
       this.persistDraft(thread);
@@ -267,6 +277,7 @@ export class ChatStore {
   /** Clear replaced messages, keeping applied work addressable by its original turn and item IDs. */
   private truncate(thread: string, from: number, replacement: string) {
     const removed = 'SELECT id FROM chat_turns WHERE thread_id = ? AND seq >= ?';
+    forgetChatFacts(this.db, thread, from);
     this.db.query(`UPDATE chat_turns SET receipt_for = ? WHERE thread_id = ? AND receipt_for IN (${removed})`)
       .run(replacement, thread, thread, from);
     this.db.query(`DELETE FROM chat_plans WHERE turn_id IN (${removed}) AND json_extract(state, '$.status') != 'applied'`)

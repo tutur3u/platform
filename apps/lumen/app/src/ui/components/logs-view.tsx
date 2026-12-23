@@ -1,7 +1,6 @@
-import { Link } from '@tanstack/react-router';
 import { useDebouncedValue } from '@tanstack/react-pacer';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Copy, Download, ScrollText, Search, Trash2 } from '@tuturuuu/icons/lucide';
+import { Copy, ScrollText, Search, Trash2 } from '@tuturuuu/icons/lucide';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,11 +15,13 @@ import {
 import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
+import { Page } from './page';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './single-line-select';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { toast } from '@tuturuuu/ui/sonner';
 import { Switch } from '@tuturuuu/ui/switch';
 import { useId, useState } from 'react';
+import { ExportMenu } from './setting-parts';
 import { LogRow } from './log-row';
 import { api } from '../api';
 import { useI18n } from '../i18n';
@@ -69,50 +70,11 @@ export function LogsView() {
     );
 
   return (
-    <div className="mx-auto flex min-h-full w-full max-w-6xl flex-col gap-3 px-4 pb-6 md:px-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-4 md:pt-6">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="font-semibold text-2xl tracking-tight">{t('logs.title')}</h1>
-          <Button asChild variant="ghost" size="sm"><Link to="/insights" search={{ tab: 'audit' }}>{t('insights.tab.audit')}</Link></Button>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" disabled={!entries.length} onClick={() => copy(entries)}>
-            <Copy />
-            {t('logs.copyShown')}
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => void exportLogs('jsonl')}>
-            <Download />
-            JSONL
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => void exportLogs('csv')}>
-            <Download />
-            CSV
-          </Button>
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button variant="outline" size="sm">
-                <Trash2 />
-                {t('logs.clear')}
-              </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>{t('logs.clearTitle')}</AlertDialogTitle>
-                <AlertDialogDescription>{t('logs.clearBody')}</AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>{t('app.cancel')}</AlertDialogCancel>
-                <AlertDialogAction onClick={() => clear.mutate()}>{t('logs.clear')}</AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        </div>
-      </div>
-
-      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-y bg-background py-2">
+    <Page className="flex min-h-full flex-col gap-3">
+      <div className="top-0 z-10 flex flex-wrap items-center gap-2 border-y bg-background py-2 sm:sticky">
         <div className="relative min-w-48 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-          <Input className="pl-9" value={typed} placeholder={t('logs.search')} aria-label={t('logs.search')} onChange={(event) => setTyped(event.target.value)} />
+          <Input type="search" className="pl-9" value={typed} placeholder={t('app.find')} aria-label={t('logs.search')} onChange={(event) => setTyped(event.target.value)} />
         </div>
         <Select value={level || ALL} onValueChange={(next) => setLevel(next === ALL ? '' : next as LogLevel)}>
           <SelectTrigger className="w-36" aria-label={t('logs.level')}>
@@ -144,6 +106,28 @@ export function LogsView() {
           <Switch id={`${ids}-live`} checked={live} onCheckedChange={setLive} />
           <Label htmlFor={`${ids}-live`}>{t('logs.live')}</Label>
         </div>
+        <div className="ml-auto flex items-center gap-1">
+          <ExportMenu items={[
+            { label: t('logs.copyShown'), icon: Copy, disabled: !entries.length, run: () => copy(entries) },
+            { label: 'JSONL', run: () => void exportLogs('jsonl') },
+            { label: 'CSV', run: () => void exportLogs('csv') },
+          ]} />
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button variant="outline" size="sm"><Trash2 aria-hidden="true" />{t('logs.clear')}</Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>{t('logs.clearTitle')}</AlertDialogTitle>
+                <AlertDialogDescription>{t('logs.clearBody')}</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>{t('app.cancel')}</AlertDialogCancel>
+                <AlertDialogAction onClick={() => clear.mutate()}>{t('logs.clear')}</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
       </div>
 
       <div className="min-w-0 rounded-xl border bg-card" aria-busy={logs.isPending}>
@@ -166,6 +150,6 @@ export function LogsView() {
           </ul>
         )}
       </div>
-    </div>
+    </Page>
   );
 }

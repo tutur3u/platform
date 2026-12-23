@@ -1,4 +1,5 @@
 import { parseWikilinks } from '../domain/wikilinks';
+import { normalized } from '../domain/unicode';
 
 /**
  * Local, model-free reading of what the user wrote in one chat question. Only the user's
@@ -52,7 +53,7 @@ const FIRST_PERSON = /^(i|i'm|i've|i'd|i'll|my|me|we|we're|we've|our|tôi|mình|
 const JOINERS = new Set(['and', 'or', 'with', ',', 'và', 'hoặc', 'với', '&']);
 const LABEL_TEXT = /^[\p{L}\p{N}' -]+$/u;
 
-const normalise = (text: string) => text.normalize('NFC').replace(/\s+/g, ' ').trim();
+const normalise = (text: string) => normalized(text).replace(/\s+/g, ' ').trim();
 const lower = (text: string) => normalise(text).toLocaleLowerCase();
 
 export function splitSentences(text: string): string[] {

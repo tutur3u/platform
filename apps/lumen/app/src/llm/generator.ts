@@ -1,10 +1,16 @@
-import { APICallError, generateText, NoObjectGeneratedError, NoOutputGeneratedError, Output, streamText } from 'ai';
+import { APICallError, generateText, NoObjectGeneratedError, NoOutputGeneratedError, Output, streamText, type LanguageModelUsage } from 'ai';
 import { LumenError } from '../errors';
 import { RecordExtractor } from '../generate/record-extractor';
 import type { GenerateInput, Generator, StreamRecords, TextInput } from '../generate/types';
 import { type Fetch, pinnedFetch } from '../net/pinned-fetch';
+import type { KeyUse } from '../secrets/key-reads';
+import { keyAccess, keyRemoved, waitsForKey } from '../secrets/key-use';
 import { containsSecret } from '../secrets/redact';
+import { keyChanged } from '../secrets/store-errors';
 import type { SecretStore } from '../secrets/store';
+import { liveText } from './live-text';
+import { failedText } from './local-errors';
+import { lowEffort, replyTokens } from './reply-room';
 import { replyRecords, streamingUnsupported } from './stream-reply';
 import { LLM_PROVIDERS, type LlmProvider, providerConnection } from './providers';
 import { instructions, outputSchema, recordsPrompt } from './prompts';
@@ -53,12 +59,35 @@ export function toProviderError(error: unknown): LumenError {
               : 'provider_error';
     return new LumenError(code, 502, status ? `HTTP ${status}` : undefined);
   }
+  if (NoObjectGeneratedError.isInstance(error) && error.finishReason === 'length') return new LumenError('model_output_limit', 502);
   if (NoObjectGeneratedError.isInstance(error) || NoOutputGeneratedError.isInstance(error)) {
     return new LumenError('generation_empty', 502);
   }
   const name = error instanceof Error ? error.name : '';
   if (name === 'TimeoutError' || name === 'AbortError') return new LumenError('provider_timeout', 504);
   return new LumenError('provider_error', 502);
+}
+
+/** OpenAI answers 400 and names this option when an account may use a model but not stream it. Nothing else is read. */
+async function refusesStream(response: Response) {
+  try {
+    return (JSON.parse(await failedText(response)) as { error?: { param?: unknown } | null } | null)?.error?.param === 'stream';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The size of the question, from the provider's own events, for a reply that ends early. What was
+ * written until then is not known exactly, so it stays unknown and is never priced as if it were complete.
+ */
+function questionTokens(event: unknown): number | undefined {
+  type Counts = Record<string, unknown> | null | undefined;
+  const value = event as { usage?: Counts; usageMetadata?: Counts; message?: { usage?: Counts }; response?: { usage?: Counts } } | null;
+  const counts = value?.message?.usage ?? value?.response?.usage ?? value?.usageMetadata ?? value?.usage;
+  const parts = [counts?.input_tokens ?? counts?.prompt_tokens ?? counts?.promptTokenCount,
+    counts?.cache_creation_input_tokens, counts?.cache_read_input_tokens].filter((count) => typeof count === 'number');
+  return parts.length ? parts.reduce((sum, count) => sum + count, 0) : undefined;
 }
 
 export function summaryOptions(provider: string, model: string): Record<string, Record<string, string | { includeThoughts: boolean }>> | undefined {
@@ -71,96 +100,288 @@ export function summaryOptions(provider: string, model: string): Record<string, 
   return undefined;
 }
 
+/** How long nothing may arrive after the provider's own ending before its reply counts as complete. */
+const QUIET_AFTER_END = 2_000;
+
+/** The provider said its answer is over. Only token counts and closing marks can follow, except after Google's CONTINUATION, where the SDK asks for the rest. */
+function endsAnswer(event: unknown) {
+  const value = event as { type?: string; candidates?: { finishReason?: unknown }[]; choices?: { finish_reason?: unknown }[] } | null;
+  const reason = value?.candidates?.[0]?.finishReason ?? value?.choices?.[0]?.finish_reason;
+  return ['message_stop', 'response.completed', 'response.incomplete'].includes(value?.type ?? '') || Boolean(reason && reason !== 'CONTINUATION');
+}
+
+/** Lets a reply be taken as complete while the server still holds its connection open. */
+function endable(fetcher: Fetch) {
+  let end = () => {};
+  return {
+    end: () => end(),
+    fetcher: (async (request, init) => {
+      const response = await fetcher(request, init);
+      if (!response.ok || !response.body) return response;
+      const body = new TransformStream<Uint8Array, Uint8Array>({ start: (controller) => { end = () => controller.terminate(); } });
+      return new Response(response.body.pipeThrough(body), { status: response.status, headers: response.headers });
+    }) satisfies Fetch,
+  };
+}
+
+/** Whether any try of one request has gone out. */
+interface Sent { left: boolean }
+
 export function llmGenerator(provider: LlmProvider, secrets: SecretStore, baseFetch?: Fetch): Generator {
   const host = new URL(provider.baseURL).host;
-  const key = async (model: string) => {
+  const key = async (model: string, use?: KeyUse) => {
     // A model name is placed in a URL path by some providers.
     if (!/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$/.test(model) || model.includes('..')) {
       throw new LumenError('invalid_model');
     }
-    const apiKey = await secrets.get(provider.secret);
+    const apiKey = await secrets.get(provider.secret, use);
     if (!apiKey) throw new LumenError('key_missing');
     return apiKey;
+  };
+  /**
+   * Asks right before every request whether it may still go: a key replaced or removed, or a model given up, while it
+   * was prepared gets nothing. This is the only way out, so it also covers a request the SDK sends by itself, as it
+   * does when Google ends a reply before it is complete. `sent` is shared by every try of one request.
+   */
+  function guard(apiKey: string, { still }: { still?: () => void }, fetcher: Fetch, sent: Sent) {
+    const guarded: { fetcher: Fetch; refusal?: LumenError } = {
+      fetcher: async (request, init) => {
+        try {
+          if (!secrets.isCurrent(provider.secret, apiKey)) throw keyChanged();
+          still?.();
+        } catch (error) {
+          // An earlier try left and may have cost money, so this is no longer "nothing was sent".
+          guarded.refusal = sent.left ? new LumenError('reply_stopped', 409) : toProviderError(error);
+          throw guarded.refusal;
+        }
+        sent.left = true;
+        return fetcher(request, init);
+      },
+    };
+    return guarded;
+  }
+  /** For a reply that comes whole. One that is already here was sent before, so it is only read. */
+  const ordinary = (apiKey: string, input: { still?: () => void }, fetcher: Fetch | undefined, sent: Sent) => {
+    const pinned = pinnedFetch((target) => target === host, fetcher);
+    return fetcher === baseFetch ? guard(apiKey, input, pinned, sent) : { fetcher: pinned, refusal: undefined };
   };
   const prepare = async (model: string) => {
     const apiKey = await key(model);
     return (input: GenerateInput) => send(apiKey, input);
   };
   /** A plain text answer, such as one about the user's records. */
-  const prepareText = async (model: string) => {
-    const apiKey = await key(model);
-    return async (input: TextInput) => {
-      const fetcher = pinnedFetch((target) => target === host, baseFetch);
+  const prepareText = async (model: string, use?: KeyUse) => {
+    const apiKey = await key(model, use);
+    return (input: TextInput) => input.onDelta ? streamAnswer(apiKey, model, input, input.onDelta) : wholeAnswer(apiKey, model, input);
+  };
+  /** `plainly` leaves out the longer reply and the lower effort, for a model that refuses them. */
+  function answerRequest(apiKey: string, model: string, input: TextInput, plainly: boolean) {
+    const options = input.onSummary ? summaryOptions(provider.id, model) : undefined;
+    const effort = input.effort === 'low' && !options ? lowEffort(provider.id, model) : undefined;
+    const room = replyTokens(model, input.maxOutputTokens, input.moreRoom);
+    const plain = replyTokens('', input.maxOutputTokens);
+    return {
+      /** A model that refused wrote nothing, so asking it plainly costs nothing extra. Once is enough. */
+      canAskPlainly: !plainly && (room !== plain || effort !== undefined),
+      request: (fetcher: Fetch) => ({
+        model: provider.model(providerConnection(provider, apiKey, fetcher), model),
+        system: input.system,
+        messages: input.messages,
+        maxOutputTokens: plainly ? plain : room,
+        providerOptions: plainly ? options : effort ?? options,
+        // A failed call is not repeated: every attempt can cost money.
+        maxRetries: 0,
+      }),
+    };
+  }
+  /** A reply cut short can still be read by a person, but not by a program that needs all of it. */
+  const checkReply = (input: TextInput, text: string, finishReason: string | undefined, raw: string | undefined) => {
+    // A provider's filter broke the answer off. A model that politely declines ends in the ordinary way, and that is an answer.
+    if (finishReason === 'content-filter' && (!text.trim() || (raw && raw !== 'stop'))) throw new LumenError('provider_filtered', 502);
+    // Google and OpenAI name any other reason only for an answer that is not whole. Models behind AI Studio may have their own words for an ordinary end, but `error` is none.
+    if (finishReason === 'error' || raw === 'error' || (finishReason === 'other' && raw && ['google', 'openai'].includes(provider.id))) throw new LumenError('provider_error', 502);
+    if (finishReason === 'length' && (input.format || input.whole || !text.trim())) throw new LumenError('model_output_limit', 502);
+    // Here rather than later, so that Usage shows an answer without words as a failure.
+    if (input.onDelta && !text.trim()) throw new LumenError('generation_empty', 502);
+  };
+  /** Only documented user-facing summaries from these endpoints. Never relay raw reasoning blocks from other adapters. */
+  function reportSummary(apiKey: string, model: string, input: TextInput, summary: string, reasoningTokens?: number) {
+    if (!input.onSummary || !summaryOptions(provider.id, model)) return;
+    if (!containsSecret(summary, apiKey)) input.onSummary(summary, reasoningTokens);
+  }
+  async function wholeAnswer(apiKey: string, model: string, input: TextInput, plainly = false, fetchOverride = baseFetch, sent: Sent = { left: false }): Promise<string> {
+    const { request, canAskPlainly } = answerRequest(apiKey, model, input, plainly);
+    const guarded = ordinary(apiKey, input, fetchOverride, sent);
+    try {
+      const result = await generateText({ ...request(guarded.fetcher), abortSignal: input.signal });
+      input.onUsage?.(result.usage);
+      if (containsSecret(result.text, apiKey)) throw new LumenError('provider_key_echoed', 502);
+      checkReply(input, result.text, result.finishReason, result.rawFinishReason);
+      const summary = result.reasoningText ?? '';
+      reportSummary(apiKey, model, input, summary, result.usage.outputTokenDetails?.reasoningTokens);
+      if (summaryOptions(provider.id, model) && !containsSecret(summary, apiKey)) input.onThinking?.(summary, 'summary');
+      return result.text;
+    } catch (error) {
+      if (guarded.refusal) throw guarded.refusal;
+      if (canAskPlainly && APICallError.isInstance(error) && error.statusCode === 400) return wholeAnswer(apiKey, model, input, true, fetchOverride, sent);
+      throw toProviderError(error);
+    }
+  }
+  async function streamAnswer(apiKey: string, model: string, input: TextInput, onDelta: (text: string) => void, plainly = false, sent: Sent = { left: false }): Promise<string> {
+    const { request, canAskPlainly } = answerRequest(apiKey, model, input, plainly);
+    const refused = watchStreaming();
+    const guarded = guard(apiKey, input, refused.fetcher, sent);
+    const connection = endable(guarded.fetcher);
+    const live = liveText(apiKey, onDelta);
+    // Ends the paid call whenever the answer ends early, not only when the person stops it.
+    const stop = new AbortController();
+    let asked: number | undefined;
+    let usage: LanguageModelUsage | undefined;
+    let ending: string | undefined;
+    let reason: string | undefined;
+    let started = false;
+    let summary = '';
+    let block: string | undefined;
+    let thinking = input.onThinking && summaryOptions(provider.id, model)
+      ? liveText(apiKey, (text) => input.onThinking?.(text, 'summary')) : undefined;
+    /** A summary that holds the key ends there. The answer is checked on its own. */
+    const think = (part?: string, gap?: string) => {
       try {
-        const result = await generateText({
-          model: provider.model(providerConnection(provider, apiKey, fetcher), model),
-          system: input.system,
-          messages: input.messages,
-          maxOutputTokens: input.maxOutputTokens ?? 4_000,
-          providerOptions: input.onSummary ? summaryOptions(provider.id, model) : undefined,
-          maxRetries: 0,
-          abortSignal: input.signal,
-        });
-        input.onUsage?.(result.usage);
-        if (containsSecret(result.text, apiKey)) throw new LumenError('provider_key_echoed', 502);
-        // Only documented user-facing summaries from these endpoints. Never relay raw reasoning blocks from other adapters.
-        if (input.onSummary && summaryOptions(provider.id, model)) {
-          const summary = result.reasoningText ?? '';
-          if (!containsSecret(summary, apiKey)) input.onSummary(summary, result.usage.outputTokenDetails?.reasoningTokens);
-        }
-        return result.text;
-      } catch (error) {
-        throw toProviderError(error);
+        if (part === undefined) thinking?.end();
+        else thinking?.push(part, gap);
+      } catch {
+        thinking = undefined;
       }
     };
-  };
-  async function send(apiKey: string, input: GenerateInput, fetchOverride = baseFetch) {
-    const fetcher = pinnedFetch((target) => target === host, fetchOverride);
+    let over = false;
+    let quiet: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const { fullStream } = streamText({
+        ...request(connection.fetcher),
+        abortSignal: AbortSignal.any([input.signal, stop.signal]),
+        include: { rawChunks: true },
+        // The stream consumer translates errors before logging them.
+        onError: () => {},
+      });
+      for await (const part of fullStream) {
+        if (part.type === 'error') throw part.error;
+        if (part.type === 'raw') {
+          asked = Math.max(asked ?? 0, questionTokens(part.rawValue) ?? 0) || undefined;
+          over ||= endsAnswer(part.rawValue);
+          clearTimeout(quiet);
+          if (over) quiet = setTimeout(connection.end, QUIET_AFTER_END);
+        }
+        if (part.type === 'finish') {
+          // A connection that closes early ends without the provider's own ending, and its counts are not final.
+          if (part.finishReason === 'interrupted' || part.finishReason === 'error') continue;
+          ending = part.finishReason;
+          reason = part.rawFinishReason;
+          usage = part.totalUsage;
+        }
+        if ((part.type !== 'text-delta' && part.type !== 'reasoning-delta') || !part.text) continue;
+        if (!started) input.onStart?.();
+        started = true;
+        if (part.type === 'text-delta') {
+          live.push(part.text);
+          continue;
+        }
+        summary += part.text;
+        think(part.text, block === undefined || block === part.id ? '' : '\n\n');
+        block = part.id;
+      }
+      input.signal.throwIfAborted();
+      if (!ending) throw new LumenError('provider_error', 502);
+    } catch (error) {
+      // An ordinary reply that was kept still has to be read, over the connection of this same request.
+      if (!refused.reply) stop.abort();
+      // Asked again only when the server refused to stream, or refused the request, before the model wrote anything.
+      if (!input.signal.aborted && !started && !guarded.refusal) {
+        const { reply, unsupported, rejected } = refused;
+        if (reply || unsupported) return wholeAnswer(apiKey, model, input, plainly, reply ? async () => reply : baseFetch, sent);
+        if (canAskPlainly && rejected) return streamAnswer(apiKey, model, input, onDelta, true, sent);
+      }
+      reportUsage();
+      throw guarded.refusal ?? toProviderError(error);
+    } finally {
+      clearTimeout(quiet);
+    }
+    reportUsage();
+    const text = live.end();
+    checkReply(input, text, ending, reason);
+    think();
+    reportSummary(apiKey, model, input, summary, usage?.outputTokenDetails?.reasoningTokens);
+    return text;
+
+    function reportUsage() {
+      input.onUsage?.({ ...usage, inputTokens: usage?.inputTokens ?? asked });
+    }
+  }
+  /** Notices a server that will not stream, and keeps the ordinary completion it may have sent instead. */
+  function watchStreaming() {
+    const seen: { fetcher: Fetch; reply?: Response; unsupported: boolean; rejected: boolean } = {
+      unsupported: false,
+      /** The request itself was turned down, so no model ran. An error inside a reply that began is not this. */
+      rejected: false,
+      fetcher: pinnedFetch((target) => target === host, async (request, init) => {
+        const response = await (baseFetch ?? fetch)(request, init);
+        seen.rejected = response.status === 400;
+        seen.unsupported = streamingUnsupported(response.status) || (seen.rejected && await refusesStream(response));
+        if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
+          // A compatible server may return an ordinary completion even when asked to stream.
+          seen.reply = response;
+          throw new LumenError('provider_non_streaming', 502);
+        }
+        return response;
+      }),
+    };
+    return seen;
+  }
+  /** Tuturuuu AI Studio passes on many models, each with its own limit, so it gets no extra room here. */
+  const recordTokens = ({ model, count }: GenerateInput) =>
+    replyTokens(provider.id === 'tuturuuu-ai' ? '' : model, Math.min(1_500 + count * 600, 16_000));
+  async function send(apiKey: string, input: GenerateInput, fetchOverride = baseFetch, sent: Sent = { left: false }) {
+    const guarded = ordinary(apiKey, input, fetchOverride, sent);
     try {
       const result = await generateText({
-        model: provider.model(providerConnection(provider, apiKey, fetcher), input.model),
+        model: provider.model(providerConnection(provider, apiKey, guarded.fetcher), input.model),
         system: instructions(input.locale),
         prompt: recordsPrompt(input),
         output: Output.object({ schema: outputSchema(input.fields) }),
-        maxOutputTokens: Math.min(1_500 + input.count * 600, 16_000),
+        maxOutputTokens: recordTokens(input),
         // A failed call is not repeated: every attempt can cost money.
         maxRetries: 0,
         abortSignal: input.signal,
       });
       input.onUsage?.(result.usage);
+      if (result.finishReason === 'length') throw new LumenError('model_output_limit', 502);
       // A reply that repeats the key is refused whole, before anything is stored.
       if (outputHoldsSecret(result.text, result.output, apiKey)) throw new LumenError('provider_key_echoed', 502);
       return result.output.records;
     } catch (error) {
       if (NoObjectGeneratedError.isInstance(error) && error.usage) input.onUsage?.(error.usage);
-      throw toProviderError(error);
+      throw guarded.refusal ?? toProviderError(error);
     }
   }
   async function stream(apiKey: string, input: GenerateInput, output: StreamRecords) {
-    let nonStreaming: Response | undefined;
-    let unsupported = false;
-    const fetcher = pinnedFetch((target) => target === host, async (request, init) => {
-      const response = await (baseFetch ?? fetch)(request, init);
-      unsupported = streamingUnsupported(response.status);
-      if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
-        // A compatible server may return an ordinary completion even when asked to stream.
-        nonStreaming = response;
-        throw new LumenError('provider_non_streaming', 502);
-      }
-      return response;
-    });
+    const refused = watchStreaming();
+    const sent: Sent = { left: false };
+    const guarded = guard(apiKey, input, refused.fetcher, sent);
     const extractor = new RecordExtractor();
     let accepted = false;
+    let cut = false;
     try {
       const result = streamText({
-        model: provider.model(providerConnection(provider, apiKey, fetcher), input.model),
+        model: provider.model(providerConnection(provider, apiKey, guarded.fetcher), input.model),
         system: instructions(input.locale),
         prompt: recordsPrompt(input),
         output: Output.object({ schema: outputSchema(input.fields) }),
-        maxOutputTokens: Math.min(1_500 + input.count * 600, 16_000),
+        maxOutputTokens: recordTokens(input),
         maxRetries: 0,
         abortSignal: input.signal,
-        onFinish: ({ usage }) => input.onUsage?.(usage),
+        onFinish: ({ usage, finishReason }) => {
+          cut = finishReason === 'length';
+          input.onUsage?.(usage);
+        },
         // The stream consumer translates errors before logging them.
         onError: () => {},
       });
@@ -173,12 +394,13 @@ export function llmGenerator(provider: LlmProvider, secrets: SecretStore, baseFe
         });
       }
     } catch (error) {
-      if (input.signal.aborted || accepted || (!nonStreaming && !unsupported)) throw toProviderError(error);
-      const cached = nonStreaming;
+      if (guarded.refusal) throw guarded.refusal;
+      if (input.signal.aborted || accepted || (!refused.reply && !refused.unsupported)) throw toProviderError(error);
+      const cached = refused.reply;
       // Reuse a successful response locally. Retry via the ordinary API only after
       // the server refused streaming at the HTTP layer, before any model output.
       output.reset();
-      for (const record of await send(apiKey, input, cached ? async () => cached : baseFetch)) output.add(record);
+      for (const record of await send(apiKey, input, cached ? async () => cached : baseFetch, sent)) output.add(record);
       return;
     }
     if (outputHoldsSecret(extractor.text, undefined, apiKey)) throw new LumenError('provider_key_echoed', 502);
@@ -190,7 +412,7 @@ export function llmGenerator(provider: LlmProvider, secrets: SecretStore, baseFe
           if (outputHoldsSecret('', record, apiKey)) throw new LumenError('provider_key_echoed', 502);
           output.add(record);
         }
-      }
+      } else if (cut) throw new LumenError('model_output_limit', 502);
     }
   }
 
@@ -199,6 +421,9 @@ export function llmGenerator(provider: LlmProvider, secrets: SecretStore, baseFe
     label: provider.label,
     defaultModel: provider.defaultModel,
     ready: () => secrets.has(provider.secret),
+    asking: () => keyAccess(secrets, provider.secret) === 'asking',
+    waits: () => waitsForKey(secrets, provider.secret),
+    keyRemoved: () => keyRemoved(secrets, provider.secret),
     prepare,
     prepareStream: async (model) => {
       const apiKey = await key(model);

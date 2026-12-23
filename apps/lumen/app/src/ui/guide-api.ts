@@ -1,7 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
 import { api } from './api';
 
-export interface SetupState { firstRun: boolean; scenario: string | null; collection: string | null; data: boolean; chat: boolean; model: boolean }
+export interface SetupState { scenario: string | null; collection: string | null; data: boolean; chat: boolean; model: boolean }
 
 export const setupQuery = queryOptions({
   queryKey: ['guide-setup'],

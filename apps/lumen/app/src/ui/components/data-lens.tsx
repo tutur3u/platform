@@ -92,19 +92,19 @@ function LensEditor({ initial, defaultName, choose }: { initial?: Lens; defaultN
   return (
     <form className="space-y-3" noValidate onSubmit={(event) => { event.preventDefault(); if (!invalidAliases) save.mutate(); }}>
       <Label htmlFor={`${ids}-name`}>{t('lens.name')}</Label>
-      <Input id={`${ids}-name`} value={name} onChange={(event) => setName(event.target.value)} maxLength={90} />
+      <Input id={`${ids}-name`} placeholder={t('hint.lens')} value={name} onChange={(event) => setName(event.target.value)} maxLength={90} />
       <Label htmlFor={`${ids}-goal`}>{t('lens.goal')}</Label>
-      <Textarea id={`${ids}-goal`} value={goal} onChange={(event) => setGoal(event.target.value)} maxLength={600} />
+      <Textarea id={`${ids}-goal`} placeholder={t('hint.lensGoal')} value={goal} onChange={(event) => setGoal(event.target.value)} maxLength={600} />
       <Label htmlFor={`${ids}-important`}>{t('lens.important')}</Label>
-      <Input id={`${ids}-important`} value={important} onChange={(event) => setImportant(event.target.value)} />
+      <Input id={`${ids}-important`} placeholder={t('hint.lensImportant')} value={important} onChange={(event) => setImportant(event.target.value)} />
       <Label htmlFor={`${ids}-vocabulary`}>{t('lens.vocabulary')}</Label>
-      <Input id={`${ids}-vocabulary`} value={vocabulary} onChange={(event) => setVocabulary(event.target.value)} />
+      <Input id={`${ids}-vocabulary`} placeholder={t('hint.lensVocabulary')} value={vocabulary} onChange={(event) => setVocabulary(event.target.value)} />
       <Label htmlFor={`${ids}-labels`}>{t('lens.fieldLabels')}</Label>
       <Textarea id={`${ids}-labels`} rows={3} value={aliases} onChange={(event) => setAliases(event.target.value)}
         placeholder={t('lens.fieldLabelsHint')} aria-invalid={invalidAliases} />
       {invalidAliases && <p className="text-destructive text-xs" role="alert">{t('lens.fieldLabelsHint')}</p>}
       <Label htmlFor={`${ids}-stale`}>{t('lens.halfLife')}</Label>
-      <Input id={`${ids}-stale`} type="number" min={1} value={halfLife} onChange={(event) => setHalfLife(event.target.value)} />
+      <Input id={`${ids}-stale`} placeholder={t('hint.lensDays')} type="number" min={1} value={halfLife} onChange={(event) => setHalfLife(event.target.value)} />
       {save.error && <p role="alert" className="text-destructive text-sm">{errorMessage(save.error)}</p>}
       <DialogFooter>
         {id && <Button variant="outline" type="button" onClick={() => { setId(undefined); setName(''); }}><Plus />{t('lens.new')}</Button>}

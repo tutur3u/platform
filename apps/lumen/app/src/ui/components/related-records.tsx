@@ -5,7 +5,7 @@ import { Badge } from '@tuturuuu/ui/badge';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { useI18n } from '../i18n';
 import { relatedQuery } from '../queries';
-import type { StoredRecord } from '../types';
+import type { LinkedRecord, StoredRecord } from '../types';
 import { useLinkRecords } from './relationship-editor';
 
 /**
@@ -13,7 +13,7 @@ import { useLinkRecords } from './relationship-editor';
  * close in meaning; otherwise they share words or tags. Linked records are listed by RecordLinks.
  * Each suggestion can be accepted as a direct link, which RecordLinks then lists.
  */
-export function RelatedRecords({ record }: { record: StoredRecord }) {
+export function RelatedRecords({ record, onOpen }: { record: StoredRecord; onOpen?: (target: LinkedRecord) => void }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const link = useLinkRecords();
@@ -21,7 +21,7 @@ export function RelatedRecords({ record }: { record: StoredRecord }) {
   const items = (related.data?.related ?? []).filter((item) => item.via !== 'link');
   if (related.isPending) {
     return (
-      <div className="space-y-1.5 border-t pt-4" aria-hidden="true">
+      <div className="space-y-1.5" aria-hidden="true">
         <Skeleton className="h-3.5 w-24" />
         <div className="flex gap-1.5">
           <Skeleton className="h-5 w-20" />
@@ -33,7 +33,7 @@ export function RelatedRecords({ record }: { record: StoredRecord }) {
   if (!items.length) return null;
   const byMeaning = related.data?.embeddings === 'ready' || related.data?.embeddings === 'stale';
   return (
-    <section aria-label={t('related.title')} className="space-y-1.5 border-t pt-4">
+    <section aria-label={t('related.title')} className="space-y-1.5">
       <h3 className="flex items-center gap-1.5 font-medium text-muted-foreground text-xs">
         <Sparkles className="size-3.5" aria-hidden="true" />
         {byMeaning ? t('related.byMeaning') : t('related.byWords')}
@@ -45,7 +45,7 @@ export function RelatedRecords({ record }: { record: StoredRecord }) {
               <button
                 type="button"
                 title={via === 'embedding' ? t('related.viaEmbedding') : t('related.viaText')}
-                onClick={() =>
+                onClick={() => onOpen ? onOpen(target) :
                   void navigate({ to: '/c/$collectionId', params: { collectionId: target.collectionId }, search: { record: target.id } })
                 }
               >

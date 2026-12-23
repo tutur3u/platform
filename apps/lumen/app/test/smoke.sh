@@ -18,6 +18,7 @@
 #   SMOKE_CHROME   Chrome/Chromium binary for the rendered-UI check ("none" skips it on request,
 #                  and the UI step then reports SKIP; with no browser found the step is NOT CHECKED)
 #   SMOKE_UI_WAIT_MS     how long to wait for Chrome's DevTools port, page and socket (default 15000)
+#   SMOKE_UI_SOCKET_MS   how long to wait for the page's socket alone (default: SMOKE_UI_WAIT_MS)
 #   SMOKE_UI_COMMAND_MS  how long to wait for the answer to one DevTools command (default: the same)
 #   SMOKE_READY_MS       how long to wait for the started app's page to answer (default 15000,
 #                  at most 3600000)
@@ -556,7 +557,7 @@ ui_step() { # lang
   env -i HOME="$CLEAN_HOME" PATH="$CLEAN_PATH" TMPDIR="$OUT/tmp" LANG=en_US.UTF-8 \
     REPO="$REPO" OUT="$OUT" SCRATCH="$SCRATCH" UI_LANG="$1" CHROME="$chrome" BASE="$BASE" \
     TOKEN_FILE="$TOKEN_FILE" DATASET="$dataset" SMOKE_UI_WAIT_MS="${SMOKE_UI_WAIT_MS:-}" \
-    SMOKE_UI_COMMAND_MS="${SMOKE_UI_COMMAND_MS:-}" SMOKE_UI_KILL_WAIT_MS="${SMOKE_UI_KILL_WAIT_MS:-}" \
+    SMOKE_UI_SOCKET_MS="${SMOKE_UI_SOCKET_MS:-}" SMOKE_UI_COMMAND_MS="${SMOKE_UI_COMMAND_MS:-}" SMOKE_UI_KILL_WAIT_MS="${SMOKE_UI_KILL_WAIT_MS:-}" \
     "$BUN" "$SMOKE_DRIVER_DIR/smoke-ui.mjs"
 }
 

@@ -1,4 +1,5 @@
 import type { Database } from 'bun:sqlite';
+import { cloudRate } from '../embeddings/cloud-models';
 import type { TokenUsage } from '../generate/ai-logging';
 import type { ModelCatalog } from '../model-catalog/service';
 import type { CatalogModel, PriceTier } from '../model-catalog/types';
@@ -10,6 +11,8 @@ const FREE = new Set(['ollama', 'lmstudio', 'builtin', 'sample']);
 const TOTALS = `count(*) AS requests, count(*) - count(cost_nanos) AS unpriced,
   sum(input_tokens) AS inputTokens, sum(output_tokens) AS outputTokens, sum(total_tokens) AS totalTokens,
   sum(cost_nanos) / ${DOLLAR}.0 AS costUsd`;
+const TIMED = 'CASE WHEN duration_ms > 0 AND output_tokens > 0 THEN';
+const SPEED = `sum(${TIMED} output_tokens END) * 1000.0 / sum(${TIMED} duration_ms END) AS speed`;
 const DAY = 86_400_000;
 
 function decimalCost(tokens: number | null, price: string | undefined, tiers: PriceTier[] | undefined, input: number | null) {
@@ -19,7 +22,7 @@ function decimalCost(tokens: number | null, price: string | undefined, tiers: Pr
   return tokens * Number(tier?.cost ?? price);
 }
 
-function estimate(rate: CatalogModel | undefined, tokens: UsageCharge) {
+function estimate(rate: Pick<CatalogModel, 'input' | 'output' | 'inputTiers' | 'outputTiers'> | undefined, tokens: UsageCharge) {
   if (!rate) return null;
   const input = decimalCost(tokens.inputTokens, rate.input, rate.inputTiers, tokens.inputTokens);
   const output = decimalCost(tokens.outputTokens, rate.output, rate.outputTiers, tokens.inputTokens);
@@ -36,7 +39,7 @@ export class UsageStore {
     const tokens = { inputTokens, outputTokens, totalTokens, costUsd: null };
     const modelName = redactStoredText(model);
     const rate = this.catalog.get().models.find((entry) => entry.id === model
-      || (entry.provider === provider && entry.model === model));
+      || (entry.provider === provider && entry.model === model)) ?? cloudRate(provider, model);
     const cost = FREE.has(provider) ? 0 : estimate(rate, tokens);
     const nanos = cost === null ? null : Math.round(cost * DOLLAR);
     const costNanos = nanos !== null && Number.isSafeInteger(nanos) ? nanos : null;
@@ -47,12 +50,22 @@ export class UsageStore {
     return { ...tokens, costUsd: costNanos === null ? null : costNanos / DOLLAR };
   }
 
+  /**
+   * How fast each local model writes: its fastest answer of some length in the last 30 days. Slower ones
+   * also count the time to load the model or to read a long question.
+   */
+  localSpeeds() {
+    return this.db.query(`SELECT provider, model, max(output_tokens * 1000.0 / duration_ms) AS speed FROM ai_usage
+      WHERE ts >= ? AND provider IN ('ollama', 'lmstudio') AND output_tokens >= 40 AND duration_ms > 0 AND error_code IS NULL
+      GROUP BY provider, model`).all(Date.now() - 30 * DAY) as { provider: string; model: string; speed: number }[];
+  }
+
   overview(days = 30, timezone?: string, range?: { start: number; end: number }): UsageOverview {
     const since = range?.start ?? Date.now() - days * DAY;
     const end = range?.end ?? Date.now();
     const total = this.db.query(`SELECT 'all' AS name, ${TOTALS} FROM ai_usage WHERE ts >= ? AND ts <= ?`).get(since, end) as UsageGroup;
     const aggregate = (column: 'model' | 'provider' | 'operation' | 'dataset_id' | 'lens_id') => this.db.query(`
-      SELECT ${column} AS name, ${TOTALS} FROM ai_usage WHERE ts >= ? AND ts <= ? AND ${column} IS NOT NULL
+      SELECT ${column} AS name, ${TOTALS}, ${SPEED} FROM ai_usage WHERE ts >= ? AND ts <= ? AND ${column} IS NOT NULL
       GROUP BY ${column} ORDER BY costUsd DESC, requests DESC, name LIMIT 100`).all(since, end) as UsageGroup[];
     let formatter: Intl.DateTimeFormat;
     try {

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { LumenError } from '../errors';
 import { redactStoredText } from '../secrets/redact';
 import { writePrivateFile } from '../server/token';
+import { auditMatches } from './search';
 
 export interface AuditInput {
   actor: 'user' | 'model' | 'import' | 'system';
@@ -62,12 +63,16 @@ export class AuditStore {
 
   list(filters: { q?: string; actor?: string; after?: number; before?: number }, limit = 500) {
     const query = filters.q?.slice(0, 160).trim() ?? '';
+    const words = auditMatches(query);
     return this.db.query(`
       SELECT ${COLUMNS} FROM audit_events
-      WHERE (? = '' OR instr(lower(action || ' ' || coalesce(entity, '') || ' ' || outcome), lower(?)))
+      WHERE (? = '' OR instr(lower(action || ' ' || coalesce(entity, '') || ' ' || outcome), lower(?))
+          OR (outcome = 'accepted' AND (? OR action IN (SELECT value FROM json_each(?))))
+          OR (outcome <> 'accepted' AND action IN (SELECT value FROM json_each(?)))
+          OR actor IN (SELECT value FROM json_each(?)))
         AND (? IS NULL OR actor = ?) AND ts >= ? AND ts <= ?
       ORDER BY id DESC LIMIT ?
-    `).all(query, query, filters.actor ?? null, filters.actor ?? null, filters.after ?? 0,
+    `).all(query, query, Number(words.accepted), JSON.stringify(words.done), JSON.stringify(words.attempted), JSON.stringify(words.actors), filters.actor ?? null, filters.actor ?? null, filters.after ?? 0,
       filters.before ?? Number.MAX_SAFE_INTEGER, limit) as AuditEvent[];
   }
 

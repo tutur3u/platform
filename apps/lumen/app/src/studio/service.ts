@@ -5,11 +5,16 @@ import { RECORD_ID } from '../domain/fields';
 import { LumenError } from '../errors';
 import { redactStoredText } from '../secrets/redact';
 import { drafts } from '../chat/drafts';
-import { preview, selectedVersions } from './context';
-import { acceptProposal, inspect } from './tools';
-import { type ChatChoices, type Entry, type Library, STUDIO_LIMITS, type StudioSource, TOOLS } from './types';
+import { BUILTIN_KEYS, builtinFor, builtinId, builtinVersion } from './builtin';
+import { builtinChoices, builtinOff, chooseBuiltin, chosenBuiltin, turnBuiltin } from './chosen';
+import { ownVersions, preview, selectedVersions } from './context';
+import { inspect } from './tools';
+import { type ChatChoices, type Choice, type Entry, type Library, STUDIO_LIMITS, type StudioSource, TOOLS } from './types';
 
 const revision = z.string().regex(/^[a-f0-9]{32}$/);
+/** How long a deleted entry can be put back. It is held in memory only, never in a second table. */
+const UNDO_MS = 5 * 60_000;
+const COLUMNS = 'id, kind, title, body, origin, edited_by AS editedBy, created_at AS createdAt, updated_at AS updatedAt';
 const fresh = () => randomBytes(16).toString('hex');
 const entry = z.strictObject({
   revision,
@@ -21,10 +26,12 @@ const selection = z.strictObject({
   revision,
   chatRevision: z.union([revision, z.literal('')]),
   ids: z.array(z.uuid()).max(STUDIO_LIMITS.recall + 1),
+  /** The language of a built-in skill, when the question does not say. */
+  locale: z.enum(['en', 'vi']).default('en'),
 });
 const control = z.strictObject({ revision, tool: z.enum(TOOLS), enabled: z.boolean() });
+const builtin = z.strictObject({ revision, skill: z.enum(BUILTIN_KEYS), enabled: z.boolean() });
 const run = z.strictObject({ revision, collectionId: z.string().regex(RECORD_ID), tool: z.enum(TOOLS) });
-const accept = run.extend({ tool: z.literal('dreaming'), id: z.string().regex(/^[a-f0-9]{64}$/), expires: z.number().int().positive() });
 
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
@@ -39,16 +46,18 @@ function clean(text: string, max: number) {
 }
 
 export class Studio {
+  private readonly removed = new Map<string, Entry>();
+
   constructor(private readonly store: Store, private readonly now: () => number = Date.now) {}
 
   private state(expected?: string): Pick<Library, 'revision' | 'enabled'> {
     const row = this.store.db.query('SELECT * FROM studio_controls WHERE singleton = 1').get() as {
-      revision: string; duplicates: number; completeness: number; dreaming: number;
+      revision: string; duplicates: number; completeness: number;
     };
     if (expected !== undefined && expected !== row.revision) throw new LumenError('studio_stale', 409);
     return {
       revision: row.revision,
-      enabled: { duplicates: row.duplicates === 1, completeness: row.completeness === 1, dreaming: row.dreaming === 1 },
+      enabled: { duplicates: row.duplicates === 1, completeness: row.completeness === 1 },
     };
   }
 
@@ -56,12 +65,12 @@ export class Studio {
     return this.store.db.transaction(() => ({
       ...this.state(),
       entries: this.store.db.query(`
-        SELECT id, kind, title, body, origin, edited_by AS editedBy, created_at AS createdAt, updated_at AS updatedAt
-        FROM studio_entries ORDER BY updated_at DESC, id LIMIT ?`).all(STUDIO_LIMITS.entries * 2) as Entry[],
+        SELECT ${COLUMNS} FROM studio_entries ORDER BY updated_at DESC, id LIMIT ?`).all(STUDIO_LIMITS.entries * 2) as Entry[],
+      builtinOff: builtinOff(this.store),
     }))();
   }
 
-  private change(expected: string, apply: () => void) {
+  private change(expected: string | undefined, apply: () => void) {
     return this.store.db.transaction(() => {
       this.state(expected);
       apply();
@@ -83,19 +92,39 @@ export class Studio {
         if (!edit.changes) throw new LumenError('studio_stale', 409);
         return;
       }
-      const count = db.query('SELECT count(*) AS n FROM studio_entries WHERE kind = ?').get(data.kind) as { n: number };
-      if (count.n >= STUDIO_LIMITS.entries) throw new LumenError('studio_full', 409);
+      this.room(data.kind);
       db.query(`INSERT INTO studio_entries(id, kind, title, body, origin, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?)`).run(randomUUID(), data.kind, title, body, source, time, time);
     });
   }
 
+  private room(kind: Entry['kind']) {
+    const count = this.store.db.query('SELECT count(*) AS n FROM studio_entries WHERE kind = ?').get(kind) as { n: number };
+    if (count.n >= STUDIO_LIMITS.entries) throw new LumenError('studio_full', 409);
+  }
+
   remove(id: string, expected: unknown) {
+    const entryId = parse(z.uuid(), id);
     return this.change(parse(revision, expected), () => {
-      if (!this.store.db.query('DELETE FROM studio_entries WHERE id = ?').run(parse(z.uuid(), id)).changes) {
-        throw new LumenError('studio_stale', 409);
-      }
+      const gone = this.store.db.query(`DELETE FROM studio_entries WHERE id = ? RETURNING ${COLUMNS}`).get(entryId) as Entry | null;
+      if (!gone) throw new LumenError('studio_stale', 409);
+      this.removed.set(entryId, gone);
+      setTimeout(() => this.removed.delete(entryId), UNDO_MS).unref();
     });
+  }
+
+  /** Puts a deleted entry back as it was. Chats that used it have to choose it again, as after an edit. */
+  restore(id: string) {
+    const item = this.removed.get(parse(z.uuid(), id));
+    if (!item) throw new LumenError('not_found', 404);
+    const library = this.change(undefined, () => {
+      this.room(item.kind);
+      this.store.db.query(`INSERT INTO studio_entries(id, kind, title, body, origin, edited_by, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(item.id, item.kind, item.title, item.body, item.origin, item.editedBy, item.createdAt, item.updatedAt);
+    });
+    this.removed.delete(item.id);
+    return library;
   }
 
   status(threadId: string) {
@@ -104,7 +133,7 @@ export class Studio {
       LEFT JOIN studio_selections s ON s.thread_id = t.id WHERE t.id = ? GROUP BY t.id`)
       .get(parse(z.uuid(), threadId)) as { count: number } | null;
     if (!row) throw new LumenError('not_found', 404);
-    return row;
+    return { count: row.count + Number(chosenBuiltin(this.store, threadId) !== undefined) };
   }
 
   choices(threadId: string): ChatChoices {
@@ -114,14 +143,18 @@ export class Studio {
       const thread = draft ?? db.query(`SELECT c.revision FROM chat_threads t LEFT JOIN studio_chats c ON c.thread_id = t.id
         WHERE t.id = ?`).get(parse(z.uuid(), threadId)) as { revision: string | null } | null;
       if (!thread) throw new LumenError('not_found', 404);
-      const selected = draft ? selectedVersions(this.store, threadId).map(({ id }) => ({ entry_id: id }))
+      const selected = draft ? ownVersions(this.store, threadId).map(({ id }) => ({ entry_id: id }))
         : db.query('SELECT entry_id FROM studio_selections WHERE thread_id = ?').all(threadId) as { entry_id: string }[];
       const { revision, entries } = this.library();
+      const chosen = chosenBuiltin(this.store, threadId)?.skill;
+      const builtins = builtinChoices(this.store).map((choice): Choice => ({
+        id: builtinId(choice), title: choice, kind: 'skill', updatedAt: builtinVersion(choice), preview: '', builtin: choice, selected: choice === chosen,
+      }));
       return {
         revision, chatRevision: thread.revision ?? '',
         entries: entries.map(({ id, title, kind, body, updatedAt }) => ({
           id, title, kind, updatedAt, preview: preview({ kind, body }), selected: selected.some((row) => row.entry_id === id),
-        })),
+        }) as Choice).concat(builtins),
       };
     })();
   }
@@ -139,17 +172,22 @@ export class Studio {
       if (picked.length !== data.ids.length || skills > 1 || picked.length - skills > STUDIO_LIMITS.recall) {
         throw new LumenError('invalid_request');
       }
+      const own = picked.filter((item) => !item.builtin);
+      const skill = picked.map((item) => builtinFor(item.id)).find(Boolean);
       const draft = drafts(this.store).get(threadId);
       if (draft) {
         draft.revision = fresh();
-        draft.selected = picked.map(({ id, updatedAt }) => ({ id, updatedAt }));
+        draft.selected = own.map(({ id, updatedAt }) => ({ id, updatedAt }));
+        chooseBuiltin(this.store, threadId, skill, data.locale, draft.revision);
         return this.choices(threadId);
       }
+      const next = fresh();
       db.query(`INSERT INTO studio_chats(thread_id, revision) VALUES (?, ?)
-        ON CONFLICT(thread_id) DO UPDATE SET revision = excluded.revision`).run(threadId, fresh());
+        ON CONFLICT(thread_id) DO UPDATE SET revision = excluded.revision`).run(threadId, next);
       db.query('DELETE FROM studio_selections WHERE thread_id = ?').run(threadId);
       const insert = db.query('INSERT INTO studio_selections(thread_id, entry_id) VALUES (?, ?)');
-      for (const id of data.ids) insert.run(threadId, id);
+      for (const { id } of own) insert.run(threadId, id);
+      chooseBuiltin(this.store, threadId, skill, data.locale, next);
       return this.choices(threadId);
     }).immediate();
   }
@@ -159,24 +197,22 @@ export class Studio {
     return this.change(data.revision, () => {
       const enabled = this.state().enabled;
       enabled[data.tool] = data.enabled;
-      this.store.db.query('UPDATE studio_controls SET duplicates = ?, completeness = ?, dreaming = ?')
-        .run(Number(enabled.duplicates), Number(enabled.completeness), Number(enabled.dreaming));
+      this.store.db.query('UPDATE studio_controls SET duplicates = ?, completeness = ?')
+        .run(Number(enabled.duplicates), Number(enabled.completeness));
     });
+  }
+
+  /** Turns a built-in skill on or off in this project. */
+  configureBuiltin(value: unknown) {
+    const data = parse(builtin, value);
+    return this.change(data.revision, () => turnBuiltin(this.store, data.skill, data.enabled));
   }
 
   scan(value: unknown) {
     const data = parse(run, value);
     return this.store.db.transaction(() => {
       if (!this.state(data.revision).enabled[data.tool]) throw new LumenError('studio_disabled', 409);
-      return inspect(this.store, data, this.now());
+      return inspect(this.store, data);
     })();
-  }
-
-  approve(value: unknown) {
-    const data = parse(accept, value);
-    return this.store.db.transaction(() => {
-      if (!this.state(data.revision).enabled.dreaming) throw new LumenError('studio_disabled', 409);
-      return acceptProposal(this.store, data, this.now());
-    }).immediate();
   }
 }

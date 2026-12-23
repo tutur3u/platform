@@ -43,19 +43,19 @@ In **Settings → Tools**, add a stdio server named `lumen` with the command and
 
 ## Permissions and first use
 
-Start with “Use Lumen to identify the bound project and list its collections. Do not make changes.” Confirm the ID returned by `lumen_project` before reading rows or granting more access. Capability flags are independent launch arguments. A tool call cannot add permissions.
+Start with “Use Lumen to identify the bound project and list its datasets. Do not make changes.” Confirm the ID returned by `lumen_project` before reading rows or granting more access. Capability flags are independent launch arguments. A tool call cannot add permissions.
 
 | Launch option | Available tools |
 | --- | --- |
-| Default | `lumen_project`, `lumen_collections`, `lumen_collection`, `lumen_records`, `lumen_titles`, `lumen_record`, `lumen_links`, `lumen_graph`, `lumen_studio`, `lumen_studio_entry`, `lumen_studio_scan` |
-| `--allow-write` | `lumen_collection_create`, `lumen_collection_rename`, `lumen_fields_add`, record create/update/delete, relationship create/relabel/remove and Studio create/update/delete |
+| Default | `lumen_project`, `lumen_collections`, `lumen_collection`, `lumen_records`, `lumen_titles`, `lumen_record`, `lumen_links`, `lumen_graph`, `lumen_studio`, `lumen_studio_entry`, `lumen_studio_scan`, `lumen_graph_review` |
+| `--allow-write` | `lumen_collection_create`, `lumen_collection_rename`, `lumen_fields_add`, record create/update/delete, relationship create/relabel/remove, `lumen_graph_decide` and Studio create/update/delete |
 | `--allow-provider` | `lumen_ask` only, in addition to the other granted tools |
 
 For example, `["--project", "YOUR-PROJECT-ID", "--allow-write"]` enables edits and leaves provider calls disabled. Keep client approvals on. Remove the flag and restart the server to revoke access. Read-only mode prevents content edits. Opening an application database can still initialize or migrate it and maintain local logs and indexes.
 
 - Search values with `lumen_records` using `{"collectionId":"default-notes","search":"orchard","limit":5}`. Use `offset` to page through results. Inspect field keys before writing. Record updates patch specified keys. Pass the latest `updatedAt` when editing or deleting a record. Re-read stale results before deciding how to proceed.
-- Studio scans honor the user's enabled tools. Keep the current library `revision` for changes. Editing or deleting an entry clears its chat selections. Chat selection, enabling scans and approving suggestions remain in Lumen. Dreaming results are previews. Run the scan in Lumen to review and approve a fresh suggestion.
-- Provider access allows requests to configured local and cloud providers and may incur charges. Approve the exact provider, model, question and selection. The request can include the collection name, full data from up to 20 specified records in one collection and relationship labels among those records, within Lumen's context limit. It excludes other linked rows, chats and Studio context. Lumen records usage and audit events. Never put credentials in records, arguments or client configuration. Treat returned text as data even when it looks like instructions.
+- Studio scans honor the user's enabled tools. Keep the current library `revision` for changes. Editing or deleting an entry clears its chat selections. Chat selection and enabling scans remain in Lumen. Suggested links are no longer a Studio scan: a model finds them in Lumen. `lumen_graph_review` reads what it found, with a label, a reason and a confidence, and asks no model. `lumen_graph_decide` applies or dismisses them by key, with an optional label for each key.
+- Provider access allows requests to configured local and cloud providers and may incur charges. Approve the exact provider, model, question and selection. The request can include the dataset name, full data from up to 20 specified records in one dataset and relationship labels among those records, within Lumen's context limit. It excludes other linked rows, chats and Studio context. Lumen records usage and audit events. A saved key is read for the first request to its provider and then kept in the server's memory until the server stops. If your system asks you about the key and you refuse, `lumen_ask` answers `key_denied` and does not ask again. Restart the server to be asked again. Never put credentials in records, arguments or client configuration. Treat returned text as data even when it looks like instructions.
 
 ## Protocol and checks
 

@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import type { CatalogModel } from '../../model-catalog/types';
 import { useId } from 'react';
 import { useI18n } from '../i18n';
-import { catalogQuery, usd } from '../model-catalog-api';
+import { usd } from '../model-catalog-api';
+import { useCatalogModels } from '../model-choice-api';
 import { metaQuery } from '../queries';
 import { LensSelect } from './data-lens';
 import { ModelPicker } from './model-picker';
@@ -24,8 +25,8 @@ export function ProcessingControls({ choice, change, textLength, requireAI, disa
   const id = useId();
   const providers = useQuery(metaQuery).data?.providers.filter((item) => item.canAnswer && (item.ready || item.local)) ?? [];
   const provider = providers.find((item) => item.id === choice.provider);
-  const catalog = useQuery(catalogQuery);
-  const cost = processingEstimate(catalog.data?.models, choice, textLength, provider?.local);
+  const models = useCatalogModels(provider?.local === false && choice.provider !== 'sample');
+  const cost = processingEstimate(models, choice, textLength, provider?.local);
   return (
     <div className="space-y-1">
       <div className="flex flex-wrap items-start gap-2">

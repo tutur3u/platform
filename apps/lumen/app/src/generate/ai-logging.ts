@@ -1,5 +1,6 @@
 import { LumenError } from '../errors';
 import type { Logger } from '../logs/logger';
+import { stoppedBeforeSending } from './chosen-model';
 
 export interface TokenUsage {
   inputTokens?: number;
@@ -41,7 +42,8 @@ export async function logAiCall<T>(
     throw error;
   } finally {
     const durationMs = Math.round(performance.now() - started);
-    onComplete?.(usage, { durationMs, errorCode });
+    // Nothing was sent, so there is nothing to count, unless an earlier try of the same request was answered.
+    if (!errorCode || !stoppedBeforeSending(errorCode) || Object.keys(usage).length) onComplete?.(usage, { durationMs, errorCode });
     logger?.log(errorCode ? 'error' : 'info', 'ai', event, errorCode ? 'AI request failed' : 'AI request completed', {
       ...model,
       latencyMs: durationMs,

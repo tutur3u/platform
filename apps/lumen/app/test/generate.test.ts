@@ -22,6 +22,14 @@ beforeEach(() => {
 afterEach(() => store.db.close());
 
 describe('generation', () => {
+  test('a model\'s birthday is stored as a day, and an unclear one does not cost the contact', async () => {
+    const written = ['4 May 1990', 'ngày 4 tháng 5', 'early spring', '1990-02-31'];
+    const service = new GenerationService(store, [{ ...sampleGenerator, id: 'model', generate: async () => written.map((birthday, index) => ({ name: `Person ${index}`, birthday })) }]);
+    const { records, skipped } = await service.run({ collectionId: 'default-contacts', provider: 'model', instruction: 'people', count: 4 });
+    expect(skipped).toBe(0);
+    expect(Object.fromEntries(records.map(({ data }) => [data.name, data.birthday]))).toEqual({ 'Person 0': '1990-05-04', 'Person 1': '--05-04', 'Person 2': null, 'Person 3': null });
+  });
+
   test('the offline sample fills every default collection', async () => {
     const service = new GenerationService(store, [sampleGenerator]);
     for (const collection of store.listCollections()) {

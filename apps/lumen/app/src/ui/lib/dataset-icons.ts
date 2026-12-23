@@ -187,14 +187,31 @@ export const KIND_ICONS: Record<Collection['kind'], string> = {
   notes: 'FileText', tasks: 'ListChecks', contacts: 'Users', dataset: 'Database',
 };
 
-export const defaultIconName = (kind: Collection['kind'] | undefined) => KIND_ICONS[kind ?? 'dataset'] ?? 'Database';
+const fold = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/đ/g, 'd');
 
-/** The chosen icon when it is one Lumen ships, otherwise the kind's icon, so older or foreign values still render. */
-export function datasetIcon(collection: Pick<Collection, 'kind' | 'icon'> | undefined): DatasetIcon {
-  return (collection?.icon && BY_NAME.get(collection.icon)) || BY_NAME.get(defaultIconName(collection?.kind))!;
+/** Datasets of the same kind that stand for different things, by the id Lumen gave them or by their name. */
+const OWN_ICONS: Record<string, string> = {
+  'default-events': 'Calendar', 'default-transactions': 'Receipt',
+  event: 'Calendar', events: 'Calendar', 'su kien': 'Calendar',
+  transaction: 'Receipt', transactions: 'Receipt', 'giao dich': 'Receipt',
+  project: 'Briefcase', projects: 'Briefcase', 'du an': 'Briefcase',
+  decision: 'Scale', decisions: 'Scale', 'quyet dinh': 'Scale',
+};
+
+type Iconic = Pick<Collection, 'kind'> & Partial<Pick<Collection, 'icon' | 'id' | 'name'>>;
+
+/** The icon shown when none is chosen: the kind's, or for a dataset the one that fits what it holds. */
+export function defaultIconName(collection: Iconic | undefined): string {
+  if (!collection) return 'Database';
+  const own = collection.kind === 'dataset' ? OWN_ICONS[collection.id ?? ''] ?? OWN_ICONS[fold(collection.name ?? '').trim()] : undefined;
+  return own ?? KIND_ICONS[collection.kind] ?? 'Database';
 }
 
-const fold = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/đ/g, 'd');
+/** The chosen icon when it is one Lumen ships, otherwise the default, so older or foreign values still render. */
+export function datasetIcon(collection: Iconic | undefined): DatasetIcon {
+  return (collection?.icon && BY_NAME.get(collection.icon)) || BY_NAME.get(defaultIconName(collection))!;
+}
+
 const INDEX = new Map(DATASET_ICONS.map((item) => [item.name, fold(`${item.name.replace(/([a-z])([A-Z0-9])/g, '$1 $2')} ${item.words}`)]));
 
 /** Every word of the query must match, ignoring case and Vietnamese diacritics. */

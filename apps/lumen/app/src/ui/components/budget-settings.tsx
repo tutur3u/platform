@@ -1,7 +1,10 @@
+import { useDates } from './date-text';
 import { Loading } from './loading';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { CircleHelp, TrendingUp, TriangleAlert } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
+import { Progress } from '@tuturuuu/ui/progress';
 import { useState } from 'react';
 import {
   BUDGET_CURRENCIES, budgetAmount, budgetCurrency, budgetLimits, validBudget, type Budget, type BudgetCurrency,
@@ -10,48 +13,57 @@ import { api } from '../api';
 import { useI18n } from '../i18n';
 import { usd } from '../model-catalog-api';
 import { projectId } from '../preferences';
+import { Fact } from './icon-fact';
 import { SettingsSection } from './settings-section';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './single-line-select';
 
 const path = '/api/insights/budget';
 const queryKey = ['budget', projectId] as const;
 
+/** Dollars to the cent. A smaller amount keeps two figures, so it never reads as nothing. */
+export const dollars = (amount: number, language: string) =>
+  usd(amount >= 0.01 ? Math.round(amount * 100) / 100 : Number(amount.toPrecision(2)), language);
+
 export function budgetMoney(amount: number, currency: BudgetCurrency, language: string) {
-  return currency === 'USD' ? usd(amount, language) : new Intl.NumberFormat(language, {
+  return currency === 'USD' ? dollars(amount, language) : new Intl.NumberFormat(language, {
     style: 'currency', currency, currencyDisplay: 'code',
   }).format(amount);
 }
 
-export function BudgetSummary({ budget }: { budget: Budget }) {
+/** This month against the limit: a bar, the amounts, and what the month is heading for. */
+function BudgetSummary({ budget }: { budget: Budget }) {
   const { t, language } = useI18n();
+  const dates = useDates();
   const { monthly, currency, quote } = budget;
-  const spend = (dollars: number) => {
+  const limit = monthly === null ? null : budgetMoney(monthly, currency, language);
+  const used = budgetAmount(budget.spent, budget);
+  const spend = (cost: number) => {
     if (budget.unpriced && !budget.spent) return t('usage.unknownCost');
-    const amount = budgetAmount(dollars, budget);
-    return amount === null ? usd(dollars, language) : budgetMoney(amount, currency, language);
+    const amount = budgetAmount(cost, budget);
+    return amount === null ? dollars(cost, language) : budgetMoney(amount, currency, language);
   };
+  const says = limit === null ? t('insights.spent', { actual: spend(budget.spent) }) : t('insights.spentOf', { actual: spend(budget.spent), limit });
   return (
-    <div className="min-w-0 space-y-1 text-muted-foreground text-xs [overflow-wrap:anywhere]">
-      <p role={budget.alert ? 'alert' : undefined} className={budget.alert ? 'text-warning text-sm' : 'text-sm'}>
-        {t('insights.projection', {
-          actual: spend(budget.spent), projected: spend(budget.projection),
-          limit: monthly === null ? t('insights.noBudget') : budgetMoney(monthly, currency, language),
-        })}
-        {budget.alert && <strong> · {t('insights.budgetAlert')}</strong>}
-      </p>
-      {budget.unpriced > 0 && <p>{t('insights.unpriced', { n: budget.unpriced })}</p>}
+    <div className="min-w-0 space-y-2 wrap-anywhere">
+      {monthly !== null && used !== null && <Progress className="h-1.5" value={100 * Math.min(1, used / monthly)} aria-label={t('insights.budget')} aria-valuetext={says} />}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <span className="text-sm tabular-nums">{says}</span>
+        <Fact icon={TrendingUp} text={t('insights.heading', { projected: spend(budget.projection) })} tip={t('insights.headingTip')} />
+        {budget.alert && <span role="alert" className="flex items-center gap-1.5 text-sm text-warning"><TriangleAlert aria-hidden="true" className="size-4 shrink-0" />{t('insights.budgetAlert')}</span>}
+        {budget.unpriced > 0 && <Fact icon={CircleHelp} text={t('insights.noPrice', { n: budget.unpriced })} tip={t('insights.unpriced', { n: budget.unpriced })} />}
+      </div>
       {currency !== 'USD' && (quote ? (
-        <p className="flex flex-wrap gap-x-1">
+        <p className="flex flex-wrap gap-x-2 text-muted-foreground text-xs">
           <span className={quote.stale ? 'text-warning' : undefined}>
             {t(quote.stale ? 'insights.rateStale' : 'insights.rateDate', {
-              date: new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(quote.asOf),
+              date: dates.full(quote.asOf, 'minutes'),
             })}
           </span>
           <a className="underline underline-offset-2" href="https://www.exchangerate-api.com" target="_blank" rel="noopener noreferrer">
             {t('insights.rateSource')}
           </a>
         </p>
-      ) : <p role="status">{t('insights.rateUnavailable')}</p>)}
+      ) : <p role="status" className="text-muted-foreground text-xs">{t('insights.rateUnavailable')}</p>)}
     </div>
   );
 }
@@ -80,12 +92,12 @@ export function BudgetSettings() {
   const changed = currency !== budget?.currency || Number(amount) !== budget?.monthly;
   return (
     <SettingsSection id="budget" title={t('insights.budget')}>
-      {query.isPending && <Loading className="p-3" />}
-      {query.error && <div className="flex flex-wrap items-center gap-2 p-3 text-sm">
+      {query.isPending && <Loading className="p-4 md:px-5" />}
+      {query.error && <div className="flex flex-wrap items-center gap-2 p-4 text-sm md:px-5">
         <p role="alert">{errorMessage(query.error)}</p>
         <Button variant="outline" size="sm" onClick={() => void query.refetch()}>{t('app.retry')}</Button>
       </div>}
-      {budget && <form className="space-y-3 p-3" onSubmit={(event) => {
+      {budget && <div className="p-4 md:px-5"><form className="space-y-3" onSubmit={(event) => {
         event.preventDefault();
         if (!invalid && changed && !save.isPending) save.mutate({ monthly: Number(amount), currency });
       }}>
@@ -103,7 +115,7 @@ export function BudgetSettings() {
             </Select>
             <Input className="min-w-0 flex-1 tabular-nums" type="number" inputMode={step === 1 ? 'numeric' : 'decimal'}
               min={step} max={max} step={step} required disabled={save.isPending} value={amount}
-              placeholder={`${language === 'vi' ? 'Ví dụ' : 'e.g.'} ${step === 1 ? '500000' : '25.00'} ${currency}`}
+              placeholder={t('insights.budgetPlaceholder', { amount: `${step === 1 ? '500000' : '25.00'} ${currency}` })}
               aria-label={t('insights.budget')} aria-invalid={Boolean(draft && amount && invalid)}
               onChange={(event) => { save.reset(); setDraft({ currency, amount: event.target.value }); }} />
           </div>
@@ -118,7 +130,7 @@ export function BudgetSettings() {
         {save.error && <p role="alert" className="text-destructive text-sm">{errorMessage(save.error)}</p>}
         {save.isSuccess && <p role="status" className="sr-only">{t('settings.saved')}</p>}
         <BudgetSummary budget={budget} />
-      </form>}
+      </form></div>}
     </SettingsSection>
   );
 }

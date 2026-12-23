@@ -1,0 +1,31 @@
+/* A row is shaded through one value, so its pinned cells can lay the same shade over an opaque ground. */
+tr[data-row] {
+  --row-shade: transparent;
+  background-color: var(--row-shade);
+}
+tr[data-row]:hover {
+  --row-shade: color-mix(in oklab, var(--muted) 50%, transparent);
+}
+tr[data-row='selected'] {
+  --row-shade: var(--muted);
+}
+tr[data-row='new'] {
+  --row-shade: color-mix(in oklab, var(--primary) 5%, transparent);
+}
+tr[data-row='open'] {
+  --row-shade: var(--accent);
+}
+
+.list-pinned {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: linear-gradient(var(--row-shade, transparent), var(--row-shade, transparent)) var(--card);
+}
+/* The tick box before it is 2.5rem wide. */
+.list-pinned-title {
+  left: 2.5rem;
+}
+[data-shifted] .list-pinned-title {
+  box-shadow: inset -1px 0 var(--border);
+}

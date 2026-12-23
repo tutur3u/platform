@@ -1,0 +1,290 @@
+{
+  "format": 1,
+  "testSets": [
+    {
+      "version": "2026-12",
+      "date": "2026-12-23",
+      "cases": {
+        "en": 40,
+        "vi": 40
+      },
+      "privateCases": {
+        "en": 10,
+        "vi": 10
+      }
+    }
+  ],
+  "results": [
+    {
+      "id": "2026-12-23-gpt-6-luna-en-e6dce0",
+      "date": "2026-12-23",
+      "model": {
+        "name": "GPT-6 Luna",
+        "id": "gpt-6-luna",
+        "version": null,
+        "maker": "OpenAI",
+        "open": false,
+        "compression": null
+      },
+      "engine": {
+        "name": "OpenAI API",
+        "version": null
+      },
+      "settings": {
+        "contextTokens": null,
+        "maxOutputTokens": 2048,
+        "reasoning": "off",
+        "temperature": null
+      },
+      "computer": null,
+      "lumenVersion": "0.6.0",
+      "promptVersion": "p1",
+      "skill": null,
+      "language": "en",
+      "testSet": "2026-12",
+      "cases": 40,
+      "runs": 1,
+      "right": 35,
+      "wrong": 5,
+      "failed": 0,
+      "firstWordSeconds": 0.38,
+      "tokensPerSecond": 173,
+      "memory": {
+        "loadBytes": null,
+        "peakBytes": null
+      },
+      "cost": {
+        "usd": 0.000553,
+        "priceDate": "2026-12-23"
+      },
+      "notes": null,
+      "record": "sha256:04a2b2d3297e1d86814664491db667cbfe0b092ddf663e986d15605508f68d65"
+    },
+    {
+      "id": "2026-12-23-gpt-6-luna-vi-891f3c",
+      "date": "2026-12-23",
+      "model": {
+        "name": "GPT-6 Luna",
+        "id": "gpt-6-luna",
+        "version": null,
+        "maker": "OpenAI",
+        "open": false,
+        "compression": null
+      },
+      "engine": {
+        "name": "OpenAI API",
+        "version": null
+      },
+      "settings": {
+        "contextTokens": null,
+        "maxOutputTokens": 2048,
+        "reasoning": "off",
+        "temperature": null
+      },
+      "computer": null,
+      "lumenVersion": "0.6.0",
+      "promptVersion": "p1",
+      "skill": null,
+      "language": "vi",
+      "testSet": "2026-12",
+      "cases": 40,
+      "runs": 1,
+      "right": 35,
+      "wrong": 5,
+      "failed": 0,
+      "firstWordSeconds": 0.41,
+      "tokensPerSecond": 171.2,
+      "memory": {
+        "loadBytes": null,
+        "peakBytes": null
+      },
+      "cost": {
+        "usd": 0.000722,
+        "priceDate": "2026-12-23"
+      },
+      "notes": null,
+      "record": "sha256:9f9fc2a25eee0860eb684ddfea80c241dcdd40356c5ae8b830b674cfcb16cb69"
+    },
+    {
+      "id": "2026-12-23-claude-haiku-5-5-en-30f933",
+      "date": "2026-12-23",
+      "model": {
+        "name": "Claude Haiku 5.5",
+        "id": "claude-haiku-5-5",
+        "version": null,
+        "maker": "Anthropic",
+        "open": false,
+        "compression": null
+      },
+      "engine": {
+        "name": "Anthropic API",
+        "version": null
+      },
+      "settings": {
+        "contextTokens": null,
+        "maxOutputTokens": 2048,
+        "reasoning": "off",
+        "temperature": null
+      },
+      "computer": null,
+      "lumenVersion": "0.6.0",
+      "promptVersion": "p1",
+      "skill": null,
+      "language": "en",
+      "testSet": "2026-12",
+      "cases": 40,
+      "runs": 1,
+      "right": 34,
+      "wrong": 6,
+      "failed": 0,
+      "firstWordSeconds": 0.52,
+      "tokensPerSecond": 166.8,
+      "memory": {
+        "loadBytes": null,
+        "peakBytes": null
+      },
+      "cost": {
+        "usd": 0.000919,
+        "priceDate": "2026-12-23"
+      },
+      "notes": null,
+      "record": "sha256:b16f1ff1d6bd2bde8f306dca36bf28fb7d123e1503a8d388d359a03b6643d03f"
+    },
+    {
+      "id": "2026-12-23-claude-haiku-5-5-vi-45f6b1",
+      "date": "2026-12-23",
+      "model": {
+        "name": "Claude Haiku 5.5",
+        "id": "claude-haiku-5-5",
+        "version": null,
+        "maker": "Anthropic",
+        "open": false,
+        "compression": null
+      },
+      "engine": {
+        "name": "Anthropic API",
+        "version": null
+      },
+      "settings": {
+        "contextTokens": null,
+        "maxOutputTokens": 2048,
+        "reasoning": "off",
+        "temperature": null
+      },
+      "computer": null,
+      "lumenVersion": "0.6.0",
+      "promptVersion": "p1",
+      "skill": null,
+      "language": "vi",
+      "testSet": "2026-12",
+      "cases": 40,
+      "runs": 1,
+      "right": 27,
+      "wrong": 13,
+      "failed": 0,
+      "firstWordSeconds": 0.5,
+      "tokensPerSecond": 187.5,
+      "memory": {
+        "loadBytes": null,
+        "peakBytes": null
+      },
+      "cost": {
+        "usd": 0.001473,
+        "priceDate": "2026-12-23"
+      },
+      "notes": null,
+      "record": "sha256:a287e6f39f153f17cb12db5d3cf7df9df4e5181e06909c32a5e0a0b8083cd0e4"
+    },
+    {
+      "id": "2026-12-23-gemini-3-8-flash-en-7f9f62",
+      "date": "2026-12-23",
+      "model": {
+        "name": "Gemini 3.8 Flash",
+        "id": "gemini-3.8-flash",
+        "version": null,
+        "maker": "Google",
+        "open": false,
+        "compression": null
+      },
+      "engine": {
+        "name": "Google API",
+        "version": null
+      },
+      "settings": {
+        "contextTokens": null,
+        "maxOutputTokens": 2048,
+        "reasoning": "low",
+        "temperature": null
+      },
+      "computer": null,
+      "lumenVersion": "0.6.0",
+      "promptVersion": "p1",
+      "skill": null,
+      "language": "en",
+      "testSet": "2026-12",
+      "cases": 40,
+      "runs": 1,
+      "right": 40,
+      "wrong": 0,
+      "failed": 0,
+      "firstWordSeconds": 1.9,
+      "tokensPerSecond": 100.6,
+      "memory": {
+        "loadBytes": null,
+        "peakBytes": null
+      },
+      "cost": {
+        "usd": 0.009994,
+        "priceDate": "2026-12-23"
+      },
+      "notes": null,
+      "record": "sha256:a5083d1a08926f74e4667990cda01529c5dfc3d697144aafc383cf943ff2b0d1"
+    },
+    {
+      "id": "2026-12-23-gemini-3-8-flash-vi-bbf57f",
+      "date": "2026-12-23",
+      "model": {
+        "name": "Gemini 3.8 Flash",
+        "id": "gemini-3.8-flash",
+        "version": null,
+        "maker": "Google",
+        "open": false,
+        "compression": null
+      },
+      "engine": {
+        "name": "Google API",
+        "version": null
+      },
+      "settings": {
+        "contextTokens": null,
+        "maxOutputTokens": 2048,
+        "reasoning": "low",
+        "temperature": null
+      },
+      "computer": null,
+      "lumenVersion": "0.6.0",
+      "promptVersion": "p1",
+      "skill": null,
+      "language": "vi",
+      "testSet": "2026-12",
+      "cases": 40,
+      "runs": 1,
+      "right": 39,
+      "wrong": 1,
+      "failed": 0,
+      "firstWordSeconds": 2.07,
+      "tokensPerSecond": 118.6,
+      "memory": {
+        "loadBytes": null,
+        "peakBytes": null
+      },
+      "cost": {
+        "usd": 0.02071,
+        "priceDate": "2026-12-23"
+      },
+      "notes": null,
+      "record": "sha256:f3b639a357556efe03029c112c7869e94fc39e5f9ffcec73ff646f287c9f5188"
+    }
+  ],
+  "corrections": []
+}

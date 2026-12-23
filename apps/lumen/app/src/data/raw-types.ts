@@ -21,6 +21,8 @@ export interface RawInput {
   synthetic: boolean;
   status: InputStatus;
   error?: string | null;
+  /** Whether the text is longer than a record holds. Said once, when it is added. */
+  cut?: boolean;
 }
 
 export interface Review {

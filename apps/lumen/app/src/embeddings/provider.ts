@@ -1,20 +1,24 @@
 import { LumenError } from '../errors';
 import { localFetch } from '../llm/local-fetch';
 import type { Fetch } from '../net/pinned-fetch';
-import type { EmbeddingProvider } from './config';
 import { MAX_DIMENSIONS, parseVector } from './vectors';
 
 export interface EmbeddingConfig {
-  provider: Exclude<EmbeddingProvider, 'off' | 'builtin'>;
+  provider: 'ollama' | 'lmstudio';
   model: string;
   baseURL: string;
   endpoint: string;
 }
 
-const BATCH_TIMEOUT_MS = 10_000;
+/** A question goes on without the model after this long. */
+export const QUESTION_MS = 10_000;
+/** Longer for records: the model may have to load while another one is answering. */
+export const RECORDS_MS = 30_000;
+/** Enough for one record. Ollama's own default can take gigabytes, and one length for every request keeps the model loaded. */
+const CONTEXT = 8_192;
 
 /** Cap even a malformed or unexpectedly large model response before JSON parsing. */
-async function responseJson(response: Response, limit: number, signal: AbortSignal): Promise<unknown> {
+export async function responseJson(response: Response, limit: number, signal: AbortSignal): Promise<unknown> {
   const reader = response.body?.getReader();
   if (!reader) throw new LumenError('embeddings_invalid_response', 502);
   const decoder = new TextDecoder();
@@ -40,8 +44,12 @@ async function responseJson(response: Response, limit: number, signal: AbortSign
   }
 }
 
-export async function embed(config: EmbeddingConfig, input: string[], fetcher?: Fetch, signal?: AbortSignal, reportTokens?: (tokens: number) => void) {
-  const stop = AbortSignal.timeout(BATCH_TIMEOUT_MS);
+export const embed = (config: EmbeddingConfig, input: string[], fetcher?: Fetch, signal?: AbortSignal, reportTokens?: (tokens: number) => void, limitMs = RECORDS_MS) =>
+  limited(signal, limitMs, 'embeddings_unavailable', (stop) => requestVectors(config, input, fetcher, stop, reportTokens));
+
+/** Ends in time even when the request does not listen, and turns an unknown failure into `code`. */
+export async function limited<T>(signal: AbortSignal | undefined, limitMs: number, code: string, run: (stop: AbortSignal) => Promise<T>) {
+  const stop = AbortSignal.timeout(limitMs);
   const combined = signal ? AbortSignal.any([stop, signal]) : stop;
   const timeout = new LumenError('embeddings_timeout', 504);
   let abort: (() => void) | undefined;
@@ -51,11 +59,11 @@ export async function embed(config: EmbeddingConfig, input: string[], fetcher?: 
       abort = () => reject(timeout);
       combined.addEventListener('abort', abort, { once: true });
     });
-    return await Promise.race([cancelled, requestVectors(config, input, fetcher, combined, reportTokens)]);
+    return await Promise.race([cancelled, run(combined)]);
   } catch (error) {
     if (combined.aborted) throw timeout;
     if (error instanceof LumenError) throw error;
-    throw new LumenError('embeddings_unavailable', 502);
+    throw new LumenError(code, 502);
   } finally {
     if (abort) combined.removeEventListener('abort', abort);
   }
@@ -65,7 +73,7 @@ async function requestVectors(config: EmbeddingConfig, input: string[], fetcher:
   const response = await localFetch(config.baseURL, fetcher)(config.endpoint, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ model: config.model, input }),
+    body: JSON.stringify({ model: config.model, input, ...(config.provider === 'ollama' ? { options: { num_ctx: CONTEXT } } : {}) }),
     signal,
   });
   if (!response.ok) throw new LumenError('embeddings_unavailable', 502);

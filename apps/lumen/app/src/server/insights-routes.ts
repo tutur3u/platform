@@ -1,9 +1,11 @@
+import { recordOrLog, recordOrThrow } from '../audit/record';
 import type { AuditInput, AuditStore } from '../audit/store';
 import { LumenError } from '../errors';
 import { budgetCurrency, validBudget } from '../insights/budget';
 import type { InsightsService } from '../insights/service';
 import type { RetentionService } from '../insights/retention';
 import { RETENTION_CATEGORIES, RETENTION_CHOICES } from '../insights/retention-types';
+import type { Logger } from '../logs/logger';
 import { redactStoredText } from '../secrets/redact';
 import type { Route } from './router';
 
@@ -73,32 +75,46 @@ export function insightsRoutes(insights: InsightsService, audit: AuditStore, ret
   ];
 }
 
+/** They only look something up, so nothing changed. POST keeps other pages from starting them. */
+const CHECKS = new Set(['/api/retention/preview', '/api/data/import/preview', '/api/desktop/status', '/api/local-ai/guard/check', '/api/local-ai/engines/lmstudio/check',
+  '/api/profile/fill/plan', '/api/profile/organizations/:id/fill/plan']);
+
 const safeReference = (value: unknown) => typeof value === 'number' ? String(value)
   : typeof value === 'string' && /^[a-zA-Z0-9:._/-]{1,180}$/.test(value) && redactStoredText(value) === value ? value : null;
 
-export function withAudit(routes: Route[], audit: AuditStore, latest: (recordId: string) => number | undefined): Route[] {
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+/** With `projects`, only the user makes the changes, and an address that is not the ID of a project or workspace is not kept. */
+export function withAudit(routes: Route[], audit: AuditStore, logger: Pick<Logger, 'log'>, latest: (recordId: string) => number | undefined, projects = false): Route[] {
+  const append = recordOrThrow(audit, logger);
   return routes.map((route) => {
     const auditedRead = route.path.endsWith('/export') || route.path.endsWith('/research-export');
-    if ((route.method === 'GET' && !auditedRead) || route.path === '/api/retention/preview') return route;
+    if ((route.method === 'GET' && !auditedRead) || CHECKS.has(route.path)) return route;
     return {
       ...route,
       async handle(request) {
-        const entity = safeReference(request.params.id ?? request.params.name);
+        const reference = safeReference(request.params.id ?? request.params.name);
+        const entity = projects && !UUID.test(reference ?? '') ? null : reference;
         const record = entity && route.path.startsWith('/api/records/:id');
         const before = record ? latest(entity) : undefined;
-        const actor: AuditInput['actor'] = route.path.endsWith('/import') || request.body.source === 'import' ? 'import'
+        const actor: AuditInput['actor'] = projects ? 'user' : route.path.endsWith('/import') || request.body.source === 'import' ? 'import'
           : request.body.source === 'generate' || /\/(generate|ask|process|send|embed)(\/|$)/.test(route.path) ? 'model' : 'user';
         const event = { actor, action: `${route.method} ${route.path}`, entity, beforeRef: before ? `version:${before}` : null };
+        let result: Awaited<ReturnType<Route['handle']>>;
         try {
-          const result = await route.handle(request);
-          const after = record ? latest(entity) : undefined;
-          const recordId = result && typeof result === 'object' && 'id' in result ? safeReference(result.id) : null;
-          audit.append({ ...event, outcome: 'accepted', afterRef: after ? `version:${after}` : recordId });
-          return result;
+          result = await route.handle(request);
         } catch (error) {
-          audit.append({ ...event, outcome: error instanceof LumenError ? safeReference(error.code) ?? 'error' : 'error' });
+          // The person has to read that no key was removed, also when the same busy database refuses this line.
+          const add = error instanceof LumenError && error.code === 'key_removal_busy' ? recordOrLog(audit, logger) : append;
+          add({ ...event, outcome: error instanceof LumenError ? safeReference(error.code) ?? 'error' : 'error' });
           throw error;
         }
+        // Outside the catch above: a line that cannot be written must not turn a change that was made into a failed one.
+        const after = record ? latest(entity) : undefined;
+        const made = result && typeof result === 'object' && 'relationship' in result ? result.relationship : result;
+        const recordId = made && typeof made === 'object' && 'id' in made ? safeReference(made.id) : null;
+        append({ ...event, outcome: 'accepted', afterRef: after ? `version:${after}` : recordId });
+        return result;
       },
     };
   });

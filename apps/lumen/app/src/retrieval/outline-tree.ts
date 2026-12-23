@@ -28,6 +28,7 @@ import {
   type Sig,
   type TermBag,
 } from './outline-terms';
+import { bodyFinder } from './outline-body';
 import type { Document } from './types';
 
 export {
@@ -86,6 +87,9 @@ export type IndexedOutlineDoc = {
   leaves: OutlineLeaf[];
 };
 
+/** A longer line that begins with # is text. As a heading it would be sent whole with every excerpt under it. */
+const MAX_HEADING_CHARS = 200;
+
 type RawLine = { start: number; end: number; raw: string };
 
 type StructuralMarker = {
@@ -98,9 +102,9 @@ type StructuralMarker = {
 };
 
 const FENCE_OPEN_RE = /^[ \t]{0,3}(`{3,}|~{3,})/;
-const EXPLICIT_PAGE_RE =
-  /^[ \t]*(?:[-—=_*[\](){}#]*[ \t]*)?(Page|Trang)[ \t]+(\d{1,5})(?:[ \t]*(?:\/|of|trên)[ \t]*\d{1,5})?(?:[ \t]*[-—=_*[\](){}#]*)?[ \t]*$/i;
-const ATX_HEADING_RE = /^[ \t]{0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+[ \t]*)?$/;
+const PAGE_RE = /^(Page|Trang)[ \t]+(\d{1,5})(?:[ \t]*(?:\/|of|trên)[ \t]*\d{1,5})?$/i;
+const PAGE_EDGE = ' \t-—=_*[](){}#';
+const ATX_OPEN_RE = /^[ \t]{0,3}(#{1,6})[ \t]+(?=[^ \t])/;
 const SETEXT_UNDERLINE_RE = /^[ \t]{0,3}(={3,}|-{3,})[ \t]*$/;
 const NON_SETEXT_LINE_RE = /^[ \t]*(?:[-*+][ \t]|\d+\.[ \t]|>|\|)/;
 
@@ -113,6 +117,27 @@ function cleanHeadingLabel(raw: string): string {
     label = label.slice(2, -2).trim();
   }
   return label;
+}
+
+// The ends of a line are cut by hand. A pattern that skips spaces on both sides of an optional
+// part tries every way to share them, which froze search on one long line of spaces.
+function readPage(raw: string): RegExpExecArray | null {
+  let start = 0;
+  let end = raw.length;
+  while (start < end && PAGE_EDGE.includes(raw.charAt(start))) start += 1;
+  while (end > start && PAGE_EDGE.includes(raw.charAt(end - 1))) end -= 1;
+  return PAGE_RE.exec(raw.slice(start, end));
+}
+
+function readHeading(raw: string): { level: number; label: string } | null {
+  const open = ATX_OPEN_RE.exec(raw);
+  if (!open) return null;
+  const rest = raw.slice(open[0].length).trimEnd();
+  let end = rest.length;
+  while (end > 0 && rest.charAt(end - 1) === '#') end -= 1;
+  // Closing signs count only after a space, so "C#" keeps its own.
+  const closed = end > 0 && end < rest.length && (rest.charAt(end - 1) === ' ' || rest.charAt(end - 1) === '\t');
+  return { level: (open[1] ?? '#').length, label: cleanHeadingLabel(closed ? rest.slice(0, end) : rest) };
 }
 
 function formatPageLabel(word: string, num: string): string {
@@ -159,7 +184,7 @@ function extractMarkersFromSegment(
 
     const firstLine = lines[firstNonEmptyIdx];
     if (firstLine) {
-      const explicitMatch = EXPLICIT_PAGE_RE.exec(firstLine.raw);
+      const explicitMatch = readPage(firstLine.raw);
       if (explicitMatch) {
         const nextLine = lines[firstNonEmptyIdx + 1];
         const trimmedLine = trimSpan(text, firstLine.start, firstLine.end);
@@ -218,7 +243,7 @@ function extractMarkersFromSegment(
       continue;
     }
 
-    const pageMatch = EXPLICIT_PAGE_RE.exec(line.raw);
+    const pageMatch = readPage(line.raw);
     if (pageMatch) {
       const trimmedLine = trimSpan(text, line.start, line.end);
       const nextLine = lines[i + 1];
@@ -234,15 +259,15 @@ function extractMarkersFromSegment(
       continue;
     }
 
-    const atxMatch = ATX_HEADING_RE.exec(line.raw);
-    if (atxMatch) {
-      const label = cleanHeadingLabel(atxMatch[2] ?? '');
-      if (label.length > 0) {
+    const heading = readHeading(line.raw);
+    if (heading) {
+      const { level, label } = heading;
+      if (label.length > 0 && label.length <= MAX_HEADING_CHARS) {
         const trimmedLine = trimSpan(text, line.start, line.end);
         const nextLine = lines[i + 1];
         markers.push({
           kind: 'heading',
-          level: (atxMatch[1] ?? '#').length,
+          level,
           label,
           start: trimmedLine.start,
           headerEnd: trimmedLine.end,
@@ -298,15 +323,19 @@ function ensureNonEmptySubtrees(
   node: OutlineNode,
   allLeaves: OutlineLeaf[],
   headerEndMap: Map<OutlineNode, number>,
+  withBody: (span: Span) => Span,
+  shared: Map<Span, OutlineLeaf>,
 ): void {
   for (const child of node.children) {
-    ensureNonEmptySubtrees(text, child, allLeaves, headerEndMap);
+    ensureNonEmptySubtrees(text, child, allLeaves, headerEndMap, withBody, shared);
   }
   if (node.kind !== 'root' && node.leaves.length === 0 && node.children.length === 0) {
     const headerEnd = headerEndMap.get(node) ?? node.end;
-    const span = trimSpan(text, node.start, Math.min(headerEnd, node.start + MAX_EXCERPT_CHARS));
+    const span = withBody(trimSpan(text, node.start, Math.min(headerEnd, node.start + MAX_EXCERPT_CHARS)));
     if (span.end > span.start) {
-      const leaf = makeLeaf(text, span, node.path);
+      const same = shared.get(span);
+      const leaf = same ? { ...same, path: node.path } : makeLeaf(text, span, node.path);
+      shared.set(span, leaf);
       node.leaves.push(leaf);
       allLeaves.push(leaf);
     }
@@ -324,7 +353,7 @@ function updateNodeSpans(node: OutlineNode): void {
   }
 }
 
-export function buildOutlineTree(text: string): { root: OutlineNode; leaves: OutlineLeaf[] } {
+export function buildOutlineTree(text: string): { root: OutlineNode; leaves: OutlineLeaf[]; withBody: (span: Span) => Span } {
   const root: OutlineNode = {
     label: null,
     kind: 'root',
@@ -341,7 +370,7 @@ export function buildOutlineTree(text: string): { root: OutlineNode; leaves: Out
   };
 
   const allLeaves: OutlineLeaf[] = [];
-  if (text.trim().length === 0) return { root, leaves: allLeaves };
+  if (text.trim().length === 0) return { root, leaves: allLeaves, withBody: (span) => span };
 
   const hasFormfeed = text.indexOf('\f') !== -1;
   const markers: StructuralMarker[] = [];
@@ -361,6 +390,8 @@ export function buildOutlineTree(text: string): { root: OutlineNode; leaves: Out
     for (const m of extractMarkersFromSegment(text, 0, text.length, null)) markers.push(m);
   }
 
+  const withBody = bodyFinder(text, markers.map((m) => ({ start: m.start, end: m.headerEnd })));
+
   if (markers.length === 0) {
     for (const sp of splitSpanIntoTopicalSpans(text, 0, text.length, MAX_EXCERPT_CHARS, true)) {
       const leaf = makeLeaf(text, sp, root.path);
@@ -368,7 +399,7 @@ export function buildOutlineTree(text: string): { root: OutlineNode; leaves: Out
       allLeaves.push(leaf);
     }
     updateNodeSpans(root);
-    return { root, leaves: allLeaves };
+    return { root, leaves: allLeaves, withBody };
   }
 
   const firstMarker = markers[0];
@@ -442,9 +473,10 @@ export function buildOutlineTree(text: string): { root: OutlineNode; leaves: Out
     }
   }
 
-  ensureNonEmptySubtrees(text, root, allLeaves, headerEndMap);
+  // Sections keep their own ends: the excerpt of an empty heading reaches into the next section.
   updateNodeSpans(root);
-  return { root, leaves: allLeaves };
+  ensureNonEmptySubtrees(text, root, allLeaves, headerEndMap, withBody, new Map());
+  return { root, leaves: allLeaves, withBody };
 }
 
 export function finalizeNodeSummaries(
@@ -514,8 +546,8 @@ export function buildIndexedOutlineDoc(doc: Document, docIndex: number, charCap:
   const titleRes = buildTermBag(boundedTitle, 64, 48);
   const flatInput = boundedTitle.length > 0 ? `${boundedTitle}\n${boundedText}` : boundedText;
   const flatRes = buildTermBag(flatInput, MAX_FLAT_DOC_TERMS, MAX_FLAT_DOC_BIGRAMS);
-  const flatPassages = buildFlatPassages(boundedText);
-  const { root, leaves } = buildOutlineTree(boundedText);
+  const { root, leaves, withBody } = buildOutlineTree(boundedText);
+  const flatPassages = buildFlatPassages(boundedText, withBody);
 
   return {
     docIndex,

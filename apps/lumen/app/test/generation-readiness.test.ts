@@ -164,19 +164,19 @@ test('a paid run gives up with key_unavailable at the bound when nothing cancels
   }
 }, 20_000);
 
-test('meta answers within its bound while a keychain read hangs, and reports the provider as still being checked', async () => {
+test('meta answers while a keychain read hangs, from the record of saved keys', async () => {
   const control = controlledKeychain();
   const first = openApp(temporary.home, { keychain: control.keychain });
   await first.secrets.set('openai', canaryKey());
   first.db.close();
-  // A fresh start has not read the key yet; the read now waits, as on a keychain prompt.
+  // A fresh start has not read the key yet; a read would wait, as on a keychain prompt.
   control.state.get = 'hang';
   const app = openApp(temporary.home, { keychain: control.keychain, readiness: { readyCheckMs: 100 } });
   try {
     const meta = (await within(call(app.routes, 'GET', '/api/meta'), 1_000)) as {
       providers: { id: string; ready: boolean; checking: boolean }[];
     };
-    expect(meta.providers.find((item) => item.id === 'openai')).toMatchObject({ ready: false, checking: true });
+    expect(meta.providers.find((item) => item.id === 'openai')).toMatchObject({ ready: true, checking: false });
     expect(meta.providers.find((item) => item.id === 'sample')).toMatchObject({ ready: true, checking: false });
     control.release();
     await Bun.sleep(20);
@@ -220,22 +220,22 @@ describe('readiness checks while a keychain read hangs', () => {
   type Meta = { providers: { id: string; ready: boolean; checking: boolean }[] };
   const provider = (meta: Meta, id: string) => meta.providers.find((item) => item.id === id);
 
-  test('repeated meta calls join the one read in flight instead of starting another', async () => {
+  test('repeated meta calls start no read of a saved key', async () => {
     const { app, release, openaiReads } = await hungStart();
     try {
       for (let poll = 0; poll < 5; poll += 1) {
         const meta = (await within(call(app.routes, 'GET', '/api/meta'), 1_000)) as Meta;
-        expect(provider(meta, 'openai')).toMatchObject({ ready: false, checking: true });
+        expect(provider(meta, 'openai')).toMatchObject({ ready: true, checking: false });
         // Another provider is never held up by this one's check.
         expect(provider(meta, 'anthropic')).toMatchObject({ ready: false, checking: false });
         await Bun.sleep(20);
       }
-      expect(openaiReads()).toBe(1);
+      expect(openaiReads()).toBe(0);
       release();
       await Bun.sleep(20);
       const answered = (await call(app.routes, 'GET', '/api/meta')) as Meta;
       expect(provider(answered, 'openai')).toMatchObject({ ready: true, checking: false });
-      expect(openaiReads()).toBe(1);
+      expect(openaiReads()).toBe(0);
     } finally {
       release();
       app.db.close();

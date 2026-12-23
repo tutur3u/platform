@@ -7,6 +7,7 @@ links, which open in your browser, and files that Lumen exports.
 | File | Purpose |
 | --- | --- |
 | `main.cjs` | window, network policy and shutdown |
+| `window.cjs` | the size, place and form of the window, kept in `window.json` |
 | `guardian.cjs`, `service.cjs` | start Lumen, stop it with the window, keep one address |
 | `release.cjs` | menus and signed updates in the installed app |
 | `native.cjs`, `updates.cjs` | menus and local build reports in a development copy |
@@ -28,4 +29,17 @@ npm start
 ```
 
 `node release/package-mac.mjs ELECTRON_APP LUMEN_BINARY OUTPUT_APP` assembles an
-unsigned `Lumen.app` from a verified Electron runtime.
+unsigned `Lumen.app` from a verified Electron runtime. Leave `LICENSE` and
+`LICENSES.chromium.html` from the Electron download beside `ELECTRON_APP`: both go
+into the app.
+
+## Icon
+
+`Lumen.icon` is the source; open it in Icon Composer. After a change, compile it again into `Assets.car`:
+
+```sh
+xcrun actool Lumen.icon --compile OUT --app-icon Lumen --output-partial-info-plist OUT/icon.plist \
+  --platform macosx --minimum-deployment-target 12.0 --include-all-app-icons
+```
+
+`Lumen.icns` is what macOS versions without layered icons show.

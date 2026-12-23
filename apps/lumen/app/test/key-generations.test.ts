@@ -282,7 +282,7 @@ describe('keychain generations', () => {
   });
 
   test('a key is read only under its recorded generation, never under an account without one', async () => {
-    // Entries a candidate (`openai`) or an unreleased build (`<id>:openai`) left behind.
+    // Entries without a generation: the bare key name (`openai`) and `<id>:openai`.
     box.entries.set('openai', canaryKey());
     box.entries.set(`${homeId(data)}:openai`, canaryKey());
     expect(await open().get('openai')).toBeNull();

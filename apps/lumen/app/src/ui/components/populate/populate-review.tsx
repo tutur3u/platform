@@ -2,10 +2,12 @@ import { Badge } from '@tuturuuu/ui/badge';
 import { Checkbox } from '@tuturuuu/ui/checkbox';
 import { Label } from '@tuturuuu/ui/label';
 import { useId } from 'react';
+import { startInLine } from '../../../domain/value-lists';
 import { useI18n } from '../../i18n';
 import { plainValue } from '../../lib/records';
 import type { KeptRecord } from '../../lib/populate/runner';
 import type { Collection } from '../../types';
+import { useValueText } from '../field-value';
 import { usePopulateText } from './use-populate-text';
 
 /** Generated records grouped by dataset, each with a checkbox; all are picked at first. */
@@ -23,6 +25,7 @@ export function PopulateReview({
   const { p, industry } = usePopulateText();
   const { t, collectionName, fieldLabel } = useI18n();
   const id = useId();
+  const valueText = useValueText();
   if (!records.length) return <p className="rounded-lg border border-dashed p-4 text-muted-foreground text-sm">{p('populate.reviewEmpty')}</p>;
   const groups = [...new Set(records.map((record) => record.collectionId))];
   const all = picked.every(Boolean) ? true : picked.some(Boolean) ? 'indeterminate' : false;
@@ -62,7 +65,7 @@ export function PopulateReview({
                             .map((field) => (
                               <div key={field.key} className="contents">
                                 <dt className="text-muted-foreground">{fieldLabel(collection, field)}</dt>
-                                <dd className="truncate">{plainValue(field, record.data[field.key], [t('app.yes'), t('app.no')])}</dd>
+                                <dd className="truncate">{field.type === 'longtext' ? startInLine(collection.id, field.key, String(record.data[field.key]), 200) : valueText(collection, field, record.data[field.key])}</dd>
                               </div>
                             ))}
                         </dl>

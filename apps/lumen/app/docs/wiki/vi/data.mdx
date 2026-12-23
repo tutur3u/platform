@@ -1,5 +1,5 @@
 ---
-title: "So sánh dữ liệu gốc và đã xử lý"
+title: "So sánh bản gốc với các trường"
 slug: data
 parent: vi
 locale: vi
@@ -7,10 +7,22 @@ audience: public
 publishable: true
 ---
 
-**Dữ liệu gốc** giữ nội dung ban đầu và nguồn. Trong **Đã xử lý**, mở **So sánh**. Chọn đoạn văn được đánh dấu để tìm trường tương ứng, hoặc chọn trường để xem đoạn nguồn. Ngữ cảnh ảnh hưởng mức liên quan và hướng dẫn trích xuất. Bạn có thể đổi ngữ cảnh trước khi xử lý lại.
+**Bản gốc** được giữ đúng như khi bạn thêm vào, kèm nguồn. Mở một bản gốc và chọn **So sánh** để xem cạnh các trường. Chọn đoạn được đánh dấu để tìm trường của nó, hoặc chọn trường để tìm đoạn văn. Ngữ cảnh cho Lumen biết điều gì quan trọng khi điền các trường. Bạn có thể đổi ngữ cảnh trước khi chọn **Điền lại**.
+
+## Sinh nhật
+
+Mỗi liên hệ có thể có **Sinh nhật**. Nhập ngày và tháng, thêm năm nếu bạn biết. Sinh nhật lặp lại hằng năm. Ở năm không có ngày 29 tháng 2, sinh nhật đó là ngày 28 tháng 2. Khi còn 14 ngày trở xuống, sinh nhật hiện trong **Tiếp theo**. Nếu sinh nhật được ghi trong liên hệ hoặc trong một sự kiện, Lumen sẽ hỏi trước khi dùng và giữ nguyên ghi chú cùng sự kiện.
+
+## Lặp lại
+
+Công việc và sự kiện có thể có **Lặp lại**. Hãy viết như khi nói, chẳng hạn `mỗi 2 tuần`, `thứ Hai đầu tiên hằng tháng`, `thứ Sáu hằng tuần đến hết tháng 3` hoặc `hằng ngày, 10 lần`. Lumen cho thấy đã hiểu thế nào và hỏi lại khi câu chữ có hai nghĩa.
+
+Mỗi công việc chỉ có một hạn, là lần tới. Khi bạn đánh dấu hoàn tất, công việc chuyển sang ngày kế tiếp chưa qua. Sự kiện vẫn là một bản ghi và **Lịch** hiện từng ngày của sự kiện. Để bỏ hoặc dời một ngày, dùng **Bỏ qua lần này** hoặc **Dời lần này**. Các lần khác giữ nguyên và lịch sử ghi lại thay đổi.
+
+Nếu công việc hoặc sự kiện có câu chữ cho biết nó lặp lại, **Tiếp theo** hiện câu đó và hỏi bạn. Không có gì lặp lại khi bạn chưa đồng ý. Với ghi chú, bản ghi khác hoặc tin nhắn của bạn trong trò chuyện, khi bạn đồng ý, Lumen thêm một công việc lặp lại. Khi các bản ghi cùng tên đều đặn xuất hiện, chẳng hạn hằng tháng, **Tiếp theo** hiện các ngày đó, cho biết khi có vẻ thiếu một lần và gợi ý thêm lần tới. Lumen chưa hỗ trợ lặp theo âm lịch nên sẽ nói rõ và không lưu.
 
 ## Ngữ cảnh
 
-Ngữ cảnh mô tả mục tiêu, trường quan trọng và từ vựng của tập dữ liệu. Bạn có thể chọn ngữ cảnh riêng cho một lần xử lý hoặc sửa ngữ cảnh đã có. Độ tin cậy, nếu có, là ước tính khi trích xuất. Mức liên quan phụ thuộc vào ngữ cảnh và có thể giảm theo tuổi bản ghi. Mở dữ liệu gốc để tự kiểm tra nguồn.
+Ngữ cảnh mô tả mục tiêu, các trường quan trọng và từ ngữ của bộ dữ liệu. Bạn có thể chọn ngữ cảnh riêng cho một mục hoặc sửa ngữ cảnh đã có. Độ tin cậy, nếu có, là ước tính của mô hình về việc điền các trường đúng đến đâu. Mức liên quan phụ thuộc vào ngữ cảnh và có thể giảm khi bản ghi cũ dần. Mở bản gốc để tự kiểm tra.
 
 [Tài liệu Lumen](/wiki/lumen/vi)

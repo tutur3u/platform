@@ -1,0 +1,16 @@
+export const enDate = {
+  'date.hint': 'dd/mm/yyyy',
+  'date.timeHint': 'hh:mm',
+  'date.day': 'date',
+  'date.time': 'time',
+  'date.open': 'Open the calendar',
+  'date.calendar': 'Calendar',
+  'date.previousMonth': 'Previous month',
+  'date.nextMonth': 'Next month',
+  'date.month': 'Month',
+  'date.year': 'Year',
+  'date.wrong': 'Write a date as day/month/year, such as 22/12/2026.',
+  'date.wrongTime': 'Write a time such as 09:30.',
+  'date.early': 'Choose {date} or later.',
+  'date.late': 'Choose {date} or earlier.',
+} as const;

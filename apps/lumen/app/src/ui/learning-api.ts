@@ -70,7 +70,7 @@ export function useInvalidateLinks() {
   const client = useQueryClient();
   return () =>
     Promise.all(
-      ['relationships', 'links', 'graph', 'related', 'learning', 'records', 'titles', 'collections'].map((key) =>
+      ['relationships', 'links', 'graph', 'related', 'learning', 'records', 'titles', 'collections', 'record-history'].map((key) =>
         client.invalidateQueries({ queryKey: [key] })
       )
     );

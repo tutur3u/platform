@@ -45,7 +45,7 @@ export function ChatThreadActions({ detail, locked, update, remove }: {
               update({ title: title.trim() });
               setDialog(undefined);
             }}>
-              <Input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={120} aria-label={t('chat.name')} />
+              <Input value={title} placeholder={t('hint.chat')} onChange={(event) => setTitle(event.target.value)} maxLength={120} aria-label={t('chat.name')} />
             </form>
           )}
           <DialogFooter>

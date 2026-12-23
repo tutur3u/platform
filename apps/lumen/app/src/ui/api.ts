@@ -1,19 +1,30 @@
+import { requests } from './request-activity';
 import { projectId, readPreference, writePreference } from './preferences';
 
 const TOKEN_KEY = 'lumen.token';
 let token = '';
+/** The session this browser had, while Lumen has not said yet whether it accepts the one from the link. */
+let had: string | null = null;
+const CHECK_MS = 5_000;
 const projectHeaders: Record<string, string> = projectId ? { 'x-lumen-project': projectId } : {};
 
-/** Takes the session token from the link, then removes it from the address bar. */
-export function adoptToken() {
-  const match = /[#&]token=([A-Za-z0-9_-]+)/.exec(location.hash);
-  if (match?.[1]) {
-    token = match[1];
-    writePreference(TOKEN_KEY, token);
-    history.replaceState(null, '', location.pathname);
-  } else {
-    token = readPreference(TOKEN_KEY) ?? '';
-  }
+/**
+ * Takes the session token from the link, then removes it from the address bar. Any website can open
+ * such a link, so the token this browser already has stays until Lumen has accepted the new one.
+ * Without an answer the page goes on with the new one, and the next request decides.
+ */
+export async function adoptToken() {
+  const given = /[#&]token=([A-Za-z0-9_-]+)/.exec(location.hash)?.[1];
+  const saved = readPreference(TOKEN_KEY) ?? '';
+  token = given ?? saved;
+  had = null;
+  if (!given) return;
+  history.replaceState(null, '', location.pathname);
+  if (given === saved) return;
+  const status = await fetch('/api/meta', { headers: { 'x-lumen-token': given }, signal: AbortSignal.timeout(CHECK_MS) }).then((response) => response.status, () => 0);
+  if (status === 200) writePreference(TOKEN_KEY, given);
+  else if (status !== 401) had = saved;
+  else if (saved) token = saved;
 }
 
 export class ApiError extends Error {
@@ -27,24 +38,36 @@ export class ApiError extends Error {
 
 export async function api<T>(
   path: string,
-  options: { method?: string; body?: unknown; signal?: AbortSignal } = {}
+  options: { method?: string; body?: unknown; signal?: AbortSignal; keepalive?: boolean } = {}
 ): Promise<T> {
+  const used = token;
   let response: Response;
+  const done = options.method === 'POST' ? requests.start() : undefined;
   try {
     response = await fetch(path, {
       method: options.method ?? 'GET',
       headers: {
-        ...projectHeaders, 'x-lumen-token': token,
+        ...projectHeaders, 'x-lumen-token': used,
         ...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
       },
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
       signal: options.signal,
+      keepalive: options.keepalive,
     });
   } catch (error) {
     if (options.signal?.aborted) throw new ApiError('cancelled');
     connection.set(true);
     throw new ApiError('offline');
+  } finally {
+    done?.();
   }
+  if (had !== null && used === token && (response.ok || response.status === 401)) {
+    if (response.ok) writePreference(TOKEN_KEY, token);
+    else token = had;
+    had = null;
+  }
+  // Nothing was done for a refused request, so it can be sent again with the session that stayed.
+  if (response.status === 401 && used !== token) return api(path, options);
   const payload = await response.json().catch(() => null);
   if (response.ok) connection.set(false);
   else if (response.status === 401) connection.set('unauthorized');
@@ -61,6 +84,17 @@ export async function api<T>(
 export async function apiStream<E extends { type: string }>(
   path: string,
   options: { body: unknown; signal?: AbortSignal; onEvent: (event: E) => void; fetch?: typeof fetch }
+): Promise<void> {
+  streams.open++;
+  const done = requests.start();
+  try { await readStream(path, options); } finally { streams.open--; done(); }
+}
+
+/** Answers and generated records still being written. */
+export const streams = { open: 0 };
+
+async function readStream<E extends { type: string }>(
+  path: string, options: { body: unknown; signal?: AbortSignal; onEvent: (event: E) => void; fetch?: typeof fetch }
 ): Promise<void> {
   let response: Response;
   try {

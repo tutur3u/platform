@@ -3,6 +3,7 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { temporaryHome } from './helpers';
+import { naming, recordFrom } from './own-processes';
 
 export const smoke = join(import.meta.dir, 'smoke.sh');
 
@@ -93,4 +94,28 @@ export function runSmoke(cleanups: (() => void)[], state: Record<string, unknown
   const prepared = prepare(cleanups, state, smokeScript);
   const run = Bun.spawnSync(prepared.command, { env: prepared.env, stdout: 'pipe', stderr: 'pipe' });
   return { prepared, ...collect(prepared, run.exitCode, run.stdout.toString() + run.stderr.toString()) };
+}
+
+/** Longer than a run on a busy machine, and much shorter than a stand-in for Chrome lives. */
+export const HANG_MS = 140_000;
+
+/**
+ * Runs the smoke until it ends, or until `giveUp` does, and then ends what is left of it. The output goes to a file,
+ * not a pipe: a smoke that hangs leaves grandchildren that keep a pipe open, and nothing could return.
+ */
+export async function boundedRun(prepared: Prepared, env: Record<string, string>, giveUp: () => Promise<unknown> = () => Bun.sleep(HANG_MS)) {
+  const file = join(prepared.root, 'smoke-output.txt');
+  const started = Date.now();
+  const run = Bun.spawn(prepared.command, { env: { ...prepared.env, ...env }, stdout: Bun.file(file), stderr: Bun.file(file) });
+  const own = recordFrom(run, prepared.root);
+  let ended: string[] = [];
+  let hung: boolean, ms: number, left: string[];
+  try {
+    hung = await Promise.race([run.exited.then(() => false), giveUp().then(() => true)]);
+    ms = Date.now() - started;
+    left = naming(prepared.root);
+  } finally {
+    ended = (await own.end()).map(({ command }) => command);
+  }
+  return { hung, ms, left, ended, code: run.exitCode, output: readFileSync(file, 'utf8') };
 }

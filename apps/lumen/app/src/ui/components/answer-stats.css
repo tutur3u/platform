@@ -1,0 +1,10 @@
+.answer-stats { color: var(--muted-foreground); }
+.answer-stats-bar { display: block; width: 100%; height: 0.375rem; overflow: hidden; border-radius: 999px; }
+.answer-stats-key { width: 0.5rem; height: 0.5rem; border-radius: 999px; }
+.answer-stats-bar [data-part='read'] { fill: var(--chart-3); }
+.answer-stats-bar [data-part='think'] { fill: var(--chart-2); }
+.answer-stats-bar [data-part='write'] { fill: var(--chart-1); }
+.answer-stats-bar [data-part='rest'] { fill: var(--muted); }
+.answer-stats-key[data-part='read'] { background: var(--chart-3); }
+.answer-stats-key[data-part='think'] { background: var(--chart-2); }
+.answer-stats-key[data-part='write'] { background: var(--chart-1); }

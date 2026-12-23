@@ -1,5 +1,7 @@
-import { ProjectSwitcher } from './project-switcher';
-import { ArrowLeft, MessageSquare, Plus, Search, X } from '@tuturuuu/icons/lucide';
+import { showDate } from '../lib/dates';
+import { ProjectSwitcher, RailProject } from './project-switcher';
+import { JobSign } from './model-job';
+import { ArrowLeft, MessageSquare, Plus, Search, Settings, TextSearch, X } from '@tuturuuu/icons/lucide';
 import { Input } from '@tuturuuu/ui/input';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useDebouncedValue } from '@tanstack/react-pacer';
@@ -9,15 +11,18 @@ import { useState } from 'react';
 import type { ChatThread } from '../../chat/types';
 import { chatListQuery, useOpenChat } from '../chat-api';
 import { useI18n } from '../i18n';
+import { chatLink } from '../lib/chat-kept';
 import { chatReturnTarget } from '../lib/sidebar-layout';
-import { IconAction, RailTip, rowColumns, rowGrid, rowInteractive, SidebarAction, SidebarHeader, SidebarModeMenu, slotIcon } from './sidebar-parts';
+import { TypingDots } from './conversation-pending';
+import { useAnswering } from './conversation-session';
+import { IconAction, isMac, RailTip, rowColumns, rowGrid, rowInteractive, SidebarAction, SidebarHeader, slotIcon } from './sidebar-parts';
 
 function groupDate(timestamp: number, language: string, today: Date, yesterday: Date) {
   const day = new Date(timestamp);
   const value = day.toDateString();
   if (value === today.toDateString()) return 'today';
   if (value === yesterday.toDateString()) return 'yesterday';
-  return new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(day);
+  return showDate(timestamp, language);
 }
 
 /** Starts a thread and opens it; shared by the sidebar and the empty Chat page. */
@@ -28,8 +33,8 @@ export function useCreateChat() {
 }
 
 /**
- * Chat's sidebar, in place of the app navigation: Back to the page before Chat, new thread,
- * thread search on demand and the threads. `compact` is the collapsed rail.
+ * Chat's sidebar, in place of the app navigation: Back to the page before Chat, Search, new thread,
+ * thread search on demand, the threads and Settings. `compact` is the collapsed rail.
  */
 export function ChatSidebar({
   thread,
@@ -38,6 +43,8 @@ export function ChatSidebar({
   onSearchOpenChange,
   onNavigate,
   onExpandSearch,
+  onSettings,
+  onOpenPalette,
 }: {
   thread?: string;
   compact?: boolean;
@@ -46,6 +53,8 @@ export function ChatSidebar({
   onNavigate: () => void;
   /** From the rail: open the full sidebar with search focused. */
   onExpandSearch: () => void;
+  onSettings: () => void;
+  onOpenPalette: () => void;
 }) {
   const { t } = useI18n();
   const navigate = useNavigate();
@@ -65,9 +74,12 @@ export function ChatSidebar({
           </IconAction>
         }
         title={<h1 className="truncate font-semibold text-lg">{t('chat.title')}</h1>}
+        actions={<ProjectSwitcher onNavigate={onNavigate} />}
       />
-      <ProjectSwitcher compact={compact} />
       <div className="shrink-0 space-y-0.5">
+        <SidebarAction compact={compact} label={t('sidebar.search')} aria-label={t('palette.open')} shortcut={isMac() ? '⌘K' : 'Ctrl K'} aria-keyshortcuts="Meta+K Control+K" onClick={onOpenPalette}>
+          <Search className={slotIcon} aria-hidden="true" />
+        </SidebarAction>
         <SidebarAction
           compact={compact}
           data-sidebar-action="thread-search"
@@ -75,7 +87,7 @@ export function ChatSidebar({
           aria-expanded={compact ? undefined : searchOpen}
           onClick={() => (compact ? onExpandSearch() : onSearchOpenChange(!searchOpen))}
         >
-          <Search className={slotIcon} aria-hidden="true" />
+          <TextSearch className={slotIcon} aria-hidden="true" />
         </SidebarAction>
         <SidebarAction compact={compact} label={t('chat.new')} disabled={create.isPending} onClick={() => create.mutate()}>
           <Plus className={slotIcon} aria-hidden="true" />
@@ -95,7 +107,11 @@ export function ChatSidebar({
             </button>
           </RailTip>
         )}
-        <SidebarModeMenu compact={compact} />
+        <JobSign compact={compact} onOpen={onNavigate} />
+        <RailProject compact={compact} onNavigate={onNavigate} />
+        <SidebarAction compact={compact} label={t('nav.settings')} aria-haspopup="dialog" onClick={onSettings}>
+          <Settings className={slotIcon} aria-hidden="true" />
+        </SidebarAction>
       </div>
     </nav>
   );
@@ -118,7 +134,7 @@ function ThreadSearchList({ thread, onClose, onNavigate }: { thread?: string; on
             if (search) setSearch('');
             else onClose();
           }}
-          placeholder={t('chat.search')}
+          placeholder={t('app.find')}
           aria-label={t('chat.search')}
           className="h-8 pr-8"
         />
@@ -139,6 +155,9 @@ function ThreadSearchList({ thread, onClose, onNavigate }: { thread?: string; on
 function ThreadList({ thread, query, onNavigate }: { thread?: string; query: string; onNavigate: () => void }) {
   const { t, language, errorMessage } = useI18n();
   const chats = useQuery(chatListQuery(query));
+  const answering = useAnswering();
+  // A new chat is stored with its first reply. Until then it is listed while that reply is written.
+  const drafts = query ? [] : answering.filter((item) => item.draft && !chats.data?.some((chat) => chat.id === item.id));
   const today = new Date();
   const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
   const groups = new Map<string, ChatThread[]>();
@@ -151,7 +170,12 @@ function ThreadList({ thread, query, onNavigate }: { thread?: string; query: str
   return (
     <div className="min-h-0 flex-1 space-y-3 overflow-y-auto">
       {chats.error && <p className="px-2 text-destructive text-sm" role="alert">{errorMessage(chats.error)}</p>}
-      {chats.data?.length === 0 && <p className="px-2 text-muted-foreground text-sm">{t(query ? 'chat.noThreads' : 'chat.noThreadsYet')}</p>}
+      {chats.data?.length === 0 && !drafts.length && <p className="px-2 text-muted-foreground text-sm">{t(query ? 'chat.noThreads' : 'chat.noThreadsYet')}</p>}
+      {drafts.length > 0 && (
+        <ul className="space-y-0.5">
+          {drafts.map(({ id, question }) => <ThreadRow key={id} link={chatLink(id, true)} label={question} current={thread === chatLink(id, true)} answering onNavigate={onNavigate} />)}
+        </ul>
+      )}
       {[...groups].map(([name, items]) => (
         <section key={name}>
           <h2 className="grid grid-cols-[2rem_minmax(0,1fr)] gap-2 px-2 pb-1 font-semibold text-muted-foreground text-xs">
@@ -159,28 +183,33 @@ function ThreadList({ thread, query, onNavigate }: { thread?: string; query: str
             {name === 'pinned' || name === 'today' || name === 'yesterday' ? t(`chat.${name}`) : name}
           </h2>
           <ul className="space-y-0.5">
-            {items.map((item) => {
-              const label = item.title || t('chat.untitled');
-              const current = item.id === thread;
-              return (
-                <li key={item.id}>
-                  <Link
-                    to="/chat"
-                    search={{ thread: item.id }}
-                    className={`${rowGrid} ${rowColumns(false)} ${rowInteractive} ${current ? 'bg-accent font-semibold text-accent-foreground' : ''}`}
-                    aria-current={current ? 'page' : undefined}
-                    title={label}
-                    onClick={onNavigate}
-                  >
-                    <MessageSquare className="size-3.5 justify-self-center text-muted-foreground" aria-hidden="true" />
-                    <span className="truncate">{label}</span>
-                  </Link>
-                </li>
-              );
-            })}
+            {items.map((item) => (
+              <ThreadRow key={item.id} link={item.id} label={item.title || t('chat.untitled')} current={item.id === thread}
+                answering={answering.some((entry) => entry.id === item.id)} onNavigate={onNavigate} />
+            ))}
           </ul>
         </section>
       ))}
     </div>
+  );
+}
+
+function ThreadRow({ link, label, current, answering, onNavigate }: { link: string; label: string; current: boolean; answering: boolean; onNavigate: () => void }) {
+  const { t } = useI18n();
+  return (
+    <li>
+      <Link
+        to="/chat"
+        search={{ thread: link }}
+        className={`${rowGrid} ${rowColumns(false)} ${rowInteractive} ${current ? 'bg-accent font-semibold text-accent-foreground' : ''}`}
+        aria-current={current ? 'page' : undefined}
+        title={label}
+        onClick={onNavigate}
+      >
+        {answering ? <span className="chat-row-typing"><TypingDots /></span>
+          : <MessageSquare className="size-3.5 justify-self-center text-muted-foreground" aria-hidden="true" />}
+        <span className="truncate">{label}{answering && <span className="sr-only"> · {t('conversation.writing')}</span>}</span>
+      </Link>
+    </li>
   );
 }

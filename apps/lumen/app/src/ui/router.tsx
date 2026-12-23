@@ -1,40 +1,40 @@
-import { createHashHistory, createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router';
-import { UpdatesView } from './routes/updates';
-import { TasksView } from './routes/tasks';
-import { NotesView } from './routes/notes';
-import { CalendarView } from './routes/calendar';
-import { FinanceView } from './routes/finance';
-import { AllDataView } from './components/all-data-view';
-import { parseDataSearch, type DataSearch } from './components/data-frame';
-import { ChangelogView } from './components/changelog-view';
-import { GuideView } from './components/guide-view';
+import { type AsyncRouteComponent, createHashHistory, createRootRoute, createRoute, createRouter, lazyRouteComponent, redirect } from '@tanstack/react-router';
+import type { ReactNode } from 'react';
+import { NotFoundPage } from './components/not-found';
+import { ErrorState } from './components/error-state';
+import { HomeView } from './routes/home';
+import { parseActivity, parseCollection, parseRecords, parseSources, type SourcesSearch } from './routes/explorer/search';
+import { parseGraphSearch } from './lib/graph-search';
+import { loadPages as pages } from './lib/load-pages';
 import { openChatEntry } from './lib/chat-entry';
-import { ChatView } from './components/chat-view';
 import { AppShell } from './components/app-shell';
-import { CollectionPage } from './components/collection-page';
-import { StudioPage } from './components/studio';
-import { GraphView } from './components/graph-view';
-import { InsightsView, insightTab, type InsightTab } from './components/insights-view';
-import { LogsView } from './components/logs-view';
-import { LEGACY_SETTINGS_TABS, legacySettingsTab, parseSettingsSearch, type LegacySettingsTab, type SettingsTab } from './settings-navigation';
+import { BY_HAND } from '../mind/types';
+import { transactions } from './lib/ledger';
+import { settingsPart, settingsPlace, type SettingsTab } from './settings-navigation';
 
-export interface CollectionSearch extends DataSearch {
-  /** The record open in the side panel. */
-  record?: string;
-  /** Only records whose tags include this one. */
-  tag?: string;
-  /** Tasks only: open, overdue or done. */
-  status?: 'open' | 'overdue' | 'done';
-}
+// Pages other than Home are in a second file, so Lumen opens without reading all of them first.
+const TasksView = lazyRouteComponent(pages, 'TasksView');
+const NotesView = lazyRouteComponent(pages, 'NotesView');
+const CalendarView = lazyRouteComponent(pages, 'CalendarView');
+const AllRecords = lazyRouteComponent(pages, 'AllRecords');
+const SourcesView = lazyRouteComponent(pages, 'SourcesView');
+const ActivityView = lazyRouteComponent(pages, 'ActivityView');
+const CollectionPage = lazyRouteComponent(pages, 'CollectionPage');
+const GraphView = lazyRouteComponent(pages, 'GraphView');
+const ChatView = lazyRouteComponent(pages, 'ChatView');
+const BenchmarkView = lazyRouteComponent(pages, 'BenchmarkView');
+
+/** The router waits for the page's file, so the page before it stays until then. */
+const waiting = <Props,>(part: () => ReactNode, page: AsyncRouteComponent<Props>) =>
+  Object.assign(part, { preload: page.preload }) as unknown as AsyncRouteComponent<object>;
+
+type Raw = Record<string, unknown>;
 
 const rootRoute = createRootRoute({
   component: AppShell,
-  validateSearch: (search: Record<string, unknown>): { settingsTab?: SettingsTab | LegacySettingsTab } => ({
-    settingsTab: parseSettingsSearch(search.settingsTab),
-  }),
-  beforeLoad: ({ search }) => {
-    const legacy = legacySettingsTab(search.settingsTab);
-    if (legacy) throw redirect({ to: LEGACY_SETTINGS_TABS[legacy].to, search: { tab: LEGACY_SETTINGS_TABS[legacy].tab }, replace: true });
+  validateSearch: (search: Record<string, unknown>): { settingsTab?: SettingsTab; settingsPart?: string } => {
+    const { tab, part } = settingsPlace(search.settingsTab, search.settingsPart);
+    return { settingsTab: tab, settingsPart: part };
   },
 });
 
@@ -42,37 +42,94 @@ const indexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
   beforeLoad: ({ search }) => {
-    throw redirect({ to: '/data', search });
+    throw redirect({ to: '/home', search });
   },
+});
+
+const homeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/home',
+  validateSearch: (search: Raw): { start?: true | 'examples' } => ({ start: search.start === true || search.start === 'examples' ? search.start : undefined }),
+  component: function HomeRoute() { return <HomeView start={homeRoute.useSearch().start} />; },
+});
+
+const explorerRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/explorer',
+  validateSearch: parseRecords,
+  component: waiting(function ExplorerRoute() { return <AllRecords search={explorerRoute.useSearch()} />; }, AllRecords),
+});
+
+const sourcesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/explorer/sources',
+  validateSearch: parseSources,
+  component: waiting(function SourcesRoute() { return <SourcesView search={sourcesRoute.useSearch()} />; }, SourcesView),
+});
+
+const activityRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/explorer/activity',
+  validateSearch: parseActivity,
+  component: waiting(function ActivityRoute() { return <ActivityView search={activityRoute.useSearch()} />; }, ActivityView),
 });
 
 export const collectionRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/c/$collectionId',
-  validateSearch: (search: Record<string, unknown>): CollectionSearch => ({
-    ...parseDataSearch(search),
-    record: typeof search.record === 'string' ? search.record : undefined,
-    tag: typeof search.tag === 'string' && search.tag ? search.tag : undefined,
-    status: search.status === 'open' || search.status === 'overdue' || search.status === 'done' ? search.status : undefined,
-  }),
+  validateSearch: parseCollection,
+  beforeLoad: ({ params, search: { layer, input, add, settingsTab, settingsPart } }) => {
+    if (layer || input) throw redirect({ to: '/explorer/sources', search: { collection: params.collectionId, input, add, settingsTab, settingsPart }, replace: true });
+  },
   component: CollectionPage,
 });
 
-export const dataRoute = createRoute({
+/** Data and Autopilot became Explorer. Their addresses still open the same thing there. */
+const dataRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/data',
-  validateSearch: parseDataSearch,
-  component: AllDataView,
+  validateSearch: (search: Raw): SourcesSearch & { layer?: 'raw' } => ({ ...parseSources(search), layer: search.layer === 'raw' ? 'raw' : undefined }),
+  beforeLoad: ({ search: { layer, input, add, settingsTab, settingsPart } }) => {
+    const shared = { add, settingsTab, settingsPart };
+    throw layer || input ? redirect({ to: '/explorer/sources', search: { ...shared, input, ...(input ? {} : { source: BY_HAND }) }, replace: true })
+      : redirect({ to: '/explorer', search: shared, replace: true });
+  },
 });
+
+const autopilotRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/autopilot',
+  validateSearch: (search: Raw): { tab?: 'timeline' | 'status' } => ({ tab: search.tab === 'timeline' || search.tab === 'status' ? search.tab : undefined }),
+  beforeLoad: ({ search: { tab, settingsTab, settingsPart } }) => {
+    const shared = { settingsTab, settingsPart };
+    throw tab === 'status' ? redirect({ to: '/explorer', search: { ...shared, autopilot: true }, replace: true })
+      : redirect({ to: tab ? '/explorer/activity' : '/explorer/sources', search: shared, replace: true });
+  },
+});
+
+/** Pages that became part of Settings. Their addresses still open them. */
+const moved = <const Path extends string>(path: Path, page: SettingsTab | 'studio' | 'updates' | 'changelog') => createRoute({
+  getParentRoute: () => rootRoute,
+  path,
+  validateSearch: (search: Record<string, unknown>): { tab?: string } => ({ tab: settingsPart(search.tab) }),
+  beforeLoad: ({ search }) => {
+    const { tab, part } = settingsPlace(page, search.tab);
+    throw redirect({ to: '/home', search: { settingsTab: tab, settingsPart: part }, replace: true });
+  },
+});
+const profileRoute = moved('/profile', 'profile');
+const studioRoute = moved('/studio', 'studio');
+const insightsRoute = moved('/insights', 'insights');
+const logsRoute = moved('/logs', 'logs');
+const guideRoute = moved('/guide', 'guide');
+const changelogRoute = moved('/changelog', 'changelog');
+const updatesRoute = moved('/updates', 'updates');
 
 const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/settings',
   beforeLoad: ({ search }) => {
-    throw redirect({
-      to: '/c/$collectionId', params: { collectionId: 'default-notes' },
-      search: { settingsTab: search.settingsTab ?? 'general' }, replace: true,
-    });
+    throw redirect({ to: '/home', search: { settingsTab: search.settingsTab ?? 'general', settingsPart: search.settingsPart }, replace: true });
   },
 });
 
@@ -80,12 +137,6 @@ const settingsRoute = createRoute({
  * Views live in the address's fragment: the server answers only `/`, and the session token
  * arrives in the fragment once and is removed before the router starts.
  */
-const logsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/logs',
-  component: LogsView,
-});
-
 export const chatRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/chat',
@@ -101,45 +152,15 @@ export const chatRoute = createRoute({
   component: ChatView,
 });
 
-const insightsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/insights',
-  validateSearch: (search: Record<string, unknown>): { tab?: InsightTab } => ({ tab: insightTab(search.tab) }),
-  component: function InsightsRoute() {
-    const search = insightsRoute.useSearch();
-    const navigate = insightsRoute.useNavigate();
-    return <InsightsView selected={search.tab ?? 'usage'} change={(tab) => void navigate({ search: { tab }, replace: true })} />;
-  },
-});
-
-const changelogRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/changelog',
-  component: ChangelogView,
-});
-
-const guideRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/guide',
-  component: GuideView,
-});
-
-const studioRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/studio',
-  component: StudioPage,
-});
-
 const graphRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/graph',
-  component: GraphView,
-});
-
-const updatesRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/updates',
-  component: UpdatesView,
+  validateSearch: parseGraphSearch,
+  component: waiting(function GraphRoute() {
+    const search = graphRoute.useSearch();
+    const navigate = graphRoute.useNavigate();
+    return <GraphView search={search} onSearch={({ view, review }) => void navigate({ search: { view, review }, replace: true })} />;
+  }, GraphView),
 });
 
 const tasksRoute = createRoute({
@@ -160,16 +181,28 @@ const calendarRoute = createRoute({
   component: CalendarView,
 });
 
+const benchmarkRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/benchmark',
+  component: BenchmarkView,
+});
+
+/** Finance became the totals of Transactions. */
 const financeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/finance',
-  component: FinanceView,
+  beforeLoad: ({ search: { settingsTab, settingsPart } }) => {
+    throw redirect({ to: '/c/$collectionId', params: { collectionId: transactions }, search: { as: 'totals', settingsTab, settingsPart }, replace: true });
+  },
 });
 
 export const router = createRouter({
-  routeTree: rootRoute.addChildren([indexRoute, collectionRoute, dataRoute, tasksRoute, notesRoute, calendarRoute, financeRoute, updatesRoute, settingsRoute, logsRoute, graphRoute, chatRoute, insightsRoute, guideRoute, changelogRoute, studioRoute]),
+  routeTree: rootRoute.addChildren([indexRoute, homeRoute, profileRoute, explorerRoute, sourcesRoute, activityRoute, collectionRoute, dataRoute, autopilotRoute, tasksRoute, notesRoute, calendarRoute, benchmarkRoute, financeRoute, updatesRoute, settingsRoute, logsRoute, graphRoute, chatRoute, insightsRoute, guideRoute, changelogRoute, studioRoute]),
   history: createHashHistory(),
   defaultPreload: false,
+  defaultNotFoundComponent: NotFoundPage,
+  // A page that fails keeps the navigation around it.
+  defaultErrorComponent: ({ error, reset }) => <ErrorState error={error} onRetry={reset} />,
 });
 
 declare module '@tanstack/react-router' {

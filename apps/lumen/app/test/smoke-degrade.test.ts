@@ -3,7 +3,9 @@
 import { afterEach, expect, test } from 'bun:test';
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { prepare, scratchFolders, smoke } from './smoke-harness';
+import { naming } from './own-processes';
+import { boundedRun, HANG_MS, prepare, scratchFolders, smoke } from './smoke-harness';
+import { until } from './start-helpers';
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -147,6 +149,13 @@ test('only SMOKE_CHROME=none, asked for by name, leaves the rendered UI out as a
   expect(code).toBe(0);
 });
 
+/**
+ * A stand-in for Chrome starts slowly on a busy machine, so its port, page and socket get a long wait, which
+ * ends as soon as they are there. Only what the stand-in never does gets a short one.
+ */
+const STARTS = { SMOKE_UI_WAIT_MS: '20000' };
+const NEVER_ANSWERS = { ...STARTS, SMOKE_UI_COMMAND_MS: '1500' };
+
 /** A Chrome stand-in whose DevTools port file exists and whose server then misbehaves as chosen. */
 function devToolsStub(prepared: ReturnType<typeof prepare>, mode: 'silent' | 'no-socket' | 'late', ignoreTerm = false) {
   const script = join(prepared.root, `devtools-${mode}${ignoreTerm ? '-deaf' : ''}.ts`);
@@ -169,6 +178,7 @@ const server = Bun.serve({
   // silent: the socket opens and no command is ever answered.
   websocket: {
     message(socket, data) {
+      writeFileSync(${JSON.stringify(join(prepared.root, 'answered'))}, '');
       // late: the setup commands are answered, a command that reads the page never is.
       const command = JSON.parse(String(data)) as { id: number; method: string };
       if (${mode === 'late' ? "command.method !== 'Runtime.evaluate'" : 'false'}) socket.send(JSON.stringify({ id: command.id, result: {} }));
@@ -177,7 +187,7 @@ const server = Bun.serve({
 });
 ${ignoreTerm ? "process.on('SIGTERM', () => {});" : ''}
 writeFileSync(dir + '/DevToolsActivePort', server.port + '\\n/devtools/browser/x\\n');
-await Bun.sleep(120_000);
+await Bun.sleep(600_000);
 `
   );
   const chrome = join(prepared.root, `chrome-${mode}${ignoreTerm ? '-deaf' : ''}`);
@@ -186,104 +196,61 @@ await Bun.sleep(120_000);
   return chrome;
 }
 
-for (const [mode, reason] of [
-  ['silent', 'Chrome did not answer the DevTools command'],
-  ['no-socket', 'the Chrome DevTools socket did not open'],
+for (const [mode, reason, waits] of [
+  ['silent', 'Chrome did not answer the DevTools command', NEVER_ANSWERS],
+  ['no-socket', 'the Chrome DevTools socket did not open', { ...STARTS, SMOKE_UI_SOCKET_MS: '1500' }],
 ] as const) {
   test(`a DevTools port that exists while its ${mode === 'silent' ? 'commands are never answered' : 'socket never opens'} ends NOT CHECKED, not in a hang`, async () => {
     const prepared = prepare(cleanups, {});
     const chrome = devToolsStub(prepared, mode);
-    const outputFile = join(prepared.root, 'smoke-output.txt');
-    const started = Date.now();
-    // The output goes to a file, not a pipe: a smoke that hangs leaves grandchildren that keep a
-    // pipe open, and nothing could return. The run is given a bound and then ended.
-    const run = Bun.spawn(prepared.command, {
-      env: { ...prepared.env, SMOKE_CHROME: chrome, SMOKE_UI_WAIT_MS: '1500', SMOKE_UI_COMMAND_MS: '1500' },
-      stdout: Bun.file(outputFile),
-      stderr: Bun.file(outputFile),
-    });
-    const hung = await Promise.race([run.exited.then(() => false), Bun.sleep(60_000).then(() => true)]);
-    if (hung) {
-      // Exactly the processes that run from this test's own temporary folder.
-      const table = Bun.spawnSync(['ps', '-A', '-ww', '-o', 'pid=,command=']).stdout.toString();
-      for (const line of table.split('\n')) {
-        const [pid] = line.trim().split(/\s+/);
-        if (line.includes(prepared.root) && Number(pid) !== process.pid) {
-          try {
-            process.kill(Number(pid), 'SIGKILL');
-          } catch {
-            // Already gone.
-          }
-        }
-      }
-    }
-    const output = readFileSync(outputFile, 'utf8');
+    const { hung, ms, output } = await boundedRun(prepared, { SMOKE_CHROME: chrome, ...waits });
     expect(hung).toBe(false);
     expect(output).toContain('=============== summary');
     for (const lang of ['en', 'vi']) {
       expect(output).toMatch(new RegExp(`NOT CHECKED {2}\\[${lang}\\] 8 rendered UI strings {2}\\(${reason}`));
     }
     expect(output).not.toMatch(/FAIL {2}\[(en|vi)\] 8 rendered UI strings/);
-    expect(Date.now() - started).toBeLessThan(60_000);
-  }, 120_000);
+    expect(ms).toBeLessThan(HANG_MS);
+  }, 180_000);
 }
 
 test('a Chrome that ignores SIGTERM and stops answering DevTools ends NOT CHECKED within the deadline', async () => {
   const prepared = prepare(cleanups, {});
   const chrome = devToolsStub(prepared, 'silent', true);
-  const outputFile = join(prepared.root, 'smoke-output.txt');
-  const started = Date.now();
-  // The output goes to a file, not a pipe, and the run is bounded: a smoke that waits for Chrome
-  // forever must fail this test, not hang it.
-  const run = Bun.spawn(prepared.command, {
-    env: { ...prepared.env, SMOKE_CHROME: chrome, SMOKE_UI_WAIT_MS: '1500', SMOKE_UI_COMMAND_MS: '1500' },
-    stdout: Bun.file(outputFile),
-    stderr: Bun.file(outputFile),
-  });
-  const hung = await Promise.race([run.exited.then(() => false), Bun.sleep(60_000).then(() => true)]);
-  const table = Bun.spawnSync(['ps', '-A', '-ww', '-o', 'pid=,command=']).stdout.toString();
-  const ours = table.split('\n').filter((line) => line.includes(prepared.root) && !line.includes(`${process.pid} `));
-  // Whatever of the run is left (a hang) is ended by exact process id, and fails the test below.
-  for (const line of ours) {
-    try {
-      process.kill(Number(line.trim().split(/\s+/)[0]), 'SIGKILL');
-    } catch {
-      // Already gone.
-    }
-  }
-  const output = readFileSync(outputFile, 'utf8');
+  const { hung, ms, left, output } = await boundedRun(prepared, { SMOKE_CHROME: chrome, ...NEVER_ANSWERS });
   expect(hung).toBe(false);
-  expect(ours.filter((line) => line.includes('devtools-silent-deaf'))).toEqual([]);
+  expect(left.filter((line) => line.includes('devtools-silent-deaf'))).toEqual([]);
   for (const lang of ['en', 'vi']) expect(output).toMatch(new RegExp(`NOT CHECKED {2}\\[${lang}\\] 8 rendered UI strings`));
-  expect(Date.now() - started).toBeLessThan(60_000);
-}, 120_000);
+  expect(ms).toBeLessThan(HANG_MS);
+}, 180_000);
+
+test('a smoke that hangs is ended with everything it started', async () => {
+  const prepared = prepare(cleanups, {});
+  const chrome = devToolsStub(prepared, 'silent', true);
+  // Nothing here gives up by itself: the run is ended while it waits for a Chrome that never answers.
+  const waiting = () => until(() => existsSync(join(prepared.root, 'answered')), HANG_MS);
+  const { hung, left, ended } = await boundedRun(prepared, { SMOKE_CHROME: chrome, ...STARTS, SMOKE_UI_COMMAND_MS: '600000' }, waiting);
+  expect(hung).toBe(true);
+  for (const part of ['smoke.sh', 'src/cli.ts start', 'devtools-silent-deaf']) {
+    expect(left.some((line) => line.includes(part))).toBe(true);
+    expect(ended.some((line) => line.includes(part))).toBe(true);
+  }
+  // Its command does not name the folder, so only the record of what the run started finds it.
+  expect(ended.some((line) => line.includes('smoke-ui.mjs'))).toBe(true);
+  expect(naming(prepared.root)).toEqual([]);
+}, 180_000);
 
 test('a Chrome that answers the setup commands and then stops answering ends NOT CHECKED, not FAIL', async () => {
   const prepared = prepare(cleanups, {});
   const chrome = devToolsStub(prepared, 'late');
-  const outputFile = join(prepared.root, 'smoke-output.txt');
-  const run = Bun.spawn(prepared.command, {
-    env: { ...prepared.env, SMOKE_CHROME: chrome, SMOKE_UI_WAIT_MS: '1500', SMOKE_UI_COMMAND_MS: '1500' },
-    stdout: Bun.file(outputFile),
-    stderr: Bun.file(outputFile),
-  });
-  const hung = await Promise.race([run.exited.then(() => false), Bun.sleep(80_000).then(() => true)]);
-  for (const line of Bun.spawnSync(['ps', '-A', '-ww', '-o', 'pid=,command=']).stdout.toString().split('\n')) {
-    if (!line.includes(prepared.root) || line.includes(`${process.pid} `)) continue;
-    try {
-      process.kill(Number(line.trim().split(/\s+/)[0]), 'SIGKILL');
-    } catch {
-      // Already gone.
-    }
-  }
-  const output = readFileSync(outputFile, 'utf8');
+  const { hung, output } = await boundedRun(prepared, { SMOKE_CHROME: chrome, ...STARTS, SMOKE_UI_COMMAND_MS: '5000' });
   expect(hung).toBe(false);
   // The unanswered command sits inside a retry loop; its "unavailable" error must get out of it.
   for (const lang of ['en', 'vi']) {
     expect(output).toMatch(new RegExp(`NOT CHECKED {2}\\[${lang}\\] 8 rendered UI strings {2}\\(Chrome did not answer the DevTools command Runtime.evaluate`));
   }
   expect(output).not.toMatch(/FAIL {2}\[(en|vi)\] 8 rendered UI strings/);
-}, 120_000);
+}, 180_000);
 
 test('a Chrome not seen to exit after SIGKILL is NOT CLEANED, and its record is kept until it is gone', async () => {
   const prepared = prepare(cleanups, {});
@@ -296,33 +263,17 @@ test('a Chrome not seen to exit after SIGKILL is NOT CLEANED, and its record is 
   symlinkSync(realRoot, aliasRoot);
   expect(realRoot).not.toBe(aliasRoot);
   const chrome = devToolsStub(prepared, 'silent', true);
-  const outputFile = join(prepared.root, 'smoke-output.txt');
   // A wait of 0 counts only an exit already seen when the KILL is sent, so the final wait expires
   // for certain; a real Chrome that outlives its two seconds takes the same path. The DevTools
   // port gets a long wait, as the stand-in starts slowly on a loaded machine; only the
   // commands, which it never answers, get a short one.
-  const first = Bun.spawn(prepared.command, {
-    env: {
-      ...prepared.env,
-      TMPDIR: aliasRoot,
-      SMOKE_CHROME: chrome,
-      SMOKE_UI_WAIT_MS: '20000',
-      SMOKE_UI_COMMAND_MS: '1500',
-      SMOKE_UI_KILL_WAIT_MS: '0',
-    },
-    stdout: Bun.file(outputFile),
-    stderr: Bun.file(outputFile),
+  const { hung, output, code } = await boundedRun(prepared, {
+    TMPDIR: aliasRoot,
+    SMOKE_CHROME: chrome,
+    SMOKE_UI_WAIT_MS: '20000',
+    SMOKE_UI_COMMAND_MS: '1500',
+    SMOKE_UI_KILL_WAIT_MS: '0',
   });
-  const hung = await Promise.race([first.exited.then(() => false), Bun.sleep(140_000).then(() => true)]);
-  for (const line of Bun.spawnSync(['ps', '-A', '-ww', '-o', 'pid=,command=']).stdout.toString().split('\n')) {
-    if (!line.includes(prepared.root) || line.includes(`${process.pid} `)) continue;
-    try {
-      process.kill(Number(line.trim().split(/\s+/)[0]), 'SIGKILL');
-    } catch {
-      // Already gone.
-    }
-  }
-  const output = readFileSync(outputFile, 'utf8');
   expect(hung).toBe(false);
   for (const lang of ['en', 'vi']) {
     expect(output).toMatch(new RegExp(`NOT CLEANED: Chrome process \\d+ of the \\[${lang}\\] UI check was not seen to exit after SIGKILL`));
@@ -331,7 +282,7 @@ test('a Chrome not seen to exit after SIGKILL is NOT CLEANED, and its record is 
   expect(summary).toMatch(/NOT CLEANED \(2\): /);
   // The stand-in app fails other steps, so FAIL outranks INCOMPLETE here; either way it is no pass.
   expect(summary).toMatch(/result: (FAIL|INCOMPLETE)/);
-  expect([1, 3]).toContain(first.exitCode as number);
+  expect([1, 3]).toContain(code as number);
   // The scratch folder stays, with each profile and the record that names it.
   const [folder] = readdirSync(aliasRoot)
     .filter((name) => name.startsWith('lumen-smoke-scratch.'))
@@ -405,16 +356,18 @@ test('a run stopped by TERM after a Chrome record is written, before its step re
     script,
     `import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { recorded, signalOwn } from ${JSON.stringify(join(import.meta.dir, 'own-processes.ts'))};
 const dir = (process.argv.find((a) => a.startsWith('--user-data-dir=')) as string).split('=')[1] as string;
 writeFileSync(dir + '.unconfirmed', process.pid + '\\n' + dir + '\\n');
-process.kill(Number(readFileSync(dirname(dir) + '/owner', 'utf8')), 'SIGTERM');
+// An empty file would read as 0, which stands for every process of the group. That is refused here.
+signalOwn(recorded(Number(readFileSync(dirname(dir) + '/owner', 'utf8'))), 'SIGTERM');
 await Bun.sleep(120_000);
 `
   );
   const chrome = join(prepared.root, 'chrome-record-then-term');
   writeFileSync(chrome, `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`);
   chmodSync(chrome, 0o755);
-  const stopped = run(prepared, { SMOKE_CHROME: chrome, SMOKE_UI_WAIT_MS: '1500', SMOKE_UI_COMMAND_MS: '1500' });
+  const stopped = run(prepared, { SMOKE_CHROME: chrome, ...NEVER_ANSWERS });
   expect(stopped.code).toBe(143);
   const [folder] = scratchFolders(prepared).map((name) => join(prepared.root, name));
   expect(folder).toBeDefined();

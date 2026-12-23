@@ -1,5 +1,6 @@
 import type { Database } from 'bun:sqlite';
 import { decayedScore } from '../data/lenses';
+import { localDay } from '../guidance/facts';
 import type { Store } from '../db/store';
 import type { Logger } from '../logs/logger';
 import type { Fetch } from '../net/pinned-fetch';
@@ -98,6 +99,8 @@ export class InsightsService {
         media_bytes AS media, links, records, review, requests, cost_usd AS costUsd FROM insight_daily
       WHERE ts >= ? AND ts <= ? ORDER BY day
     `).all(start, Math.floor(end / DAY) === Math.floor(now / DAY) ? now : end) as InsightDay[];
+    const growth = this.db.query('SELECT day, records FROM mind_days WHERE day >= ? AND day <= ? ORDER BY day')
+      .all(localDay(start), localDay(end)) as Insights['growth'];
     const largest = this.db.query(`
       SELECT i.id, i.title AS name, b.bytes AS size, i.collection_id AS dataset
       FROM raw_inputs i JOIN raw_blobs b ON i.hash = b.hash ORDER BY b.bytes DESC LIMIT 30
@@ -105,7 +108,7 @@ export class InsightsService {
     const localRequests = usage.providers.reduce((sum, item) => sum + (FREE.has(item.name) ? item.requests : 0), 0);
     const datasets: DatasetUsage[] = this.store.listCollections().map(({ id, name }) => ({ id, name, ...this.storage(id) }));
     return {
-      usage, dailyUsage: this.usage.dailyTotals(start, end), storage, health, largest, datasets, trends, budget, localRequests, cloudRequests: usage.total.requests - localRequests,
+      usage, dailyUsage: this.usage.dailyTotals(start, end), storage, health, largest, datasets, trends, growth, budget, localRequests, cloudRequests: usage.total.requests - localRequests,
       relevance: this.relevance(start, end), diagnostics: this.logger.analytics(start, end),
     };
   }

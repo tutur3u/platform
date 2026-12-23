@@ -1,52 +1,55 @@
+import { ALargeSmall, AArrowUp, DoorOpen, Eye, History, MessageSquarePlus, Sparkles, Type, UnfoldVertical } from '@tuturuuu/icons/lucide';
 import { Switch } from '@tuturuuu/ui/switch';
+import { useEffect } from 'react';
 import { useI18n } from '../i18n';
 import {
-  FOLD_HEIGHT, setConversationPreferences, TEXT_SIZES, useConversationPreferences, type LongReplies, type TextSize,
+  FOLD_HEIGHT, setConversationPreferences, TEXT_SIZES, useConversationPreferences, type LongReplies,
 } from './conversation-preferences';
-import { SettingsRow, SettingsSection } from './settings-section';
+import { MemoryLink } from './learning-settings';
+import { IconChoices, More, Setting } from './setting-parts';
+import { SettingsSection, showPart } from './settings-section';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './single-line-select';
+import { VoiceSettings } from './voice-settings';
 
-/** How conversations read and move in this browser. */
-export function ConversationSettings() {
+const SIZE_ICONS = { default: Type, large: AArrowUp };
+
+/** How chats open, read and move in this browser, and how Dictate and Talk behave. */
+export function ConversationSettings({ part }: { part?: string }) {
   const { t } = useI18n();
   const preferences = useConversationPreferences();
-  return (
+  useEffect(() => { if (part === 'voice') showPart(part); }, [part]);
+  return <>
     <SettingsSection id="conversation" title={t('conversation.settings')} description={t('conversation.settingsHelp')}>
-      <SettingsRow label={t('conversation.opening')}>
-        <Select value={preferences.opening} onValueChange={(value) => setConversationPreferences({ opening: value === 'last' ? 'last' : 'new' })}>
-          <SelectTrigger className="w-48" aria-label={t('conversation.opening')}><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="new">{t('chat.new')}</SelectItem>
-            <SelectItem value="last">{t('conversation.resume')}</SelectItem>
-          </SelectContent>
-        </Select>
-      </SettingsRow>
-      <SettingsRow label={t('conversation.longReplies')} hint={t('conversation.longRepliesHint')}>
+      <Setting icon={DoorOpen} label={t('conversation.opening')}>
+        <IconChoices label={t('conversation.opening')} value={preferences.opening} onChange={(opening) => setConversationPreferences({ opening })}
+          choices={[{ value: 'new', label: t('conversation.openNew'), icon: MessageSquarePlus }, { value: 'last', label: t('conversation.resume'), icon: History }]} />
+      </Setting>
+      <Setting icon={ALargeSmall} label={t('conversation.textSize')}>
+        <IconChoices label={t('conversation.textSize')} value={preferences.textSize} onChange={(textSize) => setConversationPreferences({ textSize })}
+          choices={TEXT_SIZES.map((value) => ({ value, label: t(`conversation.textSize.${value}`), icon: SIZE_ICONS[value] }))} />
+      </Setting>
+      <Setting icon={UnfoldVertical} label={t('conversation.longReplies')}>
         <Select value={preferences.longReplies} onValueChange={(value) => setConversationPreferences({ longReplies: value as LongReplies })}>
-          <SelectTrigger className="w-44" aria-label={t('conversation.longReplies')}><SelectValue /></SelectTrigger>
+          <SelectTrigger className="w-56" aria-label={t('conversation.longReplies')}><SelectValue /></SelectTrigger>
           <SelectContent>
             {(Object.keys(FOLD_HEIGHT) as LongReplies[]).map((item) => (
               <SelectItem key={item} value={item}>{t(`conversation.longReplies.${item}`)}</SelectItem>
             ))}
           </SelectContent>
         </Select>
-      </SettingsRow>
-      <SettingsRow label={t('conversation.textSize')}>
-        <Select value={preferences.textSize} onValueChange={(value) => setConversationPreferences({ textSize: value as TextSize })}>
-          <SelectTrigger className="w-44" aria-label={t('conversation.textSize')}><SelectValue /></SelectTrigger>
-          <SelectContent>
-            {TEXT_SIZES.map((item) => <SelectItem key={item} value={item}>{t(`conversation.textSize.${item}`)}</SelectItem>)}
-          </SelectContent>
-        </Select>
-      </SettingsRow>
-      <SettingsRow label={t('conversation.animations')} hint={t('conversation.animationsHint')}>
-        <Switch aria-label={t('conversation.animations')} checked={preferences.animations}
-          onCheckedChange={(animations) => setConversationPreferences({ animations })} />
-      </SettingsRow>
-      <SettingsRow label={t('conversation.viewedTimes')} hint={t('conversation.viewedTimesHint')}>
-        <Switch aria-label={t('conversation.viewedTimes')} checked={preferences.viewedTimes}
-          onCheckedChange={(viewedTimes) => setConversationPreferences({ viewedTimes })} />
-      </SettingsRow>
+      </Setting>
+      <MemoryLink />
+      <More>
+        <Setting icon={Sparkles} label={t('conversation.animations')} hint={t('conversation.animationsHint')}>
+          <Switch aria-label={t('conversation.animations')} checked={preferences.animations}
+            onCheckedChange={(animations) => setConversationPreferences({ animations })} />
+        </Setting>
+        <Setting icon={Eye} label={t('conversation.viewedTimes')}>
+          <Switch aria-label={t('conversation.viewedTimes')} checked={preferences.viewedTimes}
+            onCheckedChange={(viewedTimes) => setConversationPreferences({ viewedTimes })} />
+        </Setting>
+      </More>
     </SettingsSection>
-  );
+    <VoiceSettings />
+  </>;
 }

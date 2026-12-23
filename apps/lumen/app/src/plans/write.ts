@@ -38,8 +38,8 @@ export function undoPlan(store: Store, relationships: RelationshipStore, plan: P
   let keptLinks = 0;
   let keptRecords = 0;
   for (const [index, entry] of result.links.entries()) {
-    const link = relationships.get(entry.id);
-    if (link.status !== 'active') continue;
+    const link = relationships.find(entry.id);
+    if (link?.status !== 'active') continue;
     if (link.updatedAt !== entry.updatedAt || link.originRef !== plan.id || link.label !== draft.links[index]?.label) {
       keptLinks++;
       continue;

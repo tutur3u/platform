@@ -1,0 +1,68 @@
+import { describe, expect, test } from 'bun:test';
+import { openApp } from '../src/app';
+import { dollars } from '../src/ui/components/budget-settings';
+import { shortcutKeys } from '../src/ui/components/shortcuts-section';
+import { en, type MessageKey } from '../src/ui/i18n/en';
+import { vi } from '../src/ui/i18n/vi';
+import { AUDIT_WORDS } from '../src/ui/lib/audit-words';
+import { memoryKeychain, temporaryHome } from './helpers';
+
+const keys = Object.keys(en) as MessageKey[];
+
+describe('settings texts', () => {
+  test('a dataset has one name in each language', () => {
+    // Search still finds the page under the older names.
+    const shown = keys.filter((key) => !key.startsWith('settings.keywords.'));
+    expect(shown.filter((key) => /collection/i.test(en[key].replace(/\{\w+\}/g, '')))).toEqual([]);
+    expect(shown.filter((key) => /bộ sưu tập|(?<!\p{L})tập dữ liệu/iu.test(vi[key]))).toEqual([]);
+  });
+
+  test('both languages fill in the same values', () => {
+    const values = (text: string) => [...new Set(text.match(/\{\w+\}/g))].sort();
+    const settings = keys.filter((key) => /^(settings|insights|audit|retention|datasets|auto|learning|memory|conversation|logs|data|profiles)\./.test(key));
+    expect(settings.length).toBeGreaterThan(200);
+    for (const key of settings) expect([key, values(vi[key])]).toEqual([key, values(en[key])]);
+  });
+
+  test('warnings about cost, privacy and lost data stay', () => {
+    expect(en['auto.set.aiHint']).toMatch(/Sends .*default model.*cost money/);
+    expect(vi['auto.set.aiHint']).toMatch(/Gửi .*mô hình mặc định.*tốn phí/);
+    expect(en['memory.useHint']).toMatch(/Sends .*to the model/);
+    expect(vi['memory.useHint']).toMatch(/Gửi .*tới mô hình/);
+    expect(en['settings.verboseHint']).toMatch(/prompts and replies/);
+    expect(en['retention.hint']).toMatch(/until you confirm/);
+    expect(vi['retention.hint']).toMatch(/khi bạn xác nhận/);
+    expect(en['dataset.deleteBody']).toMatch(/cannot be undone/);
+    expect(en['insights.rateConsent']).toMatch(/ExchangeRate-API/);
+    expect(vi['insights.rateConsent']).toMatch(/ExchangeRate-API/);
+  });
+});
+
+test('shortcuts name the keys of this computer', () => {
+  expect(shortcutKeys('Mod ⇧ L', true)).toEqual([['⌘', '⇧', 'L']]);
+  expect(shortcutKeys('Mod ⇧ L', false)).toEqual([['Ctrl', 'Shift', 'L']]);
+  expect(shortcutKeys('Mod ↵', false)).toEqual([['Ctrl', 'Enter']]);
+  expect(shortcutKeys('E / ⇧ E', false)).toEqual([['E'], ['Shift', 'E']]);
+  expect(shortcutKeys('/', true)).toEqual([['/']]);
+});
+
+test('the audit has words only for changes that Lumen makes', () => {
+  const data = temporaryHome();
+  const app = openApp(data.home, { keychain: memoryKeychain(), logsPath: ':memory:' });
+  try {
+    const real = new Set(app.routes.map((route) => `${route.method} ${route.path}`)).add('chat.answer').add('projects.erased');
+    expect(Object.keys(AUDIT_WORDS).filter((action) => !real.has(action))).toEqual([]);
+    const used = new Set<string>(Object.values(AUDIT_WORDS));
+    expect(keys.filter((key) => key.startsWith('audit.') && key !== 'audit.attempt' && !used.has(key))).toEqual([]);
+  } finally {
+    app.close();
+    data.cleanup();
+  }
+});
+
+test('totals are shown to the cent, and a tiny cost is not shown as nothing', () => {
+  expect(dollars(1.138348, 'en')).toBe('$1.14');
+  expect(dollars(1.138348, 'vi').replace(/\s/g, ' ')).toBe('1,14 $');
+  expect(dollars(0, 'en')).toBe('$0.00');
+  expect(dollars(0.00012345, 'en')).toBe('$0.00012');
+});

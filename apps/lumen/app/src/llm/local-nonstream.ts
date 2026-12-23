@@ -5,7 +5,7 @@ import type { Fetch } from '../net/pinned-fetch';
 const MAX_COMPLETION_BYTES = 4 * 1024 * 1024;
 
 interface Completion {
-  choices?: { message?: { content?: unknown } }[];
+  choices?: { message?: { content?: unknown }; finish_reason?: unknown }[];
   usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
 }
 
@@ -32,11 +32,18 @@ export async function readCompletion(response: Response) {
   }
 }
 
+const failed = (reply: Completion | null) => reply?.choices?.[0]?.finish_reason === 'error';
+const contentOf = (reply: Completion | null) => {
+  const content = reply?.choices?.[0]?.message?.content;
+  return typeof content === 'string' ? content : '';
+};
+
 export function completionText(reply: Completion | null, report?: ReportUsage) {
   const usage = reply?.usage;
   if (usage) report?.({ inputTokens: usage.prompt_tokens, outputTokens: usage.completion_tokens, totalTokens: usage.total_tokens });
-  const content = reply?.choices?.[0]?.message?.content;
-  return typeof content === 'string' ? content : '';
+  // The server says itself that the reply is not whole. A stream that ends like this fails the same way.
+  if (failed(reply)) throw new LumenError('local_stopped', 502);
+  return contentOf(reply);
 }
 
 /** TanStack AI collects an HTTP stream even in chat's stream:false mode. */
@@ -51,9 +58,9 @@ export function unstreamedChat(fetcher: Fetch = fetch): Fetch {
     const completion = await readCompletion(response);
     const chunk = (choices: unknown[], usage?: Completion['usage']) =>
       `data: ${JSON.stringify({ id: 'reply', model: options.model, choices, usage })}\n\n`;
-    const text = completionText(completion);
+    const text = contentOf(completion);
     const body = chunk([{ index: 0, delta: { role: 'assistant', content: text }, finish_reason: null }])
-      + chunk([{ index: 0, delta: {}, finish_reason: 'stop' }])
+      + chunk([{ index: 0, delta: {}, finish_reason: failed(completion) ? 'error' : 'stop' }])
       + chunk([], completion?.usage) + 'data: [DONE]\n\n';
     return new Response(body, { headers: { 'content-type': 'text/event-stream' } });
   };

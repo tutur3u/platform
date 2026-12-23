@@ -1,13 +1,19 @@
 import { useQuery } from '@tanstack/react-query';
+import { ChevronRight, Info, ListChecks, Upload } from '@tuturuuu/icons/lucide';
+import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import { Textarea } from '@tuturuuu/ui/textarea';
 import { useEffect, useId, useRef, useState } from 'react';
-import { methods, type Method, type Suite } from '../../retrieval/types';
+import { DEFAULT_METHOD, methods, type Method, type Suite } from '../../retrieval/types';
 import { parseSuite, type EvaluationResult } from '../../retrieval/benchmark';
 import { fixtures } from '../../retrieval/fixtures';
+import { TEST_QUESTIONS, TEST_RESULTS } from '../../retrieval/test-results';
 import { useI18n } from '../i18n';
 import { settingsQuery, useSaveSettings } from '../settings-api';
+import { ChoiceRows } from './choice-rows';
+import { Fact } from './icon-fact';
 import { SettingsSection } from './settings-section';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './single-line-select';
 import { BenchmarkResults } from './benchmark-results';
 
 function download(name: string, data: unknown) {
@@ -20,36 +26,43 @@ function download(name: string, data: unknown) {
 }
 
 const maxBytes = 2_000_000;
-const select = 'max-w-full min-w-0 rounded-md border bg-background px-2 py-2 text-sm';
 
 export default function RetrievalSettings() {
   const { t } = useI18n();
-  const group = useId();
   const settings = useQuery(settingsQuery);
   const save = useSaveSettings();
-  const method = settings.data?.values['retrieval.method'] ?? 'classic';
+  const [open, setOpen] = useState(false);
+  const method = settings.data?.values['retrieval.method'] ?? DEFAULT_METHOD;
   return <>
     <SettingsSection title={t('retrieval.method')} description={t('retrieval.scope')}>
-      <fieldset disabled={!settings.data || save.isPending} aria-label={t('retrieval.method')}>
-        {methods.map(item => (
-          <label className="flex cursor-pointer items-start gap-3 p-4 hover:bg-muted/40 has-checked:bg-primary/5" key={item}>
-            <input className="mt-1 accent-primary" type="radio" name={group} checked={method === item}
-              onChange={() => save.mutate({ 'retrieval.method': item })} />
-            <span className="flex flex-col gap-1 text-sm">
-              <strong>{t(`retrieval.${item}`)}</strong>
-              <span className="text-muted-foreground">{t(`retrieval.${item}Hint`)}</span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
-      {(settings.isError || save.isError) && <p className="p-3 text-destructive text-sm" role="alert">{t('retrieval.saveError')}</p>}
+      <ChoiceRows label={t('retrieval.method')} value={method} disabled={!settings.data || save.isPending} onChange={(next) => save.mutate({ 'retrieval.method': next })}
+        choices={methods.map((item) => {
+          const right = TEST_RESULTS[item];
+          return {
+            value: item, title: t(`retrieval.${item}`), hint: t(`retrieval.${item}Best`),
+            end: <>
+              {item === DEFAULT_METHOD && <Badge variant="secondary">{t('retrieval.default')}</Badge>}
+              {right !== undefined && <Fact icon={ListChecks} part={right / TEST_QUESTIONS} text={t('retrieval.score', { n: right, total: TEST_QUESTIONS })} tip={t('retrieval.scoreTip', { n: right, total: TEST_QUESTIONS })} />}
+              <Fact icon={Info} tip={t(`retrieval.${item}Hint`)} />
+            </>,
+          };
+        })} />
+      {(settings.isError || save.isError) && <p className="p-4 text-destructive text-sm md:px-5" role="alert">{t('retrieval.saveError')}</p>}
     </SettingsSection>
-    <Benchmarks />
+    <details className="group/bench settings-section" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+      <summary className="flex w-fit cursor-pointer list-none flex-wrap items-center gap-2 rounded-sm focus-visible:outline-2 [&::-webkit-details-marker]:hidden">
+        <ChevronRight aria-hidden="true" className="size-4 transition-transform group-open/bench:rotate-90 motion-reduce:transition-none" />
+        <h3 className="font-semibold text-base tracking-tight">{t('retrieval.advanced')}</h3>
+        <span className="text-muted-foreground text-sm">{t('retrieval.advancedHint')}</span>
+      </summary>
+      <div className="mt-2"><Benchmarks /></div>
+    </details>
   </>;
 }
 
 function Benchmarks() {
   const { t } = useI18n();
+  const ids = useId();
   const [choice, choose] = useState(0);
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   const custom = drafts[choice] ?? '';
@@ -57,6 +70,7 @@ function Benchmarks() {
   const [k, cutoff] = useState(3);
   const [run, setRun] = useState<{ suite: Suite; metadata?: object; results: Partial<Record<Method, EvaluationResult>> }>();
   const [state, setState] = useState<'idle' | 'running' | 'invalid' | 'failed' | 'complete'>('idle');
+  const file = useRef<HTMLInputElement>(null);
   const worker = useRef<Worker | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const [loadingFile, setLoadingFile] = useState(false);
@@ -102,37 +116,42 @@ function Benchmarks() {
     } catch { fail(); }
   }
   return <SettingsSection title={t('retrieval.bench')} description={t('retrieval.local')}>
-    <div className="space-y-3 p-4 text-sm">
+    <div className="space-y-3 p-4 md:px-5 text-sm">
       <fieldset disabled={busy} className="flex min-w-0 flex-wrap items-end gap-3">
-        <label className="flex min-w-0 flex-1 flex-col gap-1">{t('retrieval.suite')}
-          <select className={select} value={choice} onChange={e => { reset(); choose(Number(e.target.value)); }}>
-            {fixtures.map((suite, i) => <option key={suite.name} value={i}>{suite.name}</option>)}
-            <option value={-1}>{t('retrieval.custom')}</option>
-            {fixtures.map((suite, i) => drafts[-2 - i] !== undefined &&
-              <option key={i} value={-2 - i}>{t('retrieval.custom')} · {suite.name}</option>)}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1">{t('retrieval.top')}
-          <select className={select} value={k} onChange={e => { reset(); cutoff(Number(e.target.value)); }}>
-            {[1, 3, 5, 10].map(n => <option key={n}>{n}</option>)}
-          </select>
-        </label>
+        <div className="grid min-w-0 flex-1 basis-48 gap-1"><span id={`${ids}-suite`}>{t('retrieval.suite')}</span>
+          <Select disabled={busy} value={String(choice)} onValueChange={value => { reset(); choose(Number(value)); }}>
+            <SelectTrigger aria-labelledby={`${ids}-suite`} className="min-w-0"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {fixtures.map((suite, i) => <SelectItem key={suite.name} value={String(i)}>{suite.name}</SelectItem>)}
+              <SelectItem value="-1">{t('retrieval.custom')}</SelectItem>
+              {fixtures.map((suite, i) => drafts[-2 - i] !== undefined &&
+                <SelectItem key={i} value={String(-2 - i)}>{`${t('retrieval.custom')} · ${suite.name}`}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="grid gap-1"><span id={`${ids}-top`}>{t('retrieval.top')}</span>
+          <Select disabled={busy} value={String(k)} onValueChange={value => { reset(); cutoff(Number(value)); }}>
+            <SelectTrigger aria-labelledby={`${ids}-top`} className="w-24"><SelectValue /></SelectTrigger>
+            <SelectContent>{[1, 3, 5, 10].map(n => <SelectItem key={n} value={String(n)}>{String(n)}</SelectItem>)}</SelectContent>
+          </Select>
+        </div>
       </fieldset>
       {choice < 0 ? <>
         <label className="block space-y-2">{t('retrieval.edit')}
-          <Textarea value={custom} spellCheck={false} disabled={busy} className="mt-1 max-h-72 min-h-48 font-mono text-xs"
+          <Textarea value={custom} placeholder={'{ "documents": [], "questions": [] }'} spellCheck={false} disabled={busy} className="mt-1 max-h-72 min-h-48 font-mono text-xs"
             onChange={e => { reset(); edit(e.target.value); }} />
         </label>
-        <input type="file" aria-label={t('retrieval.import')} accept=".json,application/json" disabled={busy}
-          className="max-w-full text-xs" onChange={async event => {
-            const file = event.target.files?.[0];
-            if (!file) return;
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => file.current?.click()}><Upload aria-hidden="true" />{t('retrieval.import')}</Button>
+        <input ref={file} type="file" aria-label={t('retrieval.import')} accept=".json,application/json" disabled={busy}
+          className="hidden" onChange={async event => {
+            const chosen = event.target.files?.[0];
+            if (!chosen) return;
             event.target.value = '';
             reset();
             setLoadingFile(true);
             try {
-              if (file.size > maxBytes) throw new Error();
-              const text = await file.text();
+              if (chosen.size > maxBytes) throw new Error();
+              const text = await chosen.text();
               parseSuite(JSON.parse(text));
               edit(text);
             } catch { setState('invalid'); } finally { setLoadingFile(false); }

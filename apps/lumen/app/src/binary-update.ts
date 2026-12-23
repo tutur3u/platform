@@ -171,7 +171,7 @@ export async function updateFromRelease(current: string, args: string[], runtime
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
-  });
+  }, true);
 }
 
 export async function binaryUpdate(current: string, args: string[]): Promise<void> {

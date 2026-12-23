@@ -11,6 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
 import { toast } from '@tuturuuu/ui/sonner';
 import { type FormEvent, useId, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
+import { incomingLabel } from '../lib/link-words';
 import { type RecordRelationship, relationshipApi, relationshipsQuery, useInvalidateLinks } from '../learning-api';
 import { titlesQuery } from '../queries';
 import type { LinkedRecord } from '../types';
@@ -50,7 +51,11 @@ export function useLinkRecords() {
 }
 
 /** Direct links of a record: add one to any record with an optional label, rename, remove with undo. */
-export function RelationshipEditor({ record }: { record: { id: string } }) {
+export function RelationshipEditor({ record, onOpen, alone }: {
+  record: { id: string }; onOpen?: (target: LinkedRecord) => void;
+  /** Nothing else links this record to another, so without a direct link it has none at all. */
+  alone?: boolean;
+}) {
   const { t, errorMessage } = useI18n();
   const navigate = useNavigate();
   const invalidate = useInvalidateLinks();
@@ -58,6 +63,7 @@ export function RelationshipEditor({ record }: { record: { id: string } }) {
   const query = useQuery(relationshipsQuery(record.id));
   const [filter, setFilter] = useState('');
   const all = query.data?.relationships ?? [];
+  const none = alone && query.data && !all.length;
   const needle = filter.trim().toLocaleLowerCase();
   const shown = needle
     ? all.filter((item) => `${item.record.title} ${item.label}`.toLocaleLowerCase().includes(needle))
@@ -88,7 +94,8 @@ export function RelationshipEditor({ record }: { record: { id: string } }) {
             {t('relationships.direct', { n: all.length })}
           </h3>
         )}
-        <AddRelationship exclude={record.id} onLink={(target, label) => void link(record.id, target, label)} />
+        {none && <p className="mr-1 text-muted-foreground text-sm">{t('relationships.empty')}</p>}
+        <AddRelationship exclude={record.id} text={none ? t('relationships.linkTo') : undefined} onLink={(target, label) => void link(record.id, target, label)} />
         {all.length > FILTER_FROM && (
           <Input
             value={filter}
@@ -96,7 +103,7 @@ export function RelationshipEditor({ record }: { record: { id: string } }) {
             onKeyDown={(event) => {
               if (event.key === 'Enter') event.preventDefault();
             }}
-            placeholder={t('relationships.filter')}
+            placeholder={t('app.find')}
             aria-label={t('relationships.filter')}
             className="h-7 w-40"
           />
@@ -108,7 +115,7 @@ export function RelationshipEditor({ record }: { record: { id: string } }) {
             <li key={item.id}>
               <RelationshipChip
                 item={item}
-                onOpen={() =>
+                onOpen={() => onOpen ? onOpen(item.record) :
                   void navigate({ to: '/c/$collectionId', params: { collectionId: item.record.collectionId }, search: { record: item.record.id } })
                 }
                 onRemove={() => void remove(item)}
@@ -144,6 +151,8 @@ function RelationshipChip({
   const [editing, setEditing] = useState(false);
   const [label, setLabel] = useState(item.label);
   const name = item.record.title || t('records.untitled');
+  const incoming = item.direction === 'in';
+  const open = <button type="button" className="max-w-48 truncate" onClick={onOpen}>{name}</button>;
   const cancelled = useRef(false);
   const submit = async () => {
     if (!editing || cancelled.current) return;
@@ -154,6 +163,8 @@ function RelationshipChip({
   return (
     <Badge variant="secondary" className="gap-1 pr-1">
       {item.origin === 'learning' && <MessageSquare className="size-3 text-muted-foreground" aria-label={t('relationships.fromChat')} />}
+      {/* The words are stored as the other record says them, so they are changed in that order. */}
+      {editing && incoming && open}
       {editing ? (
         <input
           autoFocus
@@ -188,12 +199,10 @@ function RelationshipChip({
             setEditing(true);
           }}
         >
-          {item.label || (item.direction === 'out' ? '→' : '←')}
+          {incoming ? incomingLabel(item.label) || '←' : item.label || '→'}
         </button>
       )}
-      <button type="button" className="max-w-48 truncate" onClick={onOpen}>
-        {name}
-      </button>
+      {editing && incoming ? <span aria-hidden="true">→</span> : open}
       <button
         type="button"
         className="rounded-sm p-0.5 hover:bg-foreground/10"
@@ -207,7 +216,7 @@ function RelationshipChip({
 }
 
 /** Search any record, then name the relationship or leave it unlabelled. */
-export function AddRelationship({ exclude, onLink }: { exclude: string; onLink: (target: LinkedRecord, label: string) => void }) {
+export function AddRelationship({ exclude, onLink, text }: { exclude: string; text?: string; onLink: (target: LinkedRecord, label: string) => void }) {
   const { t } = useI18n();
   const ids = useId();
   const [open, setOpen] = useState(false);
@@ -238,7 +247,7 @@ export function AddRelationship({ exclude, onLink }: { exclude: string; onLink: 
       <PopoverTrigger asChild>
         <Button type="button" variant="outline" size="sm" className="h-7">
           <Plus aria-hidden="true" />
-          {t('relationships.add')}
+          {text ?? t('relationships.add')}
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-80 p-0" align="start">
@@ -260,8 +269,8 @@ export function AddRelationship({ exclude, onLink }: { exclude: string; onLink: 
             </div>
           </form>
         ) : (
-          <Command shouldFilter={false}>
-            <CommandInput placeholder={t('relationships.search')} value={typed} onValueChange={setTyped} />
+          <Command label={t('relationships.search')} shouldFilter={false}>
+            <CommandInput placeholder={t('app.find')} value={typed} onValueChange={setTyped} />
             <CommandList>
               <CommandEmpty>{options.isLoading ? <Loading live={false} className="px-3" /> : t('relationships.none')}</CommandEmpty>
               <CommandGroup>

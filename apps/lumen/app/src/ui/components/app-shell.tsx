@@ -5,21 +5,28 @@ import { Menu } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { Sheet, SheetContent, SheetTitle } from '@tuturuuu/ui/sheet';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { openBubble } from '../bubble';
+import { useExperiments } from '../experiments';
+import { useMindSync } from '../mind-api';
+import { CaptureBubble } from './capture-bubble';
 import { useI18n } from '../i18n';
 import { collectionsQuery, metaQuery } from '../queries';
 import { CommandPalette } from './command-palette';
-import { DocumentationLink } from './documentation-link';
 import { GuideProvider } from './guide-provider';
+import { KeyAccessNotice } from './key-access';
 import { UpdateNotice } from './settings-updates';
-import { SettingsView } from './settings-view';
 import { useSettingsNavigation } from '../settings-navigation';
-import { ErrorState } from './error-state';
+import { ErrorState, SettingsBoundary } from './error-state';
 import { LumenLogo } from './lumen-logo';
+import { JobSign, JobWatcher } from './model-job';
 import { Sidebar } from './sidebar';
 import { ChatSidebar } from './chat-list';
 import { ShellSidebar } from './shell-sidebar';
-import { rememberReturn, setSidebarLayout, useSidebarLayout } from '../lib/sidebar-layout';
+import { loadPages } from '../lib/load-pages';
+import { rememberReturn, toggleSidebar } from '../lib/sidebar-layout';
+
+const SettingsView = lazy(() => loadPages().then(({ SettingsView }) => ({ default: SettingsView })));
 
 export function AppShell() {
   const { t } = useI18n();
@@ -31,6 +38,9 @@ export function AppShell() {
   const [peek, setPeek] = useState(false);
   const [threadSearch, setThreadSearch] = useState(false);
   const settings = useSettingsNavigation();
+  // Settings is not part of the start. It is drawn from its first use on.
+  const [settingsUsed, setSettingsUsed] = useState(false);
+  if (settings.tab && !settingsUsed) setSettingsUsed(true);
   const navigate = useNavigate();
   const location = useRouterState({ select: ({ location }) => location });
   const inChat = location.pathname === '/chat';
@@ -44,10 +54,11 @@ export function AppShell() {
     if (!inChat) rememberReturn(location.href);
   }, [inChat, location.href]);
 
-  useHotkey('Mod+Shift+L', () => void navigate({ to: '/chat' }));
+  const experiments = useExperiments();
+  useMindSync();
+  useHotkey('Mod+Shift+L', () => experiments.has('chat') ? void navigate({ to: '/chat' }) : openBubble());
   useHotkey('Mod+K', () => setPaletteOpen((open) => !open));
-  const { mode: sidebarMode } = useSidebarLayout();
-  useHotkey('Mod+B', () => setSidebarLayout({ mode: sidebarMode === 'expanded' ? 'collapsed' : 'expanded' }));
+  useHotkey('Mod+B', toggleSidebar);
 
   const error = meta.error ?? collections.error;
   if (error) {
@@ -75,6 +86,10 @@ export function AppShell() {
     setMenuOpen(false);
     if (peek || menuOpen) closePeek(false);
   };
+  const actions = {
+    onSettings: () => { closeMenus(); settings.open('general'); },
+    onOpenPalette: () => { closeMenus(); setPaletteOpen(true); },
+  };
   const nav = (compact: boolean) =>
     inChat ? (
       <ChatSidebar
@@ -87,25 +102,21 @@ export function AppShell() {
           setThreadSearch(true);
           setPeek(true);
         }}
+        {...actions}
       />
     ) : (
       <Sidebar
         compact={compact}
         onNavigate={closeMenus}
-        onSettings={() => {
-          closeMenus();
-          settings.open('general');
-        }}
-        onOpenPalette={() => {
-          closeMenus();
-          setPaletteOpen(true);
-        }}
+        {...actions}
       />
     );
 
   return (
     <GuideProvider>
     <UpdateNotice />
+    <KeyAccessNotice />
+    <JobWatcher />
     <div className="flex h-full min-h-0">
       <ShellSidebar render={nav} peek={peek} onPeekChange={closePeek} />
       <Sheet open={menuOpen} onOpenChange={(open) => open ? setMenuOpen(true) : closeMenus()}>
@@ -135,19 +146,21 @@ export function AppShell() {
           <Button ref={menuButton} variant="ghost" size="icon" aria-label={t('nav.menu')} onClick={() => setMenuOpen(true)}>
             <Menu />
           </Button>
-          <LumenLogo /><span className="font-semibold">Lumen</span><DocumentationLink iconOnly className="ml-auto" />
+          <LumenLogo /><span className="font-semibold">Lumen</span>
+          <JobSign compact className="ml-auto flex size-9 items-center justify-center rounded-md focus-visible:ring-2 focus-visible:ring-ring" />
         </header>
         <main className="min-h-0 flex-1 overflow-auto">
           <Outlet />
         </main>
       </div>
+      {!inChat && <CaptureBubble />}
       <CommandPalette
         open={paletteOpen}
         onOpenChange={setPaletteOpen}
         collections={collections.data}
-        onSettings={() => settings.open('general')}
+        onSettings={settings.open}
       />
-      <SettingsView tab={settings.tab} onTabChange={settings.open} onClose={settings.close} />
+      {settingsUsed && <SettingsBoundary><Suspense fallback={null}><SettingsView tab={settings.tab} part={settings.part} onTabChange={settings.open} onClose={settings.close} /></Suspense></SettingsBoundary>}
     </div>
     </GuideProvider>
   );

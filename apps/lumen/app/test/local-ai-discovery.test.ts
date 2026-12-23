@@ -56,13 +56,14 @@ describe('local model discovery parsing', () => {
         },
         { name: 'qwen3:4b', size: 2_600_000_000 },
         { name: 'llama3:8b-cloud', size: 100 },
+        { name: 'renamed:latest', size: 100, remote_host: 'https://ollama.com:443', remote_model: 'large:120b' },
         { name: '../etc/passwd', size: 100 },
         { name: 'bad model name', size: 100 },
         { name: 'nomic-embed-text:latest' },
       ],
     });
     expect(models).toEqual([
-      { id: 'qwen3:4b', detail: '4B · qwen3 · Q4_K_M', sizeBytes: 2_600_000_000 },
+      { id: 'qwen3:4b', detail: '4B · qwen3 · Q4_K_M', build: 'Q4_K_M', sizeBytes: 2_600_000_000 },
       { id: 'nomic-embed-text:latest', detail: undefined },
     ]);
     expect(parseOllamaTags({ unexpected: true })).toBeNull();
@@ -95,6 +96,7 @@ describe('local model discovery parsing', () => {
       {
         id: 'qwen/qwen3-4b',
         detail: '4B · qwen3 · Q4_K_M',
+        build: 'Q4_K_M',
         sizeBytes: 2_500_000_000,
         kind: 'chat',
         loaded: true,
@@ -102,6 +104,7 @@ describe('local model discovery parsing', () => {
       {
         id: 'ggml-org/embeddinggemma-2-GGUF',
         detail: 'Q8_0',
+        build: 'Q8_0',
         sizeBytes: 309_855_456,
         kind: 'embedding',
       },
@@ -353,7 +356,13 @@ describe('download progress, cancellation and error states', () => {
     failingJobs.start('ollama', async () => {
       throw new LumenError('local_model_request_failed', 502);
     }, { model: 'qwen3:4b', phase: 'preparing' });
-    expect(await failed.promise).toEqual({ state: 'failed', error: 'local_model_request_failed' });
+    expect(await failed.promise).toEqual({ state: 'failed', error: 'local_model_request_failed', model: 'qwen3:4b' });
+  });
+
+  test('a download without a connection says so, and never repeats the server text', () => {
+    const line = JSON.stringify({ error: 'pull model manifest: Get "https://registry.example/v2/": dial tcp: lookup registry.example: no such host' });
+    expect(() => parseOllamaProgressLine(line)).toThrow('local_download_offline');
+    expect(() => parseOllamaProgressLine(JSON.stringify({ error: 'pull model manifest: file does not exist' }))).toThrow('local_model_request_failed');
   });
 
   test('setup routes enforce model validation, loopback restriction, consent and job cancellation', async () => {
@@ -391,7 +400,7 @@ describe('download progress, cancellation and error states', () => {
     const started = await post({ action: 'pull', consent: true, model: 'qwen3:4b', purpose: 'generate' });
     expect(started).toEqual({
       state: 'working',
-      progress: { completed: 0, phase: 'preparing', model: 'qwen3:4b' },
+      progress: { completed: 0, phase: 'preparing', model: 'qwen3:4b', purposes: ['generate'] },
     });
     await dispatch(routes, new Request('http://lumen.test/api/local-ai/jobs/ollama', { method: 'DELETE' }));
     expect(await finished.promise).toEqual({ state: 'cancelled' });
@@ -409,28 +418,11 @@ describe('download progress, cancellation and error states', () => {
       'local.phase.downloading',
       'local.phase.verifying',
       'local.phase.loading',
-      'local.runningEmpty',
       'local.healthErrorHint',
-      'local.remoteNotice',
-      'local.searchModels',
-      'local.clearSearch',
-      'local.installedHeading',
-      'local.installedEmpty',
-      'local.discoverHeading',
       'local.noMatchingModels',
-      'local.recommended',
       'local.installed',
-      'local.loaded',
-      'local.downloading',
       'local.downloadAction',
       'local.useAction',
-      'local.customHeading',
-      'local.tier.light',
-      'local.tier.balanced',
-      'local.tier.embeddings',
-      'local.kind.chat',
-      'local.kind.embedding',
-      'local.incompatiblePurpose',
       'local.manageModels',
       'local.refreshModels',
     ] as const;

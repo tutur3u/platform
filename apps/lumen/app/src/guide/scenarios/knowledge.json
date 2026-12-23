@@ -6,8 +6,8 @@
     "vi": "Cơ sở kiến thức"
   },
   "description": {
-    "en": "Use linked articles and decisions in Chat.",
-    "vi": "Dùng bài viết và quyết định liên kết trong Trò chuyện."
+    "en": "Ask about articles and the decisions based on them.",
+    "vi": "Hỏi về các bài viết và quyết định dựa trên chúng."
   },
   "generate": {
     "en": "Create a short internal-style FAQ about a fictional research tool.",

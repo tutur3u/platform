@@ -1,20 +1,23 @@
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import './sidebar-motion.css';
 import { useI18n } from '../i18n';
+import { isMac } from './sidebar-parts';
 import {
   persistSidebarLayout,
-  SIDEBAR_DEFAULT,
   SIDEBAR_MAX,
   SIDEBAR_MIN,
   SIDEBAR_RAIL,
   setSidebarLayout,
-  sidebarWidthForKey,
+  sidebarForDrag,
+  sidebarForKey,
+  type SidebarLayout,
   useSidebarLayout,
+  toggleSidebar,
 } from '../lib/sidebar-layout';
 
-// The mode menu is portaled outside the frame. Keep its pointer and focus transitions inside the peek.
-function inModeMenu(target: EventTarget | null) {
-  return target instanceof Element && !!target.closest('[data-sidebar-mode-menu]');
+// The project list is portaled outside the frame. Keep its pointer and focus transitions inside the peek.
+function inFloating(target: EventTarget | null) {
+  return target instanceof Element && !!target.closest('[data-sidebar-floating]');
 }
 
 const OPEN_DELAY = 75;
@@ -38,7 +41,7 @@ export function ShellSidebar({
   const { t } = useI18n();
   const { mode, width } = useSidebarLayout();
   const [dragging, setDragging] = useState(false);
-  const drag = useRef<{ x: number; width: number } | null>(null);
+  const drag = useRef<{ x: number; layout: SidebarLayout } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const frame = useRef<HTMLElement>(null);
   const rail = mode !== 'expanded';
@@ -50,7 +53,7 @@ export function ShellSidebar({
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       if (!next && frame.current?.querySelector(':focus-visible')) return;
-      if (!next && document.querySelector('[data-sidebar-mode-menu][data-state="open"]')) return;
+      if (!next && document.querySelector('[data-sidebar-floating][data-state="open"]')) return;
       onPeekChange(next);
     }, delay);
   };
@@ -58,11 +61,11 @@ export function ShellSidebar({
   useEffect(() => {
     if (!open) return;
     const outside = (event: globalThis.PointerEvent) => {
-      if (!inModeMenu(event.target) && frame.current && !frame.current.contains(event.target as Node)) onPeekChange(false);
+      if (!inFloating(event.target) && frame.current && !frame.current.contains(event.target as Node)) onPeekChange(false);
     };
     // Escape closes the panel even when focus is on the page, as after a hover.
     const escape = (event: globalThis.KeyboardEvent) => {
-      if (event.defaultPrevented || inModeMenu(event.target) || event.key !== 'Escape' || frame.current?.contains(document.activeElement)) return;
+      if (event.defaultPrevented || inFloating(event.target) || event.key !== 'Escape' || frame.current?.contains(document.activeElement)) return;
       clearTimeout(timer.current);
       onPeekChange(false);
     };
@@ -98,13 +101,14 @@ export function ShellSidebar({
   const startResize = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
-    drag.current = { x: event.clientX, width };
+    event.currentTarget.focus({ focusVisible: false } as FocusOptions);
+    drag.current = { x: event.clientX, layout: { mode, width } };
     setDragging(true);
     event.currentTarget.setPointerCapture(event.pointerId);
   };
   const moveResize = (event: PointerEvent<HTMLDivElement>) => {
     if (!drag.current) return;
-    setSidebarLayout({ width: drag.current.width + event.clientX - drag.current.x }, false);
+    setSidebarLayout(sidebarForDrag(drag.current.layout, event.clientX - drag.current.x), false);
   };
   const endResize = () => {
     if (!drag.current) return;
@@ -113,10 +117,10 @@ export function ShellSidebar({
     persistSidebarLayout();
   };
   const keyResize = (event: KeyboardEvent<HTMLDivElement>) => {
-    const next = sidebarWidthForKey(width, event.key, event.shiftKey);
-    if (next === null) return;
+    const next = sidebarForKey({ mode, width }, event.key, event.shiftKey);
+    if (!next) return;
     event.preventDefault();
-    setSidebarLayout({ width: next });
+    setSidebarLayout(next);
   };
   const hover = mode === 'hover';
 
@@ -133,7 +137,7 @@ export function ShellSidebar({
       } : undefined}
       onPointerLeave={hover ? (event) => {
         clearTimeout(timer.current);
-        if (open && !inModeMenu(event.relatedTarget)) schedule(false, CLOSE_DELAY);
+        if (open && !inFloating(event.relatedTarget)) schedule(false, CLOSE_DELAY);
       } : undefined}
       onFocus={
         hover
@@ -151,11 +155,11 @@ export function ShellSidebar({
           : undefined
       }
       onBlur={(event) => {
-        if (inModeMenu(event.relatedTarget)) return;
+        if (inFloating(event.relatedTarget)) return;
         if (open && !event.currentTarget.contains(event.relatedTarget as Node | null) && event.relatedTarget) onPeekChange(false);
       }}
       onKeyDown={(event) => {
-        if (event.key !== 'Escape' || !open || inModeMenu(event.target)) return;
+        if (event.key !== 'Escape' || !open || inFloating(event.target)) return;
         // A focused button's tooltip can consume Escape in the capture phase.
         // Close the peek with it, while leaving portaled controls and editors alone.
         if (!event.currentTarget.contains(event.target as Node)) return;
@@ -190,31 +194,35 @@ export function ShellSidebar({
           data-open={open}
           inert={!open}
           aria-hidden={!open}
+          data-dragging={dragging || undefined}
           className="absolute inset-y-0 left-0 z-40 overflow-clip border-sidebar-border border-r bg-sidebar"
           style={{ width: open ? width : SIDEBAR_RAIL }}
         >
           <div className="h-full" style={{ width: width - 1 }}>{render(false)}</div>
         </div>
       )}
-      {!rail && (
+      {(!hover || open) && (
         // biome-ignore lint/a11y/useSemanticElements: a focusable separator is the ARIA pattern for a resizable splitter.
         <div
           role="separator"
           tabIndex={0}
           aria-orientation="vertical"
           aria-label={t('sidebar.resize')}
-          aria-valuemin={SIDEBAR_MIN}
+          aria-valuemin={hover ? SIDEBAR_MIN : SIDEBAR_RAIL}
           aria-valuemax={SIDEBAR_MAX}
-          aria-valuenow={width}
-          title={t('sidebar.resize')}
-          className="group -right-1.5 absolute inset-y-0 z-30 w-3 cursor-col-resize touch-none outline-none"
+          aria-valuenow={mode === 'collapsed' ? SIDEBAR_RAIL : width}
+          aria-valuetext={mode === 'collapsed' ? t('sidebar.mode.collapsed') : `${width} px`}
+          aria-keyshortcuts="Meta+B Control+B"
+          title={`${t('sidebar.resize')} · ${t(mode === 'expanded' ? 'sidebar.collapse' : 'sidebar.expand')} (${isMac() ? '⌘B' : 'Ctrl B'})`}
+          className="group absolute inset-y-0 z-50 w-3 cursor-col-resize touch-none outline-none"
+          style={{ left: (mode === 'collapsed' ? SIDEBAR_RAIL : width) - 7 }}
           onPointerDown={startResize}
           onPointerMove={moveResize}
           onPointerUp={endResize}
           onPointerCancel={endResize}
           onLostPointerCapture={endResize}
           onKeyDown={keyResize}
-          onDoubleClick={() => setSidebarLayout({ width: SIDEBAR_DEFAULT })}
+          onDoubleClick={toggleSidebar}
         >
           <span
             className={`mx-auto block h-full w-0.5 transition-colors group-hover:bg-ring group-focus-visible:bg-ring ${dragging ? 'bg-ring' : 'bg-transparent'}`}

@@ -1,3 +1,5 @@
+import { BIRTHDAY } from './birthday';
+import { REPEAT } from './repeat';
 import type { Field } from './fields';
 
 export const COLLECTION_KINDS = ['notes', 'tasks', 'contacts', 'dataset'] as const;
@@ -34,6 +36,7 @@ export const DEFAULT_COLLECTIONS: {
       { key: 'due_date', label: 'Due date', type: 'date' },
       { key: 'done', label: 'Done', type: 'boolean' },
       { key: 'status', label: 'Status', type: 'choice', options: ['todo', 'in_progress', 'done'] },
+      REPEAT,
     ],
   },
   {
@@ -46,6 +49,7 @@ export const DEFAULT_COLLECTIONS: {
       { key: 'phone', label: 'Phone', type: 'text' },
       { key: 'organisation', label: 'Organisation', type: 'text' },
       { key: 'note', label: 'Note', type: 'longtext' },
+      BIRTHDAY,
     ],
   },
   {
@@ -60,6 +64,7 @@ export const DEFAULT_COLLECTIONS: {
       { key: 'end_time', label: 'End time', type: 'text' },
       { key: 'details', label: 'Details', type: 'longtext' },
       { key: 'tasks', label: 'Tasks', type: 'relation', target: 'default-tasks' },
+      REPEAT,
     ],
   },
   {

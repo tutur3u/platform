@@ -109,7 +109,7 @@
     0 1px 2px rgb(38 33 43 / 0.06), 0 2px 8px -4px rgb(38 33 43 / 0.12);
   --sorbet-shadow-md: 0 10px 30px -18px rgb(38 33 43 / 0.35);
   --sorbet-shadow-lg: 0 24px 48px -24px rgb(38 33 43 / 0.35);
-  --sorbet-scrim: rgb(38 33 43 / 0.32);
+  --sorbet-scrim: rgb(38 33 43 / 0.26);
 
   /* Motion and touch metrics; sorbet-tokens.json is the shared contract. */
   --sorbet-duration-instant: 80ms;
@@ -209,7 +209,7 @@
   --sorbet-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
   --sorbet-shadow-md: 0 10px 30px -18px rgb(0 0 0 / 0.7);
   --sorbet-shadow-lg: 0 24px 48px -24px rgb(0 0 0 / 0.8);
-  --sorbet-scrim: rgb(0 0 0 / 0.6);
+  --sorbet-scrim: rgb(0 0 0 / 0.48);
 }
 
 /*

@@ -1,13 +1,18 @@
 import { desktopRecord } from '../domain/desktop-records';
+import type { Erased } from '../data/erase-types';
 import type { Database } from 'bun:sqlite';
 import { randomUUID } from 'node:crypto';
+import { followFields, followSchema } from '../facts/follow';
 import { withRecordScore } from '../data/record-scoring';
 import type { VersionContext } from '../data/history-types';
-import { type Field, fieldsSchema, LIMITS, type RecordData } from '../domain/fields';
+import { BIRTHDAY, birthdayField } from '../domain/birthday';
+import { REPEAT, REPEATS } from '../domain/repeat';
+import { type Field, fieldsSchema, LIMITS, type RecordData, sameValue } from '../domain/fields';
 import { type CollectionKind, DEFAULT_COLLECTIONS, isDefaultCollection } from '../domain/templates';
 import { LumenError } from '../errors';
 import { redactStoredText } from '../secrets/redact';
 import { LinkIndex } from './links';
+import { asTyped, recordsWith } from './word-filter';
 
 export interface Collection {
   id: string;
@@ -95,7 +100,7 @@ function cleanName(name: unknown) {
 }
 
 /** An icon is a Lucide component name; the interface falls back for names it does not ship. */
-function cleanIcon(icon: unknown): string | null {
+export function cleanIcon(icon: unknown): string | null {
   if (icon === null || icon === '') return null;
   if (typeof icon === 'string' && /^[A-Z][A-Za-z0-9]{0,63}$/.test(icon)) return icon;
   throw new LumenError('invalid_icon', 400, 'An icon name of 1 to 64 letters or digits is required');
@@ -106,9 +111,13 @@ export function readSetting(db: Database, key: string): string | null {
   return row?.value ?? null;
 }
 
+const ERASURES = 'erase.last';
+
 export class Store {
   readonly deviceId: string;
   readonly links: LinkIndex;
+  /** What was deleted for good since Lumen started, for windows that still hold words about it. Only ids, never text. */
+  erased: Erased = { stamp: '', records: [], chats: [] };
 
   constructor(
     readonly db: Database,
@@ -166,7 +175,49 @@ export class Store {
         }
       }
     }
+    this.addBirthdayOnce();
+    this.addRepeatOnce();
   }
+
+  /** Contacts made before the field existed get it last, once, unless they have one of their own. */
+  private addBirthdayOnce() {
+    if (this.db.query("SELECT 1 FROM meta WHERE key = 'birthday_added'").get()) return;
+    const row = this.db.query("SELECT fields FROM collections WHERE id = 'default-contacts' AND deleted = 0").get() as { fields: string } | null;
+    if (!row) return;
+    const fields = fieldsSchema.parse(JSON.parse(row.fields));
+    if (!birthdayField(fields)) {
+      const next = fieldsSchema.safeParse([...fields, BIRTHDAY]);
+      if (!next.success) return;
+      this.db.query("UPDATE collections SET fields = ? WHERE id = 'default-contacts'").run(JSON.stringify(next.data));
+    }
+    this.db.query("INSERT INTO meta (key, value) VALUES ('birthday_added', '1')").run();
+  }
+
+  /** Tasks and events made before repeats existed get the field last, once each. A field of the person's own with that key stays theirs. */
+  private addRepeatOnce() {
+    for (const id of Object.keys(REPEATS)) {
+      const marker = `repeat_added.${id}`;
+      if (this.db.query('SELECT 1 FROM meta WHERE key = ?').get(marker)) continue;
+      const row = this.db.query('SELECT fields FROM collections WHERE id = ? AND deleted = 0').get(id) as { fields: string } | null;
+      if (!row) continue;
+      const fields = fieldsSchema.parse(JSON.parse(row.fields));
+      if (!fields.some((field) => field.key === REPEAT.key)) {
+        const next = fieldsSchema.safeParse([...fields, REPEAT]);
+        if (!next.success) continue;
+        this.db.query('UPDATE collections SET fields = ? WHERE id = ?').run(JSON.stringify(next.data), id);
+      }
+      this.db.query("INSERT INTO meta (key, value) VALUES (?, '1')").run(marker);
+    }
+  }
+
+  /**
+   * Changes whenever a record is deleted for good, so work that read it before neither sends nor saves it. Kept in the
+   * database, as another process, such as the MCP server, may be the one that deletes.
+   */
+  get erasures(): string { return this.getSetting(ERASURES) ?? ''; }
+
+  /** Call it in the transaction that deletes. */
+  markErasure() { this.setSetting(ERASURES, randomUUID()); }
 
   /** A small setting kept in the database, such as a local provider's address. */
   getSetting(key: string) {
@@ -183,6 +234,13 @@ export class Store {
       .query(`${COLLECTION_SELECT} WHERE c.deleted = 0 ORDER BY c.created_at, c.rowid`)
       .all() as CollectionRow[];
     return rows.map(toCollection);
+  }
+
+  /** When each dataset, or a record in it, was last added, changed or deleted. Built-in ones nobody touched are left out. */
+  collectionChanges(): Record<string, number> {
+    const rows = this.db.query(`SELECT c.id, max(c.updated_at, coalesce((SELECT max(r.updated_at) FROM records r WHERE r.collection_id = c.id), 0)) AS at
+      FROM collections c WHERE c.deleted = 0`).all() as { id: string; at: number }[];
+    return Object.fromEntries(rows.filter((row) => row.at > 0).map((row) => [row.id, row.at]));
   }
 
   getCollection(id: string): Collection {
@@ -244,11 +302,27 @@ export class Store {
     if (!fields.success) {
       throw new LumenError('invalid_fields', 400, fields.error.issues[0]?.message);
     }
-    this.db
-      .query('UPDATE collections SET fields = ?, updated_at = ?, updated_by = ? WHERE id = ?')
-      .run(JSON.stringify(fields.data), this.after(current.updatedAt), this.deviceId, id);
+    this.db.transaction(() => {
+      this.db
+        .query('UPDATE collections SET fields = ?, updated_at = ?, updated_by = ? WHERE id = ?')
+        .run(JSON.stringify(fields.data), this.after(current.updatedAt), this.deviceId, id);
+      followSchema(this.db, id, fields.data, this.now());
+    })();
     this.reindex(id);
     return this.getCollection(id);
+  }
+
+  /** Gives a built-in collection the fields and choices an import brings. Those it has stay as they are. */
+  widenBuiltIn(id: string, input: Field[]) {
+    const current = this.getCollection(id);
+    const fields = fieldsSchema.parse(input);
+    const kept = current.fields.every((field, index) => fields[index]?.key === field.key && fields[index]!.type === field.type
+      && (field.options ?? []).every((option) => fields[index]!.options?.includes(option)));
+    if (!isDefaultCollection(id) || !kept) throw new LumenError('invalid_fields');
+    if (JSON.stringify(fields) === JSON.stringify(current.fields)) return;
+    this.db.query('UPDATE collections SET fields = ?, updated_at = ?, updated_by = ? WHERE id = ?')
+      .run(JSON.stringify(fields), this.after(current.updatedAt), this.deviceId, id);
+    this.reindex(id);
   }
 
   /** Deletion leaves an empty tombstone so that it can be synced. */
@@ -281,18 +355,15 @@ export class Store {
     const limit = Math.min(Math.max(options.limit ?? 100, 1), LIMITS.records);
     const offset = Math.max(options.offset ?? 0, 0);
     const search = options.search?.trim();
-    // Match values only, so a search for a field name does not match every row.
-    const filter = search
-      ? `AND EXISTS (SELECT 1 FROM json_each(records.data) j
-           WHERE CAST(j.value AS TEXT) LIKE ? ESCAPE '\\')`
-      : '';
-    const params: string[] = [collectionId];
-    if (search) params.push(`%${search.replace(/[\\%_]/g, '\\$&')}%`);
-    const where = `FROM records WHERE collection_id = ? AND deleted = 0 ${filter}`;
+    const found = search ? recordsWith(this.db, search, collectionId) : undefined;
+    const params: string[] = [collectionId, ...(found ? [JSON.stringify([...found.keys()])] : [])];
+    const where = `FROM records WHERE collection_id = ? AND deleted = 0 ${found ? 'AND id IN (SELECT value FROM json_each(?))' : ''}`;
+    // Records with the accents as typed come first, on every page.
+    const first = found ? 'id IN (SELECT value FROM json_each(?)) DESC, ' : '';
     const total = (this.db.query(`SELECT COUNT(*) AS n ${where}`).get(...params) as { n: number }).n;
     const rows = this.db
-      .query(`SELECT * ${where} ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?`)
-      .all(...params, limit, offset) as RecordRow[];
+      .query(`SELECT * ${where} ORDER BY ${first}created_at DESC, rowid DESC LIMIT ? OFFSET ?`)
+      .all(...params, ...(found ? [JSON.stringify(asTyped(found))] : []), limit, offset) as RecordRow[];
     return { records: rows.map(toRecord), total };
   }
 
@@ -306,24 +377,29 @@ export class Store {
 
   createRecords(
     collectionId: string, items: unknown[], actor: VersionContext['actor'] = 'user',
-    model?: string, options: { synthetic?: boolean } = {}
+    model?: string, options: { synthetic?: boolean; extra?: RecordData[]; before?: RecordData[] } = {}
   ): StoredRecord[] {
     const collection = this.getCollection(collectionId);
-    const parsed = items.map((item) => desktopRecord(collectionId, collection.fields, item));
-    for (const data of parsed) this.links.checkRelations(collection.fields, data);
+    // `extra` holds values without a field here, kept like those of a removed field.
+    const parsed = items.map((item, index) => ({ ...options.extra?.[index], ...desktopRecord(collectionId, collection.fields, item) }));
+    if (options.extra && parsed.some((data) => Buffer.byteLength(JSON.stringify(data)) > LIMITS.recordBytes)) {
+      throw new LumenError('invalid_record', 400, 'Record is larger than 64 KiB');
+    }
+    // `before` holds links that a record had already. One that is gone since does not stop the record, as when it is edited.
+    for (const [index, data] of parsed.entries()) this.links.checkRelations(collection.fields, data, options.before?.[index]);
     const synthetic = options.synthetic ? parsed.map(() => true) : undefined;
     const ids = this.insertRecords(collectionId, parsed, actor, { model, synthetic });
     return ids.map((id) => this.getRecord(id));
   }
 
   /** Snapshots can include values from fields that have since been edited or removed. */
-  importRecords(collectionId: string, records: RecordData[], ids?: string[], synthetic?: boolean[]) {
-    if (records.length) this.insertRecords(collectionId, records, 'import', { ids, synthetic });
+  importRecords(collectionId: string, records: RecordData[], ids?: string[], synthetic?: boolean[], createdAt?: number[]) {
+    if (records.length) this.insertRecords(collectionId, records, 'import', { ids, synthetic, createdAt });
   }
 
   private insertRecords(
     collectionId: string, parsed: RecordData[], actor: VersionContext['actor'],
-    options: { ids?: string[]; model?: string; synthetic?: boolean[] }
+    options: { ids?: string[]; model?: string; synthetic?: boolean[]; createdAt?: number[] }
   ) {
     const { fields } = this.getCollection(collectionId);
     const total = (
@@ -336,31 +412,54 @@ export class Store {
       `INSERT INTO records (id, collection_id, data, created_at, updated_at, updated_by, synthetic)
        VALUES (?, ?, ?, ?, ?, ?, ?)`
     );
-    return this.db.transaction(() =>
+    return this.db.transaction(() => this.links.adding(() =>
       parsed.map((data, index) => {
         const id = options.ids?.[index] ?? randomUUID();
         const time = this.now();
         withRecordScore(this, { id, collectionId, fields, data, actor, model: options.model }, () => {
-          insert.run(id, collectionId, JSON.stringify(data), time, time, this.deviceId, options.synthetic?.[index] ? 1 : 0);
+          insert.run(id, collectionId, JSON.stringify(data), options.createdAt?.[index] ?? time, time, this.deviceId, options.synthetic?.[index] ? 1 : 0);
           this.links.index({ id, collectionId, data }, fields);
         });
         return id;
       })
-    )();
+    ))();
   }
 
-  updateRecord(id: string, input: unknown, model?: string): StoredRecord {
+  updateRecord(id: string, input: unknown, model?: string, actor: VersionContext['actor'] = model ? 'model' : 'user'): StoredRecord {
     const current = this.getRecord(id);
     const { fields } = this.getCollection(current.collectionId);
     const data = desktopRecord(current.collectionId, fields, input, current.data);
-    this.links.checkRelations(fields, data);
-    withRecordScore(this, { id, collectionId: current.collectionId, fields, data, before: current.data, actor: model ? 'model' : 'user', model }, this.db.transaction(() => {
+    this.links.checkRelations(fields, data, current.data);
+    withRecordScore(this, { id, collectionId: current.collectionId, fields, data, before: current.data, actor, model }, this.db.transaction(() => {
       this.db
         .query('UPDATE records SET data = ?, updated_at = ?, updated_by = ? WHERE id = ?')
         .run(JSON.stringify(data), this.after(current.updatedAt), this.deviceId, id);
       this.links.index({ id, collectionId: current.collectionId, data }, fields);
+      followFields(this.db, id, data, actor, model, this.now());
     }));
     return this.getRecord(id);
+  }
+
+  /**
+   * Changes only the named fields. `base` holds the values they had when the person began: a field
+   * that got another value since is refused, and every other field keeps what it has now.
+   */
+  changeRecord(id: string, changes: unknown, base: unknown, model?: string): StoredRecord {
+    const plain = (input: unknown): input is RecordData => typeof input === 'object' && input !== null && !Array.isArray(input);
+    if (!plain(changes) || !plain(base)) throw new LumenError('invalid_request');
+    return this.db.transaction(() => {
+      const { data } = this.getRecord(id);
+      for (const [key, value] of Object.entries(changes)) {
+        if (!Object.hasOwn(base, key)) throw new LumenError('invalid_request');
+        if (!sameValue(data[key], base[key]) && !sameValue(data[key], value)) throw new LumenError('record_changed', 409);
+      }
+      return this.updateRecord(id, { ...data, ...changes }, model);
+    }).immediate();
+  }
+
+  /** A record that takes another's place keeps the day that one was made. */
+  keepCreated(id: string, createdAt: number) {
+    this.db.query('UPDATE records SET created_at = ? WHERE id = ?').run(createdAt, id);
   }
 
   /** Restores historical data on the current collection schema, retaining obsolete field values. */
@@ -373,6 +472,7 @@ export class Store {
         .run(JSON.stringify(data), this.after(current.updated_at), this.deviceId, id);
       this.links.index({ id, collectionId: collection.id, data }, collection.fields);
       if (reconnect && current.deleted) this.links.reconnect([id]);
+      followFields(this.db, id, data, 'user', undefined, this.now());
     })();
     return this.getRecord(id);
   }

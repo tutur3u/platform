@@ -27,6 +27,20 @@ describe('store', () => {
     ]);
   });
 
+  test('says when each dataset last changed, and leaves out the ones nobody touched', () => {
+    expect(app.store.collectionChanges()).toEqual({});
+    const own = app.store.createCollection({ name: 'Books', fields: [{ key: 'name', label: 'Name', type: 'text' }] });
+    const [record] = app.store.createRecords('default-notes', [{ title: 'Tea', body: '' }]);
+    app.db.query('UPDATE records SET updated_at = 2000 WHERE id = ?').run(record!.id);
+    app.db.query('UPDATE collections SET updated_at = 3000 WHERE id = ?').run(own.id);
+    expect(app.store.collectionChanges()).toEqual({ 'default-notes': 2000, [own.id]: 3000 });
+    // Deleting the only record is a change too.
+    app.store.deleteRecord(record!.id);
+    expect(app.store.collectionChanges()['default-notes']).toBeGreaterThan(2000);
+    app.store.deleteCollection(own.id);
+    expect(app.store.collectionChanges()[own.id]).toBeUndefined();
+  });
+
   test('data and device id survive reopening', () => {
     app.store.createRecords('default-notes', [{ title: 'Kept', body: 'text' }]);
     const device = app.store.deviceId;

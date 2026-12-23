@@ -61,14 +61,15 @@ test('the collection route sets name, fields and icon together or not at all', a
 
 test('dataset snapshots retain custom icons and accept older collections without an icon', () => {
   const dataset = app.store.createCollection({ name: 'Trips', fields, icon: 'Plane' });
+  app.store.createRecords(dataset.id, [{ [fields[0]!.key]: 'Harbour' }]);
   const snapshot = JSON.parse(exportData(app.store).content);
   const entry = snapshot.collections.find((item: { id: string }) => item.id === dataset.id);
   expect(entry.icon).toBe('Plane');
   const legacy = { ...entry, id: 'legacy', name: 'Legacy' };
   delete legacy.icon;
-  importData(app.store, JSON.stringify({ ...snapshot, collections: [entry, legacy] }));
+  importData(app.store, JSON.stringify({ ...snapshot, collections: [entry, legacy] }), 'add');
   const copies = app.store.listCollections().filter(({ id }) => id !== dataset.id);
-  expect(copies.find(({ name }) => name === 'Trips')?.icon).toBe('Plane');
+  expect(copies.find(({ name }) => name === 'Trips (imported)')?.icon).toBe('Plane');
   expect(copies.find(({ name }) => name === 'Legacy')?.icon).toBeNull();
 });
 
@@ -76,6 +77,7 @@ test('invalid imported icons roll back the whole snapshot', () => {
   const before = app.store.listCollections();
   const snapshot = JSON.parse(exportData(app.store).content);
   snapshot.collections.at(-1).icon = '../invalid';
-  expect(() => importData(app.store, JSON.stringify(snapshot))).toThrow();
+  // Said as what it is, not as something that went wrong.
+  expect(() => importData(app.store, JSON.stringify(snapshot))).toThrow('invalid_import');
   expect(app.store.listCollections()).toEqual(before);
 });

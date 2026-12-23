@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { outlives } from '../src/ui/mind-api';
 import { parseCsv, parseImport, parseJsonRows } from '../src/ui/lib/import-parse';
+import { planImport, withoutAdded } from '../src/ui/lib/import-plan';
 import { convertRecord, formatRecords, guessMapping, taskFields, taskStatus, withTags } from '../src/ui/lib/records';
 import type { Field } from '../src/ui/types';
 
@@ -115,4 +117,65 @@ describe('importing', () => {
     expect(parseImport('  [{"name":"x"}]').columns).toEqual(['name']);
     expect(parseImport('[]', 'people.json').rows).toEqual([]);
   });
+});
+
+describe('what an import does not take', () => {
+  const fields: Field[] = [
+    { key: 'name', label: 'Name', type: 'text' }, { key: 'due', label: 'Due', type: 'date' }, { key: 'price', label: 'Price', type: 'number' },
+    { key: 'level', label: 'Level', type: 'choice', options: ['Low', 'High'] }, { key: 'done', label: 'Done', type: 'boolean' }, { key: 'body', label: 'Body', type: 'longtext' },
+  ];
+  const mapping = Object.fromEntries(fields.map((field) => [field.key, field.key]));
+
+  test('is counted for each field before anything is added', () => {
+    const table = parseCsv([
+      'name,due,price,level,done,body,note',
+      'A,23/12/2026,"1,250,000",urgent,maybe,short,kept nowhere',
+      'B,24/12/2026,007,high,yes,,',
+      `C,2026-12-25,1.50,LOW,no,${'x'.repeat(20_001)},`,
+      'D,,,,,,',
+      ',26/12/2026,,,,,',
+    ].join('\n'));
+    const plan = planImport(table, fields, mapping);
+    expect(plan.items.map(({ data }) => data.name)).toEqual(['A', 'B', 'C', 'D']);
+    expect(plan.skipped).toBe(1);
+    expect(plan.unused).toEqual(['note']);
+    expect(plan.losses.map(({ field, kind, count, value }) => [field.key, kind, count, value.slice(0, 12)])).toEqual([
+      ['due', 'empty', 2, '23/12/2026'], ['price', 'empty', 1, '1,250,000'], ['price', 'changed', 1, '007'],
+      ['level', 'empty', 1, 'urgent'], ['done', 'empty', 1, 'maybe'], ['body', 'cut', 1, 'xxxxxxxxxxxx'],
+    ]);
+    // An empty cell is no zero.
+    expect(plan.items[3]!.data).toEqual({ name: 'D', due: null, price: null, level: null, done: false, body: '' });
+  });
+
+  test('is empty when every value fits', () => {
+    const plan = planImport(parseCsv('name,due,price,level,done,body\nA,2026-12-25,-3.5,High,true,text\n'), fields, mapping);
+    expect([plan.losses, plan.unused, plan.skipped]).toEqual([[], [], 0]);
+  });
+
+  test('includes values beyond the column names and rows beyond the limit', () => {
+    expect(parseCsv('name\nA,lost\nB,\n')).toEqual({ columns: ['name', 'Column 2'], rows: [{ name: 'A', 'Column 2': 'lost' }, { name: 'B', 'Column 2': '' }] });
+    const long = parseCsv(`name\n${'x\n'.repeat(20_003)}`);
+    expect([long.rows.length, long.over]).toEqual([20_000, 3]);
+    expect(parseJsonRows(JSON.stringify(Array.from({ length: 20_002 }, () => ({ name: 'x' })))).over).toBe(2);
+  });
+
+  test('a choice and a column name match in either form of their accents', () => {
+    const to: Field[] = [{ key: 'title', label: 'Tên', type: 'text' }, { key: 'state', label: 'Trạng thái', type: 'choice', options: ['Đã xong'] }];
+    const table = parseCsv('Tên,Trạng thái\nA,ĐÃ XONG\n'.normalize('NFD'));
+    const from: Field[] = table.columns.map((column) => ({ key: column, label: column, type: 'text' }));
+    const plan = planImport(table, to, guessMapping(from, to));
+    expect([plan.items[0]!.data, plan.losses]).toEqual([{ title: 'A', state: 'Đã xong' }, []]);
+  });
+
+  test('trying again after a stop adds only the rest', () => {
+    const table = parseCsv('name\nA\n""\nB\nC\n,\n');
+    const first = planImport(table, fields, mapping).items.slice(0, 2);
+    const rest = withoutAdded(table, new Set(first.map(({ row }) => row)));
+    expect(planImport(rest, fields, mapping).items.map(({ data }) => data.name)).toEqual(['C']);
+  });
+});
+
+test('a save on leaving uses the kind of request that outlives the page, up to the browser limit', () => {
+  expect(outlives({ about: 'x'.repeat(50_000) })).toBe(true);
+  expect(outlives({ about: 'ế'.repeat(25_000) })).toBe(false);
 });

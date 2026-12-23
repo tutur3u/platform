@@ -1,5 +1,6 @@
 import type { Store } from '../db/store';
 import { LumenError } from '../errors';
+import type { SkillFit } from '../studio/builtin';
 import { selectedVersions, studioContext } from '../studio/context';
 import { drafts } from './drafts';
 import type { ChatObservation } from './types';
@@ -24,8 +25,8 @@ export function checkChat(store: Store, id: string, observed: ChatObservation) {
 /** A revocation narrows this request permanently, including between outline and answer. */
 export function chatGuard(store: Store, id: string, observed: ChatObservation) {
   let allowed = observed;
-  return (answer = false) => store.db.transaction(() => {
+  return (answer = false, fit?: SkillFit) => store.db.transaction(() => {
     allowed = { ...allowed, studio: checkChat(store, id, allowed) };
-    return answer ? studioContext(store, id) : '';
+    return answer ? studioContext(store, id, fit) : '';
   })();
 }

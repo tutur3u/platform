@@ -7,19 +7,6 @@
   They use their own class names only, so no utility is overridden.
 */
 
-.keys-provider-badge {
-  display: flex;
-  align-items: center;
-  background: var(--muted);
-  color: var(--muted-foreground);
-  border-radius: 999px;
-  padding: 0.2rem 0.5rem;
-  font-size: 0.75rem;
-  line-height: 1rem;
-  max-width: 100%;
-  gap: 0.35rem;
-}
-
 .keys-empty {
   text-align: center;
   padding: 1rem;
@@ -114,3 +101,6 @@
 :root[data-ui="sorbet"] :where(.keys-command) {
   border-radius: var(--sorbet-control-radius, var(--radius));
 }
+
+/* An open dialog turns off presses on everything behind it. These messages lie above it. */
+.key-access-toast { pointer-events: auto !important; }

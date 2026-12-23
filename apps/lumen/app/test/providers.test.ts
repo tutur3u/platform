@@ -7,6 +7,7 @@ import { LLM_PROVIDERS, providerConnection } from '../src/llm/providers';
 import { type Fetch, pinnedFetch, secureInit } from '../src/net/pinned-fetch';
 import { containsSecret } from '../src/secrets/redact';
 import { buildAssets } from '../src/server/assets';
+import { dispatch } from '../src/server/router';
 import { startServer, TOKEN_HEADER } from '../src/server/server';
 import { newSessionToken } from '../src/server/token';
 import { canaryKey, memoryKeychain, temporaryHome } from './helpers';
@@ -152,6 +153,71 @@ describe('provider calls', () => {
       expect(call!.init.verbose).toBe(false);
     });
   }
+
+  describe('a model that thinks', () => {
+    const cut = (text?: string) => ({
+      candidates: [{ content: { role: 'model', parts: text === undefined ? [] : [{ text }] }, finishReason: 'MAX_TOKENS' }],
+      usageMetadata: { promptTokenCount: 10, thoughtsTokenCount: 4_000, totalTokenCount: 4_010 },
+    });
+    const ask = (more: object = {}, model = 'gemini-helium') => app.generation.workspaceText({ provider: 'google', model, system: 's', prompt: 'p', operation: 'process', ...more });
+    const config = (index: number) => JSON.parse(calls[index]!.body).generationConfig;
+    beforeEach(async () => { await app.secrets.set('google', canaryKey()); });
+
+    test('gets room for its thinking beside the reply, and an older one does not', async () => {
+      reply = () => Response.json(REPLIES.google);
+      await ask();
+      await ask({ moreRoom: true, effort: 'low' });
+      await ask({ moreRoom: true, effort: 'low' }, 'gemini-2.0-flash');
+      await generate('google', 'gemini-helium');
+      expect(calls.map((_, index) => config(index).maxOutputTokens)).toEqual([20_000, 36_000, 4_000, 18_100]);
+      expect([config(0).thinkingConfig, config(1).thinkingConfig, config(2).thinkingConfig]).toEqual([undefined, { thinkingLevel: 'low' }, undefined]);
+    });
+
+    test('a reply spent on thinking is its own failure, and Usage shows it with its cost', async () => {
+      reply = () => Response.json(cut());
+      expect(await code(ask())).toBe('model_output_limit');
+      expect(await code(generate('google', 'gemini-helium'))).toBe('model_output_limit');
+      expect(app.store.db.query('SELECT error_code AS code, output_tokens AS tokens FROM ai_usage').all()).toEqual([
+        { code: 'model_output_limit', tokens: 4_000 }, { code: 'model_output_limit', tokens: 4_000 }]);
+    });
+
+    test('half a reply is kept for a person and refused where all of it is needed', async () => {
+      reply = () => Response.json(cut('Half an ans'));
+      expect((await ask({ operation: 'generate' })).text).toBe('Half an ans');
+      expect(await code(ask())).toBe('model_output_limit');
+    });
+
+    test('a reply with nothing in it is recorded as a failure', async () => {
+      reply = () => Response.json({ candidates: [{ content: { role: 'model', parts: [] }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 1, totalTokenCount: 1 } });
+      expect(await code(ask())).toBe('generation_empty');
+      expect(app.store.db.query('SELECT error_code AS code FROM ai_usage').all()).toEqual([{ code: 'generation_empty' }]);
+    });
+
+    test('a suggestion for a record asks for little thinking and says why it failed', async () => {
+      const record = app.store.createRecords('default-tasks', [{ title: 'Call the caterer' }])[0]!;
+      app.store.setSetting('default.ask.provider', 'google');
+      app.store.setSetting('default.ask.model', 'gemini-helium');
+      reply = () => Response.json(cut());
+      const send = (method: string, path: string, body?: object) => dispatch(app.routes, new Request(`http://localhost/api/records/${record.id}/guidance${path}`, {
+        method, ...(body ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}) })) as Promise<any>;
+      await send('POST', '/generate', { provider: 'google', model: 'gemini-helium', locale: 'en' });
+      let ai: any;
+      for (let tries = 0; tries < 200; tries += 1) { ({ ai } = await send('GET', '')); if (!ai.working) break; await Bun.sleep(5); }
+      expect(ai.error).toBe('model_output_limit');
+      expect(calls).toHaveLength(1);
+      expect(config(0)).toMatchObject({ maxOutputTokens: 20_000, thinkingConfig: { thinkingLevel: 'low' } });
+    });
+
+    test('one that refuses the longer reply is asked plainly, once', async () => {
+      reply = () => calls.length === 1 ? Response.json({ error: { code: 400, message: 'no', status: 'INVALID_ARGUMENT' } }, { status: 400 }) : Response.json(REPLIES.google);
+      expect((await ask({ effort: 'low' })).text).toBe(answer);
+      expect(config(1)).toEqual({ maxOutputTokens: 4_000 });
+      calls = [];
+      reply = () => Response.json({ error: { code: 400, message: 'no', status: 'INVALID_ARGUMENT' } }, { status: 400 });
+      expect(await code(ask())).toBe('provider_rejected');
+      expect(calls).toHaveLength(2);
+    });
+  });
 
   test('every provider hands the SDK a model object, so the AI gateway is never used', () => {
     for (const provider of LLM_PROVIDERS) {

@@ -1,3 +1,5 @@
+import { BIRTHDAY } from '../domain/birthday';
+import { REPEAT } from '../domain/repeat';
 import type { Field } from '../domain/fields';
 import type { GenerateInput, Generator, Locale } from './types';
 
@@ -40,6 +42,8 @@ function value(field: Field, index: number, locale: Locale) {
       if (field.key === 'start_time') return `${String(8 + (index % 9)).padStart(2, '0')}:00`;
       if (field.key === 'end_time') return `${String(9 + (index % 9)).padStart(2, '0')}:00`;
       if (field.key === 'currency') return 'USD';
+      if (field.key === REPEAT.key) return null;
+      if (field.key === BIRTHDAY.key) return `${1980 + (index % 25)}-${String(1 + (index * 5) % 12).padStart(2, '0')}-${String(1 + (index * 7) % 28).padStart(2, '0')}`;
       return `${pick(words.subjects, index)} ${index + 1}`;
   }
 }

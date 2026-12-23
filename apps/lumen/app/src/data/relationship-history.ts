@@ -16,6 +16,11 @@ type EdgeRow = Graph['edges'][number] & { label: string };
 export class RelationshipHistory {
   constructor(private readonly db: Database) {}
 
+  /** Only says when the history begins. */
+  empty(start: number): RelationshipFrame {
+    return { start, at: start, edges: [], graph: { nodes: [], edges: [], truncated: false } };
+  }
+
   frame(start: number, at: number, since?: number, collectionId?: string, recordId?: string): RelationshipFrame {
     const nodes = this.nodes(at, collectionId);
     const baseline = since === undefined ? [] : this.nodes(since, collectionId);

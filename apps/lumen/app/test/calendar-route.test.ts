@@ -1,4 +1,4 @@
-import { sameData } from '../src/ui/routes/calendar/snapshot';
+import { asEdited, sameData } from '../src/ui/routes/calendar/snapshot';
 import { expect, test } from 'bun:test';
 import { openApp } from '../src/app';
 import {
@@ -13,6 +13,7 @@ import {
   today,
   validRange,
 } from '../src/ui/routes/calendar/dates';
+import type { RecordData } from '../src/domain/fields';
 import { memoryKeychain, temporaryHome } from './helpers';
 
 test('Monday grids cross year and leap month boundaries without overflow', () => {
@@ -109,10 +110,24 @@ test('an open editor detects intervening link and field changes before replacing
   expect(sameData(draft, { ...draft, extra: true })).toBe(false);
 });
 
+test('an event that was only opened counts as unchanged, and any typed value as a change', () => {
+  const stored = { title: 'Plan', start_date: '2026-12-24', end_date: '2026-12-24' };
+  const editor = { ...stored, details: '', start_time: null, end_time: null, tasks: null };
+  expect(sameData(asEdited(stored), editor)).toBe(true);
+  // A new event has no title yet.
+  expect(sameData(asEdited({ start_date: '2026-12-24', end_date: '2026-12-24' }), { ...editor, title: '' })).toBe(true);
+  const changes: RecordData[] = [{ title: 'Plan B' }, { details: 'typed' }, { start_time: '09:00' }, { tasks: 'a' }, { repeat: 'weekly' }];
+  for (const change of changes) {
+    expect(sameData(asEdited(stored), { ...editor, ...change })).toBe(false);
+  }
+});
+
 test('calendar restores only known view preferences', () => {
   for (const mode of ['month', 'week', 'agenda'] as const) expect(calendarMode(mode)).toBe(mode);
   expect(calendarMode(null)).toBe('month');
   expect(calendarMode('year')).toBe('month');
+  // A phone starts with the agenda whatever a wide screen keeps.
+  expect(calendarMode('week', true)).toBe('agenda');
 });
 
 test('agenda groups civil dates in order and sorts all-day before continuations and timed starts', () => {

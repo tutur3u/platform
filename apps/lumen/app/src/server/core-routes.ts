@@ -1,10 +1,14 @@
+import { convertRecords, undoConvert } from '../data/convert';
 import { HistoryStore } from '../data/history';
 import type { Store } from '../db/store';
 import { EXPORT_FORMATS, exportCollection, exportFileName } from '../domain/export';
 import { LIMITS } from '../domain/fields';
 import { resolveRelations } from '../domain/resolve-relations';
 import { LumenError } from '../errors';
+import { copyFacts, originFacts, originsFrom } from '../facts/copy';
 import type { GenerationService } from '../generate/service';
+import type { ModelChoices } from '../models/choices';
+import type { Place } from '../review/types';
 import { redactStoredText } from '../secrets/redact';
 import type { Logger } from '../logs/logger';
 import type { Route } from './router';
@@ -14,6 +18,7 @@ export interface CoreContext {
   generation: GenerationService;
   version: string;
   logger?: Logger;
+  choices?: ModelChoices;
   dataDir: string;
   /** Optional capabilities the UI shows sections for. */
   features: string[];
@@ -24,7 +29,13 @@ function generatedBy(body: Record<string, unknown>) {
   return redactStoredText(body.model) === body.model ? body.model : undefined;
 }
 
-export function coreRoutes({ store, generation, version, dataDir, features, logger }: CoreContext): Route[] {
+export function coreRoutes({ store, generation, version, dataDir, features, logger, choices }: CoreContext): Route[] {
+  // Who picks a model says where it was shown to run, as a server's address can change behind an open page.
+  const checked = (id: string, body: Record<string, unknown>) => {
+    const request = generateRequest(id, body);
+    if (body.place !== undefined && !choices?.still({ provider: request.provider, model: request.model ?? '', place: body.place as Place })) throw new LumenError('suggest_model_changed', 409);
+    return request;
+  };
   return [
     {
       method: 'GET',
@@ -36,7 +47,21 @@ export function coreRoutes({ store, generation, version, dataDir, features, logg
         providers: await generation.providers(),
       }),
     },
+    {
+      // One short question with no records in it, to see that a model answers and how fast.
+      method: 'POST', path: '/api/models/test', bodyLimit: 1024,
+      handle: async ({ body, signal }) => {
+        if (typeof body.provider !== 'string' || typeof body.model !== 'string') throw new LumenError('invalid_request');
+        const started = performance.now();
+        const { model } = await generation.workspaceText({
+          provider: body.provider, model: body.model, operation: 'ask',
+          system: 'This is a connection check. Reply with one short word.', prompt: 'Reply with OK.',
+        }, signal);
+        return { model, ms: Math.round(performance.now() - started) };
+      },
+    },
     { method: 'GET', path: '/api/collections', handle: () => store.listCollections() },
+    { method: 'GET', path: '/api/collections/changes', handle: () => store.collectionChanges() },
     {
       method: 'POST',
       path: '/api/collections',
@@ -84,6 +109,8 @@ export function coreRoutes({ store, generation, version, dataDir, features, logg
     {
       method: 'POST',
       path: '/api/collections/:id/records/bulk',
+      // A thousand rows, each with the longest source, still fit.
+      bodyLimit: 8 * 1024 * 1024,
       handle: ({ params, body }) => {
         if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > LIMITS.bulk) {
           throw new LumenError('invalid_request');
@@ -95,9 +122,14 @@ export function coreRoutes({ store, generation, version, dataDir, features, logg
             ? resolveRelations(store.getCollection(collectionId).fields, body.items, (target) => store.links.titlesInOrder(target))
             : undefined;
           const actor = source === 'import' ? 'import' : body.source === 'generate' ? 'model' : 'user';
-          const records = store.createRecords(collectionId, resolved?.records ?? body.items, actor, generatedBy(body), {
-            synthetic: actor === 'model' && body.synthetic === true,
-          });
+          const items = resolved?.records ?? body.items as unknown[];
+          const create = () => store.createRecords(collectionId, items, actor, generatedBy(body), { synthetic: actor === 'model' && body.synthetic === true });
+          const origins = body.origins === undefined || source !== 'import' ? undefined : originsFrom(body.origins, items.length);
+          const records = origins ? store.db.transaction(() => {
+            const made = create();
+            originFacts(store, made, origins);
+            return made;
+          }).immediate() : create();
           logger?.log('info', source, 'records_bulk', 'Added records', { collectionId, count: records.length });
           return resolved ? { records, unresolved: resolved.unresolved } : records;
         } catch (error) {
@@ -121,6 +153,8 @@ export function coreRoutes({ store, generation, version, dataDir, features, logg
       path: '/api/records/undo-delete',
       handle: ({ body }) => new HistoryStore(store).undoDelete(body.items),
     },
+    { method: 'POST', path: '/api/collections/:id/convert', handle: ({ params, body }) => convertRecords(store, params.id!, body) },
+    { method: 'POST', path: '/api/records/undo-convert', handle: ({ body }) => undoConvert(store, body) },
     {
       method: 'POST',
       path: '/api/records/duplicate',
@@ -131,7 +165,9 @@ export function coreRoutes({ store, generation, version, dataDir, features, logg
         }
         return store.db.transaction(() => ids.map((id) => {
           const record = store.getRecord(id);
-          return store.createRecords(record.collectionId, [record.data], 'user', undefined, { synthetic: record.synthetic })[0]!;
+          const copy = store.createRecords(record.collectionId, [record.data], 'user', undefined, { synthetic: record.synthetic })[0]!;
+          copyFacts(store, record.id, copy.id);
+          return copy;
         })).immediate();
       },
     },
@@ -158,7 +194,12 @@ export function coreRoutes({ store, generation, version, dataDir, features, logg
     {
       method: 'PUT',
       path: '/api/records/:id',
-      handle: ({ params, body }) => store.updateRecord(params.id as string, body.data, generatedBy(body)),
+      // `changes` with the values they replace is safe beside other edits. Whole `data` replaces every field: an editor
+      // that sends the revision it read is told when the record changed meanwhile.
+      handle: ({ params, body }) => body.changes !== undefined ? store.changeRecord(params.id!, body.changes, body.base, generatedBy(body)) : store.db.transaction(() => {
+        if (body.updatedAt !== undefined && store.getRecord(params.id!).updatedAt !== body.updatedAt) throw new LumenError('record_changed', 409);
+        return store.updateRecord(params.id as string, body.data, generatedBy(body));
+      }).immediate(),
     },
     {
       method: 'DELETE',
@@ -185,12 +226,12 @@ export function coreRoutes({ store, generation, version, dataDir, features, logg
     {
       method: 'POST',
       path: '/api/collections/:id/generate',
-      handle: ({ params, body, signal }) => generation.run(generateRequest(params.id as string, body), signal),
+      handle: ({ params, body, signal }) => generation.run(checked(params.id as string, body), signal),
     },
     {
       method: 'POST',
       path: '/api/collections/:id/generate/stream',
-      handle: ({ params, body, signal }) => generation.stream(generateRequest(params.id as string, body), signal),
+      handle: ({ params, body, signal }) => generation.stream(checked(params.id as string, body), signal),
     },
     {
       method: 'POST',

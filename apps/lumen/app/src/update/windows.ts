@@ -349,7 +349,7 @@ export async function updateWindowsFromRelease(
         // Ignore transient Windows antivirus handles on the empty staging folder.
       }
     }
-  });
+  }, true);
 }
 
 export async function windowsUpdate(current: string, args: string[]): Promise<void> {

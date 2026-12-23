@@ -8,7 +8,7 @@
  */
 const LINE_EXEMPTIONS = new Map([
   [
-    'apps/lumen/app/src/data/text-extract.ts',
+    'apps/lumen/app/src/data/document-parse.ts',
     {
       reason:
         'Spreadsheet importer: exceljs only reads an uploaded workbook here; it writes no sheet.',

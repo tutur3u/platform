@@ -206,6 +206,14 @@ describe('populate runner', () => {
     }
   });
 
+  test('a run that stops because its key or model could not be used cost nothing for that request', async () => {
+    for (const code of ['key_denied', 'key_changed', 'keychain_unavailable', 'generate_no_model', 'suggest_model_changed']) {
+      const { handle, calls } = run({ batches: 3, maxCostUsd: 1 }, [ok(['Priced']), error(code), ok(['Never'])]);
+      expect(await handle.done).toMatchObject({ reason: 'fatal', error: code, unpriced: false, costUsd: 0.01 });
+      expect(calls).toHaveLength(2);
+    }
+  });
+
   test('missing, invalid and partial charges cannot start another capped request', async () => {
     const replies: Reply[] = [
       { items: [], skipped: 1 },

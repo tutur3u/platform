@@ -1,12 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { Store } from '../db/store';
+import { LIMITS } from '../domain/fields';
 import { LumenError } from '../errors';
+import { modelSetting } from '../generate/chosen-model';
 import type { GenerationService } from '../generate/service';
+import { Eraser } from '../data/erase';
 import { HistoryStore } from '../data/history';
 import { LensStore } from '../data/lenses';
 import type { MediaExtraction } from '../data/media';
 import { DataProcessing } from '../data/process';
+import { RecordTimelines } from '../data/record-timeline';
 import { RelationshipHistory } from '../data/relationship-history';
 import { exportResearch } from '../data/research-export';
 import { RawStore } from '../data/raw-store';
@@ -25,6 +29,10 @@ const intake = modelChoice.extend({
   name: z.string().max(200).optional(), origin: z.string().max(1_000).optional(),
   prepare: z.boolean().optional(), review: z.boolean().optional(),
 });
+const eraseChoice = z.strictObject({
+  token: z.string().length(64), confirm: z.literal(true),
+  chats: z.array(z.string().min(1).max(160)).max(1_000).default([]), backup: z.boolean().default(false),
+});
 const mediaChoice = z.object({
   provider: z.enum(['google', 'openai']).optional(), consent: z.boolean().optional(), locale: z.string().max(10).optional(),
 });
@@ -40,6 +48,9 @@ export function dataRoutes(home: string, store: Store, generation: GenerationSer
   const lenses = new LensStore(store);
   const history = new HistoryStore(store);
   const links = new RelationshipHistory(store.db);
+  const timelines = new RecordTimelines(store);
+  const eraser = new Eraser(home, store, raw);
+  eraser.finish();
   const processing = new DataProcessing(store, raw, lenses, generation);
 
   const routes: Route[] = [
@@ -62,6 +73,8 @@ export function dataRoutes(home: string, store: Store, generation: GenerationSer
       method: 'POST', path: '/api/data/raw', bodyLimit: Math.ceil(RAW_MAX_BYTES * 4 / 3) + 2_048,
       handle: async ({ body, signal }) => {
         const input = valid(intake, body);
+        // Taken before anything is fetched, written or asked for.
+        const setting = modelSetting(store, 'generate');
         const lens = input.lensId ? lenses.get(input.lensId) : lenses.forCollection(input.collectionId);
         let title = input.name?.trim() ?? '';
         let origin = input.origin?.trim() ?? '';
@@ -79,7 +92,7 @@ export function dataRoutes(home: string, store: Store, generation: GenerationSer
           if (type.media) error = 'data_media_needs_setup';
           else {
             try {
-              text = (await extractDocument(bytes, mime)).text;
+              text = (await extractDocument(bytes, mime, signal)).text;
               if (!text.trim()) error = 'data_empty_text';
             } catch (failure) { error = failure instanceof LumenError ? failure.code : 'data_file_invalid'; }
           }
@@ -88,7 +101,7 @@ export function dataRoutes(home: string, store: Store, generation: GenerationSer
           bytes = result.bytes;
           mime = result.mime;
           origin = result.url;
-          const read = await extractDocument(bytes, mime);
+          const read = await extractDocument(bytes, mime, signal);
           title ||= read.title ?? result.title;
           text = read.text;
           if (read.site || read.date) {
@@ -97,7 +110,7 @@ export function dataRoutes(home: string, store: Store, generation: GenerationSer
         } else if (input.source === 'synthetic') {
           if (!input.provider || input.value.length > 4_000) throw new LumenError('invalid_instruction');
           const result = await generation.workspaceText({
-            provider: input.provider, model: input.model ?? '', operation: 'generate', datasetId: input.collectionId, lensId: lens.id,
+            provider: input.provider, model: input.model ?? '', setting, operation: 'generate', datasetId: input.collectionId, lensId: lens.id,
             system: 'Create a single fictional example of raw material such as an email, note or transcript. Use invented identities. Return only the raw material.',
             prompt: JSON.stringify({ instruction: input.value, lens, collection: store.getCollection(input.collectionId).name, locale: input.locale }),
           }, signal);
@@ -120,15 +133,17 @@ export function dataRoutes(home: string, store: Store, generation: GenerationSer
             raw.extracted(result.input.id, null, error instanceof LumenError ? error.code : 'data_media_extract_failed');
           }
         }
+        // The whole text stays with the input, but a record made from it holds only the beginning.
+        const reply = () => ({ ...result, input: { ...raw.get(result.input.id), cut: (raw.detail(result.input.id).text?.trim().length ?? 0) > LIMITS.longtext } });
         if (input.prepare && !result.duplicate && raw.detail(result.input.id).text?.trim()) {
           try {
-            const draft = await processing.prepare(result.input.id, input, signal);
+            const draft = await processing.prepare(result.input.id, input, signal, setting);
             if (input.review === false && input.source !== 'synthetic') processing.approve(draft.id);
           } catch (error) {
-            return { ...result, processingError: error instanceof LumenError ? error.code : 'data_processing_failed' };
+            return { ...reply(), processingError: error instanceof LumenError ? error.code : 'data_processing_failed' };
           }
         }
-        return { ...result, input: raw.get(result.input.id) };
+        return reply();
       },
     },
     {
@@ -154,7 +169,7 @@ export function dataRoutes(home: string, store: Store, generation: GenerationSer
     { method: 'PUT', path: '/api/collections/:id/lens', handle: ({ params, body }) => lenses.assign(params.id!, String(body.id ?? '')) },
     {
       method: 'GET', path: '/api/data/relationships',
-      handle: ({ query }) => links.frame(history.start, integer(query.get('at')) ?? Date.now(),
+      handle: ({ query }) => query.get('only') === 'start' ? links.empty(history.start) : links.frame(history.start, integer(query.get('at')) ?? Date.now(),
         integer(query.get('since')) ?? undefined, query.get('collection') ?? undefined, query.get('record') ?? undefined),
     },
     {
@@ -165,8 +180,13 @@ export function dataRoutes(home: string, store: Store, generation: GenerationSer
         return history.at(params.id!, at);
       },
     },
+    { method: 'GET', path: '/api/records/:id/history/version/:version', handle: ({ params }) => ({ data: history.find(params.id!, integer(params.version ?? null) ?? -1).data }) },
     { method: 'GET', path: '/api/records/:id/history', handle: ({ params, query }) => history.list(params.id!, integer(query.get('before')) ?? undefined) },
-    { method: 'POST', path: '/api/records/:id/history/restore', handle: ({ params, body }) => history.restore(params.id!, integer(body.id) ?? -1) },
+    { method: 'POST', path: '/api/records/:id/history/restore', handle: ({ params, body }) => history.restoreWithUndo(params.id!, integer(body.id) ?? -1, integer(body.expect) ?? undefined) },
+    { method: 'GET', path: '/api/records/:id/timeline', handle: ({ params, query }) => timelines.read(params.id!, query.get('before')) },
+    { method: 'GET', path: '/api/deleted-records', handle: ({ query }) => eraser.deleted(Math.min(integer(query.get('limit')) ?? 20, 1_000)) },
+    { method: 'GET', path: '/api/records/:id/erase', handle: ({ params }) => eraser.plan(params.id!) },
+    { method: 'POST', path: '/api/records/:id/erase', handle: ({ params, body }) => eraser.erase(params.id!, valid(eraseChoice, body)) },
     {
       method: 'GET', path: '/api/collections/:id/snapshot',
       handle: ({ params, query }) => history.snapshot(params.id!, integer(query.get('at')) ?? Date.now()),

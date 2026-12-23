@@ -9,7 +9,9 @@
   the mobile dock). For a rounded rectangle, set --bar-radius-max to a length
   (for example 1rem); --radius-bar-inner follows.
 
-  Segmented track (Tabs list): the same rule with its own padding.
+  Segmented track (Tabs list, and any row of switches with data-segments):
+  the same rule with its own padding. data-segments="outline" is a track with
+  a border, whose width counts too.
 */
 
 :root {
@@ -86,4 +88,41 @@
     --button-radius: var(--radius-bar-inner);
     --field-radius: var(--radius-bar-inner);
   }
+}
+
+/*
+  Tracks. Unlayered, so the rounded utilities of the buttons inside give way
+  in every design and no page needs a radius of its own.
+*/
+:root [data-segments] {
+  --segment-border: 0px;
+  --radius-segment-inner: max(
+    0.125rem,
+    calc(
+      var(--radius-segment) - var(--segment-padding) - var(--segment-border)
+    )
+  );
+  border-radius: var(--radius-segment);
+  padding: var(--segment-padding);
+}
+
+:root [data-segments="outline"] {
+  --segment-padding: 0.125rem;
+  --segment-border: 1px;
+  border: var(--segment-border) solid var(--border);
+}
+
+:root [data-slot="tabs-list"] {
+  border-radius: var(--radius-segment);
+}
+
+:root [data-segments] > *,
+:root [data-slot="tabs-list"] > [data-slot="tabs-trigger"] {
+  --button-radius: var(--radius-segment-inner);
+  border-radius: var(--radius-segment-inner);
+}
+
+:root [data-slot="floating-bar"] [data-slot="button"] {
+  --button-radius: var(--radius-bar-inner);
+  border-radius: var(--radius-bar-inner);
 }

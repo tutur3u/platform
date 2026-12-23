@@ -43,6 +43,8 @@ export function parseSidebarLayout(raw: string | null): SidebarLayout {
 }
 
 let current: SidebarLayout | null = null;
+/** The rail the button or the shortcut last opened from. Any other change of mode is a new choice and forgets it. */
+let rail: SidebarMode = 'collapsed';
 const listeners = new Set<() => void>();
 
 function snapshot() {
@@ -57,6 +59,7 @@ export function setSidebarLayout(next: Partial<SidebarLayout>, persist = true) {
     width: next.width === undefined ? base.width : clampSidebarWidth(next.width),
   };
   if (value.mode === base.mode && value.width === base.width) return;
+  if (value.mode !== base.mode) rail = 'collapsed';
   current = value;
   if (persist) writePreference(KEY, JSON.stringify(value));
   for (const listener of listeners) listener();
@@ -89,8 +92,34 @@ export function sidebarWidthForKey(width: number, key: string, shift: boolean): 
   return null;
 }
 
+/** Dragged this narrow, the sidebar becomes the rail. */
+export const SIDEBAR_SNAP = 160;
+
+/** The layout while its edge is dragged by `moved` pixels from where it was. Collapsing keeps the width it had. */
+export function sidebarForDrag(start: SidebarLayout, moved: number): SidebarLayout {
+  // The panel over the page only changes its width.
+  if (start.mode === 'hover') return { mode: 'hover', width: clampSidebarWidth(start.width + moved) };
+  const edge = (start.mode === 'expanded' ? start.width : SIDEBAR_RAIL) + moved;
+  return edge < SIDEBAR_SNAP ? { mode: 'collapsed', width: start.width } : { mode: 'expanded', width: clampSidebarWidth(edge) };
+}
+
+/** What a key does on the sidebar's edge: Enter collapses or expands it, and so do the arrows past its bounds. */
+export function sidebarForKey({ mode, width }: SidebarLayout, key: string, shift: boolean): SidebarLayout | null {
+  if (mode === 'collapsed') return key === 'Enter' || key === 'ArrowRight' ? { mode: 'expanded', width } : null;
+  if (mode === 'expanded' && (key === 'Enter' || (key === 'ArrowLeft' && width === SIDEBAR_MIN))) return { mode: 'collapsed', width };
+  const next = sidebarWidthForKey(width, key, shift);
+  return next === null ? null : { mode, width: next };
+}
+
+/** Between the full sidebar and the rail, as a double click on the edge and the shortcut do. Closing goes back to the rail it opened from. */
+export function toggleSidebar() {
+  const { mode } = snapshot();
+  setSidebarLayout({ mode: mode === 'expanded' ? rail : 'expanded' });
+  if (mode !== 'expanded') rail = mode;
+}
+
 const RETURN_KEY = preferenceKey('lumen.chatReturn');
-const RETURN_DEFAULT = '/data';
+const RETURN_DEFAULT = '/explorer';
 let returnHref: string | null = null;
 
 /** A route Chat's Back may return to: an in-app path outside Chat. */
@@ -115,7 +144,7 @@ export function rememberReturn(href: string) {
   }
 }
 
-/** Where Chat's Back goes: the last page outside Chat, or Data. */
+/** Where Chat's Back goes: the last page outside Chat, or Explorer. */
 export function chatReturnTarget(): string {
   if (isReturnTarget(returnHref)) return returnHref;
   try {

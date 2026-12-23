@@ -72,6 +72,7 @@ test('settings have typed defaults and accept only validated partial writes', as
     values: {
       'default.generate.provider': null, 'default.generate.model': null,
       'default.ask.provider': null, 'default.ask.model': null,
+      'default.suggest.provider': null, 'default.suggest.model': null, 'default.connect.provider': null, 'default.connect.model': null,
       'embeddings.provider': 'builtin', 'embeddings.model': 'embeddinggemma-2-q8_0',
       'retrieval.method': 'classic',
       'ui.density': 'comfortable', 'updates.channel': 'main', 'updates.autoCheck': false,
@@ -81,6 +82,7 @@ test('settings have typed defaults and accept only validated partial writes', as
   const values = {
     'default.generate.provider': 'openai', 'default.generate.model': 'generator',
     'default.ask.provider': 'ollama', 'default.ask.model': 'reader',
+    'default.suggest.provider': 'google', 'default.suggest.model': 'suggester', 'default.connect.provider': 'lmstudio', 'default.connect.model': 'connector',
     'embeddings.provider': 'ollama', 'embeddings.model': 'embedding-test',
     'retrieval.method': 'hybrid',
     'ui.density': 'compact', 'updates.channel': 'main', 'updates.autoCheck': true,
@@ -173,28 +175,30 @@ test('data export imports as new datasets, preserving field edits and record ord
   const document = JSON.parse(exported.content);
   expect(Object.keys(document)).toEqual(['format', 'version', 'exportedAt', 'collections']);
   expect(document).toMatchObject({ format: 'lumen-export', version: 1 });
-  expect(Object.keys(document.collections[0])).toEqual(['id', 'recordIds', 'name', 'kind', 'fields', 'records']);
+  expect(Object.keys(document.collections[0])).toEqual(['id', 'recordIds', 'createdAt', 'name', 'kind', 'fields', 'records']);
   expect(document.collections[0].records).toEqual([{ title: 'Built-in note', body: 'Retain text [redacted]', tags: null }]);
   expect(exported.content).not.toContain(key);
   expect(exported.content).not.toContain('logs.verbose');
   expect(exported.content).not.toContain('A log to exclude');
 
-  expect(await json('/api/data/import', 'POST', { content: exported.content })).toEqual({ collections: 6, records: 3 });
+  const again = await request('/api/data/import', 'POST', { content: exported.content });
+  expect(again.status).toBe(409);
+  expect(await again.json()).toMatchObject({ error: 'import_same' });
+  expect((await request('/api/data/import', 'POST', { content: exported.content, same: 'other' })).status).toBe(400);
+  expect((await json('/api/data/import/preview', 'POST', { content: exported.content })).collections).toContainEqual({ name: 'Notes', into: 'default-notes', records: 1, same: 1, added: [] });
+  expect(app.store.getCollection('default-notes').count).toBe(1);
+  expect(await json('/api/data/import', 'POST', { content: exported.content, same: 'add' })).toEqual({ collections: 2, records: 3, same: 0 });
   const fresh = app.store.listCollections().filter(({ id }) => !id.startsWith('default-') && id !== dataset.id);
   expect(fresh.map(({ name, kind }) => ({ name, kind }))).toEqual([
-    { name: 'Notes (imported)', kind: 'dataset' },
-    { name: 'Tasks (imported)', kind: 'dataset' },
-    { name: longName.slice(0, 109) + ' (imported)', kind: 'dataset' },
-    { name: 'Events', kind: 'dataset' },
-    { name: 'Transactions', kind: 'dataset' },
-    { name: 'Projects', kind: 'dataset' },
+    { name: 'Projects (imported)', kind: 'dataset' },
   ]);
-  const restored = fresh[5]!;
+  const restored = fresh[0]!;
   expect(restored.fields).toEqual([{ key: 'new_title', label: 'New title', type: 'text' }]);
   expect(app.store.listRecords(restored.id).records.map(({ data }) => data)).toEqual([
     { title: 'Second', historic: null }, { title: 'First', historic: 'original value' },
   ]);
-  expect(app.store.getCollection('default-notes').count).toBe(1);
+  expect(app.store.getCollection('default-notes').count).toBe(2);
+  expect(app.store.getCollection('default-contacts').name).toBe(longName);
 });
 
 test('data import enforces record and collection limits and rolls back the whole transaction', async () => {
@@ -204,15 +208,16 @@ test('data import enforces record and collection limits and rolls back the whole
   expect(app.store.listCollections()).toHaveLength(5);
 
   const fields = [{ key: 'title', label: 'Title', type: 'text' }];
-  for (let count = 5; count < LIMITS.collections - 1; count += 1) {
+  for (let count = 5; count < LIMITS.collections; count += 1) {
     app.store.createCollection({ name: 'Existing', fields });
   }
   document.collections[0].records = [{ title: 'Will be rolled back' }];
+  document.collections.push({ name: 'One too many', kind: 'dataset', fields, records: [] });
   const response = await request('/api/data/import', 'POST', { content: JSON.stringify(document) });
   expect(response.status).toBe(400);
   expect(await response.json()).toMatchObject({ error: 'limit_reached' });
-  expect(app.store.listCollections()).toHaveLength(LIMITS.collections - 1);
-  expect(app.store.listCollections().some(({ name }) => name.endsWith('(imported)'))).toBe(false);
+  expect(app.store.listCollections()).toHaveLength(LIMITS.collections);
+  expect(app.store.getCollection('default-notes').count).toBe(0);
 });
 
 test('data transfer supports archives larger than the ordinary request limit', async () => {
@@ -222,9 +227,9 @@ test('data transfer supports archives larger than the ordinary request limit', a
   })));
   const { content } = await json('/api/data/export');
   expect(Buffer.byteLength(content)).toBeGreaterThan(1024 * 1024);
-  const ordinary = await request('/api/collections/default-notes/records/bulk', 'POST', { content });
+  const ordinary = await request('/api/collections/default-notes/records', 'POST', { content });
   expect(ordinary.status).toBe(413);
-  expect(await json('/api/data/import', 'POST', { content })).toEqual({ collections: 5, records: 60 });
+  expect(await json('/api/data/import', 'POST', { content, same: 'add' })).toEqual({ collections: 1, records: 60, same: 0 });
 });
 
 test('manual backups are private SQLite snapshots and the list keeps the newest five', async () => {

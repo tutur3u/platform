@@ -257,6 +257,25 @@ describe('structured output from a local model', () => {
     expect(chats.map((entry) => Boolean(entry.body?.response_format))).toEqual([true, false]);
   });
 
+  test('background text asks for its JSON schema, and once more without one when the server refuses it', async () => {
+    const format = { name: 'picture', schema: { type: 'object', properties: { summary: { type: 'string' } } } };
+    const request = { provider: 'ollama', model: 'llama3.2', system: 'Reply with JSON.', prompt: 'Records', operation: 'process', background: true } as const;
+    for (const reply of ['follows', 'refuses', 'empty'] as const) {
+      const { fetcher, seen } = fakeServer({
+        '/v1/chat/completions': (body) => body?.response_format && reply === 'refuses' ? json({ error: 'response_format not supported' }, 400)
+          : completion(body?.response_format && reply === 'empty' ? '' : '{"summary":"Two notes"}', body),
+      });
+      const app = openTestApp(fetcher);
+      expect((await app.generation.workspaceText({ ...request, format })).text).toBe('{"summary":"Two notes"}');
+      const chats = seen.filter((entry) => entry.url.endsWith('/chat/completions'));
+      expect(chats.map((entry) => Boolean(entry.body?.response_format))).toEqual(reply === 'follows' ? [true] : [true, false]);
+      expect(chats[0]?.body?.response_format).toMatchObject({ type: 'json_schema', json_schema: { name: 'picture', schema: format.schema } });
+      seen.length = 0;
+      await app.generation.workspaceText(request);
+      expect(seen.find((entry) => entry.url.endsWith('/chat/completions'))?.body?.response_format).toBeUndefined();
+    }
+  });
+
   test('a reply that never fits ends as generation_empty, not a crash', async () => {
     const { fetcher } = fakeServer({
       '/v1/chat/completions': (body) => (body?.response_format ? json({}, 400) : completion('I cannot do that.', body)),

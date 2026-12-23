@@ -3,6 +3,7 @@ const fs=require('node:fs')
 const {randomUUID}=require('node:crypto')
 const {join}=require('node:path')
 const {readStatus}=require('./updates.cjs')
+const {unsaved,mayLeave}=require('./leave.cjs')
 function install(win,root,origin,finish) {
   const wc=win.webContents
   const prefs=join(root,'preferences.json')
@@ -19,7 +20,7 @@ function install(win,root,origin,finish) {
     const revision=result.feed?.revision
     if(seen!==undefined && revision && result.feed.phase==='ready' &&
         (seen?.revision!==revision || seen.phase!=='ready') && Notification.isSupported())
-      new Notification({title:app.name,body:'A private preview is ready for review.'}).show()
+      new Notification({title:app.name,body:'A new preview is ready.'}).show()
     seen=result.feed
     return result
   }
@@ -33,7 +34,7 @@ function install(win,root,origin,finish) {
         {label:'Updates',click:route('updates')},{role:'quit'}]},
       {role:'editMenu'},
       {label:'Workspace',submenu:[{label:'Graph',accelerator:'CmdOrCtrl+Shift+G',click:route('graph')},
-        {label:'Changelog',click:route('changelog')},{label:'Local AI',click:route('settings?settingsTab=local')}]},
+        {label:'Changelog',click:route('changelog')},{label:'Models',click:route('settings?settingsTab=local')}]},
       {role:'windowMenu'}
     ]))
   }
@@ -62,11 +63,15 @@ function install(win,root,origin,finish) {
     if(asking) return false
     asking=true
     try {
-      const {response}=await dialog.showMessageBox(win,{message:'Restart the current private build?',
-        detail:'Save your work first. This will not switch builds.',buttons:['Cancel','Restart'],cancelId:0,defaultId:0})
-      if(response!==1 || win.isDestroyed()) return false
+      // One question: about unsaved text when there is any, and otherwise about the restart itself.
+      const sure=await unsaved(win)
+        ?await mayLeave(win,dialog,app.getLocale().startsWith('vi'))
+        :(await dialog.showMessageBox(win,{message:'Restart this build?',
+          detail:'Save your work first. This will not switch builds.',buttons:['Cancel','Restart'],cancelId:0,defaultId:0})).response===1
+      if(!sure || win.isDestroyed()) return false
+      // Only once it is certain: a relaunch that was asked for would also follow the next ordinary quit.
       app.relaunch()
-      void finish(0)
+      void finish(0,false,true)
       return true
     } finally { asking=false }
   })

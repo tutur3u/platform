@@ -1,3 +1,3 @@
-export function LumenLogo() {
-  return <img className="size-7 shrink-0" src="/assets/lumen.svg" alt="" />;
+export function LumenLogo({ className = 'size-7' }: { className?: string }) {
+  return <img className={`shrink-0 ${className}`} src="/assets/lumen.svg" alt="" />;
 }

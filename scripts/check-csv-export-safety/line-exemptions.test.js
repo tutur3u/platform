@@ -8,7 +8,7 @@ const { LINE_EXEMPTIONS, rules } = require('./test-fixture.js');
 const ROOT = path.resolve(__dirname, '../..');
 const SNIFF = 'packages/research-ingest/src/sniff.ts';
 const RENDER = 'packages/research-generator/src/render/documents.ts';
-const EXTRACT = 'apps/lumen/app/src/data/text-extract.ts';
+const EXTRACT = 'apps/lumen/app/src/data/document-parse.ts';
 
 /** The real file with `extra` appended, so every exempt line is present. */
 function realWith(file, extra) {

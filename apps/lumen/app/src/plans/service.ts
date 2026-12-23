@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { RelationshipStore } from '../db/relationships';
 import type { Store } from '../db/store';
 import { LumenError } from '../errors';
+import { modelSetting, noneErased } from '../generate/chosen-model';
 import { GENERATION_LIMITS, type GenerationService } from '../generate/service';
 import { redactStoredText } from '../secrets/redact';
 import { instructions, planContext, stale, type PlanContext } from './context';
@@ -35,7 +36,7 @@ type Row = { state: string; fingerprint: string; updated_at: number };
 function read(row: Row): Plan {
   const plan = JSON.parse(row.state) as Plan;
   // An interrupted server cannot finish its pending request. Never retry automatically.
-  if (plan.status === 'planning' && Date.now() - row.updated_at > GENERATION_LIMITS.timeoutMs + 30_000) {
+  if (plan.status === 'planning' && Date.now() - row.updated_at > GENERATION_LIMITS.localTimeoutMs + 30_000) {
     return { ...plan, status: 'failed', error: 'provider_timeout' };
   }
   return plan;
@@ -86,6 +87,8 @@ export class PlanService {
     if (!request.success) throw new LumenError('invalid_request');
     if (signal?.aborted) throw new LumenError('cancelled', 409);
     const { provider, model, source, previous, locale, scope } = request.data;
+    const setting = modelSetting(this.store, 'ask');
+    const kept = noneErased(this.store);
     const { plan, context } = this.db.transaction(() => {
       const row = this.find(threadId, turnId);
       const current = row && read(row);
@@ -111,7 +114,7 @@ export class PlanService {
     let output: Partial<Plan>;
     try {
       const result = await this.generation.workspaceText({
-        provider, model, operation: 'process', threadId, system: instructions(locale), prompt: context.prompt,
+        provider, model, setting, kept, operation: 'process', threadId, system: instructions(locale), prompt: context.prompt,
         datasetId: context.datasets.length === 1 ? context.datasets[0]?.id : undefined,
       }, runSignal);
       plan.usage = result.usage;

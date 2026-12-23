@@ -1,5 +1,7 @@
 import type { Collection, Field, RecordData, RecordValue, StoredRecord } from '../types';
 
+export { convertRecord, guessMapping } from '../../domain/convert-record';
+
 /** The field that holds comma-separated tags, if the collection has one. */
 export function tagField(fields: Field[]): Field | undefined {
   return fields.find((field) => field.type === 'text' && (field.key === 'tags' || /^tags?$/i.test(field.label)));
@@ -79,70 +81,4 @@ export function formatRecords(collection: Pick<Collection, 'fields'>, records: R
       return [heading, ...lines.map(([field, text]) => `${label(field)}: ${text}`)].join('\n');
     })
     .join(format === 'markdown' ? '\n\n' : '\n\n');
-}
-
-/**
- * Moves values between collections by field: a target field takes the source field the
- * mapping names, converted where the types differ; values that do not fit are left empty.
- */
-export function convertRecord(
-  source: RecordData,
-  from: Field[],
-  to: Field[],
-  mapping: Record<string, string | null>,
-  options: { relationText?: boolean } = {}
-): RecordData {
-  const out: RecordData = {};
-  for (const target of to) {
-    const sourceKey = mapping[target.key];
-    const field = from.find((item) => item.key === sourceKey);
-    out[target.key] = field ? convertValue(source[field.key] ?? null, field, target, options) : null;
-  }
-  return out;
-}
-
-function convertValue(value: RecordValue, from: Field, to: Field, options: { relationText?: boolean }): RecordValue {
-  if (value === null) return to.type === 'boolean' ? false : null;
-  switch (to.type) {
-    case 'relation': {
-      // Ids only make sense for the same target collection.
-      if (from.type === 'relation') return from.target === to.target ? value : null;
-      // Imported text holds titles or ids, separated by commas or semicolons; the server matches them.
-      if (!options.relationText) return null;
-      const parts = String(value).split(/[,;]/).map((part) => part.trim()).filter(Boolean);
-      return parts.length ? [...new Set(parts)].join(',') : null;
-    }
-    case 'boolean':
-      return value === true || (typeof value === 'string' && /^(true|yes|done|1)$/i.test(value.trim()));
-    case 'number': {
-      const number = typeof value === 'number' ? value : Number(String(value).trim());
-      return Number.isFinite(number) ? number : null;
-    }
-    case 'date':
-      return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
-    case 'choice': {
-      const text = String(value).trim().toLowerCase();
-      return to.options?.find((option) => option.toLowerCase() === text) ?? null;
-    }
-    default: {
-      const text = from.type === 'boolean' ? (value ? 'yes' : 'no') : String(value);
-      return text.slice(0, to.type === 'longtext' ? 20_000 : 2_000);
-    }
-  }
-}
-
-/** A starting mapping: same key, else same label, else same type for the first field. */
-export function guessMapping(from: Field[], to: Field[]): Record<string, string | null> {
-  const used = new Set<string>();
-  const mapping: Record<string, string | null> = {};
-  for (const target of to) {
-    const match =
-      from.find((field) => field.key === target.key && !used.has(field.key)) ??
-      from.find((field) => field.label.toLowerCase() === target.label.toLowerCase() && !used.has(field.key)) ??
-      (target === to[0] ? from[0] : undefined) ??
-      (target.type === 'longtext' ? from.find((field) => field.type === 'longtext' && !used.has(field.key)) : undefined);
-    mapping[target.key] = match?.key ?? null;
-    if (match) used.add(match.key);
-  }
-  return mapping;
 }

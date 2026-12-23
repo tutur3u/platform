@@ -5,6 +5,7 @@ import {
   forgetRuns, markSaved, PROVENANCE_KEY, readRuns, saveRun, syntheticTitles,
   type PopulateRunRecord, type PreferenceStore,
 } from '../src/ui/lib/populate/provenance';
+import { emptyWords } from '../src/ui/lib/word-memory';
 import { startPopulateRun } from '../src/ui/lib/populate/runner';
 
 function memory(): PreferenceStore {
@@ -52,6 +53,14 @@ test('history retains aggregate results and saved ids without record content, sc
   forgetRuns(store);
   expect(syntheticTitles(['a'], store)).toEqual([]);
   expect(readRuns(store)).toEqual([]);
+});
+
+test('titles of generated samples go when a record is deleted for good, and the history stays', () => {
+  const store = memory();
+  saveRun(run(), store);
+  emptyWords();
+  expect(syntheticTitles(['a'], store)).toEqual([]);
+  expect(readRuns(store)).toHaveLength(1);
 });
 
 test('legacy history never seeds a new session and is sanitized on the next write', () => {

@@ -23,7 +23,7 @@ the data folder, the chosen port (default 4747) and whether the keychain is off.
 
 If your launcher is missing after an upgrade, choose **Set up launcher** or
 **Repair launcher** in the one-time notice. You can dismiss it and use
-**Settings → Updates → Desktop launcher** later. This works even if automatic
+**Settings → About → Lumen in your apps** later. This works even if automatic
 update checks are off. Upgrading alone never installs a launcher.
 
 - **Set up launcher** adds Lumen to your app menu for the current user.

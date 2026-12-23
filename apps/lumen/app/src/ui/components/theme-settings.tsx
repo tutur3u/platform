@@ -1,103 +1,79 @@
-import { Trash2 } from '@tuturuuu/icons/lucide';
+import { ALargeSmall, Contrast, Monitor, Moon, Sun, Undo2 } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
-import { Input } from '@tuturuuu/ui/input';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useI18n } from '../i18n';
-import { TEXT_SIZES } from '../reading';
-import {
-  applyLook, BUILT_IN_PROFILES, currentLook, deleteProfile, DESIGNS, type Look, matchingProfile,
-  MAX_PROFILE_NAME, MAX_SAVED_PROFILES, PALETTES, savedProfiles, saveProfile, storedPalette, THEMES, type ThemeProfile,
-} from '../theme';
-import { SettingsRow, SettingsSection } from './settings-section';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './single-line-select';
+import { lookExtras, lookName, useLooks } from '../looks';
+import { TEXT_SIZES, type TextSize } from '../reading';
+import { applyTextSize, applyTheme, chooseLook, deleteLook, type NamedLook, THEMES } from '../theme';
+import { LookCustomize } from './look-customize';
+import { LookGallery } from './look-gallery';
+import { Setting } from './setting-parts';
+import { SettingsSection } from './settings-section';
+import { ViewSwitch } from './view-switch';
 
-function Choice<T extends string>({ label, value, values, name, onChange }: {
-  label: string; value: T; values: readonly T[]; name: (value: T) => string; onChange: (value: T) => void;
-}) {
+const MODE_ICONS = { system: Monitor, light: Sun, dark: Moon };
+
+/** Light or dark and the text size, which no look changes. */
+function DisplaySettings() {
+  const { t } = useI18n();
+  const { now } = useLooks();
+  const [pointed, setPointed] = useState<TextSize>();
   return (
-    <SettingsRow label={label}>
-      <Select value={value} onValueChange={(next) => onChange(next as T)}>
-        <SelectTrigger className="w-44" aria-label={label}><SelectValue /></SelectTrigger>
-        <SelectContent>
-          {values.map((item) => <SelectItem key={item} value={item}>{name(item)}</SelectItem>)}
-        </SelectContent>
-      </Select>
-    </SettingsRow>
+    <SettingsSection title={t('looks.display')}>
+      <div className="look-display">
+        <Setting icon={Contrast} label={t('settings.theme')}>
+          <ViewSwitch label={t('settings.theme')} value={now.theme} onChange={applyTheme}
+            options={THEMES.map((value) => { const Mark = MODE_ICONS[value]; return { value, label: t(`theme.${value}`), icon: <Mark aria-hidden="true" /> }; })} />
+        </Setting>
+        <Setting icon={ALargeSmall} label={t('settings.textSize')}>
+          <ViewSwitch label={t('settings.textSize')} value={now.textSize} onChange={applyTextSize} onPoint={setPointed}
+            options={TEXT_SIZES.map((value) => ({ value, label: `${value}%` }))} />
+        </Setting>
+      </div>
+      <p className="look-sample" data-size={pointed ?? now.textSize}><span>{t('looks.sample')}</span></p>
+    </SettingsSection>
   );
 }
 
-/** Whole looks to switch between, then the four settings a look is made of. */
-export function ThemeSettings() {
+function LookSettings() {
   const { t } = useI18n();
-  const [look, setLook] = useState(currentLook);
-  const [saved, setSaved] = useState(savedProfiles);
-  const [name, setName] = useState('');
-  const active = matchingProfile(look, saved);
-  const change = (next: Look) => {
-    applyLook(next);
-    setLook(next);
-  };
-  const tile = (profile: ThemeProfile, label: string) => (
-    <li key={profile.id} className="relative min-w-0">
-      <button
-        type="button"
-        className="theme-profile"
-        aria-pressed={active?.id === profile.id}
-        onClick={() => change({ design: profile.design, palette: profile.palette, theme: profile.theme, textSize: profile.textSize })}
-      >
-        <span
-          className="theme-swatch"
-          aria-hidden="true"
-          data-swatch-design={profile.design}
-          data-swatch-palette={profile.palette}
-          data-swatch-theme={profile.theme}
-        ><i /><i /><i /></span>
-        <span className="block truncate font-medium text-sm" title={label}>{label}</span>
-        <span className="block truncate text-muted-foreground text-xs">{t(`design.${profile.design}`)} · {t(`preset.${profile.palette}`)}</span>
-      </button>
-      {profile.name && (
-        <Button
-          variant="ghost" size="icon" className="absolute top-1 right-1 size-8"
-          aria-label={t('profiles.delete', { name: label })}
-          onClick={() => setSaved(deleteProfile(profile.id))}
-        ><Trash2 aria-hidden="true" /></Button>
-      )}
-    </li>
-  );
+  const { now, mode, looks, saved, look: chosen, edited } = useLooks();
+  const [open, setOpen] = useState(false);
+  // The last change, until the next one: what it was, and the way back.
+  const [last, setLast] = useState<{ text: string; look?: NamedLook; undo?: () => void }>();
+  const box = useRef<HTMLDivElement>(null);
+  // A button that did its work goes away; the chosen card is where the keyboard goes on.
+  const back = () => requestAnimationFrame(() => box.current?.querySelector<HTMLElement>('.look-pick[aria-pressed="true"]')?.focus());
+
+  const pick = (look: NamedLook) => setLast({ look, text: t('looks.on', { name: lookName(t, look) }), undo: chooseLook(look) });
+  const extras = last?.look && last.look.id === chosen.id ? lookExtras(last.look, now) : {};
+  const also = [extras.theme && t(`theme.${extras.theme}`), extras.textSize && `${extras.textSize}%`].filter(Boolean).join(', ');
 
   return (
-    <>
-      <SettingsSection title={t('profiles.title')}>
-        <ul className="theme-profiles">
-          {BUILT_IN_PROFILES.map((profile) => tile(profile, t(`profile.${profile.id}`)))}
-          {saved.map((profile) => tile(profile, profile.name!))}
-        </ul>
-        {!active && saved.length < MAX_SAVED_PROFILES && (
-          <form className="flex flex-wrap items-center gap-2 p-4" onSubmit={(event) => {
-            event.preventDefault();
-            if (!name.trim()) return;
-            setSaved(saveProfile(name, look));
-            setName('');
-          }}>
-            <Input
-              className="min-w-40 flex-1" value={name} maxLength={MAX_PROFILE_NAME}
-              aria-label={t('profiles.name')} placeholder={t('profiles.name')}
-              onChange={(event) => setName(event.target.value)}
-            />
-            <Button type="submit" disabled={!name.trim()}>{t('profiles.save')}</Button>
-          </form>
-        )}
-      </SettingsSection>
-      <SettingsSection title={t('settings.appearance')}>
-        <Choice label={t('settings.design')} value={look.design} values={DESIGNS} name={(item) => t(`design.${item}`)}
-          onChange={(design) => change({ ...look, design, palette: storedPalette(design) })} />
-        <Choice label={t('settings.preset')} value={look.palette} values={PALETTES[look.design]} name={(item) => t(`preset.${item}`)}
-          onChange={(palette) => change({ ...look, palette })} />
-        <Choice label={t('settings.theme')} value={look.theme} values={THEMES} name={(item) => t(`theme.${item}`)}
-          onChange={(theme) => change({ ...look, theme })} />
-        <Choice label={t('settings.textSize')} value={look.textSize} values={TEXT_SIZES} name={(item) => `${item}%`}
-          onChange={(textSize) => change({ ...look, textSize })} />
-      </SettingsSection>
-    </>
+    <SettingsSection title={t('settings.look')} action={
+      <div className="look-actions">
+        <span role="status" className="sr-only">{last?.text}</span>
+        {also && <Button type="button" size="sm" variant="outline" onClick={() => {
+          const { theme, textSize } = now;
+          setLast({ ...last!, undo: () => { last!.undo?.(); applyTheme(theme); applyTextSize(textSize); } });
+          if (extras.theme) applyTheme(extras.theme);
+          if (extras.textSize) applyTextSize(extras.textSize);
+          back();
+        }}>{t('looks.also', { what: also })}</Button>}
+        {last?.undo && <Button type="button" size="sm" variant="ghost" onClick={() => { last.undo?.(); setLast(undefined); back(); }}>
+          <Undo2 aria-hidden="true" />{t('app.undo')}</Button>}
+      </div>
+    }>
+      <div ref={box}>
+        <LookGallery looks={looks} chosen={chosen} edited={edited} now={now} mode={mode} open={open} onOpenChange={setOpen} onPick={pick}
+          onDelete={(look) => { setLast({ text: t('looks.deleted', { name: lookName(t, look) }), undo: deleteLook(look.id) }); back(); }} />
+        {open && <LookCustomize edited={edited} now={now} saved={saved} onReset={() => { pick(chosen); back(); }}
+          onSaved={(name) => { setLast({ text: t('looks.saved', { name }) }); setOpen(false); back(); }} />}
+      </div>
+    </SettingsSection>
   );
+}
+
+export function ThemeSettings() {
+  return <><DisplaySettings /><LookSettings /></>;
 }

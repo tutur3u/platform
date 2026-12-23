@@ -136,7 +136,7 @@ function DatasetForm({ collection, template, onDone, onCreated }: {
             <form.Field name="icon">
               {(icon) => (
                 <div className="collection-header-icon">
-                  <IconPicker value={icon.state.value} fallback={defaultIconName('dataset')} onChange={icon.handleChange}
+                  <IconPicker value={icon.state.value} fallback={defaultIconName({ kind: 'dataset', name: field.state.value })} onChange={icon.handleChange}
                     label={t('icon.change', { name: field.state.value.trim() || t('dataset.name') })} />
                 </div>
               )}

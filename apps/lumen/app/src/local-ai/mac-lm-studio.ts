@@ -118,6 +118,21 @@ export class MacLMStudio {
     }
   }
 
+  /** The command line of the installed app, or of LM Studio's own folder. */
+  command() {
+    if (this.location() !== 'system') return;
+    return (cliPath(this.app, ['Contents', 'Resources', 'app', '.webpack']) ?? cliPath(this.home, ['.lmstudio', 'bin']))?.path;
+  }
+
+  /** The version in the app's own description. Read only. */
+  plist() {
+    return this.location() === 'system' ? join(this.app, 'Contents', 'Info.plist') : undefined;
+  }
+
+  async signed(path: string, signal: AbortSignal) {
+    return await this.run(signedByVendor('lms', path), signal) === 0;
+  }
+
   // A PATH entry or symlink can point into an obsolete private installation.
   // Only launch an executable from one of the two signed distribution locations.
   private async startServer(signal: AbortSignal, port: string) {
@@ -142,13 +157,20 @@ export class MacLMStudio {
     }
   }
 
-  async start(signal: AbortSignal, port?: string) {
+  /** Opens the checked app, in front when the person asked to see it. */
+  async open(signal: AbortSignal, front: boolean) {
     signal.throwIfAborted();
     if (this.location() !== 'system') throw manual();
     await this.verify(this.app, signal);
     signal.throwIfAborted();
     if (this.location() !== 'system') throw manual();
-    if (await this.run(['/usr/bin/open', '-g', this.app], signal)) throw new LumenError('local_start_failed', 502);
+    // Its engine otherwise keeps old prompts in up to 8 GiB more memory, which its own estimate leaves out and it has
+    // no setting for. An app that is already open keeps what it was started with.
+    if (await this.run(['/usr/bin/open', ...(front ? [] : ['-g']), '--env', 'LLAMA_ARG_CACHE_RAM=0', this.app], signal)) throw new LumenError('local_start_failed', 502);
+  }
+
+  async start(signal: AbortSignal, port?: string) {
+    await this.open(signal, false);
     // The route probes the configured server even if the optional CLI is
     // unavailable, times out, or reports an already running server.
     await this.startServer(signal, port || '1234').catch(() => signal.throwIfAborted());

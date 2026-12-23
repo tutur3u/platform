@@ -1,0 +1,7 @@
+{
+  "name": "lumen-no-buffers",
+  "version": "0.0.0",
+  "private": true,
+  "main": "index.js",
+  "description": "Stands in for buffers, which states no licence. Only exceljs's reader for streams needs it, and Lumen reads a spreadsheet as a whole."
+}

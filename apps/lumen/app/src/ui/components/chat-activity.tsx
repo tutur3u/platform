@@ -1,7 +1,8 @@
 import { Activity, Brain, ChevronRight, ListChecks, Zap } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
-import { useState } from 'react';
+import { memo, useState } from 'react';
+import { plainText } from '../../domain/plain-text';
 import type { ActivityStep, ChatActivity, ChatTurn, ThinkingMode } from '../../chat/types';
 import { useI18n } from '../i18n';
 import './chat-activity.css';
@@ -62,7 +63,7 @@ export function TurnActivity({ activity, title }: { activity: ChatActivity; titl
   return (
     <details className="chat-activity">
       <summary>
-        <ChevronRight aria-hidden="true" size={13} />
+        <ChevronRight aria-hidden="true" className="chat-activity-arrow" />
         <span className="truncate">{title || t(`activity.${activity.mode}`)}</span>
         <span>{t('activity.steps', { n: activity.steps.length })}</span>
         <span>{t('activity.s', { n: elapsed.toLocaleString(language, { maximumFractionDigits: 2 }) })}</span>
@@ -70,13 +71,14 @@ export function TurnActivity({ activity, title }: { activity: ChatActivity; titl
       <StepList steps={activity.steps} />
       {activity.reasoningTokens !== undefined && <p>{t('activity.tokens', { n: activity.reasoningTokens })}</p>}
       {activity.outline && <p><strong>{t('activity.checklist')}</strong>{activity.outline}</p>}
-      {activity.summary && <p><strong>{t('activity.explanation')}</strong>{activity.summary}</p>}
+      {activity.summary && <p><strong>{t('activity.explanation')}</strong>{plainText(activity.summary)}</p>}
       {activity.mode === 'summary' && !activity.summary && <p>{t('activity.unavailable')}</p>}
     </details>
   );
 }
 
-export function ThreadActivity({ turns }: { turns: ChatTurn[] }) {
+/** Reads every message, so only new messages draw it again. */
+export const ThreadActivity = memo(function ThreadActivity({ turns }: { turns: ChatTurn[] }) {
   const { t } = useI18n();
   const tracked = turns.filter((turn) => turn.activity);
   if (!tracked.length) return null;
@@ -95,4 +97,4 @@ export function ThreadActivity({ turns }: { turns: ChatTurn[] }) {
       </PopoverContent>
     </Popover>
   );
-}
+});

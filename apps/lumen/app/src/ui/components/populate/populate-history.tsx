@@ -1,3 +1,4 @@
+import { DateText } from '../date-text';
 import { ChevronRight, Trash2 } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { useState } from 'react';
@@ -8,10 +9,9 @@ import { usePopulateText } from './use-populate-text';
 
 /** Earlier runs kept on this computer, each with its provider, model and research summary. */
 export function PopulateHistory({ collections, store }: { collections: Map<string, Collection>; store: PreferenceStore }) {
-  const { p, language } = usePopulateText();
+  const { p } = usePopulateText();
   const [runs, setRuns] = useState(() => readRuns(store));
   const [open, setOpen] = useState<PopulateRunRecord | null>(null);
-  const when = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' });
 
   if (open) {
     return (
@@ -30,7 +30,7 @@ export function PopulateHistory({ collections, store }: { collections: Map<strin
             <button type="button" className="flex w-full min-w-0 items-center gap-3 px-3 py-2 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none" onClick={() => setOpen(run)}>
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium text-sm">{p('populate.recentItem', { kept: run.summary.counts.kept, model: run.model })}</span>
-                <span className="block truncate text-muted-foreground text-xs">{when.format(run.finishedAt)} · {p(`populate.reason.${run.reason}`)}</span>
+                <span className="block truncate text-muted-foreground text-xs"><DateText value={run.finishedAt} clock="minutes" /> · {p(`populate.reason.${run.reason}`)}</span>
               </span>
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             </button>

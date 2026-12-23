@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { extractJson } from '../llm/json-reply';
 import { betweenLabel, type Candidate, EXTRACT_LIMITS, findMentions, type Proposal } from './extract';
+import { normalized } from '../domain/unicode';
 
 /**
  * Asking a model for more than local matching finds. The model reads only the user's
@@ -33,7 +34,7 @@ const replySchema = z.object({
   links: z.array(z.object({ from: text(EXTRACT_LIMITS.title.max), to: text(EXTRACT_LIMITS.title.max), label: z.string().max(200).catch('') }).passthrough()).max(20).catch([]),
 }).partial();
 
-const words = (value: string) => value.normalize('NFC').toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+const words = (value: string) => normalized(value).toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 
 /** Most of a fact's words come from the question, so a model cannot add facts of its own. */
 export function groundedIn(question: string, fact: string, share = 0.7): boolean {
@@ -52,9 +53,9 @@ export function parseModelReply(
 ): Proposal[] {
   const parsed = replySchema.safeParse(extractJson(reply));
   if (!parsed.success) return [];
-  const haystack = question.normalize('NFC').toLocaleLowerCase();
+  const haystack = normalized(question).toLocaleLowerCase();
   const proposals: Proposal[] = [];
-  const titles = new Set(candidates.map((candidate) => candidate.title.normalize('NFC').toLocaleLowerCase().trim()));
+  const titles = new Set(candidates.map((candidate) => normalized(candidate.title).toLocaleLowerCase().trim()));
   const resolve = (name: string) => {
     const found = findMentions(name, candidates).filter((mention) => mention.end - mention.start === name.trim().length);
     return found.length === 1 && found[0]?.ids.length === 1 ? found[0].ids[0] as string : null;

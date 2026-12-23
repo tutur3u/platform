@@ -49,6 +49,8 @@ export interface Insights {
   largest: { id: string; name: string; size: number; dataset: string }[];
   health: { raw: number; pending: number; review: number; stale: number; records: number; links: number };
   trends: InsightDay[];
+  /** Records at the end of each day Lumen ran, from its own daily history. */
+  growth: { day: string; records: number }[];
   relevance: RelevanceChange[];
   diagnostics: { p50: number | null; p95: number | null; errors: number; warnings: number; retries: number; cacheHits: number; sampled: number };
   budget: Budget;

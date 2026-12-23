@@ -6,18 +6,15 @@
 import { afterEach, expect, test } from 'bun:test';
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { type OwnProcess, recorded, signalOwn } from './own-processes';
 import { prepare, scratchFolders } from './smoke-harness';
 
 const cleanups: (() => void)[] = [];
-const strays: number[] = [];
+const strays: OwnProcess[] = [];
+/** Records a process of this test, to be ended after it if it still runs then. */
+const stray = (pid: number | undefined) => { strays.push(recorded(pid)); };
 afterEach(() => {
-  for (const pid of strays.splice(0)) {
-    try {
-      process.kill(pid, 'SIGKILL');
-    } catch {
-      // Already gone.
-    }
-  }
+  for (const own of strays.splice(0)) signalOwn(own, 'SIGKILL');
   for (const cleanup of cleanups.splice(0)) cleanup();
 });
 
@@ -58,7 +55,7 @@ test('a runner killed with SIGKILL leaves no app, no token and no scratch behind
   const token = join(folder as string, 'data', 'session-token');
   const app = appPidOf(prepared.repo) as number;
   expect(app).toBeGreaterThan(0);
-  strays.push(app);
+  stray(app);
   expect(alive(app)).toBe(true);
   expect(existsSync(token)).toBe(true);
 
@@ -76,7 +73,7 @@ test('a runner killed with SIGKILL never removes the token in a data folder of t
   const log = join(prepared.out, 'app-first.log');
   await until('the app link', () => existsSync(log) && readFileSync(log, 'utf8').includes('<redacted>'));
   const app = appPidOf(prepared.repo) as number;
-  strays.push(app);
+  stray(app);
   const token = join(prepared.root, 'data', 'session-token');
   expect(existsSync(token)).toBe(true);
   // Long enough for the runner and its watchdog to have seen the token several times.
@@ -113,7 +110,7 @@ function standIn(prepared: ReturnType<typeof prepare>, id: string | null, script
     flags.push(`--env-file=${file}`);
   }
   const child = Bun.spawn([process.execPath, ...flags, '-e', script, 'src/cli.ts', 'start'], { stdout: 'ignore', stderr: 'ignore' });
-  strays.push(child.pid);
+  stray(child.pid);
   return child;
 }
 
@@ -163,7 +160,7 @@ test('the sweep of a later run stops the exact app of a dead runner and removes 
   const id = randomId();
   const ours = standIn(prepared, id);
   const bystander = Bun.spawn(['sleep', '60'], { stdout: 'ignore', stderr: 'ignore' });
-  strays.push(bystander.pid);
+  stray(bystander.pid);
   await Bun.sleep(300);
 
   // The dead run kept its data in its own scratch folder ("-"), so its token goes with the folder.
@@ -221,23 +218,96 @@ test('a process that carries the run id but not the recorded start time is not s
   expect(output).toMatch(/NOT CLEANED: process \d+ carries the run id .* but not its recorded start time/);
 }, 60_000);
 
-test('an app killed before its process id was recorded is found by the run id alone', async () => {
+test.each([
+  ['neither its number nor its start time was recorded', false, false],
+  ['only its number was recorded', true, false],
+  ['only its start time was recorded', false, true],
+])('an app that carries the run id is reported with its number and left running when %s', async (_, withNumber, withStart) => {
   const prepared = prepare(cleanups, {});
   const id = randomId();
   const app = standIn(prepared, id);
-  const bystander = standIn(prepared, randomId());
   await Bun.sleep(300);
-  // Only the intent was recorded: no app.pid, no app.start.
-  const data = dataWithToken(prepared, 'old-data', 'written-by-the-app');
-  const left = leftBehind(prepared, 'window0', { id, dataDir: data });
-  const { output } = sweepRun(prepared);
-  await until('the app to stop', () => !alive(app.pid), 10_000);
-  expect(alive(bystander.pid)).toBe(true);
-  // Nothing proves the token is this app's, so it stays, with the record, and is reported.
-  expect(existsSync(join(data, 'session-token'))).toBe(true);
-  expect(existsSync(left.folder)).toBe(true);
-  expect(output).toMatch(/NOT CLEANED: token left in .*session-token because it is not proven/);
+  const left = leftBehind(prepared, 'window0', {
+    id,
+    ...(withNumber ? { app: app.pid } : {}),
+    ...(withStart ? { appStart: startOf(app.pid) } : {}),
+  });
+  const { code, output } = sweepRun(prepared);
+  expect(output).toContain(`NOT CLEANED: process ${app.pid} carries the run id of ${left.folder}, but its process id and start time were not both recorded`);
+  expect(code).not.toBe(0);
+  expect(alive(app.pid)).toBe(true);
+  expect(readFileSync(join(left.folder, 'run-id'), 'utf8').trim()).toBe(id);
 }, 60_000);
+
+test('the recorded app is stopped also when another process carries the same run id, which is reported', async () => {
+  const prepared = prepare(cleanups, {});
+  const id = randomId();
+  const other = standIn(prepared, id);
+  const app = standIn(prepared, id);
+  await Bun.sleep(300);
+  const left = leftBehind(prepared, 'two0', { id, app: app.pid, appStart: startOf(app.pid) });
+  const { output } = sweepRun(prepared);
+  await until('the recorded app to stop', () => !alive(app.pid), 10_000);
+  expect(alive(other.pid)).toBe(true);
+  expect(output).toContain(`NOT CLEANED: process ${other.pid} carries the run id`);
+  expect(existsSync(left.folder)).toBe(true);
+}, 60_000);
+
+/**
+ * A runner killed in the gap: its app's process id is recorded, the start time is still being read.
+ * The first `ps -p` of a run is that reading. It waits until the runner is gone, then goes on as
+ * `then` says.
+ */
+async function killedInTheGap(prepared: ReturnType<typeof prepare>, then: string) {
+  const [first, reached, go] = ['first', 'reached', 'go'].map((name) => join(prepared.root, `gap-${name}`)) as [string, string, string];
+  writeFileSync(first, '');
+  const env = psStub(
+    prepared,
+    `case " $* " in *" -p "*) if [ -e "${first}" ]; then
+  rm -f "${first}"; : >"${reached}"; i=0
+  while [ ! -e "${go}" ] && [ "$i" -lt 400 ]; do sleep 0.05; i=$((i + 1)); done
+  ${then}
+fi ;; esac`
+  );
+  const runner = Bun.spawn([...prepared.command.slice(0, 4), '-', prepared.out], {
+    env: { ...prepared.env, ...env },
+    stdout: Bun.file(join(prepared.root, 'killed-output.txt')),
+    stderr: Bun.file(join(prepared.root, 'killed-output.txt')),
+  });
+  await until('the start time to be read', () => existsSync(reached));
+  const [folder] = scratchFolders(prepared).map((name) => join(prepared.root, name)) as [string];
+  const recordedPid = Number(readFileSync(join(folder, 'app.pid'), 'utf8'));
+  stray(recordedPid);
+  runner.kill('SIGKILL');
+  await runner.exited;
+  // Long enough for the watchdog to see that the runner is gone, and to find no whole record.
+  await Bun.sleep(1500);
+  expect(alive(recordedPid)).toBe(true);
+  writeFileSync(go, '');
+  await until('the app to run', () => appPidOf(prepared.repo) !== undefined);
+  // The process that wrote the record is the app.
+  expect(appPidOf(prepared.repo)).toBe(recordedPid);
+  const statePath = join(prepared.repo, 'state.json');
+  writeFileSync(statePath, JSON.stringify({ ...JSON.parse(readFileSync(statePath, 'utf8')), start: 'serve' }));
+  const later = [...prepared.command.slice(0, 3), join(prepared.root, 'home2'), join(prepared.root, 'data2'), join(prepared.root, 'out2')];
+  const sweep = Bun.spawnSync(later, { env: prepared.env, stdout: 'pipe', stderr: 'pipe' });
+  return { app: recordedPid, folder, output: sweep.stdout.toString() + sweep.stderr.toString() };
+}
+
+test('an app whose runner was killed in the gap, and whose start time was never read, is reported and left running', async () => {
+  const prepared = prepare(cleanups, { start: 'hang' });
+  const { app, folder, output } = await killedInTheGap(prepared, 'exit 1');
+  expect(output).toContain(`NOT CLEANED: process ${app} carries the run id of ${folder}`);
+  expect(alive(app)).toBe(true);
+  expect(existsSync(folder)).toBe(true);
+}, 120_000);
+
+test('an app whose runner was killed in the gap still finishes its record, and the next run stops it', async () => {
+  const prepared = prepare(cleanups, { start: 'hang' });
+  const { app, folder, output } = await killedInTheGap(prepared, ':');
+  expect(output).toContain(`removed stale scratch folder ${folder}`);
+  expect(alive(app)).toBe(false);
+}, 120_000);
 
 test('with ps denied nothing is signalled or removed, and every leftover is reported as NOT CLEANED', async () => {
   const prepared = prepare(cleanups, {});
@@ -275,7 +345,7 @@ test('a token that another instance replaced is never removed: the killed runner
   const log = join(prepared.out, 'app-first.log');
   await until('the app link', () => existsSync(log) && readFileSync(log, 'utf8').includes('<redacted>'));
   const app = appPidOf(prepared.repo) as number;
-  strays.push(app);
+  stray(app);
   const token = join(prepared.root, 'data', 'session-token');
   // Long enough for the runner and its watchdog to have seen the app's own token.
   await Bun.sleep(1000);
@@ -410,7 +480,7 @@ test('only a process with the run marker and the app as arguments of their own i
   writeFileSync(`${file}x`, '');
   const spawn = (args: string[], tail: string[]) => {
     const child = Bun.spawn([process.execPath, ...args, '-e', 'setTimeout(() => {}, 60000)', ...tail], { stdout: 'ignore', stderr: 'ignore' });
-    strays.push(child.pid);
+    stray(child.pid);
     return child;
   };
   // Each of these contains the id and the app's words somewhere in its command line.
@@ -422,8 +492,10 @@ test('only a process with the run marker and the app as arguments of their own i
   ];
   const real = standIn(prepared, id);
   await Bun.sleep(400);
-  leftBehind(prepared, 'selector0', { id });
-  sweepRun(prepared);
+  leftBehind(prepared, 'selector0', { id, app: real.pid, appStart: startOf(real.pid) });
+  const { output } = sweepRun(prepared);
+  // None of the others is even taken for a process of the run.
+  expect(output).not.toContain('carries the run id');
   await until('the run\'s own app to stop', () => !alive(real.pid), 10_000);
   for (const lookalike of lookalikes) expect(alive(lookalike.pid)).toBe(true);
 }, 60_000);

@@ -6,6 +6,7 @@
  * sent again, and nothing runs once the run has ended. The network and storage are
  * injected so the whole schedule is fixture-tested.
  */
+import { stoppedBeforeSending } from '../../../generate/chosen-model';
 import type { UsageCharge } from '../../../usage/types';
 import type { Field, RecordData } from '../../types';
 import { DuplicateIndex, recordTitle, summarizeRun, type ResearchSummary, type RunCounts, type SummaryRecord } from './analysis';
@@ -72,7 +73,7 @@ export interface RunState {
 /** Codes a second attempt can fix: nothing reached the provider. */
 const RETRY = new Set(['generation_busy', 'key_unavailable']);
 /** Codes worth moving on from: the next batch may well succeed. */
-const SOFT = new Set(['generation_empty', 'generation_failed', 'provider_timeout', 'provider_error', 'internal_error']);
+const SOFT = new Set(['generation_empty', 'model_output_limit', 'generation_failed', 'provider_timeout', 'provider_error', 'internal_error']);
 
 const codeOf = (error: unknown) =>
   typeof error === 'object' && error !== null && typeof (error as { code?: unknown }).code === 'string'
@@ -190,7 +191,7 @@ export function startPopulateRun(input: {
           continue;
         }
         // A failed request can still be billed, even when no records arrived.
-        if (received.length || !RETRY.has(code)) state.unpriced = true;
+        if (received.length || !(RETRY.has(code) || stoppedBeforeSending(code))) state.unpriced = true;
         if (received.length && SOFT.has(code)) {
           return { items: received, partial: true as const, code };
         }

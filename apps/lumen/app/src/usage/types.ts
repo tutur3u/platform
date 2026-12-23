@@ -11,6 +11,8 @@ export interface UsageGroup extends UsageCharge {
   name: string;
   requests: number;
   unpriced: number;
+  /** Written tokens per second over whole calls. Only on breakdowns. */
+  speed?: number | null;
 }
 
 export interface UsageOverview {

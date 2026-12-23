@@ -17,8 +17,8 @@
 [data-slot='dialog-content'].settings-surface {
   display: flex;
   width: calc(100% - 4rem);
-  height: min(48rem, calc(100dvh - 4rem));
-  max-width: 68rem;
+  height: min(60rem, calc(100dvh - 4rem));
+  max-width: 82rem;
   max-height: none;
   gap: 0;
   padding: 0;
@@ -27,7 +27,7 @@
 
 .settings-shell-nav {
   display: flex;
-  width: 14.5rem;
+  width: 15.75rem;
   min-height: 0;
   flex-shrink: 0;
   flex-direction: column;
@@ -69,15 +69,44 @@
 
 .settings-shell-groups {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 1rem;
   min-height: 0;
-  overflow-y: auto;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
   padding: 0.5rem 0.75rem 1rem;
+}
+
+/* There is no scrollbar here, so the last visible items fade while more follow. */
+.settings-shell-groups::after {
+  position: sticky;
+  bottom: -1rem;
+  z-index: 1;
+  height: 2.5rem;
+  margin: -2.5rem -0.75rem -1rem;
+  background: linear-gradient(transparent, var(--sidebar-background, var(--sidebar)));
+  content: '';
+  opacity: 0;
+  pointer-events: none;
+}
+
+@supports (animation-timeline: scroll()) {
+  .settings-shell-groups::after {
+    animation: settings-shell-more linear;
+    animation-timeline: scroll(nearest);
+  }
+}
+
+@keyframes settings-shell-more {
+  0%, 85% { opacity: 1; }
+  100% { opacity: 0; }
 }
 
 .settings-shell-group ul {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.125rem;
   margin: 0;
   padding: 0;
@@ -104,6 +133,7 @@
   font-size: 0.875rem;
   font-weight: 500;
   text-align: start;
+  overflow-wrap: anywhere;
   transition: background-color 120ms ease, color 120ms ease;
 }
 
@@ -157,8 +187,13 @@
   padding: 0.5rem 0.75rem 0.5rem 1.5rem;
 }
 
-.settings-shell-list {
+.settings-shell-list:not([data-inside]) {
   display: none;
+}
+
+/* Inside a source the arrow goes back to Models, on any screen. */
+.settings-shell-header:has(> [data-inside]) {
+  padding-left: 0.75rem;
 }
 
 .settings-shell-crumbs {
@@ -217,9 +252,8 @@
   gap: 1.5rem;
   grid-template-columns: minmax(0, 1fr);
   width: 100%;
-  max-width: 48rem;
-  margin: 0 auto;
-  padding: 1.5rem clamp(1rem, 3vw, 2rem) 2rem;
+  /* The same margins as every page. */
+  padding: 1.5rem 1.5rem 2rem;
 }
 
 .settings-shell-title {
@@ -232,7 +266,7 @@
 .settings-section {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0.5rem;
+  gap: 0.75rem;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -260,7 +294,7 @@
     display: none;
   }
 
-  .settings-shell-list {
+  .settings-shell-list:not([data-inside]) {
     display: inline-flex;
   }
 
@@ -280,21 +314,4 @@
   .settings-shell-title {
     font-size: 1.375rem;
   }
-}
-
-#defaults form { container-type: inline-size; }
-.default-model-row {
-  display: grid;
-  grid-template-columns: minmax(6rem, 1fr) minmax(0, 1.25fr) minmax(0, 1.65fr);
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.625rem 0.875rem;
-}
-.default-model-row + .default-model-row { border-top: 1px solid var(--border); }
-.default-model-row > :nth-child(2):last-child { grid-column: 2 / -1; }
-.default-model-row button { min-width: 0; font-size: 0.8125rem; }
-.default-model-row [data-slot='select-value'] { min-width: 0; overflow: hidden; }
-@container (max-width: 32rem) {
-  .default-model-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
-  .default-model-row > span:first-child, .default-model-row > :nth-child(2):last-child { grid-column: 1 / -1; }
 }

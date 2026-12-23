@@ -82,7 +82,7 @@ describe.skipIf(process.platform !== 'darwin' || process.arch !== 'arm64')('macO
       await f.setup.start('lmstudio', f.signal);
       expect(f.downloads).toHaveLength(1);
       expect(f.downloads[0]).toEndWith('.dmg');
-      expect(f.calls.filter(([bin]) => bin === '/usr/bin/open')).toEqual(Array(3).fill(['/usr/bin/open', '-g', f.target]));
+      expect(f.calls.filter(([bin]) => bin === '/usr/bin/open')).toEqual(Array(3).fill(['/usr/bin/open', '-g', '--env', 'LLAMA_ARG_CACHE_RAM=0', f.target]));
       expect(f.servers()).toEqual([start(cli, repair ? '2345' : '1234'), start(cli, '4567'), start(cli, '1234')]);
       const checks = f.calls.filter(args => args[0] === '/usr/bin/codesign');
       expect(checks.filter(args => args.at(-1) === cli)).toHaveLength(3);

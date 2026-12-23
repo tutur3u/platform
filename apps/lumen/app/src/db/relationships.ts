@@ -21,6 +21,8 @@ export interface Relationship {
   updatedAt: number;
 }
 
+export interface LinkMark { row: number; at: number }
+
 /** A relationship seen from one record: the other end, and which way it points. */
 export interface RecordRelationship extends Relationship {
   direction: 'out' | 'in';
@@ -57,10 +59,16 @@ export class RelationshipStore {
     private readonly now: () => number = Date.now
   ) {}
 
-  get(id: string): Relationship {
+  /** Null when there is none, such as after one of its records was deleted for good. */
+  find(id: string): Relationship | null {
     const row = this.db.query('SELECT * FROM record_relationships WHERE id = ?').get(id) as Row | null;
-    if (!row) throw new LumenError('not_found', 404);
-    return toRelationship(row);
+    return row && toRelationship(row);
+  }
+
+  get(id: string): Relationship {
+    const found = this.find(id);
+    if (!found) throw new LumenError('not_found', 404);
+    return found;
   }
 
   /** Active relationships of a record whose other end is a live record, newest first. */
@@ -86,14 +94,16 @@ export class RelationshipStore {
    * Links two records. The same pair with the same label (either direction) is one
    * relationship: an active one is returned as it is, a removed one comes back.
    * An unlabelled link between records a field or [[link]] already connects is refused.
+   * With `waiting`, an end may be a deleted record: the link shows when that one comes back.
    */
-  create(input: { sourceId: unknown; targetId: unknown; label?: unknown; origin?: RelationshipOrigin; originRef?: string }, importing = false) {
+  create(input: { sourceId: unknown; targetId: unknown; label?: unknown; origin?: RelationshipOrigin; originRef?: string | null }, importing = false, waiting = false) {
     const sourceId = typeof input.sourceId === 'string' ? input.sourceId : '';
     const targetId = typeof input.targetId === 'string' ? input.targetId : '';
     if (!sourceId || !targetId || sourceId === targetId) throw new LumenError('invalid_request');
     const label = cleanLabel(input.label);
     return this.db.transaction(() => {
-      if (!this.links.describe(sourceId) || !this.links.describe(targetId)) throw new LumenError('not_found', 404);
+      const there = (id: string) => waiting ? this.kept(id) : Boolean(this.links.describe(id));
+      if (!there(sourceId) || !there(targetId)) throw new LumenError('not_found', 404);
       const same = this.same(sourceId, targetId, label);
       if (same?.status === 'active') return { relationship: same, created: false };
       if (!importing && !label && !same && this.indexed(sourceId, targetId)) throw new LumenError('link_exists', 409);
@@ -111,6 +121,42 @@ export class RelationshipStore {
         VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?)`).run(id, sourceId, targetId, label, input.origin ?? 'user', input.originRef ?? null, time, time);
       return { relationship: this.get(id), created: true };
     })();
+  }
+
+  /** Whether Lumen still has the record, deleted or not. One that was deleted for good is gone. */
+  kept(id: string) { return Boolean(this.db.query('SELECT 1 FROM records WHERE id = ?').get(id)); }
+
+  /**
+   * Repeats the active links of replaced records on the records that take their place, also those to a
+   * deleted record. The old rows stay as they are, unseen while their record is deleted, so bringing it back brings them back.
+   */
+  carry(moved: ReadonlyMap<string, string>) {
+    const rows = this.db.query(`
+      SELECT * FROM record_relationships WHERE status = 'active' AND (source_id IN (SELECT value FROM json_each(?1)) OR target_id IN (SELECT value FROM json_each(?1)))
+      ORDER BY created_at, rowid`).all(JSON.stringify([...moved.keys()])) as Row[];
+    const insert = this.db.query(`
+      INSERT INTO record_relationships (id, source_id, target_id, label, origin, origin_ref, status, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?)`);
+    const time = this.now();
+    for (const row of rows) {
+      const [source, target] = [moved.get(row.source_id) ?? row.source_id, moved.get(row.target_id) ?? row.target_id];
+      if (!this.kept(source) || !this.kept(target) || this.same(source, target, row.label)) continue;
+      insert.run(randomUUID(), source, target, row.label, row.origin, row.origin_ref, time, time);
+    }
+  }
+
+  /** Tells links made later from those made until now: by row, and by time because compacting the file can number rows anew. */
+  mark(): LinkMark {
+    const { row } = this.db.query('SELECT coalesce(max(rowid), 0) AS row FROM record_relationships').get() as { row: number };
+    return { row, at: this.now() };
+  }
+
+  /** Active links of these records that somebody made after `mark`, or has changed since they were made. */
+  since(ids: string[], mark?: LinkMark): Relationship[] {
+    return (this.db.query(`
+      SELECT * FROM record_relationships WHERE status = 'active' AND (rowid > ?2 OR created_at > ?3 OR updated_at > created_at)
+        AND (source_id IN (SELECT value FROM json_each(?1)) OR target_id IN (SELECT value FROM json_each(?1)))
+      ORDER BY rowid`).all(JSON.stringify(ids), mark?.row ?? Number.MAX_SAFE_INTEGER, mark?.at ?? Number.MAX_SAFE_INTEGER) as Row[]).map(toRelationship);
   }
 
   relabel(id: string, value: unknown): Relationship {

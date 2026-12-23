@@ -51,7 +51,7 @@ test('status is read only and repair preserves legacy copies and reuses the syst
   expect(readFileSync(join(old, 'Contents/Info.plist'), 'utf8')).toBe('fixture');
   await mac.start(signal);
   expect(calls.map(([bin]) => bin)).toEqual(['/usr/bin/codesign', '/usr/sbin/spctl', '/usr/bin/codesign', '/usr/sbin/spctl', '/usr/bin/open']);
-  expect(calls.at(-1)).toEqual(['/usr/bin/open', '-g', target]);
+  expect(calls.at(-1)).toEqual(['/usr/bin/open', '-g', '--env', 'LLAMA_ARG_CACHE_RAM=0', target]);
 });
 
 test('user Applications alone needs repair and a dangling system symlink is a conflict', async () => {

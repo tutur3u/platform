@@ -34,6 +34,30 @@ export const dataFolderChanged = () =>
     'The data folder was replaced or removed while Lumen was running, so no key was read or changed. Restart Lumen.'
   );
 
+export const keychainUnavailable = () =>
+  new LumenError('keychain_unavailable', 503, 'The system keychain could not be used. Nothing was saved to a file instead.');
+
+/** The person pressed Deny, or closed the system's prompt. Nothing asks again until they use the provider again. */
+export const keyDenied = () =>
+  new LumenError(
+    'key_denied',
+    403,
+    'The system was not allowed to give Lumen the saved key, so nothing was sent. Use the provider again, or press ' +
+      'Try again, and choose Always Allow when the system asks.'
+  );
+
+/** Work nobody is waiting for needs a key that was not read yet in this run. It never asks for one. */
+export const keyWaiting = () =>
+  new LumenError('key_waiting', 409, 'Background work waits until the saved key was used once since Lumen started. Nothing was sent.');
+
+/** The key was replaced, removed or switched between getting it and sending it. */
+export const keyChanged = () =>
+  new LumenError('key_changed', 409, 'The saved key changed just before it was used, so nothing was sent. Try again.');
+
+/** Failures from before a request could be sent: they cost nothing, and only the key is in the way. */
+const UNSENT = new Set(['key_denied', 'key_waiting', 'key_changed', 'key_unavailable', 'keychain_unavailable', 'key_removal_pending']);
+export const stoppedByKey = (code: string) => UNSENT.has(code);
+
 export const keychainOff = () =>
   new LumenError(
     'keychain_off',

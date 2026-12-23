@@ -9,6 +9,7 @@ import type { ChatScope } from '../../chat/types';
 import { api } from '../api';
 import { chatQuery } from '../chat-api';
 import { useI18n } from '../i18n';
+import { mindStatusQuery } from '../mind-api';
 import { collectionsQuery, titlesQuery } from '../queries';
 import { CollectionIcon } from './collection-icon';
 
@@ -28,6 +29,7 @@ export function ChatScopePicker({ threadId, scope, change, disabled, review }: {
   const { t, collectionName, errorMessage } = useI18n();
   const client = useQueryClient();
   const collections = useQuery(collectionsQuery);
+  const profile = useQuery(mindStatusQuery).data?.profileGoesAlong && scope.kind === 'records';
   const [open, setOpen] = useState(false);
   const [q, setQuery] = useState('');
   const titles = useQuery({ ...titlesQuery(q, undefined, 16), enabled: open });
@@ -61,16 +63,17 @@ export function ChatScopePicker({ threadId, scope, change, disabled, review }: {
     const name = title === null ? t('studio.recordMissing') : title || t('records.untitled');
     return { id, item, label: name + (item ? ' · ' + collectionName(item) : '') };
   }) : [];
-  const summary = scope.kind === 'records' ? t('ask.scopeSelection', { n: scope.ids.length })
+  const summary = scope.kind === 'records' ? t(profile ? 'ask.scopeSelectionProfile' : 'ask.scopeSelection', { n: scope.ids.length })
     : names.length ? names.map((item) => item.label).join(', ') : t('chat.allCollections');
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="sm" className="min-w-0 max-w-full gap-1.5 text-muted-foreground"
+        <Button variant="ghost" size="sm" className={`min-w-0 max-w-full gap-1.5 text-muted-foreground ${profile ? 'h-auto py-1' : ''}`}
           disabled={disabled} aria-label={t('chat.changeScope') + ': ' + summary} title={summary}>
           {names.length === 1 ? <CollectionIcon collection={names[0]!.item} /> : <Layers aria-hidden="true" />}
-          <span className="truncate">{summary}</span>
+          {/* What goes along stands at the end, so this line wraps and is never cut. */}
+          <span className={profile ? 'whitespace-normal text-left' : 'truncate'}>{summary}</span>
           <ChevronDown aria-hidden="true" />
         </Button>
       </PopoverTrigger>
@@ -106,8 +109,8 @@ export function ChatScopePicker({ threadId, scope, change, disabled, review }: {
           <Button type="button" size="sm" className="w-full" disabled={!ready || disabled}
             onClick={() => { review(); setOpen(false); }}>{t('studio.useScope')}</Button>
         </div>}
-        <Command shouldFilter={false} className="h-auto">
-          <CommandInput value={q} onValueChange={setQuery} placeholder={t('chat.findScope')} />
+        <Command label={t('chat.findScope')} shouldFilter={false} className="h-auto">
+          <CommandInput value={q} onValueChange={setQuery} placeholder={t('app.find')} />
           <CommandList>
             {collections.error || titles.error
               ? <p role="alert" className="p-3 text-destructive text-sm">{errorMessage(collections.error ?? titles.error)}</p>

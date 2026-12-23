@@ -1,6 +1,9 @@
 import { GEMMA } from '../embeddings/gemma-config';
 import type { RuntimeId } from './runtime-artifacts';
 
+/** Saved as the provider of a job that has no model on purpose. Nothing saved means the one used last. */
+export const NO_MODEL = 'off';
+
 export type ModelPurpose = 'generate' | 'ask' | 'embeddings';
 export type LocalModelTier = 'light' | 'balanced' | 'embeddings';
 

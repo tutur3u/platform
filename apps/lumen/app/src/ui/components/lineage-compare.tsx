@@ -1,15 +1,18 @@
 import { useRef, useState } from 'react';
+import { plainStart } from '../../domain/plain-text';
 import type { FieldEvidence } from '../../data/history-types';
 import type { RawDetail, Review } from '../../data/raw-types';
 import { useI18n } from '../i18n';
-import { plainValue } from '../lib/records';
 import type { Collection, RecordData } from '../types';
+import { useValueText } from './field-value';
 import { VisualJson } from './visual-json';
+import { Markdown } from './markdown';
 
 export function LineageCompare({ raw, review, collection, previous, layout }: {
   raw: RawDetail; review?: Review; collection?: Collection; previous?: RecordData; layout: 'raw' | 'processed' | 'compare';
 }) {
   const { t, language, fieldLabel } = useI18n();
+  const valueText = useValueText();
   const [selected, setSelected] = useState<string>();
   const percent = new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 0 });
   const text = raw.text ?? '';
@@ -64,6 +67,10 @@ export function LineageCompare({ raw, review, collection, previous, layout }: {
     try { rawJson = JSON.parse(text); } catch { /* The extracted text may be a partial document. */ }
   }
   const metric = (value: number | null | undefined) => value == null ? t('data.scoreUnknown') : percent.format(value);
+  const show = (field: Collection['fields'][number], value: RecordData[string] | undefined, most = 2_000) => {
+    const words = valueText(collection, field, value);
+    return (field.type === 'longtext' ? plainStart(words, most) : words) || '—';
+  };
   function displayField(field: Collection['fields'][number], evidence?: FieldEvidence) {
     const value = review?.data[field.key];
     const changed = previous !== undefined && previous[field.key] !== value;
@@ -79,8 +86,8 @@ export function LineageCompare({ raw, review, collection, previous, layout }: {
           }}>
           {displayLabel(field)}
         </button>
-        {changed && <p className="text-muted-foreground text-xs line-through">{plainValue(field, previous?.[field.key]) || '—'}</p>}
-        <p className="break-words text-sm">{plainValue(field, value, [t('app.yes'), t('app.no')]) || '—'}</p>
+        {changed && <p className="text-muted-foreground text-xs line-through">{show(field, previous?.[field.key], 300)}</p>}
+        {field.type === 'longtext' && value ? <Markdown text={String(value)} record /> : <p className="break-words text-sm">{show(field, value)}</p>}
         <p className="text-muted-foreground text-xs tabular-nums">
           {t('data.confidence', { value: metric(evidence?.confidence) })} · {t('data.relevance', { value: metric(evidence?.relevance) })}
         </p>

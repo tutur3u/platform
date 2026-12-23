@@ -1,0 +1,50 @@
+import type { InputStatus } from '../../../data/raw-types';
+import { EVENTS, type EventKind } from '../../../mind/types';
+import { type ListSearch, parseList } from '../../lib/explorer-query';
+
+type Raw = Record<string, unknown>;
+const text = (value: unknown, most = 200) => typeof value === 'string' && value ? value.slice(0, most) : undefined;
+
+/** Open on any tab of Explorer: Add data, and the details of Autopilot. */
+export interface FrameSearch { add?: boolean; autopilot?: boolean }
+const parseFrame = (search: Raw): FrameSearch => ({ add: search.add === true || undefined, autopilot: search.autopilot === true || undefined });
+
+export interface RecordsSearch extends FrameSearch, ListSearch {
+  /** The record open in the side panel. */
+  record?: string;
+}
+export const parseRecords = (search: Raw): RecordsSearch => ({ ...parseFrame(search), ...parseList(search), record: text(search.record) });
+
+export interface CollectionSearch extends FrameSearch, ListSearch {
+  record?: string;
+  /** Only records whose tags include this one. */
+  tag?: string;
+  /** Tasks only: open, overdue or done. */
+  status?: 'open' | 'overdue' | 'done';
+  /** From addresses made before Sources had its own page. */
+  layer?: 'raw';
+  input?: string;
+}
+export const parseCollection = (search: Raw): CollectionSearch => ({
+  ...parseFrame(search), ...parseList(search), record: text(search.record), tag: text(search.tag),
+  status: search.status === 'open' || search.status === 'overdue' || search.status === 'done' ? search.status : undefined,
+  layer: search.layer === 'raw' ? 'raw' : undefined, input: text(search.input),
+});
+
+export const INPUT_STATES = ['review', 'raw', 'processed', 'needs-extract', 'discarded'] as const satisfies readonly InputStatus[];
+export interface SourcesSearch extends FrameSearch {
+  /** The source to bring into view, or BY_HAND. */
+  source?: string;
+  /** The original input open in its dialog. */
+  input?: string;
+  /** Only inputs in this state, and only those of this collection. */
+  state?: InputStatus;
+  collection?: string;
+}
+export const parseSources = (search: Raw): SourcesSearch => ({
+  ...parseFrame(search), source: text(search.source), input: text(search.input), collection: text(search.collection),
+  state: INPUT_STATES.find((state) => state === search.state),
+});
+
+export interface ActivitySearch extends FrameSearch { kind?: EventKind }
+export const parseActivity = (search: Raw): ActivitySearch => ({ ...parseFrame(search), kind: EVENTS.find((kind) => kind === search.kind) });

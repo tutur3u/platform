@@ -5,6 +5,7 @@ import {
   SUITE_LIMITS,
   type PrepareFn,
 } from '../src/retrieval/benchmark';
+import { TEST_QUESTIONS, TEST_RESULTS } from '../src/retrieval/test-results';
 import { fixtures } from '../src/retrieval/fixtures';
 import {
   methods,
@@ -468,4 +469,12 @@ describe('fixtures', () => {
       }
     }
   });
+});
+
+test('the results shown in Settings are those of the built-in sets', () => {
+  for (const method of ['lexical', 'outline', 'hybrid'] as const) {
+    const cases = fixtures.flatMap((suite) => evaluate(suite, method, 3).cases);
+    expect(cases).toHaveLength(TEST_QUESTIONS);
+    expect(cases.filter((item) => item.pass)).toHaveLength(TEST_RESULTS[method]!);
+  }
 });

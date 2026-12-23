@@ -22,7 +22,7 @@ export function GraphEmpty({ reason }: { reason: GraphEmptyReason }) {
       data-graph-empty={reason.kind}
     >
       <Icon className="size-8 text-muted-foreground" aria-hidden="true" />
-      <p className="font-medium">{t(`graph.empty.${reason.kind}`)}</p>
+      <p className="font-medium">{t(reason.kind === 'filtered' ? 'graph.empty.nothing' : `graph.empty.${reason.kind}`)}</p>
       {reason.kind === 'noRecords' ? (
         <>
           <p className="max-w-sm text-muted-foreground text-sm">{t('graph.empty.noRecordsHint')}</p>
@@ -42,14 +42,14 @@ export function GraphEmpty({ reason }: { reason: GraphEmptyReason }) {
 }
 
 /** Over a graph of records with no saved links: what links are, and a way to see likely ones. */
-export function UnlinkedNotice({ onSuggest }: { onSuggest: () => void }) {
+export function UnlinkedNotice({ onReview }: { onReview: () => void }) {
   const { t } = useI18n();
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-sm" role="status">
       <p className="text-muted-foreground">{t('graph.unlinked')}</p>
-      <Button size="sm" variant="outline" onClick={onSuggest}>
+      <Button size="sm" variant="outline" onClick={onReview}>
         <Sparkles aria-hidden="true" />
-        {t('graph.suggest')}
+        {t('graph.seeSuggested')}
       </Button>
     </div>
   );

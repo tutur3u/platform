@@ -3,8 +3,10 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LumenError } from '../errors';
+import { askedKey } from '../generate/asked-key';
 import { pinnedFetch, type Fetch } from '../net/pinned-fetch';
 import { redactStoredText } from '../secrets/redact';
+import { keyChanged } from '../secrets/store-errors';
 import type { SecretStore } from '../secrets/store';
 import type { UsageStore } from '../usage/service';
 import { RAW_MAX_TEXT } from './raw-types';
@@ -59,27 +61,41 @@ async function localMedia(path: string, mime: string, signal: AbortSignal, local
 }
 
 export class MediaExtraction {
-  constructor(private readonly secrets: SecretStore, private readonly usage: UsageStore, private readonly fetcher?: Fetch) {}
+  constructor(private readonly secrets: SecretStore, private readonly usage: UsageStore, private readonly fetcher?: Fetch,
+    /** Called with the provider of every request that leaves. */
+    private readonly left?: (provider: string) => void) {}
 
   async process(path: string, mime: string, title: string, options: { locale: string; provider?: string; consent?: boolean }, cancellation?: AbortSignal) {
-    const stop = AbortSignal.timeout(OCI_TIMEOUT);
-    const signal = cancellation ? AbortSignal.any([stop, cancellation]) : stop;
+    const limited = () => {
+      const stop = AbortSignal.timeout(OCI_TIMEOUT);
+      return cancellation ? AbortSignal.any([stop, cancellation]) : stop;
+    };
     if (!options.provider) {
-      const local = await localMedia(path, mime, signal, options.locale);
+      const local = await localMedia(path, mime, limited(), options.locale);
       if (local) return local;
       throw new LumenError('data_media_needs_setup', 409);
     }
     if (!options.consent) throw new LumenError('local_consent_required', 409);
     if (options.provider === 'openai' && !mime.startsWith('image/')) {
-      return this.openai(path, mime, title, signal);
+      // The time limit starts once the key is there: the system may ask the person for it first.
+      const key = await askedKey(this.secrets, 'openai', cancellation);
+      return this.openai(key, path, mime, title, limited());
     }
-    if (options.provider === 'google') return this.google(path, mime, options.locale, signal);
+    if (options.provider === 'google') {
+      const key = await askedKey(this.secrets, 'google', cancellation);
+      return this.google(key, path, mime, options.locale, limited());
+    }
     throw new LumenError('unknown_provider');
   }
 
-  private async google(path: string, mime: string, locale: string, signal: AbortSignal) {
-    const key = await this.secrets.get('google');
-    if (!key) throw new LumenError('key_missing');
+  /** The last step before a request leaves. A key replaced or removed while the file was read is not sent. */
+  private current(provider: string, key: string) {
+    if (!this.secrets.isCurrent(provider, key)) throw keyChanged();
+    this.left?.(provider);
+    return key;
+  }
+
+  private async google(key: string, path: string, mime: string, locale: string, signal: AbortSignal) {
     const model = 'gemini-3.8-flash';
     const host = 'generativelanguage.googleapis.com';
     const send = pinnedFetch((value) => value === host, this.fetcher);
@@ -88,7 +104,7 @@ export class MediaExtraction {
       : 'Transcribe audible speech. Add speaker labels only when distinguishable.';
     const data = Buffer.from(await Bun.file(path).arrayBuffer()).toString('base64');
     const response = await send(`https://${host}/v1beta/models/${model}:generateContent`, {
-      method: 'POST', signal, headers: { 'x-goog-api-key': key, 'content-type': 'application/json' },
+      method: 'POST', signal, headers: { 'x-goog-api-key': this.current('google', key), 'content-type': 'application/json' },
       body: JSON.stringify({
         contents: [{ parts: [{ text: `${prompt} Use ${locale === 'vi' ? 'Vietnamese' : 'English'} for any caption.` }, { inlineData: { mimeType: mime, data } }] }],
         generationConfig: { maxOutputTokens: 8000 },
@@ -102,9 +118,7 @@ export class MediaExtraction {
     return this.checked(result.candidates?.[0]?.content?.parts?.map((part) => part.text ?? '').join('\n'));
   }
 
-  private async openai(path: string, mime: string, title: string, signal: AbortSignal) {
-    const key = await this.secrets.get('openai');
-    if (!key) throw new LumenError('key_missing');
+  private async openai(key: string, path: string, mime: string, title: string, signal: AbortSignal) {
     const host = 'api.openai.com';
     const model = 'gpt-4o-mini-transcribe';
     const send = pinnedFetch((url) => url === host, this.fetcher);
@@ -112,7 +126,7 @@ export class MediaExtraction {
     body.append('file', Bun.file(path, { type: mime }), title.replace(/[^a-zA-Z0-9._-]/g, '_'));
     body.append('model', model);
     const response = await send(`https://${host}/v1/audio/transcriptions`, {
-      method: 'POST', signal, headers: { authorization: `Bearer ${key}` }, body,
+      method: 'POST', signal, headers: { authorization: `Bearer ${this.current('openai', key)}` }, body,
     });
     if (!response.ok) throw new LumenError('data_media_extract_failed', 502);
     const result = await response.json() as { text?: string; usage?: { input_tokens?: number; output_tokens?: number } };

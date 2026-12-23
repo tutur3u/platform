@@ -1,48 +1,28 @@
-import { useLensName } from './data-lens';
-import { useQuery } from '@tanstack/react-query';
-import { historyQuery } from '../data-api';
-import { RawDetailDialog } from './raw-detail';
-import { RecordHistory, RelevanceTrend } from './record-history';
-import { RecordRelationshipTimeline } from './history-timeline';
 import { useHotkey } from '@tanstack/react-hotkeys';
-import {
-  ArrowRightLeft,
-  ChevronDown,
-  ChevronUp,
-  Copy,
-  CopyPlus,
-  MoreHorizontal,
-  Sparkles,
-  Trash2,
-  Wand2,
-} from '@tuturuuu/icons/lucide';
-import { Badge } from '@tuturuuu/ui/badge';
+import { ArrowLeft, ArrowRightLeft, ChevronDown, ChevronUp, Copy, CopyPlus, MoreHorizontal, Sparkles, Trash2, Wand2 } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-} from './single-line-menu';
 import { Label } from '@tuturuuu/ui/label';
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@tuturuuu/ui/sheet';
 import { toast } from '@tuturuuu/ui/sonner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
-import { type FormEvent, useId, useState } from 'react';
+import { useNavigate } from '@tanstack/react-router';
+import { type FormEvent, type ReactNode, useEffect, useId, useState } from 'react';
 import { api } from '../api';
-import { VisualJson } from './visual-json';
 import { useI18n } from '../i18n';
-import { splitTags, tagField } from '../lib/records';
+import { recordDrafts, useRecordDraft } from '../lib/record-drafts';
+import { recordTrail } from '../lib/record-trail';
 import type { useRecordActions } from '../lib/use-record-actions';
 import { useInvalidate } from '../queries';
-import type { Collection, RecordData, StoredRecord } from '../types';
+import type { Collection, LinkedRecord, StoredRecord } from '../types';
+import { dayOfRecord } from '../../domain/repeat';
+import { EraseRecord } from './erase-record';
 import { FieldInput } from './field-input';
-import { RecordLinks } from './record-links';
-import { RelatedRecords } from './related-records';
+import { FrameButtons, FrameDescription, FrameTitle, OVER_TITLE, RecordFrame } from './record-frame';
+import { RecordView } from './record-view';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from './single-line-menu';
+import { VisualJson } from './visual-json';
 
 export interface RecordPanelActions {
   moreLikeThis: (record: StoredRecord) => void;
@@ -50,7 +30,10 @@ export interface RecordPanelActions {
   convert: (records: StoredRecord[]) => void;
 }
 
-/** A record in full, editable, with previous and next in the table's order. */
+// Opening a record of another collection replaces the panel, and the way back has to outlive that.
+let panels = 0;
+
+/** A record of a dataset over its table, with previous and next in the table's order, or a form for a new one. */
 export function RecordPanel({
   collection,
   record,
@@ -59,10 +42,12 @@ export function RecordPanel({
   previous,
   next,
   onNavigate,
+  onLinked,
   onCreated,
   onTag,
   actions,
   recordActions,
+  extra,
 }: {
   collection: Collection;
   /** Undefined for a new record. */
@@ -72,81 +57,133 @@ export function RecordPanel({
   previous?: string;
   next?: string;
   onNavigate: (id: string) => void;
+  /** Opens a connected record. Without it, the record opens in its own collection. */
+  onLinked?: (id: string) => void;
   onCreated: (record: StoredRecord) => void;
   onTag: (tag: string) => void;
   actions: RecordPanelActions;
   recordActions: ReturnType<typeof useRecordActions>;
+  /** Shown above the record's summary. */
+  extra?: ReactNode;
 }) {
+  useEffect(() => {
+    panels += 1;
+    return () => { panels -= 1; queueMicrotask(() => { if (!panels) recordTrail.leave(); }); };
+  }, []);
+  const close = () => { recordTrail.clear(); onOpenChange(false); };
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="right"
-        className="flex w-full flex-col gap-0 p-0 sm:max-w-xl"
-        // Focus the panel itself: Escape closes it at once and J/K move between records.
-        // A focused header button would open its tooltip, which takes the first Escape.
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          (event.currentTarget as HTMLElement | null)?.focus();
-        }}
-      >
-        {open && (
-          <PanelBody
-            key={record?.id ?? 'new'}
-            {...{ collection, record, previous, next, onNavigate, onCreated, onTag, actions, recordActions }}
-            onClose={() => onOpenChange(false)}
-          />
-        )}
-      </SheetContent>
-    </Sheet>
+    <RecordFrame open={open} onClose={close}>
+      {open && (record
+        ? <OpenRecord key={record.id} {...{ collection, record, previous, next, onNavigate, onLinked, onTag, actions, recordActions, extra }} onClose={close} />
+        : <NewRecord collection={collection} onCreated={onCreated} onClose={close} />)}
+    </RecordFrame>
   );
 }
 
-function PanelBody({
-  collection,
-  record,
-  previous,
-  next,
-  onNavigate,
-  onCreated,
-  onTag,
-  actions,
-  recordActions,
-  onClose,
-}: Omit<Parameters<typeof RecordPanel>[0], 'open' | 'onOpenChange'> & { onClose: () => void }) {
+function OpenRecord({ collection, record, previous, next, onNavigate, onLinked, onTag, actions, recordActions, extra, onClose }: {
+  record: StoredRecord; onClose: () => void;
+} & Pick<Parameters<typeof RecordPanel>[0], 'collection' | 'previous' | 'next' | 'onNavigate' | 'onLinked' | 'onTag' | 'actions' | 'recordActions' | 'extra'>) {
+  const { t } = useI18n();
+  const navigate = useNavigate();
+  const [showJson, setShowJson] = useState(false);
+  const title = String(record.data[collection.fields[0]?.key ?? ''] ?? '');
+  const [back] = useState(() => recordTrail.visit({ id: record.id, collectionId: collection.id, title }));
+  const step = (id: string) => { recordTrail.step(id); onNavigate(id); };
+  const follow = (target: LinkedRecord) => {
+    recordTrail.follow(target.id);
+    if (onLinked) onLinked(target.id);
+    else void navigate({ to: '/c/$collectionId', params: { collectionId: target.collectionId }, search: { record: target.id } });
+  };
+  const [erasing, setErasing] = useState(false);
+  const [menu, setMenu] = useState(false);
+  useHotkey('J', () => next && step(next), { enabled: Boolean(next) && !erasing, ignoreInputs: true });
+  useHotkey('K', () => previous && step(previous), { enabled: Boolean(previous) && !erasing, ignoreInputs: true });
+  return <>
+    <RecordView record={record} collection={collection} onTag={onTag} notes={<>{extra}{showJson && <VisualJson value={record.data} />}</>}
+      onOpen={follow}
+      back={back && <Button variant="ghost" size="icon" className="size-7 shrink-0" aria-label={t('record.back', { name: back.title || t('records.untitled') })}
+        title={t('record.back', { name: back.title || t('records.untitled') })} onClick={() => follow(back)}><ArrowLeft aria-hidden="true" /></Button>}
+      actions={<>
+        <NavButton label={t('records.previous')} shortcut="K" disabled={!previous} onClick={() => previous && step(previous)}>
+          <ChevronUp />
+        </NavButton>
+        <NavButton label={t('records.next')} shortcut="J" disabled={!next} onClick={() => next && step(next)}>
+          <ChevronDown />
+        </NavButton>
+        <DropdownMenu open={menu} onOpenChange={setMenu}>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" className="size-8" aria-label={t('records.actions')}>
+              <MoreHorizontal />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <Copy />
+                {t('records.copyAs')}
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <DropdownMenuItem onSelect={() => void recordActions.copy([record], 'markdown')}>Markdown</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => void recordActions.copy([record], 'json')}>JSON</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => void recordActions.copy([record], 'text')}>
+                  {t('records.plainText')}
+                </DropdownMenuItem>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+            <DropdownMenuItem onSelect={() => void recordActions.duplicate([record])}>
+              <CopyPlus />
+              {t('records.duplicate')}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setShowJson((shown) => !shown)}>
+              {t(showJson ? 'json.hide' : 'json.view')}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => actions.moreLikeThis(record)}>
+              <Sparkles />
+              {t('records.moreLikeThis')}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => actions.rewrite(record)}>
+              <Wand2 />
+              {t('records.rewrite')}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => actions.convert([record])}>
+              <ArrowRightLeft />
+              {t('records.convert')}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              variant="destructive"
+              onSelect={() => {
+                onClose();
+                void recordActions.remove([record]);
+              }}
+            >
+              <Trash2 />
+              {t('app.delete')}
+            </DropdownMenuItem>
+            <DropdownMenuItem variant="destructive" onSelect={() => { setMenu(false); setErasing(true); }}>{t('erase.action')}</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </>} />
+    {erasing && <EraseRecord id={record.id} title={title} onClose={() => setErasing(false)} onErased={onClose} />}
+  </>;
+}
+
+function NewRecord({ collection, onCreated, onClose }: { collection: Collection; onCreated: (record: StoredRecord) => void; onClose: () => void }) {
   const { t, fieldLabel, collectionName, errorMessage } = useI18n();
-  const lensName = useLensName();
   const invalidate = useInvalidate();
   const formId = useId();
-  const [data, setData] = useState<RecordData>(record?.data ?? {});
+  const key = `new:${collection.id}`;
+  const { values } = useRecordDraft(key);
   const [saving, setSaving] = useState(false);
-  const tags = tagField(collection.fields);
-  const title = collection.fields[0];
-  const heading = record && title ? String(record.data[title.key] ?? '') : t('records.add');
-  const version = useQuery({ ...historyQuery(record?.id ?? ''), enabled: Boolean(record) });
-  const [showHistory, setHistory] = useState(false);
-  const [showRaw, setRaw] = useState(false);
-  const latest = version.data?.versions[0];
-  const [showJson, setShowJson] = useState(false);
-  const dirty = JSON.stringify(data) !== JSON.stringify(record?.data ?? {});
-
-  useHotkey('J', () => next && onNavigate(next), { enabled: Boolean(next) && !dirty, ignoreInputs: true });
-  useHotkey('K', () => previous && onNavigate(previous), { enabled: Boolean(previous) && !dirty, ignoreInputs: true });
-
-  const save = async (event?: FormEvent) => {
-    event?.preventDefault();
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
     setSaving(true);
     try {
-      if (record) {
-        await api(`/api/records/${record.id}`, { method: 'PUT', body: { data } });
-        toast.success(t('records.saved'));
-      } else {
-        const created = await api<StoredRecord>(`/api/collections/${collection.id}/records`, {
-          method: 'POST',
-          body: { data },
-        });
-        toast.success(t('records.created'));
-        onCreated(created);
-      }
+      const created = await api<StoredRecord>(`/api/collections/${collection.id}/records`, { method: 'POST', body: { data: values } });
+      recordDrafts.drop(key);
+      toast.success(t('records.created'));
+      onCreated(created);
       await invalidate();
     } catch (error) {
       toast.error(errorMessage(error));
@@ -154,135 +191,28 @@ function PanelBody({
       setSaving(false);
     }
   };
-
   return (
     <>
-      <SheetHeader className="border-b p-4 pr-12">
-        <div className="flex items-start gap-2">
-          <div className="min-w-0 flex-1">
-            <SheetTitle className="truncate text-lg">{heading || t('records.untitled')}</SheetTitle>
-            <SheetDescription>{collectionName(collection)}</SheetDescription>
-          </div>
-          {record && (
-            <div className="flex shrink-0 items-center gap-1">
-              <NavButton label={t('records.previous')} shortcut="K" disabled={!previous} onClick={() => previous && onNavigate(previous)}>
-                <ChevronUp />
-              </NavButton>
-              <NavButton label={t('records.next')} shortcut="J" disabled={!next} onClick={() => next && onNavigate(next)}>
-                <ChevronDown />
-              </NavButton>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" aria-label={t('records.actions')}>
-                    <MoreHorizontal />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-56">
-                  <DropdownMenuSub>
-                    <DropdownMenuSubTrigger>
-                      <Copy />
-                      {t('records.copyAs')}
-                    </DropdownMenuSubTrigger>
-                    <DropdownMenuSubContent>
-                      <DropdownMenuItem onSelect={() => void recordActions.copy([record], 'markdown')}>Markdown</DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => void recordActions.copy([record], 'json')}>JSON</DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => void recordActions.copy([record], 'text')}>
-                        {t('records.plainText')}
-                      </DropdownMenuItem>
-                    </DropdownMenuSubContent>
-                  </DropdownMenuSub>
-                  <DropdownMenuItem onSelect={() => void recordActions.duplicate([record])}>
-                    <CopyPlus />
-                    {t('records.duplicate')}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => setShowJson((shown) => !shown)}>
-                    {t(showJson ? 'json.hide' : 'json.view')}
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={() => actions.moreLikeThis(record)}>
-                    <Sparkles />
-                    {t('records.moreLikeThis')}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => actions.rewrite(record)}>
-                    <Wand2 />
-                    {t('records.rewrite')}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => actions.convert([record])}>
-                    <ArrowRightLeft />
-                    {t('records.convert')}
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    variant="destructive"
-                    onSelect={() => {
-                      onClose();
-                      void recordActions.remove([record]);
-                    }}
-                  >
-                    <Trash2 />
-                    {t('app.delete')}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          )}
+      <header className="shrink-0 space-y-2 border-b px-5 py-4">
+        <div className="flex items-center gap-1">
+          <div className={`mr-auto min-w-0 ${OVER_TITLE}`}><FrameDescription><span className="truncate">{collectionName(collection)}</span></FrameDescription></div>
+          <FrameButtons />
         </div>
-        {record && <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="secondary" disabled>{t('data.processed')}</Button>
-          <Button size="sm" variant="outline" disabled={!latest?.rawId} onClick={() => setRaw(true)}>{t('data.raw')}</Button>
-          <Button size="sm" variant="ghost" onClick={() => setHistory(true)}>{t('history.title')}</Button>
-          {latest?.lens && <Badge variant="outline">{t('lens.version', { name: lensName(latest.lens), n: latest.lens.version })}</Badge>}
-          {version.data && <RelevanceTrend versions={version.data.versions} />}
-        </div>}
-        {tags && record && splitTags(record.data[tags.key]).length > 0 && (
-          <div className="flex flex-wrap gap-1 pt-1">
-            {splitTags(record.data[tags.key]).map((tag) => (
-              <Badge key={tag} variant="secondary" asChild>
-                <button type="button" className="cursor-pointer" onClick={() => onTag(tag)}>
-                  {tag}
-                </button>
-              </Badge>
-            ))}
+        <div className="mx-auto max-w-[48rem]"><FrameTitle>{t('records.add')}</FrameTitle></div>
+      </header>
+      <form id={formId} data-record-scroll="" className="min-h-0 flex-1 overflow-y-auto px-5 py-4" noValidate onSubmit={(event) => void save(event)}><div className="mx-auto max-w-[48rem] space-y-5">
+        {collection.fields.map((field, index) => (
+          <div key={field.key} className={field.type === 'boolean' ? 'flex items-center gap-3' : 'space-y-2'}>
+            <Label htmlFor={`${formId}-${field.key}`} className={field.type === 'boolean' ? 'order-2' : ''}>{fieldLabel(collection, field)}</Label>
+            <FieldInput id={`${formId}-${field.key}`} collection={collection} field={field} day={dayOfRecord(collection.id, values)} required={index === 0 && field.type !== 'boolean'}
+              value={values[field.key] ?? null} onChange={(value) => recordDrafts.type(key, field.key, value, null)} />
           </div>
-        )}
-      </SheetHeader>
-      <form id={formId} className="flex-1 space-y-5 overflow-y-auto p-4" noValidate onSubmit={(event) => void save(event)}>
-        {showJson && <VisualJson value={data} />}
-        {collection.fields.map((field, index) => {
-          const inputId = `${formId}-${field.key}`;
-          const relevance = latest?.fields?.[field.key]?.relevance;
-          const fieldName = latest?.lens?.labels?.[field.key] ?? fieldLabel(collection, field);
-          return (
-            <div key={field.key} className={field.type === 'boolean' ? 'flex items-center gap-3' : 'space-y-2'}>
-              <Label htmlFor={inputId} className={`${field.type === 'boolean' ? 'order-2' : ''} ${(relevance ?? 1) < 0.5 ? 'text-muted-foreground' : ''}`}>
-                {fieldName}
-              </Label>
-              {version.data && <RelevanceTrend versions={version.data.versions} field={field.key} />}
-              <FieldInput
-                id={inputId}
-                collection={collection}
-                field={field}
-                required={index === 0 && field.type !== 'boolean'}
-                value={data[field.key] ?? null}
-                onChange={(value) => setData((current) => ({ ...current, [field.key]: value }))}
-              />
-            </div>
-          );
-        })}
-        {record && <RecordLinks record={record} collection={collection} />}
-        {record && <RelatedRecords record={record} />}
-        {record && <RecordRelationshipTimeline record={record.id} />}
-      </form>
-      <SheetFooter className="flex-row justify-end gap-2 border-t p-4">
-        <Button variant="outline" onClick={onClose}>
-          {t('app.close')}
-        </Button>
-        <Button type="submit" form={formId} disabled={saving || (Boolean(record) && !dirty)}>
-          {t('app.save')}
-        </Button>
-      </SheetFooter>
-      {record && <RecordHistory id={record.id} open={showHistory} close={() => setHistory(false)} />}
-      <RawDetailDialog id={showRaw ? latest?.rawId ?? undefined : undefined} recordId={record?.id} close={() => setRaw(false)} />
+        ))}
+      </div></form>
+      <footer className="flex shrink-0 justify-end gap-2 border-t px-5 py-3">
+        <Button type="button" variant="outline" onClick={onClose}>{t('app.close')}</Button>
+        <Button type="submit" form={formId} disabled={saving}>{t('app.save')}</Button>
+      </footer>
     </>
   );
 }
@@ -298,12 +228,12 @@ function NavButton({
   shortcut: string;
   disabled: boolean;
   onClick: () => void;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label={label} aria-keyshortcuts={shortcut} disabled={disabled} onClick={onClick}>
+        <Button variant="ghost" size="icon" className="size-8" aria-label={label} aria-keyshortcuts={shortcut} disabled={disabled} onClick={onClick}>
           {children}
         </Button>
       </TooltipTrigger>

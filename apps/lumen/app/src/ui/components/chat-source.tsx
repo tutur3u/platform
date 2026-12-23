@@ -7,11 +7,10 @@ import { Link } from '@tanstack/react-router';
 import { useRef } from 'react';
 import type { AskSource } from '../../generate/ask-context';
 import { useI18n } from '../i18n';
-import { plainValue } from '../lib/records';
 import { collectionsQuery } from '../queries';
 import { CollectionIcon } from './collection-icon';
 import { recordQuery } from './conversation-record';
-import { Markdown } from './markdown';
+import { FieldValue } from './field-value';
 
 const touchScreen = () => window.matchMedia('(hover: none), (max-width: 639px)').matches;
 
@@ -49,10 +48,10 @@ export function ChatSource({ source, close }: { source?: AskSource; close: () =>
           {collection && record.data && (
             <dl className="space-y-3">
               {collection.fields.map((field) => {
-                const value = plainValue(field, record.data!.data[field.key], [t('app.yes'), t('app.no')]);
-                return value && <div key={field.key} className="space-y-1">
+                const value = record.data!.data[field.key];
+                return (field.type === 'boolean' || (value ?? '') !== '') && <div key={field.key} className="space-y-1">
                   <dt className="text-muted-foreground text-xs font-semibold">{fieldLabel(collection, field)}</dt>
-                  <dd>{field.type === 'longtext' ? <Markdown text={value} /> : value}</dd>
+                  <dd><FieldValue collection={collection} field={field} value={value} record={record.data} /></dd>
                 </div>;
               })}
             </dl>

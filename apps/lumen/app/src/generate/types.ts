@@ -1,5 +1,14 @@
+import type { ThinkingKind } from '../chat/types';
 import type { Field, RecordData } from '../domain/fields';
+import type { ContextRoom } from '../local-ai/context-room';
+import type { KeyUse } from '../secrets/key-reads';
 import type { ReportUsage } from './ai-logging';
+
+/** The most characters of records sent with a question, unless the model has its own limit. */
+export const ASK_CHARS = 40_000;
+
+/** The most characters of an answer that are kept. No more than that is shown while it is written. */
+export const ANSWER_CHARS = 20_000;
 
 export const LOCALES = ['en', 'vi'] as const;
 export type Locale = (typeof LOCALES)[number];
@@ -12,20 +21,43 @@ export interface GenerateInput {
   locale: Locale;
   model: string;
   signal: AbortSignal;
+  /** Called right before sending, after any wait. It stops the request by throwing. */
+  still?: () => void;
   onUsage?: ReportUsage;
+  /** What day it is, for a request such as "tasks for next week". */
+  today?: string;
   /** Records the user chose to send with the request, such as "more like this". */
   examples?: RecordData[];
 }
+
+/** A named JSON schema. The instructions still describe it, for models that never see the schema. */
+export interface ReplyFormat { name: string; schema: Record<string, unknown> }
 
 /** A conversation for a plain text answer. */
 export interface TextInput {
   system: string;
   messages: { role: 'user' | 'assistant'; content: string }[];
   signal: AbortSignal;
+  /** Called right before sending, after any wait. It stops the request by throwing. */
+  still?: () => void;
   onUsage?: ReportUsage;
   onDelta?: (text: string) => void;
+  /** The model produced its first token, visible or not. */
+  onStart?: () => void;
   onSummary?: (text: string, reasoningTokens?: number) => void;
+  /** The next piece of what the model thinks: all of it from a model on this computer, a provider's own summary from others. */
+  onThinking?: (text: string, kind: ThinkingKind) => void;
   maxOutputTokens?: number;
+  /** A second try after a reply that ran out of room. */
+  moreRoom?: boolean;
+  /** Little thinking is enough. A local server follows the person's own setting instead. */
+  effort?: 'low';
+  /** A program reads the reply, so half of it is a failure. */
+  whole?: boolean;
+  /** The JSON the reply must be. A local server holds the model to it, where a small one could lose the format. */
+  format?: ReplyFormat;
+  /** An answer someone reads, so their own instructions and length for this model apply. */
+  answer?: boolean;
 }
 
 /** A source of records. Everything it returns is treated as untrusted data. */
@@ -37,6 +69,12 @@ export interface Generator {
   /** A model server on this computer or the local network, which takes no key. */
   local?: boolean;
   ready(): Promise<boolean>;
+  /** Whether the system is asking the person for this provider's saved key right now. */
+  asking?(): boolean;
+  /** Whether background work would first have to ask for a saved key, which it never does. */
+  waits?(): boolean;
+  /** Whether the saved key it used was removed. */
+  keyRemoved?(): boolean;
   /**
    * Gets what a run with `model` needs before the run takes the generation slot,
    * such as an API key, and returns the run. A generator without it needs nothing.
@@ -46,7 +84,9 @@ export interface Generator {
   prepareStream?(model: string): Promise<GenerateStream>;
   stream?: GenerateStream;
   /** Like `prepare`, for a plain text answer. A generator without it cannot answer questions. */
-  prepareText?(model: string): Promise<(input: TextInput) => Promise<string>>;
+  prepareText?(model: string, use?: KeyUse): Promise<(input: TextInput) => Promise<string>>;
+  /** What fits in the model's context window, loading it first if needed. Undefined when it is not known. */
+  room?(model: string, signal: AbortSignal): Promise<ContextRoom | undefined>;
 }
 
 export interface StreamRecords {

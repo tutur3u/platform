@@ -1,15 +1,44 @@
 import { Button } from '@tuturuuu/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@tuturuuu/ui/dialog';
+import { CatchBoundary } from '@tanstack/react-router';
+import type { ReactNode } from 'react';
 import { useI18n } from '../i18n';
+import { fileMissing } from '../lib/load-pages';
+import { useSettingsNavigation } from '../settings-navigation';
+
+const reload = () => window.location.reload();
 
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   const { t, errorMessage } = useI18n();
+  const missing = fileMissing(error);
   return (
     <div className="flex h-full items-center justify-center p-6" role="alert">
       <div className="max-w-md space-y-4 text-center">
         <h1 className="font-semibold text-2xl">Lumen</h1>
-        <p className="text-muted-foreground">{errorMessage(error)}</p>
-        <Button onClick={onRetry}>{t('app.retry')}</Button>
+        <p className="text-muted-foreground">{missing ? t('app.pagesMissing') : errorMessage(error)}</p>
+        <Button onClick={missing ? reload : onRetry}>{t(missing ? 'app.reload' : 'app.retry')}</Button>
       </div>
     </div>
+  );
+}
+
+/** Settings, or a message in its place when one of its files could not be read. The page behind it stays as it is. */
+export function SettingsBoundary({ children }: { children: ReactNode }) {
+  const { tab } = useSettingsNavigation();
+  return <CatchBoundary getResetKey={() => tab ?? ''} errorComponent={SettingsMissing}>{children}</CatchBoundary>;
+}
+
+function SettingsMissing({ error }: { error: unknown }) {
+  const { t } = useI18n();
+  const { tab, close } = useSettingsNavigation();
+  if (!fileMissing(error)) throw error;
+  return (
+    <Dialog open={Boolean(tab)} onOpenChange={(open) => { if (!open) close(); }}>
+      <DialogContent className="max-w-sm">
+        <DialogTitle>{t('nav.settings')}</DialogTitle>
+        <DialogDescription>{t('app.pagesMissing')}</DialogDescription>
+        <Button onClick={reload}>{t('app.reload')}</Button>
+      </DialogContent>
+    </Dialog>
   );
 }

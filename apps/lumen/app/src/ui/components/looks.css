@@ -1,0 +1,144 @@
+/*
+  The looks in Settings, Appearance: small pictures of Lumen, each in its own colours.
+  Those come from data-classic-preview and data-sorbet-preview, next to the real ones.
+  Unlayered with its own class names, like models.css, so it works in every design.
+*/
+
+/* Light or dark beside the text size, and under each other where there is no room. */
+.look-display { container: look-display / inline-size; display: flex; flex-wrap: wrap; overflow: hidden; }
+.look-display > * { flex: 1 1 26rem; min-width: 0; }
+.look-display > * + * { box-shadow: -1px 0 var(--border), 0 -1px var(--border); }
+/* On a phone the choices stay on one line, also with large text. */
+@container look-display (max-width: 20rem) {
+  .look-display [data-segments] > button { gap: 0.25rem; padding-inline: 0.375rem; }
+}
+
+/* Always as high as the largest size, so nothing moves while sizes are compared. */
+.look-sample { display: flex; height: 40px; align-items: center; padding-inline: 1rem; overflow: hidden; color: var(--foreground); font-size: 14px; }
+.look-sample > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.look-sample[data-size='110'] { font-size: 15.4px; }
+.look-sample[data-size='120'] { font-size: 16.8px; }
+.look-sample[data-size='130'] { font-size: 18.2px; }
+
+/* The heading keeps its height when Undo appears. */
+.look-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; margin-block: -0.25rem; min-height: 2rem; }
+
+.look-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(9rem, calc(50% - 0.375rem)), 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 1rem;
+  list-style: none;
+}
+
+.look-card { position: relative; min-width: 0; }
+
+.look-pick {
+  display: block;
+  position: relative;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  color: var(--card-foreground);
+  text-align: start;
+  cursor: pointer;
+}
+.look-pick:hover { border-color: var(--muted-foreground); }
+.look-pick[aria-pressed='true'] { border-color: var(--foreground); box-shadow: 0 0 0 1px var(--foreground); }
+.look-pick:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+
+.look-name {
+  display: block;
+  overflow: hidden;
+  border-top: 1px solid var(--border);
+  padding: 0 0.625rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 2.25rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.look-card:has(.look-tools > :nth-child(1)) .look-name { padding-inline-end: 2.25rem; }
+.look-card:has(.look-tools > :nth-child(2)) .look-name { padding-inline-end: 4rem; }
+.look-tools { display: flex; position: absolute; inset: auto 0.25rem 0.25rem auto; }
+
+.look-tick {
+  display: grid;
+  position: absolute;
+  top: 0.375rem;
+  right: 0.375rem;
+  width: 1.125rem;
+  height: 1.125rem;
+  place-items: center;
+  border-radius: 99px;
+  background: var(--foreground);
+  color: var(--background);
+}
+.look-tick > svg { width: 0.75rem; height: 0.75rem; stroke-width: 3; }
+
+.look-edited {
+  position: absolute;
+  right: 0.375rem;
+  bottom: 2.625rem;
+  padding: 0 0.375rem;
+  border-radius: 99px;
+  background: var(--foreground);
+  color: var(--background);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1.125rem;
+}
+
+.look-picture {
+  display: flex;
+  height: 5.25rem;
+  overflow: hidden;
+  border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0;
+  background: var(--background);
+}
+.look-picture i { display: block; height: 0.1875rem; border-radius: 99px; background: var(--muted-foreground); opacity: 0.55; }
+
+.look-side { display: grid; width: 28%; align-content: start; gap: 0.25rem; padding: 0.5rem 0.3125rem; border-inline-end: 1px solid var(--sidebar-border); background: var(--sidebar-background); }
+.look-side i { width: 70%; margin-inline: 0.1875rem; }
+/* The open page: its row, with the mark of the palette. */
+.look-side i:nth-child(2) { box-sizing: border-box; width: auto; height: 0.625rem; margin-inline: 0; border: 0.21875rem solid var(--sidebar-accent); border-inline-end-width: 1rem; border-radius: 0.1875rem; background: var(--classic-mark, var(--sidebar-primary)); opacity: 1; }
+
+.look-page { display: grid; flex: 1; min-width: 0; align-items: center; padding: 0.5rem; }
+.look-card-small { display: grid; justify-items: start; gap: 0.25rem; padding: 0.4375rem 0.5rem; border: 1px solid var(--border); border-radius: 0.25rem; background: var(--card); }
+.look-card-small b { color: var(--card-foreground); font: 600 0.8125rem/1 'Inter Variable', 'Noto Sans', system-ui, sans-serif; }
+.look-card-small > i { width: 100%; }
+.look-card-small > i + i { width: 65%; }
+.look-card-small em { display: grid; width: 2rem; height: 0.75rem; margin-top: 0.125rem; place-items: center; border-radius: 0.1875rem; background: var(--primary); }
+.look-card-small em i { width: 1.125rem; background: var(--primary-foreground); opacity: 1; }
+
+/* Sorbet is rounder, with pill buttons and Nunito. */
+[data-sorbet-preview] .look-card-small { border-radius: 0.5rem; }
+[data-sorbet-preview] .look-card-small b { font-family: 'Nunito Variable', ui-rounded, system-ui, sans-serif; font-weight: 700; }
+[data-sorbet-preview] .look-card-small em { border-radius: 99px; }
+[data-sorbet-preview] .look-side i:nth-child(2) { border-radius: 99px; }
+.look-picture[data-sorbet-preview] { --classic-mark: var(--sidebar-primary); }
+
+.look-dots { display: flex; flex-wrap: wrap; }
+.look-dot-pick { display: grid; width: 2rem; height: 2rem; place-items: center; border: 2px solid transparent; border-radius: 99px; cursor: pointer; }
+.look-dot-pick:hover { border-color: var(--border); }
+.look-dot-pick[aria-pressed='true'] { border-color: var(--foreground); }
+.look-dot-pick:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+/* The colour people see first, and the ground it stands on. */
+.look-dot { display: block; flex-shrink: 0; width: 1.375rem; height: 1.375rem; border: 1px solid var(--input); border-radius: 99px; background: linear-gradient(135deg, var(--classic-mark) 50%, var(--accent) 50%); }
+.look-dot[data-sorbet-preview] { background: linear-gradient(135deg, var(--primary) 50%, var(--accent) 50%); }
+[cmdk-item] > .look-dot { width: 1rem; height: 1rem; }
+
+.look-save { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 1rem; }
+
+/* The side padding of every settings row, from settings-section.tsx. */
+@media (min-width: 768px) {
+  .look-grid, .look-sample, .look-save { padding-inline: 1.25rem; }
+}
+
+@media (forced-colors: active) {
+  .look-pick[aria-pressed='true'], .look-dot-pick[aria-pressed='true'] { outline: 2px solid Highlight; }
+  .look-picture, .look-dot { forced-color-adjust: none; }
+}

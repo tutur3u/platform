@@ -1,3 +1,4 @@
+import { DateText } from './date-text';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, ScanLine, Sparkles } from '@tuturuuu/icons/lucide';
 import { Badge } from '@tuturuuu/ui/badge';
@@ -72,13 +73,12 @@ function RawDetails({ raw, recordId }: { raw: Detail; recordId?: string }) {
     onSuccess: refresh,
   });
   const error = process.error ?? action.error ?? extract.error;
-  const stamp = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(input.ts);
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant="outline">{t(`data.kind.${input.kind}`)}</Badge>
         {input.synthetic && <Badge variant="secondary">{t('data.synthetic')}</Badge>}
-        <span className="text-muted-foreground text-xs">{stamp} · {filesize(input.bytes, language)}</span>
+        <span className="text-muted-foreground text-xs"><DateText value={input.ts} clock="minutes" /> · {filesize(input.bytes, language)}</span>
         <code className="max-w-44 truncate text-muted-foreground text-xs" title={input.hash}>SHA-256 {input.hash}</code>
         <Button variant="ghost" size="icon" className="ml-auto size-8" title={t('data.original')} aria-label={t('data.original')} onClick={() => {
           void apiBlob(`/api/data/raw/${input.id}/download`).then((blob) => {
@@ -100,9 +100,7 @@ function RawDetails({ raw, recordId }: { raw: Detail; recordId?: string }) {
         {review && <div className="flex flex-wrap items-center gap-2">
           <Badge variant="secondary">{t('lens.version', { name: lensName(review.lens), n: review.lens.version })}</Badge>
           {review.model && <span className="text-muted-foreground text-xs">{review.model}</span>}
-          <time className="text-muted-foreground text-xs" dateTime={new Date(review.ts).toISOString()}>
-            {new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(review.ts)}
-          </time>
+          <DateText className="text-muted-foreground text-xs" value={review.ts} clock="minutes" />
           <UsageCharge value={review.usage} />
           {reviews.length > 1 && <Select value={review.id} onValueChange={(value) => { setSelection(value); setEditing(undefined); }}>
             <SelectTrigger className="w-32" aria-label={t('data.version')}><SelectValue /></SelectTrigger>

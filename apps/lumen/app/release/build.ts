@@ -2,6 +2,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync
 import { join, resolve } from 'node:path';
 import { version } from '../package.json';
 import { compileAssets } from '../src/server/assets';
+import { notices } from './notices';
 
 if (!/^(?:0|[1-9]\d{0,8})(?:\.(?:0|[1-9]\d{0,8})){2}$/.test(version)) {
   throw new Error('Release versions must be numeric X.Y.Z');
@@ -18,10 +19,40 @@ mkdirSync(out, { recursive: true });
 const staging = mkdtempSync(join(out, '.build-'));
 const destination = join(out, 'v' + version);
 
+const source = resolve(import.meta.dir, '../src');
+const program = (assets: string) => ({
+  entrypoints: [join(source, 'cli.ts')],
+  target: 'bun',
+  minify: true,
+  define: { LUMEN_STANDALONE: 'true', 'process.env.NODE_ENV': '"production"' },
+  plugins: [{
+    name: 'standalone',
+    setup(build) {
+      build.onResolve({ filter: /^\.\/server\/assets$/ }, () => ({ path: assets }));
+      // Never resolve native addons from the user's working directory.
+      build.onResolve({ filter: /^node-llama-cpp$/ }, () => ({ path: 'disabled', namespace: 'native' }));
+      build.onLoad({ filter: /.*/, namespace: 'native' }, () => ({
+        contents: 'throw new Error("Native embeddings require a source installation");', loader: 'js',
+      }));
+    },
+  }],
+} satisfies Bun.BuildConfig);
+
+/** The files that go into the program itself. Bundled once without the interface, whose notices are part of it. */
+async function programFiles() {
+  const empty = join(staging, 'empty.js');
+  writeFileSync(empty, 'export async function buildAssets() { return {}; }');
+  const result = await Bun.build({ ...program(empty), metafile: true });
+  if (!result.success) throw new AggregateError(result.logs, 'The program failed to build');
+  return Object.keys(result.metafile!.inputs);
+}
+
 // Generate explicit file imports instead of bundling the compiler, source tree,
 // or any files from the host's home directory with the executable.
 async function bundleUI() {
-  const ui = await compileAssets(true);
+  const files = await programFiles();
+  const ui = await compileAssets(true, (seen) => files.push(...seen));
+  ui['/assets/licences.txt'] = { body: notices(version, files, join(source, 'ui/styles.css')), type: 'text/plain; charset=utf-8' };
   for (const path of ['/', '/assets/app.js', '/assets/app.css', '/assets/worker.js', '/assets/lumen.svg']) {
     if (!ui[path]) throw new Error('Missing UI asset: ' + path);
   }
@@ -45,26 +76,12 @@ async function build() {
   mkdirSync(release);
   for (const [name, target] of Object.entries(targets)) {
     const result = await Bun.build({
-      entrypoints: [resolve(import.meta.dir, '../src/cli.ts')],
-      target: 'bun',
-      minify: true,
-      define: { LUMEN_STANDALONE: 'true', 'process.env.NODE_ENV': '"production"' },
+      ...program(assets),
       compile: {
         target, outfile: join(release, name),
         autoloadDotenv: false, autoloadBunfig: false,
         autoloadTsconfig: false, autoloadPackageJson: false,
       },
-      plugins: [{
-        name: 'standalone',
-        setup(build) {
-          build.onResolve({ filter: /^\.\/server\/assets$/ }, () => ({ path: assets }));
-          // Never resolve native addons from the user's working directory.
-          build.onResolve({ filter: /^node-llama-cpp$/ }, () => ({ path: 'disabled', namespace: 'native' }));
-          build.onLoad({ filter: /.*/, namespace: 'native' }, () => ({
-            contents: 'throw new Error("Native embeddings require a source installation");', loader: 'js',
-          }));
-        },
-      }],
     });
     if (!result.success) throw new AggregateError(result.logs, 'Build failed for ' + target);
     console.log('Built', name);

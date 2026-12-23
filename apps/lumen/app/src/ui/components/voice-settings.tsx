@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { SPOKEN_LANGUAGES, TRANSCRIPT_STYLES, VOICES } from '../../voice/types';
 import { useI18n } from '../i18n';
+import { voiceShown } from '../lib/voice-shown';
 import { saveVoicePreferences, type VoicePreferences, voicePreferences } from '../voice-preferences';
 import { SettingsRow, SettingsSection } from './settings-section';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './single-line-select';
 
 /** How Dictate and Talk behave. Kept in this browser and used from the next recording or talk. */
-export function VoiceSettings() {
+export const VoiceSettings = () => voiceShown() ? <Settings /> : null;
+
+function Settings() {
   const { t } = useI18n();
   const [values, setValues] = useState(voicePreferences);
   const choice = <K extends keyof VoicePreferences>(key: K, label: string, options: readonly VoicePreferences[K][], name: (value: VoicePreferences[K]) => string) => (

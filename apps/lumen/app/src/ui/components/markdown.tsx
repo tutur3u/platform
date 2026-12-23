@@ -1,11 +1,19 @@
 import type { Collection } from '../types';
 import { lazy, Suspense, type ReactNode } from 'react';
+import { plainLines } from '../../domain/plain-text';
+import type { Changes } from './markdown-changes';
 
-const Renderer = lazy(() => import('./markdown-renderer'));
+/** Asked for while a chat is still being read, so its messages show with their formatting at once. */
+export const preloadMarkdown = () => import('./markdown-renderer');
+const Renderer = lazy(preloadMarkdown);
 
 export interface MarkdownProps {
   text: string;
   streaming?: boolean;
+  /** Text of a record: dates that start a list item are shown like other dates, and headings stay below the record's title. */
+  record?: boolean;
+  /** Marks what differs from another text, for text of a record. */
+  changes?: Changes;
   onCitation?: (index: number) => void;
   citation?: (index: number) => Citation | undefined;
 }
@@ -21,7 +29,7 @@ export interface Citation {
 
 export function Markdown(props: MarkdownProps) {
   return (
-    <Suspense fallback={<p className="whitespace-pre-wrap break-words">{props.text}</p>}>
+    <Suspense fallback={<p className="whitespace-pre-wrap break-words">{props.changes ? null : plainLines(props.text).join('\n')}</p>}>
       <Renderer {...props} />
     </Suspense>
   );

@@ -1,11 +1,20 @@
 import * as Shared from '@tuturuuu/ui/dropdown-menu';
-import { Children, isValidElement, type ComponentProps, type ReactNode } from 'react';
+import { Children, createContext, isValidElement, useContext, useState, type ComponentProps, type ReactNode } from 'react';
 
 export {
-  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel,
+  DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel,
   DropdownMenuPortal, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent,
   DropdownMenuTrigger,
 } from '@tuturuuu/ui/dropdown-menu';
+
+const Close = createContext<() => void>(() => {});
+
+/** The shared menu stays open after a choice. Here a choice closes it. */
+export function DropdownMenu({ open, onOpenChange, ...props }: ComponentProps<typeof Shared.DropdownMenu>) {
+  const [shown, setShown] = useState(false);
+  const change = (next: boolean) => { setShown(next); onOpenChange?.(next); };
+  return <Close value={() => change(false)}><Shared.DropdownMenu open={open ?? shown} onOpenChange={change} {...props} /></Close>;
+}
 
 function menuText(children: ReactNode): string {
   return Children.toArray(children).map((node) => {
@@ -14,9 +23,10 @@ function menuText(children: ReactNode): string {
   }).join('').trim();
 }
 
-export function DropdownMenuItem({ children, ...props }: ComponentProps<typeof Shared.DropdownMenuItem>) {
+export function DropdownMenuItem({ children, onSelect, ...props }: ComponentProps<typeof Shared.DropdownMenuItem>) {
+  const close = useContext(Close);
   return (
-    <Shared.DropdownMenuItem title={menuText(children)} {...props}>
+    <Shared.DropdownMenuItem title={menuText(children)} onSelect={(event) => { close(); onSelect?.(event); }} {...props}>
       <MenuLabel>{children}</MenuLabel>
     </Shared.DropdownMenuItem>
   );

@@ -18,7 +18,6 @@ import { api } from '../api';
 import { useI18n } from '../i18n';
 import { removalNotice } from '../key-removal';
 import { chooseKey, type KeySlotStatus, type ProviderKeys, refreshAfterKeyChange, slotPath, type ViewResult } from '../keys-api';
-import { ProviderMark } from './provider-mark';
 import { KeyEditDialog } from './key-edit-dialog';
 import { KeyViewDialog } from './key-view-dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './single-line-menu';
@@ -71,10 +70,6 @@ export function KeySlotRow({ provider, slot }: { provider: ProviderKeys; slot: K
     <div className="keys-slot" data-active={active || undefined}>
       <div className="keys-slot-name">
         <span className="truncate font-medium text-sm" title={label}>{label}</span>
-        <span className="keys-provider-badge" title={provider.label}>
-          <ProviderMark provider={provider.name} size={14} />
-          <span className="truncate">{provider.label}</span>
-        </span>
         {slot.pending ? (
           <Badge variant="warning">{t('keys.removing')}</Badge>
         ) : !slot.set ? (

@@ -17,6 +17,8 @@ export interface LockOptions {
   /** Non-blocking pause, used only by the asynchronous lock. */
   sleepAsync?: (ms: number) => Promise<void>;
   pid?: number;
+  /** Written into the lock for whoever finds it: nothing its process started goes on without it. */
+  alone?: boolean;
 }
 
 export const LOCK_WAIT_MS = 5000;
@@ -28,6 +30,7 @@ interface Holder {
   /** When the lock was taken. Null when the record has no usable time. */
   at: number | null;
   nonce: string;
+  alone?: boolean;
 }
 
 /** The one error every failure to take the lock ends in. It always names the lock file. */
@@ -140,6 +143,7 @@ function resolveOptions(given: LockOptions): Resolved {
     sleep: given.sleep ?? pause,
     sleepAsync: given.sleepAsync ?? delay,
     pid: given.pid ?? process.pid,
+    alone: given.alone ?? false,
   };
 }
 
@@ -148,6 +152,7 @@ const newHolder = (options: Resolved): Holder => ({
   pid: options.pid,
   at: options.now(),
   nonce: randomBytes(8).toString('hex'),
+  ...(options.alone && { alone: true }),
 });
 
 /**

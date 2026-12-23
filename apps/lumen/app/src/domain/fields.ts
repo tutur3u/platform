@@ -51,6 +51,9 @@ export type Field = z.infer<typeof fieldSchema>;
 export type RecordValue = string | number | boolean | null;
 export type RecordData = Record<string, RecordValue>;
 
+/** Empty text, a missing value and null all mean that nothing was entered. */
+export const sameValue = (a: RecordValue | undefined, b: RecordValue | undefined) => String(a ?? '') === String(b ?? '');
+
 function invalid(field: Field, why: string): never {
   throw new LumenError('invalid_record', 400, `${field.label}: ${why}`);
 }

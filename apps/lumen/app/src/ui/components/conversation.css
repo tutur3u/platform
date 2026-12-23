@@ -159,6 +159,11 @@ button.chat-quote:hover {
 }
 
 /* Message states */
+.chat-row-typing {
+  justify-self: center;
+  scale: 0.7;
+}
+
 .chat-typing {
   display: inline-flex;
   align-items: center;
@@ -240,7 +245,7 @@ button.chat-quote:hover {
 .chat-hero > p {
   max-width: 30rem;
   color: var(--muted-foreground);
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 
 .chat-emblem {
@@ -408,7 +413,7 @@ button.chat-quote:hover {
       transition: border-color var(--sorbet-duration-fast) ease, box-shadow var(--sorbet-duration-fast) ease;
     }
 
-    & :is(.chat-fold-toggle, .chat-sources-toggle) svg {
+    & .chat-fold-toggle svg {
       transition: rotate var(--sorbet-duration-base) var(--sorbet-ease-standard), transform var(--sorbet-duration-base) var(--sorbet-ease-standard);
     }
 
@@ -424,8 +429,7 @@ button.chat-quote:hover {
 
     & .chat-context,
     & .chat-latest,
-    & .chat-failure,
-    & .chat-sources:not([hidden]) {
+    & .chat-failure {
       animation: chat-arrive var(--sorbet-duration-base) var(--sorbet-ease-emphasized) both;
     }
 

@@ -7,6 +7,7 @@ import { ensurePrivateDir } from '../paths';
 import { MacLMStudio, type Run } from './mac-lm-studio';
 import { downloadVerified } from './download';
 import type { JobContext } from './jobs';
+import { commandOutput, LmsCommand } from './lms-command';
 import { runtimeArtifact, type RuntimeId } from './runtime-artifacts';
 
 const HOSTS = new Set(['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com', 'installers.lmstudio.ai']);
@@ -164,6 +165,41 @@ export class RuntimeSetup {
       } while (Date.now() < waitUntil);
       signal.throwIfAborted();
     }
+  }
+
+  /** Whether there is an app to open, not only a program without a window. */
+  canOpen(id: RuntimeId) {
+    if (id === 'lmstudio' && this.macStudio) return this.macStudio.location() === 'system';
+    const launch = this.launchPath(id);
+    return launch !== undefined && launch !== this.executable(id);
+  }
+
+  /** Brings the engine's own app to the front. */
+  async open(id: RuntimeId, signal: AbortSignal) {
+    if (id === 'lmstudio' && this.macStudio) return this.macStudio.open(signal, true);
+    const launch = this.canOpen(id) ? this.launchPath(id) : undefined;
+    if (!launch) throw new LumenError('local_runtime_missing', 409);
+    if (launch.endsWith('.app')) return checked(['/usr/bin/open', launch], signal, 'local_start_failed');
+    const command = launch.endsWith('.AppImage') && !existsSync('/dev/fuse') ? [launch, '--appimage-extract-and-run'] : [launch];
+    Bun.spawn(command, { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' }).unref();
+  }
+
+  /** The app's version, where the system can tell. */
+  async appVersion(id: RuntimeId, signal: AbortSignal) {
+    const plist = id === 'lmstudio' ? this.macStudio?.plist() : undefined;
+    if (!plist) return;
+    const { code, text } = await commandOutput(['/usr/bin/plutil', '-extract', 'CFBundleShortVersionString', 'raw', '-o', '-', plist], signal);
+    return code === 0 ? /^\d[\w.+-]{0,39}$/.exec(text.trim())?.[0] : undefined;
+  }
+
+  /** LM Studio's command line, for load settings its server does not take. */
+  lmStudioCommand(): LmsCommand {
+    const studio = this.macStudio;
+    return new LmsCommand(() => {
+      if (studio) return studio.command();
+      const path = this.executable('lmstudio');
+      return path && existsSync(path) ? path : undefined;
+    }, async (path, signal) => studio ? studio.signed(path, signal) : true);
   }
 
   close() {

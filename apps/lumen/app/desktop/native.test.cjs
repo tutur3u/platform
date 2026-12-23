@@ -69,6 +69,35 @@ test('first build to ready notifies once and pushes sanitized snapshots until un
   win.emit('closed')
 })
 
+test('a restart asks one question, and going back leaves nothing behind for the next quit',async t=>{
+  const root=fs.mkdtempSync(join(tmpdir(),'desktop-restart-'))
+  const origin='http://127.0.0.1:50100'
+  const win=new EventEmitter()
+  let losing=false,answer=0,relaunches=0
+  win.isDestroyed=()=>false
+  win.setTitle=()=>{}
+  win.webContents={mainFrame:{url:origin+'/'},isDestroyed:()=>false,send(){},executeJavaScript:async()=>losing}
+  const handlers=new Map(),asked=[],finished=[]
+  const fake={app:{setName(){},getLocale:()=>'en',relaunch(){relaunches++}},ipcMain:{handle:(key,handler)=>handlers.set(key,handler)},
+    Menu:{setApplicationMenu(){},buildFromTemplate:menu=>menu},Notification:class {static isSupported(){return false}},
+    dialog:{showMessageBox:async(_,words)=>{asked.push(words.message);return {response:answer}}}}
+  const original=Module._load,file=require.resolve('./native.cjs')
+  t.after(()=>{win.emit('closed');delete require.cache[file];fs.rmSync(root,{recursive:true,force:true})})
+  t.mock.method(Module,'_load',function(name,...rest){return name==='electron'?fake:original.call(this,name,...rest)})
+  delete require.cache[file]
+  require('./native.cjs').install(win,root,origin,(...args)=>finished.push(args))
+  const wc=win.webContents
+  const restart=()=>handlers.get('nightly:restart')({sender:wc,senderFrame:wc.mainFrame})
+  for(const text of [false,true]) {
+    losing=text
+    assert.equal(await restart(),false)
+  }
+  assert.deepEqual([asked,relaunches,finished],[['Restart this build?','Some text is not saved yet.'],0,[]])
+  answer=1
+  assert.equal(await restart(),true)
+  assert.deepEqual([asked.length,relaunches,finished],[3,1,[[0,false,true]]])
+})
+
 test('workshop requests receive fresh deadlines and respect service cancellation', async t=>{
   const home=fs.mkdtempSync(join(tmpdir(),'desktop-timeouts-'))
   t.after(()=>fs.rmSync(home,{recursive:true,force:true}))

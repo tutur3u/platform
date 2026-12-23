@@ -1,12 +1,21 @@
 import { LumenError } from '../errors';
 import { type Fetch, secureInit } from '../net/pinned-fetch';
+import { failedResponseCode } from './local-errors';
+
+/** What the server did with a request, for telling a person what to do next. */
+export interface LocalReply {
+  /** The server accepted the request and began to answer. */
+  answered?: boolean;
+  /** The cause of a refusal, as one of Lumen's error codes. */
+  cause?: string;
+}
 
 /**
  * A `fetch` that only reaches the configured local server: the same origin, under the
  * base URL's path or Ollama's own `/api/` routes. No redirects are followed, and of a
- * failed response only the status is kept.
+ * failed response only the status is kept, and in `reply` the kind of failure.
  */
-export function localFetch(baseURL: string, base: Fetch = fetch): Fetch {
+export function localFetch(baseURL: string, base: Fetch = fetch, reply?: LocalReply): Fetch {
   const root = new URL(baseURL);
   const prefix = root.pathname.replace(/\/+$/, '');
   return async (input, init) => {
@@ -23,7 +32,9 @@ export function localFetch(baseURL: string, base: Fetch = fetch): Fetch {
       if (error instanceof Error) failure.name = error.name;
       throw failure;
     }
+    if (reply) reply.answered = response.ok;
     if (response.ok) return response;
+    if (reply) reply.cause = await failedResponseCode(response);
     return new Response(null, { status: response.status });
   };
 }

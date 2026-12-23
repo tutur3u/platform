@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { AuditInput } from '../audit/store';
 import { LumenError } from '../errors';
 import { generationErrorCode, type TokenUsage } from '../generate/ai-logging';
+import { askedKey } from '../generate/asked-key';
 import type { Logger } from '../logs/logger';
 import type { Fetch } from '../net/pinned-fetch';
 import type { SecretStore } from '../secrets/store';
@@ -38,6 +39,8 @@ export interface VoiceServices {
   audit?: (event: AuditInput) => void;
   logger?: Pick<Logger, 'log'>;
   fetch?: Fetch;
+  /** Called with the provider when a request or a talk is about to start. */
+  left?: (provider: string) => void;
   /** Replaced in tests. */
   connect?: LiveConnector;
   limits?: Partial<LiveLimits>;
@@ -49,15 +52,11 @@ export interface VoiceServices {
  * would add one event for each piece of microphone audio. Neither audio nor transcripts
  * are stored or logged.
  */
-export function voiceRoutes({ secrets, usage, audit, logger, fetch, connect = connectGeminiLive, limits }: VoiceServices) {
+export function voiceRoutes({ secrets, usage, audit, logger, fetch, left, connect = connectGeminiLive, limits }: VoiceServices) {
   const relay = new LiveRelay(connect, { ...LIVE_LIMITS, ...limits });
   let transcribing = false;
 
-  const key = async () => {
-    const apiKey = await secrets.get('google');
-    if (!apiKey) throw new LumenError('key_missing');
-    return apiKey;
-  };
+  const key = (signal?: AbortSignal) => askedKey(secrets, 'google', signal);
   const report = (action: 'voice.live' | 'voice.transcribe', model: string, outcome: string, sent: boolean, tokens: TokenUsage, durationMs: number, errorCode?: string) => {
     try {
       if (sent) usage.record(action === 'voice.live' ? 'ask' : 'ingest', 'google', model, tokens, undefined, undefined, { durationMs, errorCode });
@@ -80,9 +79,10 @@ export function voiceRoutes({ secrets, usage, audit, logger, fetch, connect = co
         let tokens: TokenUsage = {};
         let errorCode: string | undefined;
         try {
-          const apiKey = await key();
+          const apiKey = await key(signal);
           if (signal?.aborted) throw new LumenError('cancelled', 499);
           sent = true;
+          left?.('google');
           const text = await transcribe({ apiKey, ...input }, (value) => { tokens = value; }, fetch, signal);
           return { text };
         } catch (error) {
@@ -98,7 +98,11 @@ export function voiceRoutes({ secrets, usage, audit, logger, fetch, connect = co
       method: 'POST', path: '/api/voice/live',
       handle: async ({ body, signal }) => {
         const input = valid(liveSchema, body);
-        const stream = await relay.start(async () => ({ apiKey: await key(), ...input }), (talk) => {
+        const stream = await relay.start(async () => {
+          const apiKey = await key(signal);
+          if (!signal?.aborted) left?.('google');
+          return { apiKey, ...input };
+        }, (talk) => {
           const ordinary = ['stopped', 'limit', 'idle', 'closed'].includes(talk.outcome);
           report('voice.live', LIVE_MODEL, talk.outcome, talk.connected, talk.usage, talk.durationMs, ordinary ? undefined : talk.outcome);
         }, signal);

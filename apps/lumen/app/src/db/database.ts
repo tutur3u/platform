@@ -1,3 +1,5 @@
+import { FACTS_MIGRATION } from '../facts/migration';
+import { MIND_MIGRATION } from '../mind/migration';
 import { STUDIO_MIGRATION, STUDIO_ORIGIN_MIGRATION } from '../studio/migration';
 import { WORKSPACE_MIGRATION } from '../workspaces/catalog';
 import { DIRECT_HISTORY_MIGRATION } from '../data/direct-history-migration';
@@ -117,14 +119,33 @@ export const MIGRATIONS = [
   WORKSPACE_MIGRATION,
   STUDIO_MIGRATION,
   STUDIO_ORIGIN_MIGRATION,
+  MIND_MIGRATION,
+  FACTS_MIGRATION,
 ];
+
+/** How long a start waits for another process that uses the same file. */
+const WAIT_MS = 5_000;
+
+/**
+ * A file that was just restored is not in write-ahead mode yet. SQLite does not wait while it switches one, so of several
+ * starts at once some would stop. Once one of them has switched it, there is nothing left to do for the others.
+ */
+function writeAhead(db: Database) {
+  for (const until = Date.now() + WAIT_MS; ;) {
+    try { db.run('PRAGMA journal_mode = WAL'); return; } catch (error) {
+      if (!String((error as { code?: unknown }).code).startsWith('SQLITE_BUSY') || Date.now() >= until) { db.close(); throw error; }
+      Bun.sleepSync(20);
+    }
+  }
+}
 
 export function openDatabase(path: string, onMigration?: (from: number, to: number) => void, beforeMigration?: () => void) {
   const db = new Database(path, { create: true, strict: true });
   if (path !== ':memory:' && process.platform !== 'win32') chmodSync(path, 0o600);
-  db.run('PRAGMA journal_mode = WAL');
+  // First of all, so opening waits too while another process starts or closes with this file.
+  db.run(`PRAGMA busy_timeout = ${WAIT_MS}`);
+  writeAhead(db);
   db.run('PRAGMA foreign_keys = ON');
-  db.run('PRAGMA busy_timeout = 5000');
   // Deleted content is overwritten rather than left in free pages.
   db.run('PRAGMA secure_delete = ON');
   let from: number;
@@ -145,14 +166,18 @@ export function openDatabase(path: string, onMigration?: (from: number, to: numb
 }
 
 function migrate(db: Database, beforeMigration?: () => void) {
-  const row = db.query('PRAGMA user_version').get() as { user_version: number };
-  const current = row.user_version;
-  if (current > MIGRATIONS.length) {
-    throw new LumenError('database_too_new', 500, 'Update Lumen to open this database');
-  }
+  const saved = () => {
+    const { user_version: version } = db.query('PRAGMA user_version').get() as { user_version: number };
+    if (version > MIGRATIONS.length) throw new LumenError('database_too_new', 500, 'Update Lumen to open this database');
+    return version;
+  };
+  const current = saved();
   if (current > 0 && current < MIGRATIONS.length) beforeMigration?.();
-  for (let version = current; version < MIGRATIONS.length; version += 1) {
-    db.transaction(() => {
+  for (let version = current; version < MIGRATIONS.length;) {
+    version = db.transaction(() => {
+      // Another Lumen that started at the same moment may have done this step while this one waited.
+      const done = saved();
+      if (done !== version) return done;
       const sql = MIGRATIONS[version]!;
       // Some preview databases already contain both consent columns.
       const applied = sql === CONSENT_MIGRATION && db.query(
@@ -163,7 +188,8 @@ function migrate(db: Database, beforeMigration?: () => void) {
         db.run("INSERT OR IGNORE INTO meta (key, value) VALUES ('setting.embeddings.provider', 'off')");
       }
       db.run(`PRAGMA user_version = ${version + 1}`);
-    })();
+      return version + 1;
+    }).immediate();
   }
   return current;
 }

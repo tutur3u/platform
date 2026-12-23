@@ -8,7 +8,7 @@ import type { DesktopStatus } from '../../server/desktop-routes';
 import { api } from '../api';
 import { useI18n } from '../i18n';
 import { metaQuery } from '../queries';
-import { SettingsRow } from './settings-section';
+import { Setting } from './setting-parts';
 
 const notice = 'desktop-notice';
 const progress = 'desktop-progress';
@@ -101,10 +101,10 @@ export function DesktopSetupRow() {
     }
   }
   return (
-    <SettingsRow label={t('desktop.title')} hint={
+    <Setting icon={Laptop} label={t('desktop.title')} hint={
       <span role={state === 'error' || state === 'conflict' ? 'alert' : 'status'}>{hint}</span>
     }>
       {action()}
-    </SettingsRow>
+    </Setting>
   );
 }

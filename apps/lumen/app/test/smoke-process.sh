@@ -4,10 +4,12 @@
 # A process id alone says nothing: it can be reused by another process, even one with the same
 # command line. Every app start therefore gets a random run id that rides on the app's own command
 # line (an `--env-file` option naming a file in the private scratch folder), so the process table
-# itself says which run a process belongs to. Before this script signals a process or removes a
-# file on behalf of an earlier run, the process must carry that run's id (and, when a process id
-# and start time were recorded, they must agree). A session token is the run's own only when the
-# run kept its data in its private scratch folder ("-"): it goes with that folder. A token in any
+# itself says which run a process belongs to. The start also records its own process id and start
+# time, before it becomes the app. Before this script signals a process on behalf of an earlier
+# run, all three must agree: the recorded process id, the recorded start time and the run id. The
+# run id alone only serves to report a process: one that was not recorded is never signalled.
+# A session token is the run's own only when the run
+# kept its data in its private scratch folder ("-"): it goes with that folder. A token in any
 # other data folder is never removed, because nothing proves which app wrote it: another instance
 # can replace the file at any moment, and a fingerprint of the file says only which file was seen.
 # What cannot be proven is neither signalled nor removed: it is reported as NOT CLEANED, its
@@ -43,8 +45,6 @@ table_pids_for_run() { # table run-id
 table_lstart_of() { # table pid
   printf '%s\n' "$1" | awk -v pid="$2" '$1 == pid { print $2, $3, $4, $5, $6; exit }'
 }
-# The start time of a process, in the same form as table_lstart_of.
-lstart_of() { ps -ww -o lstart= -p "$1" 2>/dev/null | awk '{ print $1, $2, $3, $4, $5 }'; }
 # Looks one process up afresh and prints what it is now: `ours` (it carries the run id as an
 # argument, runs the app, and started at the time $3), `other` (a different process has this id),
 # `gone` (no such process), or `unknown` (ps failed or said nothing for a process that exists). A
@@ -114,7 +114,7 @@ reap_run() { # scratch-folder
   done
 }
 reap_app() { # scratch-folder
-  local dir=$1 id app start data table pid rc record held profile content chrome_pid own
+  local dir=$1 id app start data table pid rc unrecorded="" record held profile content chrome_pid own
   REAP_REASON=""
   # A Chrome of the run that was not seen to exit after its KILL left a record naming its profile,
   # a folder with a random name that only that Chrome carries on its command line. Nothing is
@@ -164,22 +164,30 @@ reap_app() { # scratch-folder
   table=$(process_table) ||
     { REAP_REASON="the process table cannot be read (ps is denied or missing), so no process of the run in $dir can be identified"; return 1; }
   start=$(cat "$dir/app.start" 2>/dev/null || true)
-  # The processes that carry the run id: found by the id, so an app started a moment before its
-  # process id was recorded is found too. A recorded process id that carries another id was
-  # reused by something else and is left alone.
+  # Of the processes that carry the run id, only the one whose process id and start time the run
+  # recorded is stopped. Any other is reported with its number and left running. A recorded
+  # process id that carries another run id was reused by something else and is left alone.
   for pid in $(table_pids_for_run "$table" "$id"); do
-    if [ "$pid" = "$app" ] && [ -n "$start" ] && [ "$(table_lstart_of "$table" "$pid")" != "$start" ]; then
+    if [ "$pid" != "$app" ] || [ -z "$start" ]; then
+      unrecorded="${unrecorded:+$unrecorded, }$pid"
+      continue
+    fi
+    if [ "$(table_lstart_of "$table" "$pid")" != "$start" ]; then
       REAP_REASON="process $pid carries the run id of $dir but not its recorded start time"
       return 1
     fi
     rc=0
-    terminate_run "$pid" "$id" "$(table_lstart_of "$table" "$pid")" || rc=$?
+    terminate_run "$pid" "$id" "$start" || rc=$?
     case $rc in
       0) ;;
       1) REAP_REASON="process $pid of the run in $dir would not stop"; return 1 ;;
       *) REAP_REASON="the identity of process $pid of the run in $dir could not be established, so it was not signalled"; return 1 ;;
     esac
   done
+  if [ -n "$unrecorded" ]; then
+    REAP_REASON="process $unrecorded carries the run id of $dir, but its process id and start time were not both recorded, so it was not signalled"
+    return 1
+  fi
   data=$(cat "$dir/data-dir" 2>/dev/null || true)
   # A token inside the run's own scratch folder goes with the folder. One in any other data folder
   # is never removed: it is left where it is and reported.
@@ -190,6 +198,15 @@ reap_app() { # scratch-folder
   fi
   return 0
 }
+# Becomes the app: records its own process id and start time in the scratch folder, then runs the
+# command in its own place, which keeps both. So the app never runs before its record was tried.
+# When the process id cannot be written the app does not start; a start time that cannot be read
+# stays empty, and the app is then never signalled for a later run.
+RECORD_THEN_RUN='
+  echo "$$" >"$1/app.pid" || exit 1
+  ps -ww -o lstart= -p "$$" 2>/dev/null | awk "{ print \$1, \$2, \$3, \$4, \$5 }" >"$1/app.start"
+  shift
+  exec "$@"'
 # Runs beside the app: when the runner is gone without having run its exit trap (SIGKILL), reaps
 # the run, and removes the scratch folder only when that fully succeeded: while anything is
 # unresolved the record stays, for the next run's sweep to report (the watchdog's own output goes
@@ -288,8 +305,8 @@ start_app() { # log-name ; sets APP_PID, BASE, RAW_LOG, TOKEN_FILE
   FILTER_PID=$!
   keychain_off_env
   # The identity of this start is recorded before the app exists: the run id, where its data
-  # goes, and an intent to start an app. The process id and start time follow; an app killed
-  # in between is still found by its run id.
+  # goes, and an intent to start an app. The process that becomes the app adds its process id and
+  # start time itself, so a runner killed at any moment leaves an app that is recorded.
   RUN_ID=$(random_id)
   RUN_FILE="$SCRATCH/$(run_marker "$RUN_ID")"
   printf 'LUMEN_SMOKE_RUN=%s\n' "$RUN_ID" >"$RUN_FILE"
@@ -297,11 +314,10 @@ start_app() { # log-name ; sets APP_PID, BASE, RAW_LOG, TOKEN_FILE
   echo "$DATA" >"$SCRATCH/data-dir"
   echo "$RUN_ID" >"$SCRATCH/run-id"
   echo "$RUN_ID" >"$SCRATCH/app.intent"
-  (cd "$REPO" && exec env -i "${LUMEN_ENV[@]}" "$BUN" --env-file="$RUN_FILE" src/cli.ts start --port 0 --no-open) \
+  (cd "$REPO" && exec /bin/sh -c "$RECORD_THEN_RUN" record "$SCRATCH" \
+    env -i "${LUMEN_ENV[@]}" "$BUN" --env-file="$RUN_FILE" src/cli.ts start --port 0 --no-open) \
     >"$fifo" 2>&1 &
   APP_PID=$!
-  echo "$APP_PID" >"$SCRATCH/app.pid"
-  lstart_of "$APP_PID" >"$SCRATCH/app.start" || true
   watchdog "$$" "$APP_PID" "$SCRATCH" </dev/null >/dev/null 2>&1 &
   WATCHDOG_PID=$!
   # Only the port is taken from the output.

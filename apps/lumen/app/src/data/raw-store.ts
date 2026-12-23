@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, linkSync, lstatSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, lstatSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Store } from '../db/store';
 import { LumenError } from '../errors';
@@ -25,6 +25,9 @@ const review = (row: ReviewRow): Review => ({
   ...row, data: JSON.parse(row.data), fields: JSON.parse(row.fields), lens: JSON.parse(row.lens), usage: row.usage ? JSON.parse(row.usage) : undefined,
 });
 
+/** Longer than it takes to write the largest original. */
+const WRITING = 60_000;
+
 export class RawStore {
   readonly directory: string;
   private readonly db;
@@ -45,7 +48,11 @@ export class RawStore {
     const hash = createHash('sha256').update(input.body).digest('hex');
     const duplicate = this.db.query('SELECT id FROM raw_inputs WHERE collection_id = ? AND hash = ? ORDER BY rowid LIMIT 1')
       .get(input.collectionId, hash) as { id: string } | null;
-    if (duplicate) return { input: this.get(duplicate.id), duplicate: true };
+    if (duplicate) {
+      // The upload keeps its own date. Clearing old media goes by this one too, so a file just added again is not old.
+      this.db.query('UPDATE raw_blobs SET created_at = ? WHERE hash = ?').run(Date.now(), hash);
+      return { input: this.get(duplicate.id), duplicate: true };
+    }
     const count = this.db.query('SELECT count(*) AS n FROM raw_inputs').get() as { n: number };
     if (count.n >= RAW_MAX_ITEMS) throw new LumenError('limit_reached');
     ensurePrivateDir(this.directory);
@@ -77,6 +84,17 @@ export class RawStore {
       throw error;
     }
     return { input: this.get(id), duplicate: false };
+  }
+
+  /** Removes what an import that was killed left half written. A new one may be another process at work. */
+  clearParts() {
+    if (!existsSync(this.directory)) return;
+    for (const name of readdirSync(this.directory)) {
+      if (!/^\.[0-9a-f-]{36}\.part$/.test(name)) continue;
+      const path = join(this.directory, name);
+      const stats = lstatSync(path, { throwIfNoEntry: false });
+      if (stats && Date.now() - stats.mtimeMs > WRITING) rmSync(path, { force: true });
+    }
   }
 
   extracted(id: string, text: string | null, error: string | null) {

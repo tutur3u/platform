@@ -1,29 +1,37 @@
 import { useQuery } from '@tanstack/react-query';
+import { same } from '../../models/alternative';
+import type { ModelList } from '../../models/types';
+import type { FinderModel } from '../../review/types';
 import type { UsageCharge as Charge } from '../../usage/types';
 import { scenarioPromptQuery } from '../guide-api';
 import { settingsQuery } from '../settings-api';
+import { FieldValue, useValueText } from './field-value';
 import { Markdown } from './markdown';
 import { PromptSuggestions, useGenerateSuggestions } from './prompt-suggestions';
 import { UsageCharge } from './usage-charge';
-import { Sparkles } from '@tuturuuu/icons/lucide';
+import { FlaskConical, Sparkles } from '@tuturuuu/icons/lucide';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import { Checkbox } from '@tuturuuu/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@tuturuuu/ui/dialog';
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from './single-line-select';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { Switch } from '@tuturuuu/ui/switch';
 import { Textarea } from '@tuturuuu/ui/textarea';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ApiError, api, apiStream } from '../api';
 import { useI18n } from '../i18n';
-import { rememberedModel, rememberModel } from '../lib/model-memory';
+import { NO_MODEL } from '../../local-ai/catalog';
+import { rememberedModel } from '../lib/model-memory';
 import { plainValue } from '../lib/records';
 import { readPreference, writePreference } from '../preferences';
 import type { Collection, ProviderInfo, RecordData, StoredRecord } from '../types';
-import { ModelPicker } from './model-picker';
+import { usePrice } from '../model-catalog-api';
+import { modelChoicesQuery, useCatalogModels } from '../model-choice-api';
+import { KeyChoice } from './key-choice';
+import { ModelFailure } from './model-failure';
+import { ModelHere } from './model-here';
 
 export type GenerateMode =
   | { kind: 'create'; examples?: StoredRecord[]; instruction?: string }
@@ -41,11 +49,15 @@ type Phase =
   | { name: 'running'; started: number; streamed: RecordData[] }
   | { name: 'review'; items: RecordData[]; picked: boolean[]; usage?: Charge };
 
-function initialProvider(providers: ProviderInfo[], preferred?: string | null) {
-  const configured = providers.find((p) => p.id === preferred && (p.ready || p.local));
-  const remembered = providers.find((p) => p.id === readPreference('lumen.provider') && p.ready);
-  // A connected model is preferred over the offline sample data.
-  return (configured ?? remembered ?? providers.find((p) => p.ready && p.id !== 'sample') ?? providers[0])?.id ?? '';
+/** What is wrong with the form itself, whichever model is asked. */
+const ABOUT_FORM = new Set(['invalid_count', 'invalid_instruction', 'invalid_request']);
+
+/** The model a run starts with: the one saved for this, the one used before, the one for questions, else the usual model of a ready source. */
+function firstModel({ models, usual }: ModelList): FinderModel | undefined {
+  const before = readPreference('lumen.provider') ?? '';
+  const source = models.filter((item) => item.provider === before);
+  return usual.generate ?? source.find((item) => item.model === rememberedModel(before)) ?? source.find((item) => item.first)
+    ?? models.find((item) => same(item, usual.ask)) ?? models.find((item) => item.first) ?? models[0];
 }
 
 export function GenerateDialog({
@@ -70,15 +82,21 @@ export function GenerateDialog({
   onRun: (run: Promise<GenerateResult>) => void;
 }) {
   const { t, language, errorMessage, fieldLabel, collectionName } = useI18n();
-  const ids = { provider: useId(), model: useId(), instruction: useId(), count: useId(), review: useId() };
+  const valueText = useValueText();
+  const ids = { model: useId(), instruction: useId(), count: useId(), review: useId() };
   const rewrite = mode.kind === 'rewrite';
   const settings = useQuery(settingsQuery);
-  const defaults = settings.data?.values;
-  const [providerId, setProviderId] = useState(() => initialProvider(providers, defaults?.['default.generate.provider']));
-  const provider = providers.find((item) => item.id === providerId);
-  const [model, setModel] = useState(() => (
-    (defaults?.['default.generate.provider'] === providerId && defaults?.['default.generate.model']) || rememberedModel(providerId) || provider?.defaultModel || ''
-  ));
+  const choices = useQuery(modelChoicesQuery).data;
+  const price = usePrice();
+  /** Picked here, for this time. */
+  const [picked, setPicked] = useState<FinderModel | 'sample'>();
+  const canSample = providers.some((item) => item.id === 'sample');
+  const saved = settings.data?.values['default.generate.provider'];
+  // A connected model is preferred over the offline sample data. None means the person picks one each time.
+  const chosen = picked ?? (saved === 'sample' ? 'sample' : !settings.data || saved === NO_MODEL ? undefined : choices && (firstModel(choices) ?? (canSample ? 'sample' : undefined)));
+  const model = chosen === 'sample' ? undefined : chosen;
+  const catalog = useCatalogModels(model?.place === 'cloud');
+  const details = model?.place === 'cloud' && catalog?.find((item) => item.provider === model.provider && item.model === model.model);
   const [instruction, setInstruction] = useState<string | undefined>(mode.kind === 'create' ? mode.instruction : '');
   const [count, setCount] = useState('5');
   const suggestions = useGenerateSuggestions(collection, recent, Number(count) || 5);
@@ -88,36 +106,28 @@ export function GenerateDialog({
   const [review, setReview] = useState(() => readPreference('lumen.review') !== 'off');
   const [phase, setPhase] = useState<Phase>({ name: 'form' });
   const [error, setError] = useState<unknown>(null);
+  /** What the last run used. */
+  const [used, setUsed] = useState<FinderModel | 'sample'>('sample');
   const abort = useRef<AbortController | null>(null);
 
   useEffect(() => () => abort.current?.abort(), []);
 
-  const chooseProvider = (id: string) => {
-    setProviderId(id);
-    const next = providers.find((item) => item.id === id);
-    setModel(rememberedModel(id) || next?.defaultModel || '');
-  };
-
   const examples = mode.kind === 'rewrite' ? [mode.record] : (mode.examples ?? []);
-  const needsModel = Boolean(provider && provider.id !== 'sample');
 
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!provider) return;
+  const start = async (run: FinderModel | 'sample' | undefined) => {
+    if (!run) return;
+    setUsed(run);
     setError(null);
     const requested = count.trim() ? Number(count) : 5;
     if (!rewrite && (!Number.isInteger(requested) || requested < 1 || requested > 50)) {
       setError(new ApiError('invalid_count'));
       return;
     }
-    writePreference('lumen.provider', providerId);
-    rememberModel(providerId, model);
     const controller = new AbortController();
     abort.current = controller;
     const preview = rewrite || review;
     const body = {
-      provider: providerId,
-      model: needsModel ? model : undefined,
+      ...(run === 'sample' ? { provider: run } : { provider: run.provider, model: run.model, place: run.place }),
       instruction: rewrite
         ? `Rewrite and expand the existing record below: keep its meaning and facts, make it clearer and more complete. ${instruction ?? ''}`.trim()
         : prompt.trim() || suggestions[0]!.text,
@@ -129,7 +139,7 @@ export function GenerateDialog({
     };
     setPhase({ name: 'running', started: Date.now(), streamed: [] });
     // A preview of new records streams in as the model writes them; the rest wait for the whole reply.
-    const run: Promise<GenerateResult & { saved: boolean }> =
+    const running: Promise<GenerateResult & { saved: boolean }> =
       preview && !rewrite
         ? streamRun(controller.signal, body)
         : api<{ records: StoredRecord[]; items?: RecordData[]; skipped: number; usage?: Charge }>(`/api/collections/${collection.id}/generate`, {
@@ -142,9 +152,9 @@ export function GenerateDialog({
             saved: !preview,
             usage: result.usage,
           }));
-    onRun(run);
+    onRun(running);
     try {
-      const result = await run;
+      const result = await running;
       if (preview) setPhase({ name: 'review', items: result.items, picked: result.items.map(() => true), usage: result.usage });
       else onOpenChange(false);
     } catch (caught) {
@@ -186,17 +196,10 @@ export function GenerateDialog({
   const accept = async () => {
     if (phase.name !== 'review') return;
     const kept = phase.items.filter((_, index) => phase.picked[index]);
-    if (await onAccept(kept, model || providerId)) onOpenChange(false);
+    if (await onAccept(kept, used === 'sample' ? used : used.model)) onOpenChange(false);
   };
 
   const title = collection.fields[0];
-  const grouped = {
-    cloud: providers.filter((item) => !item.local && item.id !== 'sample'),
-    local: providers.filter((item) => item.local),
-    offline: providers.filter((item) => item.id === 'sample'),
-  };
-  const name = (item: ProviderInfo) => (item.id === 'sample' ? t('generate.sample') : item.label);
-
   return (
     <Dialog
       open={open}
@@ -237,9 +240,9 @@ export function GenerateDialog({
                   <li key={index} className="animate-in fade-in rounded-lg border p-3">
                     <p className="truncate font-medium">{title ? plainValue(title, data[title.key]) : ''}</p>
                     {collection.fields.slice(1).map((field) => {
-                      const value = plainValue(field, data[field.key], [t('app.yes'), t('app.no')]);
+                      const value = valueText(collection, field, data[field.key]);
                       return !value ? null : field.type === 'longtext'
-                        ? <Markdown key={field.key} text={value} streaming />
+                        ? <Markdown key={field.key} text={value} streaming record />
                         : <p key={field.key} className="truncate text-muted-foreground text-sm" title={value}>{value}</p>;
                     })}
                   </li>
@@ -254,7 +257,7 @@ export function GenerateDialog({
             ))}
           </div>
         ) : (
-          <form id={ids.review} className="space-y-4" noValidate onSubmit={(event) => void submit(event)}>
+          <form id={ids.review} className="min-w-0 space-y-4" noValidate onSubmit={(event) => { event.preventDefault(); void start(chosen); }}>
             {examples.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 rounded-md bg-muted/50 p-2 text-sm">
                 <span className="text-muted-foreground">{t(rewrite ? 'rewrite.from' : 'generate.basedOn')}</span>
@@ -265,35 +268,14 @@ export function GenerateDialog({
                 ))}
               </div>
             )}
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor={ids.provider}>{t('generate.provider')}</Label>
-                <Select value={providerId} onValueChange={chooseProvider}>
-                  <SelectTrigger id={ids.provider} className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(['cloud', 'local', 'offline'] as const).map((group) =>
-                      grouped[group].length ? (
-                        <SelectGroup key={group}>
-                          <SelectLabel>{t(`generate.group.${group}`)}</SelectLabel>
-                          {grouped[group].map((item) => (
-                            <SelectItem key={item.id} value={item.id} disabled={!item.ready && !item.local}>
-                              {item.ready || item.local ? name(item) : `${name(item)} - ${t('generate.notReady')}`}
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      ) : null
-                    )}
-                  </SelectContent>
-                </Select>
+            <div className="min-w-0 space-y-2">
+              <Label htmlFor={ids.model}>{t('generate.model')}</Label>
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                {(choices && settings.data) || picked ? <ModelHere job="generate" records={examples.length > 0} id={ids.model} value={model} onChange={setPicked} /> : <Skeleton aria-hidden="true" className="h-8 w-56" />}
+                {canSample && <Button type="button" size="sm" variant={chosen === 'sample' ? 'secondary' : 'ghost'} className="h-auto min-h-8 max-w-full whitespace-normal text-left" aria-pressed={chosen === 'sample'} onClick={() => setPicked('sample')}><FlaskConical aria-hidden="true" />{t('generate.sample')}</Button>}
               </div>
-              {needsModel && provider && (
-                <div className="space-y-2">
-                  <Label htmlFor={ids.model}>{t('generate.model')}</Label>
-                  <ModelPicker id={ids.model} provider={provider} value={model} onChange={setModel} />
-                </div>
-              )}
+              {details && <p className="text-muted-foreground text-xs">{price(details)}</p>}
+              {model?.place === 'cloud' && <KeyChoice provider={model.provider} id={`${ids.model}-key`} />}
             </div>
             <div className="space-y-2">
               <Label htmlFor={ids.instruction}>{rewrite ? t('rewrite.instruction') : t('generate.instruction')}</Label>
@@ -334,11 +316,9 @@ export function GenerateDialog({
                 </div>
               </div>
             )}
-            {error !== null && (
-              <p className="text-destructive text-sm" role="alert">
-                {errorMessage(error)}
-              </p>
-            )}
+            {error !== null && (used === 'sample' || (error instanceof ApiError && ABOUT_FORM.has(error.code))
+              ? <p className="text-destructive text-sm" role="alert">{errorMessage(error)}</p>
+              : <ModelFailure job="generate" records={examples.length > 0} model={used} error={error} picked={model} onRun={(next) => { setPicked(next); void start(next); }} />)}
           </form>
         )}
 
@@ -363,7 +343,7 @@ export function GenerateDialog({
               {t('app.cancel')}
             </Button>
           ) : (
-            <Button type="submit" form={ids.review} disabled={!provider || (!provider.ready && !provider.local) || (needsModel && !model)}>
+            <Button type="submit" form={ids.review} disabled={!chosen}>
               <Sparkles aria-hidden="true" />
               {t('generate.button')}
             </Button>
@@ -420,9 +400,7 @@ export function GenerateDialog({
                       <div key={field.key} className="contents">
                         <dt className="text-muted-foreground">{fieldLabel(target, field)}</dt>
                         <dd className={field.type === 'longtext' ? 'whitespace-pre-wrap' : 'truncate'}>
-                          {field.type === 'longtext'
-                            ? <Markdown text={plainValue(field, data[field.key])} />
-                            : plainValue(field, data[field.key], [t('app.yes'), t('app.no')])}
+                          <FieldValue collection={target} field={field} value={data[field.key]} />
                         </dd>
                       </div>
                     ))}

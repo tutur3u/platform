@@ -14,7 +14,7 @@ export function relationshipRoutes(relationships: RelationshipStore): Route[] {
       method: 'POST', path: '/api/relationships', bodyLimit: 4_096,
       handle: ({ body }) => {
         const origin = typeof body.origin === 'string' && ORIGINS.has(body.origin) ? body.origin as 'user' | 'suggestion' : 'user';
-        return relationships.create({ sourceId: body.sourceId, targetId: body.targetId, label: body.label, origin });
+        return relationships.create({ sourceId: body.sourceId, targetId: body.targetId, label: body.label, origin, originRef: 'app' });
       },
     },
     { method: 'PATCH', path: '/api/relationships/:id', bodyLimit: 4_096, handle: ({ params, body }) => relationships.relabel(params.id!, body.label) },

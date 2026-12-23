@@ -1,5 +1,5 @@
 ---
-title: "Compare Raw and Processed"
+title: "Compare the original with its fields"
 slug: data
 parent: en
 locale: en
@@ -7,10 +7,22 @@ audience: public
 publishable: true
 ---
 
-**Raw** keeps original material and its source. In **Processed**, open **Compare**. Select a highlighted source passage to find its field, or select a field to locate its passage. A lens affects relevance and guides extraction. It can be changed before reprocessing.
+The **original** is kept as you added it, with its source. Open one and choose **Compare** to see it beside its fields. Select a marked passage to find its field, or a field to find its passage. The context tells Lumen what matters when it fills in the fields. You can change it before you choose **Fill in again**.
 
-## Context lenses
+## Birthdays
 
-A dataset lens describes the goal, important fields, and vocabulary. You can choose a lens for one processing run or edit an existing lens. The confidence value, when present, describes the extraction estimate. Relevance reflects the lens and may decrease as a record ages. Open the original to check the source yourself.
+A contact can have a **Birthday**. Write the day and month, with the year if you know it. It comes round every year. In years without 29 February, that birthday is on 28 February. When a birthday is within 14 days, **What next** shows it. If a birthday is written in the contact or in an event, Lumen asks before using it and leaves the note and the event as they are.
+
+## Repeats
+
+A task or an event can have a **Repeat**. Write it as you would say it, such as `every 2 weeks`, `first Monday of the month`, `every Friday until March` or `every day, 10 times`. Lumen shows how it understood it, and asks when the words have two meanings.
+
+A task has one due date, the next one. When you mark it as done, it moves on to the next day that has not passed. An event stays one record, and **Calendar** shows each of its days. To leave out or move a single day, use **Skip this one** or **Move this one**. The rest stays, and the history shows the change.
+
+If a task or an event says in words that it repeats, **What next** shows those words and asks. Nothing repeats until you accept. In a note, another record or your own message in a chat, accepting adds a repeating task. When records with the same name come at regular times, such as every month, **What next** shows their dates, says when one seems to be missing and offers to add the next one. Repeats by the lunar calendar are not supported yet, so Lumen says so and does not save them.
+
+## Context
+
+The context of a dataset describes its goal, its important fields and its words. You can choose a context for one item or edit an existing one. Confidence, when shown, is the model’s own estimate of how well it filled in the fields. Relevance depends on the context and can go down as a record gets older. Open the original to check for yourself.
 
 [Documentation for Lumen](/wiki/lumen/en)

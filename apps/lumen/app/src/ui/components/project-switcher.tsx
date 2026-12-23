@@ -1,139 +1,87 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronsUpDown, Folder, Layers, Pencil, Plus } from '@tuturuuu/icons/lucide';
+import { useQuery } from '@tanstack/react-query';
+import { Check, Folder, Layers, Settings } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@tuturuuu/ui/dialog';
 import { Input } from '@tuturuuu/ui/input';
-import { useState } from 'react';
-import type { Directory, LocalProject } from '../../workspaces/catalog';
-import { api } from '../api';
+import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
+import { type KeyboardEvent, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
+import { useSamePage } from '../lib/same-page';
+import { useSettingsNavigation } from '../settings-navigation';
+import { projectHref, workspacesQuery } from './project-settings';
 import { rowInteractive } from './sidebar-parts';
 
-type Form = { kind: 'workspace' } | { kind: 'project'; workspaceId: string } | { kind: 'rename'; id: string };
-
-export function ProjectSwitcher({ compact }: { compact: boolean }) {
+/** Picks the open project from a round button that names it when pointed at. Creating, renaming and deleting live in Settings. */
+export function ProjectSwitcher({ compact = false, onNavigate }: { compact?: boolean; onNavigate: () => void }) {
   const { t, errorMessage } = useI18n();
-  const client = useQueryClient();
+  const settings = useSettingsNavigation();
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState<Form>();
-  const [name, setName] = useState('');
-  const [project, setProject] = useState('');
+  const [tip, setTip] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const [filter, setFilter] = useState('');
-  const directory = useQuery({
-    queryKey: ['workspaces'], queryFn: () => api<Directory>('/api/workspaces'),
-    refetchOnWindowFocus: true,
-  });
-  const groups = directory.data?.workspaces ?? [];
-  const current = directory.data?.current;
-  const group = groups.find((ws) => ws.projects.some((item) => item.id === current));
+  const directory = useQuery(workspacesQuery);
+  const page = useSamePage();
+  const { workspaces = [], current, root } = directory.data ?? {};
+  const group = workspaces.find((ws) => ws.projects.some((item) => item.id === current));
   const active = group?.projects.find((item) => item.id === current);
-  const mutation = useMutation({
-    mutationFn: async (value: Form) => {
-      if (value.kind === 'rename') {
-        await api('/api/workspaces/' + value.id, { method: 'PATCH', body: { name } });
-        return;
-      }
-      return api<LocalProject>('/api/workspaces', {
-        method: 'POST', body: value.kind === 'project' ? { name, workspaceId: value.workspaceId } : { name, project },
-      });
-    },
-    onSuccess: async (created) => {
-      await client.invalidateQueries({ queryKey: ['workspaces'] });
-      if (created) window.location.assign('/project/' + created.id + '#/data');
-      else setForm(undefined);
-    },
-  });
-  function edit(value?: Form, initial = '') {
-    mutation.reset();
-    setName(initial);
-    setProject('');
-    setForm(value);
-  }
-  const rename = (id: string, title: string) => (
-    <Button size="icon" variant="ghost" className="size-8 shrink-0 text-muted-foreground"
-      aria-label={t('spaces.renameItem', { name: title })} onClick={() => edit({ kind: 'rename', id }, title)}>
-      <Pencil className="size-3.5" />
-    </Button>
-  );
   const query = filter.trim().toLowerCase();
-  const visible = groups.map((ws) => ({ ...ws, projects: ws.projects.filter((item) =>
-    !query || (ws.name + ' ' + item.name).toLowerCase().includes(query)) })).filter((ws) => ws.projects.length);
+  const visible = workspaces.map((ws) => ({ ...ws, projects: ws.projects.filter((item) => !query || `${ws.name} ${item.name}`.toLowerCase().includes(query)) }))
+    .filter((ws) => ws.projects.length);
   const label = [group?.name, active?.name].filter(Boolean).join(' / ');
+  // The arrow keys walk the list; Enter in the search opens the first match.
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    const links = [...event.currentTarget.querySelectorAll<HTMLElement>('a[href]')];
+    const at = links.indexOf(document.activeElement as HTMLElement);
+    if (event.key === 'Enter' && at < 0 && event.target instanceof HTMLInputElement && query) links[0]?.click();
+    else if (event.key === 'ArrowDown') (links[at + 1] ?? links[0])?.focus();
+    else if (event.key === 'ArrowUp') (at > 0 ? links[at - 1] : event.currentTarget.querySelector<HTMLElement>('input'))?.focus();
+    else return;
+    event.preventDefault();
+  };
   return (
-    <Dialog open={open} onOpenChange={(next) => {
-      if (mutation.isPending) return;
-      setOpen(next);
-      if (next) { setFilter(''); edit(); void directory.refetch(); }
-    }}>
-      <DialogTrigger asChild>
-        <button type="button" title={label} aria-label={t('spaces.switch') + ' · ' + label}
-          className={`flex shrink-0 items-center gap-2 rounded-xl border bg-card text-left ${rowInteractive} ${compact ? 'h-14 w-full justify-center' : 'h-14 w-full ps-[15px] pe-2'}`}>
-          <Layers className="size-4 shrink-0" />
-          {!compact && <>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-muted-foreground text-xs">{group?.name ?? t('spaces.workspace')}</span>
-              <span className="block truncate font-medium text-sm">{active?.name ?? t('spaces.switch')}</span>
-            </span>
-            <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground" />
-          </>}
-        </button>
-      </DialogTrigger>
-      <DialogContent className="max-h-[85dvh] grid-cols-1 overflow-y-auto sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{form ? t(`spaces.${form.kind}`) : t('spaces.switch')}</DialogTitle>
-          <DialogDescription>{t('spaces.local')}</DialogDescription>
-        </DialogHeader>
-        {form ? (
-          <form className="grid min-w-0 gap-4" onSubmit={(event) => {
-            event.preventDefault();
-            if (name.trim() && (form.kind !== 'workspace' || project.trim()) && !mutation.isPending) mutation.mutate(form);
-          }}>
-            <label className="grid gap-2 text-sm">{t('spaces.name')}
-              <Input autoFocus required maxLength={72} value={name} onChange={(event) => setName(event.target.value)} />
-            </label>
-            {form.kind === 'workspace' && <label className="grid gap-2 text-sm">{t('spaces.first')}
-              <Input required maxLength={72} value={project} onChange={(event) => setProject(event.target.value)} />
-            </label>}
-            {mutation.error && <p role="alert" className="text-destructive text-sm">{errorMessage(mutation.error)}</p>}
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" disabled={mutation.isPending} onClick={() => edit()}>{t('app.cancel')}</Button>
-              <Button type="submit" disabled={mutation.isPending || !name.trim() || (form.kind === 'workspace' && !project.trim())}>
-                {t(form.kind === 'rename' ? 'app.save' : 'spaces.create')}
-              </Button>
-            </div>
-          </form>
-        ) : <>
-          <Input placeholder={t('spaces.find')} aria-label={t('spaces.find')} value={filter} onChange={(event) => setFilter(event.target.value)} />
-          <div className="max-h-[48dvh] min-w-0 space-y-4 overflow-auto">
-            {directory.error && <p role="alert">{errorMessage(directory.error)}</p>}
-            {!visible.length && !directory.error && <p className="text-muted-foreground text-sm">{t(directory.isPending ? 'app.loading' : 'spaces.empty')}</p>}
-            {visible.map((ws) => (
-              <section key={ws.id}>
-                <div className="flex items-center gap-1 px-1">
-                  <h3 className="min-w-0 flex-1 truncate font-semibold text-sm">{ws.name}</h3>
-                  {rename(ws.id, ws.name)}
-                  <Button size="sm" variant="ghost" className="text-xs" onClick={() => edit({ kind: 'project', workspaceId: ws.id })}>
-                    <Plus />{t('spaces.project')}
-                  </Button>
-                </div>
-                {ws.projects.map((item) => (
-                  <div key={item.id} className="mt-1 flex items-center rounded-lg pr-1 data-[active=true]:bg-muted" data-active={item.id === current}>
-                    <a href={item.id === directory.data?.root ? '/#/data' : '/project/' + item.id + '#/data'} aria-current={item.id === current ? 'page' : undefined}
-                      onClick={(event) => { if (item.id === current) { event.preventDefault(); setOpen(false); } }}
-                      className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg p-2 text-sm ${rowInteractive}`}>
-                      <Folder className="size-4 shrink-0" />
-                      <span className="flex-1 truncate">{item.name}</span>
-                      {item.id === current && <Check className="size-4" />}
-                    </a>
-                    {rename(item.id, item.name)}
-                  </div>
-                ))}
-              </section>
-            ))}
-          </div>
-          <Button variant="outline" onClick={() => edit({ kind: 'workspace' })}><Plus />{t('spaces.workspace')}</Button>
-        </>}
-      </DialogContent>
-    </Dialog>
+    <Popover open={open} onOpenChange={(next) => { setOpen(next); if (next) { setFilter(''); void directory.refetch(); } }}>
+      {/* Focus that returns from the closed list would show the name again without being asked. */}
+      <Tooltip open={tip && !open} onOpenChange={(next) => setTip(next && Boolean(trigger.current?.matches(':hover, :focus-visible')))}>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <button ref={trigger} type="button" data-sidebar-action="project" aria-label={label ? `${t('spaces.switch')} · ${label}` : t('spaces.switch')}
+              className={`grid size-8 shrink-0 place-content-center rounded-full border bg-card data-[state=open]:bg-accent ${rowInteractive}`}>
+              <Layers aria-hidden="true" className="size-4" />
+            </button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent side={compact ? 'right' : 'bottom'}>{label || t('spaces.switch')}</TooltipContent>
+      </Tooltip>
+      <PopoverContent data-sidebar-floating="" align="start" side={compact ? 'right' : 'bottom'} collisionPadding={8} aria-label={t('spaces.switch')} className="w-72 max-w-[calc(100vw-2rem)] p-0" onKeyDown={onKeyDown}>
+        <div className="border-b p-2">
+          <Input type="search" className="h-8" placeholder={t('spaces.find')} aria-label={t('spaces.findWhat')} value={filter} onChange={(event) => setFilter(event.target.value)} />
+        </div>
+        <div className="max-h-[min(24rem,55dvh)] space-y-3 overflow-y-auto p-2">
+          {directory.error && <p role="alert" className="p-2 text-sm">{errorMessage(directory.error)}</p>}
+          {directory.data && !visible.length && <p className="p-2 text-muted-foreground text-sm">{t('spaces.empty')}</p>}
+          {visible.map((ws) => (
+            <section key={ws.id} aria-label={ws.name}>
+              <h3 className="truncate px-2 pb-1 font-medium text-muted-foreground text-xs">{ws.name}</h3>
+              {ws.projects.map((item) => (
+                <a key={item.id} href={projectHref(item.id, root, page)} aria-current={item.id === current ? 'page' : undefined}
+                  onClick={(event) => { if (item.id === current) { event.preventDefault(); setOpen(false); } }}
+                  className={`flex min-w-0 items-center gap-2 rounded-md p-2 text-sm aria-[current=page]:bg-accent ${rowInteractive}`}>
+                  <Folder aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                  <span className="flex-1 truncate">{item.name}</span>
+                  {item.id === current && <Check aria-hidden="true" className="size-4" />}
+                </a>
+              ))}
+            </section>
+          ))}
+        </div>
+        <div className="border-t p-1">
+          <Button variant="ghost" size="sm" className="w-full justify-start" onClick={() => { setOpen(false); onNavigate(); settings.open('projects'); }}><Settings aria-hidden="true" />{t('spaces.manage')}</Button>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
+
+/** In the rail the button stands at the foot, so the icons above keep their places when the sidebar opens over it. */
+export const RailProject = ({ compact, onNavigate }: { compact: boolean; onNavigate: () => void }) =>
+  compact && <div className="flex justify-center pb-1"><ProjectSwitcher compact onNavigate={onNavigate} /></div>;

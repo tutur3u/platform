@@ -271,19 +271,21 @@ describe('the key file lock covers whole key operations', () => {
     box.state.gate = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const held = store();
+    // Long enough for a busy computer. Blocking instead of waiting in line would take all of it.
+    const patient = { waitMs: 20_000 };
+    const held = store(patient);
     const removing = held.delete('openai');
     await Bun.sleep(20);
     // A store switch in the same process waits behind the awaited holder, without blocking.
     let switched = false;
     const started = performance.now();
-    const switching = store()
+    const switching = store(patient)
       .useKeychain()
       .then(() => {
         switched = true;
       });
     await Bun.sleep(20);
-    expect(performance.now() - started).toBeLessThan(100);
+    expect(performance.now() - started).toBeLessThan(10_000);
     expect(switched).toBe(false);
     // Reads take no lock: they see the last saved file.
     expect(await held.get('google')).toBe(other);
@@ -345,7 +347,7 @@ describe('a confirmed recovery covers one removal', () => {
         return inner.delete(query);
       },
     };
-    const open = () => new SecretStore(temporary.home, keychain, SECRETS, { waitMs: 2000 });
+    const open = () => new SecretStore(temporary.home, keychain, SECRETS, { waitMs: 20_000 });
     await open().set('openai', canaryKey());
     expect((await rejection(open().delete('openai'))).code).toBe('keychain_unavailable');
     // The user reads removal A's id and truthfully confirms that no keychain copy is left.

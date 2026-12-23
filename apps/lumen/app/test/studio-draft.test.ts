@@ -65,3 +65,22 @@ test('a new skill keeps both fields across an unrelated library change', () => {
     revision: changed.revision, title: draft.title, body: draft.body, kind: 'skill',
   });
 });
+
+test('a deleted entry comes back as it was, once', () => {
+  const { entries: [item], revision } = studio.save({ ...note, revision: studio.library().revision }, undefined, 'mcp');
+  studio.remove(item!.id, revision);
+  expect(studio.library().entries).toEqual([]);
+  expect(studio.restore(item!.id).entries).toEqual([item!]);
+  expect(() => studio.restore(item!.id)).toThrow('not_found');
+  expect(() => studio.restore(crypto.randomUUID())).toThrow('not_found');
+});
+
+test('putting an entry back respects the limit', () => {
+  let library = studio.save({ ...note, revision: studio.library().revision });
+  const { id } = library.entries[0]!;
+  library = studio.remove(id, library.revision);
+  for (let n = 0; n < 64; n++) library = studio.save({ ...note, title: `Note ${n}`, revision: library.revision });
+  expect(() => studio.restore(id)).toThrow('studio_full');
+  studio.remove(library.entries[0]!.id, library.revision);
+  expect(studio.restore(id).entries).toHaveLength(64);
+});

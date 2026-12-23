@@ -1,0 +1,127 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { KeyRound, RotateCcw } from '@tuturuuu/icons/lucide';
+import { Button } from '@tuturuuu/ui/button';
+import { toast } from '@tuturuuu/ui/sonner';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { ApiError, api } from '../api';
+import { useI18n } from '../i18n';
+import { allowKey, type KeyStatus, keysQuery, type ProviderKeys } from '../keys-api';
+import { requests } from '../request-activity';
+import '../keys.css';
+
+const NOTICE = 'key-access-notice';
+/** At the top, so it never covers the place where a question is typed. */
+const PLACE = { position: 'top-center', className: 'key-access-toast' } as const;
+const idOf = (provider: ProviderKeys) => `key-access-${provider.name}`;
+const settled = ({ access }: ProviderKeys) => !access || access === 'read';
+const asking = (status?: KeyStatus) => Boolean(status?.providers.some(({ access }) => access === 'asking'));
+
+/** Asks the system for a provider's saved key and refreshes what depended on it. */
+export function useAllowKey() {
+  const { t, errorMessage } = useI18n();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: allowKey,
+    onSuccess: () => toast.success(t('keyAccess.allowed')),
+    // A refusal has its own message with the way out, shown from the key's state.
+    onError: (error) => { if (!(error instanceof ApiError && error.code === 'key_denied')) toast.error(errorMessage(error)); },
+    onSettled: () => Promise.all([['keys'], ['mind']].map((queryKey) => client.invalidateQueries({ queryKey }))),
+  });
+}
+
+/** A press on a message is not a press outside an open dialog, which would close it with what was typed. */
+function keepDialogOpen(event: PointerEvent) {
+  if (event.target instanceof Element && event.target.closest('.key-access-toast')) event.stopPropagation();
+}
+
+/** Whether the person refused the key in use for `provider` in this run. */
+export function useKeyRefused(provider: string) {
+  return useQuery(keysQuery).data?.providers.some(({ name, access }) => name === provider && access === 'denied') ?? false;
+}
+
+/** Says in plain words that the system is asking for a saved key, and what to do after a refusal. */
+export function KeyAccessNotice() {
+  const { t } = useI18n();
+  const client = useQueryClient();
+  const busy = useSyncExternalStore(requests.subscribe, requests.busy);
+  const { data } = useQuery({
+    ...keysQuery,
+    // Only while a request could be waiting for the prompt. Otherwise nothing is asked.
+    refetchInterval: ({ state }) => asking(state.data) || (busy && !state.data?.providers.every(settled)) ? 1_000 : false,
+    refetchIntervalInBackground: true,
+  });
+  const allow = useAllowKey();
+  const { mutate } = allow;
+  const before = useRef(new Map<string, ProviderKeys['access']>());
+
+  useEffect(() => { if (busy) void client.invalidateQueries({ queryKey: ['keys'] }); }, [busy, client]);
+
+  useEffect(() => {
+    if (!data) return;
+    for (const provider of data.providers) {
+      const { access, label, name } = provider;
+      const last = before.current.get(name);
+      before.current.set(name, access);
+      if (access === last) continue;
+      const id = idOf(provider);
+      const values = { provider: label };
+      if (access === 'asking') {
+        toast(t('keyAccess.asking', values), {
+          id, ...PLACE, duration: Infinity, icon: <KeyRound className="size-4" aria-hidden="true" />, action: undefined,
+          description: t(data.mac ? 'keyAccess.askingMac' : 'keyAccess.askingOther'),
+        });
+      } else if (access === 'denied' && last !== undefined) {
+        toast.warning(t('keyAccess.denied', values), {
+          // Settings and the failed request keep saying it after this is gone.
+          id, ...PLACE, duration: 12_000, icon: undefined, description: t(data.mac ? 'keyAccess.deniedMac' : 'keyAccess.deniedOther', values),
+          action: { label: t('keyAccess.retry'), onClick: (event) => { event.preventDefault(); mutate(name); } },
+        });
+      } else toast.dismiss(id);
+    }
+  }, [data, mutate, t]);
+
+  useEffect(() => {
+    document.addEventListener('pointerdown', keepDialogOpen, true);
+    return () => document.removeEventListener('pointerdown', keepDialogOpen, true);
+  }, []);
+
+  const notice = data?.notice === true;
+  useEffect(() => {
+    if (!notice) return;
+    const seen = () => { void api('/api/keys/notice', { method: 'POST' }).then(() => client.invalidateQueries({ queryKey: ['keys'] })).catch(() => {}); };
+    toast.info(t('keyAccess.signed'), {
+      id: NOTICE, ...PLACE, duration: Infinity, description: t('keyAccess.signedBody'), onDismiss: seen,
+      action: { label: t('keyAccess.signedOk'), onClick: seen },
+    });
+  }, [notice, client, t]);
+  return null;
+}
+
+/** In Settings, under a provider's keys: the same explanation, for as long as it is true. */
+export function KeyAccessRow({ provider, mac }: { provider: ProviderKeys; mac: boolean }) {
+  const { t } = useI18n();
+  const allow = useAllowKey();
+  const values = { provider: provider.label };
+  if (provider.access === 'asking') {
+    return (
+      <p className="flex items-start gap-2 px-4 py-3 text-sm md:px-5" role="status">
+        <KeyRound className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        <span><span className="block font-medium">{t('keyAccess.asking', values)}</span><span className="block text-muted-foreground">{t(mac ? 'keyAccess.askingMac' : 'keyAccess.askingOther')}</span></span>
+      </p>
+    );
+  }
+  if (provider.access !== 'denied') return null;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm md:px-5">
+      <p className="min-w-0 flex-1 basis-60"><span className="block font-medium">{t('keyAccess.denied', values)}</span><span className="block text-muted-foreground">{t(mac ? 'keyAccess.deniedMac' : 'keyAccess.deniedOther', values)}</span></p>
+      <Button size="sm" variant="outline" disabled={allow.isPending} onClick={() => allow.mutate(provider.name)}><RotateCcw aria-hidden="true" />{t('keyAccess.retry')}</Button>
+    </div>
+  );
+}
+
+/** Beside the reason background work waits: lets the system ask for the key it needs. */
+export function AllowKeyButton({ provider }: { provider: string }) {
+  const { t } = useI18n();
+  const allow = useAllowKey();
+  return <Button size="sm" variant="outline" disabled={allow.isPending} onClick={() => allow.mutate(provider)}><KeyRound aria-hidden="true" />{t('keyAccess.allow')}</Button>;
+}

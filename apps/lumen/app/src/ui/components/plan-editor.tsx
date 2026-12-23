@@ -1,11 +1,18 @@
 import { Link2, X } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
+import { Checkbox } from '@tuturuuu/ui/checkbox';
+import { DateInput } from './date-input';
 import { Input } from '@tuturuuu/ui/input';
 import { Textarea } from '@tuturuuu/ui/textarea';
 import { useState } from 'react';
 import type { Plan, PlanDraft } from '../../plans/types';
+import { FieldValue, useValueText } from './field-value';
 import { useI18n } from '../i18n';
 import type { Collection, Field, RecordValue } from '../types';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './single-line-select';
+
+/** A select cannot hold an empty value, so "nothing chosen" has its own. */
+const NONE = '__none__';
 
 export type PlanAction = { action: 'review'; draft: PlanDraft } | { action: 'apply'; confirmed: true } | { action: 'cancel' } | { action: 'undo' };
 
@@ -16,6 +23,7 @@ export function PlanEditor({ plan, collections, busy, act }: {
   act: (action: PlanAction) => void;
 }) {
   const { t, collectionName, fieldLabel, optionLabel } = useI18n();
+  const valueText = useValueText();
   const [draft, setDraft] = useState(plan.draft!);
   const [editing, setEditing] = useState(plan.status === 'review');
   const { records, links } = draft;
@@ -72,8 +80,7 @@ export function PlanEditor({ plan, collections, busy, act }: {
                     return (
                       <div key={field.key} className="min-w-0">
                         <span className="text-muted-foreground text-xs">{label}</span>
-                        <p className="whitespace-pre-wrap">{field.type === 'choice' ? optionLabel(group, String(value))
-                          : typeof value === 'boolean' ? t(value ? 'app.yes' : 'app.no') : value}</p>
+                        {field.type === 'longtext' ? <FieldValue collection={group} field={field} value={value} /> : <p className="whitespace-pre-wrap">{valueText(group, field, value)}</p>}
                       </div>
                     );
                   }
@@ -118,29 +125,35 @@ export function PlanEditor({ plan, collections, busy, act }: {
 function PlanField({ field, group, label, required, value, change }: {
   field: Field; group: Collection; label: string; required: boolean; value: RecordValue; change: (value: RecordValue) => void;
 }) {
-  const { optionLabel } = useI18n();
+  const { t, optionLabel } = useI18n();
   if (field.type === 'boolean') {
     return (
       <label className="flex min-h-8 items-center gap-2">
-        <input type="checkbox" checked={value === true} onChange={(event) => change(event.target.checked)} />{label}
+        <Checkbox checked={value === true} onCheckedChange={(on) => change(on === true)} />{label}
       </label>
     );
   }
   const input = { required, value: String(value ?? '') };
+  const placeholder = t('hint.field', { name: label });
   return (
     <label className="grid min-w-0 gap-1">
       <span className="text-muted-foreground text-xs">{label}</span>
       {field.type === 'choice' ? (
-        <select {...input} className="h-9 w-full min-w-0 rounded-md border bg-background px-2" onChange={(event) => change(event.target.value || null)}>
-          <option value="">—</option>
-          {field.options?.map((choice) => <option key={choice} value={choice}>{optionLabel(group, choice)}</option>)}
-        </select>
+        <Select {...input} onValueChange={(next) => change(next === NONE ? null : next || null)}>
+          <SelectTrigger aria-label={label} className="min-w-0"><SelectValue placeholder="—" /></SelectTrigger>
+          <SelectContent>
+            {!required && <SelectItem value={NONE}>—</SelectItem>}
+            {field.options?.filter(Boolean).map((choice) => <SelectItem key={choice} value={choice}>{optionLabel(group, choice)}</SelectItem>)}
+          </SelectContent>
+        </Select>
       ) : field.type === 'longtext' ? (
-        <Textarea {...input} maxLength={20_000} rows={3} onChange={(event) => change(event.target.value)} />
+        <Textarea {...input} placeholder={placeholder} maxLength={20_000} rows={3} onChange={(event) => change(event.target.value)} />
       ) : field.type === 'number' ? (
-        <Input {...input} type="number" step="any" onChange={(event) => change(event.target.value ? event.target.valueAsNumber : null)} />
+        <Input {...input} placeholder={placeholder} type="number" step="any" onChange={(event) => change(event.target.value ? event.target.valueAsNumber : null)} />
+      ) : field.type === 'date' ? (
+        <DateInput {...input} aria-label={label} onChange={change} />
       ) : (
-        <Input {...input} type={field.type === 'date' ? 'date' : 'text'} maxLength={2_000} onChange={(event) => change(event.target.value)} />
+        <Input {...input} placeholder={placeholder} maxLength={2_000} onChange={(event) => change(event.target.value)} />
       )}
     </label>
   );

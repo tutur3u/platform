@@ -6,6 +6,9 @@ export interface Microphone {
   close(): void;
 }
 
+/** Present only in the desktop app, which answers for the microphone itself. */
+const desktopMicrophone = () => (window as Window & { lumenMicrophone?: () => Promise<boolean> }).lumenMicrophone;
+
 const BLOCK = 2048;
 
 /**
@@ -22,12 +25,13 @@ export async function openMicrophone(context: AudioContext, signal: AbortSignal,
 }): Promise<Microphone> {
   let stream: MediaStream;
   try {
+    await desktopMicrophone()?.();
     stream = await navigator.mediaDevices.getUserMedia({
       audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
   } catch (error) {
     const name = error instanceof Error ? error.name : '';
-    throw new ApiError(name === 'NotAllowedError' || name === 'SecurityError' ? 'voice_mic_denied'
+    throw new ApiError(name === 'NotAllowedError' || name === 'SecurityError' ? desktopMicrophone() ? 'voice_mic_app' : 'voice_mic_denied'
       : name === 'NotFoundError' ? 'voice_mic_missing' : 'voice_mic_failed');
   }
   const release = () => { for (const track of stream.getTracks()) track.stop(); };

@@ -2,9 +2,11 @@
 export interface ParsedTable {
   columns: string[];
   rows: Record<string, string>[];
+  /** Rows after the first `MAX_ROWS`, which are not read. */
+  over?: number;
 }
 
-const MAX_ROWS = 20_000;
+export const MAX_ROWS = 20_000;
 
 /** RFC 4180 CSV: quoted fields with doubled quotes, commas and line breaks inside quotes. */
 export function parseCsv(input: string): ParsedTable {
@@ -32,7 +34,6 @@ export function parseCsv(input: string): ParsedTable {
       table.push(row);
       row = [];
       cell = '';
-      if (table.length > MAX_ROWS) break;
     } else cell += char;
   }
   if (cell !== '' || row.length) {
@@ -40,13 +41,17 @@ export function parseCsv(input: string): ParsedTable {
     table.push(row);
   }
   const nonEmpty = table.filter((cells) => cells.some((value) => value.trim() !== ''));
-  const [header = [], ...body] = nonEmpty;
-  const columns = uniqueColumns(header.map((name) => name.trim()));
+  const [header = [], ...all] = nonEmpty;
+  const body = all.slice(0, MAX_ROWS);
+  // A row can hold more values than there are column names. They get a column too, so none goes missing unseen.
+  const width = body.reduce((most, cells) => Math.max(most, cells.findLastIndex((value) => value.trim() !== '') + 1), header.length);
+  const columns = uniqueColumns(Array.from({ length: width }, (_, index) => (header[index] ?? '').trim()));
   // A spreadsheet's formula guard, added by Lumen's own CSV export, is removed again.
   const unguard = (value: string) => (/^'[=+\-@\t\r]/.test(value) ? value.slice(1) : value);
   return {
     columns,
     rows: body.map((cells) => Object.fromEntries(columns.map((column, i) => [column, unguard(cells[i] ?? '')]))),
+    ...(all.length > MAX_ROWS && { over: all.length - MAX_ROWS }),
   };
 }
 
@@ -55,9 +60,9 @@ export function parseJsonRows(input: string): ParsedTable {
   const value = JSON.parse(input) as unknown;
   const list = Array.isArray(value) ? value : (value as { records?: unknown })?.records;
   if (!Array.isArray(list)) throw new Error('not_rows');
-  const rows = list
+  const items = list.filter((item): item is Record<string, unknown> => typeof item === 'object' && item !== null && !Array.isArray(item));
+  const rows = items
     .slice(0, MAX_ROWS)
-    .filter((item): item is Record<string, unknown> => typeof item === 'object' && item !== null && !Array.isArray(item))
     .map((item) =>
       Object.fromEntries(
         Object.entries(item).map(([key, raw]) => [key, raw === null || raw === undefined ? '' : typeof raw === 'object' ? JSON.stringify(raw) : String(raw)])
@@ -65,7 +70,7 @@ export function parseJsonRows(input: string): ParsedTable {
     );
   const columns: string[] = [];
   for (const row of rows) for (const key of Object.keys(row)) if (!columns.includes(key)) columns.push(key);
-  return { columns, rows };
+  return { columns, rows, ...(items.length > MAX_ROWS && { over: items.length - MAX_ROWS }) };
 }
 
 export function parseImport(input: string, fileName = ''): ParsedTable {

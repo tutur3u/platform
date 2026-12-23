@@ -1,0 +1,124 @@
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from '@tuturuuu/ui/sonner';
+import { useEffect, useRef } from 'react';
+import type { RecordData } from '../domain/fields';
+import type { Captured, EventKind, FileState, MindEvent, MindSettings, MindStatus, NextStep, Overview, ProfileKind, Source } from '../mind/types';
+import { api } from './api';
+import { useI18n } from './i18n';
+import { forgetErased } from './lib/forget-erased';
+import { fileBase64 } from './lib/import-files';
+import { useInvalidate } from './queries';
+
+const working = (status?: MindStatus) => Boolean(status && status.phase !== 'idle' && status.phase !== 'paused');
+
+export const mindStatusQuery = queryOptions({
+  queryKey: ['mind', 'status'],
+  queryFn: () => api<MindStatus>('/api/mind/status'),
+  refetchInterval: (query) => working(query.state.data) ? 1_500 : 15_000,
+  // A window in the background must also hear that a record was deleted for good.
+  refetchIntervalInBackground: true,
+});
+export const overviewQuery = queryOptions({
+  queryKey: ['mind', 'overview'],
+  queryFn: () => api<Overview>('/api/mind/overview'),
+  placeholderData: (before) => before,
+});
+export const sourcesQuery = queryOptions({
+  queryKey: ['mind', 'sources'],
+  queryFn: () => api<{ sources: Source[] }>('/api/mind/sources'),
+});
+export const profileQuery = queryOptions({
+  queryKey: ['mind', 'profile'],
+  queryFn: () => api<Record<ProfileKind, RecordData> & { complete: number }>('/api/mind/profile'),
+});
+export const timelinePage = (options: { kind?: string; before?: number; limit?: number }) => {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(options)) if (value) query.set(key, String(value));
+  return api<{ events: MindEvent[]; activity: { day: string; kind: EventKind; count: number }[] }>(`/api/mind/timeline?${query}`);
+};
+export interface SourceFile { path: string; size: number; state: FileState; reason: string | null; recordId: string | null; updatedAt: number }
+export const sourceFilesQuery = (id: string, state?: FileState | 'cut') => queryOptions({
+  queryKey: ['mind', 'files', id, state],
+  queryFn: () => api<{ files: SourceFile[] }>(`/api/mind/sources/${id}/files${state ? `?state=${state}` : ''}`),
+});
+
+/** Reads everything again that a change to sources, links or captured records can touch. */
+export function useMindChanged() {
+  const client = useQueryClient();
+  const invalidate = useInvalidate();
+  return () => Promise.all([invalidate(), client.invalidateQueries({ queryKey: ['mind'] })]);
+}
+
+/** Keeps every page current while background work adds and links records. */
+export function useMindSync() {
+  const { t, language } = useI18n();
+  const status = useQuery(mindStatusQuery);
+  const changed = useMindChanged();
+  const pass = status.data?.lastPass;
+  const seen = useRef<number | undefined>(undefined);
+  const opened = useRef(Date.now());
+  const client = useQueryClient();
+  const erased = status.data?.erased;
+  useEffect(() => {
+    if (erased) void forgetErased(client, erased);
+  }, [client, erased]);
+  useEffect(() => {
+    if (!pass) return;
+    // A page opened during the first pass hears about it too, but not about one from before.
+    if (pass.cut && seen.current !== pass.at && pass.at > opened.current) toast.warning(t('auto.cut', { n: pass.cut }), { duration: 20_000 });
+    if (seen.current !== undefined && seen.current !== pass.at && (pass.read || pass.linked)) void changed();
+    seen.current = pass.at;
+  }, [pass, changed, t]);
+  useEffect(() => {
+    void api('/api/mind/settings', { method: 'PUT', body: { locale: language } }).catch(() => {
+      // Only the language of written summaries depends on it.
+    });
+  }, [language]);
+}
+
+export function useMindSettings() {
+  const client = useQueryClient();
+  const { errorMessage } = useI18n();
+  return useMutation({
+    mutationFn: (settings: Partial<MindSettings>) => api('/api/mind/settings', { method: 'PUT', body: settings }),
+    onSettled: () => client.invalidateQueries({ queryKey: ['mind'] }),
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+}
+
+/** One write to the engine, then a fresh view of everything. */
+/** Browsers send at most 64 KB for a page that is gone. Anything larger is sent the usual way. */
+export const outlives = (body: unknown) => new Blob([JSON.stringify(body)]).size < 60_000;
+
+export function useMindAction() {
+  const { errorMessage } = useI18n();
+  const changed = useMindChanged();
+  return useMutation({
+    mutationFn: ({ path, method = 'POST', body = {}, leaving }: { path: string; method?: string; body?: unknown; /** Sent while the page goes away, so it has to outlive it. */ leaving?: boolean }) =>
+      api<unknown>(`/api/mind/${path}`, { method, body: method === 'DELETE' ? undefined : body, keepalive: leaving && outlives(body) }),
+    onError: (error) => toast.error(errorMessage(error)),
+    onSettled: changed,
+  });
+}
+
+export const capture = (text: string, as?: Exclude<Captured['kind'], 'ask'>) =>
+  api<Captured>('/api/mind/capture', { method: 'POST', body: { text, as } });
+export const stepAction = (step: NextStep, restore = false) => ({ path: 'steps', body: { key: step.key, restore } });
+
+const CHUNK = 6 * 1024 * 1024;
+export const isZip = (file: File) => /\.zip$/i.test(file.name);
+
+export interface AddedFile { record?: { id: string; collectionId: string; title: string }; cut?: boolean }
+
+/** Sends one file. A zip becomes a source that is read in the background; anything else becomes a record now. */
+export async function addFile(file: File): Promise<AddedFile> {
+  if (!isZip(file)) return api<AddedFile>('/api/mind/files', { method: 'POST', body: { name: file.name, data: await fileBase64(file) } });
+  let id: string | undefined;
+  for (let offset = 0; offset < Math.max(1, file.size); offset += CHUNK) {
+    const part = new File([file.slice(offset, offset + CHUNK)], file.name);
+    const reply = await api<{ id: string }>('/api/mind/sources/upload', { method: 'POST',
+      body: { id, name: file.name, offset, data: await fileBase64(part), last: offset + CHUNK >= file.size } });
+    id = reply.id;
+  }
+  return {};
+}

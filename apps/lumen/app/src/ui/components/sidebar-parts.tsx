@@ -1,10 +1,7 @@
-import { Check, PanelLeft, PanelLeftClose, PanelLeftOpen } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
-import { type ComponentProps, type ReactElement, type ReactNode, useRef, useState } from 'react';
-import { useI18n } from '../i18n';
-import { setSidebarLayout, type SidebarMode, useSidebarLayout } from '../lib/sidebar-layout';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from './single-line-menu';
+import type { ComponentProps, ReactElement, ReactNode } from 'react';
+import { useSidebarLayout } from '../lib/sidebar-layout';
 
 /**
  * Every sidebar row shares one grid: a 2rem icon slot, then the label. The logo, nav icons, chat
@@ -36,7 +33,9 @@ export function SidebarHeader({ compact, mark, title, actions }: { compact: bool
 
 /** A label shown beside a row in the collapsed rail, where only the icon is visible. */
 export function RailTip({ compact, label, shortcut, children }: { compact: boolean; label: string; shortcut?: string; children: ReactElement }) {
-  if (!compact) return children;
+  // On hover the labels themselves open over the rail.
+  const hover = useSidebarLayout().mode === 'hover';
+  if (!compact || hover) return children;
   return (
     <Tooltip>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
@@ -98,57 +97,5 @@ export function IconAction({
         {shortcut && <kbd className="ml-1.5 font-mono">{shortcut}</kbd>}
       </TooltipContent>
     </Tooltip>
-  );
-}
-
-const modeIcon: Record<SidebarMode, typeof PanelLeft> = {
-  expanded: PanelLeftClose,
-  collapsed: PanelLeftOpen,
-  hover: PanelLeft,
-};
-
-/** The last footer row: how the sidebar shows, with Mod+B to collapse or expand. */
-export function SidebarModeMenu({ compact }: { compact: boolean }) {
-  const { t } = useI18n();
-  const { mode } = useSidebarLayout();
-  const pickedWithPointer = useRef(false);
-  const [open, setOpen] = useState(false);
-  const shortcut = isMac() ? '⌘B' : 'Ctrl B';
-  const Icon = modeIcon[mode];
-  const label = t('sidebar.layout');
-  return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
-      <RailTip compact={compact} label={label} shortcut={shortcut}>
-        <DropdownMenuTrigger asChild>
-          <button type="button" className={`${rowGrid} ${rowColumns(compact)} ${rowInteractive} max-md:hidden`} aria-label={label} aria-keyshortcuts="Meta+B Control+B">
-            <Icon className={slotIcon} aria-hidden="true" />
-            {!compact && (
-              <span className="flex min-w-0 items-center justify-between gap-2">
-                <span className="truncate">{label}</span>
-                <kbd className="font-mono text-muted-foreground text-xs">{shortcut}</kbd>
-              </span>
-            )}
-          </button>
-        </DropdownMenuTrigger>
-      </RailTip>
-      <DropdownMenuContent
-        data-sidebar-mode-menu=""
-        onCloseAutoFocus={(event) => {
-          // Returning pointer focus to the newly mounted rail would open it as a keyboard peek.
-          if (pickedWithPointer.current) event.preventDefault();
-          pickedWithPointer.current = false;
-        }}
-        side={compact ? 'right' : 'top'} align="start" className="w-56">
-        <DropdownMenuLabel>{label}</DropdownMenuLabel>
-        {(['expanded', 'collapsed', 'hover'] as const).map((value) => (
-          <DropdownMenuItem key={value} role="menuitemradio" aria-checked={mode === value}
-            onPointerUp={() => { pickedWithPointer.current = value === 'hover' && mode !== 'hover'; }}
-            onSelect={() => { setOpen(false); setSidebarLayout({ mode: value }); }}>
-            <Check className={mode === value ? 'size-4' : 'size-4 opacity-0'} aria-hidden="true" />
-            {t(`sidebar.mode.${value}`)}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 }

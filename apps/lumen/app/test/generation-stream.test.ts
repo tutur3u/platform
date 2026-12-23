@@ -4,7 +4,7 @@ import { RecordExtractor } from '../src/generate/record-extractor';
 import type { Fetch } from '../src/net/pinned-fetch';
 import { dispatch } from '../src/server/router';
 import { chatDelta, chatEnd, chatSse } from './fixtures/chat-sse';
-import { canaryKey, memoryKeychain, temporaryHome } from './helpers';
+import { canaryKey, memoryKeychain, temporaryHome, withoutOllamaChat } from './helpers';
 
 const cleanup: (() => void)[] = [];
 afterEach(() => {
@@ -17,7 +17,7 @@ const author = { title: 'One', body: 'First note', tags: 'a' };
 
 function open(fetcher: Fetch) {
   const temporary = temporaryHome();
-  const app = openApp(temporary.home, { keychain: memoryKeychain(), fetch: fetcher, localFetch: fetcher, logsPath: ':memory:' });
+  const app = openApp(temporary.home, { keychain: memoryKeychain(), fetch: fetcher, localFetch: withoutOllamaChat(fetcher), logsPath: ':memory:' });
   cleanup.push(temporary.cleanup, app.close);
   const stream = async (provider: string, body?: Record<string, unknown>, signal?: AbortSignal) =>
     dispatch(app.routes, new Request(`http://lumen.test/api/collections/${collectionId}/generate/stream`, {

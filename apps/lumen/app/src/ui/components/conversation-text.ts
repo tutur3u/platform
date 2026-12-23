@@ -1,29 +1,18 @@
+import { plainText as withoutSigns, shorten } from '../../domain/plain-text';
+
 /** The longest question the chat route accepts, quote included. */
 export const QUESTION_LIMIT = 2_000;
+/** The most messages one chat holds, as in the chat store. */
+export const TURN_LIMIT = 300;
 const QUOTE_LIMIT = 280;
 const HOUR = 3_600_000;
 
-/** Markdown reduced to one line of words, for quotes and previews. */
-export function plainText(markdown: string) {
-  return markdown
-    .replace(/^\s*(?:```|~~~).*$/gm, '')
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/ ?\[\d{1,3}\]/g, '')
-    .replace(/^\s*(?:#{1,6}|>|[-*+]|\d+[.)])\s+/gm, '')
-    .replace(/\*\*|~~|`/g, '')
-    .replace(/(^|[\s(])\*(\S[^*\n]*?)\*(?=[\s).,!?:;]|$)/g, '$1$2')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
+/** An answer as one line of words, without its source numbers. */
+export const plainText = (markdown: string) => withoutSigns(markdown.replace(/ ?\[\d{1,3}\](?![([:])/g, ''));
 
 /** The start of a message, cut between words. */
 export function excerpt(markdown: string, limit = QUOTE_LIMIT) {
-  const text = plainText(markdown);
-  const letters = Array.from(text);
-  if (letters.length <= limit) return text;
-  const cut = letters.slice(0, limit - 1).join('');
-  const space = cut.lastIndexOf(' ');
-  return `${(space > cut.length / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
+  return shorten(plainText(markdown), limit);
 }
 
 /** Letters left for the question after the quote it replies to. */

@@ -14,7 +14,8 @@ export const enIcons = {
   'icon.group.media': "Media",
   'icon.group.tech': "Tech",
   'icon.group.nature': "Nature",
-  'chat.missingSource': "Source {n} unavailable",
+  'chat.missingSource': "Source {n} was not found",
   'chat.citationIn': "Source {n}: {name}, in {collection}",
   'chat.assistant': "Answer",
+  'settings.more': 'More',
 };

@@ -26,7 +26,7 @@ export function CollectionIconPicker({ collection }: { collection: Collection })
     onSettled: () => client.invalidateQueries({ queryKey: ['collections'] }),
   });
   return (
-    <IconPicker value={collection.icon} fallback={defaultIconName(collection.kind)} disabled={save.isPending}
+    <IconPicker value={collection.icon} fallback={defaultIconName(collection)} disabled={save.isPending}
       label={t('icon.change', { name: collectionName(collection) })}
       onChange={(icon) => { if (icon !== (collection.icon ?? null)) save.mutate(icon); }}>
       <CollectionIcon collection={collection} className="size-5" />

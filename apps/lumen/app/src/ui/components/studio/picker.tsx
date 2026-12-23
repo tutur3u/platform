@@ -1,6 +1,6 @@
 import { Loading } from '../loading';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Brain, SlidersHorizontal } from '@tuturuuu/icons/lucide';
+import { BookOpen, Brain, Puzzle, SlidersHorizontal } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@tuturuuu/ui/dialog';
 import { Switch } from '@tuturuuu/ui/switch';
@@ -10,6 +10,8 @@ import { type ChatChoices, type Choice, STUDIO_LIMITS } from '../../../studio/ty
 import { api } from '../../api';
 import { chatQuery, needsStudioReview } from '../../chat-api';
 import { useI18n } from '../../i18n';
+import { Markdown } from '../markdown';
+import { BUILTIN_ICONS } from './builtin-icons';
 
 export function StudioPicker({ threadId, disabled, reviewed, onReview }: {
   threadId: string;
@@ -17,7 +19,7 @@ export function StudioPicker({ threadId, disabled, reviewed, onReview }: {
   reviewed: ChatDetail['studio'];
   onReview: (studio: ChatDetail['studio']) => void;
 }) {
-  const { t, errorMessage } = useI18n();
+  const { t, language, errorMessage } = useI18n();
   const [open, setOpen] = useState(false);
   const client = useQueryClient();
   const path = '/api/studio/chat/' + encodeURIComponent(threadId);
@@ -33,7 +35,7 @@ export function StudioPicker({ threadId, disabled, reviewed, onReview }: {
   const changed = pendingReview || (selected && needsStudioReview(reviewed, selected));
   const save = useMutation({
     gcTime: 0,
-    mutationFn: async (body: { revision: string; chatRevision: string; ids: string[] }) => {
+    mutationFn: async (body: { revision: string; chatRevision: string; ids: string[]; locale: typeof language }) => {
       const data = await api<ChatChoices>(path, { method: 'PUT', body });
       const query = new URLSearchParams({ revision: data.chatRevision });
       const studio = await api<ChatDetail['studio']>(`/api/chat/${threadId}/selection?${query}`);
@@ -60,7 +62,7 @@ export function StudioPicker({ threadId, disabled, reviewed, onReview }: {
       if (entry.id === item.id) return !item.selected;
       return item.selected && !(entry.kind === 'skill' && item.kind === 'skill');
     }).map((item) => item.id) : [];
-    save.mutate({ revision: current.revision, chatRevision: current.chatRevision, ids });
+    save.mutate({ revision: current.revision, chatRevision: current.chatRevision, ids, locale: language });
   };
   return (
     <Dialog open={open} onOpenChange={(next) => {
@@ -116,18 +118,20 @@ function ChoiceList({ entries, disabled, toggle }: { entries: Choice[]; disabled
   if (!entries.length) return <p className="text-muted-foreground text-sm">{t('studio.pickerEmpty')}</p>;
   return (
     <div className="max-h-[50dvh] space-y-4 overflow-y-auto px-1">
-      {(['skill', 'memory'] as const).map((kind) => {
+      {(['skill', 'builtin', 'memory'] as const).map((group) => {
+        if (group === 'builtin') return <BuiltinChoices key={group} entries={entries} disabled={disabled} toggle={toggle} />;
+        const kind = group;
         const Icon = kind === 'skill' ? BookOpen : Brain;
-        const group = entries.filter((item) => item.kind === kind);
-        if (!group.length) return null;
+        const own = entries.filter((item) => item.kind === kind && !item.builtin);
+        if (!own.length) return null;
         return (
           <section key={kind} className="space-y-1">
-            <h3 className="flex items-center gap-2 font-semibold text-sm"><Icon className="size-4" aria-hidden="true" />{t(`studio.${kind}`)}</h3>
-            {group.map((item) => (
+            <h3 className="flex items-center gap-2 font-semibold text-sm"><Icon className="size-4" aria-hidden="true" />{t(kind === 'skill' ? 'skill.yours' : 'studio.memory')}</h3>
+            {own.map((item) => (
               <div key={item.id} className="flex items-start gap-3 border-t py-3 text-sm">
                 <div className="min-w-0 flex-1 wrap-anywhere">
                   <label htmlFor={id + item.id} className="cursor-pointer font-medium">{item.title}</label>
-                  <p id={id + item.id + '-preview'} className="whitespace-pre-wrap text-muted-foreground">{item.preview}</p>
+                  <div id={id + item.id + '-preview'} className="text-muted-foreground"><Markdown text={item.preview} /></div>
                 </div>
                 <Switch id={id + item.id} aria-describedby={id + item.id + '-preview'} disabled={disabled || (kind === 'memory' && !item.selected && full)}
                   checked={item.selected} onCheckedChange={() => toggle(item)} />
@@ -137,5 +141,31 @@ function ChoiceList({ entries, disabled, toggle }: { entries: Choice[]; disabled
         );
       })}
     </div>
+  );
+}
+
+/** Skills that come with the app take one short row each. Their full words are in Settings. */
+function BuiltinChoices({ entries, disabled, toggle }: { entries: Choice[]; disabled: boolean; toggle: (entry: Choice) => void }) {
+  const { t } = useI18n();
+  const id = useId();
+  const items = entries.filter((item) => item.builtin);
+  if (!items.length) return null;
+  return (
+    <section className="space-y-1">
+      <h3 className="flex items-center gap-2 font-semibold text-sm"><Puzzle className="size-4" aria-hidden="true" />{t('skill.builtin')}</h3>
+      {items.map((item) => {
+        const Icon = BUILTIN_ICONS[item.builtin!];
+        return (
+          <div key={item.id} className="flex items-center gap-3 border-t py-2 text-sm">
+            <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <div className="min-w-0 flex-1 wrap-anywhere">
+              <label htmlFor={id + item.id} className="cursor-pointer font-medium">{t(`skill.${item.builtin!}.name`)}</label>
+              <p id={id + item.id + '-line'} className="text-muted-foreground text-xs">{t(`skill.${item.builtin!}.line`)}</p>
+            </div>
+            <Switch id={id + item.id} aria-describedby={id + item.id + '-line'} disabled={disabled} checked={item.selected} onCheckedChange={() => toggle(item)} />
+          </div>
+        );
+      })}
+    </section>
   );
 }

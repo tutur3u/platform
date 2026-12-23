@@ -4,7 +4,21 @@ import { basename, join } from 'node:path';
 import { LumenError } from '../errors';
 import { databasePath, ensurePrivateDir } from '../paths';
 
-const BACKUP_NAME = /^lumen-\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z\.db$/;
+/** The newest ones. An older backup goes when a newer one is made. */
+export const BACKUPS_KEPT = 5;
+const BACKUP_NAME = /^lumen-(\d{4}-\d\d-\d\d)T(\d\d)([:-])(\d\d)\3(\d\d\.\d{3}Z)\.db$/;
+
+/** The time of the backup in its name. Windows allows no colon in a file name, so it gets dashes there. */
+export function backupName(timestamp: number, platform: string = process.platform) {
+  const time = new Date(timestamp).toISOString();
+  return `lumen-${platform === 'win32' ? time.replaceAll(':', '-') : time}.db`;
+}
+
+/** The time in a backup's name, written either way, because a data folder can move between computers. */
+export function backupTime(name: string) {
+  const [, day, hour, , minute, second] = BACKUP_NAME.exec(name) ?? [];
+  return day ? Date.parse(`${day}T${hour}:${minute}:${second}`) : Number.NaN;
+}
 
 function statIfPresent(path: string) {
   try {
@@ -14,8 +28,11 @@ function statIfPresent(path: string) {
   }
 }
 
+/** Windows flushes a file only through a handle that may write, and has no way to flush a folder. */
 function flush(path: string) {
-  const file = openSync(path, 'r');
+  const windows = process.platform === 'win32';
+  if (windows && lstatSync(path).isDirectory()) return;
+  const file = openSync(path, windows ? 'r+' : 'r');
   try {
     fsyncSync(file);
   } finally {
@@ -31,12 +48,12 @@ export function listBackups(home: string) {
   if (!info) return [];
   if (!info.isDirectory()) throw new LumenError('upgrade_backup', 500, 'The Lumen backups folder must be a directory.');
   return readdirSync(folder, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && BACKUP_NAME.test(entry.name))
+    .filter((entry) => entry.isFile())
     .flatMap(({ name }) => {
+      const createdAt = backupTime(name);
+      if (!Number.isFinite(createdAt)) return [];
       const file = statIfPresent(join(folder, name));
-      if (!file?.isFile()) return [];
-      const createdAt = Date.parse(name.slice('lumen-'.length, -'.db'.length));
-      return Number.isFinite(createdAt) ? [{ name, size: file.size, createdAt }] : [];
+      return file?.isFile() ? [{ name, size: file.size, createdAt }] : [];
     })
     .sort((a, b) => b.createdAt - a.createdAt);
 }
@@ -52,7 +69,7 @@ export function backUpDatabase(home: string, now = new Date()) {
     throw new LumenError('upgrade_backup', 500, 'The Lumen backups folder must be a directory.');
   }
   ensurePrivateDir(folder);
-  const scratch = mkdtempSync(join(folder, '.backup-'));
+  const scratch = mkdtempSync(join(folder, `.backup-${process.pid}-`));
   const temporary = join(scratch, 'snapshot.db');
 
   try {
@@ -78,7 +95,7 @@ export function backUpDatabase(home: string, now = new Date()) {
 
 function publishBackup(folder: string, temporary: string, timestamp: number) {
   for (let offset = 0; offset < 1000; offset += 1) {
-    const name = `lumen-${new Date(timestamp + offset).toISOString()}.db`;
+    const name = backupName(timestamp + offset);
     const backup = join(folder, name);
     try {
       linkSync(temporary, backup);
@@ -90,14 +107,35 @@ function publishBackup(folder: string, temporary: string, timestamp: number) {
   throw new LumenError('upgrade_backup', 500);
 }
 
+/** A process that was killed while it copied the database leaves the copy behind. One still running keeps its own. */
+export function clearLeftovers(home: string) {
+  for (const [folder, kind] of [[backupsPath(home), 'backup'], [home, 'restore']] as const) {
+    if (!statIfPresent(folder)?.isDirectory()) continue;
+    for (const entry of readdirSync(folder, { withFileTypes: true })) {
+      // Versions before this did not put their process in the name.
+      const [found, pid] = entry.isDirectory() ? new RegExp(`^\\.${kind}-(?:(\\d+)-)?[A-Za-z0-9_]{6}$`).exec(entry.name) ?? [] : [];
+      if (found && !(pid && Number(pid) !== process.pid && running(Number(pid)))) rmSync(join(folder, entry.name), { recursive: true, force: true });
+    }
+  }
+}
+
+function running(pid: number) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
 export function pruneUpgradeBackups(home: string, keep: string) {
-  const old = listBackups(home).filter(({ name }) => name !== basename(keep)).slice(4);
+  const old = listBackups(home).filter(({ name }) => name !== basename(keep)).slice(BACKUPS_KEPT - 1);
   for (const { name } of old) rmSync(join(backupsPath(home), name), { force: true });
 }
 
 export function restoreUpgradeDatabase(home: string, backup: string | null) {
   const path = databasePath(home);
-  const scratch = mkdtempSync(join(home, '.restore-'));
+  const scratch = mkdtempSync(join(home, `.restore-${process.pid}-`));
   const temporary = join(scratch, 'snapshot.db');
   try {
     if (backup) {

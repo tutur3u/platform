@@ -7,17 +7,21 @@ audience: public
 publishable: true
 ---
 
-Trong **Cài đặt → AI cục bộ**, tải và dùng **EmbeddingGemma 2**. Chọn **Lập chỉ mục** để tìm bản ghi liên quan theo ngữ nghĩa và xếp hạng nguồn trong Trò chuyện. Để tạo nội dung cục bộ, khởi động Ollama hoặc LM Studio rồi chọn mô hình và mục đích sử dụng.
+Trong **Cài đặt → Mô hình**, tải và dùng **EmbeddingGemma 2**. Sau đó Lumen tự lập chỉ mục từng nhóm nhỏ bản ghi, để bản ghi liên quan và Trò chuyện có thể tìm theo ý nghĩa. Lumen đợi khi Trò chuyện đang trả lời và làm tiếp sau khi mở lại ứng dụng. Để tạo nội dung bằng mô hình trên máy này, khởi động Ollama hoặc LM Studio rồi chọn mô hình và mục đích sử dụng.
 
 ## EmbeddingGemma 2
 
-Mô hình văn bản tích hợp 310 MB chạy trên máy này sau khi bạn chọn **Tải xuống và dùng**. Lumen kiểm tra tệp theo mã băm SHA-256 đã công bố. Chọn **Tắt** để dùng tìm kiếm theo từ khóa. Sau khi đổi mô hình, hãy lập lại chỉ mục cho bản ghi.
+Mô hình văn bản tích hợp 310 MB chạy trên máy này sau khi bạn chọn **Tải xuống và dùng**. Lumen kiểm tra tệp theo mã băm SHA-256 đã công bố. Chọn **Tắt** để dùng tìm kiếm theo từ khóa. Sau khi bạn đổi mô hình, Lumen lập lại chỉ mục. Trong lúc đó, Trò chuyện tìm theo từ hoặc chỉ trong những bản ghi đã sẵn sàng. Mô hình trên máy khác chỉ bắt đầu sau khi bạn chọn **Lập chỉ mục**.
 
 [Thông tin mô hình EmbeddingGemma 2](https://huggingface.co/google/embeddinggemma-2) · [Giấy phép Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0)
 
+## Google Gemini
+
+Trong **Tìm bản ghi liên quan**, chọn **Google Gemini** để dùng mô hình trên đám mây với khóa Google đã lưu. Lumen cho biết số bản ghi sẽ gửi đến Google và chi phí trước khi gửi. Bản ghi mới, bản ghi thay đổi và mỗi câu hỏi trong Trò chuyện cũng được gửi đến đó. Với gói miễn phí, Google dùng nội dung của bạn để cải thiện sản phẩm. Mô hình đang dùng vẫn hoạt động cho đến khi mọi bản ghi sẵn sàng. Chọn **Tắt**, chọn mô hình khác hoặc xóa khóa sẽ kết thúc việc này, nhưng nội dung đã gửi không thể thu hồi. Khi hết ngân sách hoặc mất kết nối, Trò chuyện tìm theo từ.
+
 ## Ollama và LM Studio
 
-Khi máy có trình cài đặt được hỗ trợ, Lumen hiển thị dung lượng và xác minh tệp trước khi cài. Khởi động trình chạy rồi tải hoặc chọn mô hình để tạo dữ liệu, trò chuyện hoặc nhúng. LM Studio có thể yêu cầu bật máy chủ cục bộ trong ứng dụng.
+Khi máy có trình cài đặt được hỗ trợ, Lumen hiển thị dung lượng và xác minh tệp trước khi cài. Khởi động trình chạy rồi tải hoặc chọn mô hình để tạo dữ liệu, trò chuyện hoặc tìm bản ghi liên quan. LM Studio có thể yêu cầu bật máy chủ cục bộ trong ứng dụng.
 
 [Tải Ollama](https://ollama.com/download) · [Tải LM Studio](https://lmstudio.ai/download)
 

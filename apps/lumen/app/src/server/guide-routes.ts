@@ -3,23 +3,24 @@ import type { Store } from '../db/store';
 import type { BuiltinEmbeddings } from '../embeddings/builtin';
 import { LumenError } from '../errors';
 import { createScenario } from '../guide/scenarios';
+import { hasData, START_SKIPPED } from '../guide/start';
 import { SCENARIOS } from '../guide/scenario-catalog';
 import type { Route } from './router';
 
 export function guideRoutes(store: Store, lenses: LensStore, builtin: BuiltinEmbeddings): Route[] {
   const setup = () => ({
-    firstRun: store.getSetting('onboarding.eligible') === 'true' && !store.getSetting('onboarding.dismissed'),
     scenario: store.getSetting('onboarding.scenario'),
     collection: store.getSetting('onboarding.collection'),
-    data: Boolean(store.db.query('SELECT 1 FROM raw_inputs LIMIT 1').get()) || store.listCollections().some((row) => row.count > 0),
+    // An example is not yet the person's own data.
+    data: hasData(store, false),
     chat: Boolean(store.db.query('SELECT 1 FROM chat_turns LIMIT 1').get()),
-    model: builtin.downloaded || store.getSetting('default.generate.provider') != null,
+    model: builtin.downloaded || ['generate', 'ask'].some((job) => store.getSetting(`default.${job}.provider`) != null),
   });
   return [
     { method: 'GET', path: '/api/guide/setup', handle: setup },
     {
       method: 'POST', path: '/api/guide/setup', optionalBody: true,
-      handle: () => { store.setSetting('onboarding.dismissed', 'true'); return setup(); },
+      handle: () => { store.setSetting(START_SKIPPED, 'true'); return setup(); },
     },
     {
       method: 'POST', path: '/api/guide/scenario',

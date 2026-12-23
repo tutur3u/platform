@@ -53,6 +53,8 @@ async function run(thinking: ThinkingMode, selected: boolean, failOutline = fals
     const turn = detail.turns[0]!;
     expect(turn.activity?.steps).toEqual(events.flatMap((e) => e.type === 'step' ? [e.step] : []));
     expect(turn.activity?.steps.at(-1)?.kind).toBe('complete');
+    // A chosen record is all that was searched. Otherwise both were.
+    expect(turn.activity?.steps.find((step) => step.kind === 'context')?.of).toBe(selected ? 1 : 2);
     expect(turn.sources.map((s) => s.id)).toEqual([selected ? one!.id : two!.id]);
     expect(JSON.stringify(calls)).toContain('synthetic sample');
     chats.remove(thread.id);

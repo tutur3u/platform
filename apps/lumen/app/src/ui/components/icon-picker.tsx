@@ -94,7 +94,7 @@ export function IconPicker({ value, fallback, onChange, label, disabled, childre
         </div>
         <div className="icon-picker-search">
           <Search aria-hidden="true" />
-          <input id={searchId} type="search" value={query} placeholder={t('icon.search')} aria-label={t('icon.search')}
+          <input id={searchId} type="search" value={query} placeholder={t('app.find')} aria-label={t('icon.search')}
             autoComplete="off" spellCheck={false}
             onChange={(event) => { setQuery(event.target.value); setPreview(undefined); setFocused(undefined); }}
             onKeyDown={(event) => {

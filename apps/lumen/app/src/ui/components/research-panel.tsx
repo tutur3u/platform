@@ -66,7 +66,7 @@ export function ResearchPanel({
   return (
     <section aria-label={t('research.analyze')} className="@container min-w-0 rounded-2xl border bg-card text-card-foreground text-sm shadow-sm">
       <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
-        <div role="group" aria-label={t('research.scope')} className="flex max-w-full flex-wrap gap-1 rounded-2xl bg-muted p-1">
+        <div role="group" aria-label={t('research.scope')} data-segments="" className="flex max-w-full flex-wrap gap-1 bg-muted">
           {(['visible', 'selected'] as const).map((key) => (
             <Button type="button" size="sm" variant={scope === key ? 'outline' : 'ghost'} key={key}
               aria-pressed={scope === key} onClick={() => onScope(key)}

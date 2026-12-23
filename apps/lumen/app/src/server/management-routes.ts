@@ -1,14 +1,17 @@
 import { basename } from 'node:path';
 import type { Store } from '../db/store';
 import { backUpDatabase, backupsPath, listBackups, pruneUpgradeBackups } from '../db/upgrade-backup';
-import { exportData, importData, MAX_IMPORT_BODY_BYTES } from '../domain/data-transfer';
+import { exportData, importData, MAX_IMPORT_BODY_BYTES, previewImport } from '../domain/data-transfer';
 import { csvCell } from '../domain/export';
 import { LumenError } from '../errors';
+import { checkModelChoice } from '../local-ai/model-choice';
 import { LOG_LEVELS, LOG_SOURCES, MAX_LOG_LIMIT, type Logger } from '../logs/logger';
-import { setSettings, settingValues } from '../settings';
+import type { Fetch } from '../net/pinned-fetch';
+import { KEPT_JOBS } from '../models/types';
+import { setSettings, settingValues, timesNone } from '../settings';
 import type { Route } from './router';
 
-export function managementRoutes(home: string, store: Store, logger: Logger): Route[] {
+export function managementRoutes(home: string, store: Store, logger: Logger, localFetch?: Fetch): Route[] {
   const settings = () => ({
     values: settingValues(store),
     dataDir: home,
@@ -51,7 +54,11 @@ export function managementRoutes(home: string, store: Store, logger: Logger): Ro
     {
       method: 'PUT',
       path: '/api/settings',
-      handle: ({ body }) => {
+      handle: async ({ body }) => {
+        const none = timesNone(store);
+        await checkModelChoice(store, body.values, localFetch);
+        // Asking the server about the model takes a while. None chosen meanwhile is the newer choice.
+        if (timesNone(store) !== none && ['ask', ...KEPT_JOBS].some((job) => (body.values as Record<string, unknown> | null)?.[`default.${job}.model`])) throw new LumenError('suggest_no_model', 409);
         setSettings(store, body.values);
         if (Object.hasOwn(body.values as object, 'logs.retentionDays')) logger.prune();
         return settings();
@@ -70,13 +77,16 @@ export function managementRoutes(home: string, store: Store, logger: Logger): Ro
       },
     },
     { method: 'GET', path: '/api/data/export', handle: () => exportData(store) },
+    { method: 'POST', path: '/api/data/import/preview', bodyLimit: MAX_IMPORT_BODY_BYTES, handle: ({ body }) => previewImport(store, body.content) },
     {
       method: 'POST',
       path: '/api/data/import',
       bodyLimit: MAX_IMPORT_BODY_BYTES,
       handle: ({ body }) => {
-        const result = importData(store, body.content);
-        logger.log('info', 'import', 'data_import', 'Imported data', result);
+        if (body.same !== undefined && body.same !== 'skip' && body.same !== 'add') throw new LumenError('invalid_request');
+        const result = importData(store, body.content, body.same);
+        // The names of unknown parts are the file's own words, so the log only counts them.
+        logger.log('info', 'import', 'data_import', 'Imported data', { ...result, unread: result.unread?.length });
         return result;
       },
     },

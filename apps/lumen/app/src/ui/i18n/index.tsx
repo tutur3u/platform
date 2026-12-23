@@ -1,6 +1,8 @@
 import { createContext, type ReactNode, useContext, useMemo, useState } from 'react';
+import { DEFAULT_COLLECTIONS } from '../../domain/templates';
 import { ApiError } from '../api';
 import { readPreference, writePreference } from '../preferences';
+import { choiceLabel } from '../lib/choices';
 import type { Collection, Field } from '../types';
 import { en, type MessageKey } from './en';
 import { vi } from './vi';
@@ -29,18 +31,17 @@ function createTranslator(language: Language) {
     t,
     /** Built-in names are translated until the user renames them. */
     collectionName(collection: Collection) {
-      const key = `collection.${collection.kind}`;
-      const untouched = collection.id.startsWith('default-') && collection.updatedAt === 0;
+      const key = collection.id.replace(/^default-/, 'collection.');
+      // Changing the icon also changes `updatedAt`, so the name itself says whether it was renamed.
+      const untouched = DEFAULT_COLLECTIONS.some((item) => item.id === collection.id && item.name === collection.name);
       return untouched && known(key) ? messages[key] : collection.name;
     },
     fieldLabel(collection: Collection, field: Field) {
       const key = `field.${field.key}`;
       return collection.kind !== 'dataset' && known(key) ? messages[key] : field.label;
     },
-    optionLabel(collection: Collection, option: string) {
-      const key = `option.${option}`;
-      return collection.kind !== 'dataset' && known(key) ? messages[key] : option;
-    },
+    /** A status or another choice as it is read. The stored value stays what it was. */
+    optionLabel: (_: Collection | undefined, option: string) => choiceLabel(option, (choice) => messages[`choice.${choice}`]),
     errorMessage(error: unknown) {
       if (!(error instanceof ApiError)) return messages['error.generic'];
       const key = `error.${error.code}`;

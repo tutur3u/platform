@@ -18,15 +18,14 @@ import {
 } from './single-line-menu';
 import { Input } from '@tuturuuu/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, type ReactNode, useState } from 'react';
 import { useI18n } from '../i18n';
-import { type CopyFormat, tagField } from '../lib/records';
-import type { Collection, StoredRecord } from '../types';
+import type { CopyFormat } from '../lib/records';
 
 /** Actions on the selected rows, floating at the bottom while any are selected. */
 export function SelectionBar({
-  collection,
-  selected,
+  count,
+  canTag,
   onClear,
   onDelete,
   onCopy,
@@ -36,23 +35,28 @@ export function SelectionBar({
   onDuplicate,
   onAsk,
   onMoreLike,
+  graph,
 }: {
-  collection: Collection;
-  selected: StoredRecord[];
+  /** How many records are selected. The bar shows while there are any. */
+  count: number;
+  /** Whether any of them has a field for tags. */
+  canTag: boolean;
   onClear: () => void;
   onDelete: () => void;
   onCopy: (format: CopyFormat) => void;
   onExport: (format: 'csv' | 'json') => void;
   onTag: (tag: string) => void;
-  onConvert: () => void;
+  /** Absent where the records can be of several collections. */
+  onConvert?: () => void;
   onDuplicate: () => void;
   onAsk: () => void;
-  onMoreLike: () => void;
+  onMoreLike?: () => void;
+  /** Shows the selection in Graph. Absent while Graph cannot open on records. */
+  graph?: ReactNode;
 }) {
   const { t } = useI18n();
   const [tag, setTag] = useState('');
-  if (!selected.length) return null;
-  const canTag = Boolean(tagField(collection.fields));
+  if (!count) return null;
 
   const addTag = (event: FormEvent) => {
     event.preventDefault();
@@ -64,9 +68,9 @@ export function SelectionBar({
     <div
       role="toolbar"
       aria-label={t('selection.toolbar')}
-      className="fixed inset-x-0 bottom-4 z-40 mx-auto flex w-fit max-w-[calc(100vw-2rem)] flex-wrap items-center gap-1 rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-lg"
+      className="selection-bar fixed inset-x-0 bottom-4 z-40 mx-auto flex w-fit max-w-[calc(100vw-2rem)] flex-wrap items-center gap-1 rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-lg"
     >
-      <span className="px-2 font-medium text-sm tabular-nums">{t('selection.count', { n: selected.length })}</span>
+      <span className="px-2 font-medium text-sm tabular-nums">{t('selection.count', { n: count })}</span>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button size="sm" variant="ghost">
@@ -125,24 +129,25 @@ export function SelectionBar({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent>
-          <DropdownMenuItem onSelect={onMoreLike}>
+          {onMoreLike && <DropdownMenuItem onSelect={onMoreLike}>
             <Sparkles />
             {t('records.moreLikeThis')}
-          </DropdownMenuItem>
+          </DropdownMenuItem>}
           <DropdownMenuItem onSelect={onAsk}>
             <MessageSquareText />
             {t('ask.aboutSelection')}
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={onConvert}>
+          {onConvert && <DropdownMenuItem onSelect={onConvert}>
             <ArrowRightLeft />
             {t('records.convert')}
-          </DropdownMenuItem>
+          </DropdownMenuItem>}
           <DropdownMenuItem onSelect={onDuplicate}>
             <CopyPlus />
             {t('records.duplicate')}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {graph}
       <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={onDelete}>
         <Trash2 aria-hidden="true" />
         {t('app.delete')}

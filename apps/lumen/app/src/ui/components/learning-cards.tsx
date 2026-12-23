@@ -1,3 +1,5 @@
+import { plainText } from '../../domain/plain-text';
+import { DateText } from './date-text';
 import { Loading } from './loading';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
@@ -18,8 +20,6 @@ import {
 } from '../learning-api';
 import { collectionsQuery, useInvalidate } from '../queries';
 import type { LinkedRecord } from '../types';
-
-export { LearningSettings } from './learning-settings';
 
 /** Turns already scanned as fresh in this page, so a remount or refetch never applies twice. */
 const scannedFresh = new Set<string>();
@@ -42,7 +42,7 @@ export function LearningCards(props: CardsProps) {
         <div key={id} className="mt-2 text-sm">
           <Button type="button" size="sm" variant="ghost" aria-expanded={expanded === id}
             onClick={() => setExpanded(expanded === id ? undefined : id)}>
-            {t('history.title')} · {new Date(createdAt).toLocaleString(language)}
+            {t('history.title')} · <DateText value={createdAt} clock="minutes" />
           </Button>
           {expanded === id && <PriorReceipt threadId={threadId} turnId={id} />}
         </div>
@@ -294,7 +294,7 @@ function ClarifyCard({ item, payload, busy, onAct, onReply }: { item: LearningIt
   return (
     <div className="space-y-2">
       <p className="font-medium">{t('learning.clarify', { name: payload.mention })}</p>
-      {payload.sentence && <blockquote className="border-l-2 pl-3 text-muted-foreground text-xs">{payload.sentence}</blockquote>}
+      {payload.sentence && <blockquote className="border-l-2 pl-3 text-muted-foreground text-xs">{plainText(payload.sentence)}</blockquote>}
       <div className="flex flex-wrap gap-1.5">
         {options.map((record) => (
           <Button key={record.id} type="button" size="sm" variant="outline" disabled={busy} onClick={() => onAct('accept', { choice: record.id })}>

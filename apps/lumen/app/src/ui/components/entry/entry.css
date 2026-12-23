@@ -1,0 +1,112 @@
+/* Series colours checked for colour-blind readers on both grounds. Every series also has its own shape, and every chart a table. */
+.entry-part {
+  --entry-1: #257de0;
+  --entry-2: #f47230;
+  --entry-3: #00b894;
+  --entry-4: #f2a600;
+  --entry-5: #ee7fac;
+  container-type: inline-size;
+}
+
+:root.dark .entry-part {
+  --entry-1: #338ced;
+  --entry-2: #e76624;
+  --entry-3: #00a888;
+  --entry-4: #d28e05;
+  --entry-5: #e24d8b;
+}
+
+.entry-body > * + * { margin-top: 0.75rem; }
+
+/* The line runs from the first dot to the last one of its group. */
+.entry-moment { position: relative; padding: 0.25rem 0 0.375rem 1.25rem; }
+.entry-moment::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0.28125rem;
+  width: 1px;
+  background: var(--border);
+}
+.entry-moment:first-child::before { top: 0.8125rem; }
+.entry-moment:last-child::before { bottom: calc(100% - 0.8125rem); }
+.entry-moment:only-child::before { display: none; }
+.entry-moment::after {
+  content: '';
+  position: absolute;
+  top: 0.5rem;
+  left: 0;
+  width: 0.625rem;
+  height: 0.625rem;
+  border: 2px solid var(--entry-1);
+  border-radius: 9999px;
+  background: var(--entry-1);
+}
+/* A day that has not come yet is a ring. */
+.entry-moment[data-ahead]::after { background: var(--background); }
+.entry-moment[data-undated]::after { border-color: var(--muted-foreground); background: var(--background); }
+
+@container (min-width: 36rem) {
+  .entry-moment { display: grid; grid-template-columns: 11rem minmax(0, 1fr); column-gap: 1rem; }
+}
+
+@media (forced-colors: active) {
+  .entry-moment::after { border-color: CanvasText; background: CanvasText; }
+  .entry-moment[data-ahead]::after { background: Canvas; }
+}
+
+.entry-callout {
+  --tone: var(--entry-1);
+  display: flex;
+  gap: 0.625rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid color-mix(in oklab, var(--tone) 45%, var(--border));
+  border-radius: var(--radius);
+  background: color-mix(in oklab, var(--tone) 9%, var(--card));
+}
+.entry-callout[data-tone='tip'] { --tone: var(--entry-3); }
+.entry-callout[data-tone='important'] { --tone: var(--entry-5); }
+.entry-callout[data-tone='warning'] { --tone: var(--entry-4); }
+.entry-callout-icon { margin-top: 0.125rem; color: color-mix(in oklab, var(--tone) 70%, var(--foreground)); }
+
+.entry-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 0.75rem 1rem; margin: 0; }
+
+/* The page an entry is written on. The gutter holds the handle of the part under the pointer or the caret. */
+.entry-page .lumen-note { min-height: 10rem; padding-inline-start: 1.75rem; }
+.entry-page .entry-inner .lumen-note { min-height: 3rem; padding: 0; }
+.lumen-note [data-node-view-wrapper] { white-space: normal; }
+.lumen-note .ProseMirror-selectednode > .entry-node, .lumen-note .ProseMirror-selectednode.entry-node { border-radius: var(--radius); outline: 2px solid var(--ring); outline-offset: 2px; }
+.lumen-note .prosemirror-dropcursor-block { background: var(--ring); }
+.entry-rail { position: absolute; left: 0; z-index: 10; }
+.entry-field { field-sizing: content; }
+
+.entry-grid { border-collapse: collapse; }
+.lumen-note .entry-grid { width: auto; }
+.entry-grid :is(th, td), .lumen-note .entry-grid :is(th, td) { min-width: 0; padding: 0; border: 1px solid var(--border); }
+.entry-grid :is(th, td):last-child, .lumen-note .entry-grid :is(th, td):last-child { border: 0; background: none; }
+
+/* The look of a written page stops at a block, which has its own. */
+.lumen-note .entry-node .entry-title { margin: 0; font-size: 0.875rem; line-height: 1.25rem; }
+.lumen-note .entry-node h4:not(.entry-title) { margin-top: 0; font-size: 0.875rem; }
+.lumen-note .entry-node :is(ul, ol).list-none { padding: 0; list-style: none; }
+
+.entry-live, .lumen-note .entry-live { border-collapse: collapse; }
+.lumen-note .entry-node .entry-live :is(th, td) { background: none; }
+.entry-ahead { display: grid; gap: 0.125rem 1rem; }
+@container (min-width: 32rem) {
+  .entry-live :is(th, td), .lumen-note .entry-node .entry-live :is(th, td) { max-width: 18rem; padding: 0.375rem 0.75rem 0.375rem 0; border: 0; border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
+  .entry-live th, .lumen-note .entry-node .entry-live th { color: var(--muted-foreground); font-size: 0.75rem; font-weight: 500; white-space: nowrap; }
+  .entry-live tr:last-child td, .lumen-note .entry-node .entry-live tr:last-child td { border-bottom: 0; }
+  .entry-ahead { grid-template-columns: 16rem minmax(0, 1fr); }
+}
+/* With little room each record is its title, then its other values in a line. */
+@container (max-width: 31.99rem) {
+  .entry-live tbody { display: block; }
+  .entry-live thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .entry-live tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: 0.125rem 0.75rem; padding: 0.375rem 0; border-bottom: 1px solid var(--border); }
+  .entry-live tbody tr:last-child { border-bottom: 0; }
+  .entry-live td, .lumen-note .entry-node .entry-live tbody td { min-width: 0; max-width: 100%; padding: 0; border: 0; overflow-wrap: anywhere; }
+  .entry-live td:empty { display: none; }
+  .entry-live td[data-opens] { flex: 0 0 100%; }
+}

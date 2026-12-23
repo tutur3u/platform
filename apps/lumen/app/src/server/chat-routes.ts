@@ -13,6 +13,8 @@ const sendSchema = z.object({
   question: z.string().trim().min(1).max(2_000),
   provider: z.string().min(1).max(120),
   model: z.string().min(1).max(200),
+  /** What Ask was set to when the question was sent, which can be a while before it arrives here. */
+  chosen: z.strictObject({ provider: z.string().max(120).nullable(), model: z.string().max(200).nullable(), follows: z.boolean().optional() }).optional(),
   locale: z.string().optional(),
   thinking: z.enum(['standard', 'summary', 'research']).default('standard'),
   replace: z.string().uuid().optional(),
@@ -57,8 +59,8 @@ export function chatRoutes(store: ChatStore, generation: GenerationService, audi
         if (!input.success) throw new LumenError('invalid_request');
         const id = params.id!;
         free(id);
-        const { turns, observed } = store.forSend(id, input.data.observed);
-        const { replace, question, provider, model, locale } = input.data;
+        const { turns, observed, erasures } = store.forSend(id, input.data.observed);
+        const { replace, question, provider, model, chosen, locale } = input.data;
         const index = replace ? turns.findIndex((turn) => turn.id === replace) : turns.length;
         if (index < 0) throw new LumenError('chat_stale', 409);
         if (index >= 300) throw new LumenError('chat_limit', 409);
@@ -77,11 +79,12 @@ export function chatRoutes(store: ChatStore, generation: GenerationService, audi
               if (!runSignal.aborted) controller.enqueue(encoder.encode(JSON.stringify(event) + '\n'));
             };
             try {
-              const trace = trackActivity(input.data.thinking, (step) => send({ type: 'step', step }));
+              const trace = trackActivity(input.data.thinking, (step) => send({ type: 'step', step }),
+                (text, kind) => send({ type: 'thinking', text, kind }));
               trace.mark('history', history.length / 2);
               const result = await generation.ask({
                 trace,
-                provider, model, question, locale, history, threadId: id,
+                provider, model, chosen, question, locale, history, threadId: id,
                 observed,
                 onDelta: (text) => send({ type: 'delta', text }),
               }, runSignal);
@@ -90,7 +93,7 @@ export function chatRoutes(store: ChatStore, generation: GenerationService, audi
               trace.mark('citations', result.sources.length);
               trace.mark('complete');
               const detail = store.append(id, { question, provider, model, ...result, activity: trace.activity },
-                { observed, replace }, learningMode);
+                { observed, replace, erasures }, learningMode);
               audit?.({ actor: 'model', action: 'chat.answer', entity: id, beforeRef: replace,
                 afterRef: detail.turns.at(-1)?.id, outcome: 'accepted' });
               send({ type: 'done', detail });

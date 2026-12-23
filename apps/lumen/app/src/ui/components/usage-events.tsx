@@ -1,7 +1,8 @@
+import { DateText } from './date-text';
 import { Loading } from './loading';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { ArrowUpRight, Download } from '@tuturuuu/icons/lucide';
+import { ArrowUpRight, TriangleAlert } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@tuturuuu/ui/dialog';
 import type { UsageDimension, UsageEvent } from '../../usage/types';
@@ -9,6 +10,7 @@ import { api } from '../api';
 import { useI18n } from '../i18n';
 import { downloadRows } from '../lib/csv-download';
 import { usd } from '../model-catalog-api';
+import { ExportMenu } from './setting-parts';
 import { VisualJson } from './visual-json';
 
 export interface UsageEventFilter { start: number; end: number; label?: string; dimension?: UsageDimension; name?: string }
@@ -32,13 +34,12 @@ export function UsageEvents({ filter, close, exportJson }: {
     getNextPageParam: (page) => page.next,
   });
   const events = results.data?.pages.flatMap((page) => page.events) ?? [];
-  const date = new Intl.DateTimeFormat(language, { dateStyle: 'short', timeStyle: 'medium' });
   const number = new Intl.NumberFormat(language);
   return (
     <Dialog open={Boolean(filter)} onOpenChange={(open) => !open && close()}>
       <DialogContent className="flex max-h-[87dvh] flex-col sm:max-w-4xl">
         <DialogTitle>{t('insights.usageEvents')}</DialogTitle>
-        <DialogDescription>{filter?.label ?? t('insights.selectedRange')}</DialogDescription>
+        <DialogDescription className="wrap-anywhere">{filter?.label ?? t('insights.selectedRange')}</DialogDescription>
         <div className="min-h-0 space-y-2 overflow-auto">
           {results.isPending && <Loading />}
           {results.error && <p role="alert" className="text-destructive">{errorMessage(results.error)}</p>}
@@ -49,18 +50,18 @@ export function UsageEvents({ filter, close, exportJson }: {
                 <details>
                   <summary className="cursor-pointer">
                     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 align-middle text-sm">
-                      <time className="text-muted-foreground text-xs tabular-nums" dateTime={new Date(event.ts).toISOString()}>{date.format(event.ts)}</time>
+                      <DateText className="text-muted-foreground text-xs tabular-nums" value={event.ts} clock="seconds" />
                       <span className="font-medium">{event.model}</span>
                       <span className="text-muted-foreground text-xs">{event.provider} · {t(`insights.operation.${event.operation}`)}</span>
                       <span className="text-muted-foreground text-xs">{t('usage.tokens', { n: event.totalTokens == null ? '—' : number.format(event.totalTokens) })}</span>
                       <span className="text-xs tabular-nums">{event.costUsd == null ? t('usage.unknownCost') : usd(event.costUsd, language)}</span>
-                      {event.errorCode && <span className="text-destructive text-xs">{event.errorCode}</span>}
+                      {event.errorCode && <span className="flex items-center gap-1 text-destructive text-xs"><TriangleAlert aria-hidden="true" className="size-3.5" />{event.errorCode}</span>}
                     </span>
                   </summary>
                   <div className="mt-2 space-y-2">
                     <VisualJson value={event} />
                     {event.datasetId && <Button asChild variant="outline" size="sm">
-                      <Link to="/c/$collectionId" params={{ collectionId: event.datasetId }}>{t('data.title')}<ArrowUpRight aria-hidden="true" /></Link>
+                      <Link to="/c/$collectionId" params={{ collectionId: event.datasetId }}>{t('insights.datasets')}<ArrowUpRight aria-hidden="true" /></Link>
                     </Button>}
                     {event.threadId && <Button asChild variant="outline" size="sm">
                       <Link to="/chat" search={{ thread: event.threadId }}>{t('chat.title')}<ArrowUpRight aria-hidden="true" /></Link>
@@ -75,10 +76,10 @@ export function UsageEvents({ filter, close, exportJson }: {
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={close}>{t('app.close')}</Button>
-          <Button variant="outline" disabled={!events.length} onClick={() => { close(); exportJson(events); }}
-            title={t('insights.exportShown')}><Download aria-hidden="true" />JSON</Button>
-          <Button variant="outline" disabled={!events.length} onClick={() => downloadRows('lumen-usage-events.csv', events)}
-            title={t('insights.exportShown')}><Download aria-hidden="true" />CSV</Button>
+          <ExportMenu items={[
+            { label: 'JSON', disabled: !events.length, run: () => { close(); exportJson(events); } },
+            { label: 'CSV', disabled: !events.length, run: () => downloadRows('lumen-usage-events.csv', events) },
+          ]} />
         </DialogFooter>
       </DialogContent>
     </Dialog>

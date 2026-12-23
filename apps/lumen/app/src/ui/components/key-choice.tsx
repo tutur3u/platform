@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useI18n } from '../i18n';
 import { chooseKey, keysQuery, listedSlots } from '../keys-api';
+import { sourcePart } from '../lib/model-sources';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './single-line-select';
 import '../keys.css';
 
@@ -33,7 +34,7 @@ export function KeyChoice({ provider, id }: { provider: string; id: string }) {
   if (!usable.length) {
     return (
       <p className="key-choice">
-        <Link to="/settings" search={{ settingsTab: 'models' }} className="underline underline-offset-2">
+        <Link to="/settings" search={{ settingsTab: 'models', settingsPart: sourcePart(provider) }} className="underline underline-offset-2">
           {t('keys.addInSettings')}
         </Link>
       </p>

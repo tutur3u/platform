@@ -58,6 +58,7 @@ export const enVoice = {
   'error.voice_busy': 'Voice is already in use. End the other talk or wait for the transcript.',
   'error.voice_ended': 'The talk has ended.',
   'error.voice_mic_denied': 'The browser blocked the microphone. Allow it for this page, then try again.',
+  'error.voice_mic_app': 'The microphone cannot be used in this window. Open Lumen in a browser, then try again.',
   'error.voice_mic_missing': 'No microphone was found.',
   'error.voice_mic_failed': 'The microphone could not be used. Check that it is connected and try again.',
   'error.voice_too_short': 'That recording was too short. Try again.',

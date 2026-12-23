@@ -6,7 +6,7 @@ sharing permissions alone. You can return to Classic at any time.
 
 | Method | Try it for | How it selects evidence |
 | --- | --- | --- |
-| Classic (default) | A familiar collection with an existing embedding index | Local vector order when available for one unrestricted collection, otherwise the existing selection or recent order |
+| Classic (default) | A familiar dataset with an existing embedding index | Whole records: the best matches for the question first, then local vector order when available for one unrestricted dataset or the whole workspace, otherwise the existing selection or recent order |
 | Keywords | Product codes, names, distinctive phrases | BM25 over flat text, then the best matching passage |
 | Outline | Handbooks, reports and repeated section titles | Ranks heading trees, then narrows the search to promising sections |
 | Hybrid | Mixed notes and compound questions | Combines outline and keyword rankings with optional local vector ranks |
@@ -19,23 +19,24 @@ source preview asks you to check its current text.
 ## What Ask searches
 
 A record selection restricts the initial candidate set. Without a selection,
-the recent pool contains at most 200 records shared across the chosen
-collections. For one unrestricted collection, Classic and Hybrid can request
-up to 200 more IDs from the configured local embedding index. Hybrid merges
-them by ID. An empty index still allows text ranking. Text methods rank up to 20 records. Explicit selections and record-scoped
-threads keep the rest of the selection in its original order after the matches.
+every method searches the text of the newest 1,000 records across the chosen
+datasets. Classic then fills up with at most 200 recent records. For one unrestricted
+dataset or the whole workspace, Classic and Hybrid can request up to 200 IDs
+from the configured local embedding index. Hybrid merges
+them by ID. An empty index still allows text ranking. Text methods rank up to 20 records. Explicit selections and chats about chosen
+records keep the rest of the selection in its original order after the matches.
 For an unrestricted search with no match, Ask uses up to 20 recent records.
 A fallback record is supplied as ordinary context, without a passage locator.
 Benchmark searches omit this conversational fallback to measure abstention. Ask retains the existing direct-link expansion
-setting, which can add context from other collections. Context stays within
+setting, which can add context from other datasets. Context stays within
 200 records and 40,000 characters. A missing match cannot establish absence from the full project.
 
 For text ranking, Lumen projects record fields into sections with field names
-as headings, in collection order. Relation IDs are excluded. The first field
+as headings, in dataset order. Relation IDs are excluded. The first field
 supplies the title. A title with no other text also serves as the citable span.
 Ask builds the index for each question, so large text pools add latency. Benchmark
 queries reuse a prepared index for the same corpus. It does not create a remote
-index. A citation stores offsets and the record and collection update times, so the UI can
+index. A citation stores offsets and the record and dataset update times, so the UI can
 reconstruct the passage from an unchanged record. Text given to the configured
 answer model follows the usual Ask data policy. Running a benchmark never
 calls that model, accesses the project or embeds the test documents.
@@ -153,7 +154,7 @@ fair evaluation, reserve unseen questions, label sources before running,
 shuffle documents to check ordering effects, and inspect misses by language,
 length and ambiguity. Keep hard negatives that share topic words. Avoid
 tuning and reporting on the same cases. A small sample gives little evidence
-about performance on a new collection.
+about performance on a new dataset.
 
 ## References and scope
 

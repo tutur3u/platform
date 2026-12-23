@@ -1,11 +1,16 @@
+import { normalized } from '../domain/unicode';
+import { valuesIn } from './outline-values';
+
 export const MAX_QUERY_TERMS = 64;
 export const MAX_QUERY_BIGRAMS = 48;
-export const MAX_NODE_TERMS = 256;
-export const MAX_NODE_BIGRAMS = 192;
+// Above what an excerpt or a document of the longest size can hold. Once a limit cuts, the words lost are
+// those used once, last in the alphabet first, and in Vietnamese that is most of what starts with đ or ư.
+export const MAX_NODE_TERMS = 2_048;
+export const MAX_NODE_BIGRAMS = 2_048;
 export const MAX_SUMMARY_TERMS = 96;
 export const MAX_SUMMARY_BIGRAMS = 64;
-export const MAX_FLAT_DOC_TERMS = 2048;
-export const MAX_FLAT_DOC_BIGRAMS = 1024;
+export const MAX_FLAT_DOC_TERMS = 65_536;
+export const MAX_FLAT_DOC_BIGRAMS = 65_536;
 
 export const FOLDED_SAME_SCRIPT_WEIGHT = 0.35;
 export const FOLDED_CROSS_SCRIPT_WEIGHT = 0.65;
@@ -32,6 +37,8 @@ export type QueryProfile = {
   conceptCount: number;
   conceptKeys: string[];
   sig: Sig;
+  /** The words of each sentence, for a long question. */
+  sentences?: number[][];
 };
 
 const EN_STOPWORDS = new Set([
@@ -56,7 +63,11 @@ const VI_STOPWORDS = new Set([
 
 const ASCII_WORD_RE = /^[a-z]+$/;
 const TOKEN_RE = /[\p{L}\p{N}]+/gu;
+const JOINED_RE = /(?<![\p{L}\p{N}'’-])\p{L}+(?:['’-]\p{L}+)+(?![\p{L}\p{N}'’-])/gu;
+const BEGINS_RE = /^['’]\p{L}{2}/u;
 const COMBINING_RE = /[\u0300-\u036f]/g;
+/** The two ways to write the tone of oa, oe and uy at the end of a syllable, as in hoà and hòa. After q the u belongs to the q. */
+const TONE_RE = /(?<!q)(o(?=[ae])|u(?=y))([aey])([\u0300\u0301\u0303\u0309\u0323])$/;
 const VOWEL_RE = /[aeiou]/;
 const SILENT_E_STEM_RE = /[aeiou](?:[bcdfghklmnprstvz]|ch)$/;
 const DOUBLE_CONSONANT_RE = /([bcdfghjklmnpqrstvwxz])\1$/;
@@ -103,8 +114,7 @@ export function hasSignatureHit(nodeSig: Sig, querySig: Sig): boolean {
 }
 
 export function foldDiacritics(token: string): string {
-  return token
-    .normalize('NFD')
+  return normalized(token, 'NFD')
     .replace(COMBINING_RE, '')
     .replace(/đ/g, 'd');
 }
@@ -165,28 +175,45 @@ function stemEnglishAscii(word: string): string {
   return w;
 }
 
+const isApostrophe = (sign: string) => sign === "'" || sign === '’';
+
 type NormalizedToken = {
+  start: number;
+  length: number;
   exact: string;
   folded: string;
   hasDiacritics: boolean;
   isStopword: boolean;
 };
 
+/** Words written as one with a sign inside, such as O'Brien or e-mail, as they read without it. */
+function joinedWords(text: string): { end: number; key: string }[] {
+  const found: { end: number; key: string }[] = [];
+  for (const match of text.matchAll(JOINED_RE)) {
+    const [token] = tokenizeRaw(match[0].replace(/['’-]/g, ''));
+    if (token && match[0].length <= 40) found.push({ end: match.index + match[0].length, key: token.exact });
+  }
+  return found;
+}
+
+/** Reads a text with composed accents. Its places never leave this file: excerpts are cut from the original text. */
 function tokenizeRaw(text: string): NormalizedToken[] {
   const out: NormalizedToken[] = [];
-  // Compose accents before token boundaries. Source offsets always refer to the original text.
-  text = text.normalize('NFC');
   TOKEN_RE.lastIndex = 0;
   let match: RegExpExecArray | null = TOKEN_RE.exec(text);
   while (match !== null) {
     const raw = match[0].toLowerCase();
     const folded = foldDiacritics(raw);
     const hasDiacritics = folded !== raw;
-    if (raw.length >= 2 || hasDiacritics || (raw.charCodeAt(0) >= 48 && raw.charCodeAt(0) <= 57)) {
-      const exact = !hasDiacritics && ASCII_WORD_RE.test(raw) ? stemEnglishAscii(raw) : raw;
+    // A letter alone tells room B from room C, also in "room B's". What stands after an apostrophe, as in Lena's, or before
+    // the rest of a word, as in l'eau, is only a piece of one.
+    const piece = raw.length === 1 && (isApostrophe(text.charAt(match.index - 1)) || BEGINS_RE.test(text.slice(match.index + 1, match.index + 4)));
+    if (!piece) {
+      const exact = hasDiacritics ? raw.normalize('NFD').replace(TONE_RE, '$1$3$2').normalize('NFC')
+        : ASCII_WORD_RE.test(raw) ? stemEnglishAscii(raw) : raw;
       const finalFolded = hasDiacritics ? folded : exact;
       const isStopword = EN_STOPWORDS.has(raw) || EN_STOPWORDS.has(exact) || VI_STOPWORDS.has(raw);
-      out.push({ exact, folded: finalFolded, hasDiacritics, isStopword });
+      out.push({ start: match.index, length: raw.length, exact, folded: finalFolded, hasDiacritics, isStopword });
     }
     match = TOKEN_RE.exec(text);
   }
@@ -211,6 +238,7 @@ export function buildTermBag(
   maxTerms = MAX_NODE_TERMS,
   maxBigrams = MAX_NODE_BIGRAMS,
 ): { bag: TermBag; sig: Sig } {
+  text = normalized(text);
   const tokens = tokenizeRaw(text);
   const terms = new Map<string, number>();
   const bigrams = new Map<string, number>();
@@ -244,6 +272,18 @@ export function buildTermBag(
     }
   }
 
+  for (const { key } of joinedWords(text)) {
+    terms.set(key, (terms.get(key) ?? 0) + 1);
+    addTermToSig(sig, key);
+  }
+  // The words stay as they are, and each date, amount or phone number can also be found however it is written.
+  for (const { holds } of valuesIn(text)) {
+    for (const key of holds) {
+      terms.set(key, (terms.get(key) ?? 0) + 1);
+      addTermToSig(sig, key);
+    }
+  }
+
   return {
     bag: {
       terms: boundFrequencyMap(terms, maxTerms),
@@ -255,12 +295,18 @@ export function buildTermBag(
 }
 
 export function buildQueryProfile(question: string): QueryProfile {
-  const tokens = tokenizeRaw(question);
+  question = normalized(question);
+  const values = valuesIn(question);
+  const inValue = (tok: NormalizedToken) => values.find(({ start, end }) => tok.start >= start && tok.start < end);
+  const joined = joinedWords(question);
+  const every = tokenizeRaw(question);
+  // A date is one thing to look for, not three numbers that many records share.
+  const tokens = every.filter((tok) => !inValue(tok));
   const filtered: NormalizedToken[] = [];
   for (const tok of tokens) {
     if (!tok.isStopword) filtered.push(tok);
   }
-  const active = filtered.length > 0 ? filtered : tokens;
+  const active = filtered.length > 0 || values.length > 0 ? filtered : tokens;
 
   const conceptMap = new Map<string, number>();
   const conceptKeys: string[] = [];
@@ -294,6 +340,15 @@ export function buildQueryProfile(question: string): QueryProfile {
     target.set(key, { key, weight, conceptId });
   };
 
+  for (const { start, exact, wider } of values) {
+    const conceptId = getConcept(exact[0]!);
+    if (conceptId < 0) break;
+    const words = every.filter((tok) => /\p{L}/u.test(tok.exact) && inValue(tok)?.start === start).map((tok) => tok.exact);
+    for (const key of exact) addLookup(termLookups, key, 1.0, conceptId, MAX_QUERY_TERMS * 3);
+    for (const key of [...wider, ...words]) addLookup(termLookups, key, FOLDED_SAME_SCRIPT_WEIGHT, conceptId, MAX_QUERY_TERMS * 3);
+    for (const key of [...exact, ...wider, ...words]) addTermToSig(sig, key);
+  }
+
   for (let i = 0; i < active.length; i += 1) {
     const tok = active[i];
     if (!tok) continue;
@@ -302,6 +357,11 @@ export function buildQueryProfile(question: string): QueryProfile {
 
     addLookup(termLookups, tok.exact, 1.0, conceptId, MAX_QUERY_TERMS * 3);
     addTermToSig(sig, tok.exact);
+    const whole = joined.find(({ end }) => end > tok.start && end - tok.start <= tok.length);
+    if (whole) {
+      addLookup(termLookups, whole.key, 1.0, conceptId, MAX_QUERY_TERMS * 3);
+      addTermToSig(sig, whole.key);
+    }
 
     if (tok.hasDiacritics) {
       const fKey = `~${tok.folded}`;

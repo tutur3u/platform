@@ -1,5 +1,6 @@
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
+import { changesOf, saveChanges } from './lib/save-changes';
 import type { Collection, Graph, LinkedRecord, Meta, RecordData, RecordLinks, StoredRecord } from './types';
 
 export const RECORD_PAGE = 500;
@@ -64,8 +65,10 @@ export function useInvalidate() {
       client.invalidateQueries({ queryKey: ['graph'] }),
       client.invalidateQueries({ queryKey: ['related'] }),
       client.invalidateQueries({ queryKey: ['record-history'] }),
+      client.invalidateQueries({ queryKey: ['facts'] }),
       client.invalidateQueries({ queryKey: ['relationship-history'] }),
       client.invalidateQueries({ queryKey: ['guide-setup'] }),
+      client.invalidateQueries({ queryKey: ['mind', 'explorer'] }),
     ]);
 }
 
@@ -109,8 +112,8 @@ export function useDeleteRecords() {
 export function useUpdateRecord() {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: ({ id, data }: { id: string; data: RecordData }) =>
-      api<StoredRecord>(`/api/records/${id}`, { method: 'PUT', body: { data } }),
+    /** `before` is the record as it was read. Only what differs is sent, so a newer edit elsewhere stays. */
+    mutationFn: ({ id, before, data }: { id: string; before: RecordData; data: RecordData }) => saveChanges(id, changesOf(before, data)),
     onSettled: invalidate,
   });
 }

@@ -5,13 +5,27 @@ const AT_END = 24;
 const AWAY = 160;
 
 /**
- * Keeps the thread at its end while the reader is there, and still while they are not. Replies,
- * Markdown and fonts all change the height after a turn is shown.
+ * Whether the thread still follows its end after a scroll. Any move up is the reader leaving, however
+ * small: a reply that grows many times a second would otherwise pull each small move back.
  */
-export function useFollowEnd() {
+export function followsAfter(following: boolean, { top, before, distance }: { top: number; before: number; distance: number }) {
+  if (distance <= 1) return true;
+  if (top < before) return false;
+  // Moving down far from the end is the glide to it, or a reader who had already left.
+  return distance < AT_END || following;
+}
+
+/**
+ * Keeps the thread at its end while the reader is there, and still while they are not. Replies,
+ * Markdown and fonts all change the height after a turn is shown. Without messages it stays at its start.
+ */
+export function useFollowEnd(hasMessages: boolean) {
+  const follows = useRef(hasMessages);
+  follows.current = hasMessages;
   const view = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
   const followedTop = useRef<number | null>(null);
+  const lastTop = useRef(0);
   const [away, setAway] = useState(false);
 
   const distance = (viewport: HTMLDivElement) => viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop;
@@ -19,15 +33,15 @@ export function useFollowEnd() {
     const viewport = view.current;
     if (!viewport) return;
     viewport.scrollTop = viewport.scrollHeight;
-    followedTop.current = viewport.scrollTop;
+    followedTop.current = lastTop.current = viewport.scrollTop;
   };
 
   useLayoutEffect(() => {
     const viewport = view.current;
     if (!viewport?.firstElementChild) return;
     const observer = new ResizeObserver(() => {
-      if (atEnd.current) follow();
-      setAway(!atEnd.current && distance(viewport) > AWAY);
+      if (atEnd.current && follows.current) follow();
+      setAway(follows.current && !atEnd.current && distance(viewport) > AWAY);
     });
     observer.observe(viewport);
     observer.observe(viewport.firstElementChild);
@@ -44,8 +58,9 @@ export function useFollowEnd() {
       // A reply can grow after a programmatic scroll and before its event arrives.
       const followed = viewport.scrollTop === followedTop.current;
       followedTop.current = null;
-      if (!followed) atEnd.current = distance(viewport) < AT_END;
-      setAway(!atEnd.current && distance(viewport) > AWAY);
+      if (!followed) atEnd.current = followsAfter(atEnd.current, { top: viewport.scrollTop, before: lastTop.current, distance: distance(viewport) });
+      lastTop.current = viewport.scrollTop;
+      setAway(follows.current && !atEnd.current && distance(viewport) > AWAY);
     },
     /** Follows again at once; the sender's own message always comes into view. */
     toEnd: () => {
@@ -55,6 +70,8 @@ export function useFollowEnd() {
     },
     glideToEnd: () => {
       const viewport = view.current;
+      atEnd.current = true;
+      setAway(false);
       viewport?.scrollTo({ top: viewport.scrollHeight, behavior: scrollBehavior() });
     },
     hold: () => { atEnd.current = false; },

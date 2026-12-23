@@ -42,6 +42,27 @@ const statusWithHost = (host: string, path: string) =>
       .end();
   });
 
+describe('interface files', () => {
+  test('the page names every file its start needs', async () => {
+    const page = await (await fetch(base)).text();
+    const named = [...page.matchAll(/rel="modulepreload" href="([^"]+)"/g)].map((match) => match[1]!);
+    expect(named.length).toBeGreaterThan(0);
+    for (const path of named) expect((await fetch(base + path)).status).toBe(200);
+  });
+
+  test('fonts of formulas are files of their own', async () => {
+    const css = await (await fetch(`${base}/assets/app.css`)).text();
+    const faces = (css.match(/@font-face\s*{[^}]*}/g) ?? []).filter((face) => /KaTeX/.test(face));
+    expect(faces.length).toBeGreaterThan(10);
+    for (const face of faces) {
+      expect(face).not.toContain('data:');
+      const font = await fetch(base + face.match(/url\((\/assets\/math-\w+\.woff2)\)/)![1]);
+      expect(font.headers.get('content-type')).toBe('font/woff2');
+      expect(Buffer.from(await font.arrayBuffer()).subarray(0, 4).toString()).toBe('wOF2');
+    }
+  });
+});
+
 describe('local API protection', () => {
   test('refuses a missing or wrong token', async () => {
     for (const given of ['', 'wrong', `${token}x`, newSessionToken()]) {

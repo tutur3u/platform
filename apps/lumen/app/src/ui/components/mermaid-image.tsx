@@ -1,13 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { useI18n } from '../i18n';
+import { type DiagramImage, diagramKeeper, drawnDiagram } from '../lib/diagrams';
 import { resolvedTheme } from '../theme';
-
-interface ImageResult {
-  source: string;
-  theme: string;
-  uri?: string;
-  alt?: string;
-}
 
 let renders: Promise<unknown> = Promise.resolve();
 
@@ -16,9 +10,12 @@ export function MermaidImage({ source }: { source: string }) {
   const { t } = useI18n();
   const id = useId().replace(/\W/g, '');
   const theme = resolvedTheme();
-  const [result, setResult] = useState<ImageResult>();
+  const [result, setResult] = useState<DiagramImage | undefined>(() => drawnDiagram(theme, source));
   useEffect(() => {
+    const known = drawnDiagram(theme, source);
+    if (known) return setResult(known);
     let active = true;
+    const keep = diagramKeeper();
     const render = async () => {
       if (!active) return;
       if (source.length > 12_000 || /^\s*---|%%\s*\{/m.test(source)) throw new Error();
@@ -41,7 +38,9 @@ export function MermaidImage({ source }: { source: string }) {
       // Remove any local sandbox artifacts if a renderer reports an error.
       document.getElementById(`dlumenDiagram${id}`)?.remove();
       const alt = /^\s*accTitle\s*:\s*(.+)$/m.exec(source)?.[1]?.slice(0, 200);
-      if (active) setResult({ source, theme, uri: `data:image/svg+xml,${encodeURIComponent(svg)}`, alt });
+      const image = { source, theme, uri: `data:image/svg+xml,${encodeURIComponent(svg)}`, alt };
+      keep(image);
+      if (active) setResult(image);
     };
     renders = renders.then(render).catch(() => {
       document.getElementById(`dlumenDiagram${id}`)?.remove();

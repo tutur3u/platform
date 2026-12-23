@@ -1,11 +1,12 @@
 import { useMutation } from '@tanstack/react-query';
 import { Button } from '@tuturuuu/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@tuturuuu/ui/dialog';
-import { Input } from '@tuturuuu/ui/input';
 import { useState } from 'react';
 import type { DatasetSnapshot } from '../../data/history-types';
 import { api } from '../api';
 import { useI18n } from '../i18n';
+import { todayIso } from '../lib/records';
+import { DateTimeInput } from './date-input';
 import { ExportPreview, type JsonExport } from './export-preview';
 
 export function DatasetSnapshotDialog({ open, collection, close }: { open: boolean; collection: string; close: () => void }) {
@@ -18,7 +19,7 @@ export function DatasetSnapshotDialog({ open, collection, close }: { open: boole
   const snapshot = useMutation({
     mutationFn: () => api<DatasetSnapshot>(`/api/collections/${collection}/snapshot`, { method: 'POST', body: { at: Date.parse(date) } }),
     onSuccess: (value) => {
-      setFile({ fileName: `lumen-snapshot-${new Date(value.at).toISOString().slice(0, 10)}.json`, content: JSON.stringify(value, null, 2) });
+      setFile({ fileName: `lumen-snapshot-${todayIso(new Date(value.at))}.json`, content: JSON.stringify(value, null, 2) });
       close();
     },
   });
@@ -27,7 +28,7 @@ export function DatasetSnapshotDialog({ open, collection, close }: { open: boole
       <DialogContent>
         <DialogTitle>{t('data.snapshot')}</DialogTitle>
         <DialogDescription>{t('data.snapshotHint')}</DialogDescription>
-        <Input type="datetime-local" aria-label={t('data.asOf')} value={date} onChange={(event) => setDate(event.target.value)} />
+        <DateTimeInput label={t('data.asOf')} value={date} onChange={setDate} />
         {snapshot.error && <p role="alert" className="text-destructive text-sm">{errorMessage(snapshot.error)}</p>}
         <DialogFooter><Button onClick={() => snapshot.mutate()} disabled={!Number.isFinite(Date.parse(date)) || snapshot.isPending}>{t('data.saveSnapshot')}</Button></DialogFooter>
       </DialogContent>

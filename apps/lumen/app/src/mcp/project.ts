@@ -2,6 +2,7 @@ import { parseArgs } from 'node:util';
 import { type AppOptions, openProject } from '../app';
 import { RelationshipStore } from '../db/relationships';
 import { LumenError } from '../errors';
+import { KeyReads } from '../secrets/key-reads';
 import { Studio } from '../studio/service';
 import { Catalog, type LocalProject } from '../workspaces/catalog';
 
@@ -41,20 +42,31 @@ export interface Context extends Services {
 
 export type RunInProject = <T>(signal: AbortSignal, run: (context: Context) => Promise<T>) => Promise<T>;
 
-/** Pin the first resolved ID. Close before releasing the upgrade lock, including on failure. */
+/**
+ * Pin the first resolved ID. Close before releasing the upgrade lock, including on failure.
+ * Every call opens the data folder anew, but the keys read from it stay for the life of this process.
+ * After a refusal the system is not asked again until the client starts another one.
+ */
 export function bindProject(home: string, access: Access, withData: WithData, options: AppOptions = {}): RunInProject {
   let selected = access.project;
+  const reads = new Map<string, KeyReads>();
+  const open = (folder: string) => {
+    if (!reads.has(folder)) reads.set(folder, new KeyReads(true));
+    return openProject(folder, { ...options, keyReads: reads.get(folder) });
+  };
   return (signal, run) => withData(async () => {
     signal.throwIfAborted();
-    const root = openProject(home, options);
+    const root = open(home);
     try {
       const catalog = new Catalog(root.db, home);
       selected ??= catalog.root;
+      // A program that was not told which project to use must not end up in another one.
+      if (selected === catalog.root && catalog.firstDeleted()) throw new LumenError('workspace_deleted', 410, 'This project is in Recently deleted. Name another one with --project ID.');
       const folder = catalog.folder(selected);
       const workspace = catalog.list().workspaces.find((ws) => ws.projects.some((p) => p.id === selected));
       const project = workspace?.projects.find((p) => p.id === selected);
       if (!project || !workspace) throw new LumenError('workspace_missing');
-      const app = selected === catalog.root ? root : openProject(folder, options);
+      const app = selected === catalog.root ? root : open(folder);
       try {
         signal.throwIfAborted();
         const { store, generation, audit } = app;

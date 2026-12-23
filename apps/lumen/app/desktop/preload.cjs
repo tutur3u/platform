@@ -1,4 +1,6 @@
 const {contextBridge,ipcRenderer}=require('electron')
+if(process.isMainFrame) contextBridge.exposeInMainWorld('lumenMicrophone',()=>ipcRenderer.invoke('lumen:microphone'))
+if(process.isMainFrame) contextBridge.exposeInMainWorld('lumenWindow',{opening:(value)=>ipcRenderer.invoke('lumen:opening',value)})
 if(process.isMainFrame && process.argv.includes('--lumen-release')) contextBridge.exposeInMainWorld('lumenDesktop',{
   onStatus:(callback)=>{
     if(typeof callback!=='function') throw Error('Expected a listener')

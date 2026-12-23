@@ -133,7 +133,7 @@ describe('key storage', () => {
     expect((await rejection(secrets.set('__proto__', canaryKey()))).code).toBe('unknown_key');
   });
 
-  test('asking which keys are set does not read a saved key again', async () => {
+  test('asking which keys are set does not read a saved key', async () => {
     await secrets.set('openai', canaryKey());
     const reads: string[] = [];
     const counted = new SecretStore(temporary.home, {
@@ -146,7 +146,7 @@ describe('key storage', () => {
     const isSet = async () => (await counted.status()).keys.find((item) => item.name === 'openai')?.set;
     expect(await isSet()).toBe(true);
     expect(await isSet()).toBe(true);
-    expect(reads.filter((name) => name === keychainAccount(temporary.home, 'openai'))).toHaveLength(1);
+    expect(reads).toEqual([]);
     await counted.delete('openai');
     expect(await isSet()).toBe(false);
   });

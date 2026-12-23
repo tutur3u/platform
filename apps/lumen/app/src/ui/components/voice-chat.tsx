@@ -59,7 +59,7 @@ export function VoiceChat({ room, disabled, onText, close }: { room: number; dis
   }
   const status = phase === 'connecting' ? 'voice.connecting' : state.speaking ? 'voice.speaking' : state.muted ? 'voice.muted' : 'voice.listening';
   return (
-    <div className="grid min-w-0 gap-4">
+    <div className="grid min-w-0 gap-4" data-working>
       <div className="grid gap-2">
         <p className="flex items-center justify-between gap-3 text-sm">
           <span role="status">{t(status)}</span>

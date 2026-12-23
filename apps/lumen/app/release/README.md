@@ -33,6 +33,18 @@ Keep that key off GitHub: installed copies refuse an update without its signatur
 even if someone else can change the release. Its public half is
 `desktop/release-key.json`.
 
+The build writes one file with the licences of every package, font and program in
+Lumen, and About shows it. It stops when a package states no licence, one that is
+not on the list in `notices.ts`, or gives no text; `licences/` holds the texts that
+packages leave out.
+
+`licences/bun-libraries.json` has the licences of what is inside Bun itself, and the
+build stops when Bun has another version than the list. For a new Bun, collect them
+again at the versions its sources name: `scripts/build/deps`, the crates of
+`cargo tree -p bun_runtime -e normal,no-proc-macro` for each system, the lock file in
+`src/node-fallbacks`, the projects in its `LICENSE.md`, and the notices at the top of
+its own files. Update `licences/bun.md`, a copy of that `LICENSE.md`, too.
+
 To build locally with Bun 1.4.4:
 
 ```sh

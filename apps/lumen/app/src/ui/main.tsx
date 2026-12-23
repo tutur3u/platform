@@ -5,12 +5,17 @@ import { TooltipProvider } from '@tuturuuu/ui/tooltip';
 import { createRoot } from 'react-dom/client';
 import { adoptToken, ApiError } from './api';
 import { I18nProvider } from './i18n';
+import { loadPages } from './lib/load-pages';
 import { router } from './router';
+import { loadPreferences } from './saved-preferences';
 import { applyLook, currentLook, watchSystemTheme } from './theme';
 import { ThemedToaster } from './components/themed-toaster';
 import './styles.css';
 
-adoptToken();
+await adoptToken();
+applyLook(currentLook());
+// The first frame already shows the saved language, look and layout.
+await loadPreferences();
 applyLook(currentLook());
 watchSystemTheme();
 
@@ -38,4 +43,6 @@ if (root) {
       </QueryClientProvider>
     </I18nProvider>
   );
+  // The other pages are read once the first is shown, so that each opens at once. A failure is met when one is opened.
+  setTimeout(() => void loadPages().catch(() => undefined), 300);
 }

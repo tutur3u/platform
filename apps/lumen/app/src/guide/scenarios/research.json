@@ -6,8 +6,8 @@
     "vi": "Ghi chú nghiên cứu"
   },
   "description": {
-    "en": "Keep sources, notes, tags, and wikilinks together.",
-    "vi": "Lưu nguồn, ghi chú, thẻ và liên kết wiki cùng nhau."
+    "en": "Keep sources, notes and tags together and linked.",
+    "vi": "Lưu nguồn, ghi chú và thẻ cùng nhau, có liên kết."
   },
   "generate": {
     "en": "Draft a research note with a question, a method, and one limitation.",

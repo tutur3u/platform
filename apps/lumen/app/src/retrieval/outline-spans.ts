@@ -251,8 +251,8 @@ export function splitSpanIntoTopicalSpans(
   return grouped;
 }
 
-export function buildFlatPassages(text: string): FlatPassage[] {
-  const spans = splitSpanIntoTopicalSpans(text, 0, text.length, MAX_EXCERPT_CHARS, false);
+export function buildFlatPassages(text: string, withBody: (span: Span) => Span): FlatPassage[] {
+  const spans = new Set(splitSpanIntoTopicalSpans(text, 0, text.length, MAX_EXCERPT_CHARS, false).map(withBody));
   const passages: FlatPassage[] = [];
   for (const sp of spans) {
     const { bag } = buildTermBag(text.slice(sp.start, sp.end), MAX_NODE_TERMS, MAX_NODE_BIGRAMS);

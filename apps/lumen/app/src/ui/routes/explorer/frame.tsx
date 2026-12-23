@@ -1,0 +1,91 @@
+import { useQuery } from '@tanstack/react-query';
+import { Link, useNavigate } from '@tanstack/react-router';
+import { Plus } from '@tuturuuu/icons/lucide';
+import { Button } from '@tuturuuu/ui/button';
+import { toast } from '@tuturuuu/ui/sonner';
+import { cn } from '@tuturuuu/utils/format';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AddData, type IntakeDraft } from '../../components/add-data';
+import { Page } from '../../components/page';
+import { useI18n } from '../../i18n';
+import { droppedFiles } from '../../lib/import-files';
+import { sourcesQuery } from '../../mind-api';
+import type { FrameSearch } from './search';
+import { DatasetMenu, tabClass, tabOff, tabOn, type ListView } from './dataset-menu';
+import { StatusStrip } from './status-strip';
+
+const TABS = [
+  { id: 'sources', to: '/explorer/sources', label: 'auto.sources' },
+  { id: 'activity', to: '/explorer/activity', label: 'ex.activity' },
+] as const;
+export type ExplorerTab = 'records' | (typeof TABS)[number]['id'];
+
+/** What every part of Explorer shares: its title, Autopilot, Add data and the way between the parts. */
+export function ExplorerFrame({ tab, collection, view, search, intake, fill = false, children }: {
+  tab: ExplorerTab; collection?: string; search: FrameSearch;
+  /** How the records are shown, so the list can mark the saved view that matches. */
+  view?: ListView;
+  /** Whether pasting or dropping anywhere on the page adds data. Off while the page shows a dialog of its own. */
+  intake: boolean; 
+  /** The page is as tall as the window and its records scroll inside it. */
+  fill?: boolean; children: ReactNode;
+}) {
+  const { t, errorMessage } = useI18n();
+  const navigate = useNavigate();
+  const [draft, setDraft] = useState<IntakeDraft>();
+  const problems = useQuery(sourcesQuery).data?.sources.filter((source) => source.files.failed || (source.error && source.error !== 'mind_truncated')).length ?? 0;
+  const update = (part: FrameSearch) => void navigate({ to: '.', search: (before) => ({ ...before, ...part }), replace: true });
+  const ready = intake && !draft && !search.add && !search.autopilot;
+
+  useEffect(() => {
+    if (!ready) return;
+    const paste = (event: ClipboardEvent) => {
+      if (event.defaultPrevented || document.querySelector('[role=dialog][data-state=open]') ||
+        (event.target instanceof Element && event.target.closest('input, textarea, [contenteditable]')) || !event.clipboardData) return;
+      const files = [...event.clipboardData.files];
+      const text = event.clipboardData.getData('text/plain');
+      if (!files.length && !text.trim()) return;
+      event.preventDefault();
+      setDraft(files.length ? { files } : { text });
+    };
+    document.addEventListener('paste', paste);
+    return () => document.removeEventListener('paste', paste);
+  }, [ready]);
+
+  // Another part of Explorer starts at its top. An effect of the part itself may then scroll further.
+  const section = useRef<HTMLElement>(null);
+  useLayoutEffect(() => { section.current?.closest('main')?.scrollTo(0, 0); }, []);
+
+  return (
+    <section ref={section} className={cn('min-h-full min-w-0', fill && 'h-full')}
+      onDragOver={(event) => { if (ready && event.dataTransfer.types.includes('Files')) event.preventDefault(); }}
+      onDrop={(event) => {
+        if (!ready || event.defaultPrevented || !event.dataTransfer.types.includes('Files')) return;
+        event.preventDefault();
+        void droppedFiles(event.dataTransfer).then((files) => setDraft({ files }), (error) => toast.error(errorMessage(error)));
+      }}>
+      <Page className={cn('flex flex-col gap-4', fill ? 'h-full' : 'pb-24 md:pb-24')}>
+        <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2">
+          <h1 className="mr-auto font-semibold text-2xl tracking-tight">{t('nav.explorer')}</h1>
+          <Button size="sm" className="h-9 sm:order-2" variant={collection ? 'outline' : 'default'} onClick={() => setDraft({})}><Plus aria-hidden="true" />{t('data.add')}</Button>
+          <StatusStrip open={search.autopilot === true} onOpenChange={(open) => update({ autopilot: open || undefined })} />
+        </header>
+        <nav aria-label={t('nav.explorer')} className="flex shrink-0 gap-5 border-b">
+          <DatasetMenu here={tab === 'records'} collection={collection} view={view} />
+          {TABS.map(({ id, to, label }) => (
+            <Link key={id} to={to} aria-current={tab === id ? 'page' : undefined}
+              className={cn(tabClass, 'gap-1.5 rounded-t-sm pb-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', tab === id ? tabOn : tabOff)}>
+              {t(label)}
+              {id === 'sources' && problems > 0 && <span className="rounded-md bg-destructive/10 px-1.5 text-destructive text-xs tabular-nums" title={t('ex.problems', { n: problems })}>
+                <span aria-hidden="true">{problems}</span><span className="sr-only">{t('ex.problems', { n: problems })}</span></span>}
+            </Link>
+          ))}
+        </nav>
+        {children}
+      </Page>
+      <AddData draft={draft ?? (search.add ? {} : undefined)} collection={collection}
+        close={() => { setDraft(undefined); if (search.add) update({ add: undefined }); }}
+        onReview={(input) => { setDraft(undefined); void navigate({ to: '/explorer/sources', search: { input } }); }} />
+    </section>
+  );
+}

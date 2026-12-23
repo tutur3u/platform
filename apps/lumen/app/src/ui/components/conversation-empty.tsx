@@ -5,8 +5,9 @@ import type { ReactNode } from 'react';
 import type { ChatScope } from '../../chat/types';
 import { useI18n } from '../i18n';
 import { scenarioPromptQuery } from '../guide-api';
-import { collectionsQuery } from '../queries';
+import { collectionsQuery, titlesQuery } from '../queries';
 import { CollectionIcon } from './collection-icon';
+import { excerpt } from './conversation-text';
 
 const SHOWN = 5;
 
@@ -42,6 +43,10 @@ export function EmptyConversation({ scope, hasModel, onChoose, onAdd, onSetup }:
   const { t, language, collectionName } = useI18n();
   const collections = useQuery(collectionsQuery).data;
   const scenario = useQuery(scenarioPromptQuery(scope.kind === 'collections' && scope.ids.length === 1 ? scope.ids[0] : undefined)).data;
+  // What changed last is what people come to ask about. Chosen records keep to general questions.
+  const recent = useQuery({ ...titlesQuery('', scope.kind === 'collections' ? scope.ids[0] : undefined, 8), enabled: scope.kind !== 'records' }).data ?? [];
+  const named = scope.kind === 'records' ? [] : [...new Map(recent.map((item) => [excerpt(item.title, 60), item.collectionId]))]
+    .filter(([name]) => name).slice(0, 2).map(([name, id]) => ({ name, collection: collections?.find((item) => item.id === id) }));
   const readable = scope.kind === 'records' ? [] : (collections ?? [])
     .filter((item) => item.count > 0 && (scope.kind === 'all' || scope.ids.includes(item.id)))
     .sort((a, b) => b.count - a.count);
@@ -54,11 +59,14 @@ export function EmptyConversation({ scope, hasModel, onChoose, onAdd, onSetup }:
     );
   }
   const suggestions = [
-    ...(scenario ? [{ Icon: Sparkles, label: t('guide.scenarioPrompt'), text: scenario.ask[language] }] : []),
-    { Icon: NotebookText, label: t('chat.summarize'), text: t('suggest.askSummary') },
-    { Icon: ListChecks, label: t('chat.actionsPrompt'), text: t('suggest.askActions') },
-    { Icon: Waypoints, label: t('chat.patterns'), text: t('suggest.askPatterns') },
-    { Icon: FileQuestion, label: t('chat.gaps'), text: t('suggest.askGaps') },
+    ...(scenario ? [{ icon: <Sparkles aria-hidden="true" />, label: t('guide.scenarioPrompt'), text: scenario.ask[language] }] : []),
+    ...named.map(({ name, collection }) => ({
+      icon: <CollectionIcon collection={collection} />, label: collection ? collectionName(collection) : t('chat.source'), text: t('conversation.about', { name }),
+    })),
+    { icon: <ListChecks aria-hidden="true" />, label: t('chat.actionsPrompt'), text: t('suggest.askActions') },
+    { icon: <NotebookText aria-hidden="true" />, label: t('chat.summarize'), text: t('suggest.askSummary') },
+    { icon: <Waypoints aria-hidden="true" />, label: t('chat.patterns'), text: t('suggest.askPatterns') },
+    { icon: <FileQuestion aria-hidden="true" />, label: t('chat.gaps'), text: t('suggest.askGaps') },
   ].slice(0, 4);
   return (
     <ConversationHero title={t('conversation.emptyTitle')} body={t('conversation.emptyBody')}>
@@ -74,17 +82,17 @@ export function EmptyConversation({ scope, hasModel, onChoose, onAdd, onSetup }:
           {readable.length > SHOWN && <li>{t('conversation.moreCollections', { n: readable.length - SHOWN })}</li>}
         </ul>
       )}
+      {!hasModel && <Button type="button" onClick={onSetup}>{t('chat.setUpModel')}</Button>}
       <ul className="chat-starters">
-        {suggestions.map(({ Icon, label, text }) => (
-          <li key={label}>
+        {suggestions.map(({ icon, label, text }) => (
+          <li key={text}>
             <button type="button" onClick={() => onChoose(text)}>
-              <Icon aria-hidden="true" />
+              {icon}
               <span><strong>{label}</strong><span>{text}</span></span>
             </button>
           </li>
         ))}
       </ul>
-      {!hasModel && <Button type="button" variant="outline" onClick={onSetup}>{t('chat.setUpModel')}</Button>}
     </ConversationHero>
   );
 }

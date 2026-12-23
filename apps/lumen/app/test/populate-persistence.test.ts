@@ -93,16 +93,14 @@ test('v1 snapshots copy mixed provenance by row, remap ids and accept missing me
   expect(entry.records[1]).not.toHaveProperty('synthetic');
   const target = fixture();
   importData(target, JSON.stringify({ ...snapshot, collections: [entry] }));
-  const copy = target.listCollections().find((item) => item.kind === 'dataset' && !item.id.startsWith('default-'))!;
-  const rows = target.listRecords(copy.id).records;
+  const rows = target.listRecords(notes).records;
   expect(rows.map((row) => [row.data.title, row.synthetic])).toEqual([['Sample', true], ['Original', false]]);
   expect(rows[0]!.id).not.toBe(sample.id);
   delete entry.synthetic;
   delete entry.recordIds;
   const old = fixture();
   importData(old, JSON.stringify({ ...snapshot, collections: [entry] }));
-  const legacy = old.listCollections().find((item) => item.kind === 'dataset' && !item.id.startsWith('default-'))!;
-  expect(old.listRecords(legacy.id).records.map((row) => row.synthetic)).toEqual([false, false]);
+  expect(old.listRecords(notes).records.map((row) => row.synthetic)).toEqual([false, false]);
   expect(exportData(old).content).not.toContain('"synthetic":');
 });
 

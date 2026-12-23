@@ -1,18 +1,15 @@
 import { Loading } from '../loading';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link2 } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { Label } from '@tuturuuu/ui/label';
-import { toast } from '@tuturuuu/ui/sonner';
 import { Switch } from '@tuturuuu/ui/switch';
 import { useId, useState } from 'react';
 import { type Library, type Report, STUDIO_LIMITS, type Tool } from '../../../studio/types';
 import { api } from '../../api';
 import { useI18n } from '../../i18n';
-import { useInvalidateLinks } from '../../learning-api';
 import { collectionsQuery } from '../../queries';
 import type { Collection } from '../../types';
-import { SettingsRow, SettingsSection } from '../settings-section';
+import { SettingsRow } from '../settings-section';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../single-line-select';
 import { studioQuery, useStudioWrite } from './api';
 
@@ -22,13 +19,13 @@ export function LocalTool({ library, tool }: { library: Library; tool: Tool }) {
   const write = useStudioWrite();
   const enabled = library.enabled[tool];
   return (
-    <SettingsSection id={id} title={t(`studio.${tool}Tool`)} description={t(`studio.${tool}Hint`)}>
-      <SettingsRow label={<label htmlFor={id + '-enable'}>{t('studio.enable')}</label>}>
-        <Switch id={id + '-enable'} checked={enabled} disabled={write.isPending}
+    <>
+      <SettingsRow label={<label htmlFor={id}>{t(`studio.${tool}Tool`)}</label>} hint={t(`studio.${tool}Hint`)}>
+        <Switch id={id} checked={enabled} disabled={write.isPending}
           onCheckedChange={(next) => write.mutate({ path: 'tools', method: 'PUT', body: { revision: library.revision, tool, enabled: next } })} />
       </SettingsRow>
       {enabled && <Run key={library.revision} tool={tool} revision={library.revision} disabled={write.isPending} />}
-    </SettingsSection>
+    </>
   );
 }
 
@@ -38,14 +35,14 @@ function Run({ tool, revision, disabled }: { tool: Tool; revision: string; disab
   const [collectionId, setCollectionId] = useState('');
   const id = useId();
   const selected = collections.data?.find((item) => item.id === collectionId);
-  if (collections.isError) return <div role="alert" className="p-4 text-sm">
+  if (collections.isError) return <div role="alert" className="p-4 md:px-5 text-sm">
     <p>{errorMessage(collections.error)}</p>
     <Button type="button" variant="outline" onClick={() => void collections.refetch()}>{t('app.retry')}</Button>
   </div>;
-  if (collections.isPending) return <Loading className="p-4" />;
-  if (!collections.data.length) return <p className="p-4 text-sm">{t('studio.noCollections')}</p>;
+  if (collections.isPending) return <Loading className="p-4 md:px-5" />;
+  if (!collections.data.length) return <p className="p-4 md:px-5 text-sm">{t('studio.noCollections')}</p>;
   return (
-    <div className="space-y-3 p-4">
+    <div className="space-y-3 p-4 md:px-5">
       <Label htmlFor={id}>{t('studio.collection')}</Label>
       <Select value={selected?.id ?? ''} disabled={disabled} onValueChange={setCollectionId}>
         <SelectTrigger id={id} className="w-full"><SelectValue placeholder={t('studio.choose')} /></SelectTrigger>
@@ -64,40 +61,22 @@ function Scan({ request, collection, disabled }: {
 }) {
   const { t, errorMessage, fieldLabel } = useI18n();
   const client = useQueryClient();
-  const invalidate = useInvalidateLinks();
-  const [hidden, setHidden] = useState<string[]>([]);
   const scan = useMutation({
     gcTime: 0,
     mutationFn: () => api<Report>('/api/studio/scan', { method: 'POST', body: request }),
-    onSuccess: () => setHidden([]),
     onError: () => { void client.invalidateQueries({ queryKey: studioQuery.queryKey }); },
   });
-  const hide = (id: string) => setHidden((ids) => [...ids, id]);
-  const approve = useMutation({
-    gcTime: 0,
-    mutationFn: (proposal: { id: string; expires: number }) =>
-      api('/api/studio/approve', { method: 'POST', body: { ...request, ...proposal } }),
-    onSuccess: (_, proposal) => {
-      hide(proposal.id);
-      toast.success(t('studio.linked'));
-      void invalidate();
-    },
-    onError: () => {
-      scan.reset();
-      void client.invalidateQueries({ queryKey: studioQuery.queryKey });
-    },
-  });
-  const busy = disabled || scan.isPending || approve.isPending;
+  const busy = disabled || scan.isPending;
   const report = scan.data;
   return (
     <div className="space-y-3 text-sm wrap-anywhere">
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" type="button" disabled={busy} onClick={() => { approve.reset(); scan.mutate(); }}>
-          {t(scan.isPending ? 'app.loading' : 'studio.run')}
+        <Button size="sm" type="button" disabled={busy} onClick={() => scan.mutate()}>
+          {t('studio.run')}
         </Button>
         {report && <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => scan.reset()}>{t('studio.dismiss')}</Button>}
       </div>
-      {(scan.isError || approve.isError) && <p role="alert" className="text-destructive">{errorMessage(scan.error ?? approve.error)}</p>}
+      {scan.isError && <p role="alert" className="text-destructive">{errorMessage(scan.error)}</p>}
       {report && <>
         <p role="status" className="text-muted-foreground">
           {t('studio.scanned', { n: report.scanned })}{report.limited && <> · {t('studio.limited')}</>}
@@ -116,25 +95,6 @@ function Scan({ request, collection, disabled }: {
             </li>;
           })}
         </ul> : <p>{t('studio.complete')}</p>)}
-        {report.tool === 'dreaming' && <>
-          {!report.proposals.some((item) => !hidden.includes(item.id)) ? <p>{t('studio.noLinks')}</p> :
-            <ul className="divide-y">
-              {report.proposals.filter((item) => !hidden.includes(item.id)).map((item) => (
-                <li key={item.id} className="space-y-2 py-3">
-                  <div className="flex flex-wrap items-center gap-2 font-medium">
-                    <span>{item.left}</span><Link2 className="size-4" aria-hidden="true" /><span>{item.right}</span>
-                  </div>
-                  <p className="text-muted-foreground">{t('studio.common', { words: item.common.join(', ') })}</p>
-                  <div className="flex flex-wrap gap-2">
-                    <Button type="button" size="sm" disabled={busy} onClick={() => approve.mutate({ id: item.id, expires: report.expires })}>
-                      {t('studio.link')}
-                    </Button>
-                    <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => hide(item.id)}>{t('studio.skip')}</Button>
-                  </div>
-                </li>
-              ))}
-            </ul>}
-        </>}
       </>}
     </div>
   );

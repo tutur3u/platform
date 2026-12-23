@@ -1,13 +1,17 @@
+import { cn } from '@tuturuuu/utils/format';
+import { dateLocale, showDate } from '../../lib/dates';
 import { Loading } from '../../components/loading';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@tuturuuu/ui/button';
-import { ChevronLeft, ChevronRight, Plus } from '@tuturuuu/icons/lucide';
+import { CalendarDays, ChevronLeft, ChevronRight, Plus, Repeat } from '@tuturuuu/icons/lucide';
 import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { readPreference, writePreference } from '../../preferences';
 import { api } from '../../api';
 import { LIMITS, relationIds } from '../../../domain/fields';
+import { useRepeatDay } from '../../guidance-api';
 import { useI18n } from '../../i18n';
+import { useDeleteOne } from '../../lib/use-delete-one';
 import { recordsQuery, useCreateRecords, useUpdateRecord } from '../../queries';
 import type { RecordData, StoredRecord } from '../../types';
 import {
@@ -15,12 +19,18 @@ import {
   monthStart, reschedule, shift, today, validRange,
 } from './dates';
 import { Editor } from './editor';
+import { type Entry, QuietEntry, repeatsQuery, withRepeats } from './repeats';
 import { sameData } from './snapshot';
+import { EmptyState } from '../../components/empty-state';
+import { Page, PageTitle } from '../../components/page';
+import { ViewSwitch } from '../../components/view-switch';
+import { useNarrow } from '../../lib/use-narrow';
 
 const eventsId = 'default-events';
 const modeKey = 'lumen.calendar.mode';
 type Mode = (typeof modes)[number];
-type Draft = { id?: string; data: RecordData };
+/** at: the day of a repeating event that was opened. */
+type Draft = { id?: string; data: RecordData; at?: string };
 const dragType = 'application/x-lumen-calendar';
 function scheduled({ data }: StoredRecord) {
   return scheduledData(data);
@@ -35,12 +45,9 @@ function scheduledData(d: RecordData) {
 }
 
 export function CalendarView() {
-  const { language, errorMessage } = useI18n();
-  const vi = language === 'vi';
-  const labels = vi
-    ? { month: 'Tháng', week: 'Tuần', agenda: 'Lịch trình' }
-    : { month: 'Month', week: 'Week', agenda: 'Agenda' };
-  const [mode, setMode] = useState<Mode>(() => calendarMode(readPreference(modeKey)));
+  const { t, language, errorMessage } = useI18n();
+  const narrow = useNarrow();
+  const [mode, setMode] = useState<Mode>(() => calendarMode(readPreference(modeKey), narrow));
   const todayHeading = useRef<HTMLHeadingElement>(null);
   const agenda = mode === 'agenda';
   const [anchor, setAnchor] = useState(() => today());
@@ -52,11 +59,16 @@ export function CalendarView() {
   const create = useCreateRecords(eventsId);
   const update = useUpdateRecord();
   const [checking, setChecking] = useState(false);
-  const busy = checking || create.isPending || update.isPending;
+  const oneDay = useRepeatDay();
+  const { deleting, deleteOne } = useDeleteOne();
+  const busy = checking || create.isPending || update.isPending || deleting || oneDay.isPending;
   const week = mode === 'week';
+  /** Seven days side by side on a phone have room for a name each. */
+  const tight = narrow && !agenda;
   const grid = days(anchor, week);
+  const repeats = useQuery(repeatsQuery(grid[0]!, grid[grid.length - 1]!));
   const fmt = (options: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat(vi ? 'vi-VN' : 'en-US', { ...options, timeZone: 'UTC' });
+    new Intl.DateTimeFormat(dateLocale(language), { ...options, timeZone: 'UTC' });
   const full = fmt({ weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
   const weekday = fmt({ weekday: 'short' });
   const month = fmt({ month: 'long', year: 'numeric' });
@@ -65,9 +77,7 @@ export function CalendarView() {
     const target = week ? shift(anchor, step * 7) : monthStart(anchor, step);
     if (/^\d{4}-/.test(target)) setAnchor(target);
   };
-  const hint = vi
-    ? 'Kéo hoặc dùng Alt + ←/→ để đổi ngày, ↑/↓ để đổi tuần'
-    : 'Drag or use Alt + ←/→ to move a day, ↑/↓ to move a week';
+  const hint = t('cal.hint');
   function open(next: Draft) {
     setError('');
     setNotice('');
@@ -79,7 +89,7 @@ export function CalendarView() {
   async function save(data: RecordData, original?: Draft) {
     if (busy) return;
     if (!scheduledData(data)) {
-      setError(vi ? 'Ngày không hợp lệ' : 'Invalid dates');
+      setError(t('cal.invalid'));
       return;
     }
     setError('');
@@ -88,20 +98,17 @@ export function CalendarView() {
       if (original?.id) {
         setChecking(true);
         const latest = await api<StoredRecord>('/api/records/' + encodeURIComponent(original.id));
-        // PUT replaces every field, including links changed outside the editor.
         if (latest.collectionId !== eventsId || !sameData(original.data, latest.data)) {
           setError(
-            vi
-              ? 'Sự kiện đã thay đổi. Hãy mở lại trước khi lưu.'
-              : 'This event changed. Reopen it before saving.'
+            t('cal.stale')
           );
           await events.refetch();
           return;
         }
-        await update.mutateAsync({ id: original.id, data });
+        await update.mutateAsync({ id: original.id, before: latest.data, data });
       } else await create.mutateAsync([data]);
       setDraft(undefined);
-      setAnchor(String(data.start_date));
+      if (!original?.at) setAnchor(String(data.start_date));
       setNotice(String(data.title) + ' · ' + full.format(civil(String(data.start_date))));
     } catch (e) {
       setError(errorMessage(e));
@@ -109,8 +116,17 @@ export function CalendarView() {
       setChecking(false);
     }
   }
+  function changeDay(to?: string) {
+    const { id, at } = draft!;
+    oneDay.mutate({ id: id!, at: at!, to }, { onSuccess: () => setDraft(undefined) });
+  }
   const records = events.data?.records ?? [];
-  const rows = records
+  /** Moves the whole event, or only this day of a repeating one. */
+  function place(record: Entry, offset: number) {
+    if (record.at) oneDay.mutate({ id: record.id, at: record.at, to: shift(record.at, offset) });
+    else void save(reschedule(record.data, offset), record);
+  }
+  const rows = withRepeats(records, repeats.data?.items ?? [])
     .filter(scheduled)
     .filter(
       ({ data }) => String(data.start_date) <= grid[grid.length - 1]! && String(data.end_date) >= grid[0]!
@@ -121,7 +137,7 @@ export function CalendarView() {
         String(a.data.start_time ?? '').localeCompare(String(b.data.start_time ?? '')) ||
         String(a.data.title).localeCompare(String(b.data.title))
     );
-  const names = new Map(tasks.data?.records.map((t) => [t.id, String(t.data.title)]));
+  const names = new Map(tasks.data?.records.map((task) => [task.id, String(task.data.title)]));
   const current = today();
   const tomorrow = shift(current, 1);
   function jumpToday() {
@@ -129,26 +145,27 @@ export function CalendarView() {
     todayHeading.current?.focus();
     todayHeading.current?.scrollIntoView({ block: 'nearest' });
   }
-  function entry(record: StoredRecord, day: string) {
-    const { id, data: d } = record;
+  function entry(record: Entry, day: string) {
+    const { id, data: d, at } = record;
+    if (record.quiet) return <QuietEntry key={id + day} entry={record} tight={tight} />;
     const title = String(d.title);
     const time = d.start_time
       ? agenda ? agendaTime(d, day) : String(d.start_time) + '–' + String(d.end_time)
-      : vi ? 'Cả ngày' : 'All day';
-    const range = d.start_date === d.end_date ? '' : String(d.start_date) + ' → ' + String(d.end_date);
+      : t('cal.allDay');
+    const range = d.start_date === d.end_date ? '' : showDate(String(d.start_date), language) + ' → ' + showDate(String(d.end_date), language);
     const links = relationIds(d.tasks)
-      .map((id) => names.get(id) ?? id)
+      .flatMap((id) => names.get(id) ?? [])
       .join(', ');
     return (
       <Button
-        key={id}
+        key={id + (at ?? '')}
         variant="secondary"
         size="sm"
         disabled={busy}
         draggable
-        className="h-auto w-full min-w-0 justify-start overflow-hidden rounded-md border-l-2 border-primary bg-primary/10 px-2 py-1 text-left hover:bg-primary/20"
+        className={cn('h-auto w-full min-w-0 justify-start overflow-hidden rounded-md border-l-2 border-primary bg-primary/10 px-2 py-1 text-left hover:bg-primary/20', tight && 'min-h-6 rounded-sm px-1 py-0.5 text-[0.6875rem]')}
         title={[title, time, range, links, hint].filter(Boolean).join(' · ')}
-        onClick={() => open({ id, data: d })}
+        onClick={() => open({ id, data: records.find((r) => r.id === id)?.data ?? d, at })}
         onDragStart={(e) => {
           e.dataTransfer.effectAllowed = 'move';
           e.dataTransfer.setData(dragType, day + '|' + id);
@@ -160,7 +177,7 @@ export function CalendarView() {
           )[e.key];
           if (!offset) return;
           e.preventDefault();
-          if (!e.repeat) void save(reschedule(d, offset), record);
+          if (!e.repeat) place(record, offset);
         }}
       >
         {agenda && (
@@ -171,25 +188,25 @@ export function CalendarView() {
           </span>
         )}
         <span className="grid min-w-0 gap-0.5">
-          <span className="truncate font-semibold">{title}</span>
-          {(!agenda || range) && (
+          <span className="flex min-w-0 items-center gap-1 font-semibold"><span className="truncate">{title}</span>{at && !tight && <Repeat role="img" aria-label={t('field.repeat')} className="size-3 shrink-0" />}</span>
+          {!tight && (!agenda || range) && (
             <span className="truncate text-xs text-muted-foreground">
               {agenda ? range : [time, range].filter(Boolean).join(' · ')}
             </span>
           )}
-          {links && (
+          {!tight && links && (
             <span className="truncate text-xs text-primary">
-              {vi ? 'Việc' : 'Tasks'} · {links}
+              {t('cal.tasks')} · {links}
             </span>
           )}
         </span>
       </Button>
     );
   }
-  function cell(day: string, items: StoredRecord[]) {
+  function cell(day: string, items: Entry[]) {
     if (!/^\d{4}-/.test(day)) return <div key={day} />;
-    const relative = day === current ? (vi ? 'Hôm nay' : 'Today')
-      : day === tomorrow ? (vi ? 'Ngày mai' : 'Tomorrow') : '';
+    const relative = day === current ? t('cal.today')
+      : day === tomorrow ? t('cal.tomorrow') : '';
     return (
       <section
         key={day}
@@ -197,7 +214,7 @@ export function CalendarView() {
         className={
           agenda
             ? 'grid min-w-0 items-start gap-3 border-b py-4 sm:grid-cols-[13rem_minmax(0,1fr)]'
-            : 'min-w-0 border-b border-r p-1 ' +
+            : `min-w-0 border-b border-r ${tight ? 'p-0.5' : 'p-1'} ` +
               (week
                 ? 'min-h-80'
                 : day.slice(0, 7) === anchor.slice(0, 7)
@@ -212,18 +229,16 @@ export function CalendarView() {
         }}
         onDrop={(e) => {
           const [source, id] = e.dataTransfer.getData(dragType).split('|');
-          const record = rows.find((r) => r.id === id);
+          const record = rows.find((r) => r.id === id && !r.quiet && source! >= String(r.data.start_date) && source! <= String(r.data.end_date));
           if (
             !record ||
             !source ||
             source === day ||
-            !grid.includes(source) ||
-            source < String(record.data.start_date) ||
-            source > String(record.data.end_date)
+            !grid.includes(source)
           )
             return;
           e.preventDefault();
-          void save(reschedule(record.data, distance(source, day)), record);
+          place(record, distance(source, day));
         }}
       >
         <div className="flex items-center justify-between gap-1">
@@ -242,7 +257,8 @@ export function CalendarView() {
             disabled={busy}
             variant={!agenda && day === current ? 'default' : 'ghost'}
             size="sm"
-            aria-label={(vi ? 'Tạo sự kiện ' : 'New event ') + day}
+            className={tight ? 'w-full px-0' : undefined}
+            aria-label={t('cal.newOn', { date: showDate(day, language) })}
             onClick={() => add(day)}
           >
             {agenda ? <Plus /> : Number(day.slice(-2))}
@@ -251,7 +267,7 @@ export function CalendarView() {
         <div className="grid min-w-0 content-start gap-1">
           {items.map((r) => entry(r, day))}
           {!items.length && agenda && groups.length > 1 && (
-            <p className="py-2 text-sm text-muted-foreground">{vi ? 'Hôm nay không có sự kiện' : 'No events today'}</p>
+            <p className="py-2 text-sm text-muted-foreground">{t('cal.noneToday')}</p>
           )}
         </div>
       </section>
@@ -265,60 +281,50 @@ export function CalendarView() {
       )));
   const partial = [events.data, tasks.data].some((d) => d && d.records.length < d.total);
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-auto p-5">
+    <Page className="flex flex-col gap-4 pb-24 md:pb-24">
       <header className="flex flex-wrap items-center gap-2">
-        <h1 className="mr-auto text-xl font-semibold">{vi ? 'Lịch' : 'Calendar'}</h1>
-        <div className="flex rounded-lg bg-muted p-1">
-          {modes.map((m) => (
-            <Button
-              key={m}
-              aria-pressed={mode === m}
-              variant={mode === m ? 'outline' : 'ghost'}
-              size="sm"
-              onClick={() => {
-                setMode(m);
-                writePreference(modeKey, m);
-              }}
-            >
-              {labels[m]}
-            </Button>
-          ))}
-        </div>
+        <div className="mr-auto"><PageTitle>{t('nav.desktopCalendar')}</PageTitle></div>
+        <ViewSwitch label={t('daily.view')} value={mode} options={modes.map((value) => ({ value, label: t(`cal.${value}`) }))}
+          onChange={(next) => {
+            setMode(next);
+            // A phone always starts with the agenda, so what is chosen there says nothing about a wide screen.
+            if (!narrow) writePreference(modeKey, next);
+          }} />
         <Button disabled={busy || !events.data} onClick={() => add(anchor)}>
           <Plus />
-          {vi ? 'Tạo sự kiện' : 'New event'}
+          {t('cal.new')}
         </Button>
       </header>
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" size="sm" onClick={jumpToday}>
-          {vi ? 'Hôm nay' : 'Today'}
+          {t('cal.today')}
         </Button>
         <Button
           variant="ghost"
           size="icon"
-          aria-label={vi ? 'Trước' : 'Previous'}
+          aria-label={t('cal.previous')}
           onClick={() => navigate(-1)}
         >
           <ChevronLeft />
         </Button>
-        <Button variant="ghost" size="icon" aria-label={vi ? 'Sau' : 'Next'} onClick={() => navigate(1)}>
+        <Button variant="ghost" size="icon" aria-label={t('cal.next')} onClick={() => navigate(1)}>
           <ChevronRight />
         </Button>
         <h2 className="text-lg font-semibold">{heading}</h2>
-        <span className="ml-auto text-xs text-muted-foreground">{hint}</span>
+        <span className="ml-auto text-xs text-muted-foreground max-sm:hidden">{hint}</span>
       </div>
       <span role="status" className="sr-only">
         {notice}
       </span>
       {events.isPending && <Loading />}
-      {(events.error || tasks.error) && <p role="alert">{errorMessage(events.error ?? tasks.error)}</p>}
-      {partial && <p role="alert">{vi ? 'Chỉ hiển thị một phần dữ liệu' : 'Only some records are shown'}</p>}
+      {(events.error || tasks.error || repeats.error) && <p role="alert">{errorMessage(events.error ?? tasks.error ?? repeats.error)}</p>}
+      {partial && <p role="alert">{t('daily.partial')}</p>}
       {error && !draft && <p role="alert">{error}</p>}
       {records
         .filter((r) => !scheduled(r))
         .map((r) => (
           <Button key={r.id} variant="outline" onClick={() => open({ id: r.id, data: r.data })}>
-            {vi ? 'Kiểm tra ngày' : 'Check dates'} · {String(r.data.title)}
+            {t('cal.check')} · {String(r.data.title)}
           </Button>
         ))}
       {events.data &&
@@ -326,14 +332,16 @@ export function CalendarView() {
           <div>
             {cells}
             {!groups.some(({ items }) => items.length) && (
-              <div className="rounded-xl border border-dashed p-10 text-center text-muted-foreground">
-                {vi ? 'Tháng này chưa có sự kiện' : 'No events this month'}
+              <div className="pt-4">
+                <EmptyState icon={CalendarDays} title={t('cal.empty')} hint={t('cal.emptyHint')}>
+                  <Button variant="outline" disabled={busy} onClick={() => add(anchor)}><Plus aria-hidden="true" />{t('cal.new')}</Button>
+                </EmptyState>
               </div>
             )}
           </div>
         ) : (
-          <div className="min-w-[42rem]">
-            <div className="grid grid-cols-7 rounded-t-xl border bg-muted text-center text-sm font-medium">
+          <div>
+            <div className="grid grid-cols-7 rounded-t-xl border bg-muted text-center text-xs font-medium sm:text-sm">
               {grid.slice(0, 7).map((d) => (
                 <div className="py-2" key={d}>
                   {weekday.format(civil(d))}
@@ -345,15 +353,19 @@ export function CalendarView() {
         ))}
       {draft && (
         <Editor
-          editing={!!draft.id}
+          id={draft.id}
           data={draft.data}
           tasks={tasks.data?.records ?? []}
           busy={busy}
           error={error}
           close={() => setDraft(undefined)}
+          remove={() => {
+            if (draft.id) void deleteOne(draft.id, t('cal.deleted')).then((done) => { if (done) setDraft(undefined); });
+          }}
           save={(data) => void save(data, draft)}
+          one={draft.id && draft.at ? { at: draft.at, onSkip: () => changeDay(), onMove: changeDay } : undefined}
         />
       )}
-    </div>
+    </Page>
   );
 }

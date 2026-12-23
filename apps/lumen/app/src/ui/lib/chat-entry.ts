@@ -1,5 +1,6 @@
 import type { ChatThread } from '../../chat/types';
 import { api } from '../api';
+import { chatLink, keepsChat, keptChat } from './chat-kept';
 import { conversationPreferences } from '../components/conversation-preferences';
 import { readPreference, writePreference } from '../preferences';
 
@@ -9,11 +10,11 @@ let activeDraft: string | undefined;
 
 export function openDraft(id: string) {
   activeDraft = id;
-  return 'draft-' + id;
+  return chatLink(id, true);
 }
 
 export function ownsDraft(id: string) {
-  return activeDraft === id;
+  return activeDraft === id || keepsChat(id);
 }
 
 export function leaveDraft(id: string) {
@@ -29,6 +30,8 @@ export function rememberConversation(thread: string) {
 }
 
 export async function openChatEntry(signal: AbortSignal) {
+  const unseen = keptChat();
+  if (unseen) return unseen;
   const resume = conversationPreferences().opening === 'last';
   const stored = resume ? readPreference(LAST) : null;
   const last = stored && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(stored) ? stored : null;

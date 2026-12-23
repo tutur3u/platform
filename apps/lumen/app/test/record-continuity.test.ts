@@ -58,7 +58,7 @@ test('JSON transfers copy direct links only between fresh IDs and roll back dang
   const { store, links, sample, real, close } = fixture();
   try {
     const { content } = exportData(store);
-    importData(store, content);
+    importData(store, content, 'add');
     const copied = links.edges().find((edge) => edge.source !== sample.id)!;
     expect(copied.label).toBe('client of');
     expect(copied.target).not.toBe(real.id);
@@ -67,7 +67,7 @@ test('JSON transfers copy direct links only between fresh IDs and roll back dang
     const damaged = JSON.parse(content);
     damaged.relationships[0].target = copied.target;
     const before = store.listCollections();
-    expect(() => importData(store, JSON.stringify(damaged))).toThrow('invalid_import');
+    expect(() => importData(store, JSON.stringify(damaged), 'add')).toThrow('invalid_import');
     expect(store.listCollections()).toEqual(before);
     expect(links.edges()).toHaveLength(2);
   } finally { close(); }
@@ -85,7 +85,7 @@ test('restoring a target reconnects existing incoming fields and preserves indep
     const { undo } = await call<{ undo: unknown[] }>('records/delete', { ids: [sample.id], withUndo: true });
     await call('records/undo-delete', { items: undo });
     expect(store.links.links(sample.id).incoming.some((edge) => edge.record.id === source.id)).toBe(true);
-    importData(store, exportData(store).content);
+    importData(store, exportData(store).content, 'add');
     const copy = links.edges().find((item) => !item.label && item.source !== source.id)!;
     expect(copy.target).not.toBe(sample.id);
     expect(store.links.links(copy.target).incoming.some((edge) => edge.record.id === copy.source)).toBe(true);
@@ -106,5 +106,15 @@ test('relationship timeline tracks relabels, prevents stale undo and identifies 
     const comparison = history.frame(0, edited.updatedAt + 3, made.createdAt);
     expect(comparison.edges[0]?.state).toBe('removed');
     expect(comparison.baseline).toEqual({ at: made.createdAt, ids: [real.id] });
+  } finally { close(); }
+});
+
+test('the start of the link history comes without records or links', async () => {
+  const { call, close } = fixture();
+  try {
+    const whole = await call<{ start: number; edges: unknown[] }>('data/relationships');
+    const brief = await call<{ start: number; edges: unknown[]; graph: { nodes: unknown[] } }>('data/relationships?only=start');
+    expect(whole.edges).toHaveLength(1);
+    expect([brief.start, brief.edges, brief.graph.nodes]).toEqual([whole.start, [], []]);
   } finally { close(); }
 });

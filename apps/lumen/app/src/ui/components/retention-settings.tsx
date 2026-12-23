@@ -1,10 +1,12 @@
+import { useDates } from './date-text';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, Download, ScanSearch } from '@tuturuuu/icons/lucide';
+import { Camera, ChartLine, Coins, Download, Eraser, File, GitCommitVertical, HardDrive, Infinity as InfinityIcon, MessagesSquare, ScanSearch, ScrollText, ShieldCheck } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@tuturuuu/ui/dialog';
+import { Progress } from '@tuturuuu/ui/progress';
 import { toast } from '@tuturuuu/ui/sonner';
 import { Switch } from '@tuturuuu/ui/switch';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { RETENTION_CHOICES, type RetentionCategory, type RetentionChoice, type RetentionPreview, type RetentionRow } from '../../insights/retention-types';
 import { api } from '../api';
 import { downloadArchive } from '../lib/download-archive';
@@ -12,16 +14,30 @@ import { useI18n } from '../i18n';
 import { ExportPreview, type JsonExport } from './export-preview';
 import { filesize } from './local-job-progress';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './single-line-select';
-import { SettingsRow, SettingsSection } from './settings-section';
+import { More, Setting } from './setting-parts';
+import { SettingsSection, showPart } from './settings-section';
 
 const KEY = ['retention'];
+const KINDS = {
+  logs: ScrollText, usage: Coins, analytics: ChartLine, audit: ShieldCheck,
+  versions: GitCommitVertical, snapshots: Camera, chat: MessagesSquare, media: File,
+} satisfies Record<RetentionCategory, unknown>;
 
-export function RetentionSettings() {
+/** How long history is kept, eight kinds with their own time under one line, and freeing unused space. */
+export function RetentionSettings({ open: asked }: { open: boolean }) {
   const { t, language, errorMessage } = useI18n();
+  const dates = useDates();
   const [plan, setPlan] = useState<RetentionPreview>();
   const [file, setFile] = useState<JsonExport>();
   const client = useQueryClient();
   const settings = useQuery({ queryKey: KEY, queryFn: () => api<RetentionRow[]>('/api/retention') });
+  const [open, setOpen] = useState(asked);
+  const settled = !settings.isPending;
+  useEffect(() => { if (asked) { setOpen(true); if (settled) showPart('retention'); } }, [asked, settled]);
+  const rows = settings.data ?? [];
+  const old = rows.reduce((sum, row) => sum + row.eligible, 0);
+  const stored = rows.reduce((sum, row) => sum + row.bytes, 0);
+  const most = Math.max(1, ...rows.map((row) => row.bytes));
   const update = (rows: RetentionRow[]) => client.setQueryData(KEY, rows);
   const getPlan = useMutation({
     mutationFn: (value: { category: RetentionCategory; keep: RetentionChoice }) => api<RetentionPreview>('/api/retention/preview', { method: 'POST', body: value }),
@@ -42,7 +58,7 @@ export function RetentionSettings() {
   const compact = useMutation({
     mutationFn: () => api<{ pagesReclaimed: number }>('/api/retention/compact', { method: 'POST' }),
     onSuccess: (value) => {
-      toast.success(t('retention.compacted', { n: value.pagesReclaimed }));
+      toast.success(t(value.pagesReclaimed > 0 ? 'retention.compacted' : 'retention.compactedNone'));
       void client.invalidateQueries({ queryKey: ['insights'] });
     },
     onError: (error) => toast.error(errorMessage(error)),
@@ -53,37 +69,46 @@ export function RetentionSettings() {
     onError: (error) => toast.error(errorMessage(error)),
   });
   return (
-    <SettingsSection title={t('retention.title')}>
-      <SettingsRow label={t('retention.master')}>
+    <SettingsSection id="retention" title={t('retention.title')} description={t('retention.hint')}>
+      <Setting icon={InfinityIcon} label={t('retention.master')}>
         <Switch checked={settings.data?.[0]?.master === true} disabled={master.isPending || !settings.data}
           aria-label={t('retention.master')} onCheckedChange={(enabled) => master.mutate(enabled)} />
-      </SettingsRow>
-      {settings.data?.map((row) => (
-        <SettingsRow key={row.category} label={t(`retention.${row.category}`)}
-          hint={t('retention.storageProjected', { current: filesize(row.bytes, language),
-            projected: filesize(row.monthlyBytes * (row.keep === 'forever' ? 12 : row.keep / 30), language) })}>
+      </Setting>
+      {rows.length > 0 && <More open={open} onOpenChange={setOpen} label={<span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {t('retention.times')}
+        <span className="flex items-center gap-1 font-normal text-muted-foreground text-xs tabular-nums"><HardDrive aria-hidden="true" className="size-3.5" />{t('retention.stored', { size: filesize(stored, language) })}</span>
+        {old > 0 && <span className="flex items-center gap-1 font-normal text-warning text-xs tabular-nums"><ScanSearch aria-hidden="true" className="size-3.5" />{t('retention.timesOld', { n: old })}</span>}
+      </span>}>
+        {rows.map((row) => (
+        <Setting key={row.category} icon={KINDS[row.category]} label={t(`retention.${row.category}`)}
+          hint={<span className="flex flex-wrap items-center gap-x-2">
+            <Progress className="h-1.5 w-16" aria-hidden="true" value={100 * row.bytes / most} />
+            {row.bytes + row.monthlyBytes === 0 ? t('retention.nothing') : t('retention.storageProjected', { current: filesize(row.bytes, language),
+              projected: filesize(row.monthlyBytes * (row.keep === 'forever' ? 12 : row.keep / 30), language) })}
+          </span>}>
           <Select value={String(row.keep)} disabled={row.master || getPlan.isPending} onValueChange={(value) => getPlan.mutate({ category: row.category, keep: value === 'forever' ? value : Number(value) as RetentionChoice })}>
-            <SelectTrigger className="w-40" aria-label={t(`retention.${row.category}`)}><SelectValue /></SelectTrigger>
+            <SelectTrigger className="w-56" aria-label={t(`retention.${row.category}`)}><SelectValue /></SelectTrigger>
             <SelectContent>{RETENTION_CHOICES.map((choice) => (
               <SelectItem key={choice} value={String(choice)}>{choice === 'forever' ? t('retention.forever') : t('retention.days', { n: choice })}</SelectItem>
             ))}</SelectContent>
           </Select>
-          {row.eligible > 0 && <Button variant="ghost" size="icon" className="size-7" disabled={getPlan.isPending}
+          {row.eligible > 0 && <Button variant="ghost" size="icon" className="size-8" disabled={getPlan.isPending}
             title={t('retention.reviewExpired', { n: row.eligible })} aria-label={t('retention.reviewExpired', { n: row.eligible })}
             onClick={() => getPlan.mutate({ category: row.category, keep: row.keep })}><ScanSearch aria-hidden="true" /></Button>}
-        </SettingsRow>
-      ))}
-      <SettingsRow label={t('retention.compact')} hint={t('retention.compactHint')}>
-        <Button variant="outline" size="sm" disabled={compact.isPending} onClick={() => compact.mutate()}><Archive aria-hidden="true" />{t('retention.compactAction')}</Button>
-      </SettingsRow>
-      {settings.error && <p className="p-2 text-destructive" role="alert">{errorMessage(settings.error)}</p>}
+        </Setting>
+        ))}
+      </More>}
+      <Setting icon={Eraser} label={t('retention.compact')} hint={t('retention.compactHint')}>
+        <Button variant="outline" size="sm" disabled={compact.isPending} onClick={() => compact.mutate()}>{t('retention.compactAction')}</Button>
+      </Setting>
+      {settings.error && <p className="p-4 text-destructive text-sm md:px-5" role="alert">{errorMessage(settings.error)}</p>}
       <Dialog open={Boolean(plan)} onOpenChange={(open) => !open && setPlan(undefined)}>
         <DialogContent>
           <DialogTitle>{t('retention.confirm')}</DialogTitle>
           <DialogDescription>{plan && t('retention.preview', {
             n: plan.remove, bytes: filesize(plan.bytes, language),
             category: t(`retention.${plan.category}`),
-            date: plan.cutoff ? new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(plan.cutoff) : t('retention.forever'),
+            date: plan.cutoff ? dates.exact(plan.cutoff) : t('retention.forever'),
           })}</DialogDescription>
           {plan && <p className="text-muted-foreground text-sm">
             {t('retention.future', { amount: filesize((settings.data?.find((row) => row.category === plan.category)?.monthlyBytes ?? 0)

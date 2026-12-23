@@ -1,4 +1,4 @@
-import { realpathSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { LumenError } from '../errors';
 import { withFileLockAsync } from './file-lock';
 import { FileSecretStore, type FileStoreOptions } from './file-store';
@@ -12,10 +12,13 @@ import {
   removalInOtherFolder,
   removalPending,
 } from './pending-removals';
+import { type KeyAccess, KeyReads, type KeyUse } from './key-reads';
 import { keyStatus } from './key-status';
+import { changeRunning, noteChange } from './keychain-changes';
 import { idOfCanonical, incarnationOf, type Keychain, keychains, offKeychain } from './keychain-access';
 import { registerSecret } from './redact';
-import { cleanValue, dataFolderChanged, keyChangeRunning, keychainMode, keychainOff, keyNotSaved, otherRemovalWaiting } from './store-errors';
+import { cleanValue, dataFolderChanged, keyChanged, keyChangeRunning, keychainMode, keychainOff, keychainUnavailable,
+  keyNotSaved, keyWaiting, otherRemovalWaiting } from './store-errors';
 
 export { homeId, type Keychain, keychains } from './keychain-access';
 export { cleanValue, dataFolderChanged, keyChangeRunning, keychainMode, keyNotSaved, otherRemovalWaiting } from './store-errors';
@@ -35,14 +38,6 @@ export type Backend = 'keychain' | 'file';
 const SERVICE = KEYCHAIN_SERVICE;
 
 /**
- * Key changes of this process whose keychain call (a removal's delete or a save's
- * write) is running, per key file lock. Such a change holds that lock, so a key
- * change of this process that waits for the lock in vain is told a key change is
- * running, not that the lock is busy, which is about leftover locks and other processes.
- */
-const changesRunning = new Map<string, number>();
-
-/**
  * Keys live in the system keychain. A file is used only after the user chooses
  * it: when the keychain fails, Lumen stops instead of quietly writing a file.
  */
@@ -55,8 +50,6 @@ export class SecretStore {
   private readonly names: Set<string>;
   /** The labeled keys of each provider and the one in use; see `KeySlots`. */
   readonly slots: KeySlots;
-  /** Keys already seen to exist, per backend. Values are not kept. */
-  private readonly seen = new Set<string>();
   private readonly keychain: Keychain;
   /** Whether the system keychain is turned off with LUMEN_KEYCHAIN=off. */
   readonly keychainSetting: 'on' | 'off';
@@ -78,7 +71,9 @@ export class SecretStore {
     home: string,
     keychain?: Keychain,
     readonly definitions: readonly { name: string; label: string }[] = SECRETS,
-    private readonly fileOptions: FileStoreOptions = {}
+    private readonly fileOptions: FileStoreOptions = {},
+    /** The keychain keys read in this run, in memory only; see `KeyReads`. */
+    private readonly reads = new KeyReads()
   ) {
     // A keychain passed in (tests) wins; otherwise the setting picks it.
     this.keychainSetting = keychain ? 'on' : keychainMode();
@@ -109,10 +104,33 @@ export class SecretStore {
     return this.resolve(provider);
   }
 
-  /** The key in use for `provider`, or null. */
-  async get(provider: SecretName) {
+  /** The key in use for `provider`, or null. Read only when a request to that provider is about to be sent. */
+  async get(provider: SecretName, use: KeyUse = 'person') {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const name = this.resolve(provider);
+      if (!name) return null;
+      const value = await this.getStored(name, use);
+      // Another key may have been chosen while the system waited for an answer.
+      if (this.resolve(provider) === name) return value;
+    }
+    throw keyChanged();
+  }
+
+  /** Whether `value` is still the key in use for `provider`, asked right before it is sent. Reads no keychain. */
+  isCurrent(provider: SecretName, value: string) {
+    this.sameFolder();
     const name = this.resolve(provider);
-    return name ? this.getStored(name) : null;
+    if (!name || this.removalWaiting(name)) return false;
+    if (this.backend === 'file') return this.file.read()[name] === value;
+    const account = this.savedAccount(name);
+    return account !== null && this.reads.value(name, account) === value;
+  }
+
+  /** What this run knows of the key stored under `name`; null when no keychain entry of it is recorded. Reads no key. */
+  accessOf(name: SecretName): KeyAccess | null {
+    if (this.backend === 'file' || this.keychainSetting === 'off') return null;
+    const account = this.savedAccount(name);
+    return account ? this.reads.access(name, account) : null;
   }
 
   /** Whether `provider` has a key in use. */
@@ -193,41 +211,44 @@ export class SecretStore {
     return this.file.exists() ? 'file' : 'keychain';
   }
 
-  /** The key stored under `name` itself, for a provider's name its first key. */
-  async getStored(name: SecretName): Promise<string | null> {
-    this.check(name);
-    this.sameFolder();
-    if (this.pending.has(name)) await this.locked(() => this.finishRemoval(name));
-    const backend = this.backend;
-    let value: string | null;
-    if (backend === 'file') value = this.file.read()[name] ?? null;
-    else {
+  /**
+   * The key stored under `name` itself, for a provider's name its first key. The keychain is
+   * read once per saved key and run; see `KeyReads`. For background work it is never touched.
+   */
+  async getStored(name: SecretName, use: KeyUse = 'person'): Promise<string | null> {
+    const quiet = use === 'background' && this.keychainSetting === 'on';
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      this.check(name);
+      this.sameFolder();
+      if (this.pending.has(name)) {
+        if (quiet || this.reads.asksOnce) throw removalPending();
+        await this.locked(() => this.finishRemoval(name));
+      }
+      if (this.backend === 'file') return known(this.file.read()[name]);
+      const account = this.savedAccount(name);
       // A key with no generation was never saved in the keychain by this folder.
-      const generation = this.generations.get(name);
-      value = generation
-        ? await this.withKeychain((keychain) =>
-            keychain.get({ service: SERVICE, name: this.account(name, generation) })
-          )
-        : null;
+      if (!account) return null;
+      if (quiet && !this.reads.value(name, account)) throw keyWaiting();
+      const value = known(await this.reads.read(name, account, () => this.keychain.get({ service: SERVICE, name: account }), existsSync(this.file.lockPath)));
+      // Replaced or removed, here or by another process, while the system waited for an answer.
+      if (this.backend === 'keychain' && !this.pending.has(name) && this.savedAccount(name) === account) return value;
     }
-    if (value) {
-      registerSecret(value);
-      this.seen.add(`${backend}:${name}`);
-    } else {
-      this.seen.delete(`${backend}:${name}`);
-    }
-    return value || null;
+    throw keyChanged();
   }
 
   /**
-   * Whether a key is saved. The keychain has no way to ask without reading, and
-   * a read can raise a prompt from the system, so a key is read at most once for
-   * this. Making a call always reads it afresh.
+   * Whether a key is saved, from the records on disk. The keychain is not read: that could
+   * raise a prompt. A key a read of this run did not find counts as not saved.
    */
   async hasStored(name: SecretName) {
     this.check(name);
     if (this.pending.has(name)) return false;
-    return this.seen.has(`${this.backend}:${name}`) || (await this.getStored(name)) !== null;
+    if (this.backend === 'file') return (await this.getStored(name)) !== null;
+    this.sameFolder();
+    const account = this.savedAccount(name);
+    if (!account) return false;
+    if (this.keychainSetting === 'off') throw keychainOff();
+    return !['gone', 'unsaved'].includes(this.reads.access(name, account));
   }
 
   /**
@@ -268,6 +289,7 @@ export class SecretStore {
           );
         } catch (error) {
           const cleared = replaced && id ? await this.keepReplaced(name, replaced, account, id) : true;
+          if (!replaced) this.reads.unsaved(name, account);
           if (isKeychainOff(error)) throw error;
           throw keyNotSaved(cleared);
         }
@@ -290,10 +312,10 @@ export class SecretStore {
           }
           await this.pending.finish(name, id);
         }
+        this.reads.forget(name);
       }
       after?.();
     });
-    this.seen.add(`${this.backend}:${name}`);
   }
 
   /**
@@ -308,8 +330,6 @@ export class SecretStore {
     after?: (confirmed: boolean) => void
   ): Promise<Removed> {
     this.check(name);
-    this.seen.delete(`file:${name}`);
-    this.seen.delete(`keychain:${name}`);
     // `after` runs in the same hold of the key file lock as the removal: once it is
     // confirmed, or once it is waiting (also when the keychain call failed), so no other
     // key change sees the removal without its effect on the list of keys.
@@ -434,20 +454,9 @@ export class SecretStore {
     } catch {}
   }
 
-  /**
-   * Runs a keychain call that is made under the key file lock, a removal's delete
-   * or a save's write (the only two), and notes it as running meanwhile.
-   */
-  private async keychainChange<T>(run: () => Promise<T>) {
-    const lock = this.file.lockPath;
-    changesRunning.set(lock, (changesRunning.get(lock) ?? 0) + 1);
-    try {
-      return await run();
-    } finally {
-      const left = (changesRunning.get(lock) ?? 1) - 1;
-      if (left > 0) changesRunning.set(lock, left);
-      else changesRunning.delete(lock);
-    }
+  /** Runs a keychain call that is made under the key file lock; see `noteChange`. */
+  private keychainChange<T>(run: () => Promise<T>) {
+    return noteChange(this.file.lockPath, run);
   }
 
   /** Removes `name` from the key file, if there is one. The caller holds the key file lock. */
@@ -470,8 +479,6 @@ export class SecretStore {
       const removal = this.pending.entries().get(name);
       if (!removal) return { finished: false };
       if (removal.id !== id || this.removalKind(name, removal) !== 'deletion') throw removalChanged();
-      this.seen.delete(`file:${name}`);
-      this.seen.delete(`keychain:${name}`);
       await this.finishRemoval(name);
       return { finished: true };
     });
@@ -533,7 +540,7 @@ export class SecretStore {
       this.fileOptions
     ).catch((error) => {
       // The lock is held by a key change of this process whose keychain call has not answered.
-      if (error instanceof LumenError && error.code === 'key_file_busy' && changesRunning.has(this.file.lockPath)) {
+      if (error instanceof LumenError && error.code === 'key_file_busy' && changeRunning(this.file.lockPath)) {
         throw keyChangeRunning();
       }
       throw error;
@@ -541,7 +548,6 @@ export class SecretStore {
   }
 
   async useFile() {
-    this.seen.clear();
     await this.locked(async () => {
       this.file.updateHeld((current) => (current ? null : {}));
     });
@@ -550,7 +556,6 @@ export class SecretStore {
   /** Deletes the file and every key in it. */
   async useKeychain() {
     if (this.keychainSetting === 'off') throw keychainOff();
-    this.seen.clear();
     await this.locked(async () => this.file.removeHeld());
   }
 
@@ -597,6 +602,13 @@ export class SecretStore {
     }
   }
 
+  /** The keychain account of the key saved under `name` now, from the record on disk, or null. */
+  private savedAccount(name: SecretName) {
+    const generation = this.generations.get(name);
+    if (!generation) this.reads.forget(name);
+    return generation && this.account(name, generation);
+  }
+
   /** The keychain account of generation `generation` of key `name` in this data folder. */
   private account(name: SecretName, generation: string) {
     return `${this.homeId}:${name}:${generation}`;
@@ -621,6 +633,7 @@ export class SecretStore {
     if (!generation || account !== this.account(name, generation)) return;
     if (restore) this.generations.set(name, restore);
     else this.generations.end(name, generation);
+    this.reads.forget(name);
   }
 
   /**
@@ -672,13 +685,15 @@ export class SecretStore {
     } catch (error) {
       if (isKeychainOff(error)) throw error;
       // The underlying message is dropped: it may include the value being stored.
-      throw new LumenError(
-        'keychain_unavailable',
-        503,
-        'The system keychain could not be used. Nothing was saved to a file instead.'
-      );
+      throw keychainUnavailable();
     }
   }
+}
+
+/** Every key that leaves the store is redacted from text from then on. */
+function known(value: string | null | undefined) {
+  if (value) registerSecret(value);
+  return value || null;
 }
 
 const isKeychainOff = (error: unknown) => error instanceof LumenError && error.code === 'keychain_off';

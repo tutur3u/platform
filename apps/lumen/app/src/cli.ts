@@ -11,6 +11,8 @@ import {
 } from './cli-instance';
 import { keysCommand } from './cli-keys';
 import { mcpCommand } from './mcp/server';
+import { readDocument } from './data/document-child';
+import { READ_COMMAND } from './data/text-extract';
 import { logsCommand } from './cli-logs';
 import { runUpgrade } from './cli-upgrade-runtime';
 import { desktopCommand, skipAutoInstall } from './desktop/install';
@@ -53,7 +55,7 @@ Data is stored in ~/.lumen (set LUMEN_HOME to change it).`;
 async function withAppData<T>(home: string, action: (upgrading: boolean) => T | Promise<T>) {
   keychainMode();
   if (isUpgradeChild(home)) return action(true);
-  return withInstanceLock(home, async () => action(false));
+  return withInstanceLock(home, async () => action(false), true);
 }
 
 function setup(home: string, upgrading: boolean) {
@@ -94,13 +96,13 @@ async function start(home: string, input: string[]) {
     if (reopen(home, desktop)) return;
     const startedAt = processStartedAt(process.pid);
     if (!startedAt) throw new LumenError('pid_start_time', 500, 'Could not read Lumen’s process start time.');
-    const app = openApp(home, { desktop: standalone ? undefined : desktopRuntime(home, port) });
+    const app = openApp(home, { autopilot: true, desktop: standalone ? undefined : desktopRuntime(home, port) });
     let server: ReturnType<typeof startServer> | undefined;
     try {
       const assets = await buildAssets();
       const token = newSessionToken();
       try {
-        server = startServer({ port, token, routes: app.routes, assets, rootProjectId: app.rootProjectId, logger: app.logger });
+        server = startServer({ port, token, routes: app.routes, assets, rootProjectId: app.rootProjectId, startPath: app.startPath, logger: app.logger });
       } catch {
         throw new LumenError('port_in_use', 409, `Port ${port} is busy. Try: ${invocation} start --port ${port + 1}`);
       }
@@ -130,8 +132,16 @@ async function start(home: string, input: string[]) {
   });
 }
 
+/** For commands that work on the first project. None of them turns to another one by itself. */
+function openFirst(home: string) {
+  const app = openApp(home);
+  if (!app.firstDeleted()) return app;
+  app.close();
+  throw new LumenError('workspace_deleted', 410, 'This command uses the first project, which is in Recently deleted. Restore it in Settings, under Workspaces.');
+}
+
 function listCollections(home: string) {
-  const { store, close } = openApp(home);
+  const { store, close } = openFirst(home);
   for (const item of store.listCollections()) {
     console.log(`${item.id}  ${item.name}  (${item.count})`);
   }
@@ -149,7 +159,7 @@ function exportCommand(home: string, args: string[]) {
   if (!format || !id) {
     throw new LumenError('usage', 400, `${invocation} export <collection-id> [--format json|csv] [--out FILE]`);
   }
-  const { store, close } = openApp(home);
+  const { store, close } = openFirst(home);
   const collection = store.getCollection(id);
   const { records } = store.listRecords(id, { limit: LIMITS.records });
   const content = exportCollection(collection, records, format);
@@ -162,6 +172,7 @@ async function main() {
   // Everything Lumen creates is private to its owner.
   process.umask(0o077);
   const [command = 'help', ...args] = process.argv.slice(2);
+  if (standalone && command === READ_COMMAND) return readDocument(args);
   const home = lumenHome();
   switch (command) {
     case 'version':
@@ -188,7 +199,7 @@ async function main() {
       return withAppData(home, () => listCollections(home));
     case 'keys': {
       const secrets = await withAppData(home, () => {
-        const { secrets, close } = openApp(home);
+        const { secrets, close } = openFirst(home);
         close();
         return secrets;
       });

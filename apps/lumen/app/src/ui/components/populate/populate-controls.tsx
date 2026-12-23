@@ -34,7 +34,7 @@ export function Segmented<T extends string>({
   return (
     <div className="space-y-2">
       <p id={id} className="font-medium text-sm">{label}</p>
-      <div role="radiogroup" aria-labelledby={id} className="inline-flex max-w-full flex-wrap gap-1 rounded-lg bg-muted p-1">
+      <div role="radiogroup" aria-labelledby={id} data-segments="" className="inline-flex max-w-full flex-wrap gap-1 bg-muted">
         {options.map((option, index) => {
           const checked = option.value === value;
           return (
@@ -48,7 +48,7 @@ export function Segmented<T extends string>({
               onClick={() => onChange(option.value)}
               onKeyDown={(event) => move(event, index)}
               className={cn(
-                'rounded-md px-3 py-1 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                'px-3 py-1 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 checked ? 'bg-background font-medium text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
               )}
             >

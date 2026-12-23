@@ -17,4 +17,5 @@ export const viIcons = {
   'chat.missingSource': "Không tìm thấy nguồn {n}",
   'chat.citationIn': "Nguồn {n}: {name}, trong {collection}",
   'chat.assistant': "Câu trả lời",
+  'settings.more': 'Tùy chọn khác',
 };

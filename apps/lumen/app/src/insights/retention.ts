@@ -1,19 +1,23 @@
 import { randomUUID } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import { archiveResponse } from '../data/archive';
+import { unnamedFiles } from '../data/named-files';
 import { archiveJson } from '../data/research-export';
 import type { AuditStore } from '../audit/store';
+import { forgetRepeatAnswers } from '../chat/repeat-answers';
 import type { RawStore } from '../data/raw-store';
 import type { Store } from '../db/store';
 import { LumenError } from '../errors';
+import { forgetChatFacts } from '../facts/sources';
 import type { Logger } from '../logs/logger';
 import { RETENTION_CATEGORIES, type RetentionCategory, type RetentionChoice, type RetentionPreview } from './retention-types';
 
 const DAY = 86_400_000;
 const PLAN_TTL = 10 * 60_000;
 const ANALYTICS_BYTES = 'length(provider) + length(model) + length(operation) + length(dataset_id) + length(lens_id) + 64';
-const MEDIA_UNLINKED = `i.kind = 'media' AND NOT EXISTS (SELECT 1 FROM record_versions v WHERE v.raw_id = i.id)
-  AND NOT EXISTS (SELECT 1 FROM raw_reviews r WHERE r.raw_id = i.id)`;
+/** Pictures and sound that no record came from, that wait for no review, and that were uploaded and last added again before a time. */
+const MEDIA_OLD = `i.kind = 'media' AND i.ts < ?1 AND b.created_at < ?1
+  AND i.id NOT IN (SELECT raw_id FROM record_versions WHERE raw_id IS NOT NULL) AND i.id NOT IN (SELECT raw_id FROM raw_reviews)`;
 const DEFAULTS: Record<RetentionCategory, RetentionChoice> = {
   logs: 90, usage: 'forever', analytics: 'forever', audit: 'forever', versions: 'forever',
   snapshots: 'forever', chat: 'forever', media: 'forever',
@@ -23,7 +27,10 @@ const TABLES = {
   analytics: { table: 'insight_daily', date: 'ts', bytes: '104' },
   audit: { table: 'audit_events', date: 'ts', bytes: 'length(action) + coalesce(length(entity), 0) + 158' },
   versions: { table: 'record_versions', date: 'ts', bytes: "length(CAST(data AS BLOB)) + coalesce(length(CAST(fields AS BLOB)), 0) + 96",
-    protect: 'id NOT IN (SELECT max(id) FROM record_versions GROUP BY record_id)' },
+    // The last deletion of a moved record names a version of the one that took its place. Deleting for good finds both by it.
+    protect: `id NOT IN (SELECT max(id) FROM record_versions GROUP BY record_id) AND id NOT IN (
+      SELECT p.id FROM record_versions v JOIN record_versions p ON p.id = v.base_version AND p.record_id != v.record_id
+      WHERE v.deleted = 1 AND v.id IN (SELECT max(id) FROM record_versions GROUP BY record_id))` },
   snapshots: { table: 'dataset_snapshots', date: 'ts', bytes: 'length(CAST(body AS BLOB))' },
   chat: { table: 'chat_threads', date: 'updated_at', bytes: `length(title) + coalesce((
     SELECT sum(length(CAST(question AS BLOB)) + length(CAST(answer AS BLOB)) + length(sources))
@@ -123,10 +130,14 @@ export class RetentionService {
     ]);
   }
 
+  /** Old media that no saved text shows as a file. The texts are read once, however many files there are. */
   private mediaBefore(cutoff: number) {
-    return this.db.query(`SELECT i.id, i.title, i.mime, i.hash, i.ts, b.bytes
-      FROM raw_inputs i JOIN raw_blobs b ON i.hash = b.hash WHERE ${MEDIA_UNLINKED} AND i.ts < ?`)
+    const old = this.db.query(`SELECT i.id, i.title, i.mime, i.hash, i.ts, b.bytes
+      FROM raw_inputs i JOIN raw_blobs b ON i.hash = b.hash WHERE ${MEDIA_OLD} ORDER BY i.rowid`)
       .all(cutoff) as { id: string; title: string; mime: string; hash: string; ts: number; bytes: number }[];
+    const unused = unnamedFiles(old.map((item) => item.id), () =>
+      this.db.query("SELECT data FROM record_versions WHERE instr(data, 'file')").iterate() as Iterable<{ data: string }>);
+    return old.filter((item) => unused.has(item.id));
   }
 
   confirm(token: string) {
@@ -153,9 +164,12 @@ export class RetentionService {
   private stats(category: RetentionCategory, cutoff: number, includeProtected: boolean): Stat {
     if (category === 'logs') return this.logger.retention(cutoff);
     if (category === 'media') {
-      const condition = includeProtected ? "i.kind = 'media'" : MEDIA_UNLINKED;
+      if (!includeProtected) {
+        const old = this.mediaBefore(cutoff);
+        return { count: old.length, bytes: old.reduce((sum, item) => sum + item.bytes, 0), last: old.at(-1)?.id ?? null };
+      }
       return this.db.query(`SELECT count(*) AS count, coalesce(sum(b.bytes), 0) AS bytes, max(i.rowid) AS last
-        FROM raw_inputs i JOIN raw_blobs b ON i.hash = b.hash WHERE ${condition} AND i.ts < ?`).get(cutoff) as Stat;
+        FROM raw_inputs i JOIN raw_blobs b ON i.hash = b.hash WHERE i.kind = 'media' AND i.ts < ?`).get(cutoff) as Stat;
     }
     if (category === 'analytics') {
       const stats = (table: 'insight_daily' | 'usage_daily', bytes: string) => this.db.query(
@@ -176,7 +190,7 @@ export class RetentionService {
     if (category === 'audit') return this.audit.prune(cutoff);
     if (category === 'media') {
       const { removed, unlinked } = this.db.transaction(() => {
-        const candidates = this.db.query(`SELECT i.id, i.hash FROM raw_inputs i WHERE ${MEDIA_UNLINKED} AND i.ts < ?`).all(cutoff) as { id: string; hash: string }[];
+        const candidates = this.mediaBefore(cutoff);
         const unlinked = new Set<string>();
         for (const row of candidates) {
           this.db.query('DELETE FROM raw_inputs WHERE id = ?').run(row.id);
@@ -191,6 +205,16 @@ export class RetentionService {
     if (category === 'analytics') {
       return this.db.transaction(() => this.db.query('DELETE FROM insight_daily WHERE ts < ?').run(cutoff).changes
         + this.db.query('DELETE FROM usage_daily WHERE ts < ?').run(cutoff).changes)();
+    }
+    if (category === 'chat') {
+      // The same as when one chat is deleted by hand: what was quoted from it goes along.
+      return this.db.transaction(() => {
+        const old = this.db.query('SELECT id FROM chat_threads WHERE updated_at < ?').all(cutoff) as { id: string }[];
+        for (const { id } of old) forgetChatFacts(this.db, id);
+        const { changes } = this.db.query('DELETE FROM chat_threads WHERE updated_at < ?').run(cutoff);
+        if (old.length) forgetRepeatAnswers(this.store);
+        return changes;
+      }).immediate();
     }
     const config = TABLES[category];
     const protect = 'protect' in config ? ` AND ${config.protect}` : '';

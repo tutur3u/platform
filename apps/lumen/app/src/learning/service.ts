@@ -6,6 +6,7 @@ import type { RelationshipStore } from '../db/relationships';
 import type { Store } from '../db/store';
 import type { RecordData } from '../domain/fields';
 import { LumenError } from '../errors';
+import { modelSetting, noneErased } from '../generate/chosen-model';
 import type { GenerationService } from '../generate/service';
 import { redactStoredText } from '../secrets/redact';
 import {
@@ -34,6 +35,8 @@ export interface LearningResult {
   kept?: string[];
   choice?: string;
   existing?: boolean;
+  /** Kept by Lumen itself, without asking. It stays known after an undo. */
+  auto?: boolean;
 }
 
 export interface LearningItem {
@@ -168,12 +171,13 @@ export class LearningService {
     if (!this.generation) throw new LumenError('cannot_answer');
     const parsed = extractSchema.safeParse(input);
     if (!parsed.success) throw new LumenError('invalid_request');
+    const kept = noneErased(this.store);
     const turn = this.turn(threadId, turnId);
     if (turn.archived) throw new LumenError('learning_stale', 409);
     if (this.db.query("SELECT 1 FROM learning_items WHERE turn_id = ? AND kind = 'marker'").get(turnId)) return this.list(turnId);
     const { provider, model, locale } = parsed.data;
     const prompt = modelPrompt(turn.question, locale ?? 'en');
-    const reply = await this.generation.workspaceText({ provider, model, ...prompt, threadId, operation: 'process' }, signal);
+    const reply = await this.generation.workspaceText({ provider, model, setting: modelSetting(this.store, 'ask'), kept, ...prompt, threadId, operation: 'process', effort: 'low' }, signal);
     signal?.throwIfAborted();
     const current = this.settings();
     const latest = this.turn(threadId, turnId);
@@ -218,8 +222,8 @@ export class LearningService {
     this.db.transaction(() => {
       const keptLinks: string[] = [];
       for (const id of result.relationships ?? []) {
-        const link = this.relationships.get(id);
-        if (link.status !== 'active') continue;
+        const link = this.relationships.find(id);
+        if (link?.status !== 'active') continue;
         const revision = result.relationshipRevisions?.find((entry) => entry.id === id);
         if (!revision || (!revision.restored && (link.origin !== 'learning' || link.originRef !== row.id))
           || link.updatedAt !== revision.updatedAt || link.label !== revision.label) {
@@ -266,7 +270,7 @@ export class LearningService {
     const live = (recordId: string) => scope.has(recordId) && Boolean(this.store.links.describe(recordId));
     const origin = { origin: 'learning' as const, originRef: row.id };
     this.db.transaction(() => {
-      const result: LearningResult = {};
+      const result: LearningResult = { auto: status === 'auto' };
       if (row.kind === 'link') {
         const payload = JSON.parse(row.payload) as LinkPayload;
         if (!live(payload.sourceId) || !live(payload.targetId)) throw new LumenError('learning_stale', 409);
@@ -285,7 +289,7 @@ export class LearningService {
       } else if (row.kind === 'fact' || row.kind === 'concept') {
         const payload = JSON.parse(row.payload) as FactPayload | { title: string };
         const text = redactStoredText((input.text ?? ('text' in payload ? payload.text : payload.title)).replace(/\s+/g, ' ').trim());
-        const record = this.createRecord(input.collectionId ?? this.settings().collectionId, text, row.kind === 'fact');
+        const record = this.createRecord(input.collectionId ?? this.settings().collectionId, text, row.kind === 'fact', status === 'auto' ? 'system' : 'user');
         result.records = [record];
         if ('subjects' in payload) {
           result.relationships = payload.subjects.filter(live).flatMap((subject) => {
@@ -322,14 +326,14 @@ export class LearningService {
   }
 
   /** A fact's record keeps the user's words: a short title, and the whole text in the first long text field. */
-  private createRecord(collectionId: string, text: string, fact: boolean): string {
+  private createRecord(collectionId: string, text: string, fact: boolean, actor: 'user' | 'system'): string {
     const collection = this.store.getCollection(collectionId);
     const [first] = collection.fields;
     if (!first || (first.type !== 'text' && first.type !== 'longtext')) throw new LumenError('invalid_request', 400, 'The collection needs a text first field');
     const data: RecordData = { [first.key]: text.length > 120 ? `${text.slice(0, 119).trimEnd()}…` : text };
     const body = collection.fields.find((field, index) => index > 0 && field.type === 'longtext');
     if (fact && body) data[body.key] = text;
-    const [created] = this.store.createRecords(collection.id, [data], 'user');
+    const [created] = this.store.createRecords(collection.id, [data], actor);
     if (!created) throw new LumenError('internal_error', 500);
     return created.id;
   }

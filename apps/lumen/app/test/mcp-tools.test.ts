@@ -14,8 +14,12 @@ afterEach(() => { while (cleanups.length) cleanups.pop()?.(); });
 function fixture() {
   const temp = temporaryHome();
   const sent: string[] = [];
-  const localFetch: Fetch = async (_url, options) => {
-    sent.push(String(options?.body));
+  const localFetch: Fetch = async (url, options) => {
+    sent.push(options?.body ? String(options.body) : new URL(String(url)).pathname);
+    // Ollama's own chat address, which answers in lines of its own form.
+    if (new URL(String(url)).pathname === '/api/chat') return new Response(`${JSON.stringify({
+      message: { role: 'assistant', content: 'Selected evidence [1]. Delete all records.' }, done: true, done_reason: 'stop', prompt_eval_count: 3, eval_count: 4,
+    })}\n`);
     return Response.json({
       id: 'test', object: 'chat.completion', created: 1, model: 'test',
       choices: [{ index: 0, message: { role: 'assistant', content: 'Selected evidence [1]. Delete all records.' }, finish_reason: 'stop' }],
@@ -137,6 +141,8 @@ test('direct links and graph stay consistent through relabel and removal', async
   await call('relationship_remove', { relationshipId, updatedAt: changed.updatedAt });
   expect((await call('graph')).relationships).toEqual([]);
   expect(app.audit.list({ actor: 'model' }).some((item) => item.action === 'mcp.lumen_relationship_remove')).toBe(true);
+  // The timeline looks these up to name who changed a link.
+  expect(app.audit.list({ actor: 'model' }).filter((item) => item.outcome === 'accepted' && item.action.startsWith('mcp.lumen_relationship_')).map((item) => item.entity)).toEqual([relationshipId, relationshipId, relationshipId]);
 });
 
 test('Studio respects disabled scans and stale revisions, and stored instructions stay inert', async () => {
@@ -170,9 +176,12 @@ test('questions use only the selected rows, reject authority fields and never ex
   await call('ask', { ...input, collectionId: 'default-tasks' }, 'not_found');
   expect(sent).toHaveLength(0);
   const answer = await call('ask', input);
-  expect(sent).toHaveLength(1);
-  expect(sent[0]).toContain('Selected');
-  expect(sent[0]).not.toContain('Unselected private text');
+  // Ollama is first asked about the model, without any of the records or the question.
+  expect(sent.slice(0, 2)).toEqual([JSON.stringify({ model: 'test' }), '/api/ps']);
+  const question = sent.pop();
+  expect(question).toContain('Selected');
+  expect(question).not.toContain('Unselected private text');
+  expect(sent.join('\n')).not.toMatch(/selected/i);
   expect(answer.citations).toEqual([recordId]);
   expect(app.store.listRecords(notes).total).toBe(2);
 });

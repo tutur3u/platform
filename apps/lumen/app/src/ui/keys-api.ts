@@ -1,4 +1,5 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
+import type { KeyAccess } from '../secrets/key-reads';
 import { api } from './api';
 
 export interface KeySlotStatus {
@@ -14,12 +15,20 @@ export interface ProviderKeys {
   label: string;
   /** The key calls use, or null when none is chosen. */
   active: string | null;
+  /** What this run of Lumen knows of the key in use; null without a keychain entry. */
+  access?: KeyAccess | null;
   slots: KeySlotStatus[];
 }
 
 export interface KeyStatus {
   store: 'keychain' | 'file';
+  /** `off`: turned off with LUMEN_KEYCHAIN, so only the file can hold keys. */
+  keychain: 'on' | 'off';
   available: boolean;
+  /** Lumen runs on macOS, whose prompt has an Always Allow button. */
+  mac?: boolean;
+  /** The one-time notice about a change of signature is due. */
+  notice?: boolean;
   /** `damaged`: the list of keys cannot be read, so no key is used for any provider. */
   slots: 'ok' | 'damaged';
   keys: { name: string; label: string; set: boolean; pending: boolean }[];
@@ -56,6 +65,9 @@ export const refreshAfterKeyChange = (client: QueryClient) =>
   Promise.all(
     [['keys'], ['meta'], ['model-catalog'], ['local-provider']].map((queryKey) => client.invalidateQueries({ queryKey }))
   );
+
+/** Lets the system ask for the key in use for `provider`. Resolves once Lumen may use it. */
+export const allowKey = (provider: string) => api(`/api/keys/${encodeURIComponent(provider)}/allow`, { method: 'POST' });
 
 export async function chooseKey(client: QueryClient, provider: string, slot: string) {
   await api(`/api/keys/${encodeURIComponent(provider)}/active`, { method: 'PUT', body: { slot } });

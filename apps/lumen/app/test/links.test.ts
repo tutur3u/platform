@@ -145,6 +145,12 @@ describe('graph and titles', () => {
     const graph = app.store.links.graph('default-notes');
     expect(graph.nodes.map((node) => node.title).sort()).toEqual(['Alpha', 'Beta']);
     expect(graph.edges).toEqual([{ source: a!.id, target: b!.id, field: 'body' }]);
+    expect(graph.nodes[0]).not.toHaveProperty('status');
+    app.store.createRecords('default-tasks', [{ title: 'Call', status: 'todo', due_date: '2026-12-24' }]);
+    expect(app.store.links.graph('default-tasks').nodes[0]).toMatchObject({ title: 'Call', status: 'todo', date: '2026-12-24', updatedAt: expect.any(Number) });
+    app.store.createRecords('default-notes', [{ title: 'Tagged', body: '', tags: 'garden, Sound' }]);
+    expect(app.store.links.graph('default-notes').nodes.find((node) => node.title === 'Tagged')?.tags).toEqual(['garden', 'Sound']);
+    expect(graph.nodes[0]).not.toHaveProperty('tags');
     expect(app.store.links.titles('alp').map((item) => item.title)).toEqual(['Alpha']);
     expect(app.store.links.titles('%').length).toBe(0);
     expect(app.store.links.neighbours([a!.id])).toEqual([b!.id]);
@@ -179,9 +185,9 @@ describe('export and import of linked data', () => {
     expect(engine2!.data.owners).toBe(ada2!.id);
     expect(target.store.links.links(engine2!.id).outgoing[0]?.record?.title).toBe('Ada');
 
-    // Importing into the same database again makes a second, independent copy.
-    importData(target.store, content);
-    expect(target.store.listCollections().filter((item) => item.name === 'Projects')).toHaveLength(2);
+    // Asked to add everything again, it makes a second, independent copy.
+    importData(target.store, content, 'add');
+    expect(target.store.listCollections().filter((item) => item.name.startsWith('Projects')).map((item) => item.name)).toEqual(['Projects', 'Projects (imported)']);
   });
 
   test('a relation into a collection missing from the snapshot becomes text without values', () => {

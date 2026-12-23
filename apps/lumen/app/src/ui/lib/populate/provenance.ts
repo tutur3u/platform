@@ -4,6 +4,7 @@
  * synthetic flag. Clearing this browser's history only removes the run details.
  */
 import { readPreference, writePreference } from '../../preferences';
+import { holdsWords } from '../word-memory';
 import type { ResearchSummary } from './analysis';
 import { normalizeSettings, type PopulateSettings } from './plan';
 import type { StopReason } from './runner';
@@ -87,7 +88,9 @@ export function rememberPopulateModel(provider: string, model: string, store: Pr
   store.write(`lumen.populate.models.${provider}`, JSON.stringify(models));
 }
 
-const sessionTitles = new WeakMap<PreferenceStore, { runId: string; collectionId: string; title: string }[]>();
+let sessionTitles = new WeakMap<PreferenceStore, { runId: string; collectionId: string; title: string }[]>();
+// Titles of saved records are read again for the next run; only samples that were never saved are no longer avoided.
+holdsWords({ clear() { sessionTitles = new WeakMap(); } });
 
 const isRun = (value: unknown): value is PopulateRunRecord => {
   const run = value as PopulateRunRecord;

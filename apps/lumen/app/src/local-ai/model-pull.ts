@@ -8,6 +8,7 @@ import type { Fetch } from '../net/pinned-fetch';
 import { isSafeLocalModelId, isSafePullModelName, type ModelPurpose } from './catalog';
 import { verifyArtifact } from './download';
 import type { JobContext, ProgressPhase } from './jobs';
+import { kindFromName } from './model-facts';
 import type { RuntimeId } from './runtime-artifacts';
 
 const LM_GEMMA_FILE = 'embeddinggemma-2-Q8_0.gguf';
@@ -40,6 +41,9 @@ export function classifyOllamaPhase(status?: string): ProgressPhase | undefined 
 }
 
 /** Validates one NDJSON progress line from Ollama's `/api/pull` stream without echoing server text. */
+/** How Ollama says that it could not reach the place it downloads from. */
+const OFFLINE = /no such host|dial tcp|network is (?:unreachable|down)|connection (?:refused|reset)|i\/o timeout|TLS handshake timeout/i;
+
 export function parseOllamaProgressLine(line: string): OllamaProgressUpdate {
   let parsed: unknown;
   try {
@@ -48,6 +52,8 @@ export function parseOllamaProgressLine(line: string): OllamaProgressUpdate {
     throw new LumenError('local_model_request_failed', 502);
   }
   const result = ollamaProgress.safeParse(parsed);
+  // Only the cause is told. The text itself is never shown, stored or logged.
+  if (result.success && result.data.error && OFFLINE.test(result.data.error.slice(0, 4_000))) throw new LumenError('local_download_offline', 502);
   if (!result.success || result.data.error) throw new LumenError('local_model_request_failed', 502);
   const { status, digest, completed, total } = result.data;
   return {
@@ -75,14 +81,17 @@ export function assertLoopback(baseURL: string) {
 }
 
 export async function pullModel(
-  id: RuntimeId, baseURL: string, model: string, purpose: ModelPurpose, job: JobContext, fetcher?: Fetch
+  id: RuntimeId, baseURL: string, model: string, purpose: ModelPurpose, job: JobContext, fetcher?: Fetch, use = true
 ) {
   const request = localRequest(baseURL, job.signal, fetcher);
+  // Lumen's own embedding model is always checked against its known contents.
+  const check = use || model === GEMMA[id];
   if (id === 'ollama') {
     await pullOllama(request, model, job);
-    return useOllama(request, model, purpose);
+    return check ? useOllama(request, model, purpose) : model;
   }
   await pullLmStudio(request, model, job);
+  if (!check) return model;
   return useLmStudio(request, model, purpose);
 }
 
@@ -172,7 +181,7 @@ async function useOllama(request: Request, model: string, purpose: ModelPurpose)
   const show = z.object({ capabilities: z.array(z.string()).optional() })
     .parse(await (await request('/api/show', { model })).json());
   const capability = purpose === 'embeddings' ? 'embedding' : 'completion';
-  if (show.capabilities && !show.capabilities.includes(capability)) throw new LumenError('local_model_purpose', 409);
+  if (show.capabilities ? !show.capabilities.includes(capability) : purpose !== 'embeddings' && kindFromName(model) === 'embedding') throw new LumenError('local_model_purpose', 409);
   return model;
 }
 

@@ -1,6 +1,6 @@
 /* The Tuturuuu design system: its tokens, base styles and components. */
 @import '@tuturuuu/ui/globals.css';
-/* Bundled here: sonner's own style element is refused by the page's Content Security Policy. */
+/* Bundled here: the page's Content Security Policy refuses sonner's own style element, so bundled-styles.ts leaves it out. */
 @import 'sonner/dist/styles.css';
 
 /* The published UI package supplies primitive components and Tailwind tokens. */
@@ -12,6 +12,7 @@
 @import './sorbet/sorbet-components.css';
 @import './sorbet/settings-shell.css';
 @import './classic.css';
+@import './graph.css';
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/nunito';
 @import 'katex/dist/katex.min.css';
@@ -20,6 +21,13 @@
 @source '../../node_modules/streamdown/dist/*.js';
 @source '../../node_modules/@streamdown/code/dist/*.js';
 @source '../../node_modules/@streamdown/math/dist/*.js';
+
+/* The package has no utilities for these three, so text-success, bg-warning/10 and ring-info drew nothing. */
+@theme inline {
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+}
 
 html,
 body,
@@ -71,8 +79,24 @@ body,
   white-space: nowrap;
 }
 
+/* The list is as wide as its field up to a limit, and its entries end with it, so the tick at their end is seen. */
 [data-slot='select-content'] {
-  max-width: min(24rem, var(--radix-select-content-available-width, calc(100vw - 1rem)));
+  --select-most: min(24rem, var(--radix-select-content-available-width, calc(100vw - 1rem)));
+  min-width: max(8rem, min(var(--select-most), var(--radix-select-trigger-width, 0px)));
+  max-width: var(--select-most);
+}
+
+[data-slot='select-content'] [data-radix-select-viewport] {
+  min-width: 0;
+}
+
+/* Radix's own rule for this is refused too: a long list scrolls with the arrows at its ends, without a scrollbar. */
+[data-radix-select-viewport] {
+  scrollbar-width: none;
+}
+
+[data-radix-select-viewport]::-webkit-scrollbar {
+  display: none;
 }
 
 [data-slot='dropdown-menu-content'],
@@ -81,25 +105,39 @@ body,
 }
 
 [data-slot='dialog-overlay'],
-[data-slot='alert-dialog-overlay'] {
+[data-slot='alert-dialog-overlay'],
+[data-slot='sheet-overlay'],
+[data-slot='drawer-overlay'],
+[data-slot='sidebar-backdrop'] {
   background-color: var(--sorbet-scrim);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+/* A dialog over another one blurs everything behind it, so the first blur would only add work. */
+:is([data-slot='dialog-overlay'], [data-slot='alert-dialog-overlay'], [data-slot='sheet-overlay'], [data-slot='drawer-overlay']):has(
+    ~ :is([data-slot='dialog-overlay'], [data-slot='alert-dialog-overlay'], [data-slot='sheet-overlay'], [data-slot='drawer-overlay'])
+  ) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  [data-slot='dialog-overlay'],
+  [data-slot='alert-dialog-overlay'],
+  [data-slot='sheet-overlay'],
+  [data-slot='drawer-overlay'],
+  [data-slot='sidebar-backdrop'] {
+    background-color: rgb(0 0 0 / 0.72);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 [data-slot='dialog-content'],
 [data-slot='alert-dialog-content'] {
   border-radius: var(--dialog-radius, var(--radius-xl));
   box-shadow: var(--sorbet-shadow-lg);
-}
-
-.embedding-source[data-slot='select-trigger'] {
-  height: auto;
-  min-height: 2.25rem;
-}
-
-.embedding-source[data-slot='select-trigger'] > [data-slot='select-value'] {
-  white-space: normal;
-  overflow-wrap: anywhere;
-  text-align: start;
 }
 
 .lumen-markdown pre,
@@ -140,6 +178,42 @@ body,
 
 .lumen-markdown li::marker {
   color: var(--muted-foreground);
+}
+
+/* Changed words: a line under or through them tells them apart without colour. */
+.lumen-added,
+.lumen-removed {
+  border-radius: 0.1875rem;
+  padding-inline: 0.0625rem;
+  color: var(--foreground);
+  background: color-mix(in oklab, var(--green) 18%, transparent);
+  text-decoration: underline 1.5px color-mix(in oklab, var(--green) 80%, var(--foreground));
+  text-underline-offset: 0.2em;
+}
+
+.lumen-removed {
+  background: color-mix(in oklab, var(--red) 16%, transparent);
+  text-decoration: line-through 1.5px color-mix(in oklab, var(--red) 80%, var(--foreground));
+}
+
+/* Headings inside a record stay below the record's own title. */
+.lumen-record-text :is(h1, h2, h3, h4, h5, h6) {
+  margin-block: 0.875rem 0.25rem;
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+}
+
+.lumen-record-text h1 {
+  font-size: 1rem;
+}
+
+.lumen-record-text h2 {
+  font-size: 0.9375rem;
+}
+
+.lumen-record-text > :first-child:is(h1, h2, h3, h4, h5, h6),
+.lumen-record-text > :first-child > :is(h1, h2, h3, h4, h5, h6):first-child {
+  margin-block-start: 0;
 }
 
 /* A source reference: the record's collection icon and its number, sized to sit inside a line. */
@@ -197,6 +271,16 @@ body,
   line-height: 0;
 }
 
+/* Messages rise above the actions on selected records, so neither covers the other. */
+body:has(.selection-bar) [data-sonner-toaster][data-y-position='bottom'] {
+  bottom: 5rem !important;
+}
+@media (max-width: 640px) {
+  body:has(.selection-bar) [data-sonner-toaster][data-y-position='bottom'] {
+    bottom: 9rem !important;
+  }
+}
+
 .tour-target {
   outline: 2px solid var(--ring);
   outline-offset: 3px;
@@ -207,4 +291,71 @@ html.reduce-motion, html.reduce-motion *, html.reduce-motion *::before, html.red
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
+}
+
+/* One note, formatted as it is written. */
+.lumen-note { flex: 1; min-height: 16rem; padding: 0.75rem 0 1.5rem; outline: none; line-height: 1.65; overflow-wrap: anywhere; }
+/* The editor's own rules, kept here because pages may not add styles of their own. */
+.ProseMirror { position: relative; white-space: pre-wrap; white-space: break-spaces; font-variant-ligatures: none; }
+.ProseMirror [contenteditable='false'] { white-space: normal; }
+.ProseMirror [contenteditable='false'] [contenteditable='true'], .ProseMirror pre { white-space: pre-wrap; }
+img.ProseMirror-separator { display: inline !important; width: 0 !important; height: 0 !important; margin: 0 !important; border: none !important; }
+.ProseMirror-gapcursor { display: none; position: absolute; margin: 0; pointer-events: none; }
+.ProseMirror-gapcursor::after { content: ''; display: block; position: absolute; top: -2px; width: 20px; border-top: 1px solid currentColor; }
+.ProseMirror-focused .ProseMirror-gapcursor { display: block; }
+.ProseMirror-hideselection * { caret-color: transparent; }
+.ProseMirror-hideselection *::selection { background: transparent; }
+.lumen-note > * + * { margin-top: 0.6em; }
+.lumen-note h1 { font-size: 1.5rem; font-weight: 650; line-height: 1.3; margin-top: 1.1em; }
+.lumen-note h2 { font-size: 1.25rem; font-weight: 650; line-height: 1.35; margin-top: 1.1em; }
+.lumen-note :is(h3, h4, h5, h6) { font-size: 1.0625rem; font-weight: 650; margin-top: 1em; }
+.lumen-note ul { list-style: disc; padding-inline-start: 1.5rem; }
+.lumen-note ol { list-style: decimal; padding-inline-start: 1.5rem; }
+.lumen-note ul[data-type='taskList'] { list-style: none; padding: 0; }
+.lumen-note ul[data-type='taskList'] li { display: flex; gap: 0.625rem; }
+.lumen-note ul[data-type='taskList'] li > div { flex: 1; min-width: 0; }
+.lumen-note ul[data-type='taskList'] input { appearance: none; display: grid; place-items: center; width: 1.0625rem; height: 1.0625rem; margin-top: 0.3em; border: 1px solid var(--input); border-radius: 4px; }
+.lumen-note ul[data-type='taskList'] input:checked { border-color: var(--primary); background: var(--primary); }
+.lumen-note ul[data-type='taskList'] input:checked::before { content: ''; width: 0.7rem; height: 0.7rem; background: var(--primary-foreground); clip-path: polygon(14% 47%, 4% 58%, 38% 90%, 97% 22%, 86% 12%, 37% 69%); }
+.lumen-note ul[data-type='taskList'] input:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.lumen-note ul[data-type='taskList'] li[data-checked='true'] > div { color: var(--muted-foreground); }
+.lumen-note blockquote { padding-inline-start: 1rem; border-inline-start: 2px solid var(--border); color: var(--muted-foreground); }
+.lumen-note a, .lumen-wikilink { color: var(--primary); text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 0.2em; }
+.lumen-linkmark { font-size: 0; }
+.ProseMirror-focused .lumen-linkmark-open { font-size: inherit; opacity: 0.5; }
+.lumen-note :not(pre) > code { padding: 0.1em 0.35em; border-radius: 0.3rem; background: var(--muted); font-size: 0.9em; }
+.lumen-note pre { padding: 0.875rem 1rem; overflow-x: auto; border-radius: 0.6rem; background: var(--muted); font-size: 0.875rem; }
+.lumen-note hr { margin: 1.5rem 0; border: 0; border-top: 1px solid var(--border); }
+.lumen-note .tableWrapper { overflow-x: auto; }
+.lumen-note table { width: 100%; border-collapse: collapse; }
+.lumen-note :is(th, td) { min-width: 6rem; padding: 0.375rem 0.625rem; border: 1px solid var(--border); text-align: start; vertical-align: top; }
+.lumen-note th { background: var(--muted); font-weight: 600; }
+.lumen-note .is-editor-empty:first-child::before { float: left; height: 0; color: var(--muted-foreground); content: attr(data-placeholder); pointer-events: none; }
+
+/* What a browser draws inside a field of its own: arrows on numbers, and the button that empties a search. */
+input[type='number'] { appearance: textfield; }
+input[type='number']::-webkit-inner-spin-button, input[type='number']::-webkit-outer-spin-button { appearance: none; margin: 0; }
+input[type='search']::-webkit-search-cancel-button {
+  appearance: none; width: 0.75rem; height: 0.75rem; margin-inline-start: 0.375rem; background: var(--muted-foreground); cursor: pointer;
+  clip-path: polygon(12% 0, 50% 38%, 88% 0, 100% 12%, 62% 50%, 100% 88%, 88% 100%, 50% 62%, 12% 100%, 0 88%, 38% 50%, 0 12%);
+}
+
+/* Something moves while a request is read, so a bar at 0% does not look finished or stuck. */
+.find-working::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 30%;
+  background: linear-gradient(90deg, transparent, var(--primary), transparent);
+  opacity: 0.6;
+  animation: find-working 1.6s ease-in-out infinite;
+}
+
+@keyframes find-working {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(334%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .find-working::after { width: 6%; animation: none; }
 }

@@ -1,380 +1,442 @@
-import { ArrowLeft, Maximize, Minus, Plus } from '@tuturuuu/icons/lucide';
+import { Maximize, Minus, Plus } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
-import { type KeyboardEvent, type PointerEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { HistoricalEdge } from '../../data/relationship-history';
+import { cn } from '@tuturuuu/utils/format';
+import { type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useI18n } from '../i18n';
-import { collectionTone, type GraphLayout, type PlacedNode } from '../lib/graph-layout';
 import {
-  type Camera, constrain, HOME, type Marker, packAreas, projectAreas, projectEdges, shortLabel, visiblePath, zoomAt,
-} from '../lib/graph-projection';
-import { directLabel } from '../lib/graph-relationships';
+  bubbleRadius, type Camera, drawnRadius, fitUnder, frameFocus, isCollapsed, moveCamera, pick, project, step, type Target, targetKey, zoomRange,
+} from '../lib/graph-camera';
+import { drawGraph, type Ink, readInk } from '../lib/graph-draw';
+import { type GroupTitle } from '../lib/graph-arrange';
+import { readGlyph } from '../lib/graph-glyphs';
+import {
+  type GraphLayout, type GraphPart, layoutAspect, layoutGraph, layoutWidth, type LayoutOptions, type PlacedGroup, type PlacedNode, showPart, type SuggestedEdge,
+} from '../lib/graph-layout';
+import { useFade, useGlide, useMorph } from '../lib/graph-motion';
+import type { Collection, Graph } from '../types';
+import { CollectionIcon } from './collection-icon';
+import { GraphOverview } from './graph-overview';
+import { GraphTooltip } from './graph-tooltip';
 
+/** How long a press of a zoom button takes, in milliseconds. */
+const QUICK = 180;
+/** The height a row of bars takes at the top, in pixels, and the width from which two bars share a row. */
+const BAR = 52;
+const SHARED = 656;
+const NO_SUGGESTIONS: SuggestedEdge[] = [];
 type Point = { x: number; y: number };
-type Step = { camera: Camera; key: string; name: string; fit: number };
+const ARROWS: Record<string, [number, number]> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
 
-export function GraphCanvas(props: {
-  layout: GraphLayout;
+/** Every record as a point near the ones it links to, with details on hover or keyboard focus. */
+export function GraphCanvas({ graph, linkedOnly, projects, order, collections, matches = null, part, view = '', focus = null, selected, jump, fullscreen, row, arrangement = 'groups', suggestions = NO_SUGGESTIONS, titleOf, live = false, onOpen, onFocus, embedded, className, children, types }: {
+  graph: Graph;
   order: string[];
-  names: Map<string, string>;
-  matches: Set<string> | null;
-  hover: string | null;
-  onHover: (id: string | null) => void;
-  onOpen: (node: PlacedNode, target?: SVGGElement) => void;
-  label: string;
-  resetLabel: string;
-  untitled: string;
-  edgeHistory?: HistoricalEdge[];
-  suggestedLabel: (words: string[]) => string;
-  directLabel: (label: string) => string;
-  /** Saves a suggested connection as a direct link; absent while a past frame is shown. */
-  onAccept?: (source: PlacedNode, target: PlacedNode) => void;
-}) {
-  const { layout, order, names, matches, hover, onHover, onOpen } = props;
-  const { t } = useI18n();
-  const svg = useRef<SVGSVGElement>(null);
+  collections: Collection[];
+  matches?: Set<string> | null;
+  /** What the filters leave. A new `view` shows all of it again. */
+  part?: GraphPart | null;
+  view?: string;
+  /** The records in focus; the rest is faded. */
+  focus?: Set<string> | null;
+  selected?: string;
+  /** A record to go to. Each new object is one jump. */
+  jump?: { id: string };
+  /** Fills the window: the picture and the view stay as they were. */
+  fullscreen?: boolean;
+  /** The page has a row of its own over the top edge, and this is what it shows. The map and what floats on it keep clear of it. */
+  row?: string;
+  onOpen: (node: PlacedNode) => void;
+  /** Links a model suggested, drawn apart from the saved ones. */
+  suggestions?: SuggestedEdge[];
+  /** The name of a box that no record names. */
+  titleOf?: (title: GroupTitle) => string;
+  /** The records are as they are now, so their text can be looked up. */
+  live?: boolean;
+  /** Focus on what is within some steps of a record; 0 shows everything again. */
+  onFocus?: (node: PlacedNode | undefined, steps: number) => void;
+  /** Part of a page that scrolls: a plain scroll moves the page, and a pinch or a modifier zooms. */
+  embedded?: boolean;
+  className?: string;
+  /** Controls over the top left corner. */
+  children?: ReactNode;
+  /** The types, over the top right corner. The map keeps clear of them. */
+  types?: ReactNode;
+} & Omit<LayoutOptions, 'aspect'>) {
+  const { t, optionLabel } = useI18n();
+  const box = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
   const help = useId();
-  const grid = useId();
-  const [size, setSize] = useState({ width: 800, height: 480 });
-  const [view, setView] = useState({ layout, camera: HOME, path: [] as Step[] });
-  const [highlight, setHighlight] = useState<string>();
-  if (view.layout !== layout) {
-    setView({ layout, camera: HOME, path: [] });
-    setHighlight(undefined);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [ink, setInk] = useState<Ink>();
+  // Full screen changes the room, not the picture, so every record stays where it was.
+  const [{ aspect, width: wide }, setShape] = useState({ aspect: 0, width: 0 });
+  const filling = useRef(fullscreen);
+  useLayoutEffect(() => { filling.current = fullscreen; }, [fullscreen]);
+  const top = types || row !== undefined ? BAR : 0;
+  const focusTop = row !== undefined ? BAR * 2 : types && size.width < SHARED ? BAR * 2 : BAR;
+  const whole = useMemo(() => aspect ? layoutGraph(graph, { linkedOnly, projects, aspect, width: wide, arrangement }) : undefined,
+    [graph, linkedOnly, projects, aspect, wide, arrangement]);
+  const settled = useMemo(() => whole && part ? showPart(whole, part) : whole, [whole, part]);
+  const layout = useMorph(settled, arrangement);
+  const suggested = useMemo(() => {
+    const byId = new Map(suggestions.length ? layout?.nodes.map((node) => [node.id, node]) : []);
+    return suggestions.flatMap(({ source, target }) => {
+      const [a, b] = [byId.get(source), byId.get(target)];
+      return a && b && a !== b ? [{ source: a, target: b }] : [];
+    });
+  }, [layout, suggestions]);
+  const groupName = useCallback((group: PlacedGroup) => (group.title && titleOf?.(group.title)) || group.anchor.title.trim() || t('records.untitled'), [titleOf, t]);
+  // The icons of the types, read from the ones on the page.
+  const icons = useRef<HTMLDivElement>(null);
+  const [glyphs, setGlyphs] = useState<ReadonlyMap<string, Path2D>>(new Map());
+  const icon = collections.map((item) => `${item.id} ${item.icon ?? item.kind}`).join();
+  useLayoutEffect(() => {
+    setGlyphs(new Map([...icons.current?.children ?? []].flatMap((item) => item.firstElementChild ? [[item.getAttribute('data-type')!, readGlyph(item.firstElementChild)] as const] : [])));
+  }, [icon]);
+  const near = useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    const add = (a: string, b: string) => map.set(a, (map.get(a) ?? new Set()).add(b));
+    for (const { source, target } of layout?.edges ?? []) { add(source.id, target.id); add(target.id, source.id); }
+    return map;
+  }, [layout]);
+  const fit = useMemo(() => settled && fitUnder(settled.bounds, size, top), [settled, size, top]);
+  const around = useMemo(() => (focus && settled && fit && frameFocus(settled, focus, size, fit, focusTop)) || { view: fit, hideLoose: false, loose: false },
+    [focus, settled, size, fit, focusTop]);
+  const { view: home, hideLoose } = around;
+  // Until someone moves it, the view keeps the whole graph in sight, or everything in focus.
+  const [moved, setMoved] = useState<Camera>();
+  const [active, setActive] = useState<Target>();
+  const [details, setDetails] = useState('');
+  const [spoken, setSpoken] = useState('');
+  const shape = `${graph.nodes.length} ${linkedOnly} ${aspect} ${wide} ${view} ${arrangement}`;
+  const [seen, setSeen] = useState(shape);
+  const reshaped = seen !== shape;
+  if (reshaped) {
+    setSeen(shape);
+    setMoved(undefined);
+    setActive(undefined);
   }
-  const { width, height } = size;
-  const { tree, maxZoom } = useMemo(() => packAreas(layout.areas, width, height), [layout, width, height]);
-  const camera = useMemo(() => constrain(view.camera, maxZoom), [view.camera, maxZoom]);
-  const projection = useMemo(() => projectAreas(tree, camera, width, height), [tree, camera, width, height]);
-  const position = projection.snap ?? camera;
-  const path = visiblePath(tree, position, view.path);
-  if (view.layout === layout && (path !== view.path || position.x !== view.camera.x ||
-      position.y !== view.camera.y || position.zoom !== view.camera.zoom)) {
-    setView({ layout, camera: position, path });
-  }
-  const saved = useMemo(() => projectEdges(layout.edges, projection, (edge) => edge.state), [layout, projection]);
-  const proposed = useMemo(() => projectEdges(layout.suggested, projection), [layout, projection]);
-  const active = projection.markers.find((item) => item.region.key === highlight ||
-    (hover && projection.owner.get(hover) === item));
-  const neighbours = new Set([active]);
-  if (active) {
-    for (const { a, b } of [...saved.lines, ...proposed.lines]) {
-      if (a === active) neighbours.add(b);
-      if (b === active) neighbours.add(a);
+  const goal = moved ?? home;
+  const camera = useGlide(goal, `${size.width} ${size.height} ${aspect} ${wide}`);
+  const { faded, fade } = useFade(focus);
+  // Bubbles would leave out highlighted records without links, so those are always points.
+  const collapsed = Boolean(camera && fit && !around.loose && isCollapsed(camera, fit));
+  // A refresh of the graph makes new points; the highlighted one is found again by its id.
+  const current = useMemo((): Target | undefined => {
+    if (!layout || !active) return undefined;
+    if (active.kind === 'node') {
+      const node = collapsed ? undefined : layout.nodes.find((item) => item.id === active.node.id);
+      return node && { kind: 'node', node };
+    }
+    if (!collapsed) return undefined;
+    if (active.kind === 'loose') return layout.loose && active;
+    const group = layout.groups.find((item) => item.anchor.id === active.group.anchor.id);
+    return group && { kind: 'group', group };
+  }, [active, layout, collapsed]);
+
+  // While someone is looking at a part of it, a panel beside the graph changes the room but not the picture.
+  const busy = useRef(false);
+  useLayoutEffect(() => { busy.current = Boolean(focus || selected || moved); }, [focus, selected, moved]);
+  const room = `${size.width} ${size.height}`;
+  const [lastRoom, setLastRoom] = useState(room);
+  if (lastRoom !== room) {
+    setLastRoom(room);
+    // The chosen record stays in sight when the room gets smaller, unless someone had already moved away from it.
+    const node = moved && selected ? settled?.nodes.find((item) => item.id === selected) : undefined;
+    const [width = 0, height = 0] = lastRoom.split(' ').map(Number);
+    if (node && moved && Math.abs(node.x - moved.x) * moved.scale < width / 2 && Math.abs(node.y - moved.y) * moved.scale < height / 2) {
+      const reach = (length: number) => Math.max(0, (length / 2 - 60) / moved.scale);
+      const near = (at: number, middle: number, most: number) => Math.max(at - most, Math.min(at + most, middle));
+      const [x, y] = [near(node.x, moved.x, reach(size.width)), near(node.y, moved.y, reach(size.height))];
+      if (x !== moved.x || y !== moved.y) setMoved({ x, y, scale: moved.scale });
     }
   }
-  const step = view.path.at(-1);
-  function reset() {
-    setView({ layout, camera: HOME, path: [] });
-    setHighlight(undefined);
-    onHover(null);
-  }
-  function back() {
-    if (!step) return;
-    setView({ layout, camera: step.camera, path: view.path.slice(0, -1) });
-    requestAnimationFrame(() => svg.current?.querySelector<SVGGElement>(`[data-region="${step.key}"]`)?.focus());
-  }
-  function zoom(factor: number) {
-    if (factor < 1 && step && camera.zoom <= step.fit) return back();
-    const target = factor > 1 && active ? active : null;
-    setView((prev) => ({
-      ...prev, camera: zoomAt(prev.camera, factor, maxZoom, target ? target.x / width : 0.5, target ? target.y / height : 0.5),
-    }));
-  }
-  function explore(marker: Marker, name: string, keyboard: boolean) {
-    const region = marker.region;
-    const next = constrain({ x: region.x, y: region.y, zoom: region.fit }, maxZoom);
-    setView({ layout, camera: next, path: [...view.path, { camera, key: region.key, name, fit: region.fit }] });
-    setHighlight(undefined);
-    onHover(null);
-    if (keyboard) requestAnimationFrame(() => svg.current?.querySelector<SVGGElement>(`[data-region^="${region.key}."]`)?.focus({ preventScroll: true }));
+
+  // A new link can move the chosen record to another group. The view goes with it, so it stays where it was on the screen.
+  const spot = useMemo(() => selected ? settled?.nodes.find((item) => item.id === selected) : undefined, [settled, selected]);
+  const [lastSpot, setLastSpot] = useState(spot);
+  if (lastSpot !== spot) {
+    setLastSpot(spot);
+    if (moved && spot && lastSpot?.id === spot.id && (spot.x !== lastSpot.x || spot.y !== lastSpot.y)
+      && Math.abs(lastSpot.x - moved.x) * moved.scale < size.width / 2 && Math.abs(lastSpot.y - moved.y) * moved.scale < size.height / 2) {
+      setMoved({ ...moved, x: moved.x + spot.x - lastSpot.x, y: moved.y + spot.y - lastSpot.y, ms: 0 });
+    }
   }
 
   useEffect(() => {
-    const element = svg.current;
+    const element = box.current;
     if (!element) return;
+    const read = () => setInk(readInk(element));
+    read();
+    const theme = new MutationObserver(read);
+    theme.observe(document.documentElement, { attributes: true });
+    void document.fonts.ready.then(read);
     const observer = new ResizeObserver(([entry]) => {
-      if (entry && entry.contentRect.width && entry.contentRect.height) {
-        setSize({ width: entry.contentRect.width, height: entry.contentRect.height });
-      }
+      const { width = 0, height = 0 } = entry?.contentRect ?? {};
+      if (!width || !height) return;
+      // Drawn before the next paint, or the old picture would be stretched for a moment.
+      flushSync(() => {
+        setSize({ width, height });
+        setShape((before) => {
+          if (before.aspect && (filling.current || busy.current)) return before;
+          const next = { aspect: layoutAspect(width, height - top), width: layoutWidth(width) };
+          return next.aspect === before.aspect && next.width === before.width ? before : next;
+        });
+      });
     });
     observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
+    return () => { theme.disconnect(); observer.disconnect(); };
+  }, [top]);
 
-  useEffect(() => {
-    const element = svg.current;
-    if (!element) return;
-    function wheel(event: WheelEvent) {
-      const box = element!.getBoundingClientRect();
-      if (!box.width || !box.height || !event.deltaY) return;
-      event.preventDefault();
-      const factor = Math.exp(-event.deltaY * (event.deltaMode === 0 ? 0.002 : 0.06));
-      const x = (event.clientX - box.left) / box.width;
-      const y = (event.clientY - box.top) / box.height;
-      setView((prev) => {
-        const next = zoomAt(prev.camera, factor, maxZoom, x, y);
-        return { ...prev, camera: next };
-      });
+  useLayoutEffect(() => {
+    const element = canvas.current;
+    const context = element?.getContext('2d');
+    if (!element || !context || !ink || !layout || !camera) return;
+    const ratio = Math.min(2, window.devicePixelRatio || 1);
+    const [width, height] = [Math.round(size.width * ratio), Math.round(size.height * ratio)];
+    if (element.width !== width || element.height !== height) {
+      element.width = width;
+      element.height = height;
     }
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    // Names keep clear of the details and the controls. Those are placed by now, since they lie inside this one.
+    const over = (element.closest('[data-graph-full]') ?? element.closest('[data-graph-canvas]'))?.querySelectorAll<HTMLElement>('[data-graph-over]') ?? [];
+    const ground = element.getBoundingClientRect();
+    const reserved = [...over].map((item): [number, number, number, number] => {
+      const { left, top, right, bottom } = item.getBoundingClientRect();
+      return [left - ground.left - 4, top - ground.top - 4, right - ground.left + 4, bottom - ground.top + 4];
+    });
+    drawGraph(context, ink, { layout, near, camera, size, collapsed, order, active: current, matches, focus: faded, fade, selected, suggested, glyphs, hideLoose, groupName, reserved, untitled: t('records.untitled'), loose: t('graph.loose') });
+  }, [ink, layout, near, camera, size, collapsed, order, current, matches, faded, fade, selected, suggested, glyphs, hideLoose, groupName, details, row, t]);
+
+  /** A drag or a wheel goes on from what is on the screen; a button or a key from where the view is going. */
+  const move = (change: Parameters<typeof moveCamera>[4], ms = 0) => {
+    if (!settled || !fit || !home) return;
+    setMoved((before) => ({ ...moveCamera((ms || before?.ms === 0 ? before : camera) ?? home, size, fit, settled.bounds, change), ms }));
+  };
+  const mover = useRef(move);
+  useLayoutEffect(() => { mover.current = move; });
+  useEffect(() => {
+    const element = box.current;
+    if (!element) return;
+    const wheel = (event: WheelEvent) => {
+      if (embedded && !event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      const area = element.getBoundingClientRect();
+      const speed = event.deltaMode === 0 ? (event.ctrlKey ? 0.01 : 0.002) : 0.06;
+      mover.current({ factor: Math.exp(-event.deltaY * speed), at: { x: event.clientX - area.left, y: event.clientY - area.top } });
+    };
     element.addEventListener('wheel', wheel, { passive: false });
     return () => element.removeEventListener('wheel', wheel);
-  }, [maxZoom]);
+  }, [embedded]);
+
+  // A new focus is shown whole, and leaving it keeps the view, unless something else is shown instead.
+  const inFocus = focus ? [...focus].join() : '';
+  const [focused, setFocused] = useState(inFocus);
+  const [lastHome, setLastHome] = useState(home);
+  const [leaving, setLeaving] = useState(false);
+  if (focused !== inFocus) {
+    setFocused(inFocus);
+    if (inFocus || leaving || reshaped) { setMoved(undefined); setActive(undefined); setLeaving(false); }
+    else if (!moved) setMoved(lastHome);
+  }
+  if (lastHome !== home) setLastHome(home);
+
+  // Goes to a record someone looked up, and gives it the keyboard.
+  const byKey = useRef(false);
+  const quiet = useRef(false);
+  const arrived = useRef(jump);
+  useEffect(() => {
+    if (!jump || arrived.current === jump || !layout || !fit || !home) return;
+    arrived.current = jump;
+    const node = layout.nodes.find((item) => item.id === jump.id);
+    if (!node) return;
+    setMoved((before) => ({ x: node.x, y: node.y, scale: Math.min(zoomRange(fit).most, Math.max((before ?? home).scale, 1.7)) }));
+    setActive({ kind: 'node', node });
+    setSpoken(describe(node));
+    byKey.current = true;
+    quiet.current = true;
+    box.current?.focus({ preventScroll: true });
+    quiet.current = false;
+  });
+
+  const reset = () => { setMoved(undefined); setActive(undefined); };
+  const showAll = () => {
+    if (focus && onFocus) { setLeaving(true); onFocus(undefined, 0); } else reset();
+  };
+  const away = Boolean(focus && onFocus) || Boolean(goal && fit && (Math.abs(goal.scale / fit.scale - 1) > 0.02 || Math.hypot(goal.x - fit.x, goal.y - fit.y) * fit.scale > 4));
+  const explore = (group: PlacedGroup) => {
+    setMoved(fitUnder(group.box ?? { x: group.x - group.r, y: group.y - group.r - 26, width: group.r * 2, height: group.r * 2 + 26 }, size, top, 2.2));
+    setActive({ kind: 'node', node: group.anchor });
+  };
+  const activate = (target: Target) => {
+    if (!layout) return;
+    if (target.kind === 'node') onOpen(target.node);
+    else if (target.kind === 'group') explore(target.group);
+    else if (layout.loose) {
+      setMoved(fitUnder(layout.loose, size, top, 2.2));
+      setActive({ kind: 'node', node: layout.loose.members[0]! });
+    }
+  };
 
   const pointers = useRef(new Map<number, Point>());
-  const origin = useRef<Point>({ x: 0, y: 0 });
-  const moved = useRef(false);
-  function pointerDown(event: PointerEvent<SVGSVGElement>) {
+  const drag = useRef<Point & { moved: boolean; target?: Target }>({ x: 0, y: 0, moved: false });
+  const position = (event: { clientX: number; clientY: number }) => {
+    const area = box.current!.getBoundingClientRect();
+    return { x: event.clientX - area.left, y: event.clientY - area.top };
+  };
+  const under = (event: PointerEvent) =>
+    layout && camera ? pick(layout, camera, size, collapsed, position(event), event.pointerType === 'touch' ? 18 : 9) : undefined;
+  const pointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
-    const point = { x: event.clientX, y: event.clientY };
-    if (!pointers.current.size) {
-      origin.current = point;
-      moved.current = false;
-    } else moved.current = true;
+    const point = position(event);
+    // A press stops the view where it is.
+    if (camera && camera !== goal) setMoved({ ...camera, ms: 0 });
+    drag.current = pointers.current.size ? { ...drag.current, moved: true } : { ...point, moved: false, target: under(event) };
     pointers.current.set(event.pointerId, point);
-    // Retain the original button target for ordinary taps.
-    (event.target as Element).setPointerCapture(event.pointerId);
-  }
-  function pointerMove(event: PointerEvent<SVGSVGElement>) {
-    const points = pointers.current;
-    const old = points.get(event.pointerId);
-    if (!old) return;
-    const point = { x: event.clientX, y: event.clientY };
-    if (!moved.current && Math.hypot(point.x - origin.current.x, point.y - origin.current.y) < 5) return;
-    moved.current = true;
-    if (!event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const pointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    const point = position(event);
+    const before = pointers.current.get(event.pointerId);
+    byKey.current = false;
+    if (!before) {
+      if (event.pointerType === 'touch') return;
+      const next = under(event);
+      if (targetKey(next) !== targetKey(current)) setActive(next);
+      return;
     }
-    points.set(event.pointerId, point);
-    const other = [...points.values()].find((item) => item !== point);
-    const box = event.currentTarget.getBoundingClientRect();
-    if (!box.width || !box.height) return;
-    const distance = (p: Point) => other ? Math.max(1, Math.hypot(p.x - other.x, p.y - other.y)) : 1;
-    const factor = distance(point) / distance(old);
-    const x = ((old.x + (other?.x ?? old.x)) / 2 - box.left) / box.width;
-    const y = ((old.y + (other?.y ?? old.y)) / 2 - box.top) / box.height;
-    const dx = (point.x - old.x) / box.width / (other ? 2 : 1);
-    const dy = (point.y - old.y) / box.height / (other ? 2 : 1);
-    setView((prev) => {
-      const next = zoomAt(prev.camera, factor, maxZoom, x, y, dx, dy);
-      return { ...prev, camera: next };
+    if (!drag.current.moved && Math.hypot(point.x - drag.current.x, point.y - drag.current.y) < 5) return;
+    if (!drag.current.moved) setActive(undefined);
+    drag.current.moved = true;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    pointers.current.set(event.pointerId, point);
+    const other = [...pointers.current].find(([id]) => id !== event.pointerId)?.[1];
+    if (!other) return move({ dx: point.x - before.x, dy: point.y - before.y });
+    const gap = (from: Point) => Math.max(1, Math.hypot(from.x - other.x, from.y - other.y));
+    move({
+      factor: gap(point) / gap(before), at: { x: (point.x + other.x) / 2, y: (point.y + other.y) / 2 },
+      dx: (point.x - before.x) / 2, dy: (point.y - before.y) / 2,
     });
-  }
-  function keyboard(event: KeyboardEvent<SVGSVGElement>) {
-    if (event.altKey || event.ctrlKey || event.metaKey) return;
-    const direction: Record<string, Point> = {
-      ArrowUp: { x: 0, y: 1 }, ArrowDown: { x: 0, y: -1 },
-      ArrowLeft: { x: 1, y: 0 }, ArrowRight: { x: -1, y: 0 },
-    };
-    const pan = direction[event.key];
-    if (event.key === '+' || event.key === '=') zoom(1.6);
-    else if (event.key === '-') zoom(1 / 1.6);
+  };
+  const release = (event: PointerEvent) => pointers.current.delete(event.pointerId);
+
+  /** Shows a target as if the pointer were on it, and brings it into view. */
+  const focusOn = (target: Target) => {
+    setActive(target);
+    byKey.current = true;
+    if (!goal || !fit || !layout) return;
+    const point = target.kind === 'node' ? target.node : target.kind === 'group' ? target.group : center(layout);
+    const { x, y } = project(goal, size, point);
+    const room = 40;
+    const dx = x < room ? room - x : x > size.width - room ? size.width - room - x : 0;
+    const above = room + (row === undefined ? 0 : top);
+    const dy = y < above ? above - y : y > size.height - room ? size.height - room - y : 0;
+    if (dx || dy) move({ dx, dy }, QUICK);
+    setSpoken(describeTarget(target));
+  };
+  const describeTarget = (target: Target) => {
+    if (target.kind === 'loose') return `${t('graph.loose')}, ${t('graph.records', { n: layout?.loose?.members.length ?? 0 })}`;
+    if (target.kind === 'group') return `${groupName(target.group)}, ${t('graph.records', { n: target.group.members.length })}`;
+    return describe(target.node);
+  };
+  const describe = (node: PlacedNode) => {
+    const collection = collections.find((item) => item.id === node.collectionId);
+    return [node.title || t('records.untitled'), collection?.name, node.status && optionLabel(collection, node.status), links(node.degree)].filter(Boolean).join(', ');
+  };
+  const links = (n: number) => n === 1 ? t('graph.oneLink') : t('graph.links', { n });
+  const first = (): Target | undefined => {
+    if (!layout) return undefined;
+    const chosen = !collapsed && selected && layout.nodes.find((node) => node.id === selected);
+    if (chosen) return { kind: 'node', node: chosen };
+    const group = layout.groups[0];
+    if (collapsed) return group ? { kind: 'group', group } : layout.loose && { kind: 'loose' };
+    const node = group?.anchor ?? layout.nodes[0];
+    return node && { kind: 'node', node };
+  };
+  const keyboard = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.target !== event.currentTarget || !layout) return;
+    const arrow = ARROWS[event.key];
+    const focusable = current?.kind === 'node' ? current.node : layout.nodes.find((node) => node.id === selected);
+    if (arrow && event.shiftKey) move({ dx: -arrow[0] * 80, dy: -arrow[1] * 80 }, QUICK);
+    else if (arrow) {
+      const from = current ?? first();
+      if (!from) return;
+      if (!current) focusOn(from);
+      else if (from.kind === 'node') {
+        const next = step(layout.nodes, from.node, ...arrow);
+        if (next) focusOn({ kind: 'node', node: next });
+      } else {
+        const spots = [...layout.groups.map((group) => ({ x: group.x, y: group.y, target: { kind: 'group', group } as Target })),
+          ...(layout.loose ? [{ ...center(layout), target: { kind: 'loose' } as Target }] : [])];
+        const here = spots.find((item) => targetKey(item.target) === targetKey(from));
+        const next = here && step(spots, here, ...arrow);
+        if (next) focusOn(next.target);
+      }
+    } else if (event.key === '+' || event.key === '=') move({ factor: 1.5 }, QUICK);
+    else if (event.key === '-') move({ factor: 1 / 1.5 }, QUICK);
     else if (event.key === 'Home') reset();
-    else if (event.key === 'Escape' && step) back();
-    else if (pan) setView((prev) => ({ ...prev, camera: zoomAt(prev.camera, 1, maxZoom, 0.5, 0.5, pan.x / 5, pan.y / 5) }));
+    else if (event.key === 'Escape' && current && byKey.current && !fullscreen && !focus) setActive(undefined);
+    else if (onFocus && event.key === '0' && focus) onFocus(undefined, 0);
+    else if (onFocus && /^[123]$/.test(event.key) && focusable) onFocus(focusable, Number(event.key));
+    else if ((event.key === 'Enter' || event.key === ' ') && (current || focusable)) { if (!event.repeat) activate(current ?? { kind: 'node', node: focusable! }); }
     else return;
     event.preventDefault();
     event.stopPropagation();
-  }
+  };
 
-  function linksLabel(count: number) {
-    return count === 1 ? t('graph.areaLink') : t('graph.areaLinks', { n: count });
+  let anchor: (Point & { r: number }) | undefined;
+  if (current && camera && layout) {
+    const point = current.kind === 'node' ? current.node : current.kind === 'group' ? current.group : center(layout);
+    anchor = { ...project(camera, size, point), r: current.kind === 'node' ? drawnRadius(current.node, camera) * 1.3 + 4 : current.kind === 'group' ? bubbleRadius(current.group, camera) : 0 };
   }
-
-  function recordOrArea(marker: Marker) {
-    const { region } = marker;
-    const { area } = region;
-    const node = area.members[0]!;
-    const group = area.members.length > 1;
-    const count = area.members.length;
-    const collection = !props.edgeHistory && area.collections.size === 1 ? names.get(node.collectionId) : undefined;
-    const example = area.members.find((member) => member.title.trim())?.title;
-    const last = area.members.at(-1)?.title;
-    const range = example && last && last !== example ? t('graph.areaRange', { first: example, last }) : example;
-    const name = group ? area.topic || range || collection || t('graph.areaFallback', { n: Number(region.key.split('.').at(-1)) + 1 })
-      : node.title || props.untitled;
-    const found = matches ? area.members.filter((item) => matches.has(item.id)).length : 0;
-    const selected = marker === active;
-    const dim = !selected && ((active && !neighbours.has(marker)) || (matches && !found));
-    const changes = saved.internal.get(marker);
-    const changeLabel = changes && t('graph.areaChanges', changes);
-    const linkLabel = area.links ? linksLabel(area.links) : '';
-    const suggested = area.suggestions ? t('graph.suggestedCount', { n: area.suggestions }) : '';
-    const matchLabel = found === 1 ? t('graph.areaMatch') : found ? t('graph.areaMatches', { n: found }) : '';
-    const detail = group ? matchLabel || changeLabel || linkLabel ||
-      (area.suggestions ? suggested : collection && collection !== name ? collection : area.topic && example !== name ? example : '') : '';
-    const label = group ? [t('graph.area', { name, n: count }), matchLabel, linkLabel, suggested, changeLabel, example !== name && example]
-      .filter(Boolean).join(', ') : [name, collection].filter(Boolean).join(', ');
-    const available = Math.max(18, Math.min(marker.width * 0.9 - 10, 240));
-    const radius = group ? Math.max(12, Math.min(22 + Math.sqrt(count) * 1.5, marker.height * 0.23, marker.width * 0.23, 40))
-      : Math.min(node.r + 3, marker.height * 0.21);
-    const subtitle = marker.height >= 98 ? detail : undefined;
-    const tone = collectionTone(order, node.collectionId);
-    const titleSize = group && available > 110 ? 14 : 12;
-    const heading = group && !area.topic && example && last && example !== last && available >= 125
-      ? t('graph.areaRange', {
-          first: shortLabel(example, available / 2 - titleSize, titleSize),
-          last: shortLabel(last, available / 2 - titleSize, titleSize),
-        })
-      : shortLabel(name, available, titleSize);
-    function activate(element: SVGGElement, keyboard: boolean) {
-      if (group) explore(marker, name, keyboard);
-      else onOpen(node, element);
-    }
-    const arc = new Map<string, number>();
-    for (const [id, amount] of area.collections) {
-      const color = collectionTone(order, id);
-      arc.set(color, (arc.get(color) ?? 0) + amount);
-    }
-    let offset = 0;
-    return (
-      <g key={region.key} data-region={region.key} data-area={group ? '' : undefined} data-node={group ? undefined : ''}
-        role="button" tabIndex={0} aria-label={label} aria-haspopup={group ? undefined : 'dialog'}
-        transform={`translate(${marker.x} ${marker.y})`} opacity={dim ? 0.32 : 1}
-        className="cursor-pointer outline-none transition-opacity focus-visible:[&>circle:first-of-type]:stroke-ring"
-        onPointerEnter={(event) => {
-          if (event.pointerType === 'touch') return;
-          if (group) setHighlight(region.key);
-          else onHover(node.id);
-        }}
-        onPointerLeave={() => { setHighlight(undefined); onHover(null); }}
-        onFocus={() => { if (group) setHighlight(region.key); else onHover(node.id); }}
-        onBlur={() => { setHighlight(undefined); onHover(null); }}
-        onClick={(event) => activate(event.currentTarget, !event.detail)}
-        onKeyDown={(event) => {
-          if (!event.repeat && (event.key === 'Enter' || event.key === ' ')) {
-            event.preventDefault();
-            event.stopPropagation();
-            activate(event.currentTarget, true);
-          }
-        }}>
-        <title>{label}</title>
-        <circle r={radius + 6} fill={tone} fillOpacity={selected || found ? 0.24 : 0.1}
-          stroke={selected || found ? 'var(--ring)' : 'transparent'} strokeWidth={2} />
-        {group && marker.height >= 118 && count <= 24 && area.members.map((member, index) => {
-          const angle = Math.PI * (0.71 + 1.58 * index / (count - 1));
-          const orbit = radius + 11 + index % 2 * 3;
-          return <circle key={member.id} cx={Math.cos(angle) * orbit} cy={Math.sin(angle) * orbit}
-            r={matches?.has(member.id) ? 4 : 2.5} fill={collectionTone(order, member.collectionId)} />;
-        })}
-        {group ? (
-          <>
-            <circle r={radius} className="fill-card" />
-            <circle r={radius} fill={tone} fillOpacity={0.09} />
-            {[...arc].map(([color, amount]) => {
-              const start = offset;
-              const length = amount / count * 100;
-              offset += length;
-              return <circle key={color} r={radius} fill="none" stroke={color} strokeWidth={3}
-                pathLength={100} strokeDasharray={`${length} ${100 - length}`} strokeDashoffset={-start} transform="rotate(-90)" />;
-            })}
-            <text textAnchor="middle" dominantBaseline="central" fontSize={Math.min(24, radius * 0.88, radius * 2.4 / String(count).length)}
-              className="fill-foreground font-bold tabular-nums">{count}</text>
-          </>
-        ) : <circle r={radius} fill={tone} className="stroke-card" strokeWidth={1.5} />}
-        <rect x={-22} y={-22} width={44} height={44} fill="transparent" />
-        <text y={radius + 20} textAnchor="middle" fontSize={titleSize} className="fill-foreground stroke-card font-semibold"
-          strokeWidth={4} paintOrder="stroke">{heading}</text>
-        {subtitle && <text y={radius + 36} textAnchor="middle" fontSize={11} className="fill-muted-foreground stroke-card"
-          strokeWidth={3} paintOrder="stroke">{shortLabel(subtitle, available, 11)}</text>}
-      </g>
-    );
-  }
-
+  // The details stand where they cover the least of what the record links to.
+  const avoid = current?.kind === 'node' && camera && layout
+    ? layout.nodes.filter((item) => near.get(current.node.id)?.has(item.id)).map((item) => project(camera, size, item)) : [];
+  const range = fit && zoomRange(fit);
   return (
-    <div className="relative min-h-96 flex-1 overflow-hidden rounded-lg border bg-card">
-      <span id={help} className="sr-only">{t('graph.areaHelp')}</span>
-      <div className="absolute inset-x-0 top-0 bottom-14">
-        <svg ref={svg} role="group" tabIndex={0} aria-label={props.label} aria-describedby={help}
-          className="size-full touch-none select-none outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-          viewBox={`0 0 ${width} ${height}`}
-          onPointerDown={pointerDown} onPointerMove={pointerMove}
-          onPointerUp={(event) => pointers.current.delete(event.pointerId)}
-          onPointerCancel={(event) => pointers.current.delete(event.pointerId)}
-          onLostPointerCapture={(event) => { if (event.target === event.currentTarget) pointers.current.delete(event.pointerId); }}
-          onKeyDown={keyboard}
-          onClickCapture={(event) => {
-            if (moved.current && event.detail) {
-              event.preventDefault();
-              event.stopPropagation();
-            }
-          }}>
-          <defs>
-            <pattern id={grid} width={24} height={24} patternUnits="userSpaceOnUse">
-              <circle cx={12} cy={12} r={0.85} className="fill-muted-foreground" opacity={0.16} />
-            </pattern>
-          </defs>
-          <rect width="100%" height="100%" fill={`url(#${grid})`} className="cursor-grab active:cursor-grabbing" />
-          <g className="stroke-muted-foreground" data-graph-suggested="">
-            {proposed.lines.map(({ a, b, edge, count }, index) => {
-              const lit = active === a || active === b;
-              const individual = !a.region.children.length && !b.region.children.length;
-              const interactive = individual && props.onAccept && projection.markers.includes(a) && projection.markers.includes(b);
-              const description = interactive ? props.suggestedLabel(edge.words) : t('graph.suggestedCount', { n: count });
-              const endpoints = { x1: a.x, y1: a.y, x2: b.x, y2: b.y };
-              return (
-                <g key={index}>
-                  <line {...endpoints} strokeDasharray="3 5" strokeOpacity={active && !lit ? 0.18 : lit ? 0.95 : 0.6}
-                    strokeWidth={lit ? 2 : 1.25}><title>{description}</title></line>
-                  {interactive && (
-                    <line {...endpoints} data-suggestion="" role="button" tabIndex={0}
-                      aria-label={`${edge.source.title || props.untitled}, ${edge.target.title || props.untitled}. ${description}`}
-                      stroke="transparent" strokeWidth={14} className="cursor-pointer outline-none focus-visible:stroke-ring focus-visible:stroke-2"
-                      onClick={() => props.onAccept?.(edge.source, edge.target)}
-                      onKeyDown={(event) => {
-                        if (!event.repeat && (event.key === 'Enter' || event.key === ' ')) {
-                          event.preventDefault();
-                          event.stopPropagation();
-                          props.onAccept?.(edge.source, edge.target);
-                        }
-                      }}>
-                      <title>{description}</title>
-                    </line>
-                  )}
-                </g>
-              );
-            })}
-          </g>
-          <g className="stroke-foreground">
-            {saved.lines.map(({ a, b, edge, count, change }, index) => {
-              const lit = active === a || active === b;
-              const direct = directLabel(edge.field);
-              const description = count === 1 && direct !== null ? props.directLabel(direct) : linksLabel(count);
-              const label = change ? [description, t('graph.areaChanges', {
-                added: change === 'added' ? count : 0, removed: change === 'removed' ? count : 0,
-              })].join(', ') : description;
-              return (
-                <line key={index} x1={a.x} y1={a.y} x2={b.x} y2={b.y}
-                  className={change === 'added' ? 'stroke-success' : change === 'removed' ? 'stroke-destructive' : undefined}
-                  strokeDasharray={change === 'removed' ? '4 3' : undefined}
-                  strokeOpacity={active && !lit ? 0.16 : lit || change ? 0.9 : 0.45}
-                  strokeWidth={(lit ? 2 : 1.25) + Math.min(2, Math.log2(count) / 2)}>
-                  <title>{label}</title>
-                </line>
-              );
-            })}
-          </g>
-          {projection.markers.map(recordOrArea)}
-        </svg>
+    <div className={cn('relative min-h-80 overflow-hidden rounded-lg border bg-card', className)} data-graph-canvas={collapsed ? 'bubbles' : 'points'}>
+      <span id={help} className="sr-only">{t('graph.help')}{onFocus && ` ${t('graph.moreHelp')}`}</span>
+      <div ref={box} role="application" tabIndex={0} aria-describedby={help}
+        aria-label={t('graph.canvas', { nodes: layout?.nodes.length ?? 0, edges: layout?.edges.length ?? 0 })}
+        className={cn('absolute inset-0 select-none outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+          embedded ? 'touch-pan-y' : 'touch-none', current ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing')}
+        onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={release} onPointerCancel={release}
+        onPointerLeave={(event) => { if (event.pointerType !== 'touch') setActive(undefined); }}
+        onClick={() => {
+          // A click has whole pixels only, which between close points can name another one than the press did.
+          const { moved: dragged, target } = drag.current;
+          if (target && !dragged) activate(target);
+        }}
+        onFocus={(event) => {
+          if (quiet.current || current || !event.currentTarget.matches(':focus-visible')) return;
+          const target = first();
+          if (target) focusOn(target);
+        }}
+        onBlur={() => setActive(undefined)}
+        onKeyDown={keyboard}>
+        <canvas ref={canvas} aria-hidden="true" className="size-full" />
       </div>
-      <div className="absolute inset-x-2 bottom-2 flex items-center justify-end gap-2">
-        {step && (
-          <Button type="button" variant="ghost" size="sm" onClick={back} title={t('chat.back')}
-            aria-label={t('chat.back')} className="mr-auto min-w-0">
-            <ArrowLeft aria-hidden="true" /><span className="truncate">{step.name}</span>
-          </Button>
-        )}
-        <div role="group" aria-label={t('graph.zoomControls')} title={t('graph.areaHelp')} data-slot="floating-bar"
-          className="flex shrink-0 items-center gap-(--bar-gap) rounded-(--radius-bar) bg-background p-(--bar-padding) shadow-elevation-2 ring-1 ring-border">
-          <Button type="button" variant="ghost" size="icon" aria-label={t('graph.zoomOut')} title={t('graph.zoomOut')}
-            disabled={camera.zoom <= 1} onClick={() => zoom(1 / 1.6)}><Minus aria-hidden="true" /></Button>
-          <span className="min-w-12 text-center font-medium text-xs tabular-nums">{Math.round(camera.zoom * 100)}%</span>
-          <Button type="button" variant="ghost" size="icon" aria-label={t('graph.zoomIn')} title={t('graph.zoomIn')}
-            disabled={camera.zoom >= maxZoom} onClick={() => zoom(1.6)}><Plus aria-hidden="true" /></Button>
-          <span aria-hidden="true" className="h-5 w-px bg-border" />
-          <Button type="button" variant="ghost" size="icon" aria-label={props.resetLabel} title={props.resetLabel}
-            onClick={reset}><Maximize aria-hidden="true" /></Button>
-        </div>
+      <span role="status" className="sr-only">{spoken}</span>
+      {current && anchor && layout && <GraphTooltip target={current} layout={layout} anchor={anchor} size={size} order={order} collections={collections} avoid={avoid} live={live} groupName={groupName} links={links} top={row === undefined ? 0 : top} onPlace={setDetails} />}
+      {!embedded && ink && settled && camera && <GraphOverview layout={settled} camera={camera} size={size} order={order} ink={ink}
+        onMove={(point) => setMoved({ scale: camera.scale, ...point, ms: 0 })} />}
+      <div ref={icons} hidden>{collections.map((item) => <span key={item.id} data-type={item.id}><CollectionIcon collection={item} /></span>)}</div>
+      {(children || types) && <div data-graph-head="" className={cn('@container pointer-events-none absolute inset-x-2 flex flex-wrap items-start gap-2', row === undefined ? 'top-2' : 'top-15')}>
+        {children && <div data-graph-over="" data-graph-bar="" className="pointer-events-auto min-w-0 max-w-full @max-[640px]:order-last">{children}</div>}
+        {types && <div data-graph-over="" className="pointer-events-auto min-w-0 @min-[640px]:ml-auto max-w-full">{types}</div>}
+      </div>}
+      <div role="group" aria-label={t('graph.zoomControls')} data-slot="floating-bar" data-graph-over=""
+        className="absolute bottom-2 left-2 flex items-center gap-(--bar-gap) rounded-(--radius-bar) bg-background p-(--bar-padding) shadow-elevation-2 ring-1 ring-border">
+        <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={t('graph.zoomOut')} title={t('graph.zoomOut')}
+          disabled={!goal || !range || goal.scale <= range.least} onClick={() => move({ factor: 1 / 1.5 }, QUICK)}><Minus aria-hidden="true" /></Button>
+        <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={t('graph.zoomIn')} title={t('graph.zoomIn')}
+          disabled={!goal || !range || goal.scale >= range.most} onClick={() => move({ factor: 1.5 }, QUICK)}><Plus aria-hidden="true" /></Button>
+        {away && <Button type="button" variant="secondary" size="sm" className="h-8 gap-1.5" title={t('graph.reset')} onClick={showAll}>
+          <Maximize aria-hidden="true" />{t('graph.wholeMap')}</Button>}
       </div>
     </div>
   );
 }
+
+const center = ({ loose }: GraphLayout) => loose ? { x: loose.x + loose.width / 2, y: loose.y + loose.height / 2 } : { x: 0, y: 0 };

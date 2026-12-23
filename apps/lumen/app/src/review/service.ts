@@ -1,90 +1,75 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import type { RelationshipStore } from '../db/relationships';
+import { RELATIONSHIP_LABEL_MAX, type RelationshipStore } from '../db/relationships';
 import type { Store } from '../db/store';
 import { LumenError } from '../errors';
 import { redactStoredText } from '../secrets/redact';
-import { detect, LIMITS } from './detect';
-import type { Comparison, Input, Receipt, Report, Suggestion } from './types';
+import { OldDismissals } from './dismissed';
+import { Ideas } from './ideas';
+import { line, readMarks, readRecords } from './records';
+import type { Comparison, Item, Receipt, Report, Suggestion } from './types';
 
-const dismissed = 'graph.review.dismissed';
-const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 function stale(): never { throw new LumenError('learning_stale', 409); }
 const keys = z.array(z.string().min(1).max(180)).min(1).max(50);
 export const decision = z.object({
   action: z.enum(['apply','undo','dismiss','restore','consolidate']),
   keys,
+  labels: z.array(z.string().max(RELATIONSHIP_LABEL_MAX)).max(50).optional(),
   copy: z.array(z.string().min(1).max(40)).min(1).max(30).optional(),
   keep: z.enum(['left','right']).optional(),
 }).strict();
 
+/** Shows what a model suggested while it still holds, and carries out what the person decides. */
 export class ReviewService {
   private cached?: { version: string; report: Report };
-  constructor(private store: Store, private relationships: RelationshipStore) {}
+  private readonly ideas: Ideas;
+  constructor(private store: Store, private relationships: RelationshipStore) { this.ideas = new Ideas(store); }
 
-  private ignored() {
-    return new Set<string>(JSON.parse(this.store.getSetting(dismissed) ?? '[]'));
-  }
-
-  report(collection?: string): Report {
+  /** `only` narrows a review of the whole workspace to several collections. */
+  report(collection?: string, only?: readonly string[]): Report {
     const db = this.store.db;
     return db.transaction(() => {
-      const version = JSON.stringify([collection, db.query('PRAGMA data_version').get(), db.query('SELECT total_changes()').get()]);
+      const version = JSON.stringify([collection, only, db.query('PRAGMA data_version').get(), db.query('SELECT total_changes()').get()]);
       if (this.cached?.version === version) return this.cached.report;
-      const report = this.scan(collection);
+      const report = this.scan(collection, only);
       this.cached = { version, report };
       return report;
     })();
   }
 
-  private scan(collection?: string): Report {
-    const { db, links } = this.store;
-    const graph = links.graph(collection, LIMITS.records);
-    const selected = JSON.stringify(graph.nodes.map(n => n.id));
-    const schema = new Map(this.store.listCollections().map(c => [c.id,c]));
-    const input: Input = {records: [], links: [], removed: []};
-    const read = db.query('SELECT data, synthetic, updated_at FROM records WHERE id=? AND deleted=0');
-    for (const node of graph.nodes) {
-      const row = read.get(node.id) as {data:string; synthetic:number; updated_at:number};
-      const data = JSON.parse(row.data);
-      const fields: Record<string,string> = {};
-      let remaining: number = LIMITS.bodyChars;
-      for (const field of schema.get(node.collectionId)!.fields.slice(1)) {
-        const value = data[field.key];
-        if (!remaining || typeof value !== 'string' || !['text','longtext'].includes(field.type)) continue;
-        const text = value.slice(0,remaining);
-        fields[field.key] = text;
-        remaining -= text.length;
-      }
-      input.records.push({id:node.id, collectionId:node.collectionId, title:redactStoredText(node.title).slice(0,200),
-        revision:row.updated_at, synthetic:!!row.synthetic, fields});
-      if (node.degree) input.links.push({source:node.id,target:''});
-    }
-    for (const edge of graph.edges) input.links.push({source:edge.source,target:edge.target});
-    const direct = db.query(`WITH visible AS (SELECT value FROM json_each(?))
-      SELECT id,source_id AS source,target_id AS target,label,status,updated_at AS revision
-      FROM record_relationships WHERE source_id IN visible OR target_id IN visible LIMIT 50001`).all(selected) as
-      {id:string;source:string;target:string;label:string;status:string;revision:number}[];
-    for (const {source,target,status,id,revision,label} of direct) {
-      if (status === 'removed') input.removed.push({source,target});
-      else input.links.push({source,target,direct:{id,revision,label:redactStoredText(label)}});
-    }
-    // Incomplete adjacency could falsely suggest a link the user has already removed.
-    if (input.links.length > 50000 || direct.length > 50000) return {items:[],scanned:0,truncated:true};
-    const findings = detect(input);
-    const ignore = this.ignored();
-    const counts = new Map<string,number>();
+  private scan(collection?: string, only?: readonly string[]): Report {
+    const { db } = this.store;
+    const { records, truncated } = readRecords(this.store, collection ? [collection] : only);
+    const marks = readMarks(this.store);
+    const scanned = [...records.values()].filter((record) => marks.get(record.id) === record.hash).length;
+    const { n: unlinked } = db.query(`SELECT count(*) AS n FROM json_each(?) ids WHERE NOT EXISTS (
+        SELECT 1 FROM links WHERE (source_id = ids.value AND target_id IS NOT NULL) OR target_id = ids.value)
+      AND NOT EXISTS (SELECT 1 FROM record_relationships WHERE status = 'active' AND (source_id = ids.value OR target_id = ids.value))`)
+      .get(JSON.stringify([...records.keys()])) as { n: number };
+    const link = db.query(`SELECT id, updated_at AS revision, label FROM record_relationships
+      WHERE source_id = ? AND target_id = ? AND label = ? AND status = 'active' LIMIT 1`);
     const items: Suggestion[] = [];
-    for (const f of findings) {
-      counts.set(f.kind,(counts.get(f.kind) ?? 0)+1);
-      const key = hash([f,schema.get(f.left.collectionId)?.updatedAt,f.right && schema.get(f.right.collectionId)?.updatedAt]);
-      if (!ignore.has(key)) items.push({...f,key});
+    for (const idea of this.ideas.open()) {
+      const [left, right] = [records.get(idea.source), records.get(idea.target)];
+      if (!left || !right) continue;
+      // Either record says something else now, so the suggestion waits for the model to read it again.
+      if (idea.hashes ? idea.hashes[0] !== left.hash || idea.hashes[1] !== right.hash : Math.max(left.revision, right.revision) > idea.createdAt) continue;
+      const saved = idea.kind === 'verify' ? link.get(left.id, right.id, idea.label) as Suggestion['link'] | null : undefined;
+      if (idea.kind === 'verify' ? !saved : this.relationships.linked(left.id, right.id)) continue;
+      const item = (record: typeof left): Item => ({
+        id: record.id, title: redactStoredText(record.title).slice(0, 200), collectionId: record.collectionId, revision: record.revision, synthetic: false,
+      });
+      items.push({
+        key: idea.id, kind: idea.kind, left: item(left), right: item(right), label: idea.label, reason: idea.reason,
+        confidence: idea.confidence, strong: idea.confidence === 'clear', ...(saved ? { link: saved } : {}),
+      });
     }
-    return {items,scanned:input.records.length,truncated:graph.truncated || [...counts.values()].some(n=>n>=LIMITS.perKind)};
+    items.sort((a, b) => Number(b.strong) - Number(a.strong));
+    return { items, scanned, unread: records.size - scanned, unlinked, truncated };
   }
 
   private pair(item: Suggestion) {
-    if (item.kind !== 'duplicate' || !item.right || item.right.collectionId !== item.left.collectionId) stale();
+    if (item.kind !== 'duplicate' || item.right.collectionId !== item.left.collectionId) stale();
     const left = this.store.getRecord(item.left.id);
     const right = this.store.getRecord(item.right.id);
     if (left.updatedAt !== item.left.revision || right.updatedAt !== item.right.revision) stale();
@@ -107,31 +92,58 @@ export class ReviewService {
     })();
   }
 
-  change(request: unknown, collection?: string): Receipt {
+  /** Whether only the person may link this pair, because they separated it or may have refused it before. */
+  unsure(item: Suggestion) {
+    const separated = this.store.db.query("SELECT 1 FROM record_relationships WHERE status = 'removed' AND ((source_id = ? AND target_id = ?) OR (source_id = ? AND target_id = ?))")
+      .get(item.left.id, item.right.id, item.right.id, item.left.id);
+    return Boolean(separated) || new OldDismissals(this.store).unsure(item.left.id, item.right.id);
+  }
+
+  /** Saves suggestions from the current report as links, under the label the model gave them. */
+  link(items: Suggestion[], originRef: string) {
+    return this.store.db.transaction(() => items.flatMap((item) => {
+      if (item.kind !== 'connect') return [];
+      if (this.relationships.linked(item.left.id, item.right.id)) return [];
+      const { relationship, created } = this.relationships.create({
+        sourceId: item.left.id, targetId: item.right.id, label: item.label, origin: 'suggestion', originRef,
+      });
+      this.ideas.move(item.key, 'open', 'accepted');
+      return created ? [relationship] : [];
+    }))();
+  }
+
+  /** `by` is who answered: the person in Lumen, or a program connected through MCP. Each link keeps it in its receipt. */
+  change(request: unknown, collection?: string, by: 'app' | 'mcp' = 'app'): Receipt {
     const parsed = decision.safeParse(request);
     if (!parsed.success || new Set(parsed.data.keys).size !== parsed.data.keys.length) throw new LumenError('invalid_request');
-    const {action, keys, keep, copy} = parsed.data;
+    const {action, keys, keep, copy, labels} = parsed.data;
+    if (labels && (action !== 'apply' || labels.length !== keys.length)) throw new LumenError('invalid_request');
     return this.store.db.transaction((): Receipt => {
       if (action === 'undo') {
+        let changed = 0;
         for (const key of keys) {
           const [id,revision,receipt,...rest] = key.split(':');
           if (!id || !revision || !receipt || rest.length) stale();
-          const r = this.relationships.get(id);
+          // Gone with a record that was deleted for good.
+          const r = this.relationships.find(id);
+          if (!r) continue;
           if (r.origin !== 'suggestion' || r.originRef !== receipt || r.status !== 'active' || r.updatedAt !== Number(revision)) stale();
           this.relationships.remove(id,r.updatedAt);
+          changed += 1;
         }
-        return {changed: keys.length};
+        return {changed};
       }
-      const ignored = this.ignored();
       if (action === 'restore') {
-        for (const key of keys) if (!ignored.delete(key)) stale();
-        this.store.setSetting(dismissed,JSON.stringify([...ignored]));
+        const old = new OldDismissals(this.store);
+        const kept = old.keys();
+        for (const key of keys) if (!kept.has(key) && !this.ideas.move(key, 'skipped', 'open')) stale();
+        if (kept.size) old.drop(keys);
         return {changed:keys.length};
       }
       const byKey = new Map(this.scan(collection).items.map(i => [i.key,i]));
       const items = keys.map(key => byKey.get(key) ?? stale());
       if (action === 'dismiss') {
-        this.store.setSetting(dismissed,JSON.stringify([...ignored,...keys].slice(-5000)));
+        for (const key of keys) this.ideas.move(key, 'open', 'skipped');
         return {changed:items.length,undo:{action:'restore',keys}};
       }
       if (action === 'consolidate') {
@@ -147,16 +159,18 @@ export class ReviewService {
           data[key]=value;
         }
         this.store.updateRecord(target.id,data);
+        this.ideas.move(items[0]!.key, 'open', 'accepted');
         return {changed:1};
       }
       const undo: string[] = [];
-      for (const item of items) {
-        if (item.kind !== 'connect' || !item.right || item.left.synthetic !== item.right.synthetic) stale();
-        const receipt = randomUUID();
+      for (const [index, item] of items.entries()) {
+        if (item.kind !== 'connect') stale();
+        const receipt = `${by}-${randomUUID()}`;
         const {relationship:r,created} = this.relationships.create({
-          sourceId:item.left.id,targetId:item.right.id,origin:'suggestion',originRef:receipt,
+          sourceId:item.left.id,targetId:item.right.id,label:line(labels?.[index] ?? item.label, RELATIONSHIP_LABEL_MAX),origin:'suggestion',originRef:receipt,
         });
         if (!created || r.originRef !== receipt) stale();
+        this.ideas.move(item.key, 'open', 'accepted');
         undo.push([r.id,r.updatedAt,receipt].join(':'));
       }
       return {changed:undo.length,undo:{action:'undo',keys:undo}};

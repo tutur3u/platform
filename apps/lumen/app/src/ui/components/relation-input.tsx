@@ -63,8 +63,8 @@ export function RelationInput({
           </Button>
         </PopoverTrigger>
         <PopoverContent className="w-72 p-0" align="start">
-          <Command shouldFilter={false}>
-            <CommandInput placeholder={t('links.search')} value={typed} onValueChange={setTyped} />
+          <Command label={t('links.search')} shouldFilter={false}>
+            <CommandInput placeholder={t('app.find')} value={typed} onValueChange={setTyped} />
             <CommandList>
               <CommandEmpty>{options.isLoading ? <Loading live={false} className="px-3" /> : t('links.none')}</CommandEmpty>
               <CommandGroup>
@@ -89,7 +89,7 @@ export function RelationChips({ field, value }: { field: Field; value: RecordVal
   const ids = relationIds(value);
   if (!ids.length) return null;
   return (
-    <span className="flex gap-1 overflow-hidden">
+    <span className="flex flex-wrap gap-1 overflow-hidden">
       {ids.map((target) => (
         <Badge key={target} variant="secondary" className="shrink-0">
           {titles.get(target) ?? '…'}

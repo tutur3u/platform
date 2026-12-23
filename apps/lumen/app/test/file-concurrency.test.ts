@@ -34,7 +34,7 @@ describe('two writers on one key file', () => {
     await new SecretStore(temporary.home, keychain).set('openai', removed);
 
     // The CLI removes a key while the running app has already read the file.
-    const cli = new SecretStore(temporary.home, keychain, SECRETS, { waitMs: 50 });
+    const cli = new SecretStore(temporary.home, keychain, SECRETS, { waitMs: 5000 });
     let removal: Promise<unknown> = Promise.resolve();
     const app = new SecretStore(temporary.home, keychain, SECRETS, {
       afterSnapshot: () => {

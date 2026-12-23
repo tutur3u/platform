@@ -1,6 +1,9 @@
 import type { Store } from '../db/store';
 import { LumenError } from '../errors';
-import { LOCAL_PROVIDERS, localBaseURL, probeLocal, setLocalBaseURL } from '../llm/local';
+import { describeLocal, LOCAL_PROVIDERS, localBaseURL, setLocalBaseURL } from '../llm/local';
+import { readMachine, readMachineNow } from '../local-ai/machine';
+import { modelSettings } from '../local-ai/model-settings';
+import { describeTested } from '../local-ai/tested-model';
 import type { Fetch } from '../net/pinned-fetch';
 import type { Route } from './router';
 
@@ -11,13 +14,24 @@ export function localRoutes(store: Store, baseFetch?: Fetch): Route[] {
     if (!provider) throw new LumenError('unknown_provider', 404);
     return provider;
   };
-  const describe = async (provider: (typeof LOCAL_PROVIDERS)[number]) => ({
-    id: provider.id,
-    label: provider.label,
-    defaultBaseURL: provider.defaultBaseURL,
-    ...(await probeLocal(provider, localBaseURL(store, provider), baseFetch)),
-  });
+  const describe = async (provider: (typeof LOCAL_PROVIDERS)[number]) => {
+    const status = await describeLocal(provider, localBaseURL(store, provider), baseFetch);
+    return {
+      id: provider.id,
+      label: provider.label,
+      defaultBaseURL: provider.defaultBaseURL,
+      ...status,
+      models: status.models.map((model) => {
+        const context = model.loadedContext ?? modelSettings(store, provider.id, model.id).contextLength;
+        const tested = provider.id === 'lmstudio' ? describeTested(model, modelSettings(store, provider.id, model.id)) : undefined;
+        return { ...model, ...(context ? { context } : {}), ...(tested ? { tested } : {}) };
+      }),
+    };
+  };
   return [
+    // For this screen only: nothing here is stored, logged or sent on.
+    { method: 'GET', path: '/api/local-ai/machine', handle: () => readMachine() },
+    { method: 'GET', path: '/api/local-ai/machine/now', handle: () => readMachineNow() },
     { method: 'GET', path: '/api/local-providers', handle: () => Promise.all(LOCAL_PROVIDERS.map(describe)) },
     { method: 'GET', path: '/api/local-providers/:id', handle: ({ params }) => describe(find(params.id as string)) },
     {

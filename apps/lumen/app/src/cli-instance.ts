@@ -1,4 +1,6 @@
+import { Database } from 'bun:sqlite';
 import { readFileSync, realpathSync, rmSync } from 'node:fs';
+import { uptime } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { standalone } from './standalone';
 import { macProcessArgs } from './cli-macos-process';
@@ -57,8 +59,8 @@ function alive(pid: number) {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false;
-    throw error;
+    // A process of another user, or of the system, may not be signalled, but it is there.
+    return (error as NodeJS.ErrnoException).code !== 'ESRCH';
   }
 }
 
@@ -203,9 +205,13 @@ export async function stopInstance(home: string, repo: string, instance: Instanc
   run.remove(home, instance);
 }
 
-export async function withInstanceLock<T>(home: string, action: () => Promise<T>) {
+/**
+ * One start, command or upgrade at a time in a data folder. An upgrade starts Lumen again while it holds
+ * the lock, and that copy can outlive it, so an upgrade is not `alone`.
+ */
+export async function withInstanceLock<T>(home: string, action: () => Promise<T>, alone = false) {
   ensurePrivateDir(home);
-  return withUpgradeLock(instanceLockPath(home), action);
+  return withUpgradeLock(instanceLockPath(home), action, alone);
 }
 
 // Only a child of the upgrade process holding this data folder's lock can
@@ -216,11 +222,53 @@ export function isUpgradeChild(home: string) {
   return lock.pid === process.ppid;
 }
 
-export async function withUpgradeLock<T>(path: string, action: () => Promise<T>) {
+/**
+ * Whether the lock can no longer protect anything: its process is gone, and so is every copy of Lumen it
+ * started. The mark `alone` rules such a copy out. An upgrade's lock, and any lock of a Lumen from before
+ * the mark, count until the computer has restarted. After that its number may belong to a later process.
+ */
+function left(path: string) {
   try {
-    return await withFileLockAsync(path, action, { waitMs: 0 });
+    const { pid, at, alone } = JSON.parse(readFileSync(path, 'utf8')) as { pid?: unknown; at?: unknown; alone?: unknown };
+    if (!Number.isSafeInteger(pid) || (pid as number) < 1 || typeof at !== 'number' || !Number.isFinite(at)) return false;
+    const restarted = Date.now() - uptime() * 1_000 > at + 60_000;
+    if (!alive(pid as number)) return restarted || alone === true;
+    if (!restarted) return false;
+    const started = pid === process.pid ? performance.timeOrigin : Date.parse(processStartedAt(pid as number) ?? '');
+    return started > at;
+  } catch {
+    // A lock that cannot be read is left for a person to judge.
+    return false;
+  }
+}
+
+/**
+ * Quitting, a power cut or an update that is stopped can leave a lock behind. Nothing else removes a lock
+ * that is not its own, an older Lumen included, and the system lets one process at a time past
+ * `BEGIN EXCLUSIVE` and lets go when that process ends. So the lock looked at here is the one removed.
+ */
+function clearLeft(path: string) {
+  if (!left(path)) return;
+  const guard = new Database(`${path}.clear`, { create: true });
+  try {
+    guard.run('PRAGMA busy_timeout = 2000');
+    guard.run('BEGIN EXCLUSIVE');
+    if (left(path)) rmSync(path, { force: true });
+  } finally {
+    guard.close();
+  }
+}
+
+export async function withUpgradeLock<T>(path: string, action: () => Promise<T>, alone = false) {
+  try {
+    clearLeft(path);
+  } catch {
+    // Then the lock stays, and taking it says so.
+  }
+  try {
+    return await withFileLockAsync(path, action, { waitMs: 0, alone });
   } catch (error) {
     if (!(error instanceof LumenError) || error.code !== 'key_file_busy') throw error;
-    throw new LumenError('upgrade_busy', 409, `Lumen is starting or upgrading. If no operation is running, check the lock at ${path}.`);
+    throw new LumenError('upgrade_busy', 409, `Lumen is starting or upgrading. If nothing is running, restart the computer or check the lock at ${path}.`);
   }
 }
