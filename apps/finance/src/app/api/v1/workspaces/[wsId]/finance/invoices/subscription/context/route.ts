@@ -1,5 +1,6 @@
 import { getFinanceRouteContext } from '@/lib/invoice-route-access';
 import { resolveFinanceRouteAuthContext } from '@tuturuuu/finance-core/route-auth';
+import { listCountedMarks } from '@tuturuuu/users-core/lib/user-groups/counted-marks';
 import { listPlannedUserGroupSessionDatesByGroupIds } from '@tuturuuu/users-core/lib/user-groups/planned-session-dates';
 import { connection, NextResponse } from 'next/server';
 import { readSubscriptionPages } from './read-pages';
@@ -173,7 +174,7 @@ export async function GET(req: Request, { params }: Params) {
     readSubscriptionPages((offset, limit) =>
       sbAdmin
         .from('user_group_attendance')
-        .select('date, status, group_id', { count: 'exact' })
+        .select('date, status, group_id, session_id', { count: 'exact' })
         .in('group_id', validGroupIds)
         .eq('user_id', userId)
         .gte('date', monthDateRange.startDate)
@@ -245,8 +246,19 @@ export async function GET(req: Request, { params }: Params) {
   const to = new Date(
     Date.parse(`${monthDateRange.endDate}T00:00:00Z`) + 86_400_000
   ).toISOString();
+  let attendance: { date: string; group_id: string; status: string }[];
   let scheduledSessionsByGroupId: Record<string, string[]>;
   try {
+    const marks = await listCountedMarks(
+      sbAdmin,
+      normalizedWsId,
+      attendanceResponse.data ?? []
+    );
+    attendance = marks.map(({ date, group_id, status }) => ({
+      date,
+      group_id,
+      status,
+    }));
     const plannedDates = await listPlannedUserGroupSessionDatesByGroupIds({
       from,
       groupIds: validGroupIds,
@@ -265,7 +277,7 @@ export async function GET(req: Request, { params }: Params) {
       ])
     );
   } catch (error) {
-    console.error('Error fetching planned subscription sessions:', error);
+    console.error('Error fetching subscription sessions:', error);
     return NextResponse.json(
       { message: 'Error fetching subscription invoice context' },
       { status: 500 }
@@ -314,7 +326,7 @@ export async function GET(req: Request, { params }: Params) {
   });
 
   return NextResponse.json({
-    attendance: attendanceResponse.data ?? [],
+    attendance,
     scheduledSessionsByGroupId,
     latestInvoices: [
       ...Array.from(latestInvoicesMap.values()),

@@ -56,6 +56,7 @@ function createThenableQuery<T>(response: T) {
     gte: vi.fn(() => query),
     in: vi.fn(() => query),
     lt: vi.fn(() => query),
+    lte: vi.fn(() => query),
     not: vi.fn(() => query),
     order: vi.fn(() => query),
     select: vi.fn(() => query),
@@ -309,6 +310,96 @@ describe('subscription invoice context route', () => {
       },
     ]);
     expect(history.eq).toHaveBeenCalledWith('finance_invoices.ws_id', 'ws-1');
+  });
+
+  it('counts a mark without a lesson only when it stands for a lesson of its own', async () => {
+    const lessonId = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+    const mark = (
+      date: string,
+      lesson: number | null,
+      status: string,
+      group_id = 'g1'
+    ) => ({
+      date,
+      group_id,
+      session_id: lesson === null ? null : lessonId(lesson),
+      status,
+    });
+    const lessons = createThenableQuery({
+      data: [2, 3, 5, 5, 6, 6].map((day, index) => ({
+        group_id: 'g1',
+        id: lessonId(index + 1),
+        start_timezone: 'Asia/Ho_Chi_Minh',
+        starts_at: `2026-02-0${day}T0${index + 1}:00:00Z`,
+      })),
+      error: null,
+    });
+    const attendance = createThenableQuery({
+      data: [
+        // Marked twice for one lesson.
+        mark('2026-02-02', null, 'PRESENT'),
+        mark('2026-02-02', 1, 'PRESENT'),
+        // The lesson says absent.
+        mark('2026-02-03', 2, 'ABSENT'),
+        mark('2026-02-03', null, 'PRESENT'),
+        // The only mark of the day, and another class on a lesson day.
+        mark('2026-02-04', null, 'PRESENT'),
+        mark('2026-02-02', null, 'LATE', 'g2'),
+        // Two lessons on one day, both marked.
+        mark('2026-02-05', 3, 'PRESENT'),
+        mark('2026-02-05', 4, 'LATE'),
+        mark('2026-02-05', null, 'PRESENT'),
+        // Two lessons on one day, one without a mark of its own.
+        mark('2026-02-06', 5, 'PRESENT'),
+        mark('2026-02-06', null, 'LATE'),
+      ],
+      error: null,
+    });
+    const others = createThenableQuery({
+      data: [{ group_id: 'g1' }, { group_id: 'g2' }],
+      error: null,
+    });
+    const history = createThenableQuery({ data: [], error: null });
+    const workspace = createThenableQuery({
+      data: { timezone: 'Asia/Ho_Chi_Minh' },
+      error: null,
+    });
+    const tables: Record<string, unknown> = {
+      finance_invoice_user_groups: history,
+      user_group_attendance: attendance,
+      workspace_user_groups_users: others,
+      workspaces: workspace,
+    };
+    mocks.getFinanceRouteContext.mockResolvedValue({
+      context: {
+        normalizedWsId: 'ws-1',
+        permissions: withPermissions(['create_invoices']),
+        sbAdmin: {
+          from: vi.fn((table: string) => tables[table]),
+          schema: vi.fn(() => ({ from: vi.fn(() => lessons) })),
+        },
+      },
+    });
+
+    const { GET } = await import('./route');
+    const response = await GET(
+      new Request(
+        'http://localhost/api?userId=u1&month=2026-02&groupIds=g1&groupIds=g2'
+      ),
+      { params: Promise.resolve({ wsId: 'ws-1' }) }
+    );
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).attendance).toEqual([
+      { date: '2026-02-02', group_id: 'g1', status: 'PRESENT' },
+      { date: '2026-02-03', group_id: 'g1', status: 'ABSENT' },
+      { date: '2026-02-04', group_id: 'g1', status: 'PRESENT' },
+      { date: '2026-02-02', group_id: 'g2', status: 'LATE' },
+      { date: '2026-02-05', group_id: 'g1', status: 'PRESENT' },
+      { date: '2026-02-05', group_id: 'g1', status: 'LATE' },
+      { date: '2026-02-06', group_id: 'g1', status: 'PRESENT' },
+      { date: '2026-02-06', group_id: 'g1', status: 'LATE' },
+    ]);
   });
 
   it('rejects invalid monthCount before querying subscription context tables', async () => {
