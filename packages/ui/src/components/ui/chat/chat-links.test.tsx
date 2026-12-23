@@ -540,7 +540,9 @@ describe('the open chat', () => {
       if (known !== 'nothing')
         client.setQueryData(
           chatQueryKeys.linkedConversation('ws', id(39), 'all'),
-          null
+          null,
+          // An answer from this very millisecond would count as a new one.
+          { updatedAt: Date.now() - 1000 }
         );
       state.active = [chat(900), ...state.active];
       state.failing = true;
