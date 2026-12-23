@@ -43,6 +43,7 @@ import {
   ScheduleSetupEditor,
   type ScheduleSetupMode,
 } from './schedule-setup-editor';
+import { useSessionSavedToast } from './use-session-saved-toast';
 
 interface ScheduleSetupDialogProps {
   canChooseGroup: boolean;
@@ -56,7 +57,8 @@ interface ScheduleSetupDialogProps {
 class PartialScheduleCreationError extends Error {
   constructor(
     readonly created: number,
-    readonly total: number
+    readonly total: number,
+    readonly cancelledBefore: string[]
   ) {
     super('Only part of the recurring schedule was created');
   }
@@ -74,6 +76,7 @@ export function ScheduleSetupDialog({
   const commonT = useTranslations('common');
   const locale = useLocale();
   const queryClient = useQueryClient();
+  const toastSaved = useSessionSavedToast(wsId);
   const [open, setOpen] = useState(false);
   const groupsQuery = useQuery({
     enabled: open && canChooseGroup,
@@ -178,32 +181,42 @@ export function ScheduleSetupDialog({
         groupName: selectedGroup?.name,
       });
       let created = 0;
+      const days = new Set<string>();
+      const cancelledBefore = () => [...days].sort();
       try {
         for (const payload of payloads) {
-          await createWorkspaceUserGroupSession(wsId, payload);
+          const response = await createWorkspaceUserGroupSession(wsId, payload);
+          for (const day of response.cancelledBefore ?? []) {
+            days.add(day);
+          }
           created += 1;
         }
       } catch {
-        throw new PartialScheduleCreationError(created, payloads.length);
+        throw new PartialScheduleCreationError(
+          created,
+          payloads.length,
+          cancelledBefore()
+        );
       }
-      return payloads.length;
+      return { cancelledBefore: cancelledBefore(), count: payloads.length };
     },
     onError: async (error) => {
       if (error instanceof PartialScheduleCreationError && error.created > 0) {
         await queryClient.invalidateQueries({
           queryKey: ['workspace-user-group-sessions', wsId],
         });
-        toast.warning(
-          t('schedule_create_partial', {
-            created: error.created,
-            total: error.total,
-          })
-        );
+        const message = t('schedule_create_partial', {
+          created: error.created,
+          total: error.total,
+        });
+        const { cancelledBefore } = error;
+        if (cancelledBefore.length === 0) toast.warning(message);
+        else toastSaved(message, { cancelledBefore, message: 'partial' });
         return;
       }
       toast.error(t('schedule_create_failed'));
     },
-    onSuccess: async (count) => {
+    onSuccess: async ({ cancelledBefore, count }) => {
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: ['workspace-user-group-sessions', wsId],
@@ -218,7 +231,10 @@ export function ScheduleSetupDialog({
           queryKey: ['workspace-user-group-schedule-setup', wsId, groupId],
         }),
       ]);
-      toast.success(t('schedule_create_success', { count }));
+      toastSaved(t('schedule_create_success', { count }), {
+        cancelledBefore,
+        message: 'success',
+      });
       setOpen(false);
     },
   });
@@ -234,7 +250,7 @@ export function ScheduleSetupDialog({
       );
     },
     onError: () => toast.error(t('frequency_update_failed')),
-    onSuccess: async () => {
+    onSuccess: async (response) => {
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: ['workspace-user-group-sessions', wsId],
@@ -246,8 +262,9 @@ export function ScheduleSetupDialog({
           queryKey: ['group-schedule', groupId],
         }),
       ]);
-      toast.success(
-        t('frequency_update_success', { count: updateChangeCount })
+      toastSaved(
+        t('frequency_update_success', { count: updateChangeCount }),
+        response
       );
       setOpen(false);
     },

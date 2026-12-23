@@ -2,6 +2,7 @@ import type { WorkspaceUserGroupSessionDescriptionJson } from '@tuturuuu/interna
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { getUserGroupRoutePermissions } from '@tuturuuu/users-core/lib/user-groups/route-auth';
 import { resolveUserGroupRouteWorkspaceId } from '@tuturuuu/users-core/lib/user-groups/route-helpers';
+import { describeCancelledDays } from '@tuturuuu/users-core/lib/user-groups/session-cancelled-days';
 import {
   cancelUserGroupSession,
   updateUserGroupSession,
@@ -123,7 +124,17 @@ export async function PUT(req: Request, { params }: Params) {
       );
     }
 
-    return NextResponse.json({ data, message: 'success' });
+    const seriesId = Array.isArray(data) ? data[0]?.seriesId : null;
+    const cancelled = seriesId
+      ? await describeCancelledDays({
+          isNewSchedule: false,
+          seriesId,
+          supabase,
+          wsId: normalizedWsId,
+        })
+      : {};
+
+    return NextResponse.json({ ...cancelled, data, message: 'success' });
   } catch (error) {
     console.error('Failed to update user group session', { error });
     return NextResponse.json(

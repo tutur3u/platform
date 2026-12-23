@@ -189,7 +189,17 @@ export interface CancelWorkspaceUserGroupSessionPayload {
   scope?: 'future' | 'once';
 }
 
+/** Days of a weekly schedule whose session is still cancelled after a change. */
+export interface WorkspaceUserGroupCancelledDays {
+  /** Over, or in a month that is already invoiced: staff restore them one by one. */
+  oneByOne: string[];
+  restorable: { date: string; id: string; updatedAt: string }[];
+}
+
 export interface WorkspaceUserGroupSessionMutationResponse {
+  /** Days of a new weekly schedule on which a session was cancelled before. */
+  cancelledBefore?: string[];
+  cancelledDays?: WorkspaceUserGroupCancelledDays;
   data?: WorkspaceUserGroupSession | WorkspaceUserGroupSession[];
   message: string;
 }
@@ -206,6 +216,8 @@ export interface RepairWorkspaceUserGroupSessionOccurrenceResponse {
 }
 
 export interface ReconcileWorkspaceUserGroupSessionResponse {
+  cancelledBefore?: string[];
+  cancelledDays?: WorkspaceUserGroupCancelledDays;
   data?: WorkspaceUserGroupSession;
   message: string;
 }
@@ -344,16 +356,29 @@ export function cancelWorkspaceUserGroupSession(
   );
 }
 
+/**
+ * Restores a session. With `days`, restores exactly those days of its weekly schedule
+ * instead, each only if it is still cancelled and unchanged.
+ */
 export function restoreWorkspaceUserGroupSession(
   workspaceId: string,
   sessionId: string,
-  options?: InternalApiClientOptions
+  {
+    days,
+    ...options
+  }: InternalApiClientOptions & {
+    days?: { id: string; updatedAt: string }[];
+  } = {}
 ) {
   const client = getInternalApiClient(options);
 
   return client.json<WorkspaceUserGroupSessionMutationResponse>(
     `${basePath(workspaceId)}/${encodePathSegment(sessionId)}/restore`,
     {
+      ...(days && {
+        body: JSON.stringify({ days }),
+        headers: { 'Content-Type': 'application/json' },
+      }),
       cache: 'no-store',
       method: 'POST',
     }

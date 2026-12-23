@@ -69,6 +69,7 @@ import { SessionCalendarToolbar } from './session-calendar-toolbar';
 import { SessionEditorDialog } from './session-editor-dialog';
 import { SessionScopeDialog } from './session-scope-dialog';
 import { DEFAULT_SCHEDULE_TIMEZONE, getWeekStart } from './session-time-utils';
+import { useSessionSavedToast } from './use-session-saved-toast';
 import {
   buildUserGroupCalendarDensity,
   isGroupedSessionEventId,
@@ -365,6 +366,7 @@ export function UserGroupSessionCalendar({
   const commonT = useTranslations('common');
   const locale = useLocale();
   const messages = useMessages();
+  const toastSaved = useSessionSavedToast(wsId);
   const queryClient = useQueryClient();
   const [calendarDate, setCalendarDate] = useState(() => new Date());
   const [calendarView, setCalendarView] = useState<CalendarView>('week');
@@ -507,7 +509,7 @@ export function UserGroupSessionCalendar({
       void queryClient.invalidateQueries({
         queryKey: ['group-schedule', payload.groupId],
       });
-      toast.success(t('session_saved'));
+      toastSaved(t('session_saved'), response);
     },
   });
 
@@ -542,7 +544,7 @@ export function UserGroupSessionCalendar({
           (current) => upsertSessions(current, response.data!)
         );
       }
-      toast.success(t('session_saved'));
+      toastSaved(t('session_saved'), response);
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey });
@@ -603,6 +605,7 @@ export function UserGroupSessionCalendar({
           if (!response.data) {
             throw new Error('Missing updated session response');
           }
+          if (response.cancelledDays) toastSaved(t('session_saved'), response);
           return response.data;
         }
       );
@@ -610,7 +613,6 @@ export function UserGroupSessionCalendar({
       const updated: WorkspaceUserGroupSession[] = [];
       let failedCount = 0;
       let movedCount = 0;
-
       for (const result of settled) {
         if (result.status === 'fulfilled') {
           movedCount += 1;
@@ -631,9 +633,7 @@ export function UserGroupSessionCalendar({
         updated,
       };
     },
-    onError: () => {
-      toast.error(t('bulk_move_sessions_failed', { count: 1 }));
-    },
+    onError: () => toast.error(t('bulk_move_sessions_failed', { count: 1 })),
     onSuccess: (result) => {
       if (result.updated.length > 0) {
         queryClient.setQueryData<ListWorkspaceUserGroupSessionsResponse>(
@@ -723,7 +723,7 @@ export function UserGroupSessionCalendar({
       void queryClient.invalidateQueries({ queryKey });
       setReconcileDialogOpen(false);
       setReconcilePreview(null);
-      toast.success(scheduleMessage('recurring_link_fixed'));
+      toastSaved(scheduleMessage('recurring_link_fixed'), response);
     },
   });
 

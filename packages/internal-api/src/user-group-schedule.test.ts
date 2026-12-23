@@ -33,6 +33,25 @@ describe('user group schedule internal-api helpers', () => {
     );
   });
 
+  it('restores exactly the listed days of a weekly schedule', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(response());
+    const days = [{ id: 'day-1', updatedAt: '2026-12-23T09:00:00.1+00:00' }];
+
+    await restoreWorkspaceUserGroupSession('ws-1', 'day-1', {
+      baseUrl: 'https://internal.example.com',
+      days,
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://internal.example.com/api/v1/workspaces/ws-1/user-groups/sessions/day-1/restore',
+      expect.objectContaining({
+        body: JSON.stringify({ days }),
+        method: 'POST',
+      })
+    );
+  });
+
   it('soft-cancels one or future sessions and restores by explicit mutation', async () => {
     const fetchMock = vi.fn().mockResolvedValue(response());
     const options = {

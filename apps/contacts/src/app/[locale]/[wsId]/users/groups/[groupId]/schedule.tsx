@@ -34,6 +34,7 @@ import { useMemo, useState } from 'react';
 import '@tuturuuu/users-core/lib/dayjs-setup';
 import { SessionEditorDialog } from '../_components/session-editor-dialog';
 import { SessionScopeDialog } from '../_components/session-scope-dialog';
+import { useSessionSavedToast } from '../_components/use-session-saved-toast';
 import { CompactScheduleActions } from './_components/compact-schedule-actions';
 import { CompactScheduleDay } from './_components/compact-schedule-day';
 import {
@@ -74,6 +75,7 @@ export default function GroupSchedule({
   const t = useTranslations('ws-user-group-schedule');
   const detailsT = useTranslations('ws-user-group-details');
   const queryClient = useQueryClient();
+  const toastSaved = useSessionSavedToast(wsId);
   const [currentMonth, setCurrentMonth] = useState(() =>
     normalizeCompactScheduleMonth(initialMonth ?? initialSchedule?.month)
   );
@@ -150,7 +152,7 @@ export default function GroupSchedule({
       void queryClient.invalidateQueries({
         queryKey: ['group-schedule', payload.groupId],
       });
-      toast.success(t('session_saved'));
+      toastSaved(t('session_saved'), response);
     },
     onSettled: () => {
       void queryClient.invalidateQueries({
@@ -185,7 +187,7 @@ export default function GroupSchedule({
           upsertCompactScheduleSessions(current, response.data!)
         );
       }
-      toast.success(t('session_saved'));
+      toastSaved(t('session_saved'), response);
     },
     onSettled: () => {
       void queryClient.invalidateQueries({

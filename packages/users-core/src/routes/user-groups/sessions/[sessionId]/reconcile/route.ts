@@ -1,6 +1,7 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { getUserGroupRoutePermissions } from '@tuturuuu/users-core/lib/user-groups/route-auth';
 import { resolveUserGroupRouteWorkspaceId } from '@tuturuuu/users-core/lib/user-groups/route-helpers';
+import { describeCancelledDays } from '@tuturuuu/users-core/lib/user-groups/session-cancelled-days';
 import {
   previewDetachedUserGroupSessionReconciliation,
   reconcileDetachedUserGroupSession,
@@ -162,7 +163,19 @@ export async function POST(req: Request, { params }: Params) {
       );
     }
 
-    return NextResponse.json({ data, message: 'success' });
+    // These two modes also create sessions on other days.
+    const mode = payload.mode ?? 'weekly';
+    const cancelled =
+      data.seriesId && (mode === 'weekly' || mode === 'convert_weekly')
+        ? await describeCancelledDays({
+            isNewSchedule: mode === 'convert_weekly',
+            seriesId: data.seriesId,
+            supabase,
+            wsId: authorization.normalizedWsId,
+          })
+        : {};
+
+    return NextResponse.json({ ...cancelled, data, message: 'success' });
   } catch (error) {
     const knownErrorResponse = recurringReconciliationErrorResponse(error);
     if (knownErrorResponse) return knownErrorResponse;

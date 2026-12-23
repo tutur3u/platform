@@ -12,6 +12,7 @@ const listSessions = vi.fn();
 const listGroups = vi.fn();
 const createSession = vi.fn();
 const updateSession = vi.fn();
+const toastSaved = vi.fn();
 
 vi.mock('@tuturuuu/internal-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tuturuuu/internal-api')>()),
@@ -64,6 +65,10 @@ vi.mock('@tuturuuu/ui/date-time-picker', () => ({
   DateTimePicker: ({ date }: { date?: Date }) => (
     <div data-testid="date-time-picker">{date?.toISOString()}</div>
   ),
+}));
+
+vi.mock('./use-session-saved-toast', () => ({
+  useSessionSavedToast: () => toastSaved,
 }));
 
 vi.mock('./session-timezone-combobox', () => ({
@@ -218,6 +223,13 @@ describe('ScheduleSetupDialog', () => {
   });
 
   it('creates distinct Saturday and Sunday timeframes that repeat forever', async () => {
+    for (const day of ['2027-01-02', '2026-12-27']) {
+      createSession.mockResolvedValueOnce({
+        cancelledBefore: [day],
+        data: [],
+        message: 'success',
+      });
+    }
     listSessions.mockResolvedValue({ data: [], groups: [], tags: [] });
     renderDialog();
 
@@ -250,6 +262,13 @@ describe('ScheduleSetupDialog', () => {
         recurrence: { daysOfWeek: [0], intervalWeeks: 1, untilDate: null },
       }),
     ]);
+    // One message for both, with every day that was cancelled before.
+    await waitFor(() =>
+      expect(toastSaved).toHaveBeenCalledExactlyOnceWith(
+        'Created 2 recurring timeframes.',
+        { cancelledBefore: ['2026-12-27', '2027-01-02'], message: 'success' }
+      )
+    );
   });
 
   it('defaults to updating an existing series and reviews every future change', async () => {
