@@ -97,9 +97,10 @@ module.exports = {
   },
   'apps/calendar/src/app/api/v1/calendar/connections/route.ts': {
     ...review,
-    digest: 'c932ea293d90fe4738bb7ae2911713aadf566e5366b34bff7fa32cc2e9b07766',
+    reviewer: 'independent reviewer (calendar connections)',
+    digest: '8cab359b732480d9176495fd6c9065ac15e154b9bb07f7931d388cf3e5f69242',
     scope:
-      'GET, POST, PATCH and DELETE require a Supabase session (cookie or access bearer) or Calendar/Tasks app session and workspace membership. GET lists that workspace; POST checks ownership of any supplied account token. PATCH checks membership against the saved connection workspace or requested workspace and binds the update to it. DELETE is bound to the authorized workspace.',
+      'GET, POST, PATCH and DELETE require a Supabase session (cookie or access bearer) or Calendar/Tasks app session and workspace membership of type MEMBER. GET lists the connections of that workspace. POST with an account needs an active account of the caller in that workspace; without one it needs manage_calendar. The server then adds the row with an admin client. PATCH and DELETE read the saved connection and use its workspace and account. PATCH without an id uses the workspace and account in the request. The owner of the account can change everything. Others need manage_calendar, and with it can only switch off or remove a connection that has an account; they can also manage one without an account. Every update and delete is bound to the checked workspace and account.',
     imports: [
       ...workspaceRoleImports,
       ...commonImports,
@@ -129,6 +130,26 @@ module.exports = {
       'packages/utils/src/workspace-helper.ts',
       ...workspaceRolePermissionImports,
       'packages/utils/src/workspace-task-read-access.ts',
+    ],
+  },
+  'apps/calendar/src/app/api/v1/workspaces/[wsId]/calendars/route.ts': {
+    ...review,
+    reviewer: 'independent reviewer (calendar connections)',
+    digest: '178b496d61048cb01791ed78d7c5c5b5c73ba2f86d5f8110fc631d6d3e984cb4',
+    scope:
+      'GET, POST, PATCH and DELETE require a Supabase session (cookie or access bearer) or Calendar/Tasks app session and workspace membership of type MEMBER. GET also accepts a CLI session, which needs manage_calendar. POST and DELETE need manage_calendar. PATCH needs it too, except that a member may show or hide a calendar that is not a system calendar and that only their own accounts feed. Calendars and events are read and written with an admin client, bound to the checked workspace.',
+    imports: [
+      ...workspaceRoleImports,
+      ...commonImports,
+      'apps/calendar/src/lib/api-auth.ts',
+      'apps/calendar/src/lib/calendar/own-calendars.ts',
+      'apps/calendar/src/lib/cli-calendar-read.ts',
+      'apps/calendar/src/lib/cli-session-claims.ts',
+      'apps/calendar/src/lib/workspace-helper.ts',
+      'packages/auth/src/cli-session.ts',
+      'packages/utils/src/permissions.tsx',
+      'packages/utils/src/workspace-helper.ts',
+      ...workspaceRolePermissionImports,
     ],
   },
   'apps/finance/src/app/api/v1/workspaces/[wsId]/finance/instruments/lots/[lotId]/coupons/route.ts':

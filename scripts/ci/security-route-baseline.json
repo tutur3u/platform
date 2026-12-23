@@ -904,10 +904,6 @@
     "digest": "9891694c95a7bf94eabf035c7d9efc0554164124d248375cd719113dc7d4c625"
   },
   {
-    "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendars/route.ts",
-    "digest": "140f1ba015f643202150a2afd183f2d0d3b568e0d18d041f319aadbd6113eeaf"
-  },
-  {
     "file": "apps/calendar/src/app/api/workspaces/[wsId]/route.ts",
     "digest": "d5934f0a2602aa1127a3fb05a2eddc50e2a91486320a76c6f4741fa7c5135d9e"
   },

@@ -166,6 +166,17 @@
   },
   {
     "scope": "Shared files that signed-in routes rely on. A review here holds for every route that names the file.",
+    "reviewer": "independent reviewer (calendar connections)",
+    "reviewed": "2026-12-23",
+    "review_by": "2027-01-21",
+    "files": [
+      "200d7c904580c2a9b2d4da657c6fd5093540755958fc6c24136484e9cd0380be  apps/calendar/src/lib/calendar/own-calendars.ts",
+      "0416e2f4fd0ca253a4344bfff90353846764c76168126f03c55f9b5933014d51  apps/calendar/src/lib/cli-calendar-read.ts",
+      "a0cfc7fa2be10f07e065e7fbc763ce1d76d3143dbe31257139484f37c4ed92ca  apps/calendar/src/lib/cli-session-claims.ts"
+    ]
+  },
+  {
+    "scope": "Shared files that signed-in routes rely on. A review here holds for every route that names the file.",
     "reviewer": "independent reviewer (server speed)",
     "reviewed": "2026-12-23",
     "review_by": "2027-01-21",
