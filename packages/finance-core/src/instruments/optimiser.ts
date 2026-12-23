@@ -1,7 +1,12 @@
 import { addDays, daysBetween, toDayNumber } from './dates';
 import { lastBandDay, MAX_RATE } from './rate-table';
 import { createSaleScan, saleDayRange } from './sale-scan';
-import { couponsReceived, lastSaleDate, saleBreakdown } from './valuation';
+import {
+  couponAmount,
+  couponsReceived,
+  lastSaleDate,
+  saleBreakdown,
+} from './valuation';
 import type { CouponPayment, InstrumentLot, IsoDate, RateTable } from './types';
 
 /**
@@ -145,7 +150,7 @@ function terminalValueScaled(
   for (const c of couponsReceived(ctx.lot, ctx.coupons, saleDate)) {
     if (toDayNumber(c.payDate) > from) {
       value += grownScaled(
-        quantity * c.amountPerCertificate,
+        couponAmount(c, ctx.lot, quantity),
         opts.alternativeRate,
         c.payDate,
         opts.horizon
@@ -205,7 +210,7 @@ export function bestSale(ctx: LotContext, opts: PlanOptions): BestSale {
       c && c.payDay <= scan.buyDay + day;
       c = coupons[++nextCoupon]
     ) {
-      const amount = ctx.lot.quantity * c.amountPerCertificate;
+      const amount = c.amount;
       if (!Number.isSafeInteger(amount)) {
         throw new RangeError('Amounts must be safe integers.');
       }
@@ -316,10 +321,19 @@ export function planCashNeed(
         (BigInt(shortfall) + BigInt(one.proceeds) - 1n) / BigInt(one.proceeds)
       );
       if (q > ctx.lot.quantity) continue;
+      // Selling all of them also deducts what the coupons left over.
+      const { proceeds } = saleBreakdown(
+        ctx.lot,
+        ctx.table,
+        ctx.coupons,
+        needDate,
+        q
+      );
+      if (proceeds < shortfall) continue;
       options.push({
         lotId: ctx.lot.id,
         quantity: q,
-        proceeds: q * one.proceeds,
+        proceeds,
         cost: q * perCertificate - terminalValue(ctx, needDate, opts, q),
       });
     }

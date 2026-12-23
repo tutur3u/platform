@@ -27,6 +27,7 @@ import type { IsoDate, RateTable } from './types';
 import {
   certificatePrice,
   certificateReturn,
+  couponAmount,
   couponsReceived,
   lastSaleDate,
 } from './valuation';
@@ -120,7 +121,7 @@ export function buildReturnVsCouponsSeries(
     .flatMap(({ lot, coupons }) =>
       (lastDate ? couponsReceived(lot, coupons, lastDate) : []).map((c) => ({
         payDate: c.payDate,
-        amount: lot.quantity * c.amountPerCertificate,
+        amount: couponAmount(c, lot),
       }))
     )
     .sort((a, b) => (a.payDate < b.payDate ? -1 : 1));
@@ -630,7 +631,7 @@ export function bestSaleWithReinvest(
     .map((c) => ({
       payDay: c.payDay,
       grown: growForDays(
-        ctx.lot.quantity * c.amountPerCertificate,
+        c.amount,
         planOpts.alternativeRate,
         horizonDay - c.payDay
       ),

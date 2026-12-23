@@ -46,6 +46,29 @@ export function assertCoupon(c: CouponPayment): void {
       `Coupon paid on ${c.payDate} is not a safe integer amount (whole, non-negative) per certificate.`
     );
   }
+  if (
+    c.remainder !== undefined &&
+    (!Number.isSafeInteger(c.remainder) || c.remainder < 0)
+  ) {
+    throw new RangeError(
+      `Coupon paid on ${c.payDate} has a remainder that is not a safe integer amount (whole, non-negative).`
+    );
+  }
+}
+
+/**
+ * What a coupon counts for when `quantity` certificates of a lot are sold. The
+ * remainder stays with the certificates still held, so only the sale that ends
+ * the lot includes it, and all sales together deduct exactly the coupon.
+ * `dispose_finance_instrument_lot` in the database does the same.
+ */
+export function couponAmount(
+  coupon: CouponPayment,
+  lot: Pick<InstrumentLot, 'quantity'>,
+  quantity: number = lot.quantity
+): number {
+  const remainder = quantity === lot.quantity ? (coupon.remainder ?? 0) : 0;
+  return quantity * coupon.amountPerCertificate + remainder;
 }
 
 /** Round a non-negative rational n / d half up, exactly. */
@@ -186,8 +209,13 @@ export function saleBreakdown(
   const q = BigInt(quantity);
   const principalN = q * BigInt(price);
   const tableReturnN = q * BigInt(certificateReturn(price, rate, daysHeld));
+  const remainderN =
+    quantity === lot.quantity
+      ? received.reduce((s, c) => s + BigInt(c.remainder ?? 0), 0n)
+      : 0n;
   const couponsNettedN =
-    q * received.reduce((s, c) => s + BigInt(c.amountPerCertificate), 0n);
+    q * received.reduce((s, c) => s + BigInt(c.amountPerCertificate), 0n) +
+    remainderN;
   const principal = toSafeAmount(principalN);
   const tableReturn = toSafeAmount(tableReturnN);
   const couponsNetted = toSafeAmount(couponsNettedN);

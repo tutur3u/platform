@@ -2,7 +2,7 @@ import { fromDayNumber, toDayNumber } from './dates';
 import { growForDays } from './optimiser';
 import { lastBandDay, rateFor } from './rate-table';
 import type { CouponPayment, InstrumentLot, IsoDate, RateTable } from './types';
-import { certificatePrice, certificateReturn } from './valuation';
+import { certificatePrice, certificateReturn, couponAmount } from './valuation';
 
 export const DEFAULT_ROLL_DAY = 184;
 export const DEFAULT_INFLATION_BP = 400; // 4.00% a year
@@ -113,7 +113,7 @@ export function couponReinvestInterest(
   for (const c of item.coupons) {
     const payDay = toDayNumber(c.payDate);
     if (payDay > buyDay && payDay < asOfDay) {
-      const amt = item.lot.quantity * c.amountPerCertificate;
+      const amt = couponAmount(c, item.lot);
       extra += growForDays(amt, altRateBp, asOfDay - payDay) - amt;
     }
   }

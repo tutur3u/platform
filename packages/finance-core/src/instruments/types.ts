@@ -50,8 +50,13 @@ export interface InstrumentLot {
 
 export interface CouponPayment {
   payDate: IsoDate;
-  /** Amount for ONE certificate. */
+  /** Amount for ONE certificate, rounded down when the bank paid a total. */
   amountPerCertificate: number;
+  /**
+   * What the bank's total leaves over after `amountPerCertificate` for every
+   * certificate. It belongs to the lot, not to one certificate.
+   */
+  remainder?: number;
 }
 
 export interface SaleBreakdown {

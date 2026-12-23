@@ -26,6 +26,7 @@ import {
   portfolioCurrencies,
   toLotContext,
   toS1RateTable,
+  withQuantity,
 } from '../portfolio-math';
 import { workspaceToday } from '../workspace-today';
 
@@ -184,13 +185,14 @@ export async function GET(
       };
     }
 
-    const effectiveLot =
-      requestedQty !== null ? { ...ctx.lot, quantity: requestedQty } : ctx.lot;
+    const quoted =
+      requestedQty === null ? ctx : withQuantity(ctx, requestedQty);
+    const effectiveLot = quoted.lot;
 
     let breakdown = null;
     let lotError: string | null = null;
     try {
-      breakdown = saleBreakdown(effectiveLot, ctx.table, ctx.coupons, asOf);
+      breakdown = saleBreakdown(effectiveLot, ctx.table, quoted.coupons, asOf);
       totalPrincipal += breakdown.principal;
       totalTableReturn += breakdown.tableReturn;
       totalCouponsPaid += breakdown.couponsNetted;
@@ -211,10 +213,7 @@ export async function GET(
         ? rateChanges(effectiveLot, ctx.table, asOf)
         : null;
       lastDate = lastSaleDate(effectiveLot, ctx.table);
-      curve =
-        includeCurve && !curveTooLarge
-          ? buildPayoffCurve({ ...ctx, lot: effectiveLot })
-          : null;
+      curve = includeCurve && !curveTooLarge ? buildPayoffCurve(quoted) : null;
     } catch {
       // keep per-lot error without failing whole response
     }

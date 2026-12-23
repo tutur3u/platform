@@ -5,12 +5,14 @@ import {
   assertCoupon,
   certificatePrice,
   certificateReturn,
+  couponAmount,
   saleBreakdown,
 } from './valuation';
 
 export interface ScannedCoupon {
   payDay: number;
-  amountPerCertificate: number;
+  /** For the whole lot. */
+  amount: number;
 }
 
 export interface SaleScan {
@@ -67,13 +69,13 @@ export function createSaleScan(ctx: LotContext, opts: PlanOptions): SaleScan {
   }
   const listed = coupons.map(({ payDay, source }) => ({
     payDay,
-    amountPerCertificate: source.amountPerCertificate,
+    amount: couponAmount(source, lot),
   }));
   const byDate = [...listed].sort((a, b) => a.payDay - b.payDay);
   const price = certificatePrice(lot);
   const principal = lot.quantity * price;
   let next = 0;
-  let couponsPerCertificate = 0;
+  let couponsPaid = 0;
 
   return {
     firstDay,
@@ -86,13 +88,13 @@ export function createSaleScan(ctx: LotContext, opts: PlanOptions): SaleScan {
         c && c.payDay <= buyDay + daysHeld;
         c = byDate[++next]
       ) {
-        couponsPerCertificate += c.amountPerCertificate;
+        couponsPaid += c.amount;
       }
       const rate = rateFor(table, lot.tierIndex, daysHeld);
       const tableReturn = safeAmount(
         lot.quantity * certificateReturn(price, rate, daysHeld)
       );
-      const netted = safeAmount(lot.quantity * couponsPerCertificate);
+      const netted = safeAmount(couponsPaid);
       // Subtract first: both steps stay exact whenever the result is safe.
       return safeAmount(safeAmount(principal) - netted + tableReturn);
     },

@@ -44,7 +44,19 @@ export interface DbCouponRow {
   id: string;
   pay_date: string;
   amount_per_certificate: number | null;
+  /** What the bank paid for all certificates held at the time. */
+  amount?: number | null;
+  quantity_held?: number | null;
   status: string;
+}
+
+/** What a coupon total leaves over after the share of every certificate. */
+function couponRemainder(c: DbCouponRow): number {
+  if (c.amount == null || c.quantity_held == null) return 0;
+  return (
+    Number(c.amount) -
+    Number(c.amount_per_certificate) * Number(c.quantity_held)
+  );
 }
 
 export interface DbLotRow {
@@ -170,9 +182,11 @@ export function buildLotCoupons(
   const receivedDates = new Set<string>();
   for (const c of lot.coupons ?? []) {
     if (c.status === 'received' && c.amount_per_certificate !== null) {
+      const remainder = couponRemainder(c);
       out.push({
         payDate: c.pay_date,
         amountPerCertificate: Number(c.amount_per_certificate),
+        ...(remainder === 0 ? {} : { remainder }),
       });
       receivedDates.add(c.pay_date);
     }
@@ -230,6 +244,22 @@ export function toLotContext(
     lot: s1Lot,
     table,
     coupons: buildLotCoupons(lot, seriesById, asOf, includeProjectedFuture),
+  };
+}
+
+/**
+ * The same lot with only `quantity` certificates for sale. What coupon totals
+ * left over stays with the certificates that are kept.
+ */
+export function withQuantity(ctx: LotContext, quantity: number): LotContext {
+  if (quantity === ctx.lot.quantity) return ctx;
+  return {
+    ...ctx,
+    lot: { ...ctx.lot, quantity },
+    coupons: ctx.coupons.map(({ amountPerCertificate, payDate }) => ({
+      amountPerCertificate,
+      payDate,
+    })),
   };
 }
 
