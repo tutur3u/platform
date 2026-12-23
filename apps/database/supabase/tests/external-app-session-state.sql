@@ -3,7 +3,7 @@ create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 select plan(10);
 
-insert into auth.users (id) values ('71600000-0000-4000-8000-000000000001');
+insert into auth.users (id, created_at) values ('71600000-0000-4000-8000-000000000001', now());
 insert into auth.identities (provider_id, user_id, identity_data, provider)
 values ('716-google', '71600000-0000-4000-8000-000000000001', '{"sub":"716-google"}', 'google');
 

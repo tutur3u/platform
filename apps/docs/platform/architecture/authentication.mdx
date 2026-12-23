@@ -38,6 +38,12 @@ the external IEEAI server is not a deployment dependency for this platform rule.
 
 Customer sign-in supports configured OAuth providers. Staff sign-in has a separately restricted Microsoft entry. Provider identities and account linking must be verified; an email address or domain alone is not sufficient authority to link accounts or grant staff access.
 
+A provider joins an existing account only when it has verified its email and that
+email already belongs to the account: the account's own email, or the verified
+email of a method the account already has. The database enforces this for every
+provider, in the browser and in the phone app. New accounts and existing methods
+are not affected. With GitHub the primary email has to match.
+
 ### Provider hints, saved accounts and cross-app returns
 
 Scope: the Web `/login` page, including requests from registered external

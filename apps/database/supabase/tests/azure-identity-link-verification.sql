@@ -84,7 +84,7 @@ select lives_ok($q$
     insert into auth.identities (id, user_id, provider_id, provider, identity_data)
     values (gen_random_uuid(), '35400000-0000-4000-8000-000000000003',
         'azure-only-b', 'azure',
-        '{"sub":"azure-only-b","email":"azure-only@example.test","custom_claims":{"xms_edov":true}}')
+        '{"sub":"azure-only-b","email":"azure-only@example.test","email_verified":true,"custom_claims":{"xms_edov":true}}')
 $q$, 'SR-354: allow a verified second Azure subject on a Microsoft-only account');
 
 select throws_ok(
@@ -103,15 +103,15 @@ select lives_ok($q$
     insert into auth.identities (id, user_id, provider_id, provider, identity_data)
     values (gen_random_uuid(), '35400000-0000-4000-8000-000000000004',
         'azure-legacy', 'azure',
-        '{"sub":"azure-legacy","email":"azure-legacy@example.test","custom_claims":{"xms_edov":"1"}}')
+        '{"sub":"azure-legacy","email":"azure-legacy@example.test","email_verified":true,"custom_claims":{"xms_edov":"1"}}')
 $q$, 'SR-354: allow verified Azure link to an identity-less pre-existing user');
 
 select lives_ok(
     format($q$insert into auth.identities (id, user_id, provider_id, provider, identity_data)
         values (gen_random_uuid(), '35400000-0000-4000-8000-000000000001', %L, %L, %L::jsonb)$q$,
         'other-' || provider, provider,
-        jsonb_build_object('sub', 'other-' || provider, 'email', 'azure-link@example.test')),
-    'SR-354: preserve unverified ' || provider || ' linking')
+        jsonb_build_object('sub', 'other-' || provider, 'email', 'azure-link@example.test', 'email_verified', true)),
+    'SR-354: ' || provider || ' linking needs no Microsoft claim')
 from (values ('google'), ('github')) as other(provider);
 
 select lives_ok($q$

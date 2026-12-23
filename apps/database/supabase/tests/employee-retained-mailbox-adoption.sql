@@ -5,9 +5,9 @@ create extension if not exists pgtap with schema extensions;
 create extension if not exists dblink with schema extensions;
 set local search_path=public,extensions;
 select plan(41);
-insert into auth.users(id,email,email_confirmed_at,email_change,raw_app_meta_data,raw_user_meta_data) values
-('00000000-0000-4000-8000-000000009970','retained-adoption-admin@tuturuuu.com',now(),'','{}','{}'),
-('00000000-0000-4000-8000-000000009971','retained-adoption-target@xwf.tuturuuu.com',now(),'','{}','{}');
+insert into auth.users(id,email,email_confirmed_at,created_at,email_change,raw_app_meta_data,raw_user_meta_data) values
+('00000000-0000-4000-8000-000000009970','retained-adoption-admin@tuturuuu.com',now(),now(),'','{}','{}'),
+('00000000-0000-4000-8000-000000009971','retained-adoption-target@xwf.tuturuuu.com',now(),now(),'','{}','{}');
 insert into auth.identities(id,provider_id,user_id,provider,identity_data) values
 ('00000000-0000-4000-8000-000000009972','stable-google-subject','00000000-0000-4000-8000-000000009971','google',
  '{"sub":"stable-google-subject","email":"retained-adoption-target@tuturuuu.com","email_verified":true,"name":"Preserved fixture"}');

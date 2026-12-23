@@ -648,6 +648,20 @@ grants. Replay installation and rollback as the non-superuser `postgres` role:
 Auth tables belong to `supabase_auth_admin`, so creating and dropping a trigger
 have different privilege requirements.
 
+### Linked sign-in method email
+
+`private.require_linked_method_email()` runs before a new row in
+`auth.identities`. A provider method joins an existing account only when its
+`identity_data` has `email_verified: true` and an email that is the account's own
+or the verified email of a method the account already has. The first method of an
+account created within the last five minutes, `email`, `phone` and `sso:` methods,
+and every update are not checked. Fixtures that add a provider method therefore
+need a fresh `created_at` or a matching verified email. A refusal reaches people
+as Supabase Auth's `unexpected_failure`, "Error creating identity". GitHub
+stores only the primary email, so a match with a secondary one is refused.
+`linked-method-email.sql` covers the rule. To switch it off without a table lock,
+replace the function with one that returns `new`; the rollback file removes both.
+
 ### Atomic Assistant first-message creation
 
 The native first-message RPC binds a client UUID and request key to an immutable
