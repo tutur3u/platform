@@ -41,17 +41,6 @@ export async function isBeforeHiddenAmount(
 }
 
 /**
- * A checkpoint holds the balance of its time, so a wallet with a hidden balance
- * has none to show.
- */
-export function withoutHiddenWallets<T extends { wallet_id: string }>(
-  rows: T[],
-  hidden: Set<string>
-) {
-  return rows.filter((row) => !isBalanceHidden(hidden, row.wallet_id));
-}
-
-/**
  * The answer to saving a checkpoint: what the member sent, without what the
  * ledger says about it.
  */

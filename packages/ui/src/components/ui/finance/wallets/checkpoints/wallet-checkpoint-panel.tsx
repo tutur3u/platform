@@ -151,7 +151,11 @@ export function WalletCheckpointPanel({
         />
       ) : (
         <div className="rounded-md border border-dashed p-4 text-muted-foreground text-sm">
-          {t('empty_state')}
+          {t(
+            query.data?.is_balance_hidden
+              ? 'balance_hidden_description'
+              : 'empty_state'
+          )}
         </div>
       )}
       <WalletCheckpointIntervals

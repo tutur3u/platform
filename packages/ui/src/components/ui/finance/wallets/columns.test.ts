@@ -53,4 +53,10 @@ describe('wallet columns', () => {
       } as Wallet)
     ).toBe(100);
   });
+
+  it('gives a hidden balance no place in the order', () => {
+    expect(
+      getBalanceAccessor('ledger')({ balance: null, is_balance_hidden: true })
+    ).toBeUndefined();
+  });
 });

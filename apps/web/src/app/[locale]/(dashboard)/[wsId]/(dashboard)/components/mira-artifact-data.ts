@@ -13,7 +13,8 @@ export interface ArtifactRow {
   title: string;
   detail?: string;
   date?: string;
-  amount?: number;
+  /** Null when the server keeps the balance from this member. */
+  amount?: number | null;
   currency?: string;
   icon?: string;
   imageSrc?: string;
@@ -110,7 +111,7 @@ export async function loadArtifactRows(
     return wallets.map((wallet, index) => ({
       id: wallet.id ?? String(index),
       title: wallet.name ?? '',
-      amount: wallet.balance,
+      amount: wallet.is_balance_hidden ? null : wallet.balance,
       currency: wallet.currency,
       icon: wallet.icon ?? undefined,
       imageSrc: wallet.image_src ?? undefined,

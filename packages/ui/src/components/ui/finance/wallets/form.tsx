@@ -202,18 +202,20 @@ export function WalletForm({
                     placeholder="0"
                     {...field}
                     value={
-                      areNumbersHidden
-                        ? FINANCE_HIDDEN_AMOUNT
-                        : !field.value
-                          ? ''
-                          : new Intl.NumberFormat(
-                              getCurrencyLocale(
-                                walletCurrency || resolvedWorkspaceCurrency
-                              ),
-                              {
-                                maximumFractionDigits: 2,
-                              }
-                            ).format(Math.abs(field.value))
+                      data?.is_balance_hidden
+                        ? t('wallet-checkpoints.balance_hidden')
+                        : areNumbersHidden
+                          ? FINANCE_HIDDEN_AMOUNT
+                          : !field.value
+                            ? ''
+                            : new Intl.NumberFormat(
+                                getCurrencyLocale(
+                                  walletCurrency || resolvedWorkspaceCurrency
+                                ),
+                                {
+                                  maximumFractionDigits: 2,
+                                }
+                              ).format(Math.abs(field.value))
                     }
                     onChange={(e) => {
                       // Remove non-numeric characters except decimal point, then parse

@@ -12,8 +12,14 @@ export interface Wallet extends Entity {
   audit_post_checkpoint_transaction_count?: number;
   audit_status?: 'clean' | 'no_checkpoint' | 'unresolved';
   audit_variance?: number;
-  balance?: number;
+  /** Null when `is_balance_hidden`. */
+  balance?: number | null;
   currency?: string;
+  /**
+   * The wallet has confidential amounts this member may not see, so the server
+   * leaves its balance out.
+   */
+  is_balance_hidden?: boolean;
   description?: string;
   statement_date?: number | null;
   payment_date?: number | null;

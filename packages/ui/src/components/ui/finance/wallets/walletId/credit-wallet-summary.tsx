@@ -57,6 +57,7 @@ export function CreditWalletSummary({
   wallet,
 }: CreditWalletSummaryProps) {
   const t = useTranslations('wallet-data-table');
+  const checkpointT = useTranslations('wallet-checkpoints');
   const [showDetails, setShowDetails] = useState(false);
   const currency = wallet.currency ?? 'VND';
   const walletId = wallet.id ?? '';
@@ -125,7 +126,11 @@ export function CreditWalletSummary({
           <CreditCard className="h-5 w-5" />
           {t('credit_operations')}
         </CardTitle>
-        <CardDescription>{t('credit_operations_description')}</CardDescription>
+        <CardDescription>
+          {wallet.is_balance_hidden
+            ? checkpointT('visible_amounts_only')
+            : t('credit_operations_description')}
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="grid gap-4 lg:grid-cols-[1.1fr_1.6fr]">

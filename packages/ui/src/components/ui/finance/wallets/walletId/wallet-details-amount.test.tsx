@@ -61,4 +61,18 @@ describe('WalletDetailsAmount', () => {
         .closest('[data-wallet-details-balance-badge="varied"]')
     ).not.toBeInTheDocument();
   });
+
+  it('names a balance the server hides instead of showing zero', () => {
+    render(
+      <WalletDetailsAmount
+        currency="USD"
+        isBalanceHidden
+        ledgerBalance={0}
+        primary="$0.00"
+      />
+    );
+
+    expect(screen.getByText('balance_hidden')).toBeInTheDocument();
+    expect(screen.queryByText('$0.00')).not.toBeInTheDocument();
+  });
 });

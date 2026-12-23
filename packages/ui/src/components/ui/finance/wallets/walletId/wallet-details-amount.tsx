@@ -13,6 +13,7 @@ import { convertCurrency } from '@tuturuuu/utils/exchange-rates';
 import { cn, formatCurrency, getCurrencyLocale } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
+import { HiddenWalletBalance } from '../../shared/hidden-wallet-balance';
 import { useFinanceBalanceMode } from '../../shared/use-finance-balance-mode';
 import {
   FINANCE_HIDDEN_AMOUNT,
@@ -31,6 +32,7 @@ interface WalletDetailsAmountProps {
   primary: string;
   converted?: string | null;
   exchangeRates?: ExchangeRate[];
+  isBalanceHidden?: boolean;
   ledgerBalance?: number | null;
   workspaceCurrency?: string | null;
 }
@@ -119,6 +121,7 @@ export function WalletDetailsAmount({
   primary,
   converted,
   exchangeRates,
+  isBalanceHidden = false,
   ledgerBalance,
   workspaceCurrency,
 }: WalletDetailsAmountProps) {
@@ -126,6 +129,8 @@ export function WalletDetailsAmount({
   const { isConfidential: areNumbersHidden } =
     useFinanceConfidentialVisibility();
   const { mode } = useFinanceBalanceMode();
+
+  if (isBalanceHidden) return <HiddenWalletBalance />;
 
   if (areNumbersHidden) {
     return (

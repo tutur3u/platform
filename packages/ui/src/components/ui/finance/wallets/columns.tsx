@@ -27,6 +27,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import type { FocusEvent, ReactNode } from 'react';
 import { useState } from 'react';
+import { HiddenWalletBalance } from '../shared/hidden-wallet-balance';
 import type { FinanceBalanceMode } from '../shared/use-finance-balance-mode';
 import {
   FINANCE_HIDDEN_AMOUNT,
@@ -155,6 +156,7 @@ function WalletBalanceCell({
     displayBalance,
     hasAuditedBalance,
     isAuditedMode,
+    isBalanceHidden,
   } = resolveWalletBalanceForMode(wallet, balanceMode);
   const contextLabel = isAuditedMode ? t('ledger') : t('audited');
   const showAuditContext =
@@ -196,6 +198,8 @@ function WalletBalanceCell({
       );
     }
   }
+
+  if (isBalanceHidden) return <HiddenWalletBalance />;
 
   if (areNumbersHidden) {
     return (
@@ -384,8 +388,12 @@ export const walletColumns = ({
     },
     {
       id: 'balance',
+      // A hidden balance has no place in the order, so it sorts last.
       accessorFn: (wallet) =>
-        resolveWalletBalanceForMode(wallet, balanceMode).displayBalance,
+        wallet.is_balance_hidden
+          ? undefined
+          : resolveWalletBalanceForMode(wallet, balanceMode).displayBalance,
+      sortUndefined: 'last',
       header: ({ column }) => (
         <DataTableColumnHeader
           t={t}

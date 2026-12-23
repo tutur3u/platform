@@ -41,6 +41,16 @@ describe('wallet archive rules', () => {
     expect(walletNeedsArchiveWarning({ balance: -20_000_000 })).toBe(true);
   });
 
+  it('treats a hidden balance as one that may hold money', () => {
+    const hidden = { balance: null, is_balance_hidden: true };
+
+    expect(walletNeedsArchiveWarning(hidden)).toBe(true);
+    expect(needsAllWalletCheck(hidden)).toBe(true);
+    expect(needsAllWalletCheck({ ...hidden, archived_at: ARCHIVED_AT })).toBe(
+      false
+    );
+  });
+
   it('skips only empty archived wallets in the all-wallet check', () => {
     expect(needsAllWalletCheck({ balance: 0 })).toBe(true);
     expect(needsAllWalletCheck({ archived_at: ARCHIVED_AT, balance: 0 })).toBe(

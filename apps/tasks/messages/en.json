@@ -16573,6 +16573,8 @@
     "archive_default_blocked": "This is the default wallet for new transactions. Choose another default wallet in Finance Settings before archiving it.",
     "archive_failed": "Couldn't update the wallet",
     "archive_filter": "Wallet status",
+    "archive_hidden_description": "You can't see the balance of {name}, so it may still hold money. Archived wallets keep their history and still count toward balance totals, but are no longer offered for new transactions.",
+    "archive_hidden_title": "Archive a wallet whose balance is hidden?",
     "archive_nonzero_description": "{name} still has a balance. Archived wallets keep their history and still count toward balance totals, but are no longer offered for new transactions.",
     "archive_nonzero_title": "Archive a wallet with a balance?",
     "archived": "Archived",

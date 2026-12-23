@@ -4,6 +4,7 @@ interface ArchivableWallet {
 
 interface WalletWithBalance {
   balance?: number | null;
+  is_balance_hidden?: boolean;
 }
 
 /** Archived wallets carry an `archived_at` timestamp; active ones do not. */
@@ -33,19 +34,26 @@ export function selectableWallets<
 
 /**
  * A wallet that still holds money stays in current-balance totals after it is
- * archived, so archiving it asks for confirmation first.
+ * archived, so archiving it asks for confirmation first. A hidden balance may
+ * be one, so it asks too.
  */
 export function walletNeedsArchiveWarning(wallet: WalletWithBalance) {
+  if (wallet.is_balance_hidden) return true;
   const balance = Number(wallet.balance ?? 0);
   return Number.isFinite(balance) && balance !== 0;
 }
 
 /**
  * The all-wallet check skips archived wallets with nothing left in them; an
- * archived wallet that still holds money is checked like any other.
+ * archived wallet that still holds money is checked like any other. It needs a
+ * count for every wallet it lists, so it leaves out an archived wallet that
+ * this member cannot tell is empty.
  */
 export function needsAllWalletCheck(
   wallet: ArchivableWallet & WalletWithBalance
 ) {
-  return !isWalletArchived(wallet) || walletNeedsArchiveWarning(wallet);
+  return (
+    !isWalletArchived(wallet) ||
+    (!wallet.is_balance_hidden && walletNeedsArchiveWarning(wallet))
+  );
 }

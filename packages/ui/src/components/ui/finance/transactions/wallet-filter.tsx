@@ -148,11 +148,14 @@ export function WalletFilter({
                     })
                     .map((wallet) => {
                       const isSelected = selectedWalletIds.includes(wallet.id);
-                      const { displayBalance, usesAuditedBalance } =
-                        resolveWalletBalanceForMode(
-                          wallet,
-                          isAuditedMode ? 'audited' : 'ledger'
-                        );
+                      const {
+                        displayBalance,
+                        isBalanceHidden,
+                        usesAuditedBalance,
+                      } = resolveWalletBalanceForMode(
+                        wallet,
+                        isAuditedMode ? 'audited' : 'ledger'
+                      );
                       const balanceLabel = usesAuditedBalance
                         ? checkpointT('audited')
                         : checkpointT('ledger');
@@ -180,19 +183,21 @@ export function WalletFilter({
                                 {wallet.name}
                               </span>
                               <span className="text-muted-foreground text-xs">
-                                {areNumbersHidden
-                                  ? FINANCE_HIDDEN_AMOUNT
-                                  : `${balanceLabel}: ${Intl.NumberFormat(
-                                      getCurrencyLocale(
-                                        wallet.currency || 'USD'
-                                      ),
-                                      {
-                                        style: 'currency',
-                                        currency: wallet.currency || 'USD',
-                                        minimumFractionDigits: 0,
-                                        maximumFractionDigits: 0,
-                                      }
-                                    ).format(displayBalance)}`}
+                                {isBalanceHidden
+                                  ? checkpointT('balance_hidden')
+                                  : areNumbersHidden
+                                    ? FINANCE_HIDDEN_AMOUNT
+                                    : `${balanceLabel}: ${Intl.NumberFormat(
+                                        getCurrencyLocale(
+                                          wallet.currency || 'USD'
+                                        ),
+                                        {
+                                          style: 'currency',
+                                          currency: wallet.currency || 'USD',
+                                          minimumFractionDigits: 0,
+                                          maximumFractionDigits: 0,
+                                        }
+                                      ).format(displayBalance)}`}
                                 {!areNumbersHidden &&
                                   isAuditedMode &&
                                   wallet.audit_status === 'no_checkpoint' && (

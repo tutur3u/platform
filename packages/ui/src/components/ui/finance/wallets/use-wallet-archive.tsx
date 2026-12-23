@@ -22,7 +22,7 @@ import { isWalletArchived, walletNeedsArchiveWarning } from './wallet-archive';
 
 /**
  * Archive and restore for one wallet. Restoring and archiving an empty wallet
- * happen at once; archiving a wallet that still holds money first asks for
+ * happen at once; archiving a wallet that holds or may hold money first asks for
  * confirmation through `confirmDialog`, which the caller renders.
  */
 export function useWalletArchive({
@@ -30,7 +30,10 @@ export function useWalletArchive({
   wallet,
 }: {
   wsId?: string;
-  wallet: Pick<Wallet, 'archived_at' | 'balance' | 'id' | 'name'>;
+  wallet: Pick<
+    Wallet,
+    'archived_at' | 'balance' | 'id' | 'is_balance_hidden' | 'name'
+  >;
 }) {
   const t = useTranslations();
   const router = useRouter();
@@ -82,12 +85,19 @@ export function useWalletArchive({
       <AlertDialogContent onClick={(event) => event.stopPropagation()}>
         <AlertDialogHeader>
           <AlertDialogTitle>
-            {t('ws-wallets.archive_nonzero_title')}
+            {t(
+              wallet.is_balance_hidden
+                ? 'ws-wallets.archive_hidden_title'
+                : 'ws-wallets.archive_nonzero_title'
+            )}
           </AlertDialogTitle>
           <AlertDialogDescription>
-            {t('ws-wallets.archive_nonzero_description', {
-              name: wallet.name || t('common.unnamed'),
-            })}
+            {t(
+              wallet.is_balance_hidden
+                ? 'ws-wallets.archive_hidden_description'
+                : 'ws-wallets.archive_nonzero_description',
+              { name: wallet.name || t('common.unnamed') }
+            )}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

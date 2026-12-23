@@ -5,6 +5,7 @@ type WalletBalanceInput = {
   audit_status?: 'clean' | 'no_checkpoint' | 'unresolved' | null;
   audit_variance?: number | null;
   balance?: number | null;
+  is_balance_hidden?: boolean;
 };
 
 function toFiniteNumber(value: number | null | undefined) {
@@ -34,6 +35,8 @@ export function resolveWalletBalanceForMode(
     contextBalance,
     displayBalance,
     hasAuditedBalance,
+    /** The amounts are not real ones then; say that the balance is hidden. */
+    isBalanceHidden: wallet.is_balance_hidden === true,
     isAuditedMode: mode === 'audited',
     ledgerBalance,
     usesAuditedBalance,

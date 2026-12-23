@@ -110,6 +110,24 @@ describe('compact artifact interactions', () => {
       )
     ).toBeCloseTo(100 / 3);
   });
+  it('leaves a hidden balance out of the total and says so', () => {
+    render(
+      <MiraFinanceArtifact
+        rows={[
+          { id: 'usd', title: 'Cash', amount: 100, currency: 'USD' },
+          { id: 'open', title: 'Till', amount: 20, currency: 'USD' },
+          { id: 'pay', title: 'Payroll', amount: null, currency: 'USD' },
+        ]}
+      />
+    );
+    expect(screen.getByText('120')).toBeInTheDocument();
+    expect(screen.getByText('hidden_balance_count')).toBeInTheDocument();
+    expect(screen.getByText('balance_hidden')).toBeInTheDocument();
+    expect(screen.queryByText('0')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('meter', { name: 'balance_share: Payroll' })
+    ).not.toBeInTheDocument();
+  });
 });
 
 describe('calendar day overlap', () => {

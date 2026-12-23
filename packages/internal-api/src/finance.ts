@@ -219,6 +219,23 @@ export interface WalletCheckpoint {
   wallet_id: string;
 }
 
+/** A saved checkpoint of a wallet whose balance the member may not see. */
+export type SavedWalletCheckpoint =
+  | WalletCheckpoint
+  | (Omit<
+      WalletCheckpoint,
+      | 'current_ledger_balance'
+      | 'current_variance'
+      | 'ledger_balance'
+      | 'original_variance'
+    > & {
+      current_ledger_balance: null;
+      current_variance: null;
+      is_balance_hidden: true;
+      ledger_balance: null;
+      original_variance: null;
+    });
+
 export interface WalletCheckpointInterval {
   actual_delta: number;
   end_actual_balance: number;
@@ -256,6 +273,8 @@ export interface WalletCheckpointHistoryInterval extends WalletCheckpointInterva
 export interface WalletCheckpointListResponse {
   data: WalletCheckpoint[];
   intervals: WalletCheckpointInterval[];
+  /** The wallet has amounts the member may not see, so nothing is listed. */
+  is_balance_hidden?: true;
   latest: WalletCheckpoint | null;
 }
 
@@ -283,11 +302,13 @@ export interface WalletCheckpointCurrencyTotal {
 }
 
 export interface WalletCheckpointSummaryWallet {
-  balance: number;
+  /** Null when `is_balance_hidden`. */
+  balance: number | null;
   currency: string;
   icon: string | null;
   id: string;
   image_src: string | null;
+  is_balance_hidden?: true;
   name: string | null;
   type: string | null;
 }
@@ -342,7 +363,7 @@ export async function createWalletCheckpoint(
   options?: InternalApiClientOptions
 ) {
   const client = getInternalApiClient(withFinanceApiBaseUrl(options));
-  return client.json<WalletCheckpoint>(
+  return client.json<SavedWalletCheckpoint>(
     `/api/workspaces/${encodePathSegment(workspaceId)}/wallets/${encodePathSegment(walletId)}/checkpoints`,
     {
       body: JSON.stringify(payload),
@@ -363,7 +384,7 @@ export async function updateWalletCheckpoint(
   options?: InternalApiClientOptions
 ) {
   const client = getInternalApiClient(withFinanceApiBaseUrl(options));
-  return client.json<WalletCheckpoint>(
+  return client.json<SavedWalletCheckpoint>(
     `/api/workspaces/${encodePathSegment(workspaceId)}/wallets/${encodePathSegment(walletId)}/checkpoints/${encodePathSegment(checkpointId)}`,
     {
       body: JSON.stringify(payload),
@@ -432,7 +453,7 @@ export async function createWalletCheckpointBatch(
 ) {
   const client = getInternalApiClient(withFinanceApiBaseUrl(options));
   return client.json<{
-    data: WalletCheckpoint[];
+    data: SavedWalletCheckpoint[];
     totals_by_currency: WalletCheckpointCurrencyTotal[];
   }>(`/api/workspaces/${encodePathSegment(workspaceId)}/wallets/checkpoints`, {
     body: JSON.stringify(payload),

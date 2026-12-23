@@ -15267,6 +15267,8 @@
     "archive_default_blocked": "Đây là ví mặc định cho giao dịch mới. Hãy chọn ví mặc định khác trong Cài đặt Tài chính trước khi lưu trữ ví này.",
     "archive_failed": "Không thể cập nhật ví",
     "archive_filter": "Trạng thái ví",
+    "archive_hidden_description": "Bạn không xem được số dư của {name}, nên ví có thể vẫn còn tiền. Ví đã lưu trữ giữ nguyên lịch sử và vẫn được tính vào tổng số dư, nhưng không còn được chọn cho giao dịch mới.",
+    "archive_hidden_title": "Lưu trữ ví có số dư bị ẩn?",
     "archive_nonzero_description": "{name} vẫn còn số dư. Ví đã lưu trữ giữ nguyên lịch sử và vẫn được tính vào tổng số dư, nhưng không còn được chọn cho giao dịch mới.",
     "archive_nonzero_title": "Lưu trữ ví vẫn còn số dư?",
     "archived": "Đã lưu trữ",
