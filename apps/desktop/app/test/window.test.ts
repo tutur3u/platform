@@ -70,6 +70,7 @@ test('no page may take the keyboard by loading', async (t) => {
   const focused = page(0).focused;
   assert.equal(page(0).preferences.focusOnNavigation, false);
   assert.equal(page(1).preferences.focusOnNavigation, false);
+  assert.equal(page(1).webRtcPolicy, 'default_public_interface_only');
   assert.equal(page(1).focused, 0);
   await page(1).draw();
   assert.equal(page(1).focused, 1);

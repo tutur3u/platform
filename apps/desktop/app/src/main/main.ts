@@ -11,6 +11,7 @@ import {
   UPDATE_INTERVAL_MS,
 } from './config.ts';
 import { protocolUrlFromArgv, resolveOpenLink } from './deep-link.ts';
+import { keepOffLocalNetwork } from './local-network.ts';
 import { menuTemplate } from './menu.ts';
 import { PendingLogin } from './oauth.ts';
 import { hardenSession } from './session.ts';
@@ -56,7 +57,9 @@ function start(): void {
   // Electron has named the keychain entry by now.
   app.setName(PRODUCT_NAME);
   const text = stringsFor(app.getLocale());
-  hardenSession(session.fromPartition(SESSION_PARTITION), text, {
+  const webSession = session.fromPartition(SESSION_PARTITION);
+  keepOffLocalNetwork(webSession);
+  hardenSession(webSession, text, {
     isWanted: (contents) => appWindow?.isWanted(contents) ?? false,
     inFront: async (contents) => (await appWindow?.inFront(contents)) ?? false,
   });

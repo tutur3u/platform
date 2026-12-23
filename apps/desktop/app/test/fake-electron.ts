@@ -115,6 +115,10 @@ export class FakeContents extends EventEmitter {
     this.focused += 1;
   }
   capturePage = async () => new FakeImage();
+  setWebRTCIPHandlingPolicy = (policy: string) => {
+    this.webRtcPolicy = policy;
+  };
+  webRtcPolicy = '';
   setWindowOpenHandler() {}
   session = {
     setPermissionRequestHandler() {},
@@ -190,6 +194,13 @@ export const dialog = {
     return seen.answer;
   },
   showMessageBox: async () => ({ response: 0 }),
+};
+/** Runs the code at once, as if this were the page. */
+export const contextBridge = {
+  executeInMainWorld: (script: {
+    func: (...args: unknown[]) => void;
+    args: unknown[];
+  }) => script.func(...script.args),
 };
 export const nativeTheme = { shouldUseDarkColors: false };
 export const shell = { openExternal: async () => {} };

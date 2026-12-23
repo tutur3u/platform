@@ -93,6 +93,8 @@ export class WebPage implements AppPage {
     });
     this.contents = this.view.webContents;
     this.view.setBackgroundColor(options.colour);
+    // Calls use the public address only, never the other networks of this Mac.
+    this.contents.setWebRTCIPHandlingPolicy('default_public_interface_only');
     this.#listen();
   }
 
