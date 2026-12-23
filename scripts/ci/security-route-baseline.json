@@ -2065,7 +2065,7 @@
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/inventory/stock-beneficiaries/route.ts",
-    "digest": "32bcf4d4c1f341c3bf33883c6edd6a026c44f6422edd8e5e1e8b2455512a6358"
+    "digest": "3eb03e777eab04e586b13298ee63aa09d883d864c12aabd65cf474e5c52da000"
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/inventory/storefronts/[storefrontId]/listings/[listingId]/route.ts",
@@ -2141,7 +2141,7 @@
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/products/[productId]/inventory/history/route.ts",
-    "digest": "b5837cca1b95555634e952ae7a671310c2905a2000e99c7ccbd19d2bbf1042e8"
+    "digest": "35cfa41bcfe941829782a0702909e5083dc4761d0bc8b4c004c0f319c43ab974"
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/products/[productId]/inventory/route.ts",
@@ -2149,7 +2149,7 @@
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/products/[productId]/route.ts",
-    "digest": "2cf0bf2603707da41ea7114ee02e0e284f7c9f4e22ae8593b41f8d3f112676b9"
+    "digest": "988d7ba09319e11590e215777d8c205bfc54c555a48c718059a3357755846820"
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/products/count/route.ts",
@@ -2157,7 +2157,7 @@
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/products/options/route.ts",
-    "digest": "15e150ca14e2c840339aec20c0d71ef7231069fb42bad12f47ade13ddf290283"
+    "digest": "7e34aee2bf1a01ed81782680587c8903f207cbd34e24858955f894b603137cce"
   },
   {
     "file": "apps/inventory/src/app/api/v1/workspaces/[wsId]/products/route.ts",
@@ -4930,7 +4930,7 @@
   },
   {
     "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/users/me/route.ts",
-    "digest": "ee023c19ed3808841e016533c2ddd66d30b65816ad25193a5fbf644d89620ee6"
+    "digest": "f90650c74a8918e76dc7c89e5a738df76caa6ad464f6abb1214ea06c855a9501"
   },
   {
     "file": "apps/web/src/legacy-api-routes/v1/workspaces/[wsId]/wallets/route.ts",
