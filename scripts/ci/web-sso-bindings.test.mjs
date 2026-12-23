@@ -154,6 +154,27 @@ for (const family of ['api-core', 'public-auth'])
     assert.doesNotMatch(JSON.stringify(before), /t{43}|r{43}/u);
   });
 
+test('SSO and the credits database are published on one api-core Worker', async (t) => {
+  const id = 'c'.repeat(32);
+  const credits = { name: 'CREDITS_HYPERDRIVE', type: 'hyperdrive', id };
+  // The database is bound already, or both arrive in the same release.
+  for (const serving of [[credits], []]) {
+    const { provider, target, upload, candidate } = release(t, 'api-core', {
+      serving,
+      emitted: {
+        ...emittedSet('api-core'),
+        [credits.name]: { type: credits.type, id },
+      },
+      uploaded: [credits, ...uploadedSet('api-core')],
+      creditsHyperdriveId: id,
+    });
+    const before = await provider.snapshot(target);
+    assert.deepEqual(before.config.hyperdrive, [{ binding: credits.name, id }]);
+    assert.equal(before.config.services[0].binding, 'SSO_SIGNER');
+    assert.deepEqual(await upload(before), candidate);
+  }
+});
+
 test('a later release may change the switch and the list, with or without secrets', async (t) => {
   for (const environment of [noSecrets, {}]) {
     const { provider, target, upload, candidate } = release(t, 'api-core', {
