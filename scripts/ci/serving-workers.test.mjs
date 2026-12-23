@@ -109,11 +109,11 @@ test('every serving worker declares an artifact, archive and app origin', () => 
 });
 
 test('plan lists every app whose public build is not the source', async () => {
-  // Each build-info names its own app, so a live mount gate admits it.
+  // Each build-info names its own app: the Worker name without `tuturuuu-`.
   const appName = (url) =>
-    Object.keys(SERVING_WORKERS).find((app) =>
-      url.startsWith(`${SERVING_WORKERS[app].origins[0]}/`)
-    );
+    Object.values(SERVING_WORKERS)
+      .find(({ origins }) => url.startsWith(`${origins[0]}/`))
+      .worker.slice('tuturuuu-'.length);
   const fetchImpl = async (url) =>
     new Response(
       JSON.stringify({
@@ -184,6 +184,7 @@ test('cron triggers must already match the live schedules', async () => {
     crons: ['17 * * * *'],
     liveCrons: [],
     output: { worker: 'tuturuuu-roadmap' },
+    appName: 'roadmap',
   });
   await assert.rejects(publish('roadmap', SHA, out, options), /schedules/);
   assert.equal(state.writes.length, 0);
@@ -196,7 +197,7 @@ test('a live build already at the source is recorded as current', async () => {
     ...options,
     fetchImpl: async (url, init) =>
       url.endsWith('/api/build-info')
-        ? new Response(JSON.stringify({ commitHash: SHA }))
+        ? Response.json({ appName: 'learn', commitHash: SHA })
         : fetchImpl(url, init),
   });
   assert.equal(receipt.outcome, 'current');
@@ -537,7 +538,7 @@ test('a failed public verification restores the captured version after main adva
           state.deployment.versions[0].version_id === CANDIDATE
         ) {
           mainAdvanced = true;
-          return Response.json({ commitHash: LIVE });
+          return Response.json({ appName: 'learn', commitHash: LIVE });
         }
         return options.fetchImpl(url, init);
       },

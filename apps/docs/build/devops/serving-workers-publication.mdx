@@ -127,15 +127,18 @@ build-info must report (with an optional `versionId`), or only the `versionId`
 when the Worker's build-info answers from another app, such as marketing and
 workspace, whose build-info reports web's commit. A version-only pin matches the
 single 100% version the Cloudflare deployment readback reports, whatever
-build-info says. The source decision still runs against the live build-info
-commit, and the publish records `hand-uploaded-baseline-accepted` in its
+build-info says. The publish records `hand-uploaded-baseline-accepted` in its
 receipt. Once the publish moves traffic, the pin no longer matches.
 
-With a version-only pin the live commit belongs to the other app. The release
-must be a newer commit than the one that app serves: at the same commit the
-publisher ends as `current` and publishes nothing, although the Worker still
-runs the hand upload. If the release fails after it moved traffic, the previous
-version isn't restored automatically, because its source commit is unknown.
+For every app, a live commit counts only when build-info's `appName` is the
+Worker's own name without `tuturuuu-` (`otherBuildApp` in
+`serving-workers-identity.mjs`). Another or a missing name is never `current`
+and never compared with the source: an accepted version-only pin publishes, and
+without one the publisher refuses before any write. `plan` counts such an app as
+not yet published. The candidate, and the public build after the traffic moved,
+must also answer as the app itself. If a release over a version-only pin fails
+after it moved traffic, the previous version isn't restored automatically,
+because its source commit is unknown.
 
 A secret written after the hand upload makes a new version, which the pin does
 not name. Workspace's pin therefore carries one recorded history from

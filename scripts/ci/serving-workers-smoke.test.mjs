@@ -120,7 +120,10 @@ function edge({ routeOverride = () => true } = {}) {
     const build = stampOf('roadmap', version);
     if (pathname.endsWith('/api/build-info'))
       return stamped(
-        JSON.stringify({ commitHash: BUILDS[version].commit }),
+        JSON.stringify({
+          appName: 'roadmap',
+          commitHash: BUILDS[version].commit,
+        }),
         build
       );
     if (pathname.endsWith('/api/stack/probe-canary'))

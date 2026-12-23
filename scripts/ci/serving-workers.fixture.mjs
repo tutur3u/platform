@@ -130,6 +130,7 @@ export function harness({
   candidateInfo = {},
   output = {},
   signer = true,
+  appName = 'learn',
 } = {}) {
   const state = {
     deployment: {
@@ -254,8 +255,8 @@ export function harness({
       return stamped(
         JSON.stringify(
           serves === CANDIDATE
-            ? { commitHash: SHA, ...candidateInfo }
-            : { commitHash: LIVE }
+            ? { appName, commitHash: SHA, ...candidateInfo }
+            : { appName, commitHash: LIVE }
         ),
         build(serves)
       );

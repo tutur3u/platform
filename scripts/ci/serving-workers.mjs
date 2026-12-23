@@ -55,9 +55,12 @@ import {
   RECOVERY_WINDOW_MS,
   STAGE_WINDOW_MS,
 } from './serving-workers-deadline.mjs';
+import { plan } from './serving-workers-plan.mjs';
 import { createRecovery } from './serving-workers-recovery.mjs';
 import {
   buildIdentityProblem,
+  otherBuildApp,
+  ownBuildCommit,
   publicationRun,
 } from './serving-workers-identity.mjs';
 import { playgroundStage } from './playground-stage.mjs';
@@ -69,6 +72,7 @@ import {
   sourceDecision,
   handUploadedBaselineAccepted,
   handUploadedSupersede,
+  otherAppDecision,
   unreadableBaseline,
 } from './serving-workers-baseline.mjs';
 import {
@@ -88,6 +92,7 @@ export {
   sourceDecision,
   handUploadedBaselineAccepted,
   htmlAssets,
+  plan,
   restore,
   SERVING_WORKERS,
   servingPublicationHold,
@@ -119,25 +124,6 @@ export function admission(app, env, hold, mode = 'publish') {
 }
 
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
-
-/** Apps whose public build is not the production SHA yet, less held mounts. */
-export async function plan(
-  sha,
-  { only, fetchImpl = fetch, sleep = wait, log = console.log } = {}
-) {
-  const apps = only
-    ? [[only, appConfig(only)]]
-    : Object.entries(SERVING_WORKERS);
-  const stale = [];
-  for (const [app, config] of apps) {
-    const url = `${config.origins[0]}/api/build-info`;
-    const info = await probe(url, null, fetchImpl, sleep).catch(() => null);
-    const held = liveMountHeld(app, info, config);
-    if (held) log(held);
-    else if (buildCommit(info?.body ?? '') !== sha) stale.push(app);
-  }
-  return stale;
-}
 
 export async function publish(
   app,
@@ -317,6 +303,7 @@ export async function publish(
     const mountHeld = liveMountHeld(app, liveInfo, config);
     if (mountHeld) throw new Error(mountHeld);
     const live = buildCommit(liveInfo.body);
+    const other = otherBuildApp(liveInfo.body, config.worker);
     const optional = (read) => read().catch(() => null);
     receipt.preimage = {
       deploymentId: before.id,
@@ -329,6 +316,7 @@ export async function publish(
       capturedAt: new Date().toISOString(),
     };
     const servingMessageMatches =
+      !other &&
       SHA.test(live ?? '') &&
       Boolean(receipt.preimage.servingMessage?.split(/\s+/u).includes(live));
     const unreadable = unreadableBaseline(config, live, serving, {
@@ -343,11 +331,13 @@ export async function publish(
         reason: unreadable.reason,
       });
     let pinned = '';
+    let accepted = false;
     if (requireMatchingOrigin && !servingMessageMatches && !unreadable) {
       const { worker, handUploadedBaseline: baseline } = config;
       pinned = handUploadedSupersede(baseline, live, serving, mode);
       const replaced = await cf.pinnedUpload(worker, serving, baseline);
-      if (!handUploadedBaselineAccepted(baseline, live, replaced))
+      accepted = handUploadedBaselineAccepted(baseline, live, replaced, other);
+      if (!accepted)
         throw new Error(
           'The verification origin does not prove the active Worker version'
         );
@@ -358,12 +348,14 @@ export async function publish(
       });
     }
     // A pinned unreadable Worker is judged by its recorded source commit.
-    const decision = sourceDecision(
-      unreadable ? unreadable.commit : live,
-      sha,
-      isAncestor,
-      supersede || pinned
-    );
+    const decision = other
+      ? otherAppDecision(other, accepted)
+      : sourceDecision(
+          unreadable ? unreadable.commit : live,
+          sha,
+          isAncestor,
+          supersede || pinned
+        );
     record('source', { live, deployment: before.id, ...decision });
     if (decision.action === 'skip') {
       receipt.outcome = 'current';
@@ -485,6 +477,7 @@ export async function publish(
       const failures = [];
       const identity = buildIdentityProblem(receipt.buildIdentity, {
         app,
+        worker: config.worker,
         sha,
         ref: runIdentity.ref,
         event: runIdentity.event,
@@ -547,7 +540,10 @@ export async function publish(
           async () => {
             const info = await get(`${primary}/api/build-info`);
             stageChecks?.candidate(info, version);
-            if (info.status !== 200 || buildCommit(info.body) !== sha)
+            if (
+              info.status !== 200 ||
+              ownBuildCommit(info.body, config.worker) !== sha
+            )
               throw new Error(
                 'Public origin does not serve the assigned build'
               );

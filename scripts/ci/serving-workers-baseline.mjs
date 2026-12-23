@@ -40,19 +40,26 @@ export function unreadableBaseline(
  * requireMatchingOrigin accepts a serving version whose message does not name
  * the live build only when `handUploadedBaseline` pins it, with a reason, and
  * the live build-info reports a commit for the source decision. A pin with a
- * commit also needs build-info to report that commit. A pin without one is
+ * commit also needs build-info to report that commit as the app's own, so not
+ * for the app `other` (otherBuildApp). A pin without one is
  * for a Worker whose build-info answers from another app and follows that
  * app's deploys: it matches only the single 100% version the Cloudflare
  * deployment readback reports, never a build-info commit. Once the publish
  * moves traffic the pin no longer matches. For a pin with a `lineage` the
  * caller passes the version `pinnedUpload` (pinned-secret-lineage.mjs) proved.
  */
-export function handUploadedBaselineAccepted(baseline, live, serving) {
+export function handUploadedBaselineAccepted(
+  baseline,
+  live,
+  serving,
+  other = ''
+) {
   if (!baseline || !SHA.test(live ?? '')) return false;
   if (typeof baseline.reason !== 'string' || !baseline.reason.trim())
     return false;
   if (baseline.commit !== undefined)
     return (
+      !other &&
       live === baseline.commit &&
       (!baseline.versionId || serving === baseline.versionId)
     );
@@ -78,6 +85,16 @@ export function handUploadedSupersede(baseline, live, serving, mode) {
   )
     return '';
   return handUploadedBaselineAccepted(baseline, live, serving) ? live : '';
+}
+
+/**
+ * The decision when the live build-info answers for `other` instead of this
+ * app: that commit is neither skipped on nor compared. Only an accepted pin,
+ * which names the serving version, still lets the source replace it.
+ */
+export function otherAppDecision(other, pinAccepted) {
+  const reason = `live build-info answers for ${other}, not for this app`;
+  return { action: pinAccepted ? 'publish' : 'refuse', reason };
 }
 
 /** Skip when live already serves the source; refuse anything but a fast-forward. */
