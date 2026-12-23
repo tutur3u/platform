@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.35.0](https://github.com/tutur3u/platform/compare/sdk-v0.34.1...sdk-v0.35.0) (2026-12-24)
+
+
+### Features
+
+* **cli:** mark hidden wallet balances in ttr finance ([e68c2cb](https://github.com/tutur3u/platform/commit/e68c2cbb8d966ac72dd4195b927627e9b1ec2c37))
+* **finance:** keep the currency of a budget limit ([2be0435](https://github.com/tutur3u/platform/commit/2be043592df677284afd8fb6c06867ccc583d1c8))
+* **sdk:** add ttr finance instruments CLI commands behind feature flag ([d90e89e](https://github.com/tutur3u/platform/commit/d90e89e06e4c5d0c040f58bb236ad69301ddb321))
+* **sdk:** let bind() clear a workspace binding ([e769b86](https://github.com/tutur3u/platform/commit/e769b86a7f4cdd8595bed62603e8a8a2c3eaced0))
+* **sdk:** let the ttr CLI clear a workspace binding ([36225a3](https://github.com/tutur3u/platform/commit/36225a3a010ab65a9fd367c41c595013b30cf9fd))
+* **sdk:** link the existing payment when adding a certificate lot ([14fe049](https://github.com/tutur3u/platform/commit/14fe049a69f3dbf5a43d84199a72a0a54bff569d))
+* **sdk:** list certificate commands in the CLI help and add price and tier ([0d8a419](https://github.com/tutur3u/platform/commit/0d8a419b282e40a311e258d884d901c9ef32872a))
+
+
+### Bug Fixes
+
+* **api:** send Retry-After on route 429s; never retry bulk routes ([71ab410](https://github.com/tutur3u/platform/commit/71ab41072e451d96484b86baaa9eb413f218a902))
+* **finance:** checkpoint instrument guards ([c52fc79](https://github.com/tutur3u/platform/commit/c52fc7961db27396ba3f422477f2a24a4ca9405c))
+* **finance:** give a budget without a currency the one its totals use ([cc05d95](https://github.com/tutur3u/platform/commit/cc05d95579200408d226170aa8ca0f9c7d5b84e7))
+* **finance:** keep instrument products in the workspace currency ([08d9429](https://github.com/tutur3u/platform/commit/08d9429032a2f6600512a92788f6b655ed14d48d))
+* **finance:** require a face value outside VND and refuse empty coupons ([5b686a2](https://github.com/tutur3u/platform/commit/5b686a235491bc1c1da39b18706bda627cecc31c))
+* **sdk:** accept the options of the certificate commands ([6395cac](https://github.com/tutur3u/platform/commit/6395cacb49300f7c53c1bf60fbf3483f9507fa4e))
+* **sdk:** record nothing for certificate entries with --dry-run ([988f91a](https://github.com/tutur3u/platform/commit/988f91a7f77f7d2fc6ac8db425b4f3688297f00e))
+* **sdk:** refuse options a certificate action does not use ([1752d73](https://github.com/tutur3u/platform/commit/1752d734e747a425ca1a6214c2aa231d6e423d88))
+* **sdk:** say how to turn on the certificate commands ([4d23cb0](https://github.com/tutur3u/platform/commit/4d23cb0bf1f8bfa30f525f6586bf9bc1fc9053a7))
+* **sdk:** use the mounted dashboard for devbox setup ([b045d63](https://github.com/tutur3u/platform/commit/b045d6380506df9e4769313b8660cef6de6ca990))
+
 ## [0.34.1](https://github.com/tutur3u/platform/compare/sdk-v0.34.0...sdk-v0.34.1) (2026-12-20)
 
 
