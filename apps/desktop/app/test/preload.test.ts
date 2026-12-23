@@ -51,7 +51,7 @@ function openPage(visibilityState: 'hidden' | 'visible') {
   };
   return { frames, turn, window };
 }
-const soon = () => new Promise((resolve) => setTimeout(resolve, 20));
+const soon = () => new Promise((resolve) => setTimeout(resolve, 60));
 
 test('a page loading ahead finishes its content while nobody sees it', async () => {
   const { frames, turn, window } = openPage('hidden');
@@ -81,6 +81,20 @@ test('a page loading ahead finishes its content while nobody sees it', async () 
   assert.deepEqual(calls, ['content']);
   window.cancelAnimationFrame(real);
   assert.equal(frames.size, 1);
+});
+
+test('an endless animation in a page loading ahead is slowed down', async () => {
+  const { turn, window } = openPage('hidden');
+  let rounds = 0;
+  const again = () => {
+    rounds += 1;
+    window.requestAnimationFrame(again);
+  };
+  window.requestAnimationFrame(again);
+  await new Promise((resolve) => setTimeout(resolve, 160));
+  turn('visible');
+  // Without a pause it would run more than a hundred times.
+  assert.ok(rounds >= 1 && rounds <= 11, String(rounds));
 });
 
 test('a page in front keeps the drawing of the browser', () => {

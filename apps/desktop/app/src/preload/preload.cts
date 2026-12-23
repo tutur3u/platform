@@ -40,8 +40,9 @@ const ahead = document.visibilityState === 'hidden';
  * Runs in the page itself, before its own scripts, and so uses nothing from
  * outside. React shows what the server sends in a drawing callback, and a
  * hidden page gets none: it would stay empty and start its work only after the
- * click. Until it is first seen, a timer calls back instead. Chromium lets
- * timers of a hidden page run about once a second, so no animation costs much.
+ * click. Until it is first seen, a timer calls back instead, no faster than a
+ * screen does. Chromium soon lets timers of a hidden page run only about once a
+ * second, so no animation costs much.
  */
 function finishWhileHidden(): void {
   const { cancelAnimationFrame: cancel, requestAnimationFrame: draw } = window;
@@ -55,7 +56,7 @@ function finishWhileHidden(): void {
   // Below zero, so no number of a real callback is ever taken for a timer.
   window.requestAnimationFrame = (run) =>
     unseen
-      ? -Number(setTimeout(() => run(performance.now())))
+      ? -Number(setTimeout(() => run(performance.now()), 16))
       : draw.call(window, run);
   window.cancelAnimationFrame = (id) =>
     id < 0 ? clearTimeout(-id) : cancel.call(window, id);
