@@ -34,13 +34,13 @@ describe('journal task assignees', () => {
   });
 
   it('refuses the request when anyone is outside the workspace', async () => {
-    expect(
-      await loadJournalAssigneeIds(client, 'ws', [OTHER, MEMBER])
-    ).toEqual({
-      kind: 'error',
-      status: 400,
-      body: { error: 'Invalid assignee IDs provided' },
-    });
+    expect(await loadJournalAssigneeIds(client, 'ws', [OTHER, MEMBER])).toEqual(
+      {
+        kind: 'error',
+        status: 400,
+        body: { error: 'Invalid assignee IDs provided' },
+      }
+    );
     expect(eq).toHaveBeenCalledWith('ws_id', 'ws');
     expect(members).toHaveBeenCalledWith('user_id', [OTHER, MEMBER]);
   });

@@ -107,7 +107,10 @@ describe.each(endpoints)('$name', ({ handler, body }) => {
 });
 
 it('still refreshes the session of the browser that sent the cookies', async () => {
-  const response = await createRefreshPOST('learn', options)(
+  const response = await createRefreshPOST(
+    'learn',
+    options
+  )(
     new NextRequest(`${APP}/api/auth/refresh-app-session`, {
       headers: {
         cookie: 'tuturuuu_app_session_refresh=ttr_app_own-refresh',

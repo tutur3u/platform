@@ -11,7 +11,9 @@ export class RoleMembersIncompleteError extends Error {
     cause: unknown
   ) {
     super(
-      cause instanceof Error ? cause.message : 'Role members were not all added',
+      cause instanceof Error
+        ? cause.message
+        : 'Role members were not all added',
       { cause }
     );
     this.name = 'RoleMembersIncompleteError';
