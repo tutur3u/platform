@@ -178,6 +178,8 @@ On every push to `production`:
    sealed assets.
 5. `void-cf-publisher.mjs publish --strict` uploads one version with no traffic
    and checks serving bindings for drift except for declared overrides.
+   Plain variables are compared before the upload as well, because a rejected
+   upload stays the Worker's newest version.
    New bindings must match the exact entries in
    `scripts/ci/strict-binding-allowance.mjs`, the version metadata stamp or
    an explicitly required inherited secret. An entry pins its value literally,

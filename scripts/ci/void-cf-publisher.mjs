@@ -414,6 +414,20 @@ export function verifyVersion({
   return problems;
 }
 
+/** The serving version's plain variables a strict upload would lose or change. */
+export function changedVariables({ workerConfig, receipt, live }) {
+  return live.bindings
+    .filter(({ name, type, text }) => {
+      if (type !== 'plain_text' || receipt.varOverrides.includes(name))
+        return false;
+      const want = Object.hasOwn(workerConfig.env, name)
+        ? workerConfig.env[name]
+        : undefined;
+      return want?.type !== 'text' || want.value !== text;
+    })
+    .map(({ name }) => name);
+}
+
 export function verifyVoidCfOutput(build) {
   const receipt = JSON.parse(
     readRegularFileSync(join(build, 'void-cf-receipt.json'), {
@@ -446,6 +460,16 @@ export function publish(
     live.version.migration_tag ?? null,
     receipt.migrationTag ?? null,
     'pending Durable Object migration: versioned publication cannot apply it'
+  );
+  // verifyVersion refuses these too, but only once the upload exists, and a
+  // rejected upload stays the Worker's newest version.
+  const changed = strict
+    ? changedVariables({ workerConfig, receipt, live: live.version })
+    : [];
+  assert.equal(
+    changed.length,
+    0,
+    `refusing before the upload: ${changed} differ from the serving version`
   );
   deps.beforeWrite?.();
   const output = cf(
