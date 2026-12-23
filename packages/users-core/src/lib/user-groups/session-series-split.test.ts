@@ -135,6 +135,26 @@ describe('a cancelled session', () => {
     expect(await db.missing()).toEqual([]);
   });
 
+  // Three writes for the plans and 20 December, then one for the ended plan and one
+  // for each of its six cancelled sessions.
+  it.each([4, 5, 6, 7, 8, 9, 10])(
+    'stays cancelled when that extension failed at write %i and is made again',
+    async (write) => {
+      const db = await weekendClass();
+      await db.move('2026-12-26', '2026-12-26', '17:45');
+      await db.cancel('2026-12-26');
+      const extend = () => db.move('2026-12-20', '2026-12-20', '17:45', [0, 6]);
+      db.breakWrite(write);
+      await expect(extend()).rejects.toMatchObject({
+        message: 'the write failed',
+      });
+
+      await extend();
+      expect(db.held()).toEqual(['12-19 17:30', '12-20 17:45']);
+      expect(await db.missing()).toEqual([]);
+    }
+  );
+
   // The change writes the old plan, the new plan and then one session after another.
   it.each([
     ['the new plan', 2],

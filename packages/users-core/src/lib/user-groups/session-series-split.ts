@@ -106,23 +106,29 @@ export async function takeOverCancelledSessions(
 
   await Promise.all(
     rows.map(async (row) => {
+      const owner = ownerOf(row);
+      if (
+        owner &&
+        hasOneDay(owner) &&
+        owner.start_date === row.recurrence_instance_date
+      ) {
+        // It would plan its only day again. It goes first, so that nothing plans the
+        // day when this stops here, and saving again takes the session over.
+        const { error } = await seriesTable(privateDb)
+          .delete()
+          .eq('ws_id', series.ws_id)
+          .eq('id', owner.id)
+          .eq('start_date', owner.start_date)
+          .eq('until_date', owner.start_date);
+        if (error) throw error;
+      }
+
       const { error } = await privateDb
         .from('workspace_user_group_sessions')
         .update({ series_id: series.id })
         .eq('ws_id', series.ws_id)
         .eq('id', row.id);
       if (error) throw error;
-
-      const owner = ownerOf(row);
-      if (!owner || !hasOneDay(owner)) return;
-      if (owner.start_date !== row.recurrence_instance_date) return;
-      // It would plan its only day again, which now belongs to the other series.
-      const { error: deleteError } = await seriesTable(privateDb)
-        .delete()
-        .eq('ws_id', series.ws_id)
-        .eq('id', owner.id)
-        .eq('until_date', owner.start_date);
-      if (deleteError) throw deleteError;
     })
   );
 }
