@@ -47,7 +47,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('group editor keeps the class dates saved by the web form', (
+  testWidgets('group editor shows the class dates and leaves them as saved', (
     tester,
   ) async {
     Map<String, dynamic>? saved;
@@ -56,19 +56,23 @@ void main() {
         group: const CrmGroup(
           id: 'g1',
           name: 'Morning',
-          startingDate: '2025-06-30T17:00:00+00:00',
-          endingDate: '2025-07-31T17:00:00+00:00',
+          startingDate: '2025-07-01T04:00:00+00:00',
+          endingDate: '2025-08-01T04:00:00+00:00',
         ),
+        timezone: 'America/New_York',
         onSubmit: (payload) async {
           saved = payload;
         },
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.text('Tue, Jul 1'), findsOneWidget);
+    expect(find.text('Fri, Aug 1'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('contact-group-save')));
     await tester.pumpAndSettle();
-    expect(saved?['starting_date'], '2025-07-01T00:00:00.000Z');
-    expect(saved?['ending_date'], '2025-08-01T00:00:00.000Z');
+    expect(saved?['name'], 'Morning');
+    expect(saved, isNot(contains('starting_date')));
+    expect(saved, isNot(contains('ending_date')));
     expect(tester.takeException(), isNull);
   });
 

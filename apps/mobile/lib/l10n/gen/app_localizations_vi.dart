@@ -2870,6 +2870,10 @@ class AppLocalizationsVi extends AppLocalizations {
   }
 
   @override
+  String get contactsAttendanceLessonRequired =>
+      'Lớp có nhiều buổi học trong ngày này. Hãy mở buổi học trong Lịch để điểm danh.';
+
+  @override
   String get contactsAttendanceSaved => 'Đã lưu điểm danh.';
 
   @override

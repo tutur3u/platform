@@ -2282,6 +2282,7 @@
   "contactsPreviousMonth": "Tháng trước",
   "contactsNextMonth": "Tháng sau",
   "contactsAttendanceForDay": "{group} · {date}",
+  "contactsAttendanceLessonRequired": "Lớp có nhiều buổi học trong ngày này. Hãy mở buổi học trong Lịch để điểm danh.",
   "contactsAttendanceSaved": "Đã lưu điểm danh.",
   "contactsAttentionCaption": "Trong danh sách đã tải",
   "contactsDetails": "Chi tiết",

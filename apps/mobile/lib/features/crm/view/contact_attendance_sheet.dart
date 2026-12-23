@@ -3,9 +3,16 @@ import 'package:mobile/core/layout/layout.dart';
 import 'package:mobile/core/ui/kit/kit.dart';
 import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/data/models/crm/crm_models.dart';
+import 'package:mobile/data/sources/api_client.dart';
 import 'package:mobile/features/crm/utils/contact_schedule.dart';
 import 'package:mobile/features/crm/view/contact_attendance_history.dart';
 import 'package:mobile/l10n/l10n.dart';
+
+/// The server's reason, in the app's language when the app knows it.
+String contactAttendanceError(AppLocalizations l10n, ApiException error) =>
+    error.code == 'ATTENDANCE_LESSON_REQUIRED'
+    ? l10n.contactsAttendanceLessonRequired
+    : error.message;
 
 /// Marks present, late or absent for one group session.
 class ContactAttendanceSheet extends StatefulWidget {
@@ -31,6 +38,7 @@ class ContactAttendanceSheet extends StatefulWidget {
 class ContactAttendanceSheetState extends State<ContactAttendanceSheet> {
   late Map<String, String> _status;
   bool _saving = false;
+  String? _error;
 
   @override
   void initState() {
@@ -42,12 +50,18 @@ class ContactAttendanceSheetState extends State<ContactAttendanceSheet> {
   }
 
   Future<void> _save() async {
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
     try {
       await widget.onSave(_status);
       if (!mounted) return;
       final navigator = Navigator.of(context);
       if (navigator.canPop()) navigator.pop(true);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _error = contactAttendanceError(context.l10n, error));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -105,6 +119,15 @@ class ContactAttendanceSheetState extends State<ContactAttendanceSheet> {
                     : null,
               ),
             ),
+        if (_error != null) ...[
+          const SizedBox(height: AppSpacing.md),
+          AppStateMessage.inline(
+            icon: LucideIcons.circleAlert,
+            tone: AppTone.destructive,
+            title: l10n.commonSomethingWentWrong,
+            message: _error,
+          ),
+        ],
         if (widget.canEdit && widget.members.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.lg),
           AppButton.primary(

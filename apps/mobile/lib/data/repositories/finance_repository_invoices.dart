@@ -295,16 +295,32 @@ mixin FinanceRepositoryInvoices {
         rethrow;
       }
     });
-    return [
+    final groups = [
       for (final row in rows.cast<Map<String, dynamic>>())
         if (row['workspace_user_groups'] case final Map<String, dynamic> group)
-          if (group['id'] case final String id when !blocked.contains(id))
-            (
-              id: id,
-              name: group['name'] as String? ?? id,
-              start: parseClassDay(group['starting_date'] as String?),
-              end: parseClassDay(group['ending_date'] as String?),
-            ),
+          group,
+    ];
+    String? timezone;
+    if (groups.any(
+      (group) =>
+          needsClassTimezone(group['starting_date'] as String?) ||
+          needsClassTimezone(group['ending_date'] as String?),
+    )) {
+      final settings = await _invoiceRequest(
+        user,
+        () => _api.getJson(TimezoneSettingsRepository.workspacePath(workspace)),
+      );
+      timezone = settings['timezone'] as String?;
+    }
+    return [
+      for (final group in groups)
+        if (group['id'] case final String id when !blocked.contains(id))
+          (
+            id: id,
+            name: group['name'] as String? ?? id,
+            start: parseClassDay(group['starting_date'] as String?, timezone),
+            end: parseClassDay(group['ending_date'] as String?, timezone),
+          ),
     ];
   }
 

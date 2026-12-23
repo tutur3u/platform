@@ -2885,6 +2885,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get contactsAttendanceLessonRequired =>
+      'This class has several lessons that day. Open the lesson in Schedule to mark attendance.';
+
+  @override
   String get contactsAttendanceSaved => 'Attendance saved.';
 
   @override

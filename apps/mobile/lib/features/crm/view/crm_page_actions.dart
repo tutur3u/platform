@@ -363,11 +363,29 @@ extension _CrmPageActions on _CrmPageState {
     }
   }
 
+  /// Read only when a date of [group] depends on it. Without an answer the
+  /// dates show in Vietnam time, and the editor does not save untouched dates.
+  Future<String?> _classTimezone(String? wsId, CrmGroup? group) async {
+    if (wsId == null ||
+        !needsClassTimezone(group?.startingDate) &&
+            !needsClassTimezone(group?.endingDate)) {
+      return null;
+    }
+    try {
+      return await _repository.getWorkspaceTimezone(wsId);
+    } on ApiException {
+      return null;
+    }
+  }
+
   Future<void> _showGroupEditor({CrmGroup? group}) async {
+    final timezone = await _classTimezone(_wsId, group);
+    if (!mounted) return;
     final saved = await _showOwnedSheet<bool>(
       context: context,
       builder: (context) => ContactGroupEditor(
         group: group,
+        timezone: timezone,
         onSubmit: (payload) {
           final wsId = _wsId;
           if (wsId == null) return Future<void>.value();

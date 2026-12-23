@@ -7,9 +7,17 @@ import 'package:mobile/l10n/l10n.dart';
 
 /// Creates or edits a contact group: name, notes, guest flag and dates.
 class ContactGroupEditor extends StatefulWidget {
-  const ContactGroupEditor({required this.onSubmit, this.group, super.key});
+  const ContactGroupEditor({
+    required this.onSubmit,
+    this.group,
+    this.timezone,
+    super.key,
+  });
 
   final CrmGroup? group;
+
+  /// The workspace's time zone, which saved class dates are read in.
+  final String? timezone;
   final Future<void> Function(Map<String, dynamic> payload) onSubmit;
 
   @override
@@ -20,6 +28,8 @@ class ContactGroupEditorState extends State<ContactGroupEditor> {
   late final TextEditingController _name;
   late final TextEditingController _notes;
   late bool _guest;
+  DateTime? _savedStart;
+  DateTime? _savedEnd;
   DateTime? _start;
   DateTime? _end;
   bool _saving = false;
@@ -32,8 +42,9 @@ class ContactGroupEditorState extends State<ContactGroupEditor> {
     _name = TextEditingController(text: group?.name ?? '');
     _notes = TextEditingController(text: group?.notes ?? '');
     _guest = group?.isGuest ?? false;
-    _start = parseClassDay(group?.startingDate);
-    _end = parseClassDay(group?.endingDate);
+    final timezone = widget.timezone;
+    _start = _savedStart = parseClassDay(group?.startingDate, timezone);
+    _end = _savedEnd = parseClassDay(group?.endingDate, timezone);
   }
 
   @override
@@ -96,8 +107,11 @@ class ContactGroupEditorState extends State<ContactGroupEditor> {
         'name': name,
         'is_guest': _guest,
         'notes': _notes.text.trim().isEmpty ? null : _notes.text.trim(),
-        'starting_date': _iso(_start),
-        'ending_date': _iso(_end),
+        // Dates left alone are not sent, so saving a name never moves them.
+        if (widget.group == null || _start != _savedStart)
+          'starting_date': _iso(_start),
+        if (widget.group == null || _end != _savedEnd)
+          'ending_date': _iso(_end),
       });
       if (!mounted) return;
       final navigator = Navigator.of(context);

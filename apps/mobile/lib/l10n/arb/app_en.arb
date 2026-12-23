@@ -2505,6 +2505,7 @@
       }
     }
   },
+  "contactsAttendanceLessonRequired": "This class has several lessons that day. Open the lesson in Schedule to mark attendance.",
   "contactsAttendanceSaved": "Attendance saved.",
   "contactsAttentionCaption": "In the loaded list",
   "contactsColorEnergy": "Energy",
