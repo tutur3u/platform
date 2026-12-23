@@ -8,8 +8,8 @@ audience: developers
 <Note>
 **Every step that changes production needs the release authority's go for that
 exact step**: a migration, key, secret, Hyperdrive configuration, Worker
-publish, repository variable, fence change or client change. Nothing here is
-turned on by merging code.
+publish, repository variable, fence change or client change. Landing on `main`
+starts the migrations (step 2), so one go covers both. It turns no sign-in on.
 </Note>
 
 [Outbound SSO to Claude](/platform/features/sso) holds the rules and
@@ -174,9 +174,12 @@ Stop at the first step that does not give the expected result.
 
 1. **Protected environments.** Finish
    [the section above](#protected-environments) and read both back.
-2. **Migrations.** Apply them through the gated workflow at a quiet time
-   ([why](/platform/features/sso#runbook-for-a-later-pilot)), then run the
-   read-only role check in the
+2. **Landing and migrations.** Land at a quiet time
+   ([why](/platform/features/sso#runbook-for-a-later-pilot)): a push to `main` that
+   holds a migration starts the staging workflow, and its success starts the
+   production one a few minutes later. Nobody approves in between, and holding Web
+   releases does not hold it back. Confirm the production run's own result, then run
+   the read-only role check in the
    [release checklist](/platform/features/sso-signer-worker#release-checklist-one-key-set-per-environment).
 3. **Database login.** Give `sso_signer` a password and create its Hyperdrive
    configuration, as in
