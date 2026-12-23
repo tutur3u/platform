@@ -81,7 +81,10 @@ export interface AuthService {
    * the same as `signOut`.
    */
   cancelSecondFactor(): Promise<boolean>;
-  /** False when the server did not confirm that the session ended. */
+  /**
+   * False when the server could not be asked to end the session; one it no
+   * longer accepts counts as ended. Rejects when the device kept the session.
+   */
   signOut(): Promise<boolean>;
 }
 

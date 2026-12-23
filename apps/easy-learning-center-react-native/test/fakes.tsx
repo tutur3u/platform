@@ -132,6 +132,8 @@ export class FakeAuth implements AuthService {
   signOuts = 0;
   /** Whether the server confirms a sign-out. */
   confirmsSignOut = true;
+  /** Whether the device deletes the stored session at sign-out. */
+  forgetsSession = true;
   private readonly listeners: ((user: ParentUser | null) => void)[] = [];
 
   constructor(user: ParentUser | null = null) {
@@ -209,6 +211,7 @@ export class FakeAuth implements AuthService {
   async signOut() {
     this.signOuts++;
     this.emit(null);
+    if (!this.forgetsSession) throw new Error('synthetic');
     return this.confirmsSignOut;
   }
 }

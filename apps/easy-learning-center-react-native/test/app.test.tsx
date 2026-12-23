@@ -185,26 +185,35 @@ describe('home', () => {
     expect(screen.queryByText('Sam')).toBeNull();
   });
 
-  test('a sign-out the server did not confirm is explained', async () => {
+  test.each([
+    [
+      'the server did not confirm',
+      'confirmsSignOut',
+      /could not reach the server/,
+    ],
+    [
+      'the device could not finish',
+      'forgetsSession',
+      /could not delete the saved/,
+    ],
+  ] as const)('a sign-out %s is explained', async (_name, part, message) => {
     const auth = new FakeAuth(parent);
-    auth.confirmsSignOut = false;
+    auth[part] = false;
     await renderApp({ auth });
     await screen.findByText('Reading');
     await press('accountMenu');
     await press('signOutItem');
     await press('confirmSignOut');
-    expect(
-      await screen.findByText(/could not reach the server to confirm/)
-    ).toBeOnTheScreen();
+    expect(await screen.findByText(message)).toBeOnTheScreen();
     expect(screen.queryByText('Reading')).toBeNull();
 
     // The next sign-in and a confirmed sign-out leave no old message.
-    auth.confirmsSignOut = true;
+    auth[part] = true;
     await act(async () => auth.emit(parent));
     await screen.findByText('Reading');
     await act(async () => auth.emit(null));
     expect(await screen.findByText('Parent sign in')).toBeOnTheScreen();
-    expect(screen.queryByText(/could not reach the server/)).toBeNull();
+    expect(screen.queryByText(message)).toBeNull();
   });
 
   test('the account menu changes language', async () => {

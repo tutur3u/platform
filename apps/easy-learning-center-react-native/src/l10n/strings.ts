@@ -74,6 +74,8 @@ const en = {
     'Sign out of EASY Learning Center? Your session on this device ends.',
   signOutUnconfirmed:
     'You are signed out on this device, but we could not reach the server to confirm it.',
+  signOutIncomplete:
+    'You are signed out, but this device could not delete the saved sign-in. Sign in and out again, or uninstall the app.',
   cancel: 'Cancel',
   showMenu: 'Show menu',
   close: 'Close',
@@ -172,6 +174,8 @@ const vi: Record<StringKey, string> = {
     'Đăng xuất khỏi EASY Learning Center? Phiên đăng nhập trên thiết bị này sẽ kết thúc.',
   signOutUnconfirmed:
     'Bạn đã đăng xuất trên thiết bị này, nhưng chúng tôi không thể kết nối đến máy chủ để xác nhận.',
+  signOutIncomplete:
+    'Bạn đã đăng xuất, nhưng thiết bị này không thể xóa thông tin đăng nhập đã lưu. Hãy đăng nhập rồi đăng xuất lại, hoặc gỡ cài đặt ứng dụng.',
   cancel: 'Hủy',
   showMenu: 'Hiện menu',
   close: 'Đóng',

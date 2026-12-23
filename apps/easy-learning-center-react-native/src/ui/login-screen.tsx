@@ -23,6 +23,7 @@ import {
 } from '../auth/security-check';
 import { useStrings } from '../l10n/context';
 import type { StringKey } from '../l10n/strings';
+import type { SignOutProblem } from '../state/app-session';
 import { ContactHelp } from './contact-help';
 import { legalLinks, legalUrl } from './legal-links';
 import { Notice, useAnnouncement } from './notice';
@@ -49,7 +50,7 @@ export function LoginScreen(props: {
   challenge: SecurityChallenge;
   /** Required configuration this build is missing. */
   missingConfig: string[];
-  signOutUnconfirmed: boolean;
+  signOutProblem: SignOutProblem | null;
 }) {
   const { t, language } = useStrings();
   const { colors } = useTheme();
@@ -109,9 +110,9 @@ export function LoginScreen(props: {
                 })}
               />
             ) : null}
-            {props.signOutUnconfirmed && !error ? (
+            {props.signOutProblem && !error ? (
               <View style={styles.notice}>
-                <Notice text={t('signOutUnconfirmed')} />
+                <Notice text={t(props.signOutProblem)} />
               </View>
             ) : null}
             <LoginFields

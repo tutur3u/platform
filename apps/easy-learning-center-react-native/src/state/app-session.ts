@@ -3,14 +3,27 @@ import type { ParentApi } from '../data/parent-api';
 import { ParentController } from './parent-controller';
 import { Store } from './store';
 
+/** What a sign-out could not finish; also the text that tells the parent. */
+export type SignOutProblem = 'signOutUnconfirmed' | 'signOutIncomplete';
+
 export type AppSessionState = {
   /** False until the stored session has been read. */
   ready: boolean;
   user: ParentUser | null;
   controller: ParentController | null;
-  /** The last sign-out left the device, but the server did not confirm it. */
-  signOutUnconfirmed: boolean;
+  signOutProblem: SignOutProblem | null;
 };
+
+/** Null when the server confirmed and the device kept nothing. */
+export function signOutProblemOf(
+  signOut: Promise<boolean>
+): Promise<SignOutProblem | null> {
+  return signOut.then(
+    (confirmed) => (confirmed ? null : 'signOutUnconfirmed'),
+    // Only the device's own storage throws; an unreachable server does not.
+    () => 'signOutIncomplete'
+  );
+}
 
 /** Owns the signed-in account and the one controller that belongs to it. */
 export class AppSession extends Store<AppSessionState> {
@@ -22,7 +35,7 @@ export class AppSession extends Store<AppSessionState> {
       ready: false,
       user: null,
       controller: null,
-      signOutUnconfirmed: false,
+      signOutProblem: null,
     });
   }
 
@@ -42,16 +55,10 @@ export class AppSession extends Store<AppSessionState> {
 
   readonly signOut = async (): Promise<void> => {
     this.close();
-    try {
-      const confirmed = await this.auth.signOut();
-      const state = this.getSnapshot();
-      // Someone may have signed in again while the server was slow.
-      if (!confirmed && !state.user) {
-        this.set({ ...state, signOutUnconfirmed: true });
-      }
-    } catch {
-      console.warn('The stored session could not be fully removed.');
-    }
+    const signOutProblem = await signOutProblemOf(this.auth.signOut());
+    const state = this.getSnapshot();
+    // Someone may have signed in again while the server was slow.
+    if (signOutProblem && !state.user) this.set({ ...state, signOutProblem });
   };
 
   private onUser(user: ParentUser | null): void {
@@ -69,7 +76,7 @@ export class AppSession extends Store<AppSessionState> {
     if (!user) return { user: null, controller: null };
     const controller = new ParentController(this.api, this.signOut);
     void controller.refresh();
-    return { user, controller, signOutUnconfirmed: false };
+    return { user, controller, signOutProblem: null };
   }
 
   private close(): void {

@@ -151,6 +151,19 @@ test.each([
   }
 );
 
+test('a sign-out the device cannot finish is reported', async () => {
+  const t = build(
+    stored(now() + 3600),
+    async () => new Response(null, { status: 204 })
+  );
+  await t.backend.start();
+  t.items.delete = () => {
+    throw new Error('synthetic');
+  };
+  await expect(t.backend.signOut()).rejects.toThrow('synthetic');
+  expect(t.backend.currentSession).toBeNull();
+});
+
 test('a verified factor closes the portal until aal2', () => {
   const { backend } = build(null, offline);
   const factors = [{ id: 'f', status: 'verified', factor_type: 'totp' }];

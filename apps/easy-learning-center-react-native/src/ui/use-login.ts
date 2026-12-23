@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { AuthResult, AuthService } from '../auth/auth-service';
 import type { SecurityChallenge } from '../auth/security-check';
 import type { StringKey } from '../l10n/strings';
+import { signOutProblemOf } from '../state/app-session';
 
 export type LoginMode = 'password' | 'otpEmail' | 'otpCode' | 'mfaCode';
 export type LoginError = {
@@ -159,10 +160,10 @@ export function useLogin(auth: AuthService, challenge: SecurityChallenge) {
     const current = ++run.current;
     setBusy(true);
     setError(null);
-    const confirmed = await auth.cancelSecondFactor().catch(() => false);
+    const problem = await signOutProblemOf(auth.cancelSecondFactor());
     if (current !== run.current) return;
     setBusy(false);
-    if (!confirmed) setError({ key: 'signOutUnconfirmed' });
+    if (problem) setError({ key: problem });
     setCode('');
     setPassword('');
     setMode('password');
