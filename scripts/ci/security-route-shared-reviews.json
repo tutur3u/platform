@@ -153,7 +153,6 @@
       "17fcc3f8d3bec3d42a37f02cb518c5c49dd725399628da62cf722a69f847e592  apps/web/src/lib/wiki/http.ts",
       "e5393b899c1ba340bd89334b0e51c13ca42c3c7158ef11c9c7601f13365c939a  apps/web/src/lib/wiki/spaces.ts",
       "e4c2741e3828c767a703d89f5e5c7260ecd35a13c798314c72e7ede1f2529e57  packages/supabase/src/request/server.ts",
-      "6501ec94858c561f20c9cb774efe1b1e485af2b20d41a4534baad6023e2a6aa2  packages/utils/src/abuse-guard/select.ts",
       "07ad2d88401b70793220c72180660fce3ee9d2d5cb97b71e16cd63c5496e8c33  packages/utils/src/feature-flags/core.ts",
       "e149e8e93ce358a86d189b33b039d18088d11477c96ee95b4b8f930e91929f61  packages/wiki-core/src/source/index.ts"
     ]
@@ -214,6 +213,15 @@
       "5de5c466baca2dbfbd68730afc20be74d97f5b59463325bc06f7010be099e0e0  packages/apis/src/finance/instruments/shared.ts",
       "3acc78070ee56ac4022ef39f5b49ebb3aba593d5e7b9d6c2b5b3852101842bb6  packages/apis/src/finance/request-access.ts",
       "c1aec046c0cca7f334ace1f1aa44452d9f08fe35742b7f2d7fbe4c07716ac8d2  packages/finance-core/src/route-auth.ts"
+    ]
+  },
+  {
+    "scope": "Shared files that signed-in routes rely on. A review here holds for every route that names the file.",
+    "reviewer": "independent reviewer (gate reads)",
+    "reviewed": "2026-12-23",
+    "review_by": "2027-01-21",
+    "files": [
+      "dd498f0e95f5b113e1fb5d1a6b979b59cfac68d6f7173045b95eef80c17049da  packages/utils/src/abuse-guard/select.ts"
     ]
   },
   {
