@@ -73,7 +73,8 @@ export async function getGroupGuestUserIds(
  * route and the overview server prefetch. Guest + require-attention flags are
  * resolved in two batched queries (run in parallel) instead of N+1 RPCs.
  *
- * The private note comes with archived members only, whose card shows it.
+ * The private note comes with archived members only, whose card shows it, and
+ * only with `canViewPersonalInfo`.
  * `namesOnly` returns id, full name and the require-attention flag.
  */
 export async function getGroupMembersPage({
@@ -96,9 +97,9 @@ export async function getGroupMembersPage({
   namesOnly?: boolean;
 }): Promise<GroupMembersPage> {
   const baseFields =
-    'id, display_name, full_name, avatar_url, archived, archived_until, note';
+    'id, display_name, full_name, avatar_url, archived, archived_until';
   const publicFields = canViewPublicInfo ? ', birthday, gender' : '';
-  const personalFields = canViewPersonalInfo ? ', email, phone' : '';
+  const personalFields = canViewPersonalInfo ? ', email, phone, note' : '';
   const memberFields = namesOnly
     ? 'id, full_name'
     : `${baseFields}${publicFields}${personalFields}`;
@@ -148,7 +149,9 @@ export async function getGroupMembersPage({
     const { note, ...person } = row.workspace_users;
     return {
       ...person,
-      ...(isWorkspaceUserArchived(person) ? { note } : {}),
+      ...(canViewPersonalInfo && isWorkspaceUserArchived(person)
+        ? { note }
+        : {}),
       role: row.role,
       joined_at: row.created_at,
     };

@@ -72,6 +72,12 @@ it('returns the note of archived members only', async () => {
   });
 });
 
+it('returns no note without the contact details permission', async () => {
+  const page = await load({ canViewPersonalInfo: false });
+  expect(JSON.stringify(page)).not.toContain('Private note');
+  expect(select.mock.calls[0]?.[0]).not.toMatch(/note|email|phone/);
+});
+
 it('returns only names and the attention flag for the score table', async () => {
   const page = await load({ canViewPersonalInfo: true, namesOnly: true });
   expect(page.count).toBe(4);
