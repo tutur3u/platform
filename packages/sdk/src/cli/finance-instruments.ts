@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { type FlagValue, isDryRun } from './args';
 import type { FinanceCommandInput } from './finance';
+import { refuseUnusedInput } from './finance-instruments-actions';
 import {
   boolFlag,
   numFlag,
@@ -109,6 +110,7 @@ export async function handleInstruments(
   const sub = positionals[3] || 'list';
   const arg = positionals[4];
   const api = client.finance.instruments;
+  refuseUnusedInput(flags, [section, ...positionals.slice(3)]);
 
   if (section === 'products') {
     if (sub === 'list') {
