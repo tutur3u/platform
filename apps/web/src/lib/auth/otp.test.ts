@@ -347,6 +347,52 @@ describe('otp auth service', () => {
     });
   });
 
+  describe('sign-in only requests', () => {
+    const send = async () => {
+      const { OtpSendRequestSchema, sendOtp } = await import('./otp');
+      const input = OtpSendRequestSchema.parse({
+        captchaToken: 'captcha-token',
+        client: 'mobile',
+        email: 'person@example.com',
+        platform: 'ios',
+        signInOnly: true,
+      });
+      return sendOtp(input, {
+        client: 'mobile',
+        endpoint: '/api/v1/auth/otp/send',
+        headers: new Headers(),
+        platform: 'ios',
+      });
+    };
+
+    it('refuses an unknown email after the abuse checks, creating nothing', async () => {
+      mocks.checkIfUserExists.mockResolvedValue(undefined);
+      expect(await send()).toMatchObject({
+        body: { code: 'account_not_found' },
+        status: 404,
+      });
+      expect(mocks.requestSignUp).not.toHaveBeenCalled();
+      expect(mocks.requestSignInWithOtp).not.toHaveBeenCalled();
+      expect(mocks.verifyTurnstileToken).toHaveBeenCalledOnce();
+      expect(mocks.checkOTPSendAllowed).toHaveBeenCalledOnce();
+    });
+
+    it('does not look up the email once a send limit is reached', async () => {
+      mocks.checkOTPSendAllowed.mockResolvedValue({ allowed: false });
+      expect(await send()).toMatchObject({ status: 429 });
+      expect(mocks.checkIfUserExists).not.toHaveBeenCalled();
+    });
+
+    it('sends a code to a known email without allowing sign-up', async () => {
+      expect(await send()).toMatchObject({ status: 200 });
+      expect(mocks.requestSignInWithOtp).toHaveBeenCalledWith(
+        expect.objectContaining({
+          options: expect.objectContaining({ shouldCreateUser: false }),
+        })
+      );
+    });
+  });
+
   it('falls back to signup verification for a new account OTP', async () => {
     mocks.requestVerifyOtp
       .mockResolvedValueOnce({

@@ -16,10 +16,16 @@ abstract final class CenterContact {
 
 /// Tells a parent whose email the center has not registered how to get help.
 ///
-/// The platform answers a code request the same way for known and unknown
-/// emails, so this is shown to everyone and never claims an email is unknown.
+/// The prompt is a question, because it also appears before the platform has
+/// checked the email and after a refused password, which does not say why.
 class ContactHelp extends StatelessWidget {
-  const ContactHelp({this.launch = launchUrl, super.key});
+  const ContactHelp({
+    this.launch = launchUrl,
+    this.showPrompt = true,
+    super.key,
+  });
+
+  final bool showPrompt;
 
   /// Opens the mail or phone app. Replaced in tests.
   final Future<bool> Function(Uri uri) launch;
@@ -46,8 +52,10 @@ class ContactHelp extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(s.t('contactHelp'), textAlign: TextAlign.center),
-        const SizedBox(height: 4),
+        if (showPrompt) ...[
+          Text(s.t('contactHelp'), textAlign: TextAlign.center),
+          const SizedBox(height: 4),
+        ],
         Wrap(
           alignment: WrapAlignment.center,
           spacing: 8,

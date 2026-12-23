@@ -43,6 +43,9 @@ class _LoginPageState extends State<LoginPage> {
   /// The last sign-in was refused, possibly because the email is not known.
   var _refused = false;
 
+  /// The server confirmed that no account uses the email.
+  var _notRegistered = false;
+
   /// Bumped by every submit, step change and cancel, so a late answer from
   /// an earlier attempt never changes the page.
   var _run = 0;
@@ -59,6 +62,7 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   String _message(AppStrings s, AuthResult result) => switch (result.failure!) {
+    AuthFailure.accountNotFound => s.t('emailNotRegistered'),
     AuthFailure.rateLimited => s.t('retryAfter', {
       'seconds': '${result.retryAfter ?? 60}',
     }),
@@ -83,6 +87,7 @@ class _LoginPageState extends State<LoginPage> {
       _checking = check;
       _error = null;
       _refused = false;
+      _notRegistered = false;
     });
     String? token;
     if (check) {
@@ -123,6 +128,7 @@ class _LoginPageState extends State<LoginPage> {
       } else if (!result.success) {
         _error = _message(s, result);
         _refused = result.failure == AuthFailure.invalidCredentials;
+        _notRegistered = result.failure == AuthFailure.accountNotFound;
         if (mode == _Mode.mfaCode &&
             (result.failure == AuthFailure.mfaRequired ||
                 result.failure == AuthFailure.sessionLost)) {
@@ -161,6 +167,7 @@ class _LoginPageState extends State<LoginPage> {
     _mode = mode;
     _error = null;
     _refused = false;
+    _notRegistered = false;
     _code.clear();
   });
 
@@ -360,10 +367,10 @@ class _LoginPageState extends State<LoginPage> {
                         ),
                       ],
                       if (_mode == _Mode.otpEmail ||
-                          _mode == _Mode.otpCode ||
                           (_mode == _Mode.password && _refused)) ...[
                         const SizedBox(height: 16),
-                        const ContactHelp(),
+                        // The error already says who to contact.
+                        ContactHelp(showPrompt: !_notRegistered),
                       ],
                     ],
                   ),

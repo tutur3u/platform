@@ -138,14 +138,20 @@ If you revoke a link, the app loses access on its next request. Accepting a
 new link requires fresh verification and separate releases. The center can
 also withdraw an individual item without removing the child.
 
-In the Flutter app, the email code steps and a refused password sign-in show
-the center's support email and phone number for parents whose email the center
-has not registered. The message appears for every email, because the sign-in
-service answers a code request the same way for known and unknown addresses.
-Requesting a code with an unknown address still creates a Tuturuuu account,
-which has no access to any child until the center verifies a link.
+The Flutter app never creates accounts. It sends `signInOnly: true` to
+`/api/v1/auth/otp/send`, which answers an email without a Tuturuuu account with
+`404` and code `account_not_found`, sends no code and creates nothing. The app
+then says the email is not registered and shows the center's support email and
+phone number. The email step and a refused password sign-in show the same
+contacts. The other Tuturuuu apps omit the field, so their email codes still
+sign new users up. A new parent gets a Tuturuuu account there first.
 
-Regression coverage: `apps/easy-learning-center/test/contact_help_test.dart`.
+The answer reveals whether an email has an account. It is given only after the
+security check and the per-IP and per-email send limits.
+
+Regression coverage: `apps/web/src/lib/auth/otp.test.ts`,
+`apps/easy-learning-center/test/auth_service_test.dart` and
+`apps/easy-learning-center/test/contact_help_test.dart`.
 
 ## Gamification
 
