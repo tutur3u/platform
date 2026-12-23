@@ -2885,8 +2885,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get contactsAttendanceLessonRequired =>
-      'This class has several lessons that day. Open the lesson in Schedule to mark attendance. For an earlier day, use the web page.';
+  String get contactsAttendanceLessonRequired => 'This class has several lessons that day. Open the lesson in Schedule to mark attendance. For an earlier day, use the web page.';
 
   @override
   String get contactsAttendanceSaved => 'Attendance saved.';
@@ -5005,16 +5004,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get financeDeleteCategory => 'Delete category';
 
   @override
-  String get financeDeleteCategoryConfirm =>
-      'Delete this category? Only a category that nothing uses can be deleted.';
+  String get financeDeleteCategoryConfirm => 'Delete this category? Only a category that nothing uses can be deleted.';
 
   @override
-  String get financeDeleteCategoryInUse =>
-      'This category is still in use, so it can\'t be deleted. Move its transactions and budgets to another category first. A category used by an invoice can\'t be deleted. Some records may be in wallets you can\'t see.';
+  String get financeDeleteCategoryInUse => 'This category is still in use, so it can\'t be deleted. Move its transactions and budgets to another category first. A category used by an invoice can\'t be deleted. Some records may be in wallets you can\'t see.';
 
   @override
-  String get financeDeletePaymentHasInvoice =>
-      'This payment belongs to an invoice, so it can\'t be deleted on its own. Open the invoice to change or delete it.';
+  String get financeDeletePaymentHasInvoice => 'This payment belongs to an invoice, so it can\'t be deleted on its own. Open the invoice to change or delete it.';
 
   @override
   String get financeDeleteTag => 'Delete tag';
@@ -5032,16 +5028,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get financeDeleteWallet => 'Delete wallet';
 
   @override
-  String get financeDeleteWalletConfirm =>
-      'Delete this wallet? All of its transactions, budgets, recurring transactions and checkpoints will be deleted too.';
+  String get financeDeleteWalletConfirm => 'Delete this wallet? All of its transactions, budgets, recurring transactions and checkpoints will be deleted too.';
 
   @override
-  String get financeDeleteWalletHasInvoices =>
-      'This wallet has invoices or invoice payments, so it can\'t be deleted. Archive it on the Wallet checkpoints page instead.';
+  String get financeDeleteWalletHasInvoices => 'This wallet has invoices or invoice payments, so it can\'t be deleted. Archive it on the Wallet checkpoints page instead.';
 
   @override
-  String get financeDeleteWalletHasTransfers =>
-      'This wallet has transfers with another wallet, so it can\'t be deleted. Archive it on the Wallet checkpoints page instead.';
+  String get financeDeleteWalletHasTransfers => 'This wallet has transfers with another wallet, so it can\'t be deleted. Archive it on the Wallet checkpoints page instead.';
 
   @override
   String get financeDescription => 'Description';
