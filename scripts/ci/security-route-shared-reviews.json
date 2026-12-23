@@ -14,7 +14,6 @@
     "review_by": "2027-01-22",
     "files": [
       "046550895423df8d8333372e41d4f8575bf68276a834f866f0c586f48b52d7b2  apps/ai/src/lib/session-api.ts",
-      "2fae4904d6b12ed65fc7399a1d604fba32c522768eba50964ca4e35fc401e6a1  apps/calendar/src/lib/calendar/schedulable-tasks.ts",
       "aa83bbf6f59eab22249f5b3fea018629f803bba6e9d8d02c3c36dde1adc60039  apps/calendar/src/lib/calendar/schedule-apply.ts",
       "4afaa503c01c306384fbb84883eca01007eb5d52c1506b89bb639717739dbb5e  apps/calendar/src/lib/calendar/schedule-fixed-time.ts",
       "698e07fbd80be2b5d46ea04b95587207931834bac742d99b019d085a6eaeb2c2  apps/calendar/src/lib/calendar/schedule-source-access.ts",
@@ -240,7 +239,19 @@
     "reviewed": "2026-12-23",
     "review_by": "2027-01-21",
     "files": [
+      "3d980dc10d36d0822aca21591d0dcbe25e3a19e6753dc1796080acda261b9c7d  apps/calendar/src/lib/calendar/schedulable-tasks.ts",
       "a79145ef293c6e949f47ed90a4fd2227e736dbe8b44d8785d361bc0a637b37e8  packages/utils/src/workspace-task-read-access.ts"
+    ]
+  },
+  {
+    "scope": "Shared files that signed-in routes rely on. A review here holds for every route that names the file.",
+    "reviewer": "independent reviewer (route permissions)",
+    "reviewed": "2026-12-24",
+    "review_by": "2027-01-21",
+    "files": [
+      "b6e63bbd6b3c4984d9e4a7cf9c0b4b47b7c13eebd0e41cb3527462288da37ed6  apps/database/supabase/migrations/20261223060110_task_lists_follow_workspace_membership.sql",
+      "14839218ab3945215d2a1989cebbb9ab8c5efab094d233c19db334cb23c2ec23  apps/web/src/lib/live-tool-member-names.ts",
+      "fa9c8fa53ccfa6c72133c7180061258879851e0c4d2e5c7323a665e37c62eab0  packages/utils/src/co-member-names.ts"
     ]
   },
   {

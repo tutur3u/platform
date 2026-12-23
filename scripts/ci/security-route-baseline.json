@@ -4409,10 +4409,6 @@
     "digest": "547225b5a3b9aa21f7a97b441b32d3d0cb282f867e1c5e58971390733c6f906e"
   },
   {
-    "file": "apps/web/src/legacy-api-routes/v1/live/tools/execute/route.ts",
-    "digest": "3396acd3349c363f1cf93afc4b5bd50790473dff2f06c7beeaa802bd56586126"
-  },
-  {
     "file": "apps/web/src/legacy-api-routes/v1/mira/achievements/route.ts",
     "digest": "ca6fcdcb6d33a69a5f0814819d24b3bbda09172099bc0f4390d3e73a7f4fb83e"
   },

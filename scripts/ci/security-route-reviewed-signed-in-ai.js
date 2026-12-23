@@ -35,6 +35,11 @@ const chatReview = {
   ...review,
   reviewer: 'independent reviewer (chat and voice routes)',
 };
+const routePermissionsReview = {
+  reviewer: 'independent reviewer (route permissions)',
+  reviewed: '2026-12-24',
+  review_by: '2027-01-21',
+};
 
 module.exports = {
   'apps/ai/src/app/api/v1/workspaces/[wsId]/ai/playground/route.ts': {
@@ -393,6 +398,23 @@ module.exports = {
       'packages/utils/src/ai-temp-auth-constants.ts',
       'packages/utils/src/ai-temp-auth.ts',
       'packages/utils/src/required-mfa-app-session.ts',
+    ],
+  },
+  'apps/web/src/legacy-api-routes/v1/live/tools/execute/route.ts': {
+    ...routePermissionsReview,
+    digest: '3828242141244b3f280d3dec137c50e0da574ba605bd684a9fe919f6b40d4329',
+    scope:
+      'POST requires a Supabase cookie or access bearer, applicable AI data consent, workspace MEMBER access and a tier with the voice assistant. Task reads and writes use the caller’s own database client, never the service role, so table rights and row policies decide them. The task list function returns only tasks of workspaces the caller can currently access and of boards with a live share for them. The service role reads the first board id of the checked workspace and co-member names.',
+    imports: [
+      ...appTokenImports,
+      ...commonImports,
+      'apps/database/supabase/migrations/20261223060110_task_lists_follow_workspace_membership.sql',
+      'apps/web/src/lib/live-tool-member-names.ts',
+      'apps/web/src/lib/web-identity-abuse-guard.ts',
+      'packages/ai/src/chat/ai-data-consent.ts',
+      'packages/utils/src/ai-consent-session.ts',
+      'packages/utils/src/ai-data-consent-store.ts',
+      'packages/utils/src/co-member-names.ts',
     ],
   },
 };
