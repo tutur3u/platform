@@ -454,26 +454,42 @@ Regression coverage: `finance-boundaries.test.ts`,
 `workspace-settings-configs-route.test.ts`, and the subscription invoice and
 role wallet route tests.
 
-## Checkpoints and confidential amounts
+## Wallet balances and confidential amounts
 
-A checkpoint gives the ledger balance at one time. With a confidential amount
-between two balances, a member could work it out from the visible transactions.
-For a member without `view_confidential_amount`:
+A wallet balance includes the confidential amounts in that wallet. Next to the
+visible transactions, it would give them away. So only a member with
+`view_confidential_amount` sees the balance of a wallet that has one or more
+confidential amounts. For everyone else, including guests and members whose
+rights cannot be read:
 
-- A checkpoint is shown only when no confidential amount comes after it. Lists,
-  intervals, totals and reconciliation leave the others out, those cannot be
-  edited, reviewed or deleted, and a wallet whose latest checkpoint is left out
-  reports `no_checkpoint` with its ledger balance.
-- A checkpoint cannot be saved at, or moved to, a time before a confidential
-  amount.
-- In a wallet with confidential amounts, the ledger balance stored with a
-  checkpoint is replaced by the current one for the same time.
+- The server returns `balance: null` and `is_balance_hidden: true`, without
+  audit fields. A screen shows "Balance hidden", never zero. This holds for the
+  wallet list and page, pickers, role wallet access, the mobile app,
+  `ttr finance` and Mira.
+- Totals of wallet balances leave the wallet out and say how many are left out.
+  When every wallet is hidden, there is no total.
+- Overview totals, charts, credit and interest figures count only the amounts
+  the member can see. They give nothing away, so they stay.
+- The wallet's checkpoints, intervals and audit status are hidden, and its
+  checkpoints cannot be edited, reviewed, reconciled or deleted. The member can
+  still save a count, but not for a time before a confidential amount. The answer
+  leaves out the ledger balance and the variance.
+- Writing `balance` is refused, so a guess cannot be checked against it.
+- Mira also leaves out the confidential amounts themselves.
 
-Members with `view_confidential_amount` see every checkpoint. The wallet balance
-itself is not hidden, so a member who notes it before and after one confidential
-transaction can still work out the amount.
+If the server cannot tell which balances to hide, it returns an error instead of
+a balance. Members with `view_confidential_amount` see everything. The rule
+follows the wallet, not its history: once no amount in it is confidential, the
+balance is visible again.
 
-Regression: `confidential-balances.test.ts`.
+The helpers are in `@tuturuuu/utils/finance/hidden-balances`. A new reader of
+`workspace_wallets.balance` uses `hideWalletBalances`. The infrastructure
+wallet routes in `apps/admin` read raw rows, so only platform staff may call
+them.
+
+Regression: `hidden-balances.test.ts`, `confidential-balances.test.ts`,
+`hidden-amounts.test.ts`, `finance-hidden-balances.test.ts`, the role wallet
+route tests and the `apps/admin` `infrastructure/wallets` route test.
 
 ## Wallet checkpoint reconciliation submission
 
