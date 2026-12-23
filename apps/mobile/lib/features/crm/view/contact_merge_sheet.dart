@@ -119,9 +119,8 @@ class ContactMergeSheetState extends State<ContactMergeSheet> {
       children: [
         Text(
           l10n.crmDuplicateResults(widget.result.clusters.length),
-          style: AppTokens.of(
-            context,
-          ).typography.large.copyWith(fontWeight: FontWeight.w600),
+          style: AppTokens.of(context).typography.large
+              .copyWith(fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: AppSpacing.lg),
         if (_batchSize case final total?)
