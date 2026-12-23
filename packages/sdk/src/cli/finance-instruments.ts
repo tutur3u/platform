@@ -30,6 +30,30 @@ function numFlag(flags: Record<string, FlagValue>, ...names: string[]) {
   return n;
 }
 
+// A flag typed without a usable value is refused, not taken as left out.
+
+/** Tiers are shown from T1, and sent from 0. */
+function tierFlag(flags: Record<string, FlagValue>) {
+  if (flags.tier === undefined) return undefined;
+  const tier = /^t?([1-9]|10)$/iu.exec(strFlag(flags, 'tier') ?? '')?.[1];
+  if (!tier) {
+    throw new Error('Use --tier T1, T2 and so on, as the rate table shows it.');
+  }
+  return Number(tier) - 1;
+}
+
+function pricePaidFlag(flags: Record<string, FlagValue>) {
+  if (flags['price-paid'] === undefined) return undefined;
+  const raw = strFlag(flags, 'price-paid') ?? '';
+  const total = /^\d+$/u.test(raw) ? Number(raw) : 0;
+  if (!Number.isSafeInteger(total) || total < 1) {
+    throw new Error(
+      '--price-paid must be the total paid for the lot, as a whole number.'
+    );
+  }
+  return total;
+}
+
 function parseNeedSpec(raw: string): { amount: number; date: string } {
   const parts = raw.split('@');
   if (parts.length !== 2) {
@@ -263,6 +287,8 @@ export async function handleInstruments(
       if (!productId || !qty || !date) {
         throw new Error('lots add requires --product, --qty, and --date.');
       }
+      const pricePaid = pricePaidFlag(flags);
+      const tierIndex = tierFlag(flags);
       render(
         await sendWithRequestId(flags, (id) =>
           api.createLot(workspaceId, {
@@ -270,6 +296,8 @@ export async function handleInstruments(
             product_id: productId,
             quantity: qty,
             purchase_date: date,
+            ...(pricePaid === undefined ? {} : { price_paid: pricePaid }),
+            ...(tierIndex === undefined ? {} : { tier_index: tierIndex }),
             rate_table_id: strFlag(flags, 'rate-table') ?? null,
             series_id: strFlag(flags, 'series-id') ?? null,
             underlying_series: strFlag(flags, 'series') ?? null,

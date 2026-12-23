@@ -6,6 +6,8 @@ import {
 } from './help-task-fields';
 import { feedbackHelp } from './feedback';
 import { boardsHelp } from './help-boards';
+import { financeInstrumentsHelp } from './help-finance-instruments';
+import { financeTransfersHelp } from './help-finance-transfers';
 import { financeWalletsHelp } from './help-finance-wallets';
 import { boxHelp } from './help-devbox';
 import {
@@ -77,6 +79,7 @@ const helpTopics: Record<string, HelpTopic> = {
       'tags [list|get|create|update|delete]',
       'budgets [list|status|create|update|delete]',
       'recurring [list|upcoming|create|update|delete]',
+      'instruments [products|series|rates|lots|coupons|value|optimise]',
     ],
     description:
       'Finance commands use the selected workspace and the same authenticated internal APIs as the web app.',
@@ -534,29 +537,8 @@ const actionHelpTopics: Record<string, Record<string, HelpTopic>> = {
       usage:
         'ttr finance transactions [list|get|create|update|delete|export|stats|category-breakdown|spending-trends] [id]',
     },
-    transfers: {
-      examples: [
-        'ttr finance transfers create --from-wallet <wallet-id> --to-wallet <wallet-id> --amount 150000 --taken-at 2026-05-09',
-        'ttr finance transfers update --from-transaction <tx-id> --to-transaction <tx-id> --from-wallet <wallet-id> --to-wallet <wallet-id> --amount 150000 --taken-at 2026-05-09',
-        'ttr finance transfers migrate --from-transaction <tx-id> --to-transaction <tx-id> --from-wallet <wallet-id> --to-wallet <wallet-id> --amount 150000 --taken-at 2026-05-09',
-      ],
-      options: [
-        '--from-wallet <id>          origin wallet id',
-        '--to-wallet <id>            destination wallet id',
-        '--from-transaction <id>     origin transaction id for update/migrate',
-        '--to-transaction <id>       destination transaction id for update/migrate',
-        '--amount <number>           source amount; source transaction is stored negative',
-        '--destination-amount <num>  destination amount for cross-currency transfers',
-        '--taken-at <date/time>      transfer date/time; local values use --timezone',
-        '--timezone <iana>           timezone for date-only/local date-time inputs',
-        '--description <text>        transfer description',
-        '--tags <ids>                comma-separated tag ids',
-        '--report-opt-in <boolean>   include in reports',
-        '--json-payload <json>       explicit payload override',
-        '--json                      print machine-readable JSON',
-      ],
-      usage: 'ttr finance transfers [create|update|migrate] [options]',
-    },
+    instruments: financeInstrumentsHelp,
+    transfers: financeTransfersHelp,
     wallets: financeWalletsHelp,
   },
   tasks: {
