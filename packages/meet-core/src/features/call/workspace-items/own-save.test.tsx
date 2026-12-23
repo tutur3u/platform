@@ -38,44 +38,48 @@ beforeEach(() => {
   stored.version = 1;
   stored.body = null;
   answers = [];
-  api.saveMeetWorkspaceItemContent.mockReset().mockImplementation(
-    async (_meeting: string, command: MeetWorkspaceItemSaveCommand) => {
-      const answer = answers.shift() ?? 'ok';
-      if (answer === 'offline') throw new TypeError('Failed to fetch');
-      const current =
-        command.app === 'docs'
-          ? command.baseUpdatedAt === time(stored.version)
-          : command.baseRevision === stored.version;
-      if (!current)
+  api.saveMeetWorkspaceItemContent
+    .mockReset()
+    .mockImplementation(
+      async (_meeting: string, command: MeetWorkspaceItemSaveCommand) => {
+        const answer = answers.shift() ?? 'ok';
+        if (answer === 'offline') throw new TypeError('Failed to fetch');
+        const current =
+          command.app === 'docs'
+            ? command.baseUpdatedAt === time(stored.version)
+            : command.baseRevision === stored.version;
+        if (!current)
+          return command.app === 'docs'
+            ? { status: 'conflict', code: 'DOCUMENT_VERSION_CONFLICT' }
+            : {
+                status: 'conflict',
+                code: 'OFFICE_REVISION_CONFLICT',
+                currentRevision: stored.version,
+              };
+        stored.version++;
+        stored.body = command.content;
+        if (answer === 'lost') throw new TypeError('Failed to fetch');
         return command.app === 'docs'
-          ? { status: 'conflict', code: 'DOCUMENT_VERSION_CONFLICT' }
-          : {
-              status: 'conflict',
-              code: 'OFFICE_REVISION_CONFLICT',
-              currentRevision: stored.version,
-            };
-      stored.version++;
-      stored.body = command.content;
-      if (answer === 'lost') throw new TypeError('Failed to fetch');
-      return command.app === 'docs'
-        ? { status: 'saved', updatedAt: time(stored.version) }
-        : { status: 'saved', revision: stored.version };
-    }
-  );
-  api.getMeetWorkspaceItemContent.mockReset().mockImplementation(async () =>
-    typeof stored.body === 'string'
-      ? {
-          app: 'docs',
-          document: { content: stored.body, updatedAt: time(stored.version) },
-        }
-      : {
-          app: 'slides',
-          item: {
-            content: reordered(stored.body),
-            revision: stored.version,
-          },
-        }
-  );
+          ? { status: 'saved', updatedAt: time(stored.version) }
+          : { status: 'saved', revision: stored.version };
+      }
+    );
+  api.getMeetWorkspaceItemContent
+    .mockReset()
+    .mockImplementation(async () =>
+      typeof stored.body === 'string'
+        ? {
+            app: 'docs',
+            document: { content: stored.body, updatedAt: time(stored.version) },
+          }
+        : {
+            app: 'slides',
+            item: {
+              content: reordered(stored.body),
+              revision: stored.version,
+            },
+          }
+    );
 });
 afterEach(() => {
   cleanup();
