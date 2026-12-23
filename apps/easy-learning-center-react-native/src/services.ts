@@ -1,8 +1,9 @@
 import { AuthClient } from '@supabase/auth-js';
 import Constants from 'expo-constants';
 import { getLocales } from 'expo-localization';
-import { AppState, Platform } from 'react-native';
+import { AppState, Platform, Settings } from 'react-native';
 import { TuturuuuAuthService } from './auth/auth-service';
+import { forgetEarlierInstall, type InstallMarker } from './auth/first-launch';
 import { secureSessionStorage } from './auth/secure-session-storage';
 import {
   disabledSecurityChallenge,
@@ -23,6 +24,12 @@ import type { AppServices } from './ui/app';
 
 const STORAGE_KEY = 'easy-parent-session';
 
+/** iOS deletes these settings with the app, unlike the keychain. */
+const installed: InstallMarker = {
+  isSet: () => Boolean(Settings.get('easyParentInstalled')),
+  set: () => Settings.set({ easyParentInstalled: 1 }),
+};
+
 const platformFetch: Fetch = (url, init) => fetch(url, init);
 
 /** Builds the app's services and starts restoring the stored session. */
@@ -32,7 +39,11 @@ export function createServices(): AppServices {
   const missingConfig = isRelease ? missingForRelease(env) : [];
   const language = resolveLanguage(getLocales());
 
-  const storage = new SessionStorage(secureSessionStorage);
+  const storage = new SessionStorage(
+    Platform.OS === 'ios'
+      ? forgetEarlierInstall(secureSessionStorage, installed)
+      : secureSessionStorage
+  );
   const client = new AuthClient({
     url: `${env.supabaseUrl || 'https://invalid.localhost'}/auth/v1`,
     headers: { apikey: env.supabasePublishableKey },
