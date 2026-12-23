@@ -2,7 +2,7 @@ import type { WorkspaceUser } from '@tuturuuu/types/primitives/WorkspaceUser';
 import type { ReactElement } from 'react';
 import { expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn() }));
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), select: vi.fn() }));
 
 vi.mock('@tuturuuu/supabase/next/server', () => {
   const rows = () => {
@@ -54,6 +54,7 @@ function peopleQuery() {
   let columns = Object.keys(person);
   const query = {
     select: (list = '*'): unknown => {
+      mocks.select(list);
       columns =
         list.trim() === '*'
           ? Object.keys(person)
@@ -97,6 +98,7 @@ it('passes only the fields the score table shows', async () => {
     wsId: 'workspace-a',
   });
 
+  expect(mocks.select).toHaveBeenCalledExactlyOnceWith('id, full_name');
   expect(manager.props.users).toEqual([
     {
       id: 'person-a',

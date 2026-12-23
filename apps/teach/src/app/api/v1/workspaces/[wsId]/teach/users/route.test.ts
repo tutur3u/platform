@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn() }));
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), select: vi.fn() }));
 
 vi.mock('@/lib/api-auth', () => ({
   withSessionAuth:
@@ -49,6 +49,7 @@ function peopleQuery() {
   let columns = Object.keys(person);
   const query = {
     select: (list = '*'): unknown => {
+      mocks.select(list);
       columns =
         list.trim() === '*'
           ? Object.keys(person)
@@ -77,6 +78,9 @@ it('returns only the fields the member picker shows', async () => {
 
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ count: 1, data: [shown] });
+  expect(mocks.select).toHaveBeenCalledExactlyOnceWith(
+    'id, full_name, display_name, email, avatar_url'
+  );
   expect(mocks.rpc).toHaveBeenCalledWith(
     'get_workspace_users',
     expect.objectContaining({
