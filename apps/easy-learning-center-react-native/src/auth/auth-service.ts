@@ -13,6 +13,8 @@ export type ParentUser = { id: string; email: string | null };
 
 export type AuthFailure =
   | 'invalidCredentials'
+  /** No account uses this email. The app never creates one. */
+  | 'accountNotFound'
   | 'rateLimited'
   /** The platform rejected or did not receive a security check token. */
   | 'securityCheck'
@@ -177,6 +179,8 @@ export class TuturuuuAuthService implements AuthService {
     const { result } = await this.post(authEndpoints.otpSend, {
       email,
       platform: this.options.platform,
+      // The center provides the accounts, so an unknown email is refused.
+      signInOnly: true,
       ...(captchaToken && { captchaToken }),
     });
     return result;
@@ -280,7 +284,7 @@ export class TuturuuuAuthService implements AuthService {
     return this.session.signOut();
   }
 
-  private async post(path: string, body: Record<string, string>) {
+  private async post(path: string, body: Record<string, string | boolean>) {
     try {
       const response = await send(
         this.options.fetch,
@@ -333,7 +337,7 @@ function retryAfterSeconds(value: unknown): number | undefined {
  */
 export function mapAuthResponse(response: RawResponse): AuthResult {
   const { status, headers } = response;
-  const { error, retryAfter } = decode(response.body);
+  const { code, error, retryAfter } = decode(response.body);
   if (headers.get('x-abuse-challenge') !== null) return failed('securityCheck');
   if (status === 429) {
     return failed(
@@ -347,6 +351,9 @@ export function mapAuthResponse(response: RawResponse): AuthResult {
     (error === undefined || error === null)
   ) {
     return ok;
+  }
+  if (status === 404 && code === 'account_not_found') {
+    return failed('accountNotFound');
   }
   if (
     status === 400 &&

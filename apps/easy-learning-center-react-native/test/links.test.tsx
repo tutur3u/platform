@@ -39,6 +39,25 @@ describe('center contacts', () => {
     }
   );
 
+  test.each(supportedLanguages)(
+    'an unknown email stays on the email step with them (%s)',
+    async (language) => {
+      const auth = new FakeAuth();
+      auth.nextResult = { status: 'failed', failure: 'accountNotFound' };
+      await renderApp({ auth, language });
+      await press('switchMode');
+      await type('emailField', 'unknown@example.test');
+      await press('submitButton');
+      const t = translator(language);
+      expect(
+        await screen.findByText(t('emailNotRegistered'))
+      ).toBeOnTheScreen();
+      expect(screen.queryByTestId('codeField')).toBeNull();
+      expect(screen.getByText(t('contactHelp'))).toBeOnTheScreen();
+      expect(screen.getByTestId('contactPhone')).toBeOnTheScreen();
+    }
+  );
+
   test.each<[AuthFailure, boolean]>([
     ['invalidCredentials', true],
     ['offline', false],

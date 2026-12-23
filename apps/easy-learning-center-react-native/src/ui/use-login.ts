@@ -21,6 +21,8 @@ function failureMessage(
   switch (result.failure) {
     case 'invalidCredentials':
       return { key: 'signInFailed', refused: true };
+    case 'accountNotFound':
+      return { key: 'emailNotRegistered' };
     case 'rateLimited':
       return {
         key: 'retryAfter',

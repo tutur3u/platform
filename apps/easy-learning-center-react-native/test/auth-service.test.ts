@@ -112,6 +112,12 @@ const failure = (result: AuthResult) =>
 const map = (response: FakeResponse) =>
   mapAuthResponse({ ...response, headers: headersOf(response.headers) });
 
+test('only the account_not_found code means an unknown email', () => {
+  const unknown = { code: 'account_not_found', error: 'x' };
+  expect(failure(map(json(unknown, 404)))).toBe('accountNotFound');
+  expect(failure(map(json({ error: 'x' }, 404)))).toBe('invalidCredentials');
+});
+
 describe('security check token', () => {
   test('password sign-in sends it with the mobile client fields', async () => {
     const t = build();
@@ -134,6 +140,7 @@ describe('security check token', () => {
     expect(t.bodies()[0]).toMatchObject({
       captchaToken: 'tk-2',
       platform: 'android',
+      signInOnly: true,
     });
   });
 

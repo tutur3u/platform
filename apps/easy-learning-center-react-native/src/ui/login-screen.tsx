@@ -57,7 +57,8 @@ export function LoginScreen(props: {
   const { mode, busy, checking, error } = login;
   const misconfigured = props.missingConfig.length > 0;
   const locked = misconfigured || busy;
-  // Shown for every address, so it never tells which ones are registered.
+  // Shown for every address, before and after sending, so the page stays right
+  // if the server stops saying which ones are registered.
   const needsContact =
     mode === 'otpEmail' ||
     mode === 'otpCode' ||
