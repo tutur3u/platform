@@ -1,5 +1,6 @@
 export * from './inventory-merge';
 export * from './inventory-prices';
+export * from './inventory-stock-history';
 
 import type { InventoryOwner } from '@tuturuuu/types/primitives/InventoryOwner';
 import type { Product } from '@tuturuuu/types/primitives/Product';
@@ -21,6 +22,10 @@ import {
   InternalApiError,
   type InternalApiQuery,
 } from './client';
+import type {
+  InventoryStockBeneficiariesResponse,
+  InventoryStockHistoryResponse,
+} from './inventory-stock-history';
 import {
   parseSignedUploadPayload,
   uploadFileWithSignedUrl,
@@ -1097,48 +1102,6 @@ export type InventoryProductInventoryItem = {
 export type InventoryStockChangeContext = {
   beneficiaryId?: string | null;
   note?: string | null;
-};
-
-export type InventoryStockMovementPerson = {
-  id: string;
-  name: string | null;
-  email: string | null;
-};
-
-export type InventoryStockMovementRelation = {
-  id: string;
-  name: string | null;
-};
-
-export type InventoryStockMovement = {
-  id: string;
-  delta: number;
-  direction: 'added' | 'removed';
-  quantity: number;
-  warehouseId: string;
-  warehouse: InventoryStockMovementRelation | null;
-  unitId: string;
-  unit: InventoryStockMovementRelation | null;
-  operatorId: string;
-  operator: InventoryStockMovementPerson | null;
-  beneficiaryId: string | null;
-  beneficiary: InventoryStockMovementPerson | null;
-  note: string | null;
-  timestamp: string;
-};
-
-export type InventoryStockHistoryResponse = {
-  data: InventoryStockMovement[];
-  pagination: { hasMore: boolean; limit: number; offset: number };
-};
-
-export type InventoryStockBeneficiaryOption = InventoryStockMovementPerson & {
-  /** Present when the email is left out, to tell people apart. */
-  nickname?: string | null;
-};
-
-export type InventoryStockBeneficiariesResponse = {
-  data: InventoryStockBeneficiaryOption[];
 };
 
 export type InventoryProductPayload = {

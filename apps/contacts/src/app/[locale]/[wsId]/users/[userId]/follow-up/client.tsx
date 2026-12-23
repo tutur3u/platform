@@ -1,7 +1,6 @@
 'use client';
 
 import { useMutation, useQuery } from '@tanstack/react-query';
-import type { WorkspaceUserReport } from '@tuturuuu/types';
 import type { WorkspaceConfig } from '@tuturuuu/types/primitives/WorkspaceConfig';
 import { Button } from '@tuturuuu/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@tuturuuu/ui/card';
@@ -26,15 +25,10 @@ import {
   followUpRequest,
   formatFollowUpDate,
 } from './follow-up-send';
+import type { FollowUpClientProps, ReportWithNames } from './follow-up-types';
 
 // Feature flag for experimental factor functionality
 const ENABLE_FACTOR_CALCULATION = false;
-
-type ReportWithNames = WorkspaceUserReport & {
-  group_name: string;
-  creator_name?: string | null;
-  user_name?: string | null;
-};
 
 export default function FollowUpClient({
   wsId,
@@ -50,22 +44,7 @@ export default function FollowUpClient({
   userGroups = [],
   minimumAttendance,
   canCheckUserAttendance,
-}: {
-  wsId: string;
-  workspaceName?: string;
-  userId: string;
-  userName?: string;
-  userEmail?: string;
-  /** The person has an email that this viewer does not see. */
-  hasHiddenEmail?: boolean;
-  userArchived?: boolean;
-  userArchivedUntil?: string | null;
-  userNote?: string | null;
-  emailCredentials?: { source_name: string; source_email: string };
-  userGroups?: Array<{ id: string; name: string | null }>;
-  minimumAttendance?: number;
-  canCheckUserAttendance?: boolean;
-}) {
+}: FollowUpClientProps) {
   const t = useTranslations();
   // One date for the subject, the preview and the sent email
   const [currentDate] = useState(() => formatFollowUpDate(new Date()));

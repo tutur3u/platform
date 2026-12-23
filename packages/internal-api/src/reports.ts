@@ -13,6 +13,13 @@ import {
   type PeriodicReportDeliveryBatchControls,
   queuePeriodicReportDeliveryBatch,
 } from './reports-delivery-batch';
+import type {
+  CreateReportUploadUrlPayload,
+  CreateReportUploadUrlsPayload,
+  CreateReportUploadUrlsResponse,
+  DeleteReportUploadPathsPayload,
+  DeleteReportUploadPathsResponse,
+} from './reports-uploads';
 
 export {
   MAX_PERIODIC_DELIVERY_BATCH_SIZE,
@@ -27,34 +34,7 @@ export {
   type PeriodicReportDeliveryDiagnostics,
   type PeriodicReportEmailPreview,
 } from './reports-delivery-diagnostics';
-
-export interface CreateReportUploadUrlPayload {
-  filename: string;
-  contentType: string;
-  size: number;
-}
-
-export interface CreateReportUploadUrlResponse {
-  signedUrl: string;
-  token: string;
-  path: string;
-}
-
-export interface CreateReportUploadUrlsPayload {
-  files: CreateReportUploadUrlPayload[];
-}
-
-export interface CreateReportUploadUrlsResponse {
-  uploads: CreateReportUploadUrlResponse[];
-}
-
-export interface DeleteReportUploadPathsPayload {
-  paths: string[];
-}
-
-export interface DeleteReportUploadPathsResponse {
-  ok: boolean;
-}
+export type * from './reports-uploads';
 
 export interface SubmitReportPayload {
   product: Product;
