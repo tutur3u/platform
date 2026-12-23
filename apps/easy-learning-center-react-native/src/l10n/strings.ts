@@ -79,6 +79,8 @@ const en = {
   paid: 'Paid',
   unpaid: 'Unpaid',
   signedInAs: 'Signed in as {email}',
+  privacyPolicy: 'Privacy policy',
+  termsOfUse: 'Terms of use',
   forbidden: 'Access was refused.',
   notFound:
     'This child is no longer linked to your account. Contact EASY Learning Center.',
@@ -171,6 +173,8 @@ const vi: Record<StringKey, string> = {
   paid: 'Đã thanh toán',
   unpaid: 'Chưa thanh toán',
   signedInAs: 'Đăng nhập với {email}',
+  privacyPolicy: 'Chính sách quyền riêng tư',
+  termsOfUse: 'Điều khoản sử dụng',
   forbidden: 'Truy cập bị từ chối.',
   notFound:
     'Học viên này không còn liên kết với tài khoản của bạn. Vui lòng liên hệ EASY Learning Center.',

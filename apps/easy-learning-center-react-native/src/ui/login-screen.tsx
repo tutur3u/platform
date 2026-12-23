@@ -24,7 +24,9 @@ import {
 import { useStrings } from '../l10n/context';
 import type { StringKey } from '../l10n/strings';
 import { ContactHelp } from './contact-help';
+import { legalLinks, legalUrl } from './legal-links';
 import { Notice, useAnnouncement } from './notice';
+import { openLink } from './open-link';
 import { SecurityCheckHost } from './security-check-host';
 import { TextButton } from './text-button';
 import { type LoginMode, useLogin } from './use-login';
@@ -48,7 +50,7 @@ export function LoginScreen(props: {
   /** Required configuration this build is missing. */
   missingConfig: string[];
 }) {
-  const { t } = useStrings();
+  const { t, language } = useStrings();
   const { colors } = useTheme();
   const login = useLogin(props.auth, props.challenge);
   const { mode, busy, checking, error } = login;
@@ -158,6 +160,20 @@ export function LoginScreen(props: {
               />
             )}
             {needsContact ? <ContactHelp /> : null}
+            <View style={styles.legal}>
+              {legalLinks.map(({ id, label, path }) => {
+                const url = legalUrl(path, language);
+                return (
+                  <TextButton
+                    key={id}
+                    testID={`${id}Link`}
+                    role="link"
+                    label={t(label)}
+                    onPress={() => void openLink(url, url)}
+                  />
+                );
+              })}
+            </View>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -293,4 +309,10 @@ const styles = StyleSheet.create({
   submitContent: { minHeight: 52 },
   secondary: { marginTop: 8 },
   checkingText: { textAlign: 'center' },
+  legal: {
+    marginTop: 16,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+  },
 });

@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { Linking, Share } from 'react-native';
 import type { AuthFailure } from '../src/auth/auth-service';
 import { supportedLanguages, translator } from '../src/l10n/strings';
-import { FakeAuth, renderApp } from './fakes';
+import { FakeAuth, parent, renderApp } from './fakes';
 
 const press = async (testID: string) =>
   fireEvent.press(await screen.findByTestId(testID));
@@ -18,7 +18,10 @@ beforeEach(() => {
     .spyOn(Share, 'share')
     .mockResolvedValue({ action: Share.sharedAction });
 });
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => {
+  openURL.mockRestore();
+  share.mockRestore();
+});
 
 describe('center contacts', () => {
   test.each(supportedLanguages)(
@@ -74,5 +77,29 @@ describe('center contacts', () => {
     await waitFor(() =>
       expect(share).toHaveBeenCalledWith({ message: '0977183161' })
     );
+  });
+});
+
+describe.each([
+  ['en', 'https://tuturuuu.com'],
+  ['vi', 'https://tuturuuu.com/vi'],
+] as const)('privacy and terms in %s', (language, base) => {
+  const urls = [[`${base}/privacy`], [`${base}/terms`]];
+
+  test('open from sign-in', async () => {
+    await renderApp({ language });
+    await press('privacyLink');
+    await press('termsLink');
+    expect(openURL.mock.calls).toEqual(urls);
+  });
+
+  test('open from the account menu', async () => {
+    await renderApp({ language, auth: new FakeAuth(parent) });
+    await screen.findByText('Reading');
+    await press('accountMenu');
+    await press('privacyItem');
+    await press('accountMenu');
+    await press('termsItem');
+    expect(openURL.mock.calls).toEqual(urls);
   });
 });

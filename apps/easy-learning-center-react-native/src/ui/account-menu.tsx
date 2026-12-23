@@ -11,6 +11,8 @@ import {
 } from 'react-native-paper';
 import { useStrings } from '../l10n/context';
 import type { Language } from '../l10n/strings';
+import { legalLinks, legalUrl } from './legal-links';
+import { openLink } from './open-link';
 
 const languageNames: Record<Language, string> = {
   en: 'English',
@@ -22,7 +24,7 @@ export function AccountMenu(props: {
   onLanguage: (language: Language) => void;
   onSignOut: () => void;
 }) {
-  const { t } = useStrings();
+  const { t, language: current } = useStrings();
   const [open, setOpen] = useState(false);
   const [openings, setOpenings] = useState(0);
   const close = () => setOpen(false);
@@ -69,6 +71,19 @@ export function AccountMenu(props: {
           onPress={() => {
             close();
             props.onLanguage(language);
+          }}
+        />
+      ))}
+      <Divider />
+      {legalLinks.map(({ id, label, path }) => (
+        <Menu.Item
+          key={id}
+          testID={`${id}Item`}
+          title={t(label)}
+          onPress={() => {
+            close();
+            const url = legalUrl(path, current);
+            void openLink(url, url);
           }}
         />
       ))}
