@@ -1,0 +1,160 @@
+// Runs the built Worker in workerd with a local bucket:
+//   node --test scripts/lumen-packs/worker.runtime.mjs
+import assert from 'node:assert/strict';
+import { createHash, randomBytes } from 'node:crypto';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { request } from 'node:https';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { buffer } from 'node:stream/consumers';
+import { after, before, test } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { build, workerConfig } from './build.mjs';
+import { describe } from './files.mjs';
+
+const require = createRequire(
+  new URL('../../apps/fleet-status/package.json', import.meta.url)
+);
+const { convertV4MiniflareOptions, Miniflare } = await import(
+  pathToFileURL(require.resolve('miniflare')).href
+);
+const content = randomBytes(100_000_000);
+const sha256 = (value) => createHash('sha256').update(value).digest('hex');
+const ZIP = `hotel/4/${sha256(content)}.zip`;
+const YEAR = 'public, max-age=31536000, immutable, no-transform';
+let directory;
+let runtime;
+let address;
+
+before(async () => {
+  directory = await mkdtemp(join(tmpdir(), 'lumen-packs-runtime-'));
+  const output = await build(join(directory, 'out'));
+  runtime = new Miniflare(
+    convertV4MiniflareOptions({
+      modules: await Promise.all(
+        Object.keys(workerConfig.manifest.modules).map(async (path) => ({
+          type: 'ESModule',
+          path,
+          contents: await readFile(
+            join(output, 'workers/default/bundle', path),
+            'utf8'
+          ),
+        }))
+      ),
+      compatibilityDate: workerConfig.compatibilityDate,
+      r2Buckets: ['PACKS'],
+      https: true,
+      host: '127.0.0.1',
+      telemetry: { enabled: false },
+    })
+  );
+  address = await runtime.ready;
+  const bucket = await runtime.getR2Bucket('PACKS');
+  await bucket.put(describe(ZIP).key, content);
+  for (const name of ['1.json', '1.json.sig', 'latest.json'])
+    await bucket.put(
+      describe(`catalogue/${name}`).key,
+      `{"number": 1, "text": "${'a'.repeat(4000)}"}`
+    );
+});
+
+after(async () => {
+  await runtime?.dispose();
+  await rm(directory, { recursive: true });
+});
+
+/** Reads the answer as it is sent, without a client changing its headers. */
+const ask = (path, headers = {}, method = 'GET') =>
+  new Promise((done, fail) => {
+    request(
+      {
+        host: address.hostname,
+        port: address.port,
+        path: `/lumen/packs/${path}`,
+        method,
+        // The local certificate is self-signed.
+        rejectUnauthorized: false,
+        headers: { Host: 'tuturuuu.com', ...headers },
+      },
+      async (response) =>
+        done({
+          status: response.statusCode,
+          headers: response.headers,
+          body: await buffer(response),
+        })
+    )
+      .on('error', fail)
+      .end();
+  });
+
+test('the largest file arrives whole, with its length', async () => {
+  const { status, headers, body } = await ask(ZIP, {
+    'Accept-Encoding': 'gzip, br',
+  });
+  assert.equal(status, 200);
+  assert.equal(headers['content-length'], '100000000');
+  assert.equal(headers['content-type'], 'application/zip');
+  assert.equal(headers['cache-control'], YEAR);
+  assert.equal(headers['content-encoding'], undefined);
+  assert.equal(headers['set-cookie'], undefined);
+  assert.match(headers.etag, /^"[^"]+"$/u);
+  assert.equal(sha256(body), sha256(content));
+});
+
+test('HEAD gives the length without a body', async () => {
+  const { status, headers, body } = await ask(ZIP, {}, 'HEAD');
+  assert.equal(status, 200);
+  assert.equal(headers['content-length'], '100000000');
+  assert.equal(body.length, 0);
+});
+
+test('a broken download can continue', async () => {
+  const { etag } = (await ask(ZIP, {}, 'HEAD')).headers;
+  for (const [range, start, end] of [
+    ['bytes=0-0', 0, 1],
+    ['bytes=60000000-', 60_000_000, 100_000_000],
+    ['bytes=-5', 99_999_995, 100_000_000],
+  ]) {
+    const part = await ask(ZIP, { Range: range, 'If-Range': etag });
+    assert.equal(part.status, 206, range);
+    assert.equal(part.headers['content-length'], String(end - start));
+    assert.equal(
+      part.headers['content-range'],
+      `bytes ${start}-${end - 1}/100000000`
+    );
+    assert.ok(part.body.equals(content.subarray(start, end)));
+  }
+  const outside = await ask(ZIP, { Range: 'bytes=100000000-' });
+  assert.equal(outside.status, 416);
+  assert.equal(outside.headers['content-range'], 'bytes */100000000');
+  const changed = await ask(ZIP, { Range: 'bytes=5-', 'If-Range': '"x"' });
+  assert.equal(changed.status, 200);
+});
+
+test('catalogues are read, and nothing else is', async () => {
+  for (const [name, type, cache] of [
+    ['1.json', 'application/json', YEAR],
+    ['1.json.sig', 'text/plain; charset=utf-8', YEAR],
+    ['latest.json', 'application/json', 'public, max-age=300, no-transform'],
+  ]) {
+    const { status, headers } = await ask(`catalogue/${name}`);
+    assert.equal(status, 200, name);
+    assert.equal(headers['content-type'], type);
+    assert.equal(headers['cache-control'], cache);
+    const again = await ask(`catalogue/${name}`, {
+      'If-None-Match': headers.etag,
+    });
+    assert.equal(again.status, 304);
+  }
+  for (const path of [
+    '',
+    'catalogue/',
+    'catalogue/2.json',
+    'fixed/',
+    ZIP + 'x',
+  ])
+    assert.equal((await ask(path)).status, 404, path);
+  assert.equal((await ask(ZIP, {}, 'DELETE')).status, 405);
+  assert.equal((await ask(ZIP, {}, 'HEAD')).status, 200);
+});
