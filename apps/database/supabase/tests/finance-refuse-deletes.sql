@@ -230,28 +230,39 @@ select lives_ok('delete from public.workspaces where id = pg_temp.frd(13)',
 -- A table with deferred checks still waiting cannot be altered.
 set constraints all immediate;
 set constraints all deferred;
--- Makes these tables follow a deleted workspace in this order.
-create function pg_temp.fire_in_order(children regclass[]) returns void language plpgsql as $$
-declare
-  target record;
-begin
-  for target in
-    select conrelid::regclass as tbl, conname, pg_get_constraintdef(oid) as definition
-    from pg_constraint
-    where contype = 'f' and confrelid = 'public.workspaces'::regclass and conrelid = any(children)
-    order by array_position(children, conrelid::regclass), conname
-  loop
-    execute format('alter table %s drop constraint %I', target.tbl, target.conname);
-    execute format('alter table %s add constraint %I %s', target.tbl, target.conname, target.definition);
-  end loop;
-end;
-$$;
-select pg_temp.fire_in_order(array['private.workspace_wallets', 'public.finance_invoices']::regclass[]);
 create function pg_temp.fires_at(tbl regclass) returns text language sql stable as $$
   select min(t.tgname::text collate "C") from pg_trigger t join pg_constraint c on c.oid = t.tgconstraint
   where t.tgrelid = 'public.workspaces'::regclass and c.conrelid = tbl
     and t.tgfoid = 'pg_catalog."RI_FKey_cascade_del"'::regproc
 $$;
+-- Makes these tables follow a deleted workspace in this order. A trigger name
+-- ends in an object number and is compared as text, so 100000 comes before
+-- 99999. Name every table that is compared: making all keys again gives them
+-- neighbouring numbers. Only a new digit between them needs a second round.
+create function pg_temp.fire_in_order(children regclass[]) returns void language plpgsql as $$
+declare
+  target record;
+begin
+  for pass in 1..2 loop
+    for target in
+      select conrelid::regclass as tbl, conname, pg_get_constraintdef(oid) as definition
+      from pg_constraint
+      where contype = 'f' and confrelid = 'public.workspaces'::regclass and conrelid = any(children)
+      order by array_position(children, conrelid::regclass), conname
+    loop
+      execute format('alter table %s drop constraint %I', target.tbl, target.conname);
+      execute format('alter table %s add constraint %I %s', target.tbl, target.conname, target.definition);
+    end loop;
+    exit when (
+      select array_agg(fires order by place) = array_agg(fires order by fires)
+      from (select pg_temp.fires_at(child) collate "C" as fires, place
+        from unnest(children) with ordinality as listed(child, place)) named
+    );
+  end loop;
+end;
+$$;
+select pg_temp.fire_in_order(array['public.transaction_categories', 'public.workspace_users',
+  'private.workspace_wallets', 'public.finance_invoices']::regclass[]);
 select ok(
   greatest(pg_temp.fires_at('public.transaction_categories'), pg_temp.fires_at('public.workspace_users')) collate "C"
   < least(pg_temp.fires_at('private.workspace_wallets'), pg_temp.fires_at('public.finance_invoices')) collate "C",
@@ -264,8 +275,8 @@ select lives_ok('delete from public.workspaces where id = pg_temp.frd(14)',
 -- nothing about it. The check of a wallet can still find the invoices.
 set constraints all immediate;
 set constraints all deferred;
-select pg_temp.fire_in_order(
-  array['public.transaction_categories', 'public.workspace_users', 'public.finance_invoices']::regclass[]);
+select pg_temp.fire_in_order(array['private.workspace_wallets', 'public.transaction_categories',
+  'public.workspace_users', 'public.finance_invoices']::regclass[]);
 select ok(
   pg_temp.fires_at('private.workspace_wallets') collate "C"
   < least(pg_temp.fires_at('public.transaction_categories'), pg_temp.fires_at('public.workspace_users'),
