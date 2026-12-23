@@ -57,8 +57,8 @@ export function LoginScreen(props: {
   const { mode, busy, checking, error } = login;
   const misconfigured = props.missingConfig.length > 0;
   const locked = misconfigured || busy;
-  // Shown for every address, before and after sending, so the page stays right
-  // if the server stops saying which ones are registered.
+  // Shown for every address, before and after sending: the server never says
+  // which ones are registered.
   const needsContact =
     mode === 'otpEmail' ||
     mode === 'otpCode' ||
@@ -166,7 +166,11 @@ export function LoginScreen(props: {
                 label={t(switchLabel[mode])}
               />
             )}
-            {needsContact ? <ContactHelp /> : null}
+            {needsContact ? (
+              <ContactHelp
+                prompt={mode === 'otpCode' ? 'codeMissing' : 'contactHelp'}
+              />
+            ) : null}
             <View style={styles.legal}>
               {legalLinks.map(({ id, label, path }) => {
                 const url = legalUrl(path, language);

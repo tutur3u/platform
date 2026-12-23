@@ -16,7 +16,7 @@ const en = {
   useCodeInstead: 'Email me a sign-in code instead',
   usePasswordInstead: 'Sign in with a password instead',
   sendCode: 'Send code',
-  codeSent: 'We sent a 6-digit code to {email}.',
+  codeSent: 'If {email} is registered, a 6-digit code is on its way.',
   code: 'Sign-in code',
   codeInvalid: 'Enter the 6-digit code.',
   verifyCode: 'Verify and sign in',
@@ -33,7 +33,7 @@ const en = {
   securityCheckRejected:
     'The security check expired or was not accepted. Try again for a new check.',
   signInFailed: 'Sign-in failed. Check your details and try again.',
-  emailNotRegistered: 'This email is not registered.',
+  codeMissing: 'No code? Contact EASY Learning Center for help.',
   contactHelp:
     'Email not registered with EASY Learning Center? Contact the center for help.',
   mfaTitle: 'Two-step verification',
@@ -113,7 +113,7 @@ const vi: Record<StringKey, string> = {
   useCodeInstead: 'Gửi mã đăng nhập qua email',
   usePasswordInstead: 'Đăng nhập bằng mật khẩu',
   sendCode: 'Gửi mã',
-  codeSent: 'Chúng tôi đã gửi mã 6 chữ số đến {email}.',
+  codeSent: 'Nếu {email} đã được đăng ký, mã 6 chữ số sẽ sớm được gửi đến.',
   code: 'Mã đăng nhập',
   codeInvalid: 'Nhập mã 6 chữ số.',
   verifyCode: 'Xác minh và đăng nhập',
@@ -130,7 +130,8 @@ const vi: Record<StringKey, string> = {
   securityCheckRejected:
     'Kiểm tra bảo mật đã hết hạn hoặc không được chấp nhận. Hãy thử lại để nhận lượt kiểm tra mới.',
   signInFailed: 'Đăng nhập thất bại. Kiểm tra thông tin và thử lại.',
-  emailNotRegistered: 'Email này chưa được đăng ký.',
+  codeMissing:
+    'Không nhận được mã? Hãy liên hệ EASY Learning Center để được hỗ trợ.',
   contactHelp:
     'Email chưa được đăng ký tại EASY Learning Center? Hãy liên hệ trung tâm để được hỗ trợ.',
   mfaTitle: 'Xác minh hai bước',

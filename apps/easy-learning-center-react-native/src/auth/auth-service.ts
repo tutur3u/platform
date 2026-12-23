@@ -13,8 +13,6 @@ export type ParentUser = { id: string; email: string | null };
 
 export type AuthFailure =
   | 'invalidCredentials'
-  /** No account uses this email. The app never creates one. */
-  | 'accountNotFound'
   | 'rateLimited'
   /** The platform rejected or did not receive a security check token. */
   | 'securityCheck'
@@ -337,7 +335,7 @@ function retryAfterSeconds(value: unknown): number | undefined {
  */
 export function mapAuthResponse(response: RawResponse): AuthResult {
   const { status, headers } = response;
-  const { code, error, retryAfter } = decode(response.body);
+  const { error, retryAfter } = decode(response.body);
   if (headers.get('x-abuse-challenge') !== null) return failed('securityCheck');
   if (status === 429) {
     return failed(
@@ -351,9 +349,6 @@ export function mapAuthResponse(response: RawResponse): AuthResult {
     (error === undefined || error === null)
   ) {
     return ok;
-  }
-  if (status === 404 && code === 'account_not_found') {
-    return failed('accountNotFound');
   }
   if (
     status === 400 &&

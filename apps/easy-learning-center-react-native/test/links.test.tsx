@@ -25,35 +25,21 @@ afterEach(() => {
 
 describe('center contacts', () => {
   test.each(supportedLanguages)(
-    'code sign-in shows them before and after sending (%s)',
+    'code sign-in shows them and never says if the email is registered (%s)',
     async (language) => {
+      const t = translator(language);
+      const address = 'person@example.test';
       await renderApp({ language });
-      const help = translator(language)('contactHelp');
-      expect(screen.queryByText(help)).toBeNull();
+      expect(screen.queryByTestId('contactPhone')).toBeNull();
       await press('switchMode');
-      expect(screen.getByText(help)).toBeOnTheScreen();
-      await type('emailField', 'unknown@example.test');
+      expect(screen.getByText(t('contactHelp'))).toBeOnTheScreen();
+      await type('emailField', address);
       await press('submitButton');
       expect(await screen.findByTestId('codeField')).toBeOnTheScreen();
-      expect(screen.getByText(help)).toBeOnTheScreen();
-    }
-  );
-
-  test.each(supportedLanguages)(
-    'an unknown email stays on the email step with them (%s)',
-    async (language) => {
-      const auth = new FakeAuth();
-      auth.nextResult = { status: 'failed', failure: 'accountNotFound' };
-      await renderApp({ auth, language });
-      await press('switchMode');
-      await type('emailField', 'unknown@example.test');
-      await press('submitButton');
-      const t = translator(language);
       expect(
-        await screen.findByText(t('emailNotRegistered'))
-      ).toBeOnTheScreen();
-      expect(screen.queryByTestId('codeField')).toBeNull();
-      expect(screen.getByText(t('contactHelp'))).toBeOnTheScreen();
+        screen.getByText(t('codeSent', { email: address }))
+      ).toHaveTextContent(/^(If|Nếu) person@example\.test /);
+      expect(screen.getByText(t('codeMissing'))).toBeOnTheScreen();
       expect(screen.getByTestId('contactPhone')).toBeOnTheScreen();
     }
   );
