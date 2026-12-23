@@ -66,7 +66,8 @@ _Repo _repo({String kind = 'slides', int revision = 3}) {
   ).thenAnswer(
     (_) async => OfficeItemsResult(
       items: [
-        _item('d1', 'Quarterly review', now.subtract(const Duration(hours: 1))),
+        // Not an hour ago: just after midnight that would be yesterday.
+        _item('d1', 'Quarterly review', now),
         _item('d2', 'Team offsite', now.subtract(const Duration(days: 1))),
         _item('d3', 'Product launch', now.subtract(const Duration(days: 3))),
         _item('d4', 'Onboarding', now.subtract(const Duration(days: 40))),

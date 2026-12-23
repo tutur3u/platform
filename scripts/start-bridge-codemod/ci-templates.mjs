@@ -52,6 +52,13 @@ const quote = (value) => `'${String(value).replace(/'/gu, "''")}'`;
 const js = (value) => JSON.stringify(String(value));
 const helperPath = (app) => `scripts/ci/${app}-native-artifact.py`;
 export const callerPath = (app) => `.github/workflows/${app}-cloudflare.yaml`;
+/**
+ * The Supabase address a fork builds with: forks get no repository variables.
+ * Pay accepts only its own staging address, which its native profile publishes.
+ */
+const FORK_SUPABASE_URLS = {
+  pay: 'https://fxefojytwimjiqxseqag.supabase.co',
+};
 
 /** Workspace package directories the app depends on, transitively. */
 export function workspaceClosure(repoRoot, manifest) {
@@ -92,6 +99,8 @@ export function callerWorkflow({
 }) {
   const App = pascal(app);
   const directory = appDirectory(app);
+  const forkSupabaseUrl =
+    FORK_SUPABASE_URLS[app] ?? `https://${app}-ci.supabase.invalid`;
   const paths = [
     `apps/${directory}/**`,
     ...closure.map((dir) => `${dir}/**`),
@@ -189,7 +198,7 @@ jobs:
       # Public staging values from repository variables for same-repository
       # events; fork pull requests (and unset variables) build with fixtures.
       public-env: |
-        NEXT_PUBLIC_SUPABASE_URL=\${{ ${sameRepo} && vars.STAGING_SUPABASE_URL || 'https://${app}-ci.supabase.invalid' }}
+        NEXT_PUBLIC_SUPABASE_URL=\${{ ${sameRepo} && vars.STAGING_SUPABASE_URL || '${forkSupabaseUrl}' }}
         NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=\${{ ${sameRepo} && vars.STAGING_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_${app.replace(/-/gu, '_')}_ci_placeholder' }}
         NEXT_PUBLIC_APP_URL=https://${rootHost}
         NEXT_PUBLIC_WEB_APP_URL=https://tuturuuu.com

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { applyPlan } from './cli.mjs';
-import { runtimeTest } from './ci-templates.mjs';
+import { callerWorkflow, runtimeTest } from './ci-templates.mjs';
 import { createFixtureRepo, fakeCodegen, writeTree } from './fixture-repo.mjs';
 import { pendingWrites, planConversion } from './plan.mjs';
 
@@ -16,6 +16,29 @@ const plan = (root, options = {}) =>
     loadAppConfig: () => ({ config: {} }),
     ...options,
   });
+
+test('a fork builds Pay with the staging address Pay requires', () => {
+  const { staging } = JSON.parse(
+    fs.readFileSync(
+      new URL(
+        '../../apps/pay/cloudflare/native-profiles.json',
+        import.meta.url
+      ),
+      'utf8'
+    )
+  );
+  const workflow = callerWorkflow({
+    app: 'pay',
+    rootHost: 'pay.tuturuuu.com',
+    packageName: '@tuturuuu/pay',
+    closure: [],
+    formatPaths: [],
+    hasTestScript: true,
+  });
+  assert.ok(
+    workflow.includes(`|| '${staging.vars.NEXT_PUBLIC_SUPABASE_URL}' }}`)
+  );
+});
 
 test('native CI is a thin caller of the reusable template, once it exists', (t) => {
   const root = createFixtureRepo(t);
