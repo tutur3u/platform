@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import type { FlagValue } from './args';
+import { type FlagValue, isDryRun } from './args';
 import type { FinanceCommandInput } from './finance';
 import {
   boolFlag,
@@ -55,13 +55,37 @@ async function sendWithRequestId<T>(
   }
 }
 
+/**
+ * Sends an entry and shows the answer. With --dry-run it only shows what would
+ * be sent, as JSON because an entry can hold lists.
+ */
+async function recordEntry(
+  { flags, json }: FinanceCommandInput,
+  entry: { name: string; resource: string; target?: Record<string, unknown> },
+  body: Record<string, unknown>,
+  send: (body: Record<string, unknown>) => Promise<unknown>
+) {
+  const options = { financeResource: entry.resource, group: 'finance' };
+  if (isDryRun(flags)) {
+    process.stderr.write(
+      'Dry run: nothing was sent or recorded. The server has not checked this entry.\n'
+    );
+    render(
+      { dryRun: true, entry: entry.name, ...entry.target, request: body },
+      { ...options, json: true }
+    );
+    return;
+  }
+  render(await send(body), { ...options, json });
+}
+
 /** Shows the record and stops unless the void was confirmed with --yes. */
 function confirmVoid(
   flags: Record<string, FlagValue>,
   json: boolean,
   record: Record<string, unknown>
 ): boolean {
-  const dryRun = boolFlag(flags, 'dry-run');
+  const dryRun = isDryRun(flags);
   if (!dryRun && boolFlag(flags, 'yes')) return true;
   render(
     { dryRun: true, requiresConfirmation: !dryRun, ...record },
@@ -116,15 +140,17 @@ export async function handleInstruments(
           'products create requires --issuer, --name, and --holding-wallet.'
         );
       }
-      render(
-        await api.createProduct(workspaceId, {
+      await recordEntry(
+        input,
+        { name: 'product', resource: 'instruments-products' },
+        {
           issuer_name: issuerName,
           product_name: productName,
           holding_wallet_id: holdingWalletId,
           currency: strFlag(flags, 'currency'),
           face_value: numFlag(flags, 'face-value'),
-        }),
-        { financeResource: 'instruments-products', group: 'finance', json }
+        },
+        (body) => api.createProduct(workspaceId, body)
       );
       return;
     }
@@ -154,14 +180,16 @@ export async function handleInstruments(
             source: 'manual',
           }))
         : undefined;
-      render(
-        await api.upsertSeries(workspaceId, {
+      await recordEntry(
+        input,
+        { name: 'series', resource: 'instruments-series' },
+        {
           product_id: productId,
           series_code: code,
           coupon_rate: numFlag(flags, 'coupon-rate'),
           coupon_dates: couponDates,
-        }),
-        { financeResource: 'instruments-series', group: 'finance', json }
+        },
+        (body) => api.upsertSeries(workspaceId, body)
       );
       return;
     }
@@ -202,8 +230,10 @@ export async function handleInstruments(
         string,
         unknown
       >;
-      render(
-        await api.createRateTable(workspaceId, {
+      await recordEntry(
+        input,
+        { name: 'rate table', resource: 'instruments-rates' },
+        {
           product_id: productId,
           effective_from: effectiveFrom,
           effective_to: strFlag(flags, 'effective-to') ?? null,
@@ -213,8 +243,8 @@ export async function handleInstruments(
           bands: raw.bands,
           tiers: raw.tiers,
           cells: raw.cells,
-        }),
-        { financeResource: 'instruments-rates', group: 'finance', json }
+        },
+        (body) => api.createRateTable(workspaceId, body)
       );
       return;
     }
@@ -256,29 +286,30 @@ export async function handleInstruments(
           'Use --from-wallet to record a new payment, or link existing transactions, not both.'
         );
       }
-      render(
-        await sendWithRequestId(
-          flags,
-          {
-            product_id: productId,
-            quantity: qty,
-            purchase_date: date,
-            ...(pricePaid === undefined ? {} : { price_paid: pricePaid }),
-            ...(tierIndex === undefined ? {} : { tier_index: tierIndex }),
-            rate_table_id: strFlag(flags, 'rate-table') ?? null,
-            series_id: strFlag(flags, 'series-id') ?? null,
-            underlying_series: strFlag(flags, 'series') ?? null,
-            coupon_anchor_date: strFlag(flags, 'coupon-anchor') ?? null,
-            seller_name: strFlag(flags, 'seller') ?? null,
-            bank_reference: strFlag(flags, 'ref') ?? null,
-            is_confidential: boolFlag(flags, 'confidential'),
-            funding_wallet_id: fromWallet ?? null,
-            link_from_transaction_id: linkFrom ?? null,
-            link_to_transaction_id: linkTo ?? null,
-          },
-          (body) => api.createLot(workspaceId, body)
-        ),
-        { financeResource: 'instruments-lots', group: 'finance', json }
+      await recordEntry(
+        input,
+        { name: 'lot', resource: 'instruments-lots' },
+        {
+          product_id: productId,
+          quantity: qty,
+          purchase_date: date,
+          ...(pricePaid === undefined ? {} : { price_paid: pricePaid }),
+          ...(tierIndex === undefined ? {} : { tier_index: tierIndex }),
+          rate_table_id: strFlag(flags, 'rate-table') ?? null,
+          series_id: strFlag(flags, 'series-id') ?? null,
+          underlying_series: strFlag(flags, 'series') ?? null,
+          coupon_anchor_date: strFlag(flags, 'coupon-anchor') ?? null,
+          seller_name: strFlag(flags, 'seller') ?? null,
+          bank_reference: strFlag(flags, 'ref') ?? null,
+          is_confidential: boolFlag(flags, 'confidential'),
+          funding_wallet_id: fromWallet ?? null,
+          link_from_transaction_id: linkFrom ?? null,
+          link_to_transaction_id: linkTo ?? null,
+        },
+        (body) =>
+          sendWithRequestId(flags, body, (sent) =>
+            api.createLot(workspaceId, sent)
+          )
       );
       return;
     }
@@ -323,7 +354,7 @@ export async function handleInstruments(
         quantity = lotObj.quantity;
       }
 
-      const dryRun = boolFlag(flags, 'dry-run');
+      const dryRun = isDryRun(flags);
       const confirmed = boolFlag(flags, 'yes');
       const skipPreview = alreadyRecorded && confirmed && !dryRun;
       const preview = skipPreview
@@ -374,7 +405,8 @@ export async function handleInstruments(
           {
             financeResource: 'instruments-sell-preview',
             group: 'finance',
-            json,
+            // Always JSON: a table would hide the nested amounts.
+            json: true,
           }
         );
         if (!dryRun) {
@@ -454,19 +486,24 @@ export async function handleInstruments(
       if (!date || amount === undefined) {
         throw new Error('coupons add requires --date and --amount.');
       }
-      render(
-        await sendWithRequestId(
-          flags,
-          {
-            pay_date: date,
-            amount_per_certificate: amount,
-            receiving_wallet_id: strFlag(flags, 'to-wallet') ?? null,
-            source: strFlag(flags, 'description') ? 'receipt' : 'manual',
-            receipt_description: strFlag(flags, 'description') ?? null,
-          },
-          (body) => api.recordCoupon(workspaceId, arg, body)
-        ),
-        { financeResource: 'instruments-coupons', group: 'finance', json }
+      await recordEntry(
+        input,
+        {
+          name: 'coupon',
+          resource: 'instruments-coupons',
+          target: { lotId: arg },
+        },
+        {
+          pay_date: date,
+          amount_per_certificate: amount,
+          receiving_wallet_id: strFlag(flags, 'to-wallet') ?? null,
+          source: strFlag(flags, 'description') ? 'receipt' : 'manual',
+          receipt_description: strFlag(flags, 'description') ?? null,
+        },
+        (body) =>
+          sendWithRequestId(flags, body, (sent) =>
+            api.recordCoupon(workspaceId, arg, sent)
+          )
       );
       return;
     }
@@ -495,13 +532,19 @@ export async function handleInstruments(
           'coupons review requires --coupon <id> and either --confirm or --dismiss.'
         );
       }
-      render(
-        await api.resolveCouponReview(workspaceId, arg, {
+      await recordEntry(
+        input,
+        {
+          name: 'coupon review',
+          resource: 'instruments-coupons',
+          target: { lotId: arg },
+        },
+        {
           coupon_id: couponId,
           decision: confirm ? 'confirm_received' : 'dismiss',
           receiving_wallet_id: strFlag(flags, 'to-wallet') ?? null,
-        }),
-        { financeResource: 'instruments-coupons', group: 'finance', json }
+        },
+        (body) => api.resolveCouponReview(workspaceId, arg, body)
       );
       return;
     }

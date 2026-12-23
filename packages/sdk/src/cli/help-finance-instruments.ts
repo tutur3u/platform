@@ -43,7 +43,7 @@ export const financeInstrumentsHelp: HelpTopic = {
     '--amount <number>           coupon amount for one certificate',
     '--sale <id>, --coupon <id>  record to void or review',
     '--id <request-id>           retry an entry without recording it twice',
-    '--dry-run                   show a sale or void without recording it',
+    '--dry-run                   show any entry, sale or void without recording it',
     '--yes                       confirm a sale or void',
     '--json                      print machine-readable JSON',
   ],
