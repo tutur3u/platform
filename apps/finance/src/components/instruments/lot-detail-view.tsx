@@ -12,6 +12,7 @@ import {
 import { useFinanceConfidentialVisibility } from '@tuturuuu/ui/finance/shared/charts/use-finance-confidential-visibility';
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
+import { LoadingRegion, Skeleton } from '@tuturuuu/ui/skeleton';
 import {
   Table,
   TableBody,
@@ -114,7 +115,6 @@ export function LotDetailView({
   function missingCurveText() {
     if (redacted) return t('stats.hidden_totals_hint');
     if (lot?.status !== 'holding') return t('lot_detail.not_held');
-    if (payoff.isLoading) return t('lot_detail.curve_loading');
     if (payoff.tooLarge) return t('lot_detail.curve_too_large');
     return t('lot_detail.curve_unavailable');
   }
@@ -210,6 +210,10 @@ export function LotDetailView({
                 className="text-dynamic-purple"
               />
             </svg>
+          ) : !redacted && lot.status === 'holding' && payoff.isLoading ? (
+            <LoadingRegion srLabel={t('lot_detail.curve_loading')}>
+              <Skeleton className="h-60 w-full" />
+            </LoadingRegion>
           ) : (
             <p className="py-8 text-center text-muted-foreground text-sm">
               {missingCurveText()}

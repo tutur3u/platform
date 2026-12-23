@@ -1,5 +1,6 @@
 'use client';
 
+import { LoadingRegion, SkeletonText } from '@tuturuuu/ui/skeleton';
 import { useTranslations } from 'next-intl';
 import type { LotValuationItem, ValuationResponse } from './types';
 
@@ -38,10 +39,16 @@ export function SalePreview({
 }) {
   const t = useTranslations('finance-instruments');
   if (!sale) {
-    return (
+    return failed ? (
       <p className="text-muted-foreground text-sm" role="status">
-        {failed ? t('dialogs.preview_failed') : t('dialogs.preview_loading')}
+        {t('dialogs.preview_failed')}
       </p>
+    ) : (
+      <div className="rounded-lg border p-3">
+        <LoadingRegion srLabel={t('dialogs.preview_loading')}>
+          <SkeletonText lines={4} />
+        </LoadingRegion>
+      </div>
     );
   }
   const rows = [
