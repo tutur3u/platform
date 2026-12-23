@@ -44,7 +44,6 @@ describe('identity authorization intersection', () => {
     { email: 'member@examp1e.test' },
     { email: '"member@example.test"@evil.test' },
     { factorCurrent: false },
-    { mfaAt: now.getTime() / 1000 - 601 },
     { mfaAt: now.getTime() / 1000 + 1 },
     { primaryAt: now.getTime() / 1000 },
   ])('denies invalid identity/proof %j', (change) => {
@@ -57,19 +56,24 @@ describe('identity authorization intersection', () => {
       })
     ).toThrow();
   });
-  it('accepts the inclusive ten-minute MFA boundary', () => {
+  it('accepts an authenticator check from earlier in the session, with its real times', () => {
+    const mfaAt = now.getTime() / 1000 - 8 * 3600;
+    const old = { ...actor, primaryAt: mfaAt - 60, mfaAt };
     expect(
+      authorizeIdentity({ policy, principal: old, request, now }).assurance
+    ).toEqual({
+      method: 'totp-mfa',
+      authenticatedAt: '2026-10-22T01:59:00.000Z',
+      mfaVerifiedAt: '2026-10-22T02:00:00.000Z',
+    });
+    expect(() =>
       authorizeIdentity({
         policy,
-        principal: {
-          ...actor,
-          primaryAt: actor.mfaAt - 700,
-          mfaAt: now.getTime() / 1000 - 600,
-        },
+        principal: { ...old, factorCurrent: false },
         request,
         now,
-      }).email
-    ).toBe(actor.email);
+      })
+    ).toThrow();
   });
   it('ForceAuthn rejects pre-request authentication', () => {
     expect(() =>

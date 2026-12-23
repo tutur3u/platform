@@ -262,15 +262,28 @@ describe('sign handler refusals', () => {
     const h = await signerHarness();
     const input = signInput(h.f);
     input.assurance.mfaVerifiedAt = new Date(
-      Date.now() - 3_600_000
+      Date.now() + 3_600_000
     ).toISOString();
-    input.assurance.authenticatedAt = input.assurance.mfaVerifiedAt;
     const response = await h.handle(await h.validRequest(input));
     expect(response.status).toBe(422);
     expect(await body(response)).toMatchObject({
       error: 'protocol',
-      reason: 'FRESH_MFA_REQUIRED',
+      reason: 'MFA_TIMES',
     });
+  });
+
+  it('signs with an authenticator check from hours ago and states its real time', async () => {
+    const h = await signerHarness();
+    const input = signInput(h.f);
+    const at = new Date(Date.now() - 8 * 3_600_000).toISOString();
+    input.assurance = { authenticatedAt: at, mfaVerifiedAt: at };
+    const response = await h.handle(await h.validRequest(input));
+    expect(response.status).toBe(200);
+    const xml = Buffer.from(
+      String((await body(response)).samlResponse),
+      'base64'
+    ).toString();
+    expect(xml).toContain(`AuthnInstant="${at}"`);
   });
 
   it('answers only POST on the sign path, under the body cap', async () => {

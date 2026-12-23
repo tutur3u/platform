@@ -257,7 +257,8 @@ describe('browser decisions and signed response', () => {
     'unassigned',
     'guest',
     'removed member',
-    'stale MFA',
+    'session without MFA',
+    'ended session',
     'removed factor',
     'recovery',
     'unconfirmed email',
@@ -266,7 +267,13 @@ describe('browser decisions and signed response', () => {
     const b = await w.browser();
     if (kind === 'unassigned') w.assigned = false;
     if (kind === 'guest' || kind === 'removed member') w.member = false;
-    if (kind === 'stale MFA') w.mfaTime -= 601;
+    if (kind === 'session without MFA') await w.withoutMfa();
+    // Its cookie and token still carry the authenticator check.
+    if (kind === 'ended session')
+      mocks.getUser.mockResolvedValue({
+        data: { user: null },
+        error: { name: 'AuthSessionMissingError' },
+      });
     if (kind === 'removed factor') w.factor = null;
     if (kind === 'recovery') {
       const user = (await mocks.getUserById()).data.user;
@@ -296,12 +303,19 @@ describe('browser decisions and signed response', () => {
     const error =
       kind === 'audit outage'
         ? 'unavailable'
-        : ['stale MFA', 'removed factor', 'recovery'].includes(kind)
+        : ['session without MFA', 'removed factor', 'recovery'].includes(kind)
           ? 'mfa_required'
           : 'forbidden';
     expect(response.status).toBe(kind === 'audit outage' ? 503 : 403);
     expect(await response.clone().json()).toEqual({ error: `sso_${error}` });
-    if (['removed factor', 'recovery'].includes(kind)) {
+    if (
+      [
+        'session without MFA',
+        'ended session',
+        'removed factor',
+        'recovery',
+      ].includes(kind)
+    ) {
       expect(
         mocks.rpc.mock.calls.some(([name]) =>
           [
@@ -352,6 +366,19 @@ describe('browser decisions and signed response', () => {
     const b = await w.browser();
     expect(await consentPage(b)).toContain('name="csrf"');
     expect((await w.decide(b)).status).toBe(200);
+    expect(w.events).toEqual(['approved', 'signed']);
+  });
+  it('asks for no new code while the session that passed MFA lives, and states the real time', async () => {
+    w.mfaTime -= 8 * 3600;
+    const b = await w.browser();
+    const page = await consentPage(b);
+    expect(page).toContain('name="csrf"');
+    expect(page).not.toContain('authentication_required');
+    const response = await w.decide(b);
+    expect(response.status).toBe(200);
+    expect(postedResponse(await response.text())).toContain(
+      `AuthnInstant="${new Date(w.mfaTime * 1000).toISOString()}"`
+    );
     expect(w.events).toEqual(['approved', 'signed']);
   });
   it.each(['other account', 'new session'])(
@@ -420,16 +447,7 @@ describe('browser decisions and signed response', () => {
     mocks.getUser.mockResolvedValue({ data: { user: null }, error: null });
     const b = await w.browser();
     mocks.getUser.mockResolvedValue({ data: { user }, error: null });
-    mocks.getClaims.mockResolvedValue({
-      data: {
-        claims: {
-          ...claims,
-          aal: 'aal1',
-          amr: [{ method: 'password', timestamp: w.mfaTime - 1 }],
-        },
-      },
-      error: null,
-    });
+    await w.withoutMfa();
     expect(await consentPage(b)).toContain('authentication_required');
     expect(w.starterBinding).toBe(hash(`${actorId}:session`));
     mocks.getClaims.mockResolvedValue({ data: { claims }, error: null });

@@ -609,7 +609,7 @@ describe('a missing name', () => {
     'an extra field',
     'an unnamed person',
     'an unapproved address',
-    'stale MFA',
+    'a session without MFA',
     'a missing cookie',
   ])('stores nothing with %s', async (kind) => {
     w.signIn(unnamed);
@@ -617,7 +617,7 @@ describe('a missing name', () => {
     if (kind === 'an existing name') w.signIn({});
     if (kind === 'an unnamed person') w.assigned = false;
     if (kind === 'an unapproved address') w.emailApproved = false;
-    if (kind === 'stale MFA') w.mfaTime -= 601;
+    if (kind === 'a session without MFA') await w.withoutMfa();
     const response = await submit(
       b,
       kind === 'a wrong CSRF token'

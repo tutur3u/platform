@@ -16,22 +16,34 @@ beforeAll(() => {
 });
 
 describe('issuance contract without application authorization', () => {
-  it('requires fresh MFA for every account rather than trusting a boolean or enrolled factor', async () => {
+  it('requires both authentication times, in order and not in the future', async () => {
     await expect(
       f.response({
         assurance: { method: 'totp-mfa', authenticatedAt: f.now.toISOString() },
       })
     ).rejects.toThrow();
-    const old = new Date(f.now.getTime() - 600_001).toISOString();
-    await expect(
-      f.response({
-        assurance: { ...f.assurance, authenticatedAt: old, mfaVerifiedAt: old },
-      })
-    ).rejects.toThrow('SAML_FRESH_MFA_REQUIRED');
     const future = new Date(f.now.getTime() + 1).toISOString();
     await expect(
       f.response({ assurance: { ...f.assurance, mfaVerifiedAt: future } })
-    ).rejects.toThrow('SAML_FRESH_MFA_REQUIRED');
+    ).rejects.toThrow('SAML_MFA_TIMES');
+    const before = new Date(f.now.getTime() - 1).toISOString();
+    await expect(
+      f.response({ assurance: { ...f.assurance, mfaVerifiedAt: before } })
+    ).rejects.toThrow('SAML_MFA_TIMES');
+  });
+
+  it('states the real time of an old authenticator check', async () => {
+    const at = (hours: number) =>
+      new Date(f.now.getTime() - hours * 3_600_000).toISOString();
+    const { xml } = await f.response({
+      assurance: {
+        ...f.assurance,
+        authenticatedAt: at(9),
+        mfaVerifiedAt: at(8),
+      },
+    });
+    expect(xml).toContain(`AuthnInstant="${at(8)}"`);
+    expect(xml).not.toContain(`AuthnInstant="${f.now.toISOString()}"`);
   });
 
   it('requires a new primary authentication and MFA after ForceAuthn', async () => {

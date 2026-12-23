@@ -46,12 +46,9 @@ export async function createLoginResponse(
   );
   const primaryAt = Date.parse(assurance.authenticatedAt);
   const mfaAt = Date.parse(assurance.mfaVerifiedAt);
-  requireProtocol(
-    mfaAt <= now.getTime() &&
-      now.getTime() - mfaAt <= 600_000 &&
-      primaryAt <= mfaAt,
-    'FRESH_MFA_REQUIRED'
-  );
+  // No age limit: the statement carries the real times, so the service provider
+  // sees how old the authentication is.
+  requireProtocol(mfaAt <= now.getTime() && primaryAt <= mfaAt, 'MFA_TIMES');
   requireProtocol(
     !request.forceAuthn ||
       (primaryAt >= Date.parse(request.issueInstant) &&

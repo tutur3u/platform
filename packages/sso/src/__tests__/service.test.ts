@@ -192,6 +192,7 @@ describe('one-use issuance orchestration', () => {
     'email approval withdrawn',
     'NameID format changed',
     'session changed',
+    'factor removed',
     'authenticator time changed',
     'IdP entity ID changed',
     'ACS changed',
@@ -217,7 +218,8 @@ describe('one-use issuance orchestration', () => {
     if (kind === 'NameID format changed')
       second.profile = { ...second.profile, nameIdFormat: SAML.email };
     if (kind === 'session changed') second.principal.sessionId = 'other';
-    // One second earlier: still fresh, so only the comparison can refuse it.
+    if (kind === 'factor removed') second.principal.factorCurrent = false;
+    // One second earlier is valid by itself, so only the comparison refuses it.
     if (kind === 'authenticator time changed') {
       second.principal.mfaAt -= 1;
       second.principal.primaryAt -= 1;
@@ -262,31 +264,20 @@ describe('one-use issuance orchestration', () => {
     await expect(decideLogin(tx, true, d)).rejects.toThrow();
     expect(d.finalize).not.toHaveBeenCalled();
   });
-  it.each([598, 600])(
-    'rechecks %s-second-old MFA after finalization',
-    async (age) => {
-      const { tx, d, principal } = setup();
-      let now = new Date(Math.floor(f.now.getTime() / 1000) * 1000);
-      d.now = () => now;
-      d.prepareIssuer = async () => issuer(f.signer, () => now);
-      const started = now.getTime();
-      principal.mfaAt -= age;
-      principal.primaryAt = principal.mfaAt - 1;
-      d.finalize = vi.fn(async () => {
-        now = new Date(started + 2000);
-      });
-      if (age === 600) {
-        await expect(decideLogin(tx, true, d)).rejects.toMatchObject({
-          code: 'mfa_required',
-        });
-        expect(d.failed).toHaveBeenCalledWith(true);
-      } else {
-        expect((await decideLogin(tx, true, d)).kind).toBe('issued');
-        expect(d.failed).not.toHaveBeenCalled();
-      }
-      expect(d.finalize).toHaveBeenCalledTimes(1);
-    }
-  );
+  it('issues with an authenticator check from hours ago and states its real time', async () => {
+    const { tx, d, principal } = setup();
+    principal.mfaAt -= 8 * 3600;
+    principal.primaryAt = principal.mfaAt - 60;
+    const issue = vi.fn(issuer());
+    d.prepareIssuer = async () => issue;
+    expect((await decideLogin(tx, true, d)).kind).toBe('issued');
+    expect(issue.mock.calls[0]?.[0].assurance).toEqual({
+      method: 'totp-mfa',
+      authenticatedAt: new Date(principal.primaryAt * 1000).toISOString(),
+      mfaVerifiedAt: new Date(principal.mfaAt * 1000).toISOString(),
+    });
+    expect(d.failed).not.toHaveBeenCalled();
+  });
   it('does not emit when finalization finishes after the five-second budget', async () => {
     const { tx, d } = setup();
     let now = f.now;

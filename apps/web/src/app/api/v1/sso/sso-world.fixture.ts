@@ -245,6 +245,20 @@ export async function ssoWorld(mocks: Mocks) {
     mocks.getUser.mockResolvedValue({ data: { user }, error: null });
     mocks.getUserById.mockResolvedValue({ data: { user }, error: null });
   }
+  /** The same live session before its authenticator check. */
+  async function withoutMfa() {
+    const { claims } = (await mocks.getClaims()).data;
+    mocks.getClaims.mockResolvedValue({
+      data: {
+        claims: {
+          ...claims,
+          aal: 'aal1',
+          amr: [{ method: 'password', timestamp: world.mfaTime - 1 }],
+        },
+      },
+      error: null,
+    });
+  }
   function reset() {
     Object.assign(world, initial());
     vi.stubEnv('SSO_SAML_ENABLED', 'true');
@@ -347,6 +361,7 @@ export async function ssoWorld(mocks: Mocks) {
     browser,
     decide,
     signIn,
+    withoutMfa,
     reset,
   };
   return world;
