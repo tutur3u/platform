@@ -400,8 +400,9 @@ describe('subscription invoice coverage', () => {
     expect(getCurrentMonthValue('UTC', now)).toBe('2026-06');
     expect(getCurrentMonthValue('Asia/Ho_Chi_Minh', now)).toBe('2026-07');
     expect(getCurrentMonthValue('America/Los_Angeles', now)).toBe('2026-06');
-    expect(resolveBillingTimezone('auto')).toBe('UTC');
-    expect(resolveBillingTimezone('Not/A_Timezone')).toBe('UTC');
+    expect(resolveBillingTimezone('auto')).toBe('Asia/Ho_Chi_Minh');
+    expect(resolveBillingTimezone('Not/A_Timezone')).toBe('Asia/Ho_Chi_Minh');
+    expect(getCurrentMonthValue('auto', now)).toBe('2026-07');
 
     expect(
       getBillableQuantityMapForGroupsRange({

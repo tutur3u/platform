@@ -32,6 +32,14 @@ export function classDay(
   );
   if (Number.isNaN(date.getTime())) return null;
   if (date.getTime() % 86_400_000 === 0) return date.toISOString().slice(0, 10);
+  return workspaceDay(date, workspaceTimezone);
+}
+
+/** The calendar day ('YYYY-MM-DD') of a moment, such as a student joining. */
+export function workspaceDay(
+  date: Date,
+  workspaceTimezone: string | null | undefined
+): string {
   return new Intl.DateTimeFormat('sv-SE', {
     day: '2-digit',
     month: '2-digit',

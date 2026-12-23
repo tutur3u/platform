@@ -14,6 +14,7 @@ let blockedIds: string[];
 let groups: Row[];
 let memberships: { user_id: string; group_id: string }[];
 let classDates: Row;
+let joinedAt: string;
 let pending: { user_id: string }[];
 let invoices: Row[];
 
@@ -37,7 +38,7 @@ function result(call: Call, single: boolean) {
       ...classDates,
       roster: ['guest', 'student'].map((user_id) => ({
         user_id,
-        created_at: '2025-11-01T00:00:00Z',
+        created_at: joinedAt,
       })),
     };
   const ids = filters.id as string[];
@@ -97,6 +98,7 @@ async function statuses(id = classId) {
 
 beforeEach(() => {
   calls = [];
+  joinedAt = '2025-11-01T00:00:00Z';
   flag = null;
   blockedIds = ['guests'];
   groups = [group('guests')];
@@ -219,6 +221,45 @@ describe('class start and end days', () => {
       student: 'no_billable_activity',
     });
   });
+
+  it.each([
+    // 31 October in New York is already 1 November in Vietnam.
+    ['America/New_York', 'no_billable_activity'],
+    ['auto', 'paid'],
+  ])(
+    'reads the current month in the workspace time zone: %s',
+    async (timezone, student) => {
+      vi.useFakeTimers({ now: new Date('2025-11-01T01:00:00Z') });
+      try {
+        joinedAt = '2025-10-01T00:00:00Z';
+        classDates = {
+          starting_date: null,
+          ending_date: null,
+          workspace: { timezone },
+        };
+        await expect(statuses()).resolves.toMatchObject({ student });
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it.each([
+    // 21:00 on 30 November in New York is already December in Vietnam.
+    ['America/New_York', 'paid'],
+    ['auto', 'no_billable_activity'],
+  ])(
+    'reads the joining month in the workspace time zone: %s',
+    async (timezone, student) => {
+      joinedAt = '2025-12-01T02:00:00Z';
+      classDates = {
+        starting_date: null,
+        ending_date: null,
+        workspace: { timezone },
+      };
+      await expect(statuses()).resolves.toMatchObject({ student });
+    }
+  );
 
   it('leaves out the month before a class starts', async () => {
     classDates = {

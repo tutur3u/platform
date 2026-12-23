@@ -1,10 +1,9 @@
 import {
   hasCompletedTuitionCoverage,
   type TuitionCoverage,
-  vietnamBillingMonth,
 } from '@tuturuuu/finance-core/tuition-coverage';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
-import { classDay } from '@tuturuuu/utils/class-day';
+import { classDay, workspaceDay } from '@tuturuuu/utils/class-day';
 
 export type ClassTuitionScope =
   | { kind: 'administrator' }
@@ -222,8 +221,8 @@ export async function listClassTuition({
     coverage.push(invoice);
     coverageByContact.set(invoice.customer_id, coverage);
   }
-  const currentMonth = vietnamBillingMonth(new Date());
   const timezone = group.workspace?.timezone;
+  const currentMonth = workspaceDay(new Date(), timezone).slice(0, 7);
   const firstMonth = classDay(group.starting_date, timezone)?.slice(0, 7);
   const endMonth =
     classDay(group.ending_date, timezone)?.slice(0, 7) ?? currentMonth;
@@ -231,7 +230,7 @@ export async function listClassTuition({
   return {
     data: page.map(({ user_id, created_at }) => {
       const joinedMonth = created_at
-        ? vietnamBillingMonth(new Date(created_at))
+        ? workspaceDay(new Date(created_at), timezone).slice(0, 7)
         : currentMonth;
       const startMonth = firstMonth ?? joinedMonth;
       const inClassPeriod =
