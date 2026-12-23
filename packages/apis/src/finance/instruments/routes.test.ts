@@ -340,7 +340,7 @@ describe('finance instruments API routes (GH-1681)', () => {
       { params: Promise.resolve({ wsId: WS_ID, lotId: LOT_ID }) }
     );
     const expectedRpcs = [
-      'read_finance_instruments_portfolio',
+      'read_finance_instruments_overview',
       'read_finance_instruments_portfolio',
       'create_finance_instrument_product',
       'read_finance_instruments_portfolio',

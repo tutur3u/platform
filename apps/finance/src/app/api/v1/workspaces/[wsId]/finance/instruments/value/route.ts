@@ -1,5 +1,5 @@
+import { readInstrumentPortfolio } from '@tuturuuu/apis/finance/instruments/portfolio-read';
 import {
-  callPrivateInstrumentRpc,
   instrumentsDisabledResponse,
   isFinanceInstrumentsEnabled,
   IsoDateSchema,
@@ -28,6 +28,7 @@ import {
   toS1RateTable,
   withQuantity,
 } from '../portfolio-math';
+import { type PricedLot, purchaseTotals } from '../purchase-totals';
 import { workspaceToday } from '../workspace-today';
 
 type Params = { params: Promise<{ wsId: string }> };
@@ -95,9 +96,8 @@ export async function GET(
     );
   }
 
-  const { data, error } = await callPrivateInstrumentRpc<DbPortfolioPayload>(
+  const { data, error } = await readInstrumentPortfolio<DbPortfolioPayload>(
     sbAdmin,
-    'read_finance_instruments_portfolio',
     {
       p_ws_id: normalizedWsId,
       p_actor_id: user.id,
@@ -147,6 +147,7 @@ export async function GET(
     }
   }
 
+  const priced = new Map<string, PricedLot>();
   const valuations = lots.map((lot) => {
     if (lot.is_redacted) {
       hasRedactedInSelection = true;
@@ -217,6 +218,7 @@ export async function GET(
     } catch {
       // keep per-lot error without failing whole response
     }
+    priced.set(lot.id, { breakdown, ctx, rateChanges: changesList });
 
     return {
       lotId: lot.id,
@@ -253,5 +255,9 @@ export async function GET(
     currency: currencies.currency,
     totals,
     lots: currencies.label(valuations),
+    // One lot of a purchase is not the purchase.
+    purchases: lotIdFilter
+      ? null
+      : purchaseTotals(lots, priced, currencies.of),
   });
 }

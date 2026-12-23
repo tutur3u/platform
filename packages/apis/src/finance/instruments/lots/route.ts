@@ -12,6 +12,7 @@ import {
   isFinanceInstrumentsEnabled,
   isMissingInstrumentSchemaError,
   IsoDateSchema,
+  linkedAndWalletResponse,
   mapInstrumentRpcError,
   OptionalBoundedTextSchema,
   PositiveMoneySchema,
@@ -19,6 +20,7 @@ import {
   refuseCentsCurrency,
   refuseUnconfirmedTier,
   sanitizeLotMutationResponse,
+  unevenPriceResponse,
 } from '../shared';
 
 interface Params {
@@ -132,14 +134,13 @@ export async function POST(
   }
 
   if (d.price_paid && d.price_paid % d.quantity !== 0) {
-    return NextResponse.json(
-      {
-        code: 'price_paid_uneven',
-        message:
-          'The price paid must divide evenly by the quantity. Enter certificates with different prices as separate lots. Nothing was saved.',
-      },
-      { status: 400 }
-    );
+    return unevenPriceResponse();
+  }
+  if (
+    d.funding_wallet_id &&
+    (d.link_from_transaction_id || d.link_to_transaction_id)
+  ) {
+    return linkedAndWalletResponse();
   }
 
   const hasTier = typeof d.tier_index === 'number';

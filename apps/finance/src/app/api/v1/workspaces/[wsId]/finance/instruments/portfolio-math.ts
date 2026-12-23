@@ -71,6 +71,11 @@ export interface DbLotRow {
   price_per_certificate?: number | null;
   purchase_date: string;
   underlying_series: string | null;
+  /** The lots bought together. Absent before the database knows it. */
+  purchase_id?: string | null;
+  line_label?: string | null;
+  /** Some lines of the purchase are not in this answer at all. */
+  purchase_has_hidden_lines?: boolean;
   is_confidential: boolean;
   is_redacted: boolean;
   status: string;
@@ -114,6 +119,7 @@ export function portfolioCurrencies(
     /** The one currency of every visible lot, or null. */
     currency: used.size === 1 ? ([...used][0] ?? null) : null,
     hasMixed: used.size > 1,
+    of: (lotId: string) => byLot.get(lotId) ?? null,
     /** The rows with each visible lot's own currency. */
     label: <T extends object>(rows: T[]) =>
       rows.map((row) => ({

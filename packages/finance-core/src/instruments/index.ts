@@ -1,3 +1,4 @@
+export * from './coupon-split';
 export * from './dates';
 export * from './optimiser';
 export * from './optimiser-limits';

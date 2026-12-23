@@ -1,8 +1,3 @@
-import {
-  isSupportedCurrency,
-  isWholeUnitCurrency,
-  resolveSupportedCurrency,
-} from '@tuturuuu/utils/currencies';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import {
@@ -11,10 +6,10 @@ import {
   hasAnyFinancePermission,
   missingFinancePermissionResponse,
 } from '../../request-access';
+import { newProductCurrency, usualFaceValue } from '../product-currency';
 import {
   BoundedTextSchema,
   callPrivateInstrumentRpc,
-  centsCurrencyResponse,
   instrumentsDisabledResponse,
   isFinanceInstrumentsEnabled,
   mapInstrumentRpcError,
@@ -25,9 +20,6 @@ import {
 interface Params {
   params: Promise<{ wsId: string }>;
 }
-
-const VND_FACE_VALUE = 100_000_000;
-const CURRENCY_SETTING = 'Settings > Finance > Default Currency';
 
 const CreateProductSchema = z.object({
   issuer_name: BoundedTextSchema,
@@ -141,49 +133,13 @@ export async function POST(
   }
 
   const d = parsed.data;
-  // Totals add every lot together, so each product uses the one currency the
-  // workspace is kept in.
-  const { data: config, error: configError } = await sbAdmin
-    .from('workspace_configs')
-    .select('value')
-    .eq('ws_id', normalizedWsId)
-    .eq('id', 'DEFAULT_CURRENCY')
-    .maybeSingle();
-  if (configError) {
-    console.error('Error reading the workspace currency:', configError);
-    return NextResponse.json(
-      {
-        message:
-          'The workspace currency could not be read, so no product was created. Try again.',
-      },
-      { status: 503 }
-    );
-  }
-  const currency = resolveSupportedCurrency(config?.value);
-  const hasDefault = isSupportedCurrency(config?.value ?? '');
-  const wanted = d.currency ?? (hasDefault ? currency : undefined);
-  if (wanted && !isWholeUnitCurrency(wanted)) {
-    return centsCurrencyResponse(wanted);
-  }
-  // Without a setting the workspace counts as dollars, which nobody chose.
-  if (!hasDefault) {
-    return NextResponse.json(
-      {
-        message: `This workspace has no default currency, so no product was created. Choose one in ${CURRENCY_SETTING}, then try again.`,
-      },
-      { status: 400 }
-    );
-  }
-  if (d.currency && d.currency !== currency) {
-    return NextResponse.json(
-      {
-        message: `This workspace uses ${currency}, so no product in ${d.currency} was created. Change the currency in ${CURRENCY_SETTING}, then try again.`,
-      },
-      { status: 400 }
-    );
-  }
-  const faceValue =
-    d.face_value ?? (currency === 'VND' ? VND_FACE_VALUE : undefined);
+  const { currency, response } = await newProductCurrency(
+    sbAdmin,
+    normalizedWsId,
+    d.currency
+  );
+  if (response) return response;
+  const faceValue = d.face_value ?? usualFaceValue(currency);
   if (faceValue === undefined) {
     return NextResponse.json(
       { message: `Face value is required for a product in ${currency}` },

@@ -12,11 +12,13 @@ import {
   isFinanceInstrumentsEnabled,
   IsoDateSchema,
   mapInstrumentRpcError,
+  NonNegativeMoneySchema,
   OptionalBoundedTextSchema,
   PositiveMoneySchema,
   refuseCentsCurrency,
   sanitizeCouponMutationResponse,
 } from '../../../shared';
+import { instrumentWriteError } from '../../../write-request';
 
 interface Params {
   params: Promise<{ wsId: string; lotId: string }>;
@@ -30,13 +32,17 @@ const ParamsSchema = z.object({
 const RecordCouponSchema = z.object({
   id: z.guid(),
   pay_date: IsoDateSchema,
-  amount_per_certificate: PositiveMoneySchema,
+  /** Either this, or `amount_total` for the whole lot. */
+  amount_per_certificate: PositiveMoneySchema.nullish(),
+  amount_total: PositiveMoneySchema.nullish(),
   receiving_wallet_id: z.guid().nullish(),
   source: z.enum(['manual', 'schedule', 'receipt']).default('manual'),
   status: z.enum(['projected', 'received', 'needs_review']).default('received'),
   receipt_description: OptionalBoundedTextSchema,
   link_transaction_id: z.guid().nullish(),
   receipt_sequence: z.number().int().min(1).max(100).default(1),
+  /** What the linked payment is larger by, after a person confirmed it. */
+  confirmed_rest: NonNegativeMoneySchema.nullish(),
 });
 
 const ResolveCouponReviewSchema = z.object({
@@ -136,6 +142,16 @@ export async function POST(
   }
 
   const d = parsed.data;
+  if (Boolean(d.amount_per_certificate) === Boolean(d.amount_total)) {
+    return NextResponse.json(
+      {
+        code: 'coupon_amount',
+        message:
+          'Give the coupon either per certificate or in total. Nothing was saved.',
+      },
+      { status: 400 }
+    );
+  }
   const refused = await refuseCentsCurrency(
     sbAdmin,
     normalizedWsId,
@@ -152,16 +168,22 @@ export async function POST(
     p_id: d.id,
     p_lot_id: p.data.lotId,
     p_pay_date: d.pay_date,
-    p_amount_per_certificate: d.amount_per_certificate,
+    p_amount_per_certificate: d.amount_per_certificate ?? null,
     p_receiving_wallet_id: d.receiving_wallet_id ?? null,
     p_source: d.source,
     p_status: d.status,
     p_receipt_description: d.receipt_description ?? null,
     p_link_transaction_id: d.link_transaction_id ?? null,
     p_receipt_sequence: d.receipt_sequence,
+    // Named only when given, so a coupon per certificate can still be saved
+    // while the database does not know them yet.
+    ...(d.amount_total ? { p_amount_total: d.amount_total } : {}),
+    ...(typeof d.confirmed_rest === 'number'
+      ? { p_confirmed_rest: d.confirmed_rest }
+      : {}),
   });
 
-  if (error) return mapInstrumentRpcError(error);
+  if (error) return instrumentWriteError(error);
   const canViewConf = !permissions.withoutPermission(
     'view_confidential_amount'
   );

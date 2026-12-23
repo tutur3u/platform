@@ -181,6 +181,12 @@ select lives_ok($$select pg_temp.buy('1031', 3, 300, null, null, true)$$, 'a hid
 select is(pg_temp.outcome($$select pg_temp.link('1031', '9015', null, null, 'purchase_out', '0002')$$),
   '42501: Insufficient permissions for confidential instruments', 'a hidden lot needs the right to change it');
 select lives_ok($$select pg_temp.link('1031', '9015')$$, 'with the right it links a hidden payment');
+insert into public.workspace_role_permissions (role_id, ws_id, permission, enabled)
+  values (pg_temp.id('0051'), pg_temp.id('0010'), 'update_confidential_transactions', true);
+select is(pg_temp.outcome($$select pg_temp.link('1031', '9015', null, 5, 'purchase_out', '0002')$$),
+  '42501: Insufficient permissions for confidential instruments', 'who may not see a hidden amount is not told its rest');
+delete from public.workspace_role_permissions
+  where role_id = pg_temp.id('0051') and permission = 'update_confidential_transactions';
 select is(pg_temp.outcome($$select pg_temp.link('1031', null, '9015', null, 'purchase_out', '0002')$$),
   '42501: Insufficient permissions for confidential instruments', 'and only with the right it is taken off again');
 

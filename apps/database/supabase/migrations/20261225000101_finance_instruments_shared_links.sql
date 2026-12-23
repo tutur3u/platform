@@ -647,6 +647,12 @@ begin
       where transaction_id = p_transaction_id and amount = p_confirmed_rest
     ))
   ) then
+    -- The rest says something about the amount, so only for who may see it.
+    if v_changed = 0 then
+      perform private.finance_instrument_validate_borrowed_tx(
+        p_ws_id, p_actor_id, p_transaction_id, v_chain_conf
+      );
+    end if;
     v_rest := private.finance_instrument_settle_link(
       p_ws_id, p_actor_id, p_transaction_id, p_confirmed_rest
     )->'rest';

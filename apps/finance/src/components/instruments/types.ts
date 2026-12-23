@@ -62,6 +62,30 @@ export interface InstrumentRateTable {
   cells: RateTableCell[];
 }
 
+/**
+ * A bank transaction that a purchase or a coupon is linked to. Only `role`,
+ * `ownership` and `is_hidden` are there when the reader may not see it.
+ */
+export interface InstrumentLink {
+  role: string;
+  /** `created` when Finance recorded it together with the entry. */
+  ownership: 'created' | 'linked';
+  is_hidden: boolean;
+  transaction_id?: string;
+  wallet_id?: string;
+  taken_at?: string;
+  amount?: number;
+  /** The part of it that is for this entry. */
+  explained_amount?: number;
+  /** How many other entries it also pays for. */
+  shared_with?: number;
+  /** What none of its entries explains. */
+  rest?: number;
+  rest_confirmed_at?: string | null;
+  rest_confirmed_by?: string | null;
+  rest_confirmed_by_name?: string | null;
+}
+
 export interface InstrumentCoupon {
   id: string;
   lot_id: string;
@@ -75,6 +99,8 @@ export interface InstrumentCoupon {
   review_reason: string | null;
   receipt_description: string | null;
   receiving_wallet_id: string | null;
+  /** Absent before the database knows it, null without a transaction. */
+  link?: InstrumentLink | null;
 }
 
 export interface InstrumentDisposal {
@@ -114,6 +140,12 @@ export interface InstrumentLotRow {
   is_confidential: boolean;
   is_redacted: boolean;
   parent_lot_id: string | null;
+  /** The lots bought together. Null for a lot entered by itself. */
+  purchase_id?: string | null;
+  /** The line's number on the bank's confirmation. */
+  line_label?: string | null;
+  purchase_has_hidden_lines?: boolean;
+  links?: InstrumentLink[];
   status: 'holding' | 'sold' | 'void';
   coupons: InstrumentCoupon[];
   disposals: InstrumentDisposal[];
@@ -174,6 +206,31 @@ export interface LotValuationItem {
   error?: string | null;
 }
 
+/** The held certificates of the lots bought together, added up by the server. */
+export interface PurchaseValuation {
+  /** The purchase, or the lot when it was entered by itself. */
+  purchaseId: string;
+  lotIds: string[];
+  currency: string | null;
+  totals: {
+    paid: number;
+    couponsPaid: number;
+    /** What the bank would pay today. */
+    saleValue: number;
+    /** With the coupons already paid. */
+    earned: number;
+  } | null;
+  noTotals: 'hidden' | 'mixed_currencies' | 'unpriceable' | null;
+  nextRateChange: {
+    /** The first day with another rate, and the last day before it. */
+    date: string;
+    dayBefore: string;
+    kind: 'rise' | 'drop';
+    earnedDayBefore: number;
+    earnedOnDate: number;
+  } | null;
+}
+
 export interface ValuationResponse {
   asOf: string;
   hasHiddenConfidentialLots: boolean;
@@ -189,6 +246,8 @@ export interface ValuationResponse {
     proceeds: number;
   } | null;
   lots: LotValuationItem[];
+  /** Null when the request names one lot. */
+  purchases?: PurchaseValuation[] | null;
 }
 
 export interface OptimiserResponse {

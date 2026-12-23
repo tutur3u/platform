@@ -44,12 +44,6 @@ theirs, and each amount is shown in its product's currency. Lots in different
 currencies are never added together: the totals, the charts across lots and the
 cash plan are left out, and the page says why.
 
-A coupon can be linked to a transaction that already exists only when that
-transaction is for exactly the coupon's total amount. When one bank payment
-covers two coupons, or the bank took a fee from a coupon, record each coupon at
-its full amount without a receiving wallet and without a linked transaction. The
-bank payment stays in the wallet as its own transaction and is not counted twice.
-
 A coupon's amount per certificate must be a whole number above zero, and the
 amount received for a sale must be a whole number. An amount with decimals is
 refused, never rounded. In a
@@ -72,8 +66,7 @@ and rounded for one certificate, then multiplied by the number sold, so selling 
 lot in parts gives the same amounts as the certificates sold together on the same
 days. The face value stays visible as its own amount.
 
-A purchase linked to a transaction that already exists must be for exactly the
-price paid. New certificates in the projection and in a rollover comparison are
+New certificates in the projection and in a rollover comparison are
 assumed to be bought at face value, because a later price is not known.
 
 ## Rate tiers
@@ -91,6 +84,66 @@ was set by choice and not by the lot's amount. That is not an error.
 In the API, `price_paid` is the total for the lot and `tier_index` counts from 0.
 Both are optional, except that `tier_index` is required for a table with several
 tiers.
+
+## Purchases with several lines
+
+Lots bought together are one purchase. `POST .../instruments/purchases` saves all of
+its lines or none, up to 200, with one tier for all of them. Each line has its own
+quantity, price and line number from the bank's confirmation. The line number and the
+purchase of a lot cannot be changed later. A bank reference alone does not identify a
+purchase, because banks use it again.
+
+`GET .../instruments/value` answers with `purchases`: for the certificates still held,
+what was paid, what the bank would pay today, what they earned, and what they would earn
+on the day before and on the day of the next rate change. A purchase with a line that is
+hidden from the reader, or that has no price, has no totals. `noTotals` says why.
+
+## Coupons as a total
+
+The bank often pays one amount for a whole lot, and it does not always divide evenly.
+Enter that total (`amount_total`) instead of the amount per certificate. Each
+certificate then counts with the amount rounded down. What is left over stays with the
+certificates still held, and is deducted in the sale that ends the lot. All sales
+together deduct exactly the coupon.
+
+`POST .../instruments/coupon-payments` saves one payment for several lots, all of them
+or none.
+
+## Transactions that already exist
+
+One transaction can pay for several lots, or for several coupons. Together they can
+never be more than the transaction. When the transaction is more than they are, the
+request is refused with the code `link_rest` and the difference. Enter what is missing,
+or send the difference as `confirmed_rest` after a person looked at it. The difference,
+the day and the person who confirmed it stay visible on every lot it concerns. When the
+entries of that transaction change, it has to be confirmed again.
+
+`POST .../instruments/links` links entries that are already there. To replace a link or
+take it off, name the transaction it has now. A payment that Finance recorded with an
+entry cannot be replaced: void the entry and enter it again. A wallet and a transaction
+cannot be combined, because the wallet would record a second payment.
+
+A lot cannot be made confidential while it shares a transaction with one that is not.
+
+## Removing products and rate tables
+
+`POST .../instruments/removals` says what would happen, and does it with `apply`. A
+product or rate table without any lot is deleted. One with only voided lots is retired:
+it stays for them and takes no new lots. One with lots that are held or sold stays. When
+a rate table is removed, the version before it applies again until the next one starts.
+
+## Import from a file
+
+`POST .../instruments/import` takes products, rate tables, lots and coupons in one
+request: at most 10, 20, 200 and 500. Without `apply` nothing is saved. The answer gives
+every entry a status: `new`, `existing`, `incomplete` with what it needs, `conflict` with
+the fields that differ, or `error` with the reason. Saving needs the `digest` of that
+answer, saves everything or nothing, and is refused when the result would now be another.
+Sending the same file twice creates nothing twice.
+
+A lot is known by its product, bank reference and line number. A lot of a table with
+several tiers needs its tier in the file. Lots and coupons are imported without wallet
+payments; link the transactions afterwards.
 
 ## Selling and voiding
 
@@ -163,6 +216,13 @@ does not check the other entries in a dry run, so it can still refuse them later
   `packages/finance-core/src/instruments/price-paid.test.ts`,
   `packages/apis/src/finance/instruments/price-and-tier.test.ts`, `price-paid.test.ts` beside
   the instrument routes, and `apps/finance/src/components/instruments/lot-terms.test.tsx`
+- Purchases, coupon totals, links, removals and the import:
+  `apps/database/supabase/tests/finance-instruments-purchases.sql`, `-coupon-total.sql`,
+  `-shared-links.sql`, `-removal.sql` and `-import.sql` beside it,
+  `packages/apis/src/finance/instruments/purchase-writes.test.ts`,
+  `coupon-total-and-portfolio.test.ts` beside it, `purchase-totals.test.ts` and
+  `coupon-total.test.ts` beside the instrument routes, and
+  `packages/finance-core/src/instruments/coupon-split.test.ts`
 - Forms and voids: `apps/finance/src/components/instruments/lot-dialogs.test.tsx`
 - Currencies with cents: `packages/apis/src/finance/instruments/cents-currency.test.ts` and
   `apps/finance/src/components/instruments/whole-amounts.test.tsx`

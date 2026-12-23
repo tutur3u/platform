@@ -144,9 +144,18 @@ const SAFE_CLIENT_ERROR_PREFIXES = [
   'Invalid coupon',
   'No matching rate table tier',
   'Price paid must',
+  'Purchase must have',
+  'Purchase line',
+  'Purchase and line',
+  'Coupon amount must',
+  'Coupon payment must',
+  'Product is retired',
+  'Product has lots',
+  'Entry to remove',
+  'Import ',
 ];
 
-function isSafeClientMessage(message: string): boolean {
+export function isSafeClientMessage(message: string): boolean {
   return SAFE_CLIENT_ERROR_PREFIXES.some((prefix) =>
     message.startsWith(prefix)
   );
@@ -221,6 +230,31 @@ export function mapInstrumentRpcError(
   return NextResponse.json(
     { message: 'Unable to complete instrument operation' },
     { status: 500 }
+  );
+}
+
+/** `line` counts from 0 and is left out for a lot entered by itself. */
+export function unevenPriceResponse(line?: number): NextResponse {
+  return NextResponse.json(
+    {
+      code: 'price_paid_uneven',
+      ...(line === undefined ? {} : { line }),
+      message:
+        'The price paid must divide evenly by the quantity. Enter certificates with different prices as separate lots. Nothing was saved.',
+    },
+    { status: 400 }
+  );
+}
+
+/** A wallet records a new payment, which a linked transaction already is. */
+export function linkedAndWalletResponse(): NextResponse {
+  return NextResponse.json(
+    {
+      code: 'linked_and_wallet',
+      message:
+        'Choose a wallet or a transaction that is already there, not both. Nothing was saved.',
+    },
+    { status: 400 }
   );
 }
 
@@ -461,6 +495,8 @@ export function sanitizeLotMutationResponse(
     is_confidential: isConf,
     is_redacted: redacted,
     parent_lot_id: row.parent_lot_id ?? null,
+    purchase_id: row.purchase_id ?? null,
+    line_label: maskWhenRedacted(row, 'line_label', redacted),
     status: row.status ?? null,
     created_at: row.created_at ?? null,
     updated_at: row.updated_at ?? null,

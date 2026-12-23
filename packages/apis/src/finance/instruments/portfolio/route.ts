@@ -5,8 +5,8 @@ import {
   hasAnyFinancePermission,
   missingFinancePermissionResponse,
 } from '../../request-access';
+import { readInstrumentPortfolio } from '../portfolio-read';
 import {
-  callPrivateInstrumentRpc,
   instrumentsDisabledResponse,
   isFinanceInstrumentsEnabled,
   mapInstrumentRpcError,
@@ -44,9 +44,9 @@ export async function GET(
   const status =
     rawStatus && ALLOWED_STATUSES.has(rawStatus) ? rawStatus : null;
 
-  const { data, error } = await callPrivateInstrumentRpc<
+  const { data, error } = await readInstrumentPortfolio<
     Record<string, unknown>
-  >(sbAdmin, 'read_finance_instruments_portfolio', {
+  >(sbAdmin, {
     p_ws_id: normalizedWsId,
     p_actor_id: user.id,
     p_status: status,
