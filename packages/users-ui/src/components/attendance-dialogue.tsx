@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from '@tuturuuu/ui/dialog';
 import { useToast } from '@tuturuuu/ui/hooks/use-toast';
+import { LoadingRegion, Skeleton } from '@tuturuuu/ui/skeleton';
 import { cn } from '@tuturuuu/utils/format';
 import { resolveUserDisplayName } from '@tuturuuu/utils/name-helper';
 import { format } from 'date-fns';
@@ -193,9 +194,10 @@ export function AttendanceDialog({
               </Button>
             </div>
           ) : !rows ? (
-            <p role="status" className="text-muted-foreground text-sm">
-              {t('common.loading')}
-            </p>
+            <LoadingRegion srLabel={t('common.loading')} className="space-y-2">
+              <Skeleton className="h-4 w-1/3" />
+              <Skeleton className="h-14 w-full" />
+            </LoadingRegion>
           ) : !rows.length ? (
             <p className="text-muted-foreground text-sm">
               {t('ws-user-groups.no_groups')}

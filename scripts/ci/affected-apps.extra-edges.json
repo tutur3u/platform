@@ -9,7 +9,7 @@
   "apps/calendar/src/lib/calendar/": ["apps/cron-control"],
   "apps/chat/start-bridge.config": ["apps/learn"],
   "apps/cms/start-bridge.config": ["apps/learn"],
-  "apps/contacts/messages/": ["packages/ui"],
+  "apps/contacts/messages/": ["packages/ui", "packages/users-ui"],
   "apps/contacts/src/app/api/v1/workspaces/[wsId]/settings/approvals/pending-summary/": [
     "packages/users-core"
   ],
