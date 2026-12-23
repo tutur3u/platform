@@ -294,3 +294,5 @@ f5b3efe8630ff29f65807ebc49a68e8cbbaffabd:packages/meet-core/src/routes/api/meet-
 f5b3efe8630ff29f65807ebc49a68e8cbbaffabd:packages/meet-core/src/routes/api/meet-live/[meetingId]/scenario-route.test.ts:generic-api-key:110
 # IRIS-SEC-FP-20261208-gitleaks-654a83ca6b: public Worker version id used as a negative parse fixture.
 654a83ca6b2d859f00ac9db017fa4eba0b4fe3c5:scripts/ci/web-vinext-hosted-accept.test.mjs:generic-api-key:103
+# IRIS-SEC-FP-20261224-gitleaks-d48f88c3f6: base64 of the text "not-a-key", a deliberately invalid key in a refusal test
+d48f88c3f68ceb1a7c043d81a6fc47957284b5cc:apps/web/src/app/api/v1/sso/pilot.test.ts:generic-api-key:233
