@@ -244,6 +244,9 @@ export const PRODUCTION_FLEET = {
   mobile: inactive('store releases, not a Worker'),
   desktop: inactive('Electron app releases, not a Worker'),
   'easy-learning-center': inactive('partner store releases, not a Worker'),
+  'easy-learning-center-react-native': inactive(
+    'partner store releases, not a Worker'
+  ),
   lumen: inactive('desktop releases (lumen-release.yaml), not a Worker'),
   docs: inactive('Mintlify, not a Worker'),
   'docs-realtime': inactive('qualification only; no production publisher'),
