@@ -64,17 +64,20 @@ export function useInstrumentFormat() {
     }).format(amount);
 
   // A bank writes "over 100 million"; the table stores 100,000,001.
-  const tierName = (tier: Pick<RateTableTier, 'max_amount' | 'min_amount'>) => {
+  const tierName = (
+    tier: Pick<RateTableTier, 'max_amount' | 'min_amount'>,
+    write: (amount: number) => string = roundAmount
+  ) => {
     const { max_amount: max, min_amount: min } = tier;
     const low =
       min % 10 === 1
-        ? t('tiers.over', { amount: roundAmount(min - 1) })
-        : t('tiers.from', { amount: roundAmount(min) });
+        ? t('tiers.over', { amount: write(min - 1) })
+        : t('tiers.from', { amount: write(min) });
     if (max === null) return min === 0 ? t('tiers.any') : low;
     const high =
       max % 10 === 9
-        ? t('tiers.under', { amount: roundAmount(max + 1) })
-        : t('tiers.up_to', { amount: roundAmount(max) });
+        ? t('tiers.under', { amount: write(max + 1) })
+        : t('tiers.up_to', { amount: write(max) });
     if (min === 0) return high;
     return `${low}, ${high.charAt(0).toLocaleLowerCase(locale)}${high.slice(1)}`;
   };

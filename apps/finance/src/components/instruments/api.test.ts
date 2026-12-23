@@ -59,9 +59,14 @@ describe('certificates API address', () => {
       ({ text }) => text.match(/\bfetch\(\s*instrumentsUrl\(\s*wsId,/gu) ?? []
     );
     expect(built).toHaveLength(calls.length);
-    // One of the calls is the request the three forms share.
+    // One of the calls is the request the forms share.
     expect(asked).toHaveLength(calls.length - 1);
-    expect(added).toEqual(['lots', 'lots/x/coupons', 'lots/x/dispose']);
+    expect([...added].sort()).toEqual([
+      'lots',
+      'lots/x/coupons',
+      'lots/x/dispose',
+      'rate-tables',
+    ]);
   });
 
   it.each(paths)('reaches Finance under both of its addresses: %s', (path) => {

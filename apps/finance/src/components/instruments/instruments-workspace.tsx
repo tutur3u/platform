@@ -16,6 +16,7 @@ import { parseAsString, parseAsStringLiteral, useQueryState } from 'nuqs';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { instrumentsUrl } from './api';
 import { FirstCertificate } from './first-certificate';
+import { FirstRatesDialog } from './first-rates-dialog';
 import { lotCurrency } from './format';
 import { HoldingsView } from './holdings-view';
 import {
@@ -103,6 +104,11 @@ export function InstrumentsWorkspace({
   );
   const [addLotOpen, setAddLotOpen] = useState(false);
   const [productOpen, setProductOpen] = useState(false);
+  const [firstRates, setFirstRates] = useState<{
+    isOpen: boolean;
+    productId: string | null;
+    thenAddLot: boolean;
+  }>({ isOpen: false, productId: null, thenAddLot: false });
   const [sellLot, setSellLot] = useState<InstrumentLotRow | null>(null);
   const [couponLot, setCouponLot] = useState<InstrumentLotRow | null>(null);
   const [voidTarget, setVoidTarget] = useState<VoidTarget | null>(null);
@@ -176,6 +182,21 @@ export function InstrumentsWorkspace({
 
   const isEmpty = loaded && portfolio.lots.length === 0;
   const hasProducts = portfolio.products.length > 0;
+
+  /** The form for a product's first rates, and after it the certificate. */
+  function openFirstRates(productId: string, thenAddLot: boolean) {
+    setAddLotOpen(false);
+    setFirstRates({ isOpen: true, productId, thenAddLot });
+  }
+
+  /** The step still missing before a certificate can be saved. */
+  function start() {
+    const [first] = portfolio.products;
+    if (!first) setProductOpen(true);
+    else if (portfolio.rate_tables.length > 0) setAddLotOpen(true);
+    else openFirstRates(first.id, true);
+  }
+
   const addButton = (
     <Button onClick={() => setAddLotOpen(true)}>
       <Plus />
@@ -232,14 +253,7 @@ export function InstrumentsWorkspace({
       );
     }
     if (isEmpty) {
-      return (
-        <FirstCertificate
-          canManage={canManage}
-          onStart={() =>
-            hasProducts ? setAddLotOpen(true) : setProductOpen(true)
-          }
-        />
-      );
+      return <FirstCertificate canManage={canManage} onStart={start} />;
     }
     return (
       <HoldingsView
@@ -325,6 +339,7 @@ export function InstrumentsWorkspace({
               <RatesView
                 canManage={canManage}
                 onAddProduct={() => setProductOpen(true)}
+                onAddRates={(productId) => openFirstRates(productId, isEmpty)}
                 onChanged={refresh}
                 portfolio={portfolio}
                 today={valuation?.asOf ?? todayIn()}
@@ -345,10 +360,24 @@ export function InstrumentsWorkspace({
         currency={currency}
         products={portfolio.products}
         wallets={wallets}
-        onCreated={() => {
-          if (isEmpty) setAddLotOpen(true);
+        onCreated={(productId) => openFirstRates(productId, isEmpty)}
+        onSaved={refresh}
+      />
+
+      <FirstRatesDialog
+        onDone={() => {
+          if (firstRates.thenAddLot) setAddLotOpen(true);
+        }}
+        onOpenChange={(open) => {
+          if (!open) setFirstRates((state) => ({ ...state, isOpen: false }));
         }}
         onSaved={refresh}
+        product={
+          (firstRates.isOpen &&
+            portfolio.products.find(({ id }) => id === firstRates.productId)) ||
+          null
+        }
+        wsId={wsId}
       />
 
       <AddLotDialog
@@ -360,7 +389,9 @@ export function InstrumentsWorkspace({
         rateTables={portfolio.rate_tables}
         wallets={wallets}
         canCreateConfidential={canCreateConfidential}
+        onAddRates={(productId) => openFirstRates(productId, true)}
         onCreated={refresh}
+        startWith={firstRates.productId}
       />
 
       <SellLotDialog

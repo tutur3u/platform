@@ -157,7 +157,7 @@ afterEach(() => {
 });
 
 describe('product form', () => {
-  it('leads from the start to the first product, then to the certificate', async () => {
+  it('leads from the start to the first product, then to its rates', async () => {
     openProducts();
     expect(screen.getByText('products.first_step')).toBeTruthy();
 
@@ -194,10 +194,9 @@ describe('product form', () => {
       },
     ]);
 
-    // The next form opens by itself and says what is still missing.
-    await waitFor(() => expect(input('lot-qty')).not.toBeNull());
-    expect(screen.getByText('Synthetic Bank · Synthetic CD')).toBeTruthy();
-    expect(screen.getByText('dialogs.no_rates')).toBeTruthy();
+    // The form for its rates opens by itself.
+    await waitFor(() => expect(input('rates-from')).not.toBeNull());
+    expect(screen.getByText(/first_rates.title.*Synthetic CD/)).toBeTruthy();
   });
 
   it('asks for the face value outside dong and names the currency', () => {

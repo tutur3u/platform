@@ -59,9 +59,18 @@ forms and by the API. A product that already uses such a currency can still be
 renamed, and its lots, sales and coupons can still be voided.
 
 Without certificates, **Overview** says what the page is for and offers **Add your
-first certificate**. It opens the form for the product first when there is none,
-and the certificate after it. A certificate needs saved rates for its purchase
-date; the form says so when they are missing.
+first certificate**. It opens the next form that is missing: the product, its rates,
+then the certificate. A certificate needs saved rates for its purchase date; the
+form says so when they are missing.
+
+The form for a product's first rates asks for the first day they apply, the
+amounts where the rate changes, the last day of each period and a rate for each.
+Periods and amounts follow on from one another, so gaps and overlaps cannot be
+entered. Everything is written out before it is saved, because saved rates cannot
+be deleted, and **Edit rates** keeps the amounts and periods of the first version.
+A lot has no value after the last day of the rates, and the totals are then left
+out. The form asks for a last period that runs to the end of the term, and warns
+before saving when the rates end clearly earlier.
 
 People with permission to manage finance add more products with **Banks and
 products** on **Rates**. The form names the currency it uses. An existing product
@@ -204,6 +213,8 @@ does not check the other entries in a dry run, so it can still refuse them later
   `rate-change-dates.test.tsx` in `apps/finance/src/components/instruments`
 - Amounts, lost replies and saved rate versions: `amount-text.test.ts`,
   `amount-forms.test.tsx` and `rates-view.test.tsx` in
+  `apps/finance/src/components/instruments`
+- First start and first rates: `first-start.test.tsx` and `first-rates.test.ts` in
   `apps/finance/src/components/instruments`
 - Forms and voids: `apps/finance/src/components/instruments/lot-dialogs.test.tsx`
 - Currencies with cents: `packages/apis/src/finance/instruments/cents-currency.test.ts` and

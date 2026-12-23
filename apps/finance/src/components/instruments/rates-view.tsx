@@ -59,6 +59,7 @@ function heldByCell(
 export function RatesView({
   canManage,
   onAddProduct,
+  onAddRates,
   onChanged,
   portfolio,
   today,
@@ -67,6 +68,7 @@ export function RatesView({
 }: {
   canManage: boolean;
   onAddProduct: () => void;
+  onAddRates: (productId: string) => void;
   onChanged: () => Promise<void>;
   portfolio: PortfolioResponse;
   today: string;
@@ -104,6 +106,7 @@ export function RatesView({
           <ProductRates
             key={product.id}
             canManage={canManage}
+            onAddRates={() => onAddRates(product.id)}
             onEdit={() => setEditing(product.id)}
             portfolio={portfolio}
             product={product}
@@ -144,6 +147,7 @@ export function RatesView({
 
 function ProductRates({
   canManage,
+  onAddRates,
   onEdit,
   portfolio,
   product,
@@ -151,6 +155,7 @@ function ProductRates({
   valuation,
 }: {
   canManage: boolean;
+  onAddRates: () => void;
   onEdit: () => void;
   portfolio: PortfolioResponse;
   product: InstrumentProduct;
@@ -307,7 +312,15 @@ function ProductRates({
         </>
       ) : (
         versions.length === 0 && (
-          <p className="text-sm">{t('rates.none_saved')}</p>
+          <div className="space-y-3">
+            <p className="text-sm">{t('rates.none_saved')}</p>
+            {canManage && (
+              <Button size="sm" onClick={onAddRates}>
+                <Plus />
+                {t('actions.add_rates')}
+              </Button>
+            )}
+          </div>
         )
       )}
       <dl className="space-y-2 border-t pt-3">

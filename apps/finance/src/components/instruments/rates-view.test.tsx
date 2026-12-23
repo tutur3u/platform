@@ -78,6 +78,7 @@ beforeEach(() => {
       <RatesView
         canManage={false}
         onAddProduct={() => {}}
+        onAddRates={() => {}}
         onChanged={async () => {}}
         portfolio={PORTFOLIO}
         today="2026-12-20"

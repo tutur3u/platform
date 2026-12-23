@@ -41,6 +41,10 @@ interface AddLotDialogProps {
   series: InstrumentSeries[];
   rateTables: InstrumentRateTable[];
   wallets: WalletOption[];
+  /** Opens the form for the first rates of a product. */
+  onAddRates?: (productId: string) => void;
+  /** The product to begin with. */
+  startWith?: string | null;
   canCreateConfidential: boolean;
   onCreated: () => Promise<void>;
 }
@@ -67,11 +71,15 @@ function AddLotForm({
   rateTables,
   wallets,
   canCreateConfidential,
+  onAddRates,
   onCreated,
+  startWith,
 }: Omit<AddLotDialogProps, 'open'>) {
   const t = useTranslations('finance-instruments');
   const locale = useLocale();
-  const [productId, setProductId] = useState(products[0]?.id ?? '');
+  const [productId, setProductId] = useState(
+    startWith ?? products[0]?.id ?? ''
+  );
   const [quantity, setQuantity] = useState('1');
   const [pricePaid, setPricePaid] = useState('');
   const [tierChoice, setTierChoice] = useState<{
@@ -105,7 +113,8 @@ function AddLotForm({
     asksTier && tierChoice?.tableId === table.id ? tierChoice.tierIndex : null;
 
   // The server refuses a certificate without rates for its purchase date.
-  const noRates = rateTables.some((item) => item.product_id === product?.id)
+  const hasRates = rateTables.some((item) => item.product_id === product?.id);
+  const noRates = hasRates
     ? t('dialogs.no_rates_on', { date: formatDay(purchaseDate, locale) })
     : t('dialogs.no_rates');
 
@@ -199,7 +208,20 @@ function AddLotForm({
       </div>
       {product && purchaseDate && !table && (
         <Alert role="status">
-          <AlertDescription>{noRates}</AlertDescription>
+          <AlertDescription>
+            <div className="space-y-2">
+              <p>{noRates}</p>
+              {!hasRates && onAddRates && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => onAddRates(product.id)}
+                >
+                  {t('actions.add_rates')}
+                </Button>
+              )}
+            </div>
+          </AlertDescription>
         </Alert>
       )}
       <PricePaidField

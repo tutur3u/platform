@@ -6,6 +6,7 @@ export interface InstrumentProduct {
   face_value: number;
   day_count_basis: number;
   rounding_mode: string;
+  underlying_term_months?: number;
 }
 
 export interface InstrumentSeriesCouponDate {

@@ -12,6 +12,9 @@ const KNOWN_CODES = ['price_paid_uneven', 'tier_required'] as const;
 /** The server's answer when the id belongs to an entry with other details. */
 const ID_IS_TAKEN = 'Idempotency key conflict';
 
+/** The start of its answer when rates are already saved for these days. */
+const RATES_OVERLAP = 'Rate table effective date range overlaps';
+
 /**
  * Saves what a form adds, and holds the reason when it is not saved.
  *
@@ -36,7 +39,8 @@ export function useEntryForm({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function send(payload: Record<string, unknown>) {
+  /** Whether the entry is saved and the form is done. */
+  async function send(payload: Record<string, unknown>): Promise<boolean> {
     const entry = JSON.stringify([wsId, path, payload]);
     const id = unanswered.get(entry) ?? formId;
     const reply = await fetch(instrumentsUrl(wsId, path), {
@@ -46,40 +50,45 @@ export function useEntryForm({
     }).catch(() => null);
     const body = await reply?.json().catch(() => null);
 
-    // A gateway that gave up says nothing about the entry either.
-    if (!reply || (!reply.ok && !body && reply.status >= 500)) {
+    // A failure of the server says nothing certain about the entry either.
+    if (!reply || reply.status >= 500) {
       unanswered.set(entry, id);
       setError(t('errors.reply_lost'));
       // The fresh list shows whether it was saved.
-      return onSaved();
+      await onSaved();
+      return false;
     }
     if (reply.status === 409 && body?.message === ID_IS_TAKEN) {
       // The entry sent before this one was saved. This one was not, and is new.
+      unanswered.delete(entry);
       setFormId(crypto.randomUUID());
       setError(t('errors.idempotency_conflict'));
-      return onSaved();
+      await onSaved();
+      return false;
     }
     if (!reply.ok) {
       const known = KNOWN_CODES.find((code) => code === body?.code);
       setError(
         centsRefusal(body) ??
           (known && t(`errors.${known}`)) ??
+          (body?.message?.startsWith(RATES_OVERLAP)
+            ? t('errors.rates_overlap')
+            : undefined) ??
           body?.message ??
           t('errors.action_failed')
       );
-      return;
+      return false;
     }
     // The id is settled now, for whatever was sent with it before.
     for (const [text, used] of unanswered) {
       if (used === id) unanswered.delete(text);
     }
     // A new record is answered with 201, one that was there before with 200.
-    if (id !== formId && reply.status === 200) {
-      setError(t('errors.saved_earlier'));
-    } else {
-      onClose();
-    }
-    return onSaved();
+    const isRepeat = id !== formId && reply.status === 200;
+    if (isRepeat) setError(t('errors.saved_earlier'));
+    else onClose();
+    await onSaved();
+    return !isRepeat;
   }
 
   return {
@@ -87,8 +96,9 @@ export function useEntryForm({
     save: async (payload: Record<string, unknown>) => {
       setSubmitting(true);
       setError(null);
-      await send(payload);
+      const isSaved = await send(payload);
       setSubmitting(false);
+      return isSaved;
     },
     setError,
     submitting,

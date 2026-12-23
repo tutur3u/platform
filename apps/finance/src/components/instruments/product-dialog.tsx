@@ -34,7 +34,7 @@ interface ProductDialogProps {
   products: InstrumentProduct[];
   wallets: WalletOption[];
   /** After a new product was saved and the list was read again. */
-  onCreated?: () => void;
+  onCreated?: (productId: string) => void;
   onSaved: () => Promise<void>;
 }
 
@@ -154,9 +154,10 @@ function ProductForm({
         );
         return;
       }
+      const saved = await res.json().catch(() => null);
       onOpenChange(false);
       await onSaved();
-      if (!product) onCreated?.();
+      if (!product && saved?.id) onCreated?.(saved.id);
     } catch {
       // The product may have been saved. The fresh list shows whether it was.
       setError(t('products.reply_lost'));

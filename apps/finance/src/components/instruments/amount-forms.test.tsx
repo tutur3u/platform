@@ -445,6 +445,26 @@ describe('a reply that gets lost', () => {
     }
   );
 
+  it('does not get stuck when that reply is lost as well', async () => {
+    const enter = async (amount: string) => {
+      HOW.pasted('cp-amt', amount);
+      await save('cp-amt');
+    };
+    await open('interest', 'en');
+    answer = LOST;
+    await enter('5100000');
+    await enter('5200000');
+    answer = async () =>
+      Response.json({ message: 'Idempotency key conflict' }, { status: 409 });
+    await save('cp-amt');
+    answer = async () => Response.json({ id: 'x' }, { status: 201 });
+    await save('cp-amt');
+    await waitFor(() => expect(closed).toHaveBeenCalledWith(false));
+    const [first, second, refused, saved] = writes.map((write) => write.id);
+    expect([second, refused]).toEqual([first, first]);
+    expect(saved).not.toBe(first);
+  });
+
   it('frees the id once another entry was saved with it', async () => {
     await open('interest', 'en');
     answer = LOST;
@@ -476,6 +496,17 @@ describe('a reply that gets lost', () => {
     cleanup();
 
     answer = async () => new Response('Bad gateway', { status: 502 });
+    await open('purchase', 'en');
+    await save('lot-price-paid');
+    await waitFor(() => expect(alert()).toBe(TEXTS.en.errors.reply_lost));
+    cleanup();
+
+    // The server failed and cannot tell either.
+    answer = async () =>
+      Response.json(
+        { message: 'Unable to complete instrument operation' },
+        { status: 500 }
+      );
     await open('purchase', 'en');
     await save('lot-price-paid');
     await waitFor(() => expect(alert()).toBe(TEXTS.en.errors.reply_lost));
