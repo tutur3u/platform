@@ -3,14 +3,18 @@
 import { MiraRecentChats } from '../mira-recent-chats';
 import { HomeAgenda } from './home-agenda';
 import { HomeTasks } from './home-tasks';
+import { HomeUnread } from './home-unread';
 import { useMinute } from './use-home-glance';
 
 /** What the desktop app's Home shows below the message box. */
 export default function HomeGlance({
   onOpenChat,
+  userId,
   wsId,
 }: {
   onOpenChat?: (chatId: string) => void;
+  /** Whose unread messages these are. */
+  userId?: string;
   wsId: string;
 }) {
   const now = useMinute();
@@ -21,7 +25,10 @@ export default function HomeGlance({
     >
       <HomeAgenda now={now} wsId={wsId} />
       <HomeTasks now={now} wsId={wsId} />
-      {onOpenChat && <MiraRecentChats asColumn onOpenChat={onOpenChat} />}
+      <div className="min-w-0 space-y-6 empty:hidden">
+        <HomeUnread userId={userId} wsId={wsId} />
+        {onOpenChat && <MiraRecentChats asColumn onOpenChat={onOpenChat} />}
+      </div>
     </div>
   );
 }

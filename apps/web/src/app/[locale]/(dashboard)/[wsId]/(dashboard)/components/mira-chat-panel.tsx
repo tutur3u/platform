@@ -71,6 +71,7 @@ export interface MiraChatPanelProps {
   taskBoardContext?: MiraTaskBoardContext;
   /** Greeting, message box, then the day at a glance. The desktop app's Home. */
   homeGlance?: boolean;
+  userId?: string;
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
   onResetPanelState?: () => void;
@@ -86,6 +87,7 @@ export default function MiraChatPanel({
   workspaceContextBadge,
   taskBoardContext,
   homeGlance,
+  userId,
   isFullscreen,
   onToggleFullscreen,
   onResetPanelState,
@@ -687,7 +689,7 @@ export default function MiraChatPanel({
             />
             {showGlance && (
               <Suspense fallback={<div aria-hidden className="flex-1" />}>
-                <HomeGlance onOpenChat={openChat} wsId={wsId} />
+                <HomeGlance onOpenChat={openChat} userId={userId} wsId={wsId} />
               </Suspense>
             )}
           </div>

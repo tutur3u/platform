@@ -43,6 +43,8 @@ export type InternalApiClientOptions = {
   crossAppBaseUrl?: string;
   defaultHeaders?: HeadersInit;
   fetch?: typeof fetch;
+  /** Resends after a 429 or 503 that names a wait; 0 asks only once. */
+  maxRetries?: number;
   signal?: AbortSignal;
 };
 
@@ -562,7 +564,7 @@ export function createInternalApiClient(
         url
       );
     },
-    { defaultSignal: options.signal }
+    { defaultSignal: options.signal, maxRetries: options.maxRetries }
   );
 
   return {
