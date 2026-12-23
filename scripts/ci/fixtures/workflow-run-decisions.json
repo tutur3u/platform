@@ -42,6 +42,7 @@
     "planner-affected-gate"
   ],
   "desktop-beta.yaml": ["path-filters"],
+  "desktop-nightly-network.yaml": ["always"],
   "desktop-nightly-planner.yaml": ["always"],
   "desktop-nightly-release.yaml": ["always"],
   "desktop-staged-cleanup.yaml": ["always"],
