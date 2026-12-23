@@ -33,6 +33,12 @@ import type {
   WalletOption,
 } from './types';
 import { walletsInCurrency } from './wallet-options';
+import {
+  CentsNotice,
+  hasCents,
+  parseWholeAmount,
+  useCentsRefusal,
+} from './whole-amounts';
 
 interface SellLotDialogProps {
   lot: InstrumentLotRow | null;
@@ -68,6 +74,7 @@ function SellLotForm({
   onSold,
 }: SellLotDialogProps & { lot: InstrumentLotRow }) {
   const t = useTranslations('finance-instruments');
+  const centsRefusal = useCentsRefusal();
   const locale = useLocale();
   const { isConfidential: hideAmounts } = useFinanceConfidentialVisibility();
   const [mode, setMode] = useState<'one' | 'all'>('all');
@@ -104,7 +111,12 @@ function SellLotForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!sale || !receivingWallet) return;
+    if (!sale || !receivingWallet || hasCents(currency)) return;
+    const received = parseWholeAmount(receivedAmount);
+    if (receivedAmount.trim() && received === null) {
+      setError(t('errors.whole_amount'));
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
@@ -113,9 +125,7 @@ function SellLotForm({
         quantity,
         counterparty_name: counterparty.trim(),
         receiving_wallet_id: receivingWallet.id,
-        received_amount: receivedAmount.trim()
-          ? Math.round(Number(receivedAmount))
-          : null,
+        received_amount: received,
         accept_bank_figure: acceptBankFigure,
       };
       const res = await fetch(instrumentsUrl(wsId, `lots/${lot.id}/dispose`), {
@@ -128,7 +138,7 @@ function SellLotForm({
         setError(
           res.status === 409
             ? (body?.message ?? t('errors.idempotency_conflict'))
-            : (body?.message ?? t('errors.action_failed'))
+            : (centsRefusal(body) ?? body?.message ?? t('errors.action_failed'))
         );
       } else {
         onOpenChange(false);
@@ -148,6 +158,7 @@ function SellLotForm({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
+      <CentsNotice currency={currency} />
       <div className="space-y-1">
         <Label>{t('dialogs.sell_mode_label')}</Label>
         <Select
@@ -228,6 +239,7 @@ function SellLotForm({
           id="sell-received"
           type="number"
           min={0}
+          step="any"
           value={receivedAmount}
           onChange={(e) => setReceivedAmount(e.target.value)}
           placeholder={t('dialogs.received_amount_placeholder')}
@@ -255,7 +267,9 @@ function SellLotForm({
         </Button>
         <Button
           type="submit"
-          disabled={submitting || !sale || !receivingWallet}
+          disabled={
+            submitting || !sale || !receivingWallet || hasCents(currency)
+          }
         >
           {t('actions.confirm_sale')}
         </Button>

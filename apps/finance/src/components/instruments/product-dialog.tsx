@@ -24,6 +24,7 @@ import { instrumentsUrl } from './api';
 import { formatInstrumentMoney } from './format';
 import type { InstrumentProduct, WalletOption } from './types';
 import { walletsInCurrency } from './wallet-options';
+import { CentsNotice, hasCents, useCentsRefusal } from './whole-amounts';
 
 const NEW_PRODUCT = 'new';
 
@@ -92,6 +93,7 @@ function ProductForm({
   onSaved,
 }: Omit<ProductDialogProps, 'open'> & { product?: InstrumentProduct }) {
   const t = useTranslations('finance-instruments');
+  const centsRefusal = useCentsRefusal();
   const locale = useLocale();
   const [issuerName, setIssuerName] = useState(product?.issuer_name ?? '');
   const [productName, setProductName] = useState(product?.product_name ?? '');
@@ -140,7 +142,9 @@ function ProductForm({
         const body = await res.json().catch(() => null);
         // A gateway gave up on the request, not the API refusing it.
         if (!body && res.status >= 500) throw new Error('No reply');
-        setError(body?.message ?? t('errors.action_failed'));
+        setError(
+          centsRefusal(body) ?? body?.message ?? t('errors.action_failed')
+        );
         return;
       }
       onOpenChange(false);
@@ -152,6 +156,17 @@ function ProductForm({
     } finally {
       setSubmitting(false);
     }
+  }
+
+  if (!product && hasCents(currency)) {
+    return (
+      <div className="space-y-3">
+        <CentsNotice currency={currency} />
+        <p className="text-muted-foreground text-xs">
+          {t('products.currency_notice', { currency })}
+        </p>
+      </div>
+    );
   }
 
   return (

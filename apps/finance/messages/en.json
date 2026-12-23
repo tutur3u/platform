@@ -4488,9 +4488,11 @@
     },
     "errors": {
       "action_failed": "Could not complete request.",
+      "currency_has_cents": "Certificates cannot use {currency} yet, because amounts with cents are not supported. Use a currency without cents, such as VND.",
       "idempotency_conflict": "Request conflict: a previous submission may already have succeeded. Close and reopen to start a new entry.",
       "load_failed": "Could not load certificates portfolio.",
-      "rate_decimals": "Enter every rate with at most 2 decimals, e.g. 6.25."
+      "rate_decimals": "Enter every rate with at most 2 decimals, e.g. 6.25.",
+      "whole_amount": "Enter the amount as a whole number, without decimals."
     },
     "holdings": {
       "col_actions": "Actions",
@@ -4664,6 +4666,7 @@
     "stats": {
       "active_lots_count": "{count} active lots",
       "coupons_already_paid": "Coupons already paid: {amount}",
+      "hidden_amounts_hint": "Amounts are hidden. Choose Show numbers to see them.",
       "hidden_totals_hint": "Hidden while confidential lots are masked",
       "if_sold_today": "If sold today",
       "mixed_currencies_hint": "Not added up: these lots use different currencies",

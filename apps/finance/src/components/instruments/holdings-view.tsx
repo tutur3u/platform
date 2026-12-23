@@ -95,7 +95,9 @@ export function HoldingsView({
 
   const totalsHint = valuation?.hasMixedCurrencies
     ? t('stats.mixed_currencies_hint')
-    : t('stats.hidden_totals_hint');
+    : globalHidden && !valuation?.hasHiddenConfidentialLots
+      ? t('stats.hidden_amounts_hint')
+      : t('stats.hidden_totals_hint');
   const money = (
     amount: number | null | undefined,
     redacted = false,

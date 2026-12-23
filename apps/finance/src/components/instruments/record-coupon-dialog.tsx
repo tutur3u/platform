@@ -28,6 +28,12 @@ import type {
   WalletOption,
 } from './types';
 import { walletsInCurrency } from './wallet-options';
+import {
+  CentsNotice,
+  hasCents,
+  parseWholeAmount,
+  useCentsRefusal,
+} from './whole-amounts';
 
 interface RecordCouponDialogProps {
   lot: InstrumentLotRow | null;
@@ -63,6 +69,7 @@ function RecordCouponForm({
   onRecorded,
 }: RecordCouponDialogProps & { lot: InstrumentLotRow }) {
   const t = useTranslations('finance-instruments');
+  const centsRefusal = useCentsRefusal();
   const [payDate, setPayDate] = useState(() => todayIn());
   const [amountPerCert, setAmountPerCert] = useState('');
   const [receivingWalletId, setReceivingWalletId] = useState('');
@@ -78,12 +85,18 @@ function RecordCouponForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (hasCents(currency)) return;
+    const amount = parseWholeAmount(amountPerCert);
+    if (amount === null) {
+      setError(t('errors.whole_amount'));
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
       const payload = {
         pay_date: payDate,
-        amount_per_certificate: Math.round(Number(amountPerCert)),
+        amount_per_certificate: amount,
         receiving_wallet_id:
           receivingWalletId && receivingWalletId !== 'none'
             ? receivingWalletId
@@ -102,7 +115,7 @@ function RecordCouponForm({
         setError(
           res.status === 409
             ? (body?.message ?? t('errors.idempotency_conflict'))
-            : (body?.message ?? t('errors.action_failed'))
+            : (centsRefusal(body) ?? body?.message ?? t('errors.action_failed'))
         );
       } else {
         onOpenChange(false);
@@ -122,6 +135,7 @@ function RecordCouponForm({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
+      <CentsNotice currency={currency} />
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1">
           <Label htmlFor="cp-date">{t('dialogs.coupon_pay_date_label')}</Label>
@@ -139,6 +153,7 @@ function RecordCouponForm({
             id="cp-amt"
             type="number"
             min={1}
+            step="any"
             required
             value={amountPerCert}
             onChange={(e) => setAmountPerCert(e.target.value)}
@@ -185,7 +200,7 @@ function RecordCouponForm({
         >
           {t('actions.cancel')}
         </Button>
-        <Button type="submit" disabled={submitting}>
+        <Button type="submit" disabled={submitting || hasCents(currency)}>
           {t('actions.submit')}
         </Button>
       </DialogFooter>

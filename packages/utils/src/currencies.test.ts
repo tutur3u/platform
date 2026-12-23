@@ -3,7 +3,9 @@ import {
   getCurrencyConfig,
   getCurrencyLocale,
   isSupportedCurrency,
+  isWholeUnitCurrency,
   resolveSupportedCurrency,
+  SUPPORTED_CURRENCIES,
 } from './currencies';
 
 describe('resolveSupportedCurrency', () => {
@@ -29,5 +31,21 @@ describe('currency lookup normalization', () => {
     expect(isSupportedCurrency(' vnd ')).toBe(true);
     expect(getCurrencyLocale(' php ')).toBe('en-PH');
     expect(getCurrencyConfig(' eur ')?.code).toBe('EUR');
+  });
+});
+
+describe('isWholeUnitCurrency', () => {
+  it('accepts only the supported currencies without cents', () => {
+    const whole = SUPPORTED_CURRENCIES.map((c) => c.code).filter(
+      isWholeUnitCurrency
+    );
+    expect(whole).toEqual(['JPY', 'KRW', 'VND']);
+    expect(isWholeUnitCurrency(' vnd ')).toBe(true);
+  });
+
+  it('does not accept a currency it does not know', () => {
+    for (const code of ['', 'XYZ', 'BHD']) {
+      expect(isWholeUnitCurrency(code), code).toBe(false);
+    }
   });
 });

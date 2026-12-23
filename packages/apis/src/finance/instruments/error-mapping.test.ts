@@ -1,12 +1,28 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+interface CurrencyQuery {
+  eq: () => CurrencyQuery;
+  maybeSingle: () => Promise<unknown>;
+  select: () => CurrencyQuery;
+}
+
 const mocks = vi.hoisted(() => {
   const privateRpc = vi.fn();
   const getFinanceRouteContext = vi.fn();
   const withoutPermission = vi.fn();
 
+  // Every certificate in these tests is in dong.
+  const inDong: CurrencyQuery = {
+    eq: () => inDong,
+    maybeSingle: async () => ({
+      data: { currency: 'VND', lot_id: 'lot', product_id: 'product' },
+      error: null,
+    }),
+    select: () => inDong,
+  };
   const sbAdmin = {
     schema: vi.fn(() => ({
+      from: () => inDong,
       rpc: privateRpc,
     })),
   };

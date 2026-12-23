@@ -1,4 +1,5 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase';
+import { isWholeUnitCurrency } from '@tuturuuu/utils/currencies';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
@@ -236,6 +237,74 @@ export async function callPrivateInstrumentRpc<T>(
     ) => Promise<{ data: T | null; error: RpcErrorLike | null }>;
   };
   return privateClient.rpc(fnName, args);
+}
+
+/**
+ * Certificate amounts are stored and calculated as whole numbers, so a currency
+ * with cents would lose them. `code` lets a page say this in its own language.
+ */
+export function centsCurrencyResponse(currency: string): NextResponse {
+  return NextResponse.json(
+    {
+      code: 'currency_has_cents',
+      currency,
+      message: `Certificates cannot use ${currency} yet, because amounts with cents are not supported. Nothing was saved. Use a currency without cents, such as VND.`,
+    },
+    { status: 400 }
+  );
+}
+
+/** Where to look next, from a coupon to the currency of its product. */
+const CURRENCY_PATH = [
+  { column: 'lot_id', from: 'coupon', table: 'finance_instrument_coupons' },
+  { column: 'product_id', from: 'lot', table: 'finance_instrument_lots' },
+  { column: 'currency', from: 'product', table: 'finance_instrument_products' },
+] as const;
+
+interface CurrencyQuery {
+  eq: (column: 'id' | 'ws_id', value: string) => CurrencyQuery;
+  maybeSingle: () => PromiseLike<{
+    data: Record<string, string | null> | null;
+    error: RpcErrorLike | null;
+  }>;
+}
+
+/** The generated types do not know the instrument tables yet. */
+interface CurrencyClient {
+  from: (table: string) => { select: (column: string) => CurrencyQuery };
+}
+
+/**
+ * Refuses a money entry for a product in a currency with cents, and any entry
+ * whose currency cannot be read. Returns null when the entry may go on.
+ */
+export async function refuseCentsCurrency(
+  sbAdmin: TypedSupabaseClient,
+  wsId: string,
+  from: (typeof CURRENCY_PATH)[number]['from'],
+  id: string
+): Promise<NextResponse | null> {
+  const client = sbAdmin.schema('private') as unknown as CurrencyClient;
+  const start = CURRENCY_PATH.findIndex((step) => step.from === from);
+  let value = id;
+  for (const { column, table } of CURRENCY_PATH.slice(start)) {
+    const { data, error } = await client
+      .from(table)
+      .select(column)
+      .eq('ws_id', wsId)
+      .eq('id', value)
+      .maybeSingle();
+    if (error) return mapInstrumentRpcError(error);
+    const next = data?.[column];
+    if (!next) {
+      return NextResponse.json(
+        { message: 'Resource not found' },
+        { status: 404 }
+      );
+    }
+    value = next;
+  }
+  return isWholeUnitCurrency(value) ? null : centsCurrencyResponse(value);
 }
 
 export function detectFallingRates(

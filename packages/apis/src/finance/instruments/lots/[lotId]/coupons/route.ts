@@ -14,6 +14,7 @@ import {
   mapInstrumentRpcError,
   OptionalBoundedTextSchema,
   PositiveMoneySchema,
+  refuseCentsCurrency,
   sanitizeCouponMutationResponse,
 } from '../../../shared';
 
@@ -135,6 +136,14 @@ export async function POST(
   }
 
   const d = parsed.data;
+  const refused = await refuseCentsCurrency(
+    sbAdmin,
+    normalizedWsId,
+    'lot',
+    p.data.lotId
+  );
+  if (refused) return refused;
+
   const { data, error } = await callPrivateInstrumentRpc<
     Record<string, unknown> & { idempotent_replay?: boolean }
   >(sbAdmin, 'record_finance_instrument_coupon', {
@@ -200,6 +209,17 @@ export async function PATCH(
   }
 
   const d = parsed.data;
+  // The coupon is found by its own id, so its currency is read from there too.
+  if (d.decision === 'confirm_received') {
+    const refused = await refuseCentsCurrency(
+      sbAdmin,
+      normalizedWsId,
+      'coupon',
+      d.coupon_id
+    );
+    if (refused) return refused;
+  }
+
   const { data, error } = await callPrivateInstrumentRpc<
     Record<string, unknown>
   >(sbAdmin, 'resolve_finance_instrument_coupon_review', {

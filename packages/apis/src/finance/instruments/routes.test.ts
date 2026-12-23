@@ -16,9 +16,19 @@ const mocks = vi.hoisted(() => {
     maybeSingle: async () => ({ data: { value: 'VND' }, error: null }),
     select: () => workspaceCurrency,
   };
+  // Every certificate in these tests is in dong.
+  const inDong: ConfigQuery = {
+    eq: () => inDong,
+    maybeSingle: async () => ({
+      data: { currency: 'VND', lot_id: 'lot', product_id: 'product' },
+      error: null,
+    }),
+    select: () => inDong,
+  };
   const sbAdmin = {
     from: () => workspaceCurrency,
     schema: vi.fn(() => ({
+      from: () => inDong,
       rpc: privateRpc,
     })),
   };

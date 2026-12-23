@@ -14,6 +14,7 @@ import {
   mapInstrumentRpcError,
   OptionalBoundedTextSchema,
   QuantitySchema,
+  refuseCentsCurrency,
   sanitizeLotMutationResponse,
 } from '../shared';
 
@@ -123,6 +124,14 @@ export async function POST(
       { status: 403 }
     );
   }
+
+  const refused = await refuseCentsCurrency(
+    sbAdmin,
+    normalizedWsId,
+    'product',
+    d.product_id
+  );
+  if (refused) return refused;
 
   const { data, error } = await callPrivateInstrumentRpc<
     Record<string, unknown> & { idempotent_replay?: boolean }

@@ -14,6 +14,7 @@ import {
   mapInstrumentRpcError,
   NonNegativeMoneySchema,
   QuantitySchema,
+  refuseCentsCurrency,
   sanitizeDisposalMutationResponse,
 } from '../../../shared';
 
@@ -80,6 +81,14 @@ export async function POST(
   }
 
   const d = parsed.data;
+  const refused = await refuseCentsCurrency(
+    sbAdmin,
+    normalizedWsId,
+    'lot',
+    p.data.lotId
+  );
+  if (refused) return refused;
+
   const { data, error } = await callPrivateInstrumentRpc<
     Record<string, unknown> & { idempotent_replay?: boolean }
   >(sbAdmin, 'dispose_finance_instrument_lot', {

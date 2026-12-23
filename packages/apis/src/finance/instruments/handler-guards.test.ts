@@ -95,17 +95,25 @@ function call(handler: Handler, method: string, body: unknown = {}) {
   );
 }
 
-/** Records a rename and answers with `mocks.rename`. */
+/** Records a rename, and answers a currency lookup with dong. */
 function productTable(table: string) {
   const filters: Record<string, string> = {};
+  let renames = false;
   const query = {
     eq: (column: string, value: string) => {
       filters[column] = value;
       return query;
     },
-    maybeSingle: () => mocks.rename(table, filters),
+    maybeSingle: async () =>
+      renames
+        ? mocks.rename(table, filters)
+        : {
+            data: { currency: 'VND', lot_id: LOT, product_id: PRODUCT },
+            error: null,
+          },
     select: () => query,
     update: (names: Record<string, string>) => {
+      renames = true;
       Object.assign(filters, names);
       return query;
     },
@@ -258,7 +266,7 @@ describe('finance instruments handler guards', () => {
         face_value: 1000,
       });
 
-    for (const workspace of ['VND', 'USD']) {
+    for (const workspace of ['VND', 'JPY']) {
       workspaceCurrency(workspace);
       for (const asked of [undefined, workspace]) {
         mocks.rpc.mockClear();
@@ -268,7 +276,7 @@ describe('finance instruments handler guards', () => {
         });
       }
       mocks.rpc.mockClear();
-      const refused = await create('EUR');
+      const refused = await create('KRW');
       expect(refused.status).toBe(400);
       const { message } = await refused.json();
       expect(message).toContain(`This workspace uses ${workspace}`);
@@ -292,17 +300,17 @@ describe('finance instruments handler guards', () => {
       p_face_value: 100_000_000,
     });
 
-    workspaceCurrency('USD');
+    workspaceCurrency('JPY');
     mocks.rpc.mockClear();
     const refused = await create();
     expect(refused.status).toBe(400);
     expect((await refused.json()).message).toBe(
-      'Face value is required for a product in USD'
+      'Face value is required for a product in JPY'
     );
     expect(mocks.rpc).not.toHaveBeenCalled();
     expect((await create(1000)).status).toBe(201);
     expect(mocks.rpc.mock.lastCall?.[1]).toMatchObject({
-      p_currency: 'USD',
+      p_currency: 'JPY',
       p_face_value: 1000,
     });
   });
@@ -325,11 +333,8 @@ describe('finance instruments handler guards', () => {
         expect(message).toContain('has no default currency');
         expect(message).toContain('Settings > Finance > Default Currency');
       }
+      expect((await create('USD')).status).toBe(400);
       expect(mocks.rpc).not.toHaveBeenCalled();
-
-      // Dollars are what such a workspace shows, so asking for them is enough.
-      expect((await create('USD')).status).toBe(201);
-      expect(mocks.rpc.mock.lastCall?.[1]).toMatchObject({ p_currency: 'USD' });
     }
   );
 

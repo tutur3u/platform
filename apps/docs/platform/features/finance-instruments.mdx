@@ -21,11 +21,18 @@ later is refused the next time it is used.
 
 A new product uses the workspace's default currency, and any other is refused. For
 certificates in Vietnamese dong, first choose Vietnamese Dong in **Settings >
-Finance > Default Currency**. While a workspace has no default currency, a product
-is created only if you ask for US dollars by name. If the setting cannot be read,
-no product is created. Each refusal says what to change. A product in Vietnamese
+Finance > Default Currency**. While a workspace has no default currency, no
+product is created. The same is true if the setting cannot be read. Each refusal
+says what to change. A product in Vietnamese
 dong has a face value of 100,000,000 unless you give another. In any other
 currency the face value is required.
+
+Certificates work only in currencies without cents: Vietnamese dong, Japanese yen
+and South Korean won. Amounts are stored and calculated as whole numbers, so in
+US dollars or euros the cents of every return would be lost. In any other
+currency a new product, a new lot, a sale and a coupon are refused, both in the
+forms and by the API. A product that already uses such a currency can still be
+renamed, and its lots, sales and coupons can still be voided.
 
 People with permission to manage finance add a product from **Products**, next to
 **Add lot**. The form names the currency it uses. An existing product can be
@@ -43,7 +50,9 @@ covers two coupons, or the bank took a fee from a coupon, record each coupon at
 its full amount without a receiving wallet and without a linked transaction. The
 bank payment stays in the wallet as its own transaction and is not counted twice.
 
-A coupon's amount per certificate must be a whole number above zero. In a
+A coupon's amount per certificate must be a whole number above zero, and the
+amount received for a sale must be a whole number. An amount with decimals is
+refused, never rounded. In a
 series schedule, leave an amount you do not know yet empty.
 
 Interest rates have at most 2 decimals.
@@ -100,6 +109,8 @@ server records one id once, so the retry cannot create a second entry. Without
 
 - Database rules: `apps/database/supabase/tests/finance-instruments-integrity-guards.sql`
 - Forms and voids: `apps/finance/src/components/instruments/lot-dialogs.test.tsx`
+- Currencies with cents: `packages/apis/src/finance/instruments/cents-currency.test.ts` and
+  `apps/finance/src/components/instruments/whole-amounts.test.tsx`
 - Payoff chart, currencies and the coupon amount: `currency-and-curve.test.ts` beside the instrument
   routes, and `apps/finance/src/components/instruments/payoff-and-currency.test.tsx`
 - Dates, tables and limits: `calendar-and-tables.test.ts` beside the instrument

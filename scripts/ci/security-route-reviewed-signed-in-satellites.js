@@ -132,7 +132,7 @@ module.exports = {
       digest:
         'dbe30589d81dcb1e176745f53ac341f90085d9b6fadd7fac5873b6d6ea6d242e',
       scope:
-        'GET, POST, PATCH and DELETE require a Supabase cookie or access bearer or Finance/Platform app session (including Platform-target CLI access) and workspace access. GET needs manage_finance or view_transactions; the others need manage_finance. Every database call carries the checked workspace and the caller. PATCH and DELETE each find the record by its own id in that workspace; the certificate in the address is not compared. Confidential amounts are masked without view_confidential_amount.',
+        'GET, POST, PATCH and DELETE require a Supabase cookie or access bearer or Finance/Platform app session (including Platform-target CLI access) and workspace access. GET needs manage_finance or view_transactions; the others need manage_finance. Every database function gets the checked workspace and the caller. New money entries first read the certificate’s currency in the checked workspace and are refused if it has cents. PATCH and DELETE each find the record by its own id in that workspace; the certificate in the address is not compared. Confidential amounts are masked without view_confidential_amount.',
       imports: [
         ...certificatesImports,
         'packages/apis/src/finance/instruments/lots/[lotId]/coupons/route.ts',
@@ -144,7 +144,7 @@ module.exports = {
       digest:
         '3c277da4802eccd0a519bc276561e293a2eed5b217c36ecdded416196aa52011',
       scope:
-        'POST and DELETE require a Supabase cookie or access bearer or Finance/Platform app session (including Platform-target CLI access) and workspace access. Both need manage_finance. Every database call carries the checked workspace and the caller. DELETE finds the record by its own id in that workspace; the certificate in the address is not compared. Confidential amounts are masked without view_confidential_amount.',
+        'POST and DELETE require a Supabase cookie or access bearer or Finance/Platform app session (including Platform-target CLI access) and workspace access. Both need manage_finance. Every database function gets the checked workspace and the caller. New money entries first read the certificate’s currency in the checked workspace and are refused if it has cents. DELETE finds the record by its own id in that workspace; the certificate in the address is not compared. Confidential amounts are masked without view_confidential_amount.',
       imports: [
         ...certificatesImports,
         'packages/apis/src/finance/instruments/lots/[lotId]/dispose/route.ts',
@@ -168,7 +168,7 @@ module.exports = {
       digest:
         '7eae20ca2eb68dace675961b9ddd23e85c3c4de4dc38ad5a08a361a6f392951f',
       scope:
-        'GET and POST require a Supabase cookie or access bearer or Finance/Platform app session (including Platform-target CLI access) and workspace access. GET needs manage_finance or view_transactions; POST needs manage_finance, and create_confidential_transactions for a confidential certificate. Every database call carries the checked workspace and the caller. Confidential amounts are masked without view_confidential_amount.',
+        'GET and POST require a Supabase cookie or access bearer or Finance/Platform app session (including Platform-target CLI access) and workspace access. GET needs manage_finance or view_transactions; POST needs manage_finance, and create_confidential_transactions for a confidential certificate. Every database function gets the checked workspace and the caller. New money entries first read the certificate’s currency in the checked workspace and are refused if it has cents. Confidential amounts are masked without view_confidential_amount.',
       imports: [
         ...certificatesImports,
         'packages/apis/src/finance/instruments/lots/route.ts',

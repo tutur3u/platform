@@ -1,5 +1,6 @@
 import {
   isSupportedCurrency,
+  isWholeUnitCurrency,
   resolveSupportedCurrency,
 } from '@tuturuuu/utils/currencies';
 import { NextResponse } from 'next/server';
@@ -13,6 +14,7 @@ import {
 import {
   BoundedTextSchema,
   callPrivateInstrumentRpc,
+  centsCurrencyResponse,
   instrumentsDisabledResponse,
   isFinanceInstrumentsEnabled,
   mapInstrumentRpcError,
@@ -158,9 +160,13 @@ export async function POST(
     );
   }
   const currency = resolveSupportedCurrency(config?.value);
-  // Without a setting the workspace counts as dollars, which nobody chose. A
-  // certificate in another currency would be recorded in dollars unnoticed.
-  if (!isSupportedCurrency(config?.value ?? '') && d.currency !== currency) {
+  const hasDefault = isSupportedCurrency(config?.value ?? '');
+  const wanted = d.currency ?? (hasDefault ? currency : undefined);
+  if (wanted && !isWholeUnitCurrency(wanted)) {
+    return centsCurrencyResponse(wanted);
+  }
+  // Without a setting the workspace counts as dollars, which nobody chose.
+  if (!hasDefault) {
     return NextResponse.json(
       {
         message: `This workspace has no default currency, so no product was created. Choose one in ${CURRENCY_SETTING}, then try again.`,

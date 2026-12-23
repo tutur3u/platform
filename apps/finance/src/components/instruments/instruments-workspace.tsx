@@ -30,6 +30,7 @@ import type {
   ValuationResponse,
   WalletOption,
 } from './types';
+import { useCentsRefusal } from './whole-amounts';
 
 type InstrumentTab = 'holdings' | 'lot' | 'projection' | 'optimiser' | 'rates';
 
@@ -55,6 +56,7 @@ export function InstrumentsWorkspace({
   wallets = [],
 }: InstrumentsWorkspaceProps) {
   const t = useTranslations('finance-instruments');
+  const centsRefusal = useCentsRefusal();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<InstrumentTab>('holdings');
   const [portfolio, setPortfolio] = useState<PortfolioResponse>(
@@ -123,7 +125,8 @@ export function InstrumentsWorkspace({
       body: JSON.stringify({ coupon_id: couponId, decision }),
     });
     if (!res.ok) {
-      setError(t('errors.action_failed'));
+      const body = await res.json().catch(() => null);
+      setError(centsRefusal(body) ?? t('errors.action_failed'));
       return;
     }
     await refresh();

@@ -29,6 +29,7 @@ import type {
   WalletOption,
 } from './types';
 import { walletsInCurrency } from './wallet-options';
+import { CentsNotice, hasCents, useCentsRefusal } from './whole-amounts';
 
 interface AddLotDialogProps {
   open: boolean;
@@ -69,6 +70,7 @@ function AddLotForm({
   onCreated,
 }: Omit<AddLotDialogProps, 'open'>) {
   const t = useTranslations('finance-instruments');
+  const centsRefusal = useCentsRefusal();
   const [productId, setProductId] = useState(products[0]?.id ?? '');
   const [quantity, setQuantity] = useState('1');
   const [purchaseDate, setPurchaseDate] = useState(() => todayIn());
@@ -89,7 +91,7 @@ function AddLotForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!product) return;
+    if (!product || hasCents(product.currency)) return;
     setSubmitting(true);
     setError(null);
     try {
@@ -115,7 +117,7 @@ function AddLotForm({
         setError(
           res.status === 409
             ? (body?.message ?? t('errors.idempotency_conflict'))
-            : (body?.message ?? t('errors.action_failed'))
+            : (centsRefusal(body) ?? body?.message ?? t('errors.action_failed'))
         );
       } else {
         onOpenChange(false);
@@ -162,6 +164,7 @@ function AddLotForm({
           </SelectContent>
         </Select>
       </div>
+      <CentsNotice currency={product?.currency} />
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1">
           <Label htmlFor="lot-qty">{t('dialogs.quantity_label')}</Label>
@@ -274,7 +277,10 @@ function AddLotForm({
         >
           {t('actions.cancel')}
         </Button>
-        <Button type="submit" disabled={submitting || !product}>
+        <Button
+          type="submit"
+          disabled={submitting || !product || hasCents(product.currency)}
+        >
           {t('actions.submit')}
         </Button>
       </DialogFooter>

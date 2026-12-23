@@ -73,7 +73,7 @@ const PRODUCT: InstrumentProduct = {
   rounding_mode: 'half_up',
 };
 const WALLETS: WalletOption[] = [
-  { currency: 'USD', id: 'w-usd', name: 'Dollars', type: 'STANDARD' },
+  { currency: 'JPY', id: 'w-jpy', name: 'Yen', type: 'STANDARD' },
   { currency: 'VND', id: 'w-card', name: 'Card', type: 'CREDIT' },
   { currency: 'VND', id: 'w-vnd', name: 'Dong', type: 'STANDARD' },
 ];
@@ -192,21 +192,21 @@ describe('product form', () => {
   });
 
   it('asks for the face value outside dong and names the currency', () => {
-    show({ currency: 'USD' });
+    show({ currency: 'JPY' });
     fireEvent.click(screen.getByText('actions.manage_products'));
     expect(input('pr-face')?.value).toBe('');
     expect(input('pr-face')?.required).toBe(true);
-    expect(screen.getByText(/products.currency_notice.*USD/)).toBeTruthy();
+    expect(screen.getByText(/products.currency_notice.*JPY/)).toBeTruthy();
     expect([...selects()[0]!.options].map((o) => o.value)).toEqual([
       '',
-      'w-usd',
+      'w-jpy',
     ]);
   });
 
   it('says when no wallet can hold a new product', () => {
-    show({ currency: 'EUR' });
+    show({ currency: 'KRW' });
     fireEvent.click(screen.getByText('actions.manage_products'));
-    expect(screen.getByText(/products.no_wallet.*EUR/)).toBeTruthy();
+    expect(screen.getByText(/products.no_wallet.*KRW/)).toBeTruthy();
     submit();
     expect(writes()).toEqual([]);
   });

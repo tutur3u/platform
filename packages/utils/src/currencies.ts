@@ -106,6 +106,19 @@ export function resolveSupportedCurrency(
     : safeFallback;
 }
 
+/** The supported currencies that have no smaller unit such as cents. */
+const WHOLE_UNIT_CURRENCIES: readonly string[] = ['JPY', 'KRW', 'VND'];
+
+/**
+ * Check if every amount in a currency is a whole number.
+ *
+ * @param currency - The currency code to check
+ * @returns True only for a supported currency without cents
+ */
+export function isWholeUnitCurrency(currency: string): boolean {
+  return WHOLE_UNIT_CURRENCIES.includes(currency.trim().toUpperCase());
+}
+
 /**
  * Get the full configuration for a currency.
  *

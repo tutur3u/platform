@@ -113,7 +113,8 @@ export function LotDetailView({
   }, [curve, maxDay, redacted, valuation?.breakdown]);
 
   function missingCurveText() {
-    if (redacted) return t('stats.hidden_totals_hint');
+    if (lot?.is_redacted) return t('stats.hidden_totals_hint');
+    if (globalHidden) return t('stats.hidden_amounts_hint');
     if (lot?.status !== 'holding') return t('lot_detail.not_held');
     if (payoff.tooLarge) return t('lot_detail.curve_too_large');
     return t('lot_detail.curve_unavailable');

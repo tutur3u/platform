@@ -4488,9 +4488,11 @@
     },
     "errors": {
       "action_failed": "Không thể hoàn tất yêu cầu.",
+      "currency_has_cents": "Chứng chỉ chưa dùng được {currency}, vì chưa hỗ trợ số tiền có phần lẻ (như xu). Hãy dùng tiền tệ không có phần lẻ, chẳng hạn VND.",
       "idempotency_conflict": "Xung đột yêu cầu: lần gửi trước có thể đã thành công. Đóng và mở lại để tạo mục mới.",
       "load_failed": "Không thể tải danh mục chứng chỉ tiền gửi.",
-      "rate_decimals": "Nhập mỗi mức lãi suất với tối đa 2 chữ số thập phân, VD: 6.25."
+      "rate_decimals": "Nhập mỗi mức lãi suất với tối đa 2 chữ số thập phân, VD: 6.25.",
+      "whole_amount": "Nhập số tiền là số nguyên, không có phần thập phân."
     },
     "holdings": {
       "col_actions": "Thao tác",
@@ -4664,6 +4666,7 @@
     "stats": {
       "active_lots_count": "{count} lô đang nắm giữ",
       "coupons_already_paid": "Tổng lãi đã nhận: {amount}",
+      "hidden_amounts_hint": "Số tiền đang được ẩn. Chọn Hiển thị số liệu để xem.",
       "hidden_totals_hint": "Ẩn tổng khi có lô bảo mật bị che",
       "if_sold_today": "Giá trị nếu bán hôm nay",
       "mixed_currencies_hint": "Không cộng gộp: các lô dùng nhiều loại tiền tệ khác nhau",
