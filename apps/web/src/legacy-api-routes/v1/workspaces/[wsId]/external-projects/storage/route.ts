@@ -15,7 +15,6 @@ import type { StorageObject } from '@tuturuuu/types/primitives/StorageObject';
 import {
   sanitizeFilename,
   sanitizeFolderName,
-  sanitizePath,
 } from '@tuturuuu/utils/storage-path';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -25,6 +24,12 @@ import {
   isDriveSignedUpload,
 } from '@/lib/external-projects/drive-signed-upload';
 import { externalProjectSignedReadPath } from '@/lib/external-projects/signed-read-path';
+import {
+  sanitizeRelativePath,
+  splitRelativeEntryPath,
+  toRelativePath,
+  toScopedPath,
+} from '@/lib/external-projects/storage-paths';
 import {
   MALFORMED_IMAGE_MESSAGE,
   sanitizeExternalProjectUpload,
@@ -71,46 +76,6 @@ const deleteEntrySchema = z.object({
 
 function getExternalProjectStoragePrefix(access: ExternalProjectAccess) {
   return posix.join('external-projects', access.binding.adapter ?? 'shared');
-}
-
-function toScopedPath(prefix: string, relativePath = '') {
-  return relativePath ? posix.join(prefix, relativePath) : prefix;
-}
-
-function toRelativePath(prefix: string, scopedPath: string) {
-  if (scopedPath === prefix) {
-    return '';
-  }
-
-  const prefixWithSlash = `${prefix}/`;
-  return scopedPath.startsWith(prefixWithSlash)
-    ? scopedPath.slice(prefixWithSlash.length)
-    : scopedPath;
-}
-
-function sanitizeRelativePath(path: string) {
-  return sanitizePath(path);
-}
-
-function splitRelativeEntryPath(path: string) {
-  const sanitizedPath = sanitizeRelativePath(path);
-
-  if (!sanitizedPath) {
-    return null;
-  }
-
-  const name = posix.basename(sanitizedPath);
-  const parentPath = posix.dirname(sanitizedPath);
-
-  if (!name || name === '.' || name === '..') {
-    return null;
-  }
-
-  return {
-    name,
-    parentPath: parentPath === '.' ? '' : parentPath,
-    path: sanitizedPath,
-  };
 }
 
 function sanitizeEntryName(
