@@ -46,7 +46,7 @@ const evaluate = (value = input()) =>
 test('explicit profile retains foundation171 and requires journal48 plus repair61', () => {
   const profile = selectEmployeeComposedProfile(name);
   assert.equal(profile.baseSourceSha, base);
-  assert.equal(profile.sourceFiles.length, 40);
+  assert.equal(profile.sourceFiles.length, 36);
   assert.deepEqual(
     profile.packets.map(({ file, assertions }) => [file, assertions]),
     [
@@ -66,6 +66,16 @@ test('explicit profile retains foundation171 and requires journal48 plus repair6
     ]
   );
   assert.equal(Object.hasOwn(profile, 'sourceSha'), false);
+});
+
+test('profile pins employee sources only, no files shared with other work', () => {
+  const { sourceFiles } = selectEmployeeComposedProfile(name);
+  assert.deepEqual(
+    sourceFiles
+      .map(({ path }) => path)
+      .filter((path) => !path.split('/').at(-1).includes('employee')),
+    []
+  );
 });
 
 for (const bad of [

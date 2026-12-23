@@ -15,7 +15,9 @@ function freeze(value) {
 
 // Frozen source bytes only. These hashes are never database catalog hashes.
 // SQL2 ba3931b1, journal9 2904ec9f, supplier4 ee8d6b60, shared16 82a56175.
-// Original84ec canonical migrations, foundation packets and lock are retained.
+// Original84ec canonical migrations and foundation packets are retained. Files
+// shared with other work, such as generated docs and the lockfile, stay out:
+// they change for reasons that have nothing to do with employees.
 const sourceFiles = [
   [
     'apps/database/supabase/migrations/20261011002107_employee_creation_identity.sql',
@@ -64,14 +66,6 @@ const sourceFiles = [
   [
     'apps/database/supabase/tests/employee-signup-guards.sql',
     'eb1e0d9b7c29177a675b8e58113ba912077fd8aa3c318761d082b1d31d2f2f66',
-  ],
-  [
-    'apps/docs/platform/applications/infrastructure.mdx',
-    '4eaf4ad6d1fabf8c6e4ac487bba0ae53b520783bc7520b1f94185e30885480d5',
-  ],
-  [
-    'apps/docs/reference/repository/catalog.mdx',
-    '64bb6a8e1971581d05cef42e22228406013ff2bbce3dd3f743e73783b60bde1d',
   ],
   [
     'apps/admin/src/lib/internal-accounts/employee-creation-database-readiness.ts',
@@ -144,14 +138,6 @@ const sourceFiles = [
   [
     'apps/web/src/lib/infrastructure/employee-creation-supplier.ts',
     'e2cfc992173decb26feb6cd76ecbc80642f3650f7a96b94cee8317ea24be5759',
-  ],
-  [
-    'bun.lock',
-    '2c1db57eae3a77096d1ed000c2fc8bb211e5bf5132f429def3e785e9bd31b378',
-  ],
-  [
-    'packages/inventory-core/package.json',
-    '1a9b35154f0894707055c1e5bf1cb675776f76daf35a599a6f015acb39a9decb',
   ],
   [
     'packages/inventory-core/src/lib/infrastructure/employee-sql/employee-creation-database-readiness.ts',
