@@ -3,7 +3,10 @@ import { gzipSync } from 'node:zlib';
 import type { ExternalProjectDeliveryPayload } from '@tuturuuu/types';
 
 /** The database refuses a stored event payload above this many bytes. */
-export const PUBLICATION_EVENT_MAX_BYTES = 262_144;
+export const PUBLICATION_EVENT_LIMIT_BYTES = 262_144;
+
+/** Leaves room for numbers PostgreSQL writes out longer, such as 1e-7. */
+export const PUBLICATION_EVENT_MAX_BYTES = PUBLICATION_EVENT_LIMIT_BYTES - 4096;
 
 /** Stands in for the entry when it is too large to store as it is. */
 export type PublicationEventSnapshot = {
@@ -21,9 +24,8 @@ export type PublicationEventPayload = ExternalProjectDeliveryPayload & {
 };
 
 /**
- * The most bytes PostgreSQL needs for the value as `jsonb::text`, which writes
- * a space after every separator. Commas and colons inside strings are counted
- * too, so the answer is never too low.
+ * An upper estimate of the value's size as `jsonb::text`, which writes a space
+ * after every separator. Commas and colons inside strings are counted too.
  */
 export function storedJsonBytes(value: unknown) {
   const text = JSON.stringify(value);
@@ -66,5 +68,9 @@ export function publicationEventPayload(
   };
   return storedJsonBytes(compressed) <= PUBLICATION_EVENT_MAX_BYTES
     ? compressed
-    : { ...compressed, snapshot: { ...summary, encoding: 'omitted' } };
+    : {
+        ...compressed,
+        relationDefinitions: undefined,
+        snapshot: { ...summary, encoding: 'omitted' },
+      };
 }

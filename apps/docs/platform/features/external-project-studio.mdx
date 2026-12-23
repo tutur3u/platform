@@ -83,9 +83,12 @@ Publishing commits the entry status, delivery event, and revision proof in one
 database transaction. A retry reuses a complete receipt for the current
 revision. If an older publish left the entry without its event or proof, the
 retry records a complete revision for the same entry.
-Each publication event stores the project's delivery snapshot, including media
-references. The event payload is limited to 256 KiB of stored JSON text. If
-the snapshot exceeds that limit, the publication transaction rolls back.
+Each publication event stores the delivery snapshot of the entry it is about,
+including media references, and never the rest of the project. An event payload
+holds up to 256 KiB of stored JSON text. An entry that does not fit is stored as
+gzip data in `snapshot`. If the compressed data does not fit either, `snapshot`
+holds only the entry's size and SHA-256 digest, from which the content cannot be
+restored. The size of an entry never stops its publication.
 For older uploads without a saved selection, use Set as Cover for an existing
 image or add the gallery and audio items again before republishing.
 

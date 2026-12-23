@@ -577,6 +577,21 @@ describe('CMS publication settlement', () => {
     }
   );
 
+  it('publishes an entry larger than a stored event may be', async () => {
+    const { admin, entry, events } = database();
+    entry.profile_data = { text: 'A long story. '.repeat(40_000) };
+    const published = await publishWorkspaceExternalProjectEntry(
+      { ...input, eventKind: 'publish' },
+      admin
+    );
+    expect(published.status).toBe('published');
+    expect(events[0]?.payload).toMatchObject({
+      collections: [],
+      snapshot: { encoding: 'gzip-base64' },
+    });
+    expect(JSON.stringify(events[0]?.payload).length).toBeLessThan(262_144);
+  });
+
   it('preserves the draft when the atomic RPC refuses and retains safe diagnostics', async () => {
     const { admin, entry, events, proofs, rpc, updateEntry } = database();
     rpc.mockReturnValueOnce({
