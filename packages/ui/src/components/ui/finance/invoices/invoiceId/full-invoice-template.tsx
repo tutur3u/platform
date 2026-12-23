@@ -167,17 +167,17 @@ export function FullInvoiceTemplate({
               {t('invoices.description')}
             </th>
             <th
-              className={`py-2 text-right ${isDarkPreview ? 'text-foreground/70' : 'text-black'}`}
+              className={`py-2 pl-3 text-right ${isDarkPreview ? 'text-foreground/70' : 'text-black'}`}
             >
               {t('invoices.quantity')}
             </th>
             <th
-              className={`py-2 text-right ${isDarkPreview ? 'text-foreground/70' : 'text-black'}`}
+              className={`py-2 pl-3 text-right ${isDarkPreview ? 'text-foreground/70' : 'text-black'}`}
             >
               {t('invoices.price')}
             </th>
             <th
-              className={`py-2 text-right ${isDarkPreview ? 'text-foreground/70' : 'text-black'}`}
+              className={`py-2 pl-3 text-right ${isDarkPreview ? 'text-foreground/70' : 'text-black'}`}
             >
               {t('invoices.total')}
             </th>
@@ -192,12 +192,12 @@ export function FullInvoiceTemplate({
                 {product.product_name}
               </td>
               <td
-                className={`py-2 text-right ${isDarkPreview ? 'text-foreground/70' : 'text-black'}`}
+                className={`py-2 pl-3 text-right ${isDarkPreview ? 'text-foreground/70' : 'text-black'}`}
               >
                 {product.amount}
               </td>
               <td
-                className={`py-2 text-right ${isDarkPreview ? 'text-foreground/70' : 'text-black'}`}
+                className={`py-2 pl-3 text-right ${isDarkPreview ? 'text-foreground/70' : 'text-black'}`}
               >
                 <FinanceDisplayAmount
                   value={formatCurrency(product.price, currency, undefined, {
@@ -206,7 +206,7 @@ export function FullInvoiceTemplate({
                 />
               </td>
               <td
-                className={`py-2 text-right ${isDarkPreview ? 'text-foreground/70' : 'text-black'}`}
+                className={`py-2 pl-3 text-right ${isDarkPreview ? 'text-foreground/70' : 'text-black'}`}
               >
                 <FinanceDisplayAmount
                   value={formatCurrency(
