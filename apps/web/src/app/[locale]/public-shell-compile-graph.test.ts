@@ -252,7 +252,6 @@ const legalIconBoundarySources = [
   source('src/components/legal/third-party-services-section.tsx'),
   source('src/data/legal/acceptable-use-sections.tsx'),
   source('src/data/legal/community-guidelines-sections.tsx'),
-  source('src/data/legal/privacy-sections.tsx'),
   source('src/data/legal/terms-sections.tsx'),
 ] as const;
 const canonicalLegalConfigSource = source(
