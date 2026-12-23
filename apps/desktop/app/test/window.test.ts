@@ -34,14 +34,20 @@ async function openWindow(t: test.TestContext, start = at('/personal')) {
     for (const contents of seen.contents) contents.close();
   });
   await signIn('anna');
+  const isBar = ({ preferences }: FakeContents) =>
+    preferences.partition === 'app-bar';
+  const bar = seen.contents.find(isBar);
+  assert.ok(bar);
+  /** Clicks an app in the bar, which then holds the keyboard. */
+  const press = (name: string) => bar.ipc.emit('bar:open', {}, name);
   /** The web pages in the order they opened. */
   const page = (index: number) => {
-    const found = seen.contents.filter(({ url }) => !url.startsWith('data:'));
+    const found = seen.contents.filter((contents) => !isBar(contents));
     assert.ok(found[index], `page ${index}`);
     return found[index];
   };
   await page(0).draw();
-  return { app, page, text };
+  return { app, bar, page, press, text };
 }
 
 /** Lets a load that has started arrive. */
@@ -202,4 +208,79 @@ test('camera and microphone only for the page in front', async (t) => {
   await page(3).draw();
   await tick();
   assert.deepEqual(answers, [false, true]);
+});
+
+test('the bar closes Meet when another app is chosen before it has drawn', async (t) => {
+  const { app, page, press } = await openWindow(t);
+  const choices = [
+    () => press('drive'),
+    () => app.openApp('calendar'),
+    // The app already in front counts as a choice too.
+    () => press('platform'),
+  ];
+  for (const [index, choose] of choices.entries()) {
+    const meet = 1 + index * 2;
+    press('meet');
+    await tick();
+    assert.equal(
+      page(meet).url,
+      at('/meet/personal/meetings?source=sidebar-apps')
+    );
+    // The same button again does not start over.
+    press('meet');
+    assert.equal(page(meet).destroyed, false);
+    choose();
+    await tick();
+    assert.equal(page(meet).destroyed, true);
+  }
+  assert.equal(await app.inFront(real(page(0))), true);
+});
+
+test('a click in the bar leaves the keyboard with the page', async (t) => {
+  const { bar, page, press } = await openWindow(t);
+  assert.equal(bar.preferences.focusOnNavigation, false);
+  const before = page(0).focused;
+  press('platform');
+  assert.equal(page(0).focused, before + 1);
+  press('mail');
+  await tick();
+  assert.equal(page(0).focused, before + 2);
+  assert.equal(page(1).focused, 0);
+  await page(1).draw();
+  assert.equal(page(1).focused, 1);
+  assert.equal(bar.focused, 0);
+});
+
+test('the bar keeps the workspace and unsaved text through Meet', async (t) => {
+  const { page, press } = await openWindow(t, at('/wiki/w2/page'));
+  page(0).unsaved = true;
+  press('meet');
+  await tick();
+  await page(1).draw();
+  assert.equal(page(0).unsaved, true);
+  press('drive');
+  await tick();
+  assert.equal(seen.questions, 0);
+  assert.equal(page(1).url, launch('/drive/w2'));
+  assert.equal(page(0).destroyed, false);
+});
+
+test('the bar asks before unsaved text in Meet is lost', async (t) => {
+  const { app, page, press } = await openWindow(t);
+  press('meet');
+  await tick();
+  await page(1).draw();
+  page(1).unsaved = true;
+  seen.answer = 0;
+  press('platform');
+  await tick();
+  assert.equal(seen.questions, 1);
+  assert.equal(await app.inFront(real(page(1))), true);
+  seen.answer = 1;
+  press('platform');
+  await tick();
+  assert.equal(seen.questions, 2);
+  assert.equal(page(1).destroyed, true);
+  await tick();
+  assert.equal(await app.inFront(real(page(0))), true);
 });

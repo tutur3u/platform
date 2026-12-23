@@ -1,9 +1,10 @@
 import type { MenuItemConstructorOptions } from 'electron';
-import { PRODUCT_NAME, QUICK_LINKS } from './config.ts';
+import { BAR_APPS, type BarApp } from './app-bar.ts';
+import { PRODUCT_NAME } from './config.ts';
 import type { Strings } from './strings.ts';
 
 export type MenuActions = {
-  open(url: string): void;
+  open(app: BarApp): void;
   back(): void;
   forward(): void;
   reload(): void;
@@ -46,10 +47,10 @@ export function menuTemplate(
           click: () => actions.forward(),
         },
         { type: 'separator' },
-        ...QUICK_LINKS.map(({ id, url, accelerator }) => ({
-          label: text[id],
-          accelerator,
-          click: () => actions.open(url),
+        ...BAR_APPS.map((app, index) => ({
+          label: text[app],
+          ...(index < 9 && { accelerator: `CmdOrCtrl+${index + 1}` }),
+          click: () => actions.open(app),
         })),
       ],
     },

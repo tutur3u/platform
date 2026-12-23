@@ -114,6 +114,10 @@ export class FakeContents extends EventEmitter {
     this.focused += 1;
   }
   setWindowOpenHandler() {}
+  session = {
+    setPermissionRequestHandler() {},
+    setPermissionCheckHandler() {},
+  };
 }
 
 export class WebContentsView {

@@ -8,6 +8,8 @@ import {
   shell,
   type WebContents,
 } from 'electron';
+import { BAR_WIDTH, type BarApp, barAddress, barAppAt } from './app-bar.ts';
+import { createBarView } from './bar-view.ts';
 import {
   BROWSER_SIGN_IN_READY,
   PRODUCT_NAME,
@@ -29,6 +31,7 @@ import { type PageEvents, WebPage } from './web-page.ts';
 export type AppWindow = {
   window: BaseWindow;
   open(url: string): void;
+  openApp(app: BarApp): void;
   reload(): void;
   back(): void;
   forward(): void;
@@ -82,7 +85,13 @@ export function createAppWindow({
   /** Fills the window; pages behind keep the size, so they return in place. */
   const layOut = () => {
     const { width, height } = window.getContentBounds();
-    for (const { view } of pages) view.setBounds({ x: 0, y: 0, width, height });
+    // The sign-in pages have the window to themselves.
+    const x = front && barAppAt(front.url()) ? BAR_WIDTH : 0;
+    bar.view.setBounds({ x: 0, y: 0, width: BAR_WIDTH, height });
+    for (const page of pages) {
+      const left = page === front ? x : BAR_WIDTH;
+      page.view.setBounds({ x: left, y: 0, width: width - left, height });
+    }
   };
 
   const showTitle = () =>
@@ -105,7 +114,39 @@ export function createAppWindow({
     if (window.isFocused()) page.contents.focus();
     showTitle();
     answerTurns(page, true);
+    layOut();
+    showBar();
   };
+
+  /** `opening` is marked at once; its page follows when it has drawn. */
+  const showBar = (opening?: string) =>
+    bar.update(opening ?? barAppAt(front?.url() ?? ''), colour);
+
+  const openApp = (app: BarApp) => {
+    const page = active();
+    if (!page) return;
+    // Typing goes on in the page, not in the bar.
+    if (window.isFocused()) front?.contents.focus();
+    if (barAppAt(page.url()) === app) {
+      // Back to where the person is, over an app still loading.
+      apps.stayOn(page);
+      showBar();
+      return;
+    }
+    showBar(app);
+    apps.open(barAddress(app, apps.workspace));
+  };
+
+  const bar = createBarView({
+    text,
+    locale,
+    open: openApp,
+    hover(app) {
+      const page = active();
+      if (page) apps.hover(page, app ? barAddress(app, apps.workspace) : '');
+    },
+  });
+  window.contentView.addChildView(bar.view);
 
   /** The reload clears the pressed button, so the email field works again. */
   const suggestEmailCode = (page: WebPage) =>
@@ -150,7 +191,12 @@ export function createAppWindow({
   };
 
   const events: PageEvents = {
-    arrived: (page, newDocument) => apps.arrived(page, newDocument),
+    arrived(page, newDocument) {
+      apps.arrived(page, newDocument);
+      if (page !== front) return;
+      layOut();
+      showBar();
+    },
     mayNavigate(page, url) {
       const ask = page.askBeforeLeaving;
       page.askBeforeLeaving = false;
@@ -161,6 +207,7 @@ export function createAppWindow({
     mayRedirect(page, url) {
       if (apply(page, decideNavigation(url))) return true;
       apps.drop(page);
+      showBar();
       return false;
     },
     popup(page, url, referrerUrl) {
@@ -182,6 +229,7 @@ export function createAppWindow({
     colour(value) {
       colour = value;
       window.setBackgroundColor(value);
+      showBar();
     },
     failed(page) {
       if (apps.isWanted(page)) return true;
@@ -209,6 +257,7 @@ export function createAppWindow({
         raise(page);
       }
       const leave = confirmLeaving();
+      if (!leave) showBar();
       if (closing && !leave) stay(page);
       else if (closing) closing = setTimeout(closePages, CLOSE_LIMIT_MS);
       return leave;
@@ -283,6 +332,7 @@ export function createAppWindow({
   window.on('closed', () => {
     cookies.removeListener('changed', onCookie);
     app.removeListener('before-quit', onQuit);
+    bar.close();
     if (closing) clearTimeout(closing);
     // Closing the pages held the quit back; go on with it.
     if (quitting) app.quit();
@@ -295,6 +345,7 @@ export function createAppWindow({
       const page = active();
       if (page && apply(page, decideNavigation(url))) apps.open(url);
     },
+    openApp,
     reload: () => active()?.refresh(),
     back() {
       if (!active()?.back()) apps.back();

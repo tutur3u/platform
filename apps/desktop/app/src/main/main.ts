@@ -57,7 +57,10 @@ function start(): void {
   Menu.setApplicationMenu(
     Menu.buildFromTemplate(
       menuTemplate(text, {
-        open: (url) => showWindow(url),
+        open(app) {
+          showWindow();
+          appWindow?.openApp(app);
+        },
         back: () => appWindow?.back(),
         forward: () => appWindow?.forward(),
         reload: () => appWindow?.reload(),

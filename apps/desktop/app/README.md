@@ -49,6 +49,10 @@ Run these in this directory, on a host where builds are allowed.
   back to the front. Meet never stays open behind another app, also when it is
   left before it has drawn. A page loading out of sight never takes the
   keyboard.
+- **App bar** (`app-bar.ts`, `bar-view.ts`, `bar.cts`): the column of apps on
+  the left belongs to the app, so no page load moves it. Its page has no script,
+  no network and its own session in memory. It can name one app from a fixed
+  list; the main process makes the address. Sign-in pages hide it.
 - **Page messages** (`preload.cts`): the page's isolated side reports that it
   has drawn, with its background colour. The web app cannot reach this.
 - **Updates** (`updater.ts`): only from the `desktop-nightly-*` releases of

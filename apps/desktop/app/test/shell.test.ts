@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { BAR_APPS } from '../src/main/app-bar.ts';
 import {
   BUNDLE_ID,
   PRODUCT_NAME,
   PROTOCOL_SCHEME,
-  QUICK_LINKS,
   SESSION_PARTITION,
   START_URL,
   UPDATE_FEED_URL,
@@ -42,10 +42,10 @@ test('an update keeps the place where the sign-in is stored', () => {
   assert.ok(isFirstPartyUrl(START_URL));
 });
 
-test('the Go menu opens each quick link and history action', () => {
+test('the Go menu opens each app of the bar and each history action', () => {
   const calls: string[] = [];
   const template = menuTemplate(stringsFor('en'), {
-    open: (url) => calls.push(url),
+    open: (app) => calls.push(app),
     back: () => calls.push('back'),
     forward: () => calls.push('forward'),
     reload: () => calls.push('reload'),
@@ -55,19 +55,9 @@ test('the Go menu opens each quick link and history action', () => {
   );
   for (const item of items)
     if (item.click) (item.click as unknown as () => void)();
-  assert.deepEqual(calls, [
-    'reload',
-    'back',
-    'forward',
-    'https://tuturuuu.com/',
-    'https://finance.tuturuuu.com/',
-    'https://forms.tuturuuu.com/',
-    'https://meet.tuturuuu.com/',
-    'https://tuturuuu.com/tasks',
-  ]);
+  assert.deepEqual(calls, ['reload', 'back', 'forward', ...BAR_APPS]);
   const accelerators = items.flatMap(({ accelerator }) => accelerator ?? []);
   assert.equal(new Set(accelerators).size, accelerators.length);
-  assert.ok(QUICK_LINKS.every(({ url }) => isFirstPartyUrl(url)));
 });
 
 test('only a failed main-frame load shows the offline page', () => {

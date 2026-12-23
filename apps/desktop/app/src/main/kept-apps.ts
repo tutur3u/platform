@@ -92,6 +92,15 @@ export class KeptApps {
     return this.#active?.page ?? null;
   }
 
+  /** The workspace in use. Meet and the list of apps do not name one. */
+  get workspace(): string | null {
+    for (const { page } of this.#entries) {
+      const workspace = placeOf(page.url())?.workspace;
+      if (workspace) return workspace;
+    }
+    return null;
+  }
+
   get size(): number {
     return this.#entries.length;
   }

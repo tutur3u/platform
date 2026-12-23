@@ -45,19 +45,3 @@ export const UPDATE_RELEASES_URL =
 export const UPDATE_FEED_URL: string | null =
   `${UPDATE_RELEASES_URL}latest/releases.json`;
 export const UPDATE_INTERVAL_MS = 60 * 60 * 1000;
-
-export const QUICK_LINKS = [
-  { id: 'home', url: `${APP_ORIGIN}/`, accelerator: 'CmdOrCtrl+1' },
-  {
-    id: 'finance',
-    url: 'https://finance.tuturuuu.com/',
-    accelerator: 'CmdOrCtrl+2',
-  },
-  {
-    id: 'forms',
-    url: 'https://forms.tuturuuu.com/',
-    accelerator: 'CmdOrCtrl+3',
-  },
-  { id: 'meet', url: `${MEET_ORIGIN}/`, accelerator: 'CmdOrCtrl+4' },
-  { id: 'tasks', url: `${APP_ORIGIN}/tasks`, accelerator: 'CmdOrCtrl+5' },
-] as const;
