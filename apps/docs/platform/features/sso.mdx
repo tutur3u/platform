@@ -32,23 +32,37 @@ exception:
 
 - **Exact domain.** The part after the last `@` must equal one of the client's
   approved domains. Subdomains and look-alike domains are refused. Set the Claude
-  client to the company domain alone.
-- **Confirmed address.** An unconfirmed address is refused.
+  client to the company domain alone. A manager can edit that setting, so the
+  signer also compares the address with its own list, `emailDomains` in
+  [`SSO_SIGNER_KEYS`](/platform/features/sso-signer-worker), which only a
+  deployment changes. An address must pass both.
+- **Confirmed address.** An unconfirmed address is refused, and so is an account
+  that signs in to Tuturuuu through another identity provider. A confirmed address
+  does not always prove control of the mailbox: an administrator who creates an
+  account can mark its address as confirmed.
 - **Named person.** The person needs an active assignment and current MEMBER
   status. Everyone else is refused, whatever their address.
 - **Approved address.** Only a manager's action approves an address. Assigning a
   person sends the confirmed address the roster shows and approves exactly that
-  one; if it has changed, or none is confirmed, the assignment is refused. If
+  one; if it has changed, none is confirmed, or it is outside the approved
+  domains, the assignment is refused. If
   the address changes later, sign-in is refused until a manager approves the
   exact new address. A migration, a rollback or an assignment written without
   an address approves nothing.
 - **No reuse.** An address belongs to one person per client. A replaced address
   is never accepted again, for anyone, including after the account is deleted.
+  To hold that, the client keeps every address it approved until the client or its
+  workspace is deleted. A new client starts without this record, so edit the
+  existing client instead of creating another for the same service provider.
 - **Names.** Given and family name are both required. A person who lacks one is
   asked for it on the consent page; Tuturuuu never derives or guesses it.
 
 The database enforces the assignment and address rules when it consumes a
-transaction, and the signer reads them again through its own connection.
+transaction, and the signer reads them again through its own connection. These
+checks catch a Web Worker with wrong or stale data. They do not stop a holder of
+the service-role key, who can change accounts and call the management functions
+directly; the signer's key map, daily budget and stop fence still limit what such
+a caller gets signed.
 Regression coverage: `apps/database/supabase/tests/sso-pilot-readiness.sql`,
 `packages/sso/src/__tests__/policy.test.ts` and
 `apps/web/src/app/api/v1/sso/pilot.test.ts`.
@@ -453,17 +467,23 @@ contains public certificates only.
 2. Obtain separate authorization for one nonpersonal workspace, named MEMBERs,
    company domains and Claude parent connection. Confirm the actual WorkOS
    entity ID, ACS, request-signature mode, NameID policy and attribute mapping.
-   Set the approved domains to the company domain alone.
+   Set the approved domains to the company domain alone. Confirm outside
+   Tuturuuu that each named person controls their mailbox. Edit this client for
+   later changes; do not recreate it.
    Keep Claude enforcement/JIT off and preserve an Owner recovery path.
 3. Through the trusted operator boundary, provision a dedicated RSA key as a
    signer Worker secret, bind its kid to the client, and configure the request
-   key, permit key, transaction secret and limiter. List the certificate's
+   key, permit key, transaction secret and limiter. Set the kid's `emailDomains`
+   in `SSO_SIGNER_KEYS` to the company domain alone. List the certificate's
    fingerprint in `SSO_SAML_TRUSTED_CERTIFICATES` for that client, computed from
    the certificate itself:
    `openssl x509 -in cert.pem -outform DER | openssl dgst -sha256 -r`. Then
    register and promote the public certificate on the management page. Verify the approved email,
    assignment and current MFA for each named person.
-4. Enable only the authorized pilot configuration after these gates. Fetch
+4. Right before enabling, read back the client's approved domains and the signer's
+   `emailDomains`, and list who holds `manage_sso_clients`, directly or through a
+   role.
+   Enable only the authorized pilot configuration after these gates. Fetch
    metadata from the canonical host and verify issuer, endpoint and certificate
    fingerprint against the listed one. If Claude's setup portal accepts a pasted
    certificate, paste it, and leave automatic metadata refresh off for the pilot.
@@ -474,6 +494,9 @@ contains public certificates only.
    stop: add that exact origin in a reviewed change with evidence, never a wider
    source. The post also arrives with `Origin: null`, because that page sends no
    referrer; confirm that the ACS accepts it.
+   Check in the first test that Claude's session lasts: the assertion's
+   `SessionNotOnOrAfter` is about two minutes after signing, and a service provider
+   may end its session then.
    Then run Test SSO and
    normal sign-in, then denial, stale/removed MFA, unassigned/guest/removed-member,
    expired/replayed request and disable cases. Retain private redacted correlation
@@ -559,7 +582,8 @@ permission and MEMBER checks apply to every management API and service RPC.
 The public-key panel shows kid, status, public certificate, validity and creation,
 activation, retirement and revocation timestamps. A manager can register and
 promote a certificate the deployment lists, and revoke any of them; each change needs a
-fresh MFA proof and the expected revision. The panel and its API accept no private
+fresh MFA proof and the expected revision. Reading the page needs
+`manage_sso_clients` but no recent MFA proof. The panel and its API accept no private
 key: provisioning one in the signer remains a trusted operator operation. The latest 50 audit events expose
 only event id/type, policy revision and time, excluding raw assertions, email,
 actor/session/transaction identifiers and private material. A prepared signed
@@ -575,7 +599,7 @@ All new handlers live in `apps/web/src/app/api/v1/workspaces/[wsId]/sso/`:
 | --- | --- |
 | `GET /clients` | Authorized clients and current server global flag |
 | `POST /clients` | Validated, disabled application creation |
-| `GET /clients/{clientId}` | MEMBER assignment roster, public keys, 50 sanitized audit events and canonical setup URLs |
+| `GET /clients/{clientId}` | MEMBER assignment roster with confirmed email addresses, public keys, 50 sanitized audit events and canonical setup URLs |
 | `PATCH /clients/{clientId}` | Revision-checked SP trust update; explicit confirmation required if enabled |
 | `PUT /clients/{clientId}/activation` | Revision-checked enable or disable; enable requires explicit confirmation |
 | `PUT /clients/{clientId}/assignments` | Revision-checked MEMBER assignment, which approves the exact confirmed address sent with it, or revocation |
