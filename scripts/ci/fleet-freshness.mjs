@@ -29,6 +29,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { PRODUCTION_FLEET } from './production-fleet.mjs';
 import { liveMountHeld } from './serving-workers-apps.mjs';
+import { otherBuildApp } from './serving-workers-identity.mjs';
 
 const SHA = /^[0-9a-f]{40}$/;
 const RED = new Set(['STALE', 'FAILED', 'UNKNOWN', 'EXPIRED']);
@@ -64,7 +65,8 @@ export function readReceipts(dir) {
 
 /**
  * One app's verdict. `live` is the build the public identity reports (null
- * when unreadable); `equivalent(live)` says whether the app's inputs are
+ * when unreadable); `answeredBy` is the other app that answered instead, whose
+ * build says nothing about this one; `equivalent(live)` says whether the app's inputs are
  * unchanged between that build and the round SHA. For an app behind a
  * `liveMountGate`, `planned` says the round's plan selected it and
  * `mountHeld` is liveMountHeld's answer for its identity.
@@ -75,6 +77,7 @@ export function verdict(
   {
     sha,
     live,
+    answeredBy,
     receipt,
     buildFailure,
     mode,
@@ -93,6 +96,9 @@ export function verdict(
     live,
     reason,
   });
+  const unread = answeredBy
+    ? `answered by ${answeredBy}`
+    : 'build identity unreadable';
   switch (entry.class) {
     case 'inactive':
       return at('INACTIVE', entry.reason);
@@ -127,8 +133,7 @@ export function verdict(
             : `${entry.pipeline} has been running for ${Math.round(pipeline.ageMinutes)} minutes`
         );
       }
-      if (!live)
-        return at('UNKNOWN', `build identity unreadable; ${entry.publisher}`);
+      if (!live) return at('UNKNOWN', `${unread}; ${entry.publisher}`);
       return equivalent(live, entry.workflow)
         ? at('FRESH-EQUIVALENT', `no input changes since ${live}`)
         : at('STALE', `serves ${live}; ${entry.publisher}`);
@@ -187,8 +192,12 @@ export function verdict(
         return at('FAILED', receipt.steps?.at(-1)?.message ?? receipt.outcome);
       if (buildFailure) return at('FAILED', `sealed build: ${buildFailure}`);
       const inScope = scope === 'all' || scope === app;
-      if (!inScope) return at('NOT-IN-SCOPE', `serves ${live ?? 'unknown'}`);
-      if (!live) return at('UNKNOWN', 'build identity unreadable');
+      if (!inScope)
+        return at(
+          'NOT-IN-SCOPE',
+          answeredBy ? unread : `serves ${live ?? 'unknown'}`
+        );
+      if (!live) return at('UNKNOWN', unread);
       return at('STALE', `serves ${live}`);
     }
     default:
@@ -227,7 +236,11 @@ async function readMountInfo(url, attempts = 3) {
   return last;
 }
 
-async function readLive(url, attempts = 3) {
+/**
+ * The commit `worker`'s public build-info reports, `{ answeredBy }` when another
+ * app answers for it, or null when it cannot be read.
+ */
+async function readLive(url, attempts, worker) {
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     try {
       const response = await fetch(`${url}?cb=${Date.now()}`, {
@@ -236,8 +249,10 @@ async function readLive(url, attempts = 3) {
         signal: AbortSignal.timeout(15_000),
       });
       if (response.ok) {
-        const info = await response.json();
-        const commit = info.commitHash ?? info.commit ?? null;
+        const body = await response.text();
+        const commit = mountCommit({ body }) ?? null;
+        const answeredBy = otherBuildApp(body, worker);
+        if (answeredBy) return { answeredBy };
         return SHA.test(commit ?? '') ? commit : null;
       }
     } catch {}
@@ -325,16 +340,22 @@ export async function summarize(
     const mount = gated ? await readMount(entry.identity) : null;
     const mountHeld = gated ? liveMountHeld(app, mount, entry) : undefined;
     // Manual apps are probed once, for the report only.
-    const live = gated
+    const read = gated
       ? mountHeld
         ? null
         : mountCommit(mount)
       : probe
-        ? await readIdentity(entry.identity, entry.class === 'manual' ? 1 : 3)
+        ? await readIdentity(
+            entry.identity,
+            entry.class === 'manual' ? 1 : 3,
+            entry.worker ?? `tuturuuu-${app}`
+          )
         : null;
+    const answeredBy = read?.answeredBy;
     const row = verdict(app, entry, {
       sha,
-      live,
+      live: answeredBy ? null : read,
+      answeredBy,
       planned: planned.has(app),
       mountHeld,
       receipt: receipts[app],

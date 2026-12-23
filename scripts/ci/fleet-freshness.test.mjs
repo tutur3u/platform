@@ -286,6 +286,39 @@ test('a whole-fleet summary is red when a serving app is left stale', async () =
   assert.equal(rows.find((row) => row.app === 'lettin').verdict, 'HELD');
 });
 
+test('an app another app answers for is never fresh', async (t) => {
+  // Every app reports the source, but web answers for workspace and learn.
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const [, entry] = Object.entries(PRODUCTION_FLEET).find(
+      ([, { identity }]) => identity && url.startsWith(`${identity}?`)
+    );
+    const app = Object.keys(PRODUCTION_FLEET).find(
+      (name) => PRODUCTION_FLEET[name] === entry
+    );
+    const own = entry.worker?.slice('tuturuuu-'.length) ?? app;
+    const appName = ['workspace', 'learn'].includes(app) ? 'web' : own;
+    return Response.json({ appName, commitHash: SHA });
+  });
+  const summary = async (scope) => {
+    const rows = await summarize(SHA, {}, { ...base, scope });
+    return (app) => rows.find((row) => row.app === app);
+  };
+  const full = await summary('all');
+  for (const app of ['workspace', 'learn']) {
+    assert.equal(full(app).verdict, 'UNKNOWN', app);
+    assert.match(full(app).reason, /^answered by web/, app);
+    assert.equal(full(app).live, null, app);
+    assert.equal(isRed(full(app)), true, app);
+  }
+  // Admin's Worker, and so its build-info, is named infrastructure.
+  for (const app of ['web', 'admin', 'tools', 'marketing'])
+    assert.equal(full(app).verdict, 'FRESH', app);
+  const partial = await summary('tools');
+  assert.equal(partial('learn').verdict, 'NOT-IN-SCOPE');
+  assert.equal(partial('learn').reason, 'answered by web');
+  assert.equal(isRed(partial('workspace')), false);
+});
+
 test('a single-app summary is red only for its own app', async () => {
   const options = {
     ...base,

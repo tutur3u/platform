@@ -282,6 +282,9 @@ under `apps/`:
 | `manual` | No automatic publisher yet; carries the slice that automates it and an `until` date | `MANUAL`; `EXPIRED` after the date, which fails the run |
 | `inactive` | Paused or not a Worker | `INACTIVE` |
 
+An app counts as `FRESH` only when its build-info names the app itself. When
+another app answers, the row reads `answered by <name>` and is `UNKNOWN`.
+
 `scripts/ci/production-fleet.test.mjs` fails when a new app directory has no
 entry, or when the fleet's holds disagree with `productionAppExclusions` and the
 `held` entries of `productionPublicationPolicy`. The report is retained as
