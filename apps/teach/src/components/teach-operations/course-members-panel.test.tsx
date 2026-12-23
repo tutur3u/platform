@@ -203,3 +203,55 @@ it.each([
     expect(toastError).toHaveBeenCalledTimes(1);
   }
 );
+
+it('tells people without a visible email apart in the picker', async () => {
+  api.listWorkspaceCourseMembers.mockResolvedValue({ data: [] });
+  api.listWorkspaceUsers.mockResolvedValue({
+    data: [
+      { id: '11111111-a', full_name: 'Minh An', display_name: 'Bean' },
+      { id: '22222222-a', full_name: 'Minh An', display_name: null },
+      { id: '33333333-a', full_name: 'Minh An', display_name: null },
+      { id: '44444444-a', full_name: null, display_name: null },
+    ],
+  });
+  renderRoster();
+
+  await screen.findByText('Bean');
+  expect(
+    screen
+      .getAllByRole('button')
+      .map((button) => button.textContent)
+      .filter(Boolean)
+  ).toEqual([
+    'Minh AnBean',
+    'Minh An#22222222',
+    'Minh An#33333333',
+    '44444444-a',
+  ]);
+});
+
+it('shows the email line as it is when the answer has one', async () => {
+  api.listWorkspaceCourseMembers.mockResolvedValue({ data: [] });
+  api.listWorkspaceUsers.mockResolvedValue({
+    data: [
+      {
+        id: 'person-a',
+        full_name: 'Minh An',
+        display_name: 'Bean',
+        email: 'an@example.invalid',
+      },
+      {
+        id: 'person-b',
+        full_name: 'Alex Morgan',
+        display_name: 'Lex',
+        email: null,
+      },
+    ],
+  });
+  renderRoster();
+
+  expect(await screen.findByText('an@example.invalid')).toBeTruthy();
+  expect(screen.getByText('Alex Morgan')).toBeTruthy();
+  expect(screen.queryByText('Bean')).toBeNull();
+  expect(screen.queryByText('Lex')).toBeNull();
+});

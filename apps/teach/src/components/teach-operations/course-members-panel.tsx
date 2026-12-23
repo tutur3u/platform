@@ -20,6 +20,7 @@ import { Button } from '@tuturuuu/ui/button';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { toast } from '@tuturuuu/ui/sonner';
 import { resolveUserFullName } from '@tuturuuu/utils/name-helper';
+import { describePeople } from '@tuturuuu/utils/person-names';
 import { useNow, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { courseContactsLinks } from './course-contacts-links';
@@ -95,6 +96,16 @@ export function CourseMembersPanel({
   });
   const memberIds = new Set(
     (membersQuery.data?.data ?? []).map((member) => member.id)
+  );
+  const foundUsers = (usersQuery.data?.data ?? []).filter(
+    (user) => !memberIds.has(user.id)
+  );
+  const userDescriptions = describePeople(
+    foundUsers.map((user) => ({
+      id: user.id,
+      name: resolveUserFullName(user),
+      nickname: user.display_name,
+    }))
   );
 
   return (
@@ -239,26 +250,27 @@ export function CourseMembersPanel({
           />
         </label>
         <div className="mt-3 grid gap-2">
-          {(usersQuery.data?.data ?? [])
-            .filter((user) => !memberIds.has(user.id))
-            .map((user) => (
-              <button
-                className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2 text-left"
-                key={user.id}
-                onClick={() => addMember.mutate(user.id)}
-                type="button"
-              >
-                <span className="min-w-0">
-                  <span className="block truncate font-bold">
-                    {resolveUserFullName(user)}
-                  </span>
-                  <span className="block truncate text-muted-foreground text-xs">
-                    {user.email}
-                  </span>
+          {foundUsers.map((user) => (
+            <button
+              className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2 text-left"
+              key={user.id}
+              onClick={() => addMember.mutate(user.id)}
+              type="button"
+            >
+              <span className="min-w-0">
+                <span className="block truncate font-bold">
+                  {resolveUserFullName(user, { fallback: user.id })}
                 </span>
-                <UserPlus className="h-4 w-4 shrink-0" />
-              </button>
-            ))}
+                <span className="block truncate text-muted-foreground text-xs">
+                  {/* No email field means the viewer may not see it. */}
+                  {user.email === undefined
+                    ? userDescriptions.get(user.id)
+                    : user.email}
+                </span>
+              </span>
+              <UserPlus className="h-4 w-4 shrink-0" />
+            </button>
+          ))}
         </div>
       </div>
     </section>
