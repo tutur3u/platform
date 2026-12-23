@@ -560,7 +560,7 @@ test('which place: every state leads to the right one or to a question', async (
   assert.deepEqual(which(), ['use', a.id, [b.id]]);
   rmSync(current);
   assert.deepEqual(which(), ['ask', null, [a.id, b.id].sort()]);
-  assert.equal(existsSync(current), false);
+  assert.throws(() => readFileSync(current), /ENOENT/);
 
   writeFileSync(current, a.id);
   rmSync(a.folder, { recursive: true });
