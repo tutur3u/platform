@@ -10,6 +10,7 @@ import {
   WorkspaceStorageError,
 } from '@tuturuuu/storage-core/workspace-storage-provider';
 import { validateWorkspaceStorageUploadMetadata } from '@tuturuuu/storage-core/workspace-storage-upload-policy';
+import { sweepWorkspaceStorageHeldUploads } from '@tuturuuu/storage-core/workspace-storage-held-upload';
 import type { StorageObject } from '@tuturuuu/types/primitives/StorageObject';
 import {
   sanitizeFilename,
@@ -19,6 +20,10 @@ import {
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireWorkspaceExternalProjectAccess } from '@/lib/external-projects/access';
+import {
+  handleDriveSignedUpload,
+  isDriveSignedUpload,
+} from '@/lib/external-projects/drive-signed-upload';
 import { externalProjectSignedReadPath } from '@/lib/external-projects/signed-read-path';
 import {
   MALFORMED_IMAGE_MESSAGE,
@@ -450,6 +455,12 @@ export async function GET(
       return errorJson('Invalid path', 400);
     }
 
+    // Opening the project's folder also clears expired direct uploads, whether
+    // or not they are still switched on. It never fails the listing.
+    const sweep =
+      !sanitizedPath && !parsed.data.offset && !parsed.data.search
+        ? sweepWorkspaceStorageHeldUploads(access.normalizedWorkspaceId)
+        : undefined;
     const result = await listWorkspaceStorageDirectory(
       access.normalizedWorkspaceId,
       {
@@ -462,6 +473,8 @@ export async function GET(
         sortOrder: parsed.data.sortOrder,
       }
     );
+
+    await sweep;
 
     return NextResponse.json({
       data: {
@@ -505,7 +518,11 @@ export async function POST(
       return await handleUpload({ access, prefix, request });
     }
 
-    const parsed = createFolderSchema.safeParse(await parseJsonBody(request));
+    const body = await parseJsonBody(request);
+    if (isDriveSignedUpload(body))
+      return await handleDriveSignedUpload(access, body);
+
+    const parsed = createFolderSchema.safeParse(body);
     if (!parsed.success) {
       return errorJson('Invalid folder body', 400);
     }

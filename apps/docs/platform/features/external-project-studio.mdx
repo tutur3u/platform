@@ -353,6 +353,39 @@ The switch controls this address only. It does not unpublish the settings entry,
 and the general delivery feed keeps returning published entries as before. Do
 not describe the switch as making credits private.
 
+## Signed Drive Uploads for Linked Sites
+
+Uploads through a linked site normally pass through the platform and stop at
+10 MB. For one workspace and project, a linked site's server can send PDF, PNG,
+JPEG and WebP files of up to 50 MB straight to storage instead.
+
+- **Enabling:** off by default. A platform administrator adds the workspace
+  secret `ENABLE_EXTERNAL_PROJECT_DRIVE_SIGNED_UPLOADS` with the linked
+  project's id as its value, not `true`. Removing it, or linking another
+  project, refuses new links and unfinished uploads. The workspace must use
+  Supabase storage.
+- **1. Ask for a link:** `POST /api/v1/workspaces/{wsId}/external-projects/storage`
+  with JSON `{ "signedUpload": "issue", path, filename, contentType, size }` and
+  the project's `manage` access. The answer holds `signedUrl`, `headers` and
+  `uploadId`.
+- **2. Send the file:** one `PUT` to `signedUrl` with those headers. The file
+  lands in a private holding area, not in Drive.
+- **3. Finish:** send the same fields with `"signedUpload": "confirm"`,
+  `uploadId` and `sha256` (Base64). The platform reads the held file, checks its
+  size, type, first bytes and checksum, and moves it to its place without
+  replacing anything. It answers `200` when the file is in Drive, `404` when
+  nothing arrived, `409` when the name is taken, `413` when the workspace is
+  full and `422` when another file arrived. A `503` is no answer: ask again.
+- **Holding area:** `.tuturuuu/drive-holding` is service-only. Drive, signed
+  reads and members can't list or open it, but its files count towards the
+  workspace's storage. A link works for up to two hours and can't replace a
+  file. Files left there for more than three hours are deleted when someone
+  opens the project's Drive or asks for the next link.
+- **Limits:** five links per workspace and minute.
+- **Responsibility:** the platform does not remove image metadata from these
+  files. The linked site's server must do that first, and must keep the link on
+  the server.
+
 ## Linked-Site Email Security
 
 Outbound email requested through

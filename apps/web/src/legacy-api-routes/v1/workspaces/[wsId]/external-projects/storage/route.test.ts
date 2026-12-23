@@ -5,9 +5,11 @@ const mocks = vi.hoisted(() => ({
   createWorkspaceStorageSignedReadUrl: vi.fn(),
   deleteWorkspaceStorageFolderByPath: vi.fn(),
   deleteWorkspaceStorageObjectByPath: vi.fn(),
+  handleDriveSignedUpload: vi.fn(),
   listWorkspaceStorageDirectory: vi.fn(),
   renameWorkspaceStorageEntry: vi.fn(),
   requireWorkspaceExternalProjectAccess: vi.fn(),
+  sweepWorkspaceStorageHeldUploads: vi.fn(),
   uploadWorkspaceStorageFileDirect: vi.fn(),
 }));
 
@@ -15,6 +17,16 @@ vi.mock('@/lib/external-projects/access', () => ({
   requireWorkspaceExternalProjectAccess: (
     ...args: Parameters<typeof mocks.requireWorkspaceExternalProjectAccess>
   ) => mocks.requireWorkspaceExternalProjectAccess(...args),
+}));
+
+vi.mock('@tuturuuu/storage-core/workspace-storage-held-upload', () => ({
+  sweepWorkspaceStorageHeldUploads: mocks.sweepWorkspaceStorageHeldUploads,
+}));
+
+vi.mock('@/lib/external-projects/drive-signed-upload', () => ({
+  handleDriveSignedUpload: mocks.handleDriveSignedUpload,
+  isDriveSignedUpload: (body: unknown) =>
+    typeof body === 'object' && body !== null && 'signedUpload' in body,
 }));
 
 vi.mock('@/lib/infrastructure/log-drain', () => ({
@@ -430,5 +442,59 @@ describe('external project storage route', () => {
       ['storage_path', 'external-projects/yashie/%'],
     ]);
     expect(admin.calls.deletes).toEqual([['asset-1', 'asset-2']]);
+  });
+
+  it('clears expired direct uploads when the project folder is opened', async () => {
+    const { GET } = await importRoute();
+    const url =
+      'http://localhost/api/v1/workspaces/workspace-1/external-projects/storage';
+    const params = { params: Promise.resolve({ wsId: 'workspace-1' }) };
+    for (const query of ['?path=blog', '?offset=50', '?search=a'])
+      expect((await GET(new Request(url + query), params)).status).toBe(200);
+    expect(mocks.sweepWorkspaceStorageHeldUploads).not.toHaveBeenCalled();
+
+    expect((await GET(new Request(url), params)).status).toBe(200);
+    expect(
+      mocks.sweepWorkspaceStorageHeldUploads
+    ).toHaveBeenCalledExactlyOnceWith('workspace-1');
+
+    mocks.requireWorkspaceExternalProjectAccess.mockResolvedValueOnce({
+      ok: false,
+      response: new Response(null, { status: 403 }),
+    });
+    expect((await GET(new Request(url), params)).status).toBe(403);
+    expect(mocks.sweepWorkspaceStorageHeldUploads).toHaveBeenCalledOnce();
+  });
+
+  it('hands signed uploads over only after the manage check', async () => {
+    const body = { signedUpload: 'issue' };
+    const access = createAccess();
+    mocks.requireWorkspaceExternalProjectAccess.mockResolvedValueOnce(access);
+    mocks.handleDriveSignedUpload.mockResolvedValueOnce(
+      new Response(null, { status: 418 })
+    );
+    const { POST } = await importRoute();
+    const params = { params: Promise.resolve({ wsId: 'workspace-1' }) };
+
+    expect((await POST(createJsonRequest('POST', body), params)).status).toBe(
+      418
+    );
+    expect(mocks.requireWorkspaceExternalProjectAccess).toHaveBeenCalledWith(
+      expect.objectContaining({ mode: 'manage' })
+    );
+    expect(mocks.handleDriveSignedUpload).toHaveBeenCalledExactlyOnceWith(
+      access,
+      body
+    );
+
+    mocks.requireWorkspaceExternalProjectAccess.mockResolvedValueOnce({
+      ok: false,
+      response: new Response(null, { status: 403 }),
+    });
+    expect((await POST(createJsonRequest('POST', body), params)).status).toBe(
+      403
+    );
+    expect(mocks.handleDriveSignedUpload).toHaveBeenCalledOnce();
+    expect(mocks.createWorkspaceStorageFolderObject).not.toHaveBeenCalled();
   });
 });

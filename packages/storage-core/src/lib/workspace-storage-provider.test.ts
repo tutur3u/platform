@@ -1,5 +1,6 @@
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { HELD_UPLOAD_FOLDER } from './workspace-storage-roots';
 
 const mocks = vi.hoisted(() => ({
   createDynamicAdminClient: vi.fn(),
@@ -113,8 +114,13 @@ describe('workspace storage provider', () => {
   });
 
   it('creates Supabase signed upload URLs without querying the storage schema', async () => {
+    // The taken-name check, then the space count: held uploads first, then Drive.
     const listMock = vi
       .fn()
+      .mockResolvedValueOnce({
+        data: [],
+        error: null,
+      })
       .mockResolvedValueOnce({
         data: [],
         error: null,
@@ -183,6 +189,10 @@ describe('workspace storage provider', () => {
         order: 'asc',
       },
     });
+    expect(listMock.mock.calls.slice(1).map(([folder]) => folder)).toEqual([
+      `ws-1/${HELD_UPLOAD_FOLDER}`,
+      'ws-1',
+    ]);
     expect(createSignedUploadUrlMock).toHaveBeenCalledWith(
       'ws-1/games/mine/build.zip',
       {
