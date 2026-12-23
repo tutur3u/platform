@@ -1,10 +1,12 @@
 import type { Identity } from '@tuturuuu/multiplayer';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const calls = vi.hoisted(() => ({
   central: vi.fn(),
   colab: vi.fn(),
   toast: vi.fn(),
+  loading: vi.fn(),
+  dismiss: vi.fn(),
   open: vi.fn(),
 }));
 vi.mock('@tuturuuu/internal-api/auth', () => ({
@@ -12,11 +14,19 @@ vi.mock('@tuturuuu/internal-api/auth', () => ({
 }));
 vi.mock('@tuturuuu/internal-api/colab', () => ({ colabRequest: calls.colab }));
 
-vi.mock('@tuturuuu/ui/sonner', () => ({ toast: { error: calls.toast } }));
+vi.mock('@tuturuuu/ui/sonner', () => ({
+  toast: {
+    error: calls.toast,
+    loading: calls.loading,
+    dismiss: calls.dismiss,
+  },
+}));
 
 import en from '../../messages/en.json';
 import vietnamese from '../../messages/vi.json';
-import { logout, logoutAndLeave } from './logout';
+
+let logout: typeof import('./logout').logout;
+let logoutAndLeave: typeof import('./logout').logoutAndLeave;
 
 const person = (email: string | null): Identity => ({
   id: 'synthetic',
@@ -25,12 +35,17 @@ const person = (email: string | null): Identity => ({
   expires: 1,
 });
 
-beforeEach(() => {
+beforeEach(async () => {
   calls.central.mockReset().mockResolvedValue({ success: true });
   calls.colab.mockReset().mockResolvedValue({ ok: true });
   calls.toast.mockReset();
+  calls.loading.mockReset();
+  calls.dismiss.mockReset();
   calls.open.mockReset();
   vi.stubGlobal('location', { assign: calls.open });
+  // The module remembers what this page has logged out.
+  vi.resetModules();
+  ({ logout, logoutAndLeave } = await import('./logout'));
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -105,12 +120,12 @@ it.each([
     })
   );
 
-  calls.toast.mock.calls[0]?.[1].action.onClick();
+  calls.toast.mock.calls[0]?.[1].action.onClick(new Event('click'));
   await vi.waitFor(() => expect(calls.toast).toHaveBeenCalledTimes(2));
   expect(calls.open).not.toHaveBeenCalled();
 
   calls.colab.mockResolvedValue({ ok: true });
-  calls.toast.mock.calls[1]?.[1].action.onClick();
+  calls.toast.mock.calls[1]?.[1].action.onClick(new Event('click'));
   await vi.waitFor(() =>
     expect(calls.open).toHaveBeenCalledExactlyOnceWith(
       'https://tuturuuu.com/logout?from=Colab'
@@ -120,4 +135,64 @@ it.each([
   expect(calls.central).toHaveBeenCalledOnce();
   expect(calls.colab).toHaveBeenCalledTimes(3);
   expect(calls.toast).toHaveBeenCalledTimes(2);
+});
+
+describe('pressing log out again', () => {
+  const account = (id: string) => ({
+    identity: { ...person('synthetic@example.test'), id },
+  });
+
+  it('does nothing while log out runs, and shows that it runs', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    calls.central.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      })
+    );
+    const first = logoutAndLeave(account('first'), en);
+    await logoutAndLeave(account('first'), en);
+    expect(calls.loading).toHaveBeenCalledExactlyOnceWith(
+      en.loggingOut,
+      expect.anything()
+    );
+    answer({ success: true });
+    await first;
+    expect(calls.central).toHaveBeenCalledOnce();
+    expect(calls.colab).toHaveBeenCalledOnce();
+    expect(calls.open).toHaveBeenCalledOnce();
+    expect(calls.dismiss).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['the same account', account('first'), account('first')],
+    ['no session answer at first', undefined, account('first')],
+    ['no session answer later', account('first'), undefined],
+  ])('leaves the next stored account alone with %s', async (_, one, two) => {
+    calls.colab.mockRejectedValueOnce(new Error('synthetic'));
+    await logoutAndLeave(one, en);
+    await logoutAndLeave(two, en);
+    expect(calls.central).toHaveBeenCalledOnce();
+    expect(calls.colab).toHaveBeenCalledTimes(2);
+    expect(calls.open).toHaveBeenCalledExactlyOnceWith(
+      'https://tuturuuu.com/logout?from=Colab'
+    );
+  });
+
+  it('ends the central session of another account that Colab has moved on to', async () => {
+    calls.colab.mockRejectedValueOnce(new Error('synthetic'));
+    await logoutAndLeave(account('first'), en);
+    await logoutAndLeave(account('second'), en);
+    expect(calls.central).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['failed', () => Promise.reject(new Error('synthetic'))],
+    ['did not succeed', () => Promise.resolve({ success: false })],
+  ])('asks the central service again when it %s', async (_, reply) => {
+    calls.central.mockImplementationOnce(reply);
+    calls.colab.mockRejectedValueOnce(new Error('synthetic'));
+    await logoutAndLeave(account('first'), en);
+    await logoutAndLeave(account('first'), en);
+    expect(calls.central).toHaveBeenCalledTimes(2);
+  });
 });
