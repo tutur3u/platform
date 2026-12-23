@@ -61,6 +61,24 @@ describe('stock movement mapping', () => {
     });
   });
 
+  it('leaves out names that are email addresses without contact details', () => {
+    const beneficiary = {
+      display_name: 'ada@example.com',
+      email: 'ada@example.com',
+      full_name: 'ada@example.com',
+      id: 'beneficiary-1',
+    };
+    const movement = { ...baseMovement, beneficiary };
+    expect(mapStockMovement(movement, false).beneficiary).toEqual({
+      email: null,
+      id: 'beneficiary-1',
+      name: null,
+    });
+    expect(mapStockMovement(movement, true).beneficiary?.name).toBe(
+      'ada@example.com'
+    );
+  });
+
   it('maps removals and preserves ids when related records are unavailable', () => {
     expect(
       mapStockMovement(

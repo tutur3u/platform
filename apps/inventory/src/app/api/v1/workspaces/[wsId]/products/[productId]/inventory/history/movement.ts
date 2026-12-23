@@ -1,4 +1,5 @@
 import type { InventoryStockMovement } from '@tuturuuu/internal-api/inventory';
+import { nameWithoutEmail } from '@tuturuuu/utils/person-names';
 
 type RawNamedRelation = {
   id: string;
@@ -61,8 +62,17 @@ function firstRelation<T>(value: T | T[] | null): T | null {
 }
 
 function mapPerson(person: RawPersonRelation, canViewContactDetails: boolean) {
+  if (!canViewContactDetails) {
+    return {
+      email: null,
+      id: person.id,
+      name:
+        nameWithoutEmail(person.full_name) ??
+        nameWithoutEmail(person.display_name),
+    };
+  }
   return {
-    email: canViewContactDetails ? person.email : null,
+    email: person.email,
     id: person.id,
     name: person.full_name ?? person.display_name,
   };

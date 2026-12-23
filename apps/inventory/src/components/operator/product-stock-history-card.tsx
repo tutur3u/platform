@@ -16,9 +16,11 @@ export function MovementCard({
   movement: InventoryStockMovement;
 }) {
   const t = useTranslations('inventory.operator.forms.stockHistory');
+  const common = useTranslations('common');
   const added = movement.direction === 'added';
   const beneficiary = movement.beneficiaryId
-    ? (formatPerson(movement.beneficiary) ?? t('unavailablePerson'))
+    ? (formatPerson(movement.beneficiary, common('unnamed')) ??
+      t('unavailablePerson'))
     : t('none');
 
   return (
@@ -72,7 +74,10 @@ export function MovementCard({
         />
         <MovementDetail
           label={t('operator')}
-          value={formatPerson(movement.operator) ?? t('unavailablePerson')}
+          value={
+            formatPerson(movement.operator, common('unnamed')) ??
+            t('unavailablePerson')
+          }
         />
         <MovementDetail label={t('beneficiary')} value={beneficiary} />
         <MovementDetail
@@ -123,7 +128,10 @@ function MovementDetail({ label, value }: { label: string; value: string }) {
   );
 }
 
-function formatPerson(person: InventoryStockMovementPerson | null) {
+function formatPerson(
+  person: InventoryStockMovementPerson | null,
+  unnamed: string
+) {
   if (!person) return null;
-  return person.name ?? person.id;
+  return person.name ?? person.email ?? unnamed;
 }
