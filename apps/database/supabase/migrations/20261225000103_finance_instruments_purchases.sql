@@ -1,4 +1,4 @@
--- Finance instruments, 3 of 4: a purchase of several lines and a coupon payment
+-- Finance instruments, 3 of 5: a purchase of several lines and a coupon payment
 -- for several lots are each saved in one call, all of it or nothing, through the
 -- functions that save one lot and one coupon. The overview adds to the portfolio
 -- which purchase a lot belongs to and which transactions pay for it.

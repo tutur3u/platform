@@ -1,4 +1,4 @@
--- Finance instruments, 1 of 4: one bank transaction can pay for several lots or
+-- Finance instruments, 1 of 5: one bank transaction can pay for several lots or
 -- coupons, a lot can belong to a purchase, and a link can be added, replaced or
 -- taken off later. Entries made through today's functions keep today's rule: the
 -- transaction must be for exactly their amount.

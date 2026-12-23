@@ -1,4 +1,4 @@
--- Finance instruments, 2 of 4: a coupon can be entered as the total the bank
+-- Finance instruments, 2 of 5: a coupon can be entered as the total the bank
 -- paid for the lot, also when it does not divide evenly by the certificates.
 -- Selling one certificate deducts the rounded-down share. The remainder stays
 -- with the certificates still held, and the sale that ends the lot deducts it,
