@@ -119,6 +119,7 @@
     "../../packages/realtime/src/meet/live-activities-analysis-release.ts",
     "../../packages/realtime/src/meet/live-activities-schema.ts",
     "../../packages/realtime/src/meet/live-activity-game.ts",
+    "../../packages/realtime/src/meet/live-activity-participants.ts",
     "../../packages/realtime/src/meet/live-activity-rate.ts",
     "../../packages/realtime/src/meet/live-activity-views.ts",
     "../../packages/realtime/src/meet/live-parley.ts",

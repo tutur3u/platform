@@ -426,6 +426,8 @@
     "./features/call/server/guest-whiteboard": "./src/features/call/server/guest-whiteboard.ts",
     "./features/call/lib/guest-access": "./src/features/call/lib/guest-access.ts",
     "./features/call/lib/guest-access.ts": "./src/features/call/lib/guest-access.ts",
+    "./features/call/lib/guest-cookie": "./src/features/call/lib/guest-cookie.ts",
+    "./features/call/lib/guest-cookie.ts": "./src/features/call/lib/guest-cookie.ts",
     "./features/call/lib/guest-session": "./src/features/call/lib/guest-session.ts",
     "./features/call/lib/guest-session.ts": "./src/features/call/lib/guest-session.ts",
     "./features/call/lib/guest-rate-limit": "./src/features/call/lib/guest-rate-limit.ts",
