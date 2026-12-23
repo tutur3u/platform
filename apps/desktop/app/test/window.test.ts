@@ -24,7 +24,11 @@ const { hardenSession } = await import('../src/main/session.ts');
 const at = (path: string) => `https://tuturuuu.com${path}`;
 const launch = (path: string) => at(`${path}?source=sidebar-apps`);
 
-async function openWindow(t: test.TestContext, start = at('/personal')) {
+async function openWindow(
+  t: test.TestContext,
+  start = at('/personal'),
+  use = new AppUse('/dev/null/app-use.json')
+) {
   seen.contents.length = 0;
   seen.questions = 0;
   seen.answer = 1;
@@ -33,7 +37,7 @@ async function openWindow(t: test.TestContext, start = at('/personal')) {
     locale: 'en',
     text,
     pendingLogin: new PendingLogin(),
-    use: new AppUse('/dev/null/app-use.json'),
+    use,
     initialUrl: start,
   });
   t.after(() => {
@@ -304,17 +308,41 @@ test('apps load ahead out of sight and never take the front', async (t) => {
   const { app, page, press } = await openWindow(t);
   await later(1_100);
   assert.equal(page(1).url, launch('/drive/personal'));
-  // The web app must not take it for a visit.
+  // The web app must not take it for a visit, not even for a moment.
+  assert.deepEqual(page(1).seenAtLoad, [false]);
   assert.equal(page(1).visible, false);
+  assert.equal(page(1).muted, true);
   assert.equal(page(1).focused, 0);
   assert.equal(await app.inFront(real(page(0))), true);
   press('drive');
   await tick();
   assert.equal(page(1).visible, true);
+  assert.equal(page(1).muted, false);
   await page(1).draw();
   assert.equal(await app.inFront(real(page(1))), true);
   assert.equal(page(1).visible, true);
   assert.equal(page(0).visible, false);
+});
+
+test('the counts of visits go with the person, also in the first moment', async (t) => {
+  /** What the app finds at the start: the visits of this person. */
+  const left = (person: string) => {
+    const use = new AppUse('/dev/null/app-use.json');
+    use.belongsTo(person);
+    use.opened('mail', null);
+    return use;
+  };
+  const same = left('anna');
+  await openWindow(t, at('/personal'), same);
+  assert.equal(same.visited('mail', null), true);
+  // Ben left while the app was closed. Anna is the first person it sees.
+  const other = left('ben');
+  await openWindow(t, at('/personal'), other);
+  assert.equal(other.visited('mail', null), false);
+  await signIn(null);
+  await later(600);
+  other.belongsTo('anna');
+  assert.equal(other.visited('platform', null), false);
 });
 
 test('the last look covers the old app until the chosen one has drawn', async (t) => {

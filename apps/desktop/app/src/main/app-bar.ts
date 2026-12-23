@@ -84,6 +84,8 @@ button[aria-busy=true] svg { animation: wait 1s ease-in-out .15s infinite altern
 @keyframes wait { to { opacity: .35; } }
 button:focus-visible { outline: 2px solid rgb(var(--ink) / .7); outline-offset: -2px; }
 svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+:lang(vi) nav { padding-inline: 3px; }
+:lang(vi) button { padding-inline: 1px; }
 span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
 <nav aria-label="${text.apps}">${buttons}</nav>

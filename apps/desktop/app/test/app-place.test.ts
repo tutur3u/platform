@@ -132,10 +132,16 @@ test('only apps that change nothing by loading may load ahead', () => {
     assert.ok(place);
     return mayLoadAhead(place, visited);
   };
-  for (const path of ['/personal', '/drive/w1', '/docs/w1', '/apps'])
+  for (const path of ['/drive/w1', '/docs/w1', '/finance/w1', '/apps'])
     assert.equal(may(path, false), true, path);
-  // The first visit makes a mailbox or a board.
-  for (const path of ['/mail/w1', '/calendar/w1', '/tasks/personal/tasks']) {
+  // The first visit sets something up: a mailbox, a board, a subscription.
+  for (const path of [
+    '/personal',
+    '/contacts/w1',
+    '/mail/w1',
+    '/calendar/w1',
+    '/tasks/personal/tasks',
+  ]) {
     assert.equal(may(path, false), false, path);
     assert.equal(may(path, true), true, path);
   }

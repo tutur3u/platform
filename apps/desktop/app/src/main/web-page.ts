@@ -145,6 +145,7 @@ export class WebPage implements AppPage {
   drawn(): Promise<void> {
     // A hidden page never draws.
     this.view.setVisible(true);
+    this.contents.setAudioMuted(false);
     this.#startDrawnLimit();
     return this.#drawn;
   }
@@ -152,6 +153,7 @@ export class WebPage implements AppPage {
   loadHidden(url: string): Promise<void> {
     // Before the load, so the page never believes that someone sees it.
     this.view.setVisible(false);
+    this.contents.setAudioMuted(true);
     const loaded = new Promise<void>((resolve) => {
       const timer = setTimeout(resolve, LOADED_LIMIT_MS);
       this.#settleLoaded = () => {

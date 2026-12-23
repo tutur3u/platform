@@ -46,7 +46,7 @@ const vi: Strings = {
   contacts: 'Danh bạ',
   finance: 'Tài chính',
   forms: 'Biểu mẫu',
-  apps: 'Mọi ứng dụng',
+  apps: 'Tất cả',
   back: 'Quay lại',
   forward: 'Tiến tới',
   view: 'Xem',

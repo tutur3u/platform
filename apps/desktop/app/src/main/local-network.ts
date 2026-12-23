@@ -23,6 +23,8 @@ for (const [address, bits] of [
   ['::1', 128],
   ['fc00::', 7],
   ['fe80::', 10],
+  // An old form of local address that some networks still use.
+  ['fec0::', 10],
   ['ff00::', 8],
 ] as const)
   LOCAL.addSubnet(address, bits, 'ipv6');

@@ -129,18 +129,18 @@ export function mayStayOpen(app: string): boolean {
   return app !== 'meet';
 }
 
-/** Loading one of these changes nothing, also the first time. */
-const LOAD_AHEAD = new Set([
+/** Loading one of these only reads, also the first time. */
+const LOAD_AHEAD = new Set(['drive', 'docs', 'finance', 'forms', 'apps']);
+/**
+ * The first visit sets something up, so a person makes it: a mailbox, an
+ * encryption key, a workspace's subscription, a missing link to a profile.
+ */
+const LOAD_AHEAD_ONCE_VISITED = new Set([
   'platform',
-  'drive',
-  'docs',
+  'calendar',
   'contacts',
-  'finance',
-  'forms',
-  'apps',
+  'mail',
 ]);
-/** The first visit sets something up, such as a mailbox, so a person makes it. */
-const LOAD_AHEAD_ONCE_VISITED = new Set(['calendar', 'mail']);
 
 /**
  * Whether an app may load before anyone asks for it. Chat marks messages as

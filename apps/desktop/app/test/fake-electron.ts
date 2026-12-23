@@ -18,6 +18,9 @@ export class FakeContents extends EventEmitter {
   destroyed = false;
   focused = 0;
   visible = true;
+  muted = false;
+  /** Whether the page could be seen, for each time it was told to load. */
+  seenAtLoad: boolean[] = [];
   url = '';
   history: string[] = [];
   readonly preferences: Record<string, unknown>;
@@ -71,7 +74,12 @@ export class FakeContents extends EventEmitter {
     this.emit('will-navigate', { url, preventDefault });
     if (!stopped) this.arrive(url);
   }
+  setAudioMuted(muted: boolean): void {
+    this.#mustExist();
+    this.muted = muted;
+  }
   async loadURL(url: string): Promise<void> {
+    this.seenAtLoad.push(this.visible);
     await null;
     this.#leave(() => this.arrive(url));
   }
@@ -208,8 +216,43 @@ export const ipcRenderer = {
 };
 export const nativeTheme = { shouldUseDarkColors: false };
 export const shell = { openExternal: async () => {} };
+/** What the start of the app has set up, in order. */
+export const started = {
+  name: '',
+  userData: '',
+  /** Answers one request of a web page. */
+  request: null as
+    | ((details: { url: string }, answer: (a: object) => void) => void)
+    | null,
+  /** Whether the check was there before the first page. */
+  checkedFirst: false,
+  scripts: [] as string[],
+  switches: [] as string[],
+};
 export const app = Object.assign(new EventEmitter(), {
   quit() {},
+  exit() {},
+  isPackaged: false,
+  userAgentFallback: '',
+  commandLine: {
+    hasSwitch: () => false,
+    appendSwitch(name: string, value: string) {
+      started.switches.push(`${name}=${value}`);
+    },
+  },
+  setName(name: string) {
+    started.name ||= name;
+  },
+  setPath(_name: string, path: string) {
+    started.userData = path;
+  },
+  getPath: () => '/dev/null',
+  getLocale: () => 'en',
+  enableSandbox() {},
+  requestSingleInstanceLock: () => true,
+  setAsDefaultProtocolClient() {},
+  isReady: () => true,
+  whenReady: async () => {},
   /** Memory in use, in MB. The tests load nothing ahead unless they lower it. */
   used: 1e9,
   getAppMetrics: () => [{ memory: { workingSetSize: app.used * 1024 } }],
@@ -221,14 +264,35 @@ const cookies = Object.assign(new EventEmitter(), {
   get: async () =>
     cookies.value ? [{ name: 'sb-test-auth-token', value: cookies.value }] : [],
 });
-export const session = { fromPartition: () => ({ cookies }) };
+export const session = {
+  fromPartition: () => ({
+    cookies,
+    webRequest: {
+      onBeforeRequest(request: typeof started.request) {
+        started.request = request;
+        started.checkedFirst = seen.contents.length === 0;
+      },
+    },
+    registerPreloadScript: ({ filePath }: { filePath: string }) =>
+      started.scripts.push(filePath),
+    /** Every name leads into the local network here. */
+    resolveHost: async () => ({ endpoints: [{ address: '192.168.1.1' }] }),
+    setPermissionCheckHandler() {},
+    setPermissionRequestHandler() {},
+    setDevicePermissionHandler() {},
+  }),
+};
+export const autoUpdater = {};
+export const Menu = { setApplicationMenu() {}, buildFromTemplate: () => ({}) };
 
-/** Signs a person in, as the sign-in cookie would. */
-export async function signIn(person: string): Promise<void> {
+/** Signs a person in, as the sign-in cookie would, or out. */
+export async function signIn(person: string | null): Promise<void> {
   const part = (value: object) =>
     Buffer.from(JSON.stringify(value)).toString('base64url');
   const claims = { sub: person, session_id: person, aal: 'aal1' };
-  cookies.value = `base64-${part({ access_token: `${part({})}.${part(claims)}.x` })}`;
+  cookies.value = !person
+    ? ''
+    : `base64-${part({ access_token: `${part({})}.${part(claims)}.x` })}`;
   cookies.emit('changed', {}, { name: 'sb-test-auth-token' });
   await new Promise((resolve) => setTimeout(resolve, 130));
 }

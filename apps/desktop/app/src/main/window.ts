@@ -384,8 +384,8 @@ export function createAppWindow({
     read: () => cookies.get({ url: START_URL }),
     onChanging: () => apps.identityUnknown(),
     onSettled(next, previous) {
-      if (next !== undefined && previous && next?.person !== previous.person)
-        use.clear();
+      // Before the pages of this person load ahead by these counts.
+      if (next !== undefined) use.belongsTo(next?.person ?? null);
       apps.identitySettled(next, previous);
     },
   });

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { BAR_APPS, type BarApp, isBarApp } from './app-bar.ts';
 
@@ -9,20 +10,26 @@ type Counts = Map<BarApp, number>;
 
 /**
  * Counts how often each app of the bar is opened in a workspace, to load the
- * most used ones first. It holds app names, workspace addresses and numbers.
- * Signing out deletes it.
+ * most used ones first. It holds app names, workspace addresses, numbers and a
+ * one-way mark of the person. Signing out deletes it, and so does another
+ * person, also when the earlier one signed out while the app was closed.
  */
 export class AppUse {
   readonly #path: string;
   /** The workspace used last comes last. */
   readonly #workspaces = new Map<string, Counts>();
   #last = '';
+  /** Whose counts these are. Null for nobody, or a file without a mark. */
+  #owner: string | null = null;
 
   constructor(path: string) {
     this.#path = path;
     try {
       const saved: unknown = JSON.parse(readFileSync(path, 'utf8'));
-      for (const [workspace, apps] of Object.entries(saved ?? {})) {
+      const { owner, workspaces } = (saved ?? {}) as Record<string, unknown>;
+      if (typeof owner !== 'string') return;
+      this.#owner = owner;
+      for (const [workspace, apps] of Object.entries(workspaces ?? {})) {
         const counts: Counts = new Map();
         for (const [app, count] of Object.entries(apps ?? {}))
           if (isBarApp(app) && Number.isSafeInteger(count) && Number(count) > 0)
@@ -32,6 +39,14 @@ export class AppUse {
     } catch {
       // The first start, or a damaged file: the order of the bar will do.
     }
+  }
+
+  /** Null when signed out. Call it before anything loads for this person. */
+  belongsTo(person: string | null): void {
+    const owner = person && createHash('sha256').update(person).digest('hex');
+    if (owner !== null && owner === this.#owner) return;
+    this.#clear();
+    this.#owner = owner;
   }
 
   opened(app: BarApp, workspace: string | null): void {
@@ -50,9 +65,12 @@ export class AppUse {
     const [oldest] = this.#workspaces.keys();
     if (oldest !== undefined && this.#workspaces.size > MOST_WORKSPACES)
       this.#workspaces.delete(oldest);
-    const saved = Object.fromEntries(
+    // Before the sign-in is known, nobody can say whose visit this was.
+    if (this.#owner === null) return;
+    const workspaces = Object.fromEntries(
       [...this.#workspaces].map(([id, apps]) => [id, Object.fromEntries(apps)])
     );
+    const saved = { owner: this.#owner, workspaces };
     this.#save(() =>
       writeFileSync(this.#path, JSON.stringify(saved), { mode: 0o600 })
     );
@@ -69,7 +87,7 @@ export class AppUse {
     );
   }
 
-  clear(): void {
+  #clear(): void {
     this.#workspaces.clear();
     this.#last = '';
     this.#save(() => rmSync(this.#path, { force: true }));

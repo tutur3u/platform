@@ -3,7 +3,7 @@ import { app, autoUpdater, Menu, session } from 'electron';
 import { AppUse } from './app-use.ts';
 import {
   browserName,
-  DATA_NAME,
+  dataName,
   PRODUCT_NAME,
   PROTOCOL_SCHEME,
   SESSION_PARTITION,
@@ -91,10 +91,11 @@ function start(): void {
   setInterval(() => updater.check(), UPDATE_INTERVAL_MS);
 }
 
-app.setName(DATA_NAME);
+const name = dataName(app.isPackaged);
+app.setName(name);
 // A test run brings its own folder.
 if (!app.commandLine.hasSwitch('user-data-dir'))
-  app.setPath('userData', join(app.getPath('appData'), DATA_NAME));
+  app.setPath('userData', join(app.getPath('appData'), name));
 app.userAgentFallback = browserName(app.userAgentFallback);
 app.enableSandbox();
 neverListenForDevices(app.commandLine);

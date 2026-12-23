@@ -1,4 +1,7 @@
-/** Who the window is signed in as. Compared only, never stored or logged. */
+/**
+ * Who the window is signed in as. Compared only, never logged. `app-use.ts`
+ * stores a one-way mark of the person.
+ */
 export type Identity = { person: string; session: string };
 
 export type CookieLike = { name: string; value: string; domain?: string };

@@ -4,6 +4,13 @@ export const PRODUCT_NAME = 'Tuturuuu (Nightly)';
  * protects the sign-in keep it, so a new name signs nobody out.
  */
 export const DATA_NAME = 'Tuturuuu Desktop Nightly';
+/** A run from source never opens the data or the keychain entry of the app. */
+const SOURCE_DATA_NAME = 'Tuturuuu Desktop Development';
+
+export function dataName(isPackaged: boolean): string {
+  return isPackaged ? DATA_NAME : SOURCE_DATA_NAME;
+}
+
 export const BUNDLE_ID = 'com.tuturuuu.desktop';
 export const PROTOCOL_SCHEME = 'com.tuturuuu.desktop';
 

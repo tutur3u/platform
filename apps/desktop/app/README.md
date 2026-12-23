@@ -56,25 +56,32 @@ Run these in this directory, on a host where builds are allowed.
   two at a time, while memory lasts and nobody is in a call. Such a page stays
   hidden, also for the web app itself, until it is chosen. `mayLoadAhead` lists
   which apps may do this: loading must change nothing that anyone would notice,
-  so Chat, Meet and Tasks in a team never do, and Calendar, Mail and personal
-  Tasks only after a first visit. `app-use.json` counts visits per workspace;
-  signing out deletes it.
-- **Local network** (`local-network.ts`, `webrtc-guard.cts`): web pages reach
-  public addresses only, so macOS does not ask for access to the local network.
-  Every request is checked by its address, and a name also by where it leads. A
-  public address counts as local while this Mac is in the same network, which is
-  how most IPv6 networks at home work. Calls use the public interface. A guard
-  in the page keeps only Meet's servers at Cloudflare and drops local addresses
-  of the other side; it asks the main process which networks this Mac is on.
-  Chromium's own search for devices nearby (Bonjour) is off, because it starts
-  with a page's first call and makes macOS ask. The guard stops ordinary pages,
-  not hostile code: a frame has a WebRTC of its own.
+  so Chat, Meet and Tasks in a team never do. Home, Calendar, Contacts, Mail and
+  personal Tasks set something up at the first visit, so they load ahead only
+  after one. A page loading ahead is hidden before its first request, silent
+  until it is chosen, and never one that was in front before. `app-use.json`
+  counts visits per workspace, with a one-way mark of the person; signing out
+  and another person delete it.
+- **Local network** (`local-network.ts`, `webrtc-guard.cts`): our web pages
+  reach public addresses only, so macOS doesn't ask for access to the local
+  network. Requests of pages, frames and workers are checked by their address,
+  and a name also by where it leads. A public address counts as local while this
+  Mac is in the same network, which is how most IPv6 networks at home work.
+  Calls use the public interface. A guard in the page keeps only Meet's servers
+  at Cloudflare and drops local addresses of the other side; it asks the main
+  process which networks this Mac is on. Chromium's own search for devices
+  nearby (Bonjour) is off, because it starts with a page's first call and makes
+  macOS ask. This covers ordinary pages, not hostile code. Three ways are not
+  checked: WebTransport in a frame or worker, a WebSocket in a shared or service
+  worker, and call servers named in a frame.
 - **App bar** (`app-bar.ts`, `bar-view.ts`, `bar.cts`): the column of apps on
   the left belongs to the app, so no page load moves it. Its page has no script,
   no network and its own session in memory. It can name one app from a fixed
   list; the main process makes the address. Sign-in pages hide it.
 - **Page messages** (`preload.cts`): the page's isolated side reports that it
   has drawn, with its background colour. The web app cannot reach this.
+- **Runs from source** use a data folder and a keychain entry of their own
+  (`dataName` in `config.ts`), never those of the released app.
 - **Updates** (`updater.ts`): only from the `desktop-nightly-*` releases of
   `tutur3u/platform`, at launch and every hour. A downloaded update is
   installed when the app quits. Off while `UPDATE_FEED_URL` is null, in
