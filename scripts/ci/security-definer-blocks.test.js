@@ -212,6 +212,12 @@ test('trusted CI guard rejects inventory expansion and digest edits, permits shr
   fs.mkdirSync(trusted);
   fs.mkdirSync(path.join(candidate, 'scripts/ci'), { recursive: true });
   execFileSync('git', ['init', '-q', candidate]);
+  const migration = 'apps/database/supabase/migrations/20990101000000_a.sql';
+  fs.mkdirSync(path.dirname(path.join(candidate, migration)), {
+    recursive: true,
+  });
+  fs.writeFileSync(path.join(candidate, migration), 'SELECT 1;\n');
+  execFileSync('git', ['-C', candidate, 'add', '--', migration]);
   const copied = new Set();
   function copy(name) {
     if (copied.has(name)) return;

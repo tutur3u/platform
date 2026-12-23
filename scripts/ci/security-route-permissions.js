@@ -253,6 +253,22 @@ function routeIsGuarded(root, file, source, depth = 0) {
   });
 }
 
+// These settings change how git reads path patterns. The listing below must not
+// depend on the caller's environment.
+const PATHSPEC_SETTINGS = [
+  'GIT_LITERAL_PATHSPECS',
+  'GIT_GLOB_PATHSPECS',
+  'GIT_NOGLOB_PATHSPECS',
+  'GIT_ICASE_PATHSPECS',
+];
+function listingEnvironment() {
+  return Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([name]) => !PATHSPEC_SETTINGS.includes(name)
+    )
+  );
+}
+
 function scanInventory(root = process.cwd()) {
   const files = execFileSync(
     'git',
@@ -263,22 +279,26 @@ function scanInventory(root = process.cwd()) {
       'apps/*/src/app/api/**/route.*',
       'apps/*/src/legacy-api-routes/**/route.*',
     ],
-    { cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }
+    {
+      cwd: root,
+      encoding: 'utf8',
+      env: listingEnvironment(),
+      maxBuffer: 16 * 1024 * 1024,
+    }
   )
     .split('\0')
-    .filter(Boolean);
+    .filter((file) =>
+      /^apps\/(?!backend\/|tanstack-web\/)[^/]+\/src\/(?:app\/api\/|legacy-api-routes\/).*\/route\.[cm]?[jt]sx?$/.test(
+        file
+      )
+    );
+  if (!files.length)
+    throw new Error('Route permission inventory lists no route files.');
   const entries = [];
   let reviewedSignedInCount = 0;
   const now = Date.now();
   const shared = createSharedReviews(root, now);
   for (const file of files) {
-    if (
-      !/^apps\/(?!backend\/|tanstack-web\/)[^/]+\/src\/(?:app\/api\/|legacy-api-routes\/).*\/route\.[cm]?[jt]sx?$/.test(
-        file
-      )
-    ) {
-      continue;
-    }
     const contents = fs.readFileSync(path.join(root, file));
     const source = contents.toString('utf8');
     if (Object.hasOwn(REVIEWED_SIGNED_IN_ROUTES, file)) {

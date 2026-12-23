@@ -1,9 +1,14 @@
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { lintMigration, checkRepository } = require('./security-definer-guard');
+const {
+  MIGRATIONS,
+  lintMigration,
+  checkRepository,
+} = require('./security-definer-guard');
 const fixture = (name) =>
   fs.readFileSync(path.join(__dirname, 'fixtures', name), 'utf8');
 
@@ -319,4 +324,50 @@ test('does not resolve grants against future definitions', (t) => {
     }),
     []
   );
+});
+
+function listedRepository(t, files) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'definer-listing-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const [file, sql] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), sql);
+  }
+  execFileSync('git', ['init', '--quiet'], { cwd: root });
+  execFileSync('git', ['add', '-A'], { cwd: root });
+  return () => checkRepository({ root, baseline: [], verifiedFindings: [] });
+}
+
+test('the migration list does not depend on git path pattern settings', (t) => {
+  const check = listedRepository(t, {
+    [`${MIGRATIONS}20990101000000_a.sql`]: migration({ acl: '' }),
+    [`${MIGRATIONS}20990101000001_b.SQL`]: migration({ options: '' }),
+    [`${MIGRATIONS}nested/20990101000002_c.sql`]: migration({ acl: '' }),
+  });
+  const normal = check();
+  assert.deepEqual(
+    normal.map(({ file, rule }) => [file, rule]),
+    [
+      [`${MIGRATIONS}20990101000000_a.sql`, 'public-execute'],
+      [`${MIGRATIONS}nested/20990101000002_c.sql`, 'public-execute'],
+    ]
+  );
+  for (const name of [
+    'GIT_LITERAL_PATHSPECS',
+    'GIT_GLOB_PATHSPECS',
+    'GIT_NOGLOB_PATHSPECS',
+    'GIT_ICASE_PATHSPECS',
+  ]) {
+    process.env[name] = '1';
+    try {
+      assert.deepEqual(check(), normal, name);
+    } finally {
+      delete process.env[name];
+    }
+  }
+});
+
+test('a repository without migrations fails the definer guard', (t) => {
+  const check = listedRepository(t, { 'README.md': 'no migrations\n' });
+  assert.throws(check, /lists no migrations/);
 });

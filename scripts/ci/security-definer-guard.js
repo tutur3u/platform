@@ -492,6 +492,22 @@ function lintMigration(sql, catalog = []) {
   ];
 }
 
+// These settings change how git reads path patterns. The listing below must not
+// depend on the caller's environment.
+const PATHSPEC_SETTINGS = [
+  'GIT_LITERAL_PATHSPECS',
+  'GIT_GLOB_PATHSPECS',
+  'GIT_NOGLOB_PATHSPECS',
+  'GIT_ICASE_PATHSPECS',
+];
+function listingEnvironment() {
+  return Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([name]) => !PATHSPEC_SETTINGS.includes(name)
+    )
+  );
+}
+
 function checkRepository({
   root = process.cwd(),
   baseline,
@@ -524,10 +540,12 @@ function checkRepository({
     execFileSync('git', ['ls-files', '--', `${MIGRATIONS}*.sql`], {
       cwd: root,
       encoding: 'utf8',
+      env: listingEnvironment(),
     })
       .trim()
       .split('\n')
       .filter(Boolean);
+  if (!paths.length) throw new Error('Definer guard lists no migrations.');
   // Keep one review record per finding across both SQL guards.
   const inherited = new Set();
   if (

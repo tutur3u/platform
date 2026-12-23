@@ -1,6 +1,13 @@
 const assert = require('node:assert/strict');
+const { execFileSync, spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const test = require('node:test');
-const { missingPermissionHelper } = require('./security-route-permissions');
+const {
+  missingPermissionHelper,
+  scanInventory,
+} = require('./security-route-permissions');
 test('flags a route with no permission helper', () => {
   assert.equal(
     missingPermissionHelper(
@@ -78,4 +85,63 @@ test('inventory exceptions cannot hide a changed or moved route', () => {
     ).length,
     1
   );
+});
+
+function repository(t, files) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'route-inventory-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const file of files) {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), 'export async function GET() {}\n');
+  }
+  execFileSync('git', ['init', '--quiet'], { cwd: root });
+  execFileSync('git', ['add', '-A'], { cwd: root });
+  return root;
+}
+
+test('the inventory does not depend on git path pattern settings', (t) => {
+  const routes = [
+    'apps/web/src/app/api/a/route.ts',
+    'apps/web/src/legacy-api-routes/b/c/route.ts',
+  ];
+  const root = repository(t, [...routes, 'apps/web/src/app/API/d/route.ts']);
+  const normal = scanInventory(root);
+  assert.deepEqual(
+    normal.entries.map(({ file }) => file),
+    routes
+  );
+  for (const name of [
+    'GIT_LITERAL_PATHSPECS',
+    'GIT_GLOB_PATHSPECS',
+    'GIT_NOGLOB_PATHSPECS',
+    'GIT_ICASE_PATHSPECS',
+  ]) {
+    process.env[name] = '1';
+    try {
+      assert.deepEqual(scanInventory(root), normal, name);
+    } finally {
+      delete process.env[name];
+    }
+  }
+});
+
+test('an inventory without route files fails both route checks', (t) => {
+  // The backend app matches the listing, but the inventory leaves it out.
+  const root = repository(t, [
+    'README.md',
+    'apps/backend/src/app/api/a/route.ts',
+  ]);
+  assert.throws(() => scanInventory(root), /lists no route files/);
+  const check = (script, ...args) =>
+    spawnSync(process.execPath, [path.join(__dirname, script), ...args], {
+      cwd: root,
+      encoding: 'utf8',
+    });
+  const report = path.join(root, 'report.json');
+  assert.equal(check('security-route-permissions.js', report).status, 1);
+  assert.equal(
+    check('security-route-changes.js', 'HEAD', root, report).status,
+    2
+  );
+  assert.equal(fs.existsSync(report), false);
 });
