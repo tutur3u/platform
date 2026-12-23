@@ -9,6 +9,7 @@ import { listUserGroupSessions } from '@tuturuuu/users-core/lib/user-groups/sess
 import type { InitialAttendanceProps } from '@tuturuuu/users-ui/components/group-attendance-client';
 import GroupAttendanceClient from '@tuturuuu/users-ui/components/group-attendance-client';
 import { buildAttendanceMap } from '@tuturuuu/users-ui/components/group-attendance-utils';
+import { nameWithoutEmail } from '@tuturuuu/utils/person-names';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
@@ -79,7 +80,8 @@ export default async function UserGroupAttendancePage({
           wsId,
           groupId,
           effectiveDate,
-          requestedSessionId
+          requestedSessionId,
+          containsPermission('view_users_private_info')
         );
 
         return (
@@ -106,7 +108,8 @@ async function getInitialAttendanceData(
   wsId: string,
   groupId: string,
   dateYYYYMMDD: string,
-  sessionId?: string | null
+  sessionId: string | null | undefined,
+  canViewPrivateInfo: boolean
 ) {
   const sbAdmin = await createAdminClient();
   const monthStart = new Date(`${dateYYYYMMDD}T00:00:00.000Z`);
@@ -132,7 +135,7 @@ async function getInitialAttendanceData(
     sbAdmin
       .from('workspace_user_groups_users')
       .select(
-        'workspace_users!workspace_user_roles_users_user_id_fkey!inner(*), role'
+        'workspace_users!workspace_user_roles_users_user_id_fkey!inner(id, display_name, full_name, email, phone, avatar_url, archived, archived_until), role'
       )
       .eq('group_id', groupId),
     sessionId
@@ -170,11 +173,15 @@ async function getInitialAttendanceData(
     membersRows.map((row) => row.workspace_users.id)
   );
 
+  // Without the permission, the page gets no email, not even as a name.
+  const getName = (name: string | null) =>
+    canViewPrivateInfo ? name : nameWithoutEmail(name);
+
   const members = membersRows.map((row) => ({
     id: row.workspace_users.id,
-    display_name: row.workspace_users.display_name,
-    full_name: row.workspace_users.full_name,
-    email: row.workspace_users.email,
+    display_name: getName(row.workspace_users.display_name),
+    full_name: getName(row.workspace_users.full_name),
+    ...(canViewPrivateInfo && { email: row.workspace_users.email }),
     phone: row.workspace_users.phone,
     avatar_url: row.workspace_users.avatar_url,
     archived: row.workspace_users.archived,

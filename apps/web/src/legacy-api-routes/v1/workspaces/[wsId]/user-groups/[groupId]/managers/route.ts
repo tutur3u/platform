@@ -54,7 +54,7 @@ export async function GET(req: Request, { params }: Params) {
       id: manager?.id,
       // Without the permission, an email address is not used as a name.
       full_name: canViewPrivateInfo
-        ? manager?.full_name || null
+        ? manager?.full_name || manager?.display_name || null
         : (nameWithoutEmail(manager?.full_name) ??
           nameWithoutEmail(manager?.display_name)),
     };

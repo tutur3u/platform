@@ -120,7 +120,9 @@ export function GroupAttendanceMemberCard({
                   ? member.display_name
                     ? `${member.full_name} (${member.display_name})`
                     : member.full_name
-                  : resolveUserDisplayName(member)}
+                  : resolveUserDisplayName(member, {
+                      fallback: `#${member.id.slice(0, 8)}`,
+                    })}
               </div>
               {member.role === 'TEACHER' && (
                 <Badge

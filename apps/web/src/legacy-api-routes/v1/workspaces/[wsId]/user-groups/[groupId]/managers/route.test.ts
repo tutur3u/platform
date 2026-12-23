@@ -55,12 +55,14 @@ it('uses no email address as a name without the permission', async () => {
   ]);
 });
 
-it('returns the full names as stored with the permission', async () => {
+it('returns the names as stored with the permission', async () => {
   mocks.allowed = ['view_users_private_info'];
+  mocks.people.push({ display_name: 'Bo', full_name: null, id: 'd' });
 
   await expect(load()).resolves.toEqual([
     { full_name: 'Minh An', id: 'a' },
     { full_name: address, id: 'b' },
     { full_name: address, id: 'c' },
+    { full_name: 'Bo', id: 'd' },
   ]);
 });
