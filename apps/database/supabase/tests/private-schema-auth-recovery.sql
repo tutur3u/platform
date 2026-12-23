@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(28);
+select plan(31);
 
 select ok(
   to_regclass('private.auth_recovery_overrides') is not null,
@@ -352,6 +352,46 @@ select ok(
       and metadata ->> 'source' = 'pgtap'
   ),
   'auth recovery audit events can be written'
+);
+
+select lives_ok(
+  $$
+    insert into private.auth_recovery_events (email, event_type, metadata)
+    values
+      ('active@example.com', 'override_refused', '{"reason":"expired"}'),
+      ('active@example.com', 'password_replaced', '{"before":"recovery"}')
+  $$,
+  'a refused override and a replaced password can be written'
+);
+
+select lives_ok(
+  $$
+    insert into private.auth_recovery_events (email, event_type)
+    select 'active@example.com', kind
+    from unnest(array[
+      'override_created',
+      'override_revoked',
+      'normal_login_bypass_used',
+      'recovery_email_sent',
+      'recovery_email_send_failed',
+      'recovery_token_consumed',
+      'recovery_code_consumed',
+      'recovery_token_rejected',
+      'supabase_user_created',
+      'supabase_user_unbanned'
+    ]) as kind
+  $$,
+  'all earlier kinds of events can still be written'
+);
+
+select throws_ok(
+  $$
+    insert into private.auth_recovery_events (email, event_type)
+    values ('active@example.com', 'something_else')
+  $$,
+  '23514',
+  null,
+  'an unknown kind of event is refused'
 );
 
 select * from finish();
