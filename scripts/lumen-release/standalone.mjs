@@ -1,6 +1,6 @@
-import { appendFile, readdir, readFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { appendFile, lstat, readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { parseReceipt } from './receipt.mjs';
 import { digest } from './release-files.mjs';
 
 export const MAC_PROGRAM = 'lumen-darwin-arm64';
@@ -13,63 +13,47 @@ export const STANDALONE_FILES = [
   'install.ps1',
   'VERSION',
 ];
-const SHA256 = /^[0-9a-f]{64}$/u;
 
-/**
- * Checks the programs that one build made: exactly these files, each as listed
- * in SHA256SUMS, and the Mac program equal to the one that was built and tested
- * separately from the same commit. Returns the version and the digest of the list.
- */
-export async function checkStandalone(directory, tested) {
-  if (!SHA256.test(tested ?? ''))
-    throw new Error('Pass the SHA-256 of the tested Mac program');
+/** Reads what one build made: exactly these files, each as listed in SHA256SUMS. */
+export async function readStandalone(directory) {
+  const names = ['SHA256SUMS', ...STANDALONE_FILES];
   const found = (await readdir(directory)).sort();
-  if (found.join() !== ['SHA256SUMS', ...STANDALONE_FILES].sort().join())
+  if (found.join() !== names.sort().join())
     throw new Error('Unexpected set of programs');
-  const rows = [];
+  for (const name of names)
+    if (!(await lstat(join(directory, name))).isFile())
+      throw new Error(`${name} is not a regular file`);
+  let list = '';
   for (const name of STANDALONE_FILES)
-    rows.push([name, await digest(join(directory, name))]);
-  const list = rows.map(([name, sum]) => `${sum}  ${name}\n`).join('');
+    list += `${await digest(join(directory, name))}  ${name}\n`;
   if (list !== (await readFile(join(directory, 'SHA256SUMS'), 'utf8')))
     throw new Error('The programs differ from SHA256SUMS');
-  const built = rows.find(([name]) => name === MAC_PROGRAM)[1];
-  if (built !== tested)
-    throw new Error(
-      `This build made ${built}, the tested program is ${tested}`
-    );
   return {
-    version: (await readFile(join(directory, 'VERSION'), 'utf8')).trim(),
+    list,
     sums: await digest(join(directory, 'SHA256SUMS')),
+    version: (await readFile(join(directory, 'VERSION'), 'utf8')).trim(),
   };
 }
 
-/** Before signing: also exactly what the build job of this run reported. */
-export async function acceptStandalone(directory, tested, reported) {
-  if (!SHA256.test(reported?.sums ?? '') || !reported.version)
-    throw new Error('The build job did not report its programs');
-  const { sums, version } = await checkStandalone(directory, tested);
-  if (sums !== reported.sums || version !== reported.version)
-    throw new Error('The programs differ from the build job');
+/** Every program and installer equals the ones built and tested on our own Mac. */
+export async function checkStandalone(directory, receipt) {
+  const own = parseReceipt(receipt);
+  const { list, sums, version } = await readStandalone(directory);
+  if (sums !== own.sums || version !== own.version)
+    throw new Error(
+      `The programs differ from the receipt. This build:\n${list}`
+    );
+  return { sums, version };
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
-) {
-  const [mode, directory] = process.argv.slice(2);
-  const {
-    GITHUB_OUTPUT,
-    LUMEN_TESTED_SHA256: tested,
-    LUMEN_STANDALONE_SUMS: sums,
-    LUMEN_VERSION: version,
-  } = process.env;
-  if (mode === 'report' && directory && GITHUB_OUTPUT) {
-    const made = await checkStandalone(directory, tested);
-    await appendFile(
-      GITHUB_OUTPUT,
-      `sums=${made.sums}\nversion=${made.version}\n`
-    );
-  } else if (mode === 'accept' && directory)
-    await acceptStandalone(directory, tested, { sums, version });
-  else throw new Error('Usage: standalone.mjs report|accept <folder>');
+export async function reportStandalone(directory, receipt, output) {
+  const { sums, version } = await checkStandalone(directory, receipt);
+  await appendFile(output, `sums=${sums}\nversion=${version}\n`);
+}
+
+/** Before signing: also exactly what the build job of this run reported. */
+export async function acceptStandalone(directory, receipt, reported) {
+  const { sums, version } = await checkStandalone(directory, receipt);
+  if (sums !== reported?.sums || version !== reported.version)
+    throw new Error('The programs differ from the build job');
 }

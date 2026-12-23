@@ -1,9 +1,11 @@
 name: Release Lumen from Linux
 run-name: Release Lumen from ${{ inputs.expected_sha }} (Linux build)
 
-# Builds one version of Lumen on Linux and needs a Mac only to sign it. The
-# program must equal the one that was built and tested separately from the same
-# commit. lumen-release.yaml does the same work on Macs alone and stays usable.
+# Builds one version of Lumen on Linux and needs a Mac only to sign it. All
+# programs must equal the ones that were built and tested on our own Mac from
+# the same commit: its receipt is needed to start. See
+# scripts/lumen-release/LINUX-RELEASE.md. lumen-release.yaml works on GitHub's
+# Macs alone and stays usable.
 on:
   workflow_dispatch:
     inputs:
@@ -11,8 +13,8 @@ on:
         description: Full SHA of the commit on main to release
         required: true
         type: string
-      tested_sha256:
-        description: SHA-256 of lumen-darwin-arm64 as tested from this commit
+      receipt:
+        description: Receipt of our own build and tests of this commit
         required: true
         type: string
 
@@ -42,11 +44,11 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Accept only the head of main and a tested program
+      - name: Accept only the head of main and the receipt of its tests
         env:
           LUMEN_EXPECTED_SHA: ${{ inputs.expected_sha }}
-          LUMEN_TESTED_SHA256: ${{ inputs.tested_sha256 }}
-        run: node scripts/lumen-release/start.mjs
+          LUMEN_RECEIPT: ${{ inputs.receipt }}
+        run: node scripts/lumen-release/linux-release.mjs start
       - name: Fetch the pinned Bun and its runtimes
         run: |
           set -euo pipefail
@@ -56,7 +58,7 @@ jobs:
           echo 'bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c  bun.zip' | sha256sum -c -
           unzip -q bun.zip
           echo "$RUNNER_TEMP/bun-linux-x64" >> "$GITHUB_PATH"
-          node "$GITHUB_WORKSPACE/scripts/lumen-release/runtimes.mjs" place "$BUN_INSTALL_CACHE_DIR" "$RUNNER_TEMP/runtimes"
+          node "$GITHUB_WORKSPACE/scripts/lumen-release/linux-release.mjs" place "$BUN_INSTALL_CACHE_DIR" "$RUNNER_TEMP/runtimes"
       - name: Compile and try the programs
         working-directory: apps/lumen/app
         run: |
@@ -64,15 +66,15 @@ jobs:
           test "$(bun --version)" = 1.4.4
           bun install --frozen-lockfile --ignore-scripts
           bun release/build.ts
-          node "$GITHUB_WORKSPACE/scripts/lumen-release/runtimes.mjs" check "$BUN_INSTALL_CACHE_DIR"
+          node "$GITHUB_WORKSPACE/scripts/lumen-release/linux-release.mjs" check "$BUN_INSTALL_CACHE_DIR" .
           version=$(node -p "require('./package.json').version")
           mv "dist/v$version" "$RUNNER_TEMP/lumen-unsigned-standalone"
           python3 -I release/smoke.py "$RUNNER_TEMP/lumen-unsigned-standalone/lumen-linux-x64" "$version"
-      - name: Compare with the tested program
+      - name: Compare with the tested programs
         id: programs
         env:
-          LUMEN_TESTED_SHA256: ${{ inputs.tested_sha256 }}
-        run: node scripts/lumen-release/standalone.mjs report "$RUNNER_TEMP/lumen-unsigned-standalone"
+          LUMEN_RECEIPT: ${{ inputs.receipt }}
+        run: node scripts/lumen-release/linux-release.mjs report "$RUNNER_TEMP/lumen-unsigned-standalone"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lumen-unsigned-standalone
@@ -116,8 +118,11 @@ jobs:
           set -euo pipefail
           test "$(bun --version)" = 1.4.4
           bun install --frozen-lockfile --ignore-scripts
-          if [ "$PART" = 1 ]; then bun run typecheck; fi
-          bun test --timeout 60000 "--shard=$PART/4" ./test
+          if [ "$PART" = 1 ]; then
+            bun run typecheck
+            node --test desktop/native.test.cjs desktop/release.test.cjs desktop/release-feed.test.cjs
+          fi
+          node "$GITHUB_WORKSPACE/scripts/lumen-release/linux-release.mjs" test "$PART"
 
   sign:
     name: Sign and notarize the Mac app
@@ -144,12 +149,12 @@ jobs:
         with:
           name: lumen-unsigned-standalone
           path: ${{ runner.temp }}/lumen-unsigned-standalone
-      - name: Accept only the tested program of this run
+      - name: Accept only the tested programs of this run
         env:
+          LUMEN_RECEIPT: ${{ inputs.receipt }}
           LUMEN_STANDALONE_SUMS: ${{ needs.build.outputs.sums }}
-          LUMEN_TESTED_SHA256: ${{ inputs.tested_sha256 }}
           LUMEN_VERSION: ${{ needs.build.outputs.version }}
-        run: node scripts/lumen-release/standalone.mjs accept "$RUNNER_TEMP/lumen-unsigned-standalone"
+        run: node scripts/lumen-release/linux-release.mjs accept "$RUNNER_TEMP/lumen-unsigned-standalone"
       - name: Assemble the Mac app from this commit and the pinned Electron
         id: bundle
         run: |

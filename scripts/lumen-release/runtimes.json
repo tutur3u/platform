@@ -1,5 +1,6 @@
 {
   "bun": "1.4.4",
+  "compiler": "bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c",
   "files": {
     "bun-darwin-aarch64": {
       "archive": "c240d7f0ccb90c263a849fcdb09b7ee62630d921348ed6aafda86b9d577bc510",
