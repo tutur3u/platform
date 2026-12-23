@@ -1,6 +1,10 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import {
+  mapReportExportItem,
+  REPORT_EXPORT_FIELDS,
+} from '@tuturuuu/users-core/reports/screen-fields';
 import { getReportReadGroupIds } from '@tuturuuu/users-core/routes/users/reports/group-read-access';
-import { hideReportPrivateFields } from '@tuturuuu/users-core/routes/users/reports/report-private-fields';
+import { nameWithoutEmail } from '@tuturuuu/utils/person-names';
 import {
   getPermissions,
   normalizeWorkspaceId,
@@ -58,7 +62,9 @@ export async function GET(request: Request, { params }: Params) {
 
     let query = privateDb
       .from('external_user_monthly_reports_workspace_view')
-      .select('*')
+      .select(
+        `${REPORT_EXPORT_FIELDS}, creator_full_name, user_full_name` as const
+      )
       .eq('group_id', groupId)
       .eq('user_ws_id', permissions.wsId)
       .eq('group_ws_id', permissions.wsId)
@@ -82,17 +88,13 @@ export async function GET(request: Request, { params }: Params) {
     }
 
     const canViewPrivateInfo = containsPermission('view_users_private_info');
-    const mappedReports = (
-      (data || []) as unknown as Array<Record<string, any>>
-    ).map((report) => {
-      const raw = canViewPrivateInfo ? report : hideReportPrivateFields(report);
-      return {
-        ...raw,
-        user_name: raw.user_full_name,
-        creator_name: raw.creator_full_name,
-        group_name: raw.group_name,
-      };
-    });
+    const getName = (name: string | null) =>
+      canViewPrivateInfo ? name : nameWithoutEmail(name);
+    const mappedReports = (data ?? []).map((report) => ({
+      ...mapReportExportItem(report),
+      user_name: getName(report.user_full_name),
+      creator_name: getName(report.creator_full_name),
+    }));
 
     return NextResponse.json(mappedReports);
   } catch (error) {

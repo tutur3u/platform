@@ -1,12 +1,18 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
-import type { WorkspaceUserReport } from '@tuturuuu/types';
 import type { WorkspaceUser } from '@tuturuuu/types/primitives/WorkspaceUser';
 import {
   fetchManagersForGroups,
   getUserGroupMemberships,
 } from '@tuturuuu/users-core/lib/user-groups/groups-utils';
+import {
+  mapDashboardManager,
+  mapDashboardPerson,
+  mapReportDetail,
+  mapReportListItem,
+  REPORT_DETAIL_FIELDS,
+  REPORT_LIST_FIELDS,
+} from '@tuturuuu/users-core/reports/screen-fields';
 import { sortWorkspaceUsersByArchive } from '@tuturuuu/users-core/reports/user-archive';
-import { hideReportPrivateFields } from '@tuturuuu/users-core/routes/users/reports/report-private-fields';
 import { MAX_SHORT_TEXT_LENGTH } from '@tuturuuu/utils/constants';
 import {
   getPermissions,
@@ -143,69 +149,6 @@ type UserGroupMetricRow = {
   value: number | null;
 };
 
-type ReportWithNames = WorkspaceUserReport & {
-  creator_name?: string | null;
-  group_name?: string | null;
-  creator_full_name?: string | null;
-  user_full_name?: string | null;
-  user_archived?: boolean;
-  user_archived_until?: string | null;
-  user_name?: string | null;
-  user_note?: string | null;
-};
-
-function mapReportWithNames(raw: {
-  user?: any;
-  creator?: any;
-  group_name?: string | null;
-  name?: string | null;
-  [key: string]: any;
-}): ReportWithNames {
-  const user = raw.user as unknown as
-    | {
-        full_name: string | null;
-        archived: boolean;
-        archived_until: string | null;
-        note: string | null;
-      }
-    | {
-        full_name: string | null;
-        archived: boolean;
-        archived_until: string | null;
-        note: string | null;
-      }[]
-    | null;
-
-  const creator = raw.creator as unknown as
-    | { full_name: string | null }
-    | { full_name: string | null }[]
-    | null;
-
-  const userName = Array.isArray(user) ? user?.[0]?.full_name : user?.full_name;
-  const userArchived = Array.isArray(user)
-    ? user?.[0]?.archived
-    : user?.archived;
-  const userArchivedUntil = Array.isArray(user)
-    ? user?.[0]?.archived_until
-    : user?.archived_until;
-  const userNote = Array.isArray(user) ? user?.[0]?.note : user?.note;
-  const creatorName = Array.isArray(creator)
-    ? creator?.[0]?.full_name
-    : creator?.full_name;
-
-  const { user: _, creator: __, ...rest } = raw;
-
-  return {
-    ...rest,
-    user_name: raw.user_full_name ?? userName,
-    user_archived: raw.user_archived ?? userArchived,
-    user_archived_until: raw.user_archived_until ?? userArchivedUntil,
-    user_note: raw.user_note ?? userNote,
-    creator_name: raw.creator_full_name ?? creatorName,
-    group_name: raw.group_name ?? raw.name ?? null,
-  } as ReportWithNames;
-}
-
 interface Params {
   params: Promise<{
     groupId: string;
@@ -303,7 +246,7 @@ export async function GET(request: Request, { params }: Params) {
       userId
         ? privateDb
             .from('external_user_monthly_reports_workspace_view')
-            .select('*')
+            .select(REPORT_LIST_FIELDS)
             .eq('user_id', userId)
             .eq('group_id', groupId)
             .eq('user_ws_id', wsId)
@@ -312,7 +255,7 @@ export async function GET(request: Request, { params }: Params) {
       userId && reportId && reportId !== 'new'
         ? privateDb
             .from('external_user_monthly_reports_workspace_view')
-            .select('*')
+            .select(REPORT_DETAIL_FIELDS)
             .eq('id', reportId)
             .eq('user_id', userId)
             .eq('group_id', groupId)
@@ -385,23 +328,16 @@ export async function GET(request: Request, { params }: Params) {
     }
 
     const users = sortWorkspaceUsersByArchive(
-      ((usersResult.data ?? []) as WorkspaceUser[]).map((user) => ({
-        ...user,
-        note: canViewPrivateInfo ? (user.note ?? undefined) : undefined,
-      }))
+      ((usersResult.data ?? []) as WorkspaceUser[]).map((user) =>
+        mapDashboardPerson(user, { canViewPrivateInfo, selectedUserId: userId })
+      )
     );
 
     const userStatusSummary = (userStatusSummaryResult.data ??
       []) as ReportStatusSummaryRow[];
-    const reports = (reportsResult.data || []).map((r) =>
-      mapReportWithNames(canViewPrivateInfo ? r : hideReportPrivateFields(r))
-    );
+    const reports = (reportsResult.data ?? []).map(mapReportListItem);
     const reportDetail = reportDetailResult.data
-      ? mapReportWithNames(
-          canViewPrivateInfo
-            ? reportDetailResult.data
-            : hideReportPrivateFields(reportDetailResult.data)
-        )
+      ? mapReportDetail(reportDetailResult.data, canViewPrivateInfo)
       : null;
 
     if (reportId && reportId !== 'new' && !reportDetail) {
@@ -432,7 +368,7 @@ export async function GET(request: Request, { params }: Params) {
       group: groupResult.data,
       userGroupMetrics,
       managers: (managersByGroup[groupId] ?? []).map((manager) =>
-        canViewPrivateInfo ? manager : { ...manager, email: null }
+        mapDashboardManager(manager, canViewPrivateInfo)
       ),
       reportDetail,
       reports,

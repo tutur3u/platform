@@ -1,10 +1,17 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
-import type { WorkspaceUserReport } from '@tuturuuu/types';
 import type { WorkspaceUser } from '@tuturuuu/types/primitives/WorkspaceUser';
 import {
   fetchManagersForGroups,
   getUserGroupMembershipsForActor,
 } from '@tuturuuu/users-core/lib/user-groups/groups-utils';
+import {
+  mapDashboardManager,
+  mapDashboardPerson,
+  mapReportDetail,
+  mapReportListItem,
+  REPORT_DETAIL_FIELDS,
+  REPORT_LIST_FIELDS,
+} from '@tuturuuu/users-core/reports/screen-fields';
 import { sortWorkspaceUsersByArchive } from '@tuturuuu/users-core/reports/user-archive';
 import {
   MAX_SEARCH_LENGTH,
@@ -17,7 +24,6 @@ import {
   resolveRequestActorAuthUid,
   resolveUserGroupRouteWorkspaceId,
 } from '../../../../../../lib/user-groups/route-helpers';
-import { hideReportPrivateFields } from '../../../report-private-fields';
 import { isMissingReportSearchRpc } from '../../../report-search';
 
 const SearchParamsSchema = z.object({
@@ -30,21 +36,6 @@ const USER_SEARCH_LIMIT = 40;
 
 interface Params {
   params: Promise<{ groupId: string; wsId: string }>;
-}
-
-type ReportWithNames = WorkspaceUserReport & {
-  creator_name?: string | null;
-  group_name?: string | null;
-  user_name?: string | null;
-};
-
-function mapReport(raw: Record<string, unknown>): ReportWithNames {
-  return {
-    ...raw,
-    creator_name: raw.creator_full_name ?? null,
-    group_name: raw.group_name ?? null,
-    user_name: raw.user_full_name ?? null,
-  } as ReportWithNames;
 }
 
 export async function GET(request: Request, { params }: Params) {
@@ -143,7 +134,7 @@ export async function GET(request: Request, { params }: Params) {
       userId
         ? privateDb
             .from('external_user_monthly_reports_workspace_view')
-            .select('*')
+            .select(REPORT_LIST_FIELDS)
             .eq('user_id', userId)
             .eq('group_id', groupId)
             .eq('user_ws_id', wsId)
@@ -152,7 +143,7 @@ export async function GET(request: Request, { params }: Params) {
       userId && reportId && reportId !== 'new'
         ? privateDb
             .from('external_user_monthly_reports_workspace_view')
-            .select('*')
+            .select(REPORT_DETAIL_FIELDS)
             .eq('id', reportId)
             .eq('user_id', userId)
             .eq('group_id', groupId)
@@ -203,10 +194,9 @@ export async function GET(request: Request, { params }: Params) {
         !visibleUsers.some((candidate) => candidate.id === selectedUser.id)
           ? [selectedUser]
           : []),
-      ].map((user) => ({
-        ...user,
-        note: canViewPrivateInfo ? (user.note ?? undefined) : undefined,
-      }))
+      ].map((user) =>
+        mapDashboardPerson(user, { canViewPrivateInfo, selectedUserId: userId })
+      )
     );
     const visibleUserIds = users.map((user) => user.id).filter(Boolean);
     const statusResult = await (
@@ -280,21 +270,15 @@ export async function GET(request: Request, { params }: Params) {
     return NextResponse.json({
       group: groupResult.data,
       managers: (managersByGroup[groupId] ?? []).map((manager) =>
-        canViewPrivateInfo ? manager : { ...manager, email: null }
+        mapDashboardManager(manager, canViewPrivateInfo)
       ),
       users,
       userSearchHasMore,
       userSearchTotal: visibleUsers.length,
       userStatusSummary,
-      reports: (reportsResult.data ?? []).map((report) =>
-        mapReport(canViewPrivateInfo ? report : hideReportPrivateFields(report))
-      ),
+      reports: (reportsResult.data ?? []).map(mapReportListItem),
       reportDetail: detailResult.data
-        ? mapReport(
-            canViewPrivateInfo
-              ? detailResult.data
-              : hideReportPrivateFields(detailResult.data)
-          )
+        ? mapReportDetail(detailResult.data, canViewPrivateInfo)
         : null,
       userGroupMetrics,
     });

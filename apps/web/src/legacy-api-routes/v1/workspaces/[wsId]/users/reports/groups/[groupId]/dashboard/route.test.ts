@@ -177,19 +177,28 @@ describe('group report dashboard route', () => {
       expect(body.users).toEqual([
         { id: 'user-1', full_name: 'Synthetic Student' },
       ]);
-      expect(body.reports).toHaveLength(1);
-      expect(body.reportDetail).toMatchObject({
+      expect(body.reports).toEqual([{ id: 'report-1' }]);
+      expect(body.managers).toEqual([{ id: 'manager-1', full_name: null }]);
+      expect(body.reportDetail).toEqual({
+        id: 'report-1',
         creator_name: 'Synthetic Teacher',
+        last_delivery_error: null,
         user_name: 'Synthetic Student',
+        user_note: null,
       });
     });
 
-    it('keeps them for viewers with contact details', async () => {
+    it('keeps the private note of the selected student with the permission', async () => {
       const body = await load('view_users_private_info');
       expect(body.users[0].note).toBe('Private note');
-      expect(body.reports[0]).toMatchObject(report);
-      expect(body.reportDetail).toMatchObject(report);
-      expect(body.managers[0].email).toBe('manager@example.invalid');
+      expect(body.reports).toEqual([{ id: 'report-1' }]);
+      expect(body.managers).toEqual([{ id: 'manager-1', full_name: null }]);
+      expect(body.reportDetail).toEqual({
+        id: 'report-1',
+        creator_name: 'Synthetic Teacher',
+        user_name: 'Synthetic Student',
+        user_note: 'Private report note',
+      });
     });
   });
 });

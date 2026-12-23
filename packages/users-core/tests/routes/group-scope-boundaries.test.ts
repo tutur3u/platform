@@ -227,6 +227,7 @@ describe('report contact details', () => {
     ['contacts logs', reportLogs],
     ['web logs', webLogs],
   ] as const) {
+    const isExport = name.includes('export');
     it.each([true, false])(
       `${name} follows view_users_private_info: %s`,
       async (canViewPrivateInfo) => {
@@ -251,6 +252,19 @@ describe('report contact details', () => {
         );
         expect(response.status).toBe(200);
         const [row] = await response.json();
+        if (isExport) {
+          // Only what the export prints, whatever the row holds.
+          expect(row).toEqual({
+            id: 'report-a',
+            title: 'Synthetic',
+            content: 'content-a',
+            ...(name === 'web export' && {
+              creator_name: 'Synthetic Teacher',
+              user_name: canViewPrivateInfo ? 'student@example.invalid' : null,
+            }),
+          });
+          return;
+        }
         expect(row.creator_full_name).toBe('Synthetic Teacher');
         if (canViewPrivateInfo) {
           expect(row).toMatchObject(contacts);

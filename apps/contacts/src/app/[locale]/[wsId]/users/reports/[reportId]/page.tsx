@@ -1,15 +1,17 @@
 import { PlusCircle, User } from '@tuturuuu/icons';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
-import type { WorkspaceUserReport } from '@tuturuuu/types';
 import type { UserGroup } from '@tuturuuu/types/primitives/UserGroup';
 import type { WorkspaceConfig } from '@tuturuuu/types/primitives/WorkspaceConfig';
 import type { WorkspaceUser } from '@tuturuuu/types/primitives/WorkspaceUser';
 import { Filter } from '@tuturuuu/ui/custom/user-filters';
 import {
+  mapReportDetail,
+  REPORT_DETAIL_FIELDS,
+} from '@tuturuuu/users-core/reports/screen-fields';
+import {
   getWorkspaceUserArchiveState,
   sortWorkspaceUsersByArchive,
 } from '@tuturuuu/users-core/reports/user-archive';
-import { hideReportPrivateFields } from '@tuturuuu/users-core/routes/users/reports/report-private-fields';
 import { availableConfigs } from '@tuturuuu/utils/configs/reports';
 import { nameWithoutEmail } from '@tuturuuu/utils/person-names';
 import type { Metadata } from 'next';
@@ -18,15 +20,6 @@ import { connection } from 'next/server';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { getContactsWorkspacePermissions } from '@/lib/workspace';
 import EditableReportPreview from './editable-report-preview';
-
-type ReportWorkspaceViewRow = WorkspaceUserReport & {
-  creator_full_name?: string | null;
-  group_name?: string | null;
-  user_archived?: boolean | null;
-  user_archived_until?: string | null;
-  user_full_name?: string | null;
-  user_note?: string | null;
-};
 
 export const metadata: Metadata = {
   title: 'Report Details',
@@ -251,7 +244,7 @@ async function getData({
 
   const queryBuilder = privateDb
     .from('external_user_monthly_reports_workspace_view')
-    .select('*', { count: 'exact' })
+    .select(REPORT_DETAIL_FIELDS)
     .eq('id', reportId)
     .eq('user_ws_id', wsId)
     .eq('group_ws_id', wsId)
@@ -262,28 +255,17 @@ async function getData({
   if (error) throw error;
   if (!rawData) notFound();
 
-  const row = rawData as unknown as ReportWorkspaceViewRow;
-  // The whole row goes to the browser.
-  const report = canViewPrivateInfo ? row : hideReportPrivateFields(row);
+  const report = mapReportDetail(rawData, canViewPrivateInfo);
 
-  const data: WorkspaceUserReport & {
-    group_name: string;
-    user_archived?: boolean;
-    user_archived_until?: string | null;
-    user_note?: string | null;
-    user_name?: string;
-    creator_name?: string;
-  } = {
+  return {
     ...report,
-    user_name: report.user_full_name ?? undefined,
+    user_name: report.user_name ?? undefined,
     user_archived: report.user_archived ?? undefined,
     user_archived_until: report.user_archived_until ?? undefined,
     user_note: report.user_note ?? undefined,
-    creator_name: report.creator_full_name ?? undefined,
+    creator_name: report.creator_name ?? undefined,
     group_name: report.group_name || 'No group',
   };
-
-  return data;
 }
 
 async function getUserGroups(wsId: string) {
@@ -343,22 +325,16 @@ async function getReports(
 
   const queryBuilder = privateDb
     .from('external_user_monthly_reports_workspace_view')
-    .select('*', { count: 'exact' })
+    .select('id, title')
     .eq('user_id', userId)
     .eq('user_ws_id', wsId)
     .eq('group_ws_id', wsId)
     .order('created_at', { ascending: false });
 
-  const { data: rawData, error, count } = await queryBuilder;
+  const { data: rawData, error } = await queryBuilder;
   if (error) throw error;
 
-  const rows = (rawData || []) as unknown as ReportWorkspaceViewRow[];
-
-  const data = rows.map((row) => ({
-    ...row,
-    user_name: row.user_full_name ?? undefined,
-    creator_name: row.creator_full_name ?? undefined,
-  }));
+  const data = (rawData ?? []).map(({ id, title }) => ({ id, title }));
 
   if (forceRedirect) {
     redirect(
@@ -366,7 +342,7 @@ async function getReports(
     );
   }
 
-  return { data, count } as { data: WorkspaceUserReport[]; count: number };
+  return { data };
 }
 
 async function getConfigs(wsId: string) {
