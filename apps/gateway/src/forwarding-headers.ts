@@ -62,16 +62,47 @@ export function isClientForwardingHeader(name: string) {
   );
 }
 
+const TURNSTILE_TOKEN_HEADER = 'x-tuturuuu-turnstile-token';
+const CHANGE_METHODS: ReadonlySet<string> = new Set([
+  'POST',
+  'PUT',
+  'PATCH',
+  'DELETE',
+]);
+
+/**
+ * API roots of the mounted apps that verify the browser check on a change.
+ * Each one redeems the one-use token with Cloudflare itself, so the token
+ * grants nothing on its own. The LMS serves Teach and Learn below its base.
+ */
+export const BROWSER_CHECK_API_ROOTS: readonly string[] = [
+  '/admin/api/',
+  '/calendar/api/',
+  '/learn/api/',
+  '/lms/learn/api/',
+  '/lms/teach/api/',
+  '/tasks/api/',
+  '/teach/api/',
+  '/track/api/',
+];
+
 export function isMountedClientForwardingHeader(
   name: string,
-  pathname: string
+  pathname: string,
+  method: string
 ) {
+  if (
+    name === TURNSTILE_TOKEN_HEADER &&
+    CHANGE_METHODS.has(method) &&
+    BROWSER_CHECK_API_ROOTS.some((root) => pathname.startsWith(root))
+  ) {
+    return false;
+  }
   // These client inputs are used only to invoke stronger download protection
   // or submit a token the destination verifies itself.
   if (
     pathname.startsWith('/admin/api/v1/mobile-calendar/api/v1/') &&
-    (name === 'x-tuturuuu-offline-download' ||
-      name === 'x-tuturuuu-turnstile-token')
+    (name === 'x-tuturuuu-offline-download' || name === TURNSTILE_TOKEN_HEADER)
   ) {
     return false;
   }
@@ -91,17 +122,17 @@ const CREDENTIAL_HEADERS = ['cookie', 'authorization'] as const;
 
 /**
  * Client-supplied forwarding, rewrite and framework-internal headers never
- * reach a mounted app, and the gateway synthesizes none: a mounted app takes
- * its public origin from trusted configuration. A clean request keeps its
- * identity; otherwise one copy carries the same URL, method, redirect mode and
- * unbuffered body with the cleaned headers. The edge-set `cf-connecting-ip`
- * passes through.
+ * reach a mounted app, apart from the client inputs named above, and the
+ * gateway synthesizes none: a mounted app takes its public origin from trusted
+ * configuration. A clean request keeps its identity; otherwise one copy
+ * carries the same URL, method, redirect mode and unbuffered body with the
+ * cleaned headers. The edge-set `cf-connecting-ip` passes through.
  */
 export function mountedRequest(request: Request, pathname: string): Request {
   const headers = new Headers(request.headers);
   let changed = false;
   for (const name of request.headers.keys()) {
-    if (isMountedClientForwardingHeader(name, pathname)) {
+    if (isMountedClientForwardingHeader(name, pathname, request.method)) {
       headers.delete(name);
       changed = true;
     }
