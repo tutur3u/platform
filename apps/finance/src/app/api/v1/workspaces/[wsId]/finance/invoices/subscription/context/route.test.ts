@@ -68,10 +68,32 @@ function createThenableQuery<T>(response: T) {
   return query;
 }
 
-const validGroup = (group_id: string, ending_date: string | null = null) => ({
+const validGroup = (
+  group_id: string,
+  ending_date: string | null = null,
+  starting_date: string | null = null,
+  created_at: string | null = '2025-01-01T00:00:00+00:00'
+) => ({
   group_id,
-  workspace_user_groups: { ending_date, ws_id: 'ws-1' },
+  created_at,
+  workspace_user_groups: { ending_date, starting_date, ws_id: 'ws-1' },
 });
+
+const get = async (tables: Record<string, unknown>, query: string) => {
+  mocks.getFinanceRouteContext.mockResolvedValue({
+    context: {
+      normalizedWsId: 'ws-1',
+      permissions: withPermissions(['create_invoices']),
+      sbAdmin: { from: vi.fn((table: string) => tables[table]) },
+    },
+  });
+  const { GET } = await import('./route');
+  const response = await GET(new Request(`http://localhost/api?${query}`), {
+    params: Promise.resolve({ wsId: 'ws-1' }),
+  });
+  return response.json();
+};
+const rows = (data: unknown) => createThenableQuery({ data, error: null });
 
 function withPermissions(granted: string[]) {
   return {
@@ -93,7 +115,7 @@ describe('subscription invoice context route', () => {
     const source = readFileSync(subscriptionContextRoutePath, 'utf8');
 
     expect(source).toContain(
-      'workspace_user_groups!workspace_user_roles_users_role_id_fkey!inner(ws_id, ending_date)'
+      'workspace_user_groups!workspace_user_roles_users_role_id_fkey!inner(ws_id, starting_date, ending_date)'
     );
     expect(source).toContain(
       'finance_invoices!inner(valid_until, created_at, completed_at, subscription_months)'
@@ -221,7 +243,7 @@ describe('subscription invoice context route', () => {
       })
     );
     expect(validGroupsQuery.select).toHaveBeenCalledWith(
-      'group_id, workspace_user_groups!workspace_user_roles_users_role_id_fkey!inner(ws_id, ending_date)'
+      'group_id, created_at, workspace_user_groups!workspace_user_roles_users_role_id_fkey!inner(ws_id, starting_date, ending_date)'
     );
   });
 
@@ -410,67 +432,175 @@ describe('subscription invoice context route', () => {
   it.each([
     ['the web form', 'auto', '2026-07-31T17:00:00+00:00'],
     ['Teach and the phone app', null, '2026-08-01T00:00:00+00:00'],
-  ])('stops on the last day of a class saved by %s', async (_, timezone, ending_date) => {
-    const days = ['2026-08-01', '2026-08-08', '2026-08-29'];
-    mocks.plannedDates.mockResolvedValue(
-      new Map([
-        ['g1', days],
-        ['g2', days],
-      ])
-    );
-    const tables: Record<string, unknown> = {
-      finance_invoice_user_groups: createThenableQuery({
-        data: [],
-        error: null,
-      }),
-      user_group_attendance: createThenableQuery({
-        data: ['g1', 'g2'].flatMap((group_id) =>
-          days.map((date) => ({
-            date,
-            group_id,
-            session_id: null,
-            status: 'PRESENT',
-          }))
+  ])(
+    'stops on the last day of a class saved by %s',
+    async (_, timezone, ending_date) => {
+      const days = ['2026-08-01', '2026-08-08', '2026-08-29'];
+      mocks.plannedDates.mockResolvedValue(
+        new Map([
+          ['g1', days],
+          ['g2', days],
+        ])
+      );
+      const tables: Record<string, unknown> = {
+        finance_invoice_user_groups: createThenableQuery({
+          data: [],
+          error: null,
+        }),
+        user_group_attendance: createThenableQuery({
+          data: ['g1', 'g2'].flatMap((group_id) =>
+            days.map((date) => ({
+              date,
+              group_id,
+              session_id: null,
+              status: 'PRESENT',
+            }))
+          ),
+          error: null,
+        }),
+        workspace_user_groups_users: createThenableQuery({
+          data: [validGroup('g1', ending_date), validGroup('g2')],
+          error: null,
+        }),
+        workspaces: createThenableQuery({ data: { timezone }, error: null }),
+      };
+      mocks.getFinanceRouteContext.mockResolvedValue({
+        context: {
+          normalizedWsId: 'ws-1',
+          permissions: withPermissions(['create_invoices']),
+          sbAdmin: { from: vi.fn((table: string) => tables[table]) },
+        },
+      });
+
+      const { GET } = await import('./route');
+      const response = await GET(
+        new Request(
+          'http://localhost/api?userId=u1&month=2026-08&groupIds=g1&groupIds=g2'
         ),
-        error: null,
-      }),
-      workspace_user_groups_users: createThenableQuery({
-        data: [validGroup('g1', ending_date), validGroup('g2')],
-        error: null,
-      }),
-      workspaces: createThenableQuery({ data: { timezone }, error: null }),
-    };
-    mocks.getFinanceRouteContext.mockResolvedValue({
-      context: {
-        normalizedWsId: 'ws-1',
-        permissions: withPermissions(['create_invoices']),
-        sbAdmin: { from: vi.fn((table: string) => tables[table]) },
-      },
-    });
+        { params: Promise.resolve({ wsId: 'ws-1' }) }
+      );
+      const body = await response.json();
 
-    const { GET } = await import('./route');
-    const response = await GET(
-      new Request(
-        'http://localhost/api?userId=u1&month=2026-08&groupIds=g1&groupIds=g2'
-      ),
-      { params: Promise.resolve({ wsId: 'ws-1' }) }
-    );
-    const body = await response.json();
+      expect(body.scheduledSessionsByGroupId).toEqual({
+        g1: ['2026-08-01'],
+        g2: days,
+      });
+      expect(
+        body.attendance.map((mark: { date: string; group_id: string }) => [
+          mark.group_id,
+          mark.date,
+        ])
+      ).toEqual([['g1', '2026-08-01'], ...days.map((date) => ['g2', date])]);
+      expect(mocks.plannedDates).toHaveBeenCalledWith(
+        expect.objectContaining({ timezone: 'Asia/Ho_Chi_Minh' })
+      );
+    }
+  );
 
-    expect(body.scheduledSessionsByGroupId).toEqual({
-      g1: ['2026-08-01'],
-      g2: days,
-    });
-    expect(
-      body.attendance.map((mark: { date: string; group_id: string }) => [
-        mark.group_id,
-        mark.date,
-      ])
-    ).toEqual([['g1', '2026-08-01'], ...days.map((date) => ['g2', date])]);
-    expect(mocks.plannedDates).toHaveBeenCalledWith(
-      expect.objectContaining({ timezone: 'Asia/Ho_Chi_Minh' })
-    );
-  });
+  // pending-tuition-class-days.sql has the same days and the same numbers, so the
+  // form and the Pending tab agree.
+  const webStart = '2025-07-09T17:00:00+00:00';
+  it.each([
+    ['joined mid-month', 'auto', null, '2025-07-20T02:00:00+00:00', 2],
+    [
+      'class started mid-month',
+      'auto',
+      webStart,
+      '2025-06-01T17:00:00+00:00',
+      4,
+    ],
+    [
+      'both, the later one counts',
+      'auto',
+      webStart,
+      '2025-07-20T02:00:00+00:00',
+      2,
+    ],
+    [
+      'joined on the first day',
+      'auto',
+      webStart,
+      '2025-07-09T17:30:00+00:00',
+      4,
+    ],
+    // 21:00 on 10 July in New York is already 11 July in Vietnam.
+    [
+      'joined in New York',
+      'America/New_York',
+      null,
+      '2025-07-11T01:00:00+00:00',
+      4,
+    ],
+  ])(
+    'bills nothing before the first day: %s',
+    async (_, timezone, starting_date, created_at, count) => {
+      const days = [5, 10, 15, 20, 25].map(
+        (day) => `2025-07-${String(day).padStart(2, '0')}`
+      );
+      mocks.plannedDates.mockResolvedValue(new Map([['g1', days]]));
+      const body = await get(
+        {
+          finance_invoice_user_groups: rows([]),
+          user_group_attendance: rows(
+            days.map((date) => ({
+              date,
+              group_id: 'g1',
+              session_id: null,
+              status: 'PRESENT',
+            }))
+          ),
+          workspace_user_groups_users: rows([
+            validGroup('g1', null, starting_date, created_at),
+          ]),
+          workspaces: rows({ timezone }),
+        },
+        'userId=u1&month=2025-07&groupIds=g1'
+      );
+
+      expect(body.scheduledSessionsByGroupId.g1).toEqual(days.slice(-count));
+      expect(body.attendance.map(({ date }: { date: string }) => date)).toEqual(
+        days.slice(-count)
+      );
+    }
+  );
+
+  it.each([
+    // June is paid in the first two and unpaid in the last, as in the database.
+    ['midnight in Vietnam', '2025-06-30T17:00:00+00:00', '2025-07-01'],
+    ['00:00 UTC', '2025-07-01T00:00:00+00:00', '2025-07-01'],
+    [
+      'the evening before in Vietnam',
+      '2025-06-30T16:59:00+00:00',
+      '2025-06-30',
+    ],
+  ])(
+    'reads an older paid-until date in Vietnam time: %s',
+    async (_, valid_until, day) => {
+      const body = await get(
+        {
+          finance_invoice_user_groups: rows([
+            {
+              user_group_id: 'g1',
+              finance_invoices: {
+                completed_at: '2025-06-01',
+                created_at: '2025-06-01',
+                subscription_months: null,
+                valid_until,
+              },
+            },
+          ]),
+          user_group_attendance: rows([]),
+          workspace_user_groups_users: rows([validGroup('g1')]),
+          workspaces: rows({ timezone: 'America/New_York' }),
+        },
+        'userId=u1&month=2025-06&groupIds=g1'
+      );
+
+      expect(body.latestInvoices).toEqual([
+        { group_id: 'g1', created_at: '2025-06-01', valid_until: day },
+      ]);
+    }
+  );
 
   it('rejects invalid monthCount before querying subscription context tables', async () => {
     const sbAdmin = {
