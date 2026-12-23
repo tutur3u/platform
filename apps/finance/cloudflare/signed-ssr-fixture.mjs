@@ -51,6 +51,9 @@ export function syntheticSessionHeaders(secret) {
 
 const centralCookieCanary = 'fixture-central-provider-refresh';
 
+// A renewed token keeps the time of the second step.
+const secondStepAt = Math.floor(Date.now() / 1000) - 300;
+
 export function syntheticMountedSessionHeaders(
   secret,
   aal = 'aal1',
@@ -65,7 +68,9 @@ export function syntheticMountedSessionHeaders(
     role: 'authenticated',
     aud: 'authenticated',
     aal,
-    ...(aal === 'aal2' ? { amr: [{ method: 'totp', timestamp: now }] } : {}),
+    ...(aal === 'aal2'
+      ? { amr: [{ method: 'totp', timestamp: secondStepAt }] }
+      : {}),
     iat: now,
     exp: now + 3600,
     session_id: sessionId,

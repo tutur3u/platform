@@ -43,6 +43,10 @@ import { peekVerifiedPageSession } from '@tuturuuu/utils/verified-page-session';
 import { refreshAppSessionForRequest } from './index';
 
 const now = Math.floor(Date.now() / 1000);
+// The assurance check reads the access token out of the login cookie.
+const session = `base64-${Buffer.from(
+  JSON.stringify({ access_token: 'access-token' })
+).toString('base64url')}`;
 let claims: Record<string, unknown> | null;
 /** What the provider leaves in the cookie; `undefined` keeps what it read. */
 let renewed: string | undefined;
@@ -50,6 +54,7 @@ let renewed: string | undefined;
 function requestWith(cookie: string, headers: Record<string, string> = {}) {
   return new NextRequest('https://tuturuuu.com/finance/alpha', {
     headers: { cookie, ...headers },
+    nextConfig: { basePath: '/finance' },
   });
 }
 
@@ -107,24 +112,29 @@ describe('the session a proxy pass verified', () => {
   });
 
   it('issues no token under a mounted app', async () => {
-    const { result, session } = await refresh(
-      requestWith(`${LOGIN}=one`),
+    const { result, session: noted } = await refresh(
+      requestWith(`${LOGIN}=${session}`),
       'supabase-only'
     );
     expect(result.ok).toBe(true);
-    expect(session).toMatchObject({ authorization: null, userId: 'person' });
+    expect(noted).toMatchObject({
+      authorization: null,
+      login: { name: LOGIN, values: [session, session] },
+      sessionId: 'session-1',
+      userId: 'person',
+    });
   });
 
   it.each(['supabase-first', 'supabase-only'] as const)(
     'is absent while a second step is still required (%s)',
     async (mode) => {
       mocks.factors = [{ factor_type: 'totp', status: 'verified' }];
-      const { result, session } = await refresh(
-        requestWith(`${LOGIN}=one`),
+      const { result, session: noted } = await refresh(
+        requestWith(`${LOGIN}=${session}`),
         mode
       );
-      expect(result.ok).toBe(false);
-      expect(session).toBeUndefined();
+      expect(result).toMatchObject({ ok: false, error: 'MFA required' });
+      expect(noted).toBeUndefined();
     }
   );
 

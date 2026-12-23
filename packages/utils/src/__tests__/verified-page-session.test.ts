@@ -49,7 +49,7 @@ describe('verified page session', () => {
     expect(peekVerifiedPageSession(request)).toBe(session);
     expect(peekVerifiedPageSession({ ...request })).toBeUndefined();
     vi.resetModules();
-    const copy = await import('../verified-page-session');
+    const copy = await import('../verified-page-session.js');
     expect(copy.noteVerifiedPageSession).not.toBe(noteVerifiedPageSession);
     expect(copy.peekVerifiedPageSession(request)).toBe(session);
   });

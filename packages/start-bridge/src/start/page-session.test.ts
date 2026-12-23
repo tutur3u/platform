@@ -21,6 +21,13 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
           error: null,
         }),
       },
+      // An access token names its person first; see `login` below.
+      getUser: async (token: string) => ({
+        data: {
+          user: { app_metadata: {}, factors: [], id: token.split('_')[0] },
+        },
+        error: null,
+      }),
     },
   }),
   createClient: async () => ({
@@ -48,12 +55,19 @@ import { dispatchThroughProxy, type NextProxy } from '../next/proxy-bridge';
 import { resolvePageLocation } from './page-location';
 import { type PageScope, resolvePageScope } from './page-scope';
 
+const encode = (access_token: string) =>
+  `base64-${Buffer.from(JSON.stringify({ access_token })).toString('base64url')}`;
+const decode = (value: string): string =>
+  value.startsWith('base64-')
+    ? JSON.parse(Buffer.from(value.slice(7), 'base64url').toString())
+        .access_token
+    : '';
 /**
- * A login cookie is `<user>_<session>_<credential>`, optionally followed by an
- * assurance level. The provider renews a credential named `expired`.
+ * A login cookie stores `<user>_<session>_<credential>_<assurance level>` as
+ * its access token. The provider renews a credential named `expired`.
  */
 const login = (user = 'ann', session = 's1', credential = 'c1', aal = 'aal1') =>
-  `${LOGIN}=${[user, session, credential, aal].join('_')}`;
+  `${LOGIN}=${encode([user, session, credential, aal].join('_'))}`;
 
 const contacts: NextProxy = async (request) => {
   const session = await refreshAppSessionForRequest(request, {
@@ -177,11 +191,11 @@ beforeEach(() => {
   mocks.getPermissions.mockImplementation(async () => grants());
   mocks.getUserGroupRoles.mockImplementation(async () => ['class-1:TEACHER']);
   mocks.updateSession.mockImplementation(async (request: NextRequest) => {
-    const received = request.cookies.get(LOGIN)?.value ?? '';
+    const received = decode(request.cookies.get(LOGIN)?.value ?? '');
     const value = received.replace('_expired_', '_renewed_');
-    if (value !== received) request.cookies.set(LOGIN, value);
+    if (value !== received) request.cookies.set(LOGIN, encode(value));
     const res = NextResponse.next({ request });
-    if (value !== received) res.cookies.set(LOGIN, value);
+    if (value !== received) res.cookies.set(LOGIN, encode(value));
     const [sub, session_id, , aal] = value.split('_');
     const now = Math.floor(Date.now() / 1000);
     return {
@@ -357,14 +371,16 @@ describe('a session that cannot be named', () => {
     expectCredentialLabel(login('ann', '')));
 
   it('keeps the credential label with two login cookies', () =>
-    expectCredentialLabel(`${login()}; sb-other-auth-token=ben_s9_c9_aal1`));
+    expectCredentialLabel(
+      `${login()}; sb-other-auth-token=${encode('ben_s9_c9_aal1')}`
+    ));
 
   it('keeps the credential label with a repeated login cookie', () =>
     expectCredentialLabel(`${login()}; ${login('ben', 's9')}`));
 
   it('keeps the credential label when the two passes name different people', async () => {
     const swapped: NextProxy = async (request) => {
-      request.cookies.set(LOGIN, 'ben_s9_c9_aal1');
+      request.cookies.set(LOGIN, encode('ben_s9_c9_aal1'));
       return contacts(request);
     };
     const scope = await revisit(login(), { ...app, proxy: swapped });
