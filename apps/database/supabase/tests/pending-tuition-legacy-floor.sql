@@ -20,13 +20,17 @@ insert into public.transaction_categories(id, ws_id, name, is_expense) values ('
 insert into public.workspace_user_groups(id, ws_id, name, starting_date) values
   ('00000000-0000-4000-8000-000000098005', '00000000-0000-4000-8000-000000098001', 'Class one', '2025-01-01'),
   ('00000000-0000-4000-8000-000000098006', '00000000-0000-4000-8000-000000098001', 'Class two', '2025-01-01'),
+  ('00000000-0000-4000-8000-000000098007', '00000000-0000-4000-8000-000000098001', 'Class three', '2025-01-01'),
   ('00000000-0000-4000-8000-000000098015', '00000000-0000-4000-8000-000000098011', 'Other workspace class', '2025-01-01');
--- One session per month, January to July 2025, at noon in Ho Chi Minh.
+-- One session per month, January to July 2025, at noon in Ho Chi Minh. Class three
+-- also has one on 31 March, the last day before the time-zone boundary of 05/06.
 insert into private.workspace_user_group_sessions(ws_id, group_id, starts_at, ends_at)
 select g.ws_id, g.id, month, month + interval '1 hour'
 from public.workspace_user_groups g
 cross join generate_series(timestamptz '2025-01-10 05:00:00+00', timestamptz '2025-07-10 05:00:00+00', interval '1 month') month
-where g.id in ('00000000-0000-4000-8000-000000098005', '00000000-0000-4000-8000-000000098006', '00000000-0000-4000-8000-000000098015');
+where g.id in ('00000000-0000-4000-8000-000000098005', '00000000-0000-4000-8000-000000098006', '00000000-0000-4000-8000-000000098007', '00000000-0000-4000-8000-000000098015');
+insert into private.workspace_user_group_sessions(ws_id, group_id, starts_at, ends_at)
+values ('00000000-0000-4000-8000-000000098001', '00000000-0000-4000-8000-000000098007', '2025-03-31 05:00:00+00', '2025-03-31 06:00:00+00');
 
 -- 01 legacy then exact current month, 02 legacy then exact months with a gap,
 -- 03 exact only (joined mid-March), 04 legacy only, 05/06 legacy cutoffs either side
@@ -38,7 +42,8 @@ from unnest(array['01','02','03','04','05','06','07','08','09','0a']) n;
 insert into public.workspace_users(id, ws_id, full_name)
 values ('00000000-0000-4000-8000-00000009810b', '00000000-0000-4000-8000-000000098011', 'Student 0b');
 insert into public.workspace_user_groups_users(user_id, group_id, role, created_at)
-select ('00000000-0000-4000-8000-0000000981' || n)::uuid, '00000000-0000-4000-8000-000000098005', 'STUDENT',
+select ('00000000-0000-4000-8000-0000000981' || n)::uuid,
+  case when n in ('05', '06') then '00000000-0000-4000-8000-000000098007'::uuid else '00000000-0000-4000-8000-000000098005'::uuid end, 'STUDENT',
   case n when '03' then timestamptz '2025-03-15 00:00:00+07' when '09' then timestamptz '2025-06-01 00:00:00+07' else timestamptz '2025-01-01 00:00:00+07' end
 from unnest(array['01','02','03','04','05','06','07','08','09','0a']) n;
 insert into public.workspace_user_groups_users(user_id, group_id, role, created_at) values
@@ -55,8 +60,8 @@ insert into fixture_invoices values
   ('00000000-0000-4000-8000-000000098204', '02', '00000000-0000-4000-8000-000000098005', null, array['2025-05-01','2025-07-01']::date[], '2025-05-05 10:00:00+07'),
   ('00000000-0000-4000-8000-000000098205', '03', '00000000-0000-4000-8000-000000098005', null, array['2025-05-01','2025-07-01']::date[], '2025-05-05 10:00:00+07'),
   ('00000000-0000-4000-8000-000000098206', '04', '00000000-0000-4000-8000-000000098005', '2025-04-01 00:00:00+00', null, '2025-03-20 10:00:00+07'),
-  ('00000000-0000-4000-8000-000000098207', '05', '00000000-0000-4000-8000-000000098005', '2025-03-31 18:30:00+00', null, '2025-03-20 10:00:00+07'),
-  ('00000000-0000-4000-8000-000000098208', '06', '00000000-0000-4000-8000-000000098005', '2025-03-31 16:30:00+00', null, '2025-03-20 10:00:00+07'),
+  ('00000000-0000-4000-8000-000000098207', '05', '00000000-0000-4000-8000-000000098007', '2025-03-31 18:30:00+00', null, '2025-03-20 10:00:00+07'),
+  ('00000000-0000-4000-8000-000000098208', '06', '00000000-0000-4000-8000-000000098007', '2025-03-31 16:30:00+00', null, '2025-03-20 10:00:00+07'),
   ('00000000-0000-4000-8000-000000098209', '07', '00000000-0000-4000-8000-000000098005', '2025-07-01 00:00:00+00', null, '2025-06-20 10:00:00+07'),
   ('00000000-0000-4000-8000-00000009820a', '07', '00000000-0000-4000-8000-000000098005', null, array['2025-03-01']::date[], '2025-06-25 10:00:00+07'),
   ('00000000-0000-4000-8000-00000009820b', '08', '00000000-0000-4000-8000-000000098005', '2025-05-01 00:00:00+00', null, '2025-04-20 10:00:00+07'),
@@ -91,10 +96,10 @@ select is(pg_temp.months('03'), array['2025-04','2025-06'],
   'Exact only: pending starts at the join date and gaps stay pending');
 select is(pg_temp.months('04'), array['2025-04','2025-05','2025-06','2025-07'],
   'Legacy only: pending starts at the legacy cutoff as before');
-select is(pg_temp.months('05'), array['2025-04','2025-05','2025-06','2025-07'],
+select is(pg_temp.months('05', '00000000-0000-4000-8000-000000098007'), array['2025-04','2025-05','2025-06','2025-07'],
   'Time zone: a cutoff at 18:30 UTC on 31 March is April in Ho Chi Minh, so March is not owed');
-select is(pg_temp.months('06'), array['2025-03','2025-04','2025-05','2025-06','2025-07'],
-  'Time zone: a cutoff at 16:30 UTC on 31 March is still March in Ho Chi Minh, so March is owed');
+select is(pg_temp.months('06', '00000000-0000-4000-8000-000000098007'), array['2025-03','2025-04','2025-05','2025-06','2025-07'],
+  'Time zone: a cutoff at 16:30 UTC on 31 March is still 31 March in Ho Chi Minh, so the lesson of that day is owed');
 select is(pg_temp.months('07'), array['2025-07'],
   'An exact month older than the legacy cutoff never moves the start earlier');
 select is(pg_temp.months('08'), null,
