@@ -46,9 +46,7 @@ export const checkEmailInfrastructureBlocked = async (
       );
       // Fail open - don't block if we can't check
     } else if (isBlacklisted) {
-      console.log(
-        `[EmailInfrastructureCheck] Email ${normalizedEmail} is blacklisted`
-      );
+      console.log('[EmailInfrastructureCheck] Email is blacklisted');
       return {
         isBlocked: true,
         reason: 'Email address is blocked',
@@ -72,7 +70,7 @@ export const checkEmailInfrastructureBlocked = async (
       const status = bounceStatus[0];
       if (status?.is_blocked) {
         console.log(
-          `[EmailInfrastructureCheck] Email ${normalizedEmail} blocked due to bounces/complaints`
+          '[EmailInfrastructureCheck] Email blocked due to bounces/complaints'
         );
         return {
           isBlocked: true,
