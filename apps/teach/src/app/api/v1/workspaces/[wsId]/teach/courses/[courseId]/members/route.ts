@@ -3,6 +3,7 @@ import {
   validateTeachCourse,
 } from '@tuturuuu/education-core/teach/api';
 import type { Tables } from '@tuturuuu/types';
+import { nameWithoutEmail } from '@tuturuuu/utils/person-names';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -83,7 +84,8 @@ export const GET = withSessionAuth(
     });
     const canViewPrivateInfo =
       permissions?.containsPermission('view_users_private_info') ?? false;
-    // Without the permission, only the viewer's own row keeps its email.
+    // Without the permission, only the viewer's own row keeps its email, and an
+    // email address is not used as a name.
     const { data: ownLink } = canViewPrivateInfo
       ? { data: null }
       : await access.sbAdmin
@@ -103,7 +105,13 @@ export const GET = withSessionAuth(
           (!!member && member.id === ownLink?.virtual_user_id);
         return {
           ...member,
-          ...(canViewEmail ? {} : { email: null }),
+          ...(canViewEmail
+            ? {}
+            : {
+                display_name: nameWithoutEmail(member?.display_name),
+                email: null,
+                full_name: nameWithoutEmail(member?.full_name),
+              }),
           role: row.role,
         };
       }),

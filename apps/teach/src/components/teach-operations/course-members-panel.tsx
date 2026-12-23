@@ -190,11 +190,11 @@ export function CourseMembersPanel({
                       className="block truncate rounded-sm font-medium underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
                       href={contactsLinks.profile(member.id)}
                     >
-                      {resolveUserFullName(member)}
+                      {resolveUserFullName(member, { fallback: member.id })}
                     </a>
                   ) : (
                     <span className="block truncate font-medium">
-                      {resolveUserFullName(member)}
+                      {resolveUserFullName(member, { fallback: member.id })}
                     </span>
                   )}
                   <span className="block truncate text-muted-foreground text-xs">

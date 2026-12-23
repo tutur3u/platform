@@ -22,6 +22,7 @@ import {
   canSendFollowUp,
   type FollowUpEmail,
   FollowUpSchema,
+  followUpManagerName,
   followUpRequest,
   formatFollowUpDate,
 } from './follow-up-send';
@@ -37,6 +38,7 @@ type ReportWithNames = WorkspaceUserReport & {
 
 export default function FollowUpClient({
   wsId,
+  workspaceName,
   userId,
   userName,
   userEmail,
@@ -50,6 +52,7 @@ export default function FollowUpClient({
   canCheckUserAttendance,
 }: {
   wsId: string;
+  workspaceName?: string;
   userId: string;
   userName?: string;
   userEmail?: string;
@@ -94,25 +97,27 @@ export default function FollowUpClient({
     },
   });
 
-  // Local state: selected manager's display name
-  const [selectedManagerName, setSelectedManagerName] = useState<
+  const [selectedManagerId, setSelectedManagerId] = useState<
     string | undefined
   >(undefined);
 
   // Initialize/reset selected manager when group or list changes
   useEffect(() => {
-    const names = (groupManagersQuery.data ?? [])
-      .map((m) => m.full_name)
-      .filter((n): n is string => Boolean(n));
-    if (!names.length) {
-      setSelectedManagerName(undefined);
-      return;
-    }
-    if (selectedManagerName === undefined) setSelectedManagerName(names[0]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [groupManagersQuery.data, selectedManagerName]);
+    const managers = groupManagersQuery.data ?? [];
+    if (managers.some((manager) => manager.id === selectedManagerId)) return;
+    const first = managers.find((manager) => manager.full_name) ?? managers[0];
+    setSelectedManagerId(first?.id);
+  }, [groupManagersQuery.data, selectedManagerId]);
 
-  const effectiveManagerName = selectedManagerName;
+  const selectedManager = groupManagersQuery.data?.find(
+    (manager) => manager.id === selectedManagerId
+  );
+  const effectiveManagerName = selectedManager
+    ? followUpManagerName(
+        selectedManager,
+        workspaceName || emailCredentials?.source_name
+      )
+    : undefined;
 
   const parseDynamicText = (text?: string | null): ReactNode => {
     if (!text) return '';
@@ -286,12 +291,10 @@ export default function FollowUpClient({
 
   const managerOptions: ComboboxOptions[] = useMemo(
     () =>
-      (groupManagersQuery.data ?? [])
-        .map((m) => ({
-          value: m.full_name || '',
-          label: m.full_name || 'No name',
-        }))
-        .filter((o) => Boolean(o.value)),
+      (groupManagersQuery.data ?? []).map((manager) => ({
+        value: manager.id,
+        label: manager.full_name || manager.id,
+      })),
     [groupManagersQuery.data]
   );
 
@@ -477,7 +480,7 @@ export default function FollowUpClient({
                           : '';
                     setSelectedGroupId(next || undefined);
                     // reset manager when changing group
-                    setSelectedManagerName(undefined);
+                    setSelectedManagerId(undefined);
                   }}
                 />
               </div>
@@ -490,7 +493,7 @@ export default function FollowUpClient({
                   key="manager-combobox"
                   t={t}
                   options={managerOptions}
-                  selected={selectedManagerName ?? ''}
+                  selected={selectedManagerId ?? ''}
                   placeholder={t('users.follow_up.select_manager')}
                   disabled={
                     groupManagersQuery.isLoading || managerOptions.length === 0
@@ -502,7 +505,7 @@ export default function FollowUpClient({
                         : Array.isArray(val)
                           ? val[0]
                           : '';
-                    setSelectedManagerName(next || undefined);
+                    setSelectedManagerId(next || undefined);
                   }}
                 />
               </div>
@@ -596,6 +599,7 @@ export default function FollowUpClient({
                   disabled={
                     !canSendFollowUp({
                       email,
+                      hasManager: Boolean(selectedManager),
                       isSending: mutation.isPending,
                       lastSent,
                       sender: emailCredentials,
@@ -604,7 +608,7 @@ export default function FollowUpClient({
                   onClick={() => mutation.mutate(email)}
                   className="w-full sm:w-auto"
                   title={
-                    !effectiveManagerName
+                    !selectedManager
                       ? t('users.follow_up.select_manager_warning')
                       : !emailCredentials?.source_name ||
                           !emailCredentials?.source_email
@@ -617,7 +621,7 @@ export default function FollowUpClient({
                     : t('users.follow_up.send_email')}
                 </Button>
               </div>
-              {!effectiveManagerName && (
+              {!selectedManager && (
                 <p className="text-right text-destructive text-sm">
                   {t('users.follow_up.select_manager_warning')}
                 </p>

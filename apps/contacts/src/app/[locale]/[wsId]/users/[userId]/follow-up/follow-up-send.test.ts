@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import {
   canSendFollowUp,
   type FollowUpEmail,
+  followUpManagerName,
   followUpRequest,
   formatFollowUpDate,
 } from './follow-up-send';
@@ -14,7 +15,13 @@ const email: FollowUpEmail = {
   to: 'family@example.com',
 };
 const sender = { source_email: 'center@example.com', source_name: 'Center' };
-const ready = { email, isSending: false, lastSent: null, sender };
+const ready = {
+  email,
+  hasManager: true,
+  isSending: false,
+  lastSent: null,
+  sender,
+};
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -42,6 +49,19 @@ it('names the recipient only when the page knows the email', () => {
   ).toEqual({ content: '<p />', subject: email.subject });
 });
 
+it('names the manager, or the workspace for a manager without a name', () => {
+  expect(followUpManagerName({ full_name: 'Minh An' }, 'Center')).toBe(
+    'Minh An'
+  );
+  expect(followUpManagerName({ full_name: null }, 'Center')).toBe('Center');
+});
+
+it('allows sending for a manager without a name', () => {
+  expect(
+    canSendFollowUp({ ...ready, email: { ...email, managerName: undefined } })
+  ).toBe(true);
+});
+
 it('keeps Send off while an email is on its way', () => {
   expect(canSendFollowUp({ ...ready, isSending: true })).toBe(false);
 });
@@ -67,7 +87,7 @@ it.each([
 });
 
 it.each([
-  { email: { ...email, managerName: undefined } },
+  { hasManager: false },
   { sender: undefined },
   { sender: { ...sender, source_name: '' } },
   { sender: { ...sender, source_email: '' } },

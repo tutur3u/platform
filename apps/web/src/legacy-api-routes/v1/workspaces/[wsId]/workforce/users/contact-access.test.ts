@@ -169,6 +169,27 @@ describe('workforce contact reads', () => {
     });
   });
 
+  it('uses no email address as a name without the contact permission', async () => {
+    contact.full_name = contact.email;
+    try {
+      for (const body of [
+        (await (await list()).json()).data[0],
+        await (await one()).json(),
+      ])
+        expect(body).toMatchObject({
+          display_name: 'Synthetic',
+          full_name: null,
+        });
+
+      state.granted = ['view_workforce', 'view_users_private_info'];
+      expect((await (await list()).json()).data[0].full_name).toBe(
+        contact.email
+      );
+    } finally {
+      contact.full_name = 'Synthetic Person';
+    }
+  });
+
   it('shows people their own full contact', async () => {
     state.granted = [];
     state.linked = true;

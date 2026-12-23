@@ -16,6 +16,14 @@ export type FollowUpEmail = {
   to: string;
 };
 
+/** The manager as the email names them: without a name, the workspace. */
+export function followUpManagerName(
+  manager: { full_name: string | null },
+  workspaceName: string | undefined
+) {
+  return manager.full_name || workspaceName;
+}
+
 /** Without a recipient, the server uses the current email of the person. */
 export function followUpRequest(email: FollowUpEmail, reportHtml: string) {
   return {
@@ -42,19 +50,24 @@ function isSameEmail(a: FollowUpEmail, b: FollowUpEmail) {
   );
 }
 
-/** Send needs a manager and a sender, and an email that was not just sent. */
+/**
+ * Send needs a manager and a sender, and an email that was not just sent. The
+ * manager may have no name, see `followUpManagerName`.
+ */
 export function canSendFollowUp({
   email,
+  hasManager,
   isSending,
   lastSent,
   sender,
 }: {
   email: FollowUpEmail;
+  hasManager: boolean;
   isSending: boolean;
   lastSent: FollowUpEmail | null;
   sender?: { source_email: string; source_name: string };
 }) {
-  if (isSending || !email.managerName) return false;
+  if (isSending || !hasManager) return false;
   if (!sender?.source_name || !sender.source_email) return false;
   return !lastSent || !isSameEmail(email, lastSent);
 }

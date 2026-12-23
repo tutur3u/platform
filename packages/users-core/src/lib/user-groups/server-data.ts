@@ -2,6 +2,7 @@ import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { UserGroup } from '@tuturuuu/types/primitives/UserGroup';
 import type { WorkspaceUser } from '@tuturuuu/types/primitives/WorkspaceUser';
+import { nameWithoutEmail } from '@tuturuuu/utils/person-names';
 import { cache } from 'react';
 import { isWorkspaceUserArchived } from '../../reports/user-archive';
 import {
@@ -74,7 +75,8 @@ export async function getGroupGuestUserIds(
  * resolved in two batched queries (run in parallel) instead of N+1 RPCs.
  *
  * The private note comes with archived members only, whose card shows it, and
- * only with `canViewPersonalInfo`.
+ * only with `canViewPersonalInfo`. Without it, an email address is not used as
+ * a name.
  * `namesOnly` returns id, full name and the require-attention flag.
  */
 export async function getGroupMembersPage({
@@ -118,6 +120,8 @@ export async function getGroupMembersPage({
     workspace_users: Record<string, unknown> & {
       archived?: boolean;
       archived_until?: string | null;
+      display_name?: string | null;
+      full_name?: string | null;
       id: string;
       note?: string | null;
     };
@@ -125,6 +129,8 @@ export async function getGroupMembersPage({
     created_at: string | null;
   }>;
 
+  const getName = (name: string | null | undefined) =>
+    canViewPersonalInfo ? name : nameWithoutEmail(name);
   const ids = rows.map((row) => row.workspace_users.id);
   const next = rows.length < limit ? undefined : offset + limit;
 
@@ -137,7 +143,7 @@ export async function getGroupMembersPage({
     return {
       data: rows.map(({ workspace_users: { id, full_name } }) => ({
         id,
-        full_name,
+        full_name: getName(full_name),
         has_require_attention_feedback: attention.has(id),
       })),
       count: rows.length,
@@ -149,6 +155,8 @@ export async function getGroupMembersPage({
     const { note, ...person } = row.workspace_users;
     return {
       ...person,
+      display_name: getName(person.display_name),
+      full_name: getName(person.full_name),
       ...(canViewPersonalInfo && isWorkspaceUserArchived(person)
         ? { note }
         : {}),

@@ -28,7 +28,7 @@ export default async function GuestLeadFollowUpPage({ params }: Props) {
 
   return (
     <WorkspaceWrapper params={params}>
-      {async ({ wsId, userId }) => {
+      {async ({ workspace, wsId, userId }) => {
         const permissions = await getContactsWorkspacePermissions(wsId);
         if (!permissions) notFound();
         const { containsPermission } = permissions;
@@ -138,6 +138,7 @@ export default async function GuestLeadFollowUpPage({ params }: Props) {
             )}
             <FollowUpClient
               wsId={wsId}
+              workspaceName={workspace.name ?? undefined}
               userId={userId}
               userName={
                 (canViewPrivateInfo

@@ -93,3 +93,20 @@ it('returns only names and the attention flag for the score table', async () => 
     ],
   ]);
 });
+
+it.each([true, false])(
+  'uses an email address as a name only with the permission: %s',
+  async (canViewPersonalInfo) => {
+    const address = 'synthetic@example.invalid';
+    members[0] = { ...person, full_name: address };
+    try {
+      for (const namesOnly of [true, false]) {
+        const { data } = await load({ canViewPersonalInfo, namesOnly });
+        expect(data[0]?.full_name).toBe(canViewPersonalInfo ? address : null);
+        expect(data[1]?.full_name).toBe('Synthetic Student');
+      }
+    } finally {
+      members[0] = person;
+    }
+  }
+);

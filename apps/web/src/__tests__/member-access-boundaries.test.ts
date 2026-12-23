@@ -284,6 +284,32 @@ describe('SR-243 Teach course members', () => {
       null,
     ]);
   });
+  it('uses no email address as a name without that permission', async () => {
+    const address = 'synthetic@example.invalid';
+    const names = { display_name: 'Sam', full_name: address };
+    tables.workspace_user_groups_users = [
+      {
+        group_id: own,
+        role: 'STUDENT',
+        workspace_users: { id: foreign, email: address, ...names },
+      },
+    ];
+    const load = async () => {
+      const response = await mocks.teachGet(
+        new Request('https://example.invalid/members'),
+        context,
+        { wsId: 'ws-a', courseId: own }
+      );
+      return (await response.json()).data[0];
+    };
+    expect(await load()).toMatchObject({
+      display_name: 'Sam',
+      email: null,
+      full_name: null,
+    });
+    allow('view_users_private_info');
+    expect(await load()).toMatchObject({ email: address, ...names });
+  });
   it('retains student emails for private-info readers', async () => {
     allow('view_users_private_info');
     const response = await mocks.teachGet(

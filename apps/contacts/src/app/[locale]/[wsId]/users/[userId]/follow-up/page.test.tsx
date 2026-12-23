@@ -88,9 +88,17 @@ async function loadClientProps(...allowed: string[]) {
   const wrapper = (await Page({
     params: Promise.resolve({ locale: 'en', userId: 'lead-1', wsId: 'ws-1' }),
   })) as ReactElement<{
-    children: (ids: { userId: string; wsId: string }) => Promise<ReactNode>;
+    children: (props: {
+      userId: string;
+      workspace: { name: string };
+      wsId: string;
+    }) => Promise<ReactNode>;
   }>;
-  const tree = await wrapper.props.children({ userId: 'lead-1', wsId: 'ws-1' });
+  const tree = await wrapper.props.children({
+    userId: 'lead-1',
+    workspace: { name: 'Synthetic Center' },
+    wsId: 'ws-1',
+  });
   return findClient(tree)?.props;
 }
 
@@ -113,6 +121,7 @@ describe('follow-up page', () => {
       userEmail: EMAIL,
       userName: 'Minh An',
       userNote: 'private note',
+      workspaceName: 'Synthetic Center',
     });
   });
 

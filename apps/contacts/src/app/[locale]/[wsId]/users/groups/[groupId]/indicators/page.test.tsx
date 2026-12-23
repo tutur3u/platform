@@ -1,8 +1,12 @@
 import type { WorkspaceUser } from '@tuturuuu/types/primitives/WorkspaceUser';
 import type { ReactElement } from 'react';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), select: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  allowed: ['view_user_groups_scores'],
+  rpc: vi.fn(),
+  select: vi.fn(),
+}));
 
 vi.mock('@tuturuuu/supabase/next/server', () => {
   const rows = () => {
@@ -27,7 +31,7 @@ vi.mock('@tuturuuu/users-core/lib/user-groups/server-data', () => ({
 vi.mock('@/lib/workspace', () => ({
   getContactsWorkspacePermissions: async () => ({
     containsPermission: (permission: string) =>
-      permission === 'view_user_groups_scores',
+      mocks.allowed.includes(permission),
   }),
 }));
 vi.mock('@/components/workspace-wrapper', () => ({ default: () => null }));
@@ -79,7 +83,7 @@ type Wrapper = ReactElement<{
   }) => Promise<ReactElement<{ users: WorkspaceUser[] }>>;
 }>;
 
-it('passes only the fields the score table shows', async () => {
+async function loadUsers() {
   mocks.rpc.mockImplementation((name: string) =>
     name === 'get_workspace_users'
       ? peopleQuery()
@@ -98,12 +102,32 @@ it('passes only the fields the score table shows', async () => {
     wsId: 'workspace-a',
   });
 
+  return manager.props.users;
+}
+
+beforeEach(() => {
+  mocks.allowed = ['view_user_groups_scores'];
+  mocks.select.mockClear();
+  person.full_name = 'Synthetic Student';
+});
+
+it('passes only the fields the score table shows', async () => {
+  const users = await loadUsers();
+
   expect(mocks.select).toHaveBeenCalledExactlyOnceWith('id, full_name');
-  expect(manager.props.users).toEqual([
+  expect(users).toEqual([
     {
       id: 'person-a',
       full_name: 'Synthetic Student',
       has_require_attention_feedback: true,
     },
   ]);
+});
+
+it('uses an email address as a name only with the permission', async () => {
+  person.full_name = 'sam@example.invalid';
+  expect((await loadUsers())[0]?.full_name).toBeNull();
+
+  mocks.allowed.push('view_users_private_info');
+  expect((await loadUsers())[0]?.full_name).toBe('sam@example.invalid');
 });
