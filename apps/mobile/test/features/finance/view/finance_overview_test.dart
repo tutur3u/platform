@@ -75,6 +75,46 @@ void main() {
     expect(reloaded.state.showAmounts, isFalse);
   });
 
+  testWidgets('a balance the server hides is named, not counted', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final preferences = FinancePreferencesCubit(
+      settingsRepository: SettingsRepository(),
+    );
+    addTearDown(preferences.close);
+    await preferences.toggleShowAmounts();
+    final state = FinanceState(
+      workspaceCurrency: 'USD',
+      wallets: [
+        const Wallet(id: 'open', name: 'Everyday', balance: 50),
+        Wallet.fromJson(const {
+          'id': 'hidden',
+          'name': 'Payroll',
+          'balance': null,
+          'is_balance_hidden': true,
+        }),
+      ],
+    );
+
+    await tester.pumpThemedHome(
+      BlocProvider.value(
+        value: preferences,
+        child: FinanceOverviewContent(
+          state: state,
+          onTransactionTap: (_) {},
+          onCreate: () {},
+          now: DateTime(2026, 11, 18),
+        ),
+      ),
+    );
+
+    expect(state.totalBalance, 50);
+    expect(find.text('2 wallets · 1 balance hidden'), findsOneWidget);
+    expect(find.text('Balance hidden'), findsOneWidget);
+    expect(Wallet.fromJson(state.wallets.last.toJson()), state.wallets.last);
+  });
+
   for (final sorbet in [null, const SorbetTheme()]) {
     for (final brightness in Brightness.values) {
       final design = sorbet == null ? 'classic' : 'Sorbet';

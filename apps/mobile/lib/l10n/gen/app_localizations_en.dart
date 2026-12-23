@@ -5632,7 +5632,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get financeEditBudget => 'Edit budget';
 
   @override
+  String get financeBalanceHidden => 'Balance hidden';
+
+  @override
   String get financeHiddenAmount => 'Hidden amount';
+
+  @override
+  String financeHiddenBalanceCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count balances hidden',
+      one: '1 balance hidden',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get financeIn => 'In';

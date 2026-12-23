@@ -10519,11 +10519,23 @@ abstract class AppLocalizations {
   /// **'Edit budget'**
   String get financeEditBudget;
 
+  /// No description provided for @financeBalanceHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Balance hidden'**
+  String get financeBalanceHidden;
+
   /// No description provided for @financeHiddenAmount.
   ///
   /// In en, this message translates to:
   /// **'Hidden amount'**
   String get financeHiddenAmount;
+
+  /// No description provided for @financeHiddenBalanceCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{1 balance hidden} other{{count} balances hidden}}'**
+  String financeHiddenBalanceCount(int count);
 
   /// No description provided for @financeIn.
   ///

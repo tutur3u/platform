@@ -3586,7 +3586,16 @@
   "financeDeleteBudget": "Delete budget",
   "financeDeleteBudgetBody": "Delete this budget? Its transactions will be kept.",
   "financeEditBudget": "Edit budget",
+  "financeBalanceHidden": "Balance hidden",
   "financeHiddenAmount": "Hidden amount",
+  "financeHiddenBalanceCount": "{count, plural, one{1 balance hidden} other{{count} balances hidden}}",
+  "@financeHiddenBalanceCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "financeIn": "In",
   "financeMonthUnavailable": "Monthly totals are unavailable",
   "financeMonth": "Month",

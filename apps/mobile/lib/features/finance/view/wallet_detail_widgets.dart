@@ -41,7 +41,9 @@ class WalletBalanceHero extends StatelessWidget {
     final currency = (wallet.currency ?? workspaceCurrency).toUpperCase();
     final balance = wallet.balance ?? 0;
     final converted =
-        workspaceCurrency.isEmpty || currency == workspaceCurrency.toUpperCase()
+        wallet.isBalanceHidden ||
+            workspaceCurrency.isEmpty ||
+            currency == workspaceCurrency.toUpperCase()
         ? null
         : convertCurrency(balance, currency, workspaceCurrency, exchangeRates);
     final caption = tokens.typography.caption.copyWith(
@@ -98,16 +100,26 @@ class WalletBalanceHero extends StatelessWidget {
             child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: AlignmentDirectional.centerStart,
-              child: FinanceAmountText(
-                balance,
-                currency,
-                color: ink,
-                style: tokens.typography.numeric.copyWith(
-                  fontSize: 32,
-                  height: 40 / 32,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
+              child: wallet.isBalanceHidden
+                  ? Text(
+                      l10n.financeBalanceHidden,
+                      style: tokens.typography.ui.copyWith(
+                        color: ink,
+                        fontSize: 24,
+                        height: 40 / 24,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    )
+                  : FinanceAmountText(
+                      balance,
+                      currency,
+                      color: ink,
+                      style: tokens.typography.numeric.copyWith(
+                        fontSize: 32,
+                        height: 40 / 32,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
             ),
           ),
           if (converted != null || (isCredit && limit != null))

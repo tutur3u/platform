@@ -71,21 +71,29 @@ class _WalletRow extends StatelessWidget {
       ),
       title: wallet.name ?? l10n.financeWallet,
       subtitle: '$walletType · ${currency.toUpperCase()}',
-      trailing: money.FinanceMaskedText(
-        context,
-        money.maskFinanceValue(
-          money.formatFinanceAmount(balance, currency),
-          showAmounts: showAmounts,
-        ),
-        maxLines: 1,
-        style: tokens.typography.numeric.copyWith(
-          fontWeight: FontWeight.w700,
-          color: showAmounts && balance < 0
-              ? tokens.colorScheme.destructive
-              : null,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
-      ),
+      trailing: wallet.isBalanceHidden
+          ? Text(
+              l10n.financeBalanceHidden,
+              maxLines: 1,
+              style: tokens.typography.caption.copyWith(
+                color: tokens.colorScheme.mutedForeground,
+              ),
+            )
+          : money.FinanceMaskedText(
+              context,
+              money.maskFinanceValue(
+                money.formatFinanceAmount(balance, currency),
+                showAmounts: showAmounts,
+              ),
+              maxLines: 1,
+              style: tokens.typography.numeric.copyWith(
+                fontWeight: FontWeight.w700,
+                color: showAmounts && balance < 0
+                    ? tokens.colorScheme.destructive
+                    : null,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
       onTap: onTap,
       onLongPress: onEdit == null && onDelete == null
           ? null

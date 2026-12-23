@@ -17,6 +17,7 @@ class Wallet extends Equatable {
     this.wsId,
     this.createdAt,
     this.archivedAt,
+    this.isBalanceHidden = false,
   });
 
   factory Wallet.fromJson(Map<String, dynamic> json) => Wallet(
@@ -40,6 +41,7 @@ class Wallet extends Equatable {
       final String value => DateTime.tryParse(value),
       _ => null,
     },
+    isBalanceHidden: json['is_balance_hidden'] == true,
   );
 
   final String id;
@@ -60,6 +62,10 @@ class Wallet extends Equatable {
   /// When the wallet was archived; null while it is active.
   final DateTime? archivedAt;
 
+  /// The wallet has confidential amounts this member may not see, so the
+  /// server leaves its [balance] out.
+  final bool isBalanceHidden;
+
   bool get isArchived => archivedAt != null;
 
   /// This wallet archived at [value], or restored when it is null.
@@ -79,6 +85,7 @@ class Wallet extends Equatable {
     wsId: wsId,
     createdAt: createdAt,
     archivedAt: value,
+    isBalanceHidden: isBalanceHidden,
   );
 
   Map<String, dynamic> toJson() => {
@@ -97,6 +104,7 @@ class Wallet extends Equatable {
     'ws_id': wsId,
     'created_at': createdAt?.toIso8601String(),
     'archived_at': archivedAt?.toIso8601String(),
+    if (isBalanceHidden) 'is_balance_hidden': true,
   };
 
   @override
@@ -116,5 +124,6 @@ class Wallet extends Equatable {
     wsId,
     createdAt,
     archivedAt,
+    isBalanceHidden,
   ];
 }

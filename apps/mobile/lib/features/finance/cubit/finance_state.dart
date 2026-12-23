@@ -36,6 +36,11 @@ class FinanceState extends Equatable {
 
   bool get hasWorkspaceCurrency => workspaceCurrency.trim().isNotEmpty;
 
+  /// Wallets whose balance the server keeps from this member. [totalBalance]
+  /// leaves them out.
+  int get hiddenBalanceCount =>
+      wallets.where((wallet) => wallet.isBalanceHidden).length;
+
   double get totalBalance {
     if (!hasWorkspaceCurrency) {
       return 0;

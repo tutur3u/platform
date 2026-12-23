@@ -3205,7 +3205,16 @@
   "financeDeleteBudget": "Xóa ngân sách",
   "financeDeleteBudgetBody": "Xóa ngân sách này? Các giao dịch vẫn được giữ lại.",
   "financeEditBudget": "Chỉnh sửa ngân sách",
+  "financeBalanceHidden": "Số dư bị ẩn",
   "financeHiddenAmount": "Số tiền đã ẩn",
+  "financeHiddenBalanceCount": "{count} số dư bị ẩn",
+  "@financeHiddenBalanceCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "financeIn": "Thu",
   "financeMonthUnavailable": "Chưa có tổng thu chi trong tháng",
   "financeMonth": "Tháng",

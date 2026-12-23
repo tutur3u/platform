@@ -5596,7 +5596,15 @@ class AppLocalizationsVi extends AppLocalizations {
   String get financeEditBudget => 'Chỉnh sửa ngân sách';
 
   @override
+  String get financeBalanceHidden => 'Số dư bị ẩn';
+
+  @override
   String get financeHiddenAmount => 'Số tiền đã ẩn';
+
+  @override
+  String financeHiddenBalanceCount(int count) {
+    return '$count số dư bị ẩn';
+  }
 
   @override
   String get financeIn => 'Thu';
