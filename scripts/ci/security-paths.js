@@ -18,6 +18,9 @@ const reviewCategories = [
       /^scripts\/git-[\w-]+\.(?:c|m)?[jt]s$/u,
       // Owns ORDER_EXEMPT_VERSIONS, which both migration order checks honour.
       /^scripts\/check-migration-timestamps\.js$/u,
+      // Runs next to app signing files and store credentials.
+      /^scripts\/mobile-deployment\//u,
+      /^apps\/easy-learning-center-react-native\/distribution\//u,
       /^tuturuuu(?:\.ci)?\.ts$/u,
       /^turbo\.json$/u,
       /(?:^|\/)CODEOWNERS$/u,

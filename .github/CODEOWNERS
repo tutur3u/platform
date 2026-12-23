@@ -11,6 +11,9 @@
 /scripts/ci/wave1-native-history-baseline-pins.json @vhpx
 # Owns the reviewed out-of-order migration exemption list read by both order checks
 /scripts/check-migration-timestamps.js @vhpx
+# Code that runs next to app signing files and store credentials
+/scripts/mobile-deployment/        @vhpx
+/apps/easy-learning-center-react-native/distribution/ @vhpx
 
 # Agent harness, review policy, and operating manuals
 /.claude/                          @vhpx
