@@ -130,7 +130,7 @@ export default function CRMProductPage() {
         <ProductCard className="border-primary bg-primary/5 p-8">
           <div className="mx-auto flex max-w-4xl flex-col items-center gap-4 text-center">
             <ShieldCheck className="h-12 w-12 text-primary" />
-            <h2 className="font-bold text-2xl">Enterprise-Grade Security</h2>
+            <h2 className="font-bold text-2xl">Access Control</h2>
             <p className="text-muted-foreground">
               Workspace roles and permissions decide who can see and change your
               customer data.

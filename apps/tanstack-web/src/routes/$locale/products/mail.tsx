@@ -12,7 +12,6 @@ import {
   MessagesSquare,
   Search,
   Send,
-  ShieldCheck,
   Smartphone,
 } from '@tuturuuu/icons/lucide';
 import {
@@ -124,20 +123,6 @@ export default function MailProductPage() {
           <ProductLinkButton href="/contact">Talk to us</ProductLinkButton>
         </div>
       </div>
-
-      {/* Trust Section */}
-      <section className="mb-24">
-        <ProductCard className="border-primary bg-primary/5 p-8">
-          <div className="mx-auto flex max-w-4xl flex-col items-center gap-4 text-center">
-            <ShieldCheck className="h-12 w-12 text-primary" />
-            <h2 className="font-bold text-2xl">Enterprise-Grade Security</h2>
-            <p className="text-muted-foreground">
-              Your emails and data are protected with advanced encryption, spam
-              filtering, and comprehensive security measures.
-            </p>
-          </div>
-        </ProductCard>
-      </section>
 
       {/* Features Grid */}
       <section className="mb-24">

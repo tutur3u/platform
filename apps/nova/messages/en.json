@@ -2181,13 +2181,11 @@
           "answer4": "We provide 24/7 technical support, dedicated customer success managers, and comprehensive onboarding assistance. Our team also offers regular training sessions and educational webinars.",
           "answer5": "The platform is highly customizable with white-labeling options, custom branding, configurable workflows, and API integrations. You can tailor the learning experience to match your institution's needs.",
           "answer6": "Our cloud-based platform works on any modern web browser. For optimal video conferencing, we recommend a stable internet connection and updated devices with camera and microphone capabilities.",
-          "answer7": "We maintain automated daily backups with 30-day retention, geo-redundant storage, and disaster recovery protocols. Your data is always safe and accessible.",
           "question1": "How does the AI-powered learning system work?",
           "question3": "Can it integrate with existing systems?",
           "question4": "What kind of support do you offer?",
           "question5": "How customizable is the platform?",
-          "question6": "What are the hardware requirements?",
-          "question7": "How do you handle data backup?"
+          "question6": "What are the hardware requirements?"
         },
         "features": {
           "ai assessment": "AI Assessment",
@@ -2216,7 +2214,6 @@
         },
         "timeline_title": "Implementation Journey",
         "title": "Transform Education with AI",
-        "trusted_section_description": "Our platform is designed to meet the highest standards of security and privacy, ensuring a safe learning environment for students of all ages.",
         "trusted_section_title": "Trusted by Educational Institutions",
         "use_cases": {
           "higher_education": "Higher Education",
@@ -3304,8 +3301,6 @@
     "requirements": "Admission Requirements",
     "score-calculator": "Score Calculator",
     "season": "Season",
-    "secure-processes-description": "Enterprise-grade security for your data",
-    "secure=processes": "Secure Processes",
     "sessions": "Sessions",
     "smart-templates": "Smart Templates",
     "smart-templates-description": "Start with optimized prompt templates",

@@ -230,10 +230,6 @@ export const vietnameseLandingContent = {
     primary: 'Dùng Thử Miễn Phí',
     secondary: 'Nói Chuyện Với Mình',
     title: 'Thử ngay đi, miễn phí mà!',
-    trust: [
-      'Mã nguồn mở & minh bạch',
-      'Bảo mật cấp doanh nghiệp',
-      'Tự host được luôn',
-    ],
+    trust: ['Mã nguồn mở & minh bạch', 'Tự host được luôn'],
   },
 } satisfies LandingContent;

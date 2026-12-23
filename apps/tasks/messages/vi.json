@@ -196,11 +196,11 @@
         "title": "Mã Nguồn Mở"
       },
       "security": {
-        "description": "Mã hóa cấp ngân hàng, phân quyền chi tiết và nhật ký kiểm toán toàn diện bảo vệ dữ liệu của bạn.",
+        "description": "Phân quyền chi tiết và nhật ký kiểm toán.",
         "feature1": "Bảo mật cấp hàng",
         "feature2": "RBAC",
         "feature3": "Nhật ký kiểm toán",
-        "title": "Bảo Mật Doanh Nghiệp"
+        "title": "Bảo mật"
       },
       "subtitle": "Một bộ công cụ toàn diện để quản lý mọi khía cạnh công việc và cuộc sống của bạn",
       "title": {
@@ -5585,7 +5585,6 @@
       "title": "Thử ngay đi—miễn phí mà!",
       "trust": {
         "openSource": "Mã nguồn mở & minh bạch",
-        "security": "Bảo mật cấp doanh nghiệp",
         "selfHost": "Tự host được luôn"
       }
     },
@@ -6675,13 +6674,11 @@
           "answer4": "Chúng tôi cung cấp hỗ trợ kỹ thuật 24/7, người quản lý thành công của khách hàng tận tâm và hỗ trợ triển khai toàn diện. \nNhóm của chúng tôi cũng cung cấp các buổi đào tạo thường xuyên và hội thảo trực tuyến về giáo dục.",
           "answer5": "Nền tảng này có khả năng tùy biến cao với các tùy chọn gắn nhãn trắng, nhãn hiệu tùy chỉnh, quy trình công việc có thể định cấu hình và tích hợp API. \nBạn có thể điều chỉnh trải nghiệm học tập để phù hợp với nhu cầu của tổ chức bạn.",
           "answer6": "Nền tảng dựa trên đám mây của chúng tôi hoạt động trên mọi trình duyệt web hiện đại. \nĐể tổ chức hội nghị truyền hình tối ưu, chúng tôi khuyên bạn nên kết nối Internet ổn định và cập nhật các thiết bị có chức năng camera và micrô.",
-          "answer7": "Chúng tôi duy trì các bản sao lưu tự động hàng ngày với khả năng lưu giữ trong 30 ngày, lưu trữ dự phòng theo địa lý và các giao thức khắc phục thảm họa. \nDữ liệu của bạn luôn an toàn và có thể truy cập được.",
           "question1": "Hệ thống học tập được hỗ trợ bởi AI hoạt động như thế nào?",
           "question3": "Khả năng tích hợp với các hệ thống hiện có",
           "question4": "Những hình thức hỗ trợ được cung cấp",
           "question5": "Nền tảng có thể tùy chỉnh như thế nào?",
-          "question6": "Các yêu cầu phần cứng là gì?",
-          "question7": "Việc sao lưu dữ liệu được xử lí như thế nào?"
+          "question6": "Các yêu cầu phần cứng là gì?"
         },
         "features": {
           "ai assessment": "Đánh giá bằng AI",
@@ -6710,7 +6707,6 @@
         },
         "timeline_title": "Hành trình thực hiện",
         "title": "Chuyển đổi giáo dục với AI",
-        "trusted_section_description": "Nền tảng của chúng tôi được thiết kế để đáp ứng các tiêu chuẩn cao nhất về bảo mật và quyền riêng tư, đảm bảo môi trường học tập an toàn cho học sinh ở mọi lứa tuổi.",
         "trusted_section_title": "Được tin cậy bởi các tổ chức giáo dục",
         "use_cases": {
           "higher_education": "Giáo dục bậc cao",

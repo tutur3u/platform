@@ -6695,7 +6695,7 @@
     },
     "reporting": {
       "ack_label": "Phản hồi ban đầu",
-      "ack_value": "Trong vòng 24 giờ",
+      "ack_value": "Trong vòng 3 ngày làm việc",
       "credit_label": "Ghi nhận",
       "credit_value": "Ghi nhận công khai tùy chọn",
       "description": "Hãy dùng một kênh riêng tư cho báo cáo ban đầu để chúng tôi có thể phân loại nhanh và bảo vệ người dùng khi vấn đề chưa được xử lý.",
@@ -6708,7 +6708,7 @@
       "description": "Chúng tôi ưu tiên tác động đã xác nhận, trao đổi bước tiếp theo và giữ ghi nhận công khai khớp với phạm vi đã xác minh.",
       "items": {
         "ack": {
-          "description": "Chúng tôi xác nhận báo cáo mới trong vòng 24 giờ khi có đủ thông tin liên hệ.",
+          "description": "Chúng tôi xác nhận báo cáo mới trong vòng 3 ngày làm việc khi có đủ thông tin liên hệ.",
           "title": "Xác nhận"
         },
         "credit": {

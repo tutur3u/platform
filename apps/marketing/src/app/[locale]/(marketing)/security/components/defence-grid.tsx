@@ -1,13 +1,4 @@
-import {
-  Bug,
-  Eye,
-  Fingerprint,
-  Key,
-  Server,
-  Shield,
-  ShieldCheck,
-  UserCheck,
-} from '@tuturuuu/icons/lucide';
+import { Eye, Fingerprint, Shield, UserCheck } from '@tuturuuu/icons/lucide';
 import type { ComponentType } from 'react';
 import { RevealGroup, RevealItem } from '@/components/landing/shared/reveal';
 import { SectionShell } from '@/components/landing/shared/section-shell';
@@ -31,17 +22,9 @@ const controls: Array<{
 }> = [
   {
     icon: Shield,
-    title: 'Encryption in transit and at rest',
-    description:
-      'Sensitive data is encrypted using industry-standard protocols.',
+    title: 'Encryption in transit',
+    description: 'Your browser and our apps talk over HTTPS.',
     accent: 'blue',
-  },
-  {
-    icon: ShieldCheck,
-    title: 'Regular security audits',
-    description:
-      'Continuous assessment and penetration testing to find weaknesses before anyone else does.',
-    accent: 'green',
   },
   {
     icon: UserCheck,
@@ -52,22 +35,10 @@ const controls: Array<{
   },
   {
     icon: Fingerprint,
-    title: 'Data privacy',
-    description: 'Privacy controls for your personal and workspace data.',
-    accent: 'cyan',
-  },
-  {
-    icon: Key,
-    title: 'Key management',
+    title: 'Account deletion',
     description:
-      'Keys are rotated on a schedule and reachable only under strict access policy.',
-    accent: 'orange',
-  },
-  {
-    icon: Server,
-    title: 'Infrastructure security',
-    description: 'Cloud infrastructure with layered protection.',
-    accent: 'pink',
+      'You can delete your account yourself from your account settings.',
+    accent: 'cyan',
   },
   {
     icon: Eye,
@@ -75,13 +46,6 @@ const controls: Array<{
     description:
       'Security events, such as failed sign-in attempts, are logged for review.',
     accent: 'yellow',
-  },
-  {
-    icon: Bug,
-    title: 'Bug bounty programme',
-    description:
-      'An open programme rewarding researchers who disclose vulnerabilities responsibly.',
-    accent: 'red',
   },
 ];
 
@@ -91,8 +55,8 @@ export function DefenceGrid() {
       bloom="blue"
       eyebrow="Controls"
       index="01"
-      subtitle="No single wall. Each control covers a different way things go wrong."
-      title="Built in layers, not bolted on"
+      subtitle="Each control covers a different way things go wrong."
+      title="The controls we use"
       width="wide"
     >
       <RevealGroup

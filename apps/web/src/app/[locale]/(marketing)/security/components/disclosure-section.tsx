@@ -26,7 +26,7 @@ const steps = [
   },
   {
     title: 'Response',
-    body: 'We acknowledge reports within 24 hours.',
+    body: 'We acknowledge reports within 3 business days.',
     tone: 'text-dynamic-green',
     rule: 'bg-dynamic-green/40',
   },
@@ -36,7 +36,7 @@ const related = [
   {
     href: '/security/bug-bounty',
     icon: Trophy,
-    label: 'Bug bounty hall of fame',
+    label: 'Security hall of fame',
     tone: 'text-dynamic-yellow',
   },
   {
@@ -54,7 +54,7 @@ export function DisclosureSection() {
       eyebrow="Disclosure"
       id="report"
       index="02"
-      subtitle="Found something? Tell us, and here is exactly what happens next."
+      subtitle="Found something? Tell us, and here is what happens next."
       title="Report a vulnerability"
     >
       <Reveal>
@@ -65,12 +65,12 @@ export function DisclosureSection() {
             </span>
 
             <h3 className="mt-6 text-balance font-display font-semibold text-2xl tracking-[-0.02em] sm:text-3xl">
-              Responsible disclosure, taken seriously
+              Responsible disclosure
             </h3>
             <p className="mt-4 max-w-md text-foreground/55 leading-relaxed">
-              We would rather hear it from you than from an incident. Reports go
-              straight to the security team, and we will keep you in the loop
-              while we fix it.
+              We would rather hear it from you than from an incident. Send your
+              report to our security address, and we will keep you updated until
+              it is resolved.
             </p>
 
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">

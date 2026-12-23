@@ -2,20 +2,12 @@ import { Lock } from '@tuturuuu/icons/lucide';
 import { cn } from '@tuturuuu/utils/format';
 
 /**
- * Defence in depth, drawn.
+ * The controls around your data, drawn.
  *
- * Four nested boundaries around the thing being protected, each labelled with
- * the control that guards it. The point is the nesting: nothing on this page
- * is a single wall, so a single wall would be the wrong picture.
+ * Nested boundaries around the thing being protected, each labelled with the
+ * control that guards it. Add a ring only for a control the code can show.
  */
 const layers = [
-  {
-    label: 'Infrastructure',
-    detail: 'Layered protection',
-    ring: 'border-dynamic-blue/25',
-    glow: 'bg-dynamic-blue/[0.04]',
-    text: 'text-dynamic-blue/70',
-  },
   {
     label: 'Transport',
     detail: 'Encrypted in transit',
@@ -30,13 +22,6 @@ const layers = [
     glow: 'bg-dynamic-purple/[0.06]',
     text: 'text-dynamic-purple/70',
   },
-  {
-    label: 'Storage',
-    detail: 'Encrypted at rest',
-    ring: 'border-dynamic-green/40',
-    glow: 'bg-dynamic-green/[0.07]',
-    text: 'text-dynamic-green/75',
-  },
 ];
 
 export function DefenceRings() {
@@ -48,7 +33,7 @@ export function DefenceRings() {
       {/* The nest */}
       <div className="relative mx-auto aspect-square w-full max-w-[19rem]">
         {layers.map((layer, index) => {
-          const inset = index * 11;
+          const inset = index * 18;
 
           return (
             <div

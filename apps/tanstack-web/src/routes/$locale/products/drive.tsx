@@ -32,9 +32,9 @@ export const Route = createFileRoute('/$locale/products/drive')({
 
 const features = [
   {
-    title: 'Secure Storage',
+    title: 'Files kept private by default',
     description:
-      'Enterprise-grade encryption and security for all your files and data.',
+      'Only workspace members with Drive access can open them, unless you send a download link, which works for a limited time.',
     icon: <Lock className="h-6 w-6" />,
   },
   {
@@ -129,7 +129,7 @@ export default function DriveProductPage() {
         <ProductCard className="border-primary bg-primary/5 p-8">
           <div className="mx-auto flex max-w-4xl flex-col items-center gap-4 text-center">
             <ShieldCheck className="h-12 w-12 text-primary" />
-            <h2 className="font-bold text-2xl">Enterprise-Grade Security</h2>
+            <h2 className="font-bold text-2xl">Access Control</h2>
             <p className="text-muted-foreground">
               Workspace roles and permissions decide who can see and change your
               files.

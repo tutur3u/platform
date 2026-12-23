@@ -2,7 +2,6 @@ import { createFileRoute } from '@tanstack/react-router';
 import {
   Brain,
   FileSearch,
-  Fingerprint,
   Languages,
   LineChart,
   MessageSquareCode,
@@ -113,19 +112,6 @@ export default function AIProductPage() {
           <ProductLinkButton href="/contact">Talk to us</ProductLinkButton>
         </div>
       </div>
-
-      {/* Trust Section */}
-      <section className="mb-24">
-        <ProductCard className="border-primary bg-primary/5 p-8">
-          <div className="mx-auto flex max-w-4xl flex-col items-center gap-4 text-center">
-            <Fingerprint className="h-12 w-12 text-primary" />
-            <h2 className="font-bold text-2xl">Enterprise-Grade Security</h2>
-            <p className="text-muted-foreground">
-              Our AI solutions are built with security and privacy in mind.
-            </p>
-          </div>
-        </ProductCard>
-      </section>
 
       {/* Features Grid */}
       <section className="mb-24">

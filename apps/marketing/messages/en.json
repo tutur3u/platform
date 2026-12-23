@@ -6695,7 +6695,7 @@
     },
     "reporting": {
       "ack_label": "Initial response",
-      "ack_value": "Within 24 hours",
+      "ack_value": "Within 3 business days",
       "credit_label": "Recognition",
       "credit_value": "Optional public credit",
       "description": "Use one private channel for initial reports so we can triage quickly and protect users while the issue is unresolved.",
@@ -6708,7 +6708,7 @@
       "description": "We prioritize confirmed impact, communicate next steps, and keep public credit aligned with the verified scope.",
       "items": {
         "ack": {
-          "description": "We acknowledge new reports within 24 hours when enough contact information is provided.",
+          "description": "We acknowledge new reports within 3 business days when enough contact information is provided.",
           "title": "Acknowledge"
         },
         "credit": {

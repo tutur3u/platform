@@ -17,21 +17,21 @@ const commitments: Array<{
     icon: ShieldCheck,
     title: 'Responsible disclosure',
     description:
-      'We work with security researchers to disclose vulnerabilities responsibly, on a timeline that protects users first.',
+      'We work with security researchers to disclose vulnerabilities responsibly.',
     accent: 'green',
   },
   {
     icon: Globe2,
-    title: 'Bug bounty programme',
+    title: 'Public credit',
     description:
-      'An open programme that rewards ethical hackers for finding the issues our own testing missed.',
+      'Researchers whose reports we verify can be listed by name in our security hall of fame.',
     accent: 'blue',
   },
   {
     icon: FileText,
-    title: 'Transparent communication',
+    title: 'Open source',
     description:
-      'The platform is open source, so our security practices are documented in public rather than described in a brochure.',
+      'The code of the platform is public, so anyone can read how these controls work.',
     accent: 'purple',
   },
 ];
@@ -42,8 +42,8 @@ export function TrustSection() {
       bloom="green"
       eyebrow="Commitments"
       index="03"
-      subtitle="Security you cannot inspect is a promise. Ours is in the open."
-      title="How we behave when it matters"
+      subtitle="The code is public, and so are the reports we have credited."
+      title="How we work in the open"
     >
       <RevealGroup className="grid gap-3 sm:grid-cols-3" stagger={0.08}>
         {commitments.map((item) => (

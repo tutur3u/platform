@@ -123,7 +123,7 @@ export default function DocumentsProductPage() {
         <ProductCard className="border-primary bg-primary/5 p-8">
           <div className="mx-auto flex max-w-4xl flex-col items-center gap-4 text-center">
             <ShieldCheck className="h-12 w-12 text-primary" />
-            <h2 className="font-bold text-2xl">Enterprise-Grade Security</h2>
+            <h2 className="font-bold text-2xl">Access Control</h2>
             <p className="text-muted-foreground">
               Your documents are protected by workspace access controls.
             </p>
@@ -176,10 +176,10 @@ export default function DocumentsProductPage() {
           <div className="grid md:grid-cols-2">
             <div className="flex flex-col justify-center gap-4 border-border border-b p-8 md:border-r md:border-b-0">
               <Lock className="h-8 w-8 text-primary" />
-              <h3 className="font-bold text-2xl">Advanced Security</h3>
+              <h3 className="font-bold text-2xl">Roles and Permissions</h3>
               <p className="text-muted-foreground">
-                Protect sensitive information with encryption, access logs, and
-                customizable security policies.
+                Workspace roles and permissions decide who can open and change
+                your documents.
               </p>
             </div>
             <div className="flex flex-col justify-center gap-4 p-8">

@@ -2,7 +2,6 @@ import {
   Bot,
   BrainCircuit,
   LineChart,
-  Lock,
   MessageSquareCode,
   Settings2,
   ShieldCheck,
@@ -39,11 +38,6 @@ export default function AiFeatures() {
       icon: <Settings2 className="h-5 w-5" />,
       title: t('fine-tune-controls'),
       description: t('fine-tune-controls-description'),
-    },
-    {
-      icon: <Lock className="h-5 w-5" />,
-      title: t('secure=processes'),
-      description: t('secure-processes-description'),
     },
     {
       icon: <ShieldCheck className="h-5 w-5" />,

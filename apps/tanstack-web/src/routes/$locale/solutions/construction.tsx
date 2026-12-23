@@ -146,11 +146,6 @@ const config: SolutionPageConfig = {
       answer:
         'Yes, our platform is customizable for residential, commercial, industrial, and infrastructure projects.',
     },
-    {
-      question: 'How do you ensure data security?',
-      answer:
-        'We implement industry-leading security measures and regular backups to protect your project data.',
-    },
   ],
   cta: {
     title: 'Ready to Transform Your Construction Business?',

@@ -230,10 +230,6 @@ export const englishLandingContent = {
     primary: 'Get Started Free',
     secondary: 'Talk to Sales',
     title: 'Ready to work smarter?',
-    trust: [
-      'Open Source & Transparent',
-      'Enterprise-Grade Security',
-      'Self-Hostable',
-    ],
+    trust: ['Open Source & Transparent', 'Self-Hostable'],
   },
 } satisfies LandingContent;

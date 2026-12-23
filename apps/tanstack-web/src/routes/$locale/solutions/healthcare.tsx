@@ -143,11 +143,6 @@ const config: SolutionPageConfig = {
         'We provide 24/7 technical support, comprehensive training, and dedicated account management.',
     },
     {
-      question: 'How do you handle patient data security?',
-      answer:
-        'We implement bank-grade encryption, regular security audits, and strict access controls.',
-    },
-    {
       question: 'Can patients access their records?',
       answer:
         'Yes, patients get secure access to their medical records, appointments, and test results through our patient portal.',

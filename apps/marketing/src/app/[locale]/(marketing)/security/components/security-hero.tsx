@@ -16,11 +16,11 @@ export function SecurityHero() {
           </ActionLink>
         </>
       }
-      description="Your data is protected in transit, at rest, and at every boundary in between. Here is how, and how to tell us when we have got something wrong."
+      description="What we do to protect your data, and how to tell us when we have got something wrong."
       eyebrow="Security"
       eyebrowIcon={Shield}
-      highlight="secured"
-      title="Every layer,"
+      highlight="your data"
+      title="How we protect"
     >
       <DefenceRings />
     </PageHero>

@@ -142,7 +142,7 @@ const staticMarketingRoutes = [
   },
   {
     path: `/${DEFAULT_LOCALE}/security`,
-    heading: 'Every layer, secured',
+    heading: 'How we protect your data',
   },
   {
     path: `/${DEFAULT_LOCALE}/security/bug-bounty`,

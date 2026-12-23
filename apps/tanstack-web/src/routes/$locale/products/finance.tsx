@@ -6,10 +6,8 @@ import {
   DollarSign,
   FileSpreadsheet,
   LineChart,
-  LockKeyhole,
   PieChart,
   Receipt,
-  ShieldCheck,
   Wallet,
   Wallet2,
 } from '@tuturuuu/icons/lucide';
@@ -121,21 +119,6 @@ export default function FinanceProductPage() {
         </div>
       </div>
 
-      {/* Trust Section */}
-      <section className="mb-24">
-        <ProductCard className="border-primary bg-primary/5 p-8">
-          <div className="mx-auto flex max-w-4xl flex-col items-center gap-4 text-center">
-            <ShieldCheck className="h-12 w-12 text-primary" />
-            <h2 className="font-bold text-2xl">Bank-Grade Security</h2>
-            <p className="text-muted-foreground">
-              Your financial data is protected with state-of-the-art encryption
-              and security measures, ensuring safe and reliable financial
-              management.
-            </p>
-          </div>
-        </ProductCard>
-      </section>
-
       {/* Features Grid */}
       <section className="mb-24">
         <h2 className="mb-12 text-center font-bold text-3xl">
@@ -206,11 +189,10 @@ export default function FinanceProductPage() {
         </h2>
         <div className="grid gap-6 md:grid-cols-2">
           <ProductCard className="p-6">
-            <LockKeyhole className="mb-4 h-8 w-8 text-primary" />
-            <h3 className="mb-2 font-bold text-xl">Secure Transactions</h3>
+            <CreditCard className="mb-4 h-8 w-8 text-primary" />
+            <h3 className="mb-2 font-bold text-xl">Transactions</h3>
             <p className="text-muted-foreground">
-              Process payments and manage transactions with enterprise-grade
-              security and real-time monitoring.
+              Process payments and manage transactions.
             </p>
           </ProductCard>
           <ProductCard className="p-6">

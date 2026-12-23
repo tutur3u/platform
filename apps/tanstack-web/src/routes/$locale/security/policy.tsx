@@ -114,7 +114,7 @@ const responseCards: PolicyCard[] = [
   {
     className: 'border-dynamic-cyan/25 bg-background/80',
     description:
-      'We acknowledge new reports within 24 hours when enough contact information is provided.',
+      'We acknowledge new reports within 3 business days when enough contact information is provided.',
     icon: Mail,
     iconClassName: 'bg-dynamic-cyan/10 text-dynamic-cyan',
     title: 'Acknowledge',
@@ -199,7 +199,10 @@ export default function SecurityPolicyPage() {
                 label="Private inbox"
                 value="security@tuturuuu.com"
               />
-              <PolicyMetric label="Initial response" value="Within 24 hours" />
+              <PolicyMetric
+                label="Initial response"
+                value="Within 3 business days"
+              />
               <PolicyMetric
                 label="Recognition"
                 value="Optional public credit"

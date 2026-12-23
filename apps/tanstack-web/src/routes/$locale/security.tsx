@@ -6,15 +6,12 @@ import {
 import {
   AlertTriangle,
   ArrowRight,
-  Bug,
   Eye,
   FileText,
   Fingerprint,
   Globe2,
-  Key,
   type LucideIcon,
   Mail,
-  Server,
   Shield,
   ShieldAlert,
   ShieldCheck,
@@ -66,58 +63,30 @@ interface SecurityFeature {
 const securityFeatures: SecurityFeature[] = [
   {
     color: 'blue',
-    description:
-      'All sensitive data is encrypted in transit and at rest using industry-standard encryption protocols.',
+    description: 'Your browser and our apps talk over HTTPS.',
     icon: Shield,
-    title: 'Encryption',
-  },
-  {
-    color: 'green',
-    description:
-      'Continuous security assessments and penetration testing to identify and address potential vulnerabilities.',
-    icon: ShieldCheck,
-    title: 'Regular Security Audits',
+    title: 'Encryption in Transit',
   },
   {
     color: 'purple',
     description:
-      'Role-based access control (RBAC) and multi-factor authentication (MFA) to ensure secure access.',
+      'Role-based access control, with multi-factor authentication available for your account.',
     icon: UserCheck,
     title: 'Access Control',
   },
   {
     color: 'cyan',
-    description: 'Privacy controls for your personal and workspace data.',
+    description:
+      'You can delete your account yourself from your account settings.',
     icon: Fingerprint,
-    title: 'Data Privacy',
-  },
-  {
-    color: 'orange',
-    description:
-      'Secure key management system with regular rotation and strict access policies.',
-    icon: Key,
-    title: 'Key Management',
-  },
-  {
-    color: 'pink',
-    description:
-      'Secure cloud infrastructure with multiple layers of protection and redundancy.',
-    icon: Server,
-    title: 'Infrastructure Security',
+    title: 'Account Deletion',
   },
   {
     color: 'yellow',
     description:
-      '24/7 security monitoring and comprehensive logging of all system activities.',
+      'Security events, such as failed sign-in attempts, are logged for review.',
     icon: Eye,
-    title: 'Monitoring & Logging',
-  },
-  {
-    color: 'red',
-    description:
-      'Active bug bounty program to encourage responsible disclosure of security vulnerabilities.',
-    icon: Bug,
-    title: 'Bug Bounty Program',
+    title: 'Security Logging',
   },
 ];
 
@@ -140,7 +109,7 @@ const reportingGuidelines = [
   },
   {
     cardClass: 'border-dynamic-green/30 bg-dynamic-green/5',
-    description: "We'll respond within 24 hours to acknowledge reports",
+    description: 'We acknowledge reports within 3 business days',
     icon: Shield,
     iconClass: 'text-dynamic-green',
     iconFrameClass: 'bg-dynamic-green/10',
@@ -159,16 +128,16 @@ const trustIndicators: SecurityFeature[] = [
   {
     color: 'blue',
     description:
-      'Active program rewarding ethical hackers for finding security issues',
+      'Researchers whose reports we verify can be listed by name in our security hall of fame',
     icon: Globe2,
-    title: 'Bug Bounty Program',
+    title: 'Public Credit',
   },
   {
     color: 'purple',
     description:
-      'Regular security updates and clear documentation of our practices',
+      'The code of the platform is public, so anyone can read how these controls work',
     icon: FileText,
-    title: 'Transparent Communication',
+    title: 'Open Source',
   },
 ];
 
@@ -190,20 +159,19 @@ export default function SecurityPage() {
         <div className="mx-auto max-w-7xl text-center">
           <SecurityBadge className="mb-6 border-dynamic-blue/30 bg-dynamic-blue/10 text-dynamic-blue transition-all hover:scale-105 hover:bg-dynamic-blue/20 hover:shadow-dynamic-blue/20 hover:shadow-lg">
             <Shield className="mr-1.5 h-3.5 w-3.5" />
-            Security First
+            Security
           </SecurityBadge>
 
           <h1 className="mb-6 text-balance font-bold text-4xl tracking-tight sm:text-5xl md:text-6xl lg:text-7xl xl:text-8xl">
-            Every layer,{' '}
+            How we protect{' '}
             <span className="animate-gradient bg-linear-to-r from-dynamic-blue via-dynamic-cyan to-dynamic-green bg-clip-text text-transparent">
-              secured
+              your data
             </span>
           </h1>
 
           <p className="mx-auto mb-12 max-w-3xl text-balance text-base text-foreground/70 leading-relaxed sm:text-lg md:text-xl lg:text-2xl">
-            We are committed to protecting your data with industry-leading
-            security practices, continuous monitoring, and transparent
-            communication.
+            What we do to protect your data, and how to tell us when we have got
+            something wrong.
           </p>
         </div>
       </section>
@@ -212,13 +180,13 @@ export default function SecurityPage() {
         <div className="mx-auto max-w-7xl">
           <div className="mb-16 text-center">
             <h2 className="mb-4 font-bold text-4xl sm:text-5xl">
-              Built on{' '}
+              Our{' '}
               <span className="bg-linear-to-r from-dynamic-purple via-dynamic-pink to-dynamic-orange bg-clip-text text-transparent">
-                Security
+                Controls
               </span>
             </h2>
             <p className="mx-auto max-w-2xl text-foreground/60 text-lg">
-              Multiple layers of protection to keep your data safe and secure
+              Each control covers a different way things go wrong
             </p>
           </div>
 
@@ -293,7 +261,7 @@ export default function SecurityPage() {
                     href="/security/bug-bounty"
                   >
                     <Trophy className="h-5 w-5 text-dynamic-yellow" />
-                    <span>Bug Bounty Hall of Fame</span>
+                    <span>Security Hall of Fame</span>
                     <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
                   </a>
                   <a
@@ -354,13 +322,13 @@ export default function SecurityPage() {
         <div className="mx-auto max-w-7xl">
           <div className="mb-16 text-center">
             <h2 className="mb-4 font-bold text-4xl sm:text-5xl">
-              Trusted{' '}
+              In the{' '}
               <span className="bg-linear-to-r from-dynamic-green via-dynamic-cyan to-dynamic-blue bg-clip-text text-transparent">
-                Globally
+                Open
               </span>
             </h2>
             <p className="mx-auto max-w-2xl text-foreground/60 text-lg">
-              Our commitment to security and transparency
+              The code is public, and so are the reports we have credited
             </p>
           </div>
 

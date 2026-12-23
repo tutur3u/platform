@@ -7,7 +7,6 @@ import {
   Layers,
   PlayCircle,
   Settings,
-  ShieldCheck,
   TimerReset,
   Workflow,
   Zap,
@@ -118,20 +117,6 @@ export default function WorkflowsProductPage() {
           <ProductLinkButton href="/contact">Talk to us</ProductLinkButton>
         </div>
       </div>
-
-      {/* Trust Section */}
-      <section className="mb-24">
-        <ProductCard className="border-primary bg-primary/5 p-8">
-          <div className="mx-auto flex max-w-4xl flex-col items-center gap-4 text-center">
-            <ShieldCheck className="h-12 w-12 text-primary" />
-            <h2 className="font-bold text-2xl">Enterprise-Grade Security</h2>
-            <p className="text-muted-foreground">
-              Your workflows and business processes are protected with advanced
-              security measures, ensuring safe and reliable automation.
-            </p>
-          </div>
-        </ProductCard>
-      </section>
 
       {/* Features Grid */}
       <section className="mb-24">
