@@ -290,17 +290,15 @@ begin
 
   if v_tx_id is not null then
     -- Only a caller that names the rest may link a transaction for more.
-    perform set_config(
-      'tuturuuu.instrument_settles_rest',
-      case when p_confirmed_rest is null then '' else '1' end,
-      true
-    );
+    if p_confirmed_rest is not null then
+      perform set_config('tuturuuu.instrument_settles_rest', '1', true);
+    end if;
     insert into private.finance_instrument_transactions (ws_id, coupon_id, transaction_id, role, ownership)
     values (p_ws_id, v_coupon.id, v_tx_id, 'coupon', v_tx_ownership);
-    if p_confirmed_rest is not null and v_tx_ownership = 'linked' then
+    if p_confirmed_rest is not null then
+      perform set_config('tuturuuu.instrument_settles_rest', '', true);
       perform private.finance_instrument_settle_link(p_ws_id, p_actor_id, v_tx_id, p_confirmed_rest);
     end if;
-    perform set_config('tuturuuu.instrument_settles_rest', '', true);
   end if;
 
   return private.finance_instrument_mask_coupon_response(v_snapshot, v_chain_conf, v_can_view_conf, false);
