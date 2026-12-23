@@ -1,4 +1,5 @@
-import { PAGE_PROXY_HEADERS } from './page-scope';
+import { VERIFIED_PAGE_SESSION } from '@tuturuuu/utils/verified-page-session';
+import { PAGE_PROXY_HEADERS, PAGE_PROXY_SESSION } from './page-scope';
 import { notFound, redirect } from '@tanstack/router-core';
 import { getNormalizedURL } from '@tanstack/router-core/ssr/server';
 import { maybeBridgeRequest } from '../core/request-context';
@@ -103,6 +104,7 @@ export async function resolvePageLocation(
   const context = maybeBridgeRequest();
   if (!context) return `${visible.pathname}${visible.search}`;
   context.locals.delete(PAGE_PROXY_HEADERS);
+  context.locals.delete(PAGE_PROXY_SESSION);
   const base = context.appBase ?? '';
   const current = new URL(context.request.url);
   const isFunctionCall = isServerFnRequestUrl(context.request.url, {
@@ -132,6 +134,10 @@ export async function resolvePageLocation(
       cloudflare: context.cloudflare,
       dispatch: async (next) => {
         context.locals.set(PAGE_PROXY_HEADERS, new Headers(next.headers));
+        const verified = maybeBridgeRequest()?.locals.get(
+          VERIFIED_PAGE_SESSION
+        );
+        if (verified) context.locals.set(PAGE_PROXY_SESSION, verified);
         rewritten = new URL(next.url);
         return new Response(null, { status: 204 });
       },

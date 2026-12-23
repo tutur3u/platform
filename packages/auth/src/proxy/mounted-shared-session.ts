@@ -23,6 +23,7 @@ import {
 } from './response-cookies';
 import type { AppSessionRefreshState } from './signed-refresh';
 import { createAppSessionClaimsFromSupabaseClaims } from './supabase-app-claims';
+import { noteVerifiedLogin, readRequestLogin } from './verified-page-session';
 import { peekVerifiedTotpFactor } from './verified-request-user';
 
 /**
@@ -83,6 +84,7 @@ export async function verifySharedProviderSession(
   if (!hasSupportedSupabaseAuthCookie(req))
     return { ok: false, error: UNAVAILABLE };
 
+  const login = readRequestLogin(req);
   const { res, claims } = await updateSession(req);
   const record = asRecord(claims);
   if (
@@ -119,6 +121,7 @@ export async function verifySharedProviderSession(
   const requestHeaders = new Headers(req.headers);
   const response = createNextResponseWithRequestHeaders(requestHeaders);
   copySetCookieHeaders(getSetCookieHeaders(res.headers), response);
+  noteVerifiedLogin(req, login, claims, { mfa: appClaims.mfa });
   return {
     ok: true,
     claims: appClaims,

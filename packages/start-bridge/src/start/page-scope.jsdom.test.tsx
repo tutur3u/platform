@@ -87,6 +87,47 @@ describe('private page lifetime', () => {
     expect(options.loaderDeps()).not.toEqual(key);
   });
 
+  it('keeps what was typed while the label stays the same', async () => {
+    const { state, router } = await mount();
+    const input = screen.getByLabelText<HTMLInputElement>('draft');
+    fireEvent.change(input, { target: { value: 'typed' } });
+    state.value = 'updated';
+    await act(() => router.navigate({ href: '/alpha/timer?tab=two' }));
+    await act(() => router.invalidate());
+    expect(screen.getByText('one/alpha/updated')).toBeTruthy();
+    expect(screen.getByLabelText('draft')).toBe(input);
+    expect(input.value).toBe('typed');
+  });
+
+  it('isolates changed rights of the same session', async () => {
+    const { state, router, options } = await mount();
+    const input = screen.getByLabelText('draft');
+    const key = options.loaderDeps();
+    state.access = 'guest';
+    await act(() => router.invalidate());
+    expect(screen.queryByLabelText('draft')).not.toBe(input);
+    expect(options.loaderDeps()).not.toEqual(key);
+  });
+
+  it.each([
+    ['the same page', {}, '/alpha/timer'],
+    ['another workspace', { workspace: 'beta', access: 'beta' }, '/beta/timer'],
+    ['changed rights', { access: 'guest' }, '/alpha/history'],
+    ['unknown rights', { access: 'unknown' }, '/alpha/history'],
+  ])(
+    'reloads the document after an abandoned sign-out on %s',
+    async (_, change, href) => {
+      const { state, options } = await mount();
+      await act(async () => announceSessionEnding());
+      Object.assign(state, change);
+      // The cookies are still there, so the server names the same session.
+      await expect(
+        options.loader.handler({ location: { href, pathname: href } })
+      ).rejects.toMatchObject({ options: { reloadDocument: true } });
+      expect(screen.queryByRole('main')).toBeNull();
+    }
+  );
+
   it('drops the old workspace while its replacement is pending and on back', async () => {
     const { router, frames, state } = await mount();
     const slow = barrier();

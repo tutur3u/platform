@@ -15,7 +15,10 @@ vi.mock('./workspace-helper', () => ({
   verifyWorkspaceMembershipType: mocks.verifyWorkspaceMembershipType,
 }));
 
-import { getWorkspaceUserLinkForUser } from './workspace-user-link';
+import {
+  getUserGroupRoles,
+  getWorkspaceUserLinkForUser,
+} from './workspace-user-link';
 
 describe('getWorkspaceUserLinkForUser', () => {
   beforeEach(() => {
@@ -100,5 +103,53 @@ describe('getWorkspaceUserLinkForUser', () => {
       target_ws_id: 'workspace-1',
     });
     expect(repairedMaybeSingle).toHaveBeenCalledOnce();
+  });
+});
+
+describe('getUserGroupRoles', () => {
+  const answer = (data: unknown, error: unknown = null) => {
+    const filters: unknown[] = [];
+    const query = {
+      eq: (...filter: unknown[]) => {
+        filters.push(filter);
+        return filters.length < 2 ? query : Promise.resolve({ data, error });
+      },
+      select: () => query,
+    };
+    mocks.createAdminClient.mockResolvedValue({ from: () => query });
+    return filters;
+  };
+
+  it('lists each class with its role in a stable order', async () => {
+    const filters = answer([
+      {
+        workspace_users: {
+          workspace_user_groups_users: [
+            { group_id: 'two', role: 'TEACHER' },
+            { group_id: 'one', role: null },
+          ],
+        },
+      },
+      { workspace_users: null },
+    ]);
+    await expect(getUserGroupRoles('workspace-1', 'person')).resolves.toEqual([
+      'one:',
+      'two:TEACHER',
+    ]);
+    expect(filters).toEqual([
+      ['platform_user_id', 'person'],
+      ['ws_id', 'workspace-1'],
+    ]);
+  });
+
+  it('tells no classes from a failed lookup', async () => {
+    answer([]);
+    await expect(getUserGroupRoles('workspace-1', 'person')).resolves.toEqual(
+      []
+    );
+    answer(null, new Error('Database unavailable'));
+    await expect(getUserGroupRoles('workspace-1', 'person')).rejects.toThrow(
+      'Database unavailable'
+    );
   });
 });

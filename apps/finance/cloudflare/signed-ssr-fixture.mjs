@@ -51,8 +51,12 @@ export function syntheticSessionHeaders(secret) {
 
 const centralCookieCanary = 'fixture-central-provider-refresh';
 
-export function syntheticMountedSessionHeaders(secret, aal = 'aal1') {
-  const now = Math.floor(Date.now() / 1000);
+export function syntheticMountedSessionHeaders(
+  secret,
+  aal = 'aal1',
+  { age = 0, sessionId = fixtureUserId } = {}
+) {
+  const now = Math.floor(Date.now() / 1000) - age;
   const encode = (value) =>
     Buffer.from(JSON.stringify(value)).toString('base64url');
   const unsigned = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({
@@ -64,7 +68,7 @@ export function syntheticMountedSessionHeaders(secret, aal = 'aal1') {
     ...(aal === 'aal2' ? { amr: [{ method: 'totp', timestamp: now }] } : {}),
     iat: now,
     exp: now + 3600,
-    session_id: fixtureUserId,
+    session_id: sessionId,
   })}`;
   const token = `${unsigned}.${createHmac('sha256', secret)
     .update(unsigned)
@@ -238,6 +242,7 @@ export function signedSsrFixtureResponse(
         url.searchParams.get('select') === 'value'
           ? [{ value: 'true' }]
           : [],
+      workspace_user_linked_users: [],
       workspace_subscription: [],
       workspace_subscriptions: [],
       workspace_products: [],

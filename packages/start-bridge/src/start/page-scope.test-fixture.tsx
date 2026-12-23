@@ -25,6 +25,7 @@ async function mount(
   const state = {
     session: 'one',
     capability: 'first',
+    access: 'member',
     workspace,
     value: 'draft',
     wait: Promise.resolve(),
@@ -54,6 +55,7 @@ async function mount(
         session: visit + '/' + session,
         workspace,
         capability: state.capability,
+        access: state.access,
       },
       head: { meta: [{ title: value }], links: [] },
       html: {},

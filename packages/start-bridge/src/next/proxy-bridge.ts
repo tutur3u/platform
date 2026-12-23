@@ -8,6 +8,10 @@ import {
   type BridgeRequestContext,
   withBridgeRequest,
 } from '../server/request-context';
+import {
+  peekVerifiedPageSession,
+  VERIFIED_PAGE_SESSION,
+} from '@tuturuuu/utils/verified-page-session';
 
 export type NextProxy = (request: NextRequest) => Promise<NextResponse>;
 export type BridgeDispatch = (request: NextRequest) => Promise<Response>;
@@ -212,9 +216,13 @@ export async function dispatchThroughProxy(
   return withBridgeRequest(
     { ...context, request: initial, cookieSource: initial.headers },
     async () => {
+      // Each pass answers for itself; an earlier one never vouches for it.
+      locals.delete(VERIFIED_PAGE_SESSION);
       const middleware = matches(initial.nextUrl.pathname)
         ? await proxy(initial)
         : null;
+      const verified = peekVerifiedPageSession(initial);
+      if (verified) locals.set(VERIFIED_PAGE_SESSION, verified);
       if (
         middleware &&
         !middleware.headers.has('x-middleware-next') &&

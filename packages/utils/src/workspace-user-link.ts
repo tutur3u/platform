@@ -143,3 +143,33 @@ export async function getWorkspaceUserLinkForUser(
 
   return null;
 }
+
+/**
+ * The classes an EXPLICIT platform user belongs to in a workspace, each with
+ * its role, in a stable order. Read-only: a missing link is not repaired.
+ * Throws when the lookup fails, so callers cannot take that for "no classes".
+ */
+export async function getUserGroupRoles(
+  wsId: string,
+  userId: string
+): Promise<string[]> {
+  const sbAdmin = await createAdminClient({ noCookie: true });
+  const { data, error } = await sbAdmin
+    .from('workspace_user_linked_users')
+    .select(
+      'workspace_users!workspace_user_linked_users_virtual_user_id_fkey(workspace_user_groups_users!workspace_user_roles_users_user_id_fkey(group_id, role))'
+    )
+    .eq('platform_user_id', userId)
+    .eq('ws_id', wsId);
+  if (error) throw error;
+
+  const links = (data ?? []) as unknown as {
+    workspace_users: {
+      workspace_user_groups_users: { group_id: string; role: string | null }[];
+    } | null;
+  }[];
+  return links
+    .flatMap((link) => link.workspace_users?.workspace_user_groups_users ?? [])
+    .map(({ group_id, role }) => `${group_id}:${role ?? ''}`)
+    .sort();
+}
