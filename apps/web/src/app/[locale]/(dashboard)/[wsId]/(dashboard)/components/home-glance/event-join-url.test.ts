@@ -25,6 +25,9 @@ describe('the address behind Join', () => {
     'https://meet.google.com/abc-defg-hij',
     'https://us02web.zoom.us/j/123456789',
     'https://teams.microsoft.com/l/meetup-join/x',
+    'https://teams.live.com/meet/9312345678?p=secret',
+    'https://zoom.us/my/robin.vale',
+    'https://us02web.zoom.us/j/123456789?pwd=abc',
   ])('accepts the known meeting service at %s', (url) => {
     expect(at(url)).toBe(url);
   });
@@ -34,6 +37,13 @@ describe('the address behind Join', () => {
     'Room 4, second floor',
     'http://meet.google.com/abc-defg-hij',
     'javascript:alert(1)//meet.google.com',
+    'data:text/html,<script>alert(1)</script>',
+    'https://meet.google.com:8443/abc-defg-hij',
+    'https://meet.google.com/linkredirect?dest=https://evil.example',
+    'https://meet.google.com/abc-defg-hij/../linkredirect?dest=x',
+    'https://zoom.us/signin?from=https://evil.example',
+    'https://teams.microsoft.com/dl/launcher/launcher.html?url=x',
+    `https://tuturuuu.com:8443/meet/r/${encodeRoomCode(id)}`,
     'https://meet.google.com.evil.example/abc',
     'https://evilzoom.us/j/1',
     'https://meet.google.com@evil.example/abc',
