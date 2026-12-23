@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   formatCoverageRangeLabel,
   getAvailableMonths,
@@ -7,6 +7,8 @@ import {
   getBillableSessionsForGroups,
   getCoverageMonths,
   getCurrentMonthValue,
+  getGroupPaymentStatus,
+  getGroupsDateRange,
   getLinkedFinanceCategorySelection,
   getSubscriptionAttendanceDisplayData,
   getSubscriptionCoverageInvoiceForGroup,
@@ -15,6 +17,7 @@ import {
   resolveBillingTimezone,
   resolveSubscriptionInvoiceCategoryId,
   type UserGroup,
+  type WorkspaceUserGroup,
 } from './utils';
 
 const groupId = 'group-1';
@@ -422,6 +425,87 @@ describe('subscription invoice coverage', () => {
         workspaceTimezone: 'America/Los_Angeles',
       })
     ).toEqual({ [groupId]: 1 });
+  });
+});
+
+describe('class start and end days', () => {
+  const classWith = (starting_date: string, ending_date: string) =>
+    [
+      {
+        workspace_user_groups: {
+          id: groupId,
+          name: 'Math 7',
+          sessions: ['2026-07-05'],
+          starting_date,
+          ending_date,
+        } as NonNullable<UserGroup['workspace_user_groups']>,
+      },
+    ] satisfies UserGroup[];
+  const july1 = new Date(2026, 6, 1);
+  const august1 = new Date(2026, 7, 1);
+
+  it.each([
+    [
+      'web form in Vietnam',
+      '2026-06-30T17:00:00+00:00',
+      '2026-07-31T17:00:00+00:00',
+      'auto',
+    ],
+    [
+      'Teach and phone app',
+      '2026-07-01T00:00:00+00:00',
+      '2026-08-01T00:00:00+00:00',
+      'America/New_York',
+    ],
+    [
+      'web form in Auckland',
+      '2026-06-30T12:00:00+00:00',
+      '2026-07-31T12:00:00+00:00',
+      'Pacific/Auckland',
+    ],
+  ])('reads both saved days: %s', (_, start, end, timezone) => {
+    expect(
+      getGroupsDateRange(classWith(start, end), [groupId], timezone)
+    ).toEqual({ earliestStart: july1, latestEnd: august1 });
+  });
+
+  it('does not offer the month before a class starts', () => {
+    expect(
+      getAvailableMonths(
+        classWith('2026-06-30T17:00:00+00:00', '2026-07-31T17:00:00+00:00'),
+        [groupId],
+        [],
+        'en-US',
+        null,
+        0,
+        { now: new Date('2026-08-10T05:00:00Z'), workspaceTimezone: 'auto' }
+      )
+        .map(({ value }) => value)
+        .sort()
+    ).toEqual(['2026-07', '2026-08']);
+  });
+
+  it('keeps a class active through its last day', () => {
+    vi.useFakeTimers();
+    try {
+      const [group] = classWith(
+        '2026-06-30T17:00:00+00:00',
+        '2026-07-31T17:00:00+00:00'
+      );
+      const status = () =>
+        getGroupPaymentStatus(
+          group!.workspace_user_groups as WorkspaceUserGroup,
+          undefined,
+          [],
+          'auto'
+        );
+      vi.setSystemTime(new Date(2026, 7, 1, 12));
+      expect(status()).toBe('active');
+      vi.setSystemTime(new Date(2026, 7, 2, 12));
+      expect(status()).toBe('expired');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

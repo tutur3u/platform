@@ -4,6 +4,7 @@ import {
   vietnamBillingMonth,
 } from '@tuturuuu/finance-core/tuition-coverage';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
+import { classDay } from '@tuturuuu/utils/class-day';
 
 export type ClassTuitionScope =
   | { kind: 'administrator' }
@@ -13,6 +14,7 @@ type Enrollment = { user_id: string; created_at: string | null };
 type Roster = {
   starting_date: string | null;
   ending_date: string | null;
+  workspace: { timezone: string | null } | null;
   roster: Enrollment[];
 };
 
@@ -26,6 +28,7 @@ type BlockedGroup = {
 
 type Payment = TuitionCoverage & { customer_id: string };
 const groupLink = 'workspace_user_roles_users_role_id_fkey';
+const workspaceLink = 'workspace_user_roles_ws_id_fkey';
 const contactLink = 'workspace_user_roles_users_user_id_fkey';
 const ledgerLimit = 1_000;
 const hideBlockedMembersConfigId =
@@ -53,7 +56,7 @@ async function readRoster({
   const query = db
     .from('workspace_user_groups')
     .select(
-      `starting_date, ending_date, roster:workspace_user_groups_users!${groupLink}(user_id, created_at, contact:workspace_users!${contactLink}!inner(id))${teacherJoin}`
+      `starting_date, ending_date, workspace:workspaces!${workspaceLink}(timezone), roster:workspace_user_groups_users!${groupLink}(user_id, created_at, contact:workspace_users!${contactLink}!inner(id))${teacherJoin}`
     )
     .eq('id', classId)
     .eq('ws_id', wsId)
@@ -220,14 +223,17 @@ export async function listClassTuition({
     coverageByContact.set(invoice.customer_id, coverage);
   }
   const currentMonth = vietnamBillingMonth(new Date());
+  const timezone = group.workspace?.timezone;
+  const firstMonth = classDay(group.starting_date, timezone)?.slice(0, 7);
+  const endMonth =
+    classDay(group.ending_date, timezone)?.slice(0, 7) ?? currentMonth;
 
   return {
     data: page.map(({ user_id, created_at }) => {
       const joinedMonth = created_at
         ? vietnamBillingMonth(new Date(created_at))
         : currentMonth;
-      const startMonth = group.starting_date?.slice(0, 7) ?? joinedMonth;
-      const endMonth = group.ending_date?.slice(0, 7) ?? currentMonth;
+      const startMonth = firstMonth ?? joinedMonth;
       const inClassPeriod =
         month >= joinedMonth &&
         month >= startMonth &&

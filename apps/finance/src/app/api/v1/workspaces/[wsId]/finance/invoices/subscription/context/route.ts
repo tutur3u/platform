@@ -2,6 +2,7 @@ import { getFinanceRouteContext } from '@/lib/invoice-route-access';
 import { resolveFinanceRouteAuthContext } from '@tuturuuu/finance-core/route-auth';
 import { listCountedMarks } from '@tuturuuu/users-core/lib/user-groups/counted-marks';
 import { listPlannedUserGroupSessionDatesByGroupIds } from '@tuturuuu/users-core/lib/user-groups/planned-session-dates';
+import { classDay, resolveClassTimezone } from '@tuturuuu/utils/class-day';
 import { connection, NextResponse } from 'next/server';
 import { readSubscriptionPages } from './read-pages';
 
@@ -140,7 +141,7 @@ export async function GET(req: Request, { params }: Params) {
   const { data: validGroups, error: validGroupsError } = await sbAdmin
     .from('workspace_user_groups_users')
     .select(
-      'group_id, workspace_user_groups!workspace_user_roles_users_role_id_fkey!inner(ws_id)'
+      'group_id, workspace_user_groups!workspace_user_roles_users_role_id_fkey!inner(ws_id, ending_date)'
     )
     .eq('user_id', userId)
     .eq('role', 'STUDENT')
@@ -238,6 +239,19 @@ export async function GET(req: Request, { params }: Params) {
     );
   }
 
+  // Lessons and marks after a class's last day are not billed.
+  const timezone = resolveClassTimezone(workspace?.timezone);
+  const lastDays = new Map(
+    (validGroups ?? []).map((row) => [
+      row.group_id,
+      classDay(row.workspace_user_groups.ending_date, timezone),
+    ])
+  );
+  const isOnOrBeforeLastDay = (groupId: string, date: string) => {
+    const lastDay = lastDays.get(groupId);
+    return !lastDay || date <= lastDay;
+  };
+
   // Expand the UTC query window so sessions near local midnight remain visible.
   // The returned dates are then constrained to the requested civil months.
   const from = new Date(
@@ -254,16 +268,14 @@ export async function GET(req: Request, { params }: Params) {
       normalizedWsId,
       attendanceResponse.data ?? []
     );
-    attendance = marks.map(({ date, group_id, status }) => ({
-      date,
-      group_id,
-      status,
-    }));
+    attendance = marks
+      .filter(({ date, group_id }) => isOnOrBeforeLastDay(group_id, date))
+      .map(({ date, group_id, status }) => ({ date, group_id, status }));
     const plannedDates = await listPlannedUserGroupSessionDatesByGroupIds({
       from,
       groupIds: validGroupIds,
       supabase: sbAdmin,
-      timezone: workspace?.timezone || 'Asia/Ho_Chi_Minh',
+      timezone,
       to,
       wsId: normalizedWsId,
     });
@@ -272,7 +284,9 @@ export async function GET(req: Request, { params }: Params) {
         groupId,
         dates.filter(
           (date) =>
-            date >= monthDateRange.startDate && date < monthDateRange.endDate
+            date >= monthDateRange.startDate &&
+            date < monthDateRange.endDate &&
+            isOnOrBeforeLastDay(groupId, date)
         ),
       ])
     );

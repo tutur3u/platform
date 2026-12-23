@@ -305,7 +305,8 @@ export function SubscriptionInvoice({
 
     const { earliestStart, latestEnd } = getGroupsDateRange(
       userGroups,
-      selectedGroupIds
+      selectedGroupIds,
+      workspaceTimezone
     );
 
     if (!selectedGroupIds.length || !earliestStart) {
@@ -706,7 +707,11 @@ export function SubscriptionInvoice({
     }
     lastMonthSyncRef.current = null;
 
-    const { earliestStart } = getGroupsDateRange(userGroups, selectedGroupIds);
+    const { earliestStart } = getGroupsDateRange(
+      userGroups,
+      selectedGroupIds,
+      workspaceTimezone
+    );
 
     if (!earliestStart) return;
 
@@ -894,6 +899,7 @@ export function SubscriptionInvoice({
             locale={locale}
             selectedMonth={effectiveSelectedMonth}
             latestSubscriptionInvoices={latestSubscriptionInvoices}
+            workspaceTimezone={workspaceTimezone}
           />
         )}
 

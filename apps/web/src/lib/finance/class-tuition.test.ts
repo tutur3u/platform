@@ -13,17 +13,20 @@ let flag: { value: string } | null;
 let blockedIds: string[];
 let groups: Row[];
 let memberships: { user_id: string; group_id: string }[];
+let classDates: Row;
+let pending: { user_id: string }[];
+let invoices: Row[];
 
 function result(call: Call, single: boolean) {
   const { table, filters } = call;
   if (table === 'workspace_configs') return flag;
-  if (table === 'finance_invoices') return [];
+  if (table === 'finance_invoices') return invoices;
   if (table === 'workspace_user_groups_users') {
     const ids = filters.group_id as string[];
     return memberships.filter(({ group_id }) => ids.includes(group_id));
   }
   if (table === 'get_pending_invoices_base')
-    return [{ user_id: 'guest' }, { user_id: 'student' }];
+    return pending;
   if (table === 'fetch_workspace_invoice_configs')
     return {
       use_attendance_based: true,
@@ -31,8 +34,7 @@ function result(call: Call, single: boolean) {
     };
   if (single)
     return {
-      starting_date: null,
-      ending_date: null,
+      ...classDates,
       roster: ['guest', 'student'].map((user_id) => ({
         user_id,
         created_at: '2025-11-01T00:00:00Z',
@@ -99,6 +101,13 @@ beforeEach(() => {
   blockedIds = ['guests'];
   groups = [group('guests')];
   memberships = [{ user_id: 'guest', group_id: 'guests' }];
+  classDates = {
+    starting_date: null,
+    ending_date: null,
+    workspace: { timezone: 'auto' },
+  };
+  pending = [{ user_id: 'guest' }, { user_id: 'student' }];
+  invoices = [];
 });
 
 describe('class tuition group exclusions', () => {
@@ -168,5 +177,57 @@ describe('class tuition group exclusions', () => {
       student: 'excluded',
     });
     expect(calls.map(({ table }) => table)).not.toContain('workspace_configs');
+  });
+});
+
+describe('class start and end days', () => {
+  beforeEach(() => {
+    blockedIds = [];
+    pending = [];
+    invoices = [
+      {
+        customer_id: 'student',
+        subscription_months: ['2025-11-01'],
+        valid_until: null,
+      },
+    ];
+  });
+
+  it.each([
+    ['web form in Vietnam', '2025-10-31T17:00:00+00:00', 'auto'],
+    ['Teach and phone app', '2025-11-01T00:00:00+00:00', 'America/New_York'],
+    ['web form in Auckland', '2025-10-31T11:00:00+00:00', 'Pacific/Auckland'],
+  ])(
+    'keeps the last month of a class ending on the 1st: %s',
+    async (_, ending_date, timezone) => {
+      classDates = {
+        starting_date: null,
+        ending_date,
+        workspace: { timezone },
+      };
+      await expect(statuses()).resolves.toMatchObject({ student: 'paid' });
+    }
+  );
+
+  it('leaves out the month after a class ended', async () => {
+    classDates = {
+      starting_date: null,
+      ending_date: '2025-10-30T17:00:00+00:00',
+      workspace: { timezone: 'auto' },
+    };
+    await expect(statuses()).resolves.toMatchObject({
+      student: 'no_billable_activity',
+    });
+  });
+
+  it('leaves out the month before a class starts', async () => {
+    classDates = {
+      starting_date: '2025-11-30T17:00:00+00:00',
+      ending_date: null,
+      workspace: { timezone: 'auto' },
+    };
+    await expect(statuses()).resolves.toMatchObject({
+      student: 'no_billable_activity',
+    });
   });
 });

@@ -68,6 +68,11 @@ function createThenableQuery<T>(response: T) {
   return query;
 }
 
+const validGroup = (group_id: string, ending_date: string | null = null) => ({
+  group_id,
+  workspace_user_groups: { ending_date, ws_id: 'ws-1' },
+});
+
 function withPermissions(granted: string[]) {
   return {
     withoutPermission: vi.fn(
@@ -88,7 +93,7 @@ describe('subscription invoice context route', () => {
     const source = readFileSync(subscriptionContextRoutePath, 'utf8');
 
     expect(source).toContain(
-      'workspace_user_groups!workspace_user_roles_users_role_id_fkey!inner(ws_id)'
+      'workspace_user_groups!workspace_user_roles_users_role_id_fkey!inner(ws_id, ending_date)'
     );
     expect(source).toContain(
       'finance_invoices!inner(valid_until, created_at, completed_at, subscription_months)'
@@ -105,7 +110,7 @@ describe('subscription invoice context route', () => {
       ])
     );
     const validGroupsQuery = createThenableQuery({
-      data: [{ group_id: 'group-1' }],
+      data: [validGroup('group-1')],
       error: null,
     });
     const attendanceQuery = createThenableQuery({
@@ -216,13 +221,13 @@ describe('subscription invoice context route', () => {
       })
     );
     expect(validGroupsQuery.select).toHaveBeenCalledWith(
-      'group_id, workspace_user_groups!workspace_user_roles_users_role_id_fkey!inner(ws_id)'
+      'group_id, workspace_user_groups!workspace_user_roles_users_role_id_fkey!inner(ws_id, ending_date)'
     );
   });
 
   it('preserves separate exact coverage records alongside a legacy cutoff', async () => {
     const validGroups = createThenableQuery({
-      data: [{ group_id: 'g1' }],
+      data: [validGroup('g1')],
       error: null,
     });
     const attendance = createThenableQuery({ data: [], error: null });
@@ -356,7 +361,7 @@ describe('subscription invoice context route', () => {
       error: null,
     });
     const others = createThenableQuery({
-      data: [{ group_id: 'g1' }, { group_id: 'g2' }],
+      data: [validGroup('g1'), validGroup('g2')],
       error: null,
     });
     const history = createThenableQuery({ data: [], error: null });
@@ -400,6 +405,71 @@ describe('subscription invoice context route', () => {
       { date: '2026-02-06', group_id: 'g1', status: 'PRESENT' },
       { date: '2026-02-06', group_id: 'g1', status: 'LATE' },
     ]);
+  });
+
+  it.each([
+    ['the web form', 'auto', '2026-07-31T17:00:00+00:00'],
+    ['Teach and the phone app', null, '2026-08-01T00:00:00+00:00'],
+  ])('stops on the last day of a class saved by %s', async (_, timezone, ending_date) => {
+    const days = ['2026-08-01', '2026-08-08', '2026-08-29'];
+    mocks.plannedDates.mockResolvedValue(
+      new Map([
+        ['g1', days],
+        ['g2', days],
+      ])
+    );
+    const tables: Record<string, unknown> = {
+      finance_invoice_user_groups: createThenableQuery({
+        data: [],
+        error: null,
+      }),
+      user_group_attendance: createThenableQuery({
+        data: ['g1', 'g2'].flatMap((group_id) =>
+          days.map((date) => ({
+            date,
+            group_id,
+            session_id: null,
+            status: 'PRESENT',
+          }))
+        ),
+        error: null,
+      }),
+      workspace_user_groups_users: createThenableQuery({
+        data: [validGroup('g1', ending_date), validGroup('g2')],
+        error: null,
+      }),
+      workspaces: createThenableQuery({ data: { timezone }, error: null }),
+    };
+    mocks.getFinanceRouteContext.mockResolvedValue({
+      context: {
+        normalizedWsId: 'ws-1',
+        permissions: withPermissions(['create_invoices']),
+        sbAdmin: { from: vi.fn((table: string) => tables[table]) },
+      },
+    });
+
+    const { GET } = await import('./route');
+    const response = await GET(
+      new Request(
+        'http://localhost/api?userId=u1&month=2026-08&groupIds=g1&groupIds=g2'
+      ),
+      { params: Promise.resolve({ wsId: 'ws-1' }) }
+    );
+    const body = await response.json();
+
+    expect(body.scheduledSessionsByGroupId).toEqual({
+      g1: ['2026-08-01'],
+      g2: days,
+    });
+    expect(
+      body.attendance.map((mark: { date: string; group_id: string }) => [
+        mark.group_id,
+        mark.date,
+      ])
+    ).toEqual([['g1', '2026-08-01'], ...days.map((date) => ['g2', date])]);
+    expect(mocks.plannedDates).toHaveBeenCalledWith(
+      expect.objectContaining({ timezone: 'Asia/Ho_Chi_Minh' })
+    );
   });
 
   it('rejects invalid monthCount before querying subscription context tables', async () => {

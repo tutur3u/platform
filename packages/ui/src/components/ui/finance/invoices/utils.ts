@@ -14,6 +14,7 @@ export {
 } from './subscription-coverage';
 
 import type { Database } from '@tuturuuu/types';
+import { classDay } from '@tuturuuu/utils/class-day';
 import {
   addMonthsToMonthValue,
   formatMonthLabel,
@@ -382,7 +383,8 @@ export type GroupsDateRange = {
 
 export const getGroupsDateRange = (
   userGroups: UserGroup[],
-  groupIds: string[]
+  groupIds: string[],
+  workspaceTimezone?: string | null
 ): GroupsDateRange => {
   if (groupIds.length === 0) return { earliestStart: null, latestEnd: null };
   const selectedGroupsData = userGroups.filter((g) =>
@@ -399,10 +401,10 @@ export const getGroupsDateRange = (
     if (!group) continue;
 
     const startDate = group.starting_date
-      ? parseLocalCalendarDate(group.starting_date)
+      ? parseLocalCalendarDate(classDay(group.starting_date, workspaceTimezone))
       : null;
     const endDate = group.ending_date
-      ? parseLocalCalendarDate(group.ending_date)
+      ? parseLocalCalendarDate(classDay(group.ending_date, workspaceTimezone))
       : null;
 
     if (startDate && (!earliestStart || startDate < earliestStart))
@@ -438,7 +440,11 @@ export const getAvailableMonths = (
   } = {}
 ): AvailableMonthOption[] => {
   if (groupIds.length === 0) return [];
-  const { earliestStart, latestEnd } = getGroupsDateRange(userGroups, groupIds);
+  const { earliestStart, latestEnd } = getGroupsDateRange(
+    userGroups,
+    groupIds,
+    options.workspaceTimezone
+  );
   const currentMonthStart = getCurrentMonthStartDate(
     options.workspaceTimezone,
     options.now
@@ -639,7 +645,8 @@ export function getGroupPaymentStatus(
   latestInvoice: SubscriptionCoverageInvoice | undefined,
   coverageInvoices: SubscriptionCoverageInvoice[] = latestInvoice
     ? [latestInvoice]
-    : []
+    : [],
+  workspaceTimezone?: string | null
 ): GroupPaymentStatus {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -647,7 +654,7 @@ export function getGroupPaymentStatus(
   if (!group) return 'active';
 
   const endDate = group.ending_date
-    ? parseLocalCalendarDate(group.ending_date)
+    ? parseLocalCalendarDate(classDay(group.ending_date, workspaceTimezone))
     : null;
   if (endDate) {
     endDate.setHours(0, 0, 0, 0);
