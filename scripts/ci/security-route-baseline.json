@@ -648,10 +648,6 @@
     "digest": "b31f9bf42cb1b08bcab0b23be19e9de229edf96a125c76fc8be4a1707a1a32e2"
   },
   {
-    "file": "apps/admin/src/app/api/v1/infrastructure/payment-methods/route.ts",
-    "digest": "c0d201430f560e76aecea3db7aeea6abe2250c66805a12d3ffddcd6526b587e6"
-  },
-  {
     "file": "apps/admin/src/app/api/v1/infrastructure/policy-notice/route.ts",
     "digest": "2bf32f709a59f33dbb181c28be0ffb1edef4640d18a2dd24a686d06d6711ce95"
   },
@@ -774,10 +770,6 @@
   {
     "file": "apps/admin/src/app/api/v1/infrastructure/users/route.ts",
     "digest": "009d0b1143792e0deefb00851f7f89d823a0462a011928b0bb602b2203b16a14"
-  },
-  {
-    "file": "apps/admin/src/app/api/v1/infrastructure/wallets/route.ts",
-    "digest": "c0d201430f560e76aecea3db7aeea6abe2250c66805a12d3ffddcd6526b587e6"
   },
   {
     "file": "apps/admin/src/app/api/v1/infrastructure/warehouses/route.ts",

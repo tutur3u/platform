@@ -1,5 +1,5 @@
 import { connection, NextResponse } from 'next/server';
-import { authorizeInfrastructureWorkspaceRequest } from '@/lib/infrastructure-admin-access';
+import { authorizeInfrastructureAdminRequest } from '@/lib/infrastructure-admin-access';
 
 export async function GET(req: Request) {
   await connection();
@@ -16,18 +16,13 @@ export async function GET(req: Request) {
     );
   }
 
-  const authorization = await authorizeInfrastructureWorkspaceRequest(
-    wsId,
-    'view_transactions'
-  );
+  const authorization = await authorizeInfrastructureAdminRequest();
   if (!authorization.ok) return authorization.response;
-  const { sbAdmin, wsId: normalizedWsId } = authorization;
-
-  const { data, error, count } = await sbAdmin
+  const { data, error, count } = await authorization.sbAdmin
     .schema('private')
     .from('workspace_wallets')
     .select('*', { count: 'exact' })
-    .eq('ws_id', normalizedWsId)
+    .eq('ws_id', wsId)
     .range(
       Number.parseInt(offset, 10),
       Number.parseInt(offset, 10) + Number.parseInt(limit, 10) - 1
