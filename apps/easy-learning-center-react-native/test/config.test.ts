@@ -66,6 +66,19 @@ describe('app identity', () => {
     expect(config?.android?.allowBackup).toBe(false);
   });
 
+  test('a release build sets its own build number', () => {
+    process.env.EASY_BUILD_NUMBER = '42';
+    try {
+      const config = load('production');
+      expect(config?.ios?.buildNumber).toBe('42');
+      expect(config?.android?.versionCode).toBe(42);
+      process.env.EASY_BUILD_NUMBER = '4.2';
+      expect(() => load('production')).toThrow('EASY_BUILD_NUMBER');
+    } finally {
+      delete process.env.EASY_BUILD_NUMBER;
+    }
+  });
+
   test('an unknown variant fails', () => {
     expect(() => load('prod')).toThrow('APP_VARIANT');
   });

@@ -13,6 +13,12 @@ if (!Object.hasOwn(identity.flavors, flavor)) {
 const { suffix, displayName } = identity.flavors[flavor];
 const applicationId = `${identity.baseId}${suffix}`;
 
+// Both stores refuse a number they have seen, so release builds pass their own.
+const buildNumber = process.env.EASY_BUILD_NUMBER || '1';
+if (!/^[1-9]\d{0,8}$/.test(buildNumber)) {
+  throw new Error('EASY_BUILD_NUMBER must be a whole number from 1.');
+}
+
 const config: ExpoConfig = {
   name: displayName,
   slug: 'easy-learning-center-react-native',
@@ -22,12 +28,14 @@ const config: ExpoConfig = {
   userInterfaceStyle: 'automatic',
   ios: {
     bundleIdentifier: applicationId,
+    buildNumber,
     supportsTablet: true,
     infoPlist: { CFBundleAllowMixedLocalizations: true },
     config: { usesNonExemptEncryption: false },
   },
   android: {
     package: applicationId,
+    versionCode: Number(buildNumber),
     allowBackup: false,
     // Template defaults the app never uses. The debug manifest keeps its own
     // overlay permission for the development error screen.

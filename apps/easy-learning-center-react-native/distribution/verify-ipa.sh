@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Check a signed EASY iPhone app before anyone uploads it.
+# Usage: verify-ipa.sh <ipa> <staging|production> <build number>
+# Env: APPLE_TEAM_ID, the build's public values (see README.md), and
+#      EASY_TESTFLIGHT_INTERNAL_ONLY=false for a build outside testers may get.
+set -euo pipefail
+
+ipa="${1:?ipa}"; flavor="${2:?flavor}"; number="${3:?build number}"
+: "${APPLE_TEAM_ID:?}"
+dir="$(mktemp -d)"
+trap 'rm -rf "${dir:?}"' EXIT
+fail() { echo "EASY iOS check: $1" >&2; exit 1; }
+plist() { /usr/libexec/PlistBuddy -c "Print $2" "$1"; }
+same() { [ "$2" = "$3" ] || fail "$1 is '$2', expected '$3'"; }
+
+ditto -x -k "$ipa" "$dir"
+shopt -s nullglob
+apps=("$dir"/Payload/*.app)
+[ "${#apps[@]}" -eq 1 ] || fail "expected one app"
+app="${apps[0]}"
+
+# Name, ID, version and servers, as built in.
+configs=("$app"/EXConstants.bundle/app.config)
+[ "${#configs[@]}" -eq 1 ] || fail "the app has no embedded configuration"
+node distribution/check-embedded-config.js "${configs[0]}" "$flavor" "$number"
+
+id="$(node -p 'const i = require("./distribution/identity.json"); i.baseId + i.flavors[process.argv[1]].suffix' "$flavor")"
+name="$(node -p 'require("./distribution/identity.json").flavors[process.argv[1]].displayName' "$flavor")"
+version="$(node -p 'require("./package.json").version')"
+same "bundle ID" "$(plist "$app/Info.plist" CFBundleIdentifier)" "$id"
+same "display name" "$(plist "$app/Info.plist" CFBundleDisplayName)" "$name"
+same "version" "$(plist "$app/Info.plist" CFBundleShortVersionString)" "$version"
+same "build number" "$(plist "$app/Info.plist" CFBundleVersion)" "$number"
+same "encryption answer" "$(plist "$app/Info.plist" ITSAppUsesNonExemptEncryption)" false
+
+if [ "${EASY_TESTFLIGHT_INTERNAL_ONLY:-true}" != false ]; then
+  same "distribution" "$(plist "$app/Info.plist" DTXcodeBuildDistribution)" TFInternalTestingOnly
+fi
+
+codesign --verify --deep --strict "$app"
+codesign -dvv "$app" 2> "$dir/signature.txt"
+grep -q "^Authority=Apple Distribution: " "$dir/signature.txt" || fail "not signed for distribution"
+grep -qx "TeamIdentifier=$APPLE_TEAM_ID" "$dir/signature.txt" || fail "signed by another team"
+codesign -d --entitlements - --xml "$app" > "$dir/entitlements.plist" 2>/dev/null
+same "signed ID" "$(plist "$dir/entitlements.plist" application-identifier)" "$APPLE_TEAM_ID.$id"
+same "debugging" "$(plist "$dir/entitlements.plist" get-task-allow)" false
+
+# A store profile lists no devices. Development and ad hoc profiles do.
+security cms -D -i "$app/embedded.mobileprovision" > "$dir/profile.plist"
+same "profile ID" "$(plist "$dir/profile.plist" Entitlements:application-identifier)" "$APPLE_TEAM_ID.$id"
+for key in ProvisionedDevices ProvisionsAllDevices; do
+  ! plist "$dir/profile.plist" "$key" > /dev/null 2>&1 || fail "not an App Store profile"
+done
+
+echo "Checked $id $version ($number)"
+shasum -a 256 "$ipa"
