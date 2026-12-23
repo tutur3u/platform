@@ -31,9 +31,6 @@ const trigger = (
     )
   )?.[0];
 
-// Logout ends the central session only when the session answer names it. An
-// earlier Logout would clear Colab alone, and the next page would sign the
-// person in again.
 it('keeps the menu closed until it is known who is signed in', () => {
   expect(trigger(true, null)).toMatch(/\sdisabled=""/u);
 });

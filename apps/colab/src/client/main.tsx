@@ -3,7 +3,6 @@ import {
   QueryClientProvider,
   useQuery,
 } from '@tanstack/react-query';
-import { logoutCurrentWebAccountWithInternalApi } from '@tuturuuu/internal-api/auth';
 import { colabRequest } from '@tuturuuu/internal-api/colab';
 import type { Identity } from '@tuturuuu/multiplayer';
 import { Button } from '@tuturuuu/ui/button';
@@ -29,6 +28,7 @@ import {
   useCopy,
 } from './i18n';
 import { JoinRoomDialog } from './join-dialog';
+import { logout } from './logout';
 import { navigateWorkspace, useWorkspaceLocation } from './navigation';
 import { Structure } from './structure';
 import { Workshop } from './workshop';
@@ -106,19 +106,7 @@ function App() {
       roomId={roomId}
       identity={session.data?.identity ?? null}
       loading={session.isPending}
-      onLogout={async () => {
-        if (session.data?.identity?.email) {
-          await logoutCurrentWebAccountWithInternalApi({
-            baseUrl: 'https://tuturuuu.com',
-          }).catch(() => null);
-        }
-        await colabRequest('/logout', {});
-        location.assign(
-          session.data?.identity?.email
-            ? 'https://tuturuuu.com/logout?from=Colab'
-            : '/'
-        );
-      }}
+      onLogout={async () => location.assign(await logout(session.data))}
       onLocaleChange={(value) => changeLocale(value)}
     >
       <HostWorkshopDialog
