@@ -55,8 +55,11 @@ const certificatesImports = [
   'packages/utils/src/workspace-helper.ts',
   ...workspaceRolePermissionImports,
 ];
-// These reviews ended early, so the scan lists their routes until a new review.
-const endedReview = { reviewer: 'Codex', review_by: '2026-12-21' };
+const scheduleReview = {
+  reviewer: 'independent reviewer (shared route files)',
+  reviewed: '2026-12-24',
+  review_by: '2027-01-22',
+};
 
 module.exports = {
   'apps/calendar/src/app/api/v1/calendar/auth/accounts/route.ts': {
@@ -109,22 +112,24 @@ module.exports = {
     ],
   },
   'apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/schedule/route.ts': {
-    ...endedReview,
-    digest: 'bc531d002a7e1ba8434fec4d0ebd3eadc76f8c19e84211bde6cae3cdaed42efb',
+    ...scheduleReview,
+    digest: '53037cab1e111989ddd9f2620a9c02b6929243fb1106879444d5a3a588789048',
     scope:
-      'GET and the user branch of POST require a Supabase cookie or access bearer or Calendar/Tasks app session plus workspace MEMBER access and canReadWorkspaceTasks. A personal workspace also requires creator ownership. POST also accepts a configured cron bearer (CRON_SECRET with VERCEL_CRON_SECRET fallback). POST uses an admin client to read the workspace personal flag before user authentication and withholds it on refusal (route.ts:117–131). The cron branch refuses workspaces identified as personal. A missing classification is treated as non-personal (route.ts:117–122,148–154).',
+      'GET and the user branch of POST require a Supabase cookie or access bearer or Calendar/Tasks app session, a workspace MEMBER row and canReadWorkspaceTasks; a personal workspace also requires its creator. The user branch of POST also requires manage_calendar. POST alternatively accepts a configured cron bearer (CRON_SECRET with VERCEL_CRON_SECRET fallback), which is refused for a personal workspace or one that cannot be read, and which plans no tasks. POST reads the workspace personal flag with an admin client before user authentication and withholds it on refusal. A run moves or deletes only unlocked events of this workspace whose habits and tasks it plans: the workspace’s habits and the caller’s own tasks. Locked and provider calendar events stay in place. Task and habit ids from the client are limited to sources the caller may read and this run plans. GET returns counts and the status of the last run.',
     imports: [
       ...workspaceRoleImports,
       ...commonImports,
       'apps/calendar/src/lib/api-auth.ts',
+      'apps/calendar/src/lib/calendar/schedulable-tasks.ts',
+      'apps/calendar/src/lib/calendar/schedule-apply.ts',
+      'apps/calendar/src/lib/calendar/schedule-fixed-time.ts',
+      'apps/calendar/src/lib/calendar/schedule-source-access.ts',
       'apps/calendar/src/lib/calendar/task-workspace-access.ts',
       'packages/utils/src/permissions.tsx',
       'packages/utils/src/workspace-helper.ts',
       ...workspaceRolePermissionImports,
       'packages/utils/src/workspace-task-read-access.ts',
     ],
-    evidence:
-      'Security Desk approval. CLASSIFICATION-corrections.tsv SHA-256 6ccde46e22e1737082161a94635d71daeddae83f5a96db5a85d79164105068bc. GET: resolveSessionAuthContext({allowAppSessionAuth: true}); refuseCalendarTaskWorkspace() || POST: either a Bearer CRON_SECRET (fallback VERCEL_CRON_SECRET) service credential, non-personal workspaces only, never accepted when no secret is configured (route.ts:110-147), or resolveSessionAuthContext({allowAppSessionAuth: true}); refuseCalendarTaskWorkspace(). User branches accept a Supabase session or Calendar/Tasks app session and require membership, plus creator ownership in a personal workspace. GH-1151 tracks the service credential comparison with ===.',
   },
   'apps/finance/src/app/api/v1/workspaces/[wsId]/finance/instruments/lots/[lotId]/coupons/route.ts':
     {

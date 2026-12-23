@@ -4,7 +4,20 @@
     "reviewer": "Codex",
     "review_by": "2027-01-08",
     "files": [
+      "7e157d081089655e5884f44ae10ac240df9bb7aa6cc907d1ccdadd0430d52a05  packages/ai/src/memory/workspace.ts"
+    ]
+  },
+  {
+    "scope": "Shared files that signed-in routes rely on. A review here holds for every route that names the file.",
+    "reviewer": "independent reviewer (shared route files)",
+    "reviewed": "2026-12-24",
+    "review_by": "2027-01-22",
+    "files": [
       "046550895423df8d8333372e41d4f8575bf68276a834f866f0c586f48b52d7b2  apps/ai/src/lib/session-api.ts",
+      "2fae4904d6b12ed65fc7399a1d604fba32c522768eba50964ca4e35fc401e6a1  apps/calendar/src/lib/calendar/schedulable-tasks.ts",
+      "aa83bbf6f59eab22249f5b3fea018629f803bba6e9d8d02c3c36dde1adc60039  apps/calendar/src/lib/calendar/schedule-apply.ts",
+      "4afaa503c01c306384fbb84883eca01007eb5d52c1506b89bb639717739dbb5e  apps/calendar/src/lib/calendar/schedule-fixed-time.ts",
+      "698e07fbd80be2b5d46ea04b95587207931834bac742d99b019d085a6eaeb2c2  apps/calendar/src/lib/calendar/schedule-source-access.ts",
       "aa09e919a93b46d02c306876788bd0b80c986c7c2c4a427b06d6e88fea614406  apps/calendar/src/lib/calendar/task-workspace-access.ts",
       "45d930f698f47f6443a3a8d24fbece0ee706d1d89929b215feb0887b23415454  apps/calendar/src/lib/private-calendar-response.ts",
       "9848aed7c9cbea825b5fa5c9d363eacf600d721d8cb6266fcdd1f54c9b2c1e47  apps/calendar/src/lib/workspace-helper.ts",
@@ -70,7 +83,6 @@
       "b274739f10c91fed6ad42a2f033131d6aa0f50d8d537a15f3e1de6b6f32141f8  packages/ai/src/memory/index.ts",
       "c17288245e433a292eab3fa0c5cbf866a108c8eadc2591801e990a444ad8938c  packages/ai/src/memory/operations.ts",
       "f3b8a61ff8322c9ab9ad2c2a3779634fe21406bb9554a965c4160972f7e3bf4d  packages/ai/src/memory/scope.ts",
-      "7e157d081089655e5884f44ae10ac240df9bb7aa6cc907d1ccdadd0430d52a05  packages/ai/src/memory/workspace.ts",
       "3c3f7e23b3f2d4daa404fc70d5b109846a04f35ca3b1049e1881e31dcbf766c5  packages/ai/src/routing/legacy-provider-policy.ts",
       "599cdcd17ab8e27fae3809f18ca404564f2ca2bbf79495e0fe55b1e23d083cad  packages/auth/src/app-coordination.ts",
       "87f3339229c899ca5be1fd585d09dd1242df1a2c4fbcc513b611622b896f230b  packages/auth/src/app-session-policy.ts",
