@@ -145,10 +145,21 @@ it('admits only explicitly configured external script URLs', () => {
     'https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onloadTurnstileCallback&render=explicit';
   const rules = rulesOf(register(undefined, '/forms', [allowed]));
   expect(rules.createScriptURL(allowed)).toBe(allowed);
+  // The script asks for its own newer version like this.
+  const newer = `${allowed}&_upgrade=true&_cb=1797984000000`;
+  expect(rules.createScriptURL(newer)).toBe(newer);
   for (const denied of [
     allowed + '&extra=1',
     allowed.replace('challenges.cloudflare.com', 'evil.example'),
     allowed.replace('api.js?', 'other.js?'),
+    `${newer}&extra=1`,
+    `${newer}x`,
+    `${allowed}&_upgrade=true`,
+    `${allowed}&_upgrade=true&_cb=`,
+    `${allowed}&_upgrade=1&_cb=1`,
+    `${allowed}&extra=1&_upgrade=true&_cb=1`,
+    newer.replace('challenges.cloudflare.com', 'evil.example'),
+    newer.replace('api.js?', 'other.js?'),
   ]) {
     expect(() => rules.createScriptURL(denied)).toThrow();
   }

@@ -130,7 +130,9 @@ export const TRUSTED_TYPES_DIRECTIVES = [
  * - HTML passes through; the nonce script policy already keeps injected
  *   markup from running.
  * - Script URLs must be same-origin and inside the app's base path, or match
- *   an explicitly configured external URL exactly, query included.
+ *   an explicitly configured external URL exactly, query included. Such a
+ *   script may also load its newer version: Turnstile asks for its own
+ *   address again with `_upgrade=true` and a number in `_cb`.
  * - Script text is admitted only when it is one of the head scripts the
  *   server renders: this bootstrap (its own `currentScript` text), the
  *   app-base script for the published base, and the constant Speculation
@@ -145,7 +147,7 @@ export function trustedTypesBootstrap(scriptUrls: readonly string[] = []) {
     /</gu,
     '\\u003c'
   );
-  return `(function(t){if(!t||t.defaultPolicy)return;var c=document.currentScript,k=${JSON.stringify(TRUSTED_TYPES_APP_BASE_GLOBAL)},b=globalThis[k]||"",x=${external},a=["globalThis."+k+"="+JSON.stringify(b).replace(/</g,"\\\\u003c")+";",${speculation}];if(c&&c.text)a.push(c.text);t.createPolicy(${JSON.stringify(TRUSTED_TYPES_POLICY)},{createHTML:function(s){return s},createScriptURL:function(s){var u=new URL(s,document.baseURI);if(x.indexOf(u.href)!==-1||u.origin===location.origin&&(b===""||u.pathname===b||u.pathname.indexOf(b+"/")===0))return u.href;throw new TypeError("Trusted Types: script URL outside the app")},createScript:function(s){if(a.indexOf(s)>=0)return s;throw new TypeError("Trusted Types: script text")}})})(globalThis.trustedTypes);`;
+  return `(function(t){if(!t||t.defaultPolicy)return;var c=document.currentScript,k=${JSON.stringify(TRUSTED_TYPES_APP_BASE_GLOBAL)},b=globalThis[k]||"",x=${external},a=["globalThis."+k+"="+JSON.stringify(b).replace(/</g,"\\\\u003c")+";",${speculation}];if(c&&c.text)a.push(c.text);t.createPolicy(${JSON.stringify(TRUSTED_TYPES_POLICY)},{createHTML:function(s){return s},createScriptURL:function(s){var u=new URL(s,document.baseURI);if(x.some(function(e){return u.href===e||u.href.indexOf(e)===0&&/^&_upgrade=true&_cb=\\d+$/.test(u.href.slice(e.length))})||u.origin===location.origin&&(b===""||u.pathname===b||u.pathname.indexOf(b+"/")===0))return u.href;throw new TypeError("Trusted Types: script URL outside the app")},createScript:function(s){if(a.indexOf(s)>=0)return s;throw new TypeError("Trusted Types: script text")}})})(globalThis.trustedTypes);`;
 }
 
 export const TRUSTED_TYPES_BOOTSTRAP = trustedTypesBootstrap();
