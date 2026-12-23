@@ -78,14 +78,15 @@ assumed to be bought at face value, because a later price is not known.
 
 ## Rate tiers
 
-When a rate table has several tiers, the form suggests the one the amount paid
-falls in and shows its rates. A person compares them with the bank's and chooses,
-because banks differ in what sets the tier. Without a choice the lot is not saved.
+When a rate table has several tiers, the form shows the one calculated from the
+lot's amount, with its rates, and selects none. Banks differ in what sets the
+tier, so a person checks the bank's screen and chooses. Without a choice the lot
+is not saved.
 A table with one tier needs no choice. An amount equal to a tier's upper bound
 belongs to that tier.
 
-A lot keeps its tier, also after a partial sale. **Lot detail** says when a person
-chose another tier than the calculated one.
+A lot keeps its tier, also after a partial sale. **Lot detail** says when the tier
+was set by choice and not by the lot's amount. That is not an error.
 
 In the API, `price_paid` is the total for the lot and `tier_index` counts from 0.
 Both are optional, except that `tier_index` is required for a table with several
