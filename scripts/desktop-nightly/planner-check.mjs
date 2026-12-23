@@ -92,7 +92,7 @@ function check(name, passed) {
   failed += 1;
   picture(`fail-${failed}`);
 }
-/** Four things are noted: look-ups, an answer, a way back and an error. */
+/** Noted: look-ups, an answer, a way back, a signal, a folder and an error. */
 const notes = [];
 const note = (name, text) => notes.push(`${name}: ${text}`);
 const picture = (name) =>
@@ -142,6 +142,17 @@ class Started {
     });
     return Started.find(bundle);
   }
+  /** Straight from its file, with a variable or a first word of its own. */
+  static run(bundle, { args = [], argv0, env = {} } = {}) {
+    const { HOME, PATH, TMPDIR, USER } = process.env;
+    begin(join(bundle, 'Contents/MacOS', PRODUCT), args, {
+      argv0,
+      detached: true,
+      env: { HOME, PATH, TMPDIR, USER, ...env },
+      stdio: 'ignore',
+    }).unref();
+    return Started.find(bundle);
+  }
   #use = (...args) => works(hands, String(this.pid), ...args);
   shows = (pattern, seconds = 10) =>
     this.#use('wait', String(seconds), pattern);
@@ -152,6 +163,11 @@ class Started {
   get isOpen() {
     const files = said('lsof', '-a', '-p', String(this.pid), '-Fn');
     return /\/mac\.db$/mu.test(files);
+  }
+  /** Whether the app itself waits for connections. */
+  get listens() {
+    const own = ['-a', '-p', String(this.pid)];
+    return /^n/mu.test(said('lsof', ...own, '-iTCP', '-sTCP:LISTEN', '-Fn'));
   }
   get isRunning() {
     return processOf(this.bundle) === this.pid;
@@ -342,6 +358,7 @@ async function first() {
   useKeychains('again');
   check('keychain 4', await has(TASK));
 
+  await orders();
   await changedCopy();
 
   mkdirSync(moved);
@@ -375,6 +392,86 @@ async function withArgument() {
   await again.quit();
 }
 
+const copyOf = (...names) => {
+  const copy = join(folder, ...names, basename(app));
+  run('ditto', app, copy);
+  return copy;
+};
+const answers = (port) =>
+  until(5, () =>
+    fetch(`http://127.0.0.1:${port}/json/version`, {
+      signal: AbortSignal.timeout(2000),
+    }).then(
+      ({ ok }) => ok,
+      () => false
+    )
+  );
+const isClosed = (started) =>
+  started.shows('started in an unusual way') && !started.isOpen;
+
+/** The cases of gate.ts and compiled-code.mjs, with the real app. */
+async function orders() {
+  const debug = '--remote-debugging-port=9222';
+  let started = await Started.open('--args', debug);
+  check('order 1', isClosed(started));
+  // This also shows that `listens` sees a debugger, for the checks after it.
+  check('order 2', Boolean(await answers(9222)) && started.listens);
+  await started.quit();
+
+  const switched = copyOf('x --remote-debugging-port=9223 ');
+  const file = join(switched, 'Contents/MacOS', PRODUCT);
+  const [argv0, ...args] = file.split(/ (?=--|\/)/u);
+  started = await Started.run(switched, { argv0, args });
+  const line = run('/bin/ps', '-ww', '-o', 'args=', '-p', String(started.pid));
+  check('order 3', line === `${file}\n`);
+  check('order 4', isClosed(started));
+  check('order 5', Boolean(await answers(9223)));
+  await started.quit();
+
+  started = await Started.open();
+  started.menu('Go', 'Tasks');
+  check('order 6', Boolean(await until(8, () => started.isOpen)));
+  check('order 7', !started.listens);
+  process.kill(started.pid, 'SIGUSR1');
+  await sleep(2000);
+  check('order 8', !started.listens);
+  note('signal', started.isRunning ? 'still runs' : 'ended');
+  if (started.isRunning) await started.quit();
+
+  const cache = join(folder, 'cache');
+  started = await Started.run(app, { env: { NODE_COMPILE_CACHE: cache } });
+  check('order 9', isClosed(started) && !existsSync(cache));
+  await started.quit();
+  const before = withOldName(copyOf('before'));
+  started = await Started.run(before, { env: { NODE_COMPILE_CACHE: cache } });
+  check('order 10', Boolean(await until(10, () => existsSync(cache))));
+  // Signed anew, so macOS may ask about its key. Nobody answers here.
+  process.kill(started.pid, 'SIGKILL');
+  await until(5, () => !started.isRunning);
+
+  started = await Started.openAt(copyOf('Ứng dụng của tôi'));
+  started.menu('Go', 'Tasks');
+  note('folder', started.shows(`^${TASK}$`) ? 'opens' : 'closed');
+  await started.quit();
+}
+
+/** Puts back what compiled-code.mjs changed in Electron. */
+function withOldName(copy) {
+  const program = join(
+    copy,
+    'Contents/Frameworks/Electron Framework.framework/Versions/A',
+    'Electron Framework'
+  );
+  const bytes = readFileSync(program);
+  const name = `\0${'NODE_COMPILE_CACHE'.padEnd(27, '\0')}`;
+  const at = bytes.indexOf(name);
+  if (at < 0) throw new Error('The name is not there');
+  bytes.write('\0NODE_DISABLE_COMPILE_CACHE\0', at, 'latin1');
+  writeFileSync(program, bytes);
+  run('codesign', '--force', '--deep', '--sign', '-', copy);
+  return copy;
+}
+
 /** The part of macOS that asks the person, or nothing. */
 const asking = () => said('pgrep', '-x', 'SecurityAgent').split('\n')[0];
 
@@ -403,8 +500,7 @@ async function refuse(keychain) {
 
 /** The same app with one more file, signed by nobody. */
 async function changedCopy() {
-  const copy = join(folder, 'copy', basename(app));
-  run('ditto', app, copy);
+  const copy = copyOf('copy');
   writeFileSync(join(copy, 'Contents/Resources/more.txt'), 'more');
   run('codesign', '--force', '--deep', '--sign', '-', copy);
   const before = checksum();
@@ -419,10 +515,10 @@ async function changedCopy() {
   check('copy 2', isAsked && started.isRunning);
   check('copy 3', !started.isOpen);
   picture('copy');
-  const isClosed = (seconds) =>
+  const isForeign = (seconds) =>
     started.shows('could not confirm that this app is genuine', seconds);
-  await deny(() => isClosed(1));
-  check('copy 4', isClosed(8) && !started.isOpen);
+  await deny(() => isForeign(1));
+  check('copy 4', isForeign(8) && !started.isOpen);
   await started.quit();
   check('copy 5', checksum() === before);
   check('copy 6', await has(TASK));
