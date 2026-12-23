@@ -29,7 +29,8 @@ export function isMountedDocument(scope: typeof globalThis = globalThis) {
 
 function registerWorker(
   swUrl: string,
-  options?: RegistrationOptions
+  options?: RegistrationOptions,
+  checkForUpdates = false
 ): Promise<ServiceWorkerRegistration> {
   const key = `${swUrl}:${JSON.stringify(options ?? {})}`;
   const existing = registrationPromises.get(key);
@@ -41,6 +42,12 @@ function registerWorker(
   const registration = navigator.serviceWorker.register(swUrl, options);
   registrationPromises.set(key, registration);
   registration.catch(() => registrationPromises.delete(key));
+  if (checkForUpdates) {
+    // Registering an address the browser already has does not fetch it again.
+    // The caller reports a failed registration; a failed check, for example
+    // while offline, is retried on the next page load.
+    registration.then((worker) => worker.update()).catch(() => {});
+  }
   return registration;
 }
 
@@ -67,6 +74,14 @@ export interface OfflineProviderProps {
    * @default true
    */
   register?: boolean;
+
+  /**
+   * Whether to look for a new worker version once per page load. Use it when
+   * `swUrl` stays the same across versions and pages may lie outside the
+   * worker's scope, where the browser does not check by itself.
+   * @default false
+   */
+  checkForUpdates?: boolean;
 
   /**
    * Whether to reload the page when the browser goes back online.
@@ -109,6 +124,7 @@ export function OfflineProvider({
   skipInDev = true,
   swUrl = '/serwist/sw.js',
   register = true,
+  checkForUpdates = false,
   reloadOnOnline = false,
   options,
 }: OfflineProviderProps) {
@@ -133,9 +149,14 @@ export function OfflineProvider({
       return;
     }
 
-    void registerWorker(swUrl, options).catch((error: unknown) => {
-      console.error('[offline] Failed to register the service worker.', error);
-    });
+    void registerWorker(swUrl, options, checkForUpdates).catch(
+      (error: unknown) => {
+        console.error(
+          '[offline] Failed to register the service worker.',
+          error
+        );
+      }
+    );
 
     if (!reloadOnOnline) {
       return;
@@ -144,7 +165,7 @@ export function OfflineProvider({
     const reload = () => window.location.reload();
     window.addEventListener('online', reload);
     return () => window.removeEventListener('online', reload);
-  }, [options, register, reloadOnOnline, shouldSkip, swUrl]);
+  }, [checkForUpdates, options, register, reloadOnOnline, shouldSkip, swUrl]);
 
   return <>{children}</>;
 }

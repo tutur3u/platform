@@ -2,6 +2,7 @@ import { AppThemeProvider, Providers } from '@/components/providers';
 import { PrivacyConsent } from '@/components/privacy-consent';
 import { siteConfig } from '@/constants/configs';
 import { supportedLocales } from '@/i18n/routing';
+import { WEB_OFFLINE_WORKER_URL } from '@/lib/offline-worker-config';
 import '@/style/prosemirror.css';
 import '@/style/react-easy-crop.css';
 import { TailwindIndicator } from '@tuturuuu/ui/custom/tailwind-indicator';
@@ -68,13 +69,7 @@ export function generateStaticParams() {
   return supportedLocales.map((locale) => ({ locale }));
 }
 
-async function ServiceWorkerBoundary({
-  children,
-  serviceWorkerUrl,
-}: {
-  children: ReactNode;
-  serviceWorkerUrl: string;
-}) {
+async function ServiceWorkerBoundary({ children }: { children: ReactNode }) {
   if (process.env.NODE_ENV === 'development') {
     return <>{children}</>;
   }
@@ -83,8 +78,9 @@ async function ServiceWorkerBoundary({
 
   return (
     <OfflineProvider
+      checkForUpdates
       options={{ updateViaCache: 'none' }}
-      swUrl={serviceWorkerUrl}
+      swUrl={WEB_OFFLINE_WORKER_URL}
     >
       {children}
     </OfflineProvider>
@@ -111,9 +107,6 @@ export default async function RootLayout({ children }: Props) {
     supportedLocales,
     await getRootLocale()
   );
-  const deploymentStamp =
-    process.env.PLATFORM_DEPLOYMENT_STAMP?.trim() || 'local';
-  const serviceWorkerUrl = `/serwist/sw.js?v=${encodeURIComponent(deploymentStamp)}`;
 
   return (
     <html lang={locale} suppressHydrationWarning data-scroll-behavior="smooth">
@@ -123,7 +116,7 @@ export default async function RootLayout({ children }: Props) {
           font.className
         )}
       >
-        <ServiceWorkerBoundary serviceWorkerUrl={serviceWorkerUrl}>
+        <ServiceWorkerBoundary>
           <AppThemeProvider>
             <Suspense>
               <PublicClientProviders>{children}</PublicClientProviders>

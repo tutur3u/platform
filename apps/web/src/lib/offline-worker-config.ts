@@ -1,6 +1,14 @@
 import type { OfflineRouteConfig } from '@tuturuuu/offline/route';
 
 /**
+ * The one worker address every Web route family registers. Families deploy
+ * from different commits, so this must never carry a build stamp: the browser
+ * would treat each value as another worker. New versions are found through
+ * `checkForUpdates` in the root layout instead.
+ */
+export const WEB_OFFLINE_WORKER_URL = '/serwist/sw.js';
+
+/**
  * The `/serwist/[path]` service worker. The Next.js route bundles it at
  * prerender time; vinext family builds bundle it before `vp build`
  * (cloudflare/vinext/service-worker.ts). Both read this config.
