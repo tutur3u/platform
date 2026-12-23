@@ -110,9 +110,9 @@ describe('buildAttendanceDayRows', () => {
   });
 
   it('leaves out classes without a lesson when another class has one', () => {
-    expect(
-      rows({ classes: [math, music], lessons: [lesson('only')] })
-    ).toEqual([['math', 'only', null, 'lesson']]);
+    expect(rows({ classes: [math, music], lessons: [lesson('only')] })).toEqual(
+      [['math', 'only', null, 'lesson']]
+    );
   });
 
   it('keeps a mark on a day or class without lessons', () => {

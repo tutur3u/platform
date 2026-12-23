@@ -26,8 +26,7 @@ function result(call: Call, single: boolean) {
     const ids = filters.group_id as string[];
     return memberships.filter(({ group_id }) => ids.includes(group_id));
   }
-  if (table === 'get_pending_invoices_base')
-    return pending;
+  if (table === 'get_pending_invoices_base') return pending;
   if (table === 'fetch_workspace_invoice_configs')
     return {
       use_attendance_based: true,

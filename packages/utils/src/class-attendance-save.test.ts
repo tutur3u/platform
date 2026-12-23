@@ -19,7 +19,11 @@ const earlyMorning = {
   starts_at: '2025-06-09T23:00:00Z',
   start_timezone: 'Asia/Ho_Chi_Minh',
 };
-const nextMorning = { ...earlyMorning, id: 'next', starts_at: '2025-06-10T23:00:00Z' };
+const nextMorning = {
+  ...earlyMorning,
+  id: 'next',
+  starts_at: '2025-06-10T23:00:00Z',
+};
 
 let lessons: Lesson[];
 let marks: Mark[];

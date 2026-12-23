@@ -180,7 +180,10 @@ export default function UserMonthAttendance({
     date.getMonth() === currentDate.getMonth() &&
     date.getFullYear() === currentDate.getFullYear();
 
-  const marksOn = (date: Date, from: WorkspaceUserAttendance[] = shownMarks) => {
+  const marksOn = (
+    date: Date,
+    from: WorkspaceUserAttendance[] = shownMarks
+  ) => {
     const day = format(date, 'yyyy-MM-dd');
     return from.filter((mark) => mark.date.slice(0, 10) === day);
   };
@@ -459,16 +462,18 @@ export default function UserMonthAttendance({
 
                           <TooltipContent>
                             {/* Display group name for current day */}
-                            {getAttendanceGroupNames(day).map((groupName, idx) => (
-                              <div
-                                key={groupName + idx}
-                                className="flex items-center gap-1"
-                              >
-                                <span className="font-semibold text-xs">
-                                  {groupName}
-                                </span>
-                              </div>
-                            ))}
+                            {getAttendanceGroupNames(day).map(
+                              (groupName, idx) => (
+                                <div
+                                  key={groupName + idx}
+                                  className="flex items-center gap-1"
+                                >
+                                  <span className="font-semibold text-xs">
+                                    {groupName}
+                                  </span>
+                                </div>
+                              )
+                            )}
                           </TooltipContent>
                         </Tooltip>
                       </Fragment>

@@ -51,12 +51,7 @@ const night = lesson(3, '2026-02-05T13:00:00Z');
 
 it.each([
   ['one lesson marked twice', [morning], [mark(1), mark(null)], 1],
-  [
-    'absent on the only lesson',
-    [morning],
-    [mark(1, 'ABSENT'), mark(null)],
-    1,
-  ],
+  ['absent on the only lesson', [morning], [mark(1, 'ABSENT'), mark(null)], 1],
   [
     'two marked lessons and one mark without a lesson',
     [morning, evening],

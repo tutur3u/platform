@@ -1,7 +1,10 @@
 import 'server-only';
 
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
-import { marksBesideLessonMark, withoutSupersededMarks } from './attendance-marks';
+import {
+  marksBesideLessonMark,
+  withoutSupersededMarks,
+} from './attendance-marks';
 import { completeSessionRead } from './session-complete-read';
 import { addDays, privateClient, toIsoDate } from './session-schedule-data';
 import type { SessionRow } from './session-schedule-types';
