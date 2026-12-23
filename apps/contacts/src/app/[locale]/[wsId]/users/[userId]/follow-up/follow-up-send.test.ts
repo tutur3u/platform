@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import {
   canSendFollowUp,
   type FollowUpEmail,
+  followUpRequest,
   formatFollowUpDate,
 } from './follow-up-send';
 
@@ -28,6 +29,17 @@ it('writes the date as dd/mm/yyyy on a computer with another format', () => {
 
 it('allows sending before the first email and after an error', () => {
   expect(canSendFollowUp(ready)).toBe(true);
+});
+
+it('names the recipient only when the page knows the email', () => {
+  expect(followUpRequest(email, '<p>Report</p>')).toEqual({
+    content: '<p>Report</p>',
+    subject: email.subject,
+    to_email: 'family@example.com',
+  });
+  expect(
+    JSON.parse(JSON.stringify(followUpRequest({ ...email, to: '' }, '<p />')))
+  ).toEqual({ content: '<p />', subject: email.subject });
 });
 
 it('keeps Send off while an email is on its way', () => {

@@ -22,6 +22,7 @@ import {
   canSendFollowUp,
   type FollowUpEmail,
   FollowUpSchema,
+  followUpRequest,
   formatFollowUpDate,
 } from './follow-up-send';
 
@@ -39,6 +40,7 @@ export default function FollowUpClient({
   userId,
   userName,
   userEmail,
+  hasHiddenEmail = false,
   userArchived,
   userArchivedUntil,
   userNote,
@@ -51,6 +53,8 @@ export default function FollowUpClient({
   userId: string;
   userName?: string;
   userEmail?: string;
+  /** The person has an email that this viewer does not see. */
+  hasHiddenEmail?: boolean;
   userArchived?: boolean;
   userArchivedUntil?: string | null;
   userNote?: string | null;
@@ -382,12 +386,7 @@ export default function FollowUpClient({
           headers: {
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({
-            subject: values.subject,
-            content: reportHtml,
-            to_email: values.to,
-            post_id: undefined,
-          }),
+          body: JSON.stringify(followUpRequest(values, reportHtml)),
         }
       );
 
@@ -521,7 +520,10 @@ export default function FollowUpClient({
                   value={form.watch('to_email')}
                   onChange={(e) => form.setValue('to_email', e.target.value)}
                   placeholder={
-                    userEmail || t('users.follow_up.user_email_placeholder')
+                    userEmail ||
+                    (hasHiddenEmail
+                      ? t('reports-hub.email_on_file')
+                      : t('users.follow_up.user_email_placeholder'))
                   }
                   disabled
                 />

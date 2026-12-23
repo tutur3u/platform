@@ -16,6 +16,15 @@ export type FollowUpEmail = {
   to: string;
 };
 
+/** Without a recipient, the server uses the current email of the person. */
+export function followUpRequest(email: FollowUpEmail, reportHtml: string) {
+  return {
+    subject: email.subject,
+    content: reportHtml,
+    to_email: email.to || undefined,
+  };
+}
+
 /** The day on this device as dd/mm/yyyy, whatever its regional format is. */
 export function formatFollowUpDate(date: Date) {
   const day = date.getDate().toString().padStart(2, '0');
