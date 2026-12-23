@@ -172,8 +172,8 @@ test('another commit or value than the published one is refused', async () => {
   );
   for (const name of SIGNER_TEXT)
     assert.throws(
-      () => assertPublished(live, { ...env, [name]: 'other' }),
+      () => assertPublished(live, { ...env, [name]: 'changed-value' }),
       (error) =>
-        error.message.includes(name) && !error.message.includes('other')
+        error.message.includes(name) && !error.message.includes('changed-value')
     );
 });

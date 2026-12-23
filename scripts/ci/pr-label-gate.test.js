@@ -115,7 +115,7 @@ const PROTECTED_TRIGGERS = {
   'sdk-package-qualification.yaml': '0a3cc2c97958f5cd',
   'security-egress-contract.yaml': '0a3cc2c97958f5cd',
   'shortener-cloudflare.yaml': '91506e88fa4e6dd8',
-  'sso-persistence-contract.yaml': 'db58d6414b118b97',
+  'sso-persistence-contract.yaml': 'e425d36f4b872e91',
   'status-api-cloudflare.yaml': '4bdf044f41e1c76f',
   'storefront-cloudflare.yaml': '6ebe647c0642378a',
   'supabase-baseline.yaml': '250c69616e721b65',
