@@ -61,6 +61,11 @@
       "owner": "Development tooling and native type-check qualification owner",
       "removal": "Remove the compatibility detector and fixture admission after every declaration producer uses cf types and no legacy producer needs recognition."
     },
+    "remote-entrypoint-call": {
+      "reason": "The signer's stop fence is reachable only through its ControlEntry service binding. The protected fence command calls it from a runner over a remote binding through getPlatformProxy; cf 1.0.0 has no command that calls a Worker entrypoint. It writes a scratch config and publishes nothing.",
+      "owner": "SSO signer maintainers and the cf/Void Wrangler-exit lane",
+      "removal": "Remove when the pinned cf can call a named entrypoint of a deployed Worker, or the signer gets another protected control path."
+    },
     "research-pipeline-bindings": {
       "reason": "The Research pipeline needs D1, R2, Vectorize, Queues, and Workflows in one configuration. The template uses placeholder resources with activation held while cf parity is outstanding.",
       "owner": "Research pipeline and cf tooling maintainers.",
@@ -3586,6 +3591,16 @@
         "reason": "Shortener Worker acceptance mirrors the Apps Wave 1 template: Void rebuilds on deploy, so CI qualifies the exact Void-emitted Worker with the pinned Wrangler adapter (emitted binding types, deploy --dry-run without publication, built-Worker harness, artifact receipts). Publication stays held; remove with the Apps gap when cf deploy --prebuilt parity is proven."
       },
       "digest": "06dc1c0c44ba14771d1cc73b5b7eae49f602a795d50959122913be5847fad3fd"
+    },
+    "scripts/ci/sso-signer-fence.mjs": {
+      "lines": 1,
+      "uses": 1,
+      "gap": "remote-entrypoint-call",
+      "admitted": {
+        "decision": "https://github.com/tutur3u/platform/commit/667cc863cae63ff693722a2aaca0bab0e83c4fdc",
+        "reason": "The fence command reads or sets the signer's stop fence from the protected environment. It uses the Wrangler SDK for one remote service binding and never publishes."
+      },
+      "digest": "40add12ce12cf7db07eb51494a6ab842fd43fa9380baf30fd32c82ead8fae80e"
     },
     "scripts/ci/tasks-cf-upload.mjs": {
       "lines": 1,
