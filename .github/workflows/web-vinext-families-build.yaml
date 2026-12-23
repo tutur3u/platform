@@ -141,7 +141,8 @@ jobs:
       AI_BYOK_REVOKE_BINDING_ENABLED: ${{ vars.AI_BYOK_REVOKE_BINDING_ENABLED == 'true' && 'true' || 'false' }}
       CREDITS_HYPERDRIVE_ID: ${{ vars.CREDITS_HYPERDRIVE_ID }}
       # Public values. The publish job refuses a build whose switch or list
-      # differs from its own protected environment.
+      # differs from the value set on its protected environment. Without one there,
+      # both jobs read the same repository variable.
       SSO_SIGNER_BINDING_ENABLED: ${{ vars.SSO_SIGNER_BINDING_ENABLED == 'true' && 'true' || 'false' }}
       SSO_SAML_ENABLED: ${{ vars.SSO_SAML_ENABLED == 'true' && 'true' || 'false' }}
       SSO_SAML_TRUSTED_CERTIFICATES: ${{ vars.SSO_SAML_TRUSTED_CERTIFICATES }}

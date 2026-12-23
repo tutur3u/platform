@@ -52,6 +52,10 @@ const MAX_EMAIL_DOMAINS = 4;
 /** The form the signer's own key map schema accepts. */
 const EMAIL_DOMAIN = /^[a-z0-9]+(?:[.-][a-z0-9]+)*\.[a-z]+$/u;
 
+/** An opaque ID, or an absolute `https:` or `urn:` name; the signer accepts both. */
+const ENTITY_ID =
+  /^(?:[A-Za-z0-9][A-Za-z0-9._-]{7,254}|(?:https:\/\/|urn:)[!-~]{1,1000})$/u;
+
 const isObject = (value) =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 const sameNames = (value, names) =>
@@ -107,7 +111,9 @@ function assertKeyMap(raw, trustedRaw, now) {
     assert.ok(KID.test(kid) && sameNames(entry, BINDING_FIELDS), 'key entry');
     assert.equal(entry.protocol, 'saml', 'key protocol');
     assert.ok(
-      typeof entry.entityId === 'string' && entry.entityId.length > 0,
+      typeof entry.entityId === 'string' &&
+        ENTITY_ID.test(entry.entityId) &&
+        (!entry.entityId.includes(':') || URL.canParse(entry.entityId)),
       'service provider entity ID'
     );
     assert.equal(
@@ -138,6 +144,7 @@ function assertKeyMap(raw, trustedRaw, now) {
     assert.ok(
       certificate.publicKey.asymmetricKeyType === 'rsa' &&
         certificate.publicKey.asymmetricKeyDetails.modulusLength >= 2048 &&
+        Date.parse(certificate.validFrom) <= now &&
         Date.parse(certificate.validTo) > now,
       'signing certificate'
     );

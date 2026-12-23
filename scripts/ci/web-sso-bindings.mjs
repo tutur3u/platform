@@ -188,8 +188,9 @@ export function webSsoInput(env) {
 /**
  * Decides which SSO bindings and secrets this upload carries. Undefined when
  * the sealed build has none and the serving version has none. The switch and
- * the list must equal the protected environment's own values, so a build made
- * from another value cannot add a certificate or turn SSO on. Secrets are
+ * the list must equal the values the publish job reads. When those are set on
+ * the protected environment, as the runbook asks, a changed repository variable
+ * cannot add a certificate or turn SSO on. Secrets are
  * required the first time, and may then be sent again to rotate them.
  */
 export function admitWebSso(target, serving, input) {

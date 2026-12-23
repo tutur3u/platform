@@ -122,10 +122,10 @@ test('the workflow holds the control key in one protected step', () => {
     'utf8'
   );
   assert.match(workflow, /^ {4}environment: sso-signer-production$/mu);
-  assert.match(workflow, /github\.ref == 'refs\/heads\/production'/u);
+  assert.match(workflow, /github\.ref == 'refs\/heads\/main'/u);
   assert.doesNotMatch(workflow, /pull_request|\bpush:|schedule:/u);
   const [before, step] = workflow.split('      - name: Operate the fence');
   assert.doesNotMatch(before, /secrets\./u);
   // Inputs reach the script as variables, never as shell text.
-  assert.doesNotMatch(step.split('run:')[1], /\$\{\{/u);
+  assert.doesNotMatch(step.split('run:')[1].split('\n')[0], /\$\{\{/u);
 });

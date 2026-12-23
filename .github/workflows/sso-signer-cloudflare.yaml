@@ -1,10 +1,12 @@
 name: SSO Signer Cloudflare
 run-name: SSO Signer ${{ inputs.publish && 'publish' || 'build' }} ${{ inputs.source_sha }}
-# Builds, checks and seals the signer Worker, and publishes it only when a
-# dispatch asks for it from the production branch, at that branch's own commit,
-# while the repository variable SSO_SIGNER_PUBLICATION_READY is true and the
-# protected environment approves. A publish does not start signing: the stop
-# fence decides that (sso-signer-fence.yaml).
+# Builds, checks and seals the signer Worker, and publishes it only when a manual
+# run from main asks for it, for one named commit that is on main with its
+# required checks green, while the repository variable
+# SSO_SIGNER_PUBLICATION_READY is true and the protected environment approves. A
+# push never publishes. After the approval, a commit older than the live signer is
+# refused. A publish does not start signing: the stop fence decides that
+# (sso-signer-fence.yaml).
 #
 # The SSO_SIGNER_* variables are public values. The private signing key is never
 # a GitHub secret. See apps/docs/platform/features/sso-claude-pilot-runbook.mdx.
@@ -12,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       source_sha:
-        description: Full reviewed SHA on main or production
+        description: Full reviewed commit on main
         required: true
         type: string
       publish:
@@ -20,6 +22,7 @@ on:
         default: false
         type: boolean
 permissions:
+  actions: read
   contents: read
 concurrency:
   group: sso-signer-cloudflare-${{ github.sha }}-${{ github.run_id }}
@@ -28,8 +31,28 @@ env:
   SOURCE_SHA: ${{ inputs.source_sha }}
   CF_SEND_TELEMETRY: 'false'
 jobs:
+  # No secrets and no environment here: this job proves that the environment is
+  # protected before another job names it.
+  admission:
+    if: github.repository == 'tutur3u/platform'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .node-version
+      - name: Admit the commit
+        env:
+          ACTION: ${{ inputs.publish && 'publish' || 'build' }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/sso-signer-admission.mjs "$ACTION"
   build:
-    if: github.repository == 'tutur3u/platform' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production')
+    needs: admission
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -43,23 +66,15 @@ jobs:
       SSO_SAML_TRUSTED_CERTIFICATES: ${{ vars.SSO_SAML_TRUSTED_CERTIFICATES }}
       PUBLISH: ${{ inputs.publish }}
     steps:
-      - name: Validate the source pin
-        run: |
-          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
-          if [ "$PUBLISH" = true ]; then
-            test "$GITHUB_REF" = refs/heads/production
-            test "$SOURCE_SHA" = "$GITHUB_SHA"
-          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ env.SOURCE_SHA }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Require an exact source on main or production
+      - name: Require the exact commit on main
         run: |
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
-          git merge-base --is-ancestor "$SOURCE_SHA" origin/main ||
-            git merge-base --is-ancestor "$SOURCE_SHA" origin/production
+          git merge-base --is-ancestor "$SOURCE_SHA" origin/main
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version-file: .node-version
@@ -99,8 +114,9 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   publish:
-    needs: build
-    if: inputs.publish && vars.SSO_SIGNER_PUBLICATION_READY == 'true' && github.ref == 'refs/heads/production' && inputs.source_sha == github.sha
+    needs: [admission, build]
+    # A repeated run keeps its old commit, so only a first attempt publishes.
+    if: inputs.publish && vars.SSO_SIGNER_PUBLICATION_READY == 'true' && github.ref == 'refs/heads/main' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: sso-signer-production
@@ -109,8 +125,9 @@ jobs:
       cancel-in-progress: false
       queue: max
     env:
-      # Read again inside the protected environment, so a value set there wins
-      # and a build made from any other value is refused.
+      # A value set on the protected environment wins here, and a build made from
+      # any other value is refused. One that is set only on the repository is the
+      # same value the build read, so the runbook sets them on the environment.
       SSO_SIGNER_ENV: ${{ vars.SSO_SIGNER_ENV }}
       SSO_SIGNER_FENCE_FLOOR: ${{ vars.SSO_SIGNER_FENCE_FLOOR }}
       SSO_SIGNER_DAILY_BUDGET: ${{ vars.SSO_SIGNER_DAILY_BUDGET }}
@@ -122,7 +139,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ env.SOURCE_SHA }}
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
@@ -155,6 +172,12 @@ jobs:
           chmod -R a-w "$sealed_output"
           node scripts/ci/verify-sso-signer-output.mjs "$sealed_output" --publish
           printf 'directory=%s\n' "$sealed_output" >> "$GITHUB_OUTPUT"
+      # Runs after the approval, which can come long after the admission.
+      - name: Refuse a commit older than the live signer
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.SSO_SIGNER_CLOUDFLARE_API_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/sso-signer-live.mjs before
       - name: Deploy the sealed Worker
         env:
           SEALED_OUTPUT: ${{ steps.sealed-output.outputs.directory }}
@@ -172,3 +195,7 @@ jobs:
           printf '%s' "$secrets" |
             env -u SSO_SIGNER_REQUEST_KEY -u SSO_SIGNER_CONTROL_KEY \
               "$cf_bin" deploy --prebuilt --mode production --no-provision --message "$SOURCE_SHA" --secrets-file /dev/stdin
+      - name: Read back the live signer and show its public values
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.SSO_SIGNER_CLOUDFLARE_API_TOKEN }}
+        run: node scripts/ci/sso-signer-live.mjs after

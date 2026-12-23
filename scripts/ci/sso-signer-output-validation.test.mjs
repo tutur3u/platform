@@ -81,6 +81,8 @@ test('each key signs only as its own client and with a sound certificate', () =>
       (e) => (e.idpEntityId = e.idpEntityId.replace(CLIENT, OTHER_CLIENT)),
     ],
     ['no SP', /entity ID/u, (e) => (e.entityId = '')],
+    ['an SP with a space', /entity ID/u, (e) => (e.entityId = 'an sp name')],
+    ['an SP script', /entity ID/u, (e) => (e.entityId = 'javascript:alert')],
     ['OIDC', /protocol/u, (e) => (e.protocol = 'oidc')],
     ['no ACS', /ACS/u, (e) => (e.acsUrls = [])],
     ['plain HTTP', /ACS/u, (e) => (e.acsUrls = ['http://sp.example.test/'])],
@@ -99,6 +101,15 @@ test('each key signs only as its own client and with a sound certificate', () =>
       }),
     /certificate/u,
     'an expired certificate'
+  );
+  assert.throws(
+    () =>
+      check(signingVariables(pem), {
+        publish: true,
+        now: Date.now() - 24 * 60 * 60 * 1000,
+      }),
+    /certificate/u,
+    'a certificate that is not valid yet'
   );
 });
 

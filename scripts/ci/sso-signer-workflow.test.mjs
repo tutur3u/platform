@@ -7,31 +7,79 @@ const read = (path) =>
   readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 const workflow = read('.github/workflows/sso-signer-cloudflare.yaml');
 const [build, publish] = workflow.split(/^ {2}publish:$/mu);
+const fenceWorkflow = read('.github/workflows/sso-signer-fence.yaml');
 const VALUES = [
   ...SIGNER_TEXT,
   'SSO_SIGNER_HYPERDRIVE_ID',
   'SSO_SAML_TRUSTED_CERTIFICATES',
 ];
 
-test('only an explicit production dispatch publishes the signer', () => {
-  assert.doesNotMatch(workflow, /^ {2}(?:push|pull_request|schedule|workflow_run):/mu);
+/** The names under `on:`; a push or any other event would be listed here. */
+const triggers = (text) =>
+  [
+    ...text
+      .split(/^on:$/mu)[1]
+      .split(/^\S/mu)[0]
+      .matchAll(/^ {2}(\w+):/gmu),
+  ].map(([, name]) => name);
+
+test('neither workflow starts by itself or names another branch than main', () => {
+  for (const text of [workflow, fenceWorkflow]) {
+    assert.deepEqual(triggers(text), ['workflow_dispatch']);
+    assert.doesNotMatch(text, /refs\/heads\/(?!main\b)|origin\/(?!main\b)/u);
+    // The admission has no environment and no secret, and comes first.
+    const [admission] = text
+      .split(/^ {2}admission:$/mu)[1]
+      .split(/^ {2}(?:build|fence):$/mu);
+    assert.match(admission, /sso-signer-admission\.mjs "\$ACTION"/u);
+    assert.doesNotMatch(admission, /environment:|secrets\.|continue-on-error/u);
+  }
+  assert.match(build, /^ {2}build:\n {4}needs: admission$/mu);
+  assert.match(publish, /^ {4}needs: \[admission, build\]$/mu);
+  assert.match(fenceWorkflow, /^ {2}fence:\n {4}needs: admission$/mu);
+});
+
+test('a stop has its own queue, and a repeated run cannot start signing', () => {
+  assert.ok(
+    fenceWorkflow.includes(
+      "group: sso-signer-fence-${{ inputs.action == 'stopped' && 'stop' || 'production' }}"
+    )
+  );
+  assert.ok(
+    fenceWorkflow.includes(
+      "if: github.ref == 'refs/heads/main' && (inputs.action != 'running' || github.run_attempt == 1)"
+    )
+  );
+});
+
+test('only an explicit manual run publishes the signer', () => {
   assert.match(build, /publish:\n(?: {8}.*\n)*? {8}default: false/u);
   for (const rule of [
     'inputs.publish &&',
     "vars.SSO_SIGNER_PUBLICATION_READY == 'true'",
-    "github.ref == 'refs/heads/production'",
-    'inputs.source_sha == github.sha',
+    "github.ref == 'refs/heads/main'",
+    'github.run_attempt == 1',
   ])
     assert.ok(publish.includes(rule), rule);
   assert.match(publish, /^ {4}environment: sso-signer-production$/mu);
 });
 
-test('secrets reach the deploy step alone, and never a private signing key', () => {
+test('secrets reach the last steps alone, and never a private signing key', () => {
   assert.doesNotMatch(build, /secrets\./u);
-  const [before, deploy] = publish.split('- name: Deploy the sealed Worker');
+  const [before, rest] = publish.split(
+    '- name: Refuse a commit older than the live signer'
+  );
   assert.doesNotMatch(before, /secrets\./u);
+  const [check, after] = rest.split('- name: Deploy the sealed Worker');
+  const [deploy, readBack] = after.split('- name: Read back the live signer');
+  const secretsIn = (text) =>
+    [...text.matchAll(/secrets\.([A-Z_]+)/gu)].map(([, name]) => name);
+  assert.match(check, /sso-signer-live\.mjs before$/mu);
+  assert.match(readBack, /sso-signer-live\.mjs after$/mu);
+  for (const step of [check, readBack])
+    assert.deepEqual(secretsIn(step), ['SSO_SIGNER_CLOUDFLARE_API_TOKEN']);
   assert.deepEqual(
-    [...deploy.matchAll(/secrets\.([A-Z_]+)/gu)].map(([, name]) => name),
+    secretsIn(deploy),
     [
       'SSO_SIGNER_CLOUDFLARE_API_TOKEN',
       'SSO_SIGNER_REQUEST_KEY',
@@ -39,9 +87,9 @@ test('secrets reach the deploy step alone, and never a private signing key', () 
     ]
   );
   assert.doesNotMatch(workflow, /SSO_SIGNING_KEY/u);
-  const check = deploy.indexOf('secrets=$(');
+  const parsed = deploy.indexOf('secrets=$(');
   const run = deploy.indexOf('"$cf_bin" deploy --prebuilt');
-  assert.ok(check > 0 && run > check);
+  assert.ok(parsed > 0 && run > parsed);
 });
 
 test('both jobs read the same values and check the emitted Worker', () => {

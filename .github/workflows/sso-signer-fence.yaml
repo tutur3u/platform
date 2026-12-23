@@ -2,6 +2,8 @@ name: SSO Signer Fence
 run-name: SSO Signer fence ${{ inputs.action }}
 # Reads or sets the signer's stop fence. The signer signs nothing until this
 # sets it to running, and stops at the next request once it is set to stopped.
+# Only a manual run from main is admitted. `running` also needs a named commit on
+# main with its required checks green; `stopped` waits for no check.
 # See apps/docs/platform/features/sso-claude-pilot-runbook.mdx.
 on:
   workflow_dispatch:
@@ -15,22 +17,50 @@ on:
         description: Short plain-text reason, required to set the fence. No personal data.
         type: string
         default: ''
+      source_sha:
+        description: Full reviewed commit on main, required for running
+        type: string
+        default: ''
 permissions:
+  actions: read
   contents: read
 concurrency:
-  group: sso-signer-fence-production
+  # A stop has its own group, so it never waits for a run that is not approved yet.
+  group: sso-signer-fence-${{ inputs.action == 'stopped' && 'stop' || 'production' }}
   cancel-in-progress: false
   queue: max
 jobs:
+  # A wrong branch fails here. A skipped run could be taken for a finished stop.
+  admission:
+    if: github.repository == 'tutur3u/platform'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: ${{ inputs.action == 'running' && '0' || '1' }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version-file: .node-version
+      - name: Admit the action
+        env:
+          ACTION: ${{ inputs.action }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/sso-signer-admission.mjs "$ACTION"
   fence:
-    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/production'
+    needs: admission
+    # A repeated run could start signing again after a stop.
+    if: github.ref == 'refs/heads/main' && (inputs.action != 'running' || github.run_attempt == 1)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: sso-signer-production
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ inputs.action == 'running' && inputs.source_sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
@@ -50,3 +80,8 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: e8912e2867beecc673d171907bf09649
           CLOUDFLARE_API_TOKEN: ${{ secrets.SSO_SIGNER_CLOUDFLARE_API_TOKEN }}
         run: node scripts/ci/sso-signer-fence.mjs
+      - name: Show the live signer's public values
+        if: inputs.action == 'read'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.SSO_SIGNER_CLOUDFLARE_API_TOKEN }}
+        run: node scripts/ci/sso-signer-live.mjs show
