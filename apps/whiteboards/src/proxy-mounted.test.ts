@@ -346,9 +346,7 @@ describe('Whiteboards proxy signed-in root redirect', () => {
     const changed = await proxy(based('/vi', saved('en')));
     expect(changed.cookies.get('NEXT_LOCALE')?.value).toBe('vi');
     for (const request of [based('/vi', saved('vi')), based('/', saved('vi'))])
-      expect(
-        (await proxy(request)).cookies.get('NEXT_LOCALE')
-      ).toBeUndefined();
+      expect((await proxy(request)).cookies.get('NEXT_LOCALE')).toBeUndefined();
   });
 
   it.each([
