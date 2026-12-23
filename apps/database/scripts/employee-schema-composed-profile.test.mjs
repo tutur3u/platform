@@ -199,7 +199,7 @@ for (const binding of [
   });
 }
 
-test('synthetic valid transcripts validate281 without asserting execution or account delivery', () => {
+test('synthetic valid transcripts validate280 without asserting execution or account delivery', () => {
   const result = evaluate();
   assert.equal(result.packetTranscriptValidated, true);
   assert.equal(result.foundationAssertions, 171);
@@ -304,7 +304,7 @@ for (const [label, cut] of transcriptCuts) {
   });
 }
 
-test('the unchanged foundation profile still reports exactly its original172 contract', () => {
+test('the unchanged foundation profile still reports exactly its original171 contract', () => {
   const packets = foundationPackets.map(([file, assertions]) => ({
     file,
     assertions,
