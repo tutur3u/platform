@@ -194,9 +194,11 @@ export function AttendanceDialog({
               </Button>
             </div>
           ) : !rows ? (
-            <LoadingRegion srLabel={t('common.loading')} className="space-y-2">
-              <Skeleton className="h-4 w-1/3" />
-              <Skeleton className="h-14 w-full" />
+            <LoadingRegion srLabel={t('common.loading')}>
+              <div className="space-y-2">
+                <Skeleton className="h-4 w-1/3" />
+                <Skeleton className="h-14 w-full" />
+              </div>
             </LoadingRegion>
           ) : !rows.length ? (
             <p className="text-muted-foreground text-sm">
