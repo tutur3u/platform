@@ -1070,6 +1070,9 @@ own days is billed. The rules ship in
   form, the class tuition list, Teach and the phone app. A New York class that
   ends on 1 August owes its lesson of 18:00 that day, although it is already
   2 August in Vietnam.
+  The invoice form suggests the current month in that zone from midnight on the
+  1st. Regression coverage: `default-billing-month.test.ts` and the new invoice
+  `page.test.tsx`.
 - **First day:** lessons and marks count from the class's first day or the day
   the student joined, whichever is later. The Pending tab and the invoice form
   both apply it.

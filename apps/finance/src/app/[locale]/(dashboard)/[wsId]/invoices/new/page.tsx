@@ -80,7 +80,7 @@ export default async function WorkspaceNewInvoicePage({ params }: Props) {
         }
         initialDefaultWalletId={context.invoiceDefaults.defaultWalletId}
         permissionRequestUser={context.user}
-        workspaceTimezone={context.timezone}
+        workspaceTimezone={context.workspace.timezone}
       />
     </Suspense>
   );
