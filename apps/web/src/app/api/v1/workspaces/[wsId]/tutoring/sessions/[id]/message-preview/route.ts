@@ -14,6 +14,7 @@ import {
   formatTutoringTimeRange,
   getTutoringWeekdayLabel,
   selectTutoringClassTime,
+  selectTutoringShiftSchedule,
   TUTORING_VALUE_UNKNOWN,
   type TutoringClassTimeSession,
 } from '@tuturuuu/utils/tutoring-message-values';
@@ -200,7 +201,16 @@ export async function POST(request: Request, { params }: Params) {
   // The class time is optional context: a failed read or a template without
   // the field must not stop the preview.
   let classTime = TUTORING_VALUE_UNKNOWN;
-  if (template.includes('{{class_time}}')) {
+  if (template.includes('{{class_time}}') && policy.timeRules.length > 0) {
+    // A workspace that lists its shifts keeps the official schedule there; the
+    // times on its class calendar may be placeholders.
+    classTime = selectTutoringShiftSchedule(policy.timeRules, {
+      assignedShift: policy.shiftByGroupId[data.group_id],
+      date: data.session_date,
+      durationMinutes: data.duration_minutes,
+      startTime: String(data.start_time),
+    });
+  } else if (template.includes('{{class_time}}')) {
     // Widen by a day for time zone offsets; the zoned local date decides.
     const classSessionsResult = await tutoringSessionsClient
       .from('workspace_user_group_sessions')

@@ -561,7 +561,7 @@ The parent message is a per-workspace template. Besides `student`, `reason`,
 | --- | --- |
 | `{{time_range}}` | Tutoring start and end from the start time and duration, e.g. `15:15-16:00`. A range that runs past midnight renders without a day marker, e.g. `23:30-00:15`. |
 | `{{weekday}}` | Vietnamese weekday of the tutoring date: `thứ 2` to `thứ 7`, `Chủ nhật`; `Chưa xác định` for a malformed date. Templates are not locale-aware, so there is no English variant. |
-| `{{class_time}}` | The learner's official class time for that group on the tutoring date, `HH:MM-HH:MM` in the class session's own time zone, from scheduled `workspace_user_group_sessions`. With no class that day it is the next scheduled class after the tutoring time with its date, e.g. `16:00-17:30 ngày 02/11/2026`. With none, or when the class sessions cannot be read, `Chưa xác định`. Sessions imported from date-only legacy schedules carry a 07:00-08:00 placeholder; that time is never shown, and a class day known only from one gives `Chưa xác định`; the preview route only queries them when the template uses the field. |
+| `{{class_time}}` | When the workspace lists shifts under **Giờ học đặc biệt**, the official schedule of the matching shift, e.g. `18:00–19:30 · T2, T4, T6` ([rules](#official-schedule-from-the-shift-list)). Otherwise the learner's official class time for that group on the tutoring date, `HH:MM-HH:MM` in the class session's own time zone, from scheduled `workspace_user_group_sessions`. With no class that day it is the next scheduled class after the tutoring time with its date, e.g. `16:00-17:30 ngày 02/11/2026`. With none, or when the class sessions cannot be read, `Chưa xác định`. Sessions imported from date-only legacy schedules carry a 07:00-08:00 placeholder; that time is never shown, and a class day known only from one gives `Chưa xác định`; the preview route only queries them when the template uses the field. |
 
 Parents often assume a learner attends only the tutoring slot and goes home, so
 the learning-centre default template also states the official class time:
@@ -580,9 +580,30 @@ it until staff edit it in the policy card, which lists the available fields.
 The preview route (`message-preview`) computes the fields when it renders and
 stores the draft.
 
+#### Official schedule from the shift list
+
+A workspace with at least one shift rule keeps its official schedules in that
+list, so `{{class_time}}` never reads its class calendar, whose times may be
+import placeholders. A shift fits a tutoring session when the session's weekday
+is one of the shift's tutoring days and its start time and duration are the
+shift's. Session dates and times are stored as the workspace's local values, so
+no time zone conversion applies.
+
+| Shift assigned to the class | Shifts that fit the slot | Shown |
+| --- | --- | --- |
+| None, or one that no longer exists | Exactly one | That shift |
+| None, or one that no longer exists | None, or several | `Chưa xác định` |
+| Yes | The assigned shift is among them | The assigned shift |
+| Yes | None, such as a session moved to another day | The assigned shift |
+| Yes | Only other shifts | `Chưa xác định`; staff fill in the schedule after copying |
+
+The value has the shift's class hours and class days as the settings list shows
+them. The shift name stays internal. A shift without an end time shows its start
+time only.
+
 Regression coverage:
 `tutoring-message-values.test.ts` (time range, weekdays, same-day, next and no
-class time, time zones), `tutoring-policy.test.ts` (renderer),
+class time, time zones, shift schedules), `tutoring-policy.test.ts` (renderer),
 [`message-preview/route.test.ts`](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/workspaces/%5BwsId%5D/tutoring/sessions/%5Bid%5D/message-preview/route.test.ts)
 (class session filters, error fallback, template values),
 `session-create-helpers.test.ts` (per-slot content and fallback),

@@ -1,5 +1,9 @@
 // @vitest-environment node
-import { TUTORING_PARENT_MESSAGE_CENTRE_NAME_CONFIG_ID } from '@tuturuuu/internal-api/tutoring-policy';
+import {
+  EASY_CENTER_TUTORING_POLICY,
+  TUTORING_PARENT_MESSAGE_CENTRE_NAME_CONFIG_ID,
+  type TutoringTimeRule,
+} from '@tuturuuu/internal-api/tutoring-policy';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const sessionId = 'f0747f37-bf6d-4263-a5df-a11c57bdc762';
@@ -29,6 +33,8 @@ vi.mock('@tuturuuu/internal-api/tutoring-policy', async (importOriginal) => ({
   getTutoringCampus: () => 'Cơ sở 1',
   readTutoringPolicyConfigRows: () => ({
     parentMessageTemplate: template,
+    shiftByGroupId,
+    timeRules,
   }),
   renderTutoringParentMessage: mocks.render,
 }));
@@ -40,8 +46,11 @@ let centreOverride: string | null = null;
 let flagValue: string | null = null;
 let centreName: string | null = 'Trung tâm Fixture';
 let teacherId = 'teacher';
+let sessionOverrides: Partial<typeof session> = {};
 let reassignOnUpdate = false;
 let template = 'Lịch học chính thức: {{class_time}}';
+let timeRules: TutoringTimeRule[] = [];
+let shiftByGroupId: Record<string, string> = {};
 let classSessions: {
   data: Record<string, string>[] | null;
   error: unknown;
@@ -147,8 +156,11 @@ beforeEach(() => {
   centreOverride = null;
   centreName = 'Trung tâm Fixture';
   teacherId = 'teacher';
+  sessionOverrides = {};
   reassignOnUpdate = false;
   template = 'Lịch học chính thức: {{class_time}}';
+  timeRules = [];
+  shiftByGroupId = {};
   classSessions = {
     data: [
       {
@@ -174,7 +186,7 @@ beforeEach(() => {
     }),
     workspace_configs: () => ({ data: [], error: null }),
     workspace_tutoring_sessions: () => ({
-      data: { ...session, teacher_user_id: teacherId },
+      data: { ...session, teacher_user_id: teacherId, ...sessionOverrides },
       error: null,
     }),
     workspace_user_linked_users: () => ({
@@ -539,5 +551,62 @@ describe('workspace parent message v2', () => {
     expect(await (await preview()).json()).toEqual({
       preview: legacy.replace('16:00-17:30', 'Chưa xác định'),
     });
+  });
+});
+
+describe('official schedule from the shift rules', () => {
+  const line = async () => {
+    const actual = await vi.importActual<
+      typeof import('@tuturuuu/internal-api/tutoring-policy')
+    >('@tuturuuu/internal-api/tutoring-policy');
+    mocks.render.mockImplementation(actual.renderTutoringParentMessage);
+    const body = await (await preview()).json();
+    // The saved draft is the text staff see and copy.
+    expect(calls).toContainEqual({
+      args: [{ parent_message_preview: body.preview }],
+      method: 'update',
+      table: 'workspace_tutoring_sessions',
+    });
+    return body.preview;
+  };
+
+  beforeEach(() => {
+    timeRules = EASY_CENTER_TUTORING_POLICY.timeRules;
+    sessionOverrides = { session_date: '2026-12-23', start_time: '17:15:00' };
+  });
+
+  it('uses the matching shift instead of the class calendar', async () => {
+    expect(await line()).toBe('Lịch học chính thức: 18:00–19:30 · T2, T4, T6');
+    expect(
+      calls.some((call) => call.table === 'workspace_user_group_sessions')
+    ).toBe(false);
+    // The shifts come from this workspace's settings only.
+    expect(
+      calls.filter(
+        (call) =>
+          call.table === 'workspace_configs' &&
+          call.method === 'eq' &&
+          call.args[0] === 'ws_id'
+      )
+    ).toEqual(
+      Array.from({ length: 3 }, () => ({
+        args: ['ws_id', wsId],
+        method: 'eq',
+        table: 'workspace_configs',
+      }))
+    );
+  });
+
+  it('leaves the schedule open when the slot is not the shift of the class', async () => {
+    shiftByGroupId = { [groupId]: 'Shift 2' };
+    expect(await line()).toBe('Lịch học chính thức: Chưa xác định');
+  });
+
+  it('leaves the schedule open when no shift fits, without reading the calendar', async () => {
+    sessionOverrides = { session_date: '2026-12-21', start_time: '17:15:00' };
+    expect(await line()).toBe('Lịch học chính thức: Chưa xác định');
+    expect(
+      calls.some((call) => call.table === 'workspace_user_group_sessions')
+    ).toBe(false);
   });
 });

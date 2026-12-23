@@ -21,6 +21,19 @@ const WEEKDAY_LABELS = [
   'thứ 7',
 ];
 
+const SHORT_WEEKDAY_LABELS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+
+/** The shift rule fields ("Giờ học đặc biệt") behind an official schedule. */
+export interface TutoringShiftScheduleRule {
+  classEndTime?: string;
+  classStartTime: string;
+  classWeekdays?: number[];
+  durationMinutes: number;
+  label?: string;
+  tutoringStartTime: string;
+  weekdays: number[];
+}
+
 function pad(value: number) {
   return String(value).padStart(2, '0');
 }
@@ -161,4 +174,49 @@ export function selectTutoringClassTime(
   if (untimedDates.some((date) => date > sessionDate && date < next.date))
     return TUTORING_VALUE_UNKNOWN;
   return `${next.range} ngày ${formatTutoringDate(next.date)}`;
+}
+
+/**
+ * The official schedule from the workspace's shift rules, written as the
+ * settings list shows it but without the shift name: `18:00–19:30 · T2, T4,
+ * T6`. The shift assigned to the class is preferred. The tutoring weekday and
+ * time must fit it, unless they fit no shift at all, as for a moved session.
+ * Without an assignment the one shift that fits is used. Anything else is
+ * "Chưa xác định": staff then fill in the schedule.
+ */
+export function selectTutoringShiftSchedule(
+  rules: TutoringShiftScheduleRule[],
+  session: {
+    assignedShift?: string;
+    date: string;
+    durationMinutes: number;
+    startTime: string;
+  }
+) {
+  const weekday = WEEKDAY_LABELS.indexOf(getTutoringWeekdayLabel(session.date));
+  const start = parseClock(session.startTime);
+  const fitting = rules.filter(
+    (rule) =>
+      rule.weekdays.includes(weekday) &&
+      parseClock(rule.tutoringStartTime) === start &&
+      rule.durationMinutes === session.durationMinutes
+  );
+  // An assignment can name a shift that was renamed or removed since.
+  const assigned = session.assignedShift
+    ? rules.filter((rule) => rule.label === session.assignedShift)
+    : [];
+  const candidates =
+    assigned.length && fitting.length
+      ? fitting.filter((rule) => assigned.includes(rule))
+      : [...assigned, ...fitting];
+  const [shift] = candidates;
+  if (!shift || candidates.length > 1) return TUTORING_VALUE_UNKNOWN;
+
+  const hours = shift.classEndTime
+    ? `${shift.classStartTime}–${shift.classEndTime}`
+    : shift.classStartTime;
+  const days = shift.classWeekdays
+    ?.map((day) => SHORT_WEEKDAY_LABELS[day])
+    .join(', ');
+  return days ? `${hours} · ${days}` : hours;
 }
