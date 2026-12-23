@@ -1,4 +1,5 @@
-import { contextBridge, ipcRenderer } from 'electron';
+const { contextBridge, ipcRenderer } =
+  require('electron') as typeof import('electron');
 
 /** Lets the web app recognise the desktop shell. It exposes no capability. */
 contextBridge.exposeInMainWorld(
@@ -34,6 +35,32 @@ const QUIET_MS = 150;
 const QUIET_LIMIT_MS = 1_500;
 /** Loaded before anyone asked for it. */
 const ahead = document.visibilityState === 'hidden';
+
+/**
+ * Runs in the page itself, before its own scripts, and so uses nothing from
+ * outside. React shows what the server sends in a drawing callback, and a
+ * hidden page gets none: it would stay empty and start its work only after the
+ * click. Until it is first seen, a timer calls back instead. Chromium lets
+ * timers of a hidden page run about once a second, so no animation costs much.
+ */
+function finishWhileHidden(): void {
+  const { cancelAnimationFrame: cancel, requestAnimationFrame: draw } = window;
+  let unseen = true;
+  const seen = () => {
+    if (document.visibilityState === 'hidden') return;
+    unseen = false;
+    document.removeEventListener('visibilitychange', seen);
+  };
+  document.addEventListener('visibilitychange', seen);
+  // Below zero, so no number of a real callback is ever taken for a timer.
+  window.requestAnimationFrame = (run) =>
+    unseen
+      ? -Number(setTimeout(() => run(performance.now())))
+      : draw.call(window, run);
+  window.cancelAnimationFrame = (id) =>
+    id < 0 ? clearTimeout(-id) : cancel.call(window, id);
+}
+if (ahead) contextBridge.executeInMainWorld({ func: finishWhileHidden });
 
 /** The page colour as red, green and blue, whatever notation the page uses. */
 function pageColour(): number[] | null {

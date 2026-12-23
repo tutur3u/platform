@@ -207,12 +207,14 @@ export const dialog = {
 export const contextBridge = {
   executeInMainWorld: (script: {
     func: (...args: unknown[]) => void;
-    args: unknown[];
-  }) => script.func(...script.args),
+    args?: unknown[];
+  }) => script.func(...(script.args ?? [])),
+  exposeInMainWorld() {},
 };
 export const ipcMain = new EventEmitter();
 export const ipcRenderer = {
   sendSync: (_channel: string, ..._given: unknown[]): unknown => undefined,
+  on() {},
 };
 export const nativeTheme = { shouldUseDarkColors: false };
 export const shell = { openExternal: async () => {} };

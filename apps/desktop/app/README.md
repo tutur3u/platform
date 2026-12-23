@@ -59,7 +59,9 @@ Run these in this directory, on a host where builds are allowed.
   so Chat, Meet and Tasks in a team never do. Home, Calendar, Contacts, Mail and
   personal Tasks set something up at the first visit, so they load ahead only
   after one. A page loading ahead is hidden before its first request, silent
-  until it is chosen, and never one that was in front before. `app-use.json`
+  until it is chosen, and never one that was in front before. Chromium gives a
+  hidden page no drawing callbacks, and React needs one to show its content, so
+  a timer stands in until the page is first seen (`preload.cts`). `app-use.json`
   counts visits per workspace, with a one-way mark of the person; signing out
   and another person delete it.
 - **Local network** (`local-network.ts`, `webrtc-guard.cts`): our web pages

@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict';
+import { createRequire, registerHooks } from 'node:module';
+import { test } from 'node:test';
+
+const fake = new URL('./fake-electron.ts', import.meta.url).href;
+registerHooks({
+  resolve: (specifier, context, next) =>
+    specifier === 'electron'
+      ? { url: fake, format: 'module-typescript', shortCircuit: true }
+      : next(specifier, context),
+});
+
+const require = createRequire(import.meta.url);
+
+/** Loads the preload script as Electron does for a new page. */
+function openPage(visibilityState: 'hidden' | 'visible') {
+  const listeners = new Set<() => void>();
+  const frames = new Map<number, (time: number) => void>();
+  const document = {
+    visibilityState,
+    documentElement: null,
+    addEventListener: (_name: string, run: () => void) => listeners.add(run),
+    removeEventListener: (_name: string, run: () => void) =>
+      listeners.delete(run),
+  };
+  const window = {
+    // Chromium calls back only while the page is visible.
+    requestAnimationFrame(run: (time: number) => void) {
+      frames.set(frames.size + 1, run);
+      return frames.size;
+    },
+    cancelAnimationFrame: (id: number) => void frames.delete(id),
+  };
+  class Watcher {
+    observe() {}
+    disconnect() {}
+  }
+  Object.assign(globalThis, {
+    document,
+    window,
+    location: { href: 'https://tuturuuu.com/finance/personal' },
+    MutationObserver: Watcher,
+    PerformanceObserver: Watcher,
+  });
+  const file = require.resolve('../src/preload/preload.cts');
+  delete require.cache[file];
+  require(file);
+  const turn = (state: 'hidden' | 'visible') => {
+    document.visibilityState = state;
+    for (const run of [...listeners]) run();
+  };
+  return { frames, turn, window };
+}
+const soon = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+test('a page loading ahead finishes its content while nobody sees it', async () => {
+  const { frames, turn, window } = openPage('hidden');
+  const calls: string[] = [];
+  const draw = (name: string) =>
+    window.requestAnimationFrame((time) => {
+      assert.equal(typeof time, 'number');
+      calls.push(name);
+    });
+  draw('content');
+  const id = draw('dropped');
+  assert.ok(id < 0);
+  window.cancelAnimationFrame(id);
+  assert.deepEqual(calls, []);
+  await soon();
+  assert.deepEqual(calls, ['content']);
+  assert.equal(frames.size, 0);
+
+  // Once seen, it draws like any other page, also when it is behind again.
+  turn('visible');
+  const real = draw('seen');
+  assert.ok(real > 0);
+  turn('hidden');
+  draw('behind');
+  await soon();
+  assert.equal(frames.size, 2);
+  assert.deepEqual(calls, ['content']);
+  window.cancelAnimationFrame(real);
+  assert.equal(frames.size, 1);
+});
+
+test('a page in front keeps the drawing of the browser', () => {
+  const { window } = openPage('visible');
+  assert.match(window.requestAnimationFrame.toString(), /frames\.set/);
+});
