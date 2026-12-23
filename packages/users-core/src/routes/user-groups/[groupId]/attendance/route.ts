@@ -6,7 +6,10 @@ import {
   resolveRequestActorAuthUid,
   resolveUserGroupRouteWorkspaceId,
 } from '@tuturuuu/users-core/lib/user-groups/route-helpers';
-import { saveClassAttendance } from '@tuturuuu/utils/class-attendance-save';
+import {
+  listScheduledLessonIds,
+  saveClassAttendance,
+} from '@tuturuuu/utils/class-attendance-save';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
@@ -83,6 +86,14 @@ async function isLessonOnDate({
   );
 }
 
+/** One mark per student: the lesson's own, else the mark without a lesson. */
+function pickLessonMarks(rows: AttendanceResponseRow[]) {
+  const marked = new Set(
+    rows.filter((row) => row.session_id).map((row) => row.user_id)
+  );
+  return rows.filter((row) => row.session_id || !marked.has(row.user_id));
+}
+
 export async function GET(req: Request, { params }: Params) {
   const { wsId, groupId } = await params;
   const normalizedWsId = await resolveUserGroupRouteWorkspaceId(wsId, req);
@@ -132,7 +143,39 @@ export async function GET(req: Request, { params }: Params) {
     );
   }
 
-  if (sessionId) {
+  let lessonId = sessionId;
+  if (!sessionId) {
+    try {
+      const lessonIds = await listScheduledLessonIds(
+        { groupId, sbAdmin, wsId: normalizedWsId },
+        date
+      );
+      // Saving without a lesson puts the mark on the day's only lesson, so the
+      // same read returns it. Installed phone apps save and read this way.
+      if (lessonIds.length === 1) lessonId = lessonIds[0]!;
+      // They also show nothing when a save is refused, but do show a refused
+      // read. Only they send a bearer token, the web app uses cookies.
+      if (
+        lessonIds.length > 1 &&
+        /^bearer /i.test(req.headers.get('authorization') ?? '')
+      ) {
+        return NextResponse.json(
+          {
+            code: 'ATTENDANCE_LESSON_REQUIRED',
+            message:
+              'Lớp có nhiều buổi học trong ngày này. Hãy mở buổi học trong Lịch để điểm danh. (This class has several lessons that day. Open the lesson in Schedule to mark attendance.)',
+          },
+          { status: 400 }
+        );
+      }
+    } catch (error) {
+      console.error('Error finding the lessons of the day:', error);
+      return NextResponse.json(
+        { message: 'Error fetching attendance' },
+        { status: 500 }
+      );
+    }
+  } else {
     try {
       const validSession = await isLessonOnDate({
         date,
@@ -163,9 +206,9 @@ export async function GET(req: Request, { params }: Params) {
     .eq('group_id', groupId)
     .eq('date', date);
 
-  if (sessionId) {
+  if (lessonId) {
     attendanceQuery = attendanceQuery.or(
-      `session_id.eq.${sessionId},session_id.is.null`
+      `session_id.eq.${lessonId},session_id.is.null`
     );
   } else {
     attendanceQuery = attendanceQuery.is('session_id', null);
@@ -184,7 +227,7 @@ export async function GET(req: Request, { params }: Params) {
     );
   }
 
-  return NextResponse.json(data || []);
+  return NextResponse.json(pickLessonMarks(data ?? []));
 }
 
 export async function POST(req: Request, { params }: Params) {

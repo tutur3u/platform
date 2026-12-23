@@ -20,7 +20,8 @@ type Scope = { groupId: string; sbAdmin: TypedSupabaseClient; wsId: string };
 
 const DAY_MS = 86_400_000;
 
-async function listScheduledLessonIds(
+/** The class's scheduled lessons on a day, each in its own time zone. */
+export async function listScheduledLessonIds(
   { groupId, sbAdmin, wsId }: Scope,
   date: string
 ) {
