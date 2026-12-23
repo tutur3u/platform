@@ -7,6 +7,8 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   consentIdentity: vi.fn(),
+  consentRemembered: vi.fn(),
+  mayContinue: vi.fn(),
   csrfFor: vi.fn(() => 'csrf-token-1'),
   notFound: vi.fn(() => {
     throw new Error('NEXT_NOT_FOUND');
@@ -44,6 +46,10 @@ vi.mock('@/lib/sso/config', () => ({
 vi.mock('@/lib/sso/identity', () => ({
   consentIdentity: mocks.consentIdentity,
 }));
+vi.mock('@/lib/sso/remembered-consent', () => ({
+  consentRemembered: mocks.consentRemembered,
+  mayContinue: mocks.mayContinue,
+}));
 vi.mock('@/lib/sso/store', () => ({ adminClient: async () => ({}) }));
 vi.mock('./reauthenticate', () => ({
   Reauthenticate: ({ loginPath }: { loginPath: string }) => (
@@ -66,6 +72,8 @@ async function renderPage(search: { transaction?: string; denied?: string }) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.consentRemembered.mockResolvedValue(false);
+  mocks.mayContinue.mockReturnValue(true);
   mocks.consentIdentity.mockResolvedValue({
     actor: { email: 'person@example.com', id: 'user-1' },
     current: { name: 'Example LMS' },
@@ -106,6 +114,57 @@ it('keeps the decision POST, its CSRF field and both decisions', async () => {
   ).toBeInTheDocument();
   expect(screen.getByText('signed_in_as:person@example.com')).toBeVisible();
   expect(screen.getByTestId('auth-illustration-consent')).toBeInTheDocument();
+});
+
+it('offers one click and a way out with an approval from this session', async () => {
+  const submit = vi.spyOn(HTMLFormElement.prototype, 'submit');
+  const request = vi.spyOn(HTMLFormElement.prototype, 'requestSubmit');
+  mocks.consentRemembered.mockResolvedValue(true);
+  await renderPage({ transaction: 'tx-abc123' });
+  const go = screen.getByRole('button', {
+    name: 'continue_as:person@example.com',
+  });
+  const form = go.closest('form');
+  expect(form).toHaveAttribute('method', 'post');
+  expect(form).toHaveAttribute(
+    'action',
+    '/api/v1/sso/transactions/tx-abc123/decision'
+  );
+  expect(Object.fromEntries(new FormData(form as HTMLFormElement))).toEqual({
+    csrf: 'csrf-token-1',
+    locale: 'en',
+  });
+  const cancel = screen.getByRole('button', { name: 'cancel' });
+  expect(cancel.closest('form')).toBe(form);
+  for (const [button, choice] of [
+    [go, 'continue'],
+    [cancel, 'deny'],
+  ] as const) {
+    expect(button).toHaveAttribute('type', 'submit');
+    expect(button).toHaveAttribute('name', 'decision');
+    expect(button).toHaveAttribute('value', choice);
+  }
+  expect(screen.getByRole('link', { name: 'not_you' })).toHaveAttribute(
+    'href',
+    '/logout'
+  );
+  expect(screen.queryByRole('button', { name: 'approve' })).toBeNull();
+  expect(submit).not.toHaveBeenCalled();
+  expect(request).not.toHaveBeenCalled();
+  submit.mockRestore();
+  request.mockRestore();
+});
+
+it('says that the approval is kept while it asks', async () => {
+  await renderPage({ transaction: 'tx-abc123' });
+  expect(screen.getByText('remember_notice')).toBeVisible();
+});
+
+it('says that it asks each time when the request can never go on', async () => {
+  mocks.mayContinue.mockReturnValue(false);
+  await renderPage({ transaction: 'tx-abc123' });
+  expect(screen.getByText('each_login:Example LMS')).toBeVisible();
+  expect(screen.queryByText('remember_notice')).toBeNull();
 });
 
 it('shows the denied state without a form', async () => {

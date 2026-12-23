@@ -34,6 +34,8 @@ function auditEventKey(eventType: string): MessageKey {
       return 'events.consent_approved';
     case 'consent.denied':
       return 'events.consent_denied';
+    case 'consent.remembered':
+      return 'events.consent_remembered';
     case 'email.approved':
       return 'events.email_approved';
     case 'key.registered':

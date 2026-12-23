@@ -34,6 +34,7 @@ import {
   principal,
 } from './identity';
 import { postResponse } from './post-response';
+import { claimsHash, mayContinue } from './remembered-consent';
 import { prepareIssuer } from './signer';
 import {
   adminClient,
@@ -308,26 +309,38 @@ export async function supplyName(request: NextRequest, handle: string) {
       },
     });
     if (saved.error) throw new SsoError({ code: 'unavailable' });
-    const response = NextResponse.redirect(
-      `${config.origin}${locale}/sso/consent?transaction=${handle}`,
-      303
-    );
-    for (const [name, value] of Object.entries(privateHeaders))
-      response.headers.set(name, value);
-    return response;
+    return backToConsent(config, locale, handle);
   });
+}
+/** Shows the consent page again for a sign-in that is still open. */
+function backToConsent(
+  config: SsoConfiguration,
+  locale: 'en' | 'vi',
+  handle: string
+) {
+  const response = NextResponse.redirect(
+    `${config.origin}${locale}/sso/consent?transaction=${handle}`,
+    303
+  );
+  for (const [name, value] of Object.entries(privateHeaders))
+    response.headers.set(name, value);
+  return response;
 }
 export async function decision(request: NextRequest, handle: string) {
   return guard(async () => {
     const { config, state } = await submittedTransaction(request, handle);
     const clientId = state.policy.clientId;
     const form = new URLSearchParams(await boundedBody(request, 512));
+    // 'continue' relies on an approval given earlier in this session.
+    const choice = form.get('decision') ?? '';
+    const remembered = choice === 'continue';
     if (
       [...form.keys()].length !== 3 ||
       form.getAll('decision').length !== 1 ||
       form.getAll('csrf').length !== 1 ||
       form.getAll('locale').length !== 1 ||
-      !['approve', 'deny'].includes(form.get('decision') ?? '') ||
+      !['approve', 'deny', 'continue'].includes(choice) ||
+      (remembered && !mayContinue(state)) ||
       !['en', 'vi'].includes(form.get('locale') ?? '')
     )
       throw new SsoError({ code: 'forbidden' });
@@ -336,6 +349,8 @@ export async function decision(request: NextRequest, handle: string) {
     let consumingActor: IssuancePrincipal | undefined;
     let accountRateChecked = false;
     let sessionRejected = false;
+    let mustAsk = false as boolean;
+    const locale = form.get('locale') === 'vi' ? 'vi' : 'en';
     const txArgs = {
       p_ws_id: state.policy.workspaceId,
       p_client_id: clientId,
@@ -348,79 +363,87 @@ export async function decision(request: NextRequest, handle: string) {
       p_browser_binding_hash: state.browserHash,
       p_session_binding_hash: hash(`${p.userId}:${p.sessionId}`),
     });
-    const result = await decideLogin(
-      state,
-      form.get('decision') === 'approve',
-      {
-        enabled,
-        now: () => new Date(),
-        current: async () => {
-          actor = await principal(request, admin);
-          if (!accountRateChecked) {
-            try {
-              await bindSession(admin, state, actor);
-            } catch (error) {
-              sessionRejected =
-                error instanceof SsoError && error.code === 'session_changed';
-              throw error;
-            }
-            await rateLimit(`decision:${clientId}:${actor.userId}`, 10);
-            accountRateChecked = true;
+    const decided = decideLogin(state, choice !== 'deny', {
+      enabled,
+      now: () => new Date(),
+      current: async () => {
+        actor = await principal(request, admin);
+        if (!accountRateChecked) {
+          try {
+            await bindSession(admin, state, actor);
+          } catch (error) {
+            sessionRejected =
+              error instanceof SsoError && error.code === 'session_changed';
+            throw error;
           }
-          if (form.get('csrf') !== csrfFor(state, actor))
-            throw new SsoError({ code: 'forbidden' });
-          return {
-            ...(await snapshot(admin, config, clientId, actor.userId)),
-            principal: actor,
-          };
-        },
-        prepareIssuer: () => prepareIssuer(state.id),
-        consent: async (approved, p) =>
+          await rateLimit(`decision:${clientId}:${actor.userId}`, 10);
+          accountRateChecked = true;
+        }
+        if (form.get('csrf') !== csrfFor(state, actor))
+          throw new SsoError({ code: 'forbidden' });
+        return {
+          ...(await snapshot(admin, config, clientId, actor.userId)),
+          principal: actor,
+        };
+      },
+      prepareIssuer: () => prepareIssuer(state.id),
+      consent: async (approved, p) => {
+        const r = await admin.rpc('sso_record_consent', {
+          ...boundArgs(p),
+          p_approved: approved,
+          // Without its values an approval counts for this sign-in only.
+          ...(mayContinue(state)
+            ? { p_claims_hash: claimsHash(config, clientId, p) }
+            : {}),
+          p_remembered: remembered,
+        });
+        // The earlier approval does not cover this sign-in. Nothing was
+        // recorded, so the page can still ask.
+        mustAsk = remembered && r.error?.message === 'sso_consent_required';
+        requireRpc(r);
+      },
+      consume: async (p) => {
+        consumingActor = p;
+        const r = await admin.rpc('sso_consume_transaction', boundArgs(p));
+        requireRpc(r);
+        if (!r.data) throw new SsoError({ code: 'unavailable' });
+        return r.data.subject;
+      },
+      finalize: async (p) =>
+        requireRpc(
+          await admin.rpc('sso_finalize_issuance', {
+            ...txArgs,
+            p_actor_id: p.userId,
+            p_key_id: state.policy.keyId,
+            p_key_revision: state.policy.keyRevision,
+          })
+        ),
+      failed: async (consumed) => {
+        if (sessionRejected || mustAsk) return;
+        if (consumed && consumingActor) {
           requireRpc(
-            await admin.rpc('sso_record_consent', {
-              ...boundArgs(p),
-              p_approved: approved,
-            })
-          ),
-        consume: async (p) => {
-          consumingActor = p;
-          const r = await admin.rpc('sso_consume_transaction', boundArgs(p));
-          requireRpc(r);
-          if (!r.data) throw new SsoError({ code: 'unavailable' });
-          return r.data.subject;
-        },
-        finalize: async (p) =>
-          requireRpc(
-            await admin.rpc('sso_finalize_issuance', {
+            await admin.rpc('sso_append_audit', {
               ...txArgs,
-              p_actor_id: p.userId,
-              p_key_id: state.policy.keyId,
-              p_key_revision: state.policy.keyRevision,
+              p_actor_id: consumingActor.userId,
+              p_event_type: 'issuance.failed',
             })
-          ),
-        failed: async (consumed) => {
-          if (sessionRejected) return;
-          if (consumed && consumingActor) {
-            requireRpc(
-              await admin.rpc('sso_append_audit', {
-                ...txArgs,
-                p_actor_id: consumingActor.userId,
-                p_event_type: 'issuance.failed',
-              })
-            );
-          } else {
-            requireRpc(
-              await admin.rpc('sso_reject_transaction', {
-                ...txArgs,
-                p_browser_binding_hash: state.browserHash,
-                ...(actor ? { p_actor_id: actor.userId } : {}),
-              })
-            );
-          }
-        },
-      }
-    );
-    const locale = form.get('locale') === 'vi' ? 'vi' : 'en';
+          );
+        } else {
+          requireRpc(
+            await admin.rpc('sso_reject_transaction', {
+              ...txArgs,
+              p_browser_binding_hash: state.browserHash,
+              ...(actor ? { p_actor_id: actor.userId } : {}),
+            })
+          );
+        }
+      },
+    });
+    const result = await decided.catch((error: unknown) => {
+      if (mustAsk) return null;
+      throw error;
+    });
+    if (!result) return backToConsent(config, locale, handle);
     const response =
       result.kind === 'issued'
         ? postResponse(result.response, locale)

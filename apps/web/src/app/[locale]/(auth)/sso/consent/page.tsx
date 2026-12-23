@@ -14,6 +14,7 @@ import {
 } from '@/lib/sso/browser-state';
 import { configuration, enabled } from '@/lib/sso/config';
 import { consentIdentity } from '@/lib/sso/identity';
+import { consentRemembered, mayContinue } from '@/lib/sso/remembered-consent';
 import { adminClient } from '@/lib/sso/store';
 import {
   ConfirmIdentityIllustration,
@@ -90,6 +91,7 @@ export default async function ConsentPage({
   }
   const appName = context.current.name;
   const csrf = csrfFor(state, context.actor);
+  const email = context.actor.email ?? '';
   if (context.nameRequired)
     return (
       <ConsentFrame>
@@ -109,6 +111,47 @@ export default async function ConsentPage({
             }}
             locale={locale}
           />
+        </AuthStateCard>
+      </ConsentFrame>
+    );
+  if (await consentRemembered(admin, config, state, context.actor))
+    return (
+      <ConsentFrame>
+        <AuthStateCard
+          description={t('remembered')}
+          illustration={<ConsentIllustration />}
+          title={t('continue_title', { name: appName })}
+          titleAs="h1"
+        >
+          <form
+            method="post"
+            action={`/api/v1/sso/transactions/${handle.data}/decision`}
+            className="flex flex-col gap-2.5"
+          >
+            <input type="hidden" name="csrf" value={csrf} />
+            <input type="hidden" name="locale" value={locale} />
+            <Button
+              type="submit"
+              className="h-auto min-h-12 whitespace-normal wrap-anywhere"
+              size="cta"
+              name="decision"
+              value="continue"
+            >
+              <span className="py-2">{t('continue_as', { email })}</span>
+            </Button>
+            <Button
+              type="submit"
+              size="cta"
+              name="decision"
+              value="deny"
+              variant="outline"
+            >
+              {t('cancel')}
+            </Button>
+          </form>
+          <p className="text-center text-xs">
+            <LogoutLink label={t('not_you')} locale={locale} />
+          </p>
         </AuthStateCard>
       </ConsentFrame>
     );
@@ -137,7 +180,9 @@ export default async function ConsentPage({
           ))}
         </ul>
         <p className="text-muted-foreground text-xs leading-relaxed">
-          {t('each_login', { name: appName })}
+          {mayContinue(state)
+            ? t('remember_notice')
+            : t('each_login', { name: appName })}
         </p>
         <form
           method="post"
@@ -165,13 +210,8 @@ export default async function ConsentPage({
           </Button>
         </form>
         <p className="text-center text-muted-foreground text-xs">
-          {t('signed_in_as', { email: context.actor.email ?? '' })}{' '}
-          <a
-            className="font-semibold text-foreground underline underline-offset-4"
-            href={locale === 'vi' ? '/vi/logout' : '/logout'}
-          >
-            {t('not_you')}
-          </a>
+          {t('signed_in_as', { email })}{' '}
+          <LogoutLink label={t('not_you')} locale={locale} />
         </p>
       </AuthStateCard>
     </ConsentFrame>
@@ -179,6 +219,17 @@ export default async function ConsentPage({
 }
 
 const CLAIM_KEYS = ['subject', 'email', 'first_name', 'last_name'] as const;
+
+function LogoutLink({ label, locale }: { label: string; locale: 'en' | 'vi' }) {
+  return (
+    <a
+      className="font-semibold text-foreground underline underline-offset-4"
+      href={locale === 'vi' ? '/vi/logout' : '/logout'}
+    >
+      {label}
+    </a>
+  );
+}
 
 /** The consent screens share the 400px auth column, centred on the page. */
 function ConsentFrame({ children }: { children: ReactNode }) {

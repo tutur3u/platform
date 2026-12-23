@@ -101,6 +101,8 @@ export async function ssoWorld(mocks: Mocks) {
     consumed: false,
     failRpc: '',
     events: [] as string[],
+    /** The last answer to a consent question: its session, revision and values. */
+    answer: null as string | null,
     factor: 'factor' as string | null,
     starterBinding: null as string | null,
     metadataKeys: undefined as unknown[] | undefined,
@@ -111,6 +113,14 @@ export async function ssoWorld(mocks: Mocks) {
     /** Changes what the signer reads from its own database connection. */
     confirmed: {} as Record<string, unknown>,
   });
+  const answerOf = (args: Record<string, unknown>) =>
+    JSON.stringify([
+      args.p_client_id,
+      args.p_actor_id,
+      args.p_session_binding_hash,
+      args.p_policy_revision,
+      args.p_claims_hash,
+    ]);
   const claimed = new Set<string>();
   const signer = createSignHandler({
     now: () => Date.now(),
@@ -176,18 +186,25 @@ export async function ssoWorld(mocks: Mocks) {
   });
 
   function samlForm(binding: 'redirect' | 'post' = 'redirect', xml?: string) {
-    return f.form(
+    const request =
       xml ??
-        f
-          .requestXml()
-          .replace(f.idp.ssoUrl, `${base}/sso`)
-          .replace(f.profile.entityId, world.snapshot.saml.entity_id)
-          .replace(
-            `ServiceURL="${f.profile.acsUrl}"`,
-            `ServiceURL="${world.snapshot.saml.acs_urls[0]}"`
-          ),
-      binding
-    );
+      f
+        .requestXml()
+        .replace(f.idp.ssoUrl, `${base}/sso`)
+        .replace(f.profile.entityId, world.snapshot.saml.entity_id)
+        .replace(
+          `ServiceURL="${f.profile.acsUrl}"`,
+          `ServiceURL="${world.snapshot.saml.acs_urls[0]}"`
+        );
+    return binding === 'redirect' &&
+      world.snapshot.saml.request_signing_mode === 'required'
+      ? f.signedRedirect(request)
+      : f.form(request, binding);
+  }
+  /** From here on the service provider signs its requests, and must. */
+  function signRequests() {
+    world.snapshot.saml.request_signing_mode = 'required';
+    world.snapshot.saml.sp_certificate = f.certificate;
   }
   async function browser(): Promise<Browser> {
     const response = await start(
@@ -334,9 +351,24 @@ export async function ssoWorld(mocks: Mocks) {
         world.starterBinding = args.p_session_binding_hash;
         return { data: true, error: null };
       }
+      if (name === 'sso_consent_remembered')
+        return { data: world.answer === answerOf(args), error: null };
       if (name === 'sso_record_consent') {
         if (world.consumed) return { error: {}, data: null };
-        world.events.push(args.p_approved ? 'approved' : 'denied');
+        if (args.p_remembered && world.answer !== answerOf(args))
+          return {
+            error: { code: '42501', message: 'sso_consent_required' },
+            data: null,
+          };
+        world.events.push(
+          args.p_remembered
+            ? 'remembered'
+            : args.p_approved
+              ? 'approved'
+              : 'denied'
+        );
+        if (!args.p_remembered)
+          world.answer = args.p_approved ? answerOf(args) : null;
         if (!args.p_approved) world.consumed = true;
       }
       if (name === 'sso_consume_transaction') {
@@ -358,6 +390,7 @@ export async function ssoWorld(mocks: Mocks) {
     row,
     signer,
     samlForm,
+    signRequests,
     browser,
     decide,
     signIn,

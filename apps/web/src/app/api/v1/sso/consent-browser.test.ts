@@ -254,6 +254,24 @@ describe('the consent page in a browser', () => {
       expect(JSON.stringify([headers, body])).not.toContain(handle);
     }
   });
+  it('goes on from the button with an approval from this session', async () => {
+    await arrive();
+    await page.click('button[value="approve"]');
+    await page.waitForURL(w.f.profile.acsUrl);
+    w.consumed = false;
+    w.events = [];
+    await arrive();
+    expect(await page.locator('button[value="approve"]').count()).toBe(0);
+    // Scripts are on, and still nothing is sent before the click.
+    await page.waitForLoadState('networkidle');
+    expect(posts('/decision')).toHaveLength(1);
+    expect(w.events).toEqual([]);
+    await page.click('button[value="continue"]');
+    await page.waitForURL(w.f.profile.acsUrl);
+    expect(posts('/decision').map(({ status }) => status)).toEqual([200, 200]);
+    expect(posts('/decision')[1]?.headers.origin).toBe(webOrigin);
+    expect(w.events).toEqual(['remembered', 'signed']);
+  });
   it('denies', async () => {
     await arrive();
     await page.click('button[value="deny"]');
