@@ -1,0 +1,12 @@
+{
+  "name": "tuturuuu-lettin",
+  "compatibility_date": "2026-10-12",
+  "d1_databases": [
+    {
+      "binding": "LETTIN_DB",
+      "database_name": "tuturuuu-lettin",
+      "database_id": "f03b16a0-6699-4f32-85a8-9a42e0d86c17",
+      "migrations_dir": "../migrations"
+    }
+  ]
+}

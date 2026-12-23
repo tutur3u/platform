@@ -1199,6 +1199,16 @@
       },
       "digest": "fb576a0a285ec483f842c79f48d22e695b41ec7df3f3f3afc9ab5e01b846a24d"
     },
+    "apps/lettin/cloudflare/e2e-serve.mjs": {
+      "lines": 1,
+      "uses": 1,
+      "gap": "void-wave1-publication",
+      "admitted": {
+        "decision": "https://github.com/tutur3u/platform/commit/5411b42083e501427203f2d67d58fbf584846b70",
+        "reason": "Lettin has no Next dev server; the Mail profile runtime contract serves its loopback Void-emitted build in the Wrangler SDK on 127.0.0.1:7833 with local-only bindings and egress, on the same terms as the Storefront E2E server, until the Void publication gap closes (Lettin E2E local-serve admission)."
+      },
+      "digest": "4bb26abd87a21db6e2e548eb1233d343f8a228119d46c9111a44a92dff796565"
+    },
     "apps/lettin/cloudflare/native-built-worker.runtime.mjs": {
       "lines": 1,
       "uses": 1,
@@ -1214,10 +1224,10 @@
       "uses": 3,
       "gap": "void-wave1-publication",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/pull/7963",
-        "reason": "Lettin uses TanStack Start + Void (vp build) with pinned Wrangler retained only for D1 migrations and emitted-Worker runtime smoke."
+        "decision": "https://github.com/tutur3u/platform/commit/5411b42083e501427203f2d67d58fbf584846b70",
+        "reason": "Pinned Wrangler stays only for D1 migrations and the emitted-Worker runtime; the migrate scripts now name their own D1 config (Lettin E2E local-serve admission)."
       },
-      "digest": "0e01f49a724a8a203ae899a7f2ec3381a26f2532c6973e1a7df570d7831a654a"
+      "digest": "62136f4cc4702462030fc2379c654e8316dabda722121c3f972dc31c3b1a76f1"
     },
     "apps/mail/cloudflare/acceptance/run.mjs": {
       "lines": 2,
@@ -2128,14 +2138,14 @@
       "digest": "36a84742ad961b6df34f2fdf82514882e6fd6dc4b850309596e454d6318ad609"
     },
     "apps/web/e2e/lettin-wiki.noauth.spec.ts": {
-      "lines": 3,
-      "uses": 3,
+      "lines": 2,
+      "uses": 2,
       "gap": "opennext-adapter",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/pull/6485",
-        "reason": "REV-6485-1..7: reviewed token/digest scanner, explicit settings, and fixture harness corrections."
+        "decision": "https://github.com/tutur3u/platform/commit/5411b42083e501427203f2d67d58fbf584846b70",
+        "reason": "The browser suite's local D1 commands name Lettin's D1 config and state directory; one mention fewer than before (Lettin E2E local-serve admission)."
       },
-      "digest": "4a978d748b90fb9eec49f662dcfa9674fe2e6c342f587d3865ec1fd4bed44053"
+      "digest": "cb12032a4b7e6be5585e2d5ae4ca865e00432c58395cdc19ba66eff2dc9225cb"
     },
     "apps/web/package.json": {
       "lines": 2,

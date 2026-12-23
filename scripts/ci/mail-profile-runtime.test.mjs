@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import {
+  appLaunch,
   assertBrowserResults,
   assertHostedOwner,
   lettinProfileFixtureOrigins,
@@ -340,19 +341,39 @@ test('startup diagnostics identify only known owned apps without exposing output
   );
 });
 
-test('owned Web and Lettin webpack children select the existing compatible mode', () => {
-  for (const port of ['7803', '7833']) {
-    const env = Object.freeze({
-      NEXT_PUBLIC_APP_URL: `http://127.0.0.1:${port}`,
-      NODE_ENV: 'development',
-      NODE_OPTIONS: '--experimental-require-module',
-    });
-    assert.deepEqual(webpackAppEnvironment(env), {
-      ...env,
-      NEXT_WEBPACK_BUILD: '1',
-    });
-    assert.equal(Object.hasOwn(env, 'NEXT_WEBPACK_BUILD'), false);
-  }
+test('the owned Web webpack child selects the existing compatible mode', () => {
+  const env = Object.freeze({
+    NEXT_PUBLIC_APP_URL: 'http://127.0.0.1:7803',
+    NODE_ENV: 'development',
+    NODE_OPTIONS: '--experimental-require-module',
+  });
+  const launch = appLaunch('web', 7803, env);
+  assert.equal(launch.tool, 'bun');
+  assert.deepEqual(launch.args.slice(2), [
+    'next',
+    'dev',
+    '--webpack',
+    '--hostname',
+    '127.0.0.1',
+    '-p',
+    '7803',
+  ]);
+  assert.deepEqual(launch.env, { ...env, NEXT_WEBPACK_BUILD: '1' });
+  assert.equal(Object.hasOwn(env, 'NEXT_WEBPACK_BUILD'), false);
+});
+
+test('the owned Lettin child is its E2E Worker server, never Next dev', () => {
+  const env = Object.freeze({ NODE_ENV: 'development' });
+  assert.deepEqual(appLaunch('lettin', 7833, env), {
+    tool: 'node',
+    args: ['cloudflare/e2e-serve.mjs', 'serve'],
+    env,
+  });
+  assert.ok(
+    fs.existsSync(
+      new URL('../../apps/lettin/cloudflare/e2e-serve.mjs', import.meta.url)
+    )
+  );
 });
 
 test('owned webpack mode overrides incompatible inheritance without changing other settings', () => {

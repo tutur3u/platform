@@ -176,15 +176,13 @@ export function webpackAppEnvironment(env) {
   return { ...env, NEXT_WEBPACK_BUILD: '1' };
 }
 
-async function startApp(app, port, env, children, reports) {
-  const log = await fs.open(
-    path.join(reports, `${app}-private.log`),
-    'wx',
-    0o600
-  );
-  const child = spawn(
-    'bun',
-    [
+/** Web runs in Next dev; Lettin, a Vite Worker, runs its own E2E server. */
+export function appLaunch(app, port, env) {
+  if (app === 'lettin')
+    return { tool: 'node', args: ['cloudflare/e2e-serve.mjs', 'serve'], env };
+  return {
+    tool: 'bun',
+    args: [
       'x',
       '--no-install',
       'next',
@@ -195,13 +193,23 @@ async function startApp(app, port, env, children, reports) {
       '-p',
       String(port),
     ],
-    {
-      cwd: path.join(root, 'apps', app),
-      env: webpackAppEnvironment(env),
-      detached: true,
-      stdio: ['ignore', log.fd, log.fd],
-    }
+    env: webpackAppEnvironment(env),
+  };
+}
+
+async function startApp(app, port, env, children, reports) {
+  const log = await fs.open(
+    path.join(reports, `${app}-private.log`),
+    'wx',
+    0o600
   );
+  const launch = appLaunch(app, port, env);
+  const child = spawn(launch.tool, launch.args, {
+    cwd: path.join(root, 'apps', app),
+    env: launch.env,
+    detached: true,
+    stdio: ['ignore', log.fd, log.fd],
+  });
   await log.close();
   child.on('error', () => {});
   child.profileApp = app;
@@ -523,6 +531,11 @@ export async function main() {
           ],
           { env, timeout: 900000 }
         );
+        // Built apart from its start, so readiness never waits for a build.
+        await command('node', ['cloudflare/e2e-serve.mjs', 'build'], {
+          cwd: path.join(root, 'apps/lettin'),
+          env,
+        });
         await startApp(
           'web',
           7803,

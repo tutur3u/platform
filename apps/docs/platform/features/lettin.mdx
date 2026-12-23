@@ -204,9 +204,14 @@ Run these commands from `apps/lettin` through the shared resource queue:
 ttr resources run -- bun run test
 ```
 
-Local D1 migration commands (`bun run db:migrate:local`, `bun run db:migrate:remote`)
-require a built Void output (`.wrangler/deploy/config.json`) on a build-allowed
-host; do not run app builds on agent workstations.
+D1 migration commands (`bun run db:migrate:local`, `bun run db:migrate:remote`)
+read `cloudflare/d1-migrations.json` and need no built output. The local one
+writes to `.void`, the state directory the local Worker uses.
+
+Browser suites run Lettin through `cloudflare/e2e-serve.mjs` (`build`, then
+`serve`) on `http://localhost:7833`. That build alone answers its loopback
+address and accepts the local Web origin; every other build, production
+included, refuses both, and a production build that asks for it stops.
 
 Lettin builds and runs as a native TanStack Start, Vite+, and Void Cloudflare
 Worker (`void.config.ts`, `cloudflare/worker.ts`) with D1 (`LETTIN_DB`) and R2

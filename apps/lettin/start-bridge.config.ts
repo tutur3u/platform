@@ -24,6 +24,18 @@ export const WEB_API_HOSTS = [
   'web-api.tuturuuu.com',
 ] as const;
 
+/**
+ * True only in the build of `cloudflare/e2e-serve.mjs`. Both values are fixed
+ * when the Worker is built, so no runtime binding can turn this on. Plain Node
+ * loads this file too and has no `import.meta.env`.
+ */
+const e2eLoopback =
+  import.meta.env?.VITE_LETTIN_E2E_LOOPBACK === '1' &&
+  import.meta.env?.VITE_LETTIN_NATIVE_PROFILE === 'staging';
+
+/** The local Web the loopback build talks to, instead of any deployed Web. */
+const E2E_WEB_ORIGINS = ['http://127.0.0.1:7803', 'http://localhost:7803'];
+
 /** `TUTURUUU_WEB_API_HOSTS` entries must be exact, dotted DNS hostnames. */
 const HOSTNAME =
   /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
@@ -59,6 +71,10 @@ function allowedWebApiHosts(env: LettinApiEnv) {
  */
 export function resolveWebApiOrigin(env: LettinApiEnv): string {
   const configured = env.INTERNAL_WEB_API_ORIGIN;
+  if (e2eLoopback) {
+    if (configured && E2E_WEB_ORIGINS.includes(configured)) return configured;
+    throw new Error('The Lettin E2E build requires the local Web origin');
+  }
   if (configured === undefined) return DEFAULT_WEB_API_ORIGIN;
   let url: URL;
   try {
@@ -94,7 +110,13 @@ export default defineBridgeAppConfig<LettinApiEnv>({
   webApiOrigin: resolveWebApiOrigin,
   // Production serves Lettin at its own subdomain root and under the
   // tuturuuu.com/lettin mount; every other host gets the bridge's 404.
-  mounts: { unknownHost: 'reject' },
+  // The loopback E2E build also answers its own local address.
+  mounts: {
+    unknownHost: 'reject',
+    ...(e2eLoopback && {
+      rootHosts: ['lettin.tuturuuu.com', 'localhost:7833', '127.0.0.1:7833'],
+    }),
+  },
   // Robots (the app's seo-policy.json allowlist on its canonical host),
   // framing, sniffing, referrer and private caching on every response; only
   // GET/HEAD static files keep their own caching.

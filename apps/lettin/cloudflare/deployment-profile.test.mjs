@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { deploymentProfile } from './deployment-profile.mjs';
+import { deploymentProfile, e2eLoopbackBuild } from './deployment-profile.mjs';
 
 test('defaults to the noindex staging Worker profile', () => {
   assert.deepEqual(deploymentProfile(), {
@@ -26,4 +26,24 @@ test('selects the route-free production tuturuuu-lettin profile', () => {
 
 test('rejects unknown profile names', () => {
   assert.throws(() => deploymentProfile('preview'), /Unknown lettin/);
+});
+
+test('allows the loopback build only for an explicit staging profile', () => {
+  const flag = { VITE_LETTIN_E2E_LOOPBACK: '1' };
+  assert.equal(e2eLoopbackBuild({}), false);
+  assert.equal(
+    e2eLoopbackBuild({ VITE_LETTIN_NATIVE_PROFILE: 'production' }),
+    false
+  );
+  assert.equal(
+    e2eLoopbackBuild({ ...flag, VITE_LETTIN_NATIVE_PROFILE: 'staging' }),
+    true
+  );
+  for (const env of [
+    flag,
+    { ...flag, VITE_LETTIN_NATIVE_PROFILE: 'production' },
+    { VITE_LETTIN_E2E_LOOPBACK: '', VITE_LETTIN_NATIVE_PROFILE: 'staging' },
+    { VITE_LETTIN_E2E_LOOPBACK: 'true', VITE_LETTIN_NATIVE_PROFILE: 'staging' },
+  ])
+    assert.throws(() => e2eLoopbackBuild(env), /requires/u);
 });

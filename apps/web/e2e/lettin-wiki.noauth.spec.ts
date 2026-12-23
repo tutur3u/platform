@@ -74,6 +74,10 @@ function localSql(sql: string) {
       'execute',
       'LETTIN_DB',
       '--local',
+      '--config',
+      'cloudflare/d1-migrations.json',
+      '--persist-to',
+      '.void',
       '--command',
       sql,
     ],
@@ -108,7 +112,7 @@ test.describe.serial('Tulletin authenticated wiki and guest publishing', () => {
     expect(account.status(), await account.text()).toBe(200);
     creatorId = (await account.json()).id;
     expect(creatorId).toMatch(/^[0-9a-f-]{36}$/);
-    // Wrangler and Next/OpenNext share the real local D1 persistence directory.
+    // These commands and Lettin's E2E server share the D1 state in .void.
     await lettinFixturePhase('apply D1 migrations', () =>
       runLettinFixtureCommand(
         [
@@ -119,6 +123,10 @@ test.describe.serial('Tulletin authenticated wiki and guest publishing', () => {
           'apply',
           'LETTIN_DB',
           '--local',
+          '--config',
+          'cloudflare/d1-migrations.json',
+          '--persist-to',
+          '.void',
         ],
         appDirectory
       )

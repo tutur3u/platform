@@ -1,7 +1,12 @@
 import { defineConfig } from 'void/config';
-import { deploymentProfile } from './cloudflare/deployment-profile.mjs';
+import {
+  deploymentProfile,
+  e2eLoopbackBuild,
+} from './cloudflare/deployment-profile.mjs';
 
 const profile = deploymentProfile(process.env.VITE_LETTIN_NATIVE_PROFILE);
+// Stops a production build that asks for the loopback E2E hosts.
+e2eLoopbackBuild(process.env);
 
 // Production uploads stay route-free until a release owner attaches the host.
 // Native Start eliminates OpenNext's NEXT_INC_CACHE_R2_BUCKET completely; only
