@@ -188,6 +188,26 @@
     ]
   },
   {
+    "scope": "Shared files that signed-in routes rely on. A review here holds for every route that names the file.",
+    "reviewer": "independent reviewer (certificates of deposit)",
+    "reviewed": "2026-12-23",
+    "review_by": "2027-01-21",
+    "files": [
+      "e54b8039176c1a335c5b8d29c022edf6aba9eef60a8552e2d8ba1626357089b3  packages/apis/src/finance/instruments/lots/[lotId]/coupons/route.ts",
+      "0ac7bd01b82a6141b9c203577d746fc81de8434706281d63428ab60cbf4fd5ad  packages/apis/src/finance/instruments/lots/[lotId]/dispose/route.ts",
+      "419035b988ea4923c9c46bc673c7a4faabfcc382315308c2c731ed9f61231c19  packages/apis/src/finance/instruments/lots/[lotId]/route.ts",
+      "0608556b4e4d249f9e6bc284df7b091296cfb202273f2eb02b8042dcb78238ea  packages/apis/src/finance/instruments/lots/route.ts",
+      "fcd2aef45579f91ccdb966b1b556e33da8ad72897c84a443b5c274e5aa4895e4  packages/apis/src/finance/instruments/portfolio/route.ts",
+      "205c263a1a4fa839270c8720ffc5e9d670648a321c3cd8fdbe5ad07f53545cfb  packages/apis/src/finance/instruments/products/route.ts",
+      "4d595ad78c03373505548ac9596ab5e017d7a0ee2c2a498bfc749f1815146597  packages/apis/src/finance/instruments/rate-tables/[tableId]/route.ts",
+      "03cda80ab34a1f5d1823cc5a04bbb6d7118a2e92007687daa29872e1a0650762  packages/apis/src/finance/instruments/rate-tables/route.ts",
+      "af7f0caf6311878cdeaed64e6cb744b70a75135de52c4c40391a07b8f6c91d7d  packages/apis/src/finance/instruments/series/route.ts",
+      "5de5c466baca2dbfbd68730afc20be74d97f5b59463325bc06f7010be099e0e0  packages/apis/src/finance/instruments/shared.ts",
+      "3acc78070ee56ac4022ef39f5b49ebb3aba593d5e7b9d6c2b5b3852101842bb6  packages/apis/src/finance/request-access.ts",
+      "c1aec046c0cca7f334ace1f1aa44452d9f08fe35742b7f2d7fbe4c07716ac8d2  packages/finance-core/src/route-auth.ts"
+    ]
+  },
+  {
     "scope": "Shared files that only public and service routes rely on. These have no review date, so a signed-in route cannot use them.",
     "files": [
       "339e333736ac513d1021cfeb5a76d7180f951f9201785dbc2e3d01330e591e39  apps/mail/src/lib/mail/redelivery/redeliver.ts",

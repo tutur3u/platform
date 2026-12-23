@@ -37,6 +37,24 @@ const taskAnswersReview = {
   ...review,
   reviewer: 'independent reviewer (task answers)',
 };
+const certificatesReview = {
+  ...review,
+  reviewer: 'independent reviewer (certificates of deposit)',
+};
+// The Finance routes for certificates only pass the request on. Each handler
+// in packages/apis checks the permission itself.
+const certificatesImports = [
+  ...workspaceRoleImports,
+  ...commonImports,
+  'packages/apis/src/finance/instruments/shared.ts',
+  'packages/apis/src/finance/request-access.ts',
+  'packages/auth/src/cli-session.ts',
+  'packages/finance-core/src/route-auth.ts',
+  'packages/utils/src/ai-consent-session.ts',
+  'packages/utils/src/permissions.tsx',
+  'packages/utils/src/workspace-helper.ts',
+  ...workspaceRolePermissionImports,
+];
 // These reviews ended early, so the scan lists their routes until a new review.
 const endedReview = { reviewer: 'Codex', review_by: '2026-12-21' };
 
@@ -108,6 +126,115 @@ module.exports = {
     evidence:
       'Security Desk approval. CLASSIFICATION-corrections.tsv SHA-256 6ccde46e22e1737082161a94635d71daeddae83f5a96db5a85d79164105068bc. GET: resolveSessionAuthContext({allowAppSessionAuth: true}); refuseCalendarTaskWorkspace() || POST: either a Bearer CRON_SECRET (fallback VERCEL_CRON_SECRET) service credential, non-personal workspaces only, never accepted when no secret is configured (route.ts:110-147), or resolveSessionAuthContext({allowAppSessionAuth: true}); refuseCalendarTaskWorkspace(). User branches accept a Supabase session or Calendar/Tasks app session and require membership, plus creator ownership in a personal workspace. GH-1151 tracks the service credential comparison with ===.',
   },
+  'apps/finance/src/app/api/v1/workspaces/[wsId]/finance/instruments/lots/[lotId]/coupons/route.ts':
+    {
+      ...certificatesReview,
+      digest:
+        'dbe30589d81dcb1e176745f53ac341f90085d9b6fadd7fac5873b6d6ea6d242e',
+      scope:
+        'GET, POST, PATCH and DELETE require a Supabase cookie or access bearer or Finance/Platform app session (including Platform-target CLI access) and workspace access. GET needs manage_finance or view_transactions; the others need manage_finance. Every database call carries the checked workspace and the caller. PATCH and DELETE each find the record by its own id in that workspace; the certificate in the address is not compared. Confidential amounts are masked without view_confidential_amount.',
+      imports: [
+        ...certificatesImports,
+        'packages/apis/src/finance/instruments/lots/[lotId]/coupons/route.ts',
+      ],
+    },
+  'apps/finance/src/app/api/v1/workspaces/[wsId]/finance/instruments/lots/[lotId]/dispose/route.ts':
+    {
+      ...certificatesReview,
+      digest:
+        '3c277da4802eccd0a519bc276561e293a2eed5b217c36ecdded416196aa52011',
+      scope:
+        'POST and DELETE require a Supabase cookie or access bearer or Finance/Platform app session (including Platform-target CLI access) and workspace access. Both need manage_finance. Every database call carries the checked workspace and the caller. DELETE finds the record by its own id in that workspace; the certificate in the address is not compared. Confidential amounts are masked without view_confidential_amount.',
+      imports: [
+        ...certificatesImports,
+        'packages/apis/src/finance/instruments/lots/[lotId]/dispose/route.ts',
+      ],
+    },
+  'apps/finance/src/app/api/v1/workspaces/[wsId]/finance/instruments/lots/[lotId]/route.ts':
+    {
+      ...certificatesReview,
+      digest:
+        '35cc2d5beed0ed10774c750b18fb9318a925784debde797dd6f15e70b02fc183',
+      scope:
+        'GET, PATCH and DELETE require a Supabase cookie or access bearer or Finance/Platform app session (including Platform-target CLI access) and workspace access. GET needs manage_finance or view_transactions; PATCH and DELETE need manage_finance. PATCH also needs update_confidential_transactions to change the confidential mark. Every database call carries the checked workspace and the caller. Confidential amounts are masked without view_confidential_amount.',
+      imports: [
+        ...certificatesImports,
+        'packages/apis/src/finance/instruments/lots/[lotId]/route.ts',
+      ],
+    },
+  'apps/finance/src/app/api/v1/workspaces/[wsId]/finance/instruments/lots/route.ts':
+    {
+      ...certificatesReview,
+      digest:
+        '7eae20ca2eb68dace675961b9ddd23e85c3c4de4dc38ad5a08a361a6f392951f',
+      scope:
+        'GET and POST require a Supabase cookie or access bearer or Finance/Platform app session (including Platform-target CLI access) and workspace access. GET needs manage_finance or view_transactions; POST needs manage_finance, and create_confidential_transactions for a confidential certificate. Every database call carries the checked workspace and the caller. Confidential amounts are masked without view_confidential_amount.',
+      imports: [
+        ...certificatesImports,
+        'packages/apis/src/finance/instruments/lots/route.ts',
+      ],
+    },
+  'apps/finance/src/app/api/v1/workspaces/[wsId]/finance/instruments/portfolio/route.ts':
+    {
+      ...certificatesReview,
+      digest:
+        '54c79888cc6aa24de14272fc56c7ad4a20d978ab4be06f2c509108449c0ac2a7',
+      scope:
+        'GET requires a Supabase cookie or access bearer or Finance/Platform app session (including Platform-target CLI access) and workspace access. It needs manage_finance or view_transactions. The database call carries the checked workspace and the caller.',
+      imports: [
+        ...certificatesImports,
+        'packages/apis/src/finance/instruments/portfolio/route.ts',
+      ],
+    },
+  'apps/finance/src/app/api/v1/workspaces/[wsId]/finance/instruments/products/route.ts':
+    {
+      ...certificatesReview,
+      digest:
+        '828a4d01a26c9692afe5005c8be4f2cdfe50e88d564d9089c9070c1fcf951cd0',
+      scope:
+        'GET, POST and PATCH require a Supabase cookie or access bearer or Finance/Platform app session (including Platform-target CLI access) and workspace access. GET needs manage_finance or view_transactions; POST and PATCH need manage_finance. Every read and write is limited to the checked workspace.',
+      imports: [
+        ...certificatesImports,
+        'packages/apis/src/finance/instruments/products/route.ts',
+      ],
+    },
+  'apps/finance/src/app/api/v1/workspaces/[wsId]/finance/instruments/rate-tables/[tableId]/route.ts':
+    {
+      ...certificatesReview,
+      digest:
+        '0cca1ea8bcca4adf9095475ed8be2db1eec779f80ac361909a1aa2f8aa83746d',
+      scope:
+        'PATCH and POST require a Supabase cookie or access bearer or Finance/Platform app session (including Platform-target CLI access) and workspace access. Both need manage_finance. Every database call carries the checked workspace and the caller.',
+      imports: [
+        ...certificatesImports,
+        'packages/apis/src/finance/instruments/rate-tables/[tableId]/route.ts',
+        'packages/apis/src/finance/instruments/rate-tables/route.ts',
+      ],
+    },
+  'apps/finance/src/app/api/v1/workspaces/[wsId]/finance/instruments/rate-tables/route.ts':
+    {
+      ...certificatesReview,
+      digest:
+        'c977ce74fea79fa2b4866f4bea85f13c12d991dc925838cd29a954e86cb589f7',
+      scope:
+        'GET and POST require a Supabase cookie or access bearer or Finance/Platform app session (including Platform-target CLI access) and workspace access. GET needs manage_finance or view_transactions; POST needs manage_finance. Every database call carries the checked workspace and the caller.',
+      imports: [
+        ...certificatesImports,
+        'packages/apis/src/finance/instruments/rate-tables/route.ts',
+      ],
+    },
+  'apps/finance/src/app/api/v1/workspaces/[wsId]/finance/instruments/series/route.ts':
+    {
+      ...certificatesReview,
+      digest:
+        'caa6af25af46eb1ba9caaa1a4c4bd204e7a1cbae0b705e055ce6c420774228b7',
+      scope:
+        'GET and POST require a Supabase cookie or access bearer or Finance/Platform app session (including Platform-target CLI access) and workspace access. GET needs manage_finance or view_transactions; POST needs manage_finance. Every database call carries the checked workspace and the caller.',
+      imports: [
+        ...certificatesImports,
+        'packages/apis/src/finance/instruments/series/route.ts',
+      ],
+    },
   'apps/learn/src/app/api/v1/tulearn/parent-links/route.ts': {
     ...review,
     digest: 'c75476e58d5d3bcce4e9efbc5e51d07ce89291d9be226d13cb0a4f9e5ee7bc12',
