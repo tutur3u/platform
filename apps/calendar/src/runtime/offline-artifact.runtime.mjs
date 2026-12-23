@@ -180,9 +180,10 @@ test('emitted activation migrates legacy caches only on the Calendar subdomain',
       !migrated
     );
     assert.equal(app.cacheNames.has('tuturuuu-offline-runtime-v1'), !migrated);
-    assert.equal(app.cacheNames.has('calendar-runtime-v1'), true);
+    // The worker empties its own runtime cache each time it activates.
+    assert.equal(app.cacheNames.has('calendar-runtime-v1'), false);
     assert.equal(app.cacheNames.has('other-app'), true);
     await app.activate();
-    assert.equal(app.cacheNames.size, migrated ? 2 : 4);
+    assert.equal(app.cacheNames.size, migrated ? 1 : 3);
   }
 });
