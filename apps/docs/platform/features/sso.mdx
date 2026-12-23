@@ -174,7 +174,16 @@ force RLS; approved definer RPCs retain their PostgreSQL BYPASSRLS owner, while 
 non-BYPASSRLS table owner is subject to the policies.
 Receipt/audit actors are UUID-only correlation values without deletion-blocking
 user foreign keys; retention and pseudonymization require the phase 5 operating
-policy. There is no automatic retention job in this phase.
+policy. Nothing removes audit events automatically, including the
+`transaction.created` event of every start.
+
+Transactions are removed: each start deletes up to two, of any client, that
+expired over a day ago. Replay protection does not need them: a request older than
+five minutes is refused before the database is asked, a removed transaction is
+refused like an unknown one, and the signer remembers each used one for longer than it can live.
+Receipts and audit events keep the ID without the row. Rows therefore stay at about one day
+of starts, or at the last starts while nobody signs in. Regression coverage:
+`apps/database/supabase/tests/sso-pilot-readiness.sql`.
 
 ### Database verification
 

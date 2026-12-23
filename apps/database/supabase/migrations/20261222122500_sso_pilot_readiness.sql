@@ -15,6 +15,7 @@
 --    anyone else.
 -- 3. Audited functions that register, promote and revoke a public signing
 --    certificate. The database never holds a private key.
+-- 4. Removal of old sign-in transactions, because anyone can start one.
 --
 -- Existing callers keep working: the save function's new argument defaults to
 -- persistent, and the projections only gain keys.
@@ -91,6 +92,24 @@ CREATE TRIGGER sso_require_approved_email BEFORE UPDATE OF outcome ON private.ss
   FOR EACH ROW WHEN (NEW.outcome = 'approved' AND OLD.outcome IS DISTINCT FROM 'approved')
   EXECUTE FUNCTION private.sso_require_approved_email();
 
+-- Anyone can start a sign-in while a client is enabled, and nothing uses a
+-- transaction after it expires: a request older than five minutes is refused, and
+-- receipts and audit events keep the ID without the row. Each start therefore
+-- removes up to two that expired over a day ago. More removals than starts means
+-- the table shrinks back to about one day of starts after any burst. SKIP LOCKED
+-- keeps a start from waiting for another.
+CREATE FUNCTION private.sso_remove_old_transactions() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+BEGIN
+  DELETE FROM private.sso_transactions WHERE id = ANY(ARRAY(
+    SELECT t.id FROM private.sso_transactions t WHERE t.expires_at < clock_timestamp() - interval '1 day'
+      ORDER BY t.expires_at LIMIT 2 FOR UPDATE SKIP LOCKED));
+  RETURN NULL;
+END;
+$$;
+CREATE TRIGGER sso_remove_old_transactions AFTER INSERT ON private.sso_transactions
+  FOR EACH STATEMENT EXECUTE FUNCTION private.sso_remove_old_transactions();
+
 -- Creates the subject only. An assignment names a person, not an address, so
 -- it approves none.
 CREATE FUNCTION private.sso_prepare_assigned_person() RETURNS trigger
@@ -108,7 +127,8 @@ INSERT INTO private.sso_subjects(ws_id, client_id, user_id)
   SELECT a.ws_id, a.client_id, a.user_id FROM private.sso_assignments a WHERE a.active
   ON CONFLICT (ws_id, client_id, user_id) DO NOTHING;
 REVOKE ALL ON FUNCTION private.sso_email_approved(uuid, uuid, uuid),
-  private.sso_require_approved_email(), private.sso_prepare_assigned_person()
+  private.sso_require_approved_email(), private.sso_prepare_assigned_person(),
+  private.sso_remove_old_transactions()
   FROM PUBLIC, anon, authenticated, service_role;
 
 -- Replaced rather than overloaded: two candidates would make calls by argument

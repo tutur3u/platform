@@ -178,6 +178,28 @@ SELECT is(pg_temp.approved(later), false, 'confirming later still needs a manage
 SELECT public.sso_approve_email(ws, manager, client, later, 0, 'later@pilot.test') FROM pf;
 SELECT is(pg_temp.approved(later), true, 'a manager approves the confirmed address') FROM pf;
 
+-- The clean-up removes a finished sign-in's transaction only. Its receipt and
+-- audit events stay, and the removed transaction cannot be used again. A request
+-- that old is refused before it reaches the database.
+CREATE TEMP TABLE finished AS SELECT pg_temp.approve_login('_finished', later) id FROM pf;
+SELECT public.sso_consume_transaction(ws, client, id, later, repeat('b', 64), repeat('e', 64), 3) FROM pf, finished;
+CREATE FUNCTION pg_temp.history() RETURNS text LANGUAGE sql AS $$
+  SELECT string_agg(h, ' ' ORDER BY h) FROM (
+    SELECT e.event_type || ':' || e.id FROM private.sso_audit_events e, finished f WHERE e.transaction_id = f.id
+    UNION ALL SELECT 'receipt:' || g.id FROM private.sso_disclosure_grants g, finished f WHERE g.transaction_id = f.id) v(h);
+$$;
+CREATE TEMP TABLE finished_history AS SELECT pg_temp.history() h;
+SELECT matches(h, '^consent.approved:\S+ receipt:\S+ transaction.consumed:\S+ transaction.created:\S+$',
+  'a finished sign-in has a receipt and three audit events') FROM finished_history;
+UPDATE private.sso_transactions SET created_at = created_at - interval '2 days', expires_at = expires_at - interval '2 days',
+  consumed_at = consumed_at - interval '2 days' WHERE id = (SELECT id FROM finished);
+SELECT pg_temp.approve_login('_after_finished', later) FROM pf;
+SELECT is((SELECT count(*)::integer FROM private.sso_transactions t, finished f WHERE t.id = f.id), 0,
+  'the clean-up removes the finished transaction');
+SELECT is(pg_temp.history(), h, 'its receipt and audit events stay unchanged') FROM finished_history;
+SELECT throws_ok($$SELECT public.sso_consume_transaction(ws, client, id, later, repeat('b', 64), repeat('e', 64), 3)
+  FROM pf, finished$$, '42501', 'sso_forbidden', 'a removed transaction cannot be used again');
+
 -- An address vouched for by another identity provider is not one we confirmed.
 do $assume$
 begin
@@ -318,6 +340,23 @@ SELECT pg_temp.name_person(ws, manager, client, '00000000-0000-4000-8000-0000000
 SELECT throws_ok($$SELECT pg_temp.login('_recycled', '00000000-0000-4000-8000-000000009308')$$,
   '42501', 'sso_email_review_required', 'an address of a deleted account is not reused by a new account');
 
+-- Each start removes at most two transactions that expired over a day ago. One
+-- statement adds all five, so it removes two of them itself.
+INSERT INTO private.sso_transactions(ws_id, client_id, request_id_hash, in_response_to, handle_hash,
+    browser_binding_hash, acs_url, policy_revision, created_at, expires_at)
+  SELECT ws, client, encode(extensions.digest(label, 'sha256'), 'hex'), label,
+    encode(extensions.digest(label, 'sha256'), 'hex'), repeat('b', 64), 'https://sp.pilot.test/acs/aBcD1234efGH', 3,
+    clock_timestamp() - age, clock_timestamp() - age + interval '4 minutes'
+  FROM pf, (VALUES ('_old1', interval '5 days'), ('_old2', interval '4 days'), ('_old3', interval '3 days'),
+    ('_old4', interval '2 days'), ('_recent', interval '23 hours')) v(label, age);
+CREATE FUNCTION pg_temp.kept() RETURNS text LANGUAGE sql AS $$
+  SELECT string_agg(t.in_response_to, ' ' ORDER BY t.expires_at) FROM private.sso_transactions t, pf
+    WHERE t.client_id = pf.client AND t.in_response_to ~ '^_(old|recent)';
+$$;
+SELECT is(pg_temp.kept(), '_old3 _old4 _recent', 'a start removes the two oldest transactions and no more');
+SELECT pg_temp.approve_login('_cleanup', later) FROM pf;
+SELECT is(pg_temp.kept(), '_recent', 'a later start removes the rest and keeps one that expired within a day');
+
 -- Signing certificates.
 CREATE FUNCTION pg_temp.cert(p text) RETURNS text LANGUAGE sql AS $$
   SELECT E'-----BEGIN CERTIFICATE-----\n' || p || E'\n-----END CERTIFICATE-----';
@@ -366,6 +405,8 @@ SELECT ok(NOT has_function_privilege(r, f, 'EXECUTE'), r || ' cannot execute ' |
     'public.sso_save_saml_client(uuid,uuid,bigint,text,text[],text,text,text,text,boolean,uuid,text)']) f;
 SELECT ok(NOT has_table_privilege(r, 'private.sso_approved_emails', 'SELECT,INSERT,UPDATE,DELETE'),
   r || ' has no direct approved_emails access') FROM unnest(ARRAY['anon', 'authenticated', 'service_role', 'sso_signer']) r;
+SELECT ok(NOT has_function_privilege(r, 'private.sso_remove_old_transactions()', 'EXECUTE'),
+  r || ' cannot execute the transaction clean-up') FROM unnest(ARRAY['anon', 'authenticated', 'service_role', 'sso_signer']) r;
 SELECT ok(NOT has_function_privilege(r, 'private.sso_email_approved(uuid,uuid,uuid)', 'EXECUTE'),
   r || ' cannot execute the address check') FROM unnest(ARRAY['anon', 'authenticated', 'service_role', 'sso_signer']) r;
 SELECT * FROM finish();

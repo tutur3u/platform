@@ -141,6 +141,8 @@ UPDATE private.sso_saml_clients
 -- Strong locks from here to the end.
 DROP TRIGGER sso_prepare_assigned_person ON private.sso_assignments;
 DROP FUNCTION private.sso_prepare_assigned_person();
+DROP TRIGGER sso_remove_old_transactions ON private.sso_transactions;
+DROP FUNCTION private.sso_remove_old_transactions();
 DROP TRIGGER sso_require_approved_email ON private.sso_transactions;
 DROP FUNCTION private.sso_require_approved_email();
 DROP FUNCTION private.sso_email_approved(uuid, uuid, uuid);
