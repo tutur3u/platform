@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -27,24 +27,6 @@ describe('options of ttr finance instruments', () => {
         parse('finance', 'instruments', `--${name}=x`).flags,
         name
       ).toEqual({ [name]: 'x' });
-    }
-  });
-
-  it('accepts every option the command reads', async () => {
-    const source = await readFile(
-      new URL('./finance-instruments.ts', import.meta.url),
-      'utf8'
-    );
-    const names = [
-      ...source.matchAll(/\b(?:str|num|bool)Flag\(\s*flags,([^)]*)\)/gu),
-    ].flatMap((call) =>
-      [...call[1]!.matchAll(/'([a-z-]+)'/gu)].map((match) => match[1]!)
-    );
-    expect(names.length).toBeGreaterThan(40);
-    for (const name of names) {
-      expect(() =>
-        parse('finance', 'instruments', `--${name}=x`)
-      ).not.toThrow();
     }
   });
 

@@ -1,54 +1,14 @@
 import type { FlagValue } from './args';
 import { argumentFlags } from './argument-flags';
+import { instrumentActions } from './finance-instruments-actions';
 
 /**
- * Options only `ttr finance instruments` reads. Elsewhere they stay unknown, so
- * a mistyped `--date` on another command is refused instead of ignored.
+ * Every option `ttr finance instruments` reads. Elsewhere its own ones stay
+ * unknown, so a mistyped `--date` on another command is refused, not ignored.
  */
-const instrumentOnlyFlags = [
-  'accept-bank-figure',
-  'active',
-  'alt-rate',
-  'changes',
-  'confidential',
-  'counterparty',
-  'coupon',
-  'coupon-anchor',
-  'coupon-rate',
-  'date',
-  'dates',
-  'dismiss',
-  'effective',
-  'effective-from',
-  'effective-to',
-  'face-value',
-  'holding-wallet',
-  'horizon',
-  'issuer',
-  'issuer-name',
-  'link-from-transaction',
-  'link-transaction',
-  'need',
-  'on',
-  'one',
-  'price-paid',
-  'product-name',
-  'purchase-date',
-  'qty',
-  'quantity',
-  'rate-table',
-  'received',
-  'ref',
-  'rollover',
-  'sale',
-  'seller',
-  'series',
-  'series-id',
-];
-
 export const instrumentArgumentFlags: ReadonlySet<string> = new Set([
   ...argumentFlags,
-  ...instrumentOnlyFlags,
+  ...Object.values(instrumentActions).flatMap(({ options }) => options.flat()),
 ]);
 
 // An option typed without a usable value is refused, not taken as left out.
