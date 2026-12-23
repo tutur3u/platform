@@ -14,7 +14,6 @@ import dayjs from 'dayjs';
 import '../dayjs-setup';
 import { completeSessionRead } from './session-complete-read';
 import {
-  addDays,
   assertGroupInWorkspace,
   DEFAULT_TIMEZONE,
   fetchAllGroups,
@@ -30,11 +29,18 @@ import {
 } from './session-schedule-data';
 import {
   addDate,
-  buildSeriesTimestamp,
+  buildMissingOccurrence,
   compareIsoDate,
+  isExpectedSeriesDate,
+  isSeriesDateInActiveInterval,
   normalizeDbTime,
 } from './session-schedule-date';
 import { summarizeNextFourWeekSchedule } from './session-schedule-summary';
+import {
+  endSeriesBefore,
+  replaceSeriesFrom,
+  takeOverCancelledSessions,
+} from './session-series-split';
 
 const SCHEDULE_SUMMARY_DAYS = 28;
 
@@ -304,56 +310,6 @@ function seriesDateBounds(series: SeriesRow, from: string, to: string) {
   if (compareIsoDate(start, end) > 0) return null;
 
   return { end, start };
-}
-
-function isSeriesDateInActiveInterval(series: SeriesRow, date: string) {
-  if (compareIsoDate(date, series.start_date) < 0) return false;
-  if (series.until_date && compareIsoDate(date, series.until_date) > 0) {
-    return false;
-  }
-
-  const daysSinceStart = dayjs(date).diff(dayjs(series.start_date), 'day');
-  if (daysSinceStart < 0) return false;
-
-  const weeksSinceStart = Math.floor(daysSinceStart / 7);
-  return weeksSinceStart % Math.max(series.interval_weeks, 1) === 0;
-}
-
-function isExpectedSeriesDate(series: SeriesRow, date: string) {
-  if (!isSeriesDateInActiveInterval(series, date)) return false;
-
-  const day = dayjs(date).day();
-  return series.days_of_week.includes(day);
-}
-
-function buildMissingOccurrence(
-  series: SeriesRow,
-  groupName: string | null,
-  date: string
-): WorkspaceUserGroupMissingSessionOccurrence {
-  const startsAt = buildSeriesTimestamp(
-    date,
-    series.start_time,
-    series.start_timezone
-  );
-  const endDate =
-    normalizeDbTime(series.end_time) <= normalizeDbTime(series.start_time)
-      ? addDate(date, 1)
-      : date;
-
-  return {
-    date,
-    description: series.description,
-    descriptionJson: series.description_json,
-    endTimezone: series.end_timezone,
-    endsAt: buildSeriesTimestamp(endDate, series.end_time, series.end_timezone),
-    groupId: series.group_id,
-    groupName,
-    seriesId: series.id,
-    startTimezone: series.start_timezone,
-    startsAt,
-    title: series.title,
-  };
 }
 
 function detachedOccurrenceKey({
@@ -1497,6 +1453,7 @@ export async function reconcileDetachedUserGroupSession({
   if (!reconciled) return null;
 
   if (match.mode === 'weekly') {
+    await takeOverCancelledSessions(match.privateDb, series);
     await materializeSeries(match.privateDb, series.id, series.until_date);
   }
 
@@ -1587,22 +1544,11 @@ export async function updateUserGroupSession({
       ) {
         throw new Error('invalid_recurrence_until');
       }
-      const { error: updateOldError } = await privateDb
-        .from('workspace_user_group_session_series')
-        .update({ until_date: addDays(splitDate, -1) })
-        .eq('id', series.id);
-      if (updateOldError) throw updateOldError;
-
-      const { data: futureRowsData, error: futureRowsError } = await privateDb
-        .from('workspace_user_group_sessions')
-        .select('*')
-        .eq('series_id', series.id)
-        .gte('recurrence_instance_date', splitDate);
-      if (futureRowsError) throw futureRowsError;
-
-      const { data: newSeriesData, error: newSeriesError } = await privateDb
-        .from('workspace_user_group_session_series')
-        .insert({
+      const { affectedRows, newSeries } = await replaceSeriesFrom({
+        day: splitDate,
+        privateDb,
+        series,
+        values: {
           days_of_week: recurrence.daysOfWeek,
           description: payload.description ?? current.description,
           description_json:
@@ -1620,14 +1566,8 @@ export async function updateUserGroupSession({
           title: payload.title ?? current.title,
           until_date: recurrence.untilDate ?? null,
           ws_id: wsId,
-        })
-        .select('*')
-        .single();
-      if (newSeriesError) throw newSeriesError;
-
-      const newSeries = newSeriesData as SeriesRow;
-      const affectedRows = (futureRowsData ?? []) as SessionRow[];
-      const retainedRows: SessionRow[] = [];
+        },
+      });
       const cancelledRows: SessionRow[] = [];
 
       for (const row of affectedRows) {
@@ -1638,7 +1578,7 @@ export async function updateUserGroupSession({
             null,
             instanceDate
           );
-          const { data: retained, error: retainedError } = await privateDb
+          const { error: retainedError } = await privateDb
             .from('workspace_user_group_sessions')
             .update({
               description: newSeries.description,
@@ -1652,11 +1592,8 @@ export async function updateUserGroupSession({
               title: newSeries.title,
             })
             .eq('ws_id', wsId)
-            .eq('id', row.id)
-            .select('*')
-            .single();
+            .eq('id', row.id);
           if (retainedError) throw retainedError;
-          retainedRows.push(retained as SessionRow);
           continue;
         }
 
@@ -1671,16 +1608,21 @@ export async function updateUserGroupSession({
         cancelledRows.push(cancelled as SessionRow);
       }
 
+      await takeOverCancelledSessions(privateDb, newSeries);
       await materializeSeries(privateDb, newSeries.id, newSeries.until_date);
 
       const { data: rowsData, error: rowsError } = await privateDb
         .from('workspace_user_group_sessions')
         .select('*')
         .eq('series_id', newSeries.id)
+        .gte('recurrence_instance_date', newSeries.start_date)
         .order('starts_at');
       if (rowsError) throw rowsError;
 
-      const rows = (rowsData ?? []) as SessionRow[];
+      const cancelledIds = new Set(cancelledRows.map((row) => row.id));
+      const rows = ((rowsData ?? []) as SessionRow[]).filter(
+        (row) => !cancelledIds.has(row.id)
+      );
       await Promise.all(
         rows.map((row) =>
           syncSessionRelations(privateDb, wsId, row.id, {
@@ -1748,12 +1690,12 @@ export async function cancelUserGroupSession({
     const splitDate =
       current.recurrence_instance_date ??
       toIsoDate(current.starts_at, current.start_timezone);
-    const { error: seriesError } = await privateDb
-      .from('workspace_user_group_session_series')
-      .update({ until_date: addDays(splitDate, -1) })
-      .eq('ws_id', wsId)
-      .eq('id', current.series_id);
-    if (seriesError) throw seriesError;
+    await endSeriesBefore({
+      day: splitDate,
+      privateDb,
+      seriesId: current.series_id,
+      wsId,
+    });
 
     const { data, error } = await privateDb
       .from('workspace_user_group_sessions')
