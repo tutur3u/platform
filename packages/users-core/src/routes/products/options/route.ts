@@ -188,24 +188,16 @@ export async function GET(request: Request, { params }: Params) {
           };
         }
 
-        if (!includeStock) {
-          const {
-            inventory_products: _inventoryProducts,
-            product_stock_changes: _productStockChanges,
-            ...catalogFields
-          } = normalized;
-          return {
-            ...catalogFields,
-            inventory_products:
-              linkOptionsByProductId?.get(normalized.id) ?? [],
-            manufacturer: normalized.inventory_manufacturers?.name ?? null,
-          };
-        }
-
-        const { inventory_products: inventoryProducts, ...fields } = normalized;
+        const {
+          inventory_products: inventoryProducts,
+          product_stock_changes: _productStockChanges,
+          ...fields
+        } = normalized;
         return {
           ...fields,
-          inventory_products: inventoryProducts ?? [],
+          inventory_products: includeStock
+            ? (inventoryProducts ?? [])
+            : (linkOptionsByProductId?.get(normalized.id) ?? []),
           manufacturer: normalized.inventory_manufacturers?.name ?? null,
         };
       }),

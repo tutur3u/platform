@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   authorizeInventoryWorkspace: vi.fn(),
   createAdminClient: vi.fn(),
   createInventoryAuditLog: vi.fn(),
+  getInventoryCatalogProducts: vi.fn(),
   getInventoryActorContext: vi.fn(),
   resolveProductManufacturerId: vi.fn(),
   validateInventoryItemWorkspaceRelations: vi.fn(),
@@ -36,7 +37,8 @@ vi.mock('@tuturuuu/inventory-core/manufacturers', () => ({
 }));
 
 vi.mock('@tuturuuu/inventory-core/product-rpc', () => ({
-  getInventoryCatalogProducts: vi.fn(),
+  getInventoryCatalogProducts: (...args: unknown[]) =>
+    mocks.getInventoryCatalogProducts(...args),
 }));
 
 vi.mock('@tuturuuu/inventory-core/relation-validation', () => ({
@@ -311,5 +313,49 @@ describe('inventory product update route', () => {
       code: 'MERGED_INVENTORY_IDENTITY',
     });
     expect(mocks.createInventoryAuditLog).not.toHaveBeenCalled();
+  });
+});
+
+describe('inventory product detail route', () => {
+  it('leaves stock changes out for users with stock permission', async () => {
+    mocks.authorizeInventoryWorkspace.mockResolvedValue({
+      ok: true,
+      value: {
+        permissions: permissionsWith([
+          'view_inventory_catalog',
+          'view_stock_quantity',
+        ]),
+        wsId: 'ws-real',
+      },
+    });
+    mocks.getInventoryCatalogProducts.mockResolvedValue({
+      count: 1,
+      data: [
+        {
+          id: 'product-1',
+          inventory_products: [{ amount: 7, min_amount: 2, price: 1200 }],
+          name: 'Demo product',
+          product_stock_changes: [
+            {
+              amount: 2,
+              beneficiary: { email: 'sam@example.invalid', full_name: 'Sam' },
+              creator: { email: 'ada@example.invalid', full_name: 'Ada' },
+            },
+          ],
+        },
+      ],
+    });
+
+    const { GET } = await import('./route');
+    const response = await GET(
+      new Request('http://localhost/api/v1/workspaces/ws/products/product-1'),
+      { params: Promise.resolve({ productId: 'product-1', wsId: 'ws-alias' }) }
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.stock).toHaveLength(1);
+    expect(body).not.toHaveProperty('stock_changes');
+    expect(JSON.stringify(body)).not.toContain('@');
   });
 });

@@ -75,6 +75,13 @@ function productWithStock() {
       },
     ],
     name: 'Coffee',
+    product_stock_changes: [
+      {
+        amount: 2,
+        beneficiary: { email: 'sam@example.invalid', full_name: 'Sam' },
+        creator: { email: 'ada@example.invalid', full_name: 'Ada' },
+      },
+    ],
   };
 }
 
@@ -127,6 +134,24 @@ describe('product options route', () => {
         }),
       ],
     });
+  });
+
+  it('leaves stock changes out for users with stock permission', async () => {
+    mocks.getPermissions.mockResolvedValue(
+      permissionsWith(['view_inventory_catalog', 'view_stock_quantity'])
+    );
+
+    const { GET } = await import('./route');
+    const response = await GET(
+      new Request(`https://app.example.com/api/v1/workspaces/${WS_ID}/options`),
+      { params: Promise.resolve({ wsId: WS_ID }) }
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.data[0].inventory_products).toHaveLength(1);
+    expect(body.data[0]).not.toHaveProperty('product_stock_changes');
+    expect(JSON.stringify(body)).not.toContain('@');
   });
 
   it('keeps stock options for users with stock permission', async () => {

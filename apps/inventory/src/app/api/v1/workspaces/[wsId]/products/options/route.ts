@@ -42,9 +42,13 @@ export async function GET(request: Request, { params }: Params) {
       const normalizedProduct = product as typeof product & {
         inventory_products?: unknown[] | null;
         inventory_manufacturers?: { id: string; name: string | null } | null;
+        product_stock_changes?: unknown[] | null;
       };
-      const { inventory_products: inventoryProducts, ...productFields } =
-        normalizedProduct;
+      const {
+        inventory_products: inventoryProducts,
+        product_stock_changes: _productStockChanges,
+        ...productFields
+      } = normalizedProduct;
 
       return {
         ...productFields,

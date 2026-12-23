@@ -205,15 +205,6 @@ export async function GET(req: Request, { params }: Params) {
       : null,
     ws_id: item.ws_id,
     created_at: item.created_at,
-    stock_changes: canViewStockQuantity
-      ? item.product_stock_changes?.map((change) => ({
-          amount: change.amount,
-          creator: change.creator,
-          beneficiary: change.beneficiary,
-          warehouse: change.warehouse,
-          created_at: change.created_at,
-        })) || []
-      : [],
   };
 
   return NextResponse.json(formattedProduct);
