@@ -23706,11 +23706,15 @@ export type Database = {
         Row: {
           actor_id: string;
           approved: boolean;
+          assignment_revision: number | null;
           attribute_names: string[];
+          claims_hash: string | null;
           client_id: string;
           created_at: string;
           id: string;
           policy_revision: number;
+          remembered: boolean;
+          session_binding_hash: string | null;
           transaction_id: string;
           ws_id: string;
         };
@@ -23718,22 +23722,30 @@ export type Database = {
         Insert: {
           actor_id: string;
           approved: boolean;
+          assignment_revision?: number | null;
           attribute_names?: string[];
+          claims_hash?: string | null;
           client_id: string;
           created_at?: string;
           id?: string;
           policy_revision: number;
+          remembered?: boolean;
+          session_binding_hash?: string | null;
           transaction_id: string;
           ws_id: string;
         };
         Update: {
           actor_id?: string;
           approved?: boolean;
+          assignment_revision?: number | null;
           attribute_names?: string[];
+          claims_hash?: string | null;
           client_id?: string;
           created_at?: string;
           id?: string;
           policy_revision?: number;
+          remembered?: boolean;
+          session_binding_hash?: string | null;
           transaction_id?: string;
           ws_id?: string;
         };
@@ -68791,6 +68803,17 @@ export type Database = {
         };
         Returns: Json;
       };
+      sso_consent_remembered: {
+        Args: {
+          p_actor_id: string;
+          p_claims_hash: string;
+          p_client_id: string;
+          p_policy_revision: number;
+          p_session_binding_hash: string;
+          p_ws_id: string;
+        };
+        Returns: boolean;
+      };
       sso_consume_transaction: {
         Args: {
           p_actor_id: string;
@@ -68894,8 +68917,10 @@ export type Database = {
           p_actor_id: string;
           p_approved: boolean;
           p_browser_binding_hash: string;
+          p_claims_hash?: string;
           p_client_id: string;
           p_policy_revision: number;
+          p_remembered?: boolean;
           p_session_binding_hash: string;
           p_transaction_id: string;
           p_ws_id: string;

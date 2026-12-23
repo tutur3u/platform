@@ -1,5 +1,6 @@
 -- Rollback of 20261223060094_sso_conflict_code.sql.
 -- Turn the SAML flag off first. The web app understands both codes.
+-- Run the rollback of 20261223060095 before it, if that migration is applied.
 -- Run it before the rollback of 20261223060093, which drops four of them. That
 -- rollback also works without this one. Whoever reapplies 20261223060093 must
 -- reapply 20261223060094 after it.

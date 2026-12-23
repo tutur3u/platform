@@ -439,7 +439,7 @@ CREATE TEMP TABLE conflict_functions(signature text PRIMARY KEY);
 INSERT INTO conflict_functions VALUES
   ('private.sso_lock_transaction(uuid,uuid,uuid,text,bigint)'),
   ('public.sso_bind_transaction(uuid,uuid,uuid,uuid,text,text,bigint)'),
-  ('public.sso_record_consent(uuid,uuid,uuid,uuid,text,text,bigint,boolean)'),
+  ('public.sso_record_consent(uuid,uuid,uuid,uuid,text,text,bigint,boolean,text,boolean)'),
   ('public.sso_finalize_issuance(uuid,uuid,uuid,uuid,bigint,uuid,bigint)'),
   ('public.sso_reject_transaction(uuid,uuid,uuid,text,uuid,bigint)'),
   ('public.sso_manage_client(uuid,uuid,uuid,bigint,text,text[],text,text[],boolean)'),

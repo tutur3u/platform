@@ -437,7 +437,7 @@ INSERT INTO definer_execute_expected VALUES
   ('public.sso_management_overview(uuid,uuid)', false, true),
   ('public.sso_metadata_certificates(uuid)', false, true),
   ('public.sso_read_own_disclosures(uuid)', true, false),
-  ('public.sso_record_consent(uuid,uuid,uuid,uuid,text,text,bigint,boolean)', false, true),
+  ('public.sso_record_consent(uuid,uuid,uuid,uuid,text,text,bigint,boolean,text,boolean)', false, true),
   ('public.sso_reject_transaction(uuid,uuid,uuid,text,uuid,bigint)', false, true),
   ('public.sso_save_saml_client(uuid,uuid,bigint,text,text[],text,text,text,text,boolean,uuid,text)', false, true),
   ('public.sso_set_assignment(uuid,uuid,uuid,uuid,bigint,boolean)', false, true),
@@ -595,7 +595,9 @@ INSERT INTO definer_added_later VALUES
   ('public.sso_assign_person(uuid,uuid,uuid,uuid,bigint,text)'),
   ('public.sso_approve_email(uuid,uuid,uuid,uuid,bigint,text)'),
   ('public.sso_register_signing_key(uuid,uuid,uuid,text,text,timestamptz,timestamptz)'),
-  ('public.sso_change_signing_key(uuid,uuid,uuid,text,bigint,text)');
+  ('public.sso_change_signing_key(uuid,uuid,uuid,text,bigint,text)'),
+  -- apps/database/supabase/migrations/20261223060095_sso_remembered_consent.sql
+  ('public.sso_consent_remembered(uuid,uuid,uuid,text,bigint,text)');
 SELECT is((SELECT count(*)::integer FROM definer_added_later l
   WHERE to_regprocedure(l.signature) IS NULL
     OR has_function_privilege('anon', to_regprocedure(l.signature), 'EXECUTE')

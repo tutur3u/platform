@@ -23,6 +23,7 @@ import {
 const ADDITIONAL_TESTS = [
   'supabase/tests/sso-signer-confirmation.sql',
   'supabase/tests/sso-pilot-readiness.sql',
+  'supabase/tests/sso-remembered-consent.sql',
 ];
 // Rehearsed inside a rolled-back transaction after the tests, as the role a
 // production rollback runs as (`postgres`, not the superuser that runs the
@@ -35,9 +36,32 @@ const CONFLICT_ROLLBACK =
   'apps/database/rollbacks/20261223060094_sso_conflict_code.rollback.sql';
 const CONFLICT_MIGRATION =
   'apps/database/supabase/migrations/20261223060094_sso_conflict_code.sql';
+const REMEMBER_ROLLBACK =
+  'apps/database/rollbacks/20261223060095_sso_remembered_consent.rollback.sql';
+const REMEMBER_MIGRATION =
+  'apps/database/supabase/migrations/20261223060095_sso_remembered_consent.sql';
+// Newest first: each entry undoes the later migrations before its own.
 const ROLLBACK_REHEARSALS = [
   {
-    file: CONFLICT_ROLLBACK,
+    files: [REMEMBER_ROLLBACK],
+    role: 'postgres',
+    removed: `to_regprocedure('public.sso_consent_remembered(uuid,uuid,uuid,text,bigint,text)') IS NULL
+      AND (SELECT count(*) = 1 AND bool_and(p.oid = to_regprocedure('public.sso_record_consent(uuid,uuid,uuid,uuid,text,text,bigint,boolean)')
+          AND p.prosecdef AND p.proconfig = ARRAY['search_path=pg_catalog, pg_temp']
+          AND p.prosrc LIKE '%PT409%' AND p.prosrc NOT LIKE '%40001%'
+          AND has_function_privilege('service_role', p.oid, 'EXECUTE')
+          AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
+          AND NOT has_function_privilege('authenticated', p.oid, 'EXECUTE'))
+        FROM pg_proc p WHERE p.proname = 'sso_record_consent')
+      AND (SELECT p.proconfig = ARRAY['search_path=pg_catalog, pg_temp'] AND p.prosrc LIKE '%SELECT g.*%'
+          AND has_function_privilege('authenticated', p.oid, 'EXECUTE')
+          AND NOT has_function_privilege('anon', p.oid, 'EXECUTE')
+        FROM pg_proc p WHERE p.oid = 'public.sso_read_own_disclosures(uuid)'::regprocedure)
+      AND NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = 'private.sso_disclosure_grants'::regclass
+        AND attname IN ('remembered', 'claims_hash', 'session_binding_hash', 'assignment_revision') AND NOT attisdropped)`,
+  },
+  {
+    files: [REMEMBER_ROLLBACK, CONFLICT_ROLLBACK],
     role: 'postgres',
     removed: `(SELECT count(*) FILTER (WHERE p.prosrc LIKE '%40001%') = 12
       AND count(*) FILTER (WHERE p.prosrc LIKE '%PT409%') = 0
@@ -51,7 +75,7 @@ const ROLLBACK_REHEARSALS = [
       WHERE n.nspname IN ('public', 'private') AND p.proname LIKE 'sso\\_%')`,
   },
   {
-    file: PILOT_ROLLBACK,
+    files: [REMEMBER_ROLLBACK, PILOT_ROLLBACK],
     role: 'postgres',
     removed: `to_regprocedure('private.sso_email_approved(uuid,uuid,uuid)') IS NULL
       AND to_regprocedure('private.sso_remove_old_transactions()') IS NULL
@@ -62,7 +86,9 @@ const ROLLBACK_REHEARSALS = [
       AND pg_get_functiondef('public.sso_signer_confirm_transaction(uuid,uuid,text)'::regprocedure) NOT LIKE '%sso_email_approved%'`,
   },
   {
-    file: 'apps/database/rollbacks/20261125073000_sso_signer_transaction_confirmation.rollback.sql',
+    files: [
+      'apps/database/rollbacks/20261125073000_sso_signer_transaction_confirmation.rollback.sql',
+    ],
     role: 'postgres',
     removed: `to_regprocedure('public.sso_signer_confirm_transaction(uuid,uuid,text)') IS NULL
       AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sso_signer')`,
@@ -148,13 +174,15 @@ const psql = (input) =>
     ],
     { encoding: 'utf8', input, timeout: 60000, maxBuffer: 4 * 1024 * 1024 }
   );
+const readSql = (file) => readFileSync(path.join(repositoryRoot, file), 'utf8');
 const rehearseRollbacks = () => {
-  for (const { file, removed, role } of ROLLBACK_REHEARSALS) {
+  for (const { files, removed, role } of ROLLBACK_REHEARSALS) {
+    const file = files.at(-1);
     const output = psql(
       `BEGIN;\nSET LOCAL ROLE ${role};\n` +
         `SELECT 'rollback-as:' || current_user || ':' || ` +
         `(SELECT rolsuper FROM pg_roles WHERE rolname = current_user)::text;\n` +
-        `${readFileSync(path.join(repositoryRoot, file), 'utf8')}\n` +
+        `${files.map(readSql).join('\n')}\n` +
         `SELECT 'rollback-removed:' || (${removed})::text;\nROLLBACK;\n`
     ).split('\n');
     if (!output.includes(`rollback-as:${role}:false`))
@@ -167,10 +195,13 @@ const rehearseRollbacks = () => {
   }
 };
 const rehearsePilotReapply = () => {
-  const read = (file) => readFileSync(path.join(repositoryRoot, file), 'utf8');
   const rehearsal = pilotReadinessRehearsal({
-    rollback: `${read(CONFLICT_ROLLBACK)}\n${read(PILOT_ROLLBACK)}`,
-    migration: `${read(PILOT_MIGRATION)}\n${read(CONFLICT_MIGRATION)}`,
+    rollback: [REMEMBER_ROLLBACK, CONFLICT_ROLLBACK, PILOT_ROLLBACK]
+      .map(readSql)
+      .join('\n'),
+    migration: [PILOT_MIGRATION, CONFLICT_MIGRATION, REMEMBER_MIGRATION]
+      .map(readSql)
+      .join('\n'),
     role: 'postgres',
   });
   assertRehearsal(psql(rehearsal.sql), rehearsal.checks);
