@@ -8,6 +8,7 @@ import {
   mockRegisteredApp,
   mocks,
   registerExchangeTestSetup,
+  useTimeBeforeBindSunset,
 } from './route-test-support';
 
 const boundary = vi.hoisted(() => ({ authorize: vi.fn(), mfa: vi.fn() }));
@@ -133,6 +134,7 @@ describe('free IEEAI exchange integration', () => {
   });
 
   it('does not accept during refresh', async () => {
+    useTimeBeforeBindSunset();
     const refresh = createAppCoordinationToken({
       userId: '11111111-1111-4111-8111-111111111111',
       targetApp: 'ieeai-stats',

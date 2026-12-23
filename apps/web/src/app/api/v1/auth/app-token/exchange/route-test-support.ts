@@ -426,6 +426,15 @@ export function registerExchangeTestSetup() {
   });
 }
 
+/**
+ * Refresh tokens without a workspace could be bound on refresh until
+ * `BIND_ON_REFRESH_SUNSET`. Tests of that period run at a time inside it.
+ */
+export function useTimeBeforeBindSunset() {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-22T12:00:00+07:00'));
+}
+
 export {
   createAdminClientMock,
   createExchangeRequest,

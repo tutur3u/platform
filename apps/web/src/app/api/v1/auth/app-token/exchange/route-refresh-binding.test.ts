@@ -12,6 +12,7 @@ import {
   mockRegisteredApp,
   mocks,
   registerExchangeTestSetup,
+  useTimeBeforeBindSunset,
   victimUserId,
   workspaceId,
 } from './route-test-support';
@@ -65,6 +66,7 @@ describe('app token exchange bind on refresh', () => {
   registerExchangeTestSetup();
 
   beforeEach(() => {
+    useTimeBeforeBindSunset();
     mockRegisteredApp(grants, 'yoola', [workspaceId]);
   });
 
