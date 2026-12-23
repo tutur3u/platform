@@ -1,9 +1,22 @@
-export const PRODUCT_NAME = 'Tuturuuu Desktop Nightly';
+export const PRODUCT_NAME = 'Tuturuuu (Nightly)';
+/**
+ * The first name of the app. The data folder and the keychain entry that
+ * protects the sign-in keep it, so a new name signs nobody out.
+ */
+export const DATA_NAME = 'Tuturuuu Desktop Nightly';
 export const BUNDLE_ID = 'com.tuturuuu.desktop';
 export const PROTOCOL_SCHEME = 'com.tuturuuu.desktop';
 
 export const APP_ORIGIN = 'https://tuturuuu.com';
 export const MEET_ORIGIN = 'https://meet.tuturuuu.com';
+
+/** Websites read brackets in a browser's name as a comment, so they go out. */
+export function browserName(userAgent: string): string {
+  return userAgent.replace(
+    `${PRODUCT_NAME.replaceAll(' ', '')}/`,
+    `${DATA_NAME.replaceAll(' ', '')}/`
+  );
+}
 
 /**
  * Persistent partition: Chromium owns the session cookies. Only identity.ts

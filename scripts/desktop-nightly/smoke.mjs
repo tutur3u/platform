@@ -5,11 +5,12 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { PRODUCT } from './app-info.mjs';
+import { DATA_NAME, PRODUCT } from './app-info.mjs';
 
 const [app, replacement, output] = process.argv
   .slice(2, 5)
@@ -131,6 +132,22 @@ async function assertStored(send) {
     throw new Error('The stored session is gone');
 }
 
+/** The sign-in depends on both, so a new app name must not change them. */
+async function assertDataPlaces() {
+  execFileSync(
+    'security',
+    ['find-generic-password', '-s', `${DATA_NAME} Safe Storage`],
+    { stdio: 'ignore' }
+  );
+  if (extra.length) return;
+  const folder = join(homedir(), 'Library/Application Support');
+  const found = (await readdir(folder)).filter((name) =>
+    name.startsWith('Tuturuuu')
+  );
+  if (found.join() !== DATA_NAME)
+    throw new Error(`Unexpected data folders: ${found.join(', ')}`);
+}
+
 const value = randomUUID();
 await mkdir(output);
 await session('shows the sign-in page and quits', async (send) => {
@@ -158,6 +175,8 @@ await session('shows the sign-in page and quits', async (send) => {
   });
   await assertStored(send);
 });
+await assertDataPlaces();
+console.log('PASS the data keeps its folder and its keychain entry');
 await session('keeps the session after a restart', assertStored);
 await rm(app, { recursive: true });
 await rename(replacement, app);

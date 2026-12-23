@@ -4,6 +4,8 @@ import test from 'node:test';
 import { BAR_APPS } from '../src/main/app-bar.ts';
 import {
   BUNDLE_ID,
+  browserName,
+  DATA_NAME,
   PRODUCT_NAME,
   PROTOCOL_SCHEME,
   SESSION_PARTITION,
@@ -25,7 +27,7 @@ const readJson = (path: string) =>
   JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 
 test('the package and the bundle carry the same identity as the code', () => {
-  assert.equal(PRODUCT_NAME, 'Tuturuuu Desktop Nightly');
+  assert.equal(PRODUCT_NAME, 'Tuturuuu (Nightly)');
   assert.equal(BUNDLE_ID, 'com.tuturuuu.desktop');
   const builder = readJson('../packaging/electron-builder.json');
   assert.equal(builder.appId, BUNDLE_ID);
@@ -37,9 +39,16 @@ test('the package and the bundle carry the same identity as the code', () => {
 // Changing any of these signs everyone out, because the session is stored under them.
 test('an update keeps the place where the sign-in is stored', () => {
   assert.equal(SESSION_PARTITION, 'persist:tuturuuu-desktop');
-  assert.equal(PRODUCT_NAME, 'Tuturuuu Desktop Nightly');
+  assert.equal(DATA_NAME, 'Tuturuuu Desktop Nightly');
   assert.equal(BUNDLE_ID, 'com.tuturuuu.desktop');
   assert.ok(isFirstPartyUrl(START_URL));
+});
+
+test('websites see the same browser name as before the app was renamed', () => {
+  assert.equal(
+    browserName('Mozilla/5.0 (X) Tuturuuu(Nightly)/0.1.3 Chrome/156.0.0.0'),
+    'Mozilla/5.0 (X) TuturuuuDesktopNightly/0.1.3 Chrome/156.0.0.0'
+  );
 });
 
 test('the Go menu opens each app of the bar and each history action', () => {

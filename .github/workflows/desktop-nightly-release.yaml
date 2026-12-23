@@ -1,7 +1,7 @@
-name: Release Desktop Nightly
-run-name: Release Desktop Nightly from ${{ inputs.expected_sha }}
+name: Release Tuturuuu (Nightly)
+run-name: Release Tuturuuu (Nightly) from ${{ inputs.expected_sha }}
 
-# Builds and signs one version of Tuturuuu Desktop Nightly. The verified files
+# Builds and signs one version of Tuturuuu (Nightly). The verified files
 # are kept as an artifact and nothing is published.
 on:
   workflow_dispatch:
@@ -61,7 +61,7 @@ jobs:
           node_modules/.bin/electron-builder --config packaging/electron-builder.json --mac dir --arm64 --publish never -c.electronDist="$RUNNER_TEMP/electron-dist"
       - name: Pack the unsigned Mac app
         id: bundle
-        run: node scripts/desktop-nightly/bundle.mjs "apps/desktop/app/release/mac-arm64/Tuturuuu Desktop Nightly.app" "$RUNNER_TEMP/desktop-nightly-unsigned"
+        run: node scripts/desktop-nightly/bundle.mjs "apps/desktop/app/release/mac-arm64/Tuturuuu (Nightly).app" "$RUNNER_TEMP/desktop-nightly-unsigned"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: desktop-nightly-unsigned
@@ -129,7 +129,7 @@ jobs:
       - name: Check the disk image and the update
         run: node scripts/desktop-nightly/verify.mjs "$RUNNER_TEMP/desktop-nightly-release" "$RUNNER_TEMP/desktop-nightly"
       - name: Start, restart and update the app
-        run: node scripts/desktop-nightly/smoke.mjs "$RUNNER_TEMP/desktop-nightly/image/Tuturuuu Desktop Nightly.app" "$RUNNER_TEMP/desktop-nightly/zip/Tuturuuu Desktop Nightly.app" "$RUNNER_TEMP/desktop-nightly-smoke"
+        run: node scripts/desktop-nightly/smoke.mjs "$RUNNER_TEMP/desktop-nightly/image/Tuturuuu (Nightly).app" "$RUNNER_TEMP/desktop-nightly/zip/Tuturuuu (Nightly).app" "$RUNNER_TEMP/desktop-nightly-smoke"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { assertInfo, IDENTIFIER, PRODUCT, VERSION } from './app-info.mjs';
+import { assertInfo, DATA_NAME, IDENTIFIER, PRODUCT, VERSION } from './app-info.mjs';
 import {
   checksums,
   FEED_URL,
@@ -126,7 +126,7 @@ test('the feed names one version with its digest, in the pinned place', async ()
   assert.equal(releases[0].version, '0.1.0');
   assert.equal(
     releases[0].updateTo.url,
-    'https://github.com/tutur3u/platform/releases/download/desktop-nightly-v0.1.0/Tuturuuu-Desktop-Nightly-macos-arm64.zip'
+    'https://github.com/tutur3u/platform/releases/download/desktop-nightly-v0.1.0/Tuturuuu-Nightly-macos-arm64.zip'
   );
   assert.equal(releases[0].updateTo.sha256, file.sha256);
   assert.equal(releases[0].updateTo.size, 7);
@@ -165,6 +165,12 @@ test('checksums refuse any other set of files', async () => {
   } finally {
     await rm(directory, { recursive: true });
   }
+});
+
+test('the app and its release check agree on where the data stays', async () => {
+  const config = await read('apps/desktop/app/src/main/config.ts');
+  assert.ok(config.includes(`PRODUCT_NAME = '${PRODUCT}'`));
+  assert.ok(config.includes(`DATA_NAME = '${DATA_NAME}'`));
 });
 
 const workflow = await read('.github/workflows/desktop-nightly-release.yaml');

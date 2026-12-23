@@ -1,4 +1,4 @@
-# Tuturuuu Desktop Nightly
+# Tuturuuu (Nightly)
 
 The Electron shell around `https://tuturuuu.com`. Its bundle ID is
 `com.tuturuuu.desktop`, separate from the Flutter app in `apps/mobile`. The

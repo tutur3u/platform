@@ -2,6 +2,8 @@ import { join } from 'node:path';
 import { app, autoUpdater, Menu, session } from 'electron';
 import { AppUse } from './app-use.ts';
 import {
+  browserName,
+  DATA_NAME,
   PRODUCT_NAME,
   PROTOCOL_SCHEME,
   SESSION_PARTITION,
@@ -51,6 +53,8 @@ function handleProtocolUrl(raw: string): void {
 }
 
 function start(): void {
+  // Electron has named the keychain entry by now.
+  app.setName(PRODUCT_NAME);
   const text = stringsFor(app.getLocale());
   hardenSession(session.fromPartition(SESSION_PARTITION), text, {
     isWanted: (contents) => appWindow?.isWanted(contents) ?? false,
@@ -84,7 +88,11 @@ function start(): void {
   setInterval(() => updater.check(), UPDATE_INTERVAL_MS);
 }
 
-app.setName(PRODUCT_NAME);
+app.setName(DATA_NAME);
+// A test run brings its own folder.
+if (!app.commandLine.hasSwitch('user-data-dir'))
+  app.setPath('userData', join(app.getPath('appData'), DATA_NAME));
+app.userAgentFallback = browserName(app.userAgentFallback);
 app.enableSandbox();
 
 if (app.requestSingleInstanceLock()) {

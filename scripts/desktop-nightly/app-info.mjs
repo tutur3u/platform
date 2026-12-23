@@ -6,7 +6,9 @@ const root = join(import.meta.dirname, '../../apps/desktop/app');
 const readJson = (path) => JSON.parse(readFileSync(join(root, path), 'utf8'));
 const builder = readJson('packaging/electron-builder.json');
 
-export const PRODUCT = 'Tuturuuu Desktop Nightly';
+export const PRODUCT = 'Tuturuuu (Nightly)';
+/** The app's first name. Its data folder and keychain entry keep it. */
+export const DATA_NAME = 'Tuturuuu Desktop Nightly';
 export const IDENTIFIER = 'com.tuturuuu.desktop';
 export const ENTITLEMENTS = join(root, 'packaging/entitlements.mac.plist');
 export const { version: VERSION } = readJson('package.json');
