@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { createMeetWorkspaceTools } from '../../meetings/workspace-tools';
 import type { MiraToolContext } from '../mira-tools';
 import {
   executeGetTransaction,
@@ -184,6 +185,53 @@ describe('assistant answers about confidential amounts', () => {
     const error = expect.stringContaining('hidden');
     expect(await executeListWallets({}, ctx)).toEqual({ error });
     expect(await executeGetSpendingSummary({}, ctx)).toEqual({ error });
+  });
+});
+
+describe('assistant answers in a meeting', () => {
+  // Meet knows the member's rights but passes no way to ask for them.
+  const ask = async (name: string, args: Row = {}) => {
+    const tools = createMeetWorkspaceTools(
+      { ...ctx, authorizeWorkspaceTools: undefined },
+      (permission) => !['manage_finance', ...granted].includes(permission)
+    );
+    return tools[name]?.execute?.(args, {
+      context: {},
+      messages: [],
+      toolCallId: 'call',
+    });
+  };
+
+  it('are complete for a member who may see them', async () => {
+    granted = SEES_ALL;
+
+    expect(await ask('list_wallets')).toMatchObject({
+      wallets: [{ balance: 203 }, { balance: 55 }],
+    });
+    expect(
+      await ask('get_transaction', { transactionId: 'secret' })
+    ).toMatchObject({
+      transaction: { amount: -777, description: 'Bonus for Lan' },
+    });
+    expect(
+      await ask('update_wallet', { balance: 1, walletId: SAFE })
+    ).toHaveProperty('success', true);
+  });
+
+  it('hide them from a member without the permission', async () => {
+    const answers = [
+      await ask('list_wallets'),
+      await ask('get_transaction', { transactionId: 'secret' }),
+      await ask('update_wallet', { balance: 1, walletId: SAFE }),
+    ];
+
+    expect(answers).toMatchObject([
+      { wallets: [{ balance: null, is_balance_hidden: true }, {}] },
+      { transaction: { amount: null, description: null } },
+      { error: expect.any(String) },
+    ]);
+    expect(JSON.stringify(answers)).not.toMatch(/203|777|Lan|payroll/u);
+    expect(updates).toEqual([]);
   });
 });
 
