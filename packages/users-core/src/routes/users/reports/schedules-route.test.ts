@@ -130,6 +130,9 @@ describe('recent delivery errors', () => {
     },
     { id: 'c', status: 'sent', error_message: null },
   ];
+  const runs = [
+    { id: 'r', status: 'failed', last_error: 'No access: x@example.invalid' },
+  ];
   async function load(...denied: string[]) {
     mocks.permissions.mockResolvedValue({
       containsPermission: (name: string) => !denied.includes(name),
@@ -143,9 +146,11 @@ describe('recent delivery errors', () => {
             }))
           : table === 'workspaces'
             ? { timezone: 'UTC' }
-            : table.startsWith('user_report_')
-              ? []
-              : null;
+            : table === 'user_report_automation_runs'
+              ? runs
+              : table.startsWith('user_report_')
+                ? []
+                : null;
       const builder = Object.assign(
         Promise.resolve({ data, error: null }),
         {} as Record<string, unknown>
@@ -167,11 +172,15 @@ describe('recent delivery errors', () => {
       context
     );
     expect(response.status).toBe(200);
-    return (await response.json()).recentDeliveries;
+    return response.json();
   }
 
   it('gives a short reason without contact details', async () => {
-    expect(await load('view_users_private_info')).toEqual([
+    const body = await load('view_users_private_info');
+    expect(body.recentRuns).toEqual([
+      { id: 'r', status: 'failed', last_error: null },
+    ]);
+    expect(body.recentDeliveries).toEqual([
       {
         id: 'a',
         status: 'failed',
@@ -188,8 +197,10 @@ describe('recent delivery errors', () => {
     ]);
   });
 
-  it('keeps the stored message with contact details', async () => {
-    expect(await load()).toEqual(attempts);
+  it('keeps the stored messages with contact details', async () => {
+    const body = await load();
+    expect(body.recentRuns).toEqual(runs);
+    expect(body.recentDeliveries).toEqual(attempts);
   });
 });
 

@@ -163,7 +163,10 @@ export async function GET(request: Request, { params }: Params) {
                 error_reason: getDeliveryErrorReason(attempt.error_message),
               }
       ),
-      recentRuns: runsResult.data ?? [],
+      // The stored error is free text; the status says if a run failed.
+      recentRuns: (runsResult.data ?? []).map((run) =>
+        canViewPrivateInfo ? run : { ...run, last_error: null }
+      ),
       workspaceTimezone: workspaceResult.data.timezone,
     });
   } catch (error) {
