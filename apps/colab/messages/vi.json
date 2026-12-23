@@ -656,6 +656,7 @@
   "lobbyTitle": "Buổi thực hành",
   "login": "Tiếp tục với Tuturuuu",
   "logout": "Đăng xuất",
+  "logoutFailed": "Chưa đăng xuất xong. Có thể bạn vẫn đang đăng nhập Colab.",
   "makeAdmin": "Đặt làm quản trị viên",
   "manageAccounts": "Quản lý tài khoản",
   "manageProfile": "Hồ sơ của tôi",

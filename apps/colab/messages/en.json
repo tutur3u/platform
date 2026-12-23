@@ -656,6 +656,7 @@
   "lobbyTitle": "Workshops",
   "login": "Continue with Tuturuuu",
   "logout": "Sign out",
+  "logoutFailed": "Sign-out didn’t finish. You may still be signed in to Colab.",
   "makeAdmin": "Make admin",
   "manageAccounts": "Manage accounts",
   "manageProfile": "My profile",

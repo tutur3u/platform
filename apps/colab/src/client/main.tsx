@@ -28,7 +28,7 @@ import {
   useCopy,
 } from './i18n';
 import { JoinRoomDialog } from './join-dialog';
-import { logout } from './logout';
+import { logoutAndLeave } from './logout';
 import { navigateWorkspace, useWorkspaceLocation } from './navigation';
 import { Structure } from './structure';
 import { Workshop } from './workshop';
@@ -106,7 +106,7 @@ function App() {
       roomId={roomId}
       identity={session.data?.identity ?? null}
       loading={session.isPending}
-      onLogout={async () => location.assign(await logout(session.data))}
+      onLogout={() => void logoutAndLeave(session.data, c)}
       onLocaleChange={(value) => changeLocale(value)}
     >
       <HostWorkshopDialog
