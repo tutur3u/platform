@@ -21,6 +21,8 @@ test(
     let calls = [];
     const runtime = await financeRuntime(t, {
       financeOrigin: origin,
+      // Three page loads together need a little over 100 calls.
+      operationBudget: 200,
       fixtureResponse: (request) =>
         signedSsrFixtureResponse(request, calls, origin, base, {
           verifiedTotp: true,

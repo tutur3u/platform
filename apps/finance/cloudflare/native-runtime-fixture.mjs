@@ -77,6 +77,7 @@ export async function financeRuntime(t, options = {}) {
   const plain = (value) => ({ type: 'plain_text', value });
   const secret = randomBytes(32).toString('hex');
   let operations = 0;
+  const operationBudget = options.operationBudget ?? 100;
   const require = createRequire(join(app, 'package.json'));
   const sdk = require('wrangler');
   const guardBindings = await startNativeAbuseGuard(t, sdk, registry);
@@ -113,7 +114,7 @@ export async function financeRuntime(t, options = {}) {
       outboundService: async (request) => {
         const url = new URL(request.url);
         if (
-          ++operations <= 100 &&
+          ++operations <= operationBudget &&
           url.origin === fixtureOrigin &&
           request.method === 'GET' &&
           url.pathname === '/api/workspaces/invitations'
@@ -124,7 +125,7 @@ export async function financeRuntime(t, options = {}) {
           headers.append('Set-Cookie', 'fixture_second=2; Path=/');
           return new Response('reserved Web owner', { status: 202, headers });
         }
-        if (operations <= 100 && options.fixtureResponse) {
+        if (operations <= operationBudget && options.fixtureResponse) {
           const response = await options.fixtureResponse(request);
           if (response) return response;
         }

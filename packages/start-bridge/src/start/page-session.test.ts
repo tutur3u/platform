@@ -68,6 +68,9 @@ const decode = (value: string): string =>
  */
 const login = (user = 'ann', session = 's1', credential = 'c1', aal = 'aal1') =>
   `${LOGIN}=${encode([user, session, credential, aal].join('_'))}`;
+/** A login whose second step was completed at `time`, in Unix seconds. */
+const stepped = (credential: string, time: number) =>
+  login('ann', 's1', credential, `aal2_${time}`);
 
 const contacts: NextProxy = async (request) => {
   const session = await refreshAppSessionForRequest(request, {
@@ -196,12 +199,15 @@ beforeEach(() => {
     if (value !== received) request.cookies.set(LOGIN, encode(value));
     const res = NextResponse.next({ request });
     if (value !== received) res.cookies.set(LOGIN, encode(value));
-    const [sub, session_id, , aal] = value.split('_');
+    const [sub, session_id, , aal, step] = value.split('_');
     const now = Math.floor(Date.now() / 1000);
     return {
       claims: sub
         ? {
             aal,
+            ...(step
+              ? { amr: [{ method: 'totp', timestamp: Number(step) }] }
+              : {}),
             exp: now + 600,
             iat: now,
             ...(session_id ? { session_id } : {}),
@@ -258,7 +264,27 @@ describe.each(apps)('the page of a verified session in %s', (_, from) => {
     expect(next.session).toBe(first.session);
     expect(next.access).not.toBe(first.access);
   });
+
+  it('stays the same across renewals after a second step', async () => {
+    const first = await enter(stepped('c1', 1_700_000_000), from);
+    // A renewal keeps the time of the second step.
+    expect(await revisit(stepped('expired', 1_700_000_000), from)).toEqual(
+      first
+    );
+    expect(await revisit(stepped('c2', 1_700_000_000), from)).toEqual(first);
+  });
 });
+
+// An app that forwards only the login cookie issues no proof of the step.
+it.each(apps.filter(([, from]) => from.proxy !== workspaceProxy))(
+  'changes only its access when the second step is repeated in %s',
+  async (_, from) => {
+    const first = await enter(stepped('c1', 1_700_000_000), from);
+    const next = await revisit(stepped('c2', 1_700_000_900), from);
+    expect(next.session).toBe(first.session);
+    expect(next.access).not.toBe(first.access);
+  }
+);
 
 describe('an address change only the page proxy verified', () => {
   const change = (from: App, headers?: Record<string, string>) =>
