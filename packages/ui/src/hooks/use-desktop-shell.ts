@@ -6,11 +6,13 @@ import { useSyncExternalStore } from 'react';
 const DESKTOP_SHELL_ATTRIBUTE = 'data-desktop-shell';
 
 /**
- * True when the desktop app draws its own parts beside the page. For layout
- * only: anyone can set the attribute, so it must never decide access.
+ * True when the desktop app draws the apps beside the page, the same test as
+ * the stylesheet's. For layout only: anyone can set the attribute, so it must
+ * never decide access.
  */
 export function isInDesktopShell(): boolean {
-  return document.documentElement.hasAttribute(DESKTOP_SHELL_ATTRIBUTE);
+  const drawn = document.documentElement.getAttribute(DESKTOP_SHELL_ATTRIBUTE);
+  return drawn?.split(/\s+/).includes('apps') ?? false;
 }
 
 function subscribe(onChange: () => void) {

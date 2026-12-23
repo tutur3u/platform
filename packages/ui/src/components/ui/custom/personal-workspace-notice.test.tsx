@@ -13,11 +13,11 @@ vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));
 const NOTE = 'personal_workspace_collaboration_note';
 const root = document.documentElement;
 
-function Both() {
+function Both({ wsId = 'ws-1' }: { wsId?: string }) {
   return (
     <>
-      <PersonalWorkspaceToast />
-      <PersonalWorkspaceNotice />
+      <PersonalWorkspaceToast wsId={wsId} />
+      <PersonalWorkspaceNotice wsId={wsId} />
     </>
   );
 }
@@ -57,9 +57,37 @@ describe('PersonalWorkspaceNotice', () => {
     expect(mocks.toastInfo).not.toHaveBeenCalled();
   });
 
+  it('still shows for a second account on the same computer', () => {
+    root.setAttribute('data-desktop-shell', 'apps');
+    const first = render(<Both wsId="ws-1" />);
+    act(() => screen.getByRole('button', { name: 'close' }).click());
+    first.unmount();
+    render(<Both wsId="ws-2" />);
+    expect(screen.getByText(NOTE)).toBeInTheDocument();
+  });
+
+  it('shows and closes when the browser blocks storage', () => {
+    root.setAttribute('data-desktop-shell', 'apps');
+    const blocked = vi.spyOn(window, 'localStorage', 'get');
+    blocked.mockImplementation(() => {
+      throw new DOMException('Blocked', 'SecurityError');
+    });
+    render(<Both />);
+    act(() => screen.getByRole('button', { name: 'close' }).click());
+    expect(screen.queryByText(NOTE)).toBeNull();
+    blocked.mockRestore();
+  });
+
+  it('keeps the website toast when the app does not draw the apps', () => {
+    root.setAttribute('data-desktop-shell', 'titlebar');
+    render(<Both />);
+    expect(screen.queryByText(NOTE)).toBeNull();
+    expect(mocks.toastInfo).toHaveBeenCalledTimes(1);
+  });
+
   it('follows the attribute when the app sets it again', async () => {
     root.setAttribute('data-desktop-shell', 'apps');
-    render(<PersonalWorkspaceNotice />);
+    render(<PersonalWorkspaceNotice wsId="ws-1" />);
     act(() => root.removeAttribute('data-desktop-shell'));
     await waitFor(() => expect(screen.queryByText(NOTE)).toBeNull());
     act(() => root.setAttribute('data-desktop-shell', 'apps'));
@@ -68,6 +96,6 @@ describe('PersonalWorkspaceNotice', () => {
 
   it('renders nothing on the server', () => {
     root.setAttribute('data-desktop-shell', 'apps');
-    expect(renderToString(<PersonalWorkspaceNotice />)).toBe('');
+    expect(renderToString(<PersonalWorkspaceNotice wsId="ws-1" />)).toBe('');
   });
 });

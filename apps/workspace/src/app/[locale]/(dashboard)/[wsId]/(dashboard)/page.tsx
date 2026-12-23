@@ -116,7 +116,9 @@ export default async function WorkspaceHomePage({ params }: Props) {
       <MiraDashboardClient
         currentUser={currentUser}
         initialAssistantName={DEFAULT_ASSISTANT_NAME}
-        notice={workspace.personal ? <PersonalWorkspaceNotice /> : null}
+        notice={
+          workspace.personal ? <PersonalWorkspaceNotice wsId={wsId} /> : null
+        }
         wsId={wsId}
       />
     </>

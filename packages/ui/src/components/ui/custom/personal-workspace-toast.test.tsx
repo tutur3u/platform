@@ -27,13 +27,13 @@ describe('PersonalWorkspaceToast', () => {
   });
 
   it('renders nothing in the dashboard body', () => {
-    const { container } = render(<PersonalWorkspaceToast />);
+    const { container } = render(<PersonalWorkspaceToast wsId="ws-1" />);
 
     expect(container).toBeEmptyDOMElement();
   });
 
   it('shows a persistent dismissable Sonner toast when the notice has not been dismissed', async () => {
-    render(<PersonalWorkspaceToast />);
+    render(<PersonalWorkspaceToast wsId="ws-1" />);
 
     await waitFor(() => expect(mocks.toastInfo).toHaveBeenCalledTimes(1));
 
@@ -48,16 +48,16 @@ describe('PersonalWorkspaceToast', () => {
     );
   });
 
-  it('does not show a toast after the notice has been dismissed', async () => {
+  it('honours a notice closed before the key named the workspace', async () => {
     window.localStorage.setItem(STORAGE_KEY, 'true');
 
-    render(<PersonalWorkspaceToast />);
+    render(<PersonalWorkspaceToast wsId="ws-1" />);
 
     await waitFor(() => expect(mocks.toastInfo).not.toHaveBeenCalled());
   });
 
   it('persists dismissal when the toast is dismissed', async () => {
-    render(<PersonalWorkspaceToast />);
+    render(<PersonalWorkspaceToast wsId="ws-1" />);
 
     await waitFor(() => expect(mocks.toastInfo).toHaveBeenCalledTimes(1));
 
@@ -66,6 +66,6 @@ describe('PersonalWorkspaceToast', () => {
     };
     toastOptions.onDismiss?.();
 
-    expect(window.localStorage.getItem(STORAGE_KEY)).toBe('true');
+    expect(window.localStorage.getItem(`${STORAGE_KEY}:ws-1`)).toBe('true');
   });
 });

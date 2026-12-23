@@ -11,11 +11,11 @@ import {
 
 const TOAST_ID = 'personal-workspace-collaboration-notice';
 
-export function PersonalWorkspaceToast() {
+export function PersonalWorkspaceToast({ wsId }: { wsId: string }) {
   const t = useTranslations('common');
 
   useEffect(() => {
-    if (isPersonalWorkspaceNoticeDismissed()) return;
+    if (isPersonalWorkspaceNoticeDismissed(wsId)) return;
     // The desktop app shows this notice in the page (PersonalWorkspaceNotice).
     if (isInDesktopShell()) return;
 
@@ -24,9 +24,9 @@ export function PersonalWorkspaceToast() {
       dismissible: true,
       duration: Number.POSITIVE_INFINITY,
       id: TOAST_ID,
-      onDismiss: persistPersonalWorkspaceNoticeDismissal,
+      onDismiss: () => persistPersonalWorkspaceNoticeDismissal(wsId),
     });
-  }, [t]);
+  }, [t, wsId]);
 
   return null;
 }

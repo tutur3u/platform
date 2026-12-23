@@ -8,9 +8,9 @@ import type { ComponentType, ReactNode } from 'react';
 import { useLazyClientComponent } from '@/hooks/use-lazy-client-component';
 import { preloadTaskDialogManager } from './task-dialog-manager-loader';
 
-type PersonalWorkspaceCollaborationBannerComponent = ComponentType<
-  Record<string, never>
->;
+type PersonalWorkspaceCollaborationBannerComponent = ComponentType<{
+  wsId: string;
+}>;
 
 interface DashboardWorkspaceProvidersProps {
   children: ReactNode;
@@ -50,7 +50,7 @@ export function DashboardWorkspaceProviders({
       >
         <TaskDialogProvider isPersonalWorkspace={isPersonalWorkspace}>
           {PersonalWorkspaceCollaborationBanner && (
-            <PersonalWorkspaceCollaborationBanner />
+            <PersonalWorkspaceCollaborationBanner wsId={wsId} />
           )}
           {children}
           {TaskDialogManager && <TaskDialogManager wsId={wsId} />}

@@ -16,12 +16,12 @@ import {
  * takes its own room above Mira, so it never covers the message box. The
  * website shows the same notice as a toast (PersonalWorkspaceToast).
  */
-export function PersonalWorkspaceNotice() {
+export function PersonalWorkspaceNotice({ wsId }: { wsId: string }) {
   const t = useTranslations('common');
   const inDesktopShell = useInDesktopShell();
   const [dismissed, setDismissed] = useState(false);
 
-  if (!inDesktopShell || dismissed || isPersonalWorkspaceNoticeDismissed())
+  if (!inDesktopShell || dismissed || isPersonalWorkspaceNoticeDismissed(wsId))
     return null;
 
   return (
@@ -34,7 +34,7 @@ export function PersonalWorkspaceNotice() {
             aria-label={t('close')}
             className="-my-1 shrink-0"
             onClick={() => {
-              persistPersonalWorkspaceNoticeDismissal();
+              persistPersonalWorkspaceNoticeDismissal(wsId);
               setDismissed(true);
             }}
             size="icon"
