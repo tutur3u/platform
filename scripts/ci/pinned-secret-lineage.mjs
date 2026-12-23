@@ -10,6 +10,9 @@
 // - every version from `versionId` back to `copyId` is a pure secret write;
 // - the copy runs what `originalId` runs: same code, bindings and runtime;
 // - every version from `originalId` back to `uploadId` is a pure secret write.
+// The provider can give a copy another code mark (`etag`) than its original
+// although every code module is the same. Such a record names both marks in
+// `codeMarks`, and then only that exact pair, in that order, is the same code.
 // Versions between the original and the copy never lead to the serving one.
 //
 // The provider shows secrets by name and type only, so a changed value stays
@@ -41,6 +44,12 @@ export const PINNED_LINEAGES = Object.freeze({
     copyId: '0d4cd5a6-4399-482e-9179-53a8247009cc',
     originalId: '2f109303-6d07-4e90-b26f-52e1b62523bd',
     uploadId: '2f109303-6d07-4e90-b26f-52e1b62523bd',
+    // Every code module of both versions was compared byte for byte.
+    codeMarks: Object.freeze({
+      copy: '7ae4bdf28e0064447d4d1e96db5f81dcaa7aadc4f39b5e07091ee84ab5fb69a4',
+      original:
+        'c586b3194b3e25da587429296157bccdb3666cb2126bd975fba8f20da136802d',
+    }),
     until: UNTIL,
   }),
 });
@@ -101,14 +110,28 @@ function copiedRuntime(copy, original) {
   return runtime;
 }
 
+/**
+ * Same script. A record without `codeMarks` needs equal code marks; one with
+ * them needs exactly the two it names. Every other field must be equal.
+ */
+function sameScript(copy, original, codeMarks) {
+  const [made, source] = [scriptOf(copy), scriptOf(original)];
+  if (codeMarks) {
+    if (made.etag !== codeMarks.copy || source.etag !== codeMarks.original)
+      return false;
+    made.etag = source.etag;
+  }
+  return isDeepStrictEqual(made, source);
+}
+
 /** `copy` runs exactly what `original` runs. */
-function assertCopy(copy, original) {
+function assertCopy(copy, original, codeMarks) {
   for (const version of [copy, original])
     assert.ok(
       known(version, VERSION) && known(version.resources, RESOURCES),
       FAIL.shape
     );
-  assert.ok(isDeepStrictEqual(scriptOf(copy), scriptOf(original)), FAIL.script);
+  assert.ok(sameScript(copy, original, codeMarks), FAIL.script);
   assert.ok(
     plain(original.resources.script_runtime) &&
       isDeepStrictEqual(
@@ -151,11 +174,11 @@ export async function lineageProblem({ lineage, items, readVersion }) {
     });
   };
   try {
-    const { versionId, copyId, originalId, uploadId } = lineage;
+    const { versionId, copyId, originalId, uploadId, codeMarks } = lineage;
     await secretsOnly(versionId, copyId);
     const [copy, original] = [await read(copyId), await read(originalId)];
     assert.ok(copy?.id === copyId && original?.id === originalId, FAIL.shape);
-    assertCopy(copy, original);
+    assertCopy(copy, original, codeMarks);
     await secretsOnly(originalId, uploadId);
     return undefined;
   } catch (error) {

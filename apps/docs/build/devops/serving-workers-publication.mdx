@@ -143,7 +143,9 @@ not name. Workspace's pin therefore carries one recorded history from
 secrets were written on, and the upload it copies. The publisher accepts it only
 until 31 December 2026 and only if Cloudflare's answers prove it: every version
 back to the copy is a pure secret write, and the copy has the same code,
-bindings and runtime as the upload. Any later version refuses. Cloudflare doesn't
+bindings and runtime as the upload. Cloudflare can give a copy another code mark
+(`etag`) although every code module is the same; the record then names both marks,
+and only that exact pair is accepted. Any later version refuses. Cloudflare doesn't
 show a changed secret value, so the check can't see it. Remove the record and
 its pin after the first good release.
 

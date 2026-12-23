@@ -231,6 +231,24 @@ test('a history that is not the recorded one is refused', async () => {
   }
 });
 
+test('a recorded pair of code marks is the only one accepted', async () => {
+  const worker = 'tuturuuu-workspace';
+  const { codeMarks, ...lineage } = PINNED_LINEAGES[worker];
+  const { copy, original } = codeMarks;
+  for (const marks of [
+    undefined,
+    { copy, original: copy },
+    { copy: original, original },
+    { copy: original, original: copy },
+    { copy: 'e2', original },
+    { copy, original: 'e2' },
+  ]) {
+    const fixture = state(worker);
+    fixture.versions = history({ ...lineage, codeMarks: marks });
+    await refused(fixture, 'pinned-copy-script');
+  }
+});
+
 test('the hard expiry, a second claim and a failed read refuse', async () => {
   const [worker] = workers;
   assert.equal(ACK_EXPIRY_MS, Date.parse('2026-12-31T00:00:00Z'));

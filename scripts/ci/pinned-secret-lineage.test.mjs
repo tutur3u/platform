@@ -19,10 +19,16 @@ import { harness, SERVING, SHA } from './serving-workers.fixture.mjs';
 import { publish, SERVING_WORKERS } from './serving-workers.mjs';
 
 const made = { versionId: id(16), copyId: id(14), originalId: id(11) };
-/** The original is a secret write on the upload, or the upload itself. */
+/**
+ * The original is a secret write on the upload, or the upload itself, with one
+ * code mark for both versions or with a recorded pair of marks.
+ */
+const codeMarks = { copy: 'mark-copy', original: 'mark-original' };
 const records = [
   { ...made, uploadId: id(10) },
   { ...made, originalId: id(10), uploadId: id(10) },
+  { ...made, uploadId: id(10), codeMarks },
+  { ...made, originalId: id(10), uploadId: id(10), codeMarks },
 ];
 
 async function check(lineage, versions, options = {}) {
@@ -55,7 +61,9 @@ test('a recorded history is proven without reading the versions beside it', asyn
 
 test('every record names its versions in full and ends with the year', () => {
   const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
-  for (const { until, ...ids } of Object.values(PINNED_LINEAGES)) {
+  for (const { until, codeMarks: _marks, ...ids } of Object.values(
+    PINNED_LINEAGES
+  )) {
     assert.equal(until, ACK_EXPIRY_MS);
     assert.deepEqual(Object.keys(ids).sort(), [
       'copyId',
@@ -65,6 +73,92 @@ test('every record names its versions in full and ends with the year', () => {
       'versionId',
     ]);
     for (const value of Object.values(ids)) assert.match(value, uuid);
+  }
+});
+
+test('only one record names a pair of code marks, in full', () => {
+  const pairs = Object.entries(PINNED_LINEAGES).filter(
+    ([, { codeMarks: marks }]) => marks !== undefined
+  );
+  assert.deepEqual(
+    pairs.map(([worker]) => worker),
+    ['tuturuuu-workspace']
+  );
+  const [[, { codeMarks: marks }]] = pairs;
+  assert.deepEqual(Object.keys(marks).sort(), ['copy', 'original']);
+  assert.notEqual(marks.copy, marks.original);
+  for (const mark of Object.values(marks))
+    assert.match(mark, /^[0-9a-f]{64}$/u);
+  assert.ok(Object.isFrozen(marks));
+});
+
+test('a recorded pair of code marks accepts that pair alone', async () => {
+  const lineages = records.filter((lineage) => lineage.codeMarks);
+  assert.equal(lineages.length, 2);
+  // The code mark of each side: the copy with the secret writes on it, and the
+  // original with the upload under it.
+  const cases = {
+    'a changed module in the copy': ['mark-other', 'mark-original'],
+    'a changed module in the original': ['mark-copy', 'mark-other'],
+    'the pair the other way round': ['mark-original', 'mark-copy'],
+    'the mark of the copy on both': ['mark-copy', 'mark-copy'],
+    'the mark of the original on both': ['mark-original', 'mark-original'],
+    'one unknown mark on both': ['mark-other', 'mark-other'],
+  };
+  for (const lineage of lineages) {
+    assert.equal((await check(lineage, history(lineage))).problem, undefined);
+    for (const [name, [copy, original]] of Object.entries(cases)) {
+      const versions = history({ ...lineage, codeMarks: { copy, original } });
+      const { problem } = await check(lineage, versions);
+      assert.equal(problem, 'pinned-copy-script', name);
+    }
+    // The record must name both marks; without them they must be equal.
+    for (const marks of [
+      undefined,
+      {},
+      { copy: codeMarks.copy },
+      { original: codeMarks.original },
+    ]) {
+      const { problem } = await check(
+        { ...lineage, codeMarks: marks },
+        history(lineage)
+      );
+      assert.equal(problem, 'pinned-copy-script');
+    }
+  }
+});
+
+test('a recorded pair of code marks excuses no missing mark', async () => {
+  const lineage = records.at(-1);
+  for (const versionId of [lineage.copyId, lineage.originalId])
+    for (const etag of [undefined, null, '']) {
+      const versions = history(lineage);
+      find(versions, versionId).resources.script.etag = etag;
+      const { problem } = await check(lineage, versions);
+      assert.match(problem ?? 'accepted', /-script$/u);
+    }
+});
+
+test('a recorded pair of code marks excuses no other original', async () => {
+  const lineage = records.at(-1);
+  // Everything else about the other original is the same.
+  const versions = history(lineage);
+  const other = structuredClone(find(versions, lineage.originalId));
+  Object.assign(other, { id: id(9), number: 9 });
+  versions.push(other);
+  const named = { ...lineage, originalId: id(9), uploadId: id(9) };
+  assert.equal((await check(named, versions)).problem, undefined);
+  other.resources.script.etag = 'mark-other';
+  assert.equal((await check(named, versions)).problem, 'pinned-copy-script');
+});
+
+test('a recorded pair of code marks does not reach the secret writes', async () => {
+  const lineage = records.at(-1);
+  for (const versionId of [lineage.versionId, id(15)]) {
+    const versions = history(lineage);
+    find(versions, versionId).resources.script.etag = codeMarks.original;
+    const { problem } = await check(lineage, versions);
+    assert.equal(problem, 'secret-baseline-script');
   }
 });
 
