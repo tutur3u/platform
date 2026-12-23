@@ -1,6 +1,7 @@
 import { BlockList, isIP } from 'node:net';
+import { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import type { CommandLine, Session } from 'electron';
+import { type CommandLine, ipcMain, type Session } from 'electron';
 import { FIRST_PARTY_HOSTS } from './config.ts';
 
 /** Addresses of this computer, its local networks and special uses. */
@@ -50,13 +51,45 @@ export function isLocalAddress(address: string): boolean {
   );
 }
 
+/** Tunnels lead to a far network, and macOS doesn't count them as local. */
+const TUNNEL = /^(?:utun|ipsec|ppp|tun|tap|wg)/;
+
+/**
+ * Whether an address is in a network this Mac is on now, also when the address
+ * is public, as in most IPv6 networks at home. Read anew each time, because
+ * the Mac moves between networks.
+ */
+export function isOnOwnNetwork(
+  address: string,
+  interfaces: ReturnType<typeof networkInterfaces> = networkInterfaces()
+): boolean {
+  const kind = isIP(address);
+  if (kind === 0 || (kind === 4 && DEVICE_TESTS.check(address, 'ipv4')))
+    return false;
+  const own = new BlockList();
+  for (const [name, entries = []] of Object.entries(interfaces)) {
+    if (TUNNEL.test(name)) continue;
+    for (const { cidr, family } of entries) {
+      const [network, bits] = cidr?.split('/') ?? [];
+      if (network && bits)
+        own.addSubnet(
+          network,
+          Number(bits),
+          family === 'IPv4' ? 'ipv4' : 'ipv6'
+        );
+    }
+  }
+  return own.check(address, kind === 4 ? 'ipv4' : 'ipv6');
+}
+
 /**
  * Whether a request would leave for this computer or a network it is on. The
  * address decides, and for a name also where the name leads.
  */
 export async function isLocalTarget(
   raw: string,
-  resolve: (host: string) => Promise<readonly string[]>
+  resolve: (host: string) => Promise<readonly string[]>,
+  isNear: (address: string) => boolean = isOnOwnNetwork
 ): Promise<boolean> {
   if (!URL.canParse(raw)) return true;
   const url = new URL(raw);
@@ -66,13 +99,16 @@ export async function isLocalTarget(
   if (isIP(host))
     return (
       isLocalAddress(host) ||
+      isNear(host) ||
       (isIP(host) === 4 && DEVICE_TESTS.check(host, 'ipv4'))
     );
   if (LOCAL_NAME.test(host)) return true;
   if (FIRST_PARTY_HOSTS.has(host)) return false;
   // Without an answer there is no address to reach.
   const addresses = await resolve(host).catch(() => []);
-  return addresses.some(isLocalAddress);
+  return addresses.some(
+    (address) => isLocalAddress(address) || isNear(address)
+  );
 }
 
 /**
@@ -86,7 +122,7 @@ export function neverListenForDevices(commandLine: CommandLine): void {
 }
 
 /**
- * Keeps web pages off the local network, so macOS never asks the person for
+ * Keeps web pages off the local network, so macOS doesn't ask the person for
  * access to it. The web apps need public addresses only.
  */
 export function keepOffLocalNetwork(session: Session): void {
@@ -97,6 +133,10 @@ export function keepOffLocalNetwork(session: Session): void {
       (cancel) => answer({ cancel }),
       () => answer({ cancel: true })
     );
+  });
+  // A call names its other side in one step, so the guard waits for the answer.
+  ipcMain.on('network:is-near', (event, address: unknown) => {
+    event.returnValue = typeof address !== 'string' || isOnOwnNetwork(address);
   });
   session.registerPreloadScript({
     type: 'frame',

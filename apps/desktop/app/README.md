@@ -60,13 +60,15 @@ Run these in this directory, on a host where builds are allowed.
   Tasks only after a first visit. `app-use.json` counts visits per workspace;
   signing out deletes it.
 - **Local network** (`local-network.ts`, `webrtc-guard.cts`): web pages reach
-  public addresses only, so macOS never asks for access to the local network.
-  Every request is checked by its address, and a name also by where it leads.
-  Calls use the public interface, and a guard in the page drops local call
-  servers and local addresses of the other side; Meet's servers at Cloudflare
-  stay. Chromium's own search for devices nearby (Bonjour) is off, because it
-  starts with a page's first call and makes macOS ask. The guard stops ordinary
-  pages, not hostile code: a frame has a WebRTC of its own.
+  public addresses only, so macOS does not ask for access to the local network.
+  Every request is checked by its address, and a name also by where it leads. A
+  public address counts as local while this Mac is in the same network, which is
+  how most IPv6 networks at home work. Calls use the public interface. A guard
+  in the page keeps only Meet's servers at Cloudflare and drops local addresses
+  of the other side; it asks the main process which networks this Mac is on.
+  Chromium's own search for devices nearby (Bonjour) is off, because it starts
+  with a page's first call and makes macOS ask. The guard stops ordinary pages,
+  not hostile code: a frame has a WebRTC of its own.
 - **App bar** (`app-bar.ts`, `bar-view.ts`, `bar.cts`): the column of apps on
   the left belongs to the app, so no page load moves it. Its page has no script,
   no network and its own session in memory. It can name one app from a fixed

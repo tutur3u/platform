@@ -202,6 +202,10 @@ export const contextBridge = {
     args: unknown[];
   }) => script.func(...script.args),
 };
+export const ipcMain = new EventEmitter();
+export const ipcRenderer = {
+  sendSync: (_channel: string, ..._given: unknown[]): unknown => undefined,
+};
 export const nativeTheme = { shouldUseDarkColors: false };
 export const shell = { openExternal: async () => {} };
 export const app = Object.assign(new EventEmitter(), {

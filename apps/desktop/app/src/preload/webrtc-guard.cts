@@ -1,12 +1,17 @@
-const { contextBridge } = require('electron') as typeof import('electron');
+const { contextBridge, ipcRenderer } =
+  require('electron') as typeof import('electron');
 
 /**
  * Runs in the page itself, before its own scripts, and so uses nothing from
- * outside. WebRTC may talk to public addresses and to the servers Meet uses.
+ * outside. WebRTC may talk to the servers Meet uses and to public addresses
+ * that are not in a network this Mac is on; only the main process knows those.
  * It keeps ordinary pages off the local network; it is no wall against hostile
  * code, which could take a fresh copy from a frame.
  */
-function guardWebRtc(servers: readonly string[]): void {
+function guardWebRtc(
+  servers: readonly string[],
+  isNear: (address: string) => boolean
+): void {
   // Its connections pass the check of requests, and no web app uses it.
   Reflect.deleteProperty(globalThis, 'WebTransport');
   const Native = globalThis.RTCPeerConnection;
@@ -33,10 +38,12 @@ function guardWebRtc(servers: readonly string[]): void {
   const isGoodServer = (url: string): boolean => {
     const host = /^(?:stun|turn)s?:(?:\[([^\]]+)\]|([^:?]+))/i.exec(url);
     const name = (host?.[1] ?? host?.[2] ?? '').toLowerCase();
-    return servers.includes(name) || isPublic(name);
+    return servers.includes(name);
   };
-  const isGoodCandidate = (line: string): boolean =>
-    isPublic(line.replace(/^a=/, '').split(' ')[4] ?? '');
+  const isGoodCandidate = (line: string): boolean => {
+    const address = line.replace(/^a=/, '').split(' ')[4] ?? '';
+    return isPublic(address) && !isNear(address);
+  };
 
   const clean = (config?: RTCConfiguration): RTCConfiguration | undefined =>
     config?.iceServers
@@ -92,5 +99,10 @@ function guardWebRtc(servers: readonly string[]): void {
 
 contextBridge.executeInMainWorld({
   func: guardWebRtc,
-  args: [['stun.cloudflare.com', 'turn.cloudflare.com']],
+  args: [
+    ['stun.cloudflare.com', 'turn.cloudflare.com'],
+    // Anything but a clear no keeps the address out.
+    (address: string) =>
+      ipcRenderer.sendSync('network:is-near', address) !== false,
+  ],
 });

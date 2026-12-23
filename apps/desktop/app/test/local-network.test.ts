@@ -2,11 +2,6 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRequire, registerHooks } from 'node:module';
 import test from 'node:test';
-import {
-  isLocalAddress,
-  isLocalTarget,
-  neverListenForDevices,
-} from '../src/main/local-network.ts';
 
 const fake = new URL('./fake-electron.ts', import.meta.url).href;
 registerHooks({
@@ -14,6 +9,85 @@ registerHooks({
     specifier === 'electron'
       ? { url: fake, format: 'module-typescript', shortCircuit: true }
       : next(specifier, context),
+});
+const {
+  isLocalAddress,
+  isLocalTarget,
+  isOnOwnNetwork,
+  keepOffLocalNetwork,
+  neverListenForDevices,
+} = await import('../src/main/local-network.ts');
+const { ipcMain, ipcRenderer } = await import('./fake-electron.ts');
+
+/** A Mac at home with public IPv6 addresses, a tunnel and a proxy tool. */
+const AT_HOME = Object.fromEntries(
+  [
+    ['lo0', '::1/128', 'IPv6'],
+    ['en0', '192.168.1.5/24', 'IPv4'],
+    ['en0', '2001:db8:1:1::10/64', 'IPv6'],
+    ['en5', '198.18.0.1/15', 'IPv4'],
+    ['utun4', '2001:db8:9::1/48', 'IPv6'],
+  ].reduce(
+    (cards, [name = '', cidr = '', family]) =>
+      cards.set(name, [...(cards.get(name) ?? []), { cidr, family }]),
+    new Map<string, object[]>()
+  )
+) as unknown as Parameters<typeof isOnOwnNetwork>[1];
+
+test('a public address in a network of this Mac counts as near', async () => {
+  const isNear = (address: string) => isOnOwnNetwork(address, AT_HOME);
+  for (const address of [
+    '2001:db8:1:1::99',
+    '2001:db8:1:1::10',
+    '2001:0DB8:0001:0001:ffff::1',
+    '192.168.1.77',
+  ])
+    assert.equal(isNear(address), true, address);
+  for (const address of [
+    '2001:db8:1:2::99',
+    '2606:4700::1111',
+    '1.1.1.1',
+    // Behind a tunnel, and what a proxy tool answers for every name.
+    '2001:db8:9::5',
+    '198.18.0.7',
+    'nas.local',
+    '',
+  ])
+    assert.equal(isNear(address), false, address);
+
+  const names: Record<string, string[]> = {
+    'camera.example.com': ['2001:db8:1:1::99'],
+    'cdn.example.com': ['2606:4700::1111'],
+  };
+  const isLocal = (url: string) =>
+    isLocalTarget(url, async (host) => names[host] ?? [], isNear);
+  for (const url of [
+    'https://[2001:db8:1:1::99]/',
+    'wss://[2001:db8:1:1::99]:9/',
+    'https://camera.example.com/a.png',
+  ])
+    assert.equal(await isLocal(url), true, url);
+  for (const url of [
+    'https://[2001:db8:1:2::99]/',
+    'https://cdn.example.com/a.png',
+  ])
+    assert.equal(await isLocal(url), false, url);
+});
+
+test('the guard in the page gets a clear answer from the app', () => {
+  keepOffLocalNetwork({
+    webRequest: { onBeforeRequest() {} },
+    registerPreloadScript() {},
+  } as unknown as Electron.Session);
+  const ask = (address?: unknown) => {
+    const event: { returnValue?: unknown } = {};
+    ipcMain.emit('network:is-near', event, address);
+    return event.returnValue;
+  };
+  assert.equal(ask('::1'), true);
+  assert.equal(ask('2606:4700::1111'), false);
+  for (const nonsense of [undefined, 7, ['2606:4700::1111']])
+    assert.equal(ask(nonsense), true);
 });
 
 const LOCAL = [
@@ -110,7 +184,7 @@ test('a request is judged by its address, its name and where it leads', async ()
   assert.equal(asked.includes('tuturuuu.com'), false);
 });
 
-test('calls reach public addresses and the servers of Meet only', async () => {
+test('calls reach far public addresses and the servers of Meet only', async () => {
   const seen: Record<string, unknown[]> = {};
   const note = (name: string, value: unknown) => {
     seen[name] = [...(seen[name] ?? []), value];
@@ -135,6 +209,14 @@ test('calls reach public addresses and the servers of Meet only', async () => {
   };
   page.RTCPeerConnection = Native;
   page.WebTransport = Native;
+  // What the main process says. No answer at all counts as near.
+  const answers: Record<string, unknown> = {
+    '1.1.1.1': false,
+    '2606:4700::1111': false,
+    '2001:db8:1:1::99': true,
+  };
+  ipcRenderer.sendSync = (channel, address) =>
+    channel === 'network:is-near' ? answers[String(address)] : undefined;
   try {
     createRequire(import.meta.url)('../src/preload/webrtc-guard.cts');
     const Guarded = page.RTCPeerConnection;
@@ -169,10 +251,7 @@ test('calls reach public addresses and the servers of Meet only', async () => {
         iceServers: [
           {
             username: 'u',
-            urls: [
-              'turns:turn.cloudflare.com:443?transport=tcp',
-              'stun:[2606:4700::1111]:3478',
-            ],
+            urls: ['turns:turn.cloudflare.com:443?transport=tcp'],
           },
         ],
       },
@@ -180,12 +259,20 @@ test('calls reach public addresses and the servers of Meet only', async () => {
 
     const line = (address: string) =>
       `candidate:1 1 udp 2122260223 ${address} 5000 typ host`;
-    for (const address of [...LOCAL, 'a1b2.local', '1.1.1.1'])
+    for (const address of [
+      ...LOCAL,
+      'a1b2.local',
+      '2001:db8:1:1::99',
+      '9.9.9.9',
+      '1.1.1.1',
+      '2606:4700::1111',
+    ])
       await call.addIceCandidate({ candidate: line(address) });
     await call.addIceCandidate({ candidate: '' });
     await call.addIceCandidate();
     assert.deepEqual(seen.candidate, [
       { candidate: line('1.1.1.1') },
+      { candidate: line('2606:4700::1111') },
       { candidate: '' },
       undefined,
     ]);
@@ -196,6 +283,7 @@ test('calls reach public addresses and the servers of Meet only', async () => {
         sdp: [
           'v=0',
           `a=${line('192.168.1.1')}`,
+          `a=${line('2001:db8:1:1::99')}`,
           `a=${line('1.1.1.1')}`,
           'a=mid:0',
           '',
