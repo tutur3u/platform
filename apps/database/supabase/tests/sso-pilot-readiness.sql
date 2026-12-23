@@ -180,7 +180,7 @@ SELECT is(pg_temp.approved(later), true, 'a manager approves the confirmed addre
 
 -- The clean-up removes a finished sign-in's transaction only. Its receipt and
 -- audit events stay, and the removed transaction cannot be used again. A request
--- that old is refused before it reaches the database.
+-- that old is refused before a transaction is created.
 CREATE TEMP TABLE finished AS SELECT pg_temp.approve_login('_finished', later) id FROM pf;
 SELECT public.sso_consume_transaction(ws, client, id, later, repeat('b', 64), repeat('e', 64), 3) FROM pf, finished;
 CREATE FUNCTION pg_temp.history() RETURNS text LANGUAGE sql AS $$
@@ -200,7 +200,7 @@ SELECT is(pg_temp.history(), h, 'its receipt and audit events stay unchanged') F
 SELECT throws_ok($$SELECT public.sso_consume_transaction(ws, client, id, later, repeat('b', 64), repeat('e', 64), 3)
   FROM pf, finished$$, '42501', 'sso_forbidden', 'a removed transaction cannot be used again');
 
--- An address vouched for by another identity provider is not one we confirmed.
+-- An account from an inbound SAML connection is refused.
 do $assume$
 begin
   if coalesce(nullif(current_setting('role'), 'none'), session_user::text)
@@ -218,9 +218,9 @@ $assume$;
 UPDATE auth.users SET is_sso_user = true WHERE id = '00000000-0000-4000-8000-000000009303';
 reset role;
 SET LOCAL search_path = public, extensions;
-SELECT is(pg_temp.approved(later), false, 'an account from an inbound identity provider is not approved') FROM pf;
+SELECT is(pg_temp.approved(later), false, 'an account from an inbound SAML connection is not approved') FROM pf;
 SELECT throws_ok($$SELECT pg_temp.login('_inbound', later) FROM pf$$, '42501', 'sso_email_review_required',
-  'an account from an inbound identity provider is refused');
+  'an account from an inbound SAML connection is refused');
 do $assume$
 begin
   if coalesce(nullif(current_setting('role'), 'none'), session_user::text)

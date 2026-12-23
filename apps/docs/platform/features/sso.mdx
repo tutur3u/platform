@@ -37,9 +37,11 @@ exception:
   [`SSO_SIGNER_KEYS`](/platform/features/sso-signer-worker), which only a
   deployment changes. An address must pass both.
 - **Confirmed address.** An unconfirmed address is refused, and so is an account
-  that signs in to Tuturuuu through another identity provider. A confirmed address
-  does not always prove control of the mailbox: an administrator who creates an
-  account can mark its address as confirmed.
+  from an inbound SAML connection (`is_sso_user`). Accounts that sign in with
+  Google, Microsoft, Apple or GitHub are not refused; their provider vouched for
+  the address. A confirmed address therefore does not always prove control of the
+  mailbox. An administrator who creates an account can also mark its address as
+  confirmed.
 - **Named person.** The person needs an active assignment and current MEMBER
   status. Everyone else is refused, whatever their address.
 - **Approved address.** Only a manager's action approves an address. Assigning a
@@ -179,10 +181,14 @@ policy. Nothing removes audit events automatically, including the
 
 Transactions are removed: each start deletes up to two, of any client, that
 expired over a day ago. Replay protection does not need them: a request older than
-five minutes is refused before the database is asked, a removed transaction is
+five minutes is refused before a transaction is created, a removed transaction is
 refused like an unknown one, and the signer remembers each used one for longer than it can live.
-Receipts and audit events keep the ID without the row. Rows therefore stay at about one day
-of starts, or at the last starts while nobody signs in. Regression coverage:
+Receipts and audit events keep the ID without the row.
+
+This limits growth under steady traffic to about one day of starts. It does not
+clear a burst: a start adds one row and removes at most two, so the table shrinks by
+one row per later start, and 100,000 old rows need about 100,000 more starts. With
+a few pilot users they stay until someone deletes them. Regression coverage:
 `apps/database/supabase/tests/sso-pilot-readiness.sql`.
 
 ### Database verification

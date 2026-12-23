@@ -64,9 +64,10 @@ ALTER TABLE private.sso_approved_emails FORCE ROW LEVEL SECURITY;
 REVOKE ALL ON private.sso_approved_emails FROM PUBLIC, anon, authenticated, service_role;
 
 -- True only when the person's current, confirmed Auth email is their approved
--- address and its domain equals one of the client's approved domains. An
--- account that signs in through someone else's identity provider is refused:
--- that provider, not a confirmation mail, vouched for its address.
+-- address and its domain equals one of the client's approved domains. Auth sets
+-- is_sso_user only for accounts from an inbound SAML connection, and those are
+-- refused. Google, Microsoft, Apple and GitHub accounts are not refused, although
+-- their provider vouched for the address.
 CREATE FUNCTION private.sso_email_approved(p_ws_id uuid, p_client_id uuid, p_user_id uuid)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   SELECT EXISTS (SELECT 1 FROM auth.users u
@@ -95,8 +96,9 @@ CREATE TRIGGER sso_require_approved_email BEFORE UPDATE OF outcome ON private.ss
 -- Anyone can start a sign-in while a client is enabled, and nothing uses a
 -- transaction after it expires: a request older than five minutes is refused, and
 -- receipts and audit events keep the ID without the row. Each start therefore
--- removes up to two that expired over a day ago. More removals than starts means
--- the table shrinks back to about one day of starts after any burst. SKIP LOCKED
+-- removes up to two that expired over a day ago. It also adds one, so after a burst
+-- the table shrinks by one row per later start: 100,000 old rows need about
+-- 100,000 more starts. This limits growth; it does not clear a burst. SKIP LOCKED
 -- keeps a start from waiting for another. now() is stable, so the index on
 -- expires_at ends the search at the first newer row; clock_timestamp() is volatile
 -- and would make every start read the whole table.
