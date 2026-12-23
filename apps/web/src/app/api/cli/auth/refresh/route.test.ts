@@ -60,6 +60,7 @@ describe('CLI auth refresh route', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     consoleWarn.mockRestore();
     vi.unstubAllEnvs();
   });
@@ -91,6 +92,8 @@ describe('CLI auth refresh route', () => {
   });
 
   it('pre-limits one principal before spending store operations', async () => {
+    // The limiter counts per clock minute, so the attempts must share one.
+    vi.useFakeTimers({ toFake: ['Date'] });
     vi.stubEnv('ABUSE_GUARD_FAMILIES', 'replay');
     const statuses: number[] = [];
     for (let attempt = 0; attempt < 25; attempt += 1) {
