@@ -139,11 +139,13 @@ function AddLotForm({
       )}
       {onAddProduct && (
         <Alert>
-          <AlertDescription className="space-y-2">
-            <p>{t('dialogs.no_product')}</p>
-            <Button type="button" size="sm" onClick={onAddProduct}>
-              {t('actions.add_product')}
-            </Button>
+          <AlertDescription>
+            <div className="space-y-2">
+              <p>{t('dialogs.no_product')}</p>
+              <Button type="button" size="sm" onClick={onAddProduct}>
+                {t('actions.add_product')}
+              </Button>
+            </div>
           </AlertDescription>
         </Alert>
       )}

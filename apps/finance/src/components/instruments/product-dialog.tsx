@@ -140,6 +140,8 @@ function ProductForm({
       );
       if (!res.ok) {
         const body = await res.json().catch(() => null);
+        // A gateway gave up on the request, not the API refusing it.
+        if (!body && res.status >= 500) throw new Error('No reply');
         setError(body?.message ?? t('errors.action_failed'));
         return;
       }

@@ -243,10 +243,21 @@ describe('product form', () => {
     expect(input('pr-issuer')?.value).toBe('Synthetic Bank');
   });
 
-  it('reloads the list and warns when no reply arrives', async () => {
+  it.each<[string, () => Response]>([
+    [
+      'the network drops',
+      () => {
+        throw new TypeError('Network dropped');
+      },
+    ],
+    [
+      'a gateway gives up',
+      () => new Response('<html>Gateway timeout</html>', { status: 504 }),
+    ],
+  ])('reloads the list and warns when %s', async (_name, answer) => {
     save = () => {
       stored = [PRODUCT];
-      throw new TypeError('Network dropped');
+      return answer();
     };
     show();
     fireEvent.click(screen.getByText('actions.manage_products'));
