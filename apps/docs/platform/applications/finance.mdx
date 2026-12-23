@@ -780,7 +780,7 @@ Pending tuition begins no earlier than the student's recorded class membership
 date or the class start date, whichever is later. A class's earlier scheduled
 sessions and attendance are never assigned to a student who joined later,
 including earlier days in the joining month. Membership dates
-are read in the workspace's Ho Chi Minh time zone. Contacts group member cards
+are read in the workspace's time zone, or Vietnam time when none is chosen. Contacts group member cards
 show the current membership's join date. Adding, removing, and re-adding a
 member creates separate membership events in the existing group audit feed;
 the active membership timestamp is stable when a member's role is changed.
@@ -907,6 +907,11 @@ own days is billed. The rules ship in
   workspace's time zone, or Vietnam time when the workspace has not chosen one.
   A date saved at exactly 00:00 UTC, as Teach and the phone app do, stays that
   day in every time zone.
+- **One calendar:** lesson dates, joining dates, the current month and the
+  months themselves use that same time zone in the Pending tab, the invoice
+  form, the class tuition list, Teach and the phone app. A New York class that
+  ends on 1 August owes its lesson of 18:00 that day, although it is already
+  2 August in Vietnam.
 - **Last day:** lessons and marks count up to and including the end date. A
   class that ends on 1 August owes at most its lessons of 1 August for that
   month, and a class that ended mid-month owes nothing for the days after it.
@@ -919,10 +924,19 @@ own days is billed. The rules ship in
 - **Paid months:** the rules are applied when owed months are worked out. They
   change no saved mark, invoice or payment, and a month covered by a completed
   invoice is left out first.
-- **Exception:** joining dates and the current month still use Vietnam time.
-- **Release order:** the Finance, web and Contacts code goes live before or
-  together with the second migration, so the invoice form and the Pending tab
-  agree. The second migration builds on the first; undo it first.
+- **Exceptions:** a mark keeps the day it was saved for, which is its lesson's
+  day in the lesson's own time zone. The paid-until date of a legacy invoice is
+  still read in Vietnam time, so no paid month can reopen.
+- **Attendance without a lesson:** the class attendance API puts a mark that
+  names no lesson on the day's only lesson, and reads and clears it the same
+  way. When the class has several lessons that day it asks for one with
+  `ATTENDANCE_LESSON_REQUIRED`. The phone app is told when it opens the day,
+  because app versions already installed do not show a refused save.
+- **Release order:** first migration, then the Finance, web, Contacts and Teach
+  code, then the second migration. The code saves marks on a lesson beside older
+  marks without one, which only the first migration counts once. The code must
+  be live before or together with the second migration, so the invoice form and
+  the Pending tab agree. To undo, go in the opposite order.
 
 Regression coverage: `apps/database/supabase/tests/pending-tuition-lesson-marks.sql`,
 `apps/database/supabase/tests/pending-tuition-class-days.sql`,
