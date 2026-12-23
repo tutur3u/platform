@@ -180,7 +180,8 @@ describe('Google provider color-only write', () => {
       sendUpdates: 'all',
       requestBody: { summary: 'Renamed', colorId: '9', eventLabelId: labelId },
     });
-    const { requestBody } = mocks.patch.mock.calls[0]?.[0];
+    const requestBody = mocks.patch.mock.calls[0]?.[0].requestBody;
+    expect(requestBody).toBeDefined();
     for (const field of ['description', 'location', 'start', 'end'])
       expect(requestBody).not.toHaveProperty(field);
   });

@@ -70,8 +70,7 @@ function schedule(
             if (error) return { data: null, error };
             const matches = rows.filter((item) =>
               Object.entries(filters).every(
-                ([column, value]) =>
-                  item[column as keyof typeof item] === value
+                ([column, value]) => item[column as keyof typeof item] === value
               )
             );
             for (const item of matches) Object.assign(item, values);
@@ -169,7 +168,10 @@ describe('the automatic schedule of a workspace', () => {
     const planned = before.map((item, index) => ({
       ...item,
       start_at: start.add(index + 1, 'day').toISOString(),
-      end_at: start.add(index + 1, 'day').add(1, 'hour').toISOString(),
+      end_at: start
+        .add(index + 1, 'day')
+        .add(1, 'hour')
+        .toISOString(),
     }));
     const plan = {
       events: planned.map(({ id, start_at, end_at }) => ({
