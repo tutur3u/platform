@@ -20,6 +20,7 @@ import {
 } from '@tuturuuu/ui/select';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { instrumentsUrl } from './api';
 import { formatInstrumentMoney } from './format';
 import type { InstrumentProduct, WalletOption } from './types';
 import { walletsInCurrency } from './wallet-options';
@@ -117,27 +118,24 @@ function ProductForm({
       product_name: productName.trim(),
     };
     try {
-      const res = await fetch(
-        `/api/v1/workspaces/${wsId}/finance/instruments/products`,
-        {
-          method: product ? 'PATCH' : 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(
-            product
-              ? { id: product.id, ...names }
-              : {
-                  ...names,
-                  holding_wallet_id: walletId,
-                  currency,
-                  face_value: Number(faceValue),
-                  underlying_term_months: Number(termMonths),
-                  coupon_interval_months: couponMonths
-                    ? Number(couponMonths)
-                    : null,
-                }
-          ),
-        }
-      );
+      const res = await fetch(instrumentsUrl(wsId, 'products'), {
+        method: product ? 'PATCH' : 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(
+          product
+            ? { id: product.id, ...names }
+            : {
+                ...names,
+                holding_wallet_id: walletId,
+                currency,
+                face_value: Number(faceValue),
+                underlying_term_months: Number(termMonths),
+                coupon_interval_months: couponMonths
+                  ? Number(couponMonths)
+                  : null,
+              }
+        ),
+      });
       if (!res.ok) {
         const body = await res.json().catch(() => null);
         // A gateway gave up on the request, not the API refusing it.

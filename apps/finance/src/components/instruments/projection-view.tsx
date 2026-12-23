@@ -24,6 +24,7 @@ import {
 } from '@tuturuuu/ui/table';
 import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useState } from 'react';
+import { instrumentsUrl } from './api';
 import { formatInstrumentMoney, formatRateBp } from './format';
 import {
   ReturnVsCouponsChart,
@@ -82,7 +83,7 @@ export function ProjectionView({
         horizonYears: horizonYears.trim() || '20',
       });
       const res = await fetch(
-        `/api/v1/workspaces/${wsId}/finance/instruments/projection?${params.toString()}`
+        instrumentsUrl(wsId, `projection?${params.toString()}`)
       );
       if (!res.ok) {
         setError(t('errors.load_failed'));

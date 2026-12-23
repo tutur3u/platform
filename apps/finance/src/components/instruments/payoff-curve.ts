@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { instrumentsUrl } from './api';
 import type {
   InstrumentLotRow,
   PayoffCurvePoint,
@@ -27,7 +28,7 @@ export function usePayoffCurve(
     queryFn: async () => {
       const params = new URLSearchParams({ changes: '0', curve: '1', lotId });
       const res = await fetch(
-        `/api/v1/workspaces/${wsId}/finance/instruments/value?${params.toString()}`
+        instrumentsUrl(wsId, `value?${params.toString()}`)
       );
       if (!res.ok) throw new Error('Payoff curve failed');
       const body = (await res.json()) as ValuationResponse;

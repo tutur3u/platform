@@ -2,6 +2,7 @@
 
 import { LoadingRegion, SkeletonText } from '@tuturuuu/ui/skeleton';
 import { useTranslations } from 'next-intl';
+import { instrumentsUrl } from './api';
 import type { LotValuationItem, ValuationResponse } from './types';
 
 type SaleFigures = NonNullable<LotValuationItem['breakdown']>;
@@ -19,9 +20,7 @@ export async function fetchSalePreview(
     on,
     quantity: String(quantity),
   });
-  const res = await fetch(
-    `/api/v1/workspaces/${wsId}/finance/instruments/value?${query.toString()}`
-  );
+  const res = await fetch(instrumentsUrl(wsId, `value?${query.toString()}`));
   if (!res.ok) throw new Error('Sale preview failed');
   const body = (await res.json()) as ValuationResponse;
   const priced = body.lots.find((item) => item.lotId === lotId);

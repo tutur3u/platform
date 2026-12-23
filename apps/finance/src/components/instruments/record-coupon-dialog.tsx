@@ -21,6 +21,7 @@ import {
 } from '@tuturuuu/ui/select';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { instrumentsUrl } from './api';
 import type {
   InstrumentLotRow,
   InstrumentProduct,
@@ -91,14 +92,11 @@ function RecordCouponForm({
         status: 'received',
         receipt_description: receiptDesc.trim() || null,
       };
-      const res = await fetch(
-        `/api/v1/workspaces/${wsId}/finance/instruments/lots/${lot.id}/coupons`,
-        {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ id: requestId, ...payload }),
-        }
-      );
+      const res = await fetch(instrumentsUrl(wsId, `lots/${lot.id}/coupons`), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id: requestId, ...payload }),
+      });
       if (!res.ok) {
         const body = await res.json();
         setError(

@@ -23,6 +23,7 @@ import {
 } from '@tuturuuu/ui/table';
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
+import { instrumentsUrl } from './api';
 import type {
   InstrumentProduct,
   InstrumentRateTable,
@@ -113,29 +114,26 @@ export function RateTablesView({
     setSaving(true);
     setError(null);
     try {
-      const res = await fetch(
-        `/api/v1/workspaces/${wsId}/finance/instruments/rate-tables`,
-        {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            product_id: activeTable.product_id,
-            effective_from: effectiveFrom,
-            effective_to: effectiveTo.trim() || null,
-            status: 'draft',
-            note: note.trim() || null,
-            bands: activeTable.bands.map((b) => ({
-              min_days: b.min_days,
-              max_days: b.max_days,
-            })),
-            tiers: activeTable.tiers.map((tr) => ({
-              min_amount: tr.min_amount,
-              max_amount: tr.max_amount,
-            })),
-            cells: effectiveCells,
-          }),
-        }
-      );
+      const res = await fetch(instrumentsUrl(wsId, 'rate-tables'), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          product_id: activeTable.product_id,
+          effective_from: effectiveFrom,
+          effective_to: effectiveTo.trim() || null,
+          status: 'draft',
+          note: note.trim() || null,
+          bands: activeTable.bands.map((b) => ({
+            min_days: b.min_days,
+            max_days: b.max_days,
+          })),
+          tiers: activeTable.tiers.map((tr) => ({
+            min_amount: tr.min_amount,
+            max_amount: tr.max_amount,
+          })),
+          cells: effectiveCells,
+        }),
+      });
       if (!res.ok) {
         const body = await res.json();
         setError(body?.message ?? t('errors.action_failed'));
@@ -154,14 +152,11 @@ export function RateTablesView({
     setSaving(true);
     setError(null);
     try {
-      const res = await fetch(
-        `/api/v1/workspaces/${wsId}/finance/instruments/rate-tables/${tableId}`,
-        {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: '{}',
-        }
-      );
+      const res = await fetch(instrumentsUrl(wsId, `rate-tables/${tableId}`), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{}',
+      });
       if (!res.ok) {
         const body = await res.json();
         setError(body?.message ?? t('errors.action_failed'));
@@ -187,21 +182,18 @@ export function RateTablesView({
           amount_per_certificate: d.amount_per_certificate,
           source: d.source,
         }));
-      const res = await fetch(
-        `/api/v1/workspaces/${wsId}/finance/instruments/series`,
-        {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            product_id: productId,
-            series_code: seriesCode.trim(),
-            coupon_rate: seriesCouponRate.trim()
-              ? Number(seriesCouponRate)
-              : null,
-            coupon_dates: validDates,
-          }),
-        }
-      );
+      const res = await fetch(instrumentsUrl(wsId, 'series'), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          product_id: productId,
+          series_code: seriesCode.trim(),
+          coupon_rate: seriesCouponRate.trim()
+            ? Number(seriesCouponRate)
+            : null,
+          coupon_dates: validDates,
+        }),
+      });
       if (!res.ok) {
         const body = await res.json();
         setError(body?.message ?? t('errors.action_failed'));

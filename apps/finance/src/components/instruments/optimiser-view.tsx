@@ -23,6 +23,7 @@ import {
 import { Switch } from '@tuturuuu/ui/switch';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { instrumentsUrl } from './api';
 import { formatInstrumentMoney } from './format';
 import type { InstrumentLotRow, OptimiserResponse } from './types';
 
@@ -95,14 +96,11 @@ export function OptimiserView({ wsId, lots, currency }: OptimiserViewProps) {
       if (rolloverLotId && rolloverLotId !== 'none') {
         payload.rollover_lot_id = rolloverLotId;
       }
-      const res = await fetch(
-        `/api/v1/workspaces/${wsId}/finance/instruments/optimise`,
-        {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(payload),
-        }
-      );
+      const res = await fetch(instrumentsUrl(wsId, 'optimise'), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
       const data = await res.json();
       if (!res.ok) {
         setError(data?.message ?? t('errors.action_failed'));

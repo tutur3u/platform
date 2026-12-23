@@ -24,6 +24,7 @@ import {
 } from '@tuturuuu/ui/select';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { instrumentsUrl } from './api';
 import { formatInstrumentMoney } from './format';
 import { fetchSalePreview, SalePreview } from './sale-preview';
 import type {
@@ -117,14 +118,11 @@ function SellLotForm({
           : null,
         accept_bank_figure: acceptBankFigure,
       };
-      const res = await fetch(
-        `/api/v1/workspaces/${wsId}/finance/instruments/lots/${lot.id}/dispose`,
-        {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ id: requestId, ...payload }),
-        }
-      );
+      const res = await fetch(instrumentsUrl(wsId, `lots/${lot.id}/dispose`), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id: requestId, ...payload }),
+      });
       if (!res.ok) {
         const body = await res.json();
         setError(

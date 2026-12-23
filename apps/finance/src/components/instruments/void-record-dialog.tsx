@@ -12,6 +12,7 @@ import {
 } from '@tuturuuu/ui/dialog';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { instrumentsUrl } from './api';
 
 export interface VoidTarget {
   kind: 'coupon' | 'disposal' | 'lot';
@@ -71,7 +72,7 @@ function VoidRecordActions({
     try {
       const { body, path } = REQUESTS[target.kind](target.recordId);
       const res = await fetch(
-        `/api/v1/workspaces/${wsId}/finance/instruments/lots/${target.lotId}${path}`,
+        instrumentsUrl(wsId, `lots/${target.lotId}${path}`),
         {
           method: 'DELETE',
           ...(body && {

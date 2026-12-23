@@ -7,6 +7,7 @@ import { Button } from '@tuturuuu/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useState } from 'react';
+import { instrumentsUrl } from './api';
 import { lotCurrency } from './format';
 import { HoldingsView } from './holdings-view';
 import {
@@ -85,8 +86,8 @@ export function InstrumentsWorkspace({
     void queryClient.invalidateQueries({ queryKey: payoffCurveKey(wsId) });
     try {
       const [pRes, vRes] = await Promise.all([
-        fetch(`/api/v1/workspaces/${wsId}/finance/instruments/portfolio`),
-        fetch(`/api/v1/workspaces/${wsId}/finance/instruments/value?changes=1`),
+        fetch(instrumentsUrl(wsId, 'portfolio')),
+        fetch(instrumentsUrl(wsId, 'value?changes=1')),
       ]);
       if (!pRes.ok) {
         setError(t('errors.load_failed'));
@@ -116,14 +117,11 @@ export function InstrumentsWorkspace({
     couponId: string,
     decision: 'confirm_received' | 'dismiss'
   ) {
-    const res = await fetch(
-      `/api/v1/workspaces/${wsId}/finance/instruments/lots/${lotId}/coupons`,
-      {
-        method: 'PATCH',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ coupon_id: couponId, decision }),
-      }
-    );
+    const res = await fetch(instrumentsUrl(wsId, `lots/${lotId}/coupons`), {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ coupon_id: couponId, decision }),
+    });
     if (!res.ok) {
       setError(t('errors.action_failed'));
       return;
