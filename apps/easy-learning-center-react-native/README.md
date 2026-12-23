@@ -5,9 +5,9 @@ Native. Parents sign in with their Tuturuuu account (password or email code,
 the same native endpoints as `apps/mobile`) and see each linked child's results,
 grades, feedback and invoices in English or Vietnamese.
 
-It has the same features and screens as the Flutter app in
-`apps/easy-learning-center`. The two have separate application IDs, so both can
-be installed on one device. Change behavior in both apps together.
+It replaces the Flutter app in `apps/easy-learning-center`, which gets no new
+features. Both use the same application IDs, so a device holds one or the other;
+uninstall the Flutter build first, because the two are signed separately.
 
 ## Run locally
 

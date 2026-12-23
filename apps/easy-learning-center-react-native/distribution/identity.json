@@ -1,17 +1,17 @@
 {
-  "baseId": "com.tuturuuu.partner.easylearningcenter.rn",
+  "baseId": "com.tuturuuu.partner.easylearningcenter",
   "flavors": {
     "development": {
       "suffix": ".dev",
-      "displayName": "[DEV] EASY Learning Center RN"
+      "displayName": "[DEV] EASY Learning Center"
     },
     "staging": {
       "suffix": ".stg",
-      "displayName": "[STG] EASY Learning Center RN"
+      "displayName": "[STG] EASY Learning Center"
     },
     "production": {
       "suffix": "",
-      "displayName": "EASY Learning Center RN"
+      "displayName": "EASY Learning Center"
     }
   }
 }

@@ -54,12 +54,12 @@ describe('app identity', () => {
   };
 
   test.each([
-    ['development', '.dev', '[DEV] EASY Learning Center RN'],
-    ['staging', '.stg', '[STG] EASY Learning Center RN'],
-    ['production', '', 'EASY Learning Center RN'],
+    ['development', '.dev', '[DEV] EASY Learning Center'],
+    ['staging', '.stg', '[STG] EASY Learning Center'],
+    ['production', '', 'EASY Learning Center'],
   ])('%s has its own ID and name', (variant, suffix, name) => {
     const config = load(variant);
-    const id = `com.tuturuuu.partner.easylearningcenter.rn${suffix}`;
+    const id = `com.tuturuuu.partner.easylearningcenter${suffix}`;
     expect(config?.name).toBe(name);
     expect(config?.ios?.bundleIdentifier).toBe(id);
     expect(config?.android?.package).toBe(id);

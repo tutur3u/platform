@@ -16,7 +16,7 @@ const applicationId = `${identity.baseId}${suffix}`;
 const config: ExpoConfig = {
   name: displayName,
   slug: 'easy-learning-center-react-native',
-  scheme: `easy-learning-center-rn-${flavor}`,
+  scheme: `easy-learning-center-${flavor}`,
   version,
   orientation: 'default',
   userInterfaceStyle: 'automatic',
