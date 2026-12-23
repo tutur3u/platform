@@ -62,22 +62,24 @@ Screenshots stay allowed.
 
 ## Release signing
 
-`plugins/with-easy-release-signing.js` replaces the Expo template's debug-signed
-Android release. A release task fails unless the protected CI environment
-provides `EASY_ANDROID_KEYSTORE_PATH`, `EASY_ANDROID_KEYSTORE_PASSWORD`,
-`EASY_ANDROID_KEY_ALIAS` and `EASY_ANDROID_KEY_PASSWORD`. No workflow publishes
-this app.
-
-`distribution/build-ios.sh` builds the iPhone app in two steps: `archive`
-compiles and refuses Apple credentials, `sign` uses the team's distribution
-certificate from the mobile deployment vault and works only on a GitHub-hosted
-runner. Run them in separate jobs. The result reaches only the team's own TestFlight testers unless
-`EASY_TESTFLIGHT_INTERNAL_ONLY=false`. `EASY_BUILD_NUMBER` sets the build number
-of both apps.
+`distribution/build-android.sh` and `distribution/build-ios.sh` work in two
+steps that must run in separate jobs. `compile` runs the packages' build code and
+refuses every credential. `sign` runs no package code, works only on a
+GitHub-hosted runner and holds one key: EASY's own, never one of another app.
+`plugins/with-unsigned-release.js` keeps Gradle from signing with the Expo
+template's debug key.
 
 Before any upload, `distribution/verify-ipa.sh` or `distribution/verify-aab.sh`
 must pass. They compare the ID, name, build number, signer and servers inside
-the finished file with what was meant to be built. Neither script uploads.
+the finished file with what was meant to be built. No script uploads anything.
+
+The iPhone app reaches only the team's own TestFlight testers unless
+`EASY_TESTFLIGHT_INTERNAL_ONLY=false`. `EASY_BUILD_NUMBER` sets the build number
+of both apps.
+
+The workflow, the keys and the upload by hand are described in the
+[EASY parent app release](https://docs.tuturuuu.com/build/devops/easy-parent-app-release)
+runbook.
 
 ## Checks
 

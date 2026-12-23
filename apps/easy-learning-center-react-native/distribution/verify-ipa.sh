@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Check a signed EASY iPhone app before anyone uploads it.
 # Usage: verify-ipa.sh <ipa> <staging|production> <build number>
-# Env: APPLE_TEAM_ID, the build's public values (see README.md), and
-#      EASY_TESTFLIGHT_INTERNAL_ONLY=false for a build outside testers may get.
+# Env: EASY_APPLE_TEAM_ID, EASY_APPLE_CERTIFICATE (base64, public), the build's
+#      public values (see README.md), and EASY_TESTFLIGHT_INTERNAL_ONLY=false for a build outside testers may get.
 set -euo pipefail
 
 ipa="${1:?ipa}"; flavor="${2:?flavor}"; number="${3:?build number}"
-: "${APPLE_TEAM_ID:?}"
+: "${EASY_APPLE_TEAM_ID:?}" "${EASY_APPLE_CERTIFICATE:?}"
 dir="$(mktemp -d)"
 trap 'rm -rf "${dir:?}"' EXIT
 fail() { echo "EASY iOS check: $1" >&2; exit 1; }
@@ -40,14 +40,18 @@ fi
 codesign --verify --deep --strict "$app"
 codesign -dvv "$app" 2> "$dir/signature.txt"
 grep -q "^Authority=Apple Distribution: " "$dir/signature.txt" || fail "not signed for distribution"
-grep -qx "TeamIdentifier=$APPLE_TEAM_ID" "$dir/signature.txt" || fail "signed by another team"
+grep -qx "TeamIdentifier=$EASY_APPLE_TEAM_ID" "$dir/signature.txt" || fail "signed by another team"
+# EASY's own certificate, never the one another app of the team uses.
+(cd "$dir" && codesign -d --extract-certificates "$app" 2> /dev/null)
+/usr/bin/base64 -D <<< "$EASY_APPLE_CERTIFICATE" > "$dir/expected.cer"
+cmp -s "$dir/codesign0" "$dir/expected.cer" || fail "signed with another certificate"
 codesign -d --entitlements - --xml "$app" > "$dir/entitlements.plist" 2>/dev/null
-same "signed ID" "$(plist "$dir/entitlements.plist" application-identifier)" "$APPLE_TEAM_ID.$id"
+same "signed ID" "$(plist "$dir/entitlements.plist" application-identifier)" "$EASY_APPLE_TEAM_ID.$id"
 same "debugging" "$(plist "$dir/entitlements.plist" get-task-allow)" false
 
 # A store profile lists no devices. Development and ad hoc profiles do.
 security cms -D -i "$app/embedded.mobileprovision" > "$dir/profile.plist"
-same "profile ID" "$(plist "$dir/profile.plist" Entitlements:application-identifier)" "$APPLE_TEAM_ID.$id"
+same "profile ID" "$(plist "$dir/profile.plist" Entitlements:application-identifier)" "$EASY_APPLE_TEAM_ID.$id"
 for key in ProvisionedDevices ProvisionsAllDevices; do
   ! plist "$dir/profile.plist" "$key" > /dev/null 2>&1 || fail "not an App Store profile"
 done

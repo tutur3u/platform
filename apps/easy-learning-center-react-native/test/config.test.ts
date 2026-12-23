@@ -119,21 +119,21 @@ describe('Android recent apps', () => {
 });
 
 describe('Android release signing', () => {
-  const { applyReleaseSigning } =
-    require('../plugins/with-easy-release-signing') as {
-      applyReleaseSigning: (gradle: string) => string;
+  const { leaveReleaseUnsigned } =
+    require('../plugins/with-unsigned-release') as {
+      leaveReleaseUnsigned: (gradle: string) => string;
     };
 
-  test('replaces the debug key and fails closed', () => {
-    const gradle = applyReleaseSigning(
+  test('leaves a release build unsigned', () => {
+    const gradle = leaveReleaseUnsigned(
       templateFile('android/app/build.gradle')
     );
     const buildTypes = gradle.slice(gradle.indexOf('buildTypes {'));
     expect(buildTypes.match(/signingConfigs\.debug/g)).toHaveLength(1);
-    expect(gradle).toContain('throw new GradleException');
+    expect(buildTypes).toContain('signingConfig null');
   });
 
   test('stops if the template changes', () => {
-    expect(() => applyReleaseSigning('android {}')).toThrow('no longer');
+    expect(() => leaveReleaseUnsigned('android {}')).toThrow('no longer');
   });
 });

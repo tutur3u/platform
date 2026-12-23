@@ -53,7 +53,7 @@ const config: ExpoConfig = {
     ],
     ['expo-secure-store', { faceIDPermission: false }],
     'expo-status-bar',
-    './plugins/with-easy-release-signing.js',
+    './plugins/with-unsigned-release.js',
     './plugins/with-hidden-recents.js',
   ],
   // Public client values only. Release builds refuse sign-in while any is

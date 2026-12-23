@@ -1,4 +1,16 @@
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { version } from '../package.json';
 
@@ -91,35 +103,42 @@ describe('configuration inside a built app', () => {
   });
 });
 
-describe('iPhone build script', () => {
-  // No tool that could build is on this PATH, whatever the script decides.
-  const run = (args: string[], more: Record<string, string> = {}) =>
-    spawnSync(
-      'bash',
-      [join(__dirname, '../distribution/build-ios.sh'), ...args],
-      {
-        encoding: 'utf8',
-        env: {
-          ...env,
-          NODE_ENV: 'test',
-          PATH: '/usr/bin:/bin',
-          EASY_BUILD_DIR: '/nonexistent/easy',
-          ...more,
-        },
-      }
-    );
+// No tool that could build is on this PATH, whatever a script decides.
+const run = (
+  script: string,
+  args: string[],
+  more: Record<string, string> = {}
+) =>
+  spawnSync('bash', [join('distribution', script), ...args], {
+    cwd: join(__dirname, '..'),
+    encoding: 'utf8',
+    env: {
+      ...env,
+      NODE_ENV: 'test',
+      PATH: '/usr/bin:/bin',
+      EASY_BUILD_DIR: '/nonexistent/easy',
+      ...more,
+    },
+  });
 
+describe.each(['build-android.sh', 'build-ios.sh'])('%s', (script) => {
   test.each([
-    'APPLE_DISTRIBUTION_CERTIFICATE_P12_PATH',
+    'EASY_ANDROID_UPLOAD_KEY',
+    'EASY_APPLE_DISTRIBUTION_KEY',
+    'ACTIONS_ID_TOKEN_REQUEST_TOKEN',
     'MOBILE_DEPLOYMENT_CI_TOKEN',
+    'APPLE_DISTRIBUTION_CERTIFICATE_P12_PATH',
+    'APPLE_DISTRIBUTION_CERTIFICATE_PASSWORD',
+    'MAC_STORE_ASC_PRIVATE_KEY',
+    'ANDROID_KEYSTORE_PATH',
   ])('never compiles next to %s', (name) => {
-    const result = run(['archive', 'production', '7'], { [name]: 'x' });
+    const result = run(script, ['compile', 'production', '7'], { [name]: 'x' });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(`do not compile next to ${name}`);
   });
 
   test('signs only on a GitHub-hosted runner', () => {
-    const result = run(['sign', 'production', '7'], {
+    const result = run(script, ['sign', 'production', '7'], {
       RUNNER_ENVIRONMENT: 'self-hosted',
     });
     expect(result.status).toBe(1);
@@ -127,11 +146,54 @@ describe('iPhone build script', () => {
   });
 
   test.each([
-    [['archive', 'development', '7'], 'unknown store flavor'],
-    [['archive', 'production', '07'], 'whole number'],
+    [['compile', 'development', '7'], 'unknown store flavor'],
+    [['compile', 'production', '07'], 'whole number'],
     [['upload', 'production', '7'], 'unknown step'],
   ])('refuses %j', (args, message) => {
-    const result = run(args);
+    const result = run(script, args);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(message);
+  });
+});
+
+describe('compiled iPhone archive', () => {
+  let folder: string;
+  beforeEach(() => {
+    folder = mkdtempSync(join(tmpdir(), 'easy-archive-'));
+    mkdirSync(join(folder, 'ios-production-7/EASY.xcarchive'), {
+      recursive: true,
+    });
+  });
+  afterEach(() => rmSync(folder, { recursive: true, force: true }));
+
+  test.each<[string, string, (build: string) => void]>([
+    [
+      'a link',
+      'links or special files',
+      (build) => symlinkSync('/etc', join(build, 'EASY.xcarchive/link')),
+    ],
+    [
+      'a file beside the app',
+      'other files',
+      (build) => writeFileSync(join(build, 'profile'), ''),
+    ],
+  ])('with %s never reaches the signing key', (_name, message, change) => {
+    const build = join(folder, 'ios-production-7');
+    change(build);
+    const archive = join(folder, 'unsigned.tar.gz');
+    spawnSync('tar', ['-czf', archive, '-C', build, ...readdirSync(build)]);
+    renameSync(archive, join(build, 'unsigned.tar.gz'));
+    const result = run('build-ios.sh', ['sign', 'production', '7'], {
+      RUNNER_ENVIRONMENT: 'github-hosted',
+      EASY_BUILD_DIR: folder,
+      EASY_COMPILED_SHA256: createHash('sha256')
+        .update(readFileSync(join(build, 'unsigned.tar.gz')))
+        .digest('hex'),
+      EASY_APPLE_DISTRIBUTION_KEY: '-----BEGIN PRIVATE KEY-----',
+      EASY_APPLE_CERTIFICATE: 'synthetic',
+      EASY_APPLE_PROFILE: 'synthetic',
+      EASY_APPLE_TEAM_ID: 'SYNTHETIC1',
+    });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(message);
   });

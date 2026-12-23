@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Check a signed EASY Android App Bundle before anyone uploads it.
 # Usage: verify-aab.sh <aab> <staging|production> <build number>
-# Env: EASY_ANDROID_UPLOAD_CERT_SHA256 (public, colon-separated),
+# Env: EASY_ANDROID_UPLOAD_CERTIFICATE (PEM, public),
 #      EASY_BUNDLETOOL_JAR (pinned bundletool), and the build's public values.
 set -euo pipefail
 
 aab="${1:?aab}"; flavor="${2:?flavor}"; number="${3:?build number}"
-: "${EASY_ANDROID_UPLOAD_CERT_SHA256:?}" "${EASY_BUNDLETOOL_JAR:?}"
+: "${EASY_BUNDLETOOL_JAR:?}"
 dir="$(mktemp -d)"
 trap 'rm -rf "${dir:?}"' EXIT
 fail() { echo "EASY Android check: $1" >&2; exit 1; }
@@ -22,13 +22,7 @@ same "build number" "$(manifest /manifest/@android:versionCode)" "$number"
 debuggable="$(manifest /manifest/application/@android:debuggable)"
 [ "$debuggable" != true ] || fail "the app can be debugged"
 
-jarsigner -verify "$aab" > "$dir/verified.txt"
-grep -qx "jar verified." "$dir/verified.txt" || fail "the bundle is not signed"
-keytool -printcert -jarfile "$aab" > "$dir/certificate.txt"
-same "upload certificate" \
-  "$(awk '/SHA256:/ {print toupper($2); exit}' "$dir/certificate.txt")" \
-  "$(tr '[:lower:]' '[:upper:]' <<< "$EASY_ANDROID_UPLOAD_CERT_SHA256")"
-! grep -q "CN=Android Debug" "$dir/certificate.txt" || fail "signed with the debug key"
+bash distribution/check-aab-signature.sh "$aab"
 
 echo "Checked $id ($number)"
 shasum -a 256 "$aab"
