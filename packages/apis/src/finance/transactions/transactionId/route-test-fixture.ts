@@ -40,7 +40,11 @@ const mocks = vi.hoisted(() => {
   };
 
   const privateSupabase = {
-    rpc: deleteChecked,
+    // No transaction here belongs to a certificate.
+    rpc: (fn: string, args: unknown) =>
+      fn === 'lookup_finance_instrument_transaction_link'
+        ? Promise.resolve({ data: null, error: null })
+        : deleteChecked(fn, args),
     from: vi.fn((table: string) => {
       if (table === 'workspace_wallets') {
         return {
@@ -71,12 +75,6 @@ const mocks = vi.hoisted(() => {
       }
 
       throw new Error(`Unexpected private table: ${table}`);
-    }),
-    rpc: vi.fn(async (fn: string) => {
-      if (fn === 'lookup_finance_instrument_transaction_link') {
-        return { data: null, error: null };
-      }
-      throw new Error(`Unexpected private rpc: ${fn}`);
     }),
   };
 

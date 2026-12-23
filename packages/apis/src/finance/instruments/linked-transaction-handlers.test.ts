@@ -375,10 +375,8 @@ describe('Finding 18: all 4 finance mutation handlers fail closed with zero writ
       error: null,
     };
     const onDeleteFiles = vi.fn(async () => {});
-    const { deleteTransaction } = await import(
-      '../transactions/transactionId/route.js'
-    );
-    const res = await deleteTransaction(
+    const txMod = await import('../transactions/transactionId/route.js');
+    const res = await txMod.deleteTransaction(
       new Request('http://test/tx', { method: 'DELETE' }),
       { params: Promise.resolve({ wsId: WS_ID, transactionId: TX_1 }) },
       { onDeleteFiles }
