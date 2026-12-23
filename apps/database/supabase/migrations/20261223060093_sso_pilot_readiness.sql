@@ -68,6 +68,7 @@ REVOKE ALL ON private.sso_approved_emails FROM PUBLIC, anon, authenticated, serv
 -- is_sso_user only for accounts from an inbound SAML connection, and those are
 -- refused. Google, Microsoft, Apple and GitHub accounts are not refused, although
 -- their provider vouched for the address.
+-- tuturuuu: no-grant (internal)
 CREATE FUNCTION private.sso_email_approved(p_ws_id uuid, p_client_id uuid, p_user_id uuid)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   SELECT EXISTS (SELECT 1 FROM auth.users u
@@ -80,6 +81,7 @@ $$;
 
 -- Runs inside the consuming transaction, so a refusal also undoes the consume
 -- and no caller can approve a sign-in around it.
+-- tuturuuu: no-grant (trigger)
 CREATE FUNCTION private.sso_require_approved_email() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
@@ -102,6 +104,7 @@ CREATE TRIGGER sso_require_approved_email BEFORE UPDATE OF outcome ON private.ss
 -- keeps a start from waiting for another. now() is stable, so the index on
 -- expires_at ends the search at the first newer row; clock_timestamp() is volatile
 -- and would read the whole table whenever fewer than two old rows are left.
+-- tuturuuu: no-grant (trigger)
 CREATE FUNCTION private.sso_remove_old_transactions() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
@@ -116,6 +119,7 @@ CREATE TRIGGER sso_remove_old_transactions AFTER INSERT ON private.sso_transacti
 
 -- Creates the subject only. An assignment names a person, not an address, so
 -- it approves none.
+-- tuturuuu: no-grant (trigger)
 CREATE FUNCTION private.sso_prepare_assigned_person() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
@@ -278,6 +282,17 @@ SET search_path = pg_catalog, pg_temp AS $$
       WHERE e.ws_id = t.ws_id AND e.client_id = t.client_id AND e.transaction_id = t.id
         AND e.event_type IN ('issuance.signed', 'issuance.failed'));
 $$;
+
+-- Replacing a function keeps its rights. They are stated again for the reader and
+-- for the SQL guards, which read each file alone.
+REVOKE ALL ON FUNCTION public.sso_issuance_snapshot(uuid, uuid),
+  public.sso_management_detail(uuid, uuid, uuid),
+  public.sso_signer_confirm_transaction(uuid, uuid, text)
+  FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.sso_issuance_snapshot(uuid, uuid),
+  public.sso_management_detail(uuid, uuid, uuid) TO service_role;
+-- tuturuuu: reviewed(function-grant): public.sso_signer_confirm_transaction(uuid,uuid,text) review=sso-pilot-20261224
+GRANT EXECUTE ON FUNCTION public.sso_signer_confirm_transaction(uuid, uuid, text) TO sso_signer;
 
 -- Names a person and approves the address the manager saw. Any other address, an
 -- unconfirmed one or one outside the approved domains refuses the whole change. ON CONFLICT keeps an earlier

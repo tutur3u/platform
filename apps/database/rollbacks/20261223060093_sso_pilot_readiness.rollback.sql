@@ -129,6 +129,14 @@ SET search_path = pg_catalog, pg_temp AS $$
       WHERE e.ws_id = t.ws_id AND e.client_id = t.client_id AND e.transaction_id = t.id
         AND e.event_type IN ('issuance.signed', 'issuance.failed'));
 $$;
+REVOKE ALL ON FUNCTION public.sso_issuance_snapshot(uuid, uuid),
+  public.sso_management_detail(uuid, uuid, uuid),
+  public.sso_signer_confirm_transaction(uuid, uuid, text)
+  FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.sso_issuance_snapshot(uuid, uuid),
+  public.sso_management_detail(uuid, uuid, uuid) TO service_role;
+-- tuturuuu: reviewed(function-grant): public.sso_signer_confirm_transaction(uuid,uuid,text) review=sso-pilot-20261224
+GRANT EXECUTE ON FUNCTION public.sso_signer_confirm_transaction(uuid, uuid, text) TO sso_signer;
 
 UPDATE private.sso_clients c SET enabled = false, policy_revision = c.policy_revision + 1,
   updated_at = clock_timestamp()
