@@ -33,7 +33,7 @@ const en: Text = {
   failures: {
     refused: {
       title: 'Only samples for now',
-      body: 'Tuturuuu was started in an unusual way that could let another program read along. So Lumen shows made-up samples only, which it loads from the internet, and everything in it is deleted when you close it. To use your own files, quit Tuturuuu and open it as you normally do.',
+      body: 'Tuturuuu was started in an unusual way that could let another program read along. So Lumen shows made-up samples only, which it loads from the internet, and everything in it is deleted when you close it. To use your own files, quit Tuturuuu and open it as you normally do. If this page comes back, move Tuturuuu to the Applications folder and open it there from the Finder.',
     },
     unprotected: {
       title: 'Only samples for now',
@@ -78,7 +78,7 @@ const vi: Text = {
   failures: {
     refused: {
       title: 'Hiện chỉ có dữ liệu mẫu',
-      body: 'Tuturuuu được khởi động theo cách khác thường, có thể để chương trình khác đọc được dữ liệu. Vì vậy Lumen chỉ mở dữ liệu mẫu, được tải từ internet, và xóa mọi thứ trong đó khi bạn đóng Lumen. Để dùng tệp của mình, hãy thoát Tuturuuu rồi mở lại như bình thường.',
+      body: 'Tuturuuu được khởi động theo cách khác thường, có thể để chương trình khác đọc được dữ liệu. Vì vậy Lumen chỉ mở dữ liệu mẫu, được tải từ internet, và xóa mọi thứ trong đó khi bạn đóng Lumen. Để dùng tệp của mình, hãy thoát Tuturuuu rồi mở lại như bình thường. Nếu trang này lại xuất hiện, hãy chuyển Tuturuuu vào thư mục Ứng dụng rồi mở từ đó trong Finder.',
     },
     unprotected: {
       title: 'Hiện chỉ có dữ liệu mẫu',

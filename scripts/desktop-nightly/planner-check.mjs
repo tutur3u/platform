@@ -477,6 +477,11 @@ async function orders() {
   started.menu('Go', 'Tasks');
   check('order 11', started.shows(`^${TASK}$`));
   await started.quit();
+
+  // An ordinary start, from a folder that gate.ts does not take.
+  started = await Started.openAt(copyOf('Apps ^ old'));
+  check('order 12', isClosed(started));
+  await started.quit();
 }
 
 /** Puts back what compiled-code.mjs changed in Electron. */

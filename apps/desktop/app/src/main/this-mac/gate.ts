@@ -30,9 +30,10 @@ export const run: Run = (file, args) =>
 /**
  * The system puts a space between arguments, so a folder named "x --switch"
  * could make real switches look like a part of the path. A dash between two
- * spaces, as in "Apps - old", is no switch.
+ * spaces, as in "Apps - old", is no switch. A path with "^" or "\" is refused
+ * as well. Hardly any folder has one, and the app says where to move it.
  */
-const MAY_HIDE_A_SWITCH = /\s-[^ ]/;
+const MAY_HIDE_A_SWITCH = /\s-[^ ]|[\\^]/;
 
 /**
  * Node, Electron and the system's loader take orders from these, for example to

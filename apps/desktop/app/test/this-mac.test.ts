@@ -373,21 +373,24 @@ test('an import into a new Mac, and deleting everything', async (t) => {
 });
 
 const onlyMac = { skip: process.platform !== 'darwin' };
-test('a path with Vietnamese letters opens the store', onlyMac, async (t) => {
-  const inside = 'Tuturuuu (Nightly).app/Contents/MacOS/Tuturuuu (Nightly)';
-  const path = `/Users/x/Ứng dụng của tôi/${inside}`;
-  // The real `ps` reads a real process. Its seconds are no part of the case.
+const inside = 'Tuturuuu (Nightly).app/Contents/MacOS/Tuturuuu (Nightly)';
+/** The answer for a process with this line. The real `ps` reads it. */
+function answerFor(t: TestContext, line: string, execPath: string) {
+  const sleeping = spawn('/bin/sleep', ['60'], { argv0: line });
+  t.after(() => sleeping.kill());
+  const given = { isPackaged: true, execPath, pid: sleeping.pid ?? 0 };
   const ask = async (file: string, args: string[]) => {
     if (file !== '/bin/ps') return '';
-    const line = await run(file, args);
-    return line.replace(/ 60\n$/, '\n');
+    const read = await run(file, args);
+    // The seconds are no part of the case.
+    return read.replace(/ 60\n$/, '\n');
   };
-  const answer = (line: string, execPath: string) => {
-    const sleeping = spawn('/bin/sleep', ['60'], { argv0: line });
-    t.after(() => sleeping.kill());
-    const given = { isPackaged: true, execPath, pid: sleeping.pid ?? 0 };
-    return refusal({ ...given, platform: 'darwin', env: {} }, ask);
-  };
+  return refusal({ ...given, platform: 'darwin', env: {} }, ask);
+}
+
+test('a path with Vietnamese letters opens the store', onlyMac, async (t) => {
+  const path = `/Users/x/Ứng dụng của tôi/${inside}`;
+  const answer = (line: string, own: string) => answerFor(t, line, own);
   // Both ways to write the letters name the same folder.
   for (const line of [path.normalize('NFC'), path.normalize('NFD')])
     for (const own of [path.normalize('NFC'), path.normalize('NFD')])
@@ -406,6 +409,22 @@ test('a path with Vietnamese letters opens the store', onlyMac, async (t) => {
   const hidden = `/tmp/Ứ --remote-debugging-port=9222 /${inside}`;
   for (const own of [hidden.normalize('NFC'), hidden.normalize('NFD')])
     assert.equal(await answer(own, own), 'arguments');
+});
+
+test('a path with one of two signs is refused', onlyMac, async (t) => {
+  for (const folder of ['/Applications', '/Users/x/Apps - old', '/tmp/a_b~1']) {
+    const path = `${folder}/${inside}`;
+    assert.equal(await answerFor(t, path, path), null, folder);
+  }
+  for (const folder of ['/Users/x/A^B', '/Users/x/A\\B', '/tmp/Ứng ^ dụng']) {
+    const path = `${folder}/${inside}`;
+    assert.equal(await answerFor(t, path, path), 'arguments', folder);
+    // Also where the system writes the path just as it is.
+    const given = { isPackaged: true, execPath: path, pid: 7, env: {} };
+    const same = async () => `${path}\n`;
+    const answer = await refusal({ ...given, platform: 'darwin' }, same);
+    assert.equal(answer, 'arguments', folder);
+  }
 });
 
 test('only the released app without any argument may open the store', async () => {
