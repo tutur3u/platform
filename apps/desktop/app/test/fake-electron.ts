@@ -332,6 +332,7 @@ export const app = Object.assign(new EventEmitter(), {
     started.userData = path;
   },
   getPath: () => '/dev/null',
+  getVersion: () => '0.1.7',
   getAppPath: () => '/dev/null/app.asar',
   getLocale: () => 'en',
   enableSandbox() {},
@@ -343,6 +344,8 @@ export const app = Object.assign(new EventEmitter(), {
   used: 1e9,
   getAppMetrics: () => [{ memory: { workingSetSize: app.used * 1024 } }],
 });
+/** No update is there. */
+export const net = { fetch: async () => ({ ok: false }) };
 export const systemPreferences = { askForMediaAccess: async () => true };
 
 const cookies = Object.assign(new EventEmitter(), {

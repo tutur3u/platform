@@ -32,6 +32,11 @@ const en = {
   browserSignInTitle: 'Use an email code to sign in here',
   browserSignInBody:
     'Google and other browser sign-ins can’t return to this app yet. Enter your email and use the code we send you.',
+  updateTitle: 'A new version is ready',
+  updateBody:
+    'Tuturuuu couldn’t install it by itself. Download it from our website and replace this app with it. Your data stays.',
+  later: 'Later',
+  download: 'Download',
 };
 
 export type Strings = typeof en;
@@ -70,6 +75,11 @@ const vi: Strings = {
   browserSignInTitle: 'Hãy dùng mã email để đăng nhập tại đây',
   browserSignInBody:
     'Đăng nhập bằng Google hoặc qua trình duyệt chưa thể quay lại ứng dụng này. Hãy nhập email và dùng mã chúng tôi gửi cho bạn.',
+  updateTitle: 'Đã có phiên bản mới',
+  updateBody:
+    'Tuturuuu chưa thể tự cài đặt phiên bản này. Hãy tải về từ trang web của chúng tôi và thay thế ứng dụng này. Dữ liệu của bạn vẫn được giữ nguyên.',
+  later: 'Để sau',
+  download: 'Tải về',
 };
 
 export function languageOf(locale: string): 'en' | 'vi' {

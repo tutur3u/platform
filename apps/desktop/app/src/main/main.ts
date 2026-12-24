@@ -5,6 +5,7 @@ import {
   autoUpdater,
   dialog,
   Menu,
+  net,
   safeStorage,
   session,
   shell,
@@ -13,6 +14,7 @@ import { AppUse } from './app-use.ts';
 import {
   browserName,
   dataName,
+  DOWNLOAD_URL,
   PRODUCT_NAME,
   PROTOCOL_SCHEME,
   SESSION_PARTITION,
@@ -25,13 +27,14 @@ import { createLumen, type Lumen } from './lumen/lumen.ts';
 import { menuTemplate } from './menu.ts';
 import { PendingLogin } from './oauth.ts';
 import { hardenSession } from './session.ts';
-import { languageOf, stringsFor } from './strings.ts';
+import { languageOf, type Strings, stringsFor } from './strings.ts';
 import { refusal } from './this-mac/gate.ts';
 import { messageText } from './this-mac/message-text.ts';
 import { Notes } from './this-mac/notes.ts';
 import { Places } from './this-mac/places.ts';
 import { ThisMac } from './this-mac/this-mac.ts';
 import { registerOwnScheme } from './this-mac/view.ts';
+import { createUpdateNotice } from './update-notice.ts';
 import { createUpdater } from './updater.ts';
 import { decideNavigation } from './url-policy.ts';
 import { type AppWindow, createAppWindow } from './window.ts';
@@ -218,14 +221,53 @@ function start(): void {
   if (launchUrl) handleProtocolUrl(launchUrl);
   else showWindow();
 
+  const notice = createUpdateNotice({
+    version: app.getVersion(),
+    async load() {
+      const answer = await net.fetch(UPDATE_FEED_URL ?? '', {
+        cache: 'no-store',
+        credentials: 'omit',
+        signal: AbortSignal.timeout(30_000),
+      });
+      return answer.ok ? answer.text() : '';
+    },
+    tell: () => offerDownload(text),
+  });
   const updater = createUpdater({
     feedUrl: UPDATE_FEED_URL,
     isPackaged: app.isPackaged,
     platform: process.platform,
     loadBackend: () => autoUpdater,
+    failed: () => notice.failed(),
   });
-  updater.check();
-  setInterval(() => updater.check(), UPDATE_INTERVAL_MS);
+  const look = () => {
+    if (updater.status === 'enabled' || updater.status === 'unavailable')
+      void notice.check();
+    updater.check();
+  };
+  look();
+  setInterval(look, UPDATE_INTERVAL_MS);
+}
+
+/** False if there is no window to show it in. */
+function offerDownload(text: Strings): boolean {
+  if (!appWindow) return false;
+  void dialog
+    .showMessageBox(appWindow.window, {
+      type: 'info',
+      message: text.updateTitle,
+      detail: text.updateBody,
+      buttons: [text.download, text.later],
+      defaultId: 0,
+      cancelId: 1,
+    })
+    .then(({ response }) =>
+      response === 0 ? shell.openExternal(DOWNLOAD_URL) : undefined
+    )
+    .catch(() => {
+      console.warn('[updater] The download page could not be opened');
+    });
+  return true;
 }
 
 const name = dataName(app.isPackaged);

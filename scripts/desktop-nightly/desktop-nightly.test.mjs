@@ -10,6 +10,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { readRelease } from '../../apps/desktop/app/src/main/update-notice.ts';
 import afterPack from '../../apps/desktop/app/packaging/compiled-code.mjs';
 import {
   assertInfo,
@@ -578,6 +579,18 @@ test('the feed names one version with its digest, in the pinned place', async ()
   const config = await read('apps/desktop/app/src/main/config.ts');
   const base = config.match(/UPDATE_RELEASES_URL =\s*'([^']+)'/u)[1];
   assert.equal(FEED_URL, `${base}latest/releases.json`);
+});
+
+test('the app can read which version the feed names', () => {
+  const published = '2026-12-25T01:00:00.000Z';
+  const made = updateFeed('0.1.8', published, {
+    sha256: 'a'.repeat(64),
+    size: 1,
+  });
+  assert.deepEqual(readRelease(JSON.stringify(made)), {
+    version: '0.1.8',
+    published: Date.parse(published),
+  });
 });
 
 test('an update keeps access to the saved sign-in key', () => {

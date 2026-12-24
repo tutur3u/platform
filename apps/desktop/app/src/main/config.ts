@@ -73,4 +73,6 @@ export const UPDATE_RELEASES_URL =
 /** Null turns updates off. */
 export const UPDATE_FEED_URL: string | null =
   `${UPDATE_RELEASES_URL}latest/releases.json`;
+/** For a person whose updater does not work. */
+export const DOWNLOAD_URL = `${APP_ORIGIN}/download`;
 export const UPDATE_INTERVAL_MS = 60 * 60 * 1000;

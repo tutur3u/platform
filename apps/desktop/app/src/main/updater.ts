@@ -15,6 +15,8 @@ export type UpdaterOptions = {
   /** Loaded only when updates can run, so local runs never touch it. */
   loadBackend: () => UpdateBackend;
   log?: (message: string) => void;
+  /** Something went wrong, perhaps only the connection. */
+  failed?: () => void;
 };
 
 export type Updater = {
@@ -54,6 +56,7 @@ export function createUpdater({
   platform,
   loadBackend,
   log = console.warn,
+  failed = () => {},
 }: UpdaterOptions): Updater {
   const inert = (status: Updater['status']): Updater => ({
     status,
@@ -64,10 +67,12 @@ export function createUpdater({
   if (platform !== 'darwin') return inert('unsupported-platform');
   if (!isReleaseFeed(feedUrl)) return inert('invalid-feed');
 
-  const report = (error: unknown) =>
+  const report = (error: unknown) => {
     log(
       `[updater] ${error instanceof Error ? error.message : 'Unknown error'}`
     );
+    failed();
+  };
   // macOS installs a downloaded update when the app quits.
   let downloaded = false;
   try {
