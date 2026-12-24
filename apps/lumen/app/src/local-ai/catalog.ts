@@ -1,4 +1,5 @@
 import { GEMMA } from '../embeddings/gemma-config';
+import { RECOMMENDED_MODELS } from './recommended-models';
 import type { RuntimeId } from './runtime-artifacts';
 
 /** Saved as the provider of a job that has no model on purpose. Nothing saved means the one used last. */
@@ -24,75 +25,53 @@ const LM_NAME = /^[a-z0-9][a-z0-9._-]{0,79}(\/[a-z0-9][a-z0-9._-]{0,79})?$/i;
 const LOCAL_MODEL_ID = /^[a-zA-Z0-9][a-zA-Z0-9._:/@+-]{0,199}$/;
 const CLOUD_MODEL = /([:-])cloud$/i;
 
+type Build = readonly [id: string, sizeBytes: number];
+
 /**
- * Curated offline-safe local models users can discover and pull with one click.
- * Every entry matches the runtime's strict model-name validation and never calls out
- * to any external catalog service.
+ * Chat models that Lumen has not tested. They can be found and downloaded, and are never one of its picks.
+ * Checked on 24 December 2026: names, licences and sizes, each with its vision file. For LM Studio that is the
+ * GGUF file; a Mac may get the MLX build of the same model, which is about as large. Where Google trained a
+ * model for its small size (QAT), that build is the one listed.
+ */
+const UNTESTED: readonly { name: string; family: string; parameterSize: string; lmstudio: Build; ollama?: Build; /** The least memory it needs by LM Studio's own page, where our estimate is lower. */ leastBytes?: number }[] = [
+  { name: 'Gemma 4 E2B', family: 'Gemma 4', parameterSize: '2B', lmstudio: ['google/gemma-4-e2b-qat', 4_336_348_704], ollama: ['gemma4:e2b-it-qat', 4_336_358_185] },
+  { name: 'Bonsai 27B', family: 'Bonsai', parameterSize: '27B', lmstudio: ['prism-ml/bonsai-27b', 4_734_598_464] },
+  { name: 'Gemma 4 12B', family: 'Gemma 4', parameterSize: '12B', lmstudio: ['google/gemma-4-12b-qat', 7_150_994_336], ollama: ['gemma4:12b-it-qat', 7_151_003_754] },
+  { name: 'Gemma 4 26B', family: 'Gemma 4', parameterSize: '26B', lmstudio: ['google/gemma-4-26b-a4b-qat', 15_634_191_104], ollama: ['gemma4:26b-a4b-it-qat', 15_634_199_946] },
+  { name: 'Qwen 3.6 27B', family: 'Qwen 3.6', parameterSize: '27B', lmstudio: ['qwen/qwen3.6-27b', 17_478_544_640], ollama: ['qwen3.6:27b', 17_769_076_933] },
+  { name: 'Qwen 3.8 27B', family: 'Qwen 3.8', parameterSize: '27B', lmstudio: ['qwen/qwen3.8-27b', 17_741_860_192], ollama: ['qwen3.8:27b', 17_741_872_154] },
+  { name: 'Inkling 2 Mini', family: 'Inkling 2', parameterSize: '26B', lmstudio: ['thinkingmachines/inkling-2-mini', 18_119_899_936], ollama: ['inkling-2-mini:26b-a5b', 19_019_130_321] },
+  { name: 'Muse Glimmer 30B', family: 'Muse Glimmer', parameterSize: '30B', lmstudio: ['meta/muse-glimmer', 18_157_012_832], ollama: ['muse-glimmer:30b', 18_157_010_252], leastBytes: 25_800_000_000 },
+  { name: 'Gemma 4 31B', family: 'Gemma 4', parameterSize: '31B', lmstudio: ['google/gemma-4-31b-qat', 18_851_727_360], ollama: ['gemma4:31b-it-qat', 18_851_736_234] },
+  { name: 'Qwen 3.6 35B', family: 'Qwen 3.6', parameterSize: '35B', lmstudio: ['qwen/qwen3.6-35b-a3b', 22_069_579_744], ollama: ['qwen3.6:35b-a3b', 22_621_314_381] },
+  { name: 'Flint 40B', family: 'Flint', parameterSize: '40B', lmstudio: ['recursivesi/flint', 24_166_841_184], ollama: ['flint:40b-a2b', 22_863_095_793] },
+  { name: 'Nemotron 3 Nano Omni', family: 'Nemotron 3', parameterSize: '30B', lmstudio: ['nvidia/nemotron-3-nano-omni', 26_104_635_712] },
+  // Ollama has it too, from 0.40.25 on. Lumen installs an older one.
+  { name: 'Mistral 5 Nano Preview', family: 'Mistral 5', parameterSize: '95B', lmstudio: ['mistralai/mistral-5-nano-preview', 58_558_017_760] },
+  { name: 'Laguna S 2.1', family: 'Laguna', parameterSize: '118B', lmstudio: ['poolside/laguna-s-2.1', 71_163_055_872] },
+  { name: 'Nemotron 3.5 Super VL', family: 'Nemotron 3.5', parameterSize: '120B', lmstudio: ['nvidia/nemotron-3.5-super-vl', 71_836_988_192] },
+  { name: 'DeepSeek V4 Flash', family: 'DeepSeek V4', parameterSize: '284B', lmstudio: ['deepseek/deepseek-v4-flash', 156_378_345_408] },
+];
+
+const RUNTIMES = ['ollama', 'lmstudio'] as const satisfies readonly RuntimeId[];
+/** Up to this size a model is light. */
+const LIGHT_BYTES = 5_000_000_000;
+
+const tested = RECOMMENDED_MODELS.filter((item) => !item.problem && !item.jobs.includes('embeddings'))
+  .map((item) => ({ ...item, family: item.name.replace(/ [^ ]+$/, ''), parameterSize: item.name.split(' ').at(-1)!, recommended: true }));
+
+/**
+ * Local chat models to discover and pull with one click: those Lumen tested first, then the others from small to
+ * large. Every entry matches the runtime's strict model-name validation and never calls out to a catalog service.
  */
 export const CURATED_LOCAL_MODELS: readonly DiscoverableLocalModel[] = [
-  {
-    id: 'qwen3:0.6b',
-    runtime: 'ollama',
-    name: 'Qwen 3 0.6B',
-    family: 'Qwen 3',
-    parameterSize: '0.6B',
-    sizeBytes: 523_000_000,
-    purposes: ['generate', 'ask'],
-    tier: 'light',
-    recommended: true,
-  },
-  {
-    id: 'llama3.2:3b',
-    runtime: 'ollama',
-    name: 'Llama 3.2 3B',
-    family: 'Llama 3.2',
-    parameterSize: '3B',
-    sizeBytes: 2_019_000_000,
-    purposes: ['generate', 'ask'],
-    tier: 'light',
-    recommended: true,
-  },
-  {
-    id: 'qwen3:4b',
-    runtime: 'ollama',
-    name: 'Qwen 3 4B',
-    family: 'Qwen 3',
-    parameterSize: '4B',
-    sizeBytes: 2_600_000_000,
-    purposes: ['generate', 'ask'],
-    tier: 'balanced',
-    recommended: true,
-  },
-  {
-    id: 'gemma3:4b',
-    runtime: 'ollama',
-    name: 'Gemma 3 4B',
-    family: 'Gemma 3',
-    parameterSize: '4B',
-    sizeBytes: 3_338_000_000,
-    purposes: ['generate', 'ask'],
-    tier: 'balanced',
-  },
-  {
-    id: 'mistral:7b',
-    runtime: 'ollama',
-    name: 'Mistral 7B',
-    family: 'Mistral',
-    parameterSize: '7B',
-    sizeBytes: 4_113_000_000,
-    purposes: ['generate', 'ask'],
-    tier: 'balanced',
-  },
-  {
-    id: 'qwen3:8b',
-    runtime: 'ollama',
-    name: 'Qwen 3 8B',
-    family: 'Qwen 3',
-    parameterSize: '8B',
-    sizeBytes: 5_225_000_000,
-    purposes: ['generate', 'ask'],
-    tier: 'balanced',
-  },
+  ...RUNTIMES.flatMap((runtime) => [...tested, ...UNTESTED].flatMap((item): DiscoverableLocalModel[] => {
+    const found = item[runtime];
+    return found ? [{
+      id: found[0], runtime, name: item.name, family: item.family, parameterSize: item.parameterSize, sizeBytes: found[1],
+      purposes: ['generate', 'ask'], tier: found[1] <= LIGHT_BYTES ? 'light' : 'balanced', ...('recommended' in item ? { recommended: true } : {}),
+    }] : [];
+  })),
   {
     id: GEMMA.ollama,
     runtime: 'ollama',
@@ -113,58 +92,6 @@ export const CURATED_LOCAL_MODELS: readonly DiscoverableLocalModel[] = [
     sizeBytes: 274_000_000,
     purposes: ['embeddings'],
     tier: 'embeddings',
-  },
-  {
-    id: 'ibm/granite-4-micro',
-    runtime: 'lmstudio',
-    name: 'Granite 4 Micro',
-    family: 'Granite 4',
-    parameterSize: '3B',
-    sizeBytes: 2_100_000_000,
-    purposes: ['generate', 'ask'],
-    tier: 'light',
-    recommended: true,
-  },
-  {
-    id: 'qwen/qwen3-4b',
-    runtime: 'lmstudio',
-    name: 'Qwen 3 4B',
-    family: 'Qwen 3',
-    parameterSize: '4B',
-    sizeBytes: 2_500_000_000,
-    purposes: ['generate', 'ask'],
-    tier: 'balanced',
-    recommended: true,
-  },
-  {
-    id: 'lmstudio-community/Llama-3.2-3B-Instruct-GGUF',
-    runtime: 'lmstudio',
-    name: 'Llama 3.2 3B Instruct',
-    family: 'Llama 3.2',
-    parameterSize: '3B',
-    sizeBytes: 2_020_000_000,
-    purposes: ['generate', 'ask'],
-    tier: 'light',
-  },
-  {
-    id: 'google/gemma-3-4b',
-    runtime: 'lmstudio',
-    name: 'Gemma 3 4B',
-    family: 'Gemma 3',
-    parameterSize: '4B',
-    sizeBytes: 3_200_000_000,
-    purposes: ['generate', 'ask'],
-    tier: 'balanced',
-  },
-  {
-    id: 'qwen/qwen3-8b',
-    runtime: 'lmstudio',
-    name: 'Qwen 3 8B',
-    family: 'Qwen 3',
-    parameterSize: '8B',
-    sizeBytes: 5_000_000_000,
-    purposes: ['generate', 'ask'],
-    tier: 'balanced',
   },
   {
     id: GEMMA.lmstudio,
@@ -189,10 +116,22 @@ export const CURATED_LOCAL_MODELS: readonly DiscoverableLocalModel[] = [
   },
 ];
 
+/** The least memory a model needs by its maker's or LM Studio's word, where our estimate is lower. */
+export const leastFor = (id: string) => UNTESTED.find((item) => [item.lmstudio, item.ollama].some((build) => build?.[0] === id.toLowerCase()))?.leastBytes;
+
+/**
+ * Never listed, downloaded or offered, also when its files are already in Ollama or LM Studio. It is not used or
+ * loaded either, also when it was chosen earlier: Lumen asks for another model.
+ */
+const LEFT_OUT = /loyal[a-z0-9]{0,8}puli/;
+
+export const isLeftOut = (...names: (string | null | undefined)[]) =>
+  names.some((name) => LEFT_OUT.test((name ?? '').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]/g, '')));
+
 /** Strict model-name validation for pulling from Ollama or LM Studio (rejects traversal and cloud proxies). */
 export function isSafePullModelName(id: RuntimeId, model: unknown): model is string {
   if (typeof model !== 'string') return false;
-  if (model.includes('..') || CLOUD_MODEL.test(model)) return false;
+  if (model.includes('..') || CLOUD_MODEL.test(model) || isLeftOut(model)) return false;
   return (id === 'ollama' ? OLLAMA_NAME : LM_NAME).test(model);
 }
 

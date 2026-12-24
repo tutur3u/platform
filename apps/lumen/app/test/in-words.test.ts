@@ -12,7 +12,8 @@ const KINDS = [['cloud', 'cloud', LARGE], ['large', 'local', LARGE], ['small', '
 
 test('a day is written out in the language of the question, and only a real day', () => {
   expect(dayWords('2026-12-31', 'en')).toBe('Thursday, 31 December 2026');
-  expect(dayWords('2026-12-31', 'vi')).toBe('Thứ Năm, ngày 31 tháng 12, 2026');
+  // macOS writes "ngày" before the day, Linux doesn't.
+  expect(dayWords('2026-12-31', 'vi')).toMatch(/^Thứ Năm, (?:ngày )?31 tháng 12, 2026$/);
   expect(dayWords('2026-12', 'en')).toBe('December 2026');
   for (const text of ['2026-02-31', '2026', 'soon', '2026-13']) expect(dayWords(text, 'en')).toBe(text);
   expect(daysInWords('2026-12-30 to 2026-12-31, file-2026-12-31 and 2026-12-31-a', 'en')).toBe('Wednesday, 30 December 2026 to Thursday, 31 December 2026, file-2026-12-31 and 2026-12-31-a');

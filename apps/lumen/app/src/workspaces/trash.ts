@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { existsSync, lstatSync, readdirSync, realpathSync, renameSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { readSetting } from '../db/store';
 import { LumenError } from '../errors';
 import { databasePath } from '../paths';
@@ -113,6 +113,26 @@ export class ProjectTrash {
   }
 
   /**
+   * Whether nobody put anything into a project that waits here, going by what is in it and by its own history without the
+   * actions that `made` it. It has stopped, so nothing can be added after this. What cannot be read counts as something.
+   */
+  untouched(id: string, made: string) {
+    try {
+      const folder = this.folderOf(this.find(id));
+      if (!folder || !existsSync(databasePath(folder))) return true;
+      const db = new Database(databasePath(folder), { readonly: true });
+      try {
+        return ['records', 'chat_threads', 'studio_entries', 'mind_sources', 'raw_inputs'].every((table) => !db.query(`SELECT 1 FROM ${table} LIMIT 1`).get())
+          && !db.query("SELECT 1 FROM audit_events WHERE actor != 'system' AND action != ? LIMIT 1").get(made);
+      } finally {
+        db.close();
+      }
+    } catch {
+      return false;
+    }
+  }
+
+  /**
    * Takes a project, or a whole workspace, off the list. Returns the IDs that must stop. The first project is only
    * marked, never put among those that wait here: their folders are erased later, and its folder is Lumen's own.
    */
@@ -155,9 +175,8 @@ export class ProjectTrash {
     }).immediate();
   }
 
-  /** Removes the saved keys, then erases the folder. Nothing outside that one folder is touched. */
-  async erase(id: string) {
-    const { id: known } = this.find(id);
+  /** The own folder of a project that waits here, if it is still there. */
+  private folderOf({ id: known }: DeletedProject) {
     if (!/^[0-9a-f-]{36}$/.test(known) || known === this.catalog.root) throw new LumenError('workspace_missing', 404);
     const projects = join(realpathSync(this.home), 'projects');
     const folder = join(projects, known);
@@ -166,11 +185,18 @@ export class ProjectTrash {
       if (info && (!info.isDirectory() || info.isSymbolicLink())) throw new LumenError('workspace_missing', 409);
       return Boolean(info);
     };
-    if (plain(projects) && plain(folder)) {
+    return plain(projects) && plain(folder) ? folder : undefined;
+  }
+
+  /** Removes the saved keys, then erases the folder. Nothing outside that one folder is touched. */
+  async erase(id: string) {
+    const item = this.find(id);
+    const folder = this.folderOf(item);
+    if (folder) {
       await this.dropKeys(folder);
       // Restoring in another tab may have won while the keys were removed.
       this.find(id);
-      renameSync(folder, join(projects, ERASING + known));
+      renameSync(folder, join(dirname(folder), ERASING + item.id));
     }
     this.save(this.list().filter((entry) => entry.id !== id));
     this.finish();

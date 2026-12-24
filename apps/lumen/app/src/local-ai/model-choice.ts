@@ -2,7 +2,7 @@ import type { Store } from '../db/store';
 import { LumenError } from '../errors';
 import { describeLocal, LOCAL_PROVIDERS, localBaseURL, type LocalProvider } from '../llm/local';
 import type { Fetch } from '../net/pinned-fetch';
-import { findInstalledModel } from './catalog';
+import { findInstalledModel, isLeftOut } from './catalog';
 import { kindFromName, type ModelKind } from './model-facts';
 
 const TASKS = ['default.generate', 'default.ask', 'default.suggest', 'default.connect', 'embeddings'] as const;
@@ -23,11 +23,23 @@ export async function checkModelChoice(store: Store, values: unknown, fetcher?: 
     const model = Object.hasOwn(changes, modelKey) ? changes[modelKey] : store.getSetting(modelKey);
     if (typeof model !== 'string' || !model || typeof providerId !== 'string') continue;
     const provider = LOCAL_PROVIDERS.find((item) => item.id === providerId);
+    if (provider && isLeftOut(model)) throw new LumenError('local_model_left_out', 409);
     const key = JSON.stringify([providerId, model]);
     if (!kinds.has(key)) kinds.set(key, askKind(store, provider, model, fetcher));
     const kind = await kinds.get(key);
     if (kind && (kind === 'embedding') !== (task === 'embeddings')) throw new LumenError('local_model_purpose', 409);
   }
+}
+
+/**
+ * When a project opens: a model for questions that Lumen leaves out is forgotten, so Lumen asks for another one.
+ * The choices for other work stay, and each is refused when it is used. Without one of its own that work would
+ * follow the model for questions or the one used last, which can be on the internet.
+ */
+export function dropLeftOut(store: Store) {
+  const [provider, model] = ['default.ask.provider', 'default.ask.model'] as const;
+  if (!LOCAL_PROVIDERS.some((item) => item.id === store.getSetting(provider)) || !isLeftOut(store.getSetting(model))) return;
+  store.db.transaction(() => { for (const key of [provider, model]) store.setSetting(key, null); })();
 }
 
 /** A clear name needs no request. Otherwise the server is asked. */

@@ -6,7 +6,7 @@ import { LumenError } from '../errors';
 import { localFetch } from '../llm/local-fetch';
 import type { Fetch } from '../net/pinned-fetch';
 import { isSafeLocalModelId, isSafePullModelName, type ModelPurpose } from './catalog';
-import { verifyArtifact } from './download';
+import { PATIENT, verifyArtifact } from './download';
 import type { JobContext, ProgressPhase } from './jobs';
 import { kindFromName } from './model-facts';
 import type { RuntimeId } from './runtime-artifacts';
@@ -111,7 +111,7 @@ function localRequest(baseURL: string, lifetime: AbortSignal, fetcher?: Fetch) {
     const signal = stream ? lifetime : AbortSignal.any([lifetime, AbortSignal.timeout(120_000)]);
     try {
       const response = await send(origin + path, {
-        signal,
+        signal, ...(stream ? PATIENT : {}),
         ...(body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}),
       });
       if (!response.ok) throw new LumenError('local_model_request_failed', 502);
@@ -207,7 +207,8 @@ async function pullLmStudio(request: Request, model: string, job: JobContext) {
       return;
     }
     if (progress.status === 'failed' || progress.status === 'paused') throw new LumenError('local_model_request_failed', 502);
-    last = { completed: progress.downloaded_bytes ?? 0, total: progress.total_size_bytes };
+    // Without a count there is nothing to measure, so no total is given either.
+    last = progress.downloaded_bytes === undefined ? { completed: 0 } : { completed: progress.downloaded_bytes, total: progress.total_size_bytes };
     job.report({ ...last, phase: 'downloading', model });
     await Bun.sleep(1_000);
   }

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Cloud, CircleAlert, CircleCheck, CircleX, Eye, Gauge, HardDrive, Laptop, MemoryStick, MessagesSquare, Network, Waypoints, WandSparkles } from '@tuturuuu/icons/lucide';
 import type { ReactNode } from 'react';
 import { GEMMA } from '../../embeddings/gemma-config';
+import { leastFor } from '../../local-ai/catalog';
 import { type FitResult, memoryFit, type MemoryNeed, memoryNeeded } from '../../local-ai/memory-fit';
 import { measuredFor } from '../../local-ai/recommendations';
 import { useI18n } from '../i18n';
@@ -44,7 +45,7 @@ export function useMemoryFit() {
   const size = (bytes: number) => memorySize(bytes, language);
   return (model: RowModel, here: boolean): Fit | undefined => {
     if (!here || !machine || !model.sizeBytes) return;
-    const result = memoryFit({ ...model, sizeBytes: model.sizeBytes, measured: model.id ? measuredFor(model.id) : undefined }, machine, beside);
+    const result = memoryFit({ ...model, sizeBytes: model.sizeBytes, measured: model.id ? measuredFor(model.id) : undefined, leastBytes: model.id ? leastFor(model.id) : undefined }, machine, beside);
     const apps = new Intl.ListFormat(language).format(machine.apps.map((app) => `${app.name} (${size(app.bytes)})`));
     const values = { need: size(result.bytes), free: size(machine.freeBytes ?? machine.memoryBytes / 2), most: size(machine.usableBytes), context: new Intl.NumberFormat(language).format(result.context ?? 0), apps };
     const why = [

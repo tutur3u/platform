@@ -1,6 +1,7 @@
 import { LumenError } from '../errors';
 import type { ModelPurpose } from './catalog';
 import { Pace } from './pace';
+import { downloading, everyTick, Patience } from './patience';
 
 export type ProgressPhase = 'preparing' | 'downloading' | 'verifying' | 'loading' | 'timing' | 'updating';
 
@@ -25,16 +26,11 @@ export interface JobContext {
   report: (progress: Progress) => void;
 }
 
-/** The built-in model and the installers report bytes without naming the phase. */
-const downloading = ({ phase, total }: Progress) => phase === 'downloading' || (phase === undefined && total !== undefined);
-
-const JOB_TIMEOUT = 45 * 60_000;
-
 /** One operation per runtime and one built-in model download. */
 export class LocalJobs {
   private readonly jobs = new Map<string, { state: LocalJob; controller?: AbortController; pace: Pace }>();
 
-  constructor(private readonly onFinish?: (key: string, state: LocalJob) => void) {}
+  constructor(private readonly onFinish?: (key: string, state: LocalJob) => void, private readonly clock: (tick: (ms: number) => void) => () => void = everyTick) {}
 
   status(key: string): LocalJob {
     const job = this.jobs.get(key);
@@ -60,21 +56,19 @@ export class LocalJobs {
     const controller = new AbortController();
     const named = { ...(initial?.model ? { model: initial.model } : {}), ...(initial?.purposes ? { purposes: initial.purposes } : {}) };
     const pace = new Pace();
-    const item: { state: LocalJob; controller?: AbortController; pace: Pace } = {
-      pace,
-      state: {
-        state: 'working',
-        progress: {
-          completed: 0,
-          ...(initial?.phase ? { phase: initial.phase } : {}),
-          ...named,
-        },
-      },
-      controller,
-    };
+    const first: Progress = { completed: 0, ...(initial?.phase ? { phase: initial.phase } : {}), ...named };
+    const item: { state: LocalJob; controller?: AbortController; pace: Pace } = { pace, state: { state: 'working', progress: first }, controller };
     this.jobs.set(key, item);
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(JOB_TIMEOUT)]);
+    const patience = new Patience(first);
+    const limit = new AbortController();
+    let ended: string | undefined;
+    const stop = this.clock((ms) => {
+      ended ??= patience.pass(ms);
+      if (ended) limit.abort();
+    });
+    const signal = AbortSignal.any([controller.signal, limit.signal]);
     const report = (progress: Progress) => {
+      patience.note(progress);
       if (downloading(progress)) pace.add(progress.completed);
       item.state = {
         state: 'working',
@@ -89,8 +83,9 @@ export class LocalJobs {
     }).catch((error) => {
       item.state = controller.signal.aborted
         ? { state: 'cancelled' }
-        : { state: 'failed', error: signal.aborted ? 'local_job_timeout' : error instanceof LumenError ? error.code : 'local_job_failed', ...named };
+        : { state: 'failed', error: ended ?? (error instanceof LumenError ? error.code : 'local_job_failed'), ...named };
     }).finally(() => {
+      stop();
       item.controller = undefined;
       try { this.onFinish?.(key, item.state); } catch { /* The database may close while cancelling at shutdown. */ }
     });

@@ -140,6 +140,7 @@ export const enWorkspace = {
   'error.embeddings_builtin_unavailable': "The built-in runtime could not open EmbeddingGemma 2. Try Ollama or LM Studio.",
   'error.local_job_busy': "An operation is already running for this runtime.",
   'error.local_job_timeout': "Setup took too long. Try again.",
+  'error.local_job_stalled': "Nothing arrived for 5 minutes, so Lumen stopped waiting. Check your connection and try again.",
   'error.local_job_failed': "Setup failed. Confirm the runtime is up to date and try again.",
   'error.download_source': "The vendor download moved to an unrecognized address.",
   'error.download_failed': "Could not download the file. Check your connection and free disk space.",

@@ -1,7 +1,7 @@
 import type { Store } from '../db/store';
 import { LumenError } from '../errors';
 import { describeLocal, LOCAL_PROVIDERS, type LocalModel, localBaseURL, type LocalProvider } from '../llm/local';
-import { findInstalledModel, isLoopbackBaseURL, isSafeLocalModelId } from '../local-ai/catalog';
+import { findInstalledModel, isLeftOut, isLoopbackBaseURL, isSafeLocalModelId } from '../local-ai/catalog';
 import type { LmStudio } from '../local-ai/lm-studio';
 import { SHORT_CONTEXT } from '../local-ai/memory-fit';
 import { fits, type Load, type MemoryGuard, memoryFor } from '../local-ai/memory-guard';
@@ -55,7 +55,7 @@ export function memoryRoutes(store: Store, studio: LmStudio, guard: MemoryGuard,
     if (!models.length) return [];
     const about = async (item: LocalModel | undefined, context = SHORT_CONTEXT) => item ? (await memoryFor(loadOf(item, context)))?.bytes ?? null : null;
     if (provider.id === 'ollama') {
-      return Promise.all((await ollamaLoaded(baseURL, fetcher) ?? []).map(async (item) => ({ provider: provider.id, model: item.name,
+      return Promise.all((await ollamaLoaded(baseURL, fetcher) ?? []).filter((item) => !isLeftOut(item.name)).map(async (item) => ({ provider: provider.id, model: item.name,
         context: item.context_length ?? null, lumenContext: other(provider.id, item.name, item.context_length), unloadsAt: item.expires_at ?? null,
         bytes: item.size ?? null, aboutBytes: item.size ?? await about(findInstalledModel('ollama', models, item.name), item.context_length) })));
     }

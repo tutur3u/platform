@@ -17,6 +17,8 @@ export interface MemoryNeed {
   /** Memory one token of context takes, when the server gives enough to work it out. */
   contextBytes?: number;
   measured?: Measured;
+  /** The least it needs, when that is known to be more than the estimate. */
+  leastBytes?: number;
 }
 
 export interface FitResult {
@@ -36,11 +38,11 @@ const RUNTIME_BYTES = 500_000_000;
  */
 const guessContextBytes = (sizeBytes: number) => 104_000 + 5_300 * (sizeBytes / 1e9);
 
-export function memoryNeeded({ sizeBytes, kind, contextBytes, measured }: MemoryNeed, context: number) {
+export function memoryNeeded({ sizeBytes, kind, contextBytes, measured, leastBytes = 0 }: MemoryNeed, context: number) {
   if (measured?.context === context) return measured.loadBytes;
   // An embedding model reads one short text at a time and keeps nothing between them.
   const perToken = kind === 'embedding' ? 0 : contextBytes ?? guessContextBytes(sizeBytes);
-  return Math.round(sizeBytes + RUNTIME_BYTES + perToken * context);
+  return Math.max(leastBytes, Math.round(sizeBytes + RUNTIME_BYTES + perToken * context));
 }
 
 /** LM Studio keeps earlier prompts in memory while it works, up to this much, and leaves it out of its own estimate. */

@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { Check, Folder, Layers, Settings } from '@tuturuuu/icons/lucide';
+import { Check, Folder, FlaskConical, Layers, Settings } from '@tuturuuu/icons/lucide';
+import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
@@ -8,6 +9,8 @@ import { type KeyboardEvent, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import { useSamePage } from '../lib/same-page';
 import { useSettingsNavigation } from '../settings-navigation';
+import { samplesQuery } from '../samples-api';
+import { openSamples } from '../samples-open';
 import { projectHref, workspacesQuery } from './project-settings';
 import { WorkspaceIcon } from './workspace-look';
 import { rowInteractive } from './sidebar-parts';
@@ -21,6 +24,7 @@ export function ProjectSwitcher({ compact = false, onNavigate }: { compact?: boo
   const trigger = useRef<HTMLButtonElement>(null);
   const [filter, setFilter] = useState('');
   const directory = useQuery(workspacesQuery);
+  const samples = Boolean(useQuery({ ...samplesQuery, enabled: open }).data?.packs.length);
   const page = useSamePage();
   const { workspaces = [], current, root } = directory.data ?? {};
   const group = workspaces.find((ws) => ws.projects.some((item) => item.id === current));
@@ -69,6 +73,7 @@ export function ProjectSwitcher({ compact = false, onNavigate }: { compact?: boo
                   className={`flex min-w-0 items-center gap-2 rounded-md p-2 text-sm aria-[current=page]:bg-accent ${rowInteractive}`}>
                   <Folder aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
                   <span className="flex-1 truncate">{item.name}</span>
+                  {item.sample && <Badge variant="outline" className="font-normal">{t(item.unfinished ? 'samples.badgeHalf' : 'samples.badge')}</Badge>}
                   {item.id === current && <Check aria-hidden="true" className="size-4" />}
                 </a>
               ))}
@@ -76,6 +81,7 @@ export function ProjectSwitcher({ compact = false, onNavigate }: { compact?: boo
           ))}
         </div>
         <div className="border-t p-1">
+          {samples && <Button variant="ghost" size="sm" className="w-full justify-start" onClick={() => { setOpen(false); onNavigate(); openSamples(); }}><FlaskConical aria-hidden="true" />{t('samples.choose')}</Button>}
           <Button variant="ghost" size="sm" className="w-full justify-start" onClick={() => { setOpen(false); onNavigate(); settings.open('projects'); }}><Settings aria-hidden="true" />{t('spaces.manage')}</Button>
         </div>
       </PopoverContent>

@@ -1,7 +1,7 @@
 import { spokenWords } from '../voice/word-times';
 import { reader } from './reader';
 
-// Marking words, following them and pressing one to go there work as in T3 Code. This code is Lumen's own.
+// Marks the words while they are read aloud, follows them, and goes to one that is pressed.
 
 const WORD = 'lumen-reading';
 /** What stands in a message and is not read. */

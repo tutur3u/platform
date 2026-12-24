@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import tailwind from 'bun-plugin-tailwind';
+import { sampleAssets } from '../samples/assets';
 import { bundledStyles } from './bundled-styles';
 
 export interface Assets {
@@ -98,5 +99,5 @@ export async function compileAssets(standalone = false, seen?: (files: string[])
       body: Bun.file(join(import.meta.dir, '..', 'ui', 'brand', `${name}.png`)), type: 'image/png',
     };
   }
-  return assets;
+  return Object.assign(assets, sampleAssets());
 }

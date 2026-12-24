@@ -140,6 +140,7 @@ export const viWorkspace = {
   'error.embeddings_builtin_unavailable': "Trình chạy tích hợp không mở được EmbeddingGemma 2. Hãy thử Ollama hoặc LM Studio.",
   'error.local_job_busy': "Trình chạy này đang thực hiện một thao tác khác.",
   'error.local_job_timeout': "Quá thời gian thiết lập. Hãy thử lại.",
+  'error.local_job_stalled': "Suốt 5 phút không nhận được dữ liệu nên Lumen đã ngừng chờ. Hãy kiểm tra kết nối rồi thử lại.",
   'error.local_job_failed': "Thiết lập thất bại. Hãy cập nhật trình chạy rồi thử lại.",
   'error.download_source': "Nguồn tải đã chuyển sang địa chỉ không nhận dạng được.",
   'error.download_failed': "Không tải được tệp. Hãy kiểm tra kết nối và dung lượng trống.",

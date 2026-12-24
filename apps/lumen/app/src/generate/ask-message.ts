@@ -17,6 +17,8 @@ export interface QuestionParts {
   now: number;
   today: string;
   agenda: ReturnType<typeof agendaFor>;
+  /** What this question may read, as it is now. */
+  readable: { read: (id: string) => unknown };
   lens: OrganizationLens;
   /** What the count line counts: the datasets asked about, and how many records the person chose. */
   collections: readonly { name: string; count: number }[];
@@ -51,7 +53,8 @@ export function askMessages(store: Store, sent: ReturnType<Conversation['write']
   const sources = sent.sources.filter((source) => source !== undefined);
   const texts = [...sent.messages.filter(({ role }) => role === 'user').map(({ content }) => content), sent.opening + sent.records];
   const outdated = renewed.flatMap((id) => { const number = numberOf(id); return number && !sent.present.has(id) ? [number] : []; });
-  const near = agenda.lines(numberOf, (id) => sent.present.has(id)).map((line) => `${line}\n`).join('');
+  // A record keeps its number when it is deleted, so the list asks again whether it may be read.
+  const near = agenda.lines((id) => parts.readable.read(id) ? numberOf(id) : undefined, (id) => sent.present.has(id)).map((line) => `${line}\n`).join('');
   // The lens knows about the marks in the list of dates.
   const given: QuestionRules = { ...parts.rules, marked: sent.marked || lens.marked(), outdated, evidence: texts.join('\n'), languages: sent.languages };
   const page = parts.page?.(shown) ?? '';

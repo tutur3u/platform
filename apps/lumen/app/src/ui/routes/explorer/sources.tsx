@@ -11,6 +11,7 @@ import { DateText } from '../../components/date-text';
 import { ErrorState } from '../../components/error-state';
 import { RawDataView } from '../../components/raw-data-view';
 import { RawDetailDialog } from '../../components/raw-detail';
+import { SampleOffer } from '../../components/samples/sample-packs';
 import { SourceIntake, useAddFiles } from '../../components/source-intake';
 import { explorerSummaryQuery } from '../../explorer-api';
 import { useI18n } from '../../i18n';
@@ -47,6 +48,7 @@ export function SourcesView({ search }: { search: SourcesSearch }) {
         <SectionHead title={t('ex.connected')} />
         {!query.error && <SourceIntake compact={!query.data || connected.length > 0} />}
         <UnreadFiles />
+        <SampleOffer />
         {query.error ? <ErrorState error={query.error} onRetry={() => void query.refetch()} /> : !query.data ? <Skeleton className="h-44 w-full rounded-lg" /> : connected.length === 0
           ? <p className="text-muted-foreground text-sm">{t('auto.emptyHint')}</p>
           : <ul className="space-y-3">{connected.map((source) => <SourceCard key={source.id} source={source} records={summary?.sources[source.id]?.records} lastAt={summary?.sources[source.id]?.lastAt} />)}</ul>}

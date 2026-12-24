@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
+import { trackActivity } from '../src/chat/activity';
 import { askRecords } from '../src/generate/ask-context';
 import { daysOf, offerOrder } from '../src/generate/ask-order';
 import { estimateTokens } from '../src/local-ai/context-room';
@@ -150,6 +151,29 @@ test('a full workspace keeps the agenda short, and says how much there is', asyn
   expect(agenda).toMatch(/Overdue \(Counted by Lumen: 302\):\n\[\d+\] "Gia hạn giấy phép nước"/);
   expect(agenda.length).toBeLessThanOrEqual(2_000);
   expect(estimateTokens(agenda)).toBeLessThan(8_192 / 8);
+});
+
+test('a task that is deleted or moved out of the chat while a plan is written is not in the list any more', async () => {
+  for (const change of ['deleted', 'moved'] as const) for (const question of ['Which tasks are due before 28 December?', 'What should I do next?']) {
+    let between = () => {};
+    const fake = fakeStudio({ loaded: 32_768, answer: () => { between(); between = () => {}; return sse(chunk({ role: 'assistant', content: 'Look at the tasks.' }), chunk({}, 'stop'), 'data: [DONE]\n\n'); } });
+    const app = openWith(fake.fetcher, cleanup);
+    openWorld(app, 'en', 'busy');
+    const other = app.store.createCollection({ name: 'Private', fields: app.store.getCollection('default-tasks').fields });
+    const [heron] = app.store.createRecords('default-tasks', [{ title: 'Heron errand', due_date: '2026-12-22', status: 'in_progress', done: false, priority: 'high' }], 'user');
+    between = () => {
+      if (change === 'deleted') app.store.deleteRecord(heron!.id);
+      else app.store.db.query('UPDATE records SET collection_id = ? WHERE id = ?').run(other.id, heron!.id);
+    };
+    await app.generation.ask({ provider: 'lmstudio', model: MODEL, question, locale: 'en', collectionIds: ['default-tasks', 'projects'], expandLinks: false, trace: trackActivity('research', () => {}) });
+    const [plan, answer] = fake.state.chats.map(({ messages }) => JSON.stringify(messages));
+    expect(fake.state.chats).toHaveLength(2);
+    expect(plan).toContain('Heron errand');
+    expect([change, question, answer!.includes('Heron errand')]).toEqual([change, question, false]);
+    // The instructions before the list speak of the line "Today is" too.
+    const list = answer!.slice(answer!.indexOf(INTRO));
+    expect(list.slice(0, list.indexOf('Today is'))).toContain('Renew the water permit');
+  }
 });
 
 test('a question that is not about time still puts its own record first', async () => {

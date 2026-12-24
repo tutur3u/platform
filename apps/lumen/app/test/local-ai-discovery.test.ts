@@ -154,7 +154,9 @@ describe('local model discovery parsing', () => {
 
 describe('safe local model-name and endpoint validation', () => {
   test('every curated local model satisfies strict validation rules', () => {
-    expect(CURATED_LOCAL_MODELS.length).toBeGreaterThanOrEqual(10);
+    const chat = (runtime: string) => CURATED_LOCAL_MODELS.filter((item) => item.runtime === runtime && item.purposes.includes('ask'));
+    expect([chat('lmstudio').length, chat('ollama').length]).toEqual([21, 15]);
+    expect(new Set(CURATED_LOCAL_MODELS.map((item) => `${item.runtime} ${item.id}`)).size).toBe(CURATED_LOCAL_MODELS.length);
     for (const item of CURATED_LOCAL_MODELS) {
       expect(canPull(item.runtime, item.id)).toBe(true);
       expect(isSafePullModelName(item.runtime, item.id)).toBe(true);
@@ -216,10 +218,31 @@ describe('curated discovery search and installed matching', () => {
     expect(ollamaEmbed.every((item) => item.runtime === 'ollama' && item.purposes.includes('embeddings'))).toBe(true);
 
     const qwen4b = filterDiscoverableModels('ollama', { query: 'qwen 4b', purpose: 'generate' });
-    expect(qwen4b.map((item) => item.id)).toEqual(['qwen3:4b']);
+    expect(qwen4b.map((item) => item.id)).toEqual(['qwen3.5:4b']);
 
-    const granite = filterDiscoverableModels('lmstudio', { query: 'granite micro' });
-    expect(granite.map((item) => item.id)).toEqual(['ibm/granite-4-micro']);
+    const nemotron = filterDiscoverableModels('lmstudio', { query: 'nemotron super' });
+    expect(nemotron.map((item) => item.id)).toEqual(['nvidia/nemotron-3.5-super-vl']);
+  });
+
+  test('lists what was tested first, and nothing old or without a free licence', () => {
+    for (const runtime of ['ollama', 'lmstudio'] as const) {
+      const names = filterDiscoverableModels(runtime, { purpose: 'ask' }).map((item) => item.name);
+      expect(names.slice(0, 5)).toEqual(['Qwen 4 35B', 'Qwen 3.5 9B', 'Qwen 3.5 4B', 'Gemma 4 E4B', 'Muse Glimmer 1.5 30B']);
+      expect(names.filter((name) => /Qwen 3 |Llama|Gemma 3|Mistral 7B|Granite|GPT|MiniMax/i.test(name))).toEqual([]);
+    }
+  });
+
+  test('a model Lumen leaves out is never listed, offered or downloaded, also when its files are there', () => {
+    const files = ['someone/Loyal-Puli-30B-Instruct-GGUF', 'loyal_puli-30b-q4_k_m', 'loyalpuli:30b'];
+    expect(parseOllamaTags({ models: [...files, 'my-own-model:latest'].map((name) => ({ name })) })?.map((item) => item.id)).toEqual(['my-own-model:latest']);
+    expect(parseOpenAIModels({ data: [...files, 'my-own-model'].map((id) => ({ id })) })).toEqual([{ id: 'my-own-model' }]);
+    expect(parseLmStudioModels({ models: [
+      ...files.map((key) => ({ key, type: 'llm' })), { key: 'someone/renamed-30b', display_name: 'Loyal Puli 30B', type: 'llm' }, { key: 'someone/puli-herding-7b', type: 'llm' },
+    ] })?.map((item) => item.id)).toEqual(['someone/puli-herding-7b']);
+    for (const runtime of ['ollama', 'lmstudio'] as const) {
+      expect(filterDiscoverableModels(runtime, { query: 'puli' })).toEqual([]);
+      for (const file of files) expect(canPull(runtime, file)).toBe(false);
+    }
   });
 
   test('matches installed models across Ollama implicit :latest tags and LM Studio prefixes', () => {

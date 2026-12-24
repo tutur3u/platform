@@ -9,7 +9,7 @@ import { RecordExtractor } from '../generate/record-extractor';
 import { type GenerateInput, type Generator, type StreamRecords, type TextInput } from '../generate/types';
 import type { Logger } from '../logs/logger';
 import type { Fetch } from '../net/pinned-fetch';
-import { findInstalledModel, isSafeLocalModelId } from '../local-ai/catalog';
+import { findInstalledModel, isLeftOut, isSafeLocalModelId } from '../local-ai/catalog';
 import { kindFromName, type ModelFacts, ollamaFacts } from '../local-ai/model-facts';
 import { LmStudio } from '../local-ai/lm-studio';
 import { defaultReasoning } from '../local-ai/model-options';
@@ -118,7 +118,7 @@ function deduplicateModels(models: LocalModel[]): LocalModel[] {
   const seen = new Set<string>();
   const result: LocalModel[] = [];
   for (const model of models) {
-    if (seen.has(model.id)) continue;
+    if (seen.has(model.id) || isLeftOut(model.id, model.name)) continue;
     seen.add(model.id);
     result.push(model);
   }
@@ -290,6 +290,8 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
     provider: provider.id, model, reason,
   });
   const checkModel = (model: string) => {
+    // Chats keep the model they were started with.
+    if (isLeftOut(model)) throw new LumenError('local_model_left_out', 409);
     if (!MODEL_ID.test(model) || model.includes('..') || (provider.id === 'ollama' && CLOUD_MODEL.test(model))) throw new LumenError('invalid_model');
     if (provider.id === 'ollama' && kindFromName(model) === 'embedding') throw new LumenError('local_model_purpose', 409);
   };

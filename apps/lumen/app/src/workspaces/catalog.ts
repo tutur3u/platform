@@ -31,7 +31,7 @@ export interface FirstDeleted { id: string; name: string; workspaceId: string; w
 /** `name` and `workspace` are the names at the delete, `lent` the ones their rows got when someone else wanted those. */
 interface Mark extends FirstDeleted { workspaceToo: boolean; lent: { project?: string; workspace?: string } }
 
-export interface LocalProject { id: string; name: string; workspaceId: string; records?: number; used?: number }
+export interface LocalProject { id: string; name: string; workspaceId: string; records?: number; used?: number; /** The pack of made-up files it was made from. */ sample?: string; /** Lumen was closed before the files of the pack were in it. */ unfinished?: true }
 export interface Workspace extends WorkspaceLook { id: string; name: string; projects: LocalProject[] }
 export interface Directory {
   root: string; workspaces: Workspace[]; current: string;
@@ -51,7 +51,7 @@ function nameOf(value: unknown) {
 }
 
 /** The name itself, or with a number when it is taken. */
-function freeName(rows: { name: string }[], name: string) {
+export function freeName(rows: { name: string }[], name: string) {
   const taken = new Set(rows.map((row) => row.name.toLowerCase()));
   for (let n = 1; ; n++) {
     const next = n === 1 ? name : `${name.slice(0, 66)} ${n}`;

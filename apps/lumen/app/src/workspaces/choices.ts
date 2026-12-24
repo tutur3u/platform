@@ -4,6 +4,7 @@ import { LumenError } from '../errors';
 import type { Catalog, Directory } from './catalog';
 import { WORKSPACE_COLORS, type WorkspaceColor, type WorkspaceLook } from './looks';
 import type { ProjectNotes } from './notes';
+import { sampleProjects } from '../samples/projects';
 
 const LOOKS = 'projects.looks';
 const START = 'projects.start';
@@ -29,9 +30,10 @@ export class ProjectChoices {
   /** The list with both choices. */
   add(list: Directory): Directory {
     const looks = this.looks();
+    const samples = sampleProjects(this.db);
     return { ...list, start: this.start(), opens: this.opens(), workspaces: list.workspaces.map((item) => {
       const { icon, color } = looks[item.id] ?? {};
-      return { ...item, ...(typeof icon === 'string' && { icon }), ...(WORKSPACE_COLORS.includes(color!) && { color }) };
+      return { ...item, projects: item.projects.map((project) => ({ ...project, ...(samples[project.id] && { sample: samples[project.id]!.pack, ...(samples[project.id]!.unfinished && { unfinished: true as const }) }) })), ...(typeof icon === 'string' && { icon }), ...(WORKSPACE_COLORS.includes(color!) && { color }) };
     }) };
   }
 

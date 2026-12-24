@@ -583,7 +583,7 @@ export class GenerationService {
       let shown: string[] = [];
       /** The request as it is right now: what was deleted or moved while it was prepared is not in it. */
       const compose = (background = '', outline?: string) => askMessages(this.store, talk.write(given, periods), {
-        question, locale, now, today, agenda, lens, collections, chosen: ids && records.length, renewed: renewed.map(({ id }) => id),
+        question, locale, now, today, agenda, readable: access(), lens, collections, chosen: ids && records.length, renewed: renewed.map(({ id }) => id),
         rules: { collection: singleCollection, outline, periods, elsewhen, changed: changed.length > 0, left },
         page: page && ((numberOf) => { shown = page.shows(pictures, numberOf); return page.lines(numberOf); }), duplicates: twins.lines, empty: (numberOf) => emptyFields(this.store, question, [...talk.ids], access(), numberOf, words),
         ...(plain ? { plain: { excerpts: method !== 'classic' || hits.size > 0 } } : {}),

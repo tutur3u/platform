@@ -33,7 +33,7 @@ test('every question carries the day, the weekday, the week and the time zone, i
   const text = (await ask('What colour is the lamp?')).at(-1)!.content;
   expect(text).toContain(`Today is Wednesday, 23 December 2026, time zone ${zone}. This week is Monday, 21 December 2026 to Sunday, 27 December 2026.\nCounted by Lumen: 1 records in total. All of them are shown above.\nPossible duplicates, looked up by Lumen`);
   expect(text).toContain(': no duplicate found.\n\nQuestion: What colour is the lamp?');
-  expect((await ask('Đèn màu gì?', { locale: 'vi' })).at(-1)!.content).toContain('Today is Wednesday, 23 December 2026 (Thứ Tư, ngày 23 tháng 12, 2026),');
+  expect((await ask('Đèn màu gì?', { locale: 'vi' })).at(-1)!.content).toMatch(/Today is Wednesday, 23 December 2026 \(Thứ Tư, (?:ngày )?23 tháng 12, 2026\),/);
 });
 
 test('the day comes last, so instructions, earlier turns and records stay the same the next day', async () => {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { isSafePullModelName } from '../src/local-ai/catalog';
+import { CURATED_LOCAL_MODELS, isSafePullModelName } from '../src/local-ai/catalog';
 import { LmStudio } from '../src/local-ai/lm-studio';
 import { type Machine, parseApps, parseMemInfo, parseReachable, parseVmStat, usableMemory } from '../src/local-ai/machine';
 import { kindFromName, parseOllamaFacts } from '../src/local-ai/model-facts';
@@ -189,6 +189,16 @@ describe('recommendations', () => {
     expect(slow).toMatchObject({ name: 'Muse Glimmer 1.5 30B', test: { firstWordSeconds: 31.4 } });
     expect([best!.slow, lighter!.slow]).toEqual([undefined, undefined]);
     expect(recommend('write', 'lmstudio', machine(18)).slow).toBeUndefined();
+  });
+
+  test('models that were not tested are in the list, never a pick, and say when they are too big', () => {
+    const picks = [8, 16, 18, 24, 36, 64, 128].flatMap((gb) => (['ollama', 'lmstudio'] as const).flatMap((runtime) => Object.values(recommend('write', runtime, machine(gb)))));
+    expect(picks.filter((pick) => typeof pick === 'object' && !pick.test)).toEqual([]);
+    expect(recommend('write', 'ollama', machine(18))).toMatchObject({ best: { id: 'qwen3.5:4b' } });
+    expect(recommend('write', 'ollama', machine(128))).toMatchObject({ best: { id: 'qwen4:35b-a3b' }, lighter: { id: 'qwen3.5:9b' } });
+    const tooBig = (gb: number) => CURATED_LOCAL_MODELS.filter((item) => item.runtime === 'lmstudio' && memoryFit({ sizeBytes: item.sizeBytes }, machine(gb)).fit === 'tooBig').map((item) => item.name);
+    expect(tooBig(128)).toEqual(['DeepSeek V4 Flash']);
+    expect(tooBig(18)).toContain('Mistral 5 Nano Preview');
   });
 
   test('a full disk is said, an installed model needs no space', () => {

@@ -45,6 +45,8 @@ import { enProfile } from './en-profile';
 import { enAbout } from './en-about';
 import { enGuide } from './en-guide';
 import { enStart } from './en-start';
+import { enSamples } from './en-samples';
+import { enPacks } from './en-packs';
 import { enAudit } from './en-audit';
 import { enInsights } from './en-insights';
 import { enSettings } from './en-settings';
@@ -60,6 +62,8 @@ export const en = {
   ...enAbout,
   ...enGuide,
   ...enStart,
+  ...enSamples,
+  ...enPacks,
   'changes.title': 'What’s new',
   'changes.installed': 'Installed',
   'changes.earlier': 'Earlier versions',

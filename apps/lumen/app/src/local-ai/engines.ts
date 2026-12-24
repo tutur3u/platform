@@ -33,6 +33,19 @@ const versionReply = z.object({ version: z.string().regex(/^\d[\w.+-]{0,39}$/) }
 const tagsReply = z.object({ models: z.array(z.object({ details: z.object({ format: z.string().regex(/^[\w-]{1,20}$/).optional().catch(undefined) }).optional().catch(undefined) })).max(2_000) });
 const unique = (items: string[]) => [...new Set(items.map((item) => item.toUpperCase()))].sort();
 
+async function ask<T>(baseURL: string, path: string, shape: z.ZodType<T>, fetcher?: Fetch) {
+  try {
+    const response = await localFetch(baseURL, fetcher)(new URL(baseURL).origin + path, { signal: AbortSignal.timeout(LIST_MS) });
+    const parsed = response.ok ? shape.safeParse(await response.json()) : undefined;
+    return parsed?.success ? parsed.data : undefined;
+  } catch {
+    return;
+  }
+}
+
+/** The version of the Ollama that runs now. */
+export const ollamaVersion = async (baseURL: string, fetcher?: Fetch) => (await ask(baseURL, '/api/version', versionReply, fetcher))?.version;
+
 export class Engines {
   constructor(private readonly store: Store, private readonly setup: Pick<RuntimeSetup, 'describe' | 'canOpen' | 'open' | 'appVersion'>,
     private readonly builtin: Pick<BuiltinEmbeddings, 'downloaded'>, private readonly studio?: LmsCommand, private readonly fetcher?: Fetch) {}
@@ -53,8 +66,8 @@ export class Engines {
     };
     if (id === 'ollama') {
       if (!running) return engine;
-      const [version, tags] = await Promise.all([this.ask(baseURL, '/api/version', versionReply), this.ask(baseURL, '/api/tags', tagsReply)]);
-      return { ...engine, version: version?.version, formats: unique(tags?.models.flatMap((item) => item.details?.format ?? []) ?? []) };
+      const [version, tags] = await Promise.all([ollamaVersion(baseURL, this.fetcher), ask(baseURL, '/api/tags', tagsReply, this.fetcher)]);
+      return { ...engine, version, formats: unique(tags?.models.flatMap((item) => item.details?.format ?? []) ?? []) };
     }
     if (!here) return engine;
     engine.version = await this.setup.appVersion(id, AbortSignal.timeout(LIST_MS)).catch(() => undefined);
@@ -68,16 +81,6 @@ export class Engines {
   private own(): Engine {
     if (standalone) return { id: 'lumen', state: 'missing', formats: [], updates: false, open: false };
     return { id: 'lumen', state: this.builtin.downloaded ? 'ready' : 'stopped', version: packageJson.dependencies['node-llama-cpp'], formats: ['GGUF'], updates: false, open: false };
-  }
-
-  private async ask<T>(baseURL: string, path: string, shape: z.ZodType<T>) {
-    try {
-      const response = await localFetch(baseURL, this.fetcher)(new URL(baseURL).origin + path, { signal: AbortSignal.timeout(LIST_MS) });
-      const parsed = response.ok ? shape.safeParse(await response.json()) : undefined;
-      return parsed?.success ? parsed.data : undefined;
-    } catch {
-      return;
-    }
   }
 
   /** LM Studio's command line, once it is known to be this computer's own and running. */

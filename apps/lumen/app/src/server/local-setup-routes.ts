@@ -4,7 +4,10 @@ import { GEMMA } from '../embeddings/gemma-config';
 import { LumenError } from '../errors';
 import { describeLocal, LOCAL_PROVIDERS, localBaseURL, probeLocal } from '../llm/local';
 import type { LocalJobs } from '../local-ai/jobs';
-import { findInstalledModel, isSafeLocalModelId } from '../local-ai/catalog';
+import { CURATED_LOCAL_MODELS, findInstalledModel, isLeftOut, isSafeLocalModelId } from '../local-ai/catalog';
+import { hasDiskFor, ollamaFrom, ollamaMissing } from '../local-ai/download-check';
+import { ollamaVersion } from '../local-ai/engines';
+import { modelsFree } from '../local-ai/machine';
 import { LmStudio } from '../local-ai/lm-studio';
 import { OllamaRun } from '../local-ai/ollama-run';
 import { assertLoopback, canPull, modelPurpose, pullModel, useLocalModel, type ModelPurpose } from '../local-ai/model-pull';
@@ -38,8 +41,16 @@ function consent(value: unknown) {
 }
 
 export function localSetupRoutes(store: Store, builtin: BuiltinEmbeddings, runtimes: RuntimeSetup, jobs: LocalJobs, fetcher?: Fetch, studio = new LmStudio(fetcher),
-  timeModel?: (provider: string, model: string, signal: AbortSignal, background: boolean) => Promise<void>, ollama = new OllamaRun(fetcher)): Route[] {
+  timeModel?: (provider: string, model: string, signal: AbortSignal, background: boolean) => Promise<void>, ollama = new OllamaRun(fetcher), freeDisk = modelsFree): Route[] {
   const choices = new SetupChoices(store);
+  /** Says before a download that it cannot work here. The size is known only for the models in Lumen's list. */
+  const downloadable = async (local: ReturnType<typeof provider>, baseURL: string, model: string) => {
+    if (local.id === 'ollama' && ollamaFrom(model) && ollamaMissing(local.id, model, await ollamaVersion(baseURL, fetcher))) throw new LumenError('local_ollama_old', 409);
+    const size = CURATED_LOCAL_MODELS.find((item) => item.runtime === local.id && item.id.toLowerCase() === model.toLowerCase())?.sizeBytes;
+    if (!size || hasDiskFor(size, await freeDisk(local.id))) return;
+    // One that is already there needs no space.
+    if (!findInstalledModel(local.id, (await describeLocal(local, baseURL, fetcher)).models, model)) throw new LumenError('local_disk', 409);
+  };
   return [
     { method: 'GET', path: '/api/local-ai/jobs', handle: () => jobs.all() },
     {
@@ -125,6 +136,8 @@ export function localSetupRoutes(store: Store, builtin: BuiltinEmbeddings, runti
           if (!canPull(id, model)) throw new LumenError('local_model_name');
           return jobs.start(id, async (job) => {
             const save = choices.begin(wanted);
+            await downloadable(local, baseURL, model);
+            job.signal.throwIfAborted();
             // Downloading from the model list leaves the models in use as they are.
             const use = body.use !== false;
             const pick = body.setup === true ? findPick(id, model) : undefined;
@@ -153,6 +166,7 @@ export function localSetupRoutes(store: Store, builtin: BuiltinEmbeddings, runti
         if ((body.action === 'use' || body.action === 'load') && typeof body.model === 'string') {
           const model = body.model;
           if (!isSafeLocalModelId(model)) throw new LumenError('local_model_name');
+          if (isLeftOut(model)) throw new LumenError('local_model_left_out', 409);
           return jobs.start(id, async ({ signal }) => {
             const save = choices.begin(wanted);
             // A model we tested starts as it was tested, whoever downloaded it. A person's own choices stay.

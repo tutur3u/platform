@@ -157,6 +157,7 @@ export function ProjectList({ list, shown, href, onRename, onAdd, onDelete }: {
             <div data-slot="settings-row-title" className="flex min-w-0 items-center gap-2 font-medium text-sm">
               <span className="truncate" title={item.name}>{item.name}</span>
               {item.id === current && <Badge variant="secondary">{t('spaces.open')}</Badge>}
+              {item.sample && <Badge variant="outline">{t(item.unfinished ? 'samples.badgeHalf' : 'samples.badge')}</Badge>}
             </div>
             <div data-slot="settings-row-description" className="text-muted-foreground text-sm">
               {item.records !== undefined && <span>{item.records === 1 ? t('spaces.record') : t('spaces.records', { n: item.records })}</span>}

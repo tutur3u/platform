@@ -1,6 +1,6 @@
 import type { Store } from '../db/store';
 import { LumenError } from '../errors';
-import { isLoopbackBaseURL } from './catalog';
+import { isLoopbackBaseURL, leastFor } from './catalog';
 import type { MemoryEstimate } from './lms-command';
 import type { Machine } from './machine';
 import { memoryNeeded } from './memory-fit';
@@ -74,7 +74,7 @@ export async function memoryFor(load: Load): Promise<Need | undefined> {
   const measured = measuredFor(load.model);
   if (measured?.context === load.context) return { bytes: measured.loadBytes, surely: measured.loadBytes, source: 'measured' };
   if (!load.sizeBytes) return;
-  const bytes = memoryNeeded({ sizeBytes: load.sizeBytes, kind: load.kind, contextBytes: load.contextBytes }, load.context);
+  const bytes = memoryNeeded({ sizeBytes: load.sizeBytes, kind: load.kind, contextBytes: load.contextBytes, leastBytes: leastFor(load.model) }, load.context);
   return { bytes, surely: load.sizeBytes, source: 'estimate' };
 }
 

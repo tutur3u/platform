@@ -4,11 +4,13 @@ import { Badge } from '@tuturuuu/ui/badge';
 import { Input } from '@tuturuuu/ui/input';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useState } from 'react';
-import { filterDiscoverableModels, findInstalledModel, isLoopbackBaseURL, isSafePullModelName, type ModelPurpose } from '../../local-ai/catalog';
+import { filterDiscoverableModels, findInstalledModel, isLeftOut, isLoopbackBaseURL, isSafePullModelName, type ModelPurpose } from '../../local-ai/catalog';
+import { diskNeeded, freeFor, hasDiskFor, ollamaFrom, ollamaMissing } from '../../local-ai/download-check';
 import { kindFromName } from '../../local-ai/model-facts';
-import { type ModelPick, recommend } from '../../local-ai/recommendations';
+import { findPick, type ModelPick, recommend } from '../../local-ai/recommendations';
 import { CHECKED_ON } from '../../local-ai/recommended-models';
 import type { RuntimeId } from '../../local-ai/runtime-artifacts';
+import { enginesQuery } from '../engines-api';
 import { useI18n } from '../i18n';
 import { type LocalProvider, readableModel, sameModel } from '../lib/local-model-list';
 import { localJobsQuery, machineQuery, modelSpeedQuery, useLocalSetup } from '../local-ai-api';
@@ -87,12 +89,42 @@ function MachineLine() {
   );
 }
 
+/** The version of Ollama that runs now, for the models that need a newer one. */
+const useOllamaVersion = (runtime: RuntimeId) => useQuery({ ...enginesQuery, enabled: runtime === 'ollama' }).data?.find((item) => item.id === 'ollama')?.version;
+
+/** What stands in the way of a download on this computer, said before it starts. */
+function useObstacle(runtime: RuntimeId) {
+  const { t, language } = useI18n();
+  const machine = useQuery(machineQuery).data;
+  const version = useOllamaVersion(runtime);
+  return (id: string, sizeBytes?: number) => {
+    const wanted = ollamaMissing(runtime, id, version);
+    if (wanted) return { text: t('models.needsOllama', { version: wanted }), tip: t('models.needsOllamaTip', { version: wanted }) };
+    const free = machine && freeFor(runtime, machine);
+    if (!sizeBytes || free === undefined || hasDiskFor(sizeBytes, free)) return;
+    const values = { need: filesize(diskNeeded(sizeBytes), language), free: filesize(free, language) };
+    return { text: t('models.needsDisk', values), tip: t('models.needsDiskTip', values) };
+  };
+}
+
+/** How a model did in Lumen's own test, or that it has not been tested. */
+function TestFacts({ test, runtime }: { test: ModelPick['test']; runtime: RuntimeId }) {
+  const { t } = useI18n();
+  if (!test) return <Fact icon={FlaskConical} text={t('models.notTested')} tip={t('models.untested')} />;
+  const [n, total] = test.answers;
+  return <>
+    <Fact icon={ClipboardCheck} part={n / total} text={`${n}/${total}`} tip={t('models.score', { n, total })} />
+    {runtime !== 'lmstudio' && <Fact icon={FlaskConical} text={t('models.notTestedIn', { name: 'Ollama' })} tip={t('models.otherBuild')} />}
+  </>;
+}
+
 /** One best and one lighter model for each job, and one that answers well but starts slowly. The choice goes by the computer, not by what is free right now. */
 function Recommended({ runtime, provider, values, waitsFor, start: onStart }: {
   runtime: RuntimeId; provider?: LocalProvider; values?: SettingValues; waitsFor?: string; start?: (body: Record<string, unknown>) => void;
 }) {
   const { t, language } = useI18n();
   const machine = useQuery(machineQuery).data;
+  const version = useOllamaVersion(runtime);
   const speeds = useQuery(modelSpeedQuery).data;
   const fitOf = useMemoryFit();
   const inMemory = useQuery(loadedQuery).data;
@@ -108,7 +140,7 @@ function Recommended({ runtime, provider, values, waitsFor, start: onStart }: {
     return values?.[`${prefix}.provider`] === runtime && sameModel(values[`${prefix}.model`], id);
   });
   return (['write', 'related'] as const).map((job) => {
-    const picks = recommend(job, runtime, machine, provider?.models.map((item) => item.id));
+    const picks = recommend(job, runtime, machine, provider?.models.map((item) => item.id), version);
     const row = (pick: ModelPick, kind: 'best' | 'lighter' | 'slow') => {
       const best = kind === 'best';
       const installed = provider && findInstalledModel(runtime, provider.models, pick.id);
@@ -122,9 +154,7 @@ function Recommended({ runtime, provider, values, waitsFor, start: onStart }: {
           manyFacts facts={(
             <ModelFacts name={pick.name} model={model} engine={installed && provider?.label} loaded={loadedOf(installed?.id)} askOnly={job === 'write' && !purposes.includes('generate')}
               speed={speed || undefined} slow={speed && speed < SLOW ? t(best && picks.lighter ? 'models.slowHere' : 'models.speedTip', { n: Math.round(speed) }) : undefined}>
-              {test ? <Fact icon={ClipboardCheck} part={test.answers[0] / test.answers[1]} text={`${test.answers[0]}/${test.answers[1]}`} tip={t('models.score', { n: test.answers[0], total: test.answers[1] })} />
-                : <Fact icon={FlaskConical} text={t('models.notTested')} tip={t('models.untested')} />}
-              {test && runtime !== 'lmstudio' && <Fact icon={FlaskConical} text={t('models.notTestedIn', { name: 'Ollama' })} tip={t('models.otherBuild')} />}
+              <TestFacts test={test} runtime={runtime} />
               {/* Background understanding has no setting of its own, so its weak spots are said here. */}
               {test && test.background[0] < test.background[1] && <Fact icon={TriangleAlert} tone="warning" text={t('models.backgroundWeak')} tip={t('models.backgroundTip', { n: test.background[0], total: test.background[1] })} />}
             </ModelFacts>
@@ -166,11 +196,19 @@ export function FindModel({ provider }: { provider: LocalProvider }) {
   const { t, language } = useI18n();
   const { waitsFor, start } = useStart(provider);
   const fitOf = useMemoryFit();
+  const obstacleOf = useObstacle(provider.id);
   const [query, setQuery] = useState('');
   const typed = query.trim();
   const found = filterDiscoverableModels(provider.id, { query: typed }).filter((item) => typed || !findInstalledModel(provider.id, provider.models, item.id));
+  // Those too big for this computer come last. The rest keep their order: tested ones first, then from small to large.
+  const rows = found.map((item) => {
+    const pick = findPick(provider.id, item.id);
+    const model = { id: item.id, sizeBytes: item.sizeBytes, context: pick?.context, kind: item.tier === 'embeddings' ? 'embedding' as const : 'chat' as const };
+    return { item, pick, model, tooBig: fitOf(model, true)?.fit === 'tooBig', obstacle: findInstalledModel(provider.id, provider.models, item.id) ? undefined : obstacleOf(item.id, item.sizeBytes) };
+  }).sort((a, b) => Number(a.tooBig) - Number(b.tooBig));
   // A full name that is not in the short list can still be downloaded.
   const other = typed && isSafePullModelName(provider.id, typed) && /[:/]|\d/.test(typed) && !found.some((item) => item.id === typed) && !findInstalledModel(provider.id, provider.models, typed) ? typed : '';
+  const otherObstacle = other && ollamaFrom(other) ? obstacleOf(other) : undefined;
   const button = (id: string, name: string, purpose: ModelPurpose) => findInstalledModel(provider.id, provider.models, id)
     ? <Badge variant="secondary">{t('local.installed')}</Badge>
     : (
@@ -184,15 +222,16 @@ export function FindModel({ provider }: { provider: LocalProvider }) {
       <div className="relative p-2">
         <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-5 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input type="search" value={query} onChange={(event) => setQuery(event.target.value)} aria-label={t('models.addSearch')} spellCheck={false} maxLength={200} className="h-9 pl-9"
-          placeholder={t('models.addSearchHint', { name: provider.id === 'ollama' ? 'qwen3:4b' : 'qwen/qwen3-4b' })} />
+          placeholder={t('models.addSearchHint', { name: provider.id === 'ollama' ? 'qwen3.5:4b' : 'qwen/qwen3.5-4b' })} />
       </div>
       {(found.length > 0 || other) && (
         <ul className="model-rows">
-          {found.map((item) => {
-            const model = { sizeBytes: item.sizeBytes, kind: item.tier === 'embeddings' ? 'embedding' as const : 'chat' as const };
+          {rows.map(({ item, pick, model, obstacle }) => {
             return (
-              <JobModelRow key={item.id} provider={provider.id} ids={[item.id]} installed={false} purpose={item.purposes[0]} title={item.name} facts={<ModelFacts name={item.name} model={model} />} actions={(working) => <>
-                {!working && button(item.id, item.name, item.purposes[0]!)}
+              <JobModelRow key={item.id} provider={provider.id} ids={[item.id]} installed={false} purpose={item.purposes[0]} title={item.name} manyFacts facts={(
+                <ModelFacts name={item.name} model={model}>{model.kind === 'chat' && <TestFacts test={pick?.test} runtime={provider.id} />}{obstacle && <Fact icon={TriangleAlert} tone="warning" {...obstacle} />}</ModelFacts>
+              )} actions={(working) => <>
+                {!working && !obstacle && button(item.id, item.name, item.purposes[0]!)}
                 <ModelDetails title={item.name} id={item.id} facts={[
                   [t('models.for'), model.kind === 'embedding' ? t('models.canRelated') : `${t('models.canGenerate')} ${t('models.canAsk')}`],
                   [t('models.size'), t('models.sizeTip', { size: filesize(item.sizeBytes, language) })],
@@ -201,10 +240,10 @@ export function FindModel({ provider }: { provider: LocalProvider }) {
               </>} />
             );
           })}
-          {other && <JobModelRow provider={provider.id} ids={[other]} installed={false} purpose={kindFromName(other) === 'embedding' ? 'embeddings' : 'ask'} title={readableModel(other)} facts={<span className="text-muted-foreground text-xs">{t('models.unknownModel')}</span>} actions={(working) => !working && button(other, other, kindFromName(other) === 'embedding' ? 'embeddings' : 'ask')} />}
+          {other && <JobModelRow provider={provider.id} ids={[other]} installed={false} purpose={kindFromName(other) === 'embedding' ? 'embeddings' : 'ask'} title={readableModel(other)} facts={<span className="text-muted-foreground text-xs">{otherObstacle?.tip ?? t('models.unknownModel')}</span>} actions={(working) => !working && !otherObstacle && button(other, other, kindFromName(other) === 'embedding' ? 'embeddings' : 'ask')} />}
         </ul>
       )}
-      {typed && !found.length && !other && <p role="status" className="px-4 py-3 md:px-5 text-muted-foreground text-sm">{t('models.addNone')}</p>}
+      {typed && !found.length && !other && <p role="status" className="px-4 py-3 md:px-5 text-muted-foreground text-sm">{t(isLeftOut(typed) ? 'models.addNothing' : 'models.addNone')}</p>}
     </SettingsSection>
   );
 }

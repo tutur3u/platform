@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import type { ChatScope } from '../../chat/types';
 import { useI18n } from '../i18n';
 import { scenarioPromptQuery } from '../guide-api';
+import { useSampleQuestions } from '../samples-api';
 import { type Answers, useLinkedText } from '../lib/scope-text';
 import { collectionsQuery, titlesQuery } from '../queries';
 import { CollectionIcon } from './collection-icon';
@@ -47,6 +48,7 @@ export function EmptyConversation({ scope, answers, hasModel, onChoose, onAdd, o
   // Files may still be read in while this is open: look again until there is something to ask about.
   const collections = useQuery({ ...collectionsQuery, refetchInterval: ({ state }) => state.data?.some(({ count }) => count > 0) ? false : EMPTY_MS }).data;
   const linked = useLinkedText(scope, answers);
+  const samples = useSampleQuestions(language);
   const scenario = useQuery(scenarioPromptQuery(scope.kind === 'collections' && scope.ids.length === 1 ? scope.ids[0] : undefined)).data;
   // What changed last is what people come to ask about. Chosen records keep to general questions.
   const recent = useQuery({ ...titlesQuery('', scope.kind === 'collections' ? scope.ids[0] : undefined, 8), enabled: scope.kind !== 'records' }).data ?? [];
@@ -63,7 +65,10 @@ export function EmptyConversation({ scope, answers, hasModel, onChoose, onAdd, o
       </ConversationHero>
     );
   }
-  const suggestions = [
+  // A sample project comes with questions that its files can answer.
+  const suggestions: { icon: ReactNode; label: string; text: string; spoken?: 'en' | 'vi' }[] = scope.kind === 'all' && samples.length ? samples.map(({ language: spoken, text }) => ({
+    icon: <Sparkles aria-hidden="true" />, label: t(`samples.lang.${spoken}`), text, spoken,
+  })) : [
     ...(scenario ? [{ icon: <Sparkles aria-hidden="true" />, label: t('guide.scenarioPrompt'), text: scenario.ask[language] }] : []),
     ...named.map(({ name, collection }) => ({
       icon: <CollectionIcon collection={collection} />, label: collection ? collectionName(collection) : t('chat.source'), text: t('conversation.about', { name }),
@@ -89,12 +94,13 @@ export function EmptyConversation({ scope, answers, hasModel, onChoose, onAdd, o
       )}
       {linked.short && <p className="text-sm">{linked.whole(readable.map((item) => collectionName(item)).join(', '))}</p>}
       {!hasModel && <Button type="button" onClick={onSetup}>{t('chat.setUpModel')}</Button>}
+      {scope.kind === 'all' && samples.length > 0 && <h3 className="font-medium text-sm">{t('samples.ask')}</h3>}
       <ul className="chat-starters">
-        {suggestions.map(({ icon, label, text }) => (
+        {suggestions.map(({ icon, label, text, spoken }) => (
           <li key={text}>
             <button type="button" onClick={() => onChoose(text)}>
               {icon}
-              <span><strong>{label}</strong><span>{text}</span></span>
+              <span><strong>{label}</strong><span lang={spoken}>{text}</span></span>
             </button>
           </li>
         ))}

@@ -9,6 +9,17 @@ export interface Version { version: string; en: string; vi: string; notes: Note[
 /** What each version brought, the newest first. */
 export const VERSIONS: readonly Version[] = [
   {
+    version: '0.6.3',
+    en: 'Sample collections to try Lumen with',
+    vi: 'Bộ dữ liệu mẫu để dùng thử Lumen',
+    notes: [
+      { en: 'Try Lumen with a sample collection: made-up files that open as a project of their own. They are downloaded from tuturuuu.com when you ask for them.',
+        vi: 'Dùng thử Lumen với một bộ dữ liệu mẫu: các tệp hư cấu mở thành một dự án riêng. Bộ này chỉ được tải từ tuturuuu.com khi bạn yêu cầu.' },
+      { en: 'More local models to choose from. Those Lumen has not tested say so, and you see before a download when there is not enough disk space or Ollama is too old. A large download is no longer stopped after 45 minutes.',
+        vi: 'Có thêm mô hình chạy trên máy để chọn. Mô hình Lumen chưa thử được ghi rõ, và trước khi tải bạn thấy ngay nếu ổ đĩa thiếu chỗ hoặc Ollama quá cũ. Lượt tải lớn không còn bị dừng sau 45 phút.' },
+    ],
+  },
+  {
     version: '0.6.2',
     en: 'More of your records in the first answer',
     vi: 'Câu trả lời đầu tiên dùng nhiều bản ghi hơn',

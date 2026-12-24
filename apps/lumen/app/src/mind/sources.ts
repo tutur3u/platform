@@ -520,7 +520,7 @@ export class Sources {
 
 const titleOf = (name: string) => name.slice(0, name.length - extname(name).length).replace(/[_]+/g, ' ').trim() || name;
 
-function fileType(path: string) {
+export function fileType(path: string) {
   const extension = extname(path).slice(1).toLowerCase();
   if (TEXT_FILES.has(extension)) return 'text/plain';
   try {

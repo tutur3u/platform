@@ -96,7 +96,7 @@ async function start(home: string, input: string[]) {
     if (reopen(home, desktop)) return;
     const startedAt = processStartedAt(process.pid);
     if (!startedAt) throw new LumenError('pid_start_time', 500, 'Could not read Lumen’s process start time.');
-    const app = openApp(home, { autopilot: true, desktop: standalone ? undefined : desktopRuntime(home, port) });
+    const app = openApp(home, { autopilot: true, samples: buildAssets, desktop: standalone ? undefined : desktopRuntime(home, port) });
     let server: ReturnType<typeof startServer> | undefined;
     try {
       const assets = await buildAssets();

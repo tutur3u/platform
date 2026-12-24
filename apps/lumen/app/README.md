@@ -574,7 +574,10 @@ needs it and the copy is missing or more than a day old, and when you press
 yet. If that fails, Lumen tries again after a short pause, once a page or request
 needs the list. Getting it sends no key, question or record. Checking for an
 upgrade connects to GitHub, and installing an upgrade can also reach the package
-registry. Lumen sends no telemetry.
+registry. The sample collections come from `https://tuturuuu.com/lumen/packs/`, and
+only when you download one or open one that is not on this computer yet. That
+sends Lumen's version number and which collection you chose. Lumen sends no
+telemetry.
 
 ## Tuturuuu CLI
 

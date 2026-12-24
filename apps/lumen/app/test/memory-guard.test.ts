@@ -149,6 +149,17 @@ describe('memory guard', () => {
     await expect(other.call('POST', '/api/local-ai/unload', { provider: 'ollama', model: 'small:latest' })).rejects.toMatchObject({ code: 'local_loopback_required' });
   });
 
+  test('a model Lumen leaves out is not shown among those in memory', async () => {
+    const loaded: Fetch = async (input) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      if (url.port !== '11434') throw new Error('offline');
+      const models = [{ name: 'small:latest', size: GIB }, { name: 'loyal-puli:30b', size: GIB }];
+      return url.pathname === '/api/tags' || url.pathname === '/api/ps' ? Response.json({ models }) : Response.json({ capabilities: ['completion'] });
+    };
+    const { call } = setup(10, undefined, undefined, loaded);
+    expect((await call('GET', '/api/local-ai/loaded')).map((item: { model: string }) => item.model)).toEqual(['small:latest']);
+  });
+
   test('a question reaches Ollama only when its model fits', async () => {
     const { state, fetcher } = fakeOllama();
     const { home, cleanup: remove } = temporaryHome();

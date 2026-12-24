@@ -5,7 +5,7 @@ import { Button } from '@tuturuuu/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@tuturuuu/ui/dialog';
 import { toast } from '@tuturuuu/ui/sonner';
 import { Textarea } from '@tuturuuu/ui/textarea';
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { type Scenario, SCENARIOS } from '../../../guide/scenario-catalog';
 import { api } from '../../api';
 import { OtherData } from '../../components/other-data';
@@ -13,8 +13,12 @@ import { Page } from '../../components/page';
 import { useAddFiles, usePickSource } from '../../components/source-intake';
 import { setupQuery } from '../../guide-api';
 import { useI18n } from '../../i18n';
+import { loadPages } from '../../lib/load-pages';
+import { samplesQuery } from '../../samples-api';
 import { capture, useMindChanged } from '../../mind-api';
 import { useSettingsNavigation } from '../../settings-navigation';
+
+const SamplePacks = lazy(() => loadPages().then(({ SamplePacks }) => ({ default: SamplePacks })));
 
 /** What a new Lumen opens on. `again` is true when it was opened from the Guide. */
 export function StartView({ again, examples: opened }: { again: boolean; examples: boolean }) {
@@ -28,6 +32,9 @@ export function StartView({ again, examples: opened }: { again: boolean; example
   const input = useRef<HTMLInputElement>(null);
   const [examples, setExamples] = useState(opened);
   const [note, setNote] = useState(false);
+  const samples = Boolean(useQuery(samplesQuery).data?.packs.length);
+  /** Drawn from its first use on. */
+  const [packs, setPacks] = useState<boolean>();
   const examplesId = useId();
   const home = () => { if (again) void navigate({ to: '/home', replace: true }); };
   const skip = useMutation({
@@ -59,6 +66,7 @@ export function StartView({ again, examples: opened }: { again: boolean; example
             <Button variant="outline" className="w-full" onClick={() => settings.open('models')}>{t(connected ? 'start.aiChange' : 'start.aiDo')}</Button>
           </Choice>
           <Choice icon={<Shapes />} title={t('start.example')} hint={t('start.exampleHint')}>
+            {samples && <Button variant="outline" className="w-full" onClick={() => setPacks(true)}>{t('samples.choose')}</Button>}
             <Button variant="outline" className="w-full" aria-expanded={examples} aria-controls={examplesId} onClick={() => setExamples(!examples)}>{t('start.exampleDo')}</Button>
           </Choice>
         </div>
@@ -75,6 +83,7 @@ export function StartView({ again, examples: opened }: { again: boolean; example
         event.target.value = '';
         if (chosen.length) files.mutate(chosen, { onSuccess: (added) => { if (added) home(); } });
       }} />
+      {packs !== undefined && <Suspense fallback={null}><SamplePacks open={packs} onOpenChange={setPacks} /></Suspense>}
       <Dialog open={note} onOpenChange={setNote}><NewNote onSaved={home} /></Dialog>
     </Page>
   );

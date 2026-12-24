@@ -45,6 +45,8 @@ import { viProfile } from './vi-profile';
 import { viAbout } from './vi-about';
 import { viGuide } from './vi-guide';
 import { viStart } from './vi-start';
+import { viSamples } from './vi-samples';
+import { viPacks } from './vi-packs';
 import { viAudit } from './vi-audit';
 import { viInsights } from './vi-insights';
 import { viSettings } from './vi-settings';
@@ -62,6 +64,8 @@ export const vi: Record<MessageKey, string> = {
   ...viAbout,
   ...viGuide,
   ...viStart,
+  ...viSamples,
+  ...viPacks,
   'changes.title': 'Có gì mới',
   'changes.installed': 'Đã cài đặt',
   'changes.earlier': 'Phiên bản trước',

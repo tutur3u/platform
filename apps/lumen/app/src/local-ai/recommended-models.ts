@@ -11,6 +11,8 @@ export interface RecommendedModel {
   jobs: readonly ModelPurpose[];
   lmstudio?: Build;
   ollama?: Build;
+  /** The first Ollama version that runs it, where Lumen installs an older one. */
+  ollamaFrom?: string;
   /** Set together with it on LM Studio. */
   context?: number;
   reasoning?: 'off' | 'low';
@@ -45,7 +47,7 @@ export interface RecommendedModel {
 }
 
 /** When someone last compared this list with what is available. */
-export const CHECKED_ON = '2026-12-22';
+export const CHECKED_ON = '2026-12-24';
 
 /**
  * What Lumen recommends, the first choice first. Update figures, builds and dates here only: the page and the
@@ -91,7 +93,7 @@ export const RECOMMENDED_MODELS: readonly RecommendedModel[] = [
   },
   {
     name: 'Muse Glimmer 1.5 30B', jobs: ['generate', 'ask'], slow: true,
-    lmstudio: ['meta/muse-glimmer-1.5', 17_400_000_000], ollama: ['muse-glimmer-1.5:30b', 19_234_564_456],
+    lmstudio: ['meta/muse-glimmer-1.5', 17_400_000_000], ollama: ['muse-glimmer-1.5:30b', 19_234_564_456], ollamaFrom: '0.40.25',
     context: 32_768, reasoning: 'low',
     test: {
       date: '2026-12-22', on: 'Mac Studio', build: 'Q4_K', answers: [41, 44], vietnamese: [20, 22], background: [3, 3], firstWordSeconds: 31.4,

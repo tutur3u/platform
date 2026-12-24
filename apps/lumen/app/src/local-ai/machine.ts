@@ -1,5 +1,7 @@
-import { statfs } from 'node:fs/promises';
+import { readFile, statfs } from 'node:fs/promises';
 import { arch, cpus, freemem, homedir, platform, totalmem } from 'node:os';
+import { isAbsolute, join } from 'node:path';
+import type { RuntimeId } from './runtime-artifacts';
 
 /** What this computer can run. Read on request for its own screen: never sent anywhere, stored or logged. */
 export interface Machine {
@@ -15,6 +17,8 @@ export interface Machine {
   /** The most a model can take in all. */
   usableBytes: number;
   diskFreeBytes?: number;
+  /** Free where each app keeps its models, which can be another disk. */
+  modelsFreeBytes?: Partial<Record<RuntimeId, number>>;
   /** The apps that use the most memory now. */
   apps: { name: string; bytes: number }[];
 }
@@ -136,16 +140,36 @@ export async function readMemory() {
   return { ...machine, usableBytes: usableMemory(machine, Number(limit) || 0), ...(freeBytes === undefined ? {} : { freeBytes }), ...(reachableBytes === undefined ? {} : { reachableBytes }) };
 }
 
+const freeAt = (path: string) => statfs(path).then((disk) => disk.bavail * disk.bsize, () => undefined);
+
+/** Where an app keeps its models. LM Studio writes a folder the person chose into its settings. */
+async function modelsFolder(runtime: RuntimeId, home: string) {
+  if (runtime === 'ollama') return process.env.OLLAMA_MODELS || join(home, '.ollama', 'models');
+  const usual = join(home, '.lmstudio');
+  try {
+    const { downloadsFolder } = JSON.parse(await readFile(join(usual, 'settings.json'), 'utf8')) as { downloadsFolder?: unknown };
+    if (typeof downloadsFolder === 'string' && isAbsolute(downloadsFolder)) return downloadsFolder;
+  } catch { /* Not installed yet, or never changed. */ }
+  return join(usual, 'models');
+}
+
+/** Free space where an app keeps its models. Before the first model that is the home folder's disk. */
+export async function modelsFree(runtime: RuntimeId, home = homedir()) {
+  return await freeAt(await modelsFolder(runtime, home)) ?? freeAt(home);
+}
+
 export async function readMachine(): Promise<Machine> {
   const mac = platform() === 'darwin';
-  const [memory, processes, disk] = await Promise.all([
+  const [memory, processes, disk, ollama, lmstudio] = await Promise.all([
     readMemory(),
     mac ? output(['/bin/ps', '-axo', 'rss=,comm=']) : '',
-    statfs(homedir()).catch(() => undefined),
+    freeAt(homedir()),
+    modelsFree('ollama'),
+    modelsFree('lmstudio'),
   ]);
   const chip = cpus()[0]?.model.trim();
   return {
     ...memory, cores: cpus().length, apps: parseApps(processes),
-    ...(chip ? { chip } : {}), ...(disk ? { diskFreeBytes: disk.bavail * disk.bsize } : {}),
+    ...(chip ? { chip } : {}), ...(disk === undefined ? {} : { diskFreeBytes: disk }), modelsFreeBytes: { ollama, lmstudio },
   };
 }

@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { standalone } from './standalone';
 import { reviewRoutes } from "./server/review-routes";
 import type { DesktopRunner } from './desktop/runtime';
@@ -10,6 +11,9 @@ import { forgetSettings, tidySettings } from './workspaces/project-settings';
 import type { HeldHere } from './workspaces/held';
 import { projectRoutes } from './workspaces/routes';
 import { ProjectTrash } from './workspaces/trash';
+import { type SampleFiles, Samples } from './samples/catalog';
+import { Downloads, PackFiles } from './samples/downloads';
+import { sampleRoutes } from './samples/routes';
 import { recordOrLog } from './audit/record';
 import { AuditStore } from './audit/store';
 import { InsightsService } from './insights/service';
@@ -59,6 +63,7 @@ import { BuiltinEmbeddings } from './embeddings/builtin';
 import { LocalJobs } from './local-ai/jobs';
 import { freeMemory, readMemory } from './local-ai/machine';
 import { MemoryGuard, type MemoryNow } from './local-ai/memory-guard';
+import { dropLeftOut } from './local-ai/model-choice';
 import { OllamaRun } from './local-ai/ollama-run';
 import { LmStudio } from './local-ai/lm-studio';
 import { Engines } from './local-ai/engines';
@@ -123,6 +128,8 @@ export interface AppOptions {
   speaker?: Speaker;
   /** Set by the running server only. Commands open the same data without background work. */
   autopilot?: boolean;
+  /** The packs of made-up files that came with this Lumen. */
+  samples?: SampleFiles;
   /** Speech on this computer. Projects share the one of the root, and with it one copy of each model. */
   speech?: LocalSpeech;
 }
@@ -151,9 +158,13 @@ export function openApp(home: string, options: AppOptions = {}) {
     if (catalog.firstDeleted()) root.stop();
     else if (options.autopilot) root.start();
     const desktop = desktopRoutes(options.desktop ?? (() => 'disabled'), root.store, id => catalog.folder(id));
+    const packs = new PackFiles(join(home, 'sample-packs'));
+    const downloads = new Downloads(packs, { fetch: options.fetch ?? fetch, version: VERSION });
+    const samples = sampleRoutes({ samples: new Samples(options.samples, packs), downloads, db: root.db, catalog, trash, logger: root.logger, routes: projects.routes });
     return {
       ...root, ...projects,
-      routes: [...projects.routes, ...withAudit(desktop, root.audit, root.logger, () => undefined)],
+      close() { downloads.close(); projects.close(); },
+      routes: [...projects.routes, ...withAudit([...desktop, ...samples], root.audit, root.logger, () => undefined)],
     };
   } catch (error) {
     root.close();
@@ -171,6 +182,7 @@ export function openProject(home: string, options: AppOptions = {}, rootStore?: 
     migration = { from, to };
   }, () => backUpDatabase(home));
   const store = new Store(db);
+  dropLeftOut(store);
   const audit = new AuditStore(db, home);
   const secrets = new SecretStore(home, options.keychain, undefined, undefined, options.keyReads);
   const logger = new Logger(options.logsPath ?? logsPath(home), {

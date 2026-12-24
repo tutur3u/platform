@@ -12,6 +12,8 @@ export { ActivityView } from './routes/explorer/activity';
 export { ImproveView } from './routes/explorer/improve';
 export { AllRecords } from './routes/explorer/all-records';
 export { ImportPage } from './routes/explorer/import-page';
+export { PackExplorer } from './components/samples/pack-explorer';
+export { SamplePacks } from './components/samples/sample-packs';
 export { SourcesView } from './routes/explorer/sources';
 export { NotesView } from './routes/notes';
 export { TasksView } from './routes/tasks';

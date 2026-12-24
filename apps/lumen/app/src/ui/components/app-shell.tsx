@@ -25,6 +25,7 @@ import { ChatSidebar } from './chat-list';
 import { ShellSidebar } from './shell-sidebar';
 import { rowInteractive } from './sidebar-parts';
 import { WorkCircle } from './work-circle';
+import { SampleStrip, SampleWindow } from './samples/sample-strip';
 import { loadPages } from '../lib/load-pages';
 import { rememberReturn, toggleSidebar } from '../lib/sidebar-layout';
 
@@ -154,12 +155,14 @@ export function AppShell() {
           <LumenLogo /><span className="font-semibold">Lumen</span>
           <WorkCircle side="bottom" className={`ml-auto flex size-9 items-center justify-center rounded-md ${rowInteractive}`} />
         </header>
+        <SampleStrip />
         <main className="min-h-0 flex-1 overflow-auto">
           <Outlet />
         </main>
       </div>
       {/* In reach over an open record too, and beside a page in full screen: that is what a question is often about. */}
       {!inChat && <div className="contents" data-chat-window="" data-stays=""><CaptureBubble /></div>}
+      <SampleWindow />
       <CommandPalette
         open={paletteOpen}
         onOpenChange={setPaletteOpen}

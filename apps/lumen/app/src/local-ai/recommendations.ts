@@ -1,4 +1,5 @@
 import { GEMMA } from '../embeddings/gemma-config';
+import { type Disk, freeFor, hasDiskFor, ollamaMissing } from './download-check';
 import type { Machine } from './machine';
 import { memoryNeeded, memoryPeak, SHORT_CONTEXT } from './memory-fit';
 import { RECOMMENDED_MODELS, type RecommendedModel } from './recommended-models';
@@ -15,10 +16,8 @@ export interface ModelPick extends Omit<RecommendedModel, 'ollama' | 'lmstudio'>
 export interface Picks { best?: ModelPick; lighter?: ModelPick; /** As good, but slow to start. */ slow?: ModelPick; /** Why there is nothing to recommend. */ none?: 'disk' | 'memory' }
 
 /** What the choice depends on. Free memory is left out on purpose. */
-type Specs = Pick<Machine, 'platform' | 'arch' | 'memoryBytes' | 'usableBytes' | 'diskFreeBytes'>;
+type Specs = Pick<Machine, 'platform' | 'arch' | 'memoryBytes' | 'usableBytes'> & Disk;
 
-/** Left free on the disk after a download. */
-const DISK_LEFT = 5_000_000_000;
 /** Without Apple's shared memory an old Mac answers from its processor alone, so only small models are pleasant. */
 const INTEL_MAC_BYTES = 5_000_000_000;
 
@@ -41,19 +40,21 @@ export const measuredFor = (id: string) =>
 /**
  * The best model for a job and a lighter one. It goes by what the computer has, not by what is free
  * at this moment, so the choice stays the same while apps open and close. Loaded, a model takes at most
- * half the memory, and never more than 60% while it works. Tested models come first.
+ * half the memory, and never more than 60% while it works. Tested models come first. A model that needs
+ * a newer Ollama than `ollama`, the version that runs, is left out until it is installed.
  */
-export function recommend(job: RecommendedJob, runtime: RuntimeId, machine: Specs, installed: readonly string[] = []): Picks {
+export function recommend(job: RecommendedJob, runtime: RuntimeId, machine: Specs, installed: readonly string[] = [], ollama?: string): Picks {
   const room = Math.min(machine.usableBytes, machine.memoryBytes / 2, machine.platform === 'darwin' && machine.arch !== 'arm64' ? INTEL_MAC_BYTES : Number.POSITIVE_INFINITY);
-  const all = RECOMMENDED_MODELS.filter((item) => !item.problem && item.jobs.includes('embeddings') === (job === 'related')).flatMap((item) => build(item, runtime) ?? []);
+  const has = (item: ModelPick) => installed.some((id) => same(id, item.id));
+  const all = RECOMMENDED_MODELS.filter((item) => !item.problem && item.jobs.includes('embeddings') === (job === 'related')).flatMap((item) => build(item, runtime) ?? [])
+    .filter((item) => has(item) || !ollamaMissing(runtime, item.id, ollama));
   const suits = all.filter((item) => {
     if (machine.memoryBytes < (item.computerGb ?? 0) * 1024 ** 3) return false;
     const need = { sizeBytes: item.sizeBytes, kind: job === 'related' ? 'embedding' as const : 'chat' as const, measured: item.test?.memory };
     const context = item.context ?? SHORT_CONTEXT, beside = job === 'related' ? 0 : GEMMA.artifact.bytes;
     return memoryNeeded(need, context) + beside <= room && memoryPeak(need, context) + beside <= machine.memoryBytes * 0.6;
   }).sort((a, b) => Number(Boolean(b.test)) - Number(Boolean(a.test)));
-  const stored = suits.filter((item) => installed.some((id) => same(id, item.id))
-    || machine.diskFreeBytes === undefined || machine.diskFreeBytes - item.sizeBytes >= DISK_LEFT);
+  const stored = suits.filter((item) => has(item) || hasDiskFor(item.sizeBytes, freeFor(runtime, machine)));
   const quick = stored.filter((item) => !item.slow), best = quick[0], slow = stored.find((item) => item.slow);
   if (!best) return { none: suits.length ? 'disk' : 'memory' };
   const lighter = quick.find((item) => job === 'related' ? item !== best : item.sizeBytes <= best.sizeBytes * 0.6);

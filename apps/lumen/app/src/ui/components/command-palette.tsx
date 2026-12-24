@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import {
-  ChartColumn, Download, FileJson, Folder, FolderInput, Gauge, History, ListFilter, MessageSquare, MessageSquareText, Moon, Plus, Sparkles, Sun, Upload,
+  ChartColumn, Download, FileJson, FlaskConical, Folder, FolderInput, Gauge, History, ListFilter, MessageSquare, MessageSquareText, Moon, Plus, Sparkles, Sun, Upload,
 } from '@tuturuuu/icons/lucide';
 import { toast } from '@tuturuuu/ui/sonner';
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from '@tuturuuu/ui/command';
@@ -21,6 +21,8 @@ import { applyTheme, chooseLook, resolvedTheme } from '../theme';
 import type { Collection } from '../types';
 import { requestAction, type UiAction } from '../ui-events';
 import { CollectionIcon } from './collection-icon';
+import { samplesQuery } from '../samples-api';
+import { openSamples } from '../samples-open';
 import { projectHref, workspacesQuery } from './project-settings';
 import { useModelPages } from './model-pages';
 import { LookDot } from './look-picture';
@@ -112,7 +114,7 @@ export function CommandPalette(props: Props) {
 }
 
 /** Everything Search can offer, in the order it is shown before anything is typed. */
-function useGroups({ onOpenChange, collections, onSettings }: Props, found: FindResult | undefined, typed: string): Group[] {
+function useGroups({ open, onOpenChange, collections, onSettings }: Props, found: FindResult | undefined, typed: string): Group[] {
   const { t, collectionName } = useI18n();
   const experiments = useExperiments();
   const modelPages = useModelPages();
@@ -121,6 +123,7 @@ function useGroups({ onOpenChange, collections, onSettings }: Props, found: Find
   const { workspaces = [], current, root } = useQuery(workspacesQuery).data ?? {};
   const byId = new Map(collections.map((item) => [item.id, item]));
   const dark = resolvedTheme() === 'dark';
+  const samples = Boolean(useQuery({ ...samplesQuery, enabled: open }).data?.packs.length);
 
   const run = (work: () => void) => () => { onOpenChange(false); work(); };
   const action = (name: UiAction, label: string, icon: ReactNode, keys?: string): Item => ({ id: `do-${name}`, label, icon, keys, run: run(() => requestAction(name)) });
@@ -179,6 +182,7 @@ function useGroups({ onOpenChange, collections, onSettings }: Props, found: Find
     })) },
     { id: 'commands', heading: t('palette.commands'), items: [
       { id: 'add-data', label: t('data.add'), icon: <Upload />, run: run(() => void navigate({ to: '/explorer', search: { add: true } })) },
+      ...(samples ? [{ id: 'samples', label: t('samples.choose'), icon: <FlaskConical />, words: t('samples.words'), run: run(openSamples) }] : []),
       { id: 'theme', label: t(dark ? 'palette.light' : 'palette.dark'), icon: dark ? <Sun /> : <Moon />, run: run(() => applyTheme(dark ? 'light' : 'dark')) },
       ...allLooks().map((look): Item => {
         const name = lookName(t, look);

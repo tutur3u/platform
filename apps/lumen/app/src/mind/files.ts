@@ -156,9 +156,13 @@ async function readFile(path: string) {
 const dosTime = (date: number, time: number) =>
   new Date(1980 + (date >> 9), ((date >> 5) & 15) - 1, date & 31, time >> 11, (time >> 5) & 63, (time & 31) * 2).getTime() || 0;
 
-/** Lists a zip from its directory. Each entry is unpacked only when read, never past its stated size. */
-export function listZip(path: string, look = newLook()) {
-  const at = (fd: number, position: number, length: number) => {
+/** Lists a zip, by its path or from its bytes. Each entry is unpacked only when read, never past its stated size. */
+export function listZip(path: string | Buffer, look = newLook()) {
+  const at = (fd: number | Buffer, position: number, length: number) => {
+    if (typeof fd !== 'number') {
+      if (position + length > fd.length) throw new LumenError('data_file_invalid');
+      return fd.subarray(position, position + length);
+    }
     const buffer = Buffer.alloc(length);
     let read = 0;
     while (read < length) {
@@ -168,7 +172,8 @@ export function listZip(path: string, look = newLook()) {
     }
     return buffer;
   };
-  const using = <T>(work: (fd: number, size: number) => T): T => {
+  const using = <T>(work: (fd: number | Buffer, size: number) => T): T => {
+    if (typeof path !== 'string') return work(path, path.length);
     let fd: number;
     try { fd = openSync(path, 'r'); } catch (error) { throw away(error); }
     try { return work(fd, fstatSync(fd).size); } finally { closeSync(fd); }

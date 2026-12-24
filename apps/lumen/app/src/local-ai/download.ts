@@ -10,12 +10,15 @@ export interface Artifact {
   algorithm?: 'sha256' | 'sha512';
 }
 
+/** Bun ends a silent connection by itself after a few minutes. The job counts that time and says why it ended. */
+export const PATIENT = { timeout: false } as const;
+
 async function fetchArtifact(url: URL, hosts: ReadonlySet<string>, signal: AbortSignal) {
   for (let hop = 0; hop <= 5; hop += 1) {
     if (url.protocol !== 'https:' || url.port || url.username || url.password || !hosts.has(url.hostname)) {
       throw new LumenError('download_source', 502);
     }
-    const response = await fetch(url, { redirect: 'manual', signal });
+    const response = await fetch(url, { redirect: 'manual', signal, ...PATIENT });
     if (response.status < 300 || response.status >= 400) return response;
     const location = response.headers.get('location');
     await response.body?.cancel();
