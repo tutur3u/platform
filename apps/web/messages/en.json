@@ -7659,7 +7659,7 @@
     "lumen": {
       "description": "Notes, tasks and research data that stay on your own computer. No account needed.",
       "download_mac": "Download for Mac",
-      "mac_note": "Apple silicon, macOS 12 or later.",
+      "mac_note": "Apple silicon, macOS 13 or later.",
       "preview": "Research preview"
     },
     "macos": {
