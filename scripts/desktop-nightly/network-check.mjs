@@ -13,6 +13,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { DATA_NAME, PRODUCT } from './app-info.mjs';
 
 const ORIGIN = 'https://tuturuuu.com';
+/** The second app is an older one. It had this folder and opened the website. */
+const OLD_DATA_NAME = 'Tuturuuu Desktop Nightly';
 // A network from the range for examples, so nobody answers there.
 const ADDRESS = '2001:db8:1:1::10';
 const GATEWAY = '2001:db8:1:1::1';
@@ -210,14 +212,15 @@ function leaveNetwork(card) {
     spawnSync('sudo', ['-n', ...args], { ...LIMITS, stdio: 'ignore' });
 }
 
-async function connect(data) {
-  const socket = await within(60, 'the app opens its page', async () => {
+/** One page of the running app, by the beginning of its address. */
+async function connect(data, what, address) {
+  const socket = await within(60, what, async () => {
     const [port] = readFileSync(join(data, 'DevToolsActivePort'), 'utf8').split(
       '\n'
     );
     const pages = await fetch(`http://127.0.0.1:${port}/json/list`);
     const page = (await pages.json()).find(
-      ({ type, url }) => type === 'page' && url.startsWith(`${ORIGIN}/`)
+      ({ type, url }) => type === 'page' && url.startsWith(address)
     );
     return page && new WebSocket(page.webSocketDebuggerUrl);
   });
@@ -253,6 +256,19 @@ async function connect(data) {
   return { inPage, send, close: () => socket.close() };
 }
 
+/** The app opens the website only when a person asks for it. */
+async function askForWebsite(data) {
+  const bar = await connect(data, 'the app shows its bar', 'data:');
+  await within(20, 'the bar has its button', () =>
+    bar.inPage(() => {
+      const button = document.querySelector('[data-app="user"]');
+      button?.click();
+      return button !== null;
+    })
+  );
+  bar.close();
+}
+
 async function quit(app) {
   for (const signal of ['SIGTERM', 'SIGKILL']) {
     for (const { pid, main } of processesOf(app))
@@ -271,8 +287,8 @@ async function quit(app) {
 }
 
 /** One app: a call, a new network, and three requests to a neighbor in it. */
-async function use(app, card) {
-  const data = join(homedir(), 'Library/Application Support', DATA_NAME);
+async function use(app, card, { name, asks }) {
+  const data = join(homedir(), 'Library/Application Support', name);
   rmSync(data, { force: true, recursive: true });
   run('codesign', '--verify', '--deep', '--strict', app);
   run('spctl', '--assess', '--type', 'execute', app);
@@ -282,7 +298,12 @@ async function use(app, card) {
   const spans = [];
   run('open', '-g', '-n', '-a', app, '--args', '--remote-debugging-port=0');
   try {
-    const { close, inPage, send } = await connect(data);
+    if (asks) await askForWebsite(data);
+    const { close, inPage, send } = await connect(
+      data,
+      'the app opens the website',
+      `${ORIGIN}/`
+    );
     await send('Page.enable');
     await send('Page.setBypassCSP', { enabled: true });
     await send('Page.navigate', { url: `${ORIGIN}/terms` });
@@ -358,7 +379,7 @@ async function main() {
       ({ at }) => at >= began && at < ended
     );
   try {
-    const one = await use(first, card);
+    const one = await use(first, card, { name: DATA_NAME, asks: true });
     const early = seen(one);
     const result = {
       reported: early.length,
@@ -370,7 +391,7 @@ async function main() {
     console.log(
       `First app: ${result.own} notices of its own, ${result.reported} in all, listeners ${result.listeners}`
     );
-    const two = await use(second, card);
+    const two = await use(second, card, { name: OLD_DATA_NAME, asks: false });
     const late = seen(two);
     const control = {
       stopped: countIn(two.spans, two.pids, late),
