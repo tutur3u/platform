@@ -60,14 +60,16 @@ const entry = {
   published_at: '2026-12-20T00:00:00Z',
 };
 
-async function open(locale: 'en' | 'vi') {
+const copyOf = (locale: 'en' | 'vi') =>
+  (locale === 'vi' ? vietnamese : en)['changelog-page'];
+
+async function open(locale: 'en' | 'vi', app?: string | string[]) {
   state.locale = locale;
   // React writes an apostrophe as an entity; the messages hold the character.
-  const html = renderToStaticMarkup(await ChangelogPage()).replaceAll(
-    '&#x27;',
-    "'"
-  );
-  return { html, copy: (locale === 'vi' ? vietnamese : en)['changelog-page'] };
+  const html = renderToStaticMarkup(
+    await ChangelogPage({ searchParams: Promise.resolve({ app }) })
+  ).replaceAll('&#x27;', "'");
+  return { html, copy: copyOf(locale) };
 }
 
 beforeEach(() => {
@@ -97,6 +99,35 @@ describe.each(['en', 'vi'] as const)('changelog in %s', (locale) => {
     expect(html.indexOf(entry.title)).toBeLessThan(
       html.indexOf(copy.releases_title)
     );
+  });
+
+  it('shows one app when the address names it', async () => {
+    state.answer = { data: [entry], error: null };
+    const all = await open(locale);
+    expect(all.html).toContain(copyOf(locale).all_apps);
+    expect(all.html).toContain('href="?app=tuturuuu"');
+    const only = await open(locale, 'lumen');
+    expect(only.html).toMatch(/aria-current="page"[^>]*href="\?app=lumen"/u);
+    expect(only.html).toContain('0.6.1');
+    expect(only.html).not.toContain('0.27.59');
+    expect(only.html).not.toContain(entry.title);
+    const platform = await open(locale, 'tuturuuu');
+    expect(platform.html).toContain('0.27.59');
+    expect(platform.html).toContain(entry.title);
+    expect(platform.html).not.toContain('0.6.1');
+  });
+
+  it('shows everything for an app it does not know', async () => {
+    for (const app of ['tasks', '', ['lumen', 'tuturuuu']]) {
+      const { html } = await open(locale, app);
+      expect(html).toContain('0.6.1');
+      expect(html).toContain('0.27.59');
+    }
+  });
+
+  it('offers no choice between apps when only one has releases', async () => {
+    state.list.desktop = null;
+    expect((await open(locale)).html).not.toContain('?app=');
   });
 
   it('leaves out every part without content', async () => {
