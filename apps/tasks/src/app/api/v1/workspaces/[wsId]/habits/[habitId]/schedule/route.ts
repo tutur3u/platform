@@ -221,7 +221,7 @@ export async function GET(
         .select(`
           occurrence_date,
           completed,
-          workspace_calendar_events (
+          workspace_calendar_events!inner (
             id,
             title,
             start_at,
@@ -229,6 +229,7 @@ export async function GET(
           )
         `)
         .eq('habit_id', habitId)
+        .eq('workspace_calendar_events.ws_id', wsId)
         .gte('occurrence_date', rangeStartDate)
         .lte('occurrence_date', rangeEndDate)
         .order('occurrence_date', { ascending: true }),

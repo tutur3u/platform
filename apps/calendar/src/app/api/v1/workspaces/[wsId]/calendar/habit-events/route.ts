@@ -89,6 +89,7 @@ export async function GET(
       `
       )
       .eq('workspace_habits.ws_id', wsId)
+      .eq('workspace_calendar_events.ws_id', wsId)
       .lt('workspace_calendar_events.start_at', end_at)
       .gt('workspace_calendar_events.end_at', start_at);
 

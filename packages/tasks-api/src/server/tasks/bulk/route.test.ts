@@ -455,6 +455,7 @@ describe('task bulk route', () => {
     const { POST } = await import('./route.js');
 
     const taskId = '22222222-2222-4222-8222-222222222222';
+    const ws_id = '00000000-0000-0000-0000-000000000000';
     mocks.rpc.mockReset();
     mocks.rpc.mockResolvedValueOnce({ data: [{ id: taskId }], error: null });
     mocks.tasksEq.mockResolvedValueOnce({
@@ -468,16 +469,14 @@ describe('task bulk route', () => {
           task_lists: {
             status: 'active',
             board_id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
-            workspace_boards: {
-              ws_id: '00000000-0000-0000-0000-000000000000',
-            },
+            workspace_boards: { ws_id },
           },
         },
       ],
       error: null,
     });
     mocks.workspaceCalendarEventsSelectEq.mockResolvedValueOnce({
-      data: [{ id: 'event-direct' }],
+      data: [{ id: 'event-direct', ws_id }],
       error: null,
     });
     mocks.taskCalendarEventsSelectEq.mockResolvedValueOnce({
@@ -486,6 +485,7 @@ describe('task bulk route', () => {
           event_id: 'event-legacy',
           workspace_calendar_events: {
             id: 'event-legacy',
+            ws_id,
           },
         },
       ],

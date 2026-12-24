@@ -206,7 +206,7 @@ export const GET = withSessionAuth<{ taskId: string }>(
             `
           scheduled_minutes,
           completed,
-          workspace_calendar_events (
+          workspace_calendar_events!inner (
             id,
             title,
             start_at,

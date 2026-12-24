@@ -102,6 +102,9 @@ describe('workspace calendar habit-events route', () => {
   });
 
   it('returns habit event IDs when habits are enabled and membership passes', async () => {
+    const admin = createAdminClientMock();
+    mocks.createAdminClient.mockResolvedValue(admin);
+
     const { GET } = await import('./route');
     const response = await GET(createRequest(), {
       params: Promise.resolve({ wsId: 'personal' }),
@@ -118,5 +121,11 @@ describe('workspace calendar habit-events route', () => {
       wsId: 'workspace-1',
     });
     expect(mocks.createAdminClient).toHaveBeenCalledTimes(1);
+    for (const table of ['workspace_habits', 'workspace_calendar_events']) {
+      expect(admin.query.eq).toHaveBeenCalledWith(
+        `${table}.ws_id`,
+        'workspace-1'
+      );
+    }
   });
 });

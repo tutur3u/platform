@@ -125,7 +125,7 @@ export async function GET(
         id,
         occurrence_date,
         completed,
-        workspace_calendar_events (
+        workspace_calendar_events!inner (
           id,
           title,
           start_at,
@@ -134,6 +134,7 @@ export async function GET(
         )
       `)
       .eq('habit_id', parsedHabitId.data)
+      .eq('workspace_calendar_events.ws_id', normalizedWsId)
       .order('occurrence_date', { ascending: true });
 
     // Calculate streak

@@ -113,13 +113,14 @@ export async function GET(
           .select(`
           occurrence_date,
           completed,
-          workspace_calendar_events (
+          workspace_calendar_events!inner (
             id,
             start_at,
             end_at
           )
         `)
           .eq('habit_id', habitId)
+          .eq('workspace_calendar_events.ws_id', normalizedWsId)
           .gte('occurrence_date', rangeStart.toISOString().split('T')[0] ?? '')
           .lte('occurrence_date', rangeEnd.toISOString().split('T')[0] ?? ''),
         sbAdmin

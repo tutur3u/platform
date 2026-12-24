@@ -889,7 +889,7 @@
   },
   {
     "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/habit-events/route.ts",
-    "digest": "895b6a7de4769e3f56c16000858be69294e217ebf71566c94142b2c6ce3c89f6"
+    "digest": "b4995c8d9f8d449863765446c64436029ddabeea6ba12884bf59f6e11364bb00"
   },
   {
     "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/schedule/route.ts",
@@ -2978,11 +2978,11 @@
   },
   {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/habits/[habitId]/route.ts",
-    "digest": "0ef730c9d1019cd072fc915acad8c3bb700caee5b08cbcb60b587275825dd0c6"
+    "digest": "cdc95fcd87a862615925c937484196c4b8eaf5581f2719125328bf8446e735fa"
   },
   {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/habits/[habitId]/schedule/history/route.ts",
-    "digest": "5ead05ecb299dd1dd102a99c671c52c1b9b500852ee180ab05e6375c82601c77"
+    "digest": "2e98499a462bfeed49b5ebc8582a8f73c4629f537fda5032c3c666f7fb02bdec"
   },
   {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/habits/[habitId]/schedule/route.ts",
