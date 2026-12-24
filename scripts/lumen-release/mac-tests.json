@@ -1,0 +1,18 @@
+{
+  "linuxLeavesOut": [
+    "benchmark-dry-run.test.tsx",
+    "desktop.test.ts",
+    "import-many.test.ts",
+    "local-runtime-routes.test.ts",
+    "mac-runtime-start.test.ts",
+    "ui-cloud-confirm.test.ts",
+    "voice-local.test.ts",
+    "voice-read.test.ts"
+  ],
+  "onBothSystems": [
+    "cli-instance.test.ts",
+    "source-file.test.ts",
+    "start-again.test.ts"
+  ],
+  "leftOut": ["the real engine turns a clip into text, offline"]
+}

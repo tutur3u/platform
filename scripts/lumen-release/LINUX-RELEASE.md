@@ -32,5 +32,5 @@ If the job that signs gets no Mac, start only that job again. It can use the pro
 the run for three days, also after `main` has moved on.
 
 A test that Linux or our own Mac leaves out has to be in `skipped-tests.json`. For a new
-test that needs a Mac, add its name under `linux`. The run says in its summary which tests
-were left out.
+test that needs a Mac, add its name under `linux` and its file to `mac-tests.json`. The run
+says in its summary which tests were left out.

@@ -19,7 +19,13 @@ import { CHECKS, parseReceipt } from './receipt.mjs';
 import { checkRuntimes, placeRuntimes, runtimeFile } from './runtimes.mjs';
 import { MAC_PROGRAM, STANDALONE_FILES } from './standalone.mjs';
 import { requestRelease } from './start.mjs';
-import { ALLOWED_SKIPS, countTests, testPart } from './suite.mjs';
+import {
+  ALLOWED_SKIPS,
+  countTests,
+  MAC_TESTS,
+  testMac,
+  testPart,
+} from './suite.mjs';
 
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 const pins = JSON.parse(
@@ -341,6 +347,43 @@ test('a Mac may leave out only its own list, which is shorter', async (t) => {
   const env = { PATH: bin, TEXT: report([only]) };
   await testPart('1', env, 'linux');
   await assert.rejects(testPart('1', env, 'darwin'), /without being listed/u);
+});
+
+test('the tests that need a Mac run only there, and exactly the listed ones are left out', async (t) => {
+  const bin = await folder(t);
+  const [asked, summary] = [join(bin, 'asked'), join(bin, 'summary')];
+  await writeFile(
+    join(bin, 'bun'),
+    '#!/bin/sh\necho "$@" > "$ASKED"\nprintf %s "$TEXT"\nexit "$CODE"\n',
+    { mode: 0o755 }
+  );
+  const run = (skipped, { code = 0, platform = 'darwin' } = {}) =>
+    testMac(
+      {
+        PATH: bin,
+        ASKED: asked,
+        CODE: String(code),
+        TEXT: report(skipped),
+        GITHUB_STEP_SUMMARY: summary,
+      },
+      platform
+    );
+  await assert.rejects(run([], { platform: 'linux' }), /need a Mac/u);
+  assert.ok(!existsSync(asked));
+  const { linuxLeavesOut, onBothSystems, leftOut } = MAC_TESTS;
+  await run(leftOut);
+  const files = [...linuxLeavesOut, ...onBothSystems].map((n) => `./test/${n}`);
+  assert.equal(
+    await readFile(asked, 'utf8'),
+    `test --timeout 60000 ${files.join(' ')}\n`
+  );
+  assert.equal(
+    await readFile(summary, 'utf8'),
+    `Tests that need a Mac: 5 passed, 1 left out on a Mac\n\n- ${leftOut[0]}\n\n`
+  );
+  await assert.rejects(run([]), /Not exactly the listed tests/u);
+  await assert.rejects(run(['a new one']), /without being listed: a new one/u);
+  await assert.rejects(run(leftOut, { code: 1 }), /Tests failed/u);
 });
 
 test('what Linux leaves out runs on our own Mac, apart from tests that need more than the source', () => {

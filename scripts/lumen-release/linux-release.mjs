@@ -3,7 +3,7 @@ import { makeReceipt } from './own-build.mjs';
 import { checkRuntimes, placeRuntimes } from './runtimes.mjs';
 import { acceptStandalone, reportStandalone } from './standalone.mjs';
 import { checkStart, headOfMain, requestRelease } from './start.mjs';
-import { testPart } from './suite.mjs';
+import { testMac, testPart } from './suite.mjs';
 
 // The commands of a release that is built on Linux. This file always carries
 // out one of them or fails; the other files only hold the functions.
@@ -26,6 +26,8 @@ const commands = {
   place: [2, (cache, temp) => placeRuntimes(cache, temp, execFileSync)],
   check: [2, (cache, app) => checkRuntimes(cache, app)],
   test: [1, (part) => testPart(part, env)],
+  // In the release on Macs, for what its tests on Linux leave out.
+  mac: [0, () => testMac(env)],
   report: [
     1,
     (folder) => reportStandalone(folder, env.LUMEN_RECEIPT, env.GITHUB_OUTPUT),

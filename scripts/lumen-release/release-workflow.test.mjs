@@ -3,7 +3,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { CHECKS } from './main-checks.mjs';
 import { JOBS } from './publish.mjs';
-import { ALLOWED_SKIPS } from './suite.mjs';
+import { ALLOWED_SKIPS, MAC_TESTS } from './suite.mjs';
 
 const [MAC] = Object.keys(JOBS);
 
@@ -189,13 +189,6 @@ test('Linux runs every type check and test, and the build tries the finished app
   assert.match(build, /node --test desktop\/test\.cjs /u);
 });
 
-/** The files that run on a Mac although Linux leaves nothing out in them. */
-const ON_BOTH_SYSTEMS = [
-  'cli-instance.test.ts',
-  'source-file.test.ts',
-  'start-again.test.ts',
-];
-
 test('the build runs every test that Linux leaves out and a Mac does not', async () => {
   const steps = build.split('\n      - ');
   const step = steps.at(-1).trimEnd();
@@ -223,31 +216,31 @@ test('the build runs every test that Linux leaves out and a Mac does not', async
       return having(name)[0];
     })
   );
-  const files = [...leftOut].sort();
-  for (const name of ON_BOTH_SYSTEMS) {
+  assert.deepEqual(Object.keys(MAC_TESTS), [
+    'linuxLeavesOut',
+    'onBothSystems',
+    'leftOut',
+  ]);
+  assert.deepEqual(MAC_TESTS.linuxLeavesOut, [...leftOut].sort());
+  // Processes, links and pipes are not the same on both systems.
+  assert.ok(MAC_TESTS.onBothSystems.length > 0);
+  for (const name of MAC_TESTS.onBothSystems) {
     assert.ok(tests.has(name), name);
     assert.ok(!leftOut.has(name), name);
   }
-  // A Mac without Chrome, say, would leave out more than the listed ones.
-  const skipped = ALLOWED_SKIPS.mac.filter((name) =>
-    having(name).some((file) => [...files, ...ON_BOTH_SYSTEMS].includes(file))
+  // A Mac without Chrome, say, would leave out more than the listed one.
+  const files = [...MAC_TESTS.linuxLeavesOut, ...MAC_TESTS.onBothSystems];
+  assert.deepEqual(
+    MAC_TESTS.leftOut,
+    ALLOWED_SKIPS.mac.filter((name) =>
+      having(name).some((file) => files.includes(file))
+    )
   );
   assert.equal(
-    step.slice(step.indexOf('        run: |\n')),
+    step,
     [
-      '        run: |',
-      '          set -euo pipefail',
-      '          linux_leaves_out=(',
-      ...files.map((name) => `            ./test/${name}`),
-      '          )',
-      '          # Processes, links and pipes are not the same on both systems.',
-      '          on_both_systems=(',
-      ...ON_BOTH_SYSTEMS.map((name) => `            ./test/${name}`),
-      '          )',
-      '          bun test --timeout 60000 "${linux_leaves_out[@]}" "${on_both_systems[@]}" \\',
-      '            2>&1 | tee "$RUNNER_TEMP/mac-tests.log"',
-      '          # Only the test with the real speech engine is left out on a Mac.',
-      `          grep -Ex ' *${skipped.length} skip' "$RUNNER_TEMP/mac-tests.log"`,
+      'name: Run the tests that need a Mac',
+      '        run: node "$GITHUB_WORKSPACE/scripts/lumen-release/linux-release.mjs" mac',
     ].join('\n')
   );
 });

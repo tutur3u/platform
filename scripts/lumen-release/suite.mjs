@@ -8,6 +8,10 @@ export const SUITE = ['test', '--timeout', '60000', './test'];
 export const ALLOWED_SKIPS = JSON.parse(
   await readFile(new URL('skipped-tests.json', import.meta.url), 'utf8')
 );
+/** The files that run on a Mac when Linux runs the whole suite, and what they leave out there. */
+export const MAC_TESTS = JSON.parse(
+  await readFile(new URL('mac-tests.json', import.meta.url), 'utf8')
+);
 
 /** Reads Bun's report and refuses a test that was left out without being listed. */
 export function countTests(output, allowed) {
@@ -54,7 +58,33 @@ export async function runSuite(bun, args, { cwd, env, allowed }) {
   return countTests(output, allowed);
 }
 
-/** One of the four parts, on Linux or a Mac. Its count goes into the summary of the run. */
+/** Says what ran and what did not, also in the summary of the run. */
+async function tell(what, system, { passed, skipped }, env) {
+  const text = `${what}: ${passed} passed, ${skipped.length} left out on ${system}\n`;
+  process.stdout.write(text);
+  if (env.GITHUB_STEP_SUMMARY)
+    await appendFile(
+      env.GITHUB_STEP_SUMMARY,
+      `${text}\n${skipped.map((name) => `- ${name}\n`).join('')}\n`
+    );
+}
+
+/** What Linux leaves out, and what is not the same on both systems. */
+export async function testMac(env, platform = process.platform) {
+  if (platform !== 'darwin') throw new Error('These tests need a Mac');
+  const { linuxLeavesOut, onBothSystems, leftOut } = MAC_TESTS;
+  const files = [...linuxLeavesOut, ...onBothSystems];
+  const result = await runSuite(
+    'bun',
+    [...SUITE.slice(0, -1), ...files.map((name) => `./test/${name}`)],
+    { env, allowed: leftOut }
+  );
+  if (result.skipped.length !== leftOut.length)
+    throw new Error('Not exactly the listed tests were left out');
+  await tell('Tests that need a Mac', 'a Mac', result, env);
+}
+
+/** One of the four parts, on Linux or a Mac. */
 export async function testPart(part, env, platform = process.platform) {
   if (!/^[1-4]$/u.test(part)) throw new Error('Pass the part, 1 to 4');
   const [system, allowed] =
@@ -62,16 +92,9 @@ export async function testPart(part, env, platform = process.platform) {
       ? ['a Mac', ALLOWED_SKIPS.mac]
       : ['Linux', ALLOWED_SKIPS.linux];
   const [test, ...rest] = SUITE;
-  const { passed, skipped } = await runSuite(
-    'bun',
-    [test, `--shard=${part}/4`, ...rest],
-    { env, allowed }
-  );
-  const text = `Part ${part} of 4: ${passed} passed, ${skipped.length} left out on ${system}\n`;
-  process.stdout.write(text);
-  if (env.GITHUB_STEP_SUMMARY)
-    await appendFile(
-      env.GITHUB_STEP_SUMMARY,
-      `${text}\n${skipped.map((name) => `- ${name}\n`).join('')}\n`
-    );
+  const result = await runSuite('bun', [test, `--shard=${part}/4`, ...rest], {
+    env,
+    allowed,
+  });
+  await tell(`Part ${part} of 4`, system, result, env);
 }

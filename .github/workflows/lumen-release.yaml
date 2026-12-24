@@ -106,28 +106,7 @@ jobs:
           retention-days: 3
       # After the upload, so that no test can change what will be signed.
       - name: Run the tests that need a Mac
-        run: |
-          set -euo pipefail
-          linux_leaves_out=(
-            ./test/benchmark-dry-run.test.tsx
-            ./test/desktop.test.ts
-            ./test/import-many.test.ts
-            ./test/local-runtime-routes.test.ts
-            ./test/mac-runtime-start.test.ts
-            ./test/ui-cloud-confirm.test.ts
-            ./test/voice-local.test.ts
-            ./test/voice-read.test.ts
-          )
-          # Processes, links and pipes are not the same on both systems.
-          on_both_systems=(
-            ./test/cli-instance.test.ts
-            ./test/source-file.test.ts
-            ./test/start-again.test.ts
-          )
-          bun test --timeout 60000 "${linux_leaves_out[@]}" "${on_both_systems[@]}" \
-            2>&1 | tee "$RUNNER_TEMP/mac-tests.log"
-          # Only the test with the real speech engine is left out on a Mac.
-          grep -Ex ' *1 skip' "$RUNNER_TEMP/mac-tests.log"
+        run: node "$GITHUB_WORKSPACE/scripts/lumen-release/linux-release.mjs" mac
 
   test:
     name: Test without credentials (${{ matrix.part }} of 4)
