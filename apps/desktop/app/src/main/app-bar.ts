@@ -1,4 +1,4 @@
-import { appLogo, hasLogo, type LogoApp } from './app-logos.ts';
+import { appSymbol, hasLogo, type LogoApp } from './app-logos.ts';
 import { placeOf } from './app-place.ts';
 import { APP_ORIGIN } from './config.ts';
 import type { Screen } from './this-mac/calls.ts';
@@ -49,7 +49,7 @@ const ICONS = {
 
 const picture = (item: BarItem) =>
   hasLogo(item)
-    ? appLogo(item)
+    ? appSymbol(item)
     : `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[item]}</svg>`;
 
 /** Signed out, these three show what is on this Mac. */
@@ -119,7 +119,7 @@ export function barPageUrl(
 * { box-sizing: border-box; }
 body { margin: 0; height: 100vh; background: var(--page); color: rgb(var(--ink)); font: 500 11px/14px system-ui; user-select: none; -webkit-user-select: none; cursor: default; }
 nav { height: 100%; padding: 8px 6px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; scrollbar-width: none; border-right: 1px solid rgb(var(--ink) / .12); }
-button { all: unset; flex: none; display: grid; justify-items: center; gap: 2px; padding: 5px 2px 3px; border-radius: 10px; color: rgb(var(--ink) / .72); }
+button { all: unset; flex: none; display: grid; justify-items: center; gap: 4px; padding: 7px 2px 5px; border-radius: 10px; color: rgb(var(--ink) / .72); }
 .low { margin-top: auto; }
 hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid rgb(var(--ink) / .12); flex: none; }
 :root[data-signed-in=no] .in, :root[data-signed-in=yes] .out { display: none; }
@@ -128,8 +128,8 @@ button[aria-current] { background: rgb(var(--ink) / .12); color: rgb(var(--ink))
 button[aria-busy=true] svg { animation: wait 1s ease-in-out .15s infinite alternate; }
 @keyframes wait { to { opacity: .35; } }
 button:focus-visible { outline: 2px solid rgb(var(--ink) / .7); outline-offset: -2px; }
-svg { width: 28px; height: 28px; padding: 4px; border-radius: 6px; background: rgb(var(--ink) / .1); fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-.app-logo { padding: 0; background: none; stroke: none; }
+svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.75; stroke-linecap: round; stroke-linejoin: round; color: rgb(var(--ink)); opacity: .72; }
+button:hover svg, button[aria-current] svg { opacity: 1; }
 :lang(vi) nav { padding-inline: 3px; }
 :lang(vi) button { padding-inline: 1px; }
 span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

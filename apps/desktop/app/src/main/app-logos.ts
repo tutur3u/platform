@@ -44,16 +44,16 @@ const ACCENTS = {
 
 const LOGOS = {
   platform: {
-    tile: ['#5a48e4', '#f0568c', '#ff8a3c', '#2f8dff'],
+    tile: ['#d3246f', '#ff5c86', '#ff7a48', '#c93ce0'],
     glows: 'topRight',
     accent: 'sun',
     white: [
       [
-        'M160 376H144a40 40 0 0 1-40-40V226a44 44 0 0 1 17-35L213 119a44 44 0 0 1 54 0L359 191a44 44 0 0 1 17 35V336a40 40 0 0 1-40 40H320',
+        'M121 191L213 119a44 44 0 0 1 54 0L359 191a44 44 0 0 1 17 35V336a40 40 0 0 1-40 40H144a40 40 0 0 1-40-40V226a44 44 0 0 1 17-35Z',
         48,
       ],
     ],
-    bright: [['M240 296V376', 60]],
+    bright: [['M184 268Q240 324 296 268', 44]],
   },
   tasks: {
     tile: ['#4a35d6', '#7a5cff', '#2f9bff', '#c04dff'],
@@ -213,4 +213,10 @@ export function appLogo(app: LogoApp): string {
     `<rect width="480" height="480" rx="106" fill="url(#${id}-${name})"/>`;
   const [from, to] = ACCENTS[accent];
   return `<svg class="app-logo" viewBox="0 0 480 480" aria-hidden="true"><defs><linearGradient id="${id}-tile" x1=".1" y1="0" x2=".9" y2="1">${stop(tile[0], 0)}${stop(tile[1], 1)}</linearGradient>${glow(0)}${glow(1)}<linearGradient id="${id}-accent" gradientUnits="userSpaceOnUse" x1="80" y1="80" x2="400" y2="400">${stop(from, 0)}${stop(to, 1)}</linearGradient></defs>${fill('tile')}${fill(0)}${fill(1)}${white.map((shape) => drawn(shape, '#fff')).join('')}${bright.map((shape) => drawn(shape, `url(#${id}-accent)`)).join('')}</svg>`;
+}
+
+/** The same shapes without the tile, in the colour of the text around them. */
+export function appSymbol(app: LogoApp): string {
+  const { white, bright }: Logo = LOGOS[app];
+  return `<svg viewBox="64 64 352 352" aria-hidden="true">${[...white, ...bright].map((shape) => drawn(shape, 'currentColor')).join('')}</svg>`;
 }
