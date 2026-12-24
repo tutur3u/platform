@@ -75,8 +75,12 @@ export default defineConfig(({ command }): UserConfig => ({
     {
       name: 'calendar-owned-native-ports',
       enforce: 'pre',
-      resolveId(source, importer) {
-        return nativePorts.resolveId(source, importer, this.environment.name);
+      resolveId: {
+        // Every source the resolver can replace ends in one of these.
+        filter: { id: /(?:actions|\/log-drain)$/u },
+        handler(source, importer) {
+          return nativePorts.resolveId(source, importer, this.environment.name);
+        },
       },
       buildStart() {
         // Client-only suppliers resolve before the final SSR bundle.

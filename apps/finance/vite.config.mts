@@ -50,14 +50,17 @@ export default defineConfig(({ command }) => {
         name: 'finance-required-startup-bindings',
         apply: 'build',
         enforce: 'pre',
-        transform(code, id) {
-          if (
-            id.split('?')[0] !==
-            new URL('./cloudflare/worker.ts', import.meta.url).pathname
-          )
-            return;
-          return {
-            code: `import { env as nativeStartupEnv } from 'cloudflare:workers';
+        transform: {
+          // Only skips other files early; the exact match stays below.
+          filter: { id: /\/cloudflare\/worker\.ts(?:\?|$)/u },
+          handler(code, id) {
+            if (
+              id.split('?')[0] !==
+              new URL('./cloudflare/worker.ts', import.meta.url).pathname
+            )
+              return;
+            return {
+              code: `import { env as nativeStartupEnv } from 'cloudflare:workers';
 if (process.env.NODE_ENV !== 'production') throw new Error('Native Worker requires NODE_ENV=production');
 for (const name of ['TUTURUUU_APP_COORDINATION_SECRET', 'SUPABASE_SECRET_KEY']) {
   const value = nativeStartupEnv[name];
@@ -69,8 +72,9 @@ for (const name of ['APP_COORDINATION_TOKEN_SECRET', 'SUPABASE_SERVICE_KEY', 'SU
   if (nativeStartupEnv[name]?.trim().startsWith('tuturuuu-local-development-')) throw new Error('Development signing secret forbidden: ' + name);
 }
 ${code}`,
-            map: null,
-          };
+              map: null,
+            };
+          },
         },
       },
       startBridgeRscPlugin({

@@ -61,7 +61,7 @@ describe('RSC plugin', () => {
   it('resolves navigation and intl per environment', () => {
     const plugin = startBridgeRscPlugin();
     const resolve = (name: string, id: string) =>
-      plugin.resolveId.call({ environment: { name } }, id);
+      plugin.resolveId.handler.call({ environment: { name } }, id);
     expect(resolve('rsc', 'next/navigation')).toMatch(/rsc\/navigation\.ts$/u);
     expect(resolve('ssr', 'next/navigation')).toMatch(
       /next\/navigation\.tsx$/u
@@ -85,14 +85,14 @@ describe('RSC plugin', () => {
     expect(resolve('client', 'react')).toBeNull();
     const document = startBridgeRscPlugin({ navigation: 'document' });
     expect(
-      document.resolveId.call(
+      document.resolveId.handler.call(
         { environment: { name: 'client' } },
         'next/navigation'
       )
     ).toMatch(/navigation-document\.tsx$/u);
     // Document navigation keeps the full shim for the package path.
     expect(
-      document.resolveId.call(
+      document.resolveId.handler.call(
         { environment: { name: 'client' } },
         '@tuturuuu/start-bridge/next/navigation'
       )
@@ -179,14 +179,14 @@ describe('RSC plugin', () => {
       writeFileSync(font, new Uint8Array([0, 159, 255]));
       const plugin = startBridgeRscPlugin();
       const importer = join(dir, 'index.js');
-      const resolved = plugin.resolveId.call(
+      const resolved = plugin.resolveId.handler.call(
         { environment: { name: 'rsc' } },
         './noto.ttf.bin',
         importer
       ) as { id: string; external: boolean };
       expect(resolved.external).toBe(true);
       expect(
-        plugin.resolveId.call(
+        plugin.resolveId.handler.call(
           { environment: { name: 'client' } },
           './noto.ttf.bin',
           importer
@@ -425,28 +425,28 @@ export const Resources = ((React, deps, RemoveDuplicateServerCss, precedence) =>
     const plugin = startBridgeRscPlugin();
     const cssId = '\0virtual:vite-rsc/css?type=rsc&id=src/app/layout.tsx';
     expect(
-      plugin.transform.call(
+      plugin.transform.handler.call(
         { environment: { name: 'rsc', mode: 'build' } },
         generated,
         cssId
       )
     ).toEqual({ code: rewritten, map: null });
     expect(
-      plugin.transform.call(
+      plugin.transform.handler.call(
         { environment: { name: 'rsc', mode: 'dev' } },
         generated,
         cssId
       )
     ).toBeNull();
     expect(
-      plugin.transform.call(
+      plugin.transform.handler.call(
         { environment: { name: 'ssr', mode: 'build' } },
         generated,
         cssId
       )
     ).toBeNull();
     expect(
-      plugin.transform.call(
+      plugin.transform.handler.call(
         { environment: { name: 'rsc', mode: 'build' } },
         generated,
         '/src/app/layout.tsx'

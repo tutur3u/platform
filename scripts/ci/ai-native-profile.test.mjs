@@ -138,7 +138,11 @@ test('startup refuses missing secrets, development keys and non-production mode'
 
 test('startup transform matches a checkout path containing spaces and percent-encoded characters', () => {
   const config = readFileSync('apps/ai/vite.config.mts', 'utf8');
-  const body = config.match(/transform\(code, id\) \{([\s\S]*?)\n {6}\},/)[1];
+  const body = config.match(/handler\(code, id\) \{([\s\S]*?)\n {8}\},/)[1];
+  // Vite only calls the handler for ids that pass this filter.
+  const filter = runInNewContext(
+    config.match(/filter: \{ id: (\/\\\/cloudflare.*\/u) \}/)[1]
+  );
   const checkout = '/tmp/native checkout #fixture/apps/ai';
   const url = pathToFileURL(`${checkout}/vite.config.mts`).href;
   const transform = runInNewContext(
@@ -150,6 +154,8 @@ test('startup transform matches a checkout path containing spaces and percent-en
     `${checkout}/cloudflare/worker.ts?worker`
   );
   assert.match(output?.code ?? '', /nativeStartupEnv/);
+  assert.ok(filter.test(`${checkout}/cloudflare/worker.ts`));
+  assert.ok(filter.test(`${checkout}/cloudflare/worker.ts?worker`));
   assert.equal(
     transform('export default {};', '/another/worker.ts'),
     undefined

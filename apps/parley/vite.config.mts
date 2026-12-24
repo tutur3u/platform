@@ -33,32 +33,38 @@ const SSR_JSON_STUB_ID = '\0parley-ssr-json-stub.mjs';
 const parleySsrBrowserOnlyStubs: Plugin = {
   name: 'parley-ssr-browser-only-stubs',
   enforce: 'pre',
-  resolveId(source) {
-    if (this.environment?.name !== 'ssr') return null;
-    if (SSR_BROWSER_ONLY_PATTERNS.some((pattern) => pattern.test(source))) {
-      return source.split('?')[0]?.endsWith('.json')
-        ? SSR_JSON_STUB_ID
-        : SSR_STUB_ID;
-    }
-    return null;
+  resolveId: {
+    filter: { id: SSR_BROWSER_ONLY_PATTERNS },
+    handler(source) {
+      if (this.environment?.name !== 'ssr') return null;
+      if (SSR_BROWSER_ONLY_PATTERNS.some((pattern) => pattern.test(source))) {
+        return source.split('?')[0]?.endsWith('.json')
+          ? SSR_JSON_STUB_ID
+          : SSR_STUB_ID;
+      }
+      return null;
+    },
   },
-  load(id) {
-    if (id === SSR_JSON_STUB_ID) return 'export default [];';
-    if (id !== SSR_STUB_ID) return null;
-    return [
-      'const noop = () => null;',
-      'export default noop;',
-      'export const HyperFormula = { buildEmpty: () => ({}) };',
-      'export const createHighlighter = async () => ({});',
-      'export const createJavaScriptRegexEngine = () => ({});',
-      'export const bundledLanguages = {};',
-      'export const bundledLanguagesInfo = [];',
-      'export const bundledThemes = {};',
-      'export const loader = { config: () => {} };',
-      'export const Editor = noop;',
-      'export class Language {}',
-      'export class Parser { static init = async () => {}; }',
-    ].join('\n');
+  load: {
+    filter: { id: /^\0parley-ssr-/u },
+    handler(id) {
+      if (id === SSR_JSON_STUB_ID) return 'export default [];';
+      if (id !== SSR_STUB_ID) return null;
+      return [
+        'const noop = () => null;',
+        'export default noop;',
+        'export const HyperFormula = { buildEmpty: () => ({}) };',
+        'export const createHighlighter = async () => ({});',
+        'export const createJavaScriptRegexEngine = () => ({});',
+        'export const bundledLanguages = {};',
+        'export const bundledLanguagesInfo = [];',
+        'export const bundledThemes = {};',
+        'export const loader = { config: () => {} };',
+        'export const Editor = noop;',
+        'export class Language {}',
+        'export class Parser { static init = async () => {}; }',
+      ].join('\n');
+    },
   },
 };
 

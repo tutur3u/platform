@@ -33,14 +33,17 @@ export default defineConfig(({ command }) => ({
       name: 'ai-required-startup-bindings',
       apply: 'build',
       enforce: 'pre',
-      transform(code, id) {
-        if (
-          id.split('?')[0] !==
-          fileURLToPath(new URL('./cloudflare/worker.ts', import.meta.url))
-        )
-          return;
-        return {
-          code: `import { env as nativeStartupEnv } from 'cloudflare:workers';
+      transform: {
+        // Only skips other files early; the exact match stays below.
+        filter: { id: /\/cloudflare\/worker\.ts(?:\?|$)/u },
+        handler(code, id) {
+          if (
+            id.split('?')[0] !==
+            fileURLToPath(new URL('./cloudflare/worker.ts', import.meta.url))
+          )
+            return;
+          return {
+            code: `import { env as nativeStartupEnv } from 'cloudflare:workers';
 if (process.env.NODE_ENV !== 'production') throw new Error('Native Worker requires NODE_ENV=production');
 for (const name of ['TUTURUUU_APP_COORDINATION_SECRET', 'SUPABASE_SECRET_KEY']) {
   const value = nativeStartupEnv[name];
@@ -56,8 +59,9 @@ const nativeGatewayCredential = nativeStartupEnv.AI_GATEWAY_API_KEY ?? nativeSta
 const nativeAiProvider = nativeGoogleCredential ? 'google' : nativeGatewayCredential ? 'gateway' : 'unconfigured';
 console.info('ai provider: ' + nativeAiProvider);
 ${code}`,
-          map: null,
-        };
+            map: null,
+          };
+        },
       },
     },
     startBridgeRscPlugin({

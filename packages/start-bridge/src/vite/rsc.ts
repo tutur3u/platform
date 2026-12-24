@@ -192,6 +192,17 @@ const binaryReference = (file: string) =>
 
 const BUILD_ASSETS_MANIFEST_NAME = '__vite_rsc_assets_manifest.js';
 const RSC_CSS_VIRTUAL_PREFIX = '\0virtual:vite-rsc/css?';
+
+// Hook filters: Rolldown skips every other module without calling JavaScript.
+// They only narrow; the handlers keep their own checks.
+const BRIDGED_IMPORT = [
+  /^next\/(?:navigation|font\/google|font\/local)(?:\.js)?$/u,
+  /^next-intl(?:\/navigation)?$/u,
+  /^@tuturuuu\/start-bridge\/next\/navigation$/u,
+  BINARY_MODULE,
+];
+const RSC_CSS_VIRTUAL = /^\0virtual:vite-rsc\/css\?/u;
+const FONT_MODULE = /^\0tuturuuu-start-bridge-font:/u;
 const RSC_MANIFEST_WRAPPER_MARKER = 'const __ttrWrapManifest =';
 const CACHED_RESOURCES_START = /\bconst\s+element\s*=\s*/u;
 const CACHED_RESOURCES_END =
@@ -440,53 +451,59 @@ export function startBridgeRscPlugin(
         },
       };
     },
-    resolveId(this: ResolveContext, source: string, importer?: string) {
-      const rsc = this.environment?.name === 'rsc';
-      if (rsc && importer && BINARY_MODULE.test(source)) {
-        const clean = source.replace(/\?module$/u, '');
-        if (clean.startsWith('.'))
-          return {
-            id: binaryReference(
-              resolve(dirname(importer.split('?')[0] ?? importer), clean)
-            ),
-            external: true,
-          };
-        return (
-          this.resolve?.(clean, importer, { skipSelf: true }) ??
-          Promise.resolve(null)
-        ).then((resolved) =>
-          resolved
-            ? {
-                id: binaryReference(resolved.id.split('?')[0] ?? ''),
-                external: true,
-              }
-            : null
-        );
-      }
-      // Compiled packages also import `next/<module>.js`.
-      const id = source.replace(/^(next\/[a-z-]+)\.js$/u, '$1');
-      // RSC modules also import the shim by its package path; elsewhere that
-      // path resolves through the package exports.
-      if (id === 'next/navigation' || (rsc && id === BRIDGE_NAVIGATION))
-        return own(
-          rsc
-            ? 'rsc/navigation.ts'
-            : document
-              ? 'next/navigation-document.tsx'
-              : 'next/navigation.tsx'
-        );
-      if (id === 'next-intl')
-        return own(rsc ? 'rsc/next-intl.tsx' : 'intl/use-intl.tsx');
-      if (id === 'next-intl/navigation')
-        return own(rsc ? 'rsc/intl-navigation.tsx' : 'intl/navigation.tsx');
-      if ((id === 'next/font/google' || id === 'next/font/local') && importer) {
-        const names = importedNames(
-          readFileSync(importer.split('?')[0] ?? importer, 'utf8'),
-          id
-        );
-        return `${FONT_PREFIX}${names.join(',')}`;
-      }
-      return null;
+    resolveId: {
+      filter: { id: BRIDGED_IMPORT },
+      handler(this: ResolveContext, source: string, importer?: string) {
+        const rsc = this.environment?.name === 'rsc';
+        if (rsc && importer && BINARY_MODULE.test(source)) {
+          const clean = source.replace(/\?module$/u, '');
+          if (clean.startsWith('.'))
+            return {
+              id: binaryReference(
+                resolve(dirname(importer.split('?')[0] ?? importer), clean)
+              ),
+              external: true,
+            };
+          return (
+            this.resolve?.(clean, importer, { skipSelf: true }) ??
+            Promise.resolve(null)
+          ).then((resolved) =>
+            resolved
+              ? {
+                  id: binaryReference(resolved.id.split('?')[0] ?? ''),
+                  external: true,
+                }
+              : null
+          );
+        }
+        // Compiled packages also import `next/<module>.js`.
+        const id = source.replace(/^(next\/[a-z-]+)\.js$/u, '$1');
+        // RSC modules also import the shim by its package path; elsewhere that
+        // path resolves through the package exports.
+        if (id === 'next/navigation' || (rsc && id === BRIDGE_NAVIGATION))
+          return own(
+            rsc
+              ? 'rsc/navigation.ts'
+              : document
+                ? 'next/navigation-document.tsx'
+                : 'next/navigation.tsx'
+          );
+        if (id === 'next-intl')
+          return own(rsc ? 'rsc/next-intl.tsx' : 'intl/use-intl.tsx');
+        if (id === 'next-intl/navigation')
+          return own(rsc ? 'rsc/intl-navigation.tsx' : 'intl/navigation.tsx');
+        if (
+          (id === 'next/font/google' || id === 'next/font/local') &&
+          importer
+        ) {
+          const names = importedNames(
+            readFileSync(importer.split('?')[0] ?? importer, 'utf8'),
+            id
+          );
+          return `${FONT_PREFIX}${names.join(',')}`;
+        }
+        return null;
+      },
     },
     renderChunk(
       this: RenderContext,
@@ -508,15 +525,18 @@ export function startBridgeRscPlugin(
         return path.startsWith('.') ? path : `./${path}`;
       });
     },
-    transform(this: TransformContext, code: string, id: string) {
-      if (
-        this.environment?.name !== 'rsc' ||
-        this.environment?.mode !== 'build' ||
-        !id.startsWith(RSC_CSS_VIRTUAL_PREFIX)
-      )
-        return null;
-      const rewritten = makeRscCssResourcesPerRequest(code);
-      return rewritten === code ? null : { code: rewritten, map: null };
+    transform: {
+      filter: { id: RSC_CSS_VIRTUAL },
+      handler(this: TransformContext, code: string, id: string) {
+        if (
+          this.environment?.name !== 'rsc' ||
+          this.environment?.mode !== 'build' ||
+          !id.startsWith(RSC_CSS_VIRTUAL_PREFIX)
+        )
+          return null;
+        const rewritten = makeRscCssResourcesPerRequest(code);
+        return rewritten === code ? null : { code: rewritten, map: null };
+      },
     },
     buildApp: {
       order: 'post' as const,
@@ -546,11 +566,14 @@ export function startBridgeRscPlugin(
           `[start-bridge] The ${environment} bundle holds ${roots.length} @vitejs/plugin-rsc installs (${roots.join(', ')}); a second runtime breaks client and server references. Resolve plugin-rsc once from the app root.`
         );
     },
-    load(id: string) {
-      if (!id.startsWith(FONT_PREFIX)) return null;
-      return fontModule(
-        id.slice(FONT_PREFIX.length).split(',').filter(Boolean)
-      );
+    load: {
+      filter: { id: FONT_MODULE },
+      handler(id: string) {
+        if (!id.startsWith(FONT_PREFIX)) return null;
+        return fontModule(
+          id.slice(FONT_PREFIX.length).split(',').filter(Boolean)
+        );
+      },
     },
   };
 }

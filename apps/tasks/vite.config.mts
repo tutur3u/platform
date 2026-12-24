@@ -24,19 +24,22 @@ const ACTION_PORT_SPECIFIER = /(?:^|\/)(?:actions|[a-z-]+-actions)$/u;
 const actionPorts: Plugin = {
   name: 'tasks-native-action-ports',
   enforce: 'pre',
-  async resolveId(source, importer, options) {
-    if (
-      !importer ||
-      !ACTION_PORT_SPECIFIER.test(source) ||
-      importer.includes('/src/runtime/action-ports')
-    )
-      return;
-    const resolved = await this.resolve(source, importer, {
-      ...options,
-      skipSelf: true,
-    });
-    const id = resolved?.id.split('?')[0];
-    return id && ACTION_PORTS.has(id) ? ACTION_PORT_MODULE : undefined;
+  resolveId: {
+    filter: { id: ACTION_PORT_SPECIFIER },
+    async handler(source, importer, options) {
+      if (
+        !importer ||
+        !ACTION_PORT_SPECIFIER.test(source) ||
+        importer.includes('/src/runtime/action-ports')
+      )
+        return;
+      const resolved = await this.resolve(source, importer, {
+        ...options,
+        skipSelf: true,
+      });
+      const id = resolved?.id.split('?')[0];
+      return id && ACTION_PORTS.has(id) ? ACTION_PORT_MODULE : undefined;
+    },
   },
 };
 
@@ -67,16 +70,19 @@ function packageRoot(file: string, name: string) {
 const workerCjsBrowserEntries: Plugin = {
   name: 'tasks-worker-cjs-browser-entries',
   enforce: 'pre',
-  async resolveId(source, importer, options) {
-    if (!NODE_ONLY_CJS.has(source) || !importer) return;
-    const resolved = await this.resolve(source, importer, {
-      ...options,
-      skipSelf: true,
-    });
-    const root = resolved && packageRoot(resolved.id, source);
-    if (!root || root.manifest.exports) return;
-    const { browser } = root.manifest;
-    return typeof browser === 'string' ? join(root.dir, browser) : undefined;
+  resolveId: {
+    filter: { id: /^(?:debug|supports-color)$/u },
+    async handler(source, importer, options) {
+      if (!NODE_ONLY_CJS.has(source) || !importer) return;
+      const resolved = await this.resolve(source, importer, {
+        ...options,
+        skipSelf: true,
+      });
+      const root = resolved && packageRoot(resolved.id, source);
+      if (!root || root.manifest.exports) return;
+      const { browser } = root.manifest;
+      return typeof browser === 'string' ? join(root.dir, browser) : undefined;
+    },
   },
 };
 
