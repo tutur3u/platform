@@ -56,6 +56,7 @@ test('every app in the bar has a logo with colours of its own', () => {
   assert.deepEqual(
     logos.map(([, app]) => app),
     [
+      'platform',
       'tasks',
       'calendar',
       'lumen',

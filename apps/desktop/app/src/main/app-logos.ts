@@ -43,6 +43,18 @@ const ACCENTS = {
 } as const;
 
 const LOGOS = {
+  platform: {
+    tile: ['#5a48e4', '#f0568c', '#ff8a3c', '#2f8dff'],
+    glows: 'topRight',
+    accent: 'sun',
+    white: [
+      [
+        'M160 376H144a40 40 0 0 1-40-40V226a44 44 0 0 1 17-35L213 119a44 44 0 0 1 54 0L359 191a44 44 0 0 1 17 35V336a40 40 0 0 1-40 40H320',
+        48,
+      ],
+    ],
+    bright: [['M240 296V376', 60]],
+  },
   tasks: {
     tile: ['#4a35d6', '#7a5cff', '#2f9bff', '#c04dff'],
     glows: 'topRight',
