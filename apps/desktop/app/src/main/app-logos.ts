@@ -412,6 +412,19 @@ const LOGOS = {
     ],
     bright: [['M280 164H304a76 76 0 0 1 0 152H280', 48]],
   },
+  notes: {
+    tile: ['#b46400', '#dc8a10', '#e0603c', '#b8960c'],
+    glows: 'right',
+    accent: 'cream',
+    white: [
+      [
+        'M144 104H336a40 40 0 0 1 40 40V268L268 376H144a40 40 0 0 1-40-40V144a40 40 0 0 1 40-40Z',
+        48,
+      ],
+      ['M268 368V308a40 40 0 0 1 40-40H368', 40],
+    ],
+    bright: [['M188 200H288', 44]],
+  },
 } satisfies Record<string, Logo>;
 
 export type LogoApp = keyof typeof LOGOS;
