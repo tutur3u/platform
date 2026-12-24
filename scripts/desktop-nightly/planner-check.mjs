@@ -56,6 +56,7 @@ const AGE_SHA256 =
 /** Everything that the details may hold, besides the notes. */
 const PICTURES = [
   ...['welcome', 'fresh', 'task', 'date-1', 'date-2', 'refused', 'copy'],
+  ...['export', 'early'],
   ...['move-2', 'move-5'],
   ...['fail-1', 'fail-2', 'fail-3'],
 ];
@@ -92,7 +93,7 @@ function check(name, passed) {
   failed += 1;
   picture(`fail-${failed}`);
 }
-/** Noted: look-ups, an answer, a way back, a signal, a folder and an error. */
+/** Noted: look-ups, answers, a way back, a signal, an export and an error. */
 const notes = [];
 const note = (name, text) => notes.push(`${name}: ${text}`);
 const picture = (name) =>
@@ -110,8 +111,11 @@ async function until(seconds, probe) {
 
 /** The app itself, not its helpers. macOS lists the path and the arguments. */
 function processOf(bundle) {
-  const path = join(bundle, 'Contents/MacOS', PRODUCT);
-  const line = run('/bin/ps', '-axww', '-o', 'pid=,args=')
+  const path = join(bundle, 'Contents/MacOS', PRODUCT).normalize('NFC');
+  // Without a language, ps writes "Ứ" as signs that no path has.
+  const ps = ['LC_ALL=en_US.UTF-8', '/bin/ps', '-axww', '-o', 'pid=,args='];
+  const line = run('env', ...ps)
+    .normalize('NFC')
     .split('\n')
     .map((text) => text.trim())
     .find((text) => text.replace(/^\d+ /u, '').startsWith(path));
@@ -320,8 +324,10 @@ async function first() {
   started.press(`^${TASK}$`);
   started.click('^Due: date$');
   run(hands, 'type', '12282026');
-  check('date 1', started.shows('^Mon 28 Dec$'));
   picture('date-1');
+  // In a small window the open task covers the list, which shows the date.
+  started.press('^Close$');
+  check('date 1', started.shows('^Mon 28 Dec$'));
   await started.quit();
   const defaults = (...args) => run('defaults', ...args);
   defaults('write', IDENTIFIER, 'AppleLanguages', '-array', 'vi-VN');
@@ -331,15 +337,20 @@ async function first() {
   check('link 1', started.press(`^${TASK}$`));
   started.click('^Hạn: ngày$');
   run(hands, 'type', '29122026');
-  check('date 2', started.shows('^T3 29/12$'));
   picture('date-2');
+  started.press('^Đóng$');
+  check('date 2', started.shows('^T3 29/12$'));
   await started.quit();
   defaults('delete', IDENTIFIER, 'AppleLanguages');
   defaults('delete', IDENTIFIER, 'AppleLocale');
 
   started = await Started.open();
+  check('export 0', started.shows(`^${TASK}$`));
   started.menu('File', 'Export a copy…');
-  await sleep(1500);
+  // The words in the window that asks where to save.
+  started.shows('^Anyone who opens this file can read it', 6);
+  await sleep(1000);
+  picture('export');
   run(hands, 'key', RETURN);
   const exported = () =>
     ['', 'Desktop', 'Documents', 'Downloads']
@@ -349,6 +360,18 @@ async function first() {
       .find((path) => /\/Tuturuuu [\d-]+\.jsonl$/u.test(path));
   const file = await until(8, exported);
   check('export 1', Boolean(file) && readFileSync(file, 'utf8').includes(TASK));
+  started.press('^OK$');
+  await started.quit();
+
+  // 0.1.7 may call the planner empty here, while it is still opening. This only
+  // writes down what it says; the version that waits gets a check instead.
+  started = await Started.open();
+  started.menu('File', 'Export a copy…');
+  const isCalledEmpty = started.shows('^There is nothing to export yet$', 4);
+  picture('early');
+  note('early export', isCalledEmpty ? 'called empty' : 'not called empty');
+  if (isCalledEmpty) started.press('^OK$');
+  else run(hands, 'key', ESCAPE);
   await started.quit();
 
   await withArgument();
@@ -455,7 +478,7 @@ async function orders() {
 
   started = await Started.openAt(copyOf('Ứng dụng của tôi'));
   started.menu('Go', 'Tasks');
-  note('folder', started.shows(`^${TASK}$`) ? 'opens' : 'closed');
+  check('order 11', started.shows(`^${TASK}$`));
   await started.quit();
 }
 
