@@ -119,7 +119,7 @@ jobs:
     needs: sign
     if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha && needs.sign.result == 'success'
     runs-on: macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -142,3 +142,6 @@ jobs:
           path: ${{ runner.temp }}/desktop-nightly-smoke/
           if-no-files-found: warn
           retention-days: 14
+      # Last, because it makes a keychain of its own the default one.
+      - name: Use Lumen in the app
+        run: node scripts/desktop-nightly/lumen-check.mjs "$RUNNER_TEMP/desktop-nightly/image/Tuturuuu (Nightly).app" "$RUNNER_TEMP/desktop-nightly-lumen"
