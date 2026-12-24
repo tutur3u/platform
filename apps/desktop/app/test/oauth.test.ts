@@ -43,7 +43,7 @@ test('a provider sign-in leaves for the system browser', () => {
   const url = new URL(browserUrl);
   assert.equal(`${url.origin}${url.pathname}`, OAUTH_START_URL);
   assert.deepEqual(url.searchParams.getAll('redirect_to'), [
-    'com.tuturuuu.desktop://login-callback',
+    'com.tuturuuu.desktop.nightly://login-callback',
   ]);
   assert.equal(url.searchParams.get('code_challenge'), CHALLENGE);
   assert.equal(url.searchParams.get('prompt'), 'select_account');
@@ -163,9 +163,9 @@ for (const suffix of [
 for (const raw of [
   `https://tuturuuu.com/api/auth/callback?code=${CODE}`,
   `com.tuturuuu.app.mobile://login-callback?code=${CODE}`,
-  `com.tuturuuu.desktop://user@login-callback?code=${CODE}`,
-  `com.tuturuuu.desktop:login-callback?code=${CODE}`,
-  `com.tuturuuu.desktop://open/login-callback?code=${CODE}`,
+  `com.tuturuuu.desktop.nightly://user@login-callback?code=${CODE}`,
+  `com.tuturuuu.desktop.nightly:login-callback?code=${CODE}`,
+  `com.tuturuuu.desktop.nightly://open/login-callback?code=${CODE}`,
 ])
   test(`rejects a callback at another address: ${raw.slice(0, 50)}`, () => {
     assert.equal(parseLoginCallback(raw).kind, 'rejected');

@@ -1,7 +1,7 @@
 # Tuturuuu (Nightly)
 
 The Electron shell around `https://tuturuuu.com`. Its bundle ID is
-`com.tuturuuu.desktop`, separate from the Flutter app in `apps/mobile`. The
+`com.tuturuuu.desktop.nightly`, separate from the Flutter app in `apps/mobile`. The
 package sits below `apps/desktop` so the root Bun workspace does not include
 it; it has its own lockfile.
 
@@ -25,13 +25,13 @@ Run these in this directory, on a host where builds are allowed.
   other scheme is blocked. A new-window request from an embedded page of another
   origin cannot move the window or start a sign-in.
 - **Sign-in** (`oauth.ts`): a Supabase OAuth start opens in the system browser
-  and returns to `com.tuturuuu.desktop://login-callback`. The window then loads
+  and returns to `com.tuturuuu.desktop.nightly://login-callback`. The window then loads
   the web callback with the code. The PKCE verifier never leaves the window's
   cookies, and a callback counts only while a sign-in from this window is
-  pending. `com.tuturuuu.desktop://login-callback` must be in the Supabase Auth
+  pending. `com.tuturuuu.desktop.nightly://login-callback` must be in the Supabase Auth
   redirect allowlist. While `BROWSER_SIGN_IN_READY` is false, the app explains
   this and points to the email code, which works inside the window.
-- **Deep links** (`deep-link.ts`): `com.tuturuuu.desktop://open/<path>` opens a
+- **Deep links** (`deep-link.ts`): `com.tuturuuu.desktop.nightly://open/<path>` opens a
   page on `tuturuuu.com`. API and sign-in routes and redirect-like values are refused.
 - **Permissions** (`permissions.ts`, `session.ts`): camera, microphone and
   fullscreen on Meet pages. Camera and microphone open only for the page in

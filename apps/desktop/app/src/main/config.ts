@@ -1,9 +1,13 @@
 export const PRODUCT_NAME = 'Tuturuuu (Nightly)';
 /**
- * The first name of the app. The data folder and the keychain entry that
- * protects the sign-in keep it, so a new name signs nobody out.
+ * The data folder and the keychain entry that protects the sign-in keep this
+ * name, so a new name of the app signs nobody out. Each of our apps has its
+ * own. "Tuturuuu Desktop Nightly" belongs to the versions before 0.1.7, which
+ * had another bundle ID; this app never opens that folder or its entry.
  */
-export const DATA_NAME = 'Tuturuuu Desktop Nightly';
+export const DATA_NAME = 'Tuturuuu Nightly';
+/** Websites know the app by this name, which has nothing to do with its data. */
+const BROWSER_NAME = 'TuturuuuDesktopNightly';
 /** A run from source never opens the data or the keychain entry of the app. */
 const SOURCE_DATA_NAME = 'Tuturuuu Desktop Development';
 
@@ -11,8 +15,8 @@ export function dataName(isPackaged: boolean): string {
   return isPackaged ? DATA_NAME : SOURCE_DATA_NAME;
 }
 
-export const BUNDLE_ID = 'com.tuturuuu.desktop';
-export const PROTOCOL_SCHEME = 'com.tuturuuu.desktop';
+export const BUNDLE_ID = 'com.tuturuuu.desktop.nightly';
+export const PROTOCOL_SCHEME = 'com.tuturuuu.desktop.nightly';
 
 export const APP_ORIGIN = 'https://tuturuuu.com';
 export const MEET_ORIGIN = 'https://meet.tuturuuu.com';
@@ -21,7 +25,7 @@ export const MEET_ORIGIN = 'https://meet.tuturuuu.com';
 export function browserName(userAgent: string): string {
   return userAgent.replace(
     `${PRODUCT_NAME.replaceAll(' ', '')}/`,
-    `${DATA_NAME.replaceAll(' ', '')}/`
+    `${BROWSER_NAME}/`
   );
 }
 

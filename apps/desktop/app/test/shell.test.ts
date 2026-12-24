@@ -29,7 +29,7 @@ const readJson = (path: string) =>
 
 test('the package and the bundle carry the same identity as the code', () => {
   assert.equal(PRODUCT_NAME, 'Tuturuuu (Nightly)');
-  assert.equal(BUNDLE_ID, 'com.tuturuuu.desktop');
+  assert.equal(BUNDLE_ID, 'com.tuturuuu.desktop.nightly');
   const builder = readJson('../packaging/electron-builder.json');
   assert.equal(builder.appId, BUNDLE_ID);
   assert.equal(builder.productName, PRODUCT_NAME);
@@ -40,8 +40,8 @@ test('the package and the bundle carry the same identity as the code', () => {
 // Changing any of these signs everyone out, because the session is stored under them.
 test('an update keeps the place where the sign-in is stored', () => {
   assert.equal(SESSION_PARTITION, 'persist:tuturuuu-desktop');
-  assert.equal(DATA_NAME, 'Tuturuuu Desktop Nightly');
-  assert.equal(BUNDLE_ID, 'com.tuturuuu.desktop');
+  assert.equal(DATA_NAME, 'Tuturuuu Nightly');
+  assert.equal(BUNDLE_ID, 'com.tuturuuu.desktop.nightly');
   assert.ok(isFirstPartyUrl(START_URL));
 });
 

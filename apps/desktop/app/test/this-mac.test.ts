@@ -408,7 +408,7 @@ test('only the released app without any argument may open the store', async () =
     '  --remote-debugging-pipe',
     ' --user-data-dir=/tmp/x',
     ' --use-mock-keychain',
-    ' com.tuturuuu.desktop://open/tasks',
+    ' com.tuturuuu.desktop.nightly://open/tasks',
     '\n',
   ])
     assert.equal(await answer(execPath + more), 'arguments', more);
