@@ -41,6 +41,10 @@ const workerBuildOverrides = {
     'vp build --configLoader runner && node cloudflare/prepare-server-artifact.mjs',
   ],
   shortener: ['build:cloudflare', 'vp build'],
+  tasks: [
+    'build:cloudflare',
+    'bun run routes:check && vp build --configLoader runner',
+  ],
 };
 
 test('Worker apps preserve their package build recipes and retire Git deploy configs', () => {
