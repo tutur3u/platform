@@ -80,6 +80,22 @@ describe('scanClientMessages', () => {
     expect(scan().groups).toContain('admin');
   });
 
+  it.each([
+    'menu.test.tsx',
+    'menu.spec.ts',
+    'menu.stories.tsx',
+    'menu.test.fixtures.ts',
+    'menu.d.ts',
+    'menu.d.mts',
+  ])('leaves out %s, which no browser loads', (file) => {
+    const code = `'use client'; useTranslations('menu');`;
+    write(`apps/demo/src/app/${file}`, code);
+    expect(scan().groups).not.toContain('menu');
+    // The same code in a file that ships does count.
+    write('apps/demo/src/app/menu.d.tsx', code);
+    expect(scan().groups).toContain('menu');
+  });
+
   it.each(['en', 'vi'])('fails when a text is missing in %s', (locale) => {
     messages(locale, { ...TEXTS, common: {} });
     expect(scan().errors).toEqual([
