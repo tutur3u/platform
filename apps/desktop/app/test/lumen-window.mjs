@@ -171,6 +171,52 @@ async function answers(contents, secret) {
   say('PASS it answers a question from a made-up record');
 }
 
+/** The engine is on this computer, so its page goes on without the internet. */
+async function goesOnOffline(contents) {
+  const ask = (code) => contents.executeJavaScript(code, true);
+  const signal = (offline) =>
+    contents.debugger.sendCommand('Network.overrideNetworkState', {
+      offline,
+      latency: 0,
+      downloadThroughput: -1,
+      uploadThroughput: -1,
+    });
+  const type = (where, text) =>
+    ask(`(() => {
+      const field = document.querySelector('${where}');
+      if (!field) return false;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, '${text}');
+      return field.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+  contents.debugger.attach();
+  await signal(true);
+  assert.equal(await ask('navigator.onLine'), false);
+  await ask("location.hash = '#/tasks'; 0");
+  const form = 'form:has(input[required])';
+  await until(
+    () => type(`${form} input[required]`, 'Buy rice'),
+    'the tasks without the internet'
+  );
+  await ask(`document.querySelector('${form} [type=submit]').click()`);
+  const shows = (where) =>
+    until(
+      () =>
+        ask(
+          `document.querySelector('${where}')?.innerText.includes('Buy rice')`
+        ),
+      `the task in ${where} without the internet`
+    );
+  await shows('#root');
+  const search = `document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', metaKey: true, bubbles: true })); 0`;
+  await ask(search);
+  await until(() => type('[role=dialog] input', 'rice'), 'the search');
+  await shows('[role=dialog]');
+  await ask(search);
+  await signal(false);
+  contents.debugger.detach();
+  say('PASS its page opens, saves and finds when the internet is gone');
+}
+
 /** Lumen says so in this way when it thinks that its engine is gone. */
 async function staysQuiet(contents) {
   await sleep(2_000);
@@ -385,6 +431,8 @@ async function showsLumen(window) {
   await answers(contents, secret).catch((error) => {
     noAnswer = error;
   });
+
+  await goesOnOffline(contents);
 
   const file = join(root, 'export.txt');
   const saved = new Promise((resolve) =>

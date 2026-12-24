@@ -8,6 +8,13 @@ if (process.isMainFrame) {
         ipcRenderer.send('lumen:again');
     });
   } else {
+    // The page stops asking its engine once it hears that the internet is gone.
+    // The engine is on this computer, so the page never hears it.
+    addEventListener(
+      'offline',
+      (event) => event.stopImmediatePropagation(),
+      true
+    );
     // Lumen's page takes this for an app that has its own updates and no
     // microphone: it hides Dictate and Talk, and says which text is not saved.
     // The part of its settings that would use the rest is hidden.
