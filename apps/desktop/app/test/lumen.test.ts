@@ -1,0 +1,384 @@
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+import { join } from 'node:path';
+import test from 'node:test';
+import type { LumenHost, Question } from '../src/main/lumen/lumen.ts';
+import { type FakeContents, own, seen, session } from './fake-electron.ts';
+import { aFolder, aProgram, isRunning } from './lumen-help.ts';
+
+const fake = new URL('./fake-electron.ts', import.meta.url).href;
+registerHooks({
+  resolve: (specifier, context, next) =>
+    specifier === 'electron'
+      ? { url: fake, format: 'module-typescript', shortCircuit: true }
+      : next(specifier, context),
+});
+/** The sessions that Lumen's pages had. */
+const partitions: string[] = [];
+session.fromPartition = (name) => {
+  partitions.push(name);
+  return own;
+};
+const { createLumen } = await import('../src/main/lumen/lumen.ts');
+const noWindows = { skip: process.platform === 'win32' };
+
+/** What Lumen's page answers to the app's two questions. */
+const page = { typed: false, working: false as boolean | null };
+
+function aHost(t: test.TestContext, more: Partial<LumenHost> = {}) {
+  const asked: Question[] = [];
+  const links: string[] = [];
+  const answer = { button: 0 };
+  const folder = join(aFolder(t), 'Lumen');
+  const checks = { count: 0, why: null as string | null };
+  const lumen = createLumen({
+    folder,
+    engine: aProgram(t),
+    language: 'en',
+    keychain: false,
+    async refused() {
+      // What this stand-in for a page of Electron lacks.
+      const contents = seen.contents.at(-1);
+      assert.ok(contents);
+      Object.assign(contents.navigationHistory, { clear() {} });
+      Object.assign(contents, {
+        executeJavaScript: async (code: string) =>
+          code.includes('lumenOccupied') ? page.working : page.typed,
+      });
+      checks.count += 1;
+      return checks.why;
+    },
+    openLink: (url) => links.push(url),
+    async ask(question) {
+      asked.push(question);
+      return answer.button;
+    },
+    askNow(question) {
+      asked.push(question);
+      return answer.button;
+    },
+    changed() {},
+    ...more,
+  });
+  t.after(() => lumen.close());
+  Object.assign(page, { typed: false, working: false });
+  return { lumen, asked, links, answer, folder, checks };
+}
+const contentsOf = () => seen.contents.at(-1) as FakeContents;
+const pidIn = (folder: string): number =>
+  JSON.parse(readFileSync(join(folder, 'data/lumen.pid'), 'utf8')).pid;
+const cancelled = (url: string, resourceType = 'xhr', method = 'GET') =>
+  new Promise((resolve) =>
+    own.webRequest.ask?.({ url, resourceType, method }, (answer) =>
+      resolve((answer as { cancel: boolean }).cancel)
+    )
+  );
+
+test('nothing starts before Lumen is opened, and closing ends all', noWindows, async (t) => {
+  const { lumen, folder } = aHost(t);
+  assert.equal(lumen.state, 'closed');
+  assert.equal(lumen.view, null);
+  assert.equal(existsSync(folder), false);
+  await Promise.all([lumen.open(), lumen.open()]);
+  assert.equal(lumen.state, 'open');
+  const pid = pidIn(folder);
+  await lumen.close();
+  assert.equal(lumen.state, 'closed');
+  assert.equal(lumen.view, null);
+  assert.equal(isRunning(pid), false);
+  await lumen.open();
+  assert.equal(lumen.state, 'open');
+});
+
+const soon = (ms = 20) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test('without a clear yes there is no engine, and the page says why', async (t) => {
+  for (const [refused, says] of [
+    [async () => 'arguments', /unusual way/],
+    [async () => Promise.reject(new Error('no answer')), /unusual way/],
+    [async () => 'source', /cannot protect your own files/],
+  ] as const) {
+    const { lumen, folder } = aHost(t, { refused });
+    await lumen.open();
+    assert.equal(lumen.state, 'failed');
+    assert.equal(existsSync(folder), false);
+    await soon();
+    const url = decodeURIComponent(contentsOf().url);
+    assert.match(url, says);
+    assert.match(url, /made-up samples only/);
+  }
+});
+
+test('then only samples open, in a folder that goes again', noWindows, async (t) => {
+  const { lumen, folder, checks } = aHost(t, { keychain: true });
+  checks.why = 'arguments';
+  await lumen.open();
+  assert.equal(lumen.state, 'failed');
+  const contents = contentsOf();
+  assert.equal(partitions.at(-1), 'persist:lumen');
+  await soon();
+  contents.ipc.emit('lumen:again', { senderFrame: contents.mainFrame });
+  // The stand-in for the new page lacks the same as the first one.
+  while (contentsOf() === contents) await soon(1);
+  Object.assign(contentsOf().navigationHistory, { clear() {} });
+  Object.assign(contentsOf(), { executeJavaScript: async () => true });
+  while ((lumen.state as string) === 'starting') await soon();
+  assert.equal(lumen.state, 'open');
+  // Its looks and layouts are not kept either.
+  assert.equal(partitions.at(-1), 'lumen-samples');
+  assert.equal(contents.destroyed, true);
+  assert.equal(existsSync(join(folder, 'data')), false);
+  const own = join(folder, 'samples-only');
+  const pid = pidIn(own);
+  const at = new URL(contentsOf().url).origin;
+  const { env } = await (
+    await fetch(`${at}/api/meta`, {
+      headers: { 'x-lumen-token': 'a'.repeat(43) },
+    })
+  ).json();
+  assert.equal(env.LUMEN_KEYCHAIN, 'off');
+  assert.equal(env.HOME, own);
+
+  for (const path of [
+    'samples/hotel/load',
+    'samples/download',
+    'chat',
+    'chat/1/send',
+    'preferences',
+  ])
+    assert.equal(await cancelled(`${at}/api/${path}`, 'xhr', 'POST'), false, path);
+  for (const path of [
+    'keys/openai',
+    'keys/openai/slots',
+    'key-store',
+    'chat-files',
+    'mind/sources',
+    'mind/sources/upload',
+    'mind/files',
+    'data/raw',
+    'collections/1/records',
+    'samples/save',
+    'workspaces',
+  ])
+    for (const method of ['POST', 'PUT', 'PATCH'])
+      assert.equal(await cancelled(`${at}/api/${path}`, 'xhr', method), true, path);
+
+  assert.equal(await lumen.mayClose(), true);
+  await lumen.close();
+  assert.equal(isRunning(pid), false);
+  assert.equal(existsSync(own), false);
+});
+
+test('samples that a killed app left are gone at the next start', noWindows, async (t) => {
+  const { lumen, folder } = aHost(t);
+  const left = join(folder, 'samples-only', 'data');
+  mkdirSync(left, { recursive: true });
+  await lumen.open();
+  assert.equal(lumen.state, 'open');
+  assert.equal(existsSync(join(folder, 'samples-only')), false);
+});
+
+test('the check comes before the engine, its page and every own file', noWindows, async (t) => {
+  const { lumen, folder, checks } = aHost(t);
+  await lumen.open();
+  assert.equal(checks.count, 2);
+  const pid = pidIn(folder);
+  const at = new URL(contentsOf().url).origin;
+  const send = () => cancelled(`${at}/api/keys/openai`, 'xhr', 'PUT');
+  assert.equal(await send(), false);
+  assert.equal(checks.count, 2);
+  // Somebody changed the app's files while it was open.
+  checks.why = 'signature';
+  const { now } = Date;
+  t.after(() => {
+    Date.now = now;
+  });
+  Date.now = () => now() + 11 * 60_000;
+  assert.equal(await cancelled(`${at}/api/meta`), false);
+  assert.equal(await send(), true);
+  Date.now = now;
+  while (isRunning(pid)) await soon();
+  assert.equal(lumen.state, 'failed');
+  assert.equal(lumen.error, 'refused');
+});
+
+test('a page that asks for the check too late does not open', noWindows, async (t) => {
+  let count = 0;
+  const { lumen, folder } = aHost(t, {
+    refused: async () => (++count === 1 ? null : 'signature'),
+  });
+  await lumen.open();
+  assert.equal(count, 2);
+  assert.equal(lumen.error, 'refused');
+  assert.doesNotMatch(contentsOf().history.join(' '), /token=/);
+  while (isRunning(pidIn(folder))) await soon();
+});
+
+test('other Lumens on this computer are never looked for', noWindows, async (t) => {
+  const { lumen } = aHost(t);
+  await lumen.open();
+  const at = new URL(contentsOf().url).origin;
+  for (const more of ['', '?x=1', '#x'])
+    assert.equal(await cancelled(`${at}/api/other-data${more}`), true, more);
+});
+
+test('another project does not cost unsaved text without a question', noWindows, async (t) => {
+  const { lumen, asked, answer } = aHost(t);
+  await lumen.open();
+  const contents = contentsOf();
+  contents.unsaved = true;
+  assert.equal(contents.mayLeave(), false);
+  answer.button = 1;
+  assert.equal(contents.mayLeave(), true);
+  assert.equal(asked.length, 2);
+});
+
+test('a crash of the engine is said, and Lumen opens again', noWindows, async (t) => {
+  const { lumen, folder } = aHost(t);
+  await lumen.open();
+  process.kill(pidIn(folder), 'SIGKILL');
+  while ((lumen.state as string) !== 'failed')
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(lumen.error, 'stopped');
+  const contents = contentsOf();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.match(decodeURIComponent(contents.url), /stopped unexpectedly/);
+  // Only the app's own page may ask for another start.
+  contents.ipc.emit('lumen:again', { senderFrame: { url: contents.url } });
+  assert.equal(lumen.state, 'failed');
+  contents.ipc.emit('lumen:again', { senderFrame: contents.mainFrame });
+  while ((lumen.state as string) !== 'open')
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(lumen.error, null);
+});
+
+test('an engine that does not start is said', noWindows, async (t) => {
+  const { lumen } = aHost(t, { engine: aProgram(t, 'process.exit(1)') });
+  await lumen.open();
+  assert.equal(lumen.state, 'failed');
+  assert.equal(lumen.error, 'not-started');
+});
+
+test('closing during the start leaves nothing', noWindows, async (t) => {
+  const { lumen, folder } = aHost(t);
+  const opening = lumen.open();
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  await lumen.close();
+  await opening;
+  assert.equal(lumen.state, 'closed');
+  if (existsSync(join(folder, 'data/lumen.pid')))
+    assert.equal(isRunning(pidIn(folder)), false);
+});
+
+test('unsaved text and running work are asked about', noWindows, async (t) => {
+  const { lumen, asked, answer } = aHost(t);
+  assert.equal(await lumen.mayClose(), true);
+  await lumen.open();
+  assert.equal(await lumen.mayClose(), true);
+  assert.equal(asked.length, 0);
+  page.typed = true;
+  assert.equal(await lumen.mayClose(), false);
+  page.working = true;
+  answer.button = 1;
+  assert.equal(await lumen.mayClose(), true);
+  page.typed = false;
+  answer.button = 0;
+  assert.equal(await lumen.mayClose(), false);
+  assert.deepEqual(
+    asked.map(({ message, buttons }) => [message, buttons[0]]),
+    [
+      ['Some text in Lumen is not saved yet.', 'Go back'],
+      [
+        'Some text in Lumen is not saved yet, and Lumen is still working.',
+        'Go back',
+      ],
+      ['Lumen is still working.', 'Go back'],
+    ]
+  );
+  // A page that hangs does not keep the app open.
+  page.working = null;
+  assert.equal(await lumen.mayClose(), true);
+});
+
+test('Lumen loads its engine and nothing else', noWindows, async (t) => {
+  const { lumen, links } = aHost(t);
+  const engine = 'http://127.0.0.1:50000';
+  assert.equal(own.webRequest.ask ? await cancelled(engine) : true, true);
+  await lumen.open();
+  const contents = contentsOf();
+  const at = new URL(contents.url).origin;
+  assert.equal(await cancelled(`${at}/api/meta`), false);
+  assert.equal(await cancelled(`blob:${at}/x`), false);
+  const port = Number(new URL(at).port);
+  const others = [
+    'https://tuturuuu.com/',
+    'https://example.com/x.js',
+    `http://127.0.0.1:${port - 1}/`,
+    `http://localhost:${port}/`,
+    `http://user:secret@127.0.0.1:${port}/`,
+    `ws://127.0.0.1:${port}/`,
+    `https://127.0.0.1:${port}/`,
+    'file:///etc/passwd',
+    'data:text/html,x',
+  ];
+  for (const url of others) {
+    assert.equal(await cancelled(url), true, url);
+    assert.equal(await cancelled(url, 'mainFrame'), true, url);
+    for (const name of ['will-navigate', 'will-frame-navigate', 'will-redirect']) {
+      let stopped = false;
+      const preventDefault = () => {
+        stopped = true;
+      };
+      contents.emit(name, { url, preventDefault });
+      assert.equal(stopped, true, `${name} ${url}`);
+    }
+  }
+  const open = contents.newWindow as unknown as (o: { url: string }) => object;
+  for (const url of ['https://example.com/', 'http://example.com/', 'file:///x'])
+    assert.deepEqual(open({ url }), { action: 'deny' });
+  assert.deepEqual(links, ['https://example.com/']);
+
+  assert.equal(own.allows.check(), false);
+  assert.equal(own.allows.device(), false);
+  type Ask = (
+    who: unknown,
+    name: string,
+    reply: (yes: boolean) => void,
+    details: object
+  ) => void;
+  const allowed = (name: string, who: unknown, url = `${at}/`, main = true) => {
+    let said: boolean | null = null;
+    (own.allows.request as unknown as Ask)(
+      who,
+      name,
+      (yes) => {
+        said = yes;
+      },
+      { requestingUrl: url, isMainFrame: main }
+    );
+    return said;
+  };
+  assert.equal(allowed('clipboard-sanitized-write', contents), true);
+  assert.equal(allowed('clipboard-sanitized-write', {}), false);
+  assert.equal(allowed('clipboard-sanitized-write', contents, 'null'), false);
+  assert.equal(
+    allowed('clipboard-sanitized-write', contents, `${at}/`, false),
+    false
+  );
+  for (const name of ['media', 'clipboard-read', 'geolocation', 'fullscreen'])
+    assert.equal(allowed(name, contents), false, name);
+
+  // Once it is closed, that address is as foreign as any other.
+  await lumen.close();
+  assert.equal(await cancelled(`${at}/api/meta`), true);
+});
+
+test('no website page gets a word of Lumen', () => {
+  for (const name of ['preload.cts', 'webrtc-guard.cts', 'bar.cts', 'this-mac.cts'])
+    assert.doesNotMatch(
+      readFileSync(new URL(`../src/preload/${name}`, import.meta.url), 'utf8'),
+      /lumenFiles|lumenDesktop|lumen:/,
+      name
+    );
+});

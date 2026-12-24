@@ -1,0 +1,221 @@
+import { fileURLToPath } from 'node:url';
+import {
+  type Session as BrowserSession,
+  session,
+  type WebContents,
+  WebContentsView,
+} from 'electron';
+import type { Session } from './engine.ts';
+
+/** Lumen's own. The website's pages run in another session. */
+export const LUMEN_PARTITION = 'persist:lumen';
+/** For a time that leaves nothing behind. This one is only in memory. */
+export const PASSING_PARTITION = 'lumen-samples';
+
+/** It would look for other Lumens on this computer and name their folders. */
+const NEVER_ASKED = '/api/other-data';
+
+/** Only this address may load, and only while its engine runs. */
+let origin: string | null = null;
+let own: WebContents | null = null;
+/** Whether the page may change something now. */
+let maySend: (path: string) => boolean | Promise<boolean> = () => false;
+
+/** Pages and requests: the engine's exact address and nothing else. */
+export function isEngineUrl(raw: string, at = origin): boolean {
+  if (!at || !URL.canParse(raw)) return false;
+  const url = new URL(raw);
+  return (
+    url.protocol === 'http:' &&
+    url.origin === at &&
+    !url.username &&
+    !url.password
+  );
+}
+
+/** Links that open in the person's own browser. */
+export function isOutsideLink(raw: string): boolean {
+  if (!URL.canParse(raw)) return false;
+  const url = new URL(raw);
+  return url.protocol === 'https:' && !url.username && !url.password;
+}
+
+/** What the page made itself, such as an export. */
+const isMadeHere = (url: string) =>
+  origin !== null && url.startsWith(`blob:${origin}/`);
+
+/** The page that the app writes; the app alone names its address. */
+let message = '';
+
+async function mayLoad(
+  url: string,
+  method: string,
+  resourceType: string
+): Promise<boolean> {
+  if (isMadeHere(url)) return true;
+  if (resourceType === 'mainFrame' && url === message) return true;
+  if (!isEngineUrl(url)) return false;
+  const { pathname } = new URL(url);
+  if (pathname === NEVER_ASKED) return false;
+  return method === 'GET' || method === 'HEAD' || maySend(pathname);
+}
+
+const prepared = new Set<string>();
+function ownSession(partition: string): BrowserSession {
+  const lumen = session.fromPartition(partition, { cache: false });
+  if (prepared.has(partition)) return lumen;
+  lumen.setPermissionCheckHandler(() => false);
+  lumen.setDevicePermissionHandler(() => false);
+  // Copying to the clipboard is all that Lumen may do. Chromium asks for it
+  // under this name only after a click or a key. No microphone, no camera.
+  lumen.setPermissionRequestHandler((contents, name, answer, details) =>
+    answer(
+      name === 'clipboard-sanitized-write' &&
+        contents === own &&
+        details.isMainFrame &&
+        isEngineUrl(details.requestingUrl)
+    )
+  );
+  lumen.on('will-download', (event, item) => {
+    if (!isMadeHere(item.getURL())) event.preventDefault();
+  });
+  lumen.webRequest.onBeforeRequest(({ url, method, resourceType }, answer) => {
+    mayLoad(url, method, resourceType).then(
+      (yes) => answer({ cancel: !yes }),
+      () => answer({ cancel: true })
+    );
+  });
+  prepared.add(partition);
+  return lumen;
+}
+
+export type LumenView = {
+  view: WebContentsView;
+  /** Nothing of it stays. */
+  readonly passing: boolean;
+  /** Shows a page of the app itself. */
+  showMessage(url: string): void;
+  /** False if the engine's page did not load. */
+  showLumen(session: Session): Promise<boolean>;
+  /** Asks the page. Null when it does not answer in time. */
+  ask(code: string): Promise<unknown>;
+  close(): void;
+};
+
+/** A page that hangs must not keep the app open. */
+const PAGE_LIMIT_MS = 2_000;
+
+export function createLumenView(options: {
+  colour: string;
+  passing: boolean;
+  /** Whether the page may change something at this address of the engine. */
+  maySend(path: string): boolean | Promise<boolean>;
+  /** The page has text that is not saved. True: leave it anyway. */
+  leaves(): boolean;
+  openLink(url: string): void;
+  /** The button on a page of the app. */
+  again(): void;
+  /** The page is gone. */
+  lost(): void;
+}): LumenView {
+  const view = new WebContentsView({
+    webPreferences: {
+      session: ownSession(
+        options.passing ? PASSING_PARTITION : LUMEN_PARTITION
+      ),
+      preload: fileURLToPath(new URL('../../preload/lumen.cjs', import.meta.url)),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+      webviewTag: false,
+      devTools: false,
+      // It could load a dictionary from elsewhere.
+      spellcheck: false,
+      focusOnNavigation: false,
+      // <link rel=dns-prefetch> ignores every other rule. This stops it.
+      additionalArguments: ['--blink-settings=dnsPrefetchingEnabled=false'],
+    },
+  });
+  view.setBackgroundColor(options.colour);
+  const { webContents: contents } = view;
+  own = contents;
+  maySend = options.maySend;
+  let inLumen = false;
+  contents.on('destroyed', () => {
+    if (own !== contents) return;
+    own = null;
+    origin = null;
+  });
+  contents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
+  contents.setWindowOpenHandler(({ url }) => {
+    if (inLumen && isOutsideLink(url)) options.openLink(url);
+    return { action: 'deny' };
+  });
+  contents.on('will-attach-webview', (event) => event.preventDefault());
+  contents.on('will-navigate', (event) => {
+    if (!isEngineUrl(event.url)) event.preventDefault();
+  });
+  contents.on('will-frame-navigate', (event) => {
+    if (!isEngineUrl(event.url)) event.preventDefault();
+  });
+  contents.on('will-redirect', (event) => {
+    if (!isEngineUrl(event.url)) event.preventDefault();
+  });
+  // Another project was chosen, for example. A page of the app itself comes
+  // only when Lumen is gone, and then there is nothing to go back to.
+  contents.on('will-prevent-unload', (event) => {
+    if (!inLumen || options.leaves()) event.preventDefault();
+  });
+  contents.on('dom-ready', () => {
+    // It would tell the person to update Lumen by a command.
+    if (inLumen)
+      contents.insertCSS('#updates { display: none !important }').catch(() => {});
+  });
+  contents.on('render-process-gone', () => {
+    if (inLumen) options.lost();
+  });
+  contents.ipc.on('lumen:again', ({ senderFrame }) => {
+    const isOwn = senderFrame !== null && senderFrame === contents.mainFrame;
+    if (!inLumen && isOwn && senderFrame.url === message) options.again();
+  });
+
+  return {
+    view,
+    passing: options.passing,
+    showMessage(url) {
+      inLumen = false;
+      origin = null;
+      message = url;
+      // The error would name the address, so nobody gets it.
+      void contents.loadURL(url).catch(() => {});
+    },
+    async showLumen({ origin: at, secret }) {
+      origin = at;
+      inLumen = true;
+      try {
+        // Lumen's page takes the secret and clears it from its address.
+        await contents.loadURL(`${at}/#token=${secret}`);
+        // Going back would lead to the page of the app.
+        contents.navigationHistory.clear();
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    async ask(code) {
+      if (!inLumen || contents.isDestroyed()) return null;
+      let late: NodeJS.Timeout | undefined;
+      const silence = new Promise<null>((resolve) => {
+        late = setTimeout(resolve, PAGE_LIMIT_MS, null);
+      });
+      const said = contents.executeJavaScript(code).catch(() => null);
+      const answer: unknown = await Promise.race([said, silence]);
+      clearTimeout(late);
+      return answer;
+    },
+    close() {
+      if (!contents.isDestroyed()) contents.close();
+    },
+  };
+}

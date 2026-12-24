@@ -1,0 +1,254 @@
+import { join } from 'node:path';
+import type { WebContentsView } from 'electron';
+import { type Engine, startEngine, throwAway } from './engine.ts';
+import {
+  type Failure,
+  isSamplesOnly,
+  type Language,
+  messagePage,
+  question,
+} from './text.ts';
+import { createLumenView, type LumenView } from './view.ts';
+
+export type LumenState = 'closed' | 'starting' | 'open' | 'closing' | 'failed';
+export type Question = { message: string; detail: string; buttons: string[] };
+
+/** What the window gives to Lumen. */
+export type LumenHost = {
+  /** Lumen's folder of this app, inside its own data folder. */
+  folder: string;
+  /** The engine's program, outside the archive. */
+  engine: string;
+  language: Language;
+  /** Only the packaged app reaches the person's keychain. */
+  keychain: boolean;
+  /** Null if Lumen may keep data. Any other answer leaves only samples. */
+  refused(): Promise<string | null>;
+  /** Opens a link in the person's browser. The window checks the address. */
+  openLink(url: string): void;
+  /** Shows a question over the window. The answer is the button's number. */
+  ask(question: Question): Promise<number>;
+  /** The same, but nothing goes on before the answer. */
+  askNow(question: Question): number;
+  /** State or `busy` changed. */
+  changed(): void;
+};
+
+export type Lumen = {
+  /** Null before the first open() and after close(). */
+  readonly view: WebContentsView | null;
+  readonly state: LumenState;
+  /** A short fixed code, never a path, a link or a text by the person. */
+  readonly error: Failure | null;
+  /** An answer or an import is running. */
+  readonly busy: boolean;
+  /** Never throws; a failure is a state. Calling it twice is harmless. */
+  open(): Promise<void>;
+  /** False: the person wants to stay. */
+  mayClose(): Promise<boolean>;
+  /** Resolves when nothing of the engine is left. */
+  close(): Promise<void>;
+  focus(): void;
+  setColour(colour: string): void;
+};
+
+/** Lumen's page says these two itself. */
+const WORKING = `(async () => Boolean(await window.lumenOccupied?.()))()`;
+/** Some fields only warn when the page is about to be left. */
+const TYPED = `(() => { const leave = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(leave); return leave.defaultPrevented || Boolean(window.lumenUnsaved?.()); })()`;
+const LOOK_MS = 3_000;
+/** How the app was started can't change, but its files on the disk can. */
+const CHECKED_FOR_MS = 10 * 60_000;
+/** All that a person can do with samples: no own file, record or key. */
+const WITH_SAMPLES =
+  /^\/api\/(?:samples\/(?:download|[^/]+\/(?:load|stop))|preferences|workspaces\/(?:start|[^/]+\/look)|chat(?:\/[^/]+(?:\/(?:send|stop|draft|title))?)?)$/;
+
+export function createLumen(host: LumenHost): Lumen {
+  let state: LumenState = 'closed';
+  let error: Failure | null = null;
+  let busy = false;
+  let colour = '#ffffff';
+  let shown: LumenView | null = null;
+  let engine: Engine | null = null;
+  let opening: Promise<void> | null = null;
+  let closing: Promise<void> | null = null;
+  let look: NodeJS.Timeout | null = null;
+  let check: { at: number; answer: Promise<string | null> } | null = null;
+  /** Inside Lumen's folder, so nothing of it is ever anywhere else. */
+  const passingFolder = join(host.folder, 'samples-only');
+
+  /** Why Lumen may keep no data now. An unclear answer is a refusal. */
+  const refusal = async (age = -1): Promise<Failure | null> => {
+    if (!check || Date.now() - check.at > age)
+      check = {
+        at: Date.now(),
+        answer: host.refused().catch(() => 'unknown'),
+      };
+    const why = await check.answer;
+    if (why === null) return null;
+    check = null;
+    return why === 'source' ? 'unprotected' : 'refused';
+  };
+
+  const become = (next: LumenState, why: Failure | null = null) => {
+    state = next;
+    error = why;
+    if (next !== 'open') {
+      busy = false;
+      if (look) clearInterval(look);
+      look = null;
+    }
+    if (next === 'starting' || next === 'failed')
+      shown?.showMessage(messagePage(host.language, why, colour));
+    host.changed();
+  };
+
+  /** Ends the engine first, so that a new start finds the folder free. */
+  const fail = async (why: Failure) => {
+    if (state !== 'starting' && state !== 'open') return;
+    const last = engine;
+    engine = null;
+    become('failed', why);
+    await last?.stop();
+  };
+
+  /** The page is about to hand something over, perhaps a file or a key. */
+  const maySend = async () => {
+    const why = await refusal(CHECKED_FOR_MS);
+    if (why) void fail(why);
+    return why === null;
+  };
+
+  const watch = () => {
+    look = setInterval(async () => {
+      const said = await shown?.ask(WORKING);
+      // A page that can't answer may be working, so an update has to wait.
+      const next = said !== false;
+      if (state !== 'open' || next === busy) return;
+      busy = next;
+      host.changed();
+    }, LOOK_MS);
+    look.unref();
+  };
+
+  const start = async (passing: boolean) => {
+    if (shown?.passing !== passing) {
+      shown?.close();
+      shown = createLumenView({
+        colour,
+        passing,
+        maySend: passing ? (path) => WITH_SAMPLES.test(path) : maySend,
+        leaves: () => {
+          const asked = question(host.language, true, false);
+          return passing || !asked || host.askNow(asked) === 1;
+        },
+        openLink: host.openLink,
+        again: () => void begin(isSamplesOnly(error)),
+        lost: () => void fail('page'),
+      });
+    }
+    const page = shown;
+    become('starting');
+    const refused = passing ? null : await refusal();
+    if (state !== 'starting') return;
+    if (refused) return become('failed', refused);
+    let mine: Engine;
+    try {
+      // Left behind if the app was killed.
+      await throwAway(passingFolder, host.engine);
+      mine = await startEngine({
+        folder: passing ? passingFolder : host.folder,
+        program: host.engine,
+        keychain: host.keychain && !passing,
+        passing,
+      });
+    } catch {
+      return fail('not-started');
+    }
+    // Somebody closed Lumen before there was anything to stop.
+    if (state !== 'starting') return mine.stop();
+    engine = mine;
+    void mine.gone.then(() => {
+      if (engine === mine)
+        void fail(state === 'starting' ? 'not-started' : 'stopped');
+    });
+    const session = await mine.ready.catch(() => null);
+    if (engine !== mine) return;
+    if (!session) return fail('not-started');
+    const late = passing ? null : await refusal();
+    if (engine !== mine) return;
+    if (late) return fail(late);
+    const isThere = await page.showLumen(session);
+    if (engine !== mine) return;
+    if (!isThere) return fail('page');
+    become('open');
+    watch();
+  };
+
+  const begin = async (passing: boolean) => {
+    await closing;
+    if (state === 'open') return;
+    opening ??= start(passing).finally(() => {
+      opening = null;
+    });
+    return opening;
+  };
+
+  return {
+    get view() {
+      return shown?.view ?? null;
+    },
+    get state() {
+      return state;
+    },
+    get error() {
+      return error;
+    },
+    get busy() {
+      return busy;
+    },
+    open: () => begin(false),
+    async mayClose() {
+      // Samples are thrown away in any case, and the first page says so.
+      if (state !== 'open' || !shown || shown.passing) return true;
+      const [typed, working] = await Promise.all([
+        shown.ask(TYPED),
+        shown.ask(WORKING),
+      ]);
+      const asked = question(
+        host.language,
+        typed === true,
+        // Without an answer, what the page said last counts.
+        typeof working === 'boolean' ? working : busy
+      );
+      return asked === null || (await host.ask(asked)) === 1;
+    },
+    close() {
+      closing ??= (async () => {
+        if (state === 'closed') return;
+        const last = engine;
+        engine = null;
+        become('closing');
+        shown?.close();
+        shown = null;
+        await last?.stop();
+        // A start that was under way ends its own engine.
+        await opening;
+        become('closed');
+      })().finally(() => {
+        closing = null;
+      });
+      return closing;
+    },
+    focus() {
+      const contents = shown?.view.webContents;
+      if (contents && !contents.isDestroyed()) contents.focus();
+    },
+    setColour(next) {
+      colour = next;
+      shown?.view.setBackgroundColor(next);
+      if (state === 'starting' || state === 'failed')
+        shown?.showMessage(messagePage(host.language, error, colour));
+    },
+  };
+}

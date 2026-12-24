@@ -1,0 +1,304 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { once } from 'node:events';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { createServer } from 'node:net';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import {
+  ownPort,
+  type Session,
+  startEngine,
+  surroundings,
+} from '../src/main/lumen/engine.ts';
+import {
+  aFolder,
+  aProgram,
+  isRunning,
+  REAL_ENGINE,
+  until,
+} from './lumen-help.ts';
+
+const noWindows = { skip: process.platform === 'win32' };
+const withReal = {
+  skip: REAL_ENGINE ? false : 'LUMEN_ENGINE names no program',
+  timeout: 300_000,
+};
+
+const pidIn = (folder: string): number =>
+  JSON.parse(readFileSync(join(folder, 'data/lumen.pid'), 'utf8')).pid;
+
+async function ask(
+  { origin, secret }: Session,
+  path: string,
+  body?: object
+): Promise<{ status: number; value: any }> {
+  const response = await fetch(`${origin}/api/${path}`, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'x-lumen-token': secret, 'content-type': 'application/json' },
+    ...(body && { body: JSON.stringify(body) }),
+  });
+  return { status: response.status, value: await response.json() };
+}
+
+test('stopping ends the engine and what it started', noWindows, async (t) => {
+  const folder = aFolder(t);
+  const engine = await startEngine({
+    folder,
+    program: aProgram(t),
+    keychain: false,
+  });
+  const { value } = await ask(await engine.ready, 'meta');
+  const pid = pidIn(folder);
+  assert.ok(isRunning(pid) && isRunning(value.helper));
+  await engine.stop();
+  assert.equal(isRunning(pid), false);
+  assert.ok(await until(() => !isRunning(value.helper)));
+});
+
+test('an engine that will not stop is ended by force', noWindows, async (t) => {
+  const folder = aFolder(t);
+  const program = aProgram(
+    t,
+    readFileSync(join(dirname(aProgram(t)), 'stand-in.cjs'), 'utf8').replace(
+      'process.env.STUBBORN',
+      'true'
+    )
+  );
+  const engine = await startEngine({ folder, program, keychain: false });
+  await engine.ready;
+  const pid = pidIn(folder);
+  const before = Date.now();
+  await engine.stop();
+  assert.equal(isRunning(pid), false);
+  const took = Date.now() - before;
+  assert.ok(took >= 2_000 && took < 5_000, `${took} ms`);
+});
+
+/** `kill -9` gives the app no chance to do anything. */
+async function killTheApp(t: test.TestContext, program: string) {
+  const folder = aFolder(t);
+  const app = spawn(
+    process.execPath,
+    [
+      fileURLToPath(new URL('./lumen-dies.ts', import.meta.url)),
+      folder,
+      program,
+    ],
+    { stdio: ['ignore', 'pipe', 'inherit'] }
+  );
+  const [said] = await once(app.stdout, 'data');
+  assert.equal(String(said).trim(), 'ready');
+  const pid = pidIn(folder);
+  assert.ok(isRunning(pid));
+  app.kill('SIGKILL');
+  assert.ok(await until(() => !isRunning(pid)), 'the engine outlived the app');
+}
+
+test('the engine goes when the app is killed', noWindows, (t) =>
+  killTheApp(t, aProgram(t))
+);
+
+test('the app hears when the engine crashes', noWindows, async (t) => {
+  const folder = aFolder(t);
+  const engine = await startEngine({
+    folder,
+    program: aProgram(t),
+    keychain: false,
+  });
+  await engine.ready;
+  process.kill(pidIn(folder), 'SIGKILL');
+  await engine.gone;
+});
+
+test('an engine that cannot start is an error', noWindows, async (t) => {
+  for (const code of [
+    'process.exit(3);',
+    // It answers everybody, so it is not Lumen or not safe.
+    `require('node:http').createServer((q, r) => r.end('{}')).listen(Number(process.argv[4]), '127.0.0.1', () => {
+      const { writeFileSync } = require('node:fs');
+      writeFileSync(process.env.LUMEN_HOME + '/session-token', 'a'.repeat(43));
+      writeFileSync(process.env.LUMEN_HOME + '/lumen.pid', JSON.stringify({ pid: process.pid, port: Number(process.argv[4]), open: false }));
+    });`,
+  ]) {
+    const engine = await startEngine({
+      folder: aFolder(t),
+      program: aProgram(t, code),
+      keychain: false,
+    });
+    await assert.rejects(engine.ready);
+    await engine.gone;
+  }
+  const missing = await startEngine({
+    folder: aFolder(t),
+    program: join(aFolder(t), 'lumen'),
+    keychain: false,
+  });
+  await assert.rejects(missing.ready);
+});
+
+test('the engine gets our folder and nothing it need not know', () => {
+  const given = {
+    HOME: '/Users/anna',
+    LUMEN_HOME: '/Users/anna/.lumen',
+    LUMEN_KEYCHAIN: 'on',
+    NODE_OPTIONS: '--inspect',
+    ELECTRON_RUN_AS_NODE: '1',
+    DYLD_INSERT_LIBRARIES: '/tmp/x',
+    LD_PRELOAD: '/tmp/x',
+    OPENAI_API_KEY: 'x',
+    PATH: '/tmp/evil',
+  };
+  const folder = '/data/Lumen';
+  for (const keychain of [true, false]) {
+    const env = surroundings({ folder, keychain }, given);
+    assert.equal(env.LUMEN_HOME, join(folder, 'data'));
+    assert.equal(env.LUMEN_KEYCHAIN, keychain ? undefined : 'off');
+    assert.doesNotMatch(env.PATH ?? '', /evil/);
+    assert.doesNotMatch(
+      Object.keys(env).join(' '),
+      /NODE_|ELECTRON|DYLD|LD_|API_KEY/
+    );
+    if (process.platform !== 'win32')
+      assert.equal(env.HOME, keychain ? given.HOME : folder);
+  }
+});
+
+test('the first program does not make the engine run files', noWindows, async (t) => {
+  const engine = await startEngine({
+    folder: aFolder(t),
+    program: aProgram(t),
+    keychain: false,
+  });
+  const { value } = await ask(await engine.ready, 'meta');
+  assert.equal(value.env.BUN_BE_BUN, undefined);
+  await engine.stop();
+});
+
+test('samples come with the app, once', noWindows, async (t) => {
+  const folder = aFolder(t);
+  const program = aProgram(t);
+  const samples = join(dirname(program), 'samples');
+  const name = `${'a'.repeat(64)}.zip`;
+  mkdirSync(samples);
+  for (const file of [name, 'readme.txt'])
+    writeFileSync(join(samples, file), 'made up');
+  const there = join(folder, 'data/sample-packs');
+  const run = async () => {
+    const engine = await startEngine({ folder, program, keychain: false });
+    await engine.ready;
+    await engine.stop();
+  };
+  await run();
+  assert.deepEqual(readdirSync(there), [name]);
+  // Somebody removed it, so it stays away.
+  rmSync(join(there, name));
+  await run();
+  assert.deepEqual(readdirSync(there), []);
+});
+
+test('the port stays, unless another program has it', async (t) => {
+  const folder = aFolder(t);
+  const port = await ownPort(folder);
+  assert.ok(port >= 49_152);
+  assert.equal(await ownPort(folder), port);
+  const other = createServer().listen(port, '127.0.0.1');
+  await once(other, 'listening');
+  t.after(() => other.close());
+  const next = await ownPort(folder);
+  assert.notEqual(next, port);
+  assert.equal(await ownPort(folder), next);
+  // A port that somebody wrote there is not taken as it is.
+  writeFileSync(join(folder, 'port'), '4747');
+  assert.notEqual(await ownPort(folder), 4747);
+});
+
+test('real engine: a record survives, and nothing stays behind', withReal, async (t) => {
+  const program = REAL_ENGINE ?? '';
+  const digest = () =>
+    createHash('sha256').update(readFileSync(program)).digest('hex');
+  const before = digest();
+  const folder = aFolder(t);
+  const start = () => startEngine({ folder, program, keychain: false });
+
+  const first = await start();
+  const session = await first.ready;
+  const made = await ask(session, 'collections', {
+    name: 'Made up',
+    fields: [{ key: 'title', label: 'Title', type: 'text' }],
+  });
+  assert.ok(made.value.id, JSON.stringify(made));
+  const record = await ask(session, `collections/${made.value.id}/records`, {
+    data: { title: 'Buy rice' },
+  });
+  assert.ok(record.value.id, JSON.stringify(record));
+  // The engine cannot replace itself inside our app.
+  for (const [path, body] of [
+    ['update/status', undefined],
+    ['update/run', {}],
+  ] as const)
+    assert.equal((await ask(session, path, body)).status, 404, path);
+  // Without the secret, or from a page elsewhere, there is no answer.
+  const { origin, secret } = session;
+  for (const headers of [
+    {},
+    { 'x-lumen-token': 'b'.repeat(43) },
+    { 'x-lumen-token': secret, origin: 'https://tuturuuu.com' },
+  ] as Record<string, string>[])
+    assert.ok([401, 403].includes((await fetch(`${origin}/api/meta`, { headers })).status));
+  assert.equal(statSync(join(folder, 'data')).mode & 0o077, 0);
+  const pid = pidIn(folder);
+  await first.stop();
+  assert.equal(isRunning(pid), false);
+  assert.equal(existsSync(join(folder, 'data/lumen.pid')), false);
+
+  const second = await start();
+  const again = await second.ready;
+  assert.equal(again.origin, session.origin);
+  assert.notEqual(again.secret, session.secret);
+  const { value } = await ask(again, `collections/${made.value.id}/records`);
+  assert.deepEqual(
+    value.records.map(({ data }: { data: object }) => data),
+    [{ title: 'Buy rice' }]
+  );
+  // The log must not hold the way in.
+  assert.doesNotMatch(readFileSync(join(folder, 'engine.log'), 'utf8'), /token=/);
+  await second.stop();
+  assert.equal(digest(), before);
+});
+
+test('real engine: it goes when the app is killed', withReal, (t) =>
+  killTheApp(t, REAL_ENGINE ?? '')
+);
+
+test('real engine: one whose guardian was killed is ended at the next start', withReal, async (t) => {
+  const program = REAL_ENGINE ?? '';
+  const folder = aFolder(t);
+  const first = await startEngine({ folder, program, keychain: false });
+  await first.ready;
+  const left = pidIn(folder);
+  const { execFileSync } = await import('node:child_process');
+  const parent = Number(
+    execFileSync('/bin/ps', ['-o', 'ppid=', '-p', String(left)], {
+      encoding: 'utf8',
+    })
+  );
+  process.kill(parent, 'SIGKILL');
+  await first.gone;
+  assert.ok(isRunning(left));
+  const second = await startEngine({ folder, program, keychain: false });
+  await second.ready;
+  assert.equal(isRunning(left), false);
+  assert.notEqual(pidIn(folder), left);
+  await second.stop();
+});
