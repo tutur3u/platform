@@ -32,7 +32,11 @@ export const at = (path: string) => `https://tuturuuu.com${path}`;
 export const launch = (path: string) => at(`${path}?source=sidebar-apps`);
 
 /** Why the planner stays closed, for the next windows. */
-export const refusal = { why: null as Refusal | null };
+export const refusal = {
+  why: null as Refusal | null,
+  /** The look at the app's own signature, which takes a moment. */
+  looked: Promise.resolve(),
+};
 
 /** The window of the app, with someone signed in or, with null, nobody. */
 export async function openWindow(
@@ -58,7 +62,7 @@ export async function openWindow(
     keychain: mac.chain.keychain,
     now: () => mac.clock.now,
     names: NAMES,
-    refused: async () => refusal.why,
+    refused: () => refusal.looked.then(() => refusal.why),
     copyFailed() {},
   });
   await signIn(person);

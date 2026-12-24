@@ -228,7 +228,7 @@ export class Desk {
     const t = this.#t;
     if (!(await this.#settled())) return;
     const { mac, notes, window } = this.#options;
-    const { store } = mac;
+    const store = await this.#store();
     if (!store) return this.#noStore(t.exportNothing);
     const { filePath } = await dialog.showSaveDialog(window, {
       defaultPath: `Tuturuuu ${isoDate(new Date())}.${kind}`,
@@ -297,7 +297,7 @@ export class Desk {
   async emptyTrash(): Promise<void> {
     const t = this.#t;
     if (!(await this.#settled())) return;
-    const { store } = this.#options.mac;
+    const store = await this.#store();
     if (!store) return this.#noStore(t.trashNothing);
     if (!(await this.#boxes.sure(t.trashTitle, t.trashText, t.delete))) return;
     await this.#try(() => store.emptyTrash());
@@ -680,6 +680,13 @@ export class Desk {
     await (error instanceof NotAllDeleted
       ? this.#boxes.tell(t.leftTitle, t.leftText)
       : this.#boxes.tell(t.failedTitle, t.failedText, 'error'));
+  }
+
+  /** Right after the start the planner is still opening, and not empty. */
+  async #store() {
+    const { mac } = this.#options;
+    await mac.situation();
+    return mac.store;
   }
 
   /** Nothing is written yet, or it can't be opened. That is not the same. */

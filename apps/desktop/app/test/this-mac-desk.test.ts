@@ -110,6 +110,37 @@ test('an export says what it holds; another format says what it is not', async (
   ]);
 });
 
+test('a planner that is still opening is never called empty', async (t) => {
+  const mac = await aMac(t);
+  const { store } = await mac.begin();
+  const list = store.lists()[0]?.id ?? '';
+  const { id } = store.add('task', task(list, 'Rice'));
+  store.add('task', task(list, 'Salt'));
+  store.remove('task', id);
+  store.db.close();
+
+  let look = () => {};
+  refusal.looked = new Promise((resolve) => {
+    look = resolve;
+  });
+  t.after(() => {
+    look();
+    refusal.looked = Promise.resolve();
+  });
+  const { boxes, desk, thisMac } = await atDesk(t, mac);
+  seen.file = join(temporary(t), 'copy.jsonl');
+  seen.button = 1;
+  const asked = [desk.exportCopy(), desk.emptyTrash()];
+  await tick();
+  assert.deepEqual(boxes(), []);
+  look();
+  await Promise.all(asked);
+  const calledEmpty = boxes().filter((text) => /nothing|empty$/.test(text));
+  assert.deepEqual(calledEmpty, []);
+  assert.match(readFileSync(seen.file, 'utf8'), /Salt/);
+  assert.equal(thisMac.store?.trash().tasks.length, 0);
+});
+
 test('an import shows its counts first and follows the switches', async (t) => {
   const folder = temporary(t);
   const { add, boxes, desk, names, press, shown, thisMac, title } =
