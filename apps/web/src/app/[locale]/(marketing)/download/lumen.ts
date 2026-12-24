@@ -1,9 +1,8 @@
 import { brandColors } from '../branding/brand-colors';
 
-// A fixed address that always serves the newest Lumen, apart from the other
-// products released in this repository.
+// A fixed address on our own domain that always leads to the newest Lumen.
 export const LUMEN_MAC_URL =
-  'https://github.com/tutur3u/platform/releases/download/lumen-latest/Lumen-macos-arm64.dmg';
+  'https://tuturuuu.com/lumen/download/latest/Lumen-macos-arm64.dmg';
 
 type BrandToken = (typeof brandColors)[number]['token'];
 
