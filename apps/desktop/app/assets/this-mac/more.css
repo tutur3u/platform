@@ -154,9 +154,10 @@
   place-items: center;
   border-radius: 10px;
 }
-.ways .green {
-  background: var(--green);
-  color: var(--green-ink);
+.ways .app-logo {
+  width: 32px;
+  height: 32px;
+  stroke: none;
 }
 .ways .blue {
   background: var(--blue);
@@ -165,10 +166,6 @@
 .ways .purple {
   background: var(--purple);
   color: var(--purple-ink);
-}
-.ways .orange {
-  background: var(--orange);
-  color: var(--orange-ink);
 }
 .ways .button {
   min-height: 44px;

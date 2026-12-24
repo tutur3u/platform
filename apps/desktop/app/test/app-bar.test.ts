@@ -37,15 +37,41 @@ test('the bar page runs no script and asks for nothing', () => {
     const text = stringsFor(locale);
     const page = decodeURIComponent(barPageUrl(text, locale, false));
     assert.match(page, /default-src 'none'/);
-    assert.doesNotMatch(page, /<script|https?:|url\(/i);
+    assert.doesNotMatch(page, /<script|https?:|url\((?!#)/i);
     for (const app of BAR_APPS)
       assert.ok(page.includes(`data-app="${app}"`) && page.includes(text[app]));
     // Only an app with Lumen inside has its button.
     assert.doesNotMatch(page, /data-app="lumen"/);
     const withLumen = decodeURIComponent(barPageUrl(text, locale, true));
     assert.match(withLumen, /data-app="lumen"/);
-    assert.doesNotMatch(withLumen, /<script|https?:|url\(/i);
+    assert.doesNotMatch(withLumen, /<script|https?:|url\((?!#)/i);
   }
+});
+
+test('every app in the bar has a logo with colours of its own', () => {
+  const page = decodeURIComponent(barPageUrl(stringsFor('en'), 'en', true));
+  const logos = [
+    ...page.matchAll(/data-app="(\w+)"[^>]*><svg class="app-logo"/g),
+  ];
+  assert.deepEqual(
+    logos.map(([, app]) => app),
+    [
+      'tasks',
+      'calendar',
+      'lumen',
+      'chat',
+      'meet',
+      'drive',
+      'docs',
+      'contacts',
+      'finance',
+      'forms',
+    ]
+  );
+  const names = [...page.matchAll(/ id="([^"]+)"/g)].map(([, name]) => name);
+  assert.equal(new Set(names).size, names.length);
+  for (const [, name] of page.matchAll(/url\(#([^)]+)\)/g))
+    assert.ok(names.includes(name), name);
 });
 
 test('a page is told about the bar only while the bar is beside it', () => {
