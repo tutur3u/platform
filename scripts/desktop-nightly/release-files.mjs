@@ -4,9 +4,9 @@ import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const RELEASES =
-  'https://github.com/tutur3u/platform/releases/download/desktop-nightly-';
+  'https://github.com/tutur3u/platform/releases/download/desktop-preview-';
 export const FEED_URL = `${RELEASES}latest/releases.json`;
-export const DISK_IMAGE = 'Tuturuuu-Nightly-macos-arm64.dmg';
+export const DISK_IMAGE = 'Tuturuuu-Nightly-arm64.dmg';
 export const UPDATE = 'Tuturuuu-Nightly-macos-arm64.zip';
 export const FEED = 'releases.json';
 export const CHECKSUMS = 'SHA256SUMS';

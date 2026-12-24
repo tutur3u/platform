@@ -568,7 +568,7 @@ test('the feed names one version with its digest, in the pinned place', async ()
   assert.equal(releases[0].version, '0.1.0');
   assert.equal(
     releases[0].updateTo.url,
-    'https://github.com/tutur3u/platform/releases/download/desktop-nightly-v0.1.0/Tuturuuu-Nightly-macos-arm64.zip'
+    'https://github.com/tutur3u/platform/releases/download/desktop-preview-v0.1.0/Tuturuuu-Nightly-macos-arm64.zip'
   );
   assert.equal(releases[0].updateTo.sha256, file.sha256);
   assert.equal(releases[0].updateTo.size, 7);

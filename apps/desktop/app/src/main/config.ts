@@ -64,9 +64,12 @@ export const NATIVE_CALLBACK_URL = `${PROTOCOL_SCHEME}://login-callback`;
  */
 export const BROWSER_SIGN_IN_READY: boolean = false;
 
-/** Releases of this app alone. The updater refuses a feed anywhere else. */
+/**
+ * Releases of this app alone. The updater refuses a feed anywhere else, and
+ * macOS refuses an update that is not signed by us for this bundle ID.
+ */
 export const UPDATE_RELEASES_URL =
-  'https://github.com/tutur3u/platform/releases/download/desktop-nightly-';
+  'https://github.com/tutur3u/platform/releases/download/desktop-preview-';
 /** Null turns updates off. */
 export const UPDATE_FEED_URL: string | null =
   `${UPDATE_RELEASES_URL}latest/releases.json`;
