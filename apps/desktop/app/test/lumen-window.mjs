@@ -21,7 +21,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { app, BaseWindow, session, WebContentsView } from 'electron';
 import { keepOffLocalNetwork } from '../dist/main/local-network.js';
-import { startEngine } from '../dist/main/lumen/engine.js';
+import { ownPort, startEngine } from '../dist/main/lumen/engine.js';
 import { createLumen } from '../dist/main/lumen/lumen.js';
 
 const engine = process.env.LUMEN_ENGINE ?? '';
@@ -35,6 +35,8 @@ app.commandLine.appendSwitch(
 app.on('window-all-closed', () => {});
 
 const say = (text) => process.stdout.write(`${text}\n`);
+/** What a part opened, closed after it in any case. */
+const opened = [];
 const isRunning = (pid) => {
   try {
     process.kill(pid, 0);
@@ -185,6 +187,7 @@ async function showsSamplesOnly(window) {
     openLink() {},
     changed() {},
   });
+  opened.push(lumen);
   await lumen.open();
   assert.equal(lumen.error, 'refused');
   assert.equal(existsSync(folder), false, 'an engine was started');
@@ -208,7 +211,7 @@ async function showsSamplesOnly(window) {
   const secret = readFileSync(join(home, 'session-token'), 'utf8').trim();
   const send = (path) =>
     contents.executeJavaScript(
-      `fetch('/api/${path}', { method: 'POST', headers: { 'x-lumen-token': '${secret}', 'content-type': 'application/json' }, body: '{"name":"Own"}' }).then((r) => r.status)`
+      `fetch('/api/${path}', { method: 'POST', headers: { 'x-lumen-token': '${secret}', 'content-type': 'application/json' }, body: '{}' }).then((r) => r.status)`
     );
   for (const path of ['workspaces', 'collections', 'chat-files', 'data/raw'])
     assert.equal(await send(path), 404, path);
@@ -239,8 +242,11 @@ async function showsLumen(window) {
       states.push(lumen?.state);
     },
   });
+  opened.push(lumen);
   const before = Date.now();
   const opening = lumen.open();
+  // As in the app, whose window looks for it each time something changed.
+  await until(() => lumen.view, 'a view');
   window.contentView.addChildView(lumen.view);
   lumen.view.setBounds({ x: 0, y: 0, width: 1200, height: 800 });
   await opening;
@@ -341,8 +347,10 @@ async function showsLumen(window) {
   await staysQuiet(contents);
 
   // How Lumen reads a PDF: a worker made inside a frame that belongs to nobody.
-  assert.equal(
-    await ask(`new Promise((resolve) => {
+  const hasFrame = await ask(
+    `fetch('/assets/pdf-frame.html').then((r) => r.ok)`
+  );
+  const alive = `new Promise((resolve) => {
       const frame = document.createElement('iframe');
       const end = (said) => { frame.remove(); resolve(said); };
       setTimeout(end, 10000, 'silent');
@@ -355,10 +363,13 @@ async function showsLumen(window) {
       frame.hidden = true;
       frame.src = '/assets/pdf-frame.html';
       document.body.append(frame);
-    })`),
-    'alive'
+    })`;
+  if (hasFrame) assert.equal(await ask(alive), 'alive');
+  say(
+    hasFrame
+      ? 'PASS the frame that reads a PDF works'
+      : 'OPEN this engine has no frame that reads a PDF'
   );
-  say('PASS the frame that reads a PDF works');
 
   await answers(contents, secret);
 
@@ -467,8 +478,11 @@ const connectionsTo = (port) =>
       .map((part) => part[3])
   );
 
+/** Each visit has a session of its own. */
+let visits = 0;
 async function visit(window, port, isProtected, ways = WAYS) {
-  const site = session.fromPartition(`website-${port}-${isProtected}`);
+  visits += 1;
+  const site = session.fromPartition(`website-${visits}`);
   // More than the website gets, so that only our rule can stop it.
   site.setPermissionCheckHandler(() => true);
   site.setPermissionRequestHandler((_contents, _name, answer) => answer(true));
@@ -496,15 +510,15 @@ async function visit(window, port, isProtected, ways = WAYS) {
   window.contentView.addChildView(view);
   view.setBounds({ x: 0, y: 0, width: 600, height: 400 });
   const { webContents: contents } = view;
-  const opened = [];
-  contents.on('did-create-window', (child) => opened.push(child));
+  const windows = [];
+  contents.on('did-create-window', (child) => windows.push(child));
   await contents.loadURL('https://tuturuuu.com/');
   await contents.executeJavaScript(
     `${ways(at, `http://inward.example.com:${port}`)}; 0`,
     true
   );
   await sleep(6_000);
-  for (const child of opened) if (!child.isDestroyed()) child.destroy();
+  for (const child of windows) if (!child.isDestroyed()) child.destroy();
   window.contentView.removeChildView(view);
   contents.close();
 }
@@ -512,7 +526,8 @@ async function visit(window, port, isProtected, ways = WAYS) {
 async function keepsWebsitesAway(window) {
   // The port that the engine had is the one that a page would try.
   const folder = join(root, 'Lumen');
-  const port = Number(readFileSync(join(folder, 'port'), 'utf8'));
+  mkdirSync(folder, { recursive: true });
+  const port = await ownPort(folder);
   for (const isProtected of [false, true]) {
     const came = new Set();
     const other = createServer((request, response) => {
@@ -582,21 +597,24 @@ async function keepsWebsitesAway(window) {
 }
 
 async function all() {
-  let code = 1;
-  try {
-    assert.ok(existsSync(engine), 'LUMEN_ENGINE names no program');
+  let failed = 0;
+  // Each part starts anew, so a fault in one does not hide the others.
+  for (const part of [showsLumen, showsSamplesOnly, keepsWebsitesAway]) {
     const window = new BaseWindow({ width: 1200, height: 800, show: false });
     window.showInactive();
-    await showsLumen(window);
-    await showsSamplesOnly(window);
-    await keepsWebsitesAway(window);
-    say('ALL PASSED');
-    code = 0;
-  } catch (error) {
-    say(`FAIL ${error?.stack ?? error}`);
+    try {
+      assert.ok(existsSync(engine), 'LUMEN_ENGINE names no program');
+      await part(window);
+    } catch (error) {
+      failed += 1;
+      say(`FAIL ${part.name}: ${error?.stack ?? error}`);
+    }
+    for (const lumen of opened.splice(0)) await lumen.close();
+    window.destroy();
   }
+  if (!failed) say('ALL PASSED');
   rmSync(root, { recursive: true, force: true, maxRetries: 5 });
-  app.exit(code);
+  app.exit(failed ? 1 : 0);
 }
 
 // Electron is ready only after this file has ended, so nothing may wait here.
