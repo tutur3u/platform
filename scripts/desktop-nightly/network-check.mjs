@@ -229,8 +229,9 @@ async function connect(data, what, address) {
   let last = 0;
   socket.addEventListener('message', ({ data: text }) => {
     const { id, result, error } = JSON.parse(text);
-    waiting.get(id)?.(error ? { error } : result);
+    const done = waiting.get(id);
     waiting.delete(id);
+    if (typeof done === 'function') done(error ? { error } : result);
   });
   const send = async (method, params = {}) => {
     const answer = await Promise.race([
