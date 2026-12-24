@@ -28,7 +28,7 @@ export interface ProductReleasesCopy {
 
 const downloads: Record<ProductRelease['product'], string> = {
   desktop: '/download',
-  lumen: '/download#lumen',
+  lumen: '/download#lumen-title',
 };
 
 const MAX_INLINE_NOTES = 4;

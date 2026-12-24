@@ -87,7 +87,7 @@ describe.each(['en', 'vi'] as const)('changelog in %s', (locale) => {
     for (const note of lumen.notes[locale === 'en' ? 'vi' : 'en'])
       expect(html).not.toContain(`>${note}<`);
     expect(html).toContain(copy.desktop_summary);
-    expect(html).toContain('href="/download#lumen"');
+    expect(html).toContain('href="/download#lumen-title"');
     expect(html).toContain('href="#releases"');
     expect(html).not.toContain('github.com/tutur3u/platform/releases');
   });
