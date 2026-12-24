@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readdir, readFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { desktopTests } from './desktop-tests.mjs';
 import { CHECKS } from './main-checks.mjs';
 import { JOBS } from './publish.mjs';
 import { ALLOWED_SKIPS, MAC_TESTS } from './suite.mjs';
@@ -186,7 +190,6 @@ test('Linux runs every type check and test, and the build tries the finished app
     )
   );
   assert.match(build, /python3 -I release\/smoke\.py /u);
-  assert.match(build, /node --test desktop\/test\.cjs /u);
 });
 
 test('the build runs every test that Linux leaves out and a Mac does not', async () => {
@@ -220,6 +223,7 @@ test('the build runs every test that Linux leaves out and a Mac does not', async
     'linuxLeavesOut',
     'onBothSystems',
     'leftOut',
+    'desktop',
   ]);
   assert.deepEqual(MAC_TESTS.linuxLeavesOut, [...leftOut].sort());
   // Processes, links and pipes are not the same on both systems.
@@ -240,7 +244,40 @@ test('the build runs every test that Linux leaves out and a Mac does not', async
     step,
     [
       'name: Run the tests that need a Mac',
-      '        run: node "$GITHUB_WORKSPACE/scripts/lumen-release/linux-release.mjs" mac',
+      '        run: |',
+      '          set -euo pipefail',
+      '          node "$GITHUB_WORKSPACE/scripts/lumen-release/linux-release.mjs" desktop',
+      '          node "$GITHUB_WORKSPACE/scripts/lumen-release/linux-release.mjs" mac',
     ].join('\n')
+  );
+  // They find the program where the app is put together from it.
+  assert.match(build, /\n {10}cp "[^"]+\/lumen-darwin-arm64" desktop\/\n/u);
+});
+
+const lumen = 'apps/lumen/app';
+const root = fileURLToPath(new URL('../../', import.meta.url));
+
+test('Linux leaves out exactly the desktop tests that start the Mac program', async () => {
+  const starts = [];
+  for (const file of await desktopTests(join(root, lumen), 'darwin'))
+    if ((await readFile(file, 'utf8')).includes('lumen-darwin-arm64'))
+      starts.push(basename(file));
+  assert.deepEqual(MAC_TESTS.desktop, starts);
+});
+
+test('no test of Lumen lies where no release would find it', async () => {
+  const files = execFileSync('git', ['ls-files', '-z', 'apps/lumen'], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  // Bun finds all below `test`. Everything else is found beside the Mac app's code.
+  const others = files
+    .split('\0')
+    .filter((name) => /(?:^|[/._])(?:test|spec)s?\.\w+$/u.test(name))
+    .filter((name) => !name.startsWith(`${lumen}/test/`));
+  const found = await desktopTests(join(root, lumen), 'darwin');
+  assert.deepEqual(
+    others.sort(),
+    found.map((file) => `${lumen}/desktop/${basename(file)}`)
   );
 });
