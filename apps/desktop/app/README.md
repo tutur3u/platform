@@ -30,7 +30,7 @@ Run these in this directory, on a host where builds are allowed.
   cookies, and a callback counts only while a sign-in from this window is
   pending. `com.tuturuuu.desktop.nightly://login-callback` must be in the Supabase Auth
   redirect allowlist. While `BROWSER_SIGN_IN_READY` is false, the app explains
-  this and points to the email code, which works inside the window.
+  this and points to email and password, which work inside the window.
 - **Deep links** (`deep-link.ts`): `com.tuturuuu.desktop.nightly://open/<path>` opens a
   page on `tuturuuu.com`. API and sign-in routes and redirect-like values are refused.
 - **Permissions** (`permissions.ts`, `session.ts`): camera, microphone and

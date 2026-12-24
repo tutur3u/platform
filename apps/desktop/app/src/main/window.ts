@@ -358,7 +358,7 @@ export function createAppWindow({
   window.contentView.addChildView(desk.view, 0);
 
   /** The reload clears the pressed button, so the email field works again. */
-  const suggestEmailCode = (page: WebPage) =>
+  const suggestEmail = (page: WebPage) =>
     void dialog
       .showMessageBox(window, {
         type: 'info',
@@ -396,7 +396,7 @@ export function createAppWindow({
     if (apps.isWanted(page) && !atLumen) {
       if (decision.action === 'external') openInSystemBrowser(decision.url);
       else if (decision.action === 'oauth' && !BROWSER_SIGN_IN_READY)
-        suggestEmailCode(page);
+        suggestEmail(page);
       else if (decision.action === 'oauth') {
         pendingLogin.start(decision.handoff.completionUrl);
         openInSystemBrowser(decision.handoff.browserUrl);

@@ -60,7 +60,7 @@ export const START_URL = `${APP_ORIGIN}/personal`;
 export const NATIVE_CALLBACK_URL = `${PROTOCOL_SCHEME}://login-callback`;
 /**
  * Set to true once production lists that address. Until then a browser sign-in
- * cannot return here, so the app points to the email code instead.
+ * cannot return here, so the app points to email and password instead.
  */
 export const BROWSER_SIGN_IN_READY: boolean = false;
 
