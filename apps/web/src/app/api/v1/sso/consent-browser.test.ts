@@ -241,7 +241,10 @@ describe('the consent page in a browser', () => {
     expect(posts('/decision').map(({ status }) => status)).toEqual([200]);
     expect(posts('/decision')[0]?.headers.origin).toBe(webOrigin);
     expect(w.events).toEqual(['approved', 'signed']);
-    const elsewhere = received.filter(({ url }) => url.origin === spOrigin);
+    // Some browsers ask the page they arrive at for its icon as well.
+    const elsewhere = received.filter(
+      ({ url }) => url.origin === spOrigin && url.pathname !== '/favicon.ico'
+    );
     expect(elsewhere.map(({ url }) => url.pathname)).toEqual([
       '/probe',
       new URL(w.f.profile.acsUrl).pathname,
