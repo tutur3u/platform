@@ -4,6 +4,12 @@ const hostedLabel =
 const repository = "github.repository == 'tutur3u/platform'";
 const mainRef = "github.ref == 'refs/heads/main'";
 
+// Releases whose Mac is chosen by hand, from a fixed list of hosted ones.
+const chosenMac = new Set([
+  'lumen-release.yaml',
+  'desktop-nightly-release.yaml',
+]);
+
 // All workflows run on GitHub-hosted cloud runners; zero self-hosted exceptions.
 const protectedProductionJobs = new Map();
 
@@ -111,7 +117,7 @@ function runnerLabels(file, workflow, job, desktopPlatforms) {
     return ['macos-15', 'ubuntu-latest'];
   }
   // One of two hosted Macs, chosen when the release is started by hand.
-  if (file === 'lumen-release.yaml' && route === '${{ inputs.runner }}') {
+  if (chosenMac.has(file) && route === '${{ inputs.runner }}') {
     const input = workflow.on?.workflow_dispatch?.inputs?.runner;
     const exact =
       Object.keys(workflow.on ?? {}).join() === 'workflow_dispatch' &&

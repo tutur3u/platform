@@ -112,39 +112,42 @@ test('protected runner admission rejects all self-hosted routes', async () => {
   }
 });
 
-test('the Lumen release chooses only from a fixed list of hosted Macs', async () => {
-  const file = 'lumen-release.yaml';
-  const ids = ['build', 'sign'];
-  const { runner } = workflows[file].on.workflow_dispatch.inputs;
-  assert.deepEqual(runner.options, ['macos-latest', 'macos-15']);
-  assert.equal(runner.default, 'macos-latest');
-  for (const id of ids)
-    assert.equal(workflows[file].jobs[id]['runs-on'], '${{ inputs.runner }}');
-  assert.equal(workflows[file].jobs.test['runs-on'], 'ubuntu-latest');
-  for (const change of [
-    (inputs) => inputs.runner.options.push('tuturuuu-protected'),
-    (inputs) => inputs.runner.options.push('macos-14'),
-    (inputs) => inputs.runner.options.pop(),
-    (inputs) => {
-      inputs.runner.type = 'string';
-    },
-    (inputs) => {
-      delete inputs.runner;
-    },
-    (_, workflow) => {
-      workflow.on.workflow_call = null;
-    },
-  ]) {
-    const workflow = structuredClone(workflows[file]);
-    change(workflow.on.workflow_dispatch.inputs, workflow);
-    assert.deepEqual(
-      await lintSelfHostedWorkflows({ [file]: workflow }),
-      ids.map(
-        (id) => `${file}:${id}: runs-on must select a GitHub-hosted runner`
-      )
-    );
-  }
-});
+for (const [file, ids] of [
+  ['lumen-release.yaml', ['build', 'sign']],
+  ['desktop-nightly-release.yaml', ['build', 'sign', 'smoke']],
+])
+  test(`${file} chooses only from a fixed list of hosted Macs`, async () => {
+    const { runner } = workflows[file].on.workflow_dispatch.inputs;
+    assert.deepEqual(runner.options, ['macos-latest', 'macos-15']);
+    assert.equal(runner.default, 'macos-latest');
+    for (const id of ids)
+      assert.equal(workflows[file].jobs[id]['runs-on'], '${{ inputs.runner }}');
+    for (const [id, job] of Object.entries(workflows[file].jobs))
+      if (!ids.includes(id)) assert.equal(job['runs-on'], 'ubuntu-latest');
+    for (const change of [
+      (inputs) => inputs.runner.options.push('tuturuuu-protected'),
+      (inputs) => inputs.runner.options.push('macos-14'),
+      (inputs) => inputs.runner.options.pop(),
+      (inputs) => {
+        inputs.runner.type = 'string';
+      },
+      (inputs) => {
+        delete inputs.runner;
+      },
+      (_, workflow) => {
+        workflow.on.workflow_call = null;
+      },
+    ]) {
+      const workflow = structuredClone(workflows[file]);
+      change(workflow.on.workflow_dispatch.inputs, workflow);
+      assert.deepEqual(
+        await lintSelfHostedWorkflows({ [file]: workflow }),
+        ids.map(
+          (id) => `${file}:${id}: runs-on must select a GitHub-hosted runner`
+        )
+      );
+    }
+  });
 
 // Each entry breaks one part of the contract of a job that generates or creates
 // a production secret value.
