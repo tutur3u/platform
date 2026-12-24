@@ -5,6 +5,7 @@ import type { Lumen } from './lumen/lumen.ts';
 import type { PendingLogin } from './oauth.ts';
 import type { Strings } from './strings.ts';
 import type { Desk } from './this-mac/desk.ts';
+import type { FirstStart } from './this-mac/first-start.ts';
 import type { Notes } from './this-mac/notes.ts';
 import type { ThisMac } from './this-mac/this-mac.ts';
 
@@ -33,6 +34,7 @@ export type AppWindowOptions = {
   use: AppUse;
   thisMac: ThisMac;
   notes: Notes;
+  firstStart: FirstStart;
   /** Null in an app without it. */
   lumen: Lumen | null;
   /** A link that opened the app. */

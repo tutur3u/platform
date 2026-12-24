@@ -45,6 +45,30 @@ const en = {
   copyFrom: 'Copy from',
   holds: 'Holds',
 
+  welcome: {
+    title: 'Welcome to Tuturuuu',
+    choose: 'Choose how to start.',
+    onlySignIn: 'Sign in to start.',
+    people: 'Work with other people',
+    everywhere: 'The same on phone, web and Mac',
+    everywhereElse: 'The same on phone, web and computer',
+    account: 'Everything in your Tuturuuu account. Needs internet.',
+    without: 'Use without an account',
+    tasks: 'Tasks and lists',
+    calendar: 'Your own calendar',
+    withoutText:
+      'Tasks and calendar, kept only on this Mac. You can sign in later.',
+    start: 'Start on this Mac',
+    stays:
+      'Your tasks and calendar stay on this Mac and are not moved to your account. Export a copy now and then, in case you lose this Mac.',
+    lumen: 'Research lab Lumen (preview)',
+    lumenText:
+      'Ask papers and see the sources, with an AI model you choose. You can sign in later.',
+    lumenStays:
+      'Files stay on your computer. If you choose a cloud AI model, it receives the text it reads.',
+    openLumen: 'Open Lumen',
+  },
+
   lockedTitle: 'Your data on this Mac is locked',
   locked: [
     'macOS did not give Tuturuuu the key to your tasks and events. They are still here and unchanged, but nothing can be opened or saved now.',
@@ -266,6 +290,30 @@ const vi: MessageText = {
   entries: (count) => `${number(count, 'vi')} mục`,
   copyFrom: 'Bản sao từ',
   holds: 'Gồm có',
+
+  welcome: {
+    title: 'Chào mừng bạn đến với Tuturuuu',
+    choose: 'Chọn cách bắt đầu.',
+    onlySignIn: 'Đăng nhập để bắt đầu.',
+    people: 'Làm việc cùng người khác',
+    everywhere: 'Dùng chung trên điện thoại, web và Mac',
+    everywhereElse: 'Dùng chung trên điện thoại, web và máy tính',
+    account: 'Mọi thứ trong tài khoản Tuturuuu của bạn. Cần có mạng.',
+    without: 'Dùng không cần tài khoản',
+    tasks: 'Công việc và danh sách',
+    calendar: 'Lịch của riêng bạn',
+    withoutText:
+      'Công việc và lịch, chỉ lưu trên máy này. Bạn có thể đăng nhập sau.',
+    start: 'Bắt đầu trên máy này',
+    stays:
+      'Công việc và lịch của bạn ở lại trên máy này và không chuyển vào tài khoản. Thỉnh thoảng hãy xuất một bản sao, phòng khi mất máy.',
+    lumen: 'Phòng nghiên cứu Lumen (bản xem trước)',
+    lumenText:
+      'Đặt câu hỏi với tài liệu và xem nguồn, bằng mô hình AI bạn chọn. Bạn có thể đăng nhập sau.',
+    lumenStays:
+      'Tệp nằm trên máy tính của bạn. Nếu bạn chọn mô hình AI đám mây, mô hình đó sẽ nhận phần văn bản mà nó đọc.',
+    openLumen: 'Mở Lumen',
+  },
 
   lockedTitle: 'Dữ liệu trên máy Mac này đang bị khóa',
   locked: [

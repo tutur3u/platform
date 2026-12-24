@@ -29,6 +29,7 @@ import { menuTemplate } from './menu.ts';
 import { PendingLogin } from './oauth.ts';
 import { hardenSession } from './session.ts';
 import { languageOf, type Strings, stringsFor } from './strings.ts';
+import { FirstStart } from './this-mac/first-start.ts';
 import { refusal } from './this-mac/gate.ts';
 import { messageText } from './this-mac/message-text.ts';
 import { Notes } from './this-mac/notes.ts';
@@ -64,6 +65,11 @@ function showWindow(initialUrl?: string): void {
     locale: app.getLocale(),
     text: stringsFor(app.getLocale()),
     pendingLogin,
+    // The planner is only for the Mac so far.
+    firstStart: new FirstStart(
+      join(app.getPath('userData'), 'started'),
+      process.platform === 'darwin'
+    ),
     use: new AppUse(join(app.getPath('userData'), 'app-use.json')),
     ...(initialUrl && { initialUrl }),
   });

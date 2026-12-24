@@ -50,6 +50,7 @@ export function createAppWindow({
   use,
   thisMac,
   notes,
+  firstStart,
   lumen,
   initialUrl,
 }: AppWindowOptions): AppWindow {
@@ -348,11 +349,13 @@ export function createAppWindow({
   const desk = new Desk({
     mac: thisMac,
     notes,
+    firstStart,
     language: languageOf(locale),
     colour: ownColour(),
     window,
     isSignedIn: () => signedIn !== false,
     signIn: startSignIn,
+    openLumen: lumen && toLumen,
     changed: () => showBar(),
   });
   window.contentView.addChildView(desk.view, 0);

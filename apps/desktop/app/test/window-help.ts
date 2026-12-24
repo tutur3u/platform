@@ -6,6 +6,7 @@ import { SESSION_PARTITION } from '../src/main/config.ts';
 import type { Lumen } from '../src/main/lumen/lumen.ts';
 import { PendingLogin } from '../src/main/oauth.ts';
 import { stringsFor } from '../src/main/strings.ts';
+import { FirstStart } from '../src/main/this-mac/first-start.ts';
 import type { Refusal } from '../src/main/this-mac/gate.ts';
 import { Notes } from '../src/main/this-mac/notes.ts';
 import { ThisMac } from '../src/main/this-mac/this-mac.ts';
@@ -40,7 +41,9 @@ export async function openWindow(
   use = new AppUse('/dev/null/app-use.json'),
   person: string | null = 'anna',
   mac?: Opened,
-  lumen: Lumen | null = null
+  lumen: Lumen | null = null,
+  // This file exists everywhere, so the first page does not come.
+  firstStart = new FirstStart('/dev/null', true)
 ) {
   seen.contents.length = 0;
   seen.questions = 0;
@@ -66,6 +69,7 @@ export async function openWindow(
     use,
     thisMac,
     notes: new Notes(thisMac, Date.now),
+    firstStart,
     lumen,
     ...(start && { initialUrl: start }),
   });

@@ -21,7 +21,7 @@ const marked = (text: string): string =>
     .join('');
 
 type Button = [action: string, text: string, kind?: 'main'];
-const button = ([action, text, kind = undefined]: Button, label = '') =>
+export const button = ([action, text, kind = undefined]: Button, label = '') =>
   `<button type="button" class="button${kind ? ` ${kind}` : ''}" data-do="${escaped(action)}"${label ? ` aria-label="${escaped(label)}"` : ''}>${escaped(text)}</button>`;
 
 /** What the message pages need to know about this Mac. */

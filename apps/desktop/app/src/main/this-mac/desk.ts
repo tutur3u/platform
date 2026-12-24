@@ -12,6 +12,7 @@ import {
 import { type Language, isoDate } from '../../page/dates.ts';
 import { createCalls, type Screen } from './calls.ts';
 import { calendarText, saveExport, tableText } from './export.ts';
+import type { FirstStart } from './first-start.ts';
 import {
   BadFile,
   type Choices,
@@ -41,6 +42,7 @@ import {
   type MessagePage,
   type OwnPage,
 } from './view.ts';
+import { welcome } from './welcome.ts';
 
 type Action = (index: number, on: readonly string[]) => unknown;
 /** A page of the app itself, and what its buttons do. */
@@ -49,12 +51,15 @@ type Shown = { body: string; actions: Record<string, Action> };
 export type DeskOptions = {
   mac: ThisMac;
   notes: Notes;
+  firstStart: FirstStart;
   language: Language;
   colour: string;
   window: BaseWindow;
   isSignedIn(): boolean;
   /** Only ever after a click. Without an address: to the start page. */
   signIn(address?: string): void;
+  /** Null in an app without Lumen. */
+  openLumen: (() => void) | null;
   /** Another screen shows, so the bar marks another item. */
   changed(): void;
 };
@@ -157,7 +162,10 @@ export class Desk {
     if (!mac.isKnown && !this.#asked && !this.#shown) this.#page.changed();
     const situation = await mac.situation();
     if (this.#closed) return;
-    const shown = this.#asked ?? this.#forSituation(situation);
+    const shown =
+      this.#asked ??
+      (this.#isFirst(situation) ? this.#welcome() : null) ??
+      this.#forSituation(situation);
     this.#shown = shown;
     if (shown) {
       this.#message ??= createMessageView(
@@ -338,6 +346,32 @@ export class Desk {
     } finally {
       this.#busy = false;
     }
+  }
+
+  /** Nobody is signed in, and nothing has begun here yet. */
+  #isFirst(found: Situation): boolean {
+    const { firstStart, isSignedIn, mac } = this.#options;
+    if (isSignedIn()) return false;
+    // Without a planner, there is no other page for somebody signed out.
+    if (!firstStart.hasPlanner) return true;
+    const isEmpty =
+      found.is === 'ready' && !mac.store && mac.others().length === 0;
+    return isEmpty && !firstStart.isDone && this.#screen === 'home';
+  }
+  #welcome(): Shown {
+    const { firstStart, openLumen, signIn } = this.#options;
+    const planner = firstStart.hasPlanner;
+    return {
+      body: welcome(this.#t, { planner, lumen: openLumen !== null }),
+      actions: {
+        'sign-in': () => signIn(),
+        start: () => {
+          firstStart.done();
+          this.show('home');
+        },
+        lumen: () => openLumen?.(),
+      },
+    };
   }
 
   /** The page that takes the place of the screens, or null if they can work. */
