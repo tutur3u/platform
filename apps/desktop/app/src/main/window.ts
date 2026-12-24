@@ -1,4 +1,3 @@
-import { totalmem } from 'node:os';
 import {
   app,
   BaseWindow,
@@ -7,7 +6,6 @@ import {
   type NativeImage,
   nativeTheme,
   session,
-  shell,
   type WebContents,
   type WebContentsView,
 } from 'electron';
@@ -19,9 +17,10 @@ import {
   isBarApp,
   OWN_SCREENS,
 } from './app-bar.ts';
-import type { AppUse } from './app-use.ts';
 import { mayLoadAhead, placeOf } from './app-place.ts';
+import type { AppWindow, AppWindowOptions } from './app-window.ts';
 import { createBarView } from './bar-view.ts';
+import { openInSystemBrowser, ownColour, spareMemory } from './computer.ts';
 import {
   BROWSER_SIGN_IN_READY,
   PRODUCT_NAME,
@@ -29,13 +28,9 @@ import {
   START_URL,
 } from './config.ts';
 import { KeptApps, type Picture } from './kept-apps.ts';
-import type { Lumen } from './lumen/lumen.ts';
-import type { PendingLogin } from './oauth.ts';
 import { watchSignIn } from './sign-in-watch.ts';
-import { languageOf, type Strings } from './strings.ts';
+import { languageOf } from './strings.ts';
 import { Desk } from './this-mac/desk.ts';
-import type { Notes } from './this-mac/notes.ts';
-import type { ThisMac } from './this-mac/this-mac.ts';
 import {
   blockCode,
   decideNavigation,
@@ -45,45 +40,8 @@ import {
 } from './url-policy.ts';
 import { type PageEvents, WebPage } from './web-page.ts';
 
-export type AppWindow = {
-  window: BaseWindow;
-  open(url: string): void;
-  openApp(app: BarItem): void;
-  /** The screens of this Mac; the menu brings them to the front first. */
-  desk(): Desk;
-  /** Lumen has another state, or another view. */
-  lumenChanged(): void;
-  reload(): void;
-  back(): void;
-  forward(): void;
-  /** The person sees this page, or waits for it to open. */
-  isWanted(contents: WebContents): boolean;
-  /** Resolves once the page is in front; false when it never will be. */
-  inFront(contents: WebContents): Promise<boolean>;
-};
-
-/** All open apps together may use this share of the computer's memory. */
-const MEMORY_SHARE = 1 / 6;
 /** A page that never answers must not keep the window open. */
 const CLOSE_LIMIT_MS = 3_000;
-
-/** Memory in MB that this app may still use before it closes an app. */
-function spareMemory(): number {
-  const used = app
-    .getAppMetrics()
-    .reduce((sum, { memory }) => sum + memory.workingSetSize, 0);
-  return (totalmem() * MEMORY_SHARE) / 1024 ** 2 - used / 1024;
-}
-
-function openInSystemBrowser(url: string): void {
-  shell.openExternal(url).catch(() => {
-    console.warn('[navigation] The system browser could not open a link');
-  });
-}
-
-/** The background of the app's own screens. */
-const ownColour = () =>
-  nativeTheme.shouldUseDarkColors ? '#18151c' : '#fffbfa';
 
 export function createAppWindow({
   locale,
@@ -94,19 +52,7 @@ export function createAppWindow({
   notes,
   lumen,
   initialUrl,
-}: {
-  locale: string;
-  text: Strings;
-  pendingLogin: PendingLogin;
-  /** Which apps this person opens most. */
-  use: AppUse;
-  thisMac: ThisMac;
-  notes: Notes;
-  /** Null in an app without it. */
-  lumen: Lumen | null;
-  /** A link that opened the app. */
-  initialUrl?: string;
-}): AppWindow {
+}: AppWindowOptions): AppWindow {
   let colour = nativeTheme.shouldUseDarkColors ? '#1d1a22' : '#ffffff';
   const window = new BaseWindow({
     title: PRODUCT_NAME,

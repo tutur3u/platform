@@ -11,6 +11,7 @@ import {
   shell,
 } from 'electron';
 import { AppUse } from './app-use.ts';
+import type { AppWindow } from './app-window.ts';
 import {
   browserName,
   dataName,
@@ -37,7 +38,7 @@ import { registerOwnScheme } from './this-mac/view.ts';
 import { createUpdateNotice } from './update-notice.ts';
 import { createUpdater } from './updater.ts';
 import { decideNavigation } from './url-policy.ts';
-import { type AppWindow, createAppWindow } from './window.ts';
+import { createAppWindow } from './window.ts';
 
 const pendingLogin = new PendingLogin();
 let appWindow: AppWindow | null = null;
