@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { CHANGES_SETTING } from '../src/chat-changes/types';
 import { beginOpening, OPENING_SETTING, readOpening, SOONEST_MS, withCharge } from '../src/generate/opening';
 import { NO_MODEL } from '../src/local-ai/catalog';
+import { estimateTokens } from '../src/local-ai/context-room';
 import { closeAll, type Event, has, open, settled, wire, WIRE } from './fixtures/answer-wire';
 import { canaryKey } from './helpers';
 
@@ -232,6 +233,60 @@ describe('whether there is one', () => {
     expect(unpriced).toBe(0);
     // It is no request of the background, so it takes none of theirs.
     expect(app.mind.status().ai.usedToday).toBe(0);
+  });
+
+  /** What is counted today, once nothing is out any more. */
+  const day = (app: Awaited<ReturnType<typeof chat>>['app']) => JSON.parse(app.store.getSetting('mind.spent') ?? '{"usd":0,"unpriced":0}') as { usd: number; unpriced: number };
+  /** The invented price of a word that the model writes, and of one that it reads. */
+  const [READ, WRITTEN] = [0.000004, 0.00004];
+
+  test.each([
+    ['stopped before a word', async ({ firsts }: Awaited<ReturnType<typeof chat>>, stop: () => Promise<void>) => { expect(firsts).toHaveLength(1); await stop(); }, 0],
+    ['stopped after some words', async ({ firsts }: Awaited<ReturnType<typeof chat>>, stop: () => Promise<void>) => { firsts[0]!.say(NAMED); await Bun.sleep(50); await stop(); }, 2],
+    ['broken off after some words', async ({ firsts, answers }: Awaited<ReturnType<typeof chat>>) => { firsts[0]!.say(NAMED); await Bun.sleep(50); firsts[0]!.fail(); say(answers[0]!, 'The willow.'); }, 2],
+    ['too late for the answer', async ({ answers }: Awaited<ReturnType<typeof chat>>) => { say(answers[0]!, 'The willow.'); }, 0],
+  ])('one that ends early counts for the question and the words that arrived, not for all it could have cost: %s', async (_, end, words) => {
+    const own = await chat();
+    const reply = await own.ask();
+    for (let turn = 0; turn < 2_000 && !(own.firsts.length && own.answers.length); turn += 1) await Bun.sleep(5);
+    const most = day(own.app).usd;
+    let stopped = false;
+    await end(own, async () => { stopped = true; await reply.stop(); });
+    if (!stopped) expect((await reply.until()).at(-1)!.type).toBe('done');
+    for (let turn = 0; turn < 400 && day(own.app).usd === most; turn += 1) await Bun.sleep(5);
+    const { usd, unpriced } = day(own.app);
+    // The last word had no end yet, so it was held back until it is searched for keys, and only "Which " counts as written.
+    // The pretend provider says with its first words that the question had 10 tokens. Before that Lumen goes by the text that was sent.
+    const { systemInstruction, contents } = own.bodies(true)[0]!.body as unknown as { systemInstruction: { parts: { text: string }[] }; contents: { parts: { text: string }[] }[] };
+    const read = words ? 10 : estimateTokens(systemInstruction.parts[0]!.text + contents[0]!.parts[0]!.text);
+    expect(usd).toBeCloseTo(read * READ + words * WRITTEN, 9);
+    expect(most).toBeGreaterThan(usd * 100);
+    expect(unpriced).toBe(0);
+  });
+
+  test.each([500, 503, 429, 401])('an error answer of the provider counts nothing (%i)', async (status) => {
+    let refused = 0;
+    const { app, send } = await open('google', (init) => {
+      if (isFirst(JSON.parse(String(init.body)))) { refused += 1; return Response.json({ error: { message: 'no' } }, { status }); }
+      const line = wire('google');
+      line.start();
+      setTimeout(() => say(line, 'The willow.'), 100);
+      return line.response();
+    });
+    app.store.setSetting(CHANGES_SETTING, 'false');
+    expect((await (await send('standard', { opening: true })).until()).at(-1)!.type).toBe('done');
+    expect(refused).toBe(1);
+    expect(day(app)).toMatchObject({ usd: 0, unpriced: 0 });
+  });
+
+  test('one that is there as a whole but without its counts keeps the most it can cost', async () => {
+    const counted: (number | null)[] = [];
+    const opening = beginOpening({ answer: async (input) => { input.still?.(); input.onDelta?.(NAMED); return NAMED; }, generator: { id: 'google' }, model: 'small', question: 'Which tree?', locale: 'en',
+      signal: new AbortController().signal, still: () => {}, show: () => {}, daily: { allows: () => true, hold: () => (cost) => counted.push(cost) },
+      usage: { ordinary: (_provider, _model, { inputTokens, outputTokens }) => inputTokens === null || outputTokens === null ? null : 0.01, record: () => ({ inputTokens: null, outputTokens: null, totalTokens: null, costUsd: null }) } });
+    await opening.end();
+    expect(counted.every((cost) => cost === null)).toBe(true);
+    expect(counted.length).toBeGreaterThan(0);
   });
 
   test('it does not leave when another request reached the limit meanwhile, and nothing is counted for it', async () => {

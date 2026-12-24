@@ -9,7 +9,7 @@ import type { GenerationService } from '../generate/service';
 import type { Autopilot } from '../mind/autopilot';
 import { LIBRARY } from '../mind/types';
 import { placeOf } from '../models/saved';
-import { originalOf } from './attached';
+import { changedSince, originalOf } from './attached';
 import { mediaSeconds } from './media';
 import { fitting, makersOf, nativeKind, nativeOf, type Size, sizeNamed } from './native';
 import type { QuestionPictures } from './pictures';
@@ -41,10 +41,13 @@ export class FileGoes {
   constructor(private readonly parts: Parts) {}
 
   /** `files` names each as `record:<id>`, `picture:<hash of its bytes>`, `pdf:<its size>`, `audio:<its size>:<seconds>`, the same with
-   * `video`, or `document`. */
-  async of(answer: { provider: string; model: string } | null, names: readonly string[]): Promise<Goes> {
+   * `video`, or `document`. `asked`: for each, when the question it comes from was asked, or nothing. */
+  async of(answer: { provider: string; model: string } | null, names: readonly string[], asked: readonly (number | undefined)[] = []): Promise<Goes> {
     const reads = (this.parts.reads ?? (() => Boolean(Bun.which('tesseract'))))();
-    const read = names.map((file) => this.file(file, reads));
+    const read = names.map((file, at) => {
+      const [record, time] = [/^record:(.+)$/s.exec(file)?.[1], asked[at]];
+      return { ...this.file(file, reads), ...(record && time !== undefined && changedSince(this.parts.store, record, time) ? { changed: true as const } : {}) };
+    });
     const whole = read.flatMap(({ size }) => size ?? []);
     const pictures = answer && read.some(({ picture, size }) => picture || size) ? await this.parts.pictures.to(answer.provider, answer.model) : undefined;
     const takes = (kind: Native) => Boolean(pictures?.takes?.includes(kind));

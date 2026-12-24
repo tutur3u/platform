@@ -21,6 +21,8 @@ export const viErase: Record<keyof typeof enErase, string> = {
   'erase.chats': 'Trò chuyện đã dùng hoặc nhắc tên nó',
   'erase.chatsHint': 'Chọn những trò chuyện cần xóa toàn bộ. Các trò chuyện khác vẫn còn, nhưng không còn phần suy nghĩ và kế hoạch nghiên cứu nói trên.',
   'erase.chatMeta': 'Tin nhắn về nó: {n} · {when}',
+  'erase.chatSounds': 'Bản ghi âm trên máy Mac này sẽ bị xóa cùng: {n}',
+  'erase.sounds': 'Bản ghi âm những gì bạn đã đọc trong các trò chuyện còn lại ({n}). Bạn có thể xóa chúng dưới tin nhắn hoặc trong Cài đặt, Trò chuyện.',
   'erase.chatsLimit': 'Lumen tìm tên của nó trong các trò chuyện. Tên dưới 5 chữ cái không được tìm, và những trò chuyện nói về nó bằng cách diễn đạt khác cũng không tìm được.',
   'erase.untitledChat': 'Trò chuyện chưa có tên',
   'erase.stays': 'Còn lại',

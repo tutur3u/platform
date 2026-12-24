@@ -17,12 +17,12 @@ export function chatChangesRoutes(changes: ChatChanges, plans: ChatPlans, audit:
     { method: 'GET', path: `${base}/threads/:threadId`, handle: ({ params }) => changes.thread(params.threadId!) },
     { method: 'POST', path: `${base}/threads/:threadId/turns/:turnId/act`, bodyLimit: 4_096, handle: ({ params, body }) => changes.direct(params.threadId!, params.turnId!, body, tell) },
     { method: 'POST', path: `${base}/threads/:threadId/turns/:turnId/all`, bodyLimit: 2_048, handle: ({ params, body }) => changes.all(params.threadId!, params.turnId!, body, tell) },
-    { method: 'POST', path: `${base}/threads/:threadId/items/:id/:action`, optionalBody: true, bodyLimit: 1_024,
+    { method: 'POST', path: `${base}/threads/:threadId/items/:id/:action`, optionalBody: true, bodyLimit: 8_192,
       handle: ({ params, query, body }) => params.action !== 'undo' ? changes.act(params.threadId!, params.id!, params.action!, body, tell) : returning(query, () => changes.act(params.threadId!, params.id!, params.action!, body, tell)) },
-    { method: 'POST', path: `${base}/threads/:threadId/plans/:id/:action`, bodyLimit: 4_096,
+    { method: 'POST', path: `${base}/threads/:threadId/plans/:id/:action`, bodyLimit: 16_384,
       handle: ({ params, query, body }) => params.action !== 'undo' ? plans.act(params.threadId!, params.id!, params.action!, body, tell) : returning(query, () => plans.act(params.threadId!, params.id!, params.action!, body, tell)) },
     // Without the chat, which can be gone.
     { method: 'GET', path: `${base}/saved`, handle: () => plans.saved() },
-    { method: 'POST', path: `${base}/saved/:id/undo`, optionalBody: true, bodyLimit: 256, handle: ({ params, query }) => { returning(query, () => plans.undo(params.id!, tell)); return plans.saved(); } },
+    { method: 'POST', path: `${base}/saved/:id/undo`, optionalBody: true, bodyLimit: 16_384, handle: ({ params, query, body }) => { returning(query, () => plans.undo(params.id!, tell, body)); return plans.saved(); } },
   ];
 }

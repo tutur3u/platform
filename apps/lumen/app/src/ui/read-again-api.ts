@@ -5,7 +5,7 @@ import type { Original } from '../chat-files/types';
 import type { AgainDone, AgainState, AgainUndo } from '../read-again/types';
 import { ApiError, api } from './api';
 import { useI18n } from './i18n';
-import { putAllBack } from './lib/put-back';
+import { kept, putAllBack } from './lib/put-back';
 import { mindStatusQuery, useMindChanged, useMindSettings } from './mind-api';
 
 const STAY_MS = 20_000;
@@ -37,7 +37,7 @@ export function useReadAgain() {
     onSuccess: ({ back, lost }) => toast(t('again.back', { n: n(back) }), lost ? { description: t('again.lost', { n: n(lost) }) } : undefined),
     onError: (error, reading) => {
       // Nothing else takes a whole reading back, so after a no the person can still change their mind.
-      if (error instanceof ApiError && error.code === 'restore_kept') offer(reading, errorMessage(error));
+      if (kept(error)) offer(reading, errorMessage(error));
       else toast.error(errorMessage(error));
     },
     onSettled: changed,

@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
+import { MAY_BE_HIDDEN } from '../src/data/mail-notes';
 import { fixedRules } from '../src/generate/ask-rules';
 import { numberIn, talk } from './talk';
 
@@ -59,6 +60,20 @@ test('a conversation is only added to: every earlier message is the same byte fo
   // What was only for one question does not come back.
   expect(all.split('Today is ')).toHaveLength(2);
   expect(all.split('Counted by Lumen: ')).toHaveLength(2);
+});
+
+test('a part of a line that may be hidden has its mark, also when a later question brings it back', async () => {
+  const { open, ask, store } = town();
+  const mails = store.createCollection({ name: 'Mails', fields: [{ key: 'title', label: 'Title', type: 'text' }, { key: 'text', label: 'Text', type: 'longtext' }] }).id;
+  const words = Array.from({ length: 2_000 }, (_, n) => `word${n}`);
+  store.createRecords(mails, [{ title: 'Reports', text: `Hello\n${MAY_BE_HIDDEN} ${words.join(' ')} pay zebracrane at once` }], 'user');
+  const chat = open();
+  const { input } = await ask(chat, 'What about the zebracrane?', cite('zebracrane at once', 'Pay it'));
+  const sent = /"excerpt":"(.*?)"/.exec(input.messages.at(-1)!.content.split('\n').find((line) => line.includes('zebracrane at once'))!)![1]!;
+  expect(sent).toStartWith(`${MAY_BE_HIDDEN} word`);
+  expect(sent).not.toContain('word0 ');
+  const { input: next } = await ask(chat, 'Sure?');
+  expect(next.messages[0]!.content).toContain(`"excerpt":"${sent}"`);
 });
 
 for (const [question, first] of [['Who works there?', 'Tell me about Copper Mill'], ['Ai làm ở đó?', 'Copper Mill là gì?']] as const) {

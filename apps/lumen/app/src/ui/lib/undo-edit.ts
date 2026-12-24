@@ -5,8 +5,11 @@ import { api, ApiError } from '../api';
 import { useI18n } from '../i18n';
 import { useInvalidate } from '../queries';
 import type { RecordData, StoredRecord } from '../types';
-import { putBack } from './put-back';
+import { kept, putBack } from './put-back';
 import { sameValue } from './record-values';
+
+/** Counts the saves, as each one takes the place of the message before. */
+let newest = 0;
 
 type Version = Pick<RecordVersion, 'id' | 'data' | 'deleted'>;
 
@@ -28,6 +31,7 @@ export function useSaved() {
   /** `base` holds the values from before. The next save takes this message's place. */
   return useCallback((saved: StoredRecord, base: RecordData) => {
     const { t } = now.current;
+    const mine = ++newest;
     const undo = async () => {
       try {
         const { versions } = await api<{ versions: Version[] }>(`/api/records/${saved.id}/history`);
@@ -36,12 +40,16 @@ export function useSaved() {
         await putBack(t, `/api/records/${saved.id}/history/restore`, back);
         toast.success(t('record.undone'), { id: 'record-saved', duration: 3_000 });
       } catch (error) {
-        toast.error(now.current.errorMessage(error));
+        const why = now.current.errorMessage(error);
+        // After a no the person can still change their mind, unless a later save has its own Undo there.
+        if (kept(error) && mine === newest) say(why);
+        else toast.error(why);
       } finally {
         await now.current.invalidate();
       }
     };
     const changed = Object.keys(base).some((key) => !sameValue(saved.data[key], base[key]));
-    toast.success(t('records.saved'), { id: 'record-saved', duration: changed ? 6_000 : 1_500, action: changed ? { label: t('app.undo'), onClick: () => void undo() } : undefined });
+    const say = (more?: string) => toast.success(t('records.saved'), { id: 'record-saved', duration: changed ? 6_000 : 1_500, description: more, action: changed ? { label: t('app.undo'), onClick: () => void undo() } : undefined });
+    say();
   }, []);
 }

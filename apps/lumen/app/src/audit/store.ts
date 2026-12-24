@@ -67,13 +67,14 @@ export class AuditStore {
     return this.db.query(`
       SELECT ${COLUMNS} FROM audit_events
       WHERE (? = '' OR instr(lower(action || ' ' || coalesce(entity, '') || ' ' || outcome), lower(?))
-          OR (outcome = 'accepted' AND (? OR action IN (SELECT value FROM json_each(?))))
+          OR outcome IN (SELECT value FROM json_each(?))
+          OR (outcome = 'accepted' AND action IN (SELECT value FROM json_each(?)))
           OR (outcome <> 'accepted' AND action IN (SELECT value FROM json_each(?)))
           OR actor IN (SELECT value FROM json_each(?)))
         AND (? IS NULL OR actor = ?) AND ts >= ? AND ts <= ?
         AND (? IS NULL OR action IN (SELECT value FROM json_each(?)))
       ORDER BY id DESC LIMIT ?
-    `).all(query, query, Number(words.accepted), JSON.stringify(words.done), JSON.stringify(words.attempted), JSON.stringify(words.actors), filters.actor ?? null, filters.actor ?? null, filters.after ?? 0,
+    `).all(query, query, JSON.stringify(words.outcomes), JSON.stringify(words.done), JSON.stringify(words.attempted), JSON.stringify(words.actors), filters.actor ?? null, filters.actor ?? null, filters.after ?? 0,
       filters.before ?? Number.MAX_SAFE_INTEGER, ...Array<string | null>(2).fill(filters.actions ? JSON.stringify(filters.actions) : null), limit) as AuditEvent[];
   }
 

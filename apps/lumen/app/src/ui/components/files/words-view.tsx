@@ -1,4 +1,5 @@
 import { type ReactNode, useMemo } from 'react';
+import { MAY_BE_HIDDEN } from '../../../data/mail-notes';
 import { type ChatText, chatOfJson, chatOfLines } from '../../../previews/chat';
 import { wordsKind } from '../../../previews/kinds';
 import { type MailText, mailOf, type SlideText, slidesOf } from '../../../previews/written';
@@ -68,9 +69,10 @@ function MailView({ mail, name, cut }: { mail: MailText; name: string; cut: bool
     <DocumentPage name={name} note={cut && t('preview.textKept')}>
       <header className="mail-head">
         {mail.subject && <h1>{mail.subject}</h1>}
-        <dl>{mail.about.map(({ label, value }) => <div key={label}><dt>{t(`preview.${label}`)}</dt><dd>{label === 'date' ? <Sent value={value} /> : value}</dd></div>)}</dl>
+        <dl>{mail.about.map(({ label, value }) => <div key={label}><dt>{t(`preview.${label}`)}</dt><dd>{label === 'date' ? <Sent value={value} /> : value === '(not given)' ? t('preview.notGiven') : value}</dd></div>)}</dl>
+        {mail.notes.length > 0 && <p role="note" className="mt-2 text-muted-foreground text-xs">{mail.notes.map((note) => t(`preview.mail.${note}`)).join(' ')}</p>}
       </header>
-      {mail.body && <p>{mail.body}</p>}
+      {mail.body && <p>{mail.body.replaceAll(MAY_BE_HIDDEN, `[${t('preview.mail.mark')}]`)}</p>}
       {mail.files.length > 0 && (
         <section aria-label={t('preview.attached')} className="mail-files">
           <h2>{t('preview.attached')}</h2>

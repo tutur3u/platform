@@ -44,6 +44,7 @@ export const viResult: Record<keyof typeof enResult, string> = {
   'next.limitUnpriced': 'Số yêu cầu tối đa mỗi ngày cho dự án này: {n}. Chưa rõ giá của mô hình này nên chỉ có số yêu cầu bị giới hạn, chi phí thì không.',
   'next.limitCount': 'Số yêu cầu tối đa mỗi ngày cho dự án này: {n}.',
   'next.stops': 'Nút Dừng sẽ tắt việc này cho dự án đến khi bạn bắt đầu lại. Nếu bạn chọn mô hình của nhà cung cấp khác, Lumen sẽ hỏi bạn trước.',
+  'next.address': 'Địa chỉ của máy đó là {address}.',
   'next.changed': 'Mô hình của bạn giờ thuộc nhà cung cấp khác hoặc chạy ở nơi khác. Lumen đã ngừng làm việc trong nền cho đến khi bạn đồng ý.',
   'next.goOn': 'Tiếp tục với mô hình này',
   'error.mind_terms_changed': 'Có thông tin ở đây vừa thay đổi nên chưa có gì bắt đầu. Hãy xem lại nội dung đang hiện rồi bắt đầu lại.',

@@ -20,8 +20,9 @@ test('Home shows the first questions, and none where the card of an import has i
     return renderToStaticMarkup(<QueryClientProvider client={client}><I18nProvider><HomeQuestions /></I18nProvider></QueryClientProvider>);
   };
   const html = shown(QUESTIONS, null);
-  // Each has one button to ask it and one to take it away, and the heading folds them.
-  expect(html.match(/<button/g)).toHaveLength(7);
+  // Each has one button to ask it and one to take it away, the heading folds them, and one opens the walk through the data.
+  expect(html.match(/<button/g)).toHaveLength(8);
+  expect(html).toContain('Explore this data');
   expect(html.match(/aria-label="Remove this question: /g)).toHaveLength(3);
   for (const text of ['Questions from your data', 'Who rows on Tuesdays?', 'from 1 file: Register']) expect(html).toContain(text);
   expect(html).not.toContain('Which one is right?');

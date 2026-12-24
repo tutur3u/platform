@@ -53,15 +53,16 @@ export class CloudChoice {
    * again, as if this had come in time, or none when that is not known.
    */
   stop(current: Choice, asked: Choice) {
-    this.store.db.transaction(() => {
+    this.store.settingsTogether(() => {
       this.cancel();
       const saved = this.read(AGREED);
       if (!same(current, asked) || !same(saved, asked)) return;
+      this.store.shared?.keepOwn('index');
       const from = saved?.from ?? { provider: 'off', model: '' };
       this.store.setSetting('embeddings.provider', from.provider);
       this.store.setSetting('embeddings.model', from.model);
       this.store.setSetting(AGREED, from.agreed ? JSON.stringify({ provider: from.provider, model: from.model, at: Date.now() }) : null);
-    })();
+    });
   }
 
   /** Puts the finished index in use. */
@@ -69,12 +70,14 @@ export class CloudChoice {
     const next = this.next(current);
     if (!next) return false;
     const from = { provider: current.provider, model: current.model, agreed: this.agreed(current) };
-    this.store.db.transaction(() => {
+    this.store.settingsTogether(() => {
+      // Agreed to in this project, so it never becomes the default of the others.
+      this.store.shared?.keepOwn('index');
       this.store.setSetting('embeddings.provider', next.provider);
       this.store.setSetting('embeddings.model', next.model);
       this.store.setSetting(AGREED, JSON.stringify({ ...next, at: Date.now(), from }));
       this.store.setSetting(NEXT, null);
-    })();
+    });
     return true;
   }
 }

@@ -8,6 +8,7 @@ import { leaveDraft, openDraft } from './lib/chat-entry';
 import { preferenceKey } from './preferences';
 import type { Draft } from './components/chat-composer';
 import type { FailedMessage } from './components/conversation-pending';
+import { appendText } from './components/conversation-text';
 
 export const chatListQuery = (q: string) => queryOptions({
   queryKey: ['chats', q],
@@ -94,6 +95,9 @@ export function recoverStaleSend(state: ComposerState, submitted: Draft | undefi
   if (submitted && !draft.text && !draft.quote && !draft.editing && !draft.files?.length) return { ...state, draft: submitted };
   return { ...state, failures: [...state.failures, failed] };
 }
+
+/** What the person wrote goes on in the box, below what stands there. */
+export const withWords = (state: ComposerState, words: string): ComposerState => words ? { ...state, draft: { ...state.draft, text: appendText(state.draft.text, words) } } : state;
 
 // Keep drafts out of URLs, chat creation requests and persistent storage.
 // Consume after commit so a discarded render cannot lose the question.

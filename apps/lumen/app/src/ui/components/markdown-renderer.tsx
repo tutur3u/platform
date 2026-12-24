@@ -16,6 +16,7 @@ import { markdownChanges } from './markdown-changes';
 import { DAY_HREF, markdownDates } from './markdown-dates';
 import { markdownLinks, RECORD_HREF } from './markdown-links';
 import { Link } from '@tanstack/react-router';
+import { markdownMentions, mentioned } from './markdown-mentions';
 import { markdownNames, namedSource } from './markdown-names';
 import { DateText } from './date-text';
 import { recordQuery } from './conversation-record';
@@ -25,6 +26,7 @@ import { diagramTitle, MermaidImage } from './mermaid-image';
 import type { MarkdownProps } from './markdown';
 
 const BASE_PLUGINS = { code, math };
+const TEXT_PLUGINS = Object.values(defaultRemarkPlugins);
 const CITATION_PLUGINS = [...Object.values(defaultRemarkPlugins), markdownCitations];
 const RECORD_PLUGINS = [...Object.values(defaultRemarkPlugins), markdownDates, markdownLinks, markdownBreaks];
 /** What changed is found in the text as it is written, so its lines are broken afterwards. */
@@ -41,7 +43,7 @@ const startOf = (node?: { position?: { start: { offset?: number } } }) => node?.
 /** A date or an amount reads as one word. Longer text in a table still wraps. */
 const isFigure = (text: string) => text.trim().length <= 24 && /\d/.test(text);
 
-type CitationSource = Pick<MarkdownProps, 'onCitation' | 'citation' | 'streaming'>;
+type CitationSource = Pick<MarkdownProps, 'onCitation' | 'citation' | 'streaming' | 'mentions'>;
 
 /**
  * Citations travel by context so the component map never changes: a new map would remount every
@@ -78,6 +80,11 @@ function CitationPill({ index }: { index: number }) {
   );
 }
 
+/** A tag in a person's own message. */
+function Mention({ index, children }: { index: number; children: ReactNode }) {
+  return useContext(Citations).mentions?.[index]?.show(children) ?? children;
+}
+
 /** The name of a cited record. A plain click does what its number does; the address is there for everything else.
  * Only words while the record is not known to be there, and again once it was deleted. */
 function RecordName({ index, children }: { index: number; children: ReactNode }) {
@@ -107,6 +114,8 @@ function RecordName({ index, children }: { index: number; children: ReactNode })
 const markdownComponents: Components = {
   a: ({ href, children }) => {
     if (href?.startsWith(CITATION_HREF)) return <CitationPill index={Number(href.slice(CITATION_HREF.length))} />;
+    const tag = mentioned(href);
+    if (tag !== undefined) return <Mention index={tag}>{children}</Mention>;
     const named = namedSource(href);
     if (named !== undefined) return <RecordName index={named}>{children}</RecordName>;
     if (href?.startsWith(DAY_HREF)) return <DateText value={href.slice(DAY_HREF.length)} />;
@@ -164,10 +173,13 @@ const webUrl = (url: string) => /^https?:\/\//i.test(url) ? url : undefined;
 const webOrDayUrl = (url: string) => /^#lumen-(?:day-\d{4}-\d{2}-\d{2}|record-[\w%.!~*'()-]+)$/.test(url) ? url : webUrl(url);
 const webOrCitationUrl = (url: string) => /^#lumen-source-\d{1,3}$/.test(url) || namedSource(url) !== undefined ? url : webUrl(url);
 
-export default function MarkdownRenderer({ text, streaming, onCitation, citation, names, record, changes }: MarkdownProps) {
+const webOrTagUrl = (url: string) => mentioned(url) !== undefined ? url : webUrl(url);
+
+export default function MarkdownRenderer({ text, streaming, onCitation, citation, names, record, changes, mentions }: MarkdownProps) {
   const { t } = useI18n();
   const cites = Boolean(onCitation || citation);
-  const citations = useMemo(() => ({ onCitation, citation, streaming }), [onCitation, citation, streaming]);
+  const citations = useMemo(() => ({ onCitation, citation, streaming, mentions }), [onCitation, citation, streaming, mentions]);
+  const tagging = useMemo(() => mentions && [...TEXT_PLUGINS, [markdownMentions, { words: mentions.map(({ words }) => words) }]] as typeof TEXT_PLUGINS, [mentions]);
   const { other, side, whole } = changes ?? {};
   const comparing = useMemo(() => other === undefined ? undefined : [...COMPARED_PLUGINS, [markdownChanges, { other, side, whole }], markdownBreaks] as typeof RECORD_PLUGINS, [other, side, whole]);
   const naming = useMemo(() => names?.length ? [...CITATION_PLUGINS, [markdownNames, { names }]] as typeof CITATION_PLUGINS : CITATION_PLUGINS, [names]);
@@ -180,12 +192,12 @@ export default function MarkdownRenderer({ text, streaming, onCitation, citation
         mode={streaming ? 'streaming' : 'static'}
         isAnimating={streaming}
         components={comparing ? changeComponents : markdownComponents}
-        remarkPlugins={comparing ?? (cites ? naming : record ? RECORD_PLUGINS : undefined)}
+        remarkPlugins={comparing ?? (cites ? naming : record ? RECORD_PLUGINS : tagging)}
         plugins={BASE_PLUGINS}
         controls={false}
         skipHtml
         linkSafety={LINK_SAFETY}
-        urlTransform={cites ? webOrCitationUrl : record ? webOrDayUrl : webUrl}
+        urlTransform={cites ? webOrCitationUrl : record ? webOrDayUrl : tagging ? webOrTagUrl : webUrl}
         translations={translations}
       >
         {text}

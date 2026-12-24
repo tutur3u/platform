@@ -11,8 +11,12 @@ const ITEM = /^\s*(?:[-*+]|\d{1,9}[.)])\s/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const RULE = /^ {0,3}(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/;
 const DEFINITION = /^ {0,3}\[[^\]]+\]:\s*\S/;
-/** The first letter of a sentence, also in bold, in quotes or as code. A line with a bar may be the head of a table. */
-const SENTENCE = /^(?:[\p{L}\p{N}"“”'‘(«*_~[]|`[^`]|\p{Extended_Pictographic})[^|]*$/u;
+/** What may still become a definition: "[a", "[a]:". */
+const DEFINING = /^ {0,3}\[[^\]]*(?:\]:?\s*)?$/;
+/** The first letter of a sentence, also in bold, in quotes or as code. */
+const SENTENCE = /^(?:[\p{L}\p{N}"“”'‘(«*_~[]|`[^`]|\p{Extended_Pictographic})/u;
+/** A bar this early in a line may belong to the head of a table. After that the line is a sentence, whatever still comes. */
+const HEAD = 24;
 /** Says what comes next: a line in bold alone, or one that ends with a colon. */
 const LEADS = /^(?:\*\*[^*]+\*\*|__[^_]+__)[.:]?$|[:：](?:\*\*|__)?$/;
 /** As far as it is written, this may still become a list, a heading, a table or a line across. */
@@ -60,9 +64,11 @@ export function answerParts(text: string, writing = false): AnswerPart[] {
     if (first) section = heading;
     // What may still turn out to be something else waits for its next letter.
     if (writing && last && gap && !first && UNSURE.test(line)) { end = start; break; }
-    const starts = heading || (!section && gap && !RULE.test(line) && !ITEM.test(line) && SENTENCE.test(line));
+    const starts = heading || (!section && gap && !RULE.test(line) && !ITEM.test(line) && !DEFINITION.test(line) && SENTENCE.test(line) && !line.slice(0, HEAD).includes('|'));
     const whole = html > 0 || HEADING.test(before) || LEADS.test(before.trim()) || (!heading && items === 1);
     if (starts && !first && !whole && cuts.length < MOST - 1 && text.slice(begin, start).trim().length >= LEAST[cuts.length]!) {
+      // A bubble that is there stays: the line waits until it is certain that it begins one.
+      if (writing && last && !heading && (line.length < HEAD || DEFINING.test(line))) { end = start; break; }
       cuts.push({ start: begin, end: start });
       begin = start;
       section = heading;

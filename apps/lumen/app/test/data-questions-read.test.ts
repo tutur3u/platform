@@ -91,7 +91,7 @@ test('two files disagree only where both write the same sort of thing', async ()
   expect(found('2026-10-28')).toEqual([]);
 });
 
-test('a code brings the name of its row, and a sentence says which list it is about', async () => {
+test('a code brings the name of its row, and a short sentence says which list it is about', async () => {
   const { familyOf } = await import('./data-questions-world');
   const names = Array.from({ length: 12 }, (_, at) => `Rower ${String.fromCharCode(65 + at)}`);
   const stays = familyOf('Boat house stays', ['Stay', 'Guest', 'Paid'], names.map((name, at) => [`ST-${300 + at}`, name, at === 4 ? '' : `day ${at}`]));
@@ -99,8 +99,9 @@ test('a code brings the name of its row, and a sentence says which list it is ab
   expect(aboutOf(stays, stays.rows.slice(0, 2), 'ST-304')).toEqual({});
   expect(aboutOf(stays, [stays.rows[4]!], 'Rower E')).toEqual({});
   const [open] = empties(stays, '2026-12-23');
-  expect(plainQuestion(open!, 'en')).toBe('Why is Paid still empty for ST-304 (Rower E) in “Boat house stays”?');
-  expect(plainQuestion(open!, 'vi')).toBe('Vì sao Paid của ST-304 (Rower E) trong “Boat house stays” vẫn còn trống?');
+  expect(plainQuestion(open!, 'en')).toBe('Why is Paid still empty for ST-304 (Rower E)?');
+  expect(plainQuestion(open!, 'vi')).toBe('Vì sao Paid của ST-304 (Rower E) vẫn còn trống?');
+  expect(plainQuestion({ ...open!, values: { ...open!.values, file: 'Stays' } }, 'en')).toBe('Why is Paid still empty for ST-304 (Rower E) in “Stays”?');
   const shared: Finding = { kind: 'shared', score: 5, records: [], who: ['Mara Quill'], values: { one: 'A', two: 'B', files: 2 }, days: [], quotes: [], near: [], sure: true };
   expect(plainQuestion(shared, 'en')).toBeNull();
 });

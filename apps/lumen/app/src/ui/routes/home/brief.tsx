@@ -105,7 +105,7 @@ function NoBrief({ gone }: { gone: boolean }) {
     if (!status.settings.running) return t('home.briefPaused');
     if (elsewhere) return t('home.briefElsewhere', { model: ai.models.other?.model ?? '' });
     if (phase === 'understanding') return t('home.briefNow');
-    if (ai.state === 'needs_key') return t('auto.ai.needs_key');
+    if (ai.state === 'needs_key' || ai.state === 'first' || ai.state === 'ask') return t(`auto.ai.${ai.state}`);
     if (ai.summaryAt === null) return t(gone ? 'home.briefGone' : 'home.briefLater');
     if (ai.state === 'waiting') return t('home.briefTomorrow');
     if (ai.lastError) return t('home.briefRetry', { time: dates.exact(ai.summaryAt, 'minutes') });

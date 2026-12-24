@@ -81,13 +81,16 @@ function knownTo(db: Db, root: string, all: ReadonlyMap<string, Kin>, saved: Ret
  * An id is written only if no message that stays leads to that record any more, and then to one of them: a copy, or else the
  * first message. That is enough, as one of them leads to all. A first message that was edited has no words and is no copy any
  * more, so only its own note leads to its chat. `gone` are records that are deleted for good in the same step.
- * With `stays` only cards and items go and the messages stay, so one without copies keeps the ids itself.
+ * `alone` are the messages this counts for even without copies, as they keep the ids themselves: when only their cards and
+ * items go, and when a question is edited, which takes its open cards and where its facts were read.
  */
-export function passOn(db: Db, turns: readonly string[], gone: readonly string[] = [], stays = false): () => void {
+export function passOn(db: Db, turns: readonly string[], gone: readonly string[] = [], alone: readonly string[] = []): () => void {
   const all = allKin(db);
-  if (!all.size && !stays) return () => {};
+  if (!all.size && !alone.length) return () => {};
   const shared = new Set([...all.values()].map(({ root }) => root));
-  const roots = new Set(turns.map((turn) => all.get(turn)?.root ?? turn).filter((root) => stays || shared.has(root)));
+  const rootOf = (turn: string) => all.get(turn)?.root ?? turn;
+  for (const turn of alone) shared.add(rootOf(turn));
+  const roots = new Set(turns.map(rootOf).filter((root) => shared.has(root)));
   if (!roots.size) return () => {};
   const saved = savedFrom(db);
   const before = [...roots].map((root) => ({ root, known: knownTo(db, root, all, saved).filter((id) => !gone.includes(id)) })).filter(({ known }) => known.length);

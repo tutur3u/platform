@@ -14,7 +14,10 @@ const NOTICE = 'key-access-notice';
 const PLACE = { position: 'top-center', className: 'key-access-toast' } as const;
 const idOf = (provider: ProviderKeys) => `key-access-${provider.name}`;
 const settled = ({ access }: ProviderKeys) => !access || access === 'read';
-const asking = (status?: KeyStatus) => Boolean(status?.providers.some(({ access }) => access === 'asking'));
+const reading = ({ access }: ProviderKeys) => access === 'reading' || access === 'asking';
+/** Every second while a key is being read, so a prompt that stays open is noticed, and while a request could still start that. */
+export const keysAgain = (status: KeyStatus | undefined, busy: boolean) =>
+  status?.providers.some(reading) || (busy && !status?.providers.every(settled)) ? 1_000 : false;
 
 /** Asks the system for a provider's saved key and refreshes what depended on it. */
 export function useAllowKey() {
@@ -47,7 +50,7 @@ export function KeyAccessNotice() {
   const { data } = useQuery({
     ...keysQuery,
     // Only while a request could be waiting for the prompt. Otherwise nothing is asked.
-    refetchInterval: ({ state }) => asking(state.data) || (busy && !state.data?.providers.every(settled)) ? 1_000 : false,
+    refetchInterval: ({ state }) => keysAgain(state.data, busy),
     refetchIntervalInBackground: true,
   });
   const allow = useAllowKey();

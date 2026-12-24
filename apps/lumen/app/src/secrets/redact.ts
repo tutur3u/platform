@@ -12,6 +12,12 @@ export function registerSecret(value: string) {
   known.set(value, { uri: encodeURIComponent(value), masked: new RegExp(masked, 'g'), needles: secretNeedles(value) });
 }
 
+/** Every key that leaves the store is redacted from text from then on. */
+export function knownSecret(value: string | null | undefined) {
+  if (value) registerSecret(value);
+  return value || null;
+}
+
 const PATTERNS: [RegExp, string][] = [
   [/\b(authorization|x-api-key|x-goog-api-key|api-key)(["']?\s*[:=]\s*["']?)(?:Bearer\s+)?[^\s"',;}]+/gi, '$1$2[redacted]'],
   [/\bBearer\s+[A-Za-z0-9._~+/=*-]{8,}/g, 'Bearer [redacted]'],

@@ -72,7 +72,7 @@ test('Send waits while a dropped file is read, and until the row can say who get
 
     answers = true;
     await client.invalidateQueries({ queryKey: ['settings', 'files-go'] });
-    await eventually(() => row().startsWith('The text in them goes to Anthropic (answer) and Google Gemini (search).'));
+    await eventually(() => row().startsWith('The text in them goes to Anthropic (answer) and Google Gemini (search), with anything added to it in Library.'));
     expect(button().disabled).toBe(false);
     await send();
     await eventually(() => sent.length === 1);

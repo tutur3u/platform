@@ -1,8 +1,8 @@
 # A release that is built on Linux
 
 The **Release Lumen from Linux** workflow builds and tests a version on Linux and needs
-a Mac only to put the app together, sign it and notarize it. `lumen-release.yaml` does
-the same work on Macs alone and stays usable. Start only one of them for a version.
+a Mac only to put the app together, sign it and notarize it. `lumen-release.yaml`
+builds on a Mac, needs no receipt and stays usable. Start only one of them for a version.
 
 1. **Build and test the commit on our own Mac.** Use a fresh checkout of the head of
    `main`, on a Mac with Apple silicon, Node 24 and Google Chrome.

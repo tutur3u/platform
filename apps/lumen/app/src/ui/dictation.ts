@@ -1,18 +1,24 @@
 import type { SpeechModelId } from '../voice/local-catalog';
-import { api, ApiError } from './api';
+import { ApiError } from './api';
 import type { Instead } from './lib/microphones';
-import { type Clip, clipData, type Recording, startRecording } from './lib/voice-recording';
+import { type Clip, recordedClip, type Recording } from './lib/voice-recording';
+import { startTake, type Take, type TakeHooks } from './lib/voice-take';
 import { reader } from './reader';
-import { voicePreferences } from './voice-preferences';
+
+/** What was said, on this Mac until its words are in the message. */
+export interface Said { take: Take; seconds: number }
 
 /** Dictation with a model on this Mac: speak, stop, and the words stand in the unsent message. */
 export type DictationState =
   /** `instead`: another microphone than the chosen one is used. */
   | { name: 'opening'; instead?: Instead }
-  | { name: 'recording'; since: number; instead?: Instead }
-  | { name: 'writing' }
+  /** `text` are the words so far. `unkept`: why a crash would lose what was said. */
+  | { name: 'recording'; since: number; text?: string; unkept?: Take['unkept']; instead?: Instead }
+  /** `slept`: it ended by itself, because the Mac slept or the microphone stopped. `missing`: seconds that Lumen lost when it ended.
+   * `lost`: seconds at the end of an older recording that do not open. */
+  | { name: 'writing'; text?: string; written?: number; seconds?: number; slept?: boolean; missing?: number; lost?: number }
   /** `text` was written down but does not fit into the message. */
-  | { name: 'failed'; error: unknown; clip?: Clip; text?: string };
+  | { name: 'failed'; error: unknown; clip?: Said; text?: string };
 
 interface Target {
   model: SpeechModelId;
@@ -21,28 +27,14 @@ interface Target {
   /** Characters left in the message, asked when the words are there. Undefined while there is no chat for them. */
   room: () => number | undefined;
   onText: (text: string) => void;
+  /** The recording stays on this Mac under this ID. */
+  onKept?: (id: string) => void;
   /** Only when the person asks for it after a failure here. It still says what Google gets before sending. */
   onGoogle: (clip: Clip) => void;
 }
 
-/** The model on this Mac writes one recording at a time. The one of a chat that was left can still be at work. */
-let line: Promise<void> = Promise.resolve();
-
-async function write(clip: Clip, model: SpeechModelId, signal: AbortSignal) {
-  const before = line;
-  let done!: () => void;
-  line = new Promise((resolve) => { done = resolve; });
-  try {
-    await before;
-    signal.throwIfAborted();
-    const { style, language } = voicePreferences();
-    const audio = await clipData(clip);
-    signal.throwIfAborted();
-    return (await api<{ text: string }>('/api/voice/local/transcribe', { method: 'POST', signal, body: { model, audio, style, language } })).text;
-  } finally {
-    done();
-  }
-}
+const write = ({ take }: Said, model: SpeechModelId, signal: AbortSignal) => take.write(model, signal);
+const start = (hooks: TakeHooks): Recording => startTake(hooks);
 
 /** How long its bar may take to appear after the press. */
 const BAR_MS = 300;
@@ -53,15 +45,18 @@ export class Dictation {
   private target?: Target;
   private recording?: Recording;
   private request?: AbortController;
+  /** What is being written down. */
+  private clip?: Said;
   /** Written down before there was a chat to put it in. */
   private said = '';
+  private aside?: (clip: Said) => void;
   private bars = 0;
   private alone?: ReturnType<typeof setTimeout>;
   private readonly listeners = new Set<() => void>();
   /** Told many times a second, so it goes past React. */
   onLevel?: (level: number) => void;
 
-  constructor(private readonly record = startRecording, private readonly transcribe = write) {}
+  constructor(private readonly record = start, private readonly transcribe = write) {}
 
   readonly subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -107,10 +102,13 @@ export class Dictation {
     if (this.kept || (this.now && this.now.name !== 'failed')) return false;
     // The microphone would hear a message that is being read aloud.
     reader.stop();
+    // Nothing was heard in the one before.
+    if (this.now?.name === 'failed') this.now.clip?.take?.drop();
     this.target = target;
     this.set({ name: 'opening' });
     let instead: Instead | undefined;
     const recording = this.record({
+      model: target.model,
       onInstead: (other) => {
         if (this.recording !== recording) return;
         instead = other;
@@ -122,12 +120,44 @@ export class Dictation {
         else this.set({ name: 'recording', since: Date.now(), ...(instead ? { instead } : {}) });
       },
       onLevel: (level) => this.onLevel?.(level),
-      onClip: (clip) => { if (this.recording === recording) void this.finish(clip); },
+      onView: ({ text, unkept }) => {
+        if (this.recording === recording && this.now?.name === 'recording' && (this.now.text !== text || this.now.unkept !== unkept)) this.set({ ...this.now, text, unkept });
+      },
+      onClip: (clip) => {
+        if (this.recording !== recording) return clip.take?.drop();
+        if (this.aside) this.aside(clip);
+        else void this.finish(clip);
+      },
       onError: (error) => { if (this.recording === recording) this.set({ name: 'failed', error }); },
     });
     this.recording = recording;
     this.look(BAR_MS);
     return true;
+  }
+
+  /** What was said before in a recording that has no window any more, or that was dropped by a slip. */
+  resume(target: Target, clip: Said) {
+    if (this.now) return false;
+    this.target = target;
+    void this.finish(clip);
+    return true;
+  }
+
+  /** Ends it without its words, but gives back what was said as long as nobody deletes it. */
+  setAside(): Said | undefined {
+    let clip = this.now?.name === 'failed' ? this.now.clip : this.clip;
+    if (this.now?.name === 'recording') {
+      this.aside = (said) => { clip = said; };
+      this.recording?.stop();
+      this.aside = undefined;
+    }
+    this.request?.abort();
+    this.request = undefined;
+    this.recording = undefined;
+    this.clip = undefined;
+    this.said = '';
+    this.set(undefined);
+    return clip;
   }
 
   /** Ends the recording and turns it into text. Before the microphone is open there is nothing to keep. */
@@ -150,16 +180,19 @@ export class Dictation {
   }
 
   /** The words that are not in a message yet. */
-  get words() { return this.said || (this.now?.name === 'failed' ? this.now.text ?? '' : ''); }
+  get words() { return this.said || (this.now && 'text' in this.now ? this.now.text ?? '' : ''); }
 
   /** Drops the recording, or stops writing it down. Nothing reaches the message. */
   discard() {
     const { recording, request } = this;
+    const clip = this.now?.name === 'failed' ? this.now.clip : this.clip;
     this.recording = undefined;
     this.request = undefined;
+    this.clip = undefined;
     this.said = '';
     recording?.discard();
     request?.abort();
+    clip?.take?.drop();
     this.set(undefined);
   }
 
@@ -172,28 +205,36 @@ export class Dictation {
 
   /** Never cut what was said: words that do not fit stay in sight. */
   private place(text: string) {
-    const { room, onText } = this.target!;
+    const { room, onText, onKept } = this.target!;
     const left = room();
     if (left === undefined) { this.said = text; return; }
-    if (text.length > left) { this.set({ name: 'failed', error: new ApiError('voice_no_room'), text }); return; }
+    const clip = this.now?.name === 'failed' ? this.now.clip : this.clip;
+    if (text.length > left) { this.set({ name: 'failed', error: new ApiError('voice_no_room'), text, clip }); return; }
+    this.clip = undefined;
     this.set(undefined);
     onText(text);
+    // Only now: until its words are in the message, the sound is what is left of them.
+    void clip?.take?.keep().then((id) => { if (id) onKept?.(id); });
   }
 
-  /** The person's own choice after the model on this Mac failed. Sends nothing itself. */
+  /** The person's own choice after the model on this Mac failed. Sends nothing itself: the window asks first. */
   useGoogle() {
-    if (this.now?.name !== 'failed' || !this.now.clip) return;
-    const { clip } = this.now;
+    const state = this.now;
+    if (state?.name !== 'failed' || !state.clip) return;
     this.set(undefined);
-    this.target!.onGoogle(clip);
+    this.target!.onGoogle(recordedClip(state.clip));
   }
 
-  private async finish(clip: Clip) {
+  private async finish(clip: Said) {
     const target = this.target!;
     const request = new AbortController();
     this.recording = undefined;
     this.request = request;
-    this.set({ name: 'writing' });
+    this.clip = clip;
+    const { take, seconds } = clip;
+    const show = () => this.set({ name: 'writing', text: take?.text, written: take?.written, seconds, slept: take?.ending === 'slept', missing: take?.missing || undefined, lost: take?.lost });
+    if (take) take.onView = () => { if (this.request === request) show(); };
+    show();
     try {
       const text = (await this.transcribe(clip, target.model, request.signal)).trim();
       if (this.request !== request) return;
@@ -203,6 +244,7 @@ export class Dictation {
     } catch (error) {
       if (request.signal.aborted) return;
       this.request = undefined;
+      this.clip = undefined;
       this.set({ name: 'failed', error, clip });
     }
   }

@@ -69,5 +69,6 @@ export const viSetup: Record<keyof typeof enSetup, string> = {
   'setup.left.refused': 'Điều này không làm thành bộ dữ liệu hay trường được.',
   'setup.left.limit': 'Không còn chỗ. Một bộ dữ liệu có tối đa 30 trường, và một thẻ có tối đa 10 thay đổi về bộ dữ liệu, trường và loại liên kết.',
   'setup.left.rest': 'Những điều khác bạn yêu cầu. Hãy yêu cầu lại sau khi lưu thẻ này.',
+  'error.dataset_changed': 'Trường này vừa được thay đổi ở nơi khác nên chưa lưu gì. Hãy đóng cửa sổ này rồi mở lại để xem trường như hiện tại.',
   'error.action_changed': 'Các bộ dữ liệu của bạn đã thay đổi nên chưa lưu gì. Hãy xem lại thẻ.',
 };

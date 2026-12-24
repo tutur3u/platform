@@ -22,7 +22,7 @@ const plan: PlanView = {
 };
 let state: ThreadChanges;
 let failure: { error: string; detail?: string } | null = null;
-const calls: { path: string; body: { steps?: string[] } }[] = [];
+const calls: { path: string; body: { steps?: string[]; keep?: object } }[] = [];
 const page = browserPage(async (url, init) => {
   const path = String(url);
   if (path.endsWith('/threads/chat')) return Response.json(state);
@@ -33,7 +33,7 @@ const page = browserPage(async (url, init) => {
     if (failure) return Response.json(failure, { status: 409 });
     const [now] = state.plans;
     const status = ({ apply: 'accepted', undo: 'undone', skip: 'skipped', show: 'open' } as const)[path.split('/').at(-1) as 'apply'];
-    state = { ...state, plans: [{ ...now!, status, updatedAt: now!.updatedAt + 1, late: [], left: [], steps: body.steps ? now!.steps.filter(({ id }) => body.steps.includes(id)) : now!.steps }] };
+    state = { ...state, plans: [{ ...now!, status, ...(body.keep && { kept: [{ id: 'hotel', collectionId: tasks.id, title: 'Book the hotel' }] }), updatedAt: now!.updatedAt + 1, late: [], left: [], steps: body.steps ? now!.steps.filter(({ id }) => body.steps.includes(id)) : now!.steps }] };
     return Response.json(state.plans[0]);
   }
   return Response.json({ error: 'not_found' }, { status: 404 });
@@ -141,4 +141,28 @@ test('a refused Undo names the record that is another one now, in both languages
       await eventually(() => view.text().includes(line));
     } finally { await view.close(); }
   }
+}, 60_000);
+
+const none = { names: [], more: 0 };
+for (const [language, says, press, stays] of [
+  ['en', ['Something was added to Book the hotel since it was saved:', 'Connected with Linh, Bao, An, 2 more', 'Facts: Allergy: nuts', 'Changed: Status', 'can still be taken back: Due date', 'The other changes of this card are undone.'], 'Take back the rest', 'Kept, with what was added since: Book the hotel'],
+  ['vi', ['Book the hotel đã được bổ sung thêm từ lúc lưu:', 'Liên kết với Linh, Bao, An, 2 mục nữa', 'Dữ kiện: Allergy: nuts', 'Đã thay đổi: Trạng thái', 'vẫn có thể hoàn tác: ', 'Các thay đổi khác trên thẻ này được hoàn tác.'], 'Hoàn tác phần còn lại', 'Được giữ lại cùng những gì đã bổ sung: Book the hotel'],
+] as const) test(`${language}: Undo of a card with a new entry that got something since says what, and takes back the rest on a second press`, async () => {
+  failure = null; state = { on: true, items: [], plans: [{ ...plan, status: 'accepted', late: [], left: [] }], notes: {}, reading: [] };
+  const view = await show(language);
+  const undo = () => [...view.element.querySelectorAll('button')].find((each) => each.getAttribute('aria-label'))!;
+  try {
+    await eventually(() => view.text().includes('Book the hotel'));
+    failure = { error: 'chat_change_added', detail: JSON.stringify([{ recordId: 'hotel', title: 'Book the hotel', collectionId: tasks.id, connected: { names: ['Linh', 'Bao', 'An'], more: 2 }, mentioned: none, files: none, facts: { names: ['Allergy: nuts'], more: 0 }, changed: ['status'], back: ['due_date'] }]) };
+    undo().click();
+    await eventually(() => view.element.querySelectorAll('[role=alert]').length > 0);
+    const said = view.element.querySelector('[role=alert]')!.textContent!;
+    for (const line of says) expect(said).toContain(line);
+    failure = null;
+    await rest(600);
+    view.button(press).click();
+    await eventually(() => view.text().includes(stays));
+    expect(calls.at(-1)).toEqual({ path: '/plans/plan/undo', body: { updatedAt: 1, keep: { hotel: ['due_date'] } } as never });
+    expect(view.element.querySelectorAll('[role=alert]')).toHaveLength(0);
+  } finally { await view.close(); }
 }, 60_000);

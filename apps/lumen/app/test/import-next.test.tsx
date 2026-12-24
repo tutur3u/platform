@@ -13,7 +13,7 @@ afterEach(() => { globalThis.fetch = usual; });
 
 const CLOUD = { provider: 'google', label: 'Google Gemini', model: 'gemini-test', place: 'cloud' };
 const HERE = { provider: 'ollama', label: 'Ollama', model: 'gemma4:e4b', place: 'device' };
-const SETTINGS: MindSettings = { running: true, autonomy: 'ask', recall: true, ai: false, aiChats: false, aiQuestions: false, aiDaily: 10, aiDailyUsd: 1 };
+const SETTINGS: MindSettings = { running: true, autonomy: 'ask', recall: true, ai: false, aiChats: false, aiQuestions: false, aiDaily: 10, aiDailyUsd: 1, everywhereUsd: 3, everywhereUnpriced: 30 };
 
 /** The card with this status, or the same on Home or in Settings: its words, its buttons, and what its first button or its switch for AI sends. */
 async function shown(ai: object, settings: Partial<MindSettings> = {}, { language = 'en', where = 'card' }: { language?: 'en' | 'vi'; where?: 'card' | 'home' | 'settings' } = {}) {
@@ -25,7 +25,7 @@ async function shown(ai: object, settings: Partial<MindSettings> = {}, { languag
   const { importResultQuery } = await import('../src/ui/import-api');
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, enabled: false } } });
   client.setQueryData(mindStatusQuery.queryKey, { phase: 'idle', lastPass: null, settings: { ...SETTINGS, ...settings },
-    ai: { state: 'off', summaryAt: null, lastError: null, elsewhere: false, provider: 'google', priced: true, usedToday: 0, limit: 10, spent: 0, unpriced: 0, costReached: false, models: { links: CLOUD, other: CLOUD }, ...ai } } as unknown as MindStatus);
+    ai: { state: 'off', summaryAt: null, lastError: null, elsewhere: false, provider: 'google', priced: true, usedToday: 0, limit: 10, spent: 0, unpriced: 0, costReached: false, everywhere: { usd: 0, unpriced: 0, reached: false, needs: 0, byNumber: false }, models: { links: CLOUD, other: CLOUD }, ...ai } } as unknown as MindStatus);
   if (where === 'card') client.setQueryData(importResultQuery.queryKey, { result: { read: 2 } } as never);
   const sent: unknown[] = [];
   globalThis.fetch = (async (_: unknown, init?: RequestInit) => { sent.push(JSON.parse(String(init?.body))); return Response.json({ jobs: [] }); }) as unknown as typeof fetch;
@@ -106,6 +106,11 @@ test('Home and Settings name who would read before they switch it on, and send j
     expect(both.text).toContain('Bản ghi được gửi đến Google Gemini.');
     expect(both.text).toContain('Bản ghi ở lại trên máy này.');
     expect(both.sent).toMatchObject([{ seen: { readers: [{ provider: 'google' }, { provider: 'ollama', place: 'device' }] } }]);
+    // A server in the network is named with its address, and the answer says which one was read.
+    const near = { ...HERE, place: 'network', address: '192.0.2.7:11434' };
+    const server = await shown({ models: { links: near, other: near } }, {}, { where });
+    expect(server.text).toContain('192.0.2.7:11434');
+    expect(server.sent).toMatchObject([{ seen: { readers: [{ provider: 'ollama', place: 'network', address: '192.0.2.7:11434' }] } }]);
   }
   // The profile always goes along, and what is written in chats only when that was chosen before.
   const home = async (aiChats: boolean, language?: 'vi') => (await shown({}, { aiChats }, { where: 'home', language })).text;

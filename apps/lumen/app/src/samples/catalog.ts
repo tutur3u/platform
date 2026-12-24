@@ -119,6 +119,6 @@ export class Samples {
   async text(id: string, path: string, signal?: AbortSignal) {
     const { bytes } = await this.read(id, path);
     const type = readAs(path);
-    return type ? (await extractDocument(bytes, type, signal)).text : wordsOf(path, bytes);
+    return type ? (await extractDocument(bytes, type, signal)).text : wordsOf(bytes);
   }
 }

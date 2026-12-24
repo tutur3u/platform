@@ -31,7 +31,7 @@ const press = (path: string, body?: unknown, query = '') => {
 };
 
 describe('a small change that is saved at once', () => {
-  test('waits on its card when it holds the hidden words, and keeps what stands there', async () => {
+  test('waits on its card when it says the words, and keeps what stands there', async () => {
     const harbour = at.place('Harbour');
     at.store.updateRecord(harbour, { name: 'Harbour', city: KEY });
     const before = at.everything();
@@ -53,7 +53,7 @@ describe('a small change that is saved at once', () => {
   for (const [where, path, body] of [
     ['in the chat', (thread: string, id: string) => `/api/chat-changes/threads/${thread}/items/${id}/undo`, true],
     ['in the activity', (_: string, id: string) => `/api/chat-changes/saved/${id}/undo`, false],
-  ] as const) test(`Undo ${where} asks before the hidden words take the place of a value`, async () => {
+  ] as const) test(`Undo ${where} asks first where there is a value now`, async () => {
     const mai = at.contact('Mai');
     asWritten(() => at.store.changeRecord(mai, { phone: '[redacted]' }, { phone: at.data(mai).phone ?? null }));
     const { items: [item] } = await tell(mai, 'Mai', 'Phone', '555 0144');

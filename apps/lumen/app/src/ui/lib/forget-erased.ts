@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import type { Erased } from '../../data/erase-types';
 import { forgetBubbleFiles } from '../bubble';
 import { forgetErasedWords } from '../components/conversation-session';
+import { forgetKept } from '../components/undo-kept';
 import { forgetErasedSpoken } from '../spoken';
 import { forgetErasedItems } from '../window-chat';
 import { forgetDiagrams } from './diagrams';
@@ -29,6 +30,7 @@ export async function forgetErased(client: QueryClient, erased: Erased) {
   forgetErasedSpoken(erased.chats);
   forgetBubbleFiles(erased.records);
   forgetErasedItems(erased);
+  forgetKept();
   for (const id of erased.records) {
     recordDrafts.drop(id);
     recordDrafts.drop(`fact:${id}`);

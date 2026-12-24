@@ -44,9 +44,9 @@ test('nothing is said to stay here unless the answer, the index and the backgrou
   set({ 'embeddings.provider': GOOGLE.provider, 'embeddings.model': GOOGLE.model, 'embeddings.cloud': JSON.stringify(GOOGLE) });
   const index = await goes(['document']);
   expect(index.receivers).toEqual([{ label: expect.stringContaining('Google'), place: 'cloud', uses: ['search'] }]);
-  expect(words(index)).toMatch(/^The text in them goes to Google[^(]* \(search\)\./);
+  expect(words(index)).toMatch(/^The text in them goes to Google[^(]* \(search\), with anything added to it in Library\./);
   expect(words(index)).not.toContain('nothing goes');
-  expect(words(index, 'vi')).toMatch(/^Nội dung chữ trong tệp được gửi tới Google[^(]* \(tìm kiếm\)\./);
+  expect(words(index, 'vi')).toMatch(/^Chữ trong tệp và phần đã thêm trong Library được gửi tới Google[^(]* \(tìm kiếm\)\./);
 });
 
 test('an index that is only being built counts too, and one nobody agreed to does not', async () => {
@@ -61,7 +61,7 @@ test('with a cloud model that answers, the index and the background are named as
   set({ 'mind.ai': 'true', 'default.ask.provider': 'anthropic', 'default.ask.model': 'claude-sonnet-5-6' });
   const { receivers } = await goes(['document'], 'openai', 'gpt-6.3-astra');
   expect(receivers.map(({ uses }) => uses)).toEqual([['answer'], ['search'], ['reading']]);
-  expect(words({ receivers, files: [{ picture: false, part: 'text' }], reads: false })).toMatch(/goes to OpenAI \(answer\), Google[^(]* \(search\), and Anthropic[^(]* \(background reading\)\./);
+  expect(words({ receivers, files: [{ picture: false, part: 'text' }], reads: false })).toMatch(/goes to OpenAI \(answer\), Google[^(]* \(search\), and Anthropic[^(]* \(background reading\), with anything added to it in Library\./);
   // One who gets it for two reasons is named once.
   expect((await goes(['document'], 'anthropic', 'claude-sonnet-5-6')).receivers.map(({ uses }) => uses)).toEqual([['answer', 'reading'], ['search']]);
   set({ 'mind.ai': 'false' });
@@ -119,7 +119,7 @@ test('the row names who gets the picture itself, and does not call that only a n
   // The index for search only gets the name.
   expect(words({ ...one, receivers: [...one.receivers, { label: 'Google', place: 'cloud', uses: ['search'] }] })).toContain('Only the names go to Google (search).');
   expect(words({ ...one, receivers: [] })).toStartWith('The model on this computer looks at the picture. With this question, nothing goes to the internet.');
-  expect(words(await setup({}, false, true).of([waiting, waiting, 'document']))).toStartWith('The pictures and their names go to Anthropic. It gets a smaller copy without place, date or camera. The text in them goes to Anthropic (answer).');
+  expect(words(await setup({}, false, true).of([waiting, waiting, 'document']))).toStartWith('The pictures and their names go to Anthropic. It gets a smaller copy without place, date or camera. The text in them goes to Anthropic (answer), with anything added to it in Library.');
   // Without a picture nobody is asked whether the model sees.
   expect((await setup({}, false, true).of(['document'])).pictures).toBeUndefined();
 });

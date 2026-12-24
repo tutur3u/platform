@@ -10,6 +10,7 @@ import { FileNote, FileText } from '../files/file-preview';
 import { SavedTable } from '../files/file-table';
 import { PdfView } from '../files/pdf-view';
 import { PictureView } from '../files/picture-view';
+import { useWordsView } from '../files/words-view';
 
 const PICTURES = new Set(['png', 'jpg', 'jpeg', 'webp']);
 const VIDEOS: Record<string, string> = { mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' };
@@ -35,9 +36,11 @@ export function PackFile({ pack, path }: { pack: string; path: string }) {
 function Words({ pack, path }: { pack: string; path: string }) {
   const { t, errorMessage } = useI18n();
   const { data, error } = useQuery(sampleTextQuery(pack, path));
+  const view = useWordsView({ text: data?.text ?? '', name: nameOf(path), cut: false });
   if (error) return <FileNote text={error instanceof ApiError && error.code === 'data_file_format' ? t('samples.pack.noPreview') : errorMessage(error)} />;
   if (!data) return <FileNote text="" />;
   if (!data.text.trim()) return <FileNote text={t('files.noText')} />;
+  if (view) return view;
   return <><FileText text={data.text} label={nameOf(path)} />{WORDS_ONLY.has(extensionOf(path)) && <p className="pack-file-note">{t('files.textOnly')}</p>}</>;
 }
 

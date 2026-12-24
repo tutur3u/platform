@@ -2,12 +2,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Repeat, X } from '@tuturuuu/icons/lucide';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useMemo } from 'react';
+import type { Keep } from '../../chat-changes/added-since';
 import { repeatsIn, saysWhat, taskTitle } from '../../domain/repeat-words';
 import { api } from '../api';
 import { useI18n } from '../i18n';
-import { useCreateRecords, useDeleteRecords } from '../queries';
+import { useCreateRecords, useUndoNew } from '../queries';
 import { localDay } from '../routes/tasks/model';
 import { Small } from './record-guidance-row';
+import { sayKept } from './undo-kept';
 import { RepeatAnswers, RepeatNote, RepeatTask, useRepeats } from './repeat';
 
 const answersQuery = { queryKey: ['repeats', 'answers'], queryFn: () => api<{ keys: string[] }>('/api/repeats/answers') };
@@ -23,7 +25,7 @@ function Offer({ id, found }: { id: string; found: ReturnType<typeof repeatsIn>[
   const repeats = useRepeats();
   const client = useQueryClient();
   const create = useCreateRecords('default-tasks');
-  const remove = useDeleteRecords();
+  const back = useUndoNew();
   const answers = useQuery(answersQuery);
   const failed = (error: unknown) => { toast.error(errorMessage(error)); };
   const answer = useMutation({
@@ -34,11 +36,16 @@ function Offer({ id, found }: { id: string; found: ReturnType<typeof repeatsIn>[
   const busy = create.isPending || answer.isPending;
   const title = taskTitle(found);
   const { rule, ask } = found;
+  const takeBack = (id: string, keep?: Keep) => back.mutate({ id, keep }, {
+    // Offered again, a task that stays would soon be there twice.
+    onSuccess: ({ kept }) => { if (kept) toast.success(t('undoKept.partly')); else answer.mutate(true); },
+    onError: (error) => { if (!sayKept(error, (keep) => takeBack(id, keep))) failed(error); },
+  });
   const add = (name: string, repeat: string) => create.mutate([{ title: name, status: 'todo', repeat }], {
     onError: failed,
     onSuccess: ([task]) => {
       answer.mutate(false);
-      toast.success(t('guidance.taskAdded'), { action: { label: t('app.undo'), onClick: () => remove.mutate([task!.id], { onSuccess: () => answer.mutate(true), onError: failed }) } });
+      toast.success(t('guidance.taskAdded'), { action: { label: t('app.undo'), onClick: () => takeBack(task!.id) } });
     },
   });
   return (

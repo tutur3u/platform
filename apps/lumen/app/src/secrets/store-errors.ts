@@ -55,9 +55,14 @@ export const keyChanged = () =>
   new LumenError('key_changed', 409, 'The saved key changed just before it was used, so nothing was sent. Try again.');
 
 /** Failures from before a request could be sent: they cost nothing, and only the key is in the way. */
-const UNSENT = new Set(['key_denied', 'key_waiting', 'key_changed', 'key_unavailable', 'keychain_unavailable', 'key_removal_pending']);
+const UNSENT = new Set(['key_denied', 'key_waiting', 'key_changed', 'key_unavailable', 'keychain_unavailable', 'key_removal_pending', 'own_key_unreadable']);
 export const stoppedByKey = (code: string) => UNSENT.has(code);
 
+/** What the project's own key is kept in cannot be read. No other key takes its place without a press of the person. */
+export const ownKeyUnreadable = () =>
+  new LumenError('own_key_unreadable', 409, 'The own key of this project cannot be read, so nothing was sent and no other key was used in its place.');
+
+export const isKeychainOff = (error: unknown) => error instanceof LumenError && error.code === 'keychain_off';
 export const keychainOff = () =>
   new LumenError(
     'keychain_off',

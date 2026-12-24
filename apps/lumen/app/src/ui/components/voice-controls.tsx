@@ -3,22 +3,30 @@ import { Button } from '@tuturuuu/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@tuturuuu/ui/dialog';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { SWITCHES } from '../../switches';
 import type { LocalSpeechStatus } from '../../voice/local-catalog';
 import { dictationKeys } from '../dictation';
 import { useI18n } from '../i18n';
+import { offerKeyboard } from '../chat-keyboard';
 import { voiceShown } from '../lib/voice-shown';
 import { reader } from '../reader';
-import { closeTalk, dictate as record, dictating, guardOpened, type HeldTalk, type Kept, type KeptTalk, keepSpoken, showSpoken, spokenIn, useSpoken } from '../spoken';
+import { closeTalk, dictate as record, dictating, guardOpened, type HeldTalk, type Kept, type KeptTalk, keepSpoken, placeWords, showSpoken, spokenIn, useSpoken } from '../spoken';
+import type { TalkPlace } from '../talk-place';
 import { useLocalSpeech } from '../voice-local-api';
 import { microphoneNote, voicePreferences } from '../voice-preferences';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './single-line-menu';
 import { windowOpen } from './dictation-bar';
+import { TalkInChat } from './talk-in-chat';
 import { VoiceChat } from './voice-chat';
 import { VoiceDictation } from './voice-dictation';
 import './dictation-bar.css';
 
 /** Long enough to be read after the window has gone. */
 const FRESH_MS = 8_000;
+/** From this length on, in seconds, a recording stays when its window is closed. */
+const DEAR = 20;
+/** The keyboard is in a box of a question card. What is said must not go into the message instead, unseen. */
+const inCard = () => { const at = document.activeElement; return Boolean(at?.matches('textarea, input') && at.closest('.ask-question')); };
 /** True for a moment once the model chosen for dictating has come onto this Mac, whichever window asked for it. */
 function useFresh(status: LocalSpeechStatus | undefined, open: boolean) {
   const [fresh, setFresh] = useState(false);
@@ -39,6 +47,7 @@ function useFresh(status: LocalSpeechStatus | undefined, open: boolean) {
 
 type VoiceProps = {
   threadId: string;
+  place?: TalkPlace;
   /** The memories or the skill of the chat changed and nobody has looked at them yet. */
   review: boolean;
   room: number; disabled: boolean; onText: (text: string) => void;
@@ -46,11 +55,12 @@ type VoiceProps = {
 
 /**
  * Dictate and Talk, for the chat composer. `onText` puts words into the unsent message. With a model on
- * this Mac, Dictate records at once in the bar above; everything else is asked in a window first.
+ * this Mac, Dictate records at once in the bar above; everything else is asked in a window first. A talk takes the
+ * place of the question box, where there is a `place` for it. Nothing else can start one.
  */
 export const VoiceControls = (props: VoiceProps) => voiceShown() ? <Controls {...props} /> : null;
 
-function Controls({ threadId, review, room, disabled, onText }: VoiceProps) {
+function Controls({ threadId, place, review, room, disabled, onText }: VoiceProps) {
   const { t } = useI18n();
   const [mode, setMode] = useState<'dictate' | 'talk'>();
   const [note, setNote] = useState(false);
@@ -62,9 +72,20 @@ function Controls({ threadId, review, room, disabled, onText }: VoiceProps) {
   const speech = useLocalSpeech();
   const [fresh, setFresh] = useFresh(speech.status.data, mode !== undefined);
   const busy = useSpoken(threadId).dictations.length > 0;
-  const leave = () => { setMode(undefined); setKept(undefined); };
+  const inChat = SWITCHES.talkInChat && mode === 'talk' && Boolean(place?.dock);
+  const leave = () => {
+    setMode(undefined);
+    setKept(undefined);
+    // The question box is there again, for whoever did not go on to something else.
+    if (inChat) setTimeout(() => offerKeyboard(box.current?.closest('.chat-composer')?.querySelector('textarea') ?? null), 50);
+  };
+  const close = () => { keeping.current = kept ? 'keep' : 'closed'; leave(); };
   const done = () => { keeping.current = 'done'; leave(); };
-  const keep = (item: Kept) => { if (keeping.current === 'keep') keepSpoken(threadId, item); };
+  const keep = (item: Kept) => {
+    // X or Escape can be a slip, and a long recording cannot be said again.
+    if (keeping.current === 'keep' || (keeping.current === 'closed' && item.clip?.take && (item.clip.seconds ?? 0) >= DEAR)) keepSpoken(threadId, item);
+    else if (keeping.current === 'closed') item.clip?.done?.();
+  };
   /** For a talk, which can still be saving its last answer when its window is gone. */
   const hold = (item: KeptTalk): HeldTalk => {
     const how = keeping.current;
@@ -92,7 +113,7 @@ function Controls({ threadId, review, room, disabled, onText }: VoiceProps) {
     // While it waited, the person can have let go, pressed again, opened a window or left.
     if (gone.current || asked.current !== press) return;
     asked.current = undefined;
-    if (latest.current.disabled || latest.current.open || windowOpen()) return;
+    if (latest.current.disabled || latest.current.open || windowOpen() || inCard()) return;
     const ready = status?.supported && status.models.find((model) => model.id === engine)?.downloaded;
     if (engine === 'cloud' || !ready) open('dictate');
     else record(threadId, engine);
@@ -103,11 +124,15 @@ function Controls({ threadId, review, room, disabled, onText }: VoiceProps) {
   latest.current = { dictate, show, disabled, open: Boolean(mode), early: t('voice.heldTooShort') };
   // Its row is gone while its window is open, but closing the page still asks.
   useEffect(() => kept && guardOpened(), [kept]);
-  useEffect(() => showSpoken(threadId, (item) => latest.current.show(item)), [threadId]);
+  useEffect(() => showSpoken(threadId, (item) => {
+    // Undo of an earlier one can come while a talk is on. It waits, and does not end that.
+    if (latest.current.open) keepSpoken(threadId, item);
+    else latest.current.show(item);
+  }), [threadId]);
   useEffect(() => {
     const keys = dictationKeys({
       active: () => Boolean(asked.current) || Boolean(dictating(threadId)),
-      start: () => { if (!latest.current.disabled && !latest.current.open && !windowOpen()) void latest.current.dictate(); },
+      start: () => { if (!latest.current.disabled && !latest.current.open && !windowOpen() && !inCard()) void latest.current.dictate(); },
       stop: () => { if (asked.current) asked.current = undefined; else dictating(threadId)?.stop(); },
       letGo: () => {
         if (asked.current || dictating(threadId)?.current()?.name === 'opening') toast.info(latest.current.early, { position: 'top-center' });
@@ -137,7 +162,8 @@ function Controls({ threadId, review, room, disabled, onText }: VoiceProps) {
           <DropdownMenuItem onSelect={() => open('talk')}><AudioLines />{t('voice.talk')}</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <Dialog open={Boolean(mode)} onOpenChange={(next) => { if (!next) { keeping.current = kept ? 'keep' : 'closed'; leave(); } }}>
+      {inChat && place && <TalkInChat threadId={threadId} place={place} review={review} note={note} kept={kept?.mode === 'talk' ? kept : undefined} room={room} disabled={disabled} onText={onText} onHold={hold} leave={leave} close={close} done={done} />}
+      <Dialog open={Boolean(mode) && !inChat} onOpenChange={(next) => { if (!next) close(); }}>
         {/* A stray click outside must not drop a recording or a talk. */}
         <DialogContent className="max-h-[90dvh] overflow-y-auto" onInteractOutside={(event) => event.preventDefault()}
           onCloseAutoFocus={(event) => { if (fresh) { event.preventDefault(); box.current?.closest('.chat-composer')?.querySelector('textarea')?.focus(); } }}>
@@ -147,7 +173,7 @@ function Controls({ threadId, review, room, disabled, onText }: VoiceProps) {
           </DialogHeader>
           {note && <p role="note" className="text-sm">{t('voice.micNote')}</p>}
           {mode === 'talk' && <VoiceChat threadId={threadId} review={review} kept={kept?.mode === 'talk' ? kept : undefined} room={room} disabled={disabled} onText={onText} onHold={hold} leave={leave} done={done} />}
-          {mode === 'dictate' && <VoiceDictation kept={kept?.mode === 'dictate' ? kept : undefined} room={room} disabled={disabled} onText={onText} onKeep={keep} onReady={done} leave={leave} done={done} />}
+          {mode === 'dictate' && <VoiceDictation kept={kept?.mode === 'dictate' ? kept : undefined} disabled={disabled} onText={(text) => { if (text.length > room) placeWords(threadId, text); else onText(text); }} onKeep={keep} onReady={done} onRecord={(model) => { done(); record(threadId, model); }} leave={leave} done={done} />}
         </DialogContent>
       </Dialog>
     </div>

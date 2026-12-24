@@ -15,5 +15,12 @@ export const SWITCHES: Readonly<Record<Switch, boolean>> = {
   nextQuestions: true,
   /** A missing field or choice is added while filling in a record. Off: in the dataset's own window, as before. */
   growInPlace: true,
+  /**
+   * Dictation of any length, and recordings that are kept. Off: Google gets at most five minutes, held in the page, and
+   * nothing that was said is written to the disk.
+   */
+  voiceKeep: false,
+  /** A talk stands in its chat. Off: in a window of its own. Both make the same requests. */
+  talkInChat: false,
 };
-export type Switch = 'nativeFiles' | 'pdfPages' | 'opening' | 'packSave' | 'nextQuestions' | 'growInPlace';
+export type Switch = 'nativeFiles' | 'pdfPages' | 'opening' | 'packSave' | 'nextQuestions' | 'growInPlace' | 'voiceKeep' | 'talkInChat';

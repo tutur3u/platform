@@ -4,9 +4,10 @@ import type { Apply, Guidance, Undo } from '../guidance/types';
 import type { FinderModel } from '../review/types';
 import { api } from './api';
 import { useOpenChat } from './chat-api';
+import { sayKept } from './components/undo-kept';
 import { useDates } from './components/date-text';
 import { useI18n } from './i18n';
-import { putBack } from './lib/put-back';
+import { kept, putBack } from './lib/put-back';
 import { useEffect, useState } from 'react';
 import { useMindChanged } from './mind-api';
 
@@ -22,6 +23,29 @@ export const guidanceQuery = (id: string) => queryOptions({
 
 const UNDO_MS = 10_000;
 const DWELL_MS = 1_500;
+
+/** What was done to a record, and what takes it back. */
+interface Done { id: string; done: string; undo: Undo | null }
+
+/** Says what was done, with Undo. */
+function useDone(onMutate?: () => void) {
+  const { t, errorMessage } = useI18n();
+  const changed = useMindChanged();
+  const undo = useMutation({
+    mutationFn: ({ id, undo: body }: Done) => putBack(t, `${path(id)}/undo`, body),
+    onSuccess: (_, { undo: body }) => toast.success(t(body && 'keep' in body && body.keep ? 'undoKept.partly' : 'mind.undone')),
+    onError: (error, what) => {
+      const body = what.undo;
+      if (body?.do === 'task' && sayKept(error, (keep) => undo.mutate({ ...what, undo: { ...body, keep } }))) return;
+      if (kept(error)) say(what, errorMessage(error)); else toast.error(errorMessage(error));
+    },
+    onMutate, onSettled: changed,
+  });
+  function say(what: Done, more?: string) {
+    toast.success(what.done, what.undo ? { duration: UNDO_MS, description: more, action: { label: t('app.undo'), onClick: () => undo.mutate(what) } } : undefined);
+  }
+  return { say, undoing: undo.isPending };
+}
 
 /** What a record's guidance offers, and every answer to it. Each accepted or dismissed item can be taken back. */
 export function useGuidance(id: string) {
@@ -52,14 +76,10 @@ export function useGuidance(id: string) {
   }, [id, which, mutate]);
   const here = generate.variables?.to === id && !generate.variables.auto;
   const failed = (error: unknown) => { toast.error(errorMessage(error)); };
-  const undo = useMutation({
-    mutationFn: (body: Undo) => putBack(t, `${path(id)}/undo`, body),
-    onSuccess: () => toast.success(t('mind.undone')),
-    onMutate, onError: failed, onSettled: changed,
-  });
+  const { say, undoing } = useDone(onMutate);
   const apply = useMutation({
-    mutationFn: ({ body }: { body: Apply; done: string }) => api<{ undo: Undo | null; next?: string | null }>(`${path(id)}/apply`, { method: 'POST', body }),
-    onSuccess: ({ undo: back, next }, { done }) => toast.success(next ? t('repeat.doneNext', { when: dates.full(next) }) : done, back ? { duration: UNDO_MS, action: { label: t('app.undo'), onClick: () => undo.mutate(back) } } : undefined),
+    mutationFn: ({ to, body }: { to: string; body: Apply; done: string }) => api<{ undo: Undo | null; next?: string | null }>(`${path(to)}/apply`, { method: 'POST', body }),
+    onSuccess: ({ undo, next }, { to, done }) => say({ id: to, done: next ? t('repeat.doneNext', { when: dates.full(next) }) : done, undo }),
     onMutate, onError: failed, onSettled: changed,
   });
   const dismiss = useMutation({
@@ -76,8 +96,8 @@ export function useGuidance(id: string) {
     asking: generate.isPending && here ? generate.variables.model : null,
     /** Why a request could not be started. One that started and failed is on the record itself. */
     refused: generate.isError && here ? { error: generate.error, model: generate.variables.model } : null,
-    query, busy: apply.isPending || dismiss.isPending || undo.isPending,
-    apply: (body: Apply, done: string) => apply.mutate({ body, done }),
+    query, busy: apply.isPending || dismiss.isPending || undoing,
+    apply: (body: Apply, done: string) => apply.mutate({ to: id, body, done }),
     dismiss: (key: string) => dismiss.mutate({ keys: [key] }),
     /** Not shown again, whatever changes. */
     dismissForGood: (key: string) => dismiss.mutate({ keys: [key], good: true }),
@@ -92,14 +112,11 @@ export function useRepeatDay() {
   const { t, errorMessage } = useI18n();
   const changed = useMindChanged();
   const failed = (error: unknown) => { toast.error(errorMessage(error)); };
-  const undo = useMutation({
-    mutationFn: ({ id, body }: { id: string; body: Undo }) => putBack(t, `${path(id)}/undo`, body),
-    onSuccess: () => toast.success(t('mind.undone')), onError: failed, onSettled: changed,
-  });
+  const { say } = useDone();
   return useMutation({
     mutationFn: ({ id, at, to }: { id: string; at: string; to?: string }) =>
       api<{ undo: Undo | null }>(`${path(id)}/apply`, { method: 'POST', body: { do: 'repeat', record: id, act: to ? 'move' : 'skip', at, to } satisfies Apply }),
-    onSuccess: ({ undo: back }, { id, to }) => toast.success(t(to ? 'repeat.moved' : 'repeat.skipped'), back ? { duration: UNDO_MS, action: { label: t('app.undo'), onClick: () => undo.mutate({ id, body: back }) } } : undefined),
+    onSuccess: ({ undo }, { id, to }) => say({ id, done: t(to ? 'repeat.moved' : 'repeat.skipped'), undo }),
     onError: failed, onSettled: changed,
   });
 }

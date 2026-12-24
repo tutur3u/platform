@@ -1,8 +1,11 @@
 # Releases
 
 The **Release Lumen** workflow in this repository builds a version from `main`.
-It compiles the executables and the Mac app without credentials. A second job
-signs the Mac app, sends it to Apple for notarization and verifies the result.
+It compiles the executables and the Mac app without credentials, and runs the few tests
+that need a Mac. Beside that, Lumen's own tests run in four parts on Linux, and one more
+job waits for the checks of that commit on `main`: tests, types, style, security and code
+scan. When all of them are green, the Mac app is signed, sent to Apple for notarization
+and verified.
 Each version is published in this repository as its own `lumen-vX.Y.Z` release. The
 small [lumen-latest](https://github.com/tutur3u/platform/releases/tag/lumen-latest)
 release names the newest version for installers and installed copies. Lumen never
@@ -11,6 +14,13 @@ reads `releases/latest`, which belongs to the other products in this repository.
 The same files go to `https://tuturuuu.com/lumen/download/X.Y.Z/`. The download page
 links to `https://tuturuuu.com/lumen/download/latest/`, which gives out the version
 that `latest.json` there names. Both places belong to every release.
+
+The installers take everything from GitHub.
+
+Installed copies ask `latest.json` first. They go to GitHub when it names nothing newer,
+and when an address does not answer, is too slow or delivers something that fails a
+check. They take all files of one attempt from one place and check them alike. Change
+`latest.json` last, once every file of the version is in place.
 
 | File | For |
 | --- | --- |
@@ -24,12 +34,16 @@ that `latest.json` there names. Both places belong to every release.
 To release, raise `version` in `package.json` and add it to the changelog view.
 Published versions are never replaced. Fix a problem in a new version.
 
-Download the workflow's `lumen-release-vX.Y.Z` artifact and publish it from the
-repository root, naming the commit it was built from:
+When the whole run is green, download its `lumen-release-vX.Y.Z` artifact and publish
+it from the repository root, naming the commit and the number of the run:
 
 ```sh
-node scripts/lumen-release/publish.mjs path/to/lumen-release COMMIT
+gh run download RUN --name lumen-release-vX.Y.Z --dir path/to/lumen-release
+node scripts/lumen-release/publish.mjs path/to/lumen-release COMMIT RUN
 ```
+
+It refuses a run that is not green, lacks a job or belongs to another commit, and files
+that this run did not make.
 
 Then copy it to our own storage. `scripts/lumen-packs/downloads.upload.mjs` takes the
 published files with their signature, checks them, reads every stored file back and

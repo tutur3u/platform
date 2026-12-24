@@ -23,9 +23,9 @@ export function chatFileRoutes(files: ChatFiles, goes: FileGoes, saved: () => vo
     {
       method: 'GET', path: '/api/chat-files/goes',
       handle: ({ query }) => {
-        const [provider, names] = [query.get('provider'), query.getAll('file')];
-        if (names.length > FILE_LIMITS.files || names.some((name) => name.length > 200)) throw new LumenError('invalid_request');
-        return goes.of(provider ? { provider, model: query.get('model') ?? '' } : null, names);
+        const [provider, names, times] = [query.get('provider'), query.getAll('file'), query.getAll('asked')];
+        if (names.length > FILE_LIMITS.files || names.some((name) => name.length > 200) || times.length > names.length || times.some((time) => !/^\d{0,15}$/.test(time))) throw new LumenError('invalid_request');
+        return goes.of(provider ? { provider, model: query.get('model') ?? '' } : null, names, times.map((time) => time ? Number(time) : undefined));
       },
     },
     { method: 'GET', path: '/api/chat-files/view/:id', handle: ({ params, signal }) => files.view(params.id!, signal) },

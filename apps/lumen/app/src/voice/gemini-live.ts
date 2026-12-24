@@ -158,8 +158,10 @@ export function geminiLive({ fetch: fetcher, address = GOOGLE, pauses = RETRY_MS
     };
     const send = (event: ClientEvent) => { connection?.send(event).catch(() => {}); };
     const answer = (event: () => ClientEvent) => {
-      if (connection) connection.send(event()).catch(() => { waiting.push(event); });
-      else waiting.push(event);
+      if (!connection) return void waiting.push(event);
+      const made = event();
+      // Asking for it can end the talk. Then Google gets nothing more.
+      if (!closed) connection.send(made).catch(() => { waiting.push(event); });
     };
 
     /** Reads one connection to its end. True: the session goes on, so it can be taken up again. */

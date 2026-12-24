@@ -33,6 +33,8 @@ export interface ChatFile {
   record?: string;
   /** The original it was saved as. Only this one goes. */
   original?: string;
+  /** When the stored question it comes from was asked. */
+  asked?: number;
 }
 export type AddProblem = { key: FileProblem | 'files.most'; name: string };
 
@@ -176,7 +178,8 @@ export const officeQuery = (from: { id: string; name: string; file?: File; /** W
     : api<OfficeFile>(from.address ?? `/api/chat-files/view/${encodeURIComponent(from.id)}`, { signal }),
 });
 /** The files a stored question was asked with, for writing it again. */
-export const filesOf = ({ page }: Pick<ChatTurn, 'page'>): ChatFile[] => page?.kind === 'files' ? page.records.map(({ id, title }) => ({ id, record: id, name: title })) : [];
+export const filesOf = ({ page, createdAt }: Pick<ChatTurn, 'page'> & Partial<Pick<ChatTurn, 'createdAt'>>): ChatFile[] => page?.kind === 'files'
+  ? page.records.map(({ id, title }) => ({ id, record: id, name: title, ...(createdAt !== undefined && { asked: createdAt }) })) : [];
 
 /** Without the files of records that were deleted for good. One that was never saved is the person's own. */
 export function withoutRecords(files: ChatFile[] | undefined, records: readonly string[]) {

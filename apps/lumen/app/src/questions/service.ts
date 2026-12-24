@@ -16,7 +16,7 @@ import { findAll, findingKey, leftOf, sameSubject, type Subject, subjectOf } fro
 import { countOnce, type Learned, liking, passedBy, shownOn } from './learned';
 import { PLANS } from './plans';
 import { TooLong } from './steps';
-import type { DataQuestion, Finding, FindingKind, QuestionRole } from './types';
+import type { DataQuestion, Finding, FindingKind, QuestionRole, TourStop } from './types';
 import { plainQuestion } from './words';
 import { QUESTIONS_FORMAT, questionRequest, readQuestions } from './write';
 
@@ -25,13 +25,15 @@ const FORM = 2;
 const UNDER = -1;
 /** Up to two about the next days, three that surprise and one about what to do next. An overview was offered by earlier builds only. */
 const MIX: Record<QuestionRole, number> = { overview: 0, now: 2, surprise: 3, next: 1 };
-const MOST = { shown: 5, from: 1_000, asked: 2_000, named: 3, seen: 3, behind: 20, removed: 200, next: 2 } as const;
+const MOST = { shown: 5, from: 1_000, asked: 2_000, named: 3, seen: 3, behind: 20, removed: 200, next: 2, tour: 6, lines: 4 } as const;
 /** Kinds that say what is still to do or to settle. */
 const NEXT = new Set(['empty', 'unanswered', 'conflict', 'missing']);
 
 interface Item extends DataQuestion { role: QuestionRole; /** The findings it was made from. */ keys: string[]; /** What they are about. */ about?: Subject[]; /** Records beside them that may hold the answer. They go along when it is asked. */ near?: string[]; /** Those it was also made from, beyond the most that go along. Always there when those are as many as can be, also when it is empty. */ rest?: string[] }
 interface Kept { form: number; locale: Locale; /** When its records were read. */ at: number; /** Records whose own time lies after that, because a clock was wrong. */ later?: Later; items: Item[]; /** Those the person took away and where each stood, the newest first. */ removed?: { item: Item; place: number }[]; /** Offered earlier, the newest first. */ before?: (Pick<Item, 'text' | 'from' | 'near' | 'about'> & { sign?: string })[]; /** Offered under an answer, the newest first. */ after?: Item[]; /** The findings a model was asked about last, and how the records were then. It is not asked again for either. */ worded?: string; state?: string; /** The findings a request failed for. */ failed?: string; model?: string; learned?: Learned }
 type Later = Record<string, number>;
+/** A question that could be shown, and when its records were read. */
+interface Offer { item: Item; at: number; later?: Later }
 type Known = Pick<Doc, 'id' | 'title' | 'file'>;
 interface Found { found: Finding[]; docs: Known[]; at: number; later: Later; state: string; erasures: string; locale: Locale }
 /** What was found last in each project. It holds lines of records, so erasing one empties it at once. */
@@ -161,32 +163,81 @@ export class DataQuestions {
     const scope = JSON.parse(turn.scope) as ChatScope;
     const read = new Set((JSON.parse(turn.sources) as { id: string }[]).map(({ id }) => id));
     if (scope.kind === 'records' || !read.size) return [];
-    const last = this.last?.locale === locale && this.last.erasures === this.store.erasures ? this.last : undefined;
+    const { offers, open } = this.unasked(kept, scope.kind === 'collections' ? scope.ids : undefined);
+    const share = ({ from }: Item) => from.filter((id) => read.has(id)).length / from.length;
+    const order = this.order();
+    const picked: Item[] = [];
+    for (const offer of offers.filter(({ item }) => share(item) > 0).sort((a, b) => share(b.item) - share(a.item) || order(b.item) - order(a.item))) {
+      if (picked.length === MOST.next) break;
+      if (open(offer, picked)) picked.push(offer.item);
+    }
+    this.offerToo(kept, picked);
+    return picked.map(given);
+  }
+
+  /**
+   * A walk through what stands out: one question for each kind of finding, with the lines it was seen in. It holds only what was
+   * counted already and what nobody asked or took away. Nothing is sent, and what is offered is kept as under an answer.
+   */
+  tour(locale: Locale, collections?: readonly string[]): TourStop[] {
+    const kept = this.kept();
+    if (kept?.locale !== locale) return [];
+    const { offers, open, last } = this.unasked(kept, collections);
+    const order = this.order();
+    const picked: Item[] = [];
+    for (const offer of offers.sort((a, b) => order(b.item) - order(a.item))) {
+      if (picked.length === MOST.tour) break;
+      if (open(offer, picked)) picked.push(offer.item);
+    }
+    this.offerToo(kept, picked);
+    const titles = new Map(last?.docs.map(({ id, title }) => [id, title.trim().slice(0, 80)]));
+    const place = this.store.db.query('SELECT r.collection_id AS id FROM records r JOIN collections c ON c.id = r.collection_id AND c.deleted = 0 WHERE r.deleted = 0 AND ' + AS_READ + ' AND r.id = ?3');
+    return picked.flatMap((item) => {
+      const kind = item.about?.[0]?.kind;
+      if (!kind) return [];
+      const quotes = (last?.found ?? []).filter((finding) => item.keys.includes(findingKey(finding))).flatMap((finding) => finding.quotes);
+      const lines = quotes.filter(({ text }, at) => text && quotes.findIndex((other) => other.text === text) === at).flatMap(({ record, text }) => {
+        const collection = (place.get(last!.at, JSON.stringify(last!.later), record) as { id: string } | null)?.id;
+        return collection && (!collections || collections.includes(collection)) ? [{ record, collection, title: titles.get(record) ?? '', text }] : [];
+      });
+      // One line of each record goes before a second one, because what several files show together is what nobody sees in one.
+      const first = lines.filter(({ record }, at) => lines.findIndex((line) => line.record === record) === at);
+      const shown = [...first, ...lines.filter((line) => !first.includes(line))].slice(0, MOST.lines);
+      return [{ kind, question: given(item), lines: lines.filter((line) => shown.includes(line)) }];
+    });
+  }
+
+  /** What could still be asked: the questions of the list and those about everything else that was found. `open` says whether one is news beside those picked before it. */
+  private unasked(kept: Kept, collections?: readonly string[]) {
+    const last = this.last?.locale === kept.locale && this.last.erasures === this.store.erasures ? this.last : undefined;
     const make = maker(last?.docs ?? []);
-    const plain = plainOnes(last?.found ?? [], locale).map(({ role, text, findings }) => make(role, text, [...new Set(findings.flatMap(({ records }) => records))], findings, findings.some(({ part }) => part), findings.flatMap(({ near }) => near)));
+    const plain = plainOnes(last?.found ?? [], kept.locale).map(({ role, text, findings }) => make(role, text, [...new Set(findings.flatMap(({ records }) => records))], findings, findings.some(({ part }) => part), findings.flatMap(({ near }) => near)));
     const asked = this.asked();
     const said = new Set(asked.flatMap((question) => [fold(question).join(' '), signOf(question)]));
     const removed = (kept.removed ?? []).map(({ item }) => item);
     // What a question was about that somebody asked is no news, in whatever words.
     const known = [...removed, ...[...kept.items, ...kept.after ?? [], ...(kept.before ?? []).map((one) => ({ ...one, text: one.sign ?? one.text }))].filter(({ text }) => said.has(fold(text).join(' ')))].flatMap(({ about = [] }) => about);
     const away = new Set(removed.flatMap(({ keys }) => keys));
-    const share = ({ from }: Item) => from.filter((id) => read.has(id)).length / from.length;
     const inside = this.store.db.query('SELECT count(*) AS n FROM records r JOIN collections c ON c.id = r.collection_id AND c.deleted = 0 WHERE r.deleted = 0 AND ' + AS_READ + ' AND r.id IN (SELECT value FROM json_each(?3)) AND (?4 IS NULL OR r.collection_id IN (SELECT value FROM json_each(?4)))');
-    const readable = (item: Item, at: number, later: Later = {}) => (scope.kind !== 'collections' || allKnown(item)) && (inside.get(at, JSON.stringify(later), JSON.stringify(madeFrom(item)), scope.kind === 'collections' ? JSON.stringify(scope.ids) : null) as { n: number }).n === madeFrom(item).length;
+    const readable = ({ item, at, later = {} }: Offer) => (!collections || allKnown(item)) && (inside.get(at, JSON.stringify(later), JSON.stringify(madeFrom(item)), collections ? JSON.stringify(collections) : null) as { n: number }).n === madeFrom(item).length;
+    const offers: Offer[] = [...this.live().filter(({ role }) => role !== 'overview').map((item) => ({ item, at: kept.at, later: kept.later })), ...plain.map((item) => ({ item, at: last!.at, later: last!.later }))];
+    const open = (offer: Offer, picked: readonly Item[]) => {
+      const { text, about = [], keys } = offer.item;
+      if (keys.some((key) => away.has(key)) || about.some((one) => known.some((other) => sameSubject(other, one)) || picked.some((other) => other.about?.some(({ kind }) => kind === one.kind)))) return false;
+      return !asked.some((other) => alike(other, text)) && ![...removed, ...picked].some((other) => alike(other.text, text)) && readable(offer);
+    };
+    return { offers, open, last };
+  }
+
+  private order() {
     const rank = this.rank();
-    const order = ({ keys, about = [] }: Item) => rank(keys, about.map(({ kind }) => kind));
-    const picked: Item[] = [];
-    const offers = [...this.live().filter(({ role }) => role !== 'overview').map((item) => ({ item, at: kept.at, later: kept.later })), ...plain.map((item) => ({ item, at: last!.at, later: last!.later }))];
-    for (const { item, at, later } of offers.filter((offer) => share(offer.item) > 0).sort((a, b) => share(b.item) - share(a.item) || order(b.item) - order(a.item))) {
-      const { text, about = [], keys } = item;
-      if (picked.length === MOST.next) break;
-      if (keys.some((key) => away.has(key)) || about.some((one) => known.some((other) => sameSubject(other, one)) || picked.some((other) => other.about?.some(({ kind }) => kind === one.kind)))) continue;
-      if (asked.some((other) => alike(other, text)) || [...removed, ...picked].some((other) => alike(other.text, text)) || !readable(item, at, later)) continue;
-      picked.push(item);
-    }
+    return ({ keys, about = [] }: Item) => rank(keys, about.map(({ kind }) => kind));
+  }
+
+  /** Keeps what is offered beside the list, so that its records go along when it is asked. */
+  private offerToo(kept: Kept, picked: readonly Item[]) {
     const fresh = picked.filter(({ id }) => ![...kept.items, ...kept.after ?? []].some((item) => item.id === id));
     if (fresh.length) this.save({ ...kept, after: [...fresh, ...kept.after ?? []].slice(0, BEFORE) });
-    return picked.map(given);
   }
 
   /** Takes a question away. What it is about is not offered again, however it is worded. */

@@ -18,6 +18,7 @@ import { dispatch } from '../src/server/router';
 import { UsageStore } from '../src/usage/service';
 import { type Answer, chunk, fakeStudio, MODEL, sse } from './fake-lm-studio';
 import { PRICED, WIRE } from './fixtures/answer-wire';
+import { named } from './fixtures/named-files';
 import { memoryKeychain, temporaryHome } from './helpers';
 import { gif, gifWith, png } from './picture-files';
 
@@ -123,9 +124,9 @@ function setup({ vision = true, loaded = 32_768, bytes = 15_690_000_000, says, a
     return call<Goes>(`/api/chat-files/goes?${new URLSearchParams([['provider', provider], ['model', model], ...files.map((file) => ['file', file])])}`);
   };
   const start = (scope: ChatScope = { kind: 'all' }) => call<{ id: string }>('/api/chat', 'POST', { scope });
-  const send = async (id: string, body: object) => {
+  const send = async (id: string, body: { page?: unknown; pictures?: object } & Record<string, unknown>) => {
     const detail = await call<ChatDetail>(`/api/chat/${id}`);
-    const said = await (await call<Response>(`/api/chat/${id}/send`, 'POST', { question: 'What is on it?', provider: 'lmstudio', model: MODEL, observed: observedChat(detail), ...body })).text();
+    const said = await (await call<Response>(`/api/chat/${id}/send`, 'POST', { question: 'What is on it?', provider: 'lmstudio', model: MODEL, observed: observedChat(detail), ...body, ...(body.pictures && { pictures: named(app.store, body.page, body.pictures) }) })).text();
     const { content } = fake.state.chats.at(-1)?.messages.at(-1) ?? {};
     const parts = Array.isArray(content) ? content as { type: string; text?: string; image_url?: { url: string } }[] : [];
     return { said, words: parts.length ? parts[0]!.text! : String(content), pictures: parts.slice(1).map(({ image_url }) => image_url!.url), turn: (await call<ChatDetail>(`/api/chat/${id}`)).turns.at(-1) };

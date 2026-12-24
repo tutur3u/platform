@@ -5,7 +5,7 @@ import type { ChatScope } from '../chat/types';
 import type { RecordData } from '../domain/fields';
 import type { EventGroup } from '../mind/event-groups';
 import type { Captured, EventKind, MindEvent, MindSettings, MindStatus, Overview, ProfileKind, SeenTerms, Source } from '../mind/types';
-import type { DataQuestion } from '../questions/types';
+import type { DataQuestion, TourStop } from '../questions/types';
 import { api, ApiError } from './api';
 import { type Language, useI18n } from './i18n';
 import { forgetErased, heardErasure } from './lib/forget-erased';
@@ -43,6 +43,12 @@ export const dataQuestionsQuery = (language: Language, collections?: string[]) =
 export const nextQuestionsQuery = (language: Language, turn: string, scope: ChatScope) => queryOptions({
   queryKey: ['mind', 'questions', 'after', language, turn, scope],
   queryFn: () => api<DataQuestion[]>(`/api/mind/questions?${new URLSearchParams({ locale: language, turn })}`),
+});
+/** The walk through what stands out. It is made anew each time it is opened, and stays as it is while somebody reads. */
+export const tourQuery = (language: Language, collections?: string[]) => queryOptions({
+  queryKey: ['mind', 'questions', 'tour', language, collections],
+  queryFn: () => api<TourStop[]>(`/api/mind/questions/tour?${new URLSearchParams({ locale: language, ...(collections && { collections: collections.join(',') }) })}`),
+  staleTime: Number.POSITIVE_INFINITY, gcTime: 0,
 });
 /** Takes a question away. It can be brought back for a moment. */
 export function useRemoveQuestion() {

@@ -1,4 +1,5 @@
 import { LumenError } from '../errors';
+import type { AskPick } from '../chat-asks/types';
 import type { ActivityStep, AnswerSoFar, ChatDetail, ChatObservation, ChatStreamEvent, RunningAnswer, SentAlong, ThinkingMode } from './types';
 
 /** Answers of a chat that are written at the same time. A model on this computer has room for one. */
@@ -31,6 +32,8 @@ export interface RunJob {
   record?: string;
   /** Asked without what was tagged for it before. */
   untagged?: boolean;
+  /** What was chosen on the card it answers. */
+  answers?: AskPick[];
   /** What was sent with it, for a page that joins. */
   along: () => SentAlong;
   /** What had been deleted for good when the question came. */
@@ -99,8 +102,8 @@ class Run {
   }
 
   listed(): RunningAnswer {
-    const { chat, run, question, provider, model, mode, replace, latest, draft, record, untagged } = this.job;
-    return { chat, run, state: this.state, question, provider, model, mode, replace, latest, draft, record, untagged };
+    const { chat, run, question, provider, model, mode, replace, latest, draft, record, untagged, answers } = this.job;
+    return { chat, run, state: this.state, question, provider, model, mode, replace, latest, draft, record, untagged, answers };
   }
 
   joined(): RunEvent {

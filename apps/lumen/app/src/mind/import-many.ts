@@ -30,14 +30,20 @@ export const UNREAD = "state IN ('failed', 'skipped') AND coalesce(reason, '') !
 /** The sources files are added to by hand keep each of them in a folder of its own, so two can have one name. */
 const byHand = (path: string) => path.replace(/^[0-9a-f-]{36}\//, '');
 
+/** The files of a source that wait to be read again or are being read. Nobody can say yet that they could not be read. */
+export function unsettled(sources: Sources, id: string): ReadonlySet<string> {
+  const pending = sources.live.get(id)?.pending ?? new Set<string>();
+  const { open } = sources;
+  return open?.id === id && !pending.has(open.path) ? new Set([...pending, open.path]) : pending;
+}
+
 /** Files that could not be read, and folders that could not be opened. A file that waits to be read again is not among them. */
 function unreadCount(store: Store, sources: Sources) {
   let { n } = store.db.query(`SELECT count(*) AS n FROM mind_files WHERE ${UNREAD}`).get() as { n: number };
   for (const { id } of sources.list()) {
-    const live = sources.live.get(id);
-    n += live?.look.locked.length ?? 0;
-    const waiting = live?.pending;
-    if (waiting?.size) n -= (store.db.query(`SELECT count(*) AS n FROM mind_files WHERE source_id = ? AND ${UNREAD} AND path IN (SELECT value FROM json_each(?))`).get(id, JSON.stringify([...waiting])) as { n: number }).n;
+    n += sources.live.get(id)?.look.locked.length ?? 0;
+    const waiting = unsettled(sources, id);
+    if (waiting.size) n -= (store.db.query(`SELECT count(*) AS n FROM mind_files WHERE source_id = ? AND ${UNREAD} AND path IN (SELECT value FROM json_each(?))`).get(id, JSON.stringify([...waiting])) as { n: number }).n;
   }
   return n;
 }
@@ -68,12 +74,12 @@ export function unreadOf(store: Store, sources: Sources): UnreadSource[] {
   const added = store.db.query("SELECT id, name, path, kind FROM mind_sources WHERE kind = 'upload'").all() as Pick<UnreadSource, 'id' | 'name' | 'path' | 'kind'>[];
   return [...connected, ...added.map((source) => ({ ...source, error: null }))].map(({ id, name, path, kind, error }) => {
     const live = sources.live.get(id);
-    const waiting = live?.pending;
+    const waiting = unsettled(sources, id);
     return {
       id, name, path, kind, error: error === 'mind_truncated' ? null : error, over: live?.look.over ?? 0,
       files: [
         ...(live?.look.locked ?? []).map((folder) => ({ path: `${folder}/`, state: 'failed' as const, reason: 'mind_no_access' })),
-        ...(files.get(id) ?? []).filter((row) => !waiting?.has(row.path)).map(({ path, state, reason }) => ({ path: kind === 'upload' ? byHand(path) : path, state, reason })),
+        ...(files.get(id) ?? []).filter((row) => !waiting.has(row.path)).map(({ path, state, reason }) => ({ path: kind === 'upload' ? byHand(path) : path, state, reason })),
       ],
     };
   }).filter((source) => source.files.length || source.error || source.over);

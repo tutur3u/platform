@@ -25,7 +25,9 @@ export interface Contents { records: number; chats: number; memories: number }
 /** Deleted projects wait here with their files untouched, then everything in their folder is erased. */
 export class ProjectTrash {
   constructor(private readonly db: Database, private readonly home: string, private readonly catalog: Catalog,
-    private readonly secretsOf: (folder: string) => SecretStore, private readonly erased: (id: string) => void = () => undefined) {}
+    private readonly secretsOf: (folder: string) => SecretStore, private readonly erased: (id: string) => void = () => undefined,
+    /** Asked while the folder has its name, called once nobody can restore it. */
+    private readonly soundKey: (folder: string) => () => Promise<void> = () => async () => undefined) {}
 
   list(): DeletedProject[] {
     try {
@@ -196,7 +198,9 @@ export class ProjectTrash {
       await this.dropKeys(folder);
       // Restoring in another tab may have won while the keys were removed.
       this.find(id);
+      const forget = existsSync(join(folder, 'voice')) ? this.soundKey(folder) : undefined;
       renameSync(folder, join(dirname(folder), ERASING + item.id));
+      await forget?.();
     }
     this.save(this.list().filter((entry) => entry.id !== id));
     this.finish();

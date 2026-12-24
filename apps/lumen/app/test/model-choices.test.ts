@@ -243,6 +243,8 @@ test('a record read by itself is not sent once questions moved to another model 
   };
   const start = async (auto: boolean, moves: boolean) => {
     await save(cloud);
+    // The first cloud here is named on the page before it reads by itself.
+    app.mind.tell(app.mind.status().ai.first, true);
     const id = note();
     expect((await read(id)).auto).toBe(true);
     key = () => moves ? save(ASK) : undefined;

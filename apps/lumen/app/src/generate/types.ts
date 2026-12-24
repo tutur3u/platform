@@ -65,6 +65,10 @@ export interface TextInput {
   onDelta?: (text: string) => void;
   /** What the model may look up before it answers. `call` gives an answer to every call, also to a wrong one, and throws only to stop. */
   lookups?: { tools: readonly LookupTool[]; /** Requests that may ask for lookups. One more follows, which has to answer. */ rounds: number; call(name: string, input: unknown): Promise<JSONValue>;
+    /** A question for the person among the calls: with an answer it ends the message, otherwise the model gets the result. */
+    ask?(name: string, input: unknown, said: string, others: boolean): { answer: string } | { result: JSONValue } | 'without' | undefined;
+    /** After `without`, the answer goes on as if the call had never been made: without this tool, and without what the request says about it. */
+    unasked?: { tool: string; texts: readonly string[] };
     /** What `system` says about them, for a model that refuses them and is asked once more without. */
     rules?: string;
     /** After each request that left, also one that failed: what it used. Prices can rise with the size of a request, so each is counted by itself. */
@@ -100,8 +104,8 @@ export interface Generator {
   /** A model server on this computer or the local network, which takes no key. */
   local?: boolean;
   ready(): Promise<boolean>;
-  /** Whether the system is asking the person for this provider's saved key right now. */
-  asking?(): boolean;
+  /** Whether this provider's saved key is being read right now. The system may be asking the person for it, from the first moment on. */
+  reading?(): boolean;
   /** Whether background work would first have to ask for a saved key, which it never does. */
   waits?(): boolean;
   /** Whether the saved key it used was removed. */

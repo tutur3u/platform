@@ -131,7 +131,7 @@ test('a new chat goes by its first question until its title is stored', async ()
 }, 60_000);
 
 test('only words selected inside one message are quoted', async () => {
-  const { selectedIn } = await import('../src/ui/components/chat-quote');
+  const { messageAround, selectedIn } = await import('../src/ui/components/chat-quote');
   const box = page.document.createElement('div');
   box.innerHTML = '<p id="in">Forty years</p>';
   const outside = page.document.createElement('p');
@@ -157,5 +157,14 @@ test('only words selected inside one message are quoted', async () => {
     expect(selectedIn(box as unknown as Element)).toBe('');
     pick(range(outside, inside, ''));
     expect(selectedIn(box as unknown as Element)).toBe('');
+    // Words over two bubbles of one answer are inside one message, words over two answers are not.
+    const thread = page.document.createElement('div');
+    thread.innerHTML = '<div class="chat-parts"><div class="chat-bubble"><p>One</p></div><div class="chat-bubble"><p>Two</p></div></div><div class="chat-bubble"><p>Three</p></div>';
+    const [one, two, three] = [...thread.querySelectorAll('p')];
+    pick(range(one, two, ''), 'One\nTwo');
+    expect(selectedIn(messageAround(one as unknown as Element))).toBe('One\nTwo');
+    pick(range(two, three, 'Three'), 'Two\nThree');
+    expect(selectedIn(messageAround(two as unknown as Element))).toBe('');
+    expect(messageAround(three as unknown as Element)?.className).toBe('chat-bubble');
   } finally { (page as unknown as { getSelection: () => null }).getSelection = () => null; }
 });

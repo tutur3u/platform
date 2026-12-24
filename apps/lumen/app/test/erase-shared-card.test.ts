@@ -158,6 +158,27 @@ for (const [name, steps] of [
   }
 });
 
+test('an open card and a plan lead to the chat after the first edit too, and what a later message had does not', async () => {
+  for (const key of ['change:n', 'plan'] as const) for (const times of [1, 2]) {
+    const at = await card();
+    await at.ask(at.chat, 'What else is there?', 'Nothing.');
+    at.add({ ops: [{ op: 'set', recordId: at.second, fields: [{ key: 'body', label: 'Body', before: '', after: 'Moved' }] }] }, null, 'open');
+    at.db.query('UPDATE learning_items SET key = ?').run(`${key}:1`);
+    const later = at.chats.turns(at.chat)[1]!.id;
+    at.add({ ops: [{ op: 'set', recordId: at.third, fields: [] }] }, null, 'open');
+    // The later message stays without words for the sake of its saved card. That is no reason to keep what its open one was about.
+    at.add({ ops: [] }, { made: [], records: [at.first] });
+    at.db.query("UPDATE learning_items SET turn_id = ? WHERE id != 'i1'").run(later);
+    expect([await at.offered(at.second), await at.offered(at.third)]).toEqual([[at.chat], [at.chat]]);
+    for (let n = 0; n < times; n += 1) await at.ask(at.chat, `So it lies ${SECRET}, try ${n}?`, 'Noted.', { replace: at.chats.turns(at.chat)[0]!.id });
+    expect(at.chats.turns(at.chat)).toHaveLength(1);
+    expect([await at.offered(at.second), await at.offered(at.third)]).toEqual([[at.chat], []]);
+    expect(await at.counted(at.second)).toEqual([1]);
+    await at.erase(at.second, []);
+    expect(at.everything()).not.toContain(at.second);
+  }
+});
+
 test('an edited question that nothing was made from is offered for no record, and one of several messages counts once', async () => {
   const at = await card();
   await edit(at, at.chat, 'right');

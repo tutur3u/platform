@@ -120,6 +120,7 @@ test('every page offers the same things in the same order, and starts with the o
     expect(offer.choices.map(({ id }) => id)).toEqual(['record', 'task', 'event', 'relationship', 'dataset', 'chat', 'data']);
     if (path === '/c/default-contacts') expect(offer.choices[0]!.hint).toBe('Contacts');
   }
-  expect((await offered('/chat', false)).buttons).toBe(1);
-  expect((await offered('/chat', true)).buttons).toBe(1);
+  // Chat has New chat there instead. The keys work on every page.
+  expect((await offered('/chat', false)).buttons).toBe(0);
+  expect((await offered('/chat', true)).buttons).toBe(0);
 }, 60_000);

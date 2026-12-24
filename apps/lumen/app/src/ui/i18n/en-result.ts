@@ -42,6 +42,7 @@ export const enResult = {
   'next.limitUnpriced': 'Most requests in a day for this project: {n}. The price of this model is not known, so only this number limits it, not an amount.',
   'next.limitCount': 'Most requests in a day for this project: {n}.',
   'next.stops': 'Stop switches this off for the project until you start it again. If you choose a model from another provider, Lumen asks you first.',
+  'next.address': 'Its address is {address}.',
   'next.changed': 'Your model is from another provider now, or runs somewhere else. Lumen stopped working in the background until you agree.',
   'next.goOn': 'Go on with this model',
   'error.mind_terms_changed': 'Something here changed in the meantime, so nothing was started. Check what is shown now, then start again.',

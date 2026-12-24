@@ -2,6 +2,7 @@ import type { trackActivity } from '../chat/activity';
 import type { LinkedYes } from '../chat/linked-choice';
 import type { ChatObservation } from '../chat/types';
 import type { PageRef } from '../chat-page/types';
+import type { SentTag } from '../chat-tags/sent';
 import type { Had, Prepared } from '../lookups/types';
 import type { AskChoice } from './chosen-model';
 import type { EarlierTurn } from './conversation';
@@ -32,9 +33,16 @@ export interface AskRequest {
   /** What Ask was set to when the person sent the question. Without it, what it is set to now. */
   chosen?: AskChoice;
   question: string;
+  /** The person's own part of it, when it quotes something. Only that names an organization. */
+  names?: string;
+  /** Only what the person wrote, when the question is an answer to a card. What was chosen there are the words of a model. */
+  written?: string;
   /** What the person had in front of them, checked by its schema. It adds to what the question finds. */
   page?: PageRef;
-  /** The page is what the person tagged for this question, which is not sent without it. */ tagged?: boolean;
+  /** The page is what the person opened this chat about, which is not sent without it. */
+  tagged?: boolean;
+  /** What the person tagged for this question, checked by its schema. */
+  tags?: SentTag[];
   /** The pictures among its files, by record. Only when the person read above Send that this model gets them. */
   pictures?: (asked: { provider: string; model: string }, signal: AbortSignal) => Promise<Map<string, ModelPicture>>;
   /** The starting records, or automatic selection from the collection. */

@@ -267,15 +267,6 @@ function usageReporter(report: ReportUsage | undefined): ChatMiddleware[] {
   }];
 }
 
-/** The check before each try of one request. Once a try has gone out, a stop is no longer "nothing was sent". */
-function beforeEachTry<T extends { still?: () => void }>(input: T): T {
-  let left = false;
-  return { ...input, still: () => {
-    try { input.still?.(); } catch (error) { throw left ? new LumenError('reply_stopped', 409) : error; }
-    left = true;
-  } };
-}
-
 const CLOUD_MODEL = /([:-])cloud$/i;
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$/;
 
@@ -296,17 +287,37 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
     if (provider.id === 'ollama' && kindFromName(model) === 'embedding') throw new LumenError('local_model_purpose', 409);
   };
 
+  /**
+   * The checks of one request, which keeps the address it began with. Loading a model can take minutes and one request
+   * several tries, and nothing may go to an address that no longer counts: another one was entered since, or the project
+   * was told to stay on this computer. Once a try has gone out, a stop is no longer "nothing was sent".
+   */
+  function beforeEachTry<T extends { still?: () => void }>(input: T, baseURL = localBaseURL(store, provider)) {
+    let left = false;
+    /** Before the model is loaded, which sends no words of the person. */
+    const here = () => {
+      if (localBaseURL(store, provider) !== baseURL) throw new LumenError(left ? 'reply_stopped' : 'suggest_model_changed', 409);
+    };
+    const still = () => {
+      here();
+      try { input.still?.(); } catch (error) { throw left ? new LumenError('reply_stopped', 409) : error; }
+      left = true;
+    };
+    return { ...input, baseURL, here, still };
+  }
+  type Checked<T extends { still?: () => void }> = ReturnType<typeof beforeEachTry<T>>;
+
   const settingsOf = (model: string) => modelSettings(store, provider.id, model);
   /** What each model is asked for when the person chose no reasoning level, read when it is loaded. */
   const usual = new Map<string, string | undefined>();
   const optionsOf = (model: string, answer: boolean) => requestOptions({ reasoning: usual.get(model), ...settingsOf(model) }, provider.id, answer);
-  /** Loads the model when needed and gives the name and the way to ask for it. */
-  async function loaded(baseURL: string, model: string, signal: AbortSignal): Promise<{ name: string; context?: number; bytes?: number; send?: Fetch }> {
+  /** Loads the model when needed and gives the name and the way to ask for it. `still` is asked again where that way takes a second try. */
+  async function loaded(baseURL: string, model: string, signal: AbortSignal, still?: () => void): Promise<{ name: string; context?: number; bytes?: number; send?: Fetch }> {
     if (provider.id !== 'lmstudio') {
       if (provider.id === 'ollama') await checkRunsHere(baseURL, model, signal, baseFetch);
       const context = await ollama.ready(baseURL, model, loadPart(settingsOf(model)), signal);
       usual.set(model, testedRun(model)?.reasoning);
-      return { name: model, context, send: ollamaChat(context, baseFetch, ollama.owns(baseURL, model, context) ? KEEP_LOADED : undefined) };
+      return { name: model, context, send: ollamaChat(context, baseFetch, ollama.owns(baseURL, model, context) ? KEEP_LOADED : undefined, still) };
     }
     const found = await studio.ready(baseURL, model, loadPart(settingsOf(model)), signal);
     usual.set(model, found && (testedRun(found.key)?.reasoning ?? defaultReasoning(found.key, found.reasoning)));
@@ -403,15 +414,16 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
     }
   }
 
-  async function generate(input: GenerateInput, whole = false) {
+  async function generate(input: Checked<GenerateInput>, whole = false) {
     checkModel(input.model);
-    const baseURL = localBaseURL(store, provider);
+    const { baseURL } = input;
+    input.here();
     const schema = outputSchema(input.fields);
     const system = instructions(input.locale);
     const prompt = recordsPrompt(input);
     const reply: LocalReply = {};
-    const { name, send } = await loaded(baseURL, input.model, input.signal).catch((error) => { throw failure(error, input.signal); });
-    input.still?.();
+    const { name, send } = await loaded(baseURL, input.model, input.signal, input.still).catch((error) => { input.here(); throw failure(error, input.signal); });
+    input.still();
     const fetchOverride = whole ? unstreamedChat(send) : send;
     try {
       const abortController = new AbortController();
@@ -451,16 +463,16 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
     throw new LumenError('generation_empty', 502);
   }
 
-  async function stream(input: GenerateInput, output: StreamRecords) {
+  async function stream(input: Checked<GenerateInput>, output: StreamRecords) {
     checkModel(input.model);
-    const baseURL = localBaseURL(store, provider);
+    const { baseURL } = input;
     const system = instructions(input.locale);
     const format = exampleFormat(input.fields);
     const messages: TextInput['messages'] = [{ role: 'user', content: `${recordsPrompt(input)}\n\n${format}` }];
     const extractor = new RecordExtractor();
     const reply: LocalReply = {};
-    const { name, send } = await loaded(baseURL, input.model, input.signal).catch((error) => { throw failure(error, input.signal); });
-    input.still?.();
+    const { name, send } = await loaded(baseURL, input.model, input.signal, input.still).catch((error) => { input.here(); throw failure(error, input.signal); });
+    input.still();
     const abortController = new AbortController();
     const onAbort = () => abortController.abort(input.signal.reason);
     if (input.signal.aborted) onAbort();
@@ -549,9 +561,10 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
       checkModel(model);
       const baseURL = localBaseURL(store, provider);
       return async (request) => {
-        const input = beforeEachTry(request);
+        const input = beforeEachTry(request, baseURL);
         try {
-          const { name, send } = await loaded(baseURL, model, input.signal);
+          input.here();
+          const { name, send } = await loaded(baseURL, model, input.signal, input.still).catch((error) => { input.here(); throw error; });
           return input.onDelta ? await streamText(baseURL, input, model, name, send) : await complete(baseURL, input, model, name, send);
         } catch (error) {
           throw failure(error, input.signal);

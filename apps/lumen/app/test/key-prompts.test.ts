@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { type AppOptions, openApp } from '../src/app';
 import { LumenError } from '../src/errors';
 import type { MindStatus } from '../src/mind/types';
+import { ASKING_MS, KeyReads } from '../src/secrets/key-reads';
 import { keyAccess, waitsForKey } from '../src/secrets/key-use';
 import { SIGNED_BUILD_NOTICE, SignedNotice } from '../src/secrets/signed-notice';
 import { type Keychain, SecretStore } from '../src/secrets/store';
@@ -143,7 +144,7 @@ describe('one read per key and run', () => {
     await until(() => system.reads.length > 0);
     await Bun.sleep(50);
     expect(system.reads).toHaveLength(1);
-    expect(await accessOf('openai')).toBe('asking');
+    expect(await accessOf('openai')).toBe('reading');
     expect(sent).toEqual([]);
     system.answer('allow');
     expect(new Set(await Promise.all(direct))).toEqual(new Set([keys.openai!]));
@@ -188,6 +189,68 @@ describe('one read per key and run', () => {
     system.answer('allow');
     await Bun.sleep(20);
     expect(sent).toEqual([]);
+  });
+});
+
+describe('the message that the system is asking', () => {
+  let clock: number;
+  beforeEach(() => { clock = 0; start({ keyReads: new KeyReads(false, () => clock) }); });
+
+  test('does not come for a read that ends quickly, nor after it', async () => {
+    system.state.answer = 'wait';
+    const running = code(ask());
+    await until(() => system.reads.length > 0);
+    clock = ASKING_MS - 1;
+    expect(await accessOf('openai')).toBe('reading');
+    system.answer('allow');
+    expect(await running).toBe('done');
+    clock = ASKING_MS * 10;
+    expect(await accessOf('openai')).toBe('read');
+  });
+
+  test('comes once a read has waited, for that provider alone, and goes when it ends', async () => {
+    system.state.answer = 'wait';
+    const running = code(ask());
+    await until(() => system.reads.length > 0);
+    clock = ASKING_MS;
+    expect([await accessOf('openai'), await accessOf('google')]).toEqual(['asking', 'unread']);
+    // Another request shares the read, so it does not start the wait again.
+    const second = app!.secrets.get('openai');
+    expect(await accessOf('openai')).toBe('asking');
+    expect(waitsForKey(app!.secrets, 'openai')).toBe(true);
+    system.answer('allow');
+    expect([await running, await second]).toEqual(['done', keys.openai!]);
+    expect(await accessOf('openai')).toBe('read');
+    expect(system.reads).toHaveLength(1);
+  });
+
+  test('a refusal shows at once, before or after that, and Try again begins a new wait', async () => {
+    system.state.answer = 'deny';
+    expect(await code(ask())).toBe('key_denied');
+    expect(await accessOf('openai')).toBe('denied');
+    system.state.answer = 'wait';
+    const again = code(call('POST', '/api/keys/openai/allow'));
+    await until(() => system.reads.length > 1);
+    expect(await accessOf('openai')).toBe('reading');
+    clock = ASKING_MS;
+    expect(await accessOf('openai')).toBe('asking');
+    system.answer('deny');
+    expect(await again).toBe('key_denied');
+    expect(await accessOf('openai')).toBe('denied');
+  });
+
+  test('a run of its own counts real time', async () => {
+    start();
+    system.state.answer = 'wait';
+    const began = performance.now();
+    const running = code(ask());
+    await until(() => system.reads.length > 0);
+    expect(await accessOf('openai')).toBe('reading');
+    while (await accessOf('openai') === 'reading' && performance.now() - began < 10_000) await Bun.sleep(20);
+    expect(await accessOf('openai')).toBe('asking');
+    expect(performance.now() - began).toBeGreaterThanOrEqual(ASKING_MS);
+    system.answer('allow');
+    expect(await running).toBe('done');
   });
 });
 

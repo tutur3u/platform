@@ -1,9 +1,13 @@
 import type { enAudit } from '../i18n/en-audit';
+import type { enInsights } from '../i18n/en-insights';
 
 /** The common changes in the audit, by the address it stores. Everything else shows its address. */
 export const AUDIT_WORDS: Readonly<Record<string, keyof typeof enAudit>> = {
   'PUT /api/settings': 'audit.settings',
   'PUT /api/mind/settings': 'audit.autopilot',
+  'PUT /api/ai-scope': 'audit.aiScope',
+  'POST /api/ai-main': 'audit.aiMain',
+  'POST /api/mind/told': 'audit.aiTold',
   'PUT /api/learning/settings': 'audit.learning',
   'PUT /api/insights/budget': 'audit.budget',
   'PUT /api/mind/profile/:kind': 'audit.profile',
@@ -16,6 +20,7 @@ export const AUDIT_WORDS: Readonly<Record<string, keyof typeof enAudit>> = {
   'PUT /api/records/:id': 'audit.recordEdit',
   'DELETE /api/records/:id': 'audit.recordDelete',
   'POST /api/records/delete': 'audit.recordDelete',
+  'POST /api/records/:id/undo-new': 'audit.newUndo',
   'POST /api/records/:id/erase': 'audit.recordErase',
   'POST /api/records/undo-delete': 'audit.recordUndo',
   'POST /api/records/duplicate': 'audit.recordCopy',
@@ -69,6 +74,7 @@ export const AUDIT_WORDS: Readonly<Record<string, keyof typeof enAudit>> = {
   'PUT /api/keys/:provider/slots/:slot': 'audit.keyEdit',
   'DELETE /api/keys/:name': 'audit.keyRemove',
   'DELETE /api/keys/:provider/slots/:slot': 'audit.keyRemove',
+  'DELETE /api/keys/:provider/older': 'audit.keyRemove',
   'POST /api/keys/:provider/slots/:slot/view': 'audit.keyView',
   'PUT /api/keys/:provider/active': 'audit.keyUse',
   'POST /api/backups': 'audit.backup',
@@ -91,4 +97,11 @@ export const AUDIT_WORDS: Readonly<Record<string, keyof typeof enAudit>> = {
   'POST /api/deleted-projects/:id/restore': 'audit.projectRestore',
   'DELETE /api/deleted-projects/:id': 'audit.projectErase',
   'projects.erased': 'audit.projectErase',
+};
+
+/** How a change ended, where the stored word would say little. Every other reason is shown as it is stored. */
+export const OUTCOME_WORDS: Readonly<Record<string, keyof typeof enInsights>> = {
+  accepted: 'insights.accepted',
+  // Nothing went wrong: Lumen asked before it put an older text back.
+  restore_hidden: 'insights.askedFirst',
 };

@@ -1,3 +1,4 @@
+import { partOf } from './document';
 import type { Document, Hit } from './types';
 
 /** How much of the records one question may take. The model's own limit is kept elsewhere; this is what helps an answer. */
@@ -63,5 +64,5 @@ export function passageOf(document: Document, hit: Pick<Hit, 'start' | 'end' | '
   if (end < text.length && end > hit.end) while (end > hit.end && !isSpace(text, end)) end -= 1;
   while (start < end && isSpace(text, start)) start += 1;
   while (end > start && isSpace(text, end - 1)) end -= 1;
-  return { id, path: hit.path, excerpt: text.slice(start, end), start, end, score: hit.score };
+  return { id, path: hit.path, excerpt: partOf(text, start, end), start, end, score: hit.score };
 }

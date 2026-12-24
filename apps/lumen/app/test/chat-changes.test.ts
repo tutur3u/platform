@@ -231,7 +231,8 @@ describe('finding 6: undo works for the fields that were written', () => {
     s.relationships.create({ sourceId: mai, targetId: s.items(thread)[2]!.open!.id });
     s.store.db.query("UPDATE facts SET updated_at = updated_at + 5 WHERE state = 'current'").run();
     const before = s.everything();
-    for (const at of [0, 1, 2]) refuses(() => s.act(thread, 'undo', undefined, at), 'chat_change_changed');
+    for (const at of [0, 1]) refuses(() => s.act(thread, 'undo', undefined, at), 'chat_change_changed');
+    refuses(() => s.act(thread, 'undo', undefined, 2), 'chat_change_added');
     expect(s.everything()).toBe(before);
   });
 

@@ -50,10 +50,14 @@ export interface MindSettings {
   aiDaily: number;
   /** What background requests to cloud models may cost in a day, in US dollars. Null for no limit. */
   aiDailyUsd: number | null;
+  /** The same for the background of all projects together. */
+  everywhereUsd: number | null;
+  /** How many of those requests may go to models without a known price while there is such a limit, as an amount cannot limit them. */
+  everywhereUnpriced: number;
 }
 
 /** What a person saw beside the button that lets a model read in the background. */
-export type SeenTerms = Pick<MindSettings, 'aiChats' | 'aiDaily' | 'aiDailyUsd'> & { readers: Pick<FinderModel, 'provider' | 'model' | 'place'>[] };
+export type SeenTerms = Pick<MindSettings, 'aiChats' | 'aiDaily' | 'aiDailyUsd'> & { readers: Pick<FinderModel, 'provider' | 'model' | 'place' | 'address'>[] };
 
 export type SourceKind = 'folder' | 'zip' | 'upload';
 export type FileState = 'done' | 'skipped' | 'failed' | 'missing';
@@ -80,6 +84,9 @@ export const EVENTS = ['added', 'updated', 'cut', 'missing', 'skipped', 'failed'
 export type EventKind = (typeof EVENTS)[number];
 /** The detail of an 'updated' event about files that were only moved or renamed. No kind of its own: an older Lumen would not know it. */
 export const MOVED = 'moved';
+
+/** What stands before a number in the detail of `added`: that many of these files are emails an earlier version had passed over. */
+export const MAILS_NOW = 'mails:';
 
 export interface MindEvent {
   id: number;
@@ -114,17 +121,24 @@ export interface MindStatus {
   lastPass: { at: number; ms: number; read: number; cut: number; linked: number } | null;
   nextPassAt: number | null;
   /** `summaryAt` is when the next summary may come, or null when nothing asks for one. */
-  ai: { summaryAt: number | null; usedToday: number; limit: number; /** ask: the model is from another provider, or runs elsewhere, than the one the person said yes to. */ state: 'off' | 'ready' | 'needs_model' | 'ask' | 'needs_key' | 'waiting'; lastError: string | null;
+  /** `first`: the page has not said yet which model will read. `ask`: the model is from another provider, or runs elsewhere, than the one the person said yes to. */
+  ai: { summaryAt: number | null; usedToday: number; limit: number; state: 'off' | 'ready' | 'needs_model' | 'needs_key' | 'waiting' | 'first' | 'ask'; lastError: string | null;
     /** Ollama passed the model for summaries on to another computer when it was last asked, so nothing is sent and no summary comes. */
     elsewhere: boolean;
     /** Today's cost in US dollars, and how many of today's requests have no known cost. */
     spent: number; unpriced: number;
-    /** Today's cost reached the limit, so no cloud model is asked again before tomorrow. */
+    /** Today's cost reached a limit, of this project or of all, so no cloud model is asked again before tomorrow. */
     costReached: boolean;
+    /** The same for all projects together. `needs` is what the next request can cost at most, when there was no room for it. */
+    everywhere: { usd: number; unpriced: number; reached: boolean; needs: number; /** The number of requests without a known price is what was reached. */ byNumber: boolean };
     /** The models that read in the background: one for connections, one for everything else. Mostly the same one. */
     models: { links: FinderModel | null; other: FinderModel | null };
     /** Whether the price of the model for everything else is known. Without one no amount can limit it. */
     priced: boolean;
+    /** The models on another computer that would read records of this project for the first time. They wait until the page has said so. */
+    first: FinderModel[];
+    /** One of them is of a provider, or in a place, the person has not agreed to yet. Then it waits for a yes. */
+    needsYes: boolean;
     /** The provider the background would ask, whose saved key was not read yet in this run while `state` is `needs_key`. */
     provider: string | null };
   settings: MindSettings;
@@ -132,6 +146,8 @@ export interface MindStatus {
   profileGoesAlong: boolean;
   /** Tells every open window what was deleted for good, so it forgets the words too. */
   erased: Erased;
+  /** This start of Lumen. */
+  run: string;
 }
 
 /** made: as Lumen made it. changed: the person renamed it or brought it back since. gone: one of its records is deleted. */

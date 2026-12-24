@@ -126,6 +126,25 @@ test('a separate project stays bound through collection, field, search and recor
   expect(app.store.getRecord(root.id).data.title).toBe('Root only');
 });
 
+test('the key of a removed field is refused with a free one, and nothing is added', async () => {
+  const { app, client } = fixture();
+  const { call } = client('--allow-write');
+  const name = { type: 'text' as const, key: 'name', label: 'Name' };
+  const { id: collectionId } = app.store.createCollection({ name: 'Plants', fields: [name, { type: 'text', key: 'height', label: 'Height' }, { type: 'text', key: 'spot', label: 'Spot' }] });
+  const [fern] = app.store.createRecords(collectionId, [{ name: 'Fern', height: 'very tall', spot: 'window' }]);
+  const removed = app.store.updateFields(collectionId, [name]);
+  const add = (keys: string[], updatedAt: number, expected?: string) => call('fields_add', { collectionId, updatedAt, fields: keys.map((key) => ({ type: 'text', key, label: 'New' })) }, expected);
+  expect(await add(['height', 'light', 'spot', 'height_2'], removed.updatedAt, 'field_key_used')).toEqual({ error: 'field_key_used',
+    reason: 'The key of a removed field cannot be used again, because its old values would show in the new field. Use height_3 instead of height, spot_2 instead of spot.' });
+  expect(app.store.getCollection(collectionId)).toEqual(removed);
+  // Also when no record has a value there now: a deleted one can come back with it.
+  app.store.deleteRecord(fern!.id);
+  await add(['height'], removed.updatedAt, 'field_key_used');
+  // A key that is there now is a mistake of another kind, as before.
+  await add(['name'], removed.updatedAt, 'invalid_fields');
+  expect((await add(['height_3', 'light'], removed.updatedAt)).fields.map(({ key }: { key: string }) => key)).toEqual(['name', 'height_3', 'light']);
+});
+
 test('direct links and graph stay consistent through relabel and removal', async () => {
   const { client, app } = fixture();
   const { call } = client('--allow-write');

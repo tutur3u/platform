@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown } from '@tuturuuu/icons/lucide';
 import { useId, useState } from 'react';
-import { QuestionButtons } from '../../components/question-buttons';
+import { ExploreTour } from '../../components/explore-tour';
+import { inNewChat, QuestionButtons } from '../../components/question-buttons';
 import { useI18n } from '../../i18n';
 import { importResultQuery } from '../../import-api';
 import { dataQuestionsQuery } from '../../mind-api';
@@ -28,6 +29,6 @@ export function HomeQuestions() {
         {t('ask.data.title')}<ChevronDown aria-hidden="true" className={`size-3.5 shrink-0 transition-transform motion-reduce:transition-none ${folded ? '' : 'rotate-180'}`} />
       </button>
     </h2>
-    {!folded && <div id={`${id}-list`}><QuestionButtons questions={questions.slice(0, SHOWN)} /></div>}
+    {!folded && <div id={`${id}-list`}><QuestionButtons questions={questions.slice(0, SHOWN)} /><div className="pt-2"><ExploreTour onChoose={inNewChat} /></div></div>}
   </section>;
 }

@@ -6,6 +6,7 @@ import { forgetGiven } from '../chat/given';
 import { forgetMade, kinWith, passOn, passOnChats, savedFrom } from '../chat/kin';
 import { PlanReceipts } from '../plan-card/receipts';
 import { forgetPage, pageWords } from '../chat-page/note';
+import { forgetTags } from '../chat-tags/note';
 import { forgetLeftOut } from '../chat/left-out';
 import { forgetArchived } from '../chat/archived';
 import { forgetLinked } from '../chat/linked-choice';
@@ -37,6 +38,8 @@ import { namedIn, plainName } from './names';
 import type { RawStore } from './raw-store';
 
 const PENDING = 'erase.pending';
+/** Chats whose recordings still have to go. */
+const SOUNDS = 'erase.sounds';
 const HASH = /^[a-f0-9]{64}$/;
 
 type Json = Record<string, unknown>;
@@ -53,7 +56,8 @@ const IDS = '(SELECT value FROM json_each(?1))';
 export class Eraser {
   private readonly db;
 
-  constructor(private readonly home: string, private readonly store: Store, private readonly raw: RawStore) {
+  constructor(private readonly home: string, private readonly store: Store, private readonly raw: RawStore,
+    private readonly sounds?: { chats(): Map<string, number>; removeChat(chat: string): number }) {
     this.db = store.db;
   }
 
@@ -129,6 +133,7 @@ export class Eraser {
       forgetLeftOut(this.store, ids);
       forgetGiven(this.store, ids, named);
       forgetPage(this.store, ids);
+      forgetTags(this.store, ids);
       forgetMade(this.db, ids);
       run(`DELETE FROM facts WHERE record_id IN ${IDS}`, all);
       // Facts of other records keep their value, but not the words taken from these.
@@ -136,7 +141,8 @@ export class Eraser {
       this.db.query(`UPDATE chat_turns SET activity = json_remove(activity, '$.summary', '$.outline', '$.thinking', '$.opening') WHERE ${THOUGHTS}`).run(made);
       const cards = cardsNaming(this.db, named);
       // A card can be about several records, and has words of all of them. The others still have to lead to its message.
-      const others = passOn(this.db, [...this.learned(ids).map(({ row }) => row.turn_id), ...cards.map(({ turn }) => turn)], ids, true);
+      const about = [...this.learned(ids).map(({ row }) => row.turn_id), ...cards.map(({ turn }) => turn)];
+      const others = passOn(this.db, about, ids, about);
       this.removeLearned(ids);
       forgetCards(this.db, cards);
       others();
@@ -175,6 +181,7 @@ export class Eraser {
       if (ids.filter((one) => marks.delete(one)).length) saveMarks(this.store, marks);
       // Kept until done, so a crash after this point cannot leave an original behind.
       this.store.setSetting(PENDING, JSON.stringify([...new Set([...this.pending() ?? [], ...files])]));
+      if (this.sounds && input.chats.length) this.store.setSetting(SOUNDS, JSON.stringify([...new Set([...this.silent(), ...input.chats])]));
       // Work that read the record before this may not send it or save its result.
       this.store.markErasure();
     }).immediate();
@@ -197,11 +204,26 @@ export class Eraser {
 
   /** Deletes the files of erased originals and the old pages in SQLite's log. Runs again at every start until it worked. */
   finish(): boolean {
-    const cleared = this.clearFiles();
+    const quiet = this.clearSounds();
+    const cleared = this.clearFiles() && quiet;
     try {
       clearLeftovers(this.home);
       this.raw.clearParts();
       return cleared;
+    } catch {
+      return false;
+    }
+  }
+
+  private silent() { return JSON.parse(this.store.getSetting(SOUNDS) ?? '[]') as string[]; }
+
+  private clearSounds(): boolean {
+    if (!this.sounds) return true;
+    try {
+      const chats = this.silent();
+      for (const chat of chats) this.sounds.removeChat(chat);
+      if (chats.length) this.store.setSetting(SOUNDS, null);
+      return true;
     } catch {
       return false;
     }
@@ -400,7 +422,7 @@ export class Eraser {
     /** By chat, the messages about it. One that was emptied when its question was edited counts as the one in its place. */
     const found = new Map<string, Set<string>>();
     // The ids of what an answer left out, or was sent, of the page it was asked on and of what was opened in it are no words of the chat. What that page was filtered by is.
-    const turns = this.db.query(`SELECT id, coalesce(receipt_for, id) AS place, thread_id, question, answer, sources, coalesce(CASE WHEN json_valid(activity) THEN json_remove(activity, '$.leftOut', '$.given', '$.recalled', '$.page', '$.shown', '$.copied', '$.kin') ELSE activity END, '') AS activity,
+    const turns = this.db.query(`SELECT id, coalesce(receipt_for, id) AS place, thread_id, question, answer, sources, coalesce(CASE WHEN json_valid(activity) THEN json_remove(activity, '$.leftOut', '$.given', '$.recalled', '$.page', '$.tags', '$.shown', '$.copied', '$.kin') ELSE activity END, '') AS activity,
       CASE WHEN json_valid(activity) AND json_extract(activity, '$.page.asked.kind') = 'dataset' THEN activity ELSE '' END AS page FROM chat_turns`).iterate() as
       Iterable<{ id: string; place: string; thread_id: string; question: string; answer: string; sources: string; activity: string; page: string }>;
     for (const turn of turns) {
@@ -410,8 +432,9 @@ export class Eraser {
     }
     const threads = this.db.query('SELECT id, title, scope, updated_at AS updatedAt FROM chat_threads ORDER BY updated_at DESC').all() as
       { id: string; title: string; scope: string; updatedAt: number }[];
+    const sounds = this.sounds?.chats();
     return threads.flatMap(({ id: thread, title, scope, updatedAt }) => found.has(thread) || ids.some((id) => scope.includes(id)) || named(title)
-      ? [{ id: thread, title, updatedAt, messages: found.get(thread)?.size ?? 0 }] : []);
+      ? [{ id: thread, title, updatedAt, messages: found.get(thread)?.size ?? 0, ...(sounds?.has(thread) ? { recordings: sounds.get(thread) } : {}) }] : []);
   }
 
   private files(all: string) {

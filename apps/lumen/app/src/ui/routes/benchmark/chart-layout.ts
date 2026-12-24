@@ -19,7 +19,7 @@ export interface ChartPoint {
 }
 
 /** The text of each amount on the lower axis, and of the lane for what costs nothing. Its length decides how many there is room for. */
-export interface AxisText { tick: (value: number) => string; free: string }
+export interface AxisText { tick: (value: number) => string; free: string; /** What the lower axis shows, written under it. */ title: string }
 
 interface Label { x: number; y: number; end: boolean; /** One, or two with the note under the name. `y` is the middle of them. */ lines: string[] }
 export interface Placed extends ChartPoint { x: number; y: number; top: number; bottom: number; /** Where its mark stands: there too, or aside where it would cover another. */ mark: { x: number; y: number }; label: Label | null; /** Others whose marks touch this one, so that a press may not mean one of them alone. */ touching: string[]; /** Where a press or a pointer means this mark: every place nearer to it than to any other. */ area: string }
@@ -165,5 +165,7 @@ export function layoutChart(points: readonly ChartPoint[], { metric, width, heig
     point.touching = placed.filter((other) => other !== point && between(other.mark, point.mark) < 2 * MARK).map(({ id }) => id);
   }
   placeLabels(placed, width, bottom, rows, lane && priced.length ? [lane.right + 7] : []);
-  return { left: LEFT, right, top: TOP, bottom, start, lane, rows, columns, points: placed, y };
+  // In the middle of its scale, but never past the end of the drawing, where the scale is short beside a lane.
+  const title = Math.min((start + right) / 2, width - text.title.length * LETTER / 2);
+  return { left: LEFT, right, top: TOP, bottom, start, title, lane, rows, columns, points: placed, y };
 }

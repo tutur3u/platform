@@ -5,7 +5,7 @@ import { askFacts } from '../facts/ask';
 import { localDay } from '../facts/dates';
 import { type Period, periodsIn } from '../facts/when';
 import { isAbout, type OrganizationLens } from '../profile/lens';
-import { documentOf } from '../retrieval/document';
+import { documentOf, partOf } from '../retrieval/document';
 import type { Hit } from '../retrieval/types';
 import { type AskBudget, type AskSource, renumbered } from './ask-context';
 import { missingLine, undecidedLine } from './ask-totals';
@@ -147,7 +147,7 @@ export function openConversation(store: Store, turns: readonly EarlierTurn[], op
       if (given.part) {
         const [start, end, heading] = given.part;
         const { text } = documentOf(record, store.getCollection(record.collectionId));
-        const excerpt = text.slice(start, end);
+        const excerpt = partOf(text, start, end);
         if (!excerpt || end > text.length) return [];
         item.hit = { excerpt, path: headings(text)[heading] ?? [] };
       }
@@ -155,11 +155,13 @@ export function openConversation(store: Store, turns: readonly EarlierTurn[], op
       const before = present.get(given.id);
       const note = !before ? '' : ` (more of [${number}])`;
       let closed = false;
-      if (given.page) item.mayName = (id) => { const open = access.inScope(id); closed ||= !open; return open; };
+      // Only a page brought it, or a person who tagged it: what it links to elsewhere stays out.
+      const alone = given.page || access.alone(now);
+      if (alone) item.mayName = (id) => { const open = access.inScope(id); closed ||= !open; return open; };
       const readable: Readable = (id, name) => {
         if ((present.has(id) || mine.has(id)) && (name ? access.present(id) : access.read(id))) return true;
         if (given.from || !access.named(id, false, name)) return false;
-        const open = access.named(id, given.page, name);
+        const open = access.named(id, alone, name);
         closed ||= !open;
         return open;
       };
@@ -171,7 +173,7 @@ export function openConversation(store: Store, turns: readonly EarlierTurn[], op
       // Sent again with another part, a record can have its facts from before.
       if (whole.missing && (!before || missing.has(given.id))) missing.set(given.id, missing.get(given.id) === 'some' ? 'some' : whole.missing);
       else missing.delete(given.id);
-      present.set(given.id, { version: given.version, ...(given.page ? { page: true, closed } : {}), parts: !given.part || (before && !before.parts) ? null : [...(before?.parts ?? []), [given.part[0], given.part[1]]] });
+      present.set(given.id, { version: given.version, ...(alone ? { page: true, closed } : {}), parts: !given.part || (before && !before.parts) ? null : [...(before?.parts ?? []), [given.part[0], given.part[1]]] });
       lined.add(given.id);
       return [whole.text];
     };
@@ -227,7 +229,7 @@ export function openConversation(store: Store, turns: readonly EarlierTurn[], op
     /** Only a page has brought it so far, so it names nothing from outside the datasets of the chat. */
     const onlyPage = (id: string) => { const had = turns.flatMap(({ activity }) => givenOf(activity)?.records.filter((item) => item.id === id) ?? []); return had.length > 0 && had.every(({ page }) => page); };
     /** Sends a record anew. One from outside the chat comes only with the record that links to it, if the question finds that. */
-    const bring = (id: string, to = stale) => { const record = access.read(id); if (record && access.within(record) && !present.has(id) && !stale.has(id)) to.set(id, onlyPage(id)); };
+    const bring = (id: string, to = stale) => { const record = access.read(id); if (record && (access.within(record) || access.chosen(id)) && !present.has(id) && !stale.has(id)) to.set(id, onlyPage(id)); };
     /** The records of a question: those the answer named, or else those the question names. */
     const aboutOf = (turn: EarlierTurn) => {
       const asks = plainWords(turn.question);

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { openApp } from '../src/app';
 import type { ChatScope } from '../src/chat/types';
-import type { DataQuestion } from '../src/questions/types';
+import type { DataQuestion, TourStop } from '../src/questions/types';
 import { dispatch } from '../src/server/router';
 import { byTitle, club, iso, pass, readFolder } from './data-questions-world';
 import { fakeStudio } from './fake-lm-studio';
@@ -9,9 +9,10 @@ import { memoryKeychain, temporaryHome } from './helpers';
 
 let homes: ReturnType<typeof temporaryHome>[];
 let app: ReturnType<typeof openApp>;
+const open = () => openApp(homes[0]!.home, { keychain: memoryKeychain(), logsPath: ':memory:', localFetch: fakeStudio({ loaded: 32_768 }).fetcher });
 beforeEach(() => {
   homes = [temporaryHome(), temporaryHome()];
-  app = openApp(homes[0]!.home, { keychain: memoryKeychain(), logsPath: ':memory:', localFetch: fakeStudio({ loaded: 32_768 }).fetcher });
+  app = open();
   app.mind.configure({ ai: false });
 });
 afterEach(() => { app.close(); for (const { cleanup } of homes) cleanup(); });
@@ -81,4 +82,26 @@ test('a question kept from an earlier build, which may rest on more than it says
   app.store.createRecords('default-notes', [{ title: 'Tea' }], 'user');
   await pass(app);
   expect(await tuesdays(inChat())).toBeDefined();
+});
+
+test('the walk through some datasets keeps to the same rules', async () => {
+  const walk = async (more = '') => (await call<TourStop[]>(`/api/mind/questions/tour?locale=en${more}`)).map(({ question }) => question);
+  const limited = `&collections=${LIBRARY}`;
+  await registers();
+  const { from } = (await tuesdays(walk(limited)))!;
+  const beyond = days.filter((at) => [2, 4].includes(weekday(at))).map((at) => byTitle(app).get(`Register ${iso(at)}`)!).find((id) => !from.includes(id))!;
+  move(beyond);
+  expect(await tuesdays(walk())).toBeDefined();
+  expect(await tuesdays(walk(limited))).toBeUndefined();
+  app.db.query('UPDATE records SET collection_id = ? WHERE id = ?').run(LIBRARY, beyond);
+  expect(await tuesdays(walk(limited))).toBeDefined();
+  // After a new start only what was kept is known, here as an earlier build kept it.
+  type Stored = Record<'items' | 'after', { rest?: string[] }[] | undefined>;
+  const kept = JSON.parse(app.store.getSetting('mind.questions')!) as Stored;
+  const earlier = (items: Stored['items']) => items?.map(({ rest: _rest, ...item }) => item);
+  app.store.setSetting('mind.questions', JSON.stringify({ ...kept, items: earlier(kept.items), after: earlier(kept.after) }));
+  app.close();
+  app = open();
+  expect(await tuesdays(walk())).toBeDefined();
+  expect(await tuesdays(walk(limited))).toBeUndefined();
 });

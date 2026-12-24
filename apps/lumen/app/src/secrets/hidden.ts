@@ -2,9 +2,8 @@ import { LumenError } from '../errors';
 import { redactStoredText } from './redact';
 
 /**
- * A model or a program reads "[redacted]" where a stored text holds a key. When it writes that text back, those words
- * would take the key's place, so every write looks here first. Nothing is guessed or merged: a text either keeps what
- * stands there, or it is not written.
+ * Looks at a value before it is saved. A text keeps what stands there: the words "[redacted]" are only written at a place
+ * where the stored text has them. Nothing is guessed or merged.
  */
 const MARK = /\\?\[\s*redacted\s*\\?\]/gi;
 /** The letters and digits on each side that tell one place from another. */
@@ -16,7 +15,7 @@ const places = (text: string) => [...text.matchAll(MARK)].map(({ index, 0: mark 
   const end = index + mark.length;
   return [letters(text.slice(Math.max(0, index - 200), index)).slice(-BESIDE), letters(text.slice(end, end + 200)).slice(0, BESIDE)];
 });
-/** Where a reader sees the words although the stored text has something else there. Marks that really stand in it are left out. */
+/** The places of keys in a stored text. */
 const covered = (text: string) => {
   // Two quotes: no shape of a key begins or goes on with them.
   const own = text.replace(MARK, '""');
@@ -34,8 +33,7 @@ export const hasHidden = (text: string) => text.search(MARK) >= 0;
 
 /**
  * Whether the words stand somewhere in the new text where the text before did not have them. Each place counts once.
- * While the text before also has something that a reader does not see, only a place that is exactly the same counts, and none
- * that could be the one of the hidden part. `part` when the new text is only a piece of the one before.
+ * In a text that also has a key, only a place that is exactly the same counts. `part` when the new text is only a piece of the one before.
  */
 export function hiddenAnew(next: string, before = '', part = false) {
   if (next === before) return false;
@@ -44,7 +42,7 @@ export function hiddenAnew(next: string, before = '', part = false) {
   const held = places(before);
   if (now.length > held.length) return true;
   const hidden = covered(before);
-  // A value that is nothing but the words can stand for all of a longer one.
+  // A value that is nothing but the words is not a piece of a longer one.
   if (!part && !hidden && !letters(next.replace(MARK, '')) && letters(before.replace(MARK, ''))) return true;
   const taken = (found: (place: Place) => boolean) => { const at = held.findIndex(found); if (at >= 0) held.splice(at, 1); return at >= 0; };
   // Places that are exactly the same go first, so that a looser one does not take theirs.
@@ -56,7 +54,7 @@ export function hiddenAnew(next: string, before = '', part = false) {
 type Values = Record<string, unknown>;
 const text = (value: unknown) => typeof value === 'string' ? value : '';
 
-/** Whether a draft holds the words where the text it was made from does not. Then they stand for something. */
+/** Whether a draft holds the words where the text it was made from does not. */
 export const hiddenDraft = (data: Values, from: string) => Object.values(data).some((value) => hiddenAnew(text(value), from, true));
 
 /** For an entry that a model wrote. It may only have the words when an example that the model was given has them. */
@@ -69,7 +67,7 @@ export function checkMade<T extends Values>(data: T, examples: readonly Values[]
 let free = 0;
 
 /**
- * For words that no model and no program read before: what a person typed, a file as it is, or a copy of what is stored.
+ * For what is written as it is: what a person typed, a file, or a copy of what is stored.
  * `work` must not be async.
  */
 export function asWritten<T>(work: () => T): T {
@@ -83,10 +81,10 @@ export function checkHidden(next: Values, before: Values = {}) {
 }
 
 const real = (value: unknown) => value !== undefined && value !== null && value !== '' && value !== false;
-/** The fields in which the words would take the place of a value that is there today. */
+/** The fields that have a value today and the words in the new one. */
 export const replaced = (next: Values, today: Values) => Object.keys(next).filter((key) => real(today[key]) && hiddenAnew(text(next[key]), text(today[key])));
 
-/** An older version may hold the words, and goes back as it was. Where today's has a real value, the person is asked first. */
+/** Going back asks first when an older version holds the words and today's has a value there. It then goes back as it was. */
 export function checkReturn(older: Values, today: Values) {
   if (!free && replaced(older, today).length) throw new LumenError('restore_hidden', 409);
 }

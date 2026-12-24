@@ -4,6 +4,7 @@ import { RelationshipStore } from '../src/db/relationships';
 import { Store } from '../src/db/store';
 import type { GenerationService } from '../src/generate/service';
 import { LEARNING_MIGRATION } from '../src/learning/migration';
+import { Facts } from '../src/facts/service';
 import { AUTO_WINDOW_MS, LearningService } from '../src/learning/service';
 import { mergeDirectEdges } from '../src/ui/lib/graph-relationships';
 
@@ -164,6 +165,18 @@ describe('learning from chat', () => {
     expect(undone.result?.kept).toEqual([note]);
     expect(store.getRecord(note).data.title).toBe('Weekly with Ana');
     expect(relationships.forRecord(ana)).toEqual([]);
+  });
+
+  test('undo keeps a record that got a fact without a field, which leaves the record itself as it was', () => {
+    const { learning, store, person, thread, turn } = setup();
+    learning.saveSettings({ mode: 'review' });
+    person('Ana Le');
+    const t = thread();
+    const [fact] = learning.scan(t, turn(t, 'I meet Ana Le every Tuesday.'), false).items;
+    const note = learning.accept(fact!.id, {}).result!.records![0]!;
+    new Facts(store).add(note, { label: 'Place', value: 'the harbour' });
+    expect(learning.undo(fact!.id).result?.kept).toEqual([note]);
+    expect(new Facts(store).read(note).facts).toHaveLength(1);
   });
 
   for (const edit of ['relabel', 'relabel twice', 'restore', 'owner', 'origin', 'label'] as const) {

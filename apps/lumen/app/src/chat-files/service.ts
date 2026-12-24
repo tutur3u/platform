@@ -3,7 +3,8 @@ import { HistoryStore } from '../data/history';
 import { withVersionContext } from '../data/history-context';
 import { type LensStore, recordScore, scoreFields } from '../data/lenses';
 import type { MediaExtraction } from '../data/media';
-import { DOCX, PPTX, XLSX } from '../data/office-types';
+import { MAIL } from '../data/mail-notes';
+import { DOCX, EPUB, ODP, ODS, ODT, PPTX, RTF, XLSX } from '../data/office-types';
 import type { RawStore } from '../data/raw-store';
 import { RAW_MAX_TEXT, type RawInput } from '../data/raw-types';
 import { extractDocument, readApart } from '../data/text-extract';
@@ -34,16 +35,21 @@ function kindOf(mime: string): FileKind | undefined {
   if (mime === 'application/pdf') return 'pdf';
   if (mime.startsWith('audio/')) return 'audio';
   if (mime.startsWith('video/')) return 'video';
-  if (mime === DOCX) return 'word';
-  if (mime === XLSX) return 'sheet';
-  if (mime === PPTX) return 'slides';
+  if (mime === DOCX || mime === ODT || mime === RTF || mime === EPUB) return 'word';
+  if (mime === XLSX || mime === ODS) return 'sheet';
+  if (mime === PPTX || mime === ODP) return 'slides';
+  if (mime === MAIL) return 'mail';
   return mime.startsWith('text/') || mime === 'application/json' ? 'text' : undefined;
 }
 
 /** Read in a process of its own, as when the file was saved. */
-async function viewed(bytes: Buffer, kind: FileKind | undefined, signal?: AbortSignal): Promise<OfficeFile> {
-  if (kind !== 'word' && kind !== 'sheet') throw new LumenError('data_file_format', 415);
-  return readApart<OfficeFile>(bytes, kind === 'word' ? 'view:word' : 'table:xlsx', signal);
+async function viewed(bytes: Buffer, mime: string, signal?: AbortSignal): Promise<OfficeFile> {
+  if (mime === DOCX) return readApart<OfficeFile>(bytes, 'view:word', signal);
+  if (mime === XLSX) return readApart<OfficeFile>(bytes, 'table:xlsx', signal);
+  const kind = kindOf(mime);
+  if (kind !== 'mail' && kind !== 'word' && kind !== 'sheet' && kind !== 'slides') throw new LumenError('data_file_format', 415);
+  // The same words that are kept once it is saved.
+  return { kind: kind === 'mail' ? kind : 'words', text: redactStoredText((await extractDocument(bytes, mime, signal)).text).trim() };
 }
 
 interface Parts { store: Store; raw: RawStore; lenses: LensStore; media: Pick<MediaExtraction, 'process'>; sources: Pick<Sources, 'original' | 'library'> }
@@ -132,13 +138,13 @@ export class ChatFiles {
   async view(id: string, signal?: AbortSignal): Promise<OfficeFile> {
     const input = this.parts.raw.get(id);
     if (input.error === 'data_file_heavy') throw new LumenError('data_file_heavy');
-    return viewed(Buffer.from(await Bun.file(this.parts.raw.path(input.hash)).arrayBuffer()), kindOf(input.mime), signal);
+    return viewed(Buffer.from(await Bun.file(this.parts.raw.path(input.hash)).arrayBuffer()), input.mime, signal);
   }
 
   /** The same for a file that is not saved. Nothing of it is kept. */
   look(name: string, bytes: Buffer, signal?: AbortSignal): Promise<OfficeFile> {
     const type = typeOfFile(cleanName(name), bytes);
-    return viewed(bytes, typeof type === 'string' ? undefined : type.kind, signal);
+    return viewed(bytes, typeof type === 'string' ? '' : type.mime, signal);
   }
 
   /** The original a record was made from. Null when it has none, or when it is gone. */

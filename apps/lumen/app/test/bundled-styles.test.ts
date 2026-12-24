@@ -37,3 +37,9 @@ test('a library that adds its styles in a new way fails the build', () => {
   expect(() => withoutStyleElements('/node_modules/sonner/dist/index.mjs', 'export {}')).toThrow('bundled-styles.ts');
   expect(withoutStyleElements('/node_modules/sonner/dist/index.mjs', 'a\n__insertCSS("b");\nc')).toBe('a\n\nc');
 });
+
+test('the files of the page stand in the order of their addresses, so two builds of one source are the same bytes', async () => {
+  const paths = Object.keys(await buildAssets());
+  expect(paths.length).toBeGreaterThan(100);
+  expect(paths).toEqual([...paths].sort());
+});

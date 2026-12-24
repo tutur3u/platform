@@ -5,7 +5,7 @@ import { Menu, Plus } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { Sheet, SheetContent, SheetTitle } from '@tuturuuu/ui/sheet';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { openBubble } from '../bubble';
 import { useExperiments } from '../experiments';
 import { useMindSync } from '../mind-api';
@@ -15,6 +15,8 @@ import { useI18n } from '../i18n';
 import { collectionsQuery, metaQuery } from '../queries';
 import { chooseNew, useNew } from '../new-things';
 import { CommandPalette } from './command-palette';
+import { DefaultMadeLine } from './ai-scope';
+import { FirstReadLine } from './first-read-line';
 import { GuideProvider } from './guide-provider';
 import { KeyAccessNotice } from './key-access';
 import { UpdateNotice } from './settings-updates';
@@ -47,7 +49,6 @@ export function AppShell() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [peek, setPeek] = useState(false);
-  const [threadSearch, setThreadSearch] = useState(false);
   const settings = useSettingsNavigation();
   // Settings is not part of the start. It is drawn from its first use on.
   const [settingsUsed, setSettingsUsed] = useState(false);
@@ -56,10 +57,6 @@ export function AppShell() {
   const location = useRouterState({ select: ({ location }) => location });
   const inChat = location.pathname === '/chat';
   const thread = inChat ? (location.search as { thread?: string }).thread : undefined;
-  const closePeek = useCallback((open: boolean) => {
-    setPeek(open);
-    if (!open) setThreadSearch(false);
-  }, []);
   useEffect(() => {
     // Chat's Back returns to the latest page outside Chat.
     if (!inChat) rememberReturn(location.href);
@@ -112,7 +109,7 @@ export function AppShell() {
 
   const closeMenus = () => {
     setMenuOpen(false);
-    if (peek || menuOpen) closePeek(false);
+    setPeek(false);
   };
   const actions = {
     onSettings: () => { closeMenus(); settings.open('general'); },
@@ -123,13 +120,8 @@ export function AppShell() {
       <ChatSidebar
         thread={thread}
         compact={compact}
-        searchOpen={threadSearch}
-        onSearchOpenChange={setThreadSearch}
         onNavigate={closeMenus}
-        onExpandSearch={() => {
-          setThreadSearch(true);
-          setPeek(true);
-        }}
+        onExpand={() => setPeek(true)}
         {...actions}
       />
     ) : (
@@ -146,7 +138,7 @@ export function AppShell() {
     <KeyAccessNotice />
     <JobWatcher />
     <div className="flex h-full min-h-0 overflow-x-clip">
-      <ShellSidebar render={nav} peek={peek} onPeekChange={closePeek} />
+      <ShellSidebar render={nav} peek={peek} onPeekChange={setPeek} />
       <Sheet open={menuOpen} onOpenChange={(open) => open ? setMenuOpen(true) : closeMenus()}>
         <SheetContent
           side="left"
@@ -186,6 +178,8 @@ export function AppShell() {
         <main ref={main} data-shell="" className="min-h-0 flex-1 overflow-auto">
           <Outlet />
         </main>
+        <FirstReadLine />
+        <DefaultMadeLine />
       </div>
       {/* In reach over an open record too, and beside a page in full screen: that is what a question is often about. */}
       {!inChat && <div className="contents" data-chat-window="" data-stays=""><CaptureBubble /></div>}

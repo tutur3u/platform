@@ -28,16 +28,16 @@ export const keyUnavailable = () =>
  * Settles with `work`, or rejects with `key_unavailable` after `ms` or when `signal`
  * aborts. `work` itself cannot be cancelled: it goes on, and whatever it holds,
  * such as the key file lock during a keychain call, stays held until it settles.
- * While `asking` says that the person is being asked, they get longer to answer.
+ * While `reading` says that the key is being read, the person gets longer to answer the system.
  */
-export async function withinBound<T>(work: Promise<T>, ms: number, signal?: AbortSignal, asking?: () => boolean): Promise<T> {
+export async function withinBound<T>(work: Promise<T>, ms: number, signal?: AbortSignal, reading?: () => boolean): Promise<T> {
   work.catch(() => {});
   const started = performance.now();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let onAbort: (() => void) | undefined;
   const stop = new Promise<never>((_, reject) => {
     const check = () => {
-      if (asking?.() && performance.now() - started < GENERATION_LIMITS.answerMs) timer = setTimeout(check, 500);
+      if (reading?.() && performance.now() - started < GENERATION_LIMITS.answerMs) timer = setTimeout(check, 500);
       else reject(keyUnavailable());
     };
     timer = setTimeout(check, ms);

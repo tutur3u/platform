@@ -47,13 +47,13 @@ function valid<T>(schema: z.ZodType<T>, value: unknown) {
   return result.data;
 }
 
-export function dataRoutes(home: string, store: Store, generation: GenerationService, media: MediaExtraction) {
+export function dataRoutes(home: string, store: Store, generation: GenerationService, media: MediaExtraction, sounds?: ConstructorParameters<typeof Eraser>[3]) {
   const raw = new RawStore(home, store);
   const lenses = new LensStore(store);
   const history = new HistoryStore(store);
   const links = new RelationshipHistory(store.db);
   const timelines = new RecordTimelines(store);
-  const eraser = new Eraser(home, store, raw);
+  const eraser = new Eraser(home, store, raw, sounds);
   eraser.finish();
   const processing = new DataProcessing(store, raw, lenses, generation);
 

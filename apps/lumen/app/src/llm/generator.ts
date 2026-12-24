@@ -7,13 +7,14 @@ import type { KeyUse } from '../secrets/key-reads';
 import { keyAccess, keyRemoved, waitsForKey } from '../secrets/key-use';
 import { containsSecret } from '../secrets/redact';
 import { keyChanged } from '../secrets/store-errors';
-import type { SecretStore } from '../secrets/store';
+import type { KeySource } from '../shared/keys';
 import { liveText } from './live-text';
 import { answerInRounds, type Round } from './lookup-rounds';
 import { failedText } from './local-errors';
 import { fileSends } from '../lookups/types';
 import { withPictures } from './pictures';
 import { type CachedRequest, cachedRequest, keptOnce } from './prompt-cache';
+import { replyCounts } from './reply-counts';
 import { lowEffort, quickAnswer, replyTokens } from './reply-room';
 import { replyRecords, streamingUnsupported } from './stream-reply';
 import { LLM_PROVIDERS, type LlmProvider, providerConnection } from './providers';
@@ -89,19 +90,6 @@ async function refusesStream(response: Response) {
   }
 }
 
-/**
- * The size of the question, from the provider's own events, for a reply that ends early. What was
- * written until then is not known exactly, so it stays unknown and is never priced as if it were complete.
- */
-function questionTokens(event: unknown): number | undefined {
-  type Counts = Record<string, unknown> | null | undefined;
-  const value = event as { usage?: Counts; usageMetadata?: Counts; message?: { usage?: Counts }; response?: { usage?: Counts } } | null;
-  const counts = value?.message?.usage ?? value?.response?.usage ?? value?.usageMetadata ?? value?.usage;
-  const parts = [counts?.input_tokens ?? counts?.prompt_tokens ?? counts?.promptTokenCount,
-    counts?.cache_creation_input_tokens, counts?.cache_read_input_tokens].filter((count) => typeof count === 'number');
-  return parts.length ? parts.reduce((sum, count) => sum + count, 0) : undefined;
-}
-
 export function summaryOptions(provider: string, model: string): Record<string, Record<string, string | { includeThoughts: boolean }>> | undefined {
   if (provider === 'openai' && /^(?:gpt-[56]|o[34])(?:[.-]|$)/.test(model)) {
     return { openai: { reasoningSummary: 'auto' } };
@@ -141,7 +129,7 @@ interface Sent { left: boolean; out?: boolean; files?: number }
 /** Who hears right before a try leaves, and when it did not leave after all. */
 type Checks = Pick<TextInput, 'still' | 'unsent' | 'pictures'>;
 
-export function llmGenerator(provider: LlmProvider, secrets: SecretStore, baseFetch?: Fetch): Generator {
+export function llmGenerator(provider: LlmProvider, secrets: KeySource, baseFetch?: Fetch): Generator {
   const host = new URL(provider.baseURL).host;
   const key = async (model: string, use?: KeyUse) => {
     // A model name is placed in a URL path by some providers.
@@ -288,7 +276,7 @@ export function llmGenerator(provider: LlmProvider, secrets: SecretStore, baseFe
     const live = liveText(apiKey, onDelta);
     // Ends the paid call whenever the answer ends early, not only when the person stops it.
     const stop = new AbortController();
-    let asked: number | undefined;
+    const counts = replyCounts();
     let usage: LanguageModelUsage | undefined;
     let ended: LanguageModelUsage | undefined;
     let ending: string | undefined;
@@ -332,7 +320,7 @@ export function llmGenerator(provider: LlmProvider, secrets: SecretStore, baseFe
           started = true;
         }
         if (part.type === 'raw') {
-          asked = Math.max(asked ?? 0, questionTokens(part.rawValue) ?? 0) || undefined;
+          counts.see(part.rawValue);
           over ||= endsAnswer(part.rawValue);
           clearTimeout(quiet);
           if (over) quiet = setTimeout(connection.end, QUIET_AFTER_END);
@@ -385,7 +373,9 @@ export function llmGenerator(provider: LlmProvider, secrets: SecretStore, baseFe
     return text;
 
     function reportUsage() {
-      input.onUsage?.({ ...usage, inputTokens: usage?.inputTokens ?? asked });
+      // After a refusal here nothing more left, so every request came to its end.
+      const seen = counts.used(guarded.refusal !== undefined);
+      input.onUsage?.(usage ? { ...usage, inputTokens: usage.inputTokens ?? seen.inputTokens } : seen);
     }
   }
   /** Notices a server that will not stream, and keeps the ordinary completion it may have sent instead. */
@@ -498,7 +488,7 @@ export function llmGenerator(provider: LlmProvider, secrets: SecretStore, baseFe
     label: provider.label,
     defaultModel: provider.defaultModel,
     ready: () => secrets.has(provider.secret),
-    asking: () => keyAccess(secrets, provider.secret) === 'asking',
+    reading: () => ['reading', 'asking'].includes(keyAccess(secrets, provider.secret)!),
     waits: () => waitsForKey(secrets, provider.secret),
     keyRemoved: () => keyRemoved(secrets, provider.secret),
     prepare,
@@ -511,5 +501,5 @@ export function llmGenerator(provider: LlmProvider, secrets: SecretStore, baseFe
   };
 }
 
-export const llmGenerators = (secrets: SecretStore, baseFetch?: Fetch) =>
+export const llmGenerators = (secrets: KeySource, baseFetch?: Fetch) =>
   LLM_PROVIDERS.map((provider) => llmGenerator(provider, secrets, baseFetch));

@@ -23,6 +23,7 @@ export const enWork = {
   'work.why.needs_model': 'waits for a model',
   'work.why.ask': 'waits for your yes, because the model is from another provider or runs elsewhere now',
   'work.why.needs_key': 'waits for the saved key of the model',
+  'work.why.first': 'starts once you have seen which model reads',
   'work.why.limit': 'goes on tomorrow, because the daily limit is reached',
   'work.files': '{done} of {total} files',
   'work.records': '{done} of {total} records',

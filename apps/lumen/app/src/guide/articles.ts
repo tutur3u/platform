@@ -51,7 +51,7 @@ export const ARTICLES: Article[] = [
     ] },
     steps: [
       { en: 'Choose {guide.setup}. Add a folder, files or a note, or open {start.exampleDo} and pick one with made-up records.', vi: 'Chọn {guide.setup}. Thêm một thư mục, vài tệp hoặc một ghi chú, hoặc mở {start.exampleDo} rồi chọn một ví dụ có bản ghi tạo sẵn.' },
-      { en: 'To add more later, choose {new.title} in the sidebar. It is there on every page.', vi: 'Để thêm nữa về sau, chọn {new.title} trong thanh bên. Nút này có ở mọi trang.' },
+      { en: 'To add more later, choose {new.title} in the sidebar, or press ⌘J (Ctrl J) on any page.', vi: 'Để thêm nữa về sau, chọn {new.title} trong thanh bên, hoặc nhấn ⌘J (Ctrl J) ở bất kỳ trang nào.' },
       { en: 'Set up a model in {page:models}. Adding, searching and linking by hand work without one.', vi: 'Thiết lập một mô hình trong {page:models}. Thêm, tìm và tự liên kết bản ghi thì không cần mô hình.' },
       { en: 'Open {chat.title} and ask a question about your records.', vi: 'Mở {chat.title} và hỏi về các bản ghi của bạn.' },
     ],
@@ -69,7 +69,7 @@ export const ARTICLES: Article[] = [
       { en: '{chat.title}: questions about your records.', vi: '{chat.title}: hỏi về các bản ghi của bạn.' },
       { en: '{nav.desktopTasks}, {nav.desktopNotes} and {nav.desktopCalendar} are off at first. Turn them on in {page:general}, under {pages.title}.', vi: '{nav.desktopTasks}, {nav.desktopNotes} và {nav.desktopCalendar} lúc đầu đang tắt. Bật trong {page:general}, mục {pages.title}.' },
       { en: 'The round button beside the logo switches between projects. Create, rename and put them in order in {page:projects}.', vi: 'Nút tròn cạnh logo dùng để chuyển dự án. Tạo, đổi tên và sắp xếp dự án trong {page:projects}.' },
-      { en: '{sidebar.search} finds records, pages and settings from anywhere.', vi: '{sidebar.search} giúp tìm bản ghi, trang và cài đặt từ bất cứ đâu.' },
+      { en: '{sidebar.search} finds records, chats, pages and settings from anywhere.', vi: '{sidebar.search} giúp tìm bản ghi, cuộc trò chuyện, trang và cài đặt từ bất cứ đâu.' },
       { en: 'Income and spending totals are in {collection.transactions}, with the {fin.totals} button.', vi: 'Tổng thu chi nằm trong {collection.transactions}, ở nút {fin.totals}.' },
     ],
     links: [
@@ -159,7 +159,8 @@ export const ARTICLES: Article[] = [
       { en: 'Check what Lumen filled in, then choose {data.accept} or {data.discard}. The original is kept either way.', vi: 'Xem lại những gì Lumen đã điền, rồi chọn {data.accept} hoặc {data.discard}. Bản gốc luôn được giữ.' },
     ],
     points: [
-      { en: 'Lumen reads PDF, Word, Excel, PowerPoint, CSV, JSON, web pages, Markdown and text, up to 20 MB each.', vi: 'Lumen đọc được PDF, Word, Excel, PowerPoint, CSV, JSON, trang web, Markdown và văn bản, mỗi tệp tối đa 20 MB.' },
+      { en: 'Lumen reads PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, emails (.eml), CSV, JSON, web pages, Markdown and text, up to 20 MB each.', vi: 'Lumen đọc được PDF, Word, Excel, PowerPoint, OpenDocument, RTF, EPUB, email (.eml), CSV, JSON, trang web, Markdown và văn bản, mỗi tệp tối đa 20 MB.' },
+      { en: 'Of an email, Lumen keeps who wrote to whom, when, the subject and the words. Attachments are only named, and Lumen does not check whether the sender is genuine.', vi: 'Với email, Lumen giữ người gửi, người nhận, ngày gửi, tiêu đề và nội dung. Tệp đính kèm chỉ được ghi tên, và Lumen không kiểm tra người gửi có thật hay không.' },
       { en: 'For a whole folder, open {auto.sources} in {nav.explorer} and choose {auto.addFolder}. Its page shows what was read, what was left out and why. New and changed files are read while Lumen is open.', vi: 'Với cả thư mục, mở {auto.sources} trong {nav.explorer} rồi chọn {auto.addFolder}. Trang của thư mục cho biết tệp nào đã đọc, tệp nào bị bỏ qua và vì sao. Tệp mới và tệp đã sửa được đọc khi Lumen đang mở.' },
       { en: 'A file that you rename or move inside a connected folder keeps its record when Lumen is sure that it is the same file. A name that only adds to the old one, such as “report” to “report final”, may be a copy, so that file gets a new record. In a zip, or when a file goes to another connected folder, it gets a new record.', vi: 'Tệp được đổi tên hoặc chuyển chỗ bên trong một thư mục đã kết nối vẫn giữ bản ghi của nó khi Lumen chắc chắn đó là cùng một tệp. Nếu tên mới chỉ thêm chữ vào tên cũ, ví dụ “báo cáo” thành “báo cáo cuối”, đó có thể là một bản sao nên tệp sẽ có bản ghi mới. Trong tệp zip, hoặc khi tệp được chuyển sang một thư mục đã kết nối khác, tệp sẽ có bản ghi mới.' },
       { en: 'From a folder, Lumen keeps the first 20,000 characters of each file and marks the ones it cut. It skips pictures and sound.', vi: 'Với thư mục, Lumen giữ 20.000 ký tự đầu của mỗi tệp và đánh dấu tệp bị cắt. Hình ảnh và âm thanh được bỏ qua.' },

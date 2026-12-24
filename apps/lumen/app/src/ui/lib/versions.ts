@@ -9,6 +9,33 @@ export interface Version { version: string; en: string; vi: string; notes: Note[
 /** What each version brought, the newest first. */
 export const VERSIONS: readonly Version[] = [
   {
+    version: '0.6.5',
+    en: 'Lumen asks you back, and @ adds a record to your question',
+    vi: 'Lumen hỏi lại bạn, và @ thêm một bản ghi vào câu hỏi',
+    notes: [
+      { to: '/chat', en: 'When something is unclear, a cloud model can show up to four short questions to click or fill in. Leave one empty and it decides. Do not enter passwords or keys there.',
+        vi: 'Khi có điều chưa rõ, mô hình đám mây có thể đưa ra tối đa bốn câu hỏi ngắn để chọn hoặc điền. Câu nào bỏ trống thì mô hình tự quyết định. Đừng nhập mật khẩu hoặc khóa ở đó.' },
+      { to: '/chat', en: 'Type @ in the chat to add a record, a dataset or an earlier chat to your question. A line above the box says who gets the messages of an earlier chat.',
+        vi: 'Gõ @ trong khung trò chuyện để thêm một bản ghi, một bộ dữ liệu hoặc một cuộc trò chuyện trước vào câu hỏi. Dòng phía trên khung cho biết ai nhận tin nhắn của cuộc trò chuyện đó.' },
+      { en: 'Your AI keys, models and limits now count in every project. A project can still have its own, or stay entirely on this computer. A new daily cost limit for background AI, for all projects together, starts at US$3, or at the lowest limit you had if that is less.',
+        vi: 'Khóa AI, mô hình và giới hạn của bạn nay áp dụng cho mọi dự án. Mỗi dự án vẫn có thể có cài đặt riêng, hoặc chỉ ở trên máy này. Giới hạn chi phí mỗi ngày mới cho AI chạy nền, tính chung mọi dự án, bắt đầu ở 3 USD, hoặc ở mức thấp nhất bạn từng đặt nếu mức đó nhỏ hơn.' },
+      { en: 'Lumen reads emails (.eml), also in folders you have already connected: who wrote to whom, when, about what, and the text. Attachments are only named, and Lumen does not check whether the sender is genuine.',
+        vi: 'Lumen đọc được email (.eml), kể cả trong các thư mục bạn đã kết nối: ai viết cho ai, khi nào, về việc gì và nội dung thư. Tệp đính kèm chỉ được ghi tên, và Lumen không kiểm tra người gửi có thật hay không.' },
+      { en: 'Lumen now also reads OpenDocument, RTF and EPUB files. It reads those in folders you have already connected, too.',
+        vi: 'Lumen nay đọc được cả tệp OpenDocument, RTF và EPUB, kể cả tệp trong các thư mục bạn đã kết nối.' },
+      { to: '/home', en: 'Explore this data: a short walk through what stands out in your records, opened from Home.',
+        vi: 'Khám phá dữ liệu này: xem lần lượt những điều đáng chú ý trong bản ghi của bạn, mở từ Trang chủ.' },
+      { to: '/chat', en: 'One Search for chats and records, one New chat button, and shorter questions from your data.',
+        vi: 'Một ô Tìm kiếm cho cả cuộc trò chuyện và bản ghi, một nút Trò chuyện mới, và các câu hỏi gợi ý từ dữ liệu ngắn gọn hơn.' },
+      { en: 'Undo no longer removes what you added to a new entry later. Lumen tells you what was added and lets you keep it.',
+        vi: 'Hoàn tác không còn xóa những gì bạn thêm vào mục mới sau đó. Lumen cho biết đã có gì được thêm và để bạn giữ lại.' },
+      { en: 'Editing a dataset in its window no longer undoes what was changed elsewhere in the meantime.',
+        vi: 'Khi sửa bộ dữ liệu trong cửa sổ của nó, những thay đổi vừa được thực hiện ở nơi khác không còn bị mất.' },
+      { en: 'Lumen looks for updates at tuturuuu.com first, and also at GitHub if it finds none there.',
+        vi: 'Lumen tìm bản cập nhật tại tuturuuu.com trước, và cả tại GitHub nếu không thấy bản mới ở đó.' },
+    ],
+  },
+  {
     version: '0.6.4',
     en: 'A chat that plans with you, and files that open right in Lumen',
     vi: 'Trò chuyện cùng bạn lập kế hoạch, và tệp mở ngay trong Lumen',

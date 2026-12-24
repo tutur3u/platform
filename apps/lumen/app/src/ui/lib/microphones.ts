@@ -39,28 +39,38 @@ export interface Instead { wanted: string; used: string }
 
 const SOUND = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true };
 /** `exact`: Chrome takes `ideal` for a microphone as no wish at all, and opens the usual one without a word. */
-const ask = (id?: string) => navigator.mediaDevices.getUserMedia({ audio: { ...SOUND, ...(id ? { deviceId: { exact: id } } : {}) } });
+const request = (id?: string) => navigator.mediaDevices.getUserMedia({ audio: { ...SOUND, ...(id ? { deviceId: { exact: id } } : {}) } });
 const refused = (error: unknown) => error instanceof Error && ['NotAllowedError', 'SecurityError'].includes(error.name);
 
 /** Opens the chosen microphone. When that is not possible, the one macOS uses, together with what has to be said about it. */
 export async function openChosen(signal: AbortSignal): Promise<{ stream: MediaStream; instead?: Instead }> {
   const choice = chosenMicrophone();
+  const stay = () => { if (signal.aborted) throw new ApiError('cancelled'); };
+  /** From the moment one is open it closes with the signal, also while something is still looked up here. */
+  const ask = async (id?: string) => {
+    const stream = await request(id);
+    const close = () => { for (const track of stream.getTracks()) track.stop(); };
+    if (signal.aborted) close();
+    else signal.addEventListener('abort', close, { once: true });
+    stay();
+    return stream;
+  };
   if (!choice) return { stream: await ask() };
   const tried = idNow(await connected(), choice) ?? choice.id;
-  const stay = () => { if (signal.aborted) throw new ApiError('cancelled'); };
   stay();
   try {
     return { stream: await ask(tried) };
   } catch (error) {
+    stay();
     if (refused(error)) throw error;
   }
-  stay();
   const stream = await ask().catch((error) => {
     // The Mac app allows one microphone for each press, and the chosen one can have used that up.
     throw refused(error) ? new ApiError('voice_mic_chosen') : error;
   });
   // Now that one is open, the browser gives names and today's ids.
   const list = await connected();
+  stay();
   const track = stream.getAudioTracks()[0];
   const { deviceId, groupId } = track?.getSettings?.() ?? {};
   // The usual one has an id of its own, `default`, and shares its group with the real one.
@@ -68,8 +78,9 @@ export async function openChosen(signal: AbortSignal): Promise<{ stream: MediaSt
   const used = list.find(({ id }) => id === deviceId) ?? (same.length === 1 ? same[0] : undefined);
   const now = idNow(list, choice);
   if (now && now === used?.id) return { stream };
-  if (now && now !== tried && !signal.aborted) {
+  if (now && now !== tried) {
     const own = await ask(now).catch(() => undefined);
+    stay();
     if (own) {
       for (const open of stream.getTracks()) open.stop();
       return { stream: own };

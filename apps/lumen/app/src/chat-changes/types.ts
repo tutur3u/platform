@@ -67,6 +67,8 @@ export interface ChangeResult {
   same?: true;
   /** Nobody pressed Save. Lumen saved it because it was small and certain. */
   atOnce?: true;
+  /** Undo left these new entries, because somebody had added something to them. */
+  kept?: string[];
   /** Older connections the person ended from the card. */
   ended?: { id: string; updatedAt: number }[];
   /** For the record's history and for deleting for good, which look for these ids. */
@@ -101,6 +103,8 @@ export interface ChangeItem {
   same: boolean;
   /** It was saved without a press. */
   atOnce?: true;
+  /** It was undone, and its new entry stays with what was added to it. */
+  kept?: true;
   /** Saving it finishes a task that repeats, which then goes on to its next day. */
   repeats: boolean;
   /** A record or field it needs is gone, has another name now or is no longer part of this chat, so it cannot be saved. */

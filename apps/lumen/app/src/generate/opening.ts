@@ -4,9 +4,10 @@ import { replyTokens } from '../llm/reply-room';
 import { redactStoredText } from '../secrets/redact';
 import type { UsageStore } from '../usage/service';
 import type { UsageCharge } from '../usage/types';
-import { logAiCall } from './ai-logging';
+import { logAiCall, type TokenUsage } from './ai-logging';
 import { stoppedBeforeSending } from './chosen-model';
-import { type Hold, holding, mostTokens } from './counted';
+import { estimateTokens } from '../local-ai/context-room';
+import { type Hold, holding, mostTokens, turnedDown } from './counted';
 import type { Generator, Locale, TextInput } from './types';
 
 /** Whether a question gets a first message. On until the person turns it off. */
@@ -85,6 +86,9 @@ export interface DailyLimit {
   hold: Hold;
 }
 
+/** Why a reply can end before the provider said that it is over: the connection broke, or it took too long. */
+const BROKE_OFF = new Set(['provider_error', 'provider_timeout', 'generation_failed']);
+
 /** The whole request. It gets the question and nothing else. */
 const asks = (question: string) => ({ system: RULES, prompt: `Question: ${question}` });
 /** What it can cost at most. Null without a known price. */
@@ -150,18 +154,32 @@ export function beginOpening({ answer, generator, model, question, locale, signa
     if (!daily.allows(cost)) throw new LumenError('generation_busy', 409);
     return daily.hold(cost);
   } } : {}, most);
+  /** What arrived of the reply, and why it ended when it failed. */
+  let arrived = '';
+  let failure: unknown;
+  /**
+   * What the limit of the day counts when the provider gave no cost. An error answer costs nothing. One that ended early
+   * costs what the question does and the words that arrived. Anything else stays unknown, and then the most is counted.
+   */
+  const about = (used: TokenUsage, errorCode?: string) => {
+    if (!errorCode) return null;
+    if (!arrived && turnedDown(failure)) return 0;
+    if (!own.aborted && !BROKE_OFF.has(errorCode)) return null;
+    const { system, prompt } = asks(question);
+    return usage?.ordinary(generator.id, model, { inputTokens: used.inputTokens ?? estimateTokens(system + prompt), outputTokens: Math.max(used.outputTokens ?? 0, estimateTokens(arrived)) }) ?? null;
+  };
   const done = (async () => {
     const { system, prompt } = asks(question);
     const reply = await logAiCall(logger, 'ask', { provider: generator.id, model }, undefined, () => 0, (onUsage) => answer({
       system, messages: [{ role: 'user', content: prompt }],
       signal: own, still: () => { held.still(); left = true; }, unsent: held.unsent, onUsage, effort: 'low', quick: true, maxOutputTokens: REPLY, whole: true,
       // Streamed, so that what was read is known also when it is ended early.
-      onDelta: () => {},
-    }), (used, metrics) => {
+      onDelta: (part) => { arrived += part; },
+    }).catch((error) => { throw failure = error; }), (used, metrics) => {
       if (!left) return;
       charge = usage?.record('ask', generator.id, model, used, threadId, { datasetId }, metrics);
       const cost = charge?.costUsd ?? null;
-      held.settle(cost, cost ?? (charge && usage?.ordinary(generator.id, model, charge)) ?? null, metrics.errorCode);
+      held.settle(cost, cost ?? (charge && usage?.ordinary(generator.id, model, charge)) ?? about(used, metrics.errorCode), metrics.errorCode);
     });
     if (now.state === 'over') return;
     const text = readOpening(reply, question, locale);

@@ -1,4 +1,4 @@
-import { LumenError } from '../errors';
+import { isStoppedHere, LumenError } from '../errors';
 
 export type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
@@ -31,12 +31,14 @@ export function pinnedFetch(isAllowedHost: (host: string) => boolean, base: Fetc
     try {
       response = await base(input, secureInit(init));
     } catch (error) {
+      if (isStoppedHere(error)) throw error;
       // Only the kind of failure is kept: a message can quote the request.
       const failure = new (error instanceof Error && NEVER_CONNECTED.has(String((error as NodeJS.ErrnoException).code)) ? NotConnected : Error)('Network request failed');
       if (error instanceof Error) failure.name = error.name;
       throw failure;
     }
     if (response.ok) return response;
+    void response.body?.cancel().catch(() => {});
     const retryAfter = response.headers.get('retry-after');
     return new Response(null, {
       status: response.status,

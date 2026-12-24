@@ -29,11 +29,16 @@ function workspace(loaded = 32_768) {
 test('every question carries the day, the weekday, the week and the time zone, in both languages', async () => {
   const { save, ask } = workspace();
   save('default-notes', { title: 'Lamp', body: 'A brass lamp.' }, '2026-12-20');
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const place = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const zone = /GMT(?:[+-]\d\d:\d\d)?/.exec(new Date(2026, 11, 23).toLocaleString('en', { timeZoneName: 'longOffset' }))![0];
   const text = (await ask('What colour is the lamp?')).at(-1)!.content;
   expect(text).toContain(`Today is Wednesday, 23 December 2026, time zone ${zone}. This week is Monday, 21 December 2026 to Sunday, 27 December 2026.\nCounted by Lumen: 1 records in total. All of them are shown above.\nPossible duplicates, looked up by Lumen`);
+  // The name of a place led a small model to its language and money.
+  if (place.includes('/')) expect(text).not.toContain(place);
   expect(text).toContain(': no duplicate found.\n\nQuestion: What colour is the lamp?');
-  expect((await ask('Đèn màu gì?', { locale: 'vi' })).at(-1)!.content).toMatch(/Today is Wednesday, 23 December 2026 \(Thứ Tư, (?:ngày )?23 tháng 12, 2026\),/);
+  const own = (await ask('Đèn màu gì?', { locale: 'vi' })).at(-1)!.content;
+  expect(own).toMatch(/Today is Wednesday, 23 December 2026 \(Thứ Tư, (?:ngày )?23 tháng 12, 2026\),/);
+  expect(own).toContain(`time zone ${place}.`);
 });
 
 test('the day comes last, so instructions, earlier turns and records stay the same the next day', async () => {

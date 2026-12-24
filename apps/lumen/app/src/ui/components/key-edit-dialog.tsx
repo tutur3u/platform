@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@tuturuuu/ui/button';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@tuturuuu/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@tuturuuu/ui/dialog';
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
 import { toast } from '@tuturuuu/ui/sonner';
@@ -9,7 +9,7 @@ import { api } from '../api';
 import { useI18n } from '../i18n';
 import { type KeySlotStatus, refreshAfterKeyChange, slotPath } from '../keys-api';
 
-/** Renames a saved key, or replaces its value while keeping its name and whether it is in use. */
+/** Renames a saved key, or replaces its value while keeping its name and whether it is in use. `again` asks for one of the project's own that cannot be read. */
 export function KeyEditDialog({
   mode,
   provider,
@@ -17,9 +17,9 @@ export function KeyEditDialog({
   label,
   onClose,
 }: {
-  mode: 'rename' | 'replace' | null;
+  mode: 'rename' | 'replace' | 'again' | null;
   provider: string;
-  slot: KeySlotStatus;
+  slot: Pick<KeySlotStatus, 'id' | 'label'>;
   label: string;
   onClose: () => void;
 }) {
@@ -39,8 +39,8 @@ export function KeyEditDialog({
     event.preventDefault();
     setBusy(true);
     try {
-      const body = mode === 'rename' ? { label: text } : { value: text };
-      await api(slotPath(provider, slot.id), { method: 'PUT', body });
+      const body = mode === 'rename' ? { label: text } : mode === 'again' ? { value: text, again: true } : { value: text };
+      await api(mode === 'again' ? `/api/keys/${encodeURIComponent(provider)}` : slotPath(provider, slot.id), { method: 'PUT', body });
       await refreshAfterKeyChange(client);
       toast.success(t(mode === 'rename' ? 'keys.renamed' : 'keys.savedToast'));
       setText('');
@@ -57,7 +57,8 @@ export function KeyEditDialog({
     <Dialog open={mode !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="keys-dialog">
         <DialogHeader>
-          <DialogTitle>{t(mode === 'rename' ? 'keys.renameTitle' : 'keys.replaceTitle', { label })}</DialogTitle>
+          <DialogTitle>{t(mode === 'rename' ? 'keys.renameTitle' : mode === 'again' ? 'keys.againTitle' : 'keys.replaceTitle', { label })}</DialogTitle>
+          {mode === 'again' && <DialogDescription>{t('keys.againHint')}</DialogDescription>}
         </DialogHeader>
         <form id={id} className="grid gap-2" noValidate onSubmit={(event) => void submit(event)}>
           <Label htmlFor={`${id}-input`}>{t(mode === 'rename' ? 'keys.label' : 'keys.value')}</Label>
@@ -67,7 +68,7 @@ export function KeyEditDialog({
             maxLength={mode === 'rename' ? 40 : undefined}
             autoComplete="off"
             spellCheck={false}
-            placeholder={mode === 'rename' ? t('keys.labelPlaceholder') : t('keys.replacePlaceholder')}
+            placeholder={t(mode === 'rename' ? 'keys.labelPlaceholder' : mode === 'again' ? 'keys.placeholder' : 'keys.replacePlaceholder')}
             value={text}
             onChange={(event) => setText(event.target.value)}
           />

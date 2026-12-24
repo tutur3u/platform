@@ -12,13 +12,14 @@ import { RawStore } from '../src/data/raw-store';
 import { readApart } from '../src/data/text-extract';
 import { fitPlain } from '../src/generate/conversation-room';
 import { dispatch } from '../src/server/router';
-import { type ChatFile, toldRecords } from '../src/ui/chat-files';
-import { goesDetails, goesWords, toldBy } from '../src/ui/lib/files-go';
+import { type ChatFile, filesOf, toldRecords } from '../src/ui/chat-files';
+import { goesDetails, goesQuery, goesWords, toldBy } from '../src/ui/lib/files-go';
 import { en } from '../src/ui/i18n/en';
 import { vi } from '../src/ui/i18n/vi';
 import { fakeStudio, MODEL, sse } from './fake-lm-studio';
 import { knowModels, PRICED, WIRE } from './fixtures/answer-wire';
 import { asks, says as answers } from './fixtures/lookup-wire';
+import { named } from './fixtures/named-files';
 import { memoryKeychain, temporaryHome } from './helpers';
 import { pdfFile, says, stream } from './pdf-files';
 import { png } from './picture-files';
@@ -64,7 +65,7 @@ function setup(reply: () => string | Response = () => '4200 euros [1].', looksUp
     app.store.setSetting('default.ask.model', model);
     cloud.length = 0;
     const { id } = await call<{ id: string }>('/api/chat', 'POST', { scope });
-    const said = await (await call<Response>(`/api/chat/${id}/send`, 'POST', { question: 'What does it cost?', provider, model, observed: observedChat(await call<ChatDetail>(`/api/chat/${id}`)), page, pictures })).text();
+    const said = await (await call<Response>(`/api/chat/${id}/send`, 'POST', { question: 'What does it cost?', provider, model, observed: observedChat(await call<ChatDetail>(`/api/chat/${id}`)), page, pictures: named(app.store, page, pictures) })).text();
     return { id, said, sent: JSON.stringify(provider === 'lmstudio' ? fake.state.chats.at(-1) : cloud.map(({ body }) => body)), turn: (await call<ChatDetail>(`/api/chat/${id}`)).turns.at(-1) };
   };
   const erase = async (id: string) => { const { token } = await call<ErasePlan>(`/api/records/${id}/erase`); await call(`/api/records/${id}/erase`, 'POST', { token, confirm: true }); };
@@ -80,7 +81,7 @@ test('each cloud model gets the PDF itself, in its own form, and the answer says
     expect(row.files).toEqual([{ picture: false, part: 'text', native: { kind: 'pdf', goes: true } }]);
     expect(words(row)).toMatch(/^The PDF itself goes to [^,]+, with its pictures and everything saved in it\. One answer can send and charge a file up to [45] times\. Its record in Library goes too\.$/);
     // Its words go with it, which Details says. A search service that gets them is still named.
-    expect(words({ ...row, receivers: row.receivers.map((one) => ({ ...one, uses: [...one.uses, 'search' as const] })) })).toMatch(/up to [45] times\. The text in them goes to [^(]+ \(search\)\. Its record in Library goes too\.$/);
+    expect(words({ ...row, receivers: row.receivers.map((one) => ({ ...one, uses: [...one.uses, 'search' as const] })) })).toMatch(/up to [45] times\. The text in them goes to [^(]+ \(search\), with anything added to it in Library\. Its record in Library goes too\.$/);
     expect(words(row, 'vi')).toStartWith('Chính tệp PDF được gửi cho ');
     expect(words(row, 'vi')).toContain(`Một câu trả lời có thể gửi và tính phí một tệp tối đa ${provider === 'google' ? 5 : 4} lần.`);
     expect(goesDetails(row, (key, { who } = {}) => en[key].replace('{who}', String(who)))).toMatch(/^Each further request for the same answer sends the file and its record again\. The record holds the text Lumen read in the file and anything you added to it, also if the file was in Library before\. (Anthropic|Google Gemini) keeps requests by its own rules\. Lumen hides nothing inside a file\.$/);
@@ -138,7 +139,7 @@ test('for one answer a file goes no more often than the line says, whatever the 
     [google, endless, 5, 'file_sent_most'],
   ];
   for (const [[provider, model], reply, times, end] of cases) {
-    const { add, goes, ask, call, cloud } = setup(reply, true);
+    const { app, add, goes, ask, call, cloud } = setup(reply, true);
     await call('/api/models/catalog');
     const record = await add('offer.pdf', offer());
     const row = await goes([`record:${record}`], provider, model);
@@ -147,6 +148,8 @@ test('for one answer a file goes no more often than the line says, whatever the 
     expect(said).toContain(end);
     expect(cloud.filter(({ body }) => JSON.stringify(body).includes(PDF))).toHaveLength(times);
     expect(cloud).toHaveLength(times);
+    // Every one of them was paid for, so Usage has them all.
+    if (reply === endless) expect(app.store.db.query("SELECT input_tokens AS input, output_tokens AS output FROM ai_usage WHERE operation = 'ask'").all()).toEqual([{ input: 50, output: 25 }]);
   }
 }, 60_000);
 
@@ -224,6 +227,62 @@ test('an older original that is attached goes itself, and never the newer one of
   // In the bin, or gone for good: left out as before.
   await erase(again);
   expect((await ask(provider, model, { kind: 'files', ids: [again] }, saved)).sent).not.toContain(PDF);
+}, 60_000);
+
+test('a page that does not say which file it means gets none, instead of the newest', async () => {
+  const { add, ask, cloud } = setup();
+  const [provider, model] = CLOUDS[0];
+  const [pdf, picture] = [await add('offer.pdf', offer()), await add('oven.png', png(80, 60))];
+  const page = { kind: 'files', ids: [pdf, picture] };
+  for (const originals of [undefined, {}, { [picture]: 'another' }, { another: 'x' }]) {
+    await expect(ask(provider, model, page, { provider, model, place: 'cloud', whole: [pdf], originals })).rejects.toMatchObject({ code: 'file_unnamed', status: 409 });
+    expect(cloud).toHaveLength(0);
+  }
+  // A picture goes without being named in `whole`, so it has to be named as well.
+  await expect(ask(provider, model, { kind: 'files', ids: [picture] }, { provider, model, place: 'cloud', originals: undefined })).rejects.toMatchObject({ code: 'file_unnamed' });
+  // Only its words go, which are those of the record.
+  expect((await ask(provider, model, { kind: 'files', ids: [pdf] }, { provider, model, place: 'cloud', whole: [], originals: undefined })).said).toContain('"type":"done"');
+}, 60_000);
+
+test('neither message about a file says that nothing was sent, as the question can have left by then', () => {
+  for (const key of ['error.file_replaced', 'error.file_unnamed'] as const) {
+    expect(en[key]).toContain('not sent with your question');
+    expect(en[key]).not.toMatch(/nothing/i);
+    expect(vi[key]).toContain('không được gửi cùng câu hỏi');
+  }
+});
+
+test('a question from before says which of its files has changed since', async () => {
+  const { app, call, add } = setup();
+  const originalOf = async (record: string) => (await call<{ original: AddedOriginal['original'] | null }>(`/api/chat-files/record/${record}`)).original!.id;
+  const becomes = (record: string, rawId?: string) => withVersionContext(app.store.db, { actor: 'import', kind: 'process', rawId }, () => app.store.db.query('UPDATE records SET data = data WHERE id = ?').run(record));
+  const [first, other] = [await add('march.pdf', offer('March')), await add('april.pdf', offer('April'))];
+  const [march, april] = [await originalOf(first), await originalOf(other)];
+  await Bun.sleep(5);
+  const asked = Date.now();
+  const files = filesOf({ page: { kind: 'files', total: 2, deleted: 0, records: [first, other].map((id) => ({ id, title: id, collectionId: 'mind-library' })) } as never, createdAt: asked });
+  expect(files.map((file) => file.asked)).toEqual([asked, asked]);
+  const changed = async (files: ChatFile[]) => (await call<Goes>(`/api/chat-files/goes?${goesQuery([...files, { id: 'new', name: 'new.txt', kind: 'text' }], ...CLOUDS[0]).queryKey[2]}`)).files.map((file) => file.changed);
+  expect(await changed(files)).toEqual([undefined, undefined, undefined]);
+  await Bun.sleep(5);
+  // Somebody wrote in the record. The file is the same.
+  becomes(first);
+  expect(await changed(files)).toEqual([undefined, undefined, undefined]);
+  becomes(first, april);
+  expect(await changed(files)).toEqual([true, undefined, undefined]);
+  // It was put back.
+  becomes(first, march);
+  expect(await changed(files)).toEqual([undefined, undefined, undefined]);
+  // Asked again, when each had stood for both files: one ends with the higher id, the other with the lower one.
+  for (const original of [march, april]) becomes(other, original);
+  await Bun.sleep(5);
+  const later = files.map((file) => ({ ...file, asked: Date.now() }));
+  await Bun.sleep(5);
+  expect(await changed(later)).toEqual([undefined, undefined, undefined]);
+  becomes(first, april);
+  becomes(other, march);
+  expect(await changed(later)).toEqual([true, true, undefined]);
+  await expect(call(`/api/chat-files/goes?file=document&asked=x`)).rejects.toMatchObject({ code: 'invalid_request' });
 }, 60_000);
 
 test('what was saved for the question counts, not what its record became since', () => {

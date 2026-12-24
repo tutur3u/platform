@@ -1,5 +1,6 @@
 import type { RelationshipStore } from '../db/relationships';
 import type { Store, StoredRecord } from '../db/store';
+import { writtenIn } from '../chat-asks/words';
 import { Names } from '../chat-changes/names';
 import { changeable, opens, readableIn } from '../chat-changes/records';
 import type { Turn } from '../chat-changes/turns';
@@ -19,7 +20,7 @@ import { sentFor } from './sent';
 import type { Before } from './types';
 
 /** What a plan can be about: the records something in the chat leads to, and what was said before. */
-export interface Evidence { records: StoredRecord[]; versions: ReadonlyMap<string, number>; earlier: Earlier[]; /** The answer this message got. It gives no value, only which records are meant. */ answer: string; /** The answer right before the message, as long as it may still be repeated. A yes belongs to it. */ offer: string | null; /** How far links were followed, by the chat's choice then. */ links: Reach; context: CheckContext }
+export interface Evidence { records: StoredRecord[]; versions: ReadonlyMap<string, number>; earlier: Earlier[]; /** The answer this message got. It gives no value, only which records are meant. */ answer: string; /** The answer right before the message, as long as it may still be repeated. A yes belongs to it. */ offer: string | null; /** How far links were followed, by the chat's choice then. */ links: Reach; /** What the person wrote in all of these messages, without the words of a card. */ written: string; context: CheckContext }
 
 /**
  * Everything as it is now. The records are those the person names, those of the answer to this message and of the last answers
@@ -58,7 +59,7 @@ export function evidenceFor(store: Store, relationships: RelationshipStore, turn
   const before: Before[] = [...previous.map(({ question }): Before => ({ text: question, of: 'message' })), ...(answered?.silent === 'none' ? [{ text: answered.answer, of: 'answer' as const }] : [])];
   const context = checkContext(store, relationships, { ...asked, known, before, sent: () => sentFor(store, turns.slice(0, -1)) });
   return {
-    records, versions: new Map(records.map(({ id }) => [id, context.version(id)])), context, links,
+    records, versions: new Map(records.map(({ id }) => [id, context.version(id)])), context, links, written: turns.filter(({ id }) => id === turn.id || previous.some((each) => each.id === id)).map(writtenIn).join('\n'),
     earlier: previous.map((each) => ({ question: each.question, answer: each.silent === 'none' ? renumber(each) : LEFT_OUT })), answer: own.silent === 'none' ? renumber(own) : '', offer: answered?.silent === 'none' ? renumber(answered) : null,
   };
 }
@@ -67,8 +68,8 @@ export function evidenceFor(store: Store, relationships: RelationshipStore, turn
  * A request about this message as it may leave. In a chat that is held to its datasets no text of a record gives the title of
  * one outside, as with the answer itself. The person's own words stay.
  */
-export function sayable(store: Store, { scope, question }: Turn, { links, earlier }: Evidence) {
-  return scope.kind === 'collections' && links === 'inside' ? withoutOutside(store, scope.ids, [question, ...earlier.map((each) => each.question)].join('\n')) : (text: string) => text;
+export function sayable(store: Store, { scope }: Turn, { links, written }: Evidence) {
+  return scope.kind === 'collections' && links === 'inside' ? withoutOutside(store, scope.ids, written) : (text: string) => text;
 }
 
 /** The datasets whose fields the model gets: those of the records, and those that can take a new entry, the ones for tasks, people and notes first. */

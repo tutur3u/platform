@@ -1,9 +1,7 @@
 import { ProjectSwitcher, RailProject } from './project-switcher';
-import { Archive, ArchiveRestore, ArrowLeft, ChevronRight, MessageSquare, MessageSquarePlus, Search, TextSearch, X } from '@tuturuuu/icons/lucide';
+import { Archive, ArchiveRestore, ArrowLeft, ChevronRight, MessageSquare, MessageSquarePlus, Search } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
-import { Input } from '@tuturuuu/ui/input';
 import { toast } from '@tuturuuu/ui/sonner';
-import { useDebouncedValue } from '@tanstack/react-pacer';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { type KeyboardEvent, useRef, useState } from 'react';
@@ -23,7 +21,6 @@ import { ChatMenu } from './chat-thread-actions';
 import { ChatTitleField } from './chat-title';
 import { TypingDots } from './conversation-pending';
 import { useAnswering, useUnread } from './conversation-session';
-import { NewAction } from './new-menu';
 import { shortcutText } from './shortcuts-section';
 import { SidebarFoot } from './sidebar-foot';
 import { IconAction, isMac, RailTip, rowColumns, rowGrid, rowInteractive, SidebarAction, SidebarHeader, slotIcon } from './sidebar-parts';
@@ -36,26 +33,22 @@ export function useCreateChat() {
 }
 
 /**
- * Chat's sidebar, in place of the app navigation: Back to the page before Chat, Search, new thread,
- * thread search on demand, the threads and Settings. `compact` is the collapsed rail.
+ * Chat's sidebar, in place of the app navigation: Back to the page before Chat, Search, which finds chats and
+ * records, New chat, the chats and Settings. `compact` is the collapsed rail.
  */
 export function ChatSidebar({
   thread,
   compact = false,
-  searchOpen,
-  onSearchOpenChange,
   onNavigate,
-  onExpandSearch,
+  onExpand,
   onSettings,
   onOpenPalette,
 }: {
   thread?: string;
   compact?: boolean;
-  searchOpen: boolean;
-  onSearchOpenChange: (open: boolean) => void;
   onNavigate: () => void;
-  /** From the rail: open the full sidebar with search focused. */
-  onExpandSearch: () => void;
+  /** From the rail: opens the full sidebar with the chats. */
+  onExpand: () => void;
   onSettings: () => void;
   onOpenPalette: () => void;
 }) {
@@ -83,30 +76,15 @@ export function ChatSidebar({
         <SidebarAction compact={compact} label={t('sidebar.search')} aria-label={t('palette.open')} shortcut={isMac() ? '⌘K' : 'Ctrl K'} aria-keyshortcuts="Meta+K Control+K" onClick={onOpenPalette}>
           <Search className={slotIcon} aria-hidden="true" />
         </SidebarAction>
-        <NewAction compact={compact} onNavigate={onNavigate} />
-        <SidebarAction
-          compact={compact}
-          data-sidebar-action="thread-search"
-          label={t('chat.search')}
-          aria-expanded={compact ? undefined : searchOpen}
-          onClick={() => (compact ? onExpandSearch() : onSearchOpenChange(!searchOpen))}
-        >
-          <TextSearch className={slotIcon} aria-hidden="true" />
-        </SidebarAction>
         <SidebarAction compact={compact} label={t('chat.new')} shortcut={shortcutText(newChatKeys().keys)} aria-keyshortcuts={newChatKeys().aria} disabled={create.isPending} onClick={() => create.mutate()}>
           <MessageSquarePlus className={slotIcon} aria-hidden="true" />
         </SidebarAction>
       </div>
-      {!compact && (
-        <>
-          {searchOpen && <ThreadSearchList thread={thread} onClose={() => onSearchOpenChange(false)} onNavigate={onNavigate} />}
-          {!searchOpen && <ThreadList thread={thread} query="" onNavigate={onNavigate} />}
-        </>
-      )}
+      {!compact && <div data-sidebar-action="chats" tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none"><ThreadList thread={thread} query="" onNavigate={onNavigate} /></div>}
       <div className="mt-auto space-y-0.5">
         {compact && (
           <RailTip compact label={t('chat.threads')}>
-            <button type="button" className={row} data-sidebar-action="thread-search" aria-label={t('chat.threads')} onClick={onExpandSearch}>
+            <button type="button" className={row} data-sidebar-action="chats" aria-label={t('chat.threads')} onClick={onExpand}>
               <MessageSquare className={slotIcon} aria-hidden="true" />
             </button>
           </RailTip>
@@ -115,41 +93,6 @@ export function ChatSidebar({
         <SidebarFoot compact={compact} onSettings={onSettings} onNavigate={onNavigate} />
       </div>
     </nav>
-  );
-}
-
-function ThreadSearchList({ thread, onClose, onNavigate }: { thread?: string; onClose: () => void; onNavigate: () => void }) {
-  const { t } = useI18n();
-  const [search, setSearch] = useState('');
-  const [query] = useDebouncedValue(search, { wait: 200 });
-  return (
-    <>
-      <div className="relative px-2">
-        <Input
-          autoFocus
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== 'Escape') return;
-            event.stopPropagation();
-            if (search) setSearch('');
-            else onClose();
-          }}
-          placeholder={t('app.find')}
-          aria-label={t('chat.search')}
-          className="h-8 pr-8"
-        />
-        <button
-          type="button"
-          className="-translate-y-1/2 absolute top-1/2 right-3 rounded p-0.5 text-muted-foreground hover:text-foreground"
-          aria-label={t('chat.closeSearch')}
-          onClick={onClose}
-        >
-          <X className="size-3.5" aria-hidden="true" />
-        </button>
-      </div>
-      <ThreadList thread={thread} query={query} onNavigate={onNavigate} />
-    </>
   );
 }
 

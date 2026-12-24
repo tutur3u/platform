@@ -2,23 +2,24 @@ import { Check, CheckCheck, CircleAlert, Clock, Pencil, RotateCcw, X } from '@tu
 import { Button } from '@tuturuuu/ui/button';
 import { heldBack } from '../../generate/chosen-model';
 import { ApiError } from '../api';
+import type { AskPick } from '../../chat-asks/types';
 import type { ChatFile } from '../chat-files';
 import { useI18n } from '../i18n';
 import { useCanRead } from '../read-aloud-api';
 import type { ActivityStep, ChatThinking, ThinkingMode } from '../../chat/types';
-import type { ChatTag } from '../../chat-tags/types';
 import type { Progress } from '../lib/step-rows';
 import { AnswerBubbles } from './answer-bubbles';
 import { LiveStats } from './answer-stats';
 import { ArtifactContext } from './artifact-frame';
 import { ChatIdentity } from './chat-identity';
-import { SentTags } from './chat-tags';
 import { useArrival, useGrowing } from './chat-motion';
 import { LiveOpening } from './chat-opening';
 import { LongMessage } from './conversation-long-message';
 import { isRuntime, LoadAnyway } from './load-anyway';
 import { MessageQuote } from './conversation-quote';
 import { splitQuestion } from './conversation-text';
+import type { BoxTag } from '../lib/box-tags';
+import { QuestionText, SentTags, useOutgoingTags } from './sent-tags';
 import { Markdown } from './markdown';
 import { SendFilesAgain, SentFiles } from './files/chat-file';
 import { EndedSteps, LiveSteps, SpokenStep } from './reply-progress';
@@ -32,10 +33,10 @@ export interface OutgoingMessage {
   /** The turn this question rewrites; that turn and later ones are stored until the new reply is. */
   replace?: string;
   files?: ChatFile[];
-  /** What the person tagged for it. Trying again sends it along again. */
-  tags?: readonly ChatTag[];
-  /** It is asked without what its question was about before. */
-  untagged?: boolean;
+  /** What was tagged for it. */
+  tags?: readonly BoxTag[];
+  /** What was chosen on a card, to send it once more after a failure. */
+  answers?: AskPick[];
   provider: string;
   model: string;
   mode?: ThinkingMode;
@@ -84,13 +85,15 @@ export function DeliveryStatus({ phase }: { phase: OutgoingMessage['phase'] }) {
   return <p key={phase} className="chat-status" data-phase={phase}><Icon aria-hidden="true" />{t(word)}</p>;
 }
 
-export function QuestionBubble({ question, files = [], foldAt, onJump }: { question: string; files?: readonly ChatFile[]; foldAt?: number; onJump?: () => void }) {
+export function QuestionBubble({ question, files = [], tags, foldAt, onJump }: { question: string; files?: readonly ChatFile[]; tags?: readonly BoxTag[]; foldAt?: number; onJump?: () => void }) {
   const { quote, text } = splitQuestion(question);
+  const used = useOutgoingTags(question, tags);
   return (
     <div className="chat-mine-stack">
       {quote && <MessageQuote text={quote} onJump={onJump} />}
       <SentFiles files={files} />
-      {text && <div className="chat-bubble chat-bubble-mine"><LongMessage limit={foldAt}><Markdown text={text} /></LongMessage></div>}
+      <SentTags question={question} tags={used} />
+      {text && <div className="chat-bubble chat-bubble-mine"><LongMessage limit={foldAt}><QuestionText question={question} text={text} tags={used} /></LongMessage></div>}
     </div>
   );
 }
@@ -120,7 +123,7 @@ export function PendingTurn({ message, waiting = false, foldAt, buttons, onJump 
   return (
     <div className="chat-turn chat-turn-pending">
       <div className="chat-mine" ref={mine}>
-        <QuestionBubble question={message.question} files={message.files} foldAt={foldAt} onJump={onJump} />
+        <QuestionBubble question={message.question} files={message.files} tags={message.tags} foldAt={foldAt} onJump={onJump} />
         <ButtonRoom buttons={buttons} />
       </div>
       <DeliveryStatus phase={message.phase} />
@@ -150,7 +153,8 @@ export function FailedTurn({ message, foldAt, buttons, canRetry, onRetry, onEdit
   buttons: number;
   canRetry: boolean;
   onRetry: () => void;
-  onEdit: () => void;
+  /** Not for an answer to a card without words of the person's own: there is nothing to edit, and the card itself can be answered again. */
+  onEdit?: () => void;
   onDiscard: () => void;
   /** To what the question quotes. */
   onJump?: () => void;
@@ -161,8 +165,7 @@ export function FailedTurn({ message, foldAt, buttons, canRetry, onRetry, onEdit
   const files = Boolean(message.files?.length);
   return (
     <div className="chat-turn" data-chat-failed="">
-      <div className="chat-mine"><QuestionBubble question={message.question} files={message.files} foldAt={foldAt} onJump={onJump} /><ButtonRoom buttons={buttons} /></div>
-      {message.tags?.length ? <SentTags tags={message.tags} /> : null}
+      <div className="chat-mine"><QuestionBubble question={message.question} files={message.files} tags={message.tags} foldAt={foldAt} onJump={onJump} /><ButtonRoom buttons={buttons} /></div>
       {message.text && (
         <div className="chat-theirs">
           <ChatIdentity provider={message.provider} model={message.model} />
@@ -183,13 +186,13 @@ export function FailedTurn({ message, foldAt, buttons, canRetry, onRetry, onEdit
           </p>
           {!stopped && <p className="chat-failure-reason">{errorMessage(message.error)}</p>}
           {message.error instanceof ApiError && message.error.code === 'local_guard' && isRuntime(message.provider) && (
-            <LoadAnyway provider={message.provider} model={message.model} disabled={!canRetry} onLoaded={files ? onEdit : onRetry} />
+            <LoadAnyway provider={message.provider} model={message.model} disabled={!canRetry} onLoaded={files && onEdit ? onEdit : onRetry} />
           )}
         </div>
         <div className="flex items-center gap-1">
-          {files ? <SendFilesAgain onClick={onEdit} /> : <>
+          {files && onEdit ? <SendFilesAgain onClick={onEdit} /> : <>
             <Button type="button" size="sm" variant="secondary" disabled={!canRetry} onClick={onRetry}><RotateCcw aria-hidden="true" />{t(message.error instanceof ApiError && message.error.code === 'answer_erased' ? 'find.askAgain' : 'conversation.retry')}</Button>
-            <Button type="button" size="sm" variant="ghost" onClick={onEdit}><Pencil aria-hidden="true" />{t('conversation.editMessage')}</Button>
+            {onEdit && <Button type="button" size="sm" variant="ghost" onClick={onEdit}><Pencil aria-hidden="true" />{t('conversation.editMessage')}</Button>}
           </>}
           <Button type="button" size="icon" variant="ghost" className="size-8" aria-label={t('conversation.discard')} title={t('conversation.discard')} onClick={onDiscard}><X aria-hidden="true" /></Button>
         </div>

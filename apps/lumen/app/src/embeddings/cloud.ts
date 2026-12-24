@@ -1,4 +1,4 @@
-import { LumenError } from '../errors';
+import { isStoppedHere, LumenError } from '../errors';
 import { type Budget, budgetAmount } from '../insights/budget';
 import { type Fetch, pinnedFetch } from '../net/pinned-fetch';
 import type { KeyUse } from '../secrets/key-reads';
@@ -132,7 +132,7 @@ export function embedCloud(config: CloudConfig, input: string[], purpose: Embedd
         body: JSON.stringify(wire.body(model, input.map((text) => outgoing(text, model)), purpose)),
       });
     } catch (error) {
-      if (!stop.aborted) report(0);
+      if (!stop.aborted && !isStoppedHere(error)) report(0);
       throw error;
     }
     if (!response.ok) {

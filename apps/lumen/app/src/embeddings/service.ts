@@ -6,6 +6,7 @@ import { noneErased } from '../generate/chosen-model';
 import { LOCAL_PROVIDERS, localBaseURL } from '../llm/local';
 import { isLoopbackBaseURL, isSafeLocalModelId } from '../local-ai/catalog';
 import type { Logger } from '../logs/logger';
+import { INDEX_ENDED } from '../shared/settings';
 import type { UsageStore } from '../usage/service';
 import type { Fetch } from '../net/pinned-fetch';
 import type { BuiltinEmbeddings } from './builtin';
@@ -29,6 +30,7 @@ const KEEP_CHARS = 24_000;
 const INDEX_TIMEOUT_MS = 45_000;
 const FAILURE_BACKOFF_MS = 30_000;
 const PASSED_ON = 'embeddings_passed_on';
+const elsewhere = (config: IndexConfig) => config.provider !== 'builtin' && !isCloud(config) && !isLoopbackBaseURL(config.baseURL);
 const KEY_LOOK_MS = 5_000;
 /**
  * The lowest score worth showing, by meaning and by shared words. On two sets of invented records, at least 9 in 10
@@ -111,12 +113,13 @@ export class EmbeddingService {
 
   /**
    * Records go to a model on this computer without a click, because choosing it asked for that. One on another computer
-   * waits until a person has started the index with it once, and one in Ollama's cloud gets nothing. A provider on the internet has no
-   * config at all before a person confirmed it.
+   * waits until a person has started the index with it once, and once more after the project stayed on this computer. One in
+   * Ollama's cloud gets nothing. A provider on the internet has no config at all before a person confirmed it.
    */
   private unattended(config: IndexConfig) {
     if (passedOn(config)) return false;
-    return config.provider === 'builtin' || isCloud(config) || (isLoopbackBaseURL(config.baseURL) && isSafeLocalModelId(config.model)) || this.indexData.used(config);
+    if (elsewhere(config) && this.store.getSetting(INDEX_ENDED)) return false;
+    return config.provider === 'builtin' || isCloud(config) || (!elsewhere(config) && isSafeLocalModelId(config.model)) || this.indexData.used(config);
   }
 
   private next(config: IndexConfig | undefined, seen: { complete?: string }, most: number, skip: (item: string) => boolean): Job | undefined {
@@ -297,6 +300,7 @@ export class EmbeddingService {
     if (!config) throw new LumenError(missing(settings.provider));
     if (passedOn(config)) throw new LumenError(PASSED_ON, 409);
     if (collectionId !== null) this.store.getCollection(collectionId);
+    if (elsewhere(config)) this.store.setSetting(INDEX_ENDED, null);
     const key = this.busy = configKey(config);
     // Off, another model or another address may be saved while a request runs. Then no other one follows.
     const wanted = () => {

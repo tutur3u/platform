@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { ChatScope } from '../chat/types';
+import { factsAbout } from '../chat-changes/added-since';
 import { changeConnects } from '../chat-changes/receipts';
 import type { LinkedRecord } from '../db/links';
 import type { RelationshipStore } from '../db/relationships';
@@ -247,7 +248,8 @@ export class LearningService {
         if (!state || state.deleted) continue;
         const linked = this.db.query(`SELECT 1 FROM links WHERE target_id = ? OR source_id = ? LIMIT 1`).get(record, record)
           || this.db.query(`SELECT 1 FROM record_relationships WHERE status = 'active' AND (source_id = ? OR target_id = ?) LIMIT 1`).get(record, record);
-        if (state.updated_at !== state.created_at || linked) kept.push(record);
+        // A fact without a field leaves the record itself as it was.
+        if (state.updated_at !== state.created_at || linked || factsAbout(this.db, record).length) kept.push(record);
         else this.store.deleteRecord(record);
       }
       if (row.kind === 'clarify') this.resolveMention(row, null);
@@ -341,7 +343,7 @@ export class LearningService {
     const data: RecordData = { [first.key]: text.length > 120 ? `${text.slice(0, 119).trimEnd()}…` : text };
     const body = collection.fields.find((field, index) => index > 0 && field.type === 'longtext');
     if (fact && body) data[body.key] = text;
-    // The person's own words. A key in them was hidden here, and none was stored before.
+    // The person's own words, for a record that is new.
     const [created] = asWritten(() => this.store.createRecords(collection.id, [data], actor));
     if (!created) throw new LumenError('internal_error', 500);
     return created.id;
@@ -394,15 +396,16 @@ export class LearningService {
 
   private turn(threadId: string, turnId: string) {
     const row = this.db.query(`
-      SELECT c.question, c.created_at, c.learning_mode, c.receipt_for, t.scope, c.seq = (SELECT max(seq) FROM chat_turns WHERE thread_id = t.id) AS latest
+      SELECT c.question, c.created_at, c.learning_mode, json_valid(c.activity) AND json_extract(CASE WHEN json_valid(c.activity) THEN c.activity END, '$.answers') IS NOT NULL AS card, c.receipt_for, t.scope, c.seq = (SELECT max(seq) FROM chat_turns WHERE thread_id = t.id) AS latest
       FROM chat_turns c JOIN chat_threads t ON t.id = c.thread_id WHERE c.id = ? AND t.id = ?`).get(turnId, threadId) as
-      { question: string; created_at: number; learning_mode: LearningMode; receipt_for: string | null; scope: string; latest: number } | null;
+      { question: string; created_at: number; learning_mode: LearningMode; card: number | null; receipt_for: string | null; scope: string; latest: number } | null;
     if (!row) throw new LumenError('not_found', 404);
     // A quoted reply can contain the assistant's words. Only the user's new text can teach Lumen.
     const ownWords = row.question.replace(/^\s*>[^\n]*(?:\n|$)/gm, '').trim();
     return {
       question: ownWords, createdAt: row.created_at, scope: JSON.parse(row.scope) as ChatScope,
-      latest: Boolean(row.latest), mode: row.learning_mode, archived: row.receipt_for !== null,
+      // A card says that an answer changes no record, so what stands in one is only offered.
+      latest: Boolean(row.latest), mode: row.card && row.learning_mode === 'auto' ? 'review' as const : row.learning_mode, archived: row.receipt_for !== null,
     };
   }
 

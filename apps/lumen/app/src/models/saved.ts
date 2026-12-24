@@ -22,6 +22,10 @@ export function addressOf(store: Store, provider: string) {
   return server ? localBaseURL(store, server) : '';
 }
 
+/** A model on another computer in the network with the address of its server, as a page has to say it. */
+export const withAddress = (store: Store, model: FinderModel | null): FinderModel | null =>
+  model?.place === 'network' ? { ...model, address: addressOf(store, model.provider) } : model;
+
 function saved(store: Store, generation: GenerationService, job: ModelJob): FinderModel | null {
   const provider = store.getSetting(`default.${job}.provider`);
   const known = provider && provider !== 'sample' ? generation.describe(provider) : null;

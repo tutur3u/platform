@@ -1,78 +1,31 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { useLayoutEffect, useState, useSyncExternalStore } from 'react';
-import type { ActivityStep, ChatDetail, ChatObservation, ChatStreamEvent, ChatTurn, RunningAnswer, ThinkingMode } from '../../chat/types';
-import type { PageRef } from '../../chat-page/types';
-import type { ChatTag } from '../../chat-tags/types';
-import type { AskChoice } from '../../generate/chosen-model';
+import type { ActivityStep, ChatDetail, ChatObservation, ChatStreamEvent, ChatTurn, RunningAnswer } from '../../chat/types';
+import { asSent, writtenIn } from '../../chat-asks/words';
 import { api, ApiError, apiStream } from '../api';
-import type { PicturesTold } from '../../chat-files/types';
 import { type ChatFile, filesOf, filesPage, saveFiles, toldRecords, withoutRecords } from '../chat-files';
-import { chatQuery, emptyDraft, recoverStaleSend, type ComposerState } from '../chat-api';
+import { chatQuery, emptyDraft, recoverStaleSend, type ComposerState, withWords } from '../chat-api';
 import { setupQuery } from '../guide-api';
 import { keepChat, releaseChat } from '../lib/chat-kept';
+import { dropAsks, sentAsk } from '../lib/ask-drafts';
 import type { Progress } from '../lib/step-rows';
-import { tagsPage } from '../lib/tags-page';
+import { sendSounds } from '../lib/placed-sounds';
 import { wasTyped } from '../lib/typed-text';
+import { forgetUnread, setUnread, unreadNow } from '../lib/chat-unread';
 import { until } from '../lib/until';
 import { settingsQuery } from '../settings-api';
+import { type BoxTag, isAbout, joinTags, sentTags, tagsAlong, withoutNames } from '../lib/box-tags';
+import { tagsPage } from '../lib/tags-page';
 import { AnswerStops } from './answer-stops';
 import type { Draft } from './chat-composer';
 import type { FailedMessage, OutgoingMessage } from './conversation-pending';
-import { QUESTION_LIMIT, splitQuestion } from './conversation-text';
-import { afterAdding, lastTurn, unanswered } from './question-added';
+import { splitQuestion } from './conversation-text';
+import { afterAdding, type Answers, lastTurn, unanswered, withMore, withoutWords, withTags, wordsBack } from './question-added';
+import type { Outcome, SessionState, Submission } from './conversation-session-types';
 
-/** What is sent, and where its words came from: the composer, a stored turn again, or a message that failed. */
-export interface Submission {
-  /** Names the message while it is on its way or has failed. */
-  id?: string;
-  question: string;
-  /** The record these words were saved as, before they were asked instead. */
-  record?: string;
-  replace?: string;
-  provider: string;
-  model: string;
-  /** What Ask was set to when this was sent. The question can wait, and a model given up meanwhile gets nothing. */
-  chosen?: AskChoice;
-  thinking: ThinkingMode;
-  locale: string;
-  observed: ChatObservation;
-  /** The page behind the small window, as its chip showed it. The Chat page has none. */
-  page?: PageRef;
-  /** What the person tagged for it. It takes the place of the page, and the question is not sent without it. */
-  tags?: readonly ChatTag[];
-  /** It was asked about something tagged before, and is now asked without. */
-  untagged?: boolean;
-  /** They take the place of the page. Those that are not in Library yet are saved first, once it is this question's turn. */
-  files?: ChatFile[];
-  /** Who gets the pictures among them, as the person read it above Send. */
-  pictures?: PicturesTold;
-  /** Throws when this must not go to its model any more. Asked right before every try, so also after waiting for another chat. */
-  check?: () => Promise<AskChoice | void>;
-  from: { kind: 'draft' } | { kind: 'turn' } | { kind: 'failed'; id: string };
-}
+export type { Outcome, SessionState, Submission };
 
-export type Outcome = { state: 'done' } | { state: 'stale' | 'failed'; error?: unknown; /** With everything that was written to it on its way. Absent when nothing was. */ question?: string };
-
-export interface SessionState {
-  composer: ComposerState;
-  /** The question on its way. Its reply grows in `message`, which the page does not follow. */
-  outgoing?: OutgoingMessage;
-  /** More can be written to the question on its way: Lumen has it, and its answer has no words yet. */
-  open?: boolean;
-  /** Lumen writes other replies first. */
-  waiting?: boolean;
-  /** The stored reply. The outgoing message stays until the thread shows this very version. */
-  reply?: Pick<ChatTurn, 'id' | 'createdAt'>;
-  /** The reply that finished in this visit, or while nobody was looking. */
-  freshTurnId?: string;
-  /** How often a record was deleted for good meanwhile, for a page that holds words of its own. */
-  erasures?: number;
-}
-
-/** What a model searched for is shown while it answers. A question that failed can stay for long. */
-const withoutWords = (message: OutgoingMessage): OutgoingMessage => !message.steps ? message
-  : { ...message, steps: message.steps.map((step) => step.lookup ? { ...step, lookup: { ...step.lookup, words: undefined } } : step) };
-
+export { forgetUnread, unreadNow, useUnread } from '../lib/chat-unread';
 type Later = (run: () => void, ms: number) => unknown;
 interface Io { stream: typeof apiStream; pause: (ms: number, signal: AbortSignal) => Promise<void> }
 
@@ -86,7 +39,6 @@ export const READ_AFTER = 1_500;
 
 /** A reply that was just stopped can hold Lumen's one place for a moment. */
 const BUSY_TRIES = 5;
-
 /** How often a reply is looked for again after the connection to Lumen was lost. */
 const JOIN_TRIES = 8;
 /** Every reply this window asked for or watched, so that it is not picked up a second time. */
@@ -96,18 +48,6 @@ export const knowsRun = (run: string) => known.has(run);
 const sessions = new Map<string, ChatSession>();
 const onAnswering = new Set<() => void>();
 const isLost = (error: unknown) => error instanceof ApiError && error.code === 'offline';
-let unread: ReadonlySet<string> = new Set();
-const onUnread = new Set<() => void>();
-/** Chats with a new reply that nobody has read. */
-function setUnread(id: string, news: boolean) {
-  if (unread.has(id) === news) return;
-  unread = new Set(news ? [...unread, id] : [...unread].filter((other) => other !== id));
-  for (const listener of [...onUnread]) listener();
-}
-export const unreadNow = () => unread;
-/** They were deleted, or read in another window. */
-export function forgetUnread(chats: Iterable<string>) { for (const id of chats) setUnread(id, false); }
-export const useUnread = () => useSyncExternalStore((listener) => { onUnread.add(listener); return () => { onUnread.delete(listener); }; }, unreadNow, unreadNow);
 
 export interface Answering { id: string; question: string; draft: boolean }
 let answering: Answering[] = [];
@@ -145,12 +85,14 @@ export class ChatSession {
   private news = false;
   /** Its window is closed, so nobody reads what is kept up to date in it. */
   private behind = false;
+  /** Which records were deleted for good last. */
+  private erased: readonly string[] = [];
   private readonly viewers = new Set<() => void>();
   private readonly readers = new Set<() => void>();
 
-  constructor(readonly id: string, words = '', private readonly later: Later = (run, ms) => setTimeout(run, ms), files: readonly ChatFile[] = []) {
+  constructor(readonly id: string, words = '', private readonly later: Later = (run, ms) => setTimeout(run, ms), files: readonly ChatFile[] = [], tags: readonly BoxTag[] = []) {
     this.stops = new AnswerStops(id);
-    this.state = { composer: { draft: { text: words, ...(files.length ? { files: [...files] } : {}) }, failures: [] } };
+    this.state = { composer: { draft: { text: words, ...(files.length ? { files: [...files] } : {}), ...(tags.length ? { tags: [...tags] } : {}) }, failures: [] } };
   }
 
   get busy() { return Boolean(this.controller); }
@@ -216,7 +158,7 @@ export class ChatSession {
 
   /** Somebody looks at how it ended. */
   private look() {
-    if (!(this.news || unread.has(this.id)) || !this.viewed || this.behind) return;
+    if (!(this.news || unreadNow().has(this.id)) || !this.viewed || this.behind) return;
     this.news = false;
     setUnread(this.id, false);
     void api(`/api/chat/${this.id}/seen`, { method: 'POST', body: {}, keepalive: true }).catch(() => {});
@@ -244,7 +186,7 @@ export class ChatSession {
   /** Words that exist nowhere else: the draft, what it set aside, and questions without a reply. */
   words() {
     const { composer: { draft, aside, failures }, outgoing } = this.state;
-    return [draft.text, aside?.text, ...failures.map((item) => item.question), outgoing?.question]
+    return [draft.text, aside?.text, ...[...failures, ...(outgoing ? [outgoing] : [])].map((item) => writtenIn(asSent(item)))]
       .map((text) => text?.trim()).filter(Boolean).join('\n\n');
   }
 
@@ -254,14 +196,15 @@ export class ChatSession {
     return [...new Set([draft, aside, ...failures, outgoing].flatMap((item) => item?.files ?? []))];
   }
 
-  /** Whether one of those questions was about something tagged, which its words do not say. */
-  get tagged() {
-    const { composer: { failures }, outgoing } = this.state;
-    return [...failures, outgoing].some((item) => item?.tags?.length);
+  /** And what was tagged in them. */
+  tags() {
+    const { composer: { draft, aside, failures }, outgoing } = this.state;
+    return [draft, aside, ...failures, outgoing].reduce<BoxTag[]>((all, item) => joinTags(all, item?.tags ?? []), []);
   }
 
   drop() {
     this.stop();
+    dropAsks(this.id);
     if (sessions.get(this.id) === this) sessions.delete(this.id);
     releaseChat(this.id);
     announceAnswering();
@@ -273,7 +216,8 @@ export class ChatSession {
    */
   forgetErased(deleted: boolean, records: readonly string[]) {
     this.update({ erasures: (this.state.erasures ?? 0) + 1 });
-    const own = (draft: Draft): Draft => ({ ...draft, quote: undefined, files: withoutRecords(draft.files, records) });
+    this.erased = records;
+    const own = (draft: Draft): Draft => ({ ...draft, quote: undefined, files: withoutRecords(draft.files, records), ...(draft.tags && { tags: withoutNames(draft.tags, records, draft.text) }) });
     if (deleted) {
       this.wiped = true;
       this.drop();
@@ -317,8 +261,9 @@ export class ChatSession {
     this.wiped = this.lost = false;
     this.more = [];
     const record = submission.record ?? (from.kind === 'failed' ? composer.failures.find((item) => item.id === from.id)?.record : undefined);
-    const message: OutgoingMessage = { id: submission.id ?? crypto.randomUUID(), question, record, replace, provider, model, mode: submission.thinking, phase: 'sending', text: '', ...(submission.files?.length ? { files: submission.files } : {}), ...(submission.tags?.length ? { tags: submission.tags } : {}), ...(submission.untagged ? { untagged: true } : {}) };
+    const message: OutgoingMessage = { id: submission.id ?? crypto.randomUUID(), question, record, replace, provider, model, mode: submission.thinking, phase: 'sending', text: '', ...(submission.files?.length ? { files: submission.files } : {}), ...(submission.tags && (submission.tags.length || replace) ? { tags: submission.tags } : {}), ...(submission.answers && { answers: submission.answers }) };
     this.live = this.shown = message;
+    if (submission.answers) sentAsk(this.id, submission.answers);
     keepChat(this.id, this.draft);
     this.update({
       outgoing: message, reply: undefined, freshTurnId: undefined, waiting: false,
@@ -326,13 +271,13 @@ export class ChatSession {
         : from.kind === 'failed' ? { ...composer, failures: composer.failures.filter((item) => item.id !== from.id) } : composer,
     });
     announceAnswering();
-    return this.carry(client, controller, { from, before: composer.draft, kept: Boolean(submission.id), question, latest: observed.latest }, async () => {
+    return this.carry(client, controller, { from, before: composer.draft, kept: Boolean(submission.id), question, latest: observed.latest, sounds: from.kind === 'turn' ? undefined : sendSounds(this.id) }, async () => {
       if (submission.files?.length) {
         // Nothing is saved for a question whose model is gone already.
         await submission.check?.();
         await until(saveFiles(client, submission.files, submission.locale, signal), signal);
       }
-      return this.receive({ ...submission, page: filesPage(submission.files ?? []) ?? tagsPage(submission.tags ?? []) ?? submission.page,
+      return this.receive({ ...submission, page: filesPage(submission.files ?? []) ?? tagsPage(submission.tags?.filter(isAbout) ?? []) ?? submission.page,
         pictures: toldRecords(submission.pictures, submission.files) }, signal, stream, pause);
     });
   }
@@ -341,12 +286,13 @@ export class ChatSession {
   async join(client: QueryClient, held: RunningAnswer, { stream, pause }: Io = io): Promise<Outcome | undefined> {
     if (this.controller || known.has(held.run)) return undefined;
     const controller = this.controller = new AbortController();
-    const { run, question, provider, model, mode, replace, latest, record, untagged } = held;
+    const { run, question, provider, model, mode, replace, latest, record, untagged, answers } = held;
     this.draft = held.draft;
     this.began = 0;
     this.wiped = this.lost = false;
     this.more = [];
-    this.live = this.shown = { id: run, question, record, replace, untagged, provider, model, mode, phase: 'sent', text: '', progress: this.seen({}) };
+    // An empty list says that what was tagged before was taken out, so it stays out when this is tried again.
+    this.live = this.shown = { id: run, question, record, replace, ...(untagged && { tags: [] }), answers, provider, model, mode, phase: 'sent', text: '', progress: this.seen({}) };
     keepChat(this.id, this.draft);
     this.update({ outgoing: this.live, reply: undefined, freshTurnId: undefined, waiting: held.state === 'waiting' });
     announceAnswering();
@@ -360,7 +306,7 @@ export class ChatSession {
   }
 
   /** From a question on its way to its stored reply, or to a message that says why there is none. */
-  private async carry(client: QueryClient, controller: AbortController, asked: { from: Submission['from']; before?: Draft; /** The small window keeps the whole question in sight by itself. */ kept?: boolean; question: string; latest: ChatObservation['latest']; /** Another window asked it. */ watched?: boolean }, reply: () => Promise<ChatDetail>): Promise<Outcome> {
+  private async carry(client: QueryClient, controller: AbortController, asked: { from: Submission['from']; before?: Draft; /** The small window keeps the whole question in sight by itself, and has a box of its own. */ kept?: boolean; question: string; latest: ChatObservation['latest']; /** Another window asked it. */ watched?: boolean; /** Hears which turn the recordings of a dictated message belong to. */ sounds?: ReturnType<typeof sendSounds> }, reply: () => Promise<ChatDetail>): Promise<Outcome> {
     const { signal } = controller;
     const { from, question } = asked;
     const message = this.live!;
@@ -371,6 +317,7 @@ export class ChatSession {
       await client.cancelQueries({ queryKey });
       client.setQueryData<ChatDetail>(queryKey, (cached) => cached ? detail : undefined);
       this.finish(detail);
+      asked.sounds?.(detail.turns.at(-1)?.id, client);
       for (const key of [['chats'], ['usage'], setupQuery.queryKey]) void client.invalidateQueries({ queryKey: key });
       return { state: 'done' };
     } catch (caught) {
@@ -383,18 +330,21 @@ export class ChatSession {
       // Nothing can be added to it any more.
       this.closeQuestion();
       const error = this.more.length ? afterAdding(caught) : caught;
-      const stale = error instanceof ApiError && ['chat_stale', 'chat_studio_stale'].includes(error.code);
+      const stale = error instanceof ApiError && ['chat_stale', 'chat_studio_stale', 'chat_ask_closed'].includes(error.code);
       const more = asked.kept ? [] : [...this.more];
       const left = stale && more.length ? await unanswered(client, this.id, asked, more) : undefined;
       const { wiped, lost } = this;
       const whole = this.live?.question ?? question;
       const erased = error instanceof ApiError && error.code === 'answer_erased';
-      const words = splitQuestion(whole).text;
+      const words = message.answers ? writtenIn({ question, activity: { answers: message.answers } }) : splitQuestion(whole).text;
       // Lumen was answering already: the chat says why that ended, and the question can be asked again.
       const gone = wiped && !lost && this.live !== undefined && this.live.phase !== 'sending';
       // Lumen ended it before this window heard why. What came so far may repeat the record, and so may a quote.
-      const failed: FailedMessage = erased && !wiped ? { ...message, question: words, phase: this.live?.phase ?? 'sent', text: '', clean: true, error }
-        : wiped ? { ...message, question: words, files: message.files?.filter(({ record }) => !record), phase: this.live?.phase ?? 'sending', ...(gone && { text: '', clean: true, error: new ApiError('answer_erased') }) }
+      // A page that joined knows them only since Lumen said so.
+      const tags = (this.live ?? message).tags;
+      const named = tags && { tags: withoutNames(tags, this.erased, words) };
+      const failed: FailedMessage = erased && !wiped ? { ...message, ...named, question: words, phase: this.live?.phase ?? 'sent', text: '', clean: true, error }
+        : wiped ? { ...message, ...named, question: words, files: message.files?.filter(({ record }) => !record), phase: this.live?.phase ?? 'sending', ...(gone && { text: '', clean: true, error: new ApiError('answer_erased') }) }
         : { ...withoutWords(this.live ?? message), ...(this.live?.progress && { progress: { ...this.live.progress, ended: performance.now() } }), error: signal.aborted ? undefined : error };
       // Words are only added to a question that Lumen had already, so it is never called "not sent" after that.
       if (this.more.length && failed.phase === 'sending') failed.phase = 'sent';
@@ -402,22 +352,29 @@ export class ChatSession {
       this.live = this.shown = undefined;
       // A question asked again still stands in the chat, so only what was added to it goes back into the box.
       const rest = left ?? (from.kind === 'turn' ? more : undefined);
-      const back = rest ? rest.length ? { text: rest.join('\n\n') } : undefined : from.kind !== 'draft' ? undefined
-        : wiped ? { text: words, files: failed.files } : { ...asked.before, text: [asked.before?.text, ...more].join('\n\n') };
+      const back: Draft | undefined = rest ? rest.length ? wordsBack(rest.join('\n\n'), tags) : undefined : from.kind !== 'draft' ? undefined
+        : wiped ? { text: words, files: failed.files, ...withTags(failed.tags) } : { ...asked.before, text: [asked.before?.text, ...more].join('\n\n'), ...(more.length && withTags(tags)) };
       this.update({
         outgoing: undefined, waiting: undefined, open: undefined,
-        composer: !stale && (!wiped || gone) ? { ...now, failures: [...now.failures, failed] }
-          : (rest && !back) || lost ? now : recoverStaleSend(now, back, left && back ? { ...failed, question: back.text } : failed),
+        // The words of a card can be from what was deleted, so its answer is not kept to be sent again.
+        composer: !stale && (!wiped || gone) && !(message.answers && (wiped || erased)) ? { ...now, failures: [...now.failures, failed] }
+          // The card takes no answer any more. What the person wrote on it goes on as a message, without its quotes.
+          : message.answers && !lost ? asked.kept ? now : withWords(now, words)
+          : (rest && !back) || lost ? now : recoverStaleSend(now, back, left && back ? { ...failed, question: back.text, tags: back.tags } : failed),
       });
       // Ask was changed elsewhere, so this page shows the old model until it reads the settings again.
-      if (caught instanceof ApiError && ['suggest_no_model', 'suggest_model_changed', 'answer_turned_off', 'reply_stopped'].includes(caught.code)) void client.invalidateQueries({ queryKey: settingsQuery.queryKey });
+      if (caught instanceof ApiError && ['suggest_no_model', 'suggest_model_changed', 'answer_turned_off', 'reply_stopped', 'stays_here_stopped'].includes(caught.code)) void client.invalidateQueries({ queryKey: settingsQuery.queryKey });
+      // Something tagged is not what this page knew. It is read again, so that the box says which one it is.
+      if (caught instanceof ApiError && caught.code.startsWith('chat_tag_')) for (const key of [['record'], ['collections'], ['chats']]) void client.invalidateQueries({ queryKey: key });
       if (stale) for (const key of [['studio', 'chat', this.id], ['chats'], queryKey, ['usage']]) void client.invalidateQueries({ queryKey: key });
       this.release(controller);
       // The person who stopped it has seen how it ended.
       this.news = !signal.aborted;
       this.look();
-      if (!stale && failed.phase !== 'sending' && await this.stored(client, { question: whole, latest: asked.latest }, failed)) return { state: 'done' };
-      return { state: stale ? 'stale' : 'failed', error: failed.error, ...(this.more.length && { question: whole }) };
+      const saved = !stale && failed.phase !== 'sending' && await this.stored(client, { question: whole, latest: asked.latest }, failed);
+      asked.sounds?.(saved ? this.state.freshTurnId : undefined, client);
+      if (saved) return { state: 'done' };
+      return { state: stale ? 'stale' : 'failed', error: failed.error, ...(this.more.length && { question: whole, tags }) };
     } finally {
       this.release(controller);
     }
@@ -443,20 +400,24 @@ export class ChatSession {
     if (!this.viewed) this.settle();
   }
 
-  /** Whether `words` can still be written to the question on its way. */
-  takes(words: string) {
+  /** What `words` and their tags are as a part of the question on its way, or nothing when they cannot be written to it any more. Never to an answer to a card, which says exactly what was chosen there. */
+  private added(words: string, tags: readonly BoxTag[], to?: Answers) {
     const { live, request, state: { open } } = this;
-    return Boolean(open && live && request && words.trim() && !live.text.trim() && `${live.question}\n\n${words.trim()}`.length <= QUESTION_LIMIT);
+    if (!open || !live || live.answers || !request || live.text.trim()) return undefined;
+    const more = withMore(live, words, tags, to);
+    return more && { live, request, ...more };
   }
 
-  /** Writes them to it. False when it is too late, and then nothing changed. */
-  add(words: string) {
-    const more = words.trim();
-    const { live, request } = this;
-    if (!live || !request || !this.takes(words)) return false;
-    const { id, question, record, replace, untagged, provider, model, mode, files, tags } = live;
-    this.more.push(more);
-    this.live = { id, question: `${question}\n\n${more}`, record, replace, untagged, provider, model, mode, files, tags, phase: 'sending', text: '' };
+  /** Whether `words` can still be written to the question on its way, from a box that shows `to` as the one who answers. */
+  takes(words: string, tags: readonly BoxTag[] = [], to?: Answers) { return this.added(words, tags, to) !== undefined; }
+
+  /** Writes them to it, with what is tagged in them. False when it is too late, and then nothing changed. */
+  add(words: string, tags: readonly BoxTag[] = []) {
+    const more = this.added(words, tags);
+    if (!more) return false;
+    const { live: { id, record, replace, provider, model, mode, files }, request } = more;
+    this.more.push(more.text);
+    this.live = { id, question: more.question, record, replace, provider, model, mode, files, ...(more.tags && { tags: more.tags }), phase: 'sending', text: '' };
     this.flush();
     this.update({ outgoing: this.live, open: undefined, waiting: false });
     request.abort();
@@ -469,11 +430,12 @@ export class ChatSession {
   }
 
   private async receive(submission: Submission, signal: AbortSignal, stream: Io['stream'], pause: Io['pause']) {
-    const { replace, provider, model, thinking, locale, observed, page, tags, untagged, pictures, check } = submission;
+    const { replace, provider, model, thinking, locale, observed, page, pictures, answers, check } = submission;
     for (let tries = 1; ; tries++) {
       const ended = this.stops.send();
       if (ended) await until(ended, signal);
-      const question = this.live?.question ?? submission.question;
+      // Read after that, as it can change while a stop is on its way.
+      const { question, tags } = this.live ?? submission;
       const request = this.request = new AbortController();
       const both = AbortSignal.any([signal, request.signal]);
       const chosen = check ? await until(check(), signal) : submission.chosen;
@@ -483,7 +445,9 @@ export class ChatSession {
       this.name(run);
       try {
         await stream<ChatStreamEvent>(`/api/chat/${this.id}/send`, {
-          body: { question, thinking, provider, model, chosen, locale, replace, observed, page, tagged: tags?.length ? true : untagged ? false : undefined, pictures, typed: [splitQuestion(submission.question).text, ...this.more].every(wasTyped), opening: true, run, record: this.live?.record }, signal: both,
+          body: { question, thinking, provider, model, chosen, locale, replace, observed, page, pictures, answers, tags: tags && sentTags(question, tags, observed.scope),
+            // Lumen keeps what the question was about before. When that was taken out, it has to be told.
+            tagged: tags?.some(isAbout) ? true : tags && replace ? false : undefined, typed: [splitQuestion(submission.question).text, ...this.more].every(wasTyped), opening: true, run, record: this.live?.record }, signal: both,
           // The server answers the request before the model replies, which is what makes it sent.
           fetch: (async (...input: Parameters<typeof fetch>) => {
             const response = await fetch(...input);
@@ -565,7 +529,7 @@ export class ChatSession {
         this.began = when(far.word) ?? 0;
         const files = event.files && filesOf({ page: event.files });
         if (far.text.trim()) this.closeQuestion();
-        this.grow({ text: far.text, opening: far.opening, steps, ...(files?.length ? { files } : {}), ...(event.tags?.length ? { tags: event.tags } : {}),
+        this.grow({ text: far.text, opening: far.opening, steps, ...(files?.length ? { files } : {}), ...(event.tags && (event.tags.length || this.live?.replace) ? { tags: tagsAlong(this.live!.question, event.tags) } : {}),
           phase: event.waiting ? 'sent' : 'read', thinking: far.thinking && { ...far.thinking, since: begin + far.thinking.since, until: when(far.thinking.until) },
           progress: { began: begin, at, now: far.now, places: far.places, looking: far.looking && { ...far.looking, since: begin + far.looking.since }, read: when(far.read), word: when(far.word) } });
         this.flush();
@@ -623,17 +587,17 @@ export class ChatSession {
   }
 }
 
-/** The session of a chat; `words` and `files` start the message of a new one. */
-export function chatSession(id: string, words?: string, files?: readonly ChatFile[]) {
+/** The session of a chat; `words`, `files` and `tags` start the message of a new one. */
+export function chatSession(id: string, words?: string, files?: readonly ChatFile[], tags?: readonly BoxTag[]) {
   let session = sessions.get(id);
-  if (!session) sessions.set(id, session = new ChatSession(id, words, undefined, files));
+  if (!session) sessions.set(id, session = new ChatSession(id, words, undefined, files, tags));
   return session;
 }
 
 export const heldSession = (id: string) => sessions.get(id);
 
-export function useChatSession(id: string, words?: string, files?: readonly ChatFile[]) {
-  const [session] = useState(() => chatSession(id, words, files));
+export function useChatSession(id: string, words?: string, files?: readonly ChatFile[], tags?: readonly BoxTag[]) {
+  const [session] = useState(() => chatSession(id, words, files, tags));
   return [session, useSyncExternalStore(session.watch, session.read)] as const;
 }
 
@@ -661,31 +625,31 @@ export const draftedChat = () => [...sessions.values()].find((session) => sessio
 /** Words and files left in a new chat that was never sent, for the next one Chat opens by itself. All of them: the box says when they are too long. */
 let unsent = '';
 let unsentWith: ChatFile[] = [];
-/** They were about something tagged, which stays behind. The next box says so. */
-let alone = false;
-export const keepUnsent = (words: string, files: ChatFile[] = [], tagged = false) => { if (words || files.length) [unsent, unsentWith, alone] = [words, files, tagged]; };
+let unsentAbout: BoxTag[] = [];
+export const keepUnsent = (words: string, files: ChatFile[] = [], tags: BoxTag[] = []) => { if (words || files.length) [unsent, unsentWith, unsentAbout] = [words, files, tags]; };
 /** Files that join what waits there already. */
 export const keepUnsentFiles = (files: readonly ChatFile[]) => { unsentWith = [...unsentWith, ...files]; };
 export const unsentWords = () => unsent;
 export const unsentFiles = () => unsentWith;
-export const unsentAlone = () => alone;
-export const clearUnsent = () => { [unsent, unsentWith, alone] = ['', [], false]; };
-/** Puts them in the box of a new chat, beside files that are there. A box with other words is left alone, and these wait on. True when they were about something tagged. */
+export const unsentTags = () => unsentAbout;
+export const clearUnsent = () => { [unsent, unsentWith, unsentAbout] = ['', [], []]; };
+/** Puts them in the box of a new chat, beside files and tags that are there. A box with other words is left alone, and these wait on. */
 export function takeUnsent(session: ChatSession) {
-  const { text, files = [] } = session.read().composer.draft;
-  if (unsent && text.trim() && text !== unsent) return false;
-  const tagged = alone;
-  const [words, more] = [unsent || text, unsentWith.filter((file) => !files.includes(file))];
+  const { text, files = [], tags = [] } = session.read().composer.draft;
+  if (unsent && text.trim() && text !== unsent) return;
+  const [words, more, about] = [unsent || text, unsentWith.filter((file) => !files.includes(file)), joinTags(tags, unsentAbout)];
   clearUnsent();
-  if (words !== text || more.length) session.compose((state) => ({ ...state, draft: { ...state.draft, text: words, files: [...files, ...more] } }));
-  return tagged;
+  if (words !== text || more.length || about.length > tags.length) session.compose((state) => ({ ...state, draft: { ...state.draft, text: words, files: [...files, ...more], ...(about.length > 0 && { tags: about }) } }));
 }
 
 /** Forgets what the chats of this window hold about a record that was deleted for good, and the chats deleted with it. */
 export function forgetErasedWords(chats: readonly string[], records: readonly string[] = []) {
   forgetUnread(chats);
   for (const session of [...sessions.values()]) session.forgetErased(chats.includes(session.id), records);
+  // Also of chats that no session holds.
+  chats.forEach(dropAsks);
   // Quotes above the words of a new chat.
   unsent = unsent.replace(/^> [^\n]+\n\n/gm, '');
   unsentWith = withoutRecords(unsentWith, records) ?? [];
+  unsentAbout = withoutNames(unsentAbout, records, unsent);
 }

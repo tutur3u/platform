@@ -8,6 +8,7 @@ import type { Insights } from '../../insights/types';
 import { useI18n } from '../i18n';
 import type { Period } from '../lib/usage-period';
 import { spentText } from '../model-catalog-api';
+import { ScopeRow } from './ai-scope';
 import { BudgetForm, budgetMoney, dollars, limitMoney } from './budget-settings';
 import { useDates } from './date-text';
 import { Fact } from './icon-fact';
@@ -60,7 +61,10 @@ export function UsageSummary({ data, period, editing, openRequests, openLogs }: 
         {budget.monthly !== null && used !== null && <Progress className={cn('mt-2 h-1.5', budget.alert && '[&>*]:bg-warning')} value={100 * Math.min(1, used / budget.monthly)}
           aria-label={t('insights.budget')} aria-valuetext={month} />}
         <div className="mt-1 flex min-h-9 flex-wrap items-center gap-x-3 text-sm">
-          {edit ? <BudgetForm budget={budget} close={() => setEdit(false)} /> : <>
+          {edit ? <div className="w-full space-y-2">
+            <BudgetForm key={`${budget.monthly} ${budget.currency}`} budget={budget} close={() => setEdit(false)} />
+            <ScopeRow group="budget" />
+          </div> : <>
             {!once && <span className="tabular-nums">{month}</span>}
             {budget.enough && !(budget.unpriced && !budget.spent) && <span className="text-muted-foreground tabular-nums" title={t('insights.headingTip')}>{t('insights.heading', { projected: money(budget.projection - budget.spent + shown) })}</span>}
             {budget.alert && <span role="alert" className="flex items-center gap-1.5 text-warning"><TriangleAlert aria-hidden="true" className="size-4 shrink-0" />{t(reached ? 'insights.budgetReached' : 'insights.budgetAlert')}</span>}

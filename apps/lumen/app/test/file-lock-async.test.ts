@@ -3,6 +3,9 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, 
 import { join, relative } from 'node:path';
 import { withFileLock, withFileLockAsync } from '../src/secrets/file-lock';
 import { temporaryHome } from './helpers';
+import { switchedOn } from './switched-on';
+
+switchedOn('voiceKeep');
 
 let temporary: ReturnType<typeof temporaryHome>;
 let lock = '';

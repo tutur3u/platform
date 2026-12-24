@@ -68,5 +68,6 @@ export const enSetup = {
   'setup.left.refused': 'This does not work as a dataset or field.',
   'setup.left.limit': 'There is no room for more. A dataset has up to 30 fields, and one card up to 10 changes to datasets, fields and kinds of connection.',
   'setup.left.rest': 'What else you asked for. Ask for it again after you save this.',
+  'error.dataset_changed': 'The same field was changed in the meantime, so nothing was saved. Close this window and open it again to see the field as it is now.',
   'error.action_changed': 'Your datasets have changed since, so nothing was saved. Look at the card again.',
 };

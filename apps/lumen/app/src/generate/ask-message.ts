@@ -10,6 +10,8 @@ import type { Locale, TextInput } from './types';
 
 /** Records of the last answer that are named, at most. */
 const NAMED = 10;
+/** Of the person's own words, enough to tell their language. */
+const BEGAN = 200;
 
 export interface QuestionParts {
   question: string;
@@ -23,6 +25,8 @@ export interface QuestionParts {
   /** What the count line counts: the datasets asked about, and how many records the person chose. */
   collections: readonly { name: string; count: number }[];
   chosen?: number;
+  /** Records a person tagged from outside of what is counted. */
+  apart?: ReadonlySet<string>;
   rules: Omit<QuestionRules, 'marked' | 'outdated' | 'evidence' | 'languages'>;
   /** Records that were changed since they were sent. */
   renewed: readonly string[];
@@ -34,6 +38,8 @@ export interface QuestionParts {
   empty: (numberOf: (id: string) => number | undefined) => { above: string; after: string };
   /** For a model that gets every question with its own records: all rules at the start, and whether some records come in parts. */
   plain?: { excerpts: boolean };
+  /** For the answer to a card: the person's own words whose language counts, or empty when they do not go along. */
+  began?: string;
   /** The model may look things up itself. */
   lookups?: boolean;
 }
@@ -51,10 +57,11 @@ export function askMessages(store: Store, sent: ReturnType<Conversation['write']
   /** The records of this question by themselves, what Lumen says about them, and the number of every record. */
   records: string; notes: string; numbers: ReadonlyMap<string, number>;
 } {
-  const { question, locale, now, today, agenda, lens, collections, chosen, renewed } = parts;
+  const { question, locale, now, today, agenda, lens, collections, chosen, apart, renewed } = parts;
   const numberOf = (id: string) => sent.numbers.get(id);
   const shown = (id: string) => sent.present.has(id) ? numberOf(id) : undefined;
   const sources = sent.sources.filter((source) => source !== undefined);
+  const counted = countLine(collections, chosen, sources.filter(({ id }) => !apart?.has(id))) + (apart?.size ? ' What the user tagged from elsewhere is not counted there.' : '');
   const texts = [...sent.messages.filter(({ role }) => role === 'user').map(({ content }) => content), sent.opening + sent.records];
   const outdated = renewed.flatMap((id) => { const number = numberOf(id); return number && !sent.present.has(id) ? [number] : []; });
   // A record keeps its number when it is deleted, so the list asks again whether it may be read.
@@ -74,7 +81,7 @@ export function askMessages(store: Store, sent: ReturnType<Conversation['write']
   if (parts.plain) {
     const content = `${background}${sent.records || 'Records:\n'}${near}
 ${page}${when}
-${countLine(collections, chosen, sources)}${sent.notes}${duplicates}${empty.above}
+${counted}${sent.notes}${duplicates}${empty.above}
 
 Question: ${question}${empty.after}
 
@@ -84,10 +91,10 @@ ${lastLines(locale)}${lens.last()}`;
   const head = sent.records ? sent.opening + sent.records : '';
   const content = `${head || sent.opening}${head ? '' : sources.length ? 'No new records for this question.\n' : 'Records:\n'}${near}${questionRules(given)}${background && `\n${background}`}
 ${page}${when}
-${countLine(collections, chosen, sources)}${sent.notes}${duplicates}${empty.above}${about}
+${counted}${sent.notes}${duplicates}${empty.above}${about}
 
 Question: ${question}${empty.after}
 
-${lastLines(locale)}${lens.last()}`;
-  return { system: fixedRules(locale, parts.lookups), messages: [...sent.messages, { role: 'user', content }], heads: [...sent.heads, head.length], ...rest };
+${lastLines(locale, parts.lookups, parts.began?.replace(/^>.*$/gm, '').trim().slice(0, BEGAN))}${lens.last()}`;
+  return { system: fixedRules(locale, parts.lookups, locale === 'vi' || sent.languages.includes('vi')), messages: [...sent.messages, { role: 'user', content }], heads: [...sent.heads, head.length], ...rest };
 }

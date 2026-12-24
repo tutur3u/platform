@@ -48,6 +48,7 @@ export function EraseRecord({ id, title, onClose, onErased }: { id: string; titl
   const list = (items: string[]) => [...items.slice(0, SHOWN), ...(items.length > SHOWN ? ['…'] : [])].join('; ');
   const when = (value: number) => dates.exact(value, 'minutes');
   const { stays } = plan ?? {};
+  const sounds = (plan?.chats ?? []).reduce((sum, chat) => sum + (chats.includes(chat.id) ? 0 : chat.recordings ?? 0), 0);
   return (
     <AlertDialog open onOpenChange={(open) => !open && !erase.isPending && onClose()}>
       <AlertDialogContent className="flex max-h-[85dvh] flex-col gap-0 p-0 sm:max-w-xl">
@@ -83,6 +84,7 @@ export function EraseRecord({ id, title, onClose, onErased }: { id: string; titl
                     onChange={(checked) => setChats(checked ? [...chats, chat.id] : chats.filter((item) => item !== chat.id))}>
                     <span className="block break-words">{chat.title || t('erase.untitledChat')}</span>
                     <span className="block text-muted-foreground text-xs">{t('erase.chatMeta', { n: chat.messages, when: when(chat.updatedAt) })}</span>
+                    {chat.recordings && <span className="block text-muted-foreground text-xs">{t('erase.chatSounds', { n: chat.recordings })}</span>}
                   </Choice>
                 ))}
                 <p className="text-muted-foreground text-xs">{t('erase.chatsLimit')}</p>
@@ -96,6 +98,7 @@ export function EraseRecord({ id, title, onClose, onErased }: { id: string; titl
               stays.backups.length > 0 && t('erase.backups', { n: stays.backups.length, kept: stays.backupsKept, list: list(stays.backups.map((item) => when(item.createdAt))) }),
               ...stays.files.map((item) => t(item.uploaded ? 'erase.zip' : 'erase.file', { path: item.path, source: item.source })),
               stays.mentions > 0 && t('erase.mentions', { n: stays.mentions }),
+              sounds > 0 && t('erase.sounds', { n: sounds }),
               t('erase.accepted'),
               t('erase.elsewhere'),
             ]} />

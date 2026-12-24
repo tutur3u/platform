@@ -9,6 +9,7 @@ import type { ErasePlan } from '../src/data/erase-types';
 import { HistoryStore } from '../src/data/history';
 import { RawStore } from '../src/data/raw-store';
 import { LIMITS } from '../src/domain/fields';
+import { fileTopics } from '../src/mind/file-topics';
 import { topics } from '../src/mind/terms';
 import { LIBRARY } from '../src/mind/types';
 import { ReadAgain } from '../src/read-again/service';
@@ -368,6 +369,25 @@ test('a long file that gives a short text now is not rewritten by counting it', 
   expect(app.db.query('SELECT state, reason FROM mind_files WHERE record_id = ?').get(id)).toEqual({ state: 'done', reason: null });
 }, 60_000);
 
+test('another file in the place of one that was let in is not opened, also with the same size and time', async () => {
+  const { app, folder, recordOf, older, connect, stored, again } = setup();
+  const place = join(folder, 'passwords.xlsx');
+  await connect({ 'passwords.xlsx': visit });
+  const { id } = app.db.query('SELECT id FROM mind_sources').get() as { id: string };
+  await app.mind.allow(id, 'passwords.xlsx', true);
+  older(recordOf('passwords.xlsx'), OLD);
+  expect(names(await again().settled())).toEqual([['passwords.xlsx'], [], []]);
+  const { atime, mtime } = statSync(place);
+  writeFileSync(join(folder, 'new'), visit);
+  utimesSync(join(folder, 'new'), atime, mtime);
+  renameSync(join(folder, 'new'), place);
+  app.db.query('UPDATE mind_files SET mtime = ?').run(Math.trunc(statSync(place).mtimeMs));
+  const before = stored(), work = again();
+  expect(names(await work.settled())).toEqual([[], [], []]);
+  expect(await work.run([`${id}/passwords.xlsx`])).toMatchObject({ read: 0 });
+  expect(stored()).toBe(before);
+});
+
 test('a file whose name says that it may hold passwords is not opened', async () => {
   const { app, data, recordOf, older, connect, again } = setup();
   await connect({ 'visit.xlsx': visit });
@@ -398,6 +418,71 @@ test('many files go in steps, and a file without an original is named only when 
   expect(await work.run()).toMatchObject({ read: 2, more: 0 });
   expect(data(recordOf('day-4.xlsx')).text).toBe(NEW);
   expect(data(recordOf('dropped.xlsx')).text).toBe(OLD);
+}, 60_000);
+
+test('topics that Lumen found in a file are found again in its new text', async () => {
+  const { data, recordOf, older, connect, again } = setup();
+  const cell = (at: string, words: string) => `<c r="${at}" t="inlineStr"><is><t>${words}</t></is></c>`;
+  await connect({ 'stock.xlsx': workbook('A1', 1, '', `<row r="1">${cell('A1', 'Item')}${cell('B1', 'Price')}</row><row r="2">${cell('A2', 'Oven')}<c r="B2"><v>1200</v></c></row>`) });
+  const id = recordOf('stock.xlsx'), now = data(id), text = String(now.text).replace('Price', 'Weight');
+  const before = fileTopics(text, 'stock.xlsx', new Set()).join(', ');
+  // They are the names of its columns, not the words that stand out in all of it.
+  expect([before === topics(text).join(', '), before.includes('Weight'), String(now.topics).includes('Price')]).toEqual([false, true, true]);
+  older(id, text, { topics: before });
+  const work = again();
+  expect((await work.settled()).differ.n).toBe(1);
+  expect(await work.run()).toMatchObject({ read: 1 });
+  expect(data(id)).toMatchObject({ text: now.text, topics: now.topics });
+}, 60_000);
+
+test('an email that an older version read is read again too, from a folder and from a chat', async () => {
+  const { app, call, data, recordOf, older, connect, add, olderChat, again } = setup();
+  const mail = (words: string) => Buffer.from(['From: Lan <lan@quay.example>', 'Subject: Invoice', 'Content-Type: text/html', '', `<td style="font-size:0"><div style="font-size:13px">${words}</div></td>`].join('\r\n'));
+  const [head, text] = ['From: Lan <lan@quay.example>\nSubject: Invoice', 'From: Lan <lan@quay.example>\nSubject: Invoice\n\nIt is due on Friday.'];
+  await connect({ 'invoice.eml': mail('It is due on Friday.'), 'right.eml': mail('Another one.') });
+  const chat = await add('second.eml', mail('It is due on Friday.'));
+  // Read by this version, so nobody looks at them.
+  expect(names(await again().settled())).toEqual([[], [], []]);
+  const id = recordOf('invoice.eml');
+  older(id, head);
+  older(recordOf('right.eml'), String(data(recordOf('right.eml')).text));
+  olderChat(chat, head);
+  expect(await call('/api/chat-files', 'POST', { name: 'second.eml', data: mail('It is due on Friday.').toString('base64'), locale: 'en' })).toMatchObject({ older: true });
+  const work = again();
+  expect(names(await work.settled())).toEqual([['invoice.eml', 'second.eml'], [], []]);
+  expect(work.state().differ.files.map(({ kind }) => kind)).toEqual(['mail', 'mail']);
+  const done = await work.run();
+  expect(done).toMatchObject({ read: 2, left: [] });
+  expect([data(id).text, data(chat.original.record).text]).toEqual([text, text]);
+  expect(work.undo(done.undo)).toEqual({ back: 2, lost: 0 });
+  expect(app.store.getRecord(id).data.text).toBe(head);
+}, 60_000);
+
+test('an email that an older version read follows the rules of every file: closed while paused, found where it is now, topics as for a new one', async () => {
+  const { app, folder, data, scan, recordOf, older, connect, again } = setup();
+  const mail = (words: string) => Buffer.from(['From: Lan <lan@quay.example>', 'Subject: Harbour crane', '', words].join('\r\n'));
+  await connect({ 'crane.eml': mail('The harbour crane lifts containers. The crane needs new cables before winter.') });
+  const place = join(folder, 'crane.eml');
+  utimesSync(place, new Date(1_790_000_000_123), new Date(1_790_000_000_123));
+  await scan();
+  const id = recordOf('crane.eml'), now = data(id);
+  expect(now.topics).toBe(fileTopics(String(now.text), 'crane.eml', new Set()).join(', '));
+  older(id, String(now.text));
+  renameSync(place, join(folder, 'lifting.eml'));
+  await scan();
+  expect(recordOf('lifting.eml')).toBe(id);
+  const old = 'From: Lan <lan@quay.example>\nSubject: Harbour crane';
+  older(id, old, { topics: fileTopics(old, 'lifting.eml', new Set()).join(', ') });
+  app.mind.configure({ running: false });
+  const work = again();
+  expect((await work.settled()).differ.n).toBe(0);
+  await expect(work.run()).rejects.toMatchObject({ code: 'again_paused' });
+  expect(data(id).text).toBe(old);
+  app.mind.configure({ running: true });
+  expect(names(await work.settled())).toEqual([['lifting.eml'], [], []]);
+  expect(await work.run()).toMatchObject({ read: 1, left: [] });
+  expect(data(id)).toMatchObject({ text: now.text, topics: fileTopics(String(now.text), 'lifting.eml', new Set()).join(', ') });
+  expect(app.db.query('SELECT count(*) AS n FROM records WHERE collection_id = ? AND deleted = 0').get(LIBRARY)).toEqual({ n: 1 });
 }, 60_000);
 
 test('a file that was moved since it was read is still offered, also when it moved after Lumen looked', async () => {

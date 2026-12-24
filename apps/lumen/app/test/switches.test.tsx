@@ -36,9 +36,10 @@ test('nothing but the one file decides, and nothing writes to it', () => {
   const source = join(import.meta.dir, '../src');
   const users = readdirSync(source, { recursive: true }).map(String).filter((path) => /\.tsx?$/.test(path) && readFileSync(join(source, path), 'utf8').includes('SWITCHES')).filter((path) => path !== 'switches.ts');
   expect(users.length).toBeGreaterThan(4);
+  const allowed = new RegExp(`^(?: \\} from|\\.(?:${Object.keys(SWITCHES).join('|')})\\b(?! *=[^=]))`);
   for (const path of users) {
     const uses = readFileSync(join(source, path), 'utf8').split('SWITCHES').slice(1).map((rest) => rest.slice(0, 40));
-    for (const use of uses) expect([path, /^(?: \} from|\.(?:nativeFiles|pdfPages|opening|packSave|nextQuestions|growInPlace)\b(?! *=[^=]))/.test(use)]).toEqual([path, true]);
+    for (const use of uses) expect([path, allowed.test(use)]).toEqual([path, true]);
   }
   expect(readFileSync(join(source, 'switches.ts'), 'utf8')).not.toMatch(/import|process|env|Setting\(/);
 });

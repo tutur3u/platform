@@ -8,8 +8,19 @@ import { useMindChanged } from './mind-api';
 /** Amounts to choose from for a day, in US dollars. */
 export const DAILY_AMOUNTS = [0.5, 1, 2, 5, 10, 20, 50];
 
+/** The same as a number of requests, for models without a known price. */
+export const DAILY_REQUESTS = [10, 30, 50, 100, 200, 500, 1_000];
+
 /** The next limit that lets the background go on today. Null, for no limit, when none of the amounts is enough. */
 export const nextLimit = (limit: number, spent: number) => DAILY_AMOUNTS.find((amount) => amount > limit && amount > spent) ?? null;
+
+/** Which limit to raise first, what was used of it, and how much more the next request can need. */
+export const stoppedBy = ({ settings, ai }: MindStatus) => {
+  const own = settings.aiDailyUsd !== null && ai.spent >= settings.aiDailyUsd;
+  return own ? { key: 'aiDailyUsd' as const, limit: settings.aiDailyUsd, spent: ai.spent, needs: 0 }
+    : ai.everywhere.byNumber ? { key: 'everywhereUnpriced' as const, limit: settings.everywhereUnpriced, spent: ai.everywhere.unpriced, needs: 0 }
+    : { key: 'everywhereUsd' as const, limit: settings.everywhereUsd, spent: ai.everywhere.usd, needs: ai.everywhere.needs };
+};
 
 /** The cost limit ended the background's work with a cloud model for today. */
 export const costStopped = ({ settings, ai }: MindStatus) =>

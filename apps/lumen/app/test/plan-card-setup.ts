@@ -29,7 +29,7 @@ export function planSetup() {
   const task = (title: string, data: object = {}) => at.store.createRecords('default-tasks', [{ title, ...data }])[0]!.id;
   const event = (title: string, data: object) => at.store.createRecords('default-events', [{ title, ...data }])[0]!.id;
   const link = (sourceId: string, targetId: string, label = '') => at.relationships.create({ sourceId, targetId, label }).relationship;
-  return { ...at, context, check, save, undo, task, event, link };
+  return { ...at, writer, context, check, save, undo, task, event, link };
 }
 export const reasons = ({ left }: Checked) => left.map(({ reason }) => reason);
 export const edit = (record: string, field: string, value: string, from?: { record: string; field: string }): Proposed => ({ do: 'edit', record, field, value, ...(from && { from }) });

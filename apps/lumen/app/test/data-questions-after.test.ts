@@ -4,7 +4,7 @@ import type { ChatScope } from '../src/chat/types';
 import { recordsBehind, wasOffered } from '../src/questions/behind';
 import type { DataQuestion } from '../src/questions/types';
 import { dispatch } from '../src/server/router';
-import { byTitle, club, pass, readFolder } from './data-questions-world';
+import { byTitle, club, pass, readFolder, rhythmsIn } from './data-questions-world';
 import { fakeStudio } from './fake-lm-studio';
 import { memoryKeychain, temporaryHome } from './helpers';
 
@@ -40,9 +40,10 @@ test('under an answer stands what else is found in its records, and nothing is s
   const bills = await after(answered('What did the club pay?', ['Bills']));
   expect(bills).toHaveLength(2);
   const id = byTitle(app).get('Bills')!;
-  for (const { from, text } of bills) { expect(from).toContain(id); expect(text).not.toContain('Tuesday'); }
+  for (const { from } of bills) expect(from).toContain(id);
+  expect(rhythmsIn(app, bills)).toEqual([]);
   expect(new Set(bills.map(({ text }) => text)).size).toBe(2);
-  expect((await words(answered('Who came?', ['Weeks 5 to 8']))).join()).toContain('Tuesday');
+  expect(rhythmsIn(app, await after(answered('Who came?', ['Weeks 5 to 8'])))).toHaveLength(1);
   // Nothing stands out there, no record was read, or the answer is not there.
   for (const turn of [answered('Which cups?', ['Kitchen']), answered('Hello', []), 'none']) expect(await after(turn)).toEqual([]);
   expect(await after(answered('Ai?', ['Bills']), 'vi')).toEqual([]);
@@ -53,6 +54,27 @@ test('a chat about some datasets or records is offered nothing from outside', as
   expect(await after(answered('One', ['Bills'], { kind: 'collections', ids: ['default-notes'] }))).toEqual([]);
   expect(await after(answered('Two', ['Bills'], { kind: 'records', ids: [byTitle(app).get('Bills')!] }))).toEqual([]);
   expect(await after(answered('Three', ['Bills'], { kind: 'collections', ids: ['mind-library'] }))).toHaveLength(2);
+});
+
+test('an answer with something tagged from outside of the limits offers nothing about it, and names nothing of it', async () => {
+  const note = app.store.createRecords('default-notes', [{ title: 'Quill boat fund' }], 'user')[0]!.id;
+  const tagged = (turn: string, tags: object[], sources: string[]) => {
+    const ids = [...byTitle(app)].filter(([title]) => sources.includes(title)).map(([, id]) => id);
+    app.db.query('UPDATE chat_turns SET activity = ?, sources = ? WHERE id = ?').run(JSON.stringify({ mode: 'standard', steps: [], tags }), JSON.stringify([note, ...ids].map((id) => ({ id, title: 'x', collectionId: 'y', linked: false }))), turn);
+    return turn;
+  };
+  const bills = byTitle(app).get('Bills')!;
+  const outside = { limits: 'these' };
+  const inNotes: ChatScope = { kind: 'collections', ids: ['default-notes'] };
+  // The files are outside: a tagged one, and all of their dataset.
+  expect(await after(tagged(answered('Four', [], inNotes), [{ type: 'record', id: bills, outside }], ['Bills']))).toEqual([]);
+  expect(await after(tagged(answered('Five', [], inNotes), [{ type: 'dataset', id: 'mind-library', records: [bills], total: 8, outside }], ['Bills', 'Weeks 5 to 8']))).toEqual([]);
+  // The other way round: what is inside is still asked about, without the note.
+  const inside = await after(tagged(answered('Six', [], { kind: 'collections', ids: ['mind-library'] }), [{ type: 'record', id: note, outside }], ['Bills']));
+  expect(inside).toHaveLength(2);
+  expect(inside.flatMap(({ from }) => from)).not.toContain(note);
+  expect(JSON.stringify(inside)).not.toContain('Quill boat');
+  expect(studio.state.chats).toHaveLength(0);
 });
 
 test('what was asked is not offered again in other words, and its records go along', async () => {

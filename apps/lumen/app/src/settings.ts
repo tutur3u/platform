@@ -1,6 +1,7 @@
 import { standalone } from './standalone';
 import { DEFAULT_METHOD, methods } from './retrieval/types';
 import { PAGE_SETTING } from './chat-page/types';
+import type { Database } from 'bun:sqlite';
 import type { Store } from './db/store';
 import { endCloudChoice } from './embeddings/cloud-choice';
 import { cloudProvider } from './embeddings/cloud-models';
@@ -59,13 +60,14 @@ export function settingValues(store: Store) {
 }
 
 /** How often each setting was saved while Lumen runs. Choosing the same value again is a choice too, and the value cannot show it. */
-const saves = new WeakMap<Store, Map<string, number>>();
+const saves = new WeakMap<Database, Map<string, number>>();
 
-export const timesSaved = (store: Store, key: string) => saves.get(store)?.get(key) ?? 0;
+export const timesSaved = (store: Store, key: string) => saves.get(store.holderOf(key))?.get(key) ?? 0;
 
+const ASKED = 'default.ask.provider';
 const NONE = 'none for questions';
 /** How often None was chosen for questions while Lumen runs. It stops what waits, also when a model is chosen again after it. */
-export const timesNone = (store: Store) => timesSaved(store, NONE);
+export const timesNone = (store: Store) => saves.get(store.holderOf(ASKED))?.get(NONE) ?? 0;
 
 const KEPT_APART = { 'default.suggest.provider': null, 'default.suggest.model': null, 'default.connect.provider': null, 'default.connect.model': null };
 
@@ -86,11 +88,13 @@ export function setSettings(store: Store, values: unknown) {
       throw new LumenError('invalid_setting');
     }
   }
-  store.db.transaction(() => {
+  store.settingsTogether(() => {
     for (const [key, value] of changes) store.setSetting(key, value === null ? null : String(value));
     if (changes.some(([key]) => key === 'embeddings.provider' || key === 'embeddings.model')) endCloudChoice(store);
-  })();
-  const counts = saves.get(store) ?? new Map<string, number>();
-  for (const key of [...changes.map(([key]) => key), ...(none ? [NONE] : [])]) counts.set(key, (counts.get(key) ?? 0) + 1);
-  saves.set(store, counts);
+  });
+  for (const key of [...changes.map(([key]) => key), ...(none ? [NONE] : [])]) {
+    const holder = store.holderOf(key === NONE ? ASKED : key);
+    const counts = saves.get(holder) ?? new Map<string, number>();
+    saves.set(holder, counts.set(key, (counts.get(key) ?? 0) + 1));
+  }
 }

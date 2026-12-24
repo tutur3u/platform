@@ -6,7 +6,7 @@ import {
 import { Link } from '@tanstack/react-router';
 import { useId, useState } from 'react';
 import { isModelStep, timelineRows } from '../../mind/model-steps';
-import { type MindEvent, MOVED } from '../../mind/types';
+import { MAILS_NOW, type MindEvent, MOVED } from '../../mind/types';
 import { ApiError } from '../api';
 import { useI18n } from '../i18n';
 import { SOURCE } from '../lib/explorer-query';
@@ -41,6 +41,7 @@ export function MindTimeline({ events }: { events: MindEvent[] }) {
               if (event.links) return <LinksMade key={event.links.run} event={event} links={event.links} time={time} />;
               const Icon = ICONS[event.kind];
               const reason = event.kind === 'failed' || event.kind === 'skipped' || event.kind === 'error' ? event.detail : event.kind === 'cut' ? 'mind_long' : null;
+              const mails = event.kind === 'added' && event.detail?.startsWith(MAILS_NOW) ? event.detail.slice(MAILS_NOW.length) : null;
               return (
                 <li key={event.id} className="relative flex items-start gap-3 py-2 text-sm">
                   <span className={`mt-0.5 grid size-6 shrink-0 place-content-center rounded-full bg-muted ${event.kind === 'failed' || event.kind === 'error' ? 'text-destructive' : 'text-muted-foreground'}`}><Icon aria-hidden="true" className="size-3.5" /></span>
@@ -55,6 +56,7 @@ export function MindTimeline({ events }: { events: MindEvent[] }) {
                     {event.sourceId && event.count > 1 && (event.kind === 'added' || event.kind === 'updated') &&
                       <Link to="/explorer" search={{ f: { [SOURCE]: { in: [event.sourceId] } } }} className="rounded-sm font-medium underline-offset-2 hover:underline">{t('ex.seeAll')}</Link>}
                     {reason && /^[a-z_]+$/.test(reason) && <span className="w-full text-muted-foreground">{errorMessage(new ApiError(reason))}</span>}
+                    {mails && <span className="w-full text-muted-foreground">{t('auto.mailsNow', { n: mails })}</span>}
                   </div>
                   {time}
                 </li>

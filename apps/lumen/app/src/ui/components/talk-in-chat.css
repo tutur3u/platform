@@ -1,0 +1,155 @@
+/* A talk in its chat. What is said stands behind the messages, as if it were among them. */
+.talk-log {
+  display: contents;
+}
+
+.talk-hint {
+  margin-block: auto;
+  color: var(--muted-foreground);
+  font-size: 0.9375rem;
+  text-align: center;
+}
+
+/* What a look-up found stands side by side once its line is opened, so the talk keeps its room. */
+.talk-log .chat-activity p {
+  margin: 0;
+}
+
+.talk-log .chat-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.talk-log .chat-sources > li {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Notices stand above the bar, so nothing lies over the sign that the microphone is on. */
+body:has(.talk-box[data-talk='on']) [data-sonner-toaster][data-y-position='bottom'] {
+  bottom: 7rem !important;
+}
+
+/* In place of the question box, and shaped like it. */
+.talk-box {
+  position: relative;
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  border: 1px solid var(--input);
+  border-radius: 1.125rem;
+  background: var(--card);
+  box-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 6%, transparent);
+}
+
+/* While the microphone is on, the whole bar says so. */
+.talk-box[data-talk='on'] {
+  border-color: color-mix(in oklab, var(--primary) 55%, var(--border));
+}
+
+.talk-panel {
+  display: grid;
+  gap: 0.875rem;
+  max-height: min(34rem, 62dvh);
+  padding: 0.375rem 0.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.talk-panel > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.talk-info {
+  display: grid;
+  gap: 0.625rem;
+  max-height: 30dvh;
+  padding: 0.25rem 0.375rem;
+  overflow-y: auto;
+}
+
+.talk-line {
+  padding-inline: 0.375rem;
+  font-size: 0.8125rem;
+}
+
+.talk-row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.talk-row > button {
+  flex: none;
+}
+
+.talk-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.talk-mark svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.talk-mark:is([data-state='muted'], [data-state='off']) {
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+
+.talk-says {
+  display: grid;
+  flex: 1 1 auto;
+  gap: 0.3125rem;
+  min-width: 0;
+  max-width: 24rem;
+  margin-inline: 0.5rem auto;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.talk-row > .talk-end {
+  height: 2.25rem;
+  margin-inline-start: 0.25rem;
+}
+
+@media (pointer: coarse) {
+  .talk-row > button {
+    min-width: 2.5rem;
+    height: 2.5rem;
+  }
+}
+
+/* On a phone the words keep a line of their own when they need it. */
+@media (max-width: 479px) {
+  .talk-row {
+    gap: 0;
+  }
+
+  .talk-says {
+    margin-inline: 0.375rem 0.25rem;
+    font-size: 0.8125rem;
+  }
+}
+
+@media (max-height: 440px) {
+  .talk-panel {
+    max-height: 58dvh;
+  }
+
+  .talk-info {
+    max-height: 22dvh;
+  }
+}

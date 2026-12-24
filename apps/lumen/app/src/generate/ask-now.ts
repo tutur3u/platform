@@ -12,6 +12,8 @@ import type { Locale } from './types';
 const FIELDS = 4;
 
 const weekday = (day: string, language: string) => new Intl.DateTimeFormat(language, { weekday: 'long', timeZone: 'UTC' }).format(dayOf(day)!);
+/** Such as "GMT+07:00". Its name says a place, and a small model asked an English question then guessed the language and the money of that place. In Vietnamese the name stays. */
+const zone = (now: number, language: Locale) => language === 'vi' ? Intl.DateTimeFormat().resolvedOptions().timeZone : new Intl.DateTimeFormat('en', { timeZoneName: 'longOffset' }).formatToParts(now).find(({ type }) => type === 'timeZoneName')!.value;
 /** Weeks start on Monday, as repeats do. */
 export const monday = (day: string) => addDays(day, -((new Date(dayOf(day)!).getUTCDay() + 6) % 7));
 
@@ -23,7 +25,7 @@ export function todayLine(now: number, locale: Locale) {
   const today = localDay(now);
   const week = monday(today);
   const own = locale === 'vi' ? ` (${weekday(today, 'vi')})` : '';
-  return `Today is ${weekday(today, 'en')}${own}, ${today}, time zone ${Intl.DateTimeFormat().resolvedOptions().timeZone}. This week is ${week} to ${addDays(week, 6)}.`;
+  return `Today is ${weekday(today, 'en')}${own}, ${today}, time zone ${zone(now, locale)}. This week is ${week} to ${addDays(week, 6)}.`;
 }
 
 /** The same for a chat, with the days as an answer writes them. In another language they stand there twice. */
@@ -31,7 +33,7 @@ export function todayWords(now: number, language: Locale) {
   const today = localDay(now);
   const week = monday(today);
   const own = language === 'en' ? '' : ` (${dayWords(today, language)})`;
-  return `Today is ${dayWords(today, 'en')}${own}, time zone ${Intl.DateTimeFormat().resolvedOptions().timeZone}. This week is ${dayWords(week, language)} to ${dayWords(addDays(week, 6), language)}.`;
+  return `Today is ${dayWords(today, 'en')}${own}, time zone ${zone(now, language)}. This week is ${dayWords(week, language)} to ${dayWords(addDays(week, 6), language)}.`;
 }
 
 /** The same every day, so it can stay with the instructions. */

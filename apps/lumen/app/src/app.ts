@@ -1,4 +1,6 @@
-import { join } from 'node:path';
+import { Database } from 'bun:sqlite';
+import { existsSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { standalone } from './standalone';
 import { reviewRoutes } from "./server/review-routes";
 import type { DesktopRunner } from './desktop/runtime';
@@ -14,6 +16,12 @@ import { ProjectTrash } from './workspaces/trash';
 import { type SampleFiles, Samples } from './samples/catalog';
 import { Downloads, PackFiles } from './samples/downloads';
 import { type Run, sampleRoutes } from './samples/routes';
+import { KeyCopies } from './shared/key-copies';
+import { ProjectKeys } from './shared/keys';
+import { mainRoutes, scopeRoutes } from './server/shared-routes';
+import { Outgoing } from './shared/outgoing';
+import { MainProject } from './shared/main-project';
+import { SharedSettings } from './shared/settings';
 import { recordOrLog } from './audit/record';
 import { AuditStore } from './audit/store';
 import { InsightsService } from './insights/service';
@@ -48,9 +56,17 @@ import { learningRoutes, relationshipRoutes } from './server/learning-routes';
 import { usedTypes } from './db/relationship-types';
 import { planRoutes } from './server/plan-routes';
 import { readAloudRoutes } from './server/read-aloud-routes';
+import { keptSoundRoutes, recordingRoutes } from './server/recording-routes';
 import { voiceRoutes } from './server/voice-routes';
+import { SWITCHES } from './switches';
+import { AudioKey } from './voice/audio-key';
+import type { LiveConnector } from './voice/gemini-live';
+import { watchKeepDays } from './voice/keep-days';
+import { KeptSounds } from './voice/kept-sounds';
 import { LocalSpeech } from './voice/local-speech';
+import { Recordings } from './voice/recordings';
 import { Speaker } from './voice/speaker';
+import { TRANSCRIBE_MODEL } from './voice/types';
 import { AnswerRuns } from './chat/runs';
 import { ChatStore } from './chat/store';
 import { chatRoutes } from './server/chat-routes';
@@ -83,7 +99,8 @@ import { EmbeddingService } from './embeddings/service';
 import { sampleGenerator } from './generate/sample';
 import { GenerationService, type ReadinessLimits } from './generate/service';
 import { llmGenerators } from './llm/generator';
-import { localGenerators } from './llm/local';
+import { LOCAL_PROVIDERS, localBaseURL, localGenerators } from './llm/local';
+import { isLoopbackBaseURL } from './local-ai/catalog';
 import { ModelCatalog } from './model-catalog/service';
 import { ModelChoices } from './models/choices';
 import { UsageStore } from './usage/service';
@@ -136,6 +153,8 @@ export interface AppOptions {
   keyViewer?: NativeKeyViewer;
   /** Replaced in tests: opens the system's folder and file chooser. */
   picker?: Picker;
+  /** Replaced in tests: the connection of a spoken talk to Google. */
+  talk?: LiveConnector;
   /** Replaced in tests: the voices of this Mac. */
   speaker?: Speaker;
   /** Set by the running server only. Commands open the same data without background work. */
@@ -155,11 +174,13 @@ export function openApp(home: string, options: AppOptions = {}) {
   try {
     const catalog = new Catalog(root.db, home);
     const preferences = new Preferences(home);
+    const defaults = new MainProject(root.store, catalog, root.copies);
+    defaults.decide();
     const trash = new ProjectTrash(root.db, home, catalog, (folder) => new SecretStore(folder, options.keychain),
       (id) => {
         forgetSettings(preferences, root.logger, id);
         recordOrLog(root.audit, root.logger)({ actor: 'system', action: 'projects.erased', entity: id, outcome: 'accepted' });
-      });
+      }, (folder) => new AudioKey(folder, options.keychain).forget());
     // Before the clean-up, which can change the list that says what may still come back.
     tidySettings(preferences, trash, root.logger);
     void trash.sweep();
@@ -168,17 +189,25 @@ export function openApp(home: string, options: AppOptions = {}) {
       speech: root.speech,
       logsPath: options.logsPath === ':memory:' ? ':memory:' : undefined,
       updateRunner: options.updateRunner ?? updateRuntime(home),
-    }, root.store));
+    }, { store: root.store, secrets: root.secrets, home }));
     if (catalog.firstDeleted()) root.stop();
     else if (options.autopilot) root.start();
+    const chooseMain = (id: unknown) => defaults.choose(id, (project) => {
+      const folder = catalog.folder(project);
+      const db = new Database(databasePath(folder));
+      db.run('PRAGMA busy_timeout = 5000');
+      const settings = new SharedSettings(db, root.db, root.store.shared);
+      return { shared: settings, secrets: new SecretStore(folder, options.keychain), close: () => { settings.close(); db.close(); } };
+    }, root.secrets);
     const desktop = desktopRoutes(options.desktop ?? (() => 'disabled'), root.store, id => catalog.folder(id));
     const packs = new PackFiles(join(home, 'sample-packs'));
     const downloads = new Downloads(packs, { fetch: options.fetch ?? fetch, version: VERSION });
     const samples = sampleRoutes({ samples: new Samples(options.samples, packs), downloads, db: root.db, catalog, trash, logger: root.logger, routes: projects.routes, pick: options.picker ?? systemPicker, home, run: options.runShown });
+    const watched = options.autopilot ? watchKeepDays(() => catalog.list().workspaces.flatMap(({ projects: all }) => all.map(({ id }) => id)).filter((id) => catalog.opens(id)).map((id) => catalog.folder(id))) : undefined;
     return {
       ...root, ...projects,
-      close() { downloads.close(); projects.close(); },
-      routes: [...projects.routes, ...withAudit([...desktop, ...samples], root.audit, root.logger, () => undefined)],
+      close() { watched?.(); downloads.close(); projects.close(); },
+      routes: [...projects.routes, ...withAudit([...desktop, ...samples, ...mainRoutes(defaults, chooseMain)], root.audit, root.logger, () => undefined)],
     };
   } catch (error) {
     root.close();
@@ -186,25 +215,42 @@ export function openApp(home: string, options: AppOptions = {}) {
   }
 }
 
-export function openProject(home: string, options: AppOptions = {}, rootStore?: Store) {
+/** What every project takes from the first one: its settings as the default, its keys and its folder for shared models. */
+export interface FirstProject { store: Store; secrets: SecretStore; home: string }
+
+export function openProject(home: string, options: AppOptions = {}, first?: FirstProject) {
   // A refused LUMEN_KEYCHAIN value stops Lumen before anything is created on disk.
   // A keychain passed in (tests) is used whatever the setting, as in SecretStore.
   if (!options.keychain) keychainMode();
   ensurePrivateDir(home);
+  // The first project, back from the deleted ones: its database is the one that is open already.
+  const back = first?.home === home ? first : undefined;
+  const fresh = back || existsSync(databasePath(home)) ? undefined : basename(home);
   let migration: { from: number; to: number } | undefined;
-  const db = openDatabase(databasePath(home), (from, to) => {
+  const db = back?.store.db ?? openDatabase(databasePath(home), (from, to) => {
     migration = { from, to };
   }, () => backUpDatabase(home));
-  const store = new Store(db);
+  const shared = new SharedSettings(db, first?.store.db, first?.store.shared, fresh);
+  const store = new Store(db, undefined, shared);
   dropLeftOut(store);
   const audit = new AuditStore(db, home);
-  const secrets = new SecretStore(home, options.keychain, undefined, undefined, options.keyReads);
+  const secrets = back?.secrets ?? new SecretStore(home, options.keychain, undefined, undefined, options.keyReads);
+  const keys = new ProjectKeys(store, secrets, first?.secrets);
+  const copies = new KeyCopies(first?.store ?? store, first?.home ?? home, (folder) => new SecretStore(folder, options.keychain));
   const logger = new Logger(options.logsPath ?? logsPath(home), {
     manualRetention: true,
     verbose: () => store.getSetting('logs.verbose') === 'true',
   });
   if (migration) logger.log('info', 'migration', 'schema', 'Migrated the database', migration);
-  const builtin = new BuiltinEmbeddings(home);
+  /** What may be under way to a model on another computer. A server of the person's own counts as one unless it is on this one. */
+  const outgoing = new Outgoing(() => shared.staysHere);
+  const toCloud = outgoing.through(options.fetch);
+  const toServers = outgoing.through(options.localFetch, (url) => !isLoopbackBaseURL(url));
+  const leaves = (id: string) => {
+    const server = LOCAL_PROVIDERS.find((item) => item.id === id);
+    return server ? !isLoopbackBaseURL(localBaseURL(store, server)) : id !== sampleGenerator.id;
+  };
+  const builtin = new BuiltinEmbeddings(home, first?.home);
   const runtimes = new RuntimeSetup(home);
   const jobs = new LocalJobs((entity, state) => {
     audit.append({ actor: 'system', action: 'local_ai.job_finished', entity,
@@ -213,19 +259,19 @@ export function openProject(home: string, options: AppOptions = {}, rootStore?: 
   const guard = new MemoryGuard(store, options.localMemory ?? (options.localFetch ? async () => undefined : readMemory));
   // Behind a stand-in server the command line would reach the real LM Studio on this computer.
   const command = options.localFetch && !options.localCommand ? undefined : runtimes.lmStudioCommand();
-  const studio = new LmStudio(options.localFetch, command,
+  const studio = new LmStudio(toServers, command,
     options.localFetch ? undefined : freeMemory, guard);
-  const ollama = new OllamaRun(options.localFetch, guard);
+  const ollama = new OllamaRun(toServers, guard);
   // Behind a stand-in for the cloud the list would still come from the real address.
   const catalog = new ModelCatalog(home, options.listFetch ?? (options.fetch ? async () => { throw new Error('No list behind a stand-in'); } : undefined));
   const left = (provider: string) => catalog.wanted(provider);
   const usage = new UsageStore(db, catalog);
-  const embeddings = new EmbeddingService(store, options.localFetch, logger, builtin, usage, undefined, {
-    key: (name, use) => secrets.get(name, use), current: (name, value) => secrets.isCurrent(name, value), has: (name) => secrets.has(name), budget: () => insights.budget(), fetch: options.fetch,
+  const embeddings = new EmbeddingService(store, toServers, logger, builtin, usage, undefined, {
+    key: (name, use) => keys.get(name, use), current: (name, value) => keys.isCurrent(name, value), has: (name) => keys.has(name), budget: () => insights.budget(), fetch: toCloud,
   });
   const generation = new GenerationService(
     store,
-    [...llmGenerators(secrets, options.fetch), ...localGenerators(store, options.localFetch, logger, studio, guard, ollama), sampleGenerator],
+    outgoing.named([...llmGenerators(keys, toCloud), ...localGenerators(store, toServers, logger, studio, guard, ollama), sampleGenerator], leaves),
     options.readiness,
     logger,
     embeddings,
@@ -234,8 +280,11 @@ export function openProject(home: string, options: AppOptions = {}, rootStore?: 
   );
   generation.lookups = chatLookups(store, catalog, embeddings, () => generation.now(), options.lookUp);
   const speed = speedCheck(generation);
-  const media = new MediaExtraction(secrets, usage, options.fetch, left);
-  const data = dataRoutes(home, store, generation, media);
+  const media = new MediaExtraction(keys, usage, toCloud, left);
+  // Each project has its own: what was said in one is never offered in another.
+  const audioKey = new AudioKey(home, options.keychain);
+  const kept = new KeptSounds(home, audioKey);
+  const data = dataRoutes(home, store, generation, media, kept);
   const pictures = new QuestionPictures({ store, raw: data.raw, generation, catalog });
   const insights = new InsightsService(store, usage, logger, options.fetch);
   const retention = new RetentionService(store, logger, audit, data.raw, () => answers.list().filter(({ state }) => state === 'waiting' || state === 'writing').map(({ chat }) => chat));
@@ -247,12 +296,23 @@ export function openProject(home: string, options: AppOptions = {}, rootStore?: 
   const speech = options.speech ?? new LocalSpeech(home, {
     onFinish: (outcome) => audit.append({ actor: 'system', action: 'voice.local_download', outcome }),
   });
-  const voice = voiceRoutes({ natural: process.env.LUMEN_NATURAL_TALK === '1', records: { store, chat: new ChatStore(store, usage), embeddings }, secrets, usage, logger, speech, fetch: options.fetch, left, audit: (event) => audit.append(event) });
+  const voice = voiceRoutes({ natural: process.env.LUMEN_NATURAL_TALK === '1', records: { store, chat: new ChatStore(store, usage), embeddings }, secrets: keys, usage, logger, speech, fetch: options.fetch, left, connect: options.talk, audit: (event) => audit.append(event) });
+  const recordings = new Recordings(home, speech, audioKey, {
+    kept, cloud: SWITCHES.voiceKeep ? voice.send : undefined,
+    onFinish: (outcome, model, latencyMs) => {
+      // Each request to Google has written its own line.
+      if (model === TRANSCRIBE_MODEL) return;
+      const errorCode = outcome === 'accepted' ? undefined : outcome;
+      recordOrLog(audit, logger)({ actor: 'user', action: 'voice.transcribe_local', outcome });
+      logger.log(errorCode && errorCode !== 'cancelled' ? 'error' : 'info', 'ai', 'voice.transcribe_local', 'Dictation ended', { provider: 'local', model, latencyMs, errorCode });
+    },
+  });
+  shared.hereNow = () => { recordings.stayHere(); voice.stayHere(); outgoing.stop(); };
   const speaker = options.speaker ?? new Speaker();
   sealDismissed(store);
   const mind = new Autopilot(home, store, relationships, new ReviewService(store, relationships), generation, logger, embeddings);
   generation.daily = mind.daily;
-  changes.daily = dailyCost(store, generation, usage, mind.spending);
+  changes.daily = dailyCost(store, generation, usage, mind.daily);
   const choices = new ModelChoices({ store, generation, catalog, localFetch: options.localFetch });
   const guidance = new GuidanceService({ store, relationships, mind, generation, embeddings, choices });
   const profileFill = new ProfileFill({ store, relationships, generation, mind, embeddings, logger, backUp: () => backUpDatabase(home) });
@@ -262,7 +322,7 @@ export function openProject(home: string, options: AppOptions = {}, rootStore?: 
   const readAgain = new ReadAgain(store, data.raw, () => mind.settings().running);
   const features = ['keys'];
   if (process.env.LUMEN_DOCUMENTATION_ENABLED === '1') features.push('wiki');
-  if (options.desktop && desktopNoticePending(rootStore ?? store)) features.push('desktop-setup');
+  if (options.desktop && desktopNoticePending(first?.store ?? store)) features.push('desktop-setup');
   const sourceFiles = new SourceFiles(store, home);
   const originals = new ChatFiles({ store, raw: data.raw, lenses: data.lenses, media, sources: mind.sources });
   const keepFolder = new KeepFolder(store, sourceFiles, originals, home);
@@ -271,7 +331,7 @@ export function openProject(home: string, options: AppOptions = {}, rootStore?: 
     ...mindRoutes(store, mind, relationships, options.picker ?? systemPicker, originals),
     ...workRoutes(store, mind, work),
     ...importRoutes(store, mind.sources, mind.review, () => mind.soon(), () => mind.questions, () => mind.settings().ai),
-    ...relationshipRoutes(relationships),
+    ...relationshipRoutes(relationships, store),
     ...improveRoutes(mind),
     ...reviewRoutes(mind, choices),
     ...explorerRoutes(store),
@@ -281,7 +341,8 @@ export function openProject(home: string, options: AppOptions = {}, rootStore?: 
     ...planRoutes(store, relationships, generation),
     ...coreRoutes({ store, generation, version: VERSION, dataDir: home, features, logger, choices }),
     ...embeddingRoutes(embeddings),
-    ...keyRoutes(secrets, options.keyViewer ?? (options.keychain ? noViewer : macViewer), new SignedNotice(secrets, rootStore ?? store), (names) => embeddings.keysLeaving(names)),
+    ...scopeRoutes(store, keys, embeddings),
+    ...keyRoutes(keys, options.keyViewer ?? (options.keychain ? noViewer : macViewer), new SignedNotice(keys.shared, first?.store ?? store), copies),
     ...localRoutes(store, options.localFetch),
     ...memoryRoutes(store, studio, guard, options.localFetch),
     ...modelSettingsRoutes(store, studio, jobs, ollama),
@@ -300,12 +361,17 @@ export function openProject(home: string, options: AppOptions = {}, rootStore?: 
     ...readAgainRoutes(readAgain, () => mind.soon()),
     ...factRoutes(new Facts(store)),
     ...guideRoutes(store, data.lenses, builtin),
-    ...(rootStore ? [] : otherDataRoutes(home, store)),
+    ...(first ? [] : otherDataRoutes(home, store)),
     ...insightsRoutes(insights, audit, retention),
     ...(standalone ? [] : updateRoutes(options.updateRunner ?? updateRuntime(home), {
       autoCheck: () => store.getSetting('updates.autoCheck') === 'true',
     })),
   ];
+  const leavings = [...new Set([keys.own, keys.shared])].map((from) => {
+    const tell = (names: string[]) => embeddings.keysLeaving(names.filter((name) => keys.of(name) === from));
+    from.leaving.add(tell);
+    return () => from.leaving.delete(tell);
+  });
   const start = () => { mind.start(); embeddings.start(); };
   let stopped = false;
   /** Ends all work of this project. Its database stays open: the first project's also holds the list of projects. */
@@ -313,6 +379,8 @@ export function openProject(home: string, options: AppOptions = {}, rootStore?: 
     if (stopped) return;
     stopped = true;
     catalog.close();
+    for (const end of leavings) end();
+    shared.close();
     answers.close();
     changes.close();
     generation.close();
@@ -323,6 +391,8 @@ export function openProject(home: string, options: AppOptions = {}, rootStore?: 
     guidance.advisor.close();
     profileFill.close();
     voice.close();
+    recordings.close();
+    kept.close();
     speaker.close();
     // Projects share the one of the first project.
     if (!options.speech) speech.close();
@@ -330,12 +400,13 @@ export function openProject(home: string, options: AppOptions = {}, rootStore?: 
   };
   if (options.autopilot) start();
   return {
-    db, store, secrets, mind, generation, audit, logger, profileFill, speech,
+    db, store, secrets, copies, mind, generation, audit, logger, profileFill, speech,
     // Audio chunks share normal loopback authentication. The relay records one audit event per session.
-    routes: [...withAudit(routes, audit, logger, (id) => data.history.latest(id)?.id), ...voice.routes, ...readAloudRoutes(speaker)],
+    routes: [...withAudit(routes, audit, logger, (id) => data.history.latest(id)?.id), ...voice.routes, ...recordingRoutes(recordings), ...keptSoundRoutes(kept, (event) => audit.append(event), recordings), ...readAloudRoutes(speaker)],
     start, stop,
     /** What a restart would cut short here, the work of the person first. */
     held: (): HeldHere[] => [
+      ...(recordings.waiting ? [{ why: 'dictation' as const }] : []),
       ...(answers.busy ? [{ why: 'answering' as const }] : []),
       ...profileFill.held(),
       ...(guidance.advisor.busy ? [{ why: 'advice' as const }] : []),
@@ -349,7 +420,7 @@ export function openProject(home: string, options: AppOptions = {}, rootStore?: 
       // A model server that Lumen started serves every project, so it only ends here.
       runtimes.close();
       logger.close();
-      db.close();
+      if (!back) db.close();
     },
   };
 }

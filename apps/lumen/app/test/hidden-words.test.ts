@@ -77,28 +77,28 @@ describe('what counts as hidden words that are new', () => {
     expect(hiddenAnew(READ.replace('hal.', 'hall.'), READ)).toBe(true);
     expect(hiddenAnew('Another key is [redacted]', READ)).toBe(true);
     expect(hiddenAnew('Its key is [redacted], in the hall', READ)).toBe(true);
-    // One stands there already, and a second one takes a real value.
+    // One stands there already, and a second one is new.
     const two = `${PLAIN}\n${BODY}`;
     expect(hiddenAnew(`${PLAIN}\n${READ}`, two)).toBe(true);
     expect(hiddenAnew('key [redacted] key [redacted] key', 'key [redacted] key')).toBe(true);
     // Capitals, spaces, Markdown's slashes and separately stored accents.
     for (const mark of ['[REDACTED]', '[ redacted ]', '\\[redacted\\]']) expect([mark, hasHidden(mark), hiddenAnew(READ.replace('[redacted]', mark), READ)]).toEqual([mark, true, false]);
     expect(hiddenAnew('Mật khẩu [redacted] nhé'.normalize('NFD'), 'Mật khẩu [redacted] nhé')).toBe(false);
-    // A value of nothing but the words can stand for a whole text.
+    // A value of nothing but the words is not a piece of a longer text.
     expect(hiddenAnew('[redacted]', 'An old [redacted] and a new one')).toBe(true);
     expect(hasHidden('The word redacted, and [another].')).toBe(false);
   });
 
-  test('a text with the words and with a key keeps only the same place, and none that could be the key', () => {
+  test('a text that has the words and a key is compared place by place', () => {
     const own = 'The very old key was [redacted] until the month of May.';
     const both = `${own}\nThe key of today is ${KEY} since the month of June.`;
     const [first, second] = both.replace(KEY, '[redacted]').split('\n') as [string, string];
-    // The line with the key was taken out as a whole, and the other one stays.
+    // One line is taken out as a whole, and the other one stays.
     for (const next of [`${first}\nThe key`, `${first} Good.`]) expect([next, hiddenAnew(next, both)]).toEqual([next, false]);
     for (const next of [second, `${first}\n${second}`, '[redacted]']) expect([next, hiddenAnew(next, both)]).toEqual([next, true]);
     for (const [before, next] of [[`${KEY}\n[redacted]`, '[redacted]'], [`Old key: [redacted]\nKey: ${KEY}`, 'Key: [redacted]'], [`API key: [redacted]\nAPI key: ${KEY}`, 'API key: [redacted]'],
       [`[redacted] (old)\n${KEY}`, '[redacted]'], [`Lamp key [redacted] end\nDoor key ${KEY} end`, 'Door key [redacted] end']] as const) expect([next, hiddenAnew(next, before)]).toEqual([next, true]);
-    // The same words on both sides of the two: nobody can tell which one is left.
+    // The same words on both sides of the two.
     const twice = (value: string) => `Here is the key of the lamp: ${value} and it is for the hall.`;
     expect(hiddenAnew(twice('[redacted]'), `${twice('[redacted]')}\n${twice(KEY)}`)).toBe(true);
     // Words after the name of a header are the person's own.
@@ -113,8 +113,8 @@ describe('what counts as hidden words that are new', () => {
   });
 });
 
-describe('a program over MCP', () => {
-  test('cannot write a record back that it read, and hears why', async () => {
+describe('a value that a program saves over MCP', () => {
+  test('saves a record when its text keeps what stands there, and otherwise hears the reason', async () => {
     const { app, mcp, note, body } = start();
     const id = note(BODY);
     const read = await mcp('record', { recordId: id });
@@ -122,7 +122,7 @@ describe('a program over MCP', () => {
     const reply = await mcp('record_update', { recordId: id, updatedAt: read.updatedAt, data: { body: read.data.body.replace('hal.', 'hall.') } });
     expect(reply).toEqual({ error: 'text_hidden', reason: en['error.text_hidden'] });
     expect(body(id)).toBe(BODY);
-    // Other fields of the same record, and a text that had the words all along.
+    // Other fields of the same record, and a text that already has the words.
     expect((await mcp('record_update', { recordId: id, updatedAt: read.updatedAt, data: { title: 'Lamp two' } })).data.title).toBe('Lamp two');
     expect(body(id)).toBe(BODY);
     older(app, id, PLAIN);
@@ -135,7 +135,7 @@ describe('a program over MCP', () => {
     expect(body(id)).toBe(both);
   });
 
-  test('cannot do it with a saved memory either, nor put the words into anything new', async () => {
+  test('gets the same answer for a saved memory and for anything new', async () => {
     const { app, mcp } = start();
     const { revision } = await mcp('studio');
     const { entry } = await mcp('studio_create', { kind: 'memory', title: 'Lamp', body: 'The lamp is in the hal.', revision });
@@ -145,7 +145,7 @@ describe('a program over MCP', () => {
     expect(error).toBe('text_hidden');
     expect((app.db.query('SELECT body FROM studio_entries WHERE id = ?').get(entry.id) as { body: string }).body).toBe(BODY);
     for (const [name, input] of [['studio_create', { kind: 'memory', title: 'Copy', body: READ, revision: read.revision }], ['record_create', { collectionId: 'default-notes', data: { title: 'Copy', body: READ } }], ['collection_create', { name: 'Key [redacted]', fields: [{ key: 'a', label: 'A', type: 'text' }] }]] as const) expect([name, (await mcp(name, input)).error]).toEqual([name, 'text_hidden']);
-    // One that has the words and a key: in doubt it stays as it is, because it has no history.
+    // One that has the words and a key.
     const both = `API key: [redacted]\nAPI key: ${KEY}`;
     app.db.query('UPDATE studio_entries SET body = ? WHERE id = ?').run(both, entry.id);
     expect((await mcp('studio_update', { kind: 'memory', title: 'Lamp', entryId: entry.id, revision: read.revision, body: 'API key: [redacted]' })).error).toBe('text_hidden');
@@ -173,7 +173,7 @@ describe('a person', () => {
     expect(JSON.stringify(profile)).toContain('by itself');
   });
 
-  test('is not taken for a model that rewrites a text, or that made one up', async () => {
+  test('is told apart from a model that writes a text', async () => {
     const { app, note, body } = start();
     const id = note(BODY);
     expect(await refused(() => call(app, 'PUT', `/api/records/${id}`, { changes: { body: READ }, base: { body: BODY }, source: 'generate', model: 'm' }))).toBe('text_hidden');
@@ -192,7 +192,7 @@ test('a file in a folder says what it says, also in its next version', async () 
   await app.mind.sources.connect([folder]);
   await scan();
   expect(texts()).toEqual(['The lamp is in the hall.']);
-  // A key in a file is hidden when the file is read, as before.
+  // What is hidden when a file is read stays the same.
   writeFileSync(join(folder, 'lamp.txt'), `${BODY} It is new, and longer.`);
   await scan();
   expect(texts()).toEqual([`${READ} It is new, and longer.`]);
@@ -216,7 +216,7 @@ describe('an import that a model filled in', () => {
     expect(bodies().toSorted()).toEqual([BODY, READ].toSorted());
   });
 
-  test('never goes over a record that is there, until the words are taken out', async () => {
+  test('a record that is there keeps its text until the person has edited the draft', async () => {
     const { app, reply, reviews, bodies, mine } = await start(true);
     expect([reply.processingError, bodies()]).toEqual(['data_hidden_draft', [BODY]]);
     const accept = (body: object) => call(app, 'POST', `/api/data/reviews/${reviews[0]!.id}/accept`, body);
@@ -226,19 +226,19 @@ describe('an import that a model filled in', () => {
     expect(app.store.getRecord(mine).data.body).toBe(BODY.replace('hal.', 'hall.'));
   });
 
-  test('is saved as a new record when its own text says the words, and still replaces nothing in one that is there', async () => {
+  test('is saved as a new record when its own text says the words, and a record that is there keeps its values', async () => {
     const { reply, bodies } = await start(false, `${READ}\nNew.`);
     expect([reply.processingError, bodies().toSorted()]).toEqual([undefined, [BODY, READ].toSorted()]);
     const over = await start(true, `${READ}\nNew.`);
     expect([over.reply.processingError, over.reviews.map(({ state }) => state), over.bodies()]).toEqual(['data_hidden_draft', ['review'], [BODY]]);
     expect(await refused(() => call(over.app, 'POST', `/api/data/reviews/${over.reviews[0]!.id}/accept`, {}))).toBe('data_hidden_over');
     expect(over.bodies()).toEqual([BODY]);
-    // The words elsewhere in the text do not stand for its key, and a new record waits as well.
+    // A text that has the words and a key waits as well.
     const mixed = await start(false, `${BODY}\nThe old one was [redacted] in May.`);
     expect([mixed.reply.processingError, mixed.bodies()]).toEqual(['data_hidden_draft', [BODY]]);
   });
 
-  test('without a model replaces nothing either, and fills a field that is empty', async () => {
+  test('without a model keeps the values that are there, and fills a field that is empty', async () => {
     const { app } = await open('openai', copying);
     const [full, empty] = app.store.createRecords('default-notes', [{ title: 'Lamp', body: BODY }, { title: 'Lamp', body: null }]);
     const go = (recordId: string, text = READ) => call<{ processingError?: string }>(app, 'POST', '/api/data/raw', { collectionId: 'default-notes', source: 'text', value: JSON.stringify({ title: 'Lamp', body: text }), name: 'Lamp', prepare: true, review: false, provider: 'sample', recordId });
@@ -250,7 +250,7 @@ describe('an import that a model filled in', () => {
 });
 
 describe('a chat', () => {
-  test('cannot save the words with a card that changes or adds a record, or with a plan', async () => {
+  test('a card and a plan are checked before they are saved', async () => {
     const { app, note, body } = start();
     const relationships = new RelationshipStore(app.db, app.store.links);
     const writer = new ChangeWriter(app.store, relationships);
@@ -266,7 +266,7 @@ describe('a chat', () => {
 });
 
 describe('facts', () => {
-  test('a suggested value with the words is not taken over, and a person may still say them', async () => {
+  test('a suggested value is checked, and a person may say the words', async () => {
     const { app } = start();
     const contact = app.store.createRecords('default-contacts', [{ name: 'Mara', phone: `Door ${KEY}` }])[0]!.id;
     const facts = new Facts(app.store);
@@ -279,7 +279,7 @@ describe('facts', () => {
     expect(app.store.getRecord(contact).data.phone).toBe('Says [redacted]');
   });
 
-  test('two records become one only without the words in place of a value', async () => {
+  test('two records that become one keep their values', async () => {
     const { app, note, body } = start();
     const [a, b] = [note(BODY), note(PLAIN, 'Lamp ')];
     const { records } = readRecords(app.store);
@@ -293,7 +293,7 @@ describe('facts', () => {
 });
 
 describe('going back', () => {
-  test('an older value is in the history and comes back whole, and the activity has no Undo for it', async () => {
+  test('an older value is in the history and comes back whole', async () => {
     const { app, note, body, history } = start();
     const id = note(BODY);
     older(app, id, READ);
@@ -304,7 +304,7 @@ describe('going back', () => {
     expect(events.some(({ undoable }) => undoable)).toBe(false);
   });
 
-  test('to a version with the words asks first where there is a real value now', async () => {
+  test('going back to a version with the words asks first where there is a value now', async () => {
     const { app, note, body, history } = start();
     const id = note(READ);
     older(app, id, BODY);
@@ -314,7 +314,7 @@ describe('going back', () => {
     expect(body(id)).toBe(BODY);
     await back('?hidden=yes');
     expect(body(id)).toBe(READ);
-    // Nothing is asked where nothing is lost: an empty field, the same words, or a record that was deleted.
+    // Nothing is asked for an empty field, the same words, or a record that was deleted.
     app.store.updateRecord(id, { title: 'Lamp', body: null });
     const [empty, full] = history.list(id).versions;
     await call(app, 'POST', `/api/records/${id}/history/restore`, { id: full!.id, expect: empty!.id });

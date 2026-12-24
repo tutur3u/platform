@@ -79,7 +79,7 @@ test('no way leads to the original of a file whose name may mean passwords, also
   writeFileSync(join(root, 'passwords.txt'), text);
   const scan = () => app.mind.sources.scan(new AbortController().signal, () => {});
   await scan();
-  app.mind.sources.allow(id, 'passwords.txt', true);
+  app.mind.sources.letIn.allow(id, 'passwords.txt', await app.mind.sources.letIn.markAt(id, 'passwords.txt'));
   await scan();
   const recordOf = (path: string) => (app.db.query('SELECT record_id AS id FROM mind_files WHERE path = ?').get(path) as { id: string }).id;
   const record = recordOf('passwords.txt');

@@ -25,6 +25,7 @@ export const viWork: Record<keyof typeof enWork, string> = {
   'work.why.needs_model': 'đang chờ một mô hình',
   'work.why.ask': 'đang chờ bạn đồng ý, vì mô hình giờ thuộc nhà cung cấp khác hoặc chạy ở nơi khác',
   'work.why.needs_key': 'đang chờ khóa đã lưu của mô hình',
+  'work.why.first': 'bắt đầu sau khi bạn đã thấy mô hình nào sẽ đọc',
   'work.why.limit': 'ngày mai tiếp tục vì đã đến giới hạn trong ngày',
   'work.files': '{done} trên {total} tệp',
   'work.records': '{done} trên {total} bản ghi',

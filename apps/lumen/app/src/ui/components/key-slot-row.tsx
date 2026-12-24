@@ -14,6 +14,7 @@ import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useState } from 'react';
+import type { CopyLeft } from '../../shared/key-copies';
 import { api } from '../api';
 import { useI18n } from '../i18n';
 import { removalNotice } from '../key-removal';
@@ -51,10 +52,11 @@ export function KeySlotRow({ provider, slot }: { provider: ProviderKeys; slot: K
 
   const remove = () =>
     run(async () => {
-      const result = await api(slotPath(provider.name, slot.id), { method: 'DELETE' });
+      const result = await api<{ copy?: CopyLeft }>(slotPath(provider.name, slot.id), { method: 'DELETE' });
       const notice = removalNotice(result);
       if (notice) toast.warning(t(notice), { duration: 20_000 });
-      else toast.success(t('keys.removed'));
+      else if (!result.copy) toast.success(t('keys.removed'));
+      if (result.copy) toast[result.copy.state === 'removed' ? 'success' : 'warning'](t(`keys.copy.${result.copy.state}`, { project: result.copy.project }), { duration: 20_000 });
       await refreshAfterKeyChange(client);
     });
 

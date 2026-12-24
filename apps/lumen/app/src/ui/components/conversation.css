@@ -32,6 +32,8 @@
   color: inherit;
   font-size: 0.875rem;
   font-weight: 600;
+  /* Words selected across two bubbles are quoted without it. */
+  user-select: none;
 }
 
 .chat-fold-toggle:hover {

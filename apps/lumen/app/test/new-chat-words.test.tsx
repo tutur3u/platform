@@ -3,13 +3,13 @@ import type { ChatDetail } from '../src/chat/types';
 import { browserPage, eventually, rest } from './browser-page';
 import { pageKeyboard } from './page-keyboard';
 
-let sent: { question: string; page?: object; tagged?: boolean }[] = [];
+let sent: { question: string; page?: object; tagged?: boolean; tags?: object[] }[] = [];
 const provider = { id: 'anthropic', label: 'Anthropic', defaultModel: 'first', ready: true, local: false, canAnswer: true, checking: false };
 const settings = { values: { 'default.ask.provider': 'anthropic', 'default.ask.model': 'first', 'chat.page': true } };
 const plants = { id: 'plants', name: 'Plants', kind: 'dataset', count: 1, fields: [{ key: 'name', label: 'Name', type: 'text' }] };
 const page = browserPage(async (url, init) => {
   const path = String(url).split('?')[0]!;
-  if (path.endsWith('/send')) { const { question, page, tagged } = JSON.parse(String(init!.body)); sent.push({ question, page, tagged }); return Response.json({ error: 'provider_down' }, { status: 503 }); }
+  if (path.endsWith('/send')) { const { question, page, tagged, tags } = JSON.parse(String(init!.body)); sent.push({ question, page, tagged, tags }); return Response.json({ error: 'provider_down' }, { status: 503 }); }
   if (path === '/api/meta') return Response.json({ providers: [provider] });
   if (path === '/api/settings') return Response.json(settings);
   if (path === '/api/collections') return Response.json([plants]);
@@ -75,14 +75,15 @@ for (const how of ['the button', '/new'] as const) test(`a first question that f
   clearUnsent();
   const [before, id] = [chatSession(ID(how === '/new' ? 'a1' : 'a2')), ID(how === '/new' ? 'b1' : 'b2')];
   const [old, own] = ['old', 'own'].map((name) => ({ id: name, name: `${name}.txt`, record: name }));
-  before.compose((state) => ({ ...state, aside: { text: 'Set aside' }, failures: [{ ...failure, files: [old!] }] }));
+  const tags = [{ type: 'record' as const, id: 'fern' }];
+  before.compose((state) => ({ ...state, aside: { text: 'Set aside' }, failures: [{ ...failure, files: [old!], tags }] }));
   // `/new` makes the box of the next chat before the old one is left, with the files that were in it.
   if (how === '/new') chatSession(id, '', [own!]);
-  keepUnsent(before.words(), before.files());
+  keepUnsent(before.words(), before.files(), before.tags());
   before.drop();
   const o = await show(chat(id));
   await eventually(() => Boolean(o.draft().text));
-  expect(o.draft()).toEqual({ text: 'Set aside\n\nWhich tree is oldest?', files: how === '/new' ? [own!, old!] : [old!] });
+  expect(o.draft()).toEqual({ text: 'Set aside\n\nWhich tree is oldest?', files: how === '/new' ? [own!, old!] : [old!], tags });
   expect([unsentWords(), unsentFiles()]).toEqual(['', []]);
   await o.close();
 }, 30_000);
@@ -100,58 +101,34 @@ test('a box with words of its own leaves what waits for the next new chat', asyn
   clearUnsent();
 });
 
-/** What was said beside the page meanwhile. */
-async function hearing() {
-  const { toast } = await import('@tuturuuu/ui/sonner');
-  const [before, said] = [toast.info, [] as string[]];
-  toast.info = ((text: string) => said.push(text)) as never;
-  return { said, stop: () => { toast.info = before; } };
-}
-const ALONE = 'The record doesn’t go along from this box. To ask about it, choose “Chat about this” at the record.';
-
-for (const tagged of [true, false]) test(`words that move to a new chat ${tagged ? 'say that their record stays behind' : 'and were about nothing else say nothing'}`, async () => {
-  const { chatSession, clearUnsent, keepUnsent, unsentAlone } = await load();
-  clearUnsent();
-  const [before, id] = [chatSession(ID(tagged ? 'a3' : 'a4')), ID(tagged ? 'b3' : 'b4')];
-  before.compose((state) => ({ ...state, failures: [{ ...failure, ...(tagged ? { tags: [{ type: 'record' as const, id: 'fern' }] } : {}) }] }));
-  keepUnsent(before.words(), before.files(), before.tagged);
-  before.drop();
-  const heard = await hearing();
-  const o = await show(chat(id));
-  await eventually(() => o.draft().text === failure.question);
-  await rest();
-  expect([heard.said, unsentAlone()]).toEqual([tagged ? [ALONE] : [], false]);
-  heard.stop();
-  await o.close();
-}, 30_000);
-
-test('editing an answered question about a record says that the record stays behind, and sends it so', async () => {
+test('on the Chat page a failed question with something outside of the limits goes back into the box, as does a tagged chat for another model', async () => {
+  const { chatSession } = await load();
+  const at = { type: 'record', id: 'fern', label: 'Tall fern', dataset: 'plants' } as const;
+  const scope = { kind: 'collections' as const, ids: ['other'] };
+  const limits = JSON.stringify(['collections', 'other']);
+  for (const [n, tag, goesNow] of [['e1', at, false], ['e2', { ...at, told: limits }, true], ['e3', { ...at, told: '["collections","before"]' }, false]] as const) {
+    sent = [];
+    const id = ID(n);
+    chatSession(id).compose((state) => ({ ...state, failures: [{ ...failure, question: 'How tall is @Tall fern?', tags: [tag] }] }));
+    const detail = chat(id);
+    const o = await show({ ...detail, thread: { ...detail.thread, scope } });
+    o.press('Try again');
+    if (goesNow) {
+      await eventually(() => sent.length === 1);
+      expect(sent[0]!.tags).toEqual([{ type: 'record', id: 'fern', at: [12, 22], outside: true }]);
+    } else {
+      await eventually(() => o.draft().text === 'How tall is @Tall fern?' && (o.element.textContent ?? '').includes('“Tall fern” is not in the datasets of this chat'));
+      expect([sent, o.session.read().composer.failures]).toEqual([[], []]);
+    }
+    await o.close();
+  }
   sent = [];
-  const id = ID('d2');
-  const turn = { id: ID('e2'), question: 'How tall is it?', answer: 'Very.', sources: [], provider: 'anthropic', model: 'first', usage: null, createdAt: 5, learnOnSend: false, hasLearningReceipt: false,
-    activity: { mode: 'standard', steps: [], page: { kind: 'record', records: ['fern'], total: 1, asked: { kind: 'record', id: 'fern' }, tagged: true } } };
-  const heard = await hearing();
-  const o = await show({ ...chat(id), turns: [turn as never] });
-  await eventually(() => Boolean(o.element.querySelector('[data-turn], .chat-turn')));
-  o.session.compose((state) => ({ ...state, failures: [{ ...failure, question: turn.question, replace: turn.id }] }));
-  const press = async (label: string) => {
-    const button = () => [...o.element.querySelectorAll('[data-chat-failed] button')].find((each) => each.textContent === label && !each.hasAttribute('disabled'));
-    await eventually(() => Boolean(button()));
-    button()!.dispatchEvent(new page.Event('click', { bubbles: true, cancelable: true }) as unknown as Event);
-  };
-  // Asked as before. Lumen still knows what it was about.
-  await press('Try again');
-  await eventually(() => sent.length === 1 && o.session.read().composer.failures.length === 1);
-  expect(sent[0]).toEqual({ question: turn.question });
-  await press('Edit');
-  await eventually(() => o.draft().editing === turn.id);
-  expect(heard.said).toEqual([ALONE]);
-  o.element.querySelector('.chat-composer form, form')!.dispatchEvent(new page.Event('submit', { bubbles: true, cancelable: true }) as unknown as Event);
-  await eventually(() => sent.length === 2 && o.session.read().composer.failures.length === 1);
-  await press('Try again');
-  await eventually(() => sent.length === 3);
-  expect(sent.slice(1)).toEqual([{ question: turn.question, tagged: false }, { question: turn.question, tagged: false }]);
-  heard.stop();
+  chatSession(ID('e4')).compose((state) => ({ ...state, failures: [{ ...failure, provider: 'ollama', question: 'Go on with @Old.', tags: [{ type: 'chat', id: ID('e5'), label: 'Old' }] }] }));
+  const o = await show(chat(ID('e4')));
+  o.press('Try again');
+  await eventually(() => o.draft().text === 'Go on with @Old.');
+  await rest(100);
+  expect(sent).toEqual([]);
   await o.close();
 }, 30_000);
 
@@ -161,16 +138,17 @@ test('a failed question about a record shows it on the Chat page and takes it al
   const id = ID('d1');
   chatSession(id).compose((state) => ({ ...state, failures: [{ ...failure, question: 'How tall is it?', tags: [{ type: 'record', id: 'fern' }] }] }));
   const o = await show(chat(id));
-  await eventually(() => (o.element.textContent ?? '').includes('Asked about:Tall fern'));
+  await eventually(() => (o.element.textContent ?? '').includes('Tall fern'));
   o.press('Try again');
   await eventually(() => sent.length === 1 && o.session.read().composer.failures.length === 1);
-  expect(sent[0]).toEqual({ question: 'How tall is it?', page: { kind: 'record', id: 'fern' }, tagged: true });
-  await eventually(() => (o.element.textContent ?? '').includes('Asked about:Tall fern'));
+  expect(sent[0]).toEqual({ question: 'How tall is it?', page: { kind: 'record', id: 'fern' }, tagged: true, tags: [] });
+  await eventually(() => (o.element.textContent ?? '').includes('Tall fern'));
   const { withStored } = await import('../src/ui/lib/stored-items');
   expect(withStored([], [], o.session.read())[0]).toMatchObject({ text: 'How tall is it?', tags: [{ type: 'record', id: 'fern' }] });
-  // Only the words go into the box, so nothing there says that the record goes along.
+  // What it was about goes back into the box with the words.
   o.press('Edit');
   await eventually(() => o.draft().text === 'How tall is it?');
+  expect(o.draft().tags).toEqual([{ type: 'record', id: 'fern' }]);
   expect(o.session.read().composer.failures).toEqual([]);
   await o.close();
 }, 30_000);

@@ -29,6 +29,7 @@ import { viStudio } from './vi-studio';
 import { viBuiltInSkills } from './vi-built-in-skills';
 import { viActivity } from './vi-activity';
 import { viLearning } from './vi-learning';
+import { viAsks } from './vi-asks';
 import { viChanges } from './vi-changes';
 import { viConversation } from './vi-conversation';
 import { viQuestions } from './vi-questions';
@@ -103,6 +104,7 @@ export const vi: Record<MessageKey, string> = {
   ...viBuiltInSkills,
   ...viActivity,
   ...viLearning,
+  ...viAsks,
   ...viChanges,
   ...viCloudIndex,
   ...viConversation, ...viQuestions,
@@ -606,7 +608,6 @@ export const vi: Record<MessageKey, string> = {
   'sidebar.resize': 'Đổi kích thước thanh bên',
   'chat.threads': 'Cuộc trò chuyện',
   'chat.back': 'Quay lại',
-  'chat.closeSearch': 'Đóng tìm kiếm',
   'chat.noThreadsYet': 'Chưa có cuộc trò chuyện nào',
   'generate.streaming': 'Đang viết bản ghi: {n}/{total}',
   'generate.streamedList': 'Các bản ghi đã nhận',

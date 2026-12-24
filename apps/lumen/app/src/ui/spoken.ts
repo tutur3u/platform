@@ -1,8 +1,10 @@
 import { useSyncExternalStore } from 'react';
 import { chatSession, heldSession } from './components/conversation-session';
 import { appendText, remainingForTranscript } from './components/conversation-text';
-import { Dictation } from './dictation';
+import { Dictation, type Said } from './dictation';
 import { type CallState, IDLE_CALL } from './lib/voice-call';
+import { becomesFile, filesFromText } from './lib/long-paste';
+import { forgetSounds, moveSounds, placeSound } from './lib/placed-sounds';
 import { followSpeech } from './lib/typed-text';
 import type { Clip } from './lib/voice-recording';
 import type { SpeechModelId } from '../voice/local-catalog';
@@ -10,7 +12,7 @@ import type { Dictation as Engine } from './voice-preferences';
 
 /** What stood in the window for Dictate or Talk when its chat was left. */
 export type Kept =
-  | { mode: 'dictate'; engine: Engine; clip: Clip; text?: undefined }
+  | { mode: 'dictate'; engine: Engine; clip: Clip; text?: string }
   | { mode: 'dictate'; engine: Engine; clip?: undefined; text: string }
   | KeptTalk;
 /** `text` only where the person changed the transcript. `closed` while it is still being saved or its Undo is shown: no row, and nothing waits for it. */
@@ -85,8 +87,41 @@ export const speaking = () => [...chats].some(([chat, { dictations }]) =>
 
 /** Only after a press: this opens the microphone. The words go to this chat, whatever is open when they are there. */
 export function dictate(chat: string, model: SpeechModelId, dictation = new Dictation()) {
+  const target = targetIn(chat, model, dictation);
+  if (target) dictation.start(target);
+}
+
+/** Goes on with a recording that was left from before, or dropped by a slip. False when its chat is gone. */
+export function recall(chat: string, model: SpeechModelId, said: Said, dictation = new Dictation()) {
+  const target = targetIn(chat, model, dictation);
+  return Boolean(target && dictation.resume(target, said));
+}
+
+/** What was said in Lumen is as long as somebody speaks. More than a message holds goes along as a file, as a long paste does. */
+export function placeWords(chat: string, text: string) {
+  chatSession(chat).compose((state) => {
+    const { draft } = state;
+    const files = draft.files ?? [];
+    const made = becomesFile(text, remainingForTranscript(draft.text, draft.quote)) ? filesFromText(text, files, 'Lumen') : undefined;
+    // Without room for another file all of it stands in the box, which says that it is too long.
+    if (made) return { ...state, draft: { ...draft, files: [...files, ...made] } };
+    const all = appendText(draft.text, text);
+    followSpeech(draft.text, all);
+    return { ...state, draft: { ...draft, text: all } };
+  });
+}
+
+/** The window that asks before anything goes to Google, or a row in the chat while its page is not here. */
+export function askGoogle(chat: string, clip: Clip) {
+  const item: Kept = { mode: 'dictate', engine: 'cloud', clip };
+  const show = pages.get(chat);
+  if (show) show(item);
+  else keepSpoken(chat, item);
+}
+
+function targetIn(chat: string, model: SpeechModelId, dictation: Dictation) {
   // Its page can still show for a moment.
-  if (gone.has(chat)) return;
+  if (gone.has(chat)) return undefined;
   let last = chat;
   /** Its chat now: a new chat that went away unsent hands it on. Still known right after it is done. */
   const home = () => last = [...chats].find(([, { dictations }]) => dictations.includes(dictation))?.[0] ?? last;
@@ -98,28 +133,14 @@ export function dictate(chat: string, model: SpeechModelId, dictation = new Dict
     const { dictations, windows } = spokenIn(at);
     if (dictations.includes(dictation)) put(at, { windows, dictations: dictation.current() ? dictations : dictations.filter((item) => item !== dictation) });
   });
-  dictation.start({
+  return {
     model,
     may: () => !gone.has(home()),
-    room: () => {
-      const at = home();
-      if (at === NEXT) return undefined;
-      const { draft } = chatSession(at).read().composer;
-      return remainingForTranscript(draft.text, draft.quote);
-    },
-    onText: (text) => chatSession(home()).compose((state) => {
-      const all = appendText(state.draft.text, text);
-      followSpeech(state.draft.text, all);
-      return { ...state, draft: { ...state.draft, text: all } };
-    }),
-    onGoogle: (clip) => {
-      const at = home();
-      const item: Kept = { mode: 'dictate', engine: 'cloud', clip };
-      const show = pages.get(at);
-      if (show) show(item);
-      else keepSpoken(at, item);
-    },
-  });
+    room: () => home() === NEXT ? undefined : Number.POSITIVE_INFINITY,
+    onText: (text: string) => placeWords(home(), text),
+    onKept: (id: string) => placeSound(home(), id),
+    onGoogle: (clip: Clip) => askGoogle(home(), clip),
+  };
 }
 
 /** Only what was said and how it ended: whatever else a talk holds can come from records. */
@@ -127,12 +148,23 @@ export const keptTalk = ({ turns, reason, error }: CallState, text?: string): Ke
   ({ mode: 'talk', text, state: { ...IDLE_CALL, phase: 'ended', turns, reason, error } });
 
 export function keepSpoken(chat: string, item: Kept) {
-  if (gone.has(chat)) { const words = wordsOf(item); if (words) gone.get(chat)?.(words); return; }
+  if (gone.has(chat)) {
+    item.clip?.done?.();
+    const words = wordsOf(item);
+    if (words) gone.get(chat)?.(words);
+    return;
+  }
   put(chat, { ...spokenIn(chat), windows: [...spokenIn(chat).windows, item] });
 }
 
 export function dropKept(chat: string, item: Kept) {
   put(chat, { ...spokenIn(chat), windows: spokenIn(chat).windows.filter((other) => other !== item) });
+}
+
+/** The person does not want it. */
+export function discardKept(chat: string, item: Kept) {
+  dropKept(chat, item);
+  item.clip?.done?.();
 }
 
 /** Opens it in its window again. */
@@ -191,6 +223,7 @@ export function showSpoken(chat: string, show: (item: Kept) => void) {
 
 /** From one chat to another, behind what waits there. */
 function move(from: string, to: string) {
+  moveSounds(from, to);
   const moved = spokenIn(from);
   if (from === to || moved === NOTHING) return;
   const { dictations, windows } = spokenIn(to);
@@ -214,12 +247,14 @@ export const spokenWords = (chat: string) => [
 
 export function dropSpoken(chat: string) {
   for (const dictation of [...spokenIn(chat).dictations]) dictation.discard();
+  for (const { clip } of spokenIn(chat).windows) clip?.done?.();
   put(chat, NOTHING);
 }
 
 /** Its chat was deleted. `onLate` gets the words that stood in its window, which goes away after this. */
 export function forgetSpoken(chat: string, onLate?: (words: string) => void) {
   gone.set(chat, onLate);
+  forgetSounds(chat);
   dropSpoken(chat);
 }
 

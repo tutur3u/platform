@@ -2,7 +2,7 @@ import type { LinkedRecord } from '../db/links';
 import type { Store } from '../db/store';
 import type { DataQuestion } from '../questions/types';
 import type { ReviewService } from '../review/service';
-import { UNREAD } from './import-many';
+import { UNREAD, unsettled } from './import-many';
 import { type FileKind, kindOf } from './import-states';
 import { IS_CUT } from './read-share';
 import type { Sources } from './sources';
@@ -112,6 +112,7 @@ const WHAT: Partial<Record<FileKind, NonNullable<NotRead['what']>>> = { image: '
 function notRead(store: Store, sources: Sources, ids: string, since: number): NotRead[] {
   const rows = store.db.query(`SELECT f.source_id AS source, f.path, coalesce(f.reason, 'data_file_invalid') AS reason, s.kind != 'upload' AND NOT s.paused AS again ${FILES} AND f.${UNREAD}`)
     .all(ids, since) as { source: string; path: string; reason: string; again: number }[];
+  const waiting = new Map((JSON.parse(ids) as string[]).map((id) => [id, unsettled(sources, id)]));
   const found = new Map<string, NotRead>();
   const add = (reason: string, n: number, again: number, what?: NotRead['what']) => {
     const key = `${reason} ${what ?? ''}`;
@@ -121,7 +122,7 @@ function notRead(store: Store, sources: Sources, ids: string, since: number): No
     group.again += again;
   };
   for (const { source, path, reason, again } of rows) {
-    if (sources.live.get(source)?.pending.has(path)) continue;
+    if (waiting.get(source)?.has(path)) continue;
     const kind = kindOf(path);
     add(reason, 1, again, reason === 'data_media_needs_setup' ? WHAT[kind] : reason === 'data_empty_text' && kind === 'pdf' ? 'scan' : undefined);
   }

@@ -35,5 +35,7 @@ export interface Finding {
 
 /** A question as it is shown. `from` are the ids of the records it was made from, `names` the titles of the first few, `files` whether all are files. */
 export interface DataQuestion { id: string; text: string; from: string[]; files: boolean; names: string[]; /** Read from the first part of a long file. */ part?: true; /** A model wrote it. Without this Lumen did. */ worded?: true }
+/** One stop of the walk through the data: a kind of finding, a question about it, and the lines it was seen in. */
+export interface TourStop { kind: FindingKind; question: DataQuestion; lines: { record: string; collection: string; title: string; text: string }[] }
 /** now: what the next days hold. */
 export type QuestionRole = 'overview' | 'now' | 'surprise' | 'next';

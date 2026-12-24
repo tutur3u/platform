@@ -73,14 +73,16 @@ export function decodePcm(data: string): Float32Array<ArrayBuffer> {
   return samples;
 }
 
-/** A 16 kHz mono WAV file. */
-export function encodeWav(chunks: Int16Array[]): Uint8Array<ArrayBuffer> {
+export const decodeBase64 = (data: string) => Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0));
+
+/** A 16 kHz mono WAV file. `follows`: so many bytes of sound are put behind it. */
+export function encodeWav(chunks: Int16Array[], follows = 0): Uint8Array<ArrayBuffer> {
   const audio = pcmBytes(joinPcm(chunks));
   const file = new Uint8Array(44 + audio.length);
   const view = new DataView(file.buffer);
   const text = (offset: number, value: string) => [...value].forEach((char, index) => view.setUint8(offset + index, char.charCodeAt(0)));
   text(0, 'RIFF');
-  view.setUint32(4, 36 + audio.length, true);
+  view.setUint32(4, 36 + audio.length + follows, true);
   text(8, 'WAVEfmt ');
   view.setUint32(16, 16, true);
   view.setUint16(20, 1, true);
@@ -90,7 +92,7 @@ export function encodeWav(chunks: Int16Array[]): Uint8Array<ArrayBuffer> {
   view.setUint16(32, 2, true);
   view.setUint16(34, 16, true);
   text(36, 'data');
-  view.setUint32(40, audio.length, true);
+  view.setUint32(40, audio.length + follows, true);
   file.set(audio, 44);
   return file;
 }

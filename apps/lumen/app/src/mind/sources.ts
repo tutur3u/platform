@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { appendFileSync, closeSync, existsSync, fstatSync, lstatSync, openSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { basename, extname, isAbsolute, join, resolve } from 'node:path';
 import { awakeTimeout } from '../data/awake';
+import { MAIL } from '../data/mail-notes';
 import { classifyFile, extractDocument } from '../data/text-extract';
 import { withVersionContext } from '../data/history-context';
 import type { Lens } from '../data/history-types';
@@ -17,14 +18,16 @@ import { redactStoredText } from '../secrets/redact';
 import type { Timeline } from './events';
 import { fileTitle, planRemoval, type RemovalPlan } from './import-removal';
 import { forgetUndo, PutBacks } from './put-back';
+import { OtherFile } from './file-mark';
 import { checkFolder, type FoundFile, listZip, type Look, skipped, SourceAway, walkFolder } from './files';
+import { LetIn } from './let-in';
 import { LiveRead } from './live-reads';
 import { fileTopics, foundIn, namesOf } from './file-topics';
 import { broughtBack, type FileRow, type Held, movedGroups, type SameSize, wasBefore } from './moved-files';
 import { CUT, cutReason, IS_CUT, shareOf, uncounted } from './read-share';
 import { Allowed, forgetAllowed, SECRET, secretName } from './secret-files';
 import { topics } from './terms';
-import { type FileState, LIBRARY, MOVED, type Source, type SourceKind } from './types';
+import { type FileState, LIBRARY, MAILS_NOW, MOVED, type Source, type SourceKind } from './types';
 import { isUndone, leavingWith } from './undo-note';
 
 const LIBRARY_FIELDS: Field[] = [
@@ -71,15 +74,17 @@ export type Progress = (current: string, done: number, total: number) => void;
 export class Sources {
   private readonly uploads: string;
   /** The file being read now, whose row says it stopped Lumen until it has been read. */
-  private open: { id: string; path: string } | null = null;
+  open: { id: string; path: string } | null = null;
   /** What is known about each source only while Lumen runs, for its page. */
   readonly live = new Map<string, LiveRead>();
   readonly returning: PutBacks;
+  readonly letIn: LetIn;
   private readonly people: () => ReadonlySet<string>;
 
   constructor(private readonly store: Store, private readonly home: string, private readonly timeline: Timeline, private readonly now: () => number = Date.now) {
     this.uploads = join(home, 'uploads');
     this.returning = new PutBacks(store);
+    this.letIn = new LetIn(store);
     this.people = namesOf(store);
   }
 
@@ -350,6 +355,11 @@ export class Sources {
       .all(source.id) as FileRow[]).map((row) => [row.path, row]));
     const changed: FoundFile[] = [];
     const allowed = new Allowed(this.store, source.id);
+    // What a folder held that cannot be opened now is not gone. It keeps its state, so it still counts as found.
+    const found = new Set(files.map((file) => file.path));
+    const unseen = [...known.values()].filter((row) => row.state !== 'missing' && !found.has(row.path));
+    const hidden = unseen.filter((row) => look.locked.some((folder) => row.path.startsWith(`${folder}/`)));
+    allowed.follow(files, (truncated ? unseen : hidden).map(({ path }) => path));
     let closed = 0;
     for (const file of files) {
       const row = known.get(file.path);
@@ -360,14 +370,13 @@ export class Sources {
       if (!row || row.state === 'missing' || row.size !== file.size || row.mtime !== file.mtime || row.reason === SECRET || (row.reason === 'data_file_format' && fileType(file.path))
         || (row.state === 'done' && uncounted(row.reason)) || (row.reason !== null && PASSING.includes(row.reason) && await file.opens?.())) changed.push(file);
     }
-    // What a folder held that cannot be opened now is not gone. It keeps its state, so it still counts as found.
-    const found = new Set(files.map((file) => file.path));
-    const hidden = [...known.values()].filter((row) => row.state !== 'missing' && !found.has(row.path) && look.locked.some((folder) => row.path.startsWith(`${folder}/`)));
     look.files += hidden.length;
     live.read(look, files, changed, this.now());
     const counts = { added: 0, updated: 0, moved: 0, cut: 0, skipped: closed, failed: 0 };
     const last: { added?: string; updated?: string; moved?: string; cut?: string } = {};
     let cut = 0;
+    /** Emails that an earlier version found here and did not read. The person did nothing to have them read now, so the timeline says it. */
+    let mails = 0;
     /** A record deleted for good while files are read is not named any more, and neither is its file. */
     const erased = (record: string | null | undefined) => Boolean(record) && !this.db.query('SELECT 1 FROM records WHERE id = ?').get(record!);
     /** What was read is on the timeline however reading ends. Quitting closes the database right after, so this cannot wait. */
@@ -376,8 +385,9 @@ export class Sources {
         const count = counts[kind];
         counts[kind] = 0;
         const recordId = kind === 'skipped' || kind === 'failed' ? undefined : last[kind];
-        if (count) this.timeline.add({ kind: kind === 'moved' ? 'updated' : kind, count, sourceId: source.id, recordId: erased(recordId) ? undefined : recordId, ...(kind === 'moved' && { detail: MOVED }) });
+        if (count) this.timeline.add({ kind: kind === 'moved' ? 'updated' : kind, count, sourceId: source.id, recordId: erased(recordId) ? undefined : recordId, ...(kind === 'moved' && { detail: MOVED }), ...(kind === 'added' && mails && { detail: `${MAILS_NOW}${mails}` }) });
       }
+      mails = 0;
     };
     // Files in a zip often have no time, or all the same one, so nothing tells for certain which one was renamed.
     const { groups, order } = source.kind === 'folder' ? movedGroups(look, truncated, known, files, changed) : { groups: new Map<number, SameSize>(), order: changed };
@@ -409,18 +419,22 @@ export class Sources {
     };
     signal.addEventListener('abort', tell, { once: true });
     try {
-      for (const [index, file] of order.entries()) {
+      for (const [index, listed] of order.entries()) {
         signal.throwIfAborted();
         if (!open()) return { read: index, cut, whole: false };
-        if (held.length && held[0]!.file.size !== file.size && !settle()) return { read: index, cut, whole: false };
+        if (held.length && held[0]!.file.size !== listed.size && !settle()) return { read: index, cut, whole: false };
         // The person may have taken it back since this look began.
-        if (secretName(file.path) && new Allowed(this.store, source.id).held(file.path)) { live.done(file.path, this.now()); continue; }
+        const file = new Allowed(this.store, source.id).opened(listed);
+        if (!file) { live.done(listed.path, this.now()); continue; }
         progress(`${source.name}/${file.path}`, index, order.length);
         live.current = file.path;
         const previous = known.get(file.path) ?? null;
-        const result = await this.read(source.id, previous, file, source.name, signal, !previous && groups.has(file.size) ? held : undefined);
+        const result = await this.read(source.id, previous, file, source.name, signal, !previous && groups.has(file.size) ? held : undefined)
+          .catch((error) => { if (error instanceof OtherFile) return this.letIn.replaced(source.id, file.path); throw error; });
         if (result?.state === 'undone') return { read: index, cut, whole: false };
-        if (result) count(file, result);
+        if (result?.created && previous?.reason === 'data_file_format' && fileType(file.path) === MAIL) mails += 1;
+        if (result === undefined) live.done(file.path, this.now());
+        else if (result) count(file, result);
         await Bun.sleep(0);
       }
       signal.throwIfAborted();
@@ -448,19 +462,6 @@ export class Sources {
     this.db.query(`INSERT OR REPLACE INTO mind_files (source_id, path, size, mtime, text_hash, record_id, state, reason, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, file.path, file.size, file.mtime, row?.text_hash ?? null, row?.record_id ?? null, state!, reason!, this.now());
     return !row;
-  }
-
-  /** Lets Lumen read one file in spite of its name, or takes that back. A record it already became stays either way. */
-  allow(id: string, path: string, allowed: boolean) {
-    this.row(id);
-    this.db.transaction(() => {
-      if (!secretName(path) || !this.db.query("SELECT 1 FROM mind_files WHERE source_id = ? AND path = ? AND state != 'missing'").get(id, path)) throw new LumenError('not_found', 404);
-      new Allowed(this.store, id).set(path, allowed);
-      // The next look reads it as it is now, or closes it again.
-      if (allowed) this.db.query("UPDATE mind_files SET mtime = -1 WHERE source_id = ? AND path = ? AND coalesce(reason, '') != 'mind_deleted'").run(id, path);
-      else this.db.query("UPDATE mind_files SET state = 'skipped', reason = ? WHERE source_id = ? AND path = ? AND state != 'done' AND coalesce(reason, '') != 'mind_deleted'").run(SECRET, id, path);
-    }).immediate();
-    return { changed: 1 };
   }
 
   /**
@@ -538,7 +539,7 @@ export class Sources {
         && !text.includes('\ufffd');
     } catch (error) {
       signal?.throwIfAborted();
-      if (error instanceof SourceAway) throw error;
+      if (error instanceof SourceAway || error instanceof OtherFile) throw error;
       return stop('failed', code(error));
     }
     if (!text) return stop('skipped', 'data_empty_text');
@@ -607,8 +608,14 @@ export class Sources {
     if (!file) throw new LumenError('mind_missing', 404);
     const row = this.db.query(`SELECT ${COLUMNS} FROM mind_files WHERE source_id = ? AND path = ?`).get(id, path) as FileRow | null;
     // Taken back again, or read meanwhile.
-    if (new Allowed(this.store, id).held(path) || (row?.state === 'done' && row.size === file.size && row.mtime === file.mtime)) return;
-    const { state, reason, created, changed, recordId } = await this.read(id, row, file, source.name, signal);
+    const allowed = new Allowed(this.store, id);
+    if (allowed.held(path)) return;
+    allowed.bind(file);
+    const opened = allowed.opened(file);
+    if (!opened) { this.letIn.replaced(id, path); throw new OtherFile(); }
+    if (row?.state === 'done' && row.size === file.size && row.mtime === file.mtime) return;
+    const { state, reason, created, changed, recordId } = await this.read(id, row, opened, source.name, signal)
+      .catch((error) => { if (error instanceof OtherFile) this.letIn.replaced(id, path); throw error; });
     if (state === 'undone' || (state === 'done' && !created && !changed)) return;
     const kind = state !== 'done' ? state : created ? 'added' as const : 'updated' as const;
     this.timeline.add({ kind, count: 1, sourceId: id, recordId: recordId ?? undefined });
@@ -633,8 +640,8 @@ export class Sources {
     this.open = { id, path: file.path };
     signal.addEventListener('abort', forget, { once: true });
     try { return await work(); } catch (error) {
-      // Neither is a drive that went away.
-      if (error instanceof SourceAway) forget();
+      // Neither is a drive that went away, or another file in its place.
+      if (error instanceof SourceAway || error instanceof OtherFile) forget();
       throw error;
     } finally {
       signal.removeEventListener('abort', forget);

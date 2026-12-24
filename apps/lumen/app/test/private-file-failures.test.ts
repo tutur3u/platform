@@ -6,6 +6,9 @@ import { readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { privateFileSystem, writePrivateFile } from '../src/server/token';
 import { temporaryHome } from './helpers';
+import { switchedOn } from './switched-on';
+
+switchedOn('voiceKeep');
 
 let temporary: ReturnType<typeof temporaryHome>;
 let path: string;

@@ -4,19 +4,26 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { type ChatDetail, type ChatThread, observedChat } from '../chat/types';
 import { askChoice } from '../generate/chosen-model';
+import type { AskPick } from '../chat-asks/types';
+import { writtenIn } from '../chat-asks/words';
+import { sentAsk } from './lib/ask-drafts';
+import type { AddedSince, Keep } from '../chat-changes/added-since';
 import type { PageRef } from '../chat-page/types';
 import type { Erased } from '../data/erase-types';
 import { type Captured, LIBRARY } from '../mind/types';
 import { api, ApiError } from './api';
 import type { ChatTag } from '../chat-tags/types';
-import { addBubbleFiles, addBubbleTags, addingTo, addToDraft, bubbleFiles, bubbleOpen, endAdding, isAdding, isLarge, openAbout, openAdding, openBubble } from './bubble';
+import { type BoxTag, withoutNames } from './lib/box-tags';
+import { addBubbleFiles, addBubbleTags, addingTo, addToDraft, bubbleDraft, bubbleFiles, bubbleOpen, endAdding, isAdding, isLarge, openAbout, openAdding, openBubble } from './bubble';
 import { FILE_LIMITS, type PicturesTold } from '../chat-files/types';
 import type { ChatScope } from '../chat/types';
 import { type AddProblem, type ChatFile, readFiles, saveFiles, takesFiles, whileReading, withoutRecords } from './chat-files';
 import { chatQuery, type Destination, needsStudioReview } from './chat-api';
 import { type ChatSession, chatSession, type SessionState } from './components/conversation-session';
+import type { Answers } from './components/question-added';
 import { composeQuestion, excerpt, QUESTION_LIMIT, splitQuestion } from './components/conversation-text';
 import { studioQuery } from './components/studio/api';
+import { addedIn } from './components/undo-kept';
 import { useI18n } from './i18n';
 import { openDraft } from './lib/chat-entry';
 import { addGroups } from './lib/adding-files';
@@ -25,7 +32,7 @@ import { type Dropped, type Group, splitDropped } from './lib/dropped-items';
 import { withStored } from './lib/stored-items';
 import { modelNow, stillTheModel, type WindowChoice, type WindowModel } from './lib/window-model';
 import { addFile, capture, captureHeard, isZip, useMindChanged } from './mind-api';
-import { collectionsQuery, useDeleteRecords } from './queries';
+import { collectionsQuery, undoNew } from './queries';
 import { settingsQuery } from './settings-api';
 
 export type SaveKind = Exclude<Captured['kind'], 'ask'>;
@@ -42,16 +49,20 @@ export interface WindowItem {
   asked?: boolean;
   /** A question with a quote above it, kept as a note since. */
   quotes?: boolean;
+  /** Why Undo left it as it is: what somebody added to it since. */
+  added?: AddedSince[];
+  /** It stays with that, and only what was saved in it was taken back. */
+  kept?: boolean;
   /** The record these words were saved as, before they were asked instead. */
   record?: string;
   /** What its chip showed when this was sent. Trying again uses the same. */
   page?: PageRef;
-  /** What the person tagged for it. It takes the place of the page. */
-  tags?: ChatTag[];
-  /** It is asked without what its question was about before, as the person was told. */
-  untagged?: boolean;
+  /** What the person tagged for it. */
+  tags?: BoxTag[];
   /** Sent with it. Once saved they are only known by their records. */
   files?: ChatFile[];
+  /** What was chosen on the card of the message before. */
+  answers?: AskPick[];
   /** Who gets the pictures among them, as it stood above Send. */
   pictures?: PicturesTold;
   /** The stored answer. */
@@ -97,7 +108,7 @@ let deletions = 0;
 /** IDs only, for what is still on its way. */
 const erasedRecords = new Set<string>();
 /** A question without what it quotes, so only the person's own words. A note is theirs as a whole, also where they quote in it. */
-const ownWords = ({ text, asked, quotes }: Pick<WindowItem, 'text' | 'asked' | 'quotes'>) => asked || quotes ? splitQuestion(text).text : text;
+const ownWords = ({ text, asked, quotes, answers }: Pick<WindowItem, 'text' | 'asked' | 'quotes' | 'answers'>) => answers ? writtenIn({ question: text, activity: { answers } }) : asked || quotes ? splitQuestion(text).text : text;
 const startsHere = () => [...starts].filter(({ visit, sent }) => !sent && visit === state.visit);
 /**
  * What is left after records were deleted for good: not the words saved as one of them, no failed question, and no
@@ -109,7 +120,10 @@ export function withoutErased({ items, thread, ...rest }: WindowState, { records
   const gone = Boolean(thread && chats.includes(thread));
   return { ...rest, ...(gone && rest.earlier && { earlier: undefined, model: undefined }), thread: gone ? undefined : thread,
     items: items.filter(({ saved, asked, state, record }) => ![saved?.record?.id, record].some((id) => id && records.includes(id)) && !(asked && (gone || state === 'failed')))
-      .map((item) => ownWords(item) === item.text && !item.files ? item : { ...item, text: ownWords(item), ...(item.files && { files: withoutRecords(item.files, records) }) }) };
+      // What Undo said names other entries.
+      .map((item) => item.added ? { ...item, added: undefined } : item)
+      .map((item) => ownWords(item) === item.text && !item.files && !item.tags ? item : { ...item, text: ownWords(item), ...(item.files && { files: withoutRecords(item.files, records) }),
+        ...(item.tags && { tags: withoutNames(item.tags, records, item.text) }) }) };
 }
 /** Whether a note could not be saved. It exists only here, unlike a file, and a question can be asked again. */
 export const unsavedNote = () => state.items.some((item) => item.state === 'failed' && item.asked === false);
@@ -142,9 +156,9 @@ export function forgetErasedItems(erased: Erased) {
 /** The words, files and tags of a message that was not sent wait in the box again, which says when a tagged record is gone. */
 export function giveBack({ text, files, tags, asked }: Pick<WindowItem, 'text' | 'files' | 'tags' | 'asked'>) {
   // A file that was only to be saved has its name as text.
-  if (text && !(files?.length && !asked)) addToDraft(text);
+  if (text && !(files?.length && !asked)) addToDraft(text, asked);
   if (files?.length) addBubbleFiles(files);
-  if (tags?.length) addBubbleTags(tags);
+  if (tags?.length) addBubbleTags(withoutNames(tags, [...erasedRecords], bubbleDraft()));
 }
 const dropFailed = (session: ChatSession, ids: string[]) =>
   session.compose((composer) => ({ ...composer, failures: composer.failures.filter((message) => !ids.includes(message.id)) }));
@@ -227,7 +241,6 @@ export function useWindowChat(target: WindowModel) {
   const client = useQueryClient();
   const navigate = useNavigate();
   const changed = useMindChanged();
-  const remove = useDeleteRecords();
   const { items, thread, visit, earlier, quote } = useSyncExternalStore(watch, read);
   const session = thread ? chatSession(thread) : undefined;
   const reply = useSyncExternalStore(session?.watch ?? nothing, session?.read ?? (() => idle));
@@ -254,16 +267,18 @@ export function useWindowChat(target: WindowModel) {
   }
 
   /** Where it was sent, or, once another chat is open, as a message and with its words back in the box. */
-  function fail(id: string, text: string, error?: string, files?: ChatFile[], tags?: ChatTag[]) {
+  function fail(id: string, text: string, error?: string, files?: ChatFile[], tags?: BoxTag[], asked = true) {
     if (state.items.some((item) => item.id === id)) return patch(id, { state: 'failed', error });
-    giveBack({ text, files, tags, asked: true });
+    giveBack({ text, files, tags, asked });
     if (error) toast.error(error, { description: excerpt(text, 80) });
   }
 
-  async function ask({ id, text: question, page, tags, untagged, files, pictures, turnId, replace = turnId, record }: Pick<WindowItem, 'id' | 'text' | 'page' | 'tags' | 'untagged' | 'files' | 'pictures' | 'turnId' | 'replace' | 'record'>, from = here()) {
+  async function ask({ id, text: question, page, tags: chosen, files, pictures, answers, turnId, replace: before, record }: Pick<WindowItem, 'id' | 'text' | 'page' | 'tags' | 'files' | 'pictures' | 'answers' | 'turnId' | 'replace' | 'record'>, from = here()) {
     const { shown, seen, kept } = from;
-    let words = splitQuestion(question).text;
-    patch(id, { state: 'working', saved: undefined, record, asked: true, turnId: undefined, error: undefined });
+    let [words, tags] = [ownWords({ text: question, asked: true, answers }), chosen];
+    // Both stay when it fails: without them the next try would be a new message, and a card's words in it the person's own.
+    const replace = turnId ?? before;
+    patch(id, { state: 'working', saved: undefined, record, asked: true, turnId: undefined, error: undefined, replace, ...(answers && { text: question, answers }) });
     // Without the chat in sight nobody knows its model or what it may read.
     if (from.earlier && !seen) return fail(id, words, t('large.changed'), files, tags);
     if (question.length > QUESTION_LIMIT) return fail(id, words, t('bubble.long'), files, tags);
@@ -327,9 +342,8 @@ export function useWindowChat(target: WindowModel) {
         }
       }
       if (files?.length && !takesFiles(detail.thread.scope)) return lose(t('files.scope'));
-      // Switched off since: nothing about the page leaves the browser any more. A question about a chosen record is not sent without it.
+      // Switched off since: nothing about the page leaves the browser any more.
       const allowed = client.getQueryData(settingsQuery.queryKey)?.values['chat.page'] === true;
-      if (tags?.length && !allowed) return lose(t('about.off'));
       if (signal.aborted) return lose();
       start.sent = true;
       const current = chatSession(chat!);
@@ -337,12 +351,18 @@ export function useWindowChat(target: WindowModel) {
       const outcome = await current.send(client, {
         id, question, record, thinking: 'standard', ...model, locale: language, observed: observedChat(detail),
         replace: detail.turns.some((turn) => turn.id === replace) ? replace : undefined,
-        page: allowed ? page : undefined, tags, untagged, files, pictures,
+        page: allowed ? page : undefined, tags, files, pictures, answers,
         ...(kept ? { chosen: chosenNow(client) } : { check: () => stillTheModel(client, model) }),
         from: failed ? { kind: 'failed', id } : { kind: 'turn' },
       });
+      if (answers && outcome?.state === 'stale') {
+        // The card takes no answer any more, so trying again cannot help. What the person wrote waits in the box, where an update sees it.
+        update({ items: state.items.filter((item) => item.id !== id) });
+        if (words) addToDraft(words, true);
+        return void toast.error(errorMessage(outcome.error));
+      }
       // More may have been written to it on its way.
-      if (outcome && outcome.state !== 'done' && outcome.question) words = splitQuestion(outcome.question).text;
+      if (outcome && outcome.state !== 'done' && outcome.question) [words, tags] = [splitQuestion(outcome.question).text, outcome.tags && [...outcome.tags]];
       if (outcome?.state === 'done') patch(id, { state: 'done', turnId: current.read().freshTurnId });
       else if (start.erased) {
         // Its words go back into the box, so they do not wait in its chat as well.
@@ -390,7 +410,7 @@ export function useWindowChat(target: WindowModel) {
     } catch (error) {
       // Deleted for good on the way: these were its words.
       if (record && erasedRecords.has(record)) return;
-      fail(id, ownWords(item), errorMessage(error));
+      fail(id, ownWords(item), errorMessage(error), undefined, undefined, false);
     }
   }
 
@@ -432,14 +452,21 @@ export function useWindowChat(target: WindowModel) {
     }
   }
 
-  async function takeBack({ saved }: WindowItem) {
-    if (saved?.record) await remove.mutateAsync([saved.record.id]);
+  /** Lumen looks at what was added since, not this page: it deletes only what is as it was saved. */
+  async function takeBack({ saved }: WindowItem, keep?: Keep) {
+    if (saved?.record) await undoNew(saved.record.id, keep);
     else if (saved && 'memoryId' in saved && saved.memoryId) {
-      const library = await client.fetchQuery({ ...studioQuery, staleTime: 0 });
-      await api(`/api/studio/entries/${saved.memoryId}?revision=${encodeURIComponent(library.revision)}`, { method: 'DELETE' });
+      await api(`/api/studio/entries/${saved.memoryId}/undo-new`, { method: 'POST', body: {} });
       void client.invalidateQueries({ queryKey: studioQuery.queryKey });
     }
     await changed();
+  }
+  /** It stays, with why. */
+  function stays({ id }: WindowItem, error: unknown) {
+    const added = addedIn(error) ?? undefined;
+    patch(id, { state: 'done', added });
+    // Another chat is open by now, or it is about something else.
+    if (!added || !state.items.some((item) => item.id === id)) toast.error(errorMessage(error));
   }
   const forget = (id: string) => { if (session) dropFailed(session, [id]); };
 
@@ -462,14 +489,14 @@ export function useWindowChat(target: WindowModel) {
     stoppable: items.some((item) => item.state === 'working' && item.asked),
     /** Until its first answer is stored the chat is a draft of this window. */
     openFull: () => void navigate({ to: '/chat', search: { thread: thread && (query.data?.turns.length ? thread : openDraft(thread)) } }),
-    submit(text: string, page?: PageRef, files: ChatFile[] = [], pictures?: PicturesTold, { tags = [], question = false }: { tags?: ChatTag[]; /** It is asked, whatever it looks like. */ question?: boolean } = {}) {
+    submit(text: string, page?: PageRef, files: ChatFile[] = [], pictures?: PicturesTold, { tags = [], question = false }: { tags?: BoxTag[]; /** It is asked, whatever it looks like. */ question?: boolean } = {}) {
       if (files.length && !text) {
         const items = files.map((file): WindowItem => ({ id: crypto.randomUUID(), text: file.name, state: 'working', asked: false, files: [file] }));
         update({ items: [...state.items, ...items] });
         return void (async () => { for (const item of items) await saveOnly(item); })();
       }
       const { quote } = state;
-      const item: WindowItem = { id: crypto.randomUUID(), text: composeQuestion(text, quote), state: 'working', ...(files.length ? { files, pictures } : tags.length ? { tags } : { page }), ...((quote || tags.length > 0 || question) && { asked: true }) };
+      const item: WindowItem = { id: crypto.randomUUID(), text: composeQuestion(text, quote), state: 'working', ...(files.length ? { files, pictures } : { page }), ...(tags.length > 0 && { tags }), ...((quote || tags.length > 0 || question) && { asked: true }) };
       update({ items: [...state.items, item], quote: undefined });
       // A reply is meant for the chat, and words that come with files or a tag are about them, so neither is ever kept as a note instead.
       // Words for one dataset are a request about it, whatever they look like. As a note, a task or a link they would be saved at once and somewhere else.
@@ -534,7 +561,19 @@ export function useWindowChat(target: WindowModel) {
     },
     /** What was connected stands in the conversation, with how far it is. */
     connected: (sources: readonly { id: string; kind: string; name: string }[]) => showSaved(sources.map(({ id, kind, name }) => ({ kind: kind === 'folder' ? 'folder' : 'zip', source: id, name }))),
-    retry: (item: WindowItem) => void ask(item),
+    retry(item: WindowItem) {
+      // A stored answer to a card has what was chosen on it only in its chat.
+      const turn = item.turnId ? stored?.turns.find(({ id }) => id === item.turnId) : undefined;
+      void ask(turn?.activity?.answers ? { ...item, text: turn.question, answers: turn.activity.answers } : item);
+    },
+    /** From a card in the chat. It is meant for the chat, so it is never kept as a note instead. */
+    answer(text: string, answers: AskPick[]) {
+      const item: WindowItem = { id: crypto.randomUUID(), text, answers, state: 'working', asked: true };
+      // What is being written in the box keeps the quote above it.
+      update({ items: [...state.items, item] });
+      if (state.thread) sentAsk(state.thread, answers);
+      void ask(item);
+    },
     keep(item: WindowItem) {
       const quotes = item.quotes || Boolean(item.asked && splitQuestion(item.text).quote);
       patch(item.id, { quotes });
@@ -549,8 +588,7 @@ export function useWindowChat(target: WindowModel) {
       try {
         await takeBack(item);
       } catch (error) {
-        patch(item.id, { state: item.state });
-        return void toast.error(errorMessage(error));
+        return stays(item, error);
       }
       const record = item.saved?.record?.id;
       // Deleted for good on the way: these were its words.
@@ -559,14 +597,16 @@ export function useWindowChat(target: WindowModel) {
       if (to === 'ask') await ask({ ...item, text, record, turnId: undefined }, from);
       else await save({ ...item, text, record }, to);
     },
-    undo: (item: WindowItem) => void takeBack(item).then(() => removeItem(item.id), (error) => toast.error(errorMessage(error))),
+    undo: (item: WindowItem, keep?: Keep) => void takeBack(item, keep).then(
+      () => keep ? patch(item.id, { added: undefined, kept: true }) : removeItem(item.id), (error) => stays(item, error)),
     discard(item: WindowItem) { forget(item.id); removeItem(item.id); },
     /** Whether `text` can still go with the question that is being answered, and what puts it there. */
-    takes: (text: string) => Boolean(session?.takes(text)),
-    add(text: string) {
+    takes: (text: string, tags?: readonly BoxTag[], to?: Answers) => Boolean(session?.takes(text, tags, to)),
+    add(text: string, tags?: readonly BoxTag[]) {
       const id = state.items.find((item) => item.state === 'working' && item.asked)?.id;
-      if (!id || !session?.add(text)) return false;
-      patch(id, { text: session.read().outgoing!.question });
+      if (!id || !session?.add(text, tags)) return false;
+      const { question, tags: all } = session.read().outgoing!;
+      patch(id, { text: question, tags: all && [...all] });
       return true;
     },
     stop() { for (const { controller } of startsHere()) controller.abort(); session?.stop(); },

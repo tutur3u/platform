@@ -123,7 +123,10 @@ test('a sheet without names keeps every row, and only a title stands above the n
   expect(await sheet(['Lamp', 5], ['Oven', 'broken'], ['Shelf', 4, 'red'], ['Table', 2, 'blue'], ['Chair', 1, 'green'])).toEqual({ names: ['A', 'B', 'C'], above: [], at: [1, 2, 3, 4, 5] });
   expect(await sheet(['09:30'], ['12:00'], [4])).toEqual({ names: ['A'], above: [], at: [1, 2, 3] });
   // Lines about the table may hold a number or a day. Names may be times, as in a timetable.
-  expect(await sheet(['Stock'], ['Year', 2026], ['Item', 'Price', 'Left'], ['Lamp', 5, 1], ['Oven', 3, 2])).toEqual({ names: ['Item', 'Price', 'Left'], above: ['Stock', 'Year · 2026'], at: [4, 5] });
+  expect(await sheet(['Stock'], ['Year', 2026], [], ['Item', 'Price', 'Left'], ['Lamp', 5, 1], ['Oven', 3, 2])).toEqual({ names: ['Item', 'Price', 'Left'], above: ['Stock', 'Year · 2026'], at: [5, 6] });
+  expect(await sheet(['Stock'], [2026], ['Item', 'Price', 'Left'], ['Lamp', 5, 1], ['Oven', 3, 2])).toEqual({ names: ['Item', 'Price', 'Left'], above: ['Stock', '2026'], at: [4, 5] });
+  // Without an empty row between them, a short row with a number is the first one of the data.
+  expect(await sheet(['Lamp', 5], ['Oven', 'broken', 'red'], ['Shelf', 4, 'blue'], ['Table', 2, 'green'])).toEqual({ names: ['A', 'B', 'C'], above: [], at: [1, 2, 3, 4] });
   expect(await sheet(['Room', '09:00', '10:00'], ['Blue', 4, 2], ['Red', 3, 1])).toEqual({ names: ['Room', '09:00', '10:00'], above: [], at: [2, 3] });
 }, 30_000);
 

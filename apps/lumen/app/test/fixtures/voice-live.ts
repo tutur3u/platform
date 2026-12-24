@@ -12,7 +12,7 @@ export function serveVoice(cleanups: (() => void)[], key: string | null, service
   const usage: unknown[][] = [];
   let reads = 0;
   const voice = voiceRoutes({
-    secrets: { get: async () => { reads += 1; return key; } },
+    secrets: { allowed: true, get: async () => { reads += 1; return key; } },
     usage: { record: (...given) => { usage.push(given); return { inputTokens: null, outputTokens: null, totalTokens: null, costUsd: null }; } },
     audit: (event) => { audit.push(event); },
     connect: async () => { throw new Error('No connection expected'); },
@@ -74,7 +74,8 @@ export function fakeLive(options: { hold?: boolean; reject?: Error } = {}) {
       sendAudio: (data) => { sent.push(data); },
       endAudio: () => { state.muted += 1; },
       sendResult: (id, name, answer: () => LiveAnswer) => {
-        const send = () => { const { result, failed } = answer(); results.push({ id, name, result: result as Record<string, unknown>, failed }); };
+        // As with the real one, nothing goes out any more once asking for it has ended the talk.
+        const send = () => { const { result, failed } = answer(); if (!state.closed) results.push({ id, name, result: result as Record<string, unknown>, failed }); };
         if (waiting) waiting.push(send);
         else send();
       },

@@ -3,11 +3,10 @@ import type { Store } from '../db/store';
 import type { EmbeddingService } from '../embeddings/service';
 import { LumenError } from '../errors';
 import { CHATS_SINCE, FactReader } from '../facts/suggest';
-import type { Counted } from '../generate/counted';
 import type { DailyLimit } from '../generate/opening';
 import type { GenerationService } from '../generate/service';
 import type { Logger } from '../logs/logger';
-import { addressOf, savedModel, watchModel } from '../models/saved';
+import { savedModel, watchModel, withAddress } from '../models/saved';
 import { DataQuestions } from '../questions/service';
 import { ConnectionFinder, UNSENT } from '../review/finder';
 import type { FinderModel } from '../review/types';
@@ -15,6 +14,7 @@ import { stoppedByKey } from '../secrets/store-errors';
 import type { ReviewService } from '../review/service';
 import type { Place } from '../review/types';
 import { AfterImport, type Task } from './after-import';
+import { Consent, nameOf } from './consent';
 import { Timeline } from './events';
 import { IdentityService } from './identity';
 import { beginImports, type QuestionMaker } from './import-result';
@@ -24,9 +24,13 @@ import { Profiles } from './profile';
 import { sameTerms, termsOf } from './readers';
 import { RECALL_SETTING, recall, recalls } from './recall';
 import { Sources } from './sources';
+import { SharedSpending } from '../shared/spending';
 import { Spending } from './spending';
+import type { RequestCount } from './request-count';
 import { AUTONOMY, type Identity, type MindSettings, type MindStatus, type Phase, type SeenTerms } from './types';
 import { AI_BATCH, AI_GAP_MS, Understanding } from './understand';
+
+export type { RequestCount };
 
 const PASS_MS = 60_000;
 const SOON_MS = 1_500;
@@ -34,25 +38,7 @@ const SOON_MS = 1_500;
 const ANSWER_MS = 2_000;
 const AI_RETRY_MS = 60 * 60_000;
 const LAST_ASK = 'mind.ai.last';
-/** The provider and place of every model the last yes was given for, but for those on this computer. */
-const TOLD = 'mind.told';
-/** The same for the yes to questions, which stands by itself: it was never part of the one above. */
-const TOLD_QUESTIONS = 'mind.told.questions';
 
-/** One request and how it counts for the day. */
-export interface RequestCount {
-  readonly counted: Counted;
-  readonly sent: boolean;
-  /** It ended without a reply that can be used, so it counts even when nobody saw it leave. */
-  failed(): void;
-  /** It was stopped before it was sent. One that had left this computer all the same, such as in a try before, stays counted. */
-  unsent(): void;
-  /** An event tells of it now. That one counts for the day it is written on, this request for the day it left. */
-  told(): void;
-}
-
-/** How a yes is kept. */
-const entry = (store: Store, { provider, place }: Pick<FinderModel, 'provider' | 'place'>) => JSON.stringify([provider, place, addressOf(store, provider)]);
 const named = ({ provider, model }: { provider: string; model: string }) => `${provider}/${model}`;
 
 const dayOf = (time: number) => {
@@ -81,7 +67,12 @@ export class Autopilot {
   readonly after: AfterImport;
   /** The next request of what follows an import comes right away. */
   private hurry = false;
-  readonly spending: Spending;
+  private readonly consent: Consent;
+  private readonly spending: Spending;
+  /** The limit for all projects together, kept with the first one. */
+  private readonly everywhere: SharedSpending;
+  /** The last request that limit had no room for. The model waits until there is as much, so it is not tried over and over. */
+  private short: { model: string; most: number | null } | null = null;
   private checking?: ReturnType<typeof setTimeout>;
   private timer?: ReturnType<typeof setTimeout>;
   private pass?: { stop: AbortController; done: Promise<void> };
@@ -104,6 +95,7 @@ export class Autopilot {
     this.timeline = new Timeline(store, now);
     this.improvements = new Improvements(store, relationships, this.timeline, review);
     this.spending = new Spending(store, () => dayOf(this.now()));
+    this.everywhere = new SharedSpending(store.shared?.everywhere ?? store.db, () => dayOf(this.now()));
     this.sources = new Sources(store, home, this.timeline, now);
     this.after = new AfterImport(store, this.sources);
     this.profiles = new Profiles(store);
@@ -111,14 +103,17 @@ export class Autopilot {
     this.facts = new FactReader(store, generation, now);
     this.asking = new DataQuestions(store, generation, now);
     this.questions = { about: (records) => this.asking.about(records), make: async (records, signal) => { await this.asking.refresh(this.locale, signal, records); } };
+    this.consent = new Consent(store, () => this.readers(), () => this.asked());
     this.identity = new IdentityService(store, relationships, () => this.locale, now);
+    const share = store.shared;
+    if (share) share.changed = (group) => { if (!this.closed && (group === 'background' || group === 'models')) this.defaultChanged(); };
     this.finder = new ConnectionFinder({
       store, relationships, generation, now, locale: () => this.locale,
       meaning: embeddings && ((id, limit) => embeddings.near(id, limit)),
       saved: (startedAt) => this.settle(searchRun(startedAt)),
     });
-    // A yes from before it was kept with its models was for those that read now.
-    if (this.settings().ai && store.getSetting(TOLD) === null) this.agreeToReaders();
+    this.consent.begin();
+    if (!this.settings().ai) { this.consent.off(); this.noQuestions(); }
   }
 
   settings(): MindSettings {
@@ -129,15 +124,21 @@ export class Autopilot {
       recall: recalls(this.store),
       ai: read('mind.ai') === 'true',
       aiChats: Boolean(read(CHATS_SINCE)),
-      aiQuestions: this.toldQuestions(),
+      aiQuestions: this.consent.questions,
       aiDaily: Number(read('mind.aiDaily') ?? 10),
       aiDailyUsd: this.spending.limit(),
+      everywhereUsd: this.everywhere.limit(),
+      everywhereUnpriced: this.everywhere.requests(),
     };
   }
 
-  /** `seen` comes with a yes: nothing starts when any of it is not true any more. */
-  configure(values: Partial<MindSettings> & { locale?: 'en' | 'vi'; seen?: SeenTerms }) {
-    if (values.seen && !sameTerms(values.seen, termsOf(this.models(), this.settings()))) throw new LumenError('mind_terms_changed', 409);
+  /**
+   * With `here`, the choices count in this project alone. `seen` comes with a yes: nothing starts when any of it is not
+   * true any more.
+   */
+  configure({ here, seen, ...values }: Partial<MindSettings> & { locale?: 'en' | 'vi'; here?: boolean; seen?: SeenTerms }) {
+    if (seen && !sameTerms(seen, termsOf(this.models(), this.settings()))) throw new LumenError('mind_terms_changed', 409);
+    if (here) this.store.shared?.keepOwn('background');
     const set = (key: string, value: unknown) => { if (value !== undefined) this.store.setSetting(key, String(value)); };
     const before = this.settings();
     set('mind.running', values.running);
@@ -149,17 +150,16 @@ export class Autopilot {
     if (chats !== undefined && !(chats && before.ai && before.aiChats)) this.store.setSetting(CHATS_SINCE, chats ? String(this.now()) : null);
     set('mind.aiDaily', values.aiDaily);
     if (values.aiDailyUsd !== undefined) this.spending.setLimit(values.aiDailyUsd);
+    if (values.everywhereUsd !== undefined) this.everywhere.setLimit(values.everywhereUsd);
+    if (values.everywhereUnpriced !== undefined) this.everywhere.setRequests(values.everywhereUnpriced);
     set('mind.locale', values.locale);
-    if (values.ai) this.agreeToReaders();
-    else if (values.ai === false) this.store.setSetting(TOLD, null);
+    // Turning it on is a yes to the models in use now, and turning it off takes every yes back: then none reads.
+    if (values.ai !== undefined) this.consent.agree();
     // A new yes to background work for another provider or place does not bring along an old one to questions.
-    if (values.aiQuestions === false || values.ai === false || (values.ai && !this.toldQuestions())) { this.store.setSetting(TOLD_QUESTIONS, null); this.asking.unword(); }
-    if (values.aiQuestions && values.ai !== false) this.agreeToQuestions();
-    if (values.running === false || values.ai === false || values.aiChats === false || values.aiQuestions === false) this.pass?.stop.abort();
-    if (values.running === false || values.ai === false) {
-      this.allowed.abort();
-      this.allowed = new AbortController();
-    }
+    if (values.aiQuestions === false || values.ai === false || (values.ai && !this.consent.questions)) this.noQuestions();
+    if (values.aiQuestions && values.ai !== false) this.consent.agreeToQuestions();
+    if (values.running === false || values.aiChats === false || values.aiQuestions === false) this.pass?.stop.abort();
+    if (values.running === false || values.ai === false) this.halt();
     if (values.ai || values.running || values.autonomy || values.aiQuestions) {
       this.seen = '';
       this.aiAfter = 0;
@@ -172,6 +172,36 @@ export class Autopilot {
       this.soon();
     }
     return this.settings();
+  }
+
+  /** Without the yes, what a model wrote goes too. */
+  private noQuestions() { this.consent.noQuestions(); this.asking.unword(); }
+
+  private halt() {
+    this.pass?.stop.abort();
+    this.allowed.abort();
+    this.allowed = new AbortController();
+  }
+
+  /** The default was changed in another project. */
+  private defaultChanged() {
+    if (!this.settings().ai) {
+      this.consent.off();
+      this.noQuestions();
+      return this.halt();
+    }
+    this.aiAfter = 0;
+    this.soon();
+  }
+
+  /** Whether the person agreed to this provider and place, and this project's page named it. */
+  mayRead(model: Pick<FinderModel, 'provider' | 'place'>) { return this.consent.mayRead(model); }
+
+  /** The page showed the line with these models, or, with `yes`, the person pressed Allow there. */
+  tell(models: Omit<FinderModel, 'label'>[], yes = false) {
+    this.consent.tell(models, yes);
+    this.aiAfter = 0;
+    this.soon();
   }
 
   get busy() { return this.work.phase !== 'idle'; }
@@ -255,12 +285,21 @@ export class Autopilot {
   }
 
   /** Lets Lumen read one file in spite of its name, or takes that back. It is read now, and no other file is because of it. */
-  async allow(id: string, path: string, allowed: boolean) {
-    const answer = this.sources.allow(id, path, allowed);
+  async allow(id: string, path: string, allowed: boolean, again = false) {
+    const file = `${id} ${path}`;
+    const own = {};
+    if (!again) this.answers.set(file, own);
+    const mark = allowed && !again ? await this.sources.letIn.markAt(id, path) : null;
+    // Of two answers about one file the later one counts, also when it was quicker.
+    if (this.closed || (!again && this.answers.get(file) !== own)) return { changed: 0 };
+    if (!again) this.answers.delete(file);
+    const answer = again ? this.sources.letIn.again(id, path) : this.sources.letIn.allow(id, path, mark);
     // A long file or a pass that is under way does not keep the page waiting.
     if (allowed) await Promise.race([this.readOne(id, path), Bun.sleep(ANSWER_MS)]);
     return answer;
   }
+
+  private readonly answers = new Map<string, object>();
 
   /** In the place of a pass, so nothing else reads the same file. Passes go on as they were planned. */
   private async readOne(id: string, path: string) {
@@ -362,7 +401,7 @@ export class Autopilot {
    * Counts one request for the day right before it leaves, so that one which is cut off, or never ends because Lumen was
    * closed, counts as well. Only `cost` ones count for the cost limit. A reply is told by an event, which counts from then on.
    */
-  counting({ place, cost = true, sending, back }: { place: Place; cost?: boolean; /** With each request that leaves. */ sending?: () => void; /** One that had left counts for nothing after all. */ back?: () => void }): RequestCount {
+  counting(model: Omit<FinderModel, 'label'>, { cost = true, sending, back }: { cost?: boolean; /** With each request that leaves. */ sending?: () => void; /** One that had left counts for nothing after all. */ back?: () => void } = {}): RequestCount {
     let day: string | null = null;
     let held = false;
     let offline = false;
@@ -381,11 +420,13 @@ export class Autopilot {
     };
     return {
       counted: {
-        hold: (most) => this.store.db.transaction(() => {
+        hold: (most) => {
           held = true;
-          sent();
-          return cost ? this.spending.hold(most) : () => {};
-        })(),
+          // The limit of all projects comes first: when it has no room, nothing here was counted and nothing leaves.
+          const all = cost && model.place === 'cloud' ? this.holdAll(model, most) : undefined;
+          const own = this.store.db.transaction(() => { sent(); return cost ? this.spending.hold(most) : undefined; })();
+          return (usd) => { own?.(usd); all?.(usd); };
+        },
         charged: (_cost, about) => {
           if (held) return;
           sent();
@@ -398,7 +439,7 @@ export class Autopilot {
       },
       get sent() { return day !== null; },
       failed: () => { if (!offline) sent(); },
-      unsent: () => { if (place === 'device') forget(); },
+      unsent: () => { if (model.place === 'device') forget(); },
       told: () => {
         if (day !== null) this.unanswered(-1);
         day = null;
@@ -406,8 +447,15 @@ export class Autopilot {
     };
   }
 
-  /** Today's cost limit for the first messages in chats: they count for it, and are no requests of the background. */
-  readonly daily: DailyLimit = { allows: (most) => this.spending.allows(most), hold: (most) => this.spending.hold(most) };
+  /** Today's cost limits, of this project and of all, for what a chat asks a cloud model by itself. It counts for both, and is no request of the background. */
+  readonly daily: DailyLimit = {
+    allows: (most) => this.spending.allows(most) && this.everywhere.allows(most),
+    hold: (most) => {
+      // As in `counting`: without room for all projects nothing is counted here.
+      const all = this.everywhere.hold(most), own = this.spending.hold(most);
+      return (usd) => { own(usd); all(usd); };
+    },
+  };
 
   /** Counts a cost for today's limit that is already known. */
   readonly spent = (_cost: number | null, about: number | null) => this.spending.add(about);
@@ -415,50 +463,36 @@ export class Autopilot {
   /** Whether the requests of today are used up, by the limit as it is now: it can change while one runs. */
   spentAll() { return this.usedToday() >= this.settings().aiDaily; }
 
-  /** Whether today's cost limit keeps the background from asking this model. One on this computer or in the local network goes on. */
-  overCost({ place }: { place: Place }) { return place === 'cloud' && this.spending.full(); }
+  /** What the limit of all projects must have room for before this model is asked again. Null for a model without a known price. */
+  private needed(model: Omit<FinderModel, 'label'>) {
+    if (this.short?.model === nameOf(model)) return this.short.most;
+    return this.generation.usage?.ordinary(model.provider, model.model, { inputTokens: 1, outputTokens: 1 }) == null ? null : 0;
+  }
+  /** Counts it for all projects, or throws when that limit has no room, and remembers how much was missing. */
+  private holdAll(model: Omit<FinderModel, 'label'>, most: number | null) {
+    try { return this.everywhere.hold(most); } catch (error) {
+      this.short = { model: nameOf(model), most };
+      throw error;
+    }
+  }
+  private overAll(model: Omit<FinderModel, 'label'>) { return model.place === 'cloud' && !this.everywhere.allows(this.needed(model)); }
+
+  /** Whether a cost limit for today, of this project or of all, keeps the background from asking this model. One on this computer or in the local network goes on. */
+  overCost(model: Omit<FinderModel, 'label'>) { return model.place === 'cloud' && (this.overAll(model) || this.spending.full()); }
 
   /** The model for questions. Without one nothing runs in the background, whatever was kept for connections. */
   private asked() { return savedModel(this.store, this.generation, 'ask'); }
 
-  private models() { return { links: this.finder.background(), other: this.asked() }; }
+  private models() { return { links: withAddress(this.store, this.finder.background()), other: withAddress(this.store, this.asked()) }; }
 
   /** The models that may read records in the background: none once that is off or no model answers questions. A pause ends by itself, so they count then too. */
   readers(): FinderModel[] {
-    const asked = this.settings().ai ? this.asked() : null;
-    const links = asked && this.finder.background();
-    return [asked, links].flatMap((model) => model ?? []);
-  }
-
-  /** Only when the person presses something that says who reads. The new yes takes the place of the one before. */
-  private agreeToReaders() {
-    this.store.setSetting(TOLD, JSON.stringify([...new Set(this.readers().filter(({ place }) => place !== 'device').map((model) => entry(this.store, model)))]));
-  }
-
-  /** Whether the yes covers a model: it holds for the provider and the place it was given for, and for a server of the person's own only at the address it had then. On this computer nothing leaves. */
-  mayRead(model: Pick<FinderModel, 'provider' | 'place'>) {
-    if (model.place === 'device') return true;
-    return this.told(TOLD, model);
-  }
-
-  private told(yes: string, model: Pick<FinderModel, 'provider' | 'place'>) {
-    try { return (JSON.parse(this.store.getSetting(yes) ?? '[]') as string[]).includes(entry(this.store, model)); } catch { return false; }
-  }
-
-  /** Kept also for a model on this computer, so that another one which is chosen later does not count as agreed to. */
-  private agreeToQuestions() {
-    const model = this.asked();
-    if (model && this.settings().ai && this.mayRead(model)) this.store.setSetting(TOLD_QUESTIONS, JSON.stringify([entry(this.store, model)]));
-  }
-
-  private toldQuestions() {
-    if (this.store.getSetting(TOLD_QUESTIONS) === null) return false;
-    const model = this.asked();
-    return model !== null && this.told(TOLD_QUESTIONS, model);
+    const { links, other } = this.settings().ai ? this.models() : { links: null, other: null };
+    return [other, other && links].flatMap((model) => model ?? []);
   }
 
   /** Whether a model may word questions: that needs the yes to background work and the one to questions. */
-  mayWord(model: Pick<FinderModel, 'provider' | 'place'>) { return this.settings().ai && this.mayRead(model) && this.told(TOLD_QUESTIONS, model); }
+  mayWord(model: Pick<FinderModel, 'provider' | 'place'>) { return this.settings().ai && this.consent.mayWord(model); }
 
   /** Whether there are findings that the chosen model may word and has not. */
   private wordable() {
@@ -536,18 +570,19 @@ export class Autopilot {
       // Read again for each: the first request takes long enough to choose None or another model.
       const target = task === 'links' ? this.finder.background() : this.asked();
       if (!target) return;
-      const mayGo = () => this.mayRead(target) && (task !== 'questions' || this.mayWord(target));
+      const mayGo = () => this.settings().ai && this.mayRead(target) && (task !== 'questions' || this.mayWord(target));
       if (!mayGo() || this.overCost(target)) continue;
       // Asked again right before sending: another request may have reached the limit while this one waited.
       const watched = watchModel(this.store, this.generation, target, 'ask');
-      const request = this.counting({ place: target.place, sending: () => { if (following) after.used(); }, back: () => { if (following) after.back(); } });
-      const within = () => { if (!mayGo() || !request.sent && (this.spentAll() || this.overCost(target))) throw new LumenError('generation_busy', 409); };
+      const request = this.counting(target, { sending: () => { if (following) after.used(); }, back: () => { if (following) after.back(); } });
+      const within = () => { if (!mayGo() || (!request.sent && (this.spentAll() || this.overCost(target)))) throw new LumenError('generation_busy', 409); };
       /** What the timeline tells is counted there. Both are saved or neither is. */
       const answered = (event: Parameters<Timeline['add']>[0], also?: (id: number) => void) => this.store.db.transaction(() => { const id = this.timeline.add(event); also?.(id); request.told(); })();
       const still = () => { watched(); within(); };
       // Only a pass the person starts may make the system ask for the saved key.
       if (!force && this.generation.waitsForKey(target.provider)) continue;
       this.store.setSetting(LAST_ASK, task);
+      this.consent.reads(target);
       const tried = !this.understanding.again(false);
       this.work = { phase: ({ brief: 'understanding', links: 'connecting', facts: 'comparing', questions: 'asking' } as const)[task], current: null, ...(task === 'brief' ? this.understanding.progress() : { done: 0, total: 0 }), model: target.model, since: this.now() };
       try {
@@ -630,17 +665,23 @@ export class Autopilot {
     const usedToday = this.usedToday();
     const asked = this.asked();
     const provider = asked?.provider ?? null;
-    const costReached = this.spending.reached();
+    const links = this.finder.background();
+    const over = [asked, links].flatMap((model) => model && this.overAll(model) ? [this.needed(model)] : []);
+    const costReached = this.spending.reached() || over.length > 0;
     const { usd, unpriced } = this.spending.spent();
+    const all = this.everywhere.spent();
+    const first = this.consent.first();
     return {
       ...work, phase: this.work.phase === 'idle' && !settings.running ? 'paused' : this.work.phase,
-      lastPass: this.last, nextPassAt: settings.running ? this.nextPassAt : null, settings, erased: this.store.erased,
+      lastPass: this.last, nextPassAt: settings.running ? this.nextPassAt : null, settings, erased: this.store.erased, run: this.store.run,
       // The same call as when a question about chosen records is sent, so the page cannot say anything else.
       profileGoesAlong: recall(this.store, { question: '', everything: false }).used?.profile === true,
-      ai: { summaryAt: this.summaryDue(false) ? Math.max(this.nextPassAt ?? 0, this.missing ? 0 : this.aiAfter, this.after.tasks.includes('brief') ? 0 : this.understanding.nextAt()) : null, usedToday, limit: settings.aiDaily, lastError: this.aiError, elsewhere: asked !== null && this.elsewhere.has(named(asked)), provider,
-        spent: usd, unpriced, costReached, models: this.models(),
+      ai: { summaryAt: this.summaryDue(false) && !(asked && !this.mayRead(asked)) ? Math.max(this.nextPassAt ?? 0, this.missing ? 0 : this.aiAfter, this.after.tasks.includes('brief') ? 0 : this.understanding.nextAt()) : null, usedToday, limit: settings.aiDaily, lastError: this.aiError, elsewhere: asked !== null && this.elsewhere.has(named(asked)), provider,
+        spent: usd, unpriced, costReached, first, needsYes: first.some((model) => this.consent.needsYes(model)), models: this.models(),
         priced: asked !== null && (this.generation.usage?.ordinary(asked.provider, asked.model, { inputTokens: 1, outputTokens: 1 }) ?? null) !== null,
-        state: !settings.ai ? 'off' : !asked || !provider ? 'needs_model' : !this.mayRead(asked) ? 'ask' : usedToday >= settings.aiDaily || (costReached && asked?.place === 'cloud') ? 'waiting'
+        everywhere: { ...all, reached: over.length > 0, needs: Math.max(0, ...over.map((most) => most ?? 0)),
+          byNumber: over.length > 0 && over.every((most) => most === null) && all.usd < (settings.everywhereUsd ?? 0) },
+        state: !settings.ai ? 'off' : !asked || !provider ? 'needs_model' : !this.mayRead(asked) ? (this.consent.needsYes(asked) ? 'ask' : 'first') : usedToday >= settings.aiDaily || (costReached && asked.place === 'cloud') ? 'waiting'
           : this.generation.waitsForKey(provider) ? 'needs_key' : 'ready' },
     };
   }

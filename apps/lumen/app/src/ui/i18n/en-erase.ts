@@ -19,6 +19,8 @@ export const enErase = {
   'erase.chats': 'Chats that used or name it',
   'erase.chatsHint': 'Choose the chats to delete as a whole. The others stay, without the thinking and research plans above.',
   'erase.chatMeta': 'Messages about it: {n} · {when}',
+  'erase.chatSounds': 'Recordings on this Mac that go with it: {n}',
+  'erase.sounds': 'Recordings of what you dictated in the chats that stay ({n}). You can delete them under their message or in Settings, Chat.',
   'erase.chatsLimit': 'Chats are searched for its name. Names under 5 letters are not searched, and chats that describe it in other words are not found.',
   'erase.untitledChat': 'Chat without a name',
   'erase.stays': 'Stays',

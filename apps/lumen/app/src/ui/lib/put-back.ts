@@ -13,9 +13,12 @@ const ask = (t: Say) => new Promise<boolean>((answer) => {
   });
 });
 
+/** The person said no. Pressing Undo closed the notice that offered it, so that notice has to come back. */
+export const kept = (error: unknown) => error instanceof ApiError && error.code === 'restore_kept';
+
 /**
- * Undo, and going back to an older version. An older text that holds "[redacted]" where today's has a real value is
- * only put back after the person said yes.
+ * Undo, and going back to an older version. An older text that holds "[redacted]" where today's has another value
+ * is put back after the person said yes.
  */
 export async function putBack<T>(t: Say, path: string, body?: unknown, sure: (t: Say) => Promise<boolean> = ask): Promise<T> {
   try { return await api<T>(path, { method: 'POST', body }); } catch (error) {

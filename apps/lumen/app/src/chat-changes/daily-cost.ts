@@ -2,7 +2,7 @@ import type { Store } from '../db/store';
 import { LumenError } from '../errors';
 import type { Hold } from '../generate/counted';
 import type { GenerationService } from '../generate/service';
-import type { Spending } from '../mind/spending';
+import type { DailyLimit } from '../generate/opening';
 import { placeOf } from '../models/saved';
 import type { UsageStore } from '../usage/service';
 
@@ -18,19 +18,18 @@ export interface DailyCost {
 }
 
 /** While there is a limit, a model without a known price is not asked at all: no amount could stop it. */
-export function dailyCost(store: Store, generation: Pick<GenerationService, 'describe'>, usage: Pick<UsageStore, 'ordinary'>, spending: Spending): DailyCost {
+export function dailyCost(store: Store, generation: Pick<GenerationService, 'describe'>, usage: Pick<UsageStore, 'ordinary'>, daily: DailyLimit): DailyCost {
   const counts = (provider: string, model: string) => {
     const known = generation.describe(provider);
     return known !== null && placeOf(store, provider, model || known.defaultModel, known.local) === 'cloud';
   };
-  const stopped = (priced: boolean) => spending.limit() !== null && (!priced || spending.full());
   return {
     check: (provider, model) => {
-      if (counts(provider, model) && stopped(usage.ordinary(provider, model, { inputTokens: 1, outputTokens: 1 }) !== null)) throw new DailyCostReached();
+      if (counts(provider, model) && !daily.allows(usage.ordinary(provider, model, { inputTokens: 1, outputTokens: 1 }))) throw new DailyCostReached();
     },
     hold: (provider, model) => counts(provider, model) ? (most) => store.db.transaction(() => {
-      if (stopped(most !== null)) throw new DailyCostReached();
-      return spending.hold(most);
+      if (!daily.allows(most)) throw new DailyCostReached();
+      return daily.hold(most);
     })() : undefined,
   };
 }

@@ -136,12 +136,13 @@ export function ShellSidebar({
   const focusOrigin = useRef<HTMLElement | null>(null);
   const quiet = useRef(false);
   useEffect(() => {
-    if (!open || !focusPeek.current) return;
+    // A collapsed sidebar only opens over the page when a button in the rail asks for it.
+    if (!open || !(focusPeek.current || mode === 'collapsed')) return;
     focusPeek.current = false;
     // Keyboard focus that opened the panel moves into it; the rail underneath is inert.
     const peekPanel = panel.current;
     if (peekPanel?.contains(document.activeElement)) return;
-    const controls = [...(peekPanel?.querySelectorAll<HTMLElement>('a[href], button:enabled, input:enabled') ?? [])];
+    const controls = [...(peekPanel?.querySelectorAll<HTMLElement>('a[href], button:enabled, input:enabled, [data-sidebar-action]') ?? [])];
     const opener = focusOrigin.current;
     const attribute = opener?.hasAttribute('data-sidebar-action') ? 'data-sidebar-action'
       : opener?.hasAttribute('href') ? 'href' : 'aria-label';
@@ -149,7 +150,7 @@ export function ShellSidebar({
     const target = controls.find((control) => identity && control.getAttribute(attribute) === identity)
       ?? controls[0];
     target?.focus({ preventScroll: true });
-  }, [open]);
+  }, [open, mode]);
 
   const startResize = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
@@ -209,7 +210,7 @@ export function ShellSidebar({
               focusPeek.current = true;
               onPeekChange(true);
             }
-          : undefined
+          : (event) => { if ((event.target as Element).closest('[data-sidebar-rail]')) focusOrigin.current = event.target as HTMLElement; }
       }
       onBlur={(event) => {
         if (inFloating(event.relatedTarget)) return;

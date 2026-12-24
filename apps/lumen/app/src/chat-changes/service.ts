@@ -17,6 +17,8 @@ import type { ChatPlans } from '../plan-card/service';
 import { WANTS_FORMAT } from '../plan-card/wants';
 import { organizationLens } from '../profile/lens';
 import { redactStoredText } from '../secrets/redact';
+import { onlyAbout } from '../chat-tags/note';
+import { type Keep, keepSchema } from './added-since';
 import { AT_ONCE_SETTING, atOnce } from './at-once';
 import { type DailyCost, DailyCostReached } from './daily-cost';
 import { isDay } from './days';
@@ -67,7 +69,7 @@ const directSchema = z.strictObject({
 /** Which state of a card or connection was on screen when somebody pressed a button on it. */
 const shown = z.int().nonnegative();
 const allSchema = z.strictObject({ action: z.enum(['apply', 'skip']), items: z.array(z.strictObject({ id: z.uuid(), updatedAt: shown })).min(1).max(20) });
-const actSchema = z.strictObject({ updatedAt: shown, choice: z.string().regex(RECORD_ID).or(z.string().regex(/^--\d{2}-\d{2}$/)).optional(), connection: z.strictObject({ id: z.string().max(80), updatedAt: shown }).optional() });
+const actSchema = z.strictObject({ updatedAt: shown, choice: z.string().regex(RECORD_ID).or(z.string().regex(/^--\d{2}-\d{2}$/)).optional(), connection: z.strictObject({ id: z.string().max(80), updatedAt: shown }).optional(), keep: keepSchema.optional() });
 
 /** What was so when a message was sent. Reading it for changes comes later, and must not go further than that allows. */
 export interface Sent {
@@ -183,7 +185,7 @@ export class ChatChanges {
       if (!from.includes(row.status)) return;
       this.asShown(row, updatedAt);
       if (action === 'apply') return this.apply(row, choice);
-      if (action === 'undo') { this.undo(row); return 'chat.change.undone'; }
+      if (action === 'undo') { this.undo(row, input.data.keep); return 'chat.change.undone'; }
       if (action === 'end' || action === 'keep') { this.connection(row, connection, action === 'end'); return action === 'end' ? 'chat.link.ended' : 'chat.link.restored'; }
       this.save(row, action === 'skip' ? 'skipped' : 'open');
       return action === 'skip' ? 'chat.card.away' : 'chat.card.shown';
@@ -286,12 +288,19 @@ export class ChatChanges {
     const { sentences } = this.message(turn, sent.typed);
     const field = (id: string, key: string) => collections.get(id)?.fields.find((each) => each.key === key);
     const [records, titles] = [change.ops.flatMap((op) => op.op === 'set' ? [op.recordId] : op.op === 'link' ? [op.sourceId, op.targetId] : []), (id: string) => this.store.links.describe(id)?.title ?? []];
-    if (this.movedSince(change, records, sent)) return false;
+    if (this.movedSince(change, records, sent) || !this.asTagged(change, turn)) return false;
     const parts = change.ops.flatMap((op) => op.op === 'link' ? [] : op.op === 'create' ? Object.keys(op.data).flatMap((key) => field(op.collectionId, key) ?? []) : op.fields.flatMap(({ key }) => field(this.store.getRecord(op.recordId).collectionId, key) ?? []));
     const datasets = change.ops.flatMap((op) => op.op === 'link' ? [] : [op.op === 'create' ? op.collectionId : this.store.getRecord(op.recordId).collectionId]);
     return atOnce(change, { message: turn.question, typed: sent.typed, sentences, reading, record: (id) => this.store.getRecord(id), field, title: (id) => collections.get(id)?.fields[0]?.key,
       titled: (value) => new Names(this.readable(turn.scope).all(), collections).find(value).ids.length > 0, names: namesIn(this.store, records, collections.values()),
       called: [...records.flatMap(titles), ...parts.flatMap(fieldNames), ...datasets.flatMap((id) => collections.has(id) ? datasetNames(collections.get(id)!) : [])] });
+  }
+  /** What was tagged in the message is the very record that is changed, and nothing else. In doubt somebody looks at the card. */
+  private asTagged({ ops: [op, ...more] }: ChangePayload, turn: Turn) {
+    const { activity } = this.db.query('SELECT activity FROM chat_turns WHERE id = ?').get(turn.id) as { activity: string | null };
+    let known: unknown;
+    try { known = JSON.parse(activity ?? 'null'); } catch { return false; }
+    return onlyAbout(known, op?.op === 'set' && !more.length ? op.recordId : '');
   }
   /** Somebody changed the record or the connection after the message was sent. What they wrote is newer, so the change waits. */
   private movedSince({ ops }: ChangePayload, records: string[], { at, version }: Sent) {
@@ -432,15 +441,15 @@ export class ChatChanges {
       ask: { name: title, options, before: Object.fromEntries(options.map((id) => [id, Object.fromEntries(said.map(([name]) => [name, now(id)[name] ?? null]))])) } };
   }
 
-  private undo(row: Row) {
+  private undo(row: Row, keep?: Keep) {
     const result = JSON.parse(row.result ?? '{}') as ChangeResult;
     for (const { id, updatedAt } of result.ended ?? []) {
       const link = this.relationships.find(id);
       if (link?.status !== 'removed' || link.updatedAt !== updatedAt) throw new LumenError('chat_change_changed', 409);
       this.relationships.restore(id);
     }
-    this.writer.undo(result.made);
-    this.save(row, 'undone', { ...result, ended: undefined });
+    this.writer.undo(result.made, keep);
+    this.save(row, 'undone', { ...result, ended: undefined, ...(keep && { kept: Object.keys(keep) }) });
     if (this.plans?.receipts.find(row.id)) this.plans.receipts.undone(row.id);
   }
 
@@ -622,7 +631,7 @@ export class ChatChanges {
       records, hints: Object.fromEntries(picks.map((record) => [record.id, hint(record)])), added: Object.fromEntries(picks.map(({ id, createdAt }) => [id, createdAt])), fields: Object.fromEntries(datasets.flatMap((id) => live.has(id) ? [[id, fieldsOf(id)]] : [])),
       repeats: !saved && ops.some((op) => op.op === 'set' && op.fields.some(({ key, after }) => (key === 'done' && after === true) || (key === 'status' && after === 'done'))
         && (op.recordId === ASKED ? ask?.options ?? [] : [op.recordId]).some((id) => records[id] && this.store.getRecord(id).data.repeat)),
-      open: (target && target !== ASKED && records[target]) || null, same: result?.same === true, ...(result?.atOnce && { atOnce: true as const }), old: saved ? this.old(payload, result) : [], updatedAt: row.updated_at,
+      open: (target && target !== ASKED && records[target]) || null, same: result?.same === true, ...(result?.atOnce && { atOnce: true as const }), ...(row.status === 'undone' && created && result?.kept?.includes(created) && { kept: true as const }), old: saved ? this.old(payload, result) : [], updatedAt: row.updated_at,
       stale: waits && (!whole || Boolean(set && set.recordId !== ASKED && refused(set.recordId)) || this.renamed(ops) || needed(ops).some((id) => !readable.has(id)) || Boolean(ask && !ask.options.some(readable.has))),
     };
   }

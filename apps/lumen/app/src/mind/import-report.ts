@@ -33,8 +33,8 @@ export interface ImportReport {
   reasons: { state: 'skipped' | 'failed'; reason: string; n: number }[];
   /** Files that became a record before, and stay closed now because of their name. */
   closed: number;
-  /** The first folders inside, those with the most files first, and '.' for files in none. */
-  folders: { name: string; done: number; skipped: number; failed: number; waiting: number }[];
+  /** The first folders inside, those with the most files first, and '.' for files in none. While `waiting` is null, one of which nothing was read is not among them. */
+  folders: { name: string; done: number; skipped: number; failed: number; waiting: number | null }[];
   /** Live records made from it. */
   records: number;
   /** Links of those records, and how many of them have one. Null while files are read, since both still change. */
@@ -54,7 +54,11 @@ export interface ImportFile { path: string; state: FileState | 'waiting'; cut: b
    * Such a file without a record now, although Lumen may have opened it. `history`: its record was deleted and the text is
    * still in the history. `erased`: that was deleted for good. `taken`: let in and taken back, and it never had a record.
    */
-  left?: 'history' | 'erased' | 'taken' }
+  left?: 'history' | 'erased' | 'taken';
+  /** It was let in when its name said more than it does now. */
+  renamed?: true;
+  /** The person let it in and Lumen reads it right now. Until that ends it is in no count. */
+  reading?: true }
 export interface ImportFiles { files: ImportFile[]; total: number; /** Where the next page starts. */ next: string | null }
 
 /** The name of a source and its live records. */
@@ -69,15 +73,19 @@ const passed = (names: string[]): Passed => ({ n: names.length, names: names.sli
 /** Some zips write their names from the root, as in "/notes/plan.md". */
 export const folderOf = (path: string) => /^\/*([^/]+)\//.exec(path)?.[1] ?? NO_FOLDER;
 
-type Row = { path: string; state: FileState; reason: string | null; record: string | null };
+type Row = { path: string; state: FileState; reason: string | null; record: string | null; reading?: true };
 
 /** Each file once: as Lumen left it, or waiting while it is still to read. */
 export function filesOf(store: Store, sources: Sources, id: string) {
   const live = sources.live.get(id);
   const waiting = live?.pending ?? new Set<string>();
-  const rows = (store.db.query('SELECT path, state, reason, record_id AS record FROM mind_files WHERE source_id = ?').all(id) as Row[])
+  // One that the person let in is read alone, so it waits in no look. Its row says that it stopped Lumen until it has been read.
+  const open = sources.open?.id === id && !waiting.has(sources.open.path) ? sources.open.path : null;
+  const all = (store.db.query('SELECT path, state, reason, record_id AS record FROM mind_files WHERE source_id = ?').all(id) as Row[])
     .filter((row) => !waiting.has(row.path));
-  return { live, rows, waiting };
+  const now = all.find((row) => row.path === open);
+  const reading: Row | null = now ? { ...now, ...(now.record ? { state: 'done', reason: null } : { state: 'skipped', reason: SECRET }), reading: true } : null;
+  return { live, rows: now ? all.filter((row) => row !== now) : all, waiting, reading };
 }
 
 export function source(sources: Sources, id: string) {
@@ -108,7 +116,7 @@ export function importReport(store: Store, sources: Sources, id: string, now = D
   const folder = (path: string) => {
     const name = folderOf(path);
     let entry = folders.get(name);
-    if (!entry) folders.set(name, entry = { name, done: 0, skipped: 0, failed: 0, waiting: 0 });
+    if (!entry) folders.set(name, entry = { name, done: 0, skipped: 0, failed: 0, waiting: files.waiting === null ? null : 0 });
     return entry;
   };
   const allowed = new Allowed(store, id);
@@ -124,8 +132,8 @@ export function importReport(store: Store, sources: Sources, id: string, now = D
     entry.n += 1;
     reasons.set(key, entry);
   }
-  for (const path of waiting) folder(path).waiting += 1;
-  const total = (item: ImportReport['folders'][number]) => item.done + item.skipped + item.failed + item.waiting;
+  if (files.waiting !== null) for (const path of waiting) { const entry = folder(path); entry.waiting = (entry.waiting ?? 0) + 1; }
+  const total = (item: ImportReport['folders'][number]) => item.done + item.skipped + item.failed + (item.waiting ?? 0);
   const records = recordsOf(store, id);
   const latest = store.db.query(`SELECT f.path, r.id, coalesce(json_extract(r.data, '$.topics'), '') AS topics FROM mind_files f
     JOIN records r ON r.id = f.record_id AND r.deleted = 0 WHERE f.source_id = ? AND f.state = 'done' ORDER BY f.updated_at DESC, f.rowid DESC LIMIT ?`)
@@ -155,13 +163,13 @@ export interface FileQuery { state?: ImportState; reason?: string; folder?: stri
 /** The files behind a number, by path, a page at a time. */
 export function importFiles(store: Store, sources: Sources, id: string, query: FileQuery): ImportFiles {
   source(sources, id);
-  const { rows, waiting } = filesOf(store, sources, id);
+  const { rows, waiting, reading } = filesOf(store, sources, id);
   const words = plainText(query.q?.trim() ?? '');
   const allowed = new Allowed(store, id);
   const all = [
-    ...rows.map((row) => {
+    ...[...rows, ...(reading && !query.state && !query.reason ? [reading] : [])].map((row) => {
       const share = row.state === 'done' ? shareOf(row.reason) : null;
-      return { path: row.path, state: row.state as ImportFile['state'], cut: Boolean(share), ...(share ? { share } : {}), reason: row.reason, record: row.record };
+      return { path: row.path, state: row.state as ImportFile['state'], cut: Boolean(share), ...(share ? { share } : {}), reason: row.reason, record: row.record, ...(row.reading && { reading: row.reading }) };
     }),
     ...[...waiting].map((path) => ({ path, state: 'waiting' as const, cut: false, reason: null, record: null })),
   ].filter((file) => (!query.state || (query.state === 'cut' ? file.cut : file.state === query.state))
@@ -176,9 +184,10 @@ export function importFiles(store: Store, sources: Sources, id: string, query: F
   return {
     files: page.map((file) => {
       const record = file.record ? store.links.describe(file.record) : null;
-      if (!secretName(file.path) || file.state === 'missing') return { ...file, record };
+      const named = secretName(file.path);
+      if (!(named || allowed.about(file.path)) || file.state === 'missing') return { ...file, record };
       const left = record ? undefined : file.record ? stored.get(file.record) ? 'history' as const : 'erased' as const : allowed.once(file.path) ? 'taken' as const : undefined;
-      return { ...file, record, secret: allowed.has(file.path) ? 'allowed' as const : 'closed' as const, ...(left && { left }) };
+      return { ...file, record, secret: allowed.has(file.path) ? 'allowed' as const : 'closed' as const, ...(!named && { renamed: true as const }), ...(left && { left }) };
     }),
     total: all.length, next: from >= 0 && from + PAGE < all.length ? page.at(-1)!.path : null,
   };

@@ -37,7 +37,7 @@ const page = browserPage(async (url, init) => {
     return Response.json({ kind, ...(kind === 'note' && { record: { id: noteId, collectionId: 'default-notes', title: '', data: { title: 'Kept' } } }) });
   }
   if (path === '/api/mind/status') return Response.json({ erased: missed });
-  if (init?.method === 'DELETE' || path === '/api/records/delete') return Response.json({});
+  if (init?.method === 'DELETE' || path.endsWith('/undo-new')) return Response.json({});
   if (path === '/api/chat' && init?.method === 'POST') return Response.json(thread);
   if (path === `/api/chat/${thread.id}`) return Response.json(detail);
   if (path === `/api/chat/${thread.id}/send`) {

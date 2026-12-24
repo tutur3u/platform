@@ -8,7 +8,7 @@ import type { Original } from '../../../chat-files/types';
 import { apiBlob } from '../../api';
 import { bytesOf, type ChatFile, originalQuery, pictureQuery, pictureUrl } from '../../chat-files';
 import { rawQuery } from '../../data-api';
-import { tableKind } from '../../../previews/kinds';
+import { isWord, tableKind } from '../../../previews/kinds';
 import { useI18n } from '../../i18n';
 import { useTakesFocus } from '../../lib/take-focus';
 import { filesize } from '../local-job-progress';
@@ -103,7 +103,7 @@ export function SavedFile({ original, alone }: { original: Original; /** Its wor
     <MediaView load={() => bytesOf(original.id)} name={original.name} video={original.kind === 'video'} />
     {!alone && original.text && <Words original={original} />}
   </>;
-  if (original.kind === 'word' || original.kind === 'sheet') return <OfficeView from={{ id: original.id, name: original.name }} words={original.text && <Words original={original} />} />;
+  if (original.kind === 'word' && isWord(original.name, original.mime)) return <OfficeView from={{ id: original.id, name: original.name }} words={original.text && <Words original={original} />} />;
   return <Words original={original} />;
 }
 
@@ -122,7 +122,7 @@ function Words({ original }: { original: Original }) {
 function Waiting({ file }: { file: ChatFile }) {
   if (file.kind === 'pdf') return <PdfView load={() => file.file!.arrayBuffer()} name={file.name} />;
   if (file.kind === 'audio' || file.kind === 'video') return <MediaView load={async () => new Uint8Array(await file.file!.arrayBuffer())} name={file.name} video={file.kind === 'video'} />;
-  if (file.kind === 'word' || file.kind === 'sheet') return <OfficeView from={{ id: file.id, name: file.name, file: file.file }} />;
+  if (file.kind && ['word', 'sheet', 'slides', 'mail'].includes(file.kind)) return <OfficeView from={{ id: file.id, name: file.name, file: file.file }} />;
   return <WaitingContent file={file} />;
 }
 function WaitingContent({ file }: { file: ChatFile }) {

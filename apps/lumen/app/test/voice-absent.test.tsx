@@ -24,7 +24,7 @@ async function open() {
   const chosen: Record<string, string> = { 'lumen.voice.dictation': MODEL };
   Object.defineProperty(globalThis, 'localStorage', { value: { getItem: (key: string) => chosen[key] ?? null, setItem() {} }, configurable: true, writable: true });
   const client = new query.QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const component = () => <VoiceDictation room={1_000} disabled={false} onText={() => {}} onKeep={() => {}} onReady={() => {}} leave={() => {}} done={() => {}} />;
+  const component = () => <VoiceDictation disabled={false} onText={() => {}} onKeep={() => {}} onReady={() => {}} onRecord={() => {}} leave={() => {}} done={() => {}} />;
   const routes = router.createRouter({ routeTree: router.createRootRoute({ component }), history: router.createMemoryHistory() });
   const element = page.document.getElementById('root')!;
   const app = createRoot(element as unknown as Element);

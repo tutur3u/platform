@@ -110,11 +110,11 @@ export class MemoryGuard {
     const bytes = value.customBytes;
     const given = bytes !== undefined && bytes !== null;
     if (!level || (given && (!Number.isSafeInteger(bytes) || (bytes as number) < SMALLEST)) || (level === 'custom' && !given)) throw new LumenError('invalid_request');
-    this.store.db.transaction(() => {
+    this.store.settingsTogether(() => {
       this.store.setSetting(LEVEL, level);
       // The amount is kept while another level is in use.
       if (given) this.store.setSetting(CUSTOM, String(bytes));
-    })();
+    });
     return this.read();
   }
 

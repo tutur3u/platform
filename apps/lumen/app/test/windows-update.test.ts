@@ -27,6 +27,9 @@ afterEach(() => {
 });
 
 const base = 'https://github.com/tutur3u/platform/releases/';
+/** Here our own address never answers, so these tests are about GitHub. Its own are in update-sources. */
+const ours = 'https://tuturuuu.com/lumen/download/';
+const missing = () => new Response(null, { status: 404 });
 const assetName = 'lumen-windows-x64.exe';
 const makePayload = (version: string) => `MZ-LUMEN-WIN-PAYLOAD:${version}\n`;
 const oldPayload = makePayload('0.4.9');
@@ -65,6 +68,7 @@ function fixture() {
   const probedPaths: string[] = [];
   const request: Fetch = async (url, init) => {
     expect(init?.redirect).toBe('manual');
+    if (String(url).startsWith(ours)) return missing();
     expect(String(url).startsWith(base)).toBe(true);
     const key = String(url).slice(base.length);
     calls.push(key);
@@ -262,7 +266,8 @@ test('rejects HTTP, untrusted redirects and oversized metadata before any write'
     'https://release-assets.githubusercontent.com:8443/asset',
   ]) {
     let count = 0;
-    f.runtime.request = async () => {
+    f.runtime.request = async (url) => {
+      if (String(url).startsWith(ours)) return missing();
       count++;
       return new Response(null, { status: 302, headers: { location } });
     };
@@ -337,6 +342,7 @@ test('release/install.ps1 enforces pinned URLs, checksum verification before pro
   const script = readFileSync(scriptPath, 'utf8');
 
   expect(script).toContain('https://github.com/tutur3u/platform/releases/');
+  expect(script).not.toContain(ours);
   expect(script).toContain('lumen-windows-x64.exe');
   expect(script).toContain('AllowAutoRedirect = $false');
   expect(script).toContain('SecurityProtocolType]::Tls12');

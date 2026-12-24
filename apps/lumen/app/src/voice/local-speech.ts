@@ -19,7 +19,7 @@ const LOAD_MS = 90_000;
  * against a hostile engine is therefore the pinned checksum, not this.
  */
 export const OFFLINE = ['/usr/bin/sandbox-exec', '-p', '(version 1)(allow default)(deny network*)'];
-// Together less than the 180 seconds after which the server drops a quiet request, so the page hears why.
+// For one stretch of speech, not for a whole recording. Together less than the 180 seconds after which the server drops a quiet request.
 const RUN_MS = 80_000;
 /** A shorter recording says little about the speed. Two seconds of 16-bit samples. */
 const PACE_BYTES = 2 * 2 * 16_000;
@@ -51,7 +51,7 @@ const workerCommand = (directory: string, library: string, model: string) => [
 
 /** Unfinished downloads. The name holds the process that makes them, so another Lumen leaves them alone. */
 const WORK = /^\.work-(\d+)-/;
-function running(pid: number) {
+export function running(pid: number) {
   try {
     process.kill(pid, 0);
     return true;
@@ -71,6 +71,7 @@ export class LocalSpeech {
   private worker?: Worker;
   private idle?: ReturnType<typeof setTimeout>;
   private busy = false;
+  private line: Promise<void> = Promise.resolve();
   private work?: string;
 
   constructor(home: string, private readonly options: LocalSpeechOptions = {}) {
@@ -220,11 +221,16 @@ export class LocalSpeech {
   /**
    * Audio is 16 kHz mono 16-bit samples. It goes to the worker through a pipe, never a
    * file. Whatever fails here fails here: nothing in this class can reach a cloud model.
+   * One at a time: the others wait for their turn.
    */
   async transcribe(id: unknown, audio: Uint8Array, options: Omit<SpeechRequest, 'bytes'>, signal?: AbortSignal) {
     if (!this.supported) throw new LumenError('voice_local_unsupported', 409);
     const model = this.find(id);
-    if (this.busy) throw new LumenError('voice_busy', 409);
+    const before = this.line;
+    let done!: () => void;
+    this.line = new Promise((resolve) => { done = resolve; });
+    await before;
+    if (signal?.aborted) { done(); throw new LumenError('cancelled', 499); }
     this.busy = true;
     clearTimeout(this.idle);
     // The engine cannot be interrupted, so leaving ends its process.
@@ -250,6 +256,7 @@ export class LocalSpeech {
     } finally {
       signal?.removeEventListener('abort', cancel);
       this.busy = false;
+      done();
       if (this.worker) {
         this.idle = setTimeout(() => void this.unload(), this.options.idleMs ?? 2 * 60_000);
         this.idle.unref?.();

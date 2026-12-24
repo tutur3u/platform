@@ -4,7 +4,7 @@ import { openBubble } from '../bubble';
 import { newWindowChat } from '../window-chat';
 import { QuestionReason, RemoveQuestion } from './data-questions';
 
-const inNewChat = (text: string) => { newWindowChat(); openBubble(`${text}\n`); };
+export const inNewChat = (text: string) => { newWindowChat(); openBubble(`${text}\n`); };
 
 /** Each is written into the box of a new chat, or where `onChoose` puts it. There it can still be changed before it is sent. */
 export function QuestionButtons({ questions, onChoose = inNewChat }: { questions: DataQuestion[]; onChoose?: (text: string) => void }) {

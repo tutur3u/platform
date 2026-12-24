@@ -9,6 +9,7 @@ import { goesAlong } from '../src/mind/still-there';
 import { WIRE } from './fixtures/answer-wire';
 import { cleanUp, code, NEEDLE, search, town } from './fixtures/lookup-town';
 import { asks, results, says, spoken } from './fixtures/lookup-wire';
+import { named } from './fixtures/named-files';
 import { png } from './picture-files';
 
 afterEach(cleanUp);
@@ -22,7 +23,7 @@ describe('a picture goes with its own question', () => {
   const withPicture = async (own: Town, provider: string) => {
     const { record } = (await own.request('/api/chat-files', { name: 'sign.png', data: Buffer.from(png(80, 60)).toString('base64'), locale: 'en' }) as AddedOriginal).original;
     const chat = await own.open();
-    return { record: record!, chat, ask: () => own.ask(chat, 'Whose sign is this?', () => {}, { page: { kind: 'files', ids: [record] }, pictures: { provider, model: WIRE[provider]!.model, place: 'cloud' } }) };
+    return { record: record!, chat, ask: () => own.ask(chat, 'Whose sign is this?', () => {}, { page: { kind: 'files', ids: [record] }, pictures: named(own.store, { ids: [record] }, { provider, model: WIRE[provider]!.model, place: 'cloud' }) }) };
   };
 
   test.each(['openai', 'anthropic', 'google'])('%s: also in the request after a lookup, before what was found, and in no later one', async (provider) => {

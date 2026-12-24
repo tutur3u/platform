@@ -15,8 +15,9 @@ export const LIVE_OUTPUT_RATE = 24_000;
 export const LIVE_MAX_MS = 30 * 60_000;
 /** The most audio one request of a live talk may carry: one second. */
 export const LIVE_CHUNK_BYTES = LIVE_INPUT_RATE * 2;
-/** The longest recording made in Lumen, and the largest audio file it sends. */
-export const DICTATION_MAX_MS = 5 * 60_000;
+/** The longest recording Lumen sends to Google, and the largest audio file. A model on this Mac writes down any length. */
+/** Seconds of one dictation with Google, while `voiceKeep` in switches.ts is off. */
+export const SHORT_GOOGLE = 5 * 60;
 export const TRANSCRIBE_MAX_BYTES = 15 * 1024 * 1024;
 
 export const VOICES = ['Zephyr', 'Puck', 'Charon', 'Kore', 'Fenrir', 'Leda', 'Orus', 'Aoede'] as const;
@@ -42,8 +43,8 @@ export const audioType = (name: string): AudioType | undefined => {
   return Object.hasOwn(AUDIO_TYPES, extension) ? AUDIO_TYPES[extension as keyof typeof AUDIO_TYPES] : undefined;
 };
 
-/** `changed`: a record the talk had read was deleted, or its chat may read other records now. `silent`: nobody spoke for a while. */
-export type LiveEndReason = 'stopped' | 'limit' | 'idle' | 'closed' | 'changed' | 'silent';
+/** `changed`: a record the talk had read was deleted, or its chat may read other records now. `silent`: nobody spoke for a while. `here`: nothing of the project may leave this Mac any more. */
+export type LiveEndReason = 'stopped' | 'limit' | 'idle' | 'closed' | 'changed' | 'silent' | 'here';
 
 export type LookupKind = 'search' | 'open' | 'due' | 'datasets' | 'page' | 'skill';
 export interface LookupRecord { id: string; title: string; collectionId: string; linked: boolean }
@@ -87,3 +88,53 @@ export type LiveEvent =
   | { type: 'end'; reason: LiveEndReason }
   /** `detail`: where it failed, and Google's code for it. */
   | { type: 'error'; code: string; detail?: string };
+
+/** A recording that a model on this Mac writes down while it goes on. */
+export interface RecordingView {
+  id: string;
+  /** `writing`: nothing more is recorded, and some of it is not written down yet. */
+  state: 'open' | 'writing' | 'done' | 'failed';
+  /** Where its sound is. `waiting`: in memory until the Keychain has answered. */
+  place: 'waiting' | 'disk' | 'memory';
+  /** Why it is not on the disk. */
+  why?: 'key' | 'space';
+  error?: string;
+  /** The words since those the page has, and how many there are now. */
+  words: string[];
+  have: number;
+  seconds: number;
+  /** How far it is written down. */
+  written: number;
+  /** All of its words, once it is done. */
+  text?: string;
+  /** Seconds at the end of a recording from before that cannot be opened any more. */
+  lost?: number;
+}
+/** A recording whose words never reached a message. */
+export interface Leftover { id: string; at: number; seconds: number; open: boolean; bytes: number }
+
+/** How many days recordings can stay. `0`: none is kept. Without a number they stay until they are deleted. */
+export const KEEP_DAYS = [0, 7, 30, 90] as const;
+export type KeepDays = (typeof KEEP_DAYS)[number];
+/** A recording that stays on this Mac, encrypted. */
+export interface KeptSound {
+  id: string;
+  at: number;
+  seconds: number;
+  bytes: number;
+  /** Lumen ended while it was recorded, so its end can be missing. */
+  cut?: boolean;
+  /** The message its words were sent in. */
+  chat?: string;
+  turn?: string;
+}
+export interface KeptSounds {
+  days: KeepDays | null;
+  recordings: KeptSound[];
+  /** Those whose words never reached a message, unless a window has them now. */
+  waiting?: Leftover[];
+  /** The room both take. */
+  bytes: number;
+  /** The file with the choice cannot be read, so nothing is deleted by age until somebody chooses again. */
+  unread?: boolean;
+}

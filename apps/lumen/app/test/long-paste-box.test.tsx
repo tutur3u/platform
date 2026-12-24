@@ -6,7 +6,7 @@ import { browserPage, eventually, rest } from './browser-page';
 const page = browserPage();
 
 test('the box takes a long paste or drop as a file, keeps its words, undoes it, and never cuts', async () => {
-  const [{ createRoot }, { ChatInput }, { I18nProvider }] = await Promise.all([import('react-dom/client'), import('../src/ui/components/chat-input'), import('../src/ui/i18n')]);
+  const [{ createRoot }, query, { ChatInput }, { I18nProvider }] = await Promise.all([import('react-dom/client'), import('@tanstack/react-query'), import('../src/ui/components/chat-input'), import('../src/ui/i18n')]);
   let now: { value: string; files: ChatFile[] } = { value: '', files: [] };
   let write!: (value: string) => void;
   function Box() {
@@ -15,12 +15,12 @@ test('the box takes a long paste or drop as a file, keeps its words, undoes it, 
     const [files, setFiles] = useState<ChatFile[]>([]);
     now = { value, files };
     write = setValue;
-    return <ChatInput ref={ref} formId="f" value={value} room={2_000} files={files} followUp={false} onChange={setValue}
+    return <ChatInput ref={ref} formId="f" value={value} room={2_000} files={files} tags={[]} onTags={() => {}} followUp={false} onChange={setValue}
       onWrite={(text, next) => { setValue(text); setFiles(next); }} onFiles={() => {}} onNew={() => {}} onSend={() => {}} />;
   }
   const element = page.document.getElementById('root')!;
   const app = createRoot(element as unknown as Element);
-  app.render(<I18nProvider><Box /></I18nProvider>);
+  app.render(<I18nProvider><query.QueryClientProvider client={new query.QueryClient()}><Box /></query.QueryClientProvider></I18nProvider>);
   const send = (type: string, more: object) => {
     const event = Object.assign(new page.Event(type, { bubbles: true, cancelable: true }), more);
     const field = element.querySelector('textarea')!;

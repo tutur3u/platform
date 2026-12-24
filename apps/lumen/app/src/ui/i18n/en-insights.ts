@@ -69,6 +69,7 @@ export const enInsights = {
   'insights.brokenChain': 'Entry {id} does not match. It may have been altered.',
   'insights.checkpoint': 'Signed, up to entry {id}',
   'insights.accepted': "Accepted",
+  'insights.askedFirst': "Asked first",
   'insights.budget': "Monthly budget",
   'insights.currency': "Budget currency",
   'insights.budgetAlert': 'Likely to reach the limit',

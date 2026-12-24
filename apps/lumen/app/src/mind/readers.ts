@@ -8,7 +8,7 @@ export const readersOf = ({ links, other }: Models) => [other, links].flatMap((m
 
 /** What a person has to know before a model reads in the background, as a page shows it now. */
 export const termsOf = (models: Models, { aiChats, aiDaily, aiDailyUsd }: MindSettings): SeenTerms =>
-  ({ readers: readersOf(models).map(({ provider, model, place }) => ({ provider, model, place })), aiChats, aiDaily, aiDailyUsd });
+  ({ readers: readersOf(models).map(({ provider, model, place, address }) => ({ provider, model, place, ...(address && { address }) })), aiChats, aiDaily, aiDailyUsd });
 
-const said = ({ readers, aiChats, aiDaily, aiDailyUsd }: SeenTerms) => JSON.stringify([readers.map(({ provider, model, place }) => [provider, model, place]), aiChats, aiDaily, aiDailyUsd]);
+const said = ({ readers, aiChats, aiDaily, aiDailyUsd }: SeenTerms) => JSON.stringify([readers.map(({ provider, model, place, address }) => [provider, model, place, address]), aiChats, aiDaily, aiDailyUsd]);
 export const sameTerms = (a: SeenTerms, b: SeenTerms) => said(a) === said(b);

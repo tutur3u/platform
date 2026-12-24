@@ -24,7 +24,7 @@ export const enPlans = {
   'plan.applied': 'Created {records} records and {links} links',
   'plan.undo': 'Undo',
   'plan.undone': 'The new records were removed',
-  'plan.kept': 'Kept {records} records you edited or linked and {links} links you changed.',
+  'plan.kept': 'Kept {records} records with what was added since, and {links} links you changed.',
   'plan.open': 'Open {name}',
   'error.plan_invalid': 'Some values or links do not fit the fields of the dataset. Check them and try again.',
   'error.plan_stale': 'Something changed in the meantime. Reload the chat, then try again.',

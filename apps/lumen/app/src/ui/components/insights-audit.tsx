@@ -11,7 +11,7 @@ import { SavedPlanRow } from './saved-plan';
 import type { AuditCheckpoint, AuditEvent } from '../../audit/store';
 import { api } from '../api';
 import { downloadRows } from '../lib/csv-download';
-import { AUDIT_WORDS } from '../lib/audit-words';
+import { AUDIT_WORDS, OUTCOME_WORDS } from '../lib/audit-words';
 import { settingName } from '../../preference-key';
 import { useI18n } from '../i18n';
 import { ExportMenu } from './setting-parts';
@@ -68,6 +68,7 @@ export function AuditView({ start, end, valid, days, onData, source = '/api/audi
           const Actor = ACTORS[event.actor];
           const done = event.outcome === 'accepted';
           const known = AUDIT_WORDS[event.action];
+          const outcome = OUTCOME_WORDS[event.outcome];
           return <li key={event.id} className="break-words p-2">
             <button type="button" className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-1 py-1 text-left hover:bg-accent"
               aria-expanded={selected?.id === event.id} onClick={() => setSelected(selected?.id === event.id ? undefined : event)}>
@@ -80,7 +81,7 @@ export function AuditView({ start, end, valid, days, onData, source = '/api/audi
                   {known && <span className="block text-sm">{done ? t(known) : t('audit.attempt', { action: t(known) })}</span>}
                   <code className={known ? 'block text-muted-foreground text-xs' : 'block text-xs'}>{event.action}{event.entity && event.action.endsWith('/api/preferences') && ` · ${settingName(event.entity)}`}</code>
                 </span>
-                <Badge variant={done ? 'secondary' : 'warning'}>{done ? <Check aria-hidden="true" /> : <TriangleAlert aria-hidden="true" />}{done ? t('insights.accepted') : event.outcome}</Badge>
+                <Badge variant={done ? 'secondary' : 'warning'}>{done ? <Check aria-hidden="true" /> : <TriangleAlert aria-hidden="true" />}{outcome ? t(outcome) : event.outcome}</Badge>
               </span>
             </button>
             {done && event.action === 'chat.change.saved' && saved.get(event.entity ?? '') && <SavedPlanRow plan={saved.get(event.entity!)!} />}

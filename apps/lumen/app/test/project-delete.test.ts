@@ -85,12 +85,30 @@ test('a whole workspace goes and one of its projects can come back alone', async
   } finally { s.close(); }
 });
 
+/** A key for this project alone. Otherwise it is saved for every project. */
+async function ownKey(s: ReturnType<typeof scope>, id: string, value: string) {
+  await s.request(id, 'ai-scope', { key: 'openai', own: true }, 'PUT');
+  await s.request(id, 'keys/openai', { value }, 'PUT');
+}
+
+test('erasing a project leaves the key that every project uses', async () => {
+  const s = scope();
+  try {
+    const a = await s.make('A');
+    const key = canaryKey();
+    await s.request(a.id, 'keys/openai', { value: key }, 'PUT');
+    await s.remove(a.id, 'A');
+    await s.erase(a.id);
+    expect([...s.keychain.entries.values()]).toEqual([key]);
+  } finally { s.close(); }
+});
+
 test('erasing removes that folder and its saved keys, and nothing else', async () => {
   const s = scope();
   try {
     const a = await s.make('A');
     const b = await s.make('B');
-    for (const [id, value] of [[a.id, canaryKey()], [b.id, canaryKey()]] as const) await s.request(id, 'keys/openai', { value }, 'PUT');
+    for (const [id, value] of [[a.id, canaryKey()], [b.id, canaryKey()]] as const) await ownKey(s, id, value);
     expect(s.keychain.entries.size).toBe(2);
     await expect(s.erase(a.id)).rejects.toThrow('workspace_missing');
     await s.remove(a.id, 'A');
@@ -107,7 +125,7 @@ test('keys that cannot be removed keep the project where it is', async () => {
   const s = scope();
   try {
     const a = await s.make('A');
-    await s.request(a.id, 'keys/openai', { value: canaryKey() }, 'PUT');
+    await ownKey(s, a.id, canaryKey());
     await s.remove(a.id, 'A');
     const { delete: works } = s.keychain;
     s.keychain.delete = async () => { throw new Error('locked'); };

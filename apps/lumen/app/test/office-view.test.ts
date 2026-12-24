@@ -1,8 +1,10 @@
 import { afterEach, expect, spyOn, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { Workbook } from 'exceljs';
 import { openApp } from '../src/app';
 import type { OfficeFile, WordFile } from '../src/chat-files/office-types';
-import { DOCX, XLSX } from '../src/data/office-types';
+import { DOCX, EPUB, ODP, ODS, ODT, RTF, XLSX } from '../src/data/office-types';
 import { extractDocument, readApart } from '../src/data/text-extract';
 import { dispatch } from '../src/server/router';
 import { type TablePreview, TABLE_LIMITS } from '../src/previews/table-types';
@@ -65,6 +67,8 @@ test('a Word file that is broken, endless or folded into itself ends in words, n
   expect(wide.blocks[0]).toMatchObject({ rows: [{ cells: [{ across: 100 }] }] });
   const long = await word(wordFile(says('word '.repeat(20)).repeat(9_000)));
   expect(long.cut).toBe(true);
+  // Also when nothing follows the text that is too long.
+  expect((await word(wordFile(says('x'.repeat(400_001))))).cut).toBe(true);
   expect(long.blocks.length).toBeLessThanOrEqual(8_000);
   for (const bytes of [Buffer.from('PK\x03\x04 broken'), zip({ 'a.txt': 'no document' }), wordFile('<w:p><w:r>')]) {
     await expect(word(bytes)).rejects.toMatchObject({ code: 'data_file_invalid' });
@@ -287,6 +291,14 @@ test('the preview of a saved file goes with it, and one of a waiting file leaves
   expect([count('raw_inputs'), count('records'), count('audit_events')]).toEqual(before);
   expect(JSON.stringify(lines.mock.calls)).not.toContain('Oven');
   expect(await call('POST', '/api/chat-files/view', { name: 'prices.xlsx', data: Buffer.from(workbook('A1')).toString('base64') }) as OfficeFile).toMatchObject({ kind: 'sheet', sheets: [{ rows: [[[7, 0]]] }] });
+  // Other documents are not drawn. Their words are shown, and nothing of them stays.
+  for (const [name, kind] of [['libreoffice.odt', ODT], ['libreoffice.ods', ODS], ['libreoffice.odp', ODP], ['libreoffice.epub', EPUB], ['libreoffice.rtf', RTF]] as const) {
+    const bytes = readFileSync(join(import.meta.dir, 'fixtures', name));
+    const { text } = await extractDocument(bytes, kind);
+    expect(text.trim().length).toBeGreaterThan(20);
+    expect(await call('POST', '/api/chat-files/view', { name, data: bytes.toString('base64') })).toEqual({ kind: 'words', text: text.trim() });
+  }
+  expect([count('raw_inputs'), count('records'), count('audit_events')]).toEqual(before);
   await expect(call('POST', '/api/chat-files/view', { name: 'offer.txt', data: 'QQ==' })).rejects.toMatchObject({ code: 'data_file_format' });
   const { original } = await call('POST', '/api/chat-files', { name: 'offer.docx', data }) as { original: { id: string; record: string } };
   expect(await call('GET', `/api/chat-files/view/${original.id}`)).toMatchObject({ kind: 'word' });

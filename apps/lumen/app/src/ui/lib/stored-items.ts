@@ -30,8 +30,9 @@ export function withStored(items: WindowItem[], turns: readonly ChatTurn[], { co
   }
   const ids = new Set(result.map((item) => item.id));
   // The record a question was before goes along, or its words could still be sent once that record is deleted for good. So do its files
-  // and what was tagged for it, or it would go out again without them and could be kept as a note. One that is asked without stays so.
-  const own = ({ record, files, tags, untagged }: OutgoingMessage) => ({ record, ...(files?.length ? { files } : {}), ...(tags?.length ? { tags: [...tags] } : {}), ...(untagged ? { untagged } : {}) });
+  // and what was tagged for it, or it would go out again without them and could be kept as a note. An empty list says that they were taken out.
+  // Without what was chosen on a card, the words of that card would count as the person's own.
+  const own = ({ record, files, tags, answers }: OutgoingMessage) => ({ record, ...(files?.length ? { files } : {}), ...(tags ? { tags: [...tags] } : {}), ...(answers ? { answers } : {}) });
   for (const message of composer.failures) {
     if (!ids.has(message.id)) result.push({ id: message.id, text: message.question, state: 'failed', asked: true, replace: message.replace, ...own(message) });
   }

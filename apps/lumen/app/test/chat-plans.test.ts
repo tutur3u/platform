@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { type AddedSince, AddedToNew } from '../src/chat-changes/added-since';
 import { ChatStore } from '../src/chat/store';
 import { type ChatActivity, type ChatScope, observedChat } from '../src/chat/types';
 import { openDatabase } from '../src/db/database';
 import { RelationshipStore } from '../src/db/relationships';
 import { Store } from '../src/db/store';
+import { Facts } from '../src/facts/service';
 import { GenerationService } from '../src/generate/service';
 import type { TextInput } from '../src/generate/types';
 import { ModelCatalog } from '../src/model-catalog/service';
@@ -60,6 +62,12 @@ afterEach(() => {
   temporary.cleanup();
 });
 
+/** What Undo says it found. */
+function added(work: () => unknown): AddedSince[] {
+  try { work(); } catch (error) { if (error instanceof AddedToNew) return error.entries; throw error; }
+  throw new Error('Expected a refusal');
+}
+
 function fixture(scope: ChatScope = { kind: 'collections', ids: [notes, tasks] }, answer = 'Schedule launch. Book venue with Sam.') {
   const thread = chat.create({ scope });
   // As Lumen keeps it: in a chat about datasets, nothing but those could be sent for the answer.
@@ -108,7 +116,11 @@ test('one scoped call, editable records, exact confirmation, linked creation, pr
   expect(store.db.query('SELECT actor, model FROM record_versions WHERE record_id = ?').get(a!.id))
     .toMatchObject({ actor: 'model', model: source.model });
   store.updateRecord(a!.id, { title: 'Edited afterwards' });
-  const undone = f.act(applied, { action: 'undo' });
+  expect(added(() => f.act(applied, { action: 'undo' }))).toMatchObject([{ recordId: a!.id, title: 'Edited afterwards', changed: ['title', 'body'], back: [] }]);
+  // Nothing of it was undone yet.
+  expect(relationships.linked(a!.id, b!.id)).toBe(true);
+  expect(plans.list(f.thread.id)[0]).toMatchObject({ id: applied.id, status: 'applied' });
+  const undone = f.act(applied, { action: 'undo', keep: { [a!.id]: [] } });
   expect(undone.result).toMatchObject({ keptRecords: 1, keptLinks: 0 });
   expect(store.getRecord(a!.id).data.title).toBe('Edited afterwards');
   expect(store.links.describe(b!.id)).toBeNull();
@@ -125,9 +137,37 @@ test('undo keeps relabelled relationships and independently linked new records',
   const result = applied.result!;
   relationships.relabel(result.links[1]!.id, 'reviewer');
   relationships.create({ sourceId: result.records[0]!.id, targetId: sam.id, label: 'new' });
-  const undone = f.act(applied, { action: 'undo' });
+  const entries = added(() => f.act(applied, { action: 'undo' }));
+  expect(entries.map(({ title, connected }) => [title, connected.names])).toEqual([['Schedule launch', ['Sam']], ['Book venue', ['Sam']]]);
+  const undone = f.act(applied, { action: 'undo', keep: Object.fromEntries(entries.map(({ recordId, back }) => [recordId, back])) });
   expect(undone.result).toMatchObject({ keptRecords: 2, keptLinks: 1 });
   expect(relationships.get(result.links[1]!.id)).toMatchObject({ status: 'active', label: 'reviewer' });
+});
+
+test('undo keeps a new record with a fact or a file, says which, and takes back the rest', async () => {
+  store.createRecords(notes, [{ title: 'Sam' }]);
+  const f = fixture();
+  const applied = f.apply(f.review(await f.generate()));
+  const [a, b] = applied.result!.records;
+  new Facts(store).add(b!.id, { label: 'Allergy', value: 'nuts' });
+  const [entry, ...more] = added(() => f.act(applied, { action: 'undo' }));
+  expect(more).toEqual([]);
+  expect(entry).toMatchObject({ recordId: b!.id, facts: { names: ['Allergy: nuts'], more: 0 }, changed: [], back: ['priority'] });
+  expect(() => f.act(applied, { action: 'undo', keep: { [b!.id]: 'priority' } })).toThrow('invalid_request');
+  const undone = f.act(applied, { action: 'undo', keep: { [b!.id]: entry!.back } });
+  expect(undone).toMatchObject({ status: 'undone', result: { keptRecords: 1, keptLinks: 0 } });
+  expect(store.links.describe(a!.id)).toBeNull();
+  expect(store.getRecord(b!.id).data).toMatchObject({ title: 'Book venue', priority: null });
+  expect(relationships.forRecord(b!.id)).toEqual([]);
+});
+
+test('undo of a plan nobody touched takes all of it away, also when a record of it is gone already', async () => {
+  store.createRecords(notes, [{ title: 'Sam' }]);
+  const f = fixture();
+  const applied = f.apply(f.review(await f.generate()));
+  store.deleteRecord(applied.result!.records[0]!.id);
+  expect(f.act(applied, { action: 'undo' })).toMatchObject({ status: 'undone', result: { keptRecords: 0, keptLinks: 0 } });
+  for (const { id } of applied.result!.records) expect(store.links.describe(id)).toBeNull();
 });
 
 test('empty dataset accepts a plan without retrieval, selecting only the question', async () => {

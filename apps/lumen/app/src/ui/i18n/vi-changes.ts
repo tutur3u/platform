@@ -1,10 +1,12 @@
 import { viPlanCard } from './vi-plan-card';
 import { viSetup } from './vi-setup';
+import { viUndoKept } from './vi-undo-kept';
 import type { enChanges } from './en-changes';
 
 export const viChanges: Record<keyof typeof enChanges, string> = {
   ...viPlanCard,
   ...viSetup,
+  ...viUndoKept,
   'chatChange.title': 'Thay đổi trong bản ghi của bạn',
   'chatChange.saved': 'Đã lưu',
   'chatChange.ask': 'Lưu điều này?',

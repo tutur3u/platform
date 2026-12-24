@@ -4,6 +4,7 @@ import { agree } from '../chat-changes/at-once';
 import type { Reading } from '../chat-changes/reader';
 import { links, withdrawSame } from '../chat-changes/receipts';
 import { changeable, opens } from '../chat-changes/records';
+import { type Keep, keepSchema } from '../chat-changes/added-since';
 import { type Turn, turnOf } from '../chat-changes/turns';
 import { chatTurns } from '../chat/given';
 import type { LinkedYes } from '../chat/linked-choice';
@@ -44,14 +45,15 @@ type Payload = { steps: PlanStep[]; left: PlanView['left']; setup?: SetupPlan };
 /** So many records that an answer read are named on a card. The rest are counted. */
 const NAMED = 2;
 /** `steps`: the ones that were saved. The rest is for the history of a record, which looks for the version here. */
-type Result = PlanMade & { steps: string[]; acts?: StepDone[] };
+type Result = PlanMade & { steps: string[]; acts?: StepDone[]; kept?: string[] };
 type Row = { id: string; thread_id: string; turn_id: string; payload: string; status: PlanStatus; result: string | null; updated_at: number };
 /** One request to the chat's own model, with everything that is checked right before the words leave. */
 export type AskModel = (prompt: { system: string; prompt: string }, format: ReplyFormat, kept: () => void) => Promise<string>;
 
 const actSchema = z.strictObject({ updatedAt: z.int().nonnegative(), steps: z.array(z.string().max(12)).min(1).max(60).optional(),
   /** What the card showed of each step that changes a dataset. */
-  seen: z.record(z.string().max(12), z.string().max(32)).optional() });
+  seen: z.record(z.string().max(12), z.string().max(32)).optional(), keep: keepSchema.optional() });
+const undoSchema = z.strictObject({ keep: keepSchema.optional() });
 /** A message of one of these kinds changes nothing, whatever it says. */
 const NOTHING: readonly Reading['message'][] = ['past', 'not real'];
 
@@ -163,7 +165,7 @@ export class ChatPlans {
       if (!from.includes(this.status(row))) return;
       if (row.updated_at !== input.data.updatedAt) throw new LumenError('learning_stale', 409);
       if (action === 'apply') { this.apply(row, input.data.steps, input.data.seen); return 'chat.change.saved'; }
-      if (action === 'undo') { this.takeBack(id); return 'chat.change.undone'; }
+      if (action === 'undo') { this.takeBack(id, input.data.keep); return 'chat.change.undone'; }
       this.save(row, action === 'skip' ? 'skipped' : 'open');
       return action === 'skip' ? 'chat.card.away' : 'chat.card.shown';
     }).immediate();
@@ -181,12 +183,14 @@ export class ChatPlans {
   }
 
   /** Undo from anywhere else, also when the message or the chat is gone. */
-  undo(id: string, tell?: TellDone) {
+  undo(id: string, tell?: TellDone, body: unknown = {}) {
+    const input = undoSchema.safeParse(body ?? {});
+    if (!input.success) throw new LumenError('invalid_request');
     const done = this.db.transaction(() => {
       const found = this.receipts.find(id);
       if (!found) throw new LumenError('not_found', 404);
       if (found.undone) return false;
-      this.takeBack(id);
+      this.takeBack(id, input.data.keep);
       return true;
     }).immediate();
     if (done) tell?.('chat.change.undone', id);
@@ -211,11 +215,11 @@ export class ChatPlans {
   }
 
   /** The one place where a plan is taken back. Both ways to it have looked at the receipt in the same transaction. */
-  private takeBack(id: string) {
+  private takeBack(id: string, keep?: Keep) {
     const found = this.receipts.find(id);
     if (!found) throw new LumenError('learning_stale', 409);
     try {
-      this.writer.undo(this.receipts.made(found));
+      this.writer.undo(this.receipts.made(found), keep);
       // The datasets last, because an entry of this plan can stand in one.
       undoActions({ store: this.store, relationships: this.relationships }, found.acts ?? []);
     } catch (error) {
@@ -226,7 +230,8 @@ export class ChatPlans {
     }
     this.receipts.undone(id);
     // Also a single change that was saved at once, which has a receipt here as well.
-    this.db.query("UPDATE learning_items SET status = 'undone', updated_at = max(updated_at + 1, ?) WHERE id = ? AND kind = 'marker'").run(this.now(), id);
+    this.db.query("UPDATE learning_items SET status = 'undone', updated_at = max(updated_at + 1, ?1), result = CASE WHEN ?2 IS NULL THEN result ELSE json_set(coalesce(result, '{}'), '$.kept', json(?2)) END WHERE id = ?3 AND kind = 'marker'")
+      .run(this.now(), keep ? JSON.stringify(Object.keys(keep)) : null, id);
   }
 
   /** What the steps are compared with after they were made: the records of this chat as they are now. */
@@ -248,7 +253,7 @@ export class ChatPlans {
     // By the list of the chat, which loses what is deleted for good. An id in the plan itself would take the card along then.
     const all = shown.some(({ of }) => of === 'answer') ? chatTurns(this.store, turn.threadId) : [];
     const read = readFor(all.slice(0, Math.max(0, all.findIndex(({ id }) => id === turn.id)))).filter(context.readable);
-    return planView({ id: row.id, threadId: row.thread_id, turnId: row.turn_id, status, steps: shown, left: status === 'open' ? left : [], ...(read.length && { read: { records: read.slice(0, NAMED), more: Math.max(0, read.length - NAMED) } }), ...(datasets && { setup: setupView(datasets, waits, this.reach(turn), result?.acts) }), updatedAt: row.updated_at }, this.store, context);
+    return planView({ id: row.id, threadId: row.thread_id, turnId: row.turn_id, status, ...(status === 'undone' && result?.kept && { kept: result.made.flatMap((op) => op.op === 'create' && result.kept!.includes(op.recordId) ? [op.recordId] : []) }), steps: shown, left: status === 'open' ? left : [], ...(read.length && { read: { records: read.slice(0, NAMED), more: Math.max(0, read.length - NAMED) } }), ...(datasets && { setup: setupView(datasets, waits, this.reach(turn), result?.acts) }), updatedAt: row.updated_at }, this.store, context);
   }
 
   private insert(turn: Turn, payload: Payload) {

@@ -1,5 +1,6 @@
 import { isCopy, startedFrom } from '../chat/copy';
 import type { Recalled } from '../chat/given';
+import { limitedAnswers } from '../chat-tags/note';
 import type { Store } from '../db/store';
 import { content, fold } from '../domain/words';
 import { localDay } from '../facts/dates';
@@ -49,7 +50,8 @@ function notHere(store: Store, thread: string, rows: Row[]) {
 /**
  * What was said about this in older chats: the turns that fit the question and what the conversation is about, each with
  * the part of its answer that fits best. Only chats about everything take part, and never this one. A turn whose answer
- * rests on a record that may not be read now stays out, by the same rules as an earlier turn of this chat.
+ * rests on a record that may not be read now stays out, by the same rules as an earlier turn of this chat. So does one that
+ * can have words of a limited chat, because a person tagged that one there.
  *
  * It searches by words, on this computer. Nothing is sent anywhere to find them.
  */
@@ -76,10 +78,11 @@ export function olderChats(store: Store, asked: { question: string; focus?: stri
     return hits.length >= 2 || hits.some((word) => own.has(word) && (held.get(word)! <= RARE || own.size === 1));
   }).map((item) => ({ ...item, score: item.hits.reduce((sum, word) => sum + weight(word), 0) })).sort((a, b) => b.score - a.score || b.row.at - a.row.at);
 
+  const limits = limitedAnswers(store);
   const sent: { line: string; chat: string; turn: string }[] = [];
   for (const { row } of fitting.slice(0, LIMIT.tried)) {
     if (sent.length === LIMIT.sent) break;
-    if (quiet.older(row.chat, row.id) || access.elsewhere(row.title)) continue;
+    if (quiet.older(row.chat, row.id) || access.elsewhere(row.title) || limits.rests(row.chat, row.id)) continue;
     const answer = row.answer && bestPart(renumbered(row.answer, () => undefined), PART.answer, weight);
     // The name of a chat that was started from another one can be about a message that did not come along.
     sent.push({ chat: row.chat, turn: row.id, line: JSON.stringify({ ...(!startedFrom(store, row.chat) && quiet.named(row.chat, row.title) && { chat: redactStoredText(row.title.slice(0, PART.title)) }), asked: dayWords(localDay(row.at), asked.language ?? 'en'),

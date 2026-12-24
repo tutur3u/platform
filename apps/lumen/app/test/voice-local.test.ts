@@ -53,7 +53,7 @@ async function setup(mode: string, options: LocalSpeechOptions = {}) {
   const logs: unknown[][] = [];
   const voice = voiceRoutes({
     // Any of these would mean a local choice had reached for the cloud.
-    secrets: { get: async () => { throw new Error('No key expected'); } },
+    secrets: { allowed: true, get: async () => { throw new Error('No key expected'); } },
     usage: { record: () => { throw new Error('No usage expected'); } },
     fetch: async () => { throw new Error('No request expected'); },
     connect: async () => { throw new Error('No connection expected'); },
@@ -278,11 +278,17 @@ describe('turning speech into text', () => {
     const page = new AbortController();
     const first = app.call('POST', '/transcribe', CLIP, page.signal).catch(() => 'left');
     await Bun.sleep(300);
-    expect((await app.call('POST', '/transcribe', CLIP)).body.error).toBe('voice_busy');
+    // Another one waits for its turn, and leaves without having had it.
+    const other = new AbortController();
+    const second = app.call('POST', '/transcribe', CLIP, other.signal).catch(() => 'left');
+    await Bun.sleep(50);
+    expect(app.audit.filter(({ action }) => action === 'voice.transcribe_local')).toEqual([]);
+    other.abort();
     page.abort();
-    expect(await first).toBe('left');
-    for (let wait = 0; wait < 200 && app.audit.at(-1)?.outcome !== 'cancelled'; wait += 1) await Bun.sleep(10);
-    expect(app.audit.at(-1)?.outcome).toBe('cancelled');
+    expect(await Promise.all([first, second])).toEqual(['left', 'left']);
+    const outcomes = () => app.audit.filter(({ action }) => action === 'voice.transcribe_local').map(({ outcome }) => outcome);
+    for (let wait = 0; wait < 200 && outcomes().length < 2; wait += 1) await Bun.sleep(10);
+    expect(outcomes()).toEqual(['cancelled', 'cancelled']);
   });
 
   test('the model stays loaded for the next recording and leaves memory when idle', async () => {

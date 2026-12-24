@@ -37,10 +37,12 @@ const answered = (messages: readonly ModelMessage[]) => new Set(messages.flatMap
  * With `onceMore` a reply without a word is asked for a second time, once for the whole answer and only while nothing of it was shown.
  */
 export async function answerInRounds(apiKey: string, input: TextInput, lookups: Lookups, ask: (round: Round, input: TextInput) => Promise<string>, onceMore = false): Promise<string> {
-  const tools = toolSet(lookups.tools);
+  let tools = toolSet(lookups.tools);
   const before: ModelMessage[] = [];
   const sent: Round['sent'] = { left: false };
   let mayRepeat = onceMore;
+  /** The request, once a question for the person is out of it. */
+  let asked = input;
   /** Whether this round showed a word. */
   let shown = false;
   const onDelta = input.onDelta && ((part: string) => { shown ||= Boolean(part.trim()); input.onDelta?.(part); });
@@ -51,7 +53,7 @@ export async function answerInRounds(apiKey: string, input: TextInput, lookups: 
     let errorCode: string | undefined;
     sent.out = shown = false;
     try {
-      const text = await ask(round, { ...input, onDelta, onUsage: (used) => { onUsage(used); input.onUsage?.(used); } });
+      const text = await ask(round, { ...asked, onDelta, onUsage: (used) => { onUsage(used); input.onUsage?.(used); } });
       // It was told to answer.
       if (round.calls.length && round.choice === 'none') throw new LumenError('generation_empty', 502);
       if (containsSecret(JSON.stringify(round.calls), apiKey)) throw new LumenError('provider_key_echoed', 502);
@@ -75,16 +77,38 @@ export async function answerInRounds(apiKey: string, input: TextInput, lookups: 
       continue;
     }
     if (!round.calls.length) return text;
-    input.onAgain?.();
-    before.push(...round.said);
-    const done = answered(round.said);
+    const put = (id: string, name: string, value: JSONValue) => before.push({ role: 'tool', content: [{ type: 'tool-result', toolCallId: id, toolName: name,
+      output: { type: 'json', value: last && value && typeof value === 'object' && !Array.isArray(value) ? { ...value, last: LAST_LOOKUP } : value } }] });
     // The next request takes no more calls. A model that is not told so asks for one all the same, and then says nothing.
     const last = at + 1 >= lookups.rounds;
+    const done = answered(round.said);
+    const questions = new Map<string, JSONValue>();
+    let without = false;
+    for (const { id, name, input: values } of round.calls) {
+      const outcome = done.has(id) ? undefined : lookups.ask?.(name, values, text, round.calls.some((other) => other.name !== name));
+      if (outcome === 'without') { without = true; break; }
+      // No other request follows: the person's next message goes on from here.
+      if (outcome && 'answer' in outcome) return outcome.answer;
+      if (outcome) questions.set(id, outcome.result);
+    }
+    input.onAgain?.();
+    if (without && lookups.unasked) {
+      // Its own words in the wrong language would lead the model on, so nothing of that call stays.
+      const { tool, texts } = lookups.unasked;
+      const cut = (text: string) => texts.reduce((all, part) => all.replace(part, ''), text);
+      const { [tool]: _, ...rest } = tools;
+      tools = rest;
+      asked = { ...input, system: cut(input.system), messages: input.messages.map((message, at) => at < input.messages.length - 1 ? message : { ...message, content: cut(message.content) }) };
+      input.signal.throwIfAborted();
+      // Once in an answer, and it takes the place of the round it spoiled. Otherwise a model that calls something again right after its last round ends without a word.
+      at -= 1;
+      continue;
+    }
+    before.push(...round.said);
     for (const { id, name, input: values } of round.calls) {
       if (done.has(id)) continue;
       input.signal.throwIfAborted();
-      const value: JSONValue = await lookups.call(name, values);
-      before.push({ role: 'tool', content: [{ type: 'tool-result', toolCallId: id, toolName: name, output: { type: 'json', value: last && value && typeof value === 'object' && !Array.isArray(value) ? { ...value, last: LAST_LOOKUP } : value } }] });
+      put(id, name, questions.get(id) ?? await lookups.call(name, values));
     }
     input.signal.throwIfAborted();
   }

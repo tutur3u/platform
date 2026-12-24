@@ -1,12 +1,18 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { type DictationState, Dictation } from '../src/ui/dictation';
 import type { CallState } from '../src/ui/lib/voice-call';
-import type { Clip, startRecording } from '../src/ui/lib/voice-recording';
+import type { Said } from '../src/ui/dictation';
+import type { Clip } from '../src/ui/lib/voice-recording';
+import type { TakeHooks } from '../src/ui/lib/voice-take';
 import { browserPage, eventually, rest } from './browser-page';
+import { switchedOn } from './switched-on';
+
+switchedOn('voiceKeep');
 
 const page = browserPage(async () => Response.json({ supported: true, models: [], job: { state: 'idle' }, providers: [] }));
 const MODEL = 'cohere-transcribe-2-nano';
 const clip: Clip = { audio: new Blob(['x']), mime: 'audio/wav', seconds: 2 };
+const said = { seconds: 2, take: { text: '', written: 0, drop() {}, keep: async () => undefined } } as unknown as Said;
 const talk = (text?: string): { mode: 'talk'; state: CallState; text?: string } => ({ mode: 'talk', text, state: {
   phase: 'ended', muted: false, speaking: false, away: false, records: false, lookups: [], saves: false, saved: 0, reason: 'stopped',
   turns: [{ id: 0, exchange: 0, role: 'user', text: 'When is the garden project due?' }, { id: 1, exchange: 0, role: 'model', text: 'On Thursday, says your record.' }],
@@ -31,11 +37,11 @@ const chat = () => { const id = `chat-${crypto.randomUUID()}`; used.push(id); re
 /** A dictation in a chat, with a microphone and a model that this test works by hand. */
 async function speak(id: string) {
   const { dictate } = await load();
-  let hooks!: Parameters<typeof startRecording>[0];
+  let hooks!: TakeHooks;
   const seen = { microphone: 'open', write: (_text: string) => {}, fail: (_error: unknown) => {} };
   const dictation = new Dictation((options) => {
     hooks = options;
-    return { stop: () => { seen.microphone = 'closed'; options.onClip(clip); }, discard: () => { seen.microphone = 'closed'; } };
+    return { stop: () => { seen.microphone = 'closed'; options.onClip(said); }, discard: () => { seen.microphone = 'closed'; } };
   }, () => new Promise((resolve, reject) => { seen.write = resolve; seen.fail = reject; }));
   dictate(id, MODEL, dictation);
   hooks.onStart();
@@ -62,20 +68,49 @@ test('leaving a chat closes the microphone, and the words go into the message of
   expect([spokenChat(), leaves()]).toEqual([undefined, false]);
 });
 
-test('words that do not fit, and a recording that failed, wait in their chat', async () => {
-  const { showSpoken, chatSession, spokenIn } = await load();
-  const [full, failing] = [chat(), chat()];
-  chatSession(full).compose((state) => ({ ...state, draft: { text: 'a'.repeat(1_995) } }));
-  for (const [id, end] of [[full, (item: Awaited<ReturnType<typeof speak>>) => item.seen.write('Longer than that.')], [failing, (item: Awaited<ReturnType<typeof speak>>) => item.seen.fail(new Error('no'))]] as const) {
-    const leave = showSpoken(id, () => {});
+test('a recording that failed waits in its chat', async () => {
+  const { showSpoken, spokenIn } = await load();
+  const id = chat();
+  const leave = showSpoken(id, () => {});
+  const item = await speak(id);
+  leave();
+  item.seen.fail(new Error('no'));
+  await rest(5);
+  expect([item.state(), item.dictation.kept, spokenIn(id).dictations]).toEqual(['failed', true, [item.dictation]]);
+});
+
+test('nothing that was said is cut: much goes along as a file, and little stands in the box, which says it is too long', async () => {
+  const { chatSession } = await load();
+  const long = Array.from({ length: 900 }, (_, index) => `Sentence ${index}.`).join(' ');
+  for (const [text, before] of [[long, 'My notes:'], ['Longer than that.', 'a'.repeat(1_995)]] as const) {
+    const id = chat();
+    chatSession(id).compose((state) => ({ ...state, draft: { text: before } }));
     const item = await speak(id);
-    leave();
-    end(item);
+    item.dictation.stop();
+    item.seen.write(text);
     await rest(5);
-    expect([item.state(), item.dictation.kept]).toEqual(['failed', true]);
-    expect(spokenIn(id).dictations).toEqual([item.dictation]);
+    const { draft } = chatSession(id).read().composer;
+    expect(item.state()).toBeUndefined();
+    if (text === long) {
+      expect([draft.text, draft.files?.length, await draft.files![0]!.file!.text()]).toEqual([before, 1, long]);
+    } else expect([draft.text, draft.files]).toEqual([`${before} ${text}`, undefined]);
   }
-  expect(chatSession(full).read().composer.draft.text).toHaveLength(1_995);
+});
+
+test('what was dropped by a slip comes back, and is deleted when nobody wants it', async () => {
+  const { dictate, recall, chatSession, forgetSpoken } = await load();
+  const id = chat();
+  const item = await speak(id);
+  const clip = item.dictation.setAside();
+  expect([clip, item.state(), item.seen.microphone]).toEqual([said, undefined, 'closed']);
+  let write!: (text: string) => void;
+  expect(recall(id, MODEL, clip!, new Dictation(undefined, () => new Promise((resolve) => { write = resolve; })))).toBe(true);
+  write('Back again.');
+  await rest(5);
+  expect(chatSession(id).read().composer.draft.text).toBe('Back again.');
+  forgetSpoken(id);
+  expect(recall(id, MODEL, clip!)).toBe(false);
+  dictate(id, MODEL, new Dictation(() => { throw new Error('No microphone expected'); }));
 });
 
 test('the question box takes no keyboard while somebody speaks, and does again in the next chat', async () => {
@@ -364,4 +399,22 @@ test('a recording says whether it can have reached Google', async () => {
   const again = chat();
   await openWaiting(again, { mode: 'dictate', engine: 'cloud', clip: { ...clip, sent: true } });
   expect([said().includes('Not sent yet'), said().includes('may have reached Google')]).toEqual([false, true]);
+});
+
+test('a recording that waits for a yes to Google stays encrypted here, until nobody wants it or its chat goes', async () => {
+  const { keepSpoken, discardKept, dropSpoken, spokenIn, openKept, showSpoken } = await load();
+  const id = chat();
+  let gone = 0;
+  const waits = () => ({ mode: 'dictate' as const, engine: 'cloud' as const, clip: { ...clip, done: () => { gone += 1; } } });
+  keepSpoken(id, waits());
+  // Opening its window again is not a no.
+  const leave = showSpoken(id, (item) => keepSpoken(id, item));
+  openKept(id, spokenIn(id).windows[0]!);
+  leave();
+  expect([gone, spokenIn(id).windows.length]).toEqual([0, 1]);
+  discardKept(id, spokenIn(id).windows[0]!);
+  expect([gone, spokenIn(id).windows.length]).toEqual([1, 0]);
+  keepSpoken(id, waits());
+  dropSpoken(id);
+  expect(gone).toBe(2);
 });

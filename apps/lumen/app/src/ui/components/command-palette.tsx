@@ -43,6 +43,8 @@ interface Item extends Searchable {
   hint?: ReactNode;
   keys?: string;
 }
+/** How many chats are shown outside of Chat. In Chat, where they lead, it is all that were found. */
+const CHATS = 5;
 interface Group { id: string; heading: string; items: Item[]; /** Shown only when something is typed. */ typed?: boolean }
 
 interface Props {
@@ -135,6 +137,7 @@ function useGroups({ open, onOpenChange, collections, onSettings }: Props, found
   const run = (work: () => void) => () => { onOpenChange(false); work(); };
   const action = (name: UiAction, label: string, icon: ReactNode, keys?: string): Item => ({ id: `do-${name}`, label, icon, keys, run: run(() => requestAction(name)) });
 
+  const inChat = location.hash.startsWith('#/chat');
   const records: Item[] = (found?.records ?? []).map((record) => {
     const collection = byId.get(record.collectionId);
     return {
@@ -148,12 +151,17 @@ function useGroups({ open, onOpenChange, collections, onSettings }: Props, found
     run: run(() => void navigate({ to: '/explorer', search: { q: typed } })),
   });
 
-  return [
-    { id: 'records', heading: t('palette.records'), typed: true, items: records },
-    { id: 'chats', heading: t('palette.chats'), typed: true, items: (found?.chats ?? []).map((chat) => ({
+  const chats: Group = {
+    id: 'chats', heading: t('palette.chats'), typed: true, items: (found?.chats ?? []).slice(0, inChat ? undefined : CHATS).map((chat) => ({
       id: `chat-${chat.id}`, label: chat.title || t('chat.title'), text: [chat.archived && t('chat.archivedMark'), chat.text].filter(Boolean).join(' · '), rank: chat.rank, icon: chat.archived ? <Archive /> : <MessageSquare />,
       run: run(() => void navigate({ to: '/chat', search: { thread: chat.id } })),
-    })) },
+    })),
+  };
+  const stored: Group = { id: 'records', heading: t('palette.records'), typed: true, items: records };
+
+  return [
+    // The first of two that match equally well leads.
+    ...(inChat ? [chats, stored] : [stored, chats]),
     { id: 'actions', heading: t('palette.actions'), items: location.hash.startsWith('#/c/') ? [
       action('add-record', t('records.add'), <Plus />, 'N'),
       action('generate', t('generate.title'), <Sparkles />, 'G'),
@@ -189,7 +197,7 @@ function useGroups({ open, onOpenChange, collections, onSettings }: Props, found
       id: `settings-models-${source.part}`, label: source.label, icon: source.mark(), words: `${t('nav.settings')} ${source.words}`, run: run(() => onSettings('models', source.part)),
     })) },
     { id: 'commands', heading: t('palette.commands'), items: [
-      { id: 'new-chat', label: t('chat.new'), icon: <MessageSquarePlus />, words: '/new', keys: shortcutText(newChatKeys().keys), run: run(() => location.hash.startsWith('#/chat') ? create.mutate() : startChat()) },
+      { id: 'new-chat', label: t('chat.new'), icon: <MessageSquarePlus />, words: '/new', keys: shortcutText(newChatKeys().keys), run: run(() => inChat ? create.mutate() : startChat()) },
       ...(samples ? [{ id: 'samples', label: t('samples.choose'), icon: <FlaskConical />, words: t('samples.words'), run: run(openSamples) }] : []),
       { id: 'theme', label: t(dark ? 'palette.light' : 'palette.dark'), icon: dark ? <Sun /> : <Moon />, run: run(() => applyTheme(dark ? 'light' : 'dark')) },
       ...allLooks().map((look): Item => {

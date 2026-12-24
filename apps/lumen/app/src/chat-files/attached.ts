@@ -6,3 +6,10 @@ export function originalOf(store: Store, record: string): string | undefined {
     WHERE v.record_id = ? AND v.raw_id IS NOT NULL ORDER BY v.id DESC LIMIT 1`).get(record) as { id: string; here: number } | null;
   return row?.here ? row.id : undefined;
 }
+
+/** Whether it stands for another original by now than at that time. Without one now or then there is nothing to compare. */
+export function changedSince(store: Store, record: string, time: number) {
+  const now = originalOf(store, record);
+  const then = store.db.query('SELECT raw_id AS id FROM record_versions WHERE record_id = ? AND raw_id IS NOT NULL AND ts <= ? ORDER BY record_versions.id DESC LIMIT 1').get(record, time) as { id: string } | null;
+  return Boolean(now && then && then.id !== now);
+}

@@ -1,3 +1,4 @@
+import { ownWords } from '../chat-tags/names';
 import { isCopy } from '../chat/copy';
 import type { Store, StoredRecord } from '../db/store';
 import type { Field, RecordData } from '../domain/fields';
@@ -193,16 +194,25 @@ function memories({ store, field, options, now, organization }: Input): Evidence
     { source: { key: `memory:${id}`, kind: 'memory', title, date: at }, dataset: 'saved memory', text: readText(body, READ.text, organization?.names) }));
 }
 
-/** What the person asked, one entry per chat, and only with their permission. Answers, chats about chosen records, questions that Lumen offered and what was copied from another chat stay out. */
+/**
+ * What the person asked, one entry per chat, and only with their permission. Answers, chats about chosen records, questions that
+ * Lumen offered and what was copied from another chat stay out. So do the words of a card that was answered and the names of
+ * tagged items: they were for the model of that chat, and can come from a chat or a record that this one must not read.
+ */
 function chats({ store, field, options, now, organization }: Input): Evidence[] {
   if (!options.chats) return [];
   const left = new Set(options.sources);
-  const rows = store.db.query(`SELECT t.id, t.title, max(c.created_at) AS at, json_group_array(c.question) AS questions FROM chat_turns c JOIN chat_threads t ON t.id = c.thread_id
+  const rows = store.db.query(`SELECT t.id, t.title, max(c.created_at) AS at, json_group_array(json_array(c.question, c.activity)) AS questions FROM chat_turns c JOIN chat_threads t ON t.id = c.thread_id
     WHERE c.receipt_for IS NULL AND c.question != '' AND NOT ${isCopy('c')} AND NOT ${isOffered('c')} AND json_extract(t.scope, '$.kind') = 'all' AND c.created_at >= ?
     GROUP BY t.id ORDER BY at DESC LIMIT 60`).all(field === 'focus' ? now - READ.recent * DAY : 0) as { id: string; title: string; at: number; questions: string }[];
   return rows.filter(({ id }) => !left.has(`chat:${id}`)).flatMap(({ id, title, at, questions }) => {
-    // Of a chat about several things, only what names the organization is about it.
-    const asked = (JSON.parse(questions) as string[]).filter((question) => !organization || says(question, organization)).slice(-4);
+    const asked: string[] = [];
+    for (const [question, activity] of (JSON.parse(questions) as [string, string | null][]).reverse()) {
+      const own = ownWords(store, question, activity).trim();
+      // Of a chat about several things, only what names the organization is about it. A sign for a name says nothing by itself.
+      if (/[\p{L}\p{N}]/u.test(own) && (!organization || says(own, organization))) asked.unshift(own);
+      if (asked.length === 4) break;
+    }
     return asked.length ? [{ source: { key: `chat:${id}`, kind: 'chat' as const, title, date: at }, dataset: 'questions asked in a chat',
       text: asked.map((question) => readText(question, READ.value, organization?.names)).join(' / ') }] : [];
   }).slice(0, READ.chats);

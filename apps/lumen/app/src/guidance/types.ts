@@ -1,3 +1,4 @@
+import type { Keep } from '../chat-changes/added-since';
 import type { LinkedRecord } from '../db/links';
 import type { FactSourceKind } from '../facts/types';
 import type { RepeatFound, RepeatQuestion } from '../domain/repeat-words';
@@ -152,7 +153,7 @@ export type Apply =
 
 /** What taking an accepted action back needs. */
 export type Undo =
-  | { do: 'task'; task: string; version: number; link: string; keys?: string[] }
+  | { do: 'task'; task: string; link: string; /** The task stays, and only these values of it go. */ keep?: Keep; keys?: string[] }
   | { do: 'set'; record: string; version: number; expect: number; keys?: string[] }
   | { do: 'link'; link: string; revision: number; keys?: string[] }
   | { do: 'review'; key: string; undo: string[] };

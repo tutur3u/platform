@@ -18,6 +18,8 @@ export interface MarkdownProps {
   citation?: (index: number) => Citation | undefined;
   /** The titles of the cited records, in the order of their numbers. Where the text names one, the name is a link too. */
   names?: readonly string[];
+  /** The words of tags in a message a person sent, and what stands in their place. */
+  mentions?: readonly { words: string; show: (children: ReactNode) => ReactNode }[];
 }
 
 export interface Citation {

@@ -2,7 +2,7 @@ import { LumenError } from '../errors';
 import type { TokenUsage } from '../generate/ai-logging';
 import { type Fetch, pinnedFetch } from '../net/pinned-fetch';
 import { redactStoredText } from '../secrets/redact';
-import { type AudioType, LANGUAGE_CODES, type SpokenLanguage, TRANSCRIBE_MODEL, type TranscriptStyle } from './types';
+import { type AudioType, LANGUAGE_CODES, LIVE_INPUT_RATE, type SpokenLanguage, TRANSCRIBE_MODEL, type TranscriptStyle } from './types';
 
 const HOST = 'generativelanguage.googleapis.com';
 const TIMEOUT_MS = 120_000;
@@ -29,6 +29,24 @@ const failure = (status: number) =>
     : status === 429 ? 'provider_rate_limited'
       : status === 404 ? 'provider_model_not_found'
         : status === 400 || status === 413 ? 'voice_audio_rejected' : 'provider_error';
+
+/** 16 kHz mono samples as a sound file. */
+export function wav(pcm: Uint8Array) {
+  const head = Buffer.alloc(44);
+  head.write('RIFF', 0);
+  head.writeUInt32LE(36 + pcm.length, 4);
+  head.write('WAVEfmt ', 8);
+  head.writeUInt32LE(16, 16);
+  head.writeUInt16LE(1, 20);
+  head.writeUInt16LE(1, 22);
+  head.writeUInt32LE(LIVE_INPUT_RATE, 24);
+  head.writeUInt32LE(LIVE_INPUT_RATE * 2, 28);
+  head.writeUInt16LE(2, 32);
+  head.writeUInt16LE(16, 34);
+  head.write('data', 36);
+  head.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([head, pcm]);
+}
 
 /**
  * Sends one recording to Gemini Transcribe. It uses the pinned fetch rather than the SDK,

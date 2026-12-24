@@ -1,4 +1,6 @@
+import { enSharedAi } from './en-shared-ai';
 export const enModels = {
+  ...enSharedAi,
   'model.settings': "Settings",
   'model.settingsFor': "Settings for {model}",
   'model.settingsTitle': "Model settings",

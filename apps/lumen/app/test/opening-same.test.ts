@@ -48,8 +48,6 @@ test.each(CASES)('the requests for an answer and its lookups, and for the next a
   }]);
   const at = Date.now();
   own.app.generation.now = () => at;
-  // Each one that breaks off stays counted with all it can cost, so with a limit the later ones would not be sent.
-  own.app.mind.configure({ aiDailyUsd: null });
   // The answer is put together only after the first message came or failed, unless that is late.
   const ranking = (own.app.generation as unknown as { embeddings: { rankQuestion: (...input: unknown[]) => Promise<unknown> } }).embeddings;
   const rank = ranking.rankQuestion.bind(ranking);

@@ -20,6 +20,8 @@ let chats: Record<string, ChatDetail> = {};
 let sent: { chat: string; question: string; model: string }[] = [];
 let settings = asks('first');
 /** What the server does with each kind of request, and what keeps it waiting. */
+/** What Lumen says to Undo of what the window saved. */
+let undoNew = () => Response.json({ kept: false });
 let capture = () => Response.json({ kind: 'ask' });
 let wait: { path: string; ready: Promise<void> } | undefined;
 const hold = (path: string) => {
@@ -38,7 +40,7 @@ const page = browserPage(async (url, init) => {
   if (path === '/api/mind/capture') return capture();
   if (path === '/api/mind/sources/upload' || path === '/api/chat-files') return no('offline');
   if (path === '/api/chat-files/goes') return Response.json({ receivers: [], files: [], reads: false });
-  if (path === '/api/records/delete') return Response.json({ deleted: 1, undo: [] });
+  if (path.endsWith('/undo-new')) return undoNew();
   if (path === '/api/chat' && init?.method === 'POST') { chats[NEW] = chatOf(NEW, []); return Response.json(chats[NEW].thread); }
   if (path === '/api/chat') return Response.json(Object.values(chats).filter(({ turns }) => turns.length).map(({ thread }) => thread));
   const [, id = '', send] = /^\/api\/chat\/([^/]+)(\/send)?$/.exec(path) ?? [];
@@ -223,7 +225,7 @@ test('a note that is asked instead goes to the chat it was in, also when another
   capture = () => Response.json({ kind: 'note', record: { id: 'n1', collectionId: 'notes', title: 'Lantern paper is red' } });
   await ask('Lantern paper is red');
   await eventually(() => Boolean(named('Ask it instead')));
-  const release = hold('/api/records/delete');
+  const release = hold('/undo-new');
   press(named('Ask it instead'));
   await eventually(() => !named('Ask it instead'));
   // Nothing else can be sent into this chat meanwhile.
@@ -257,7 +259,7 @@ test('words that go back into the box after a note was asked instead leave the q
   capture = () => Response.json({ kind: 'note', record: { id: 'n1', collectionId: 'notes', title: 'Why so much?' } });
   press(named('Save it instead'));
   await eventually(() => Boolean(named('Ask it instead')));
-  const release = hold('/api/records/delete');
+  const release = hold('/undo-new');
   // What this chat may read is not known at the press, so nothing is sent.
   client.removeQueries({ queryKey: chatQuery(OLD).queryKey });
   press(named('Ask it instead'));

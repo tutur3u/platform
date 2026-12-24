@@ -103,6 +103,8 @@ export interface PlanView {
   threadId: string;
   turnId: string;
   status: PlanStatus;
+  /** It was undone, and these new entries stay with what was added to them. */
+  kept?: LinkedRecord[];
   /** All steps, or the ones that were saved. */
   steps: PlanStep[];
   /** Steps that cannot be saved as they stand, because something changed since. */

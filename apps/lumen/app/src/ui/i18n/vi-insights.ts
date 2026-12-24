@@ -69,6 +69,7 @@ export const viInsights = {
   'insights.brokenChain': 'Mục {id} không khớp. Có thể mục này đã bị sửa.',
   'insights.checkpoint': 'Đã ký đến mục {id}',
   'insights.accepted': "Đã chấp nhận",
+  'insights.askedFirst': "Đã hỏi lại trước",
   'insights.budget': "Ngân sách tháng",
   'insights.currency': "Đơn vị tiền tệ của ngân sách",
   'insights.budgetAlert': 'Có thể chạm hạn mức',

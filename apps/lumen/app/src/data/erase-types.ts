@@ -1,4 +1,11 @@
-export interface EraseChat { id: string; title: string; updatedAt: number; messages: number }
+export interface EraseChat {
+  id: string;
+  title: string;
+  updatedAt: number;
+  messages: number;
+  /** Recordings on this Mac whose words were sent in it. They go with it. */
+  recordings?: number;
+}
 
 /** Everything Lumen knows about a record: what erasing removes, and what it cannot reach. */
 export interface ErasePlan {

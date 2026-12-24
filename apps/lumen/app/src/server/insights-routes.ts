@@ -75,7 +75,7 @@ export function insightsRoutes(insights: InsightsService, audit: AuditStore, ret
 /** They only look something up, or remember what is open on the screen, so no data changed. POST and PUT keep other pages from starting them. */
 const CHECKS = new Set(['/api/retention/preview', '/api/data/import/preview', '/api/desktop/status', '/api/local-ai/guard/check', '/api/local-ai/engines/lmstudio/check',
   '/api/profile/fill/plan', '/api/profile/organizations/:id/fill/plan', '/api/chat/:id/turns/:turn/shown', '/api/chat/:id/seen',
-  '/api/samples/:id/stop', '/api/samples/show', '/api/chat-files/view', '/api/read-again/undo/look']);
+  '/api/samples/:id/stop', '/api/samples/show', '/api/chat-files/view', '/api/read-again/undo/look', '/api/ai-main/seen']);
 
 /** They add their own lines for what was done, because a press can write a record or only put a card away. A failure is added here. */
 const TOLD = new Set(['threads/:threadId/items/:id/:action', 'threads/:threadId/turns/:turnId/act', 'threads/:threadId/turns/:turnId/all', 'threads/:threadId/plans/:id/:action', 'saved/:id/undo'].map((path) => `/api/chat-changes/${path}`));

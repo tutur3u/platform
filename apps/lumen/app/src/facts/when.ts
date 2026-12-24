@@ -169,7 +169,7 @@ export function periodsIn(question: string, now = Date.now(), every = false): Pe
   taken.sort((a, b) => a.at - b.at);
   // What is due by a day that was read wrong would be a wrong list. The model has today's date and the dates of the records.
   if (due && !every && taken.some((item) => moved(text, item))) return [];
-  return join(text, taken, today, coming).slice(0, MOST);
+  return join(text, taken, today, coming, !every).slice(0, MOST);
 }
 
 const EDGED = /(?<![\p{L}\p{N}])(since|after|before|until|till|up to|by|between|from|earlier than|later than|and|to|through|kể từ|từ|sau|trước|cho đến|cho tới|đến|tới|giữa|và)((?:\s+(?:the|(?:start|beginning|middle|end) of|early|late|mid|khi|hồi|năm|đầu|cuối|giữa))*)\s+$/u;
@@ -189,8 +189,11 @@ function moved(text: string, { at, end, whole }: Found) {
 const VIETNAMESE = /[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/u;
 function has(text: string, words: string) { return new RegExp(`(?<![\\p{L}\\p{N}])(?:${words})(?![\\p{L}\\p{N}])`, 'u').test(text); }
 
-/** The word before a date says which side of it is meant, and two dates can be the ends of one period. */
-function join(text: string, found: Found[], today: string, coming: boolean): Period[] {
+/**
+ * The word before a date says which side of it is meant, and two dates can be the ends of one period. With `reach`, "before the
+ * end of" and "after the start of" a stretch of days go into it. An answer read again names no more days than before.
+ */
+function join(text: string, found: Found[], today: string, coming: boolean, reach: boolean): Period[] {
   const lead = (at: number) => /(?<![\p{L}\p{N}])(since|after|before|until|till|up to|by|between|from|earlier than|later than|kể từ|từ|sau|trước|cho đến|cho tới|đến|tới|giữa)(?:\s+(?:the|start of|end of|early|late|mid|khi|hồi|năm|đầu|cuối|giữa))*\s+$/u.exec(text.slice(0, at));
   const periods: Period[] = [];
   // What is known reaches until today. What is due or planned does not end there.
@@ -200,6 +203,7 @@ function join(text: string, found: Found[], today: string, coming: boolean): Per
     const before = lead(item.at);
     const word = before?.[1];
     const start = before ? before.index : item.at;
+    const edge = reach && before ? before[0] : '';
     const next = found[i + 1];
     const between = next && text.slice(item.end, next.at);
     if (next && ['between', 'from', 'từ', 'giữa', 'since', 'kể từ'].includes(word ?? '') && /^\s+(?:and|to|until|till|through|và|đến|tới|cho đến|cho tới)\s+(?:năm\s+)?$/u.test(between!) && item.from <= next.until) {
@@ -210,8 +214,8 @@ function join(text: string, found: Found[], today: string, coming: boolean): Per
     const starts = ['since', 'from', 'từ', 'kể từ'].includes(word ?? '');
     const [from, until] = !word || word === 'between' || word === 'giữa' || (item.whole && starts) ? [item.from, item.until]
       : starts ? [item.from, open(item.from)]
-        : ['after', 'later than', 'sau'].includes(word) ? [shift(item.until, 1), open(shift(item.until, 1))]
-          : ['before', 'earlier than', 'trước'].includes(word) ? [null, shift(item.from, -1)] : [null, item.until];
+        : ['after', 'later than', 'sau'].includes(word) ? [/start of|đầu/.test(edge) ? item.from : shift(item.until, 1), open(shift(item.until, 1))]
+          : ['before', 'earlier than', 'trước'].includes(word) ? [null, /end of|cuối/.test(edge) ? item.until : shift(item.from, -1)] : [null, item.until];
     periods.push({ words: text.slice(start, item.end), from, until, assumed: Boolean(item.assumed) });
   }
   return periods;

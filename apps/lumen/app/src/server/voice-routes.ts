@@ -61,7 +61,8 @@ export interface VoiceServices {
   natural?: boolean;
   /** What a talk with records reads and where it is saved. Without it no talk can look anything up. */
   records?: RecordTalkServices;
-  secrets: Pick<SecretStore, 'get'>;
+  /** `allowed` is false once nothing of the project may leave this Mac. */
+  secrets: Pick<SecretStore, 'get' | 'allowed'>;
   usage: Pick<UsageStore, 'record'>;
   audit?: (event: AuditInput) => void;
   logger?: Pick<Logger, 'log'>;
@@ -89,8 +90,10 @@ const openMicrophoneSettings = async () => process.platform === 'darwin'
  * of a talk is logged. What was said is saved in the chat only when the talk may look into records.
  */
 export function voiceRoutes({ natural = false, records, secrets, usage, audit, logger, speech, fetch, left, connect = geminiLive({ fetch }), limits, openSettings = openMicrophoneSettings }: VoiceServices) {
-  const relay = new LiveRelay(connect, { ...LIVE_LIMITS, ...limits });
+  const relay = new LiveRelay(connect, () => secrets.allowed, { ...LIVE_LIMITS, ...limits });
   let transcribing = false;
+  /** Sound that is on its way to Google. */
+  const sending = new Set<AbortController>();
 
   const key = (signal?: AbortSignal) => askedKey(secrets, 'google', signal);
   const report = (action: 'voice.live' | 'voice.transcribe', model: string, outcome: string, sent: boolean, tokens: TokenUsage, durationMs: number, errorCode?: string, reason?: string) => {
@@ -103,6 +106,32 @@ export function voiceRoutes({ natural = false, records, secrets, usage, audit, l
     }
   };
 
+  /** One piece of sound to Google. Whoever calls this has the person's yes for exactly this sound. */
+  const send = async (input: Omit<Parameters<typeof transcribe>[0], 'apiKey'>, cancelled?: AbortSignal) => {
+    const started = Date.now();
+    const here = new AbortController();
+    const signal = cancelled ? AbortSignal.any([cancelled, here.signal]) : here.signal;
+    sending.add(here);
+    let sent = false;
+    let tokens: TokenUsage = {};
+    let errorCode: string | undefined;
+    try {
+      const apiKey = await key(signal);
+      if (signal.aborted) throw new LumenError('cancelled', 499);
+      if (!secrets.allowed) throw new LumenError('project_stays_here', 409);
+      sent = true;
+      left?.('google');
+      return await transcribe({ apiKey, ...input }, (value) => { tokens = value; }, fetch, signal);
+    } catch (failure) {
+      const error = here.signal.aborted ? new LumenError('voice_stays_here', 409) : failure;
+      errorCode = generationErrorCode(error);
+      throw error;
+    } finally {
+      sending.delete(here);
+      report('voice.transcribe', TRANSCRIBE_MODEL, errorCode ?? 'accepted', sent, tokens, Date.now() - started, errorCode);
+    }
+  };
+
   const routes: Route[] = [
     {
       method: 'POST', path: '/api/voice/transcribe', bodyLimit: encodedSize(TRANSCRIBE_MAX_BYTES) + 1_024,
@@ -110,23 +139,10 @@ export function voiceRoutes({ natural = false, records, secrets, usage, audit, l
         const input = valid(transcribeSchema, body);
         if (transcribing) throw new LumenError('voice_busy', 409);
         transcribing = true;
-        const started = Date.now();
-        let sent = false;
-        let tokens: TokenUsage = {};
-        let errorCode: string | undefined;
         try {
-          const apiKey = await key(signal);
-          if (signal?.aborted) throw new LumenError('cancelled', 499);
-          sent = true;
-          left?.('google');
-          const text = await transcribe({ apiKey, ...input }, (value) => { tokens = value; }, fetch, signal);
-          return { text };
-        } catch (error) {
-          errorCode = generationErrorCode(error);
-          throw error;
+          return { text: await send(input, signal) };
         } finally {
           transcribing = false;
-          report('voice.transcribe', TRANSCRIBE_MODEL, errorCode ?? 'accepted', sent, tokens, Date.now() - started, errorCode);
         }
       },
     },
@@ -153,7 +169,7 @@ export function voiceRoutes({ natural = false, records, secrets, usage, audit, l
           const talk = prepare();
           return { options: { apiKey, voice, language, style, instruction: talk?.instruction ?? plainInstruction(language, style), tools: talk?.tools ?? [] }, records: talk };
         }, (talk) => {
-          const ordinary = ['stopped', 'limit', 'idle', 'closed', 'changed', 'silent'].includes(talk.outcome);
+          const ordinary = ['stopped', 'limit', 'idle', 'closed', 'changed', 'silent', 'here'].includes(talk.outcome);
           report('voice.live', talkModel(style), talk.outcome, talk.connected, talk.usage, talk.durationMs, ordinary ? undefined : talk.outcome, talk.reason);
         }, signal);
         return new Response(stream, { headers: { 'content-type': 'application/x-ndjson' } });
@@ -207,7 +223,14 @@ export function voiceRoutes({ natural = false, records, secrets, usage, audit, l
     },
   ];
   if (speech) routes.push(...localSpeechRoutes(speech, { audit, logger }));
-  return { routes, close: () => relay.close() };
+  return {
+    routes, send, close: () => relay.close(),
+    /** Nothing of the project may leave this Mac any more: a talk ends, and sound on its way to Google is stopped. */
+    stayHere: () => {
+      relay.stayHere();
+      for (const request of sending) request.abort();
+    },
+  };
 }
 
 const JOB = 'speech';

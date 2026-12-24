@@ -73,11 +73,11 @@ export function AskAgain() {
 export function useReaders(models?: MindStatus['ai']['models']) {
   const { t } = useI18n();
   const nameOf = useModelName(models?.links ?? null, models?.other ?? null);
-  return models ? [...new Set(readersOf(models).map((model) => t('next.reader', { model: nameOf(model), place: t(`find.place.${model.place}`, { provider: model.label }) })))] : [];
+  return models ? [...new Set(readersOf(models).map((model) => t('next.reader', { model: nameOf(model), place: t(`find.place.${model.place}`, { provider: model.label }) }) + (model.address ? ` ${t('next.address', { address: model.address })}` : '')))] : [];
 }
 
 /** What is sent, to whom and how much in a day: the same settings the request will use. */
-function Terms({ ai, ai: { models }, settings, settings: { aiChats } }: Pick<MindStatus, 'ai' | 'settings'>) {
+export function Terms({ ai, ai: { models }, settings, settings: { aiChats } }: Pick<MindStatus, 'ai' | 'settings'>) {
   const { t } = useI18n();
   const readers = useReaders(models);
   const limit = useLimitText();

@@ -12,13 +12,13 @@ export function SecretFile({ file, name, busy, onAllow }: { file: ImportFile; na
   const { t } = useImportWords();
   const { deleteOne, deleting } = useDeleteOne();
   const changed = useMindChanged();
-  const { record, secret, left } = file;
+  const { record, secret, left, reading, renamed } = file;
   if (!secret) return null;
   // A deleted record stays deleted, so there is nothing to read the file for.
   const over = left === 'history' || left === 'erased';
   return (
     <div className="space-y-1">
-      <p className="text-muted-foreground text-xs">{t(over ? `read.secret.${left}` : secret === 'allowed' ? 'read.secret.allowed' : record ? 'read.secret.before' : left ? 'read.secret.taken' : 'read.secret.closed')}</p>
+      <p className="text-muted-foreground text-xs">{t(reading ? 'read.secret.now' : over ? `read.secret.${left}` : secret === 'allowed' ? renamed ? 'read.secret.allowedThen' : 'read.secret.allowed' : record ? renamed ? 'read.secret.stopped' : 'read.secret.before' : left ? 'read.secret.taken' : 'read.secret.closed')}</p>
       <div className="-ml-2 flex flex-wrap">
         {over ? null : secret === 'allowed'
           ? <Button size="sm" variant="ghost" className="h-8 px-2" disabled={busy} aria-label={`${t('read.secret.stop')}: ${name}`} onClick={() => onAllow(file.path, false)}>{t('read.secret.stop')}</Button>

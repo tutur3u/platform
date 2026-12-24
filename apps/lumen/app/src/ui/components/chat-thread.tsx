@@ -10,8 +10,11 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { type SetStateAction, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { type ChatDetail, type ChatObservation, type ChatThread, type ChatTurn, observedChat, type ThinkingMode } from '../../chat/types';
+import type { AskPick } from '../../chat-asks/types';
+import { asSent, writtenIn } from '../../chat-asks/words';
 import type { AskSource } from '../../generate/ask-context';
 import { askChoice } from '../../generate/chosen-model';
+import { useStrayWords } from '../lib/ask-stray';
 import { api } from '../api';
 import { askForChat, showModel } from '../chat-actions';
 import { ThreadActivity } from './chat-activity';
@@ -21,6 +24,7 @@ import { changeDraft, chatQuery, composerDestination, replaceDraft, type Destina
 import { type ChatFile, filesOf, isReading, readFiles, takesFiles, useReading, whileReading } from '../chat-files';
 import { toldBy, useGoes } from '../lib/files-go';
 import { useI18n } from '../i18n';
+import { againFromBox, type BoxTag, tagsBack, tagsEnded, toldTags, untold, usedTags } from '../lib/box-tags';
 import { chatLink } from '../lib/chat-kept';
 import { droppedFiles } from '../lib/import-files';
 import { sameTerms, startChatWith, started, startingWith } from '../lib/new-chat';
@@ -31,6 +35,7 @@ import { metaQuery } from '../queries';
 import { settingsQuery } from '../settings-api';
 import { useSettingsNavigation } from '../settings-navigation';
 import { takeSpoken } from '../spoken';
+import { useTalkPlace } from '../talk-place';
 import { AddData, type IntakeDraft } from './add-data';
 import type { TurnActions } from './chat-answer';
 import { lift } from './chat-motion';
@@ -39,9 +44,11 @@ import { QuoteSelection } from './chat-quote';
 import { ChatScopePicker } from './chat-scope';
 import { ChatSource } from './chat-source';
 import type { CitedSource } from './source-card';
+import { OpenTagged } from './sent-tags';
 import { useStartFrom } from './chat-origin';
 import { ChatMenu } from './chat-thread-actions';
 import { ChatTitle } from './chat-title';
+import { tagsReady, useShownTags } from './chat-tags';
 import { ChatUsage } from './chat-usage';
 import './chat.css';
 import './conversation.css';
@@ -53,7 +60,7 @@ import { ConversationLog } from './conversation-log';
 import { FailedTurn, type FailedMessage } from './conversation-pending';
 import { FOLD_HEIGHT, useConversationPreferences } from './conversation-preferences';
 import { useFollowEnd } from './conversation-scroll';
-import { chatSession, type Submission, takeUnsent, unsentFiles, unsentWords, useChatSession, useOutgoing } from './conversation-session';
+import { chatSession, type Submission, takeUnsent, unsentFiles, unsentTags, unsentWords, useChatSession, useOutgoing } from './conversation-session';
 import { appendText, composeQuestion, excerpt, QUESTION_LIMIT, questionRoom, splitQuestion, tooMany, TURN_LIMIT, wayBack } from './conversation-text';
 import { MessageMenu } from './message-menu';
 import { ModelChoices } from './model-choices';
@@ -67,9 +74,10 @@ interface Request {
   question: string;
   replace?: string;
   files?: ChatFile[];
-  tags?: Submission['tags'];
-  untagged?: boolean;
   pictures?: Submission['pictures'];
+  answers?: Submission['answers'];
+  /** Left out for a stored question that is asked again as it was. */
+  tags?: readonly BoxTag[];
   from: Submission['from'];
 }
 
@@ -121,13 +129,10 @@ export function ChatThreadView({ detail }: { detail: ChatDetail }) {
     [available, provider, model, reviewedScope, scopeChanged]);
 
   const prefill = useChatPrefill(thread.id);
-  /** Only words go into this box, so what they were about has to be said. */
-  const sayAlone = () => { toast.info(t('about.editAlone'), { position: 'top-center' }); };
-  const wasTagged = (turnId?: string) => turns.some((turn) => turn.id === turnId && turn.activity?.page?.tagged);
   const [session, sessionState] =
-    useChatSession(thread.id, prefill || (turns.length ? '' : unsentWords()), prefill || turns.length ? [] : unsentFiles());
+    useChatSession(thread.id, prefill || (turns.length ? '' : unsentWords()), prefill || turns.length ? [] : unsentFiles(), prefill || turns.length ? [] : unsentTags());
   const { composer: { draft: storedDraft, failures }, waiting, freshTurnId } = sessionState;
-  useEffect(() => { if (!prefill && !turns.length) { if (takeUnsent(session)) sayAlone(); takeSpoken(thread.id); } }, []);
+  useEffect(() => { if (!prefill && !turns.length) { takeUnsent(session); takeSpoken(thread.id); } }, []);
   const draft = storedDraft.editing && !turns.some((turn) => turn.id === storedDraft.editing)
     ? { ...storedDraft, editing: undefined } : storedDraft;
   const setDraft = (change: SetStateAction<Draft>) => session.compose((state) =>
@@ -151,7 +156,9 @@ export function ChatThreadView({ detail }: { detail: ChatDetail }) {
   const active = useOutgoing(session, sessionState, turns);
   const busy = Boolean(active);
   const [midway] = useState(opensMidway);
-  const scroll = useFollowEnd(turns.length > 0 || failures.length > 0 || busy, midway, busy);
+  const talk = useTalkPlace();
+  const scroll = useFollowEnd(turns.length > 0 || failures.length > 0 || busy || talk.on, midway, busy || talk.on);
+  useEffect(() => { if (talk.on) scroll.toEnd(); }, [talk.on]);
   const foldAt = FOLD_HEIGHT[preferences.longReplies];
 
   useEffect(() => { if (!scroll.away) setUnseenReply(false); }, [scroll.away]);
@@ -170,10 +177,14 @@ export function ChatThreadView({ detail }: { detail: ChatDetail }) {
       // Changing the scope revokes the selection on the server in the same transaction.
       const changed = JSON.stringify(detail.thread.scope) !== JSON.stringify(value.scope);
       setDetail({ ...detail, thread: value, studio: changed ? [] : detail.studio });
+      // A card with questions may take no answer now.
+      if (changed) void client.invalidateQueries({ queryKey: chatQuery(thread.id).queryKey });
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
-  const locked = busy || patch.isPending;
+  const taken = busy || patch.isPending;
+  // A talk is saved into this chat as it goes, so nothing else is asked, replaced or changed in it meanwhile.
+  const locked = taken || talk.on;
   const changeDestination = (next: { provider: string; model: string }) => {
     if (locked) return;
     // Switch immediately, including when a local server has no model yet.
@@ -188,7 +199,9 @@ export function ChatThreadView({ detail }: { detail: ChatDetail }) {
   const keepFocus = () => {
     if (hasPointer() && page.current?.contains(document.activeElement)) focusComposer();
   };
-  const appendToDraft = (text: string) => setDraft((current) => ({ ...current, text: appendText(current.text, text) }));
+  /** Words from elsewhere never bring back a tag whose own words were deleted. */
+  const appendToDraft = (text: string) => setDraft((current) => ({ ...current, text: appendText(current.text, text), ...(current.tags && { tags: usedTags(current.text, current.tags) }) }));
+  useStrayWords(thread.id, turns, busy, appendToDraft);
   const draftAndFocus = (text: string) => { appendToDraft(text); focusComposer(); };
   const [over, setOver] = useState(false);
   const goes = useGoes(draft.files ?? [], provider?.id, model);
@@ -205,15 +218,15 @@ export function ChatThreadView({ detail }: { detail: ChatDetail }) {
     offerKeyboard(compose.current);
   };
   const choose = (text: string) => { session.compose((state) => replaceDraft(state, { text })); focusComposer(); };
-  const editQuestion = (question: string, editing?: string, files?: ChatFile[]) => {
+  const editQuestion = (question: string, editing?: string, files?: ChatFile[], tags?: BoxTag[]) => {
     const { quote, text } = splitQuestion(question);
-    session.compose((state) => replaceDraft(state, { text, quote, editing, files }));
+    session.compose((state) => replaceDraft(state, { text, quote, editing, files, tags }));
     focusComposer();
   };
 
   async function send(request: Request, confirmed?: ChatObservation) {
     const question = request.question.trim();
-    const { replace, from, files, tags, untagged, pictures } = request;
+    const { replace, from, files, tags, pictures, answers } = request;
     if (!question || !provider || !available || locked || session.busy) return;
     if (scopeChanged || studioChanged) {
       toast.error(t(scopeChanged ? 'studio.scopeChanged' : 'studio.selectionChanged'));
@@ -227,7 +240,7 @@ export function ChatThreadView({ detail }: { detail: ChatDetail }) {
     if (from.kind === 'draft') { focusComposer(); lift(); }
     else keepFocus();
     const sent = session.send(client, {
-      question, replace, files, tags, untagged, pictures, from, observed, thinking, provider: provider.id, model, locale: language, chosen: defaults && askChoice((key) => defaults[key]),
+      question, replace, files, tags, pictures, answers, from, observed, thinking, provider: provider.id, model, locale: language, chosen: defaults && askChoice((key) => defaults[key]),
       // The model for Ask can be changed in another window, or while this waits for another chat.
       check: answered && kept.provider ? undefined : () => stillTheModel(client, { provider: provider.id, model }, thread.id),
     });
@@ -257,11 +270,17 @@ export function ChatThreadView({ detail }: { detail: ChatDetail }) {
       setDraft((current) => ({ ...current, quote: excerpt(quote, Math.max(1, QUESTION_LIMIT - 4 - current.text.length)) }));
       focusComposer();
     },
-    edit: (turn: ChatTurn) => { editQuestion(turn.question, turn.id, filesOf(turn)); if (wasTagged(turn.id)) sayAlone(); },
-    // Files go out again only from the box, where the person reads who gets them.
-    retry: (turn: ChatTurn) => filesOf(turn).length ? editQuestion(turn.question, turn.id, filesOf(turn)) : void send({ question: turn.question, replace: turn.id, from: { kind: 'turn' } }),
+    edit: (turn: ChatTurn) => editQuestion(turn.question, turn.id, filesOf(turn), tagsBack(turn.question, turn.tags)),
+    // Files go out again only from the box, where the person reads who gets them. So does what was tagged and is outside of the chat's limits by now.
+    retry: (turn: ChatTurn) => {
+      // What was chosen on a card never goes into the box, where it would be the person's own words.
+      if (turn.activity?.answers) return void send({ question: turn.question, replace: turn.id, answers: turn.activity.answers, from: { kind: 'turn' } });
+      const [files, tags] = [filesOf(turn), tagsBack(turn.question, turn.tags)];
+      if (files.length || againFromBox(turn, { provider: provider?.id, model }) || untold(tags, thread.scope)) editQuestion(turn.question, turn.id, files, tags);
+      else void send({ question: turn.question, replace: turn.id, tags: turn.tags && tags, from: { kind: 'turn' } });
+    },
     save: (turn: ChatTurn) => setCapture({ text: turn.answer, chatOrigin: `chat:${thread.id}:${turn.id}` }),
-    open: setSource,
+    open: (item) => { if (talk.opens.current) talk.opens.current(item); else setSource(item); },
     jump: scroll.jump,
     startFrom: (turn: ChatTurn, quote?: string) => void startFrom(thread.id, turn, (next) => {
       if (quote) chatSession(next).compose((composer) => ({ ...composer, draft: { ...composer.draft, quote } }));
@@ -269,6 +288,8 @@ export function ChatThreadView({ detail }: { detail: ChatDetail }) {
     }).finally(expectChat()),
     includeLinked: () => { if (!locked) patch.mutate({ linked: true }); },
     draft: draftAndFocus,
+    // The card has said already how many messages go.
+    answer: (message: string, answers: AskPick[], replace?: string) => void send({ question: message, answers, replace, from: { kind: 'turn' } }, observedChat(detail)),
   } satisfies TurnActions;
   const latest = useRef(handlers);
   latest.current = handlers;
@@ -284,6 +305,7 @@ export function ChatThreadView({ detail }: { detail: ChatDetail }) {
     startFrom: (turn: ChatTurn, quote?: string) => latest.current.startFrom(turn, quote),
     includeLinked: leftOut ? () => latest.current.includeLinked() : undefined,
     draft: (text: string) => latest.current.draft(text),
+    answer: (message: string, answers: AskPick[], replace?: string) => latest.current.answer(message, answers, replace),
   }) satisfies TurnActions, [leftOut]);
 
   // A new reply stands in for the turns it will replace; they return if it fails.
@@ -295,11 +317,15 @@ export function ChatThreadView({ detail }: { detail: ChatDetail }) {
     : freshTurnId && freshTurnId === latestTurn?.id ? t('conversation.readyWith', { text: excerpt(latestTurn.answer) }) : '',
     [active, waiting, freshTurnId, latestTurn, t]);
   const fits = !tooMany(draft.text, questionRoom(draft.quote));
+  const tags = usedTags(draft.text, draft.tags);
+  const shown = useShownTags(tags, thread.scope, draft.files?.length, provider && { provider: provider.id, model });
+  const tagged = tagsReady(shown);
+  const sendDraft = () => send({ question: composeQuestion(draft.text, draft.quote), replace: draft.editing, files: draft.files, pictures: toldBy(goes.goes, draft.files ?? []), tags: toldTags(tags, shown, thread.scope), from: { kind: 'draft' } });
   const plainDraft = !draft.quote && !draft.editing && !draft.files?.length && !reading;
-  /** The model is still reading, so what is written now belongs to the question. */
-  const adds = busy && plainDraft && session.takes(draft.text);
+  /** The model is still reading, so what is written now belongs to the question, with what is tagged in it. */
+  const adds = busy && plainDraft && tagged && session.takes(draft.text, tags, { provider: provider?.id, model });
   const addMore = () => {
-    if (!session.add(draft.text)) return;
+    if (!session.add(draft.text, toldTags(tags, shown, thread.scope))) return;
     setDraft({ text: '' });
     focusComposer();
     scroll.toEnd();
@@ -313,10 +339,10 @@ export function ChatThreadView({ detail }: { detail: ChatDetail }) {
     making.current = true;
     const { draft: before } = session.read().composer;
     // Now, because leaving a chat without an answer takes its words along to the next one.
-    session.compose((state) => changeDraft(state, state.draft.editing ? { text: '' } : { ...state.draft, text: '', files: undefined }));
+    session.compose((state) => changeDraft(state, state.draft.editing ? { text: '' } : { ...state.draft, text: '', files: undefined, tags: undefined }));
     try {
       await openChat(undefined, undefined, words, async (next) => {
-        chatSession(next, words, before.files);
+        chatSession(next, words, before.files, usedTags(words, before.tags));
         if (words) startChatWith(next, { words, provider: provider?.id ?? '', model, scope: thread.scope });
       });
     } catch (error) {
@@ -331,10 +357,10 @@ export function ChatThreadView({ detail }: { detail: ChatDetail }) {
     if (!terms || unknown) return;
     started(thread.id);
     // Said above, because the box is what it is about. Read as it is now: words typed while the chat was loading can have come in since this was drawn.
-    const { text, files } = session.read().composer.draft;
+    const { text, files, tags } = session.read().composer.draft;
     if (turns.length || !text.trim() || !available) return;
     if (text !== terms.words) toast.info(t('command.wroteOn'), { position: 'top-center' });
-    else if (sameTerms(terms, { provider: provider?.id, model }) && fits && !files?.length) void send({ question: text, from: { kind: 'draft' } });
+    else if (sameTerms(terms, { provider: provider?.id, model }) && fits && tagged && !files?.length) void send({ question: text, tags: toldTags(usedTags(text, tags), shown, thread.scope), from: { kind: 'draft' } });
     else toast.info(t('command.check'), { position: 'top-center' });
   }, [thread.id, unknown]);
   // As in the sidebar: a new chat goes by its first question until its title is stored.
@@ -375,28 +401,29 @@ export function ChatThreadView({ detail }: { detail: ChatDetail }) {
       </header>
       <div className="chat-stage">
         <div className="chat-viewport" data-chat-viewport="" ref={scroll.view} onScroll={scroll.onScroll}>
-          <div className="chat-glide"><div className="chat-log">
+          <div className="chat-glide"><div className="chat-log"><OpenTagged value={actions.open}>
             <ConversationLog turns={turns} until={replaced < 0 ? turns.length : replaced} open={!failures.length && !active}
               freshTurnId={freshTurnId} threadId={thread.id} actions={actions} foldAt={foldAt} trackViewed={preferences.viewedTimes}
-              canRetry={available} busy={busy} saving={patch.isPending} planTarget={planTarget} />
-            {failures.map((message) => (
-              <FailedTurn key={message.id} message={message} foldAt={foldAt} buttons={2} onJump={backFrom(message.question)}
+              canRetry={available} busy={busy} saving={patch.isPending || talk.on} planTarget={planTarget} />
+            {failures.map((message) => {
+              const own = writtenIn(asSent(message));
+              const edit = () => {
+                discard(message);
+                editQuestion(own, turns.some((turn) => turn.id === message.replace) ? message.replace : undefined, message.files, message.answers ? undefined : message.tags && [...message.tags]);
+              };
+              return <FailedTurn key={message.id} message={message} foldAt={foldAt} buttons={2} onJump={backFrom(message.question)}
                 canRetry={available && !locked && (!message.replace || turns.some((turn) => turn.id === message.replace))}
-                onRetry={() => void send({ question: message.question, replace: message.replace, files: message.files, tags: message.tags, untagged: message.untagged, from: { kind: 'failed', id: message.id } })}
-                onEdit={() => {
-                  discard(message);
-                  editQuestion(message.question, turns.some((turn) => turn.id === message.replace) ? message.replace : undefined, message.files);
-                  if (message.tags?.length || (!message.untagged && wasTagged(message.replace))) sayAlone();
-                }}
-                onDiscard={() => { keepFocus(); discard(message); }} />
-            ))}
+                onRetry={() => !message.answers && (againFromBox(message, { provider: provider?.id, model }) || untold(message.tags, thread.scope)) ? edit() : void send({ question: message.question, replace: message.replace, files: message.files, tags: message.tags, answers: message.answers, from: { kind: 'failed', id: message.id } })}
+                onEdit={own ? edit : undefined} onDiscard={() => { keepFocus(); discard(message); }} />;
+            })}
             {active && <LiveTurn key={active.id} session={session} foldAt={foldAt} buttons={2} onJump={backFrom(active.question)} />}
-            {latestTurn && !failures.length && !busy && !full && !draft.editing && <NextQuestions key={latestTurn.id} turn={latestTurn} scope={thread.scope} onChoose={choose} onShow={scroll.leave} />}
-            {!turns.length && !failures.length && !busy && (
+            {latestTurn && !failures.length && !busy && !talk.open && !full && !draft.editing && <NextQuestions key={latestTurn.id} turn={latestTurn} scope={thread.scope} onChoose={choose} onShow={scroll.leave} />}
+            {!turns.length && !failures.length && !busy && !talk.on && (
               <EmptyConversation scope={thread.scope} linked={thread.linked} answers={{ provider, model }} onChoose={choose} onAdd={() => setCapture({})}
                 onSetup={providers.length || meta.isPending ? undefined : () => settings.open('models', 'ask')} />
             )}
-          </div></div>
+            <div ref={talk.setLog} className="talk-log" />
+          </OpenTagged></div></div>
         </div>
         <QuoteSelection onQuote={actions.reply} />
         <MessageMenu turns={turns} shown={turns.length > 0 || failures.length > 0 || busy} actions={actions} />
@@ -417,7 +444,7 @@ export function ChatThreadView({ detail }: { detail: ChatDetail }) {
         <p role="status" className="sr-only" data-chat-status="">{status}</p>
         <p role="status" className="sr-only">{arrived}</p>
         <p role="status" className="sr-only">{scroll.more && t('ask.data.below')}</p>
-        {needsModel && !busy && (providers.length > 0 || turns.length > 0) && <ModelChoices providers={providers} gone={current.state === 'unavailable' ? current.name : undefined}
+        {needsModel && !busy && !talk.open && (providers.length > 0 || turns.length > 0) && <ModelChoices providers={providers} gone={current.state === 'unavailable' ? current.name : undefined}
           onChoose={(id, next) => { changeDestination({ provider: id, model: next }); focusComposer(); }} onSetup={() => settings.open('models', 'ask')} />}
         {waiting && <p className="px-2 py-1 text-muted-foreground text-sm">{t('conversation.waiting')}</p>}
         {unreachable && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 px-2 py-1 text-sm">
@@ -428,21 +455,25 @@ export function ChatThreadView({ detail }: { detail: ChatDetail }) {
           <span className="min-w-0 flex-1 wrap-anywhere">{t('conversation.full')}</span>
           <Button type="button" variant="outline" size="sm" onClick={() => {
             // The new chat gets the words with their files.
-            void openChat(thread.scope, undefined, draft.text, async (next) => { chatSession(next, draft.text, draft.files); }).then(() => session.compose((state) => ({ ...state, draft: { text: '' } })),
+            void openChat(thread.scope, undefined, draft.text, async (next) => { chatSession(next, draft.text, draft.files, tags); }).then(() => session.compose((state) => ({ ...state, draft: { text: '' } })),
               (error) => toast.error(errorMessage(error)));
           }}>{t('chat.new')}</Button>
         </div>}
         {scopeChanged && <p role="alert" className="px-2 py-1 text-sm">{t('studio.scopeChanged')}</p>}
         {studioChanged && <p role="alert" className="px-2 py-1 text-sm">{t('studio.selectionChanged')}</p>}
         <ReadingBar />
-        <DictationBar chat={thread.id} />
-        <ChatComposer reviewedStudio={reviewedStudio} onStudioReview={setReviewedStudio} threadId={thread.id} thinking={thinking} onThinking={setThinking} ref={compose} id={id} draft={draft} followUp={Boolean(turns.length || busy)} busy={busy} locked={locked}
+        <div ref={talk.setDock} />
+        {/* Hidden and not gone: the talk belongs to it, and so do the words in the box. */}
+        <div hidden={talk.open}>
+          <DictationBar chat={thread.id} />
+          <ChatComposer reviewedStudio={reviewedStudio} onStudioReview={setReviewedStudio} threadId={thread.id} talk={talk.place} thinking={thinking} onThinking={setThinking} ref={compose} id={id} draft={draft} shown={shown} ended={tagsEnded(turns, shown)} followUp={Boolean(turns.length || busy)} busy={busy} locked={taken}
           reading={reading}
-          canSend={Boolean(available && draft.text.trim() && fits && !reading && goes.ready && !(draft.files?.length && !takesFiles(thread.scope)) && !patch.isPending && !scopeChanged && !studioChanged && !full)}
+          canSend={Boolean(available && draft.text.trim() && fits && !reading && goes.ready && tagged && !(draft.files?.length && !takesFiles(thread.scope)) && !patch.isPending && !scopeChanged && !studioChanged && !full)}
           provider={provider} model={model}
           scope={thread.scope} onChange={setDraft} onFiles={(files) => void addFiles(files)} onAppend={appendToDraft} onStop={() => { keepFocus(); session.stop(); }} onNew={(words) => void startNew(words)}
-          adds={adds} onSend={() => { if (adds) addMore(); else if (!full && fits && goes.ready && !isReading(thread.id)) void send({ question: composeQuestion(draft.text, draft.quote), replace: draft.editing, untagged: wasTagged(draft.editing), files: draft.files, pictures: toldBy(goes.goes, draft.files ?? []), from: { kind: 'draft' } }); }}
+          adds={adds} onSend={() => { if (adds) addMore(); else if (!full && fits && goes.ready && tagged && !isReading(thread.id)) void sendDraft(); }}
           onChoose={(next, name) => changeDestination({ provider: next, model: name })} />
+        </div>
       </div>
       <ChatSource source={source} close={() => setSource(undefined)} />
       <AlertDialog open={Boolean(confirming)} onOpenChange={(open) => { if (!open) setConfirming(undefined); }}>

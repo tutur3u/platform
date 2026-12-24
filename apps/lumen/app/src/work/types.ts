@@ -34,7 +34,7 @@ export interface WorkJob {
 /** The job of the model that reads by itself. Stop switches that off for the project, so that nothing begins again. */
 export const THINK = 'think';
 /** Reasons to wait that are no errors. */
-export const WAITS = ['turn', 'soon', 'needs_model', 'ask', 'needs_key', 'limit'] as const;
+export const WAITS = ['turn', 'soon', 'needs_model', 'needs_key', 'first', 'ask', 'limit'] as const;
 
 export interface WorkSource {
   /** Every open window asks for this about once a second while something runs, so it reads no file and asks no model. */

@@ -20,6 +20,9 @@ export function selectedIn(box: Element | null) {
   return selection.toString().replace(/\s+([.,;:!?])(?=\s|$)/g, '$1');
 }
 
+/** The message something stands in. All bubbles of one answer are one message. */
+export const messageAround = (element: Element | null) => element?.closest('.chat-parts') ?? element?.closest('.chat-bubble') ?? null;
+
 /** Room the button takes beside and below the words it stands at. */
 const HALF = 56;
 const TALL = 40;
@@ -77,7 +80,7 @@ function selectedMessage(stage: Element, view: Element) {
   if (!selection || selection.isCollapsed || !selection.rangeCount) return undefined;
   const range = selection.getRangeAt(0);
   const start = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement;
-  const bubble = start?.closest('.chat-bubble');
+  const bubble = messageAround(start);
   // A message without a stored turn has nothing a quote could lead back to.
   if (!bubble || !view.contains(bubble) || !bubble.closest('[data-chat-turn]')) return undefined;
   const text = excerpt(selectedIn(bubble));

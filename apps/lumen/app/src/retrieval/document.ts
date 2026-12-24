@@ -1,4 +1,5 @@
 import type { Collection, StoredRecord } from '../db/store';
+import { MAY_BE_HIDDEN } from '../data/mail-notes';
 import type { Document } from './types';
 
 const TITLE = 200;
@@ -20,6 +21,14 @@ export function documentOf(record: StoredRecord, collection: Pick<Collection, 'f
     : { id: record.id, title: '', text: title.slice(0, 50_000) };
 }
 
+/** A part of a text for a model. When it begins within a line of words that may be hidden, their mark comes first. */
+export function partOf(text: string, start: number, end: number) {
+  const part = text.slice(start, end);
+  const line = start > 0 ? text.lastIndexOf('\n', start - 1) + 1 : 0;
+  return part && text.slice(line, start + MAY_BE_HIDDEN.length - 1).includes(MAY_BE_HIDDEN) ? `${MAY_BE_HIDDEN} ${part}` : part;
+}
+
+/** What a citation shows and looks for in its file, so exactly the words that stand there. */
 export function passageText(record: StoredRecord, collection: Collection,
   locator: { start: number; end: number; updatedAt: number; collectionUpdatedAt: number }) {
   if (record.collectionId !== collection.id || record.updatedAt !== locator.updatedAt ||

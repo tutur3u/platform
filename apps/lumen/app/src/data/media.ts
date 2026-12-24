@@ -7,7 +7,7 @@ import { askedKey } from '../generate/asked-key';
 import { pinnedFetch, type Fetch } from '../net/pinned-fetch';
 import { redactStoredText } from '../secrets/redact';
 import { keyChanged } from '../secrets/store-errors';
-import type { SecretStore } from '../secrets/store';
+import type { KeySource } from '../shared/keys';
 import type { UsageStore } from '../usage/service';
 import { RAW_MAX_TEXT } from './raw-types';
 
@@ -64,7 +64,7 @@ async function localMedia(path: string, mime: string, signal: AbortSignal, local
 }
 
 export class MediaExtraction {
-  constructor(private readonly secrets: SecretStore, private readonly usage: UsageStore, private readonly fetcher?: Fetch,
+  constructor(private readonly secrets: KeySource, private readonly usage: UsageStore, private readonly fetcher?: Fetch,
     /** Called with the provider of every request that leaves. */
     private readonly left?: (provider: string) => void) {}
 

@@ -10,8 +10,8 @@ const UNUSABLE = ['keychain_unavailable', 'keychain_off', 'key_generations_damag
 /**
  * Which keys are set, per provider, and which one each provider uses. Never a value, and
  * never a keychain read: a key counts as set when its save is recorded, unless a read of
- * this run did not find it. `access` says whether the key in use was read, is being asked
- * for or was refused. A damaged list of keys is reported as such, with no key in use for
+ * this run did not find it. `access` says whether the key in use was read, is being
+ * read or asked for, or was refused. A damaged list of keys is reported as such, with no key in use for
  * any provider.
  */
 export async function keyStatus(store: SecretStore) {

@@ -490,6 +490,7 @@ test('words in a font that is not in the file are said to be missing', async () 
 
 test('the frame that reads PDFs belongs to nobody and reaches nothing, and every other file keeps the page\'s own rules', async () => {
   const assets: Assets = { '/': { body: 'page', type: 'text/html' }, [PDF_FRAME]: { body: FRAME_HTML, type: 'text/html' }, [PDF_WORKER]: { body: 'worker', type: 'text/javascript' }, '/assets/app.js': { body: 'app', type: 'text/javascript' } };
+  // A token of one repeated letter would be blanked as a secret in every test file after this one.
   const server = startServer({ port: 0, token: crypto.randomUUID(), routes: [], assets });
   after.push(() => server.stop(true));
   const headers = async (path: string) => (await fetch(`http://127.0.0.1:${server.port}${path}`)).headers;

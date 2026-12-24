@@ -8,9 +8,10 @@ export const NO_FOLDER = '.';
 const KINDS = {
   text: ['md', 'markdown', 'txt', 'text', 'log', 'rst', 'org', 'tex', 'srt', 'vtt'],
   pdf: ['pdf'],
-  word: ['doc', 'docx', 'odt', 'rtf', 'pages'],
+  word: ['doc', 'docx', 'odt', 'rtf', 'pages', 'epub'],
   sheet: ['xls', 'xlsx', 'ods', 'csv', 'tsv', 'numbers'],
   slides: ['ppt', 'pptx', 'odp', 'key'],
+  mail: ['eml', 'msg', 'mbox'],
   web: ['html', 'htm', 'xml', 'json', 'yaml', 'yml'],
   image: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'heic', 'heif', 'svg', 'tif', 'tiff', 'bmp', 'avif'],
   media: ['mp3', 'm4a', 'wav', 'aac', 'flac', 'ogg', 'mp4', 'mov', 'm4v', 'webm', 'mkv', 'avi'],

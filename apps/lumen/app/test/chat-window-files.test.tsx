@@ -40,7 +40,8 @@ const page = browserPage(async (url, init) => {
   if (path === '/api/settings') return Response.json(settings);
   if (path === '/api/mind/capture') return capture();
   if (path === '/api/chat-files') { if (offline) return no('offline'); const { name } = JSON.parse(String(init!.body)); return Response.json({ cut: false, existed: false, original: { id: `raw-${name}`, record: `rec-${name}`, title: name, name, collectionId: 'mind-library', bytes: 5, mime: 'text/plain', text: true, kind: 'text' } }); }
-  if (path === '/api/chat-files/goes') return Response.json({ ...(looks && { pictures: looks }), receivers: [{ label: /provider=(\w+)/.exec(String(url))?.[1] ?? 'none', place: 'cloud', uses: ['answer'] }], files: [{ picture: false, part: 'text', ...(looks && { native: { kind: 'pdf', goes: true } }) }], reads: false });
+  if (path === '/api/chat-files/goes') return Response.json({ ...(looks && { pictures: looks }), receivers: [{ label: /provider=(\w+)/.exec(String(url))?.[1] ?? 'none', place: 'cloud', uses: ['answer'] }], files: [{ picture: false, part: 'text', ...(looks && { native: { kind: 'pdf', goes: true } }), ...(/asked=\d/.test(String(url)) && { changed: true }) }], reads: false });
+  if (path.endsWith('/undo-new')) return Response.json({ kept: false });
   if (path === '/api/records/delete') return Response.json({ deleted: 1, undo: [] });
   if (path === '/api/chat' && init?.method === 'POST') { chats[NEW] = chatOf(NEW, []); return Response.json(chats[NEW].thread); }
   if (path === '/api/chat') return Response.json(Object.values(chats).filter(({ turns }) => turns.length).map(({ thread }) => thread));
@@ -175,6 +176,18 @@ test('files that come back beside others all stay, and nothing is sent until the
   press(named('Remove p.txt'));
   await eventually(canSend);
   expect(note()).toContain('goes to anthropic');
+}, 30_000);
+
+test('a file of an earlier question that has changed since is named above Send', async () => {
+  const o = await open();
+  const changed = () => [...root().querySelectorAll('.chat-files-note')].map((each) => each.textContent).filter((each) => each?.includes('has changed'));
+  o.bubble.setBubbleFiles([{ id: 'rec-1', record: 'rec-1', name: 'offer.pdf' }]);
+  await eventually(() => Boolean(note()?.includes('goes to')));
+  expect(changed()).toEqual([]);
+  o.bubble.setBubbleFiles([{ id: 'rec-1', record: 'rec-1', name: 'offer.pdf', asked: 1_700_000_000_000 }]);
+  await eventually(() => changed().length === 1);
+  expect(changed()).toEqual(['“offer.pdf” has changed since you asked this. Lumen uses it as it is now.']);
+  o.bubble.setBubbleFiles([]);
 }, 30_000);
 
 test('what the row said goes with the question: who looks at the pictures, and which files go themselves', async () => {

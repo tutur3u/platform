@@ -72,7 +72,7 @@ test('every file and folder is counted once, also those that are passed over', a
   expect((await found(id, { reason: 'mind_secret' })).files).toEqual([{ path: 'server.pem', state: 'skipped', cut: false, reason: 'mind_secret', record: null, secret: 'closed' }]);
   // After a new start Lumen has not looked yet, and says so instead of guessing.
   app.close(); app = open();
-  expect(await report(id)).toMatchObject({ look: null, readAt: null, files: { done: 3, waiting: null } });
+  expect(await report(id)).toMatchObject({ look: null, readAt: null, files: { done: 3, waiting: null }, folders: [{ name: '.', waiting: null }, { name: 'work', waiting: null }] });
   rmSync(root, { recursive: true });
 });
 

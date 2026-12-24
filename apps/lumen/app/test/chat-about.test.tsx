@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
+import type { AskPick } from '../src/chat-asks/types';
 import type { ChatDetail, ChatScope } from '../src/chat/types';
 import { browserPage, clearWindow, eventually, rest } from './browser-page';
 
@@ -7,12 +8,15 @@ const LIMITED = '7f0c6f0e-0000-4000-8000-0000000000e2';
 const provider = { id: 'anthropic', label: 'Anthropic', defaultModel: 'first', ready: true, local: false, canAnswer: true, checking: false };
 const plants = { id: 'plants', name: 'Plants', kind: 'dataset', count: 2, fields: [{ key: 'name', label: 'Name', type: 'text' }] };
 const values: Record<string, unknown> = { 'default.ask.provider': 'anthropic', 'default.ask.model': 'first' };
-let sent: { chat: string; question: string; page?: object; tagged?: boolean }[] = [];
+let sent: { chat: string; question: string; page?: object; tagged?: boolean; tags?: object[]; answers?: object[] }[] = [];
 let captured: string[] = [];
 let made = 0;
 /** The next question waits this long for its answer. */
 let answering: Promise<void> | undefined;
 const erased = new Set<string>();
+/** Who gets what goes with a question, and the earlier chats. */
+let goes: { receivers: object[]; files: object[]; reads: boolean } | null = null;
+let listed: object[] = [];
 const chat = (id: string, scope: ChatScope): ChatDetail => ({ studio: [], usage: { requests: 0 } as ChatDetail['usage'], turns: [],
   thread: { id, title: '', pinned: false, scope, provider: null, model: null, createdAt: 1, updatedAt: 1 } });
 const chats: Record<string, ChatDetail> = {};
@@ -23,12 +27,14 @@ const page = browserPage(async (url, init) => {
   if (path === '/api/meta') return Response.json({ providers: [provider] });
   if (path === '/api/settings') return Response.json({ values });
   if (path === '/api/collections') return Response.json([plants]);
-  if ((path === '/api/records/fern' || path === '/api/records/moss') && !erased.has(path.slice(13))) { const id = path.slice(13); return Response.json({ id, collectionId: 'plants', data: { name: id === 'fern' ? 'Tall fern' : 'Moss' }, createdAt: 1, updatedAt: 1 }); }
+  if (path === '/api/chat-files/goes') return Response.json(goes);
+  if (path === '/api/chat' && !init?.method?.startsWith('P') && listed.length) return Response.json(listed);
+  if (['/api/records/fern', '/api/records/moss', '/api/records/oak'].includes(path) && !erased.has(path.slice(13))) { const id = path.slice(13); return Response.json({ id, collectionId: 'plants', data: { name: { fern: 'Tall fern', moss: 'Moss', oak: 'Old oak' }[id] }, createdAt: 1, updatedAt: 1 }); }
   if (path === '/api/mind/capture') { captured.push(body().text); return Response.json({ kind: 'note', record: { id: 'n1', collectionId: 'default-notes', title: body().text } }); }
   if (path === '/api/chat' && init?.method === 'POST') { made++; return Response.json((chats[CHAT] = chat(CHAT, body().scope ?? { kind: 'all' })).thread); }
   if (path === '/api/chat') return Response.json([]);
   const [, id = '', send] = /^\/api\/chat\/([^/]+)(\/send)?$/.exec(path) ?? [];
-  if (send) { sent.push({ chat: id, question: body().question, page: body().page, tagged: body().tagged }); await answering; return Response.json({ error: 'provider_down' }, { status: 503 }); }
+  if (send) { sent.push({ chat: id, question: body().question, page: body().page, tagged: body().tagged, tags: body().tags, answers: body().answers }); await answering; return Response.json({ error: 'provider_down' }, { status: 503 }); }
   return chats[id] ? Response.json(chats[id]) : Response.json({ error: 'not_found' }, { status: 404 });
 });
 const doc = page.document as unknown as Document;
@@ -51,7 +57,7 @@ async function open() {
   const before = { getBoundingClientRect: proto.getBoundingClientRect, focus: proto.focus };
   Object.assign(proto, { getBoundingClientRect: () => ({ top: 100, bottom: 150, left: 0, right: 0, width: 0, height: 50 }), focus() {} });
   Object.assign(page, { innerHeight: 900, innerWidth: 1440 });
-  sent = []; captured = []; made = 0; answering = undefined; erased.clear(); values['chat.page'] = true;
+  goes = { receivers: [], files: [], reads: false }; listed = []; sent = []; captured = []; made = 0; answering = undefined; erased.clear(); values['chat.page'] = true;
   for (const id of Object.keys(chats)) delete chats[id];
   const client = new query.QueryClient({ defaultOptions: { queries: { retry: false } } });
   const routes = router.createRouter({ routeTree: router.createRootRoute({ component: CaptureBubble }), history: router.createMemoryHistory() });
@@ -145,8 +151,9 @@ test('a chat about a record shows it, asks about it, and gives it back when that
   expect(sent).toEqual([]);
   await o.say('It is 30 cm tall');
   await eventually(() => sent.length === 1 && words().includes('Try again'));
-  expect([sent[0]!.question, sent[0]!.page, sent[0]!.tagged, captured, o.bubble.bubbleTags()]).toEqual(['It is 30 cm tall', { kind: 'record', id: 'fern' }, true, [], []]);
-  expect(words()).toContain('Asked about:Tall fern');
+  expect([sent[0]!.question, sent[0]!.page, sent[0]!.tagged, sent[0]!.tags, captured, o.bubble.bubbleTags()]).toEqual(['It is 30 cm tall', { kind: 'record', id: 'fern' }, true, [], [], []]);
+  // Below the question that failed.
+  expect([...root().querySelectorAll('.chat-sent-tags li')].map((row) => row.textContent)).toEqual(['Tall fern']);
   o.window.newWindowChat();
   await eventually(() => o.bubble.bubbleDraft() === 'It is 30 cm tall' && Boolean(named('Remove Tall fern')));
   // Words that wait keep what they were about.
@@ -156,7 +163,7 @@ test('a chat about a record shows it, asks about it, and gives it back when that
   await eventually(() => !named('Remove Tall fern'));
   // Deleted for good: the words do not go without it unnoticed.
   await o.erase('moss');
-  await eventually(() => words().includes('This record was deleted. Remove it to send your question.') && !words().includes('Moss'));
+  await eventually(() => words().includes('Something here was deleted.') && !words().includes('Moss'));
   expect(sendable()).toBe(false);
   // Without words there is nothing to keep it for.
   o.bubble.setBubbleDraft('');
@@ -174,25 +181,44 @@ test('a question whose record is deleted for good meanwhile is not asked again w
   await eventually(() => sent.length === 1);
   await o.erase('fern');
   answer(); answering = undefined;
-  await eventually(() => words().includes('Asked about:Deleted record') && Boolean(named('Try again')));
-  expect(words()).not.toContain('Tall fern');
+  await eventually(() => Boolean(named('Try again')) && !words().includes('Tall fern'));
   fire(named('Try again'), 'click');
   await eventually(() => sent.length === 2);
   // Lumen refuses this one. The words alone are never sent.
   expect(sent[1]).toMatchObject({ question: 'How tall is it?', page: { kind: 'record', id: 'fern' }, tagged: true });
   await eventually(() => Boolean(named('Edit')));
   fire(named('Edit'), 'click');
-  await eventually(() => o.bubble.bubbleDraft() === 'How tall is it?' && Boolean(named('Remove Deleted record')));
+  await eventually(() => o.bubble.bubbleDraft() === 'How tall is it?' && Boolean(named('Remove Deleted item')));
   expect(sendable()).toBe(false);
 }, 30_000);
 
-/** A chat with an answer about a record, whose question was asked again on the Chat page and failed there. */
-async function failedThere(o: Awaited<ReturnType<typeof open>>, more: { untagged?: true }) {
+test('a tag that was taken out of a question on the Chat page stays out when it is tried again here', async () => {
+  const o = await open();
   const { chatSession } = await import('../src/ui/components/conversation-session');
   const turn = { id: '7f0c6f0e-0000-4000-8000-0000000000e9', question: 'How tall is it?', answer: 'Very.', sources: [], provider: 'anthropic', model: 'first', usage: null, createdAt: 5, learnOnSend: false, hasLearningReceipt: false,
-    activity: { mode: 'standard', steps: [], page: { kind: 'record', records: ['fern'], total: 1, asked: { kind: 'record', id: 'fern' }, tagged: true } } };
+    tags: [{ type: 'record', id: 'fern', title: 'Tall fern' }] };
   chats[LIMITED] = { ...chat(LIMITED, { kind: 'all' }), turns: [turn as never] };
-  chatSession(LIMITED).compose((state) => ({ ...state, failures: [{ id: 'x1', question: turn.question, replace: turn.id, provider: 'anthropic', model: 'first', phase: 'sending', text: '', error: undefined, ...more }] }));
+  const { client } = o;
+  const session = chatSession(LIMITED);
+  // Edited, without its tag. Lumen would use the kept ones if nothing was said about them.
+  await session.send(client, { question: turn.question, replace: turn.id, tags: [], provider: 'anthropic', model: 'first', thinking: 'standard', locale: 'en',
+    observed: { scope: { kind: 'all' }, studio: [], latest: null } as never, from: { kind: 'draft' } });
+  o.bubble.openSmall();
+  o.window.showChat(LIMITED);
+  for (const times of [2, 3]) {
+    const button = () => [...root().querySelectorAll('[data-chat-failed] button')].find((each) => each.textContent === 'Try again' && !each.hasAttribute('disabled'));
+    await eventually(() => Boolean(button()));
+    fire(button(), 'click');
+    await eventually(() => sent.length === times);
+  }
+  expect(sent.map(({ question, page, tagged, tags }) => [question, page, tagged, tags])).toEqual([1, 2, 3].map(() => ['How tall is it?', undefined, false, []]));
+}, 30_000);
+
+/** An answer to a card, asked on the Chat page and failed there. */
+async function failedThere(o: Awaited<ReturnType<typeof open>>, message: { question: string; answers: AskPick[] }) {
+  const { chatSession } = await import('../src/ui/components/conversation-session');
+  chats[LIMITED] = chat(LIMITED, { kind: 'all' });
+  chatSession(LIMITED).compose((state) => ({ ...state, failures: [{ id: 'x1', provider: 'anthropic', model: 'first', phase: 'sending', text: '', error: undefined, ...message }] }));
   o.bubble.openSmall();
   o.window.showChat(LIMITED);
   return async (label: string) => {
@@ -201,31 +227,86 @@ async function failedThere(o: Awaited<ReturnType<typeof open>>, more: { untagged
     fire(button(), 'click');
   };
 }
-test('a question that is asked without its record on the Chat page stays without it here', async () => {
+
+test('an answer to a card that failed on the Chat page keeps its choices here, and only the own words are ever edited', async () => {
+  const words = 'Mai Tran works at Harbour Clinic.';
+  const failed = () => [...root().querySelectorAll('[data-chat-failed] button')].map((each) => each.textContent);
   const o = await open();
-  const press = await failedThere(o, { untagged: true });
-  // It fails once more, and stays without the record.
+  const answers: AskPick[] = [{ picked: [0], text: words }], question = `> Who is meant?\n> - Mai Tran\n\n${words}`;
+  const press = await failedThere(o, { question, answers });
+  // It fails once more, and still has them.
   for (const times of [1, 2]) {
     await press('Try again');
     await eventually(() => sent.length === times);
   }
-  expect(sent.map(({ question, page, tagged }) => [question, page, tagged])).toEqual([1, 2].map(() => ['How tall is it?', undefined, false]));
+  expect(sent).toMatchObject([1, 2].map(() => ({ question, answers })));
+  await eventually(() => failed().includes('Edit'));
+  expect(root().textContent).not.toContain('Save it instead');
+  await press('Edit');
+  await eventually(() => o.bubble.bubbleDraft() !== '');
+  expect([o.bubble.bubbleDraft(), captured]).toEqual([words, []]);
+  await eventually(sendable);
+  fire(form(), 'submit');
+  await eventually(() => sent.length === 3);
+  expect([sent[2]!.question, sent[2]!.answers, captured]).toEqual([words, undefined, []]);
 }, 30_000);
 
-for (const untagged of [undefined, true] as const) test(`editing it here ${untagged ? 'says nothing when it was asked without its record already' : 'says that its record stays behind'}`, async () => {
-  const { toast } = await import('@tuturuuu/ui/sonner');
-  const [before, said] = [toast.info, [] as string[]];
-  toast.info = ((text: string) => said.push(text)) as never;
+test('an answer to a card without own words offers no edit here', async () => {
+  const o = await open();
+  const question = '> Who is meant?\n> - Mai Tran', answers: AskPick[] = [{ picked: [0] }];
+  await failedThere(o, { question, answers });
+  const failed = () => [...root().querySelectorAll('[data-chat-failed] button')].map((each) => each.textContent);
+  await eventually(() => failed().includes('Try again'));
+  expect(failed()).not.toContain('Edit');
+  expect(root().textContent).not.toContain('Save it instead');
+}, 30_000);
+
+test('without a model, only the own words of an answer to a card go into the box', async () => {
+  const o = await open();
+  const words = 'Mai Tran works at Harbour Clinic.';
+  chats[LIMITED] = { ...chat(LIMITED, { kind: 'all' }), turns: [{ id: 'c1', question: 'Help me', answer: 'Of course.', sources: [], provider: 'anthropic', model: 'first', createdAt: 5,
+    activity: { mode: 'standard', steps: [], ask: { questions: [{ kind: 'text', question: 'What should I know?' }], tail: 0 } } }] as never };
+  o.bubble.openSmall();
+  o.window.showChat(LIMITED);
+  const field = () => root().querySelector('.ask-card textarea') as unknown as Record<string, { onChange(event: object): void }> | null;
+  await eventually(() => Boolean(field()));
+  // A press that comes too early was meant for what stood there before.
+  await rest(600);
+  field()![Object.keys(field()!).find((key) => key.startsWith('__reactProps'))!]!.onChange({ target: { value: words }, currentTarget: { value: words } });
+  await eventually(() => Boolean(named('Send answer')));
   try {
-    const o = await open();
-    const press = await failedThere(o, untagged ? { untagged } : {});
-    await press('Edit');
-    await eventually(() => o.bubble.bubbleDraft() === 'How tall is it?');
-    expect([o.bubble.bubbleTags(), said]).toEqual([[], untagged ? [] : ['The record doesn’t go along from this box. To ask about it, choose “Chat about this” at the record.']]);
-  } finally { toast.info = before; }
+    // Turned off elsewhere a moment ago.
+    values['default.ask.provider'] = 'off';
+    fire(named('Send answer'), 'click');
+    const choose = () => [...root().querySelectorAll('.chat-turn [role="alert"] button')].find((each) => each.textContent === 'Choose a model');
+    await eventually(() => Boolean(choose()));
+    fire(choose(), 'click');
+    await eventually(() => o.bubble.bubbleDraft() !== '');
+    expect([o.bubble.bubbleDraft(), sent]).toEqual([words, []]);
+    // They were meant for the chat, so they go there and never become a note, also when that fails once more.
+    values['default.ask.provider'] = 'anthropic';
+    await o.client.invalidateQueries({ queryKey: ['settings'] });
+    for (const times of [1, 2]) {
+      await eventually(sendable);
+      fire(form(), 'submit');
+      await eventually(() => sent.length === times && [...root().querySelectorAll('[data-chat-failed] button')].some((each) => each.textContent === 'Edit' && !each.hasAttribute('disabled')));
+      expect([sent.at(-1)!.question, sent.at(-1)!.answers, captured]).toEqual([words, undefined, []]);
+      fire([...root().querySelectorAll('[data-chat-failed] button')].find((each) => each.textContent === 'Edit'), 'click');
+      await eventually(() => o.bubble.bubbleDraft() === words);
+    }
+    // With an empty box it ends: what is typed next is sorted as ever.
+    const box = () => form()?.querySelector('textarea')?.value;
+    o.bubble.setBubbleDraft('');
+    await eventually(() => box() === '');
+    o.bubble.setBubbleDraft('Water the moss');
+    await eventually(() => box() === 'Water the moss' && sendable());
+    fire(form(), 'submit');
+    await eventually(() => captured.length === 1);
+    expect([captured, sent.length]).toEqual([['Water the moss'], 2]);
+  } finally { values['default.ask.provider'] = 'anthropic'; }
 }, 30_000);
 
-test('what stops a tagged question is said before it is sent', async () => {
+test('what stops a tagged question is said before it is sent, and a tag of @ goes along by its own rules', async () => {
   const o = await open();
   values['chat.page'] = false;
   await o.client.invalidateQueries();
@@ -235,18 +316,84 @@ test('what stops a tagged question is said before it is sent', async () => {
   await rest();
   expect(sendable()).toBe(false);
   expect(words()).not.toContain('It goes to the model with your question');
+  // Chosen by hand with @, so the setting for the page behind the window says nothing about it.
+  o.bubble.setBubbleTags([{ type: 'record', id: 'fern', label: 'Tall fern', dataset: 'plants' }]);
+  await o.write('How tall is @Tall fern?');
+  await eventually(() => sendable() && !words().includes('is off.'));
+  o.bubble.setBubbleTags([]);
+  await o.write('How tall?');
   values['chat.page'] = true;
   await o.client.invalidateQueries();
-  await eventually(sendable);
   o.window.chatAbout({ type: 'record', id: 'gone' });
-  await eventually(() => words().includes('This record was deleted.') && Boolean(named('Remove Deleted record')));
+  await eventually(() => words().includes('Something here was deleted.') && Boolean(named('Remove Deleted item')));
   expect(sendable()).toBe(false);
-  fire(named('Remove Deleted record'), 'click');
+  fire(named('Remove Deleted item'), 'click');
   await eventually(sendable);
   chats[LIMITED] = chat(LIMITED, { kind: 'collections', ids: ['other'] });
   o.window.showChat(LIMITED);
-  await eventually(() => words().includes('This chat is limited to other records. Ask about this one in a new chat.'));
-  expect([sendable(), sent]).toEqual([false, []]);
+  o.bubble.setBubbleTags([{ type: 'record', id: 'fern' }]);
+  await eventually(() => words().includes('This chat is limited to other records. Ask about this one in a new chat.') && !sendable());
+  o.bubble.setBubbleTags([{ type: 'record', id: 'fern', label: 'Tall fern', dataset: 'plants' }, { type: 'chat', id: CHAT, label: 'Old', }]);
+  await o.write('How tall is @Tall fern?');
+  await eventually(() => words().includes('“Tall fern” is not in the datasets of this chat. It goes along because you chose it') && sendable());
+  await o.write('How tall is @Tall fern in @Old?');
+  chats[CHAT] = chat(CHAT, { kind: 'all' });
+  await eventually(() => !sendable() && root().querySelector('.chat-tag-row [role=alert]') !== null);
+  expect(sent).toEqual([]);
+  // Without its words a tag is not sent.
+  await o.say('How tall is @Tall fern?');
+  await eventually(() => sent.length === 1);
+  expect(sent[0]!.tags).toEqual([{ type: 'record', id: 'fern', at: [12, 22], outside: true }]);
+}, 30_000);
+
+test('a question that failed goes back into the box when the chat was limited since, and the box names what is outside', async () => {
+  const o = await open();
+  o.bubble.openSmall();
+  await eventually(() => Boolean(form()));
+  o.bubble.setBubbleTags([{ type: 'record', id: 'oak', label: 'Old oak', dataset: 'plants' }]);
+  await o.say('How tall is @Old oak?');
+  await eventually(() => sent.length === 1 && Boolean(named('Try again')));
+  expect(sent[0]!.tags).toEqual([{ type: 'record', id: 'oak', at: [12, 20] }]);
+  // With the same limits it goes again at once.
+  fire(named('Try again'), 'click');
+  await eventually(() => sent.length === 2 && Boolean(named('Try again')) && !named('Try again')!.hasAttribute('disabled'));
+  chats[CHAT]!.thread.scope = { kind: 'collections', ids: ['other'] };
+  await o.client.invalidateQueries({ queryKey: ['chat', CHAT] });
+  await eventually(() => (o.client.getQueryData(['chat', CHAT]) as ChatDetail).thread.scope.kind === 'collections');
+  await rest();
+  fire(named('Try again'), 'click');
+  await eventually(() => o.bubble.bubbleDraft() === 'How tall is @Old oak?' && words().includes('“Old oak” is not in the datasets of this chat'));
+  expect(sent).toHaveLength(2);
+  await eventually(sendable);
+  fire(form(), 'submit');
+  await eventually(() => sent.length === 3 && Boolean(named('Try again')) && !named('Try again')!.hasAttribute('disabled'));
+  expect(sent[2]!.tags).toEqual([{ type: 'record', id: 'oak', at: [12, 20], outside: true }]);
+  // The person has read it for these limits, so trying again does not ask twice.
+  fire(named('Try again'), 'click');
+  await eventually(() => sent.length === 4);
+  expect(sent[3]!.tags).toEqual(sent[2]!.tags);
+}, 30_000);
+
+test('the box says who gets the messages of a tagged chat, and waits until it knows', async () => {
+  const o = await open();
+  listed = [{ ...chat(LIMITED, { kind: 'all' }).thread, title: 'Heron talk' }];
+  goes = null;
+  o.bubble.openSmall();
+  await eventually(() => Boolean(form()));
+  o.bubble.setBubbleTags([{ type: 'chat', id: LIMITED, label: 'Heron talk' }]);
+  await o.write('Go on with @Heron talk.');
+  await eventually(() => Boolean(named('Remove Heron talk')));
+  await rest();
+  expect([sendable(), words().includes('The messages in')]).toEqual([false, false]);
+  const now = async (receivers: object[]) => { goes = { receivers, files: [], reads: false }; await o.client.invalidateQueries({ queryKey: ['settings', 'files-go'] }); };
+  await now([{ label: 'Anthropic', place: 'cloud', uses: ['answer'] }]);
+  await eventually(() => sendable() && words().includes('The messages in “Heron talk” go to Anthropic.'));
+  await now([{ label: 'Workshop Mac', place: 'network', uses: ['answer'] }]);
+  await eventually(() => words().includes('The messages in “Heron talk” go to Workshop Mac on your network.'));
+  // The index for search gets files, and never the messages of a chat.
+  await now([{ label: 'OpenAI', place: 'cloud', uses: ['search'] }]);
+  await eventually(() => sendable() && words().includes('The messages in “Heron talk” stay on this computer.'));
+  expect(sent).toEqual([]);
 }, 30_000);
 
 test('a tag that waited is checked against the dataset that is added to', async () => {

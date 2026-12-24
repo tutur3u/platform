@@ -4,13 +4,20 @@ import type { Settle } from '../generate/counted';
 /** What background requests may cost in a day unless the person chose otherwise, in US dollars. */
 export const DAILY_USD = 1;
 export const DAILY_USD_MAX = 1_000;
-const LIMIT = 'mind.aiDailyUsd';
+export const DAILY_LIMIT = 'mind.aiDailyUsd';
 const SPENT = 'mind.spent';
 
 interface Day { day: string; usd: number; unpriced: number }
-const amount = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0;
+export const amount = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0;
 /** In whole billionths, so that what is counted and taken back leaves nothing behind. */
 const whole = (usd: number) => Math.max(0, Math.round(usd * 1e9) / 1e9);
+
+/** Null when the person chose no limit. A damaged value counts as the usual limit, never as none. */
+export function dailyLimit(saved: string | null): number | null {
+  if (saved === 'none') return null;
+  const value = Number(saved ?? DAILY_USD);
+  return Number.isFinite(value) && value > 0 && value <= DAILY_USD_MAX ? value : DAILY_USD;
+}
 
 /**
  * What today's background requests cost, and the limit for it. The monthly limit in Usage counts the same costs, but of
@@ -23,15 +30,9 @@ export class Spending {
 
   constructor(private readonly store: Store, private readonly today: () => string) {}
 
-  /** Null when the person chose no limit. A damaged value counts as the usual limit, never as none. */
-  limit(): number | null {
-    const saved = this.store.getSetting(LIMIT);
-    if (saved === 'none') return null;
-    const value = Number(saved ?? DAILY_USD);
-    return Number.isFinite(value) && value > 0 && value <= DAILY_USD_MAX ? value : DAILY_USD;
-  }
+  limit() { return dailyLimit(this.store.getSetting(DAILY_LIMIT)); }
 
-  setLimit(value: number | null) { this.store.setSetting(LIMIT, value === null ? 'none' : String(value)); }
+  setLimit(value: number | null) { this.store.setSetting(DAILY_LIMIT, value === null ? 'none' : String(value)); }
 
   /** What today came to, as far as it is known: a request that goes on is not in it yet. */
   spent(): Omit<Day, 'day'> {

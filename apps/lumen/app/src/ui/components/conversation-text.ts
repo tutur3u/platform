@@ -38,10 +38,14 @@ export function splitQuestion(question: string): { quote?: string; text: string 
 /** Selected words have gaps and lines where the stored text has a source number or a list, so only the letters count. */
 const letters = (text: string) => text.replace(/\s+/g, '');
 
-/** Whether these are the words the quote was taken from. The number of a source can stand between two sentences on the page, so the first one is enough. */
-export function holdsQuote(shown: string, quote: string) {
-  const [first = ''] = quote.replace(/…$/, '').split(/[.!?](?=\s|$)/);
-  return letters(shown).includes(letters(first).slice(0, 60));
+/**
+ * Which of these bubbles the quote was taken from: the one that holds most of its sentences, counted from the first.
+ * One alone can be as short as "Yes." The number of a source can stand between two of them on the page, so each is looked for by itself.
+ */
+export function quotedPart(shown: readonly string[], quote: string) {
+  const sentences = quote.replace(/…$/, '').split(/[.!?](?=\s|$)/).map((sentence) => letters(sentence).slice(0, 60)).filter(Boolean);
+  const held = shown.map((text) => { const missing = sentences.findIndex((sentence) => !letters(text).includes(sentence)); return missing < 0 ? sentences.length : missing; });
+  return Math.max(0, held.indexOf(Math.max(...held)));
 }
 
 /** The latest earlier message that holds the quoted words, an answer or a question of one's own, so the quote can lead back to it. */

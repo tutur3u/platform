@@ -2,6 +2,9 @@ import type { enAudit } from './en-audit';
 
 export const viAudit: Record<keyof typeof enAudit, string> = {
   'audit.settings': 'Đổi cài đặt',
+  'audit.aiScope': 'Chọn cài đặt AI mà dự án này dùng chung',
+  'audit.aiMain': 'Chọn cài đặt AI cho mọi dự án',
+  'audit.aiTold': 'Lumen đã báo mô hình nào đọc dự án này',
   'audit.autopilot': 'Đổi cài đặt Tự động',
   'audit.learning': 'Đổi cài đặt ghi nhớ',
   'audit.budget': 'Đổi ngân sách tháng',
@@ -13,6 +16,7 @@ export const viAudit: Record<keyof typeof enAudit, string> = {
   'audit.recordErase': 'Xóa vĩnh viễn một bản ghi',
   'audit.recordUndo': 'Khôi phục bản ghi đã xóa',
   'audit.recordCopy': 'Nhân đôi bản ghi',
+  'audit.newUndo': 'Hoàn tác một mục mới',
   'audit.recordRestore': 'Khôi phục phiên bản cũ của bản ghi',
   'audit.datasetAdd': 'Tạo bộ dữ liệu',
   'audit.datasetEdit': 'Sửa bộ dữ liệu',

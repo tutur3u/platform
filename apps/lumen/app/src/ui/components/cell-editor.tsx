@@ -93,7 +93,7 @@ export function CellEditor({
         }
       },
     };
-    if (field.type === 'relation') return <RelationCell field={field} label={label} value={draft} onDone={(next) => void commit(next ?? '')} />;
+    if (field.type === 'relation') return <RelationCell field={field} label={label} value={draft} onDone={(next) => void commit(String(next ?? ''))} />;
     if (field.type === 'choice') return <ChoiceInput compact start collection={collection} field={field} value={draft} onChange={(next) => void commit(next ?? '')} onDone={() => setDraft(null)} />;
     if (field.type === 'text' && isBirthday(collection, field)) {
       return <BirthdayInput compact autoFocus label={label} value={draft} onChange={setDraft} onBlur={common.onBlur} onKeyDown={common.onKeyDown} />;

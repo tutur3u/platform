@@ -10,12 +10,14 @@ const kept: SavedPlan = { id: 'plan', at: 1, steps: 3, records: ['Mai Tran', 'Ma
 let saved: SavedPlan[] = [];
 let failure: object | null = null;
 const undone: string[] = [];
-const page = browserPage(async (url) => {
+let sent: unknown;
+const page = browserPage(async (url, init) => {
   const path = String(url);
   if (path.includes('/api/audit')) return Response.json({ events, checkpoint: null });
   if (path.endsWith('/saved')) return Response.json(saved);
   if (path.endsWith('/undo')) {
     undone.push(path.slice(path.indexOf('/saved/')));
+    sent = init?.body ? JSON.parse(String(init.body)) : undefined;
     if (failure) return Response.json(failure, { status: 409 });
     return Response.json(saved = []);
   }
@@ -52,6 +54,24 @@ for (const [language, line, button, changed] of [
       view.buttons(button)[0]!.click();
       await eventually(() => view.buttons(button).length === 0);
       expect(undone).toEqual(['/saved/plan/undo', '/saved/plan/undo']);
+    } finally { await view.close(); }
+  }, 60_000);
+
+  test(`${language}: Undo in the activity keeps a new entry that got something since, and says what`, async () => {
+    const { AuditView } = await import('../src/ui/components/insights-audit');
+    const none = { names: [], more: 0 };
+    saved = [kept]; undone.length = 0;
+    failure = { error: 'chat_change_added', detail: JSON.stringify([{ recordId: '2', title: 'Write the report', collectionId: 'default-tasks', connected: none, mentioned: none, files: none, facts: { names: ['Allergy: nuts'], more: 0 }, changed: [], back: [] }]) };
+    const view = await show(language, () => <AuditView valid days={null} start={0} end={9} onData={() => {}} />);
+    try {
+      await eventually(() => view.text().includes(line));
+      view.buttons(button)[0]!.click();
+      await eventually(() => view.text().includes('Allergy: nuts'));
+      expect(sent).toBeUndefined();
+      failure = null;
+      view.buttons(language === 'en' ? 'Take back the rest' : 'Hoàn tác phần còn lại')[0]!.click();
+      await eventually(() => view.buttons(button).length === 0);
+      expect(sent).toEqual({ keep: { 2: [] } });
     } finally { await view.close(); }
   }, 60_000);
 

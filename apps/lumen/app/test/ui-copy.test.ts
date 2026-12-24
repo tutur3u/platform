@@ -30,7 +30,8 @@ test('every copy goes through copyText, and every caller looks at its answer', a
   for await (const file of new Glob('**/*.{ts,tsx}').scan(ROOT)) {
     if (file === 'lib/clipboard.ts') continue;
     const source = await Bun.file(ROOT + file).text();
-    if (/navigator\.clipboard|execCommand/.test(source)) direct.push(file);
+    // Putting words into a box copies nothing, and only this way can they be undone.
+    if (/navigator\.clipboard|execCommand(?!\('insertText')/.test(source)) direct.push(file);
     for (const { index } of source.matchAll(/copyText\(/g)) {
       calls++;
       // `if (await copyText(…))`, or `copyText(…).then((copied) => …)` with the answer by name.

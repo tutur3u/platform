@@ -17,7 +17,7 @@ const PAUSE = 250;
 
 /** Every file, or those behind one number, with the record each became or the reason it did not. */
 export function ImportFileList({ report, search, onChange, onRetry, onAllow, busy }: {
-  report: ImportReport; search: ImportSearch; onChange: (part: Partial<ImportSearch>) => void; onRetry: (path: string) => void; onAllow: (path: string, allowed: boolean) => void; busy: boolean;
+  report: ImportReport; search: ImportSearch; onChange: (part: Partial<ImportSearch>) => void; onRetry: (path: string) => void; onAllow: (path: string, allowed: boolean, again?: boolean) => void; busy: boolean;
 }) {
   const { t, number, state, why, errorMessage } = useImportWords();
   const share = useShareWords();
@@ -55,8 +55,9 @@ export function ImportFileList({ report, search, onChange, onRetry, onAllow, bus
                 {(file.cut || (failed && file.reason !== 'mind_secret')) && <p className="text-muted-foreground text-xs">{file.share ? `${state('cut')}: ${share(file.share)}` : why(file.reason ?? '')}</p>}
                 <SecretFile file={file} name={name} busy={busy} onAllow={onAllow} />
               </div>
-              {file.state !== 'done' && <span className="shrink-0 text-muted-foreground text-xs">{state(file.state)}</span>}
-              {failed && !FINAL.includes(file.reason ?? '') && <Button size="sm" variant="ghost" className="size-8 shrink-0 p-0" disabled={busy} title={t('auto.retry')} aria-label={t('read.retryFile', { name })} onClick={() => onRetry(file.path)}><RotateCw aria-hidden="true" /></Button>}
+              {!file.reading && file.state !== 'done' && <span className="shrink-0 text-muted-foreground text-xs">{state(file.state)}</span>}
+              {/* Of a file that was let in only itself is read again, also while its source is paused. */}
+              {failed && file.secret !== 'closed' && !FINAL.includes(file.reason ?? '') && <Button size="sm" variant="ghost" className="size-8 shrink-0 p-0" disabled={busy} title={t('auto.retry')} aria-label={t('read.retryFile', { name })} onClick={() => file.secret ? onAllow(file.path, true, true) : onRetry(file.path)}><RotateCw aria-hidden="true" /></Button>}
             </li>;
           })}
         </ul>

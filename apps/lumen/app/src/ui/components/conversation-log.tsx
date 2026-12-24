@@ -1,5 +1,6 @@
 import { memo, useDeferredValue, useMemo } from 'react';
 import type { ChatTurn } from '../../chat/types';
+import { askAround } from '../lib/ask-around';
 import { ChatAnswer, type TurnActions } from './chat-answer';
 import { quotedTurn, splitQuestion, startsSession } from './conversation-text';
 import type { PlanTarget } from './plan-actions';
@@ -37,7 +38,7 @@ export const ConversationLog = memo(function ConversationLog({ turns, until, ope
     const index = from + offset;
     return (
       <ChatAnswer key={turn.id} turn={turn} planTarget={disabled ? undefined : planTarget} threadId={threadId} actions={actions}
-        last={open && index === turns.length - 1} fresh={freshTurnId === turn.id}
+        {...askAround(turns, turn, resting)} last={open && index === turns.length - 1} fresh={freshTurnId === turn.id}
         showTime={startsSession(turn.createdAt, turns[index - 1]?.createdAt)} quoted={quotes[index]?.id} quotedMine={quotes[index]?.mine}
         foldAt={foldAt} trackViewed={trackViewed} canRetry={canRetry} disabled={disabled} />
     );

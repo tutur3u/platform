@@ -10,7 +10,7 @@ import { plainText } from '../../domain/plain-text';
 import { versionQuery } from '../data-api';
 import { useI18n } from '../i18n';
 import { useIncomingLabel } from '../learning-api';
-import { putBack } from '../lib/put-back';
+import { kept, putBack } from '../lib/put-back';
 import { isEmpty } from '../lib/record-values';
 import { useInvalidate } from '../queries';
 import type { Collection, LinkedRecord, RecordValue, StoredRecord } from '../types';
@@ -54,11 +54,15 @@ export function RecordTimeline({ record, collection, pages, more, onOpen, onSour
       putBack<StoredRecord & { undo: { id: number; expect: number } | null }>(t, `/api/records/${record.id}/history/restore`, { id: body.id, expect: body.expect }),
     onSuccess: ({ undo }, { undo: undone }) => {
       if (undone) toast.success(t('timeline.restoreUndone'));
-      else toast.success(t('timeline.restoreDone'), undo ? { duration: 10_000, action: { label: t('app.undo'), onClick: () => restore.mutate({ ...undo, undo: true }) } } : undefined);
+      else restored(undo);
     },
-    onError: (error) => toast.error(errorMessage(error)),
+    onError: (error, body) => { if (body.undo && kept(error)) restored(body, errorMessage(error)); else toast.error(errorMessage(error)); },
     onSettled: () => invalidate(),
   });
+  /** Says that a version is back, with Undo. */
+  function restored(undo: { id: number; expect: number | null } | null, more?: string) {
+    toast.success(t('timeline.restoreDone'), undo ? { duration: 10_000, description: more, action: { label: t('app.undo'), onClick: () => restore.mutate({ id: undo.id, expect: undo.expect, undo: true }) } } : undefined);
+  }
   return (
     <div className="space-y-2">
       <ol className="relative space-y-4 before:absolute before:inset-y-2 before:left-3 before:w-px before:bg-border">

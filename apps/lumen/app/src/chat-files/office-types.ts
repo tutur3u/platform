@@ -37,4 +37,8 @@ export interface WordFile { kind: 'word'; blocks: WordBlock[]; notes: WordBlock[
 
 /** An Excel file as tables, the same as for a CSV file. */
 export type SheetFile = TablePreview & { kind: 'sheet' };
-export type OfficeFile = WordFile | SheetFile;
+/** An email as Lumen writes it down. Who sent it and what is missing stand on top. */
+export interface MailFile { kind: 'mail'; text: string }
+/** A file that Lumen does not draw. These are the words that were read out of it. */
+export interface WordsFile { kind: 'words'; text: string }
+export type OfficeFile = WordFile | SheetFile | MailFile | WordsFile;

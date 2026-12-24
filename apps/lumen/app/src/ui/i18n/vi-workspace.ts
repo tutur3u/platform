@@ -180,7 +180,7 @@ export const viWorkspace = {
   'desktopUpdate.failed': 'Không tải được bản cập nhật. Hãy thử lại sau.',
   'desktopUpdate.install': 'Khởi động lại để cập nhật',
   'desktopUpdate.automatic': 'Tự động cập nhật',
-  'desktopUpdate.source': 'Lumen hỏi GitHub về phiên bản mới. Dữ liệu của bạn không bao giờ được gửi đi.',
+  'desktopUpdate.source': 'Lumen tìm phiên bản mới trên tuturuuu.com, và tìm cả trên GitHub nếu không thấy ở đó. Dữ liệu của bạn không bao giờ được gửi đi.',
   'settings.motion': 'Chuyển động',
   'settings.reduceMotion': 'Giảm chuyển động',
   'settings.languageDensity': 'Ngôn ngữ và khoảng cách',

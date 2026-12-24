@@ -1,7 +1,14 @@
 import { inflateRawSync } from 'node:zlib';
 import { LumenError } from '../errors';
-import { DOCX, PPTX, XLSX } from './office-types';
+import { MAIL } from './mail-notes';
+import { parseMail } from './mail-parse';
+import { parseEpub } from './epub-parse';
+import { parseOdp } from './odp-parse';
+import { parseOds } from './ods-parse';
+import { parseOdt } from './odt-parse';
+import { DOCX, EPUB, ODP, ODS, ODT, PPTX, RTF, XLSX } from './office-types';
 import { RAW_MAX_TEXT } from './raw-types';
+import { parseRtf } from './rtf-parse';
 import { cellWords, keepResults } from './sheet-cell';
 import { type Parts, parseSlides } from './slides-parse';
 import { wordText } from './word-text';
@@ -10,24 +17,57 @@ export { DOCX, PPTX, XLSX };
 
 export interface TextResult { text: string; title?: string; date?: string; site?: string }
 
-/** A page may leave out <html>, <head> and <body>. The parser does not add them as a browser does, and then finds no text. */
+/** What `lookOf` in mail-styles.ts asks of <html> and <body>. A page can say thousands of other things there. */
+const LOOKS = /^(?:style|class|id|hidden|bgcolor|background|text)$/i;
+/** To a browser, what stands in these is only text. */
+const AS_TEXT = /^(?:iframe|noembed|noframes)$/i;
+const IN_HEAD = /^(?:title|meta|link|base|style|script|noscript|template)$/;
+/** Whether something that a browser shows stands right in here, beside the elements that belong here. */
+const beside = (parent: { childNodes: Iterable<Node> }, belongs: RegExp) => [...parent.childNodes].some(({ nodeType, nodeName, textContent }) =>
+  nodeType === 3 ? /\S/.test(textContent ?? '') : nodeType === 1 && !belongs.test(nodeName.toLowerCase()));
+
+/**
+ * A page may leave out <html>, <head> and <body>, have them late or twice, and have words outside of them. A browser makes one
+ * page of that, with all words in its body. The parser does not, and then finds no text, or only a part of it.
+ */
 async function openPage(page: string) {
   const { parseHTML } = await import('linkedom');
   const { document } = parseHTML(page);
   const root = document.documentElement;
   const [first, second] = root?.localName === 'html' ? [...root.children].map((element) => element.localName) : [];
   // It finds only a body that comes first or right after the head.
-  if (first === 'body' || (first === 'head' && second === 'body')) return document;
-  const inside = page.replace(/<!doctype[^<>]*>|<\/?(?:html|head|body)(?:[\s/][^<>]*)?>/gi, '');
+  if ((first === 'body' || (first === 'head' && second === 'body')) && !beside(document, /^html$/) && !beside(root, /^(?:head|body)$/)
+    && !(first === 'head' && beside(root.children[0]!, IN_HEAD)) && document.querySelectorAll('html, head, body').length === (first === 'head' ? 3 : 2)) return document;
+  // An empty element keeps the place of <html> and <body>, so the parser reads what they say. No sender knows its name, and it holds no quote, as it can stand in a quoted value. Every `>` stays, as it can end something else.
+  const mark = `data-${crypto.randomUUID()}`;
+  const inside = page.replace(/<(?:!doctype[^<>]*|(?:\/(?:html|body)|\/?head)(?:[\s/][^<>]*)?)>/gi, '</x-end>').replace(/<(html|body)(?=[\s/>])/gi, `<meta ${mark}=$1 `);
   const whole = parseHTML(`<html><head></head><body>${inside}</body></html>`).document;
-  for (const element of whole.querySelectorAll('title, meta')) whole.head.append(element);
+  // Each element is asked once, as a page can be very deep and hold very many of these.
+  const asked = new Map<Element, boolean>();
+  const inText = (element: Element) => {
+    const way: Element[] = [];
+    let at: Element | null = element;
+    for (; at && !asked.has(at) && !AS_TEXT.test(at.localName); at = at.parentElement) way.push(at);
+    const found = at ? asked.get(at) ?? true : false;
+    for (const each of way) asked.set(each, found);
+    return found;
+  };
+  for (const element of whole.querySelectorAll('title, meta')) {
+    const kind = element.getAttribute(mark);
+    if (kind === null) { whole.head.append(element); continue; }
+    if (inText(element)) continue;
+    // As in a browser: all of them count, and what an earlier one says stays.
+    const own = /^html$/i.test(kind) ? whole.documentElement : whole.body;
+    for (const { name, value } of [...element.attributes]) if (LOOKS.test(name) && !own.hasAttribute(name)) own.setAttribute(name, value);
+    element.remove();
+  }
   return whole;
 }
 
 async function extractHtml(bytes: Uint8Array): Promise<TextResult> {
   const { Readability } = await import('@mozilla/readability');
   const document = await openPage(new TextDecoder().decode(bytes).slice(0, 2 * 1024 * 1024));
-  for (const element of document.querySelectorAll('script, style, noscript, iframe, object, embed, svg, template, [hidden]')) element.remove();
+  for (const element of document.querySelectorAll('script, style, noscript, iframe, object, embed, svg, template, [hidden]:not(html):not(body)')) element.remove();
   const fallback = document.body.textContent ?? '';
   const article = new Readability(document as Document, { maxElemsToParse: 30_000, charThreshold: 100 }).parse();
   return {
@@ -164,6 +204,12 @@ export async function parseDocument(bytes: Buffer, mime: string): Promise<TextRe
     }
     return { text: lines.join('\n').slice(0, RAW_MAX_TEXT) };
   }
+  if (mime === MAIL) return parseMail(bytes, openPage);
   if (mime === PPTX) return { text: await parseSlides(checkOfficeZip(bytes)) };
+  if (mime === ODT) return { text: parseOdt(checkOfficeZip(bytes)) };
+  if (mime === ODS) return { text: parseOds(checkOfficeZip(bytes)) };
+  if (mime === RTF) return { text: parseRtf(bytes) };
+  if (mime === ODP) return { text: parseOdp(checkOfficeZip(bytes)) };
+  if (mime === EPUB) return { text: parseEpub(checkOfficeZip(bytes)) };
   return { text: bytes.toString('utf8').slice(0, RAW_MAX_TEXT) };
 }

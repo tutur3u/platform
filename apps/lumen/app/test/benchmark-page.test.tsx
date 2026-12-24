@@ -138,7 +138,7 @@ test('says where the speed comes from for each kind of model that is shown', () 
 });
 
 describe('the chart', () => {
-  const text = { tick: (value: number) => `$${value}`, free: 'No charge' };
+  const text = { tick: (value: number) => `$${value}`, free: 'No charge', title: 'Cost for 100 answers' };
   const point = (id: number, changes: Partial<ChartPoint> = {}): ChartPoint => ({ id: String(id), name: `Sample ${id}`, value: 0.01 * 2 ** (id % 7), share: 0.99 - id * 0.02, low: 0.85 - id * 0.02, high: 1 - id * 0.01, ...changes });
   const twelve = Array.from({ length: 12 }, (_, id) => point(id, id > 9 ? { value: null } : {}));
 
@@ -173,7 +173,7 @@ describe('the chart', () => {
   });
 
   /** As written in Vietnamese, which needs the most room. */
-  const long = { tick: (value: number) => new Intl.NumberFormat('vi', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 8 }).format(value), free: 'Không tính phí' };
+  const long = { tick: (value: number) => new Intl.NumberFormat('vi', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 8 }).format(value), free: 'Không tính phí', title: 'Chi phí cho 100 câu trả lời' };
 
   test.each([300, 326, 366, 700, 1_300])('no amount on the axis touches another or leaves the chart (%i px)', (width) => {
     for (const list of [twelve, twelve.slice(0, 9), [point(0, { value: 0.0015 }), point(1, { value: 1.55 }), point(2, { value: null })]]) {
@@ -187,6 +187,13 @@ describe('the chart', () => {
         if (at) expect(box.left).toBeGreaterThan(boxes[at - 1]!.right);
       }
     }
+  });
+
+  // Beside the lane for models that cost nothing the scale is short, and its title would reach under the round button.
+  test.each([200, 218, 234, 260, 288, 760])('the title of the scale ends inside the drawing (%i px)', (width) => {
+    const { title } = layoutChart([null, null, 0.001805, 0.051775].map((value, id) => point(id, { value })), { metric: 'cost', width, height: 340, text: long });
+    expect(title + long.title.length * 3.2).toBeLessThanOrEqual(width);
+    expect(title - long.title.length * 3.2).toBeGreaterThanOrEqual(0);
   });
 
   // The published prices of the Vietnamese questions on the narrowest phones: one amount says nothing about the distance between two dots.

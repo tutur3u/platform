@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { extname } from 'node:path';
 import { HistoryStore } from '../data/history';
+import { MAIL } from '../data/mail-notes';
 import { DOCX, XLSX } from '../data/office-types';
 import type { RawStore } from '../data/raw-store';
 import { extractDocument } from '../data/text-extract';
@@ -16,10 +17,14 @@ import { asWritten, replaced } from '../secrets/hidden';
 import { redactStoredText } from '../secrets/redact';
 import { AGAIN_AT_ONCE, type AgainDone, type AgainFile, type AgainState, type AgainUndo } from './types';
 
-/** Goes up when Lumen reads another text out of the same Word or Excel file. */
-const READER = 2;
+/**
+ * Goes up in the same commit in which Lumen starts to read another text out of the same Word file, Excel file or email. Only
+ * then "Read again" finds the files that were read before. `test/mail-reader.test.ts` fails when that is forgotten for emails.
+ */
+export const READER = 2;
 const SINCE = 'files.reader';
-const TYPES: Record<string, { mime: string; kind: AgainFile['kind'] }> = { '.docx': { mime: DOCX, kind: 'word' }, '.xlsx': { mime: XLSX, kind: 'sheet' } };
+const TYPES: Record<string, { mime: string; kind: AgainFile['kind'] }> = { '.docx': { mime: DOCX, kind: 'word' }, '.xlsx': { mime: XLSX, kind: 'sheet' }, '.eml': { mime: MAIL, kind: 'mail' } };
+const KIND_OF = new Map(Object.values(TYPES).map(({ mime, kind }) => [mime, kind]));
 
 /** How older versions wrote a date of an Excel file: "Thu Dec 24 2026 01:30:00 GMT+0700". */
 const SHIFTED = /\b(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat) [A-Z][a-z]{2} \d\d \d{4} \d\d:\d\d:\d\d GMT[+-]\d{4}/;
@@ -39,12 +44,12 @@ const lasting = (kept: string, text: string) => start(kept) === start(text) || (
 export function differs(raw: Pick<RawStore, 'detail'>, id: string, text: string): { older?: true; final?: true } {
   const { input, text: stored } = raw.detail(id);
   const kept = (stored ?? '').trim();
-  if (!text || kept === text || !Object.values(TYPES).some(({ mime }) => mime === input.mime)) return {};
+  if (!text || kept === text || !KIND_OF.has(input.mime)) return {};
   return { older: true, ...(lasting(kept, text) && { final: true }) };
 }
 
 /** A file of a source that was read before a moment. */
-const OLDER = "f.state = 'done' AND f.updated_at < ? AND (lower(f.path) LIKE '%.docx' OR lower(f.path) LIKE '%.xlsx')";
+const OLDER = "f.state = 'done' AND f.updated_at < ? AND (lower(f.path) LIKE '%.docx' OR lower(f.path) LIKE '%.xlsx' OR lower(f.path) LIKE '%.eml')";
 
 interface Candidate extends AgainFile { mime: string; source?: { id: string; kind: string; path: string; file: string }; blob?: string }
 interface Row { source: string; kind: string; root: string; path: string; record: string }
@@ -196,7 +201,7 @@ export class ReadAgain {
     return { sources: rows.map(({ id }) => id).join(' '), files: rows.reduce((sum, { n }) => sum + n, 0) };
   }
 
-  /** Word and Excel files that an older version read, and whose record is still there. */
+  /** Word files, Excel files and emails that an older version read, and whose record is still there. */
   private candidates(): Candidate[] {
     const named = (path: string) => TYPES[extname(path).toLowerCase()];
     const files = this.store.db.query(`SELECT f.source_id AS source, s.kind, s.path AS root, f.path, f.record_id AS record
@@ -206,14 +211,14 @@ export class ReadAgain {
     const allowed = new Map(files.map(({ source }) => [source, new Allowed(this.store, source)]));
     const kept = this.store.db.query(`SELECT i.id, i.title AS name, i.mime, i.hash AS blob, r.id AS record FROM raw_inputs i JOIN raw_extracts x ON x.raw_id = i.id
       JOIN records r ON r.collection_id = i.collection_id AND r.deleted = 0 AND EXISTS (SELECT 1 FROM record_versions v WHERE v.record_id = r.id AND v.raw_id = i.id)
-      WHERE i.collection_id = ? AND i.kind = 'file' AND i.mime IN (?, ?) AND x.text IS NOT NULL AND x.recorded_at < ? GROUP BY i.id ORDER BY i.ts`)
-      .all(LIBRARY, DOCX, XLSX, this.since) as { id: string; name: string; mime: string; blob: string; record: string }[];
+      WHERE i.collection_id = ? AND i.kind = 'file' AND i.mime IN (?, ?, ?) AND x.text IS NOT NULL AND x.recorded_at < ? GROUP BY i.id ORDER BY i.ts`)
+      .all(LIBRARY, DOCX, XLSX, MAIL, this.since) as { id: string; name: string; mime: string; blob: string; record: string }[];
     return [
       ...files.filter((row) => !allowed.get(row.source)!.held(row.path)).map((row) => ({
         id: `${row.source}/${row.path}`, name: row.path.split('/').at(-1)!, record: { id: row.record, collectionId: LIBRARY }, ...named(row.path)!,
         source: { id: row.source, kind: row.kind, path: row.root, file: row.path },
       })),
-      ...kept.map((row) => ({ id: row.id, name: row.name, record: { id: row.record, collectionId: LIBRARY }, mime: row.mime, kind: row.mime === DOCX ? 'word' as const : 'sheet' as const, blob: row.blob })),
+      ...kept.map((row) => ({ id: row.id, name: row.name, record: { id: row.record, collectionId: LIBRARY }, mime: row.mime, kind: KIND_OF.get(row.mime)!, blob: row.blob })),
     ];
   }
 
@@ -238,7 +243,10 @@ export class ReadAgain {
       const now = open.files?.get(name);
       const row = this.store.db.query('SELECT size, mtime FROM mind_files WHERE source_id = ? AND path = ?').get(id, name) as { size: number; mtime: number } | null;
       if (!row || now && (now.size !== row.size || now.mtime !== row.mtime)) continue;
-      yield [file, now ? await now.read().catch(() => null) : null];
+      // Another file in the place of one that was let in is not opened.
+      const same = now && new Allowed(this.store, id).opened(now);
+      if (now && !same) continue;
+      yield [file, same ? await same.read().catch(() => null) : null];
     }
   }
 

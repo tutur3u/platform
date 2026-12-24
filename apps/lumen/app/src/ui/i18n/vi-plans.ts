@@ -26,7 +26,7 @@ export const viPlans: Record<keyof typeof enPlans, string> = {
   'plan.applied': 'Đã tạo {records} bản ghi và {links} liên kết',
   'plan.undo': 'Hoàn tác',
   'plan.undone': 'Đã gỡ các bản ghi mới',
-  'plan.kept': 'Đã giữ {records} bản ghi bạn đã sửa hoặc liên kết và {links} liên kết bạn đã đổi.',
+  'plan.kept': 'Đã giữ {records} bản ghi cùng những gì đã bổ sung và {links} liên kết bạn đã đổi.',
   'plan.open': 'Mở {name}',
   'error.plan_invalid': 'Một số giá trị hoặc liên kết không khớp với các trường của bộ dữ liệu. Hãy kiểm tra rồi thử lại.',
   'error.plan_stale': 'Có thay đổi trong lúc đó. Hãy tải lại cuộc trò chuyện rồi thử lại.',

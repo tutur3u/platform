@@ -38,7 +38,8 @@ test('every file of a pack can be looked at before it is opened, and nothing out
     expect(await s.request(s.of('text', 'tables/beds.csv'))).toEqual({ text: GARDEN['tables/beds.csv'] });
     const { sheets } = await s.request<TablePreview>(s.of('table', 'tables/beds.csv'));
     expect(sheets[0]).toMatchObject({ total: 2, columns: [{ name: 'Bed' }, { name: 'Plant' }, { name: 'Watered' }] });
-    expect((await s.request<{ text: string }>(s.of('text', 'mail/bed.eml'))).text).toContain('Bồn 4 khô.');
+    expect(files.find(({ path }) => path === 'mail/bed.eml')).toMatchObject({ read: true });
+    expect(await s.request(s.of('text', 'mail/bed.eml'))).toEqual({ text: 'From: Lý Mỹ Hạnh <hanh@hopthu.example>\nTo: Garden <board@garden.example>\nSubject: Bồn 4\n\nChào,\nBồn 4 khô.' });
     await expect(s.request(s.of('text', 'plans/bed.png'))).rejects.toThrow('data_file_format');
     await expect(s.request(s.of('table', 'README.txt'))).rejects.toThrow('data_file_format');
     for (const part of ['text', 'file', 'table']) for (const path of ['../manifest.json', '/etc/hosts', 'notes', 'notes/../README.txt', 'garden.zip', '']) await expect(s.request(s.of(part, path))).rejects.toThrow('sample_missing');
@@ -146,13 +147,9 @@ for (const [when, read, described] of [['once it was read', true, {}], ['while i
   });
 }
 
-test('a mail that Lumen does not read shows who wrote to whom, and other words stay as they are', () => {
-  expect(wordsOf('a.EML', Buffer.from(MAIL))).toBe('From: Lý Mỹ Hạnh <hanh@hopthu.example>\nTo: Garden <board@garden.example>\nSubject: Bồn 4\n\nChào,\r\nBồn 4 khô.');
-  const parts = 'Subject: x\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\n';
-  expect(wordsOf('a.eml', Buffer.from(parts))).toBe(parts);
-  expect(wordsOf('a.eml', Buffer.from('no head at all'))).toBe('no head at all');
-  expect(wordsOf('a.log', Buffer.from('Subject: x\n\ny'))).toBe('Subject: x\n\ny');
-  for (const bytes of [[0xff, 0xfe, 1], [65, 0, 66]]) expect(() => wordsOf('a.bin', Buffer.from(bytes))).toThrow('data_file_format');
+test('a file that Lumen does not read shows its words as they are, and one without words is refused', () => {
+  expect(wordsOf(Buffer.from('Subject: x\n\ny'))).toBe('Subject: x\n\ny');
+  for (const bytes of [[0xff, 0xfe, 1], [65, 0, 66]]) expect(() => wordsOf(Buffer.from(bytes))).toThrow('data_file_format');
 });
 
 test('the tree has every file once, in an order a person expects', async () => {

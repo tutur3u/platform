@@ -1,6 +1,8 @@
 import { Archive, ArchiveRestore, Download, Ellipsis, type LucideIcon, Pencil, Pin, PinOff, Trash2, WandSparkles } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
+import { Checkbox } from '@tuturuuu/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@tuturuuu/ui/dialog';
+import { Label } from '@tuturuuu/ui/label';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useQuery } from '@tanstack/react-query';
 import { type ComponentProps, useEffect, useRef, useState } from 'react';
@@ -13,6 +15,8 @@ import type { MessageKey } from '../i18n/en';
 import { settingsQuery } from '../settings-api';
 import { useAnswering } from './conversation-session';
 import { ExportPreview, type JsonExport } from './export-preview';
+import { useChatRecordings } from './kept-recordings';
+import { clock } from './voice-parts';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './single-line-menu';
 
 interface ChatAction {
@@ -96,6 +100,9 @@ export function ChatDialogs() {
   // Lumen also writes answers that no window watches, and deleting the chat ends them.
   const here = useAnswering();
   const answers = useQuery({ queryKey: ['answers'], queryFn: () => api<RunningAnswer[]>('/api/answers'), enabled: Boolean(deleting), staleTime: 0 }).data;
+  const [withSounds, setWithSounds] = useState(true);
+  useEffect(() => { if (deleting) setWithSounds(true); }, [deleting]);
+  const { sounds, looking, unread } = useChatRecordings(named.current?.id ?? '', Boolean(deleting));
   const writing = here.some(({ id }) => id === named.current?.id)
     || Boolean(answers?.some(({ chat, state }) => chat === named.current?.id && (state === 'waiting' || state === 'writing')));
   const latest = useRef({ errorMessage, nameAnew, archive });
@@ -120,9 +127,15 @@ export function ChatDialogs() {
           <DialogDescription>{t('chat.deleteBody')}</DialogDescription>
           <p className="line-clamp-2 font-medium text-sm wrap-anywhere">{named.current?.title || t('chat.untitled')}</p>
           {writing && <p className="text-sm" role="status">{t('chat.deleteWriting')}</p>}
+          {sounds.length > 0 && (
+            <div className="flex items-center gap-2">
+              <Checkbox id="chat-sounds" checked={withSounds} onCheckedChange={(value) => setWithSounds(value === true)} />
+              <Label htmlFor="chat-sounds">{t('kept.withChat', { n: sounds.length, time: clock(sounds.reduce((sum, { seconds }) => sum + seconds, 0)) })}</Label>
+            </div>
+          )}
           <DialogFooter>
             <Button variant="outline" onClick={() => askForChat()}>{t('app.cancel')}</Button>
-            <Button variant="destructive" onClick={() => { if (deleting) remove.mutate(deleting); askForChat(); }}>{t('app.delete')}</Button>
+            <Button variant="destructive" disabled={looking} onClick={() => { if (deleting) remove.mutate({ ...deleting, sounds: unread || (withSounds && sounds.length > 0) }); askForChat(); }}>{t('app.delete')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

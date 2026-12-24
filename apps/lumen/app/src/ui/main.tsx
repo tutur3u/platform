@@ -6,7 +6,7 @@ import { TooltipProvider } from '@tuturuuu/ui/tooltip';
 import { createRoot } from 'react-dom/client';
 import { adoptToken, ApiError } from './api';
 import { followChatPage } from './chat-early';
-import { keepUnsent, unsentAlone, unsentFiles, unsentWords } from './components/conversation-session';
+import { keepUnsent, unsentFiles, unsentTags, unsentWords } from './components/conversation-session';
 import { errorNow, I18nProvider, textNow } from './i18n';
 import { loadPages } from './lib/load-pages';
 import { elsewhere, justStarted } from './lib/start-page';
@@ -39,7 +39,7 @@ startTitleHints();
 startTabFocus();
 startGrowing();
 // Words typed for a chat that never came wait in the next new one.
-followChatPage(router, (words) => keepUnsent(addWritten(unsentWords(), words), unsentFiles(), unsentAlone()));
+followChatPage(router, (words) => keepUnsent(addWritten(unsentWords(), words), unsentFiles(), unsentTags()));
 
 const queryClient = new QueryClient({
   defaultOptions: {

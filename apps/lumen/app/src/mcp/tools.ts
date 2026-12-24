@@ -1,9 +1,12 @@
 import { ReviewService } from '../review/service';
 import { KINDS } from '../review/types';
 import { z } from 'zod';
+import { usedKeys } from '../actions/fields';
 import { VERSION } from '../app';
 import { HistoryStore } from '../data/history';
 import { RELATIONSHIP_LABEL_MAX } from '../db/relationships';
+import type { Collection, Store } from '../db/store';
+import { fieldKey } from '../domain/field-keys';
 import type { Field } from '../domain/fields';
 import { fieldSchema, LIMITS, RECORD_ID } from '../domain/fields';
 import { LumenError } from '../errors';
@@ -47,6 +50,19 @@ function checkKeys(schema: Field[], values: Record<string, unknown>) {
   }
 }
 
+/** A new field must not show the values of a removed one. The refusal names a key that is free for each that is not. */
+function checkNewKeys(store: Store, { id, fields: present }: Collection, added: readonly Field[]) {
+  const here = new Set(present.map(({ key }) => key));
+  const used = new Set(usedKeys(store, id));
+  const taken = new Set([...here, ...used, ...added.map(({ key }) => key)]);
+  const instead = added.filter(({ key }) => used.has(key) && !here.has(key)).map(({ key }) => {
+    const free = fieldKey(key, taken);
+    taken.add(free);
+    return `${free} instead of ${key}`;
+  });
+  if (instead.length) throw new LumenError('field_key_used', 409, `The key of a removed field cannot be used again, because its old values would show in the new field. Use ${instead.join(', ')}.`);
+}
+
 function tool<S extends z.ZodRawShape>(
   name: string, scope: Scope, description: string, shape: S,
   execute: (context: Context, input: z.output<ReturnType<typeof z.strictObject<S>>>) => unknown,
@@ -87,10 +103,11 @@ const registry = [
       current(store.getCollection(input.collectionId).updatedAt, input.updatedAt);
       return store.renameCollection(input.collectionId, input.name);
     }),
-  tool('fields_add', 'write', 'Append new fields to a dataset without replacing existing field definitions.', { collectionId: id, updatedAt, fields },
+  tool('fields_add', 'write', 'Append new fields to a dataset without replacing existing field definitions. The key of a removed field is refused, and the answer names a free one.', { collectionId: id, updatedAt, fields },
     ({ store }, input) => {
       const collection = store.getCollection(input.collectionId);
       current(collection.updatedAt, input.updatedAt);
+      checkNewKeys(store, collection, input.fields);
       return store.updateFields(collection.id, [...collection.fields, ...input.fields]);
     }),
   tool('records', 'read', 'List or search record values in one collection, newest first. A search ignores accents and puts matches with the accents as typed first. Default limit 10. Reduce limit for large rows.',
@@ -237,7 +254,8 @@ function relationshipId(value: unknown): string | undefined {
 
 export function failure(error: unknown): ToolResult {
   const code = error instanceof LumenError && /^[a-z_]{1,64}$/.test(error.code) ? error.code : 'operation_failed';
-  return { ...result({ error: code, ...(code === 'text_hidden' && { reason: 'This text was partly hidden when it was read, so saving it would replace the original.' }) }), isError: true };
+  return { ...result({ error: code, ...(code === 'text_hidden' && { reason: 'This text was partly hidden when it was read, so saving it would replace the original.' }),
+    ...(code === 'field_key_used' && { reason: (error as LumenError).detail }) }), isError: true };
 }
 
 export function toolset(access: Access, run: RunInProject) {

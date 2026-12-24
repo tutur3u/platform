@@ -4,11 +4,12 @@ import { leaveDraft, ownsDraft, rememberConversation } from '../lib/chat-entry';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, RotateCcw } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
-import { ApiError } from '../api';
+import { ApiError, api } from '../api';
 import { chatRoute } from '../router';
 import { carrySpoken, forgetSpoken, spokenWords } from '../spoken';
 import { chatQuery, removalChannel } from '../chat-api';
 import { chatLoads, noChat } from '../chat-early';
+import type { MindStatus } from '../../mind/types';
 import { mindStatusQuery } from '../mind-api';
 import { useI18n } from '../i18n';
 import { useCreateChat } from './chat-list';
@@ -16,8 +17,23 @@ import { ChatThreadView } from './chat-thread';
 import { ConversationHero } from './conversation-empty';
 import { TypingDots } from './conversation-pending';
 import { useConversationPreferences } from './conversation-preferences';
+import { askedWords, dropAsks } from '../lib/ask-drafts';
 import { forgetUnread, heldSession, keepUnsent, keepUnsentFiles } from './conversation-session';
 import { preloadMarkdown } from './markdown';
+
+/**
+ * Chats last seen without a message, and the start of Lumen they lived in. They end with it, although nobody deleted them.
+ * Kept here because the page and its data go away while Lumen does not answer.
+ */
+const blank = new Map<string, string>();
+
+/** What was typed and said in a chat that goes away unsent waits for the next new one. */
+function handOn(chat: string) {
+  const session = heldSession(chat);
+  keepUnsent(session?.words() ?? '', session?.files(), session?.tags());
+  session?.drop();
+  carrySpoken(chat);
+}
 
 /** The open thread; the thread list lives in the shell's sidebar while Chat is open. */
 export function ChatView() {
@@ -43,12 +59,9 @@ function Conversation({ thread, draftLink }: { thread?: string; draftLink: boole
       // React may immediately remount the effect in Strict Mode, and a first reply turns the draft into a chat.
       queueMicrotask(() => {
         if (mounted.current) return;
-        const session = heldSession(thread);
         // Lumen is still writing here; the chat stays until its reply is seen.
-        if (session?.busy) return;
-        keepUnsent(session?.words() ?? '', session?.files(), session?.tagged);
-        session?.drop();
-        carrySpoken(thread);
+        if (heldSession(thread)?.busy) return;
+        handOn(thread);
         leaveDraft(thread);
       });
     };
@@ -67,8 +80,10 @@ function Conversation({ thread, draftLink }: { thread?: string; draftLink: boole
     const session = heldSession(id);
     // Another window deleted the chat. Its words are shown below, and files that wait here go to the next new chat.
     if (id === thread) keepUnsentFiles(session?.files().filter(({ record }) => !record) ?? []);
-    if (id === thread) setRecovery({ text: [session?.words(), spokenWords(id)].filter(Boolean).join('\n\n') });
+    if (id === thread) setRecovery({ text: [session?.words(), askedWords(id), spokenWords(id)].filter(Boolean).join('\n\n') });
     session?.drop();
+    // Also for a chat this window holds nothing else of.
+    dropAsks(id);
     forgetUnread([id]);
     forgetSpoken(id, (words) => { if (id === thread) setRecovery((now) => now && { text: [now.text, words].filter(Boolean).join('\n\n') }); });
     // A removal is final even if this tab cannot reach the server to refetch.
@@ -77,9 +92,31 @@ function Conversation({ thread, draftLink }: { thread?: string; draftLink: boole
     client.removeQueries({ queryKey: ['studio', 'chat', id] });
     void client.invalidateQueries({ queryKey: ['chats'] });
   }, [client, thread]);
+  const run = detail.data?.turns.length ? '' : detail.data?.run;
   useEffect(() => {
-    if (thread && missing && !recovery && (!draftLink || owned)) forget(thread);
-  }, [forget, thread, missing, recovery, draftLink, owned]);
+    if (!thread || run === undefined) return;
+    if (run) blank.set(thread, run); else blank.delete(thread);
+  }, [thread, run]);
+  useEffect(() => {
+    if (!thread || !missing || recovery || (draftLink && !owned)) return;
+    const before = blank.get(thread);
+    if (!before || erased) return forget(thread);
+    let here = true;
+    const look = async () => {
+      const status = await api<MindStatus>('/api/mind/status').catch(() => undefined);
+      if (!here) return;
+      // Nothing is forgotten or handed on before Lumen says which of the two it is.
+      if (!status) return void setTimeout(look, 1_000);
+      client.setQueryData(mindStatusQuery.queryKey, status);
+      if (status.run === before || status.erased.chats.includes(thread)) return forget(thread);
+      // Lumen started again and nobody deleted this chat. What was typed and said in it waits for the next new one.
+      handOn(thread);
+      forgetUnread([thread]);
+      void navigate({ to: '/chat', search: { empty: true }, replace: true });
+    };
+    void look();
+    return () => { here = false; };
+  }, [client, forget, navigate, thread, missing, recovery, draftLink, owned, erased]);
   const abandoned = draftLink && !owned && (missing || detail.data?.turns.length === 0);
   const current = missing || recovery || abandoned ? undefined : detail.data;
   useEffect(() => {

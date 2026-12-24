@@ -1,3 +1,6 @@
+import { writtenIn } from '../chat-asks/words';
+import { withoutTagged } from '../chat-tags/names';
+import { notesOf } from '../chat-tags/note';
 import type { Store } from '../db/store';
 import { LumenError } from '../errors';
 import { questionLanguage } from '../generate/ask-totals';
@@ -41,7 +44,8 @@ export function titleFrom(reply: string) {
 /**
  * What the model gets. Turns stay out by the same rules as in the next question: a name must not say again what a deleted
  * record said, and in a chat that is held to its datasets nothing of a record outside. The rest is what that question would
- * send to this model anyway, and less of it.
+ * send to this model anyway, and less of it. What was tagged was chosen for an answer and not for this: no name of it goes
+ * along, and no answer that had something tagged in front of its model, in whatever chat.
  */
 function whatWasSaid(store: Store, thread: ChatThread, linked: LinkedYes, count?: number) {
   const turns = chatTurns(store, thread.id).slice(0, count);
@@ -49,10 +53,15 @@ function whatWasSaid(store: Store, thread: ChatThread, linked: LinkedYes, count?
   const links = reachOf(scope, linkedStill(store, thread.id, linked));
   const access = () => recordAccess(store, { scope, links }, undefined, sentThrough(turns));
   const quiet = quietTurns(store, access).of(turns, access());
+  const asked = withoutTagged(store, turns);
+  const own = withoutTagged(store, turns.map((turn) => ({ question: writtenIn(turn), activity: turn.activity })));
   const sayable = scope.kind === 'collections' && links === 'inside'
-    ? withoutOutside(store, scope.ids, turns.flatMap(({ question }, at) => quiet[at] === 'all' ? [] : [question]).join('\n')) : (text: string) => text;
-  const said = turns.flatMap(({ question, answer }, at) => quiet[at] === 'all' ? []
-    : [{ question: redactStoredText(sayable(question).slice(0, READ.question)), ...(quiet[at] === 'none' && { answer: redactStoredText(sayable(answer).slice(0, READ.answer)) }) }]);
+    ? withoutOutside(store, scope.ids, own.filter((_, at) => quiet[at] !== 'all').join('\n')) : (text: string) => text;
+  const first = turns.findIndex(({ activity }) => notesOf(activity).length);
+  // An answer to a card repeats the words of the message with that card, so it goes by the rule for answers.
+  const words = asked.map((text, at) => first >= 0 && at > first && turns[at]!.activity?.answers ? own[at]! : text);
+  const said = turns.flatMap(({ answer }, at) => quiet[at] === 'all' || !/[\p{L}\p{N}]/u.test(words[at]!) ? []
+    : [{ question: redactStoredText(sayable(words[at]!).slice(0, READ.question)), ...(quiet[at] === 'none' && (first < 0 || at < first) && { answer: redactStoredText(sayable(answer).slice(0, READ.answer)) }) }]);
   return { count: turns.length, said: said.filter((_, at) => at < READ.first || at >= said.length - READ.last) };
 }
 
@@ -90,7 +99,7 @@ export async function newTitle(store: Store, chats: ChatStore, generation: Gener
   };
   const place = placeOf(store, thread.provider, thread.model ?? '', generation.describe(thread.provider)?.local ?? false);
   // As with suggestions somebody asks for: it is one of the day's requests, and the cost limit for the background does not stop it.
-  const request = day?.counting({ place, cost: false });
+  const request = day?.counting({ provider: thread.provider, model: thread.model ?? '', place }, { cost: false });
   // Right before sending: getting there can take minutes, while the system asks for the saved key.
   const kept = () => { sameModel(chats.get(id)); sameWords(); };
   const language = questionLanguage(said.slice(-3).map(({ question }) => question).join('\n'), locale);

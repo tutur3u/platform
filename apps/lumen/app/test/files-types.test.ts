@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { cleanName, FILE_LIMITS, pictureSize, typeOfFile } from '../src/chat-files/types';
-import { DOCX, PPTX, XLSX } from '../src/data/office-types';
+import { MAIL } from '../src/data/mail-notes';
+import { DOCX, EPUB, ODP, ODS, ODT, PPTX, RTF, XLSX } from '../src/data/office-types';
 import { gif, gifWith, jpeg, png, webp } from './picture-files';
 
 const text = (value: string) => new TextEncoder().encode(value);
@@ -36,9 +37,16 @@ test('every other file is named for what it is, or refused with the reason', () 
   expect(typeOfFile('a.docx', text('PK\x03\x04…'))).toEqual({ kind: 'word', mime: DOCX });
   expect(typeOfFile('a.xlsx', text('PK\x03\x04…'))).toEqual({ kind: 'sheet', mime: XLSX });
   expect(typeOfFile('a.pptx', text('PK\x03\x04…'))).toEqual({ kind: 'slides', mime: PPTX });
+  expect(typeOfFile('a.odt', text('PK\x03\x04…'))).toEqual({ kind: 'word', mime: ODT });
+  expect(typeOfFile('a.ods', text('PK\x03\x04…'))).toEqual({ kind: 'sheet', mime: ODS });
+  expect(typeOfFile('a.rtf', text('{\\rtf1 x}'))).toEqual({ kind: 'word', mime: RTF });
+  expect(typeOfFile('a.odp', text('PK\x03\x04…'))).toEqual({ kind: 'slides', mime: ODP });
+  expect(typeOfFile('a.epub', text('PK\x03\x04…'))).toEqual({ kind: 'word', mime: EPUB });
   expect(typeOfFile('notes.md', text('# Hello'))).toEqual({ kind: 'text', mime: 'text/markdown' });
+  expect(typeOfFile('a.EML', text('From: Lan'))).toEqual({ kind: 'mail', mime: MAIL });
+  expect(typeOfFile('a.eml', text('MZ\0'))).toBe('files.damaged');
   expect(typeOfFile('a.html', text('<script>alert(1)</script>'))).toEqual({ kind: 'text', mime: 'text/html' });
-  for (const name of ['a.pdf', 'a.docx', 'a.xlsx', 'a.pptx', 'a.png', 'a.jpg']) expect(typeOfFile(name, text('MZ not that'))).toBe('files.damaged');
+  for (const name of ['a.pdf', 'a.docx', 'a.xlsx', 'a.pptx', 'a.odt', 'a.ods', 'a.rtf', 'a.odp', 'a.epub', 'a.png', 'a.jpg']) expect(typeOfFile(name, text('MZ not that'))).toBe('files.damaged');
   for (const name of ['a.svg', 'a.exe', 'a.docm', 'a.xlsm', 'a.pptm', 'a.avi', 'a.tiff', 'noending', 'a.']) expect(typeOfFile(name, text('<svg onload="alert(1)">'))).toBe('files.unknown');
   for (const name of ['a.doc', 'a.xls', 'a.ppt']) expect(typeOfFile(name, text('x'))).toBe('files.old');
   expect(typeOfFile('a.zip', text('PK\x03\x04'))).toBe('files.zip');

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { keepSchema } from '../chat-changes/added-since';
 import type { RelationshipStore } from '../db/relationships';
 import type { Store } from '../db/store';
 import { LumenError } from '../errors';
@@ -28,7 +29,7 @@ const version = { id: z.uuid(), revision: z.number().int().positive() };
 const actionSchema = z.discriminatedUnion('action', [
   z.strictObject({ ...version, action: z.literal('review'), draft: draftSchema }),
   z.strictObject({ ...version, action: z.literal('apply'), confirmed: z.literal(true) }),
-  z.strictObject({ ...version, action: z.literal('undo') }),
+  z.strictObject({ ...version, action: z.literal('undo'), keep: keepSchema.optional() }),
   z.strictObject({ ...version, action: z.literal('cancel') }),
 ]);
 type Row = { state: string; fingerprint: string; updated_at: number };
@@ -163,7 +164,7 @@ export class PlanService {
       }
       if (input.action === 'undo') {
         if (plan.status !== 'applied') throw stale();
-        const result = undoPlan(this.store, this.relationships, plan);
+        const result = undoPlan(this.store, this.relationships, plan, input.keep);
         return this.save({ ...plan, status: 'undone', result });
       }
       if (!plan.draft || (plan.status !== 'review' && plan.status !== 'ready')) throw stale();

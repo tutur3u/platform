@@ -2,6 +2,7 @@ import { afterEach, expect, test } from 'bun:test';
 import { mkdirSync, realpathSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openApp } from '../src/app';
+import { MAIL_NOTES } from '../src/data/mail-notes';
 import { fileTopics, foundIn } from '../src/mind/file-topics';
 import { topics } from '../src/mind/terms';
 import { memoryKeychain, temporaryHome } from './helpers';
@@ -22,6 +23,9 @@ test('an email is about what it says, not about its addresses, its people or its
   const found = fileTopics(mail, 'mail/1.eml', nobody).join(' ').toLowerCase();
   expect(found).toContain('cold room');
   expect(found).not.toMatch(/mira|example|northwind/);
+  // And not about the words that Lumen adds to it.
+  const added = `From: (not given)\nNote: ${Object.values(MAIL_NOTES).join(' ')}\nSubject: Harvest\nAttachments: plan.pdf (not read), list.pdf (not read)\n\nThe harvest. [Picture: Harvest] [Picture: Harvest]`;
+  expect(fileTopics(added, 'mail/2.eml', nobody)).toEqual(['Harvest']);
 });
 
 test('a person in the contacts is no topic, and a word that only holds the name is', () => {

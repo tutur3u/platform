@@ -1,6 +1,7 @@
 import { LIVE_OUTPUT_RATE } from '../../voice/types';
 import { ApiError } from '../api';
 import { reader } from '../reader';
+import { keptPlayer } from './kept-player';
 import { type Instead, openChosen } from './microphones';
 import { decodePcm, loudness, Resampler } from './voice-pcm';
 
@@ -31,6 +32,7 @@ export async function openMicrophone(context: AudioContext, signal: AbortSignal,
 }): Promise<Microphone> {
   // The microphone would hear a message that is being read aloud.
   reader.stop();
+  keptPlayer.stop();
   let stream: MediaStream;
   let instead: Instead | undefined;
   try {
@@ -168,7 +170,7 @@ export const openWindows = (): Element[] => [...document.querySelectorAll('[role
 
 /**
  * Runs `stop` when the page is hidden or left, or another window opens over it, so the microphone never stays on out
- * of sight, and when a message begins to be read aloud, before its first sound.
+ * of sight, and when a message begins to be read aloud or a recording to play, before its first sound.
  */
 export function whenHidden(stop: (why: 'hidden' | 'covered') => void) {
   const leave = () => stop('hidden');
@@ -183,9 +185,9 @@ export function whenHidden(stop: (why: 'hidden' | 'covered') => void) {
   watch.observe(document.body, { childList: true, subtree: true, attributeFilter: ['role', 'data-state'] });
   document.addEventListener('visibilitychange', hidden);
   window.addEventListener('pagehide', leave);
-  const unread = reader.subscribe(() => { if (reader.current() && reader.current()!.state !== 'paused') leave(); });
+  const unread = [reader, keptPlayer].map((sound) => sound.subscribe(() => { if (sound.current() && sound.current()!.state !== 'paused') leave(); }));
   return () => {
-    unread();
+    for (const end of unread) end();
     watch.disconnect();
     document.removeEventListener('visibilitychange', hidden);
     window.removeEventListener('pagehide', leave);

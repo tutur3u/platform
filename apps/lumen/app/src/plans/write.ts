@@ -1,3 +1,5 @@
+import type { Keep } from '../chat-changes/added-since';
+import { undoEntries } from '../chat-changes/undo-created';
 import type { RelationshipStore } from '../db/relationships';
 import type { Store } from '../db/store';
 import { stale, type PlanContext } from './context';
@@ -32,11 +34,11 @@ export function createPlanRecords(
   return { records, links };
 }
 
-export function undoPlan(store: Store, relationships: RelationshipStore, plan: Plan): PlanResult {
+/** Takes back what was created. An entry that got something since stays, and Undo first says what that is. */
+export function undoPlan(store: Store, relationships: RelationshipStore, plan: Plan, keep: Keep = {}): PlanResult {
   const { result, draft } = plan;
   if (!draft || !result) throw stale();
   let keptLinks = 0;
-  let keptRecords = 0;
   for (const [index, entry] of result.links.entries()) {
     const link = relationships.find(entry.id);
     if (link?.status !== 'active') continue;
@@ -46,20 +48,6 @@ export function undoPlan(store: Store, relationships: RelationshipStore, plan: P
     }
     relationships.remove(entry.id);
   }
-  for (const { id, ref, updatedAt } of result.records) {
-    if (!store.links.describe(id)) continue;
-    const record = store.getRecord(id);
-    const proposed = draft.records.find((item) => item.ref === ref);
-    const linked = store.db.query(`SELECT 1 FROM record_relationships
-      WHERE status = 'active' AND (source_id = ? OR target_id = ?) LIMIT 1`).get(id, id)
-      || store.db.query('SELECT 1 FROM links WHERE source_id = ? OR target_id = ? LIMIT 1').get(id, id);
-    if (!proposed || linked || record.updatedAt !== updatedAt || record.collectionId !== proposed.collectionId
-      || Object.entries(proposed.data).some(([key, value]) => record.data[key] !== value)
-      || Object.keys(record.data).some((key) => !Object.hasOwn(proposed.data, key) && record.data[key] !== null)) {
-      keptRecords++;
-      continue;
-    }
-    store.deleteRecord(id);
-  }
-  return { ...result, keptLinks, keptRecords };
+  const kept = undoEntries(store, relationships, result.records.map(({ id }) => id), keep);
+  return { ...result, keptLinks, keptRecords: kept.length };
 }

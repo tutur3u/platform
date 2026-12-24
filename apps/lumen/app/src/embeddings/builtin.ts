@@ -1,5 +1,5 @@
 import { standalone } from '../standalone';
-import { statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { LlamaEmbeddingContext } from 'node-llama-cpp';
 import { LumenError } from '../errors';
@@ -17,9 +17,12 @@ export class BuiltinEmbeddings {
   private readonly path: string;
   private context?: Promise<LlamaEmbeddingContext>;
 
-  constructor(home: string) {
-    this.directory = join(home, 'models');
-    this.path = join(this.directory, `${GEMMA.model}-${GEMMA.artifact.digest.slice(0, 12)}.gguf`);
+  /** `shared` is the first project's folder. One copy there serves every project, except those that already have their own. */
+  constructor(home: string, shared = home) {
+    const name = `${GEMMA.model}-${GEMMA.artifact.digest.slice(0, 12)}.gguf`;
+    const own = join(home, 'models');
+    this.directory = existsSync(join(own, name)) ? own : join(shared, 'models');
+    this.path = join(this.directory, name);
   }
 
   get downloaded() {

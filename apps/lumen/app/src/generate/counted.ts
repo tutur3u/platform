@@ -1,3 +1,4 @@
+import { LumenError } from '../errors';
 import { replyTokens } from '../llm/reply-room';
 import type { ReplyFormat } from './types';
 
@@ -13,6 +14,9 @@ export interface Counted { charged?: Charged; hold?: Hold; /** It found no conne
 const REFUSED = new Set(['provider_auth', 'provider_rate_limited', 'provider_model_not_found', 'provider_rejected']);
 /** What a request without known usage comes to. A service that refused it does not charge for it. After any other failure it may. */
 export const unknownCost = (errorCode?: string) => errorCode && REFUSED.has(errorCode) ? 0 : null;
+
+/** Whether the service turned the request down with an error answer, so that no reply ever began. */
+export const turnedDown = (error: unknown) => error instanceof LumenError && /^HTTP [45]\d\d$/.test(error.detail ?? '');
 
 /** Adds the count to the last check before each try leaves. The first try counts the request, whatever becomes of it. */
 export function holding(still: () => void, { hold, charged, unsent }: Counted, most: () => number | null) {

@@ -1,5 +1,7 @@
 import { wordsOf } from '../chat/quotes';
 import { chatTurns, givenOf, idsOf } from '../chat/given';
+import { notesOf } from '../chat-tags/note';
+import type { TagNote } from '../chat-tags/sent';
 import type { Store, StoredRecord } from '../db/store';
 import { type RecordData, relationIds } from '../domain/fields';
 import { plainWords } from '../find/match';
@@ -68,7 +70,7 @@ class Lost {
  * works at a place is not true any more because the place is still there. A short answer can leave that to the question.
  *
  * In a chat that is held to its datasets, an answer that was written with more than those in front of the model stays out
- * whatever it says, see `heldTo`.
+ * whatever it says, see `heldTo`. The same goes for one that had something tagged from outside, and those after it in that chat.
  *
  * The question stays when only its answer goes, as the next one can refer to it. It goes too when it gives a lost value or
  * the name of something that is gone, although the person may have typed it, or when the turn was marked after deleting for good.
@@ -91,6 +93,8 @@ function reader(store: Store, turns: readonly EarlierTurn[], access: RecordAcces
   const old = oldValues(store, turns);
   /** Records an answer was written with that are still there, but outside of what the chat is limited to now. */
   const outside = new Set<string>();
+  /** What was tagged so far. Every later answer of the chat had it in front of the model too. */
+  const tagged: TagNote[] = [];
   const memory = store.db.query('SELECT 1 FROM studio_entries WHERE id = ?');
   const datasetOf = store.db.query('SELECT collection_id AS id FROM records WHERE id = ?');
   const lose = (id: string) => { if (!lost.has(id)) { lost.add(id); gone.add(texts.ever(id), texts.names(id)); } };
@@ -189,8 +193,9 @@ function reader(store: Store, turns: readonly EarlierTurn[], access: RecordAcces
     const recalled = turn.activity?.recalled;
     const sent = new Map(given?.records.map(({ id, version }) => [id, version]));
     const about = new Set(idsOf(recalled?.about));
+    tagged.push(...notesOf(turn.activity));
     /** Whether the request could not name this record at all, as links were not followed out of the datasets it was limited to. */
-    const unnamed = (id: string) => { const dataset = given?.within && datasetOf.get(id) as { id: string } | null; return Boolean(dataset && !idsOf(given.within).includes(dataset.id)); };
+    const unnamed = (id: string) => { const dataset = given?.within && datasetOf.get(id) as { id: string } | null; return Boolean(dataset && (!idsOf(given.within).includes(dataset.id) || idsOf(given.tagged).includes(dataset.id))); };
     for (const id of new Set([...sent.keys(), ...given?.named ?? [], ...turn.sources.map((source) => source.id), ...idsOf(recalled?.records), ...about])) {
       const record = access.read(id);
       if (!record) {
@@ -223,11 +228,13 @@ function reader(store: Store, turns: readonly EarlierTurn[], access: RecordAcces
     }
     const held = old(turn);
     for (const { id, version } of held) { const record = access.read(id); if (record) outgrown(record, version); else lose(id); }
-    if (unknown || turn.activity?.unread === true || access.elsewhere(turn.question)) return 'all';
+    // An answer to a card repeats the words of the message with that card, so it goes by the datasets and tags that one was written with too.
+    const card = turn.activity?.answers && turns[index - 1];
+    if (unknown || turn.activity?.unread === true || access.elsewhere(turn.question) || (card && (!access.heldTo(givenOf(card.activity)) || access.apart(givenOf(card.activity), tagged)))) return 'all';
     // What was seen in a picture, or in a file that went as it is, stands in no record, like what a memory said.
     const forgotten = idsOf(recalled?.saved).some((id) => memory.get(id) === null) || [...idsOf(turn.activity?.page?.seen), ...idsOf(turn.activity?.page?.whole)].some((id) => !access.read(id));
     const asksOld = superseded(turn, at, 'question');
-    const out = asksOld || !access.heldTo(given?.within) || forgotten || held.length > 0 || turn.activity?.unread === 'answer' || turn.sources.some(({ id }) => !access.read(id))
+    const out = asksOld || !access.heldTo(given) || access.apart(given, tagged) || forgotten || held.length > 0 || turn.activity?.unread === 'answer' || turn.sources.some(({ id }) => !access.read(id))
       || access.elsewhere(turn.answer)
       // It can repeat what an older chat said, which goes by the same rules.
       || (Array.isArray(recalled?.chats) && recalled.chats.some(({ chat, turn: id }) => older(chat, id, at)))

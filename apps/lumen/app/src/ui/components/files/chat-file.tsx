@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { AudioLines, FileSpreadsheet, FileText, FileType, ImageIcon, Presentation, RotateCcw, TextQuote, Video, X } from '@tuturuuu/icons/lucide';
+import { AudioLines, FileSpreadsheet, FileText, FileType, ImageIcon, Mail, Presentation, RotateCcw, TextQuote, Video, X } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useState } from 'react';
@@ -15,7 +15,7 @@ import { filesize } from '../local-job-progress';
 import { canShow, FilePreview } from './file-preview';
 import './files.css';
 
-const MARKS = { picture: ImageIcon, pdf: FileType, word: FileText, sheet: FileSpreadsheet, slides: Presentation, text: FileText, audio: AudioLines, video: Video };
+const MARKS = { picture: ImageIcon, pdf: FileType, word: FileText, sheet: FileSpreadsheet, slides: Presentation, mail: Mail, text: FileText, audio: AudioLines, video: Video };
 
 /** What is known about a file, whether it waits here or was saved long ago. */
 function useFile(file: ChatFile) {
@@ -74,6 +74,7 @@ export function FilesRow({ files, reading, provider, model, blocked, onRemove, b
       {(blocked || most) && files.length > 0 ? <p role="alert" className="chat-files-note">{t(blocked ? 'files.scope' : 'files.tooMany')}</p>
         : <p role={failed ? 'alert' : undefined} className="chat-files-note">{reading ? t('files.wait') : goes ? goesWords(goes, t, language) : failed ? t('files.goesUnknown') : ''}</p>}
       {details && <details className="chat-files-note"><summary>{t('files.goesDetails')}</summary>{details}</details>}
+      {!reading && goes && files.map((file, at) => goes.files[at]?.changed && <p key={file.id} className="chat-files-note">{t('files.changed', { name: file.name })}</p>)}
       {long.map((file) => <p key={file.id} className="chat-files-note">{t('files.reads', { name: file.name, n: LIMITS.longtext.toLocaleString(language), all: file.chars!.toLocaleString(language) })}</p>)}
       <FilePreview file={open} close={() => setOpen(undefined)} />
     </div>

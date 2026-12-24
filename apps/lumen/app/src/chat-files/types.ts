@@ -1,4 +1,5 @@
-import { DOCX, OLD_OFFICE, PPTX, XLSX } from '../data/office-types';
+import { MAIL } from '../data/mail-notes';
+import { DOCX, EPUB, ODP, ODS, ODT, OLD_OFFICE, PPTX, RTF, XLSX } from '../data/office-types';
 import { isMediaName, mediaMime } from './media';
 
 /** What one question takes, and what is drawn. Each limit is named when it is reached. */
@@ -12,7 +13,7 @@ export const FILE_LIMITS = {
   side: 16_384,
 } as const;
 
-export type FileKind = 'picture' | 'pdf' | 'word' | 'sheet' | 'slides' | 'text' | 'audio' | 'video';
+export type FileKind = 'picture' | 'pdf' | 'word' | 'sheet' | 'slides' | 'mail' | 'text' | 'audio' | 'video';
 export interface FileType { kind: FileKind; mime: string }
 
 /** The original of a record, as a preview needs it. */
@@ -43,8 +44,15 @@ export type FileProblem = 'files.tooBig' | 'files.empty' | 'files.unknown' | 'fi
 const TEXT: Record<string, string> = {
   txt: 'text/plain', md: 'text/markdown', markdown: 'text/markdown', csv: 'text/csv', json: 'application/json', html: 'text/html', htm: 'text/html',
   log: 'text/plain', tsv: 'text/plain', yaml: 'text/plain', yml: 'text/plain', xml: 'text/plain', srt: 'text/plain', vtt: 'text/plain',
+  eml: MAIL,
 };
-const OFFICE: Record<string, FileType> = { docx: { kind: 'word', mime: DOCX }, xlsx: { kind: 'sheet', mime: XLSX }, pptx: { kind: 'slides', mime: PPTX } };
+const OFFICE: Record<string, FileType> = {
+  docx: { kind: 'word', mime: DOCX }, xlsx: { kind: 'sheet', mime: XLSX }, pptx: { kind: 'slides', mime: PPTX },
+  odt: { kind: 'word', mime: ODT },
+  ods: { kind: 'sheet', mime: ODS },
+  odp: { kind: 'slides', mime: ODP },
+  epub: { kind: 'word', mime: EPUB },
+};
 const PICTURES = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif']);
 
 const is = (bytes: Uint8Array, at: number, text: string) => [...text].every((letter, index) => bytes[at + index] === letter.charCodeAt(0));
@@ -139,12 +147,13 @@ export function typeOfFile(name: string, bytes: Uint8Array): FileType | FileProb
   if (extension === 'pdf') return 'files.damaged';
   if (extension === 'zip') return 'files.zip';
   if (OLD_OFFICE.has(extension)) return 'files.old';
+  if (extension === 'rtf') return is(bytes, 0, '{\\rtf') ? { kind: 'word', mime: RTF } : 'files.damaged';
   const office = OFFICE[extension];
   if (office) return is(bytes, 0, 'PK\x03\x04') ? office : 'files.damaged';
   const text = TEXT[extension];
   if (!text) return 'files.unknown';
   // A program under the name of a text.
-  return bytes.subarray(0, 8_192).includes(0) ? 'files.damaged' : { kind: 'text', mime: text };
+  return bytes.subarray(0, 8_192).includes(0) ? 'files.damaged' : { kind: text === MAIL ? 'mail' : 'text', mime: text };
 }
 
 /** Whether a file of this name and size can be kept, before it is opened. Its first bytes still decide. */
@@ -182,8 +191,8 @@ export interface PicturesTold extends Omit<PicturesTo, 'takes'> { whole?: string
 export interface Goes {
   /** Everybody outside this computer who gets it. Empty when it stays here. */
   receivers: Receiver[];
-  /** `native`: a file that some models take as it is, and whether the one that answers gets it so. */
-  files: { picture: boolean; part: Part; native?: { kind: Native; goes: boolean } }[];
+  /** `native`: a file that some models take as it is, and whether the one that answers gets it so. `changed`: its record stands for another file than when the question was first asked. */
+  files: { picture: boolean; part: Part; native?: { kind: Native; goes: boolean }; changed?: true }[];
   /** A model with a saved key that would take the files this one cannot. */
   other?: string;
   /** Absent when nothing is among them that goes as the file itself, or the model that answers cannot look at a picture. */

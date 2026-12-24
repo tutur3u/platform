@@ -11,6 +11,7 @@ import { useSettingsNavigation } from '../settings-navigation';
 import { type ChangeWords, useChangeWords } from './chat-change-words';
 import { useDates } from './date-text';
 import { PlanCard, usePlanTitle } from './plan-card';
+import { addedIn, UndoKept } from './undo-kept';
 import './chat-change-card.css';
 
 type Changes = ReturnType<typeof useTurnChanges>;
@@ -70,7 +71,7 @@ export function ChatChanges({ turn, threadId, fresh }: { turn: Pick<ChatTurn, 'i
   const offered = own.some((item) => item.status === 'open' && !item.stale) || ownPlans.some(({ status }) => status === 'open');
   const pressAll = (action: 'apply' | 'skip') => { act.reset(); plan.reset(); pressed.current = together[0]!.id; all.mutate({ turnId: turn.id, action, items: together }); };
   const planCards = (entries: typeof plans) => entries.map((each) => <PlanCard key={each.id} plan={each} busy={busy} error={plan.isError && plan.variables.plan.id === each.id ? plan.error : null}
-    onAct={(action, steps) => { act.reset(); all.reset(); pressed.current = each.id; plan.mutate({ plan: each, action, steps }); }} />);
+    onAct={(action, steps, keep) => { act.reset(); all.reset(); pressed.current = each.id; plan.mutate({ plan: each, action, steps, keep }); }} />);
   const list = (entries: ChangeItem[]) => entries.length > 0 && <ul className="change-list">{entries.map((item) => <li key={item.id}><ChangeCard item={item} {...shown} /></li>)}</ul>;
   // Only what comes while the person is here is read out, never a whole chat that was opened.
   const spoken = fresh ? own.filter(({ status }) => status === 'open' || status === 'accepted').map((item) => `${t(item.status === 'open' ? 'chatChange.ask' : 'chatChange.saved')} ${words.all(item)}`).concat(ownPlans.filter(({ status }) => status === 'open' || status === 'accepted').map(planTitle)).join('. ') : '';
@@ -222,26 +223,29 @@ function ChangeCard({ item, words, busy, error, onAct }: { item: ChangeItem } & 
   const id = useId();
   const all = words.all(item);
   const press = (action: Action, body?: PressBody) => onAct(item, action, body);
-  const problem = <Problem error={error(item)} stale={item.stale} />;
+  const added = addedIn(error(item));
+  const problem = added ? item.status === 'accepted' && <UndoKept entries={added} others={item.ops.length > 1} busy={busy} onKeep={(keep) => press('undo', { keep })} /> : <Problem error={error(item)} stale={item.stale} />;
+  const { open } = item;
+  const opens = open && <Button type="button" size="sm" variant="ghost" aria-label={t('chatChange.openLabel', { name: open.title || t('records.untitled') })}
+    onClick={() => void navigate({ to: '/c/$collectionId', params: { collectionId: open.collectionId }, search: { record: open.id } })}>{t('chatChange.open')}</Button>;
 
   if (item.status === 'undone' || item.status === 'skipped') {
     return (
       <div className="change-card" data-state="past" tabIndex={-1} data-change-item={item.id}>
-        <Row icon={<Undo2 aria-hidden="true" />}><p className="change-small"><span>{t(item.status === 'undone' ? 'chatChange.undone' : 'chatChange.skipped')}</span> · {all}</p></Row>
+        <Row icon={<Undo2 aria-hidden="true" />}><p className="change-small"><span>{t(item.kept ? 'undoKept.partly' : item.status === 'undone' ? 'chatChange.undone' : 'chatChange.skipped')}</span> · {all}</p>{item.kept && open && <p className="change-small">{t('undoKept.stays', { names: open.title || t('records.untitled') })}</p>}</Row>
+        {item.kept && <div className="change-buttons">{opens}</div>}
         {item.status === 'skipped' && <div className="change-buttons"><Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => press('show')}>{t('chatChange.show')}</Button></div>}
         {problem}
       </div>
     );
   }
   if (item.status === 'accepted') {
-    const { open } = item;
     const [first] = item.ops;
     return (
       <div className="change-card" data-state="saved" tabIndex={-1} data-change-item={item.id}>
         <Row icon={<Check aria-hidden="true" />}><Lines item={item} words={words}>{item.same && <p className="change-small">{t('chatChange.same')}</p>}{item.atOnce && <p className="change-small">{t('chatChange.atOnce')}</p>}</Lines></Row>
         <div className="change-buttons">
-          {open && <Button type="button" size="sm" variant="ghost" aria-label={t('chatChange.openLabel', { name: open.title || t('records.untitled') })}
-            onClick={() => void navigate({ to: '/c/$collectionId', params: { collectionId: open.collectionId }, search: { record: open.id } })}>{t('chatChange.open')}</Button>}
+          {opens}
           {!item.same && <Button type="button" size="sm" variant="ghost" disabled={busy} aria-label={t('chatChange.undoLabel', { what: all })} onClick={() => press('undo')}><Undo2 aria-hidden="true" />{t('chatChange.undo')}</Button>}
         </div>
         {item.old.map((old) => (

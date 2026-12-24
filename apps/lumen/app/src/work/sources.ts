@@ -46,7 +46,7 @@ export function readingWork(mind: Autopilot, now: () => number = Date.now): Work
 /** Why a model does not go on with new records by itself, when there are some. */
 function heldUp({ ai, settings }: MindStatus) {
   if (!settings.ai || !settings.running) return null;
-  if (ai.state === 'needs_model' || ai.state === 'ask' || ai.state === 'needs_key') return ai.state;
+  if (ai.state === 'needs_model' || ai.state === 'needs_key' || ai.state === 'first' || ai.state === 'ask') return ai.state;
   return ai.state === 'waiting' ? 'limit' : null;
 }
 
@@ -73,8 +73,8 @@ export function mindWork(mind: Autopilot, now: () => number = Date.now): WorkSou
       else if (!status.settings.running) jobs.push({ id: 'mind', kind: 'mind', state: 'paused', can: ['resume'] });
       else if (mind.waitsForModel()) {
         const why = heldUp(status);
-        // The limit ends by itself tomorrow. A key, a model or a yes needs the person.
-        if (why) jobs.push({ id: THINK, kind, state: why === 'limit' ? 'waiting' : 'attention', why, can: ['stop'] });
+        // The limit ends by itself tomorrow, and the line about a first reading once it was seen. A key, a model or a yes needs the person.
+        if (why) jobs.push({ id: THINK, kind, state: why === 'limit' || why === 'first' ? 'waiting' : 'attention', why, can: ['stop'] });
         else if (status.settings.ai && status.ai.lastError) jobs.push({ id: THINK, kind, state: 'attention', why: status.ai.lastError, can: ['retry', 'stop'] });
         // Between two requests after an import, so the sign does not say it is done in the middle.
         else if (next) jobs.push({ id: THINK, kind, ...(mind.rests ? { state: 'waiting', why: 'soon' } : { state: 'working' }), can: ['stop'] });
@@ -86,7 +86,7 @@ export function mindWork(mind: Autopilot, now: () => number = Date.now): WorkSou
     act: (id, action) => {
       if (id === 'connect') mind.finder.cancel();
       // Only this survives a restart: nothing is sent again until the person starts it.
-      else if (action === 'stop') mind.configure({ ai: false });
+      else if (action === 'stop') mind.configure({ ai: false, here: true });
       else if (action === 'resume') mind.configure({ running: true });
       else if (action === 'retry') void mind.run(true);
     },

@@ -222,6 +222,21 @@ describe('the connection', () => {
     }
   });
 
+  test('an answer that ends the talk while it is asked for is not sent, and neither are those behind it', async () => {
+    for (const away of [false, true]) {
+      const side = google({ pauses: GAP });
+      const upstream = await side.connect();
+      if (away) {
+        side.drop(1011);
+        await until(() => side.messages.length === 1);
+      }
+      for (const id of ['c1', 'c2']) upstream.sendResult(id, 'search_records', () => { upstream.close(); return { result: { found: 3 }, failed: false }; });
+      await until(() => side.got.at(-1)?.event_type === 'interaction.cancel');
+      await Bun.sleep(30);
+      expect(side.got.some(({ event_type }) => event_type === 'function_result')).toBe(false);
+    }
+  });
+
   test('a natural talk is never without sound: silence goes out while the page sends nothing, until it ends', async () => {
     const side = google();
     const upstream = await side.connect({ style: 'natural' });

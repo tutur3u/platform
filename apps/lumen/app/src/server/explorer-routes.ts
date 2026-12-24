@@ -1,3 +1,4 @@
+import { searchTags } from '../chat-tags/search';
 import type { Store } from '../db/store';
 import { asTyped } from '../db/word-filter';
 import { find, findIds } from '../find/find';
@@ -15,6 +16,7 @@ export function explorerRoutes(store: Store): Route[] {
       return { exact: asTyped(found), ids: [...new Set([...found.keys(), ...(/^[\p{L}\p{M}\p{N}\s]+$/u.test(typed) ? findIds(store, typed) : [])])] };
     } },
     { method: 'GET', path: '/api/find', handle: ({ query }) => find(store, query.get('q') ?? '') },
+    { method: 'GET', path: '/api/find/tags', handle: ({ query }) => searchTags(store, query.get('q') ?? '') },
     { method: 'GET', path: '/api/explorer/summary', handle: () => explorerSummary(store) },
     { method: 'GET', path: '/api/explorer/records/:id/source', handle: ({ params }) => ({ source: recordSource(store, params.id!) }) },
   ];

@@ -35,15 +35,21 @@ async function show(language: 'en' | 'vi' = 'en') {
   close = async () => { close = async () => {}; drawn.unmount(); await rest(); client.clear(); element.remove(); };
   const now = () => element.querySelector('[data-import-now]');
   await eventually(() => Boolean(now()));
-  return { element, now: () => now()!, says: () => now()!.querySelector('p')!.textContent, bar: () => [...now()!.querySelectorAll('svg')].some((item) => item.getAttribute('viewBox') === '0 0 1000 10'),
+  /** The card with the folders: its rows as they read, and how many of them have a bar. */
+  const folders = (title: string) => {
+    const card = [...element.querySelectorAll('section')].find((item) => item.querySelector('h3')?.textContent === title);
+    return card && { text: card.textContent, rows: [...card.querySelectorAll('li')].map((item) => [...item.querySelectorAll('span span')].map((part) => part.textContent).join(': ')), bars: card.querySelectorAll('li svg').length };
+  };
+  return { element, folders, now: () => now()!, says: () => now()!.querySelector('p')!.textContent, bar: () => [...now()!.querySelectorAll('svg')].some((item) => item.getAttribute('viewBox') === '0 0 1000 10'),
     button: (name: string) => [...element.querySelectorAll('button')].find((item) => item.textContent === name) };
 }
 const scan = (stopAt?: number) => app.mind.sources.scan(new AbortController().signal, (_, done) => { if (done === stopAt) app.mind.sources.pause(id, true); });
 
 beforeAll(async () => {
   app = open();
-  mkdirSync(join(root, 'Mill'));
-  for (const name of ['a', 'b', 'c', 'd', 'e']) writeFileSync(join(root, 'Mill', `${name}.md`), `Note ${name} about the mill.`);
+  // They are read in this order: two before the stop, and none in west.
+  for (const folder of ['east', 'west']) mkdirSync(join(root, 'Mill', folder), { recursive: true });
+  for (const name of ['a', 'east/b', 'east/c', 'east/d', 'west/e']) writeFileSync(join(root, 'Mill', `${name}.md`), `Note ${name} about the mill.`);
   await dispatch(app.routes, new Request('http://localhost/api/mind/sources', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ paths: [join(root, 'Mill')] }) }));
   id = app.mind.sources.list()[0]!.id;
   await scan(1);
@@ -56,6 +62,7 @@ test('while Autopilot is paused, the page says so and only its own button goes o
   expect(stopped.says()).toBe('Stopped after 2 of 5 files. 2 records so far are kept.');
   expect(stopped.button('Continue')).toBeDefined();
   expect(stopped.bar()).toBe(true);
+  expect(stopped.folders('By folder')).toMatchObject({ rows: ['east: 1 of 3', 'Not in a subfolder: 1 of 1', 'west: 1 waiting'], bars: 3 });
   expect(stopped.element.textContent).not.toContain('Autopilot is paused');
 
   app.mind.configure({ running: false });
@@ -74,7 +81,14 @@ test('after a restart nobody knows how many files are left, so the page names no
   expect(restarted.says()).toBe('Stopped after 2 files. 2 records so far are kept.');
   expect(restarted.bar()).toBe(false);
   expect(restarted.button('Continue')).toBeDefined();
-  expect((await show('vi')).says()).toBe('Đã dừng sau 2 tệp. 2 bản ghi đã có vẫn được giữ.');
+  // The same for each folder: one that has files left must not look read, and west is not known at all.
+  const parts = restarted.folders('By folder')!;
+  expect(parts).toMatchObject({ rows: ['Not in a subfolder: 1 so far', 'east: 1 so far'], bars: 0 });
+  expect(parts.text).toContain('How many files still wait is not known yet.');
+  const vietnamese = await show('vi');
+  expect(vietnamese.says()).toBe('Đã dừng sau 2 tệp. 2 bản ghi đã có vẫn được giữ.');
+  expect(vietnamese.folders('Theo thư mục')).toMatchObject({ rows: ['Không nằm trong thư mục con: Đến giờ 1', 'east: Đến giờ 1'], bars: 0 });
+  expect(vietnamese.folders('Theo thư mục')!.text).toContain('Chưa biết còn bao nhiêu tệp đang chờ.');
 });
 
 test('at the end it says that the files were read without AI, not that nothing will ever use it', async () => {
@@ -84,5 +98,12 @@ test('at the end it says that the files were read without AI, not that nothing w
   expect(over.now().getAttribute('data-import-now')).toBe('over');
   expect(over.now().textContent).toContain('The files were read on this computer, without AI and at no cost.');
   expect(over.bar()).toBe(true);
+  expect(over.folders('By folder')).toMatchObject({ rows: ['east: 3 of 3', 'Not in a subfolder: 1 of 1', 'west: 1 of 1'], bars: 3 });
+  // Read to its end, it stays complete after a restart too.
+  app.close();
+  app = open();
+  const later = (await show()).folders('By folder')!;
+  expect(later).toMatchObject({ rows: ['east: 3 of 3', 'Not in a subfolder: 1 of 1', 'west: 1 of 1'], bars: 3 });
+  expect(later.text).not.toContain('not known yet');
   expect((await show('vi')).now().textContent).toContain('Các tệp được đọc ngay trên máy tính này, không dùng AI và không tốn chi phí.');
 });

@@ -312,6 +312,18 @@ describe('more is written while the question is on its way', () => {
     expect(calls).toHaveLength(3);
   });
 
+  test('an answer to a card stays exactly what was chosen on it', async () => {
+    const answers = [{ picked: [0] }], question = '> Which garden?\n> - The small one';
+    const { calls, bodies, session, sending } = await start(question, { answers });
+    await calls[0]!.accept();
+    calls[0]!.emit({ type: 'step', step: { kind: 'search', elapsedMs: 1 } });
+    expect([session.takes('And the beds'), session.add('And the beds')]).toEqual([false, false]);
+    calls[0]!.emit({ type: 'done', detail: detail(session.id, [turn('a', question)]) });
+    calls[0]!.end();
+    expect(await sending).toEqual({ state: 'done' });
+    expect(bodies).toMatchObject([{ question, answers }]);
+  });
+
   test('Lumen ends the first answer before it gets the whole question, as an answer goes on without its page', async () => {
     const { calls, bodies, session, sending } = await start();
     const stops: { path: string; run?: string; asked: number }[] = [];
@@ -471,7 +483,7 @@ describe('more is written while the question is on its way', () => {
   });
 
   test.each([
-    ['chat_model_changed', 'chat_added'], ['chat_model_none', 'chat_added'], ['suggest_model_changed', 'chat_added'], ['record_erased', 'chat_added'], ['key_denied', 'chat_added'], ['chat_tag_gone', 'chat_added'],
+    ['chat_model_changed', 'chat_added'], ['chat_model_none', 'chat_added'], ['suggest_model_changed', 'chat_added'], ['record_erased', 'chat_added'], ['key_denied', 'chat_added'], ['chat_tag_gone', 'chat_added_tag'],
     ['chat_tag_organization', 'chat_added_organization'], ['chat_tag_room', 'chat_added_room'], ['provider_error', 'provider_error'],
   ])('the first request had gone out, so %s never says that nothing was sent', async (code, said) => {
     let checks = 0;

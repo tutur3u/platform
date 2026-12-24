@@ -55,9 +55,11 @@ function now(step: SetupStep, context: Omit<SetupContext, 'message' | 'typedWith
 export function setupView({ steps, left }: SetupPlan, waits: boolean, context: Omit<SetupContext, 'message' | 'typedWith' | 'before'>, done: readonly StepDone[] = []): SetupView {
   const stands = new Map(waits ? steps.map((step) => [step.id, now(step, context)]) : []);
   const named = new Set([...steps.flatMap(namedIn), ...done.flatMap(({ done: own }) => 'collectionId' in own ? own.collectionId : []), ...left.flatMap(({ collectionId }) => collectionId ?? [])]);
+  // One that this card archived is still called what the card said.
+  const archived = steps.flatMap((step) => step.do === 'archive' && done.some((each) => each.step === step.id) ? [[step.collectionId, step.name] as const] : []);
   return {
     steps, left: waits ? left : [],
-    names: Object.fromEntries([...named].flatMap((id) => { const found = datasetNow(context.at.store, id); return found ? [[id, found.name]] : []; })),
+    names: Object.fromEntries([...archived, ...[...named].flatMap((id) => { const found = datasetNow(context.at.store, id); return found ? [[id, found.name] as const] : []; })]),
     seen: Object.fromEntries([...stands].flatMap(([id, step]) => step ? [[id, step.seen]] : [])),
     late: [...stands].flatMap(([id, step]) => step ? [] : [id]),
     takes: [...stands].flatMap(([id, step]) => step?.takes ? [id] : []),

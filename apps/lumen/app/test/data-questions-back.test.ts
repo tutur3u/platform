@@ -12,7 +12,7 @@ import { findingKey, sameSubject, type Subject, subjectOf } from '../src/questio
 import type { DataQuestion, Finding } from '../src/questions/types';
 import { isQuestion, readQuestions } from '../src/questions/write';
 import { dispatch } from '../src/server/router';
-import { answerTo, byTitle, club, isAsking, iso, pass } from './data-questions-world';
+import { answerTo, byTitle, club, isAsking, iso, pass, rhythmsIn } from './data-questions-world';
 import { chunk, fakeStudio, MODEL, sse } from './fake-lm-studio';
 import { memoryKeychain, temporaryHome } from './helpers';
 
@@ -101,7 +101,8 @@ test('a question that is taken away stays away when only the numbers behind it c
   expect(String(studio.state.chats.filter(isAsking).at(-1)!.messages.at(-1).content)).toContain(about);
   expect((await shown()).length).toBeGreaterThan(1);
   // Another thing about the same person is another question.
-  expect((await texts()).filter((text) => /other rowers|Tuesday/.test(text))).toEqual([]);
+  expect((await texts()).filter((text) => text.includes('other rowers'))).toEqual([]);
+  expect(rhythmsIn(app, await shown())).toEqual([]);
   // The same words about something else are offered: only that one thing was taken away.
   about = 'PX-310';
   words = 'What does PX-310 have to do with the other files?';
@@ -113,8 +114,7 @@ test('a question that is taken away stays away when only the numbers behind it c
 test('erasing a record for good brings nothing back that was taken away, and keeps none of its words', async () => {
   await connect();
   await passes(1);
-  const list = await shown();
-  const rhythm = list.find(({ text }) => text.includes('Tuesday'))!;
+  const rhythm = rhythmsIn(app, await shown())[0]!;
   await call('POST', '/api/mind/questions', { remove: rhythm.id });
   const erase = async (title: string) => {
     const id = byTitle(app).get(title)!;
@@ -130,7 +130,7 @@ test('erasing a record for good brings nothing back that was taken away, and kee
   await call('POST', '/api/mind/questions', { restore: rhythm.id });
   await passes(1);
   expect((await texts()).length).toBeGreaterThan(1);
-  expect((await texts()).filter((text) => /Tuesday/.test(text))).toEqual([]);
+  expect(rhythmsIn(app, await shown())).toEqual([]);
   // A model writes about the same names and days, which the records that are left still show.
   about = '"kind":"rhythm"';
   await set({ ai: true, aiDaily: 100 });
@@ -147,7 +147,7 @@ test('erasing a record for good brings nothing back that was taken away, and kee
 test('a record that cannot be read never stops an erase, and counts as gone', async () => {
   await connect();
   await passes(1);
-  await call('POST', '/api/mind/questions', { remove: (await shown()).find(({ text }) => text.includes('Tuesday'))!.id });
+  await call('POST', '/api/mind/questions', { remove: rhythmsIn(app, await shown())[0]!.id });
   const ids = byTitle(app);
   const [damaged, whole, gone] = [ids.get('Weeks 1 to 4')!, ids.get('Weeks 5 to 8')!, ids.get('Travel list')!];
   for (const id of [damaged, whole, gone]) expect(app.store.getSetting('mind.questions')).toContain(id);
@@ -201,11 +201,11 @@ test('Undo after the switch was turned off brings back no words of a model', asy
   const { id } = (await shown()).find(({ text }) => text === WORDED)!;
   await call('POST', '/api/mind/questions', { remove: id });
   await set({ aiQuestions: false });
-  expect((await texts()).filter((text) => text.includes('Tuesday'))).toEqual([]);
+  expect(rhythmsIn(app, await shown())).toEqual([]);
   await call('POST', '/api/mind/questions', { restore: id });
   expect((await shown()).filter(({ text, worded }) => worded || !text || text === WORDED)).toEqual([]);
   // What it was about may be asked again, in plain words.
-  expect((await texts()).filter((text) => text.includes('Tuesday'))).toHaveLength(1);
+  expect(rhythmsIn(app, await shown())).toHaveLength(1);
   await passes(1);
   expect((await shown()).some(({ worded }) => worded)).toBe(false);
 });

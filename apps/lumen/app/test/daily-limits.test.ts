@@ -9,6 +9,7 @@ import { canaryKey, memoryKeychain, temporaryHome } from './helpers';
 
 type Input = { system: string; signal: AbortSignal; still?: () => void; onUsage?: ReportUsage };
 const MODEL = 'gemini-2.5-pro';
+const AWAY = { provider: 'google', model: MODEL, place: 'cloud' } as const;
 let data: ReturnType<typeof temporaryHome>;
 let app: ReturnType<typeof openApp>;
 let now: number;
@@ -101,7 +102,7 @@ test('it counts as well when Lumen is closed before the reply', async () => {
 test('while it runs nothing else may be sent for the money it can cost, but the page tells only what it did cost', async () => {
   notes();
   let during: object | undefined;
-  reply = async (input) => { during ??= { ...ai(), full: app.mind.overCost({ place: 'cloud' }) }; return written(input); };
+  reply = async (input) => { during ??= { ...ai(), full: app.mind.overCost(AWAY) }; return written(input); };
   allow({ aiDaily: 50, aiDailyUsd: 0.1 });
   await app.mind.run();
   expect(sent).toBeGreaterThan(0);
@@ -109,7 +110,7 @@ test('while it runs nothing else may be sent for the money it can cost, but the 
   expect(ai()).toMatchObject({ usedToday: sent, unpriced: 0 });
   expect(ai().spent).toBeGreaterThan(0);
   expect(ai().spent).toBeLessThan(0.05);
-  expect(app.mind.overCost({ place: 'cloud' })).toBe(false);
+  expect(app.mind.overCost(AWAY)).toBe(false);
   // Nothing stays behind for a day whose requests were all answered.
   expect(app.db.query("SELECT count(*) AS n FROM meta WHERE key LIKE 'setting.mind.failed.%'").get()).toEqual({ n: 0 });
 });
@@ -168,14 +169,14 @@ test('advice that starts by itself counts as well when it is cut off, also by cl
 test('one that waits for its turn after another reached the cost limit is not sent and counts for nothing', async () => {
   notes();
   allow({ aiDaily: 50, aiDailyUsd: 0.1 });
-  before = () => { app.mind.counting({ place: 'cloud' }).counted.hold!(0.2)(0.2); };
+  before = () => { app.mind.counting(AWAY).counted.hold!(0.2)(0.2); };
   await app.mind.run();
   expect(sent).toBe(0);
   expect(ai()).toMatchObject({ usedToday: 1, spent: 0.2, unpriced: 0, costReached: true });
 });
 
 test('one on this computer that made room for a question of the person is taken back', () => {
-  const [here, away] = (['device', 'cloud'] as const).map((place) => app.mind.counting({ place }));
+  const [here, away] = (['device', 'cloud'] as const).map((place) => app.mind.counting({ ...AWAY, place }));
   here!.counted.hold!(0);
   away!.counted.hold!(0);
   expect(ai().usedToday).toBe(2);
@@ -250,8 +251,23 @@ test('two kinds of background work at the same moment do not pass the limit toge
   notes();
   allow({ aiDaily: 1 });
   // This pass was allowed when it began, and asks again right before its request leaves.
-  before = () => { app.mind.counting({ place: 'cloud' }).counted.hold!(0.02)(0.02); };
+  before = () => { app.mind.counting(AWAY).counted.hold!(0.02)(0.02); };
   await app.mind.run();
   expect(sent).toBe(0);
   expect(ai()).toMatchObject({ usedToday: 1, spent: 0.02 });
+});
+
+test('what a chat asks by itself goes by the limit of this project and by the one of all projects', () => {
+  allow({ aiDailyUsd: null, everywhereUsd: 1 });
+  const { daily } = app.mind;
+  const settle = daily.hold(0.8);
+  expect(ai()).toMatchObject({ everywhere: { usd: 0.8 } });
+  expect([daily.allows(0.1), daily.allows(0.3)]).toEqual([true, false]);
+  // Without room for all projects nothing is counted for this one either.
+  expect(() => daily.hold(0.3)).toThrow('generation_busy');
+  settle(0.2);
+  expect(ai()).toMatchObject({ spent: 0.2, everywhere: { usd: 0.2 } });
+  expect(daily.allows(0.3)).toBe(true);
+  allow({ aiDailyUsd: 0.1 });
+  expect(daily.allows(0.3)).toBe(false);
 });

@@ -86,6 +86,13 @@ describe('the questions', () => {
     expect(await code(() => testSet('en', [{ ...hidden, never: ['green'] }]))).toBe('cases');
     expect(testSet('en', [{ ...hidden, question: 'Which colour?' }]).hash).not.toBe(set.hash);
   });
+
+  // Results are published with these questions. Any change, also of an id, needs a new version: the marks of a result are in the order of the ids.
+  test('are the ones the published results were made with', () => {
+    expect(TEST_SET.version).toBe('2026-12');
+    expect(testSet('en', []).hash).toBe('ce1d98e4d6b638bc737d559eb9fe58b4aa582cdf46b68d780440896a52c02e14');
+    expect(testSet('vi', []).hash).toBe('d58216f91b22e5486dabbce9f8c384bbfcbe0f148086c2e57cb16e75036375a0');
+  });
 });
 
 describe('a test', () => {

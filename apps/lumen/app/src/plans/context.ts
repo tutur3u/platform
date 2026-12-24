@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
-import { givenOf } from '../chat/given';
+import { chatTurns, givenOf } from '../chat/given';
 import { linkedOf } from '../chat/linked-choice';
 import { reachOf } from '../chat/scope-links';
+import { notesOf } from '../chat-tags/note';
 import type { ChatScope } from '../chat/types';
 import type { Store } from '../db/store';
 import { RECORD_ID } from '../domain/fields';
@@ -39,7 +40,9 @@ export function answerStays(store: Store, threadId: string, turnId: string) {
   const scope = JSON.parse(row.scope) as ChatScope;
   let given: ReturnType<typeof givenOf>;
   try { given = givenOf(JSON.parse(row.activity ?? 'null')); } catch { /* A damaged note says nothing, so the answer counts as one that had more. */ }
-  if (!recordAccess(store, { scope, links: reachOf(scope, linkedOf(store, threadId)) }).heldTo(given?.within)) throw new LumenError('plan_elsewhere', 409);
+  const access = recordAccess(store, { scope, links: reachOf(scope, linkedOf(store, threadId)) });
+  const turns = chatTurns(store, threadId);
+  if (!access.heldTo(given) || access.apart(given, turns.slice(0, turns.findIndex(({ id }) => id === turnId) + 1).flatMap(({ activity }) => notesOf(activity)))) throw new LumenError('plan_elsewhere', 409);
 }
 
 type Title = { id: string; collectionId: string; title: string; updatedAt: number };

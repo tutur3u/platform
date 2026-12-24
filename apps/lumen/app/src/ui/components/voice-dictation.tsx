@@ -1,13 +1,16 @@
 import { Mic, Square, Upload } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { DialogFooter } from '@tuturuuu/ui/dialog';
+import { toast } from '@tuturuuu/ui/sonner';
 import { useEffect, useRef, useState } from 'react';
-import { speechModel } from '../../voice/local-catalog';
-import { AUDIO_TYPES, DICTATION_MAX_MS } from '../../voice/types';
+import { SWITCHES } from '../../switches';
+import { type SpeechModelId, speechModel } from '../../voice/local-catalog';
+import { AUDIO_TYPES, SHORT_GOOGLE, TRANSCRIBE_MODEL } from '../../voice/types';
 import { api, ApiError } from '../api';
 import { useI18n } from '../i18n';
 import type { Instead } from '../lib/microphones';
-import { type Clip, clipData, clipFromFile, localClip, type Recording, startRecording } from '../lib/voice-recording';
+import { type Clip, clipData, clipFromFile, localClip, recordedClip, type Recording, startRecording } from '../lib/voice-recording';
+import { startTake, type Take } from '../lib/voice-take';
 import type { Kept } from '../spoken';
 import { type Dictation, voicePreferences } from '../voice-preferences';
 import { useLocalSpeech } from '../voice-local-api';
@@ -17,9 +20,10 @@ import { clock, LevelBar, showLevel, VoiceConsent, VoiceDraft, VoiceError, Voice
 type Step =
   | { name: 'start' }
   | { name: 'opening'; instead?: Instead }
-  | { name: 'recording'; since: number; instead?: Instead }
+  | { name: 'recording'; since: number; instead?: Instead; unkept?: Take['unkept'] }
   | { name: 'clip' | 'sending'; clip: Clip }
-  | { name: 'draft'; text: string };
+  /** The recording stays until its words are in the message or discarded. */
+  | { name: 'draft'; text: string; clip?: Clip };
 
 const ACCEPT = [...Object.keys(AUDIO_TYPES).map((extension) => `.${extension}`), 'audio/*'].join(',');
 
@@ -27,19 +31,23 @@ const ACCEPT = [...Object.keys(AUDIO_TYPES).map((extension) => `.${extension}`),
  * Record or choose audio, turn it into text with the model chosen in Settings, then edit the
  * text. A model on this Mac that is missing or fails says so: only the person can turn to Google.
  */
-export function VoiceDictation({ kept, room, disabled, onText, onKeep, onReady, leave, done }: {
-  kept?: Extract<Kept, { mode: 'dictate' }>; room: number; disabled: boolean; onText: (text: string) => void;
+export function VoiceDictation({ kept, disabled, onText, onKeep, onReady, onRecord, leave, done }: {
+  kept?: Extract<Kept, { mode: 'dictate' }>; disabled: boolean; onText: (text: string) => void;
   onKeep: (item: Kept) => void; leave: () => void; done: () => void;
   /** The model that was asked for here is on this Mac now. */
   onReady: () => void;
+  /** With a model on this Mac, speaking happens in the chat and needs no window. */
+  onRecord: (model: SpeechModelId) => void;
 }) {
   const { t } = useI18n();
-  const [step, show] = useState<Step>(kept?.clip ? { name: 'clip', clip: kept.clip } : kept?.text ? { name: 'draft', text: kept.text } : { name: 'start' });
+  const [step, show] = useState<Step>(kept?.text ? { name: 'draft', text: kept.text, clip: kept.clip } : kept?.clip ? { name: 'clip', clip: kept.clip } : { name: 'start' });
   /** The same, also after this is gone. */
   const last = useRef({ step, engine: undefined as Dictation | undefined });
   const setStep = (next: Step) => { last.current.step = next; show(next); };
   const [error, setError] = useState<unknown>();
   const [seconds, setSeconds] = useState(0);
+  /** How much of it is written down. */
+  const [written, setWritten] = useState(0);
   const [engine, setEngine] = useState<Dictation>(() => kept?.engine ?? voicePreferences().dictation);
   last.current.engine = engine;
   const speech = useLocalSpeech();
@@ -66,7 +74,7 @@ export function VoiceDictation({ kept, room, disabled, onText, onKeep, onReady, 
     request.current?.abort();
     const { step: at, engine: chosen } = last.current;
     if (at.name === 'clip' || at.name === 'sending') onKeep({ mode: 'dictate', engine: chosen!, clip: at.clip });
-    else if (at.name === 'draft' && at.text.trim()) onKeep({ mode: 'dictate', engine: chosen!, text: at.text });
+    else if (at.name === 'draft' && at.text.trim()) onKeep({ mode: 'dictate', engine: chosen!, text: at.text, clip: at.clip });
   }, []);
   const since = step.name === 'recording' ? step.since : 0;
   useEffect(() => {
@@ -78,6 +86,7 @@ export function VoiceDictation({ kept, room, disabled, onText, onKeep, onReady, 
   const restart = () => {
     recording.current?.discard();
     request.current?.abort();
+    if ('clip' in step) step.clip?.done?.();
     setStep({ name: 'start' });
     setError(undefined);
   };
@@ -86,12 +95,20 @@ export function VoiceDictation({ kept, room, disabled, onText, onKeep, onReady, 
     setSeconds(0);
     setStep({ name: 'opening' });
     let instead: Instead | undefined;
-    recording.current = startRecording({
-      onInstead: (other) => { instead = other; setStep({ name: 'opening', instead }); },
+    const hooks = {
+      onInstead: (other: Instead) => { instead = other; setStep({ name: 'opening', instead }); },
       onStart: () => setStep({ name: 'recording', since: Date.now(), instead }),
-      onLevel: (value) => showLevel(level, value),
-      onClip: (clip) => setStep({ name: 'clip', clip }),
-      onError: (failure) => { setStep({ name: 'start' }); setError(failure); },
+      onLevel: (value: number) => showLevel(level, value),
+      onError: (failure: unknown) => { setStep({ name: 'start' }); setError(failure); },
+    };
+    recording.current = !SWITCHES.voiceKeep ? startRecording({ ...hooks, most: SHORT_GOOGLE, onClip: (clip) => setStep({ name: 'clip', clip }) }) : startTake({
+      ...hooks,
+      model: TRANSCRIBE_MODEL,
+      onView: ({ unkept }) => { const { step: at } = last.current; if (at.name === 'recording' && at.unkept !== unkept) setStep({ ...at, unkept }); },
+      onClip: (said) => {
+        if (said.take.ending === 'slept') toast.info(t('voice.slept'), { duration: 20_000, position: 'top-center' });
+        setStep({ name: 'clip', clip: recordedClip(said) });
+      },
     });
   };
   const send = async (chosen: Clip) => {
@@ -102,16 +119,23 @@ export function VoiceDictation({ kept, room, disabled, onText, onKeep, onReady, 
     setStep({ name: 'sending', clip });
     try {
       const { style, language } = voicePreferences();
-      const audio = await clipData(local ? await localClip(clip) : clip);
+      const { take } = clip;
+      const audio = take ? '' : await clipData(local ? await localClip(clip) : clip);
       controller.signal.throwIfAborted();
       // Also after Cancel or leaving: it can have arrived.
       if (!local) setStep({ name: 'sending', clip: clip = { ...clip, sent: true } });
-      const { text } = local
+      if (take) take.onView = () => setWritten(take.written);
+      const { text } = take ? { text: await take.write(local ? local.id : TRANSCRIBE_MODEL, controller.signal) } : local
         ? await api<{ text: string }>('/api/voice/local/transcribe', { method: 'POST', signal: controller.signal, body: { model: local.id, audio, style, language } })
         : await api<{ text: string }>('/api/voice/transcribe', {
           method: 'POST', signal: controller.signal, body: { consent: true, audio, mime: clip.mime, style, language },
         });
-      if (!controller.signal.aborted) setStep({ name: 'draft', text });
+      if (!controller.signal.aborted) {
+        if (!text.trim()) throw new ApiError('voice_no_speech');
+        if (take?.missing) toast.warning(t('voice.missing', { time: clock(take.missing) }), { duration: 20_000, position: 'top-center' });
+        if (take?.lost) toast.warning(t('voice.lost', { time: clock(Math.ceil(take.lost)) }), { duration: 20_000, position: 'top-center' });
+        setStep({ name: 'draft', text, clip: take && clip });
+      }
     } catch (failure) {
       // Cancelled by the user, who keeps the recording unless the dialog closed.
       if (request.current !== controller) return;
@@ -120,11 +144,11 @@ export function VoiceDictation({ kept, room, disabled, onText, onKeep, onReady, 
     }
   };
 
-  const cloudTerms = [t('voice.dictateLocal'), t('voice.transcribeCost'), t('voice.training')];
+  const cloudTerms = [t(SWITCHES.voiceKeep ? 'voice.dictateLocal' : 'voice.dictatePage'), t('voice.transcribeCost'), t('voice.training')];
   const sources = (
     <>
       <Button variant="outline" onClick={() => file.current?.click()}><Upload aria-hidden="true" />{t('voice.chooseFile')}</Button>
-      <Button onClick={record}><Mic aria-hidden="true" />{t('voice.record')}</Button>
+      <Button onClick={() => local ? onRecord(local.id) : record()}><Mic aria-hidden="true" />{t('voice.record')}</Button>
       <input ref={file} type="file" accept={ACCEPT} className="hidden" aria-label={t('voice.chooseFile')} onChange={(event) => {
         const chosen = event.target.files?.[0];
         event.target.value = '';
@@ -149,9 +173,10 @@ export function VoiceDictation({ kept, room, disabled, onText, onKeep, onReady, 
           <div className="grid gap-2">
             <p className="flex items-center justify-between gap-3 text-sm">
               <span role="status">{t(step.name === 'opening' ? 'voice.opening' : 'voice.recording')}</span>
-              <span className="text-muted-foreground tabular-nums">{clock(seconds)} / {clock(DICTATION_MAX_MS / 1000)}</span>
+              <span className="text-muted-foreground tabular-nums">{clock(seconds)}{!SWITCHES.voiceKeep && ` / ${clock(SHORT_GOOGLE)}`}</span>
             </p>
             <VoiceInstead instead={step.instead} />
+            {step.name === 'recording' && step.unkept && <p role="note" className="text-sm">{t(step.unkept === 'space' ? 'voice.noSpace' : 'voice.noKeychain')}</p>}
             <LevelBar ref={level} />
           </div>
           <DialogFooter>
@@ -164,7 +189,8 @@ export function VoiceDictation({ kept, room, disabled, onText, onKeep, onReady, 
         <>
           <div className="min-w-0 rounded-lg border p-3 text-sm">
             <p className="truncate font-medium" title={step.clip.name}>{step.clip.name ?? t('voice.recorded', { time: clock(step.clip.seconds ?? 0) })}</p>
-            <p role="status" className="text-muted-foreground">{t(step.name === 'sending' ? 'voice.transcribing' : local ? 'voice.readyLocal' : step.clip.sent ? 'voice.maybeSent' : 'voice.notSent')}</p>
+            <p role="status" className="text-muted-foreground">{t(step.name === 'sending' ? 'voice.transcribing' : local ? 'voice.readyLocal' : step.clip.take?.written ? 'voice.partWritten' : step.clip.sent ? 'voice.maybeSent' : 'voice.notSent', { time: clock(step.clip.take?.written ?? 0) })}
+              {step.name === 'sending' && step.clip.take && step.clip.seconds! > 60 && <span className="ml-2 tabular-nums">{clock(Math.min(written, step.clip.seconds!))} / {clock(step.clip.seconds!)}</span>}</p>
           </div>
           {step.name === 'sending'
             ? <DialogFooter><Button variant="outline" onClick={() => request.current?.abort()}>{t('app.cancel')}</Button></DialogFooter>
@@ -186,7 +212,7 @@ export function VoiceDictation({ kept, room, disabled, onText, onKeep, onReady, 
         </>
       )}
       {step.name === 'draft' && (
-        <VoiceDraft room={room} initial={step.text} disabled={disabled} onEdit={(text) => { last.current.step = { name: 'draft', text }; }} onAdd={(text) => { onText(text); done(); }}>
+        <VoiceDraft room={Number.POSITIVE_INFINITY} initial={step.text} disabled={disabled} onEdit={(text) => { last.current.step = { ...step, text }; }} onAdd={(text) => { onText(text); step.clip?.done?.(); done(); }}>
           <Button variant="ghost" onClick={restart}>{t('voice.discard')}</Button>
         </VoiceDraft>
       )}

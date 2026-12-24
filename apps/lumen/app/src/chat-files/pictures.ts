@@ -49,14 +49,20 @@ export class QuestionPictures {
     return sees ? { provider, model, place: placeOf(store, provider, model, known.local), ...(takes.length ? { takes } : {}) } : undefined;
   }
 
-  /** Refuses a question when a record stands for another file than the one that was attached, or when that one is gone. A record in the bin or outside the chat is left out and named elsewhere. */
+  /** Refuses a question when a record stands for another file than the one that was attached, when that one is gone, or when the page does not say which one it means. A record in the bin or outside the chat is left out and named elsewhere. */
   holds(page: PageRef | undefined, told: PicturesTold) {
     if (page?.kind !== 'files') return;
     const { store, raw } = this.parts;
     for (const id of page.ids) {
       const attached = Object.hasOwn(told.originals ?? {}, id) ? told.originals![id] : undefined;
-      if (!attached || !store.db.query('SELECT 1 FROM records WHERE id = ? AND deleted = 0').get(id)) continue;
-      if (originalOf(store, id) !== attached || !existsSync(raw.path(raw.detail(attached).input.hash))) throw new LumenError('file_replaced', 409);
+      if (!store.db.query('SELECT 1 FROM records WHERE id = ? AND deleted = 0').get(id)) continue;
+      const now = originalOf(store, id);
+      if (!attached) {
+        // The newest one would go without a word. A page from before an update does not name any.
+        if (now && (told.whole?.includes(id) || raw.detail(now).input.mime.startsWith('image/'))) throw new LumenError('file_unnamed', 409);
+        continue;
+      }
+      if (now !== attached || !existsSync(raw.path(raw.detail(attached).input.hash))) throw new LumenError('file_replaced', 409);
     }
   }
 

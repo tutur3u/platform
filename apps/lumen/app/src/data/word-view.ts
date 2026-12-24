@@ -77,6 +77,7 @@ export async function readWord(bytes: Buffer): Promise<WordFile> {
       if (!text || full()) return;
       const room = text.slice(0, LIMITS.letters - letters);
       letters += room.length;
+      if (room.length < text.length) cut = true;
       const last = parts.at(-1);
       pieces += 1;
       if (!looks.length) { if (typeof last === 'string') parts[parts.length - 1] = last + room; else parts.push(room); return; }

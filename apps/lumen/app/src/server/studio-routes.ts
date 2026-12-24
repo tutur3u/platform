@@ -15,6 +15,7 @@ export function studioRoutes(store: Store): Route[] {
       method: 'DELETE', path: '/api/studio/entries/:id',
       handle: ({ params, query }) => studio.remove(params.id!, query.get('revision')),
     },
+    { method: 'POST', path: '/api/studio/entries/:id/undo-new', bodyLimit: 64, handle: ({ params }) => studio.undoNew(params.id!) },
     { method: 'POST', path: '/api/studio/entries/:id/restore', bodyLimit: 64, handle: ({ params }) => studio.restore(params.id!) },
     { method: 'GET', path: '/api/studio/chat/:id/status', handle: ({ params }) => studio.status(params.id!) },
     { method: 'GET', path: '/api/studio/chat/:id', handle: ({ params }) => studio.choices(params.id!) },

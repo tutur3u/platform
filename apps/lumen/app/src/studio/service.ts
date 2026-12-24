@@ -86,7 +86,7 @@ export class Studio {
     const body = clean(data.body, STUDIO_LIMITS[data.kind]);
     const db = this.store.db;
     return this.change(data.revision, () => {
-      // A program read the entry with its keys hidden.
+      // What a program writes is compared with what is stored.
       if (source !== 'user') checkHidden({ title: data.title, body: data.body }, (id && db.query('SELECT title, body FROM studio_entries WHERE id = ?').get(id) as { title: string; body: string } | null) || {});
       const time = this.now();
       if (id !== undefined) {
@@ -113,6 +113,16 @@ export class Studio {
       if (!gone) throw new LumenError('studio_stale', 409);
       this.removed.set(entryId, gone);
       setTimeout(() => this.removed.delete(entryId), UNDO_MS).unref();
+    });
+  }
+
+  /** Undo of a memory that was just saved. One that was edited since stays. */
+  undoNew(id: string) {
+    const entryId = parse(z.uuid(), id);
+    return this.change(undefined, () => {
+      const found = this.store.db.query('SELECT created_at = updated_at AS same FROM studio_entries WHERE id = ?').get(entryId) as { same: number } | null;
+      if (found && !found.same) throw new LumenError('memory_changed', 409);
+      this.store.db.query('DELETE FROM studio_entries WHERE id = ?').run(entryId);
     });
   }
 

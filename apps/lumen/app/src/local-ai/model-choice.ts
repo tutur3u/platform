@@ -39,6 +39,8 @@ export async function checkModelChoice(store: Store, values: unknown, fetcher?: 
 export function dropLeftOut(store: Store) {
   const [provider, model] = ['default.ask.provider', 'default.ask.model'] as const;
   if (!LOCAL_PROVIDERS.some((item) => item.id === store.getSetting(provider)) || !isLeftOut(store.getSetting(model))) return;
+  // Without rows of its own a project would go on with the model for all, which can be on the internet.
+  if (store.shared?.settled() && store.shared.isOwn('models')) store.shared.keepOwn('models');
   store.db.transaction(() => { for (const key of [provider, model]) store.setSetting(key, null); })();
 }
 

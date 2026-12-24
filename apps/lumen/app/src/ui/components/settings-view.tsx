@@ -53,7 +53,7 @@ export function SettingsView({ tab, part, onTabChange, onClose }: {
       {tab === 'logs' && <HistoryView part={part} change={(next) => onTabChange('logs', next)} />}
       {tab === 'guide' && <GuideView part={part} />}
       {tab === 'about' && <AboutView part={part} />}
-      {tab === 'autopilot' && <AutopilotSettings />}
+      {tab === 'autopilot' && <AutopilotSettings part={part} />}
       {tab === 'models' && <ModelsSettings part={part} keys={meta.data?.features.includes('keys') ?? false} />}
       {tab === 'conversation' && <ConversationSettings part={part} />}
       {tab === 'memory' && <MemoryPage part={part} />}

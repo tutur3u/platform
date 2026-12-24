@@ -8,6 +8,8 @@ import type { Counted } from '../generate/counted';
 import type { GenerationService } from '../generate/service';
 import { learningMode } from '../learning/mode';
 import { extractJson } from '../llm/json-reply';
+import { ownWords } from '../chat-tags/names';
+import { partOf } from '../retrieval/document';
 import { hiddenAnew } from '../secrets/hidden';
 import { redactStoredText } from '../secrets/redact';
 import { checkOrder, factDate } from './dates';
@@ -96,7 +98,7 @@ export class FactReader {
       used = reply.model;
     } catch (error) {
       // No model read these texts, or Lumen itself stopped the request, so they are not at fault and wait for the next pass.
-      const waits = error instanceof LumenError && (['generation_busy', 'reply_stopped'].includes(error.code) || stoppedBeforeSending(error.code));
+      const waits = error instanceof LumenError && (['generation_busy', 'reply_stopped', 'stays_here_stopped'].includes(error.code) || stoppedBeforeSending(error.code));
       if (!signal.aborted && !waits) this.smaller(jobs);
       throw error;
     }
@@ -248,11 +250,11 @@ export class FactReader {
     // Only messages written after it are read, and never a chat that learning was off for.
     const allowed = Number(this.store.getSetting(CHATS_SINCE));
     if (allowed && learningMode(this.store) !== 'off') {
-      const turns = db.query(`SELECT c.rowid AS row, c.id, c.question, c.created_at AS time, t.title FROM chat_turns c JOIN chat_threads t ON t.id = c.thread_id
+      const turns = db.query(`SELECT c.rowid AS row, c.id, c.question, c.activity, c.created_at AS time, t.title FROM chat_turns c JOIN chat_threads t ON t.id = c.thread_id
         WHERE c.learning_mode != 'off' AND c.receipt_for IS NULL AND (c.created_at, c.rowid) > (?, ?) AND c.created_at > ? ORDER BY c.created_at, c.rowid LIMIT ?`)
-        .all(...cursor.chats, Math.max(since, allowed), LIMIT.scan) as { row: number; id: string; question: string; time: number; title: string }[];
-      // What the person wrote, not what a model answered.
-      for (const turn of turns) add({ stream: 'chats', at: [turn.time, turn.row], kind: 'chat', ref: turn.id, title: turn.title, text: '' }, null, redactStoredText(turn.question));
+        .all(...cursor.chats, Math.max(since, allowed), LIMIT.scan) as { row: number; id: string; question: string; activity: string | null; time: number; title: string }[];
+      // What the person wrote, not what a model answered, and without the names of what was tagged: that was for the answer.
+      for (const turn of turns) add({ stream: 'chats', at: [turn.time, turn.row], kind: 'chat', ref: turn.id, title: turn.title, text: '' }, null, ownWords(this.store, turn.question, turn.activity));
     }
     this.advance((['records', 'chats'] as const).flatMap((stream) => passed[stream] ? [{ stream, at: passed[stream] }] : []));
     return jobs.sort((a, b) => a.at[0] - b.at[0]);
@@ -265,5 +267,5 @@ function around(text: string, titles: string[]) {
   const words = text.toLocaleLowerCase();
   const first = titles.map((title) => title ? words.indexOf(title) : -1).filter((at) => at >= 0).sort((a, b) => a - b)[0] ?? 0;
   const start = Math.max(0, Math.min(first - 1_000, text.length - LIMIT.chars));
-  return text.slice(start, start + LIMIT.chars);
+  return partOf(text, start, start + LIMIT.chars);
 }

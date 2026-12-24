@@ -14,7 +14,7 @@ export async function addEntries<Entry>(entries: readonly Entry[], signal: Abort
     // Without the model only the adding itself can fail.
     if (!model && !problem) without += 1;
     // A record deleted meanwhile is about one entry only. A reply stopped halfway lost its key or model too.
-    if (problem && problem !== 'record_erased' && (stoppedBeforeSending(problem) || problem === 'reply_stopped')) model = false;
+    if (problem && problem !== 'record_erased' && (stoppedBeforeSending(problem) || ['reply_stopped', 'stays_here_stopped'].includes(problem))) model = false;
   }
   return without;
 }

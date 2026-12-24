@@ -15,7 +15,7 @@ export interface FoundRecord extends Found { collectionId: string }
 export interface FindResult { records: FoundRecord[]; more: boolean; chats: FoundChat[] }
 
 const RECORDS = 12;
-const CHATS = 5;
+const CHATS = 12;
 
 interface Match { rank: number; updatedAt: number; id: string }
 const best = <T extends Match>(matches: T[]) => matches.sort((a, b) => a.rank - b.rank || b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : 1));

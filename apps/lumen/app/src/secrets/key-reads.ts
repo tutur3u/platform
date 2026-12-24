@@ -8,11 +8,17 @@ import { keychainUnavailable, keyDenied } from './store-errors';
 export type KeyUse = 'person' | 'background';
 
 /**
- * What this run knows of one saved key: not read yet, the system is being asked, read,
- * refused by the person, the keychain did not answer, no entry was there, or the save of
- * it failed. Never a value.
+ * What this run knows of one saved key: not read yet, being read, waiting so long that the
+ * system must be asking the person, read, refused by the person, the keychain did not answer,
+ * no entry was there, or the save of it failed. Never a value.
  */
-export type KeyAccess = 'unread' | 'asking' | 'read' | 'denied' | 'unavailable' | 'gone' | 'unsaved';
+export type KeyAccess = 'unread' | 'reading' | 'asking' | 'read' | 'denied' | 'unavailable' | 'gone' | 'unsaved';
+
+/**
+ * How long a read goes on before it counts as `asking`. Nothing tells whether the system shows its
+ * prompt, but a read without one is over well before this.
+ */
+export const ASKING_MS = 3_000;
 
 /** `Bun.secrets` codes for a prompt that was refused or closed. Its messages are never used. */
 const REFUSED = ['ERR_SECRETS_USER_CANCELED', 'ERR_SECRETS_AUTH_FAILED', 'ERR_SECRETS_ACCESS_DENIED'];
@@ -21,7 +27,9 @@ const refused = (error: unknown) => REFUSED.includes(String((error as { code?: u
 interface Kept {
   /** The keychain account the key was read from. It names one save, so another save's key never matches. */
   account: string;
-  access: KeyAccess;
+  access: Exclude<KeyAccess, 'asking'>;
+  /** When the read began. */
+  since?: number;
   value?: string;
   reading?: Promise<string | null>;
   /** Why the last read gave no answer, in Lumen's own words. */
@@ -40,7 +48,7 @@ export class KeyReads {
   readonly #kept = new Map<string, Kept>();
 
   /** `asksOnce`: requests come from a program, which may try again at once, so a keychain that did not give a key is not asked again. */
-  constructor(readonly asksOnce = false) {}
+  constructor(readonly asksOnce = false, private readonly now = () => performance.now()) {}
 
   #of(name: string, account: string) {
     const kept = this.#kept.get(name);
@@ -55,7 +63,9 @@ export class KeyReads {
   }
 
   access(name: string, account: string): KeyAccess {
-    return this.#of(name, account)?.access ?? 'unread';
+    const kept = this.#of(name, account);
+    if (kept?.access === 'reading' && this.now() - kept.since! >= ASKING_MS) return 'asking';
+    return kept?.access ?? 'unread';
   }
 
   /**
@@ -67,7 +77,7 @@ export class KeyReads {
     if (kept?.value) return Promise.resolve(kept.value);
     if (kept?.reading) return kept.reading;
     if (this.asksOnce && kept?.problem) return Promise.reject(kept.problem);
-    const next: Kept = { account, access: 'asking' };
+    const next: Kept = { account, access: 'reading', since: this.now() };
     this.#kept.set(name, next);
     next.reading = (async () => {
       try {

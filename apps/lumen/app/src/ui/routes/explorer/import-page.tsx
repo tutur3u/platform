@@ -91,7 +91,7 @@ function Report({ report, search, onLeaving }: { report: ImportReport; search: I
   };
   const retry = (only: { reason?: string; path?: string }) => again('/retry', only);
   /** Only this one file is read or closed. A paused source stays paused, and no look is started. */
-  const allow = (path: string, allowed: boolean) => send('/allow', 'POST', { path, allowed }).catch(() => {});
+  const allow = (path: string, allowed: boolean, again = false) => send('/allow', 'POST', { path, allowed, ...(again && { again }) }).catch(() => {});
   return <>
     <Head report={report} steady={moment === 'over'} onLeaving={onLeaving} />
     {report.undone ? <UndoneNotice source={source} undone={report.undone} onStart={started} /> : (moment !== 'stopped' || !running) && <Notices report={report} running={running} />}
@@ -114,7 +114,7 @@ function Report({ report, search, onLeaving }: { report: ImportReport; search: I
       </div>
       <div className={COLUMN}>
       {!live && outcome && <ConnectedWith outcome={outcome} />}
-      {report.folders.length > 1 && <Folders report={report} onShow={(folder) => show({ folder })} />}
+      {report.folders.length > 1 && <Folders report={report} over={moment === 'over' && (!source.error || source.error === 'mind_truncated')} onShow={(folder) => show({ folder })} />}
       {look && <PassedOver look={look} />}
       </div>
     </div>
@@ -123,7 +123,7 @@ function Report({ report, search, onLeaving }: { report: ImportReport; search: I
         <h3 id="import-files" className="font-semibold text-base">{t('read.list')}</h3>
         {live && <Button size="sm" variant="outline" aria-expanded={listed} onClick={() => { setOpened(!listed); if (listed) update(nothing); }}>{t(listed ? 'read.hideFiles' : 'auto.cutShow')}</Button>}
       </div>
-      {listed && <ImportFileList report={report} search={search} onChange={update} onRetry={(path) => void retry({ path })} onAllow={(path, allowed) => void allow(path, allowed)} busy={action.isPending || source.undone} />}
+      {listed && <ImportFileList report={report} search={search} onChange={update} onRetry={(path) => void retry({ path })} onAllow={(path, allowed, again) => void allow(path, allowed, again)} busy={action.isPending || source.undone} />}
     </section>}
   </>;
 }
@@ -192,18 +192,21 @@ function Reason({ item, busy, onShow, onRetry }: { item: ImportReport['reasons']
 }
 
 const FOLDERS = 8;
-function Folders({ report, onShow }: { report: ImportReport; onShow: (folder: string) => void }) {
+/** How far each folder is. After a restart nobody knows what still waits, so no total and no full bar is shown until it is counted again. */
+function Folders({ report, over, onShow }: { report: ImportReport; over: boolean; onShow: (folder: string) => void }) {
   const { t, number } = useImportWords();
   const [all, setAll] = useState(false);
   const shown = all ? report.folders : report.folders.slice(0, FOLDERS);
   return (
     <Card title={t('read.byFolder')} hint={t('read.state.done')}>
+      {!over && report.files.waiting === null && <p className="mb-2 text-muted-foreground text-sm">{t('read.foldersUnknown')}</p>}
       <ul className="space-y-1">
         {shown.map((item) => {
-          const total = item.done + item.skipped + item.failed + item.waiting;
+          const total = item.done + item.skipped + item.failed + (item.waiting ?? 0);
+          const known = over || item.waiting !== null;
           return <li key={item.name}><button type="button" className="-mx-2 block w-[calc(100%+1rem)] space-y-1.5 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent" onClick={() => onShow(item.name)}>
-            <span className="flex justify-between gap-3"><span className="truncate" title={item.name === NO_FOLDER ? undefined : item.name}>{item.name === NO_FOLDER ? t('read.noFolder') : item.name}</span><span className="shrink-0 text-muted-foreground tabular-nums">{item.waiting === total ? t('read.folderWaiting', { n: number(total) }) : t('read.of', { done: number(item.done), total: number(total) })}</span></span>
-            <ReadBar parts={item} />
+            <span className="flex justify-between gap-3"><span className="truncate" title={item.name === NO_FOLDER ? undefined : item.name}>{item.name === NO_FOLDER ? t('read.noFolder') : item.name}</span><span className="shrink-0 text-muted-foreground tabular-nums">{!known ? t('read.folderSoFar', { n: number(item.done) }) : item.waiting === total ? t('read.folderWaiting', { n: number(total) }) : t('read.of', { done: number(item.done), total: number(total) })}</span></span>
+            {known && <ReadBar parts={{ ...item, waiting: item.waiting ?? 0 }} />}
           </button></li>;
         })}
       </ul>

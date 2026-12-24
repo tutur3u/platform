@@ -64,3 +64,19 @@ test('a fact that was only suggested leads to its chat, and goes with it', async
   expect(at.everything()).not.toContain(SECRET);
   expect(await at.offered(at.minh)).toEqual([]);
 });
+
+test('the chat is still offered after the question with the fact was edited, but not for a fact of a later one', async () => {
+  for (const times of [1, 2]) {
+    const at = await told();
+    at.fact('f', at.minh);
+    await at.ask(at.chat, 'What else is there?', 'Nothing.');
+    at.fact('g', at.other);
+    at.db.query("UPDATE fact_sources SET ref = ? WHERE fact_id = 'g'").run(at.chats.turns(at.chat)[1]!.id);
+    expect([await at.offered(at.minh), await at.offered(at.other)]).toEqual([[at.chat], [at.chat]]);
+    // Without the name, so that only the fact leads here.
+    for (let n = 0; n < times; n += 1) await at.ask(at.chat, `So it lies ${SECRET}, try ${n}?`, 'Noted.', { replace: at.chats.turns(at.chat)[0]!.id });
+    expect([await at.offered(at.minh), await at.offered(at.other)]).toEqual([[at.chat], []]);
+    await at.erase(at.minh);
+    expect(at.db.query('SELECT id FROM chat_threads').all()).toEqual([]);
+  }
+});

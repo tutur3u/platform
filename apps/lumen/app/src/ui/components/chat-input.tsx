@@ -4,11 +4,14 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { Textarea } from '@tuturuuu/ui/textarea';
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { type ChatFile, pastedFiles } from '../chat-files';
+import type { ChatScope } from '../../chat/types';
 import { useI18n } from '../i18n';
+import { type BoxTag, copiedTags, copyTags, joinTags, usedTags } from '../lib/box-tags';
 import { becomesFile, filesFromText, PasteSteps } from '../lib/long-paste';
 import { newCommand } from '../lib/new-chat';
 import { followTyping } from '../lib/typed-text';
 import { CommandMenu, commandsFor } from './chat-commands';
+import { useMentions } from './chat-mentions';
 import { tooMany } from './conversation-text';
 
 function resize(input: HTMLTextAreaElement) {
@@ -16,7 +19,7 @@ function resize(input: HTMLTextAreaElement) {
   input.style.height = input.scrollHeight + 'px';
 }
 
-export function ChatInput({ ref, formId, value, room, files, followUp, label, onChange, onWrite, onFiles, onSend, onNew, onEscape }: {
+export function ChatInput({ ref, formId, value, room, files, tags, scope, chat, followUp, label, onChange, onTags, onWrite, onFiles, onSend, onNew, onEscape }: {
   ref: RefObject<HTMLTextAreaElement | null>;
   formId: string;
   value: string;
@@ -27,6 +30,11 @@ export function ChatInput({ ref, formId, value, room, files, followUp, label, on
   followUp: boolean;
   /** What the field is for, where it takes more than questions. */
   label?: string;
+  /** What was chosen with @ for these words, and what this chat is about. */
+  tags: readonly BoxTag[];
+  onTags: (tags: BoxTag[]) => void;
+  scope?: ChatScope;
+  chat?: string;
   onChange: (value: string) => void;
   /** The words and the files together, when a long text becomes a file or goes back. */
   onWrite: (value: string, files: ChatFile[]) => void;
@@ -49,6 +57,28 @@ export function ChatInput({ ref, formId, value, room, files, followUp, label, on
   const commands = away ? [] : commandsFor(value);
   const marked = Math.min(chosen, commands.length - 1);
   const run = () => { onNew(''); ref.current?.focus(); };
+  /** Words that Lumen puts there. The name of a record is not something the person typed. */
+  const filling = useRef(false);
+  const caret = useRef<number>(undefined);
+  const insert = (from: number, to: number, words: string) => {
+    const field = ref.current;
+    if (!field) return;
+    const after = value.slice(0, from) + words + value.slice(to);
+    field.focus();
+    field.setSelectionRange(from, to);
+    filling.current = true;
+    // The browser does it, so its own undo takes it back.
+    try { document.execCommand('insertText', false, words); } catch { /* Done below. */ }
+    filling.current = false;
+    if (field.value === after) return;
+    followTyping(value, after, undefined);
+    caret.current = from + words.length;
+    onChange(after);
+  };
+  const mentions = useMentions({ id: `${formId}-mentions`, input: ref, value, tags, scope, chat, insert, onTags });
+  /** Words from elsewhere never bring back a tag whose own words were deleted. */
+  const settle = () => { const used = usedTags(value, tags); if (used.length !== tags.length) onTags(used); };
+  const menu = commands.length ? { id: `${formId}-commands`, marked: `${formId}-commands-${marked}` } : mentions.open ? { id: `${formId}-mentions`, marked: mentions.marked } : undefined;
   const over = tooMany(value, room);
   /** The words in the box stay as they are, and a text is taken whole or not at all. */
   const toFile = (text: string, after = value) => {
@@ -67,6 +97,8 @@ export function ChatInput({ ref, formId, value, room, files, followUp, label, on
   };
   useLayoutEffect(() => {
     if (ref.current) resize(ref.current);
+    if (caret.current !== undefined) ref.current?.setSelectionRange(caret.current, caret.current);
+    caret.current = undefined;
   }, [ref, value]);
 
   useLayoutEffect(() => {
@@ -91,30 +123,43 @@ export function ChatInput({ ref, formId, value, room, files, followUp, label, on
       else onNew(words);
     }}>
       {commands.length > 0 && <CommandMenu id={`${formId}-commands`} commands={commands} marked={marked} onChoose={run} />}
-      <Textarea ref={ref} value={value} rows={1} aria-invalid={over > 0 || undefined} aria-describedby={over ? `${formId}-over` : undefined} data-own-escape={onEscape || commands.length ? '' : undefined}
-        aria-autocomplete="list" aria-controls={commands.length ? `${formId}-commands` : undefined} aria-activedescendant={commands.length ? `${formId}-commands-${marked}` : undefined} aria-label={label ?? t('chat.question')}
+      {mentions.menu}
+      <Textarea ref={ref} value={value} rows={1} aria-invalid={over > 0 || undefined} aria-describedby={over ? `${formId}-over` : undefined} data-own-escape={onEscape || menu ? '' : undefined}
+        aria-autocomplete="list" aria-controls={menu?.id} aria-activedescendant={menu?.marked} aria-label={label ?? t('chat.question')}
         className="max-h-[25dvh] min-h-10 resize-none overflow-y-auto border-0 bg-transparent px-3 py-2 text-base leading-6 shadow-none focus-visible:ring-0 md:text-base dark:bg-transparent"
         placeholder={label ?? t(followUp ? 'chat.followUp' : 'chat.question')}
         onChange={(event) => {
-          followTyping(value, event.target.value, (event.nativeEvent as InputEvent).inputType);
+          followTyping(value, event.target.value, filling.current ? undefined : (event.nativeEvent as InputEvent).inputType);
+          mentions.follow(event.currentTarget);
           if (!event.target.value) { setAway(false); setChosen(0); }
           onChange(event.target.value);
         }}
+        onSelect={(event) => mentions.follow(event.currentTarget)}
+        onCopy={({ currentTarget: { selectionStart, selectionEnd } }) => copyTags(value, selectionStart, selectionEnd, tags)}
+        onCut={({ currentTarget: { selectionStart, selectionEnd } }) => copyTags(value, selectionStart, selectionEnd, tags)}
         onPaste={(event) => {
           const files = onFiles ? pastedFiles(event.clipboardData) : [];
           if (files.length) { event.preventDefault(); onFiles!(files); return; }
-          if (takes(event.clipboardData.getData('text'), event.currentTarget, true)) event.preventDefault();
+          if (takes(event.clipboardData.getData('text'), event.currentTarget, true)) { event.preventDefault(); return; }
+          const own = copiedTags(event.clipboardData.getData('text'));
+          if (own) onTags(joinTags(tags, own));
+          else settle();
         }}
         onDragStart={() => { moving.current = true; }}
         onDragEnd={() => { moving.current = false; }}
         onDrop={(event) => {
           if (moving.current || event.dataTransfer.types.includes('Files')) return;
           if (takes(event.dataTransfer.getData('text'), event.currentTarget, false)) event.preventDefault();
+          else settle();
         }}
-        onBlur={() => { composing.current = false; }}
+        onBlur={() => { composing.current = false; mentions.leave(); }}
         onCompositionStart={() => { composing.current = true; }}
         onCompositionEnd={() => { composing.current = false; }}
         onKeyDown={(event) => {
+          if (!commands.length && !composing.current && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229 && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey && mentions.keys(event)) {
+            event.preventDefault();
+            return;
+          }
           if (commands.length && !composing.current && !event.nativeEvent.isComposing && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey) {
             const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
             if (step || ['Escape', 'Tab', 'Enter'].includes(event.key)) {

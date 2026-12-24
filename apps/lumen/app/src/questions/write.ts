@@ -7,9 +7,9 @@ import { redactStoredText } from '../secrets/redact';
 import { codesIn, keyOf } from './cells';
 import type { Doc } from './corpus';
 import type { Finding, QuestionRole } from './types';
-import { dayIn, weekdaysIn } from './words';
+import { dayIn, LONGEST, weekdaysIn } from './words';
 
-const MOST = { quote: 200, quotes: 6, prompt: 14_000, question: 170, written: 9 } as const;
+const MOST = { quote: 200, quotes: 6, prompt: 14_000, written: 9 } as const;
 const ROLES = ['surprise', 'next'] as const satisfies readonly QuestionRole[];
 
 export const QUESTIONS_FORMAT: ReplyFormat = {
@@ -57,7 +57,7 @@ export function questionRequest(docs: readonly Pick<Doc, 'id' | 'title'>[], find
       `Write up to ${MOST.written} questions, the most useful first: several surprises, and up to two about what to do or settle next.`,
       'surprise: something the person would not see in one file alone. Prefer findings whose lines come from several files, and join two findings when their lines belong together.',
       'n: the numbers of the findings the question is about, at least one.',
-      'text: one question of at most 22 words in plain words, as the person would ask a colleague. One sentence that begins like a question and ends with a question mark, without a statement before or after it and without a web address. Name the people, things and days it is about, so that a search finds their files.',
+      'text: one question that is read at a glance: at most 12 words and about 60 characters, in plain words, as the person would ask a colleague. One sentence that begins like a question and ends with a question mark, without a statement before or after it and without a web address. Name the one person, thing or day it is mostly about and leave the rest out: its files go along when it is asked.',
       'Say in plain words what a thing is, such as a bill, a stay or a stock list, when its lines or file names show it. A bare code or column name alone means little to the person.',
       'Take questions of different kinds and about different files, not several about one table.',
       'A question may hint at a link, but never state one that the lines do not show. Use only names, numbers and days from its own findings.',
@@ -119,10 +119,10 @@ export function readQuestions(reply: string, findings: readonly Finding[], local
   return value.questions.slice(0, MOST.written * 2).flatMap((item): Written[] => {
     const { role, n, text: raw } = (item ?? {}) as Record<string, unknown>;
     const known = ROLES.find((one) => one === role);
-    if (!known || typeof raw !== 'string' || raw.length > MOST.question * 2 || UNFIT.test(raw) || HIDDEN.test(raw.trim())) return [];
+    if (!known || typeof raw !== 'string' || raw.length > LONGEST * 2 || UNFIT.test(raw) || HIDDEN.test(raw.trim())) return [];
     const text = plainText(redactStoredText(raw)).trim();
     const own = [...new Set(Array.isArray(n) ? n : [])].flatMap((one) => findings[Number(one) - 1] ?? []);
-    if (text.length < 12 || text.length > MOST.question || !own.length || !isQuestion(text, locale)) return [];
+    if (text.length < 12 || text.length > LONGEST || !own.length || !isQuestion(text, locale)) return [];
     return grounded(text, own, locale, files) ? [{ role: known, findings: own, text }] : [];
   });
 }

@@ -18,7 +18,7 @@ export interface LiveLimits {
   mutedMs: number;
   /** How long nobody may speak. An open talk costs money, also in silence. */
   silentMs: number;
-  /** How often a talk with records looks whether it may still go on. */
+  /** How often a talk looks whether it may still go on. */
   checkMs: number;
   pingMs: number;
   /** How often the cost of a talk that is paid by the minute goes to the page. */
@@ -76,7 +76,8 @@ class LiveTalk {
   private readonly early = new Set<string>();
   private readonly exchanges: Exchanges;
 
-  constructor(private readonly limits: LiveLimits, private readonly onEnd: (report: LiveReport) => void, private readonly records?: RecordTalk, private readonly natural = false) {
+  constructor(private readonly limits: LiveLimits, private readonly onEnd: (report: LiveReport) => void, private readonly maySend: () => boolean,
+    private readonly records?: RecordTalk, private readonly natural = false) {
     this.exchanges = new Exchanges((exchange) => this.save(exchange), Date.now, natural);
     if (records) records.exchanges = this.exchanges;
   }
@@ -96,14 +97,15 @@ class LiveTalk {
   }
 
   private async connect(connector: LiveConnector, options: LiveOptions) {
+    if (this.staysHere()) return;
     this.after('connect', this.limits.connectMs, () => this.fail('provider_timeout'));
     try {
       const upstream = await connector(options, {
         onMessage: (message) => this.message(message),
         onClose: (code, reason) => (code ? this.fail(code, reason) : this.finish('closed')),
       });
-      // The page left, or the wait ran out, while Google was answering.
-      if (this.ended) return close(upstream);
+      // The page left, the wait ran out, or nothing may be sent any more, while Google was answering.
+      if (this.ended || this.staysHere()) return close(upstream);
       this.upstream = upstream;
       this.connectedAt = Date.now();
       this.clear('connect');
@@ -111,7 +113,7 @@ class LiveTalk {
       this.awake(this.limits.idleMs);
       this.spoken();
       this.ping();
-      if (this.records) this.check();
+      this.check();
       if (this.natural) this.count();
       this.send({ type: 'ready', id: this.id, limitMs: this.limits.maxMs, records: Boolean(this.records?.records) });
     } catch (error) {
@@ -127,6 +129,7 @@ class LiveTalk {
     if (!bytes || bytes % 2 || bytes > LIVE_CHUNK_BYTES) throw new LumenError('invalid_request');
     const seconds = (Date.now() - this.connectedAt) / 1000;
     if (this.received + bytes > (seconds + BURST_SECONDS) * BYTES_PER_SECOND) throw new LumenError('request_too_large', 413);
+    this.mustSend();
     this.nextSeq += 1;
     this.received += bytes;
     this.awake(this.limits.idleMs);
@@ -135,12 +138,32 @@ class LiveTalk {
 
   mute() {
     if (this.ended || !this.upstream) throw new LumenError('voice_ended', 409);
+    this.mustSend();
     this.awake(this.limits.mutedMs);
     this.forward((upstream) => upstream.endAudio());
   }
 
   finish(reason: LiveEndReason) {
     this.end(reason, { type: 'end', reason });
+  }
+
+  /**
+   * Ends the talk once nothing of this project may leave this Mac. The switch ends it by itself. This is looked at as well
+   * before anything goes to Google, so no way of turning it on is missed.
+   */
+  private staysHere() {
+    let may = false;
+    try {
+      may = this.maySend();
+    } catch {
+      // What cannot be checked is not allowed.
+    }
+    if (!may) this.finish('here');
+    return !may;
+  }
+
+  private mustSend() {
+    if (this.staysHere()) throw new LumenError('voice_ended', 409);
   }
 
   private fail(code: string, detail?: string) {
@@ -206,7 +229,9 @@ class LiveTalk {
     try {
       const answer = await records.call(name, input, this.exchanges.asking(), (lookup) => this.send({ type: 'lookup', lookup, room: records.room() }));
       // A call is always answered, also one nobody needs any more: Gemini may be waiting for it.
-      if (!this.ended) this.forward((upstream) => upstream.sendResult(id, name, () => {
+      if (!this.ended && !this.staysHere()) this.forward((upstream) => upstream.sendResult(id, name, () => {
+        // It can have waited for a connection. Once the talk has ended, this is not sent.
+        if (this.ended || this.staysHere()) return { failed: true, result: {} };
         const given = answer();
         this.asking.delete(id);
         this.told.chars += JSON.stringify(given.result).length;
@@ -227,20 +252,25 @@ class LiveTalk {
     }
   }
 
-  /** Whether everything Gemini was given may still be read. */
+  /** Whether anything may still be sent, and everything Gemini was given may still be read. */
   private check() {
     this.after('check', this.limits.checkMs, () => {
-      let allowed = false;
-      const { records } = this.records!;
-      try {
-        allowed = this.records!.allowed();
-      } catch {
-        // What cannot be checked is not allowed.
-      }
-      if (!allowed) return this.finish('changed');
-      if (records && !this.records!.records) this.send({ type: 'records', on: false });
+      if (this.staysHere()) return;
+      if (this.records && !this.mayRead(this.records)) return this.finish('changed');
       if (!this.ended) this.check();
     });
+  }
+
+  private mayRead(talk: RecordTalk) {
+    const { records } = talk;
+    try {
+      if (!talk.allowed()) return false;
+    } catch {
+      // What cannot be checked is not allowed.
+      return false;
+    }
+    if (records && !talk.records) this.send({ type: 'records', on: false });
+    return true;
   }
 
   /** Google reports what each reply used. */
@@ -371,7 +401,8 @@ export class LiveRelay {
   private talk?: LiveTalk;
   private starting = false;
 
-  constructor(private readonly connector: LiveConnector, private readonly limits: LiveLimits = LIVE_LIMITS) {}
+  /** `maySend`: whether anything of the project may leave this Mac. */
+  constructor(private readonly connector: LiveConnector, private readonly maySend: () => boolean, private readonly limits: LiveLimits = LIVE_LIMITS) {}
 
   async start(
     prepare: () => Promise<TalkStart>, onEnd: (report: LiveReport) => void, signal?: AbortSignal
@@ -387,7 +418,7 @@ export class LiveRelay {
       const talk: LiveTalk = new LiveTalk(this.limits, (report) => {
         if (this.talk === talk) this.talk = undefined;
         onEnd(report);
-      }, records, options.style === 'natural');
+      }, this.maySend, records, options.style === 'natural');
       this.talk = talk;
       return talk.open(this.connector, options, signal);
     } finally {
@@ -401,6 +432,9 @@ export class LiveRelay {
   }
 
   withoutRecords() { this.talk?.withoutRecords(); }
+
+  /** Nothing of the project may leave this Mac any more. */
+  stayHere() { this.talk?.finish('here'); }
 
   close() {
     this.talk?.finish('stopped');

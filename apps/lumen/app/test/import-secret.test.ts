@@ -126,7 +126,7 @@ test('the person lets Lumen read one of them, and takes it back', async () => {
 
   await allow(id, 'Passwords 2024.txt', false);
   // That it was let in once is kept, and its name still is not.
-  expect(settings().map(({ value }) => value)).toEqual([expect.stringMatching(/^\["-[0-9a-f]{32}"\]$/)]);
+  expect(settings().map(({ value }) => value)).toEqual([expect.stringMatching(/^\["-([0-9a-f]{32})","\1@[0-9a-f]{32}"\]$/)]);
   writeFileSync(join(root, 'Passwords 2024.txt'), 'Invented words that Lumen does not see.');
   await scan();
   expect(texts()).toEqual(['Invented words, newer ones.', 'Plan.']);
@@ -143,7 +143,7 @@ test('taken back while other files are read, it is not opened any more', async (
   const { id } = await connect({ 'a.md': 'A.', 'token.txt': 'Invented words.' });
   await scan();
   // Let in, but not read yet, as after a failure.
-  new Allowed(app.store, id).set('token.txt', true);
+  new Allowed(app.store, id).allow('token.txt', await app.mind.sources.letIn.markAt(id, 'token.txt'));
   writeFileSync(join(realpathSync(files.home), 'Harbour', 'a.md'), 'A, changed.');
   const pending: Promise<unknown>[] = [];
   await scan((_, done) => { if (done === 0) pending.push(allow(id, 'token.txt', false)); });
@@ -181,6 +181,58 @@ test('letting one in reads that file and no other, and a paused source stays pau
   await expect(allow(id, 'b/token.txt')).rejects.toThrow('mind_missing');
   await scan();
   expect(opened.slice(2)).toEqual(['else.md']);
+  expect((await report(id)).source.paused).toBe(true);
+});
+
+test('while one that was let in is still read it is not called failed, and its source stays paused', async () => {
+  const { root, id } = await connect({ 'plan.md': 'Plan.', 'token.txt': 'Let in.' });
+  await scan();
+  await call('PATCH', `/api/mind/sources/${id}`, { paused: true });
+  put(root, { 'private.md': 'Written after the pause.' });
+  type Marked = (id: string, previous: unknown, file: unknown, signal: AbortSignal, work: () => Promise<unknown>) => Promise<unknown>;
+  const sources = app.mind.sources as unknown as { marked: Marked };
+  const marked = sources.marked.bind(sources);
+  // Its row is written, and the file takes long.
+  const slowly = async (check: () => Promise<void>) => {
+    let go = () => {};
+    const until = new Promise<void>((resolve) => { go = resolve; });
+    sources.marked = (source, previous, file, signal, work) => marked(source, previous, file, signal, async () => { await until; return work(); });
+    const answer = allow(id, 'token.txt');
+    while (!app.mind.sources.open) await Bun.sleep(1);
+    try { await check(); } finally { go(); await answer; sources.marked = marked; }
+  };
+  const unread = async () => (await call<{ sources: { files: { path: string }[] }[] }>('GET', '/api/mind/unread')).sources.flatMap((source) => source.files.map((file) => file.path));
+  const count = async () => (await call<{ unread: number }>('GET', '/api/mind/reading')).unread;
+  const token = async () => (await found(id, { q: 'token' })).files[0];
+  /** What the list of running work and the card about the import say was not read. */
+  const said = async () => [(await call<{ problems: { reason: string }[] }>('GET', '/api/work/details')).problems,
+    (await call<{ result: { notRead: { reason: string }[] } | null }>('GET', '/api/mind/import')).result?.notRead ?? []].map((list) => list.map(({ reason }) => reason));
+  /** Read, left out and failed: on its page, in the list of sources, and in the numbers of the list of files. */
+  const counts = async () => [(await report(id)).files, app.mind.sources.list()[0]!.files,
+    Object.fromEntries(await Promise.all((['done', 'skipped', 'failed'] as const).map(async (state) => [state, (await found(id, { state })).total])))].map(({ done, skipped, failed }) => [done, skipped, failed]);
+  expect(await counts()).toEqual([[1, 1, 0], [1, 1, 0], [1, 1, 0]]);
+  const work = async () => (await call<{ files: { read: number; unread: number } }>('GET', '/api/work')).files;
+  expect(await work()).toEqual({ read: 1, unread: 1 });
+  expect([await unread(), await count()]).toEqual([['token.txt'], 1]);
+  expect(await said()).toEqual([['mind_secret'], ['mind_secret']]);
+  await slowly(async () => {
+    expect(await token()).toMatchObject({ state: 'skipped', reason: 'mind_secret', secret: 'allowed', reading: true, record: null });
+    expect(await report(id)).toMatchObject({ source: { paused: true }, files: { done: 1, skipped: 0, failed: 0, waiting: 0 }, reasons: [] });
+    expect(await counts()).toEqual([[1, 0, 0], [1, 0, 0], [1, 0, 0]]);
+    expect([await unread(), await count()]).toEqual([[], 0]);
+    expect(await said()).toEqual([[], []]);
+    expect(await work()).toEqual({ read: 1, unread: 0 });
+  });
+  expect(await token()).toMatchObject({ state: 'done', secret: 'allowed', record: { title: 'token' } });
+  expect((await token())!.reading).toBeUndefined();
+  // Read again, it keeps its record meanwhile.
+  put(root, { 'token.txt': 'Let in, and longer now.' });
+  await slowly(async () => {
+    expect(await token()).toMatchObject({ state: 'done', reading: true, record: { title: 'token' } });
+    expect(await counts()).toEqual([[1, 0, 0], [1, 0, 0], [1, 0, 0]]);
+  });
+  expect(await counts()).toEqual([[2, 0, 0], [2, 0, 0], [2, 0, 0]]);
+  expect(texts()).toEqual(['Let in, and longer now.', 'Plan.']);
   expect((await report(id)).source.paused).toBe(true);
 });
 

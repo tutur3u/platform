@@ -6,7 +6,7 @@ import { edit, planSetup } from './plan-card-setup';
 const KEY = `sk${'-'}${'Zq7Xw2'.repeat(5)}`;
 const code = (work: () => unknown) => { try { work(); } catch (error) { return (error as LumenError).code; } return 'saved'; };
 
-test('a yes in a chat does not put hidden words in place of a value, and Undo of a plan asks before it does', () => {
+test('a plan is checked again when the person says yes, and its Undo asks first', () => {
   const at = planSetup();
   try {
     const [note] = at.store.createRecords('default-notes', [{ title: 'Lamp', body: `Its key is ${KEY}` }]);

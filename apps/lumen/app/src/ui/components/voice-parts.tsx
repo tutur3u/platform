@@ -113,4 +113,6 @@ export function VoiceDraft({ room, initial, disabled, onAdd, onEdit, children }:
   );
 }
 
-export const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+const two = (value: number) => String(Math.floor(value)).padStart(2, '0');
+export const clock = (seconds: number) => seconds < 3600 ? `${Math.floor(seconds / 60)}:${two(seconds % 60)}`
+  : `${Math.floor(seconds / 3600)}:${two((seconds / 60) % 60)}:${two(seconds % 60)}`;

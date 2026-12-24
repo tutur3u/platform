@@ -49,6 +49,17 @@ afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
+test('an answer to a card keeps what was chosen after a reload, so asking again does not turn the words of the card into the person\'s', async () => {
+  const { calls, io } = lumen();
+  const session = chatSession(next());
+  session.watch(() => {});
+  const answers = [{ picked: [1] }];
+  const reading = session.join(client, held(session.id, { question: '> Which one?\n> - The second', answers }), io);
+  calls[0]!.fail('generation_failed');
+  await reading;
+  expect(session.read().composer.failures).toMatchObject([{ answers }]);
+});
+
 test('after a reload the page shows everything so far, then the rest, and never sends the question', async () => {
   const { calls, io } = lumen();
   const session = chatSession(next());
@@ -287,7 +298,7 @@ test('a reply with look-ups is shown to a page that joins as to the one that ask
   const reading = session.join(client, held(session.id, { untagged: true }), io);
   const found = { kind: 'search', elapsedMs: 50, count: 2, lookup: { kind: 'search', words: 'Zebrafinch' } };
   calls[0]!.emit(joined({ far: { ...far, text: '', word: undefined, read: undefined, steps: [...far.steps, found], at: [...far.at, 50], looking: { list: [{ kind: 'open' }], after: 1, since: 60 } } }));
-  expect(session.message()).toMatchObject({ text: '', untagged: true, progress: { read: undefined, word: undefined, looking: { list: [{ kind: 'open' }], after: 1 } } });
+  expect(session.message()).toMatchObject({ text: '', tags: [], progress: { read: undefined, word: undefined, looking: { list: [{ kind: 'open' }], after: 1 } } });
   const { began, looking } = session.message()!.progress!;
   expect(looking!.since! - began).toBeCloseTo(60, 3);
   calls[0]!.emit({ type: 'delta', text: 'One moment.' });
@@ -297,6 +308,26 @@ test('a reply with look-ups is shown to a page that joins as to the one that ask
   calls[0]!.fail('provider_error');
   await reading;
   const { failures } = session.read().composer;
-  expect(failures).toMatchObject([{ question: 'Where is it?', untagged: true }]);
+  expect(failures).toMatchObject([{ question: 'Where is it?', tags: [] }]);
   expect(JSON.stringify(failures)).not.toContain('Zebrafinch');
+});
+
+test('a page that joins knows what was tagged, so it is there again when the question comes back', async () => {
+  const { calls, io } = lumen();
+  const question = 'What does @Tall fern need?';
+  const session = chatSession(next());
+  const reading = session.join(client, held(session.id, { state: 'waiting', question }), io);
+  calls[0]!.emit(joined({ waiting: true, tags: [{ type: 'record', id: 'fern', at: [10, 20] }, { type: 'dataset', id: 'plants' }, { type: 'record', id: 'moss' }] }));
+  const tags = [{ type: 'record', id: 'fern', label: 'Tall fern' }, { type: 'dataset', id: 'plants' }, { type: 'record', id: 'moss' }];
+  expect(session.message()?.tags).toEqual(tags as never);
+  calls[0]!.fail('chat_tag_gone');
+  await reading;
+  expect(session.read().composer.failures).toMatchObject([{ question, tags }]);
+  // Also when a deletion for good ended it. Then only the marks count, and the box says which one is gone.
+  const other = chatSession(next());
+  const ended = other.join(client, held(other.id, { question }), io);
+  calls[1]!.emit(joined({ tags: [{ type: 'record', id: 'fern', at: [10, 20] }] }));
+  calls[1]!.fail('answer_erased');
+  await ended;
+  expect(other.read().composer.failures).toMatchObject([{ question, clean: true, tags: [{ type: 'record', id: 'fern' }] }]);
 });

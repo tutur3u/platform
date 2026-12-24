@@ -1,8 +1,10 @@
 import { enPlanCard } from './en-plan-card';
 import { enSetup } from './en-setup';
+import { enUndoKept } from './en-undo-kept';
 export const enChanges = {
   ...enPlanCard,
   ...enSetup,
+  ...enUndoKept,
   'chatChange.title': 'Changes to your records',
   'chatChange.saved': 'Saved',
   'chatChange.ask': 'Save this?',

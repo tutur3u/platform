@@ -1,10 +1,13 @@
+// Limited chats with models that answer only when the test lets them, so that a question can wait in line behind others.
 import { expect } from 'bun:test';
+import type { SentTag } from '../../src/chat-tags/sent';
 import { AnswerRuns, AT_ONCE } from '../../src/chat/runs';
 import { observedChat } from '../../src/chat/types';
 import { GenerationService } from '../../src/generate/service';
 import type { TextInput } from '../../src/generate/types';
 import { chatRoutes } from '../../src/server/chat-routes';
 import { dispatch } from '../../src/server/router';
+import { asShown } from './box-says';
 import { cleanup, limitedWorkshop } from './limited-chat';
 
 export const ASKED = 'Who makes the Lantern workshop, who pays and what comes before?';
@@ -31,13 +34,13 @@ export function waitingRoom() {
   const routes = chatRoutes(chats, new GenerationService(store, [model('online', false), model('here', true)] as never), undefined, changes, undefined, runs);
   const call = async (method: string, path: string, body: unknown) => await dispatch(routes, new Request(`http://localhost${path}`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }));
   /** With `leaves` the page is gone once Lumen has the question. */
-  const send = async (chat: string, question: string, provider: string, { leaves, ...more }: { leaves?: boolean; replace?: string; thinking?: string } = {}) => {
-    const response = await call('POST', `/api/chat/${chat}/send`, { question, provider, model: 'm', observed: observedChat(chats.detail(chat)), ...more }) as Response;
+  const send = async (chat: string, question: string, provider: string, { leaves, ...more }: { leaves?: boolean; replace?: string; thinking?: string; tags?: SentTag[] } = {}) => {
+    const response = await call('POST', `/api/chat/${chat}/send`, { question, provider, model: 'm', observed: observedChat(chats.detail(chat)), ...more, tags: asShown(store, chats.get(chat).scope, more.tags) }) as Response;
     if (leaves) { await response.body!.cancel(); return { type: 'left' }; }
     return response.text().then((text) => JSON.parse(text.trim().split('\n').at(-1)!) as { type: string; code?: string });
   };
   /** Every place is taken, then the question is sent, and `meanwhile` happens while it waits. */
-  const wait = async (chat: string, meanwhile: () => unknown, { provider = 'here', question = ASKED, ...more }: { provider?: string; question?: string; thinking?: string; replace?: string; leaves?: boolean } = {}) => {
+  const wait = async (chat: string, meanwhile: () => unknown, { provider = 'here', question = ASKED, ...more }: { provider?: string; question?: string; thinking?: string; replace?: string; leaves?: boolean; tags?: SentTag[] } = {}) => {
     const taken = AT_ONCE[provider === 'here' ? 'local' : 'online'];
     const from = requests.length;
     for (let n = 0; n < taken; n += 1) void send(own.open(), `Hello ${n}?`, provider);

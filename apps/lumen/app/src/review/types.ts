@@ -44,7 +44,7 @@ export type Receipt = { changed: number; undo?: Change };
 
 /** Where a model runs: on this computer, on another one in the local network, or at a cloud provider. */
 export type Place = 'device' | 'network' | 'cloud';
-export type FinderModel = { provider: string; label: string; model: string; place: Place };
+export type FinderModel = { provider: string; label: string; model: string; place: Place; /** Of a server on another computer, where a page says who reads. */ address?: string };
 export type FinderProgress = {
   done: number; total: number; found: number;
   /** Which request this is, about how many there will be, and how many new records it holds. All 0 before the first. */

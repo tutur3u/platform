@@ -5,6 +5,7 @@ import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import { Checkbox } from '@tuturuuu/ui/checkbox';
 import { type ReactNode, useId, useState } from 'react';
+import type { Keep } from '../../chat-changes/added-since';
 import { type RecordData, type RecordValue, relationIds } from '../../domain/fields';
 import { chosen, NEW, needs, type PlanStep, type PlanView } from '../../plan-card/types';
 import { ApiError } from '../api';
@@ -15,6 +16,7 @@ import { isEmpty } from '../lib/record-values';
 import { collectionsQuery } from '../queries';
 import { useValueText } from './field-value';
 import { SetupLeft, SetupSteps, useSetupWords } from './setup-steps';
+import { addedIn, UndoKept } from './undo-kept';
 import './plan-card.css';
 
 type Edit = Extract<PlanStep, { do: 'edit' }>;
@@ -128,7 +130,7 @@ function Notes({ step, plan, words, waits, late, saved }: { step: PlanStep; plan
 }
 
 /** All steps for one message: what each changes, a box for each and one Save for the chosen ones. */
-export function PlanCard({ plan, busy, error, onAct }: { plan: PlanView; busy: boolean; error: unknown; onAct: (action: PlanAction, steps?: string[]) => void }) {
+export function PlanCard({ plan, busy, error, onAct }: { plan: PlanView; busy: boolean; error: unknown; onAct: (action: PlanAction, steps?: string[], keep?: Keep) => void }) {
   const { t, errorMessage } = useI18n();
   const id = useId();
   const words = usePlanWords(plan);
@@ -144,12 +146,13 @@ export function PlanCard({ plan, busy, error, onAct }: { plan: PlanView; busy: b
   const chosenSteps = [...main.filter((step) => going.has(step.id)).map((step) => step.id), ...datasets];
   const count = chosenSteps.length;
   const open = plan.status === 'open';
-  const problem = Boolean(error) && <p role="alert" className="change-problem">{error instanceof ApiError && error.code === 'learning_stale' ? t('chatChange.changed') : error instanceof ApiError && error.code === 'plan_changed' && error.detail ? t('planCard.changedOne', { name: error.detail }) : errorMessage(error)}</p>;
+  const added = addedIn(error);
+  const problem = added ? plan.status === 'accepted' && <UndoKept entries={added} others={main.length + (plan.setup?.steps.length ?? 0) > added.length} busy={busy} onKeep={(keep) => onAct('undo', undefined, keep)} /> : Boolean(error) && <p role="alert" className="change-problem">{error instanceof ApiError && error.code === 'learning_stale' ? t('chatChange.changed') : error instanceof ApiError && error.code === 'plan_changed' && error.detail ? t('planCard.changedOne', { name: error.detail }) : errorMessage(error)}</p>;
 
   if (plan.status === 'skipped' || plan.status === 'undone') {
     return (
       <div className="change-card" data-state="past" tabIndex={-1} data-change-item={plan.id}>
-        <div className="change-row"><Undo2 aria-hidden="true" /><p className="change-small">{title}</p></div>
+        <div className="change-row"><Undo2 aria-hidden="true" /><div className="change-text change-small"><p>{plan.kept?.length ? t('undoKept.partly') : title}</p>{Boolean(plan.kept?.length) && <p>{t('undoKept.stays', { names: plan.kept!.map((entry) => entry.title || t('records.untitled')).join(', ') })}</p>}</div></div>
         {plan.status === 'skipped' && <div className="change-buttons"><Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => onAct('show')}>{t('chatChange.show')}</Button></div>}
         {problem}
       </div>

@@ -84,3 +84,18 @@ test('a damaged note archives nothing', async () => {
   }
   expect((await archive(id)).archived).toBe(true);
 });
+
+test('a page can tell a chat without a message that ended with Lumen from one that was deleted', async () => {
+  const run = async () => (await call<{ run: string }>('GET', '/api/mind/status')).run;
+  const { id } = await call<ChatThread>('POST', '/api/chat', { scope: { kind: 'all' } });
+  const before = (await call<{ run?: string }>('GET', `/api/chat/${id}`)).run;
+  expect(before).toBe(await run());
+  // One with a message stays, so it says nothing.
+  expect(chats.detail(chat('When does the ferry leave?', 1)).run).toBeUndefined();
+  await call('DELETE', `/api/chat/${id}`);
+  await expect(call('GET', `/api/chat/${id}`)).rejects.toThrow('not_found');
+  expect(await run()).toBe(before!);
+  app.close();
+  app = openApp(data.home, { keychain: memoryKeychain(), logsPath: ':memory:' });
+  expect(await run()).not.toBe(before!);
+});

@@ -34,7 +34,8 @@ export function thereNow(store: Store, { records, saved = [], chats = [] }: Alon
  */
 export function goesAlong(store: Store, { turns, recalled, kept }: { turns: readonly Pick<ChatTurn, 'id' | 'sources' | 'activity'>[]; recalled?: Recalled; kept?: Recalled }, chosen: () => string): () => void {
   const mark = store.db.query("SELECT CASE WHEN json_valid(activity) THEN json_extract(activity, '$.unread') END AS unread FROM chat_turns WHERE id = ? AND receipt_for IS NULL");
-  const chats = recalled?.chats ?? [];
+  // Those a person tagged stand only in what is kept, as they go along also while Lumen adds nothing itself.
+  const chats = kept?.chats ?? recalled?.chats ?? [];
   const ids = [...turns.map(({ id }) => id), ...chats.map(({ turn }) => turn)];
   const marks = () => JSON.stringify(ids.map((id) => mark.get(id)));
   const all = [kept, ...turns.map(({ activity }) => activity?.recalled)];

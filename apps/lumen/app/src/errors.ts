@@ -12,3 +12,8 @@ export class LumenError extends Error {
     this.name = 'LumenError';
   }
 }
+
+/** Ended while it was under way, because its project was told to stay on this computer. What had left is with the other side. */
+const STOPPED_HERE = 'stays_here_stopped';
+export const stoppedHere = () => new LumenError(STOPPED_HERE, 409);
+export const isStoppedHere = (error: unknown) => error instanceof LumenError && error.code === STOPPED_HERE;

@@ -68,7 +68,7 @@ export const importFilesQuery = (id: string, query: Omit<FileQuery, 'after'>) =>
   },
   initialPageParam: undefined as string | undefined,
   getNextPageParam: (page) => page.next ?? undefined,
-  refetchInterval: ({ state }) => (state.data?.pages.length ?? 0) > 1 ? false : CALM,
+  refetchInterval: ({ state }) => (state.data?.pages.length ?? 0) > 1 && !state.data!.pages.some(({ files }) => files.some(({ reading }) => reading)) ? false : CALM,
   placeholderData: (before) => before,
   retry: false,
 });

@@ -65,7 +65,7 @@ export class Advisor {
     return {
       model, error, working: Boolean(working), asked: working?.model ?? (error ? problem!.model : null),
       // `needs_key` is about the model for questions. Suggestions can have another one, so its own key counts.
-      auto: Boolean(model && this.alone(model) && !generation.waitsForKey(model.provider)) && settings.running && (ai.state === 'ready' || ai.state === 'needs_key' || free) && !current && !error && !this.working,
+      auto: Boolean(model && this.alone(model) && mind.mayRead(model) && !generation.waitsForKey(model.provider)) && settings.running && (ai.state === 'ready' || ai.state === 'needs_key' || free) && !current && !error && !this.working,
       over: ai.usedToday >= ai.limit,
       result: advice ? { model: advice.model, provider: advice.provider, place: advice.place, at: advice.at, old: !current, items: advice.items.flatMap(show), questions: advice.questions } : null,
     };
@@ -94,12 +94,12 @@ export class Advisor {
     const { store, generation, mind, choices } = this.services;
     const watched = choices.watch(model, picked ? null : 'suggest');
     /** What the person asks for counts too, but only what starts by itself is held against the cost limit. */
-    const count = mind.counting({ place: model.place, cost: Boolean(shown.auto) });
+    const count = mind.counting(model, { cost: Boolean(shown.auto) });
     const still = () => {
       watched();
       // The model for questions can become another one while this waits for its key.
       if (shown.auto && !this.alone(model)) throw new LumenError('suggest_model_changed', 409);
-      if (shown.auto && !count.sent && (mind.spentAll() || mind.overCost(model))) throw new LumenError('generation_busy', 409);
+      if (shown.auto && (!mind.settings().ai || !mind.mayRead(model) || (!count.sent && (mind.spentAll() || mind.overCost(model))))) throw new LumenError('generation_busy', 409);
     };
     const version = versionOf(record.data);
     const { answers, advice } = this.memory.read(record.id);

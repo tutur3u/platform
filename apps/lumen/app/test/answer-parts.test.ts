@@ -49,6 +49,29 @@ describe('an answer in several bubbles', () => {
     expect(second!.match(/\[a\]:/g)).toHaveLength(1);
   });
 
+  test.each([
+    ['a link', '[a]: https://example.test/plan'], ['a note', '[^1]: The plan of the harbour, second page.'],
+  ])('the definition of %s begins no bubble, also while it is written', (_, line) => {
+    const text = `${SHORT} See [the plan][a] and [^1].\n\n${line}`;
+    for (let at = 1; at <= text.length; at += 1) expect(answerParts(text.slice(0, at), true)).toHaveLength(1);
+    expect(texts(text)).toEqual([text]);
+  });
+
+  test('a bar begins or ends no bubble once the line has begun', () => {
+    const table = `${SHORT} ${LONG}\n\nWhat | When\n--- | ---\nRopes | May`;
+    for (let at = 1; at <= table.length; at += 1) expect(answerParts(table.slice(0, at), true)).toHaveLength(1);
+    const sentence = `${SHORT}\n\nThe switch at the gate has two sides, on | off, and both of them work.`;
+    let most = 0;
+    for (let at = 1; at <= sentence.length; at += 1) {
+      const count = answerParts(sentence.slice(0, at), true).length;
+      expect(count).toBeGreaterThanOrEqual(most);
+      most = count;
+    }
+    expect(texts(sentence)).toHaveLength(2);
+    // A short last line waits only until the answer is complete.
+    expect([answerParts(`${SHORT}\n\nBring a coat.`, true).length, answerParts(`${SHORT}\n\nBring a coat.`).length]).toEqual([1, 2]);
+  });
+
   test('while it is written, a cut stays where it is and nothing turns into something else', () => {
     const text = `${SHORT}\n\n${LONG}\n\n**Bold** words begin this one. ${LONG}\n\n${LIST}\n\n1. one\n2. two\n\n## Planks\n\n${TABLE}\n\n12 of them are new. ${LONG}\n\n---\n\nThe end of it, with a coat.`;
     const whole = answerParts(text);

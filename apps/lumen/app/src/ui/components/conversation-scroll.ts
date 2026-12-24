@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { glide } from './chat-motion';
 import { scrollBehavior } from './conversation-preferences';
-import { holdsQuote } from './conversation-text';
+import { quotedPart } from './conversation-text';
 
 const AT_END = 24;
 const AWAY = 160;
@@ -145,7 +145,7 @@ export function useFollowEnd(hasMessages: boolean, midway = false, live = false)
     jump: (turnId: string, mine = false, quote?: string) => {
       const turn = view.current?.querySelector<HTMLElement>(`[data-chat-turn="${CSS.escape(turnId)}"]`);
       const all = [...turn?.querySelectorAll<HTMLElement>(mine ? '.chat-bubble-mine' : '.chat-bubble-theirs') ?? []];
-      const bubble = all.length > 1 && quote ? all.find((each) => holdsQuote(each.textContent ?? '', quote)) ?? all[0] : all[0];
+      const bubble = all[all.length > 1 && quote ? quotedPart(all.map((each) => each.textContent ?? ''), quote) : 0];
       if (!bubble) return;
       atEnd.current = false;
       bubble.scrollIntoView({ block: 'center', behavior: scrollBehavior() });

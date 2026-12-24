@@ -1,12 +1,18 @@
 import { afterEach, expect, test } from 'bun:test';
 import type { ReactNode } from 'react';
 import { Dictation } from '../src/ui/dictation';
-import type { Clip, startRecording } from '../src/ui/lib/voice-recording';
+import type { Said } from '../src/ui/dictation';
+import type { TakeHooks } from '../src/ui/lib/voice-take';
 import { browserPage, eventually, rest } from './browser-page';
+import { switchedOn } from './switched-on';
 
-const page = browserPage(async () => Response.json({ supported: true, models: [], job: { state: 'idle' }, providers: [] }));
+switchedOn('voiceKeep');
+
+const page = browserPage(async () => Response.json({ supported: true, models: [], job: { state: 'idle' }, providers: [],
+  // The start of a recording.
+  id: 'one', state: 'open', place: 'disk', words: [], have: 0, seconds: 0, written: 0 }));
 const MODEL = 'cohere-transcribe-2-nano';
-const clip: Clip = { audio: new Blob(['x']), mime: 'audio/wav', seconds: 2 };
+const clip: Said = { seconds: 2, take: { text: '', written: 0, drop() {}, keep: async () => undefined } as unknown as Said['take'] };
 const cleanUp: (() => unknown)[] = [];
 afterEach(async () => { for (const end of cleanUp.splice(0).reverse()) await end(); });
 const put = (on: object, name: string, value: unknown) => {
@@ -28,7 +34,7 @@ async function shows() {
 /** Recording in a chat, with a microphone that this test works by hand. */
 async function record(id: string) {
   const spoken = await import('../src/ui/spoken');
-  let hooks!: Parameters<typeof startRecording>[0];
+  let hooks!: TakeHooks;
   let open = true;
   const dictation = new Dictation((options) => {
     hooks = options;
@@ -71,7 +77,7 @@ test('the microphone closes by itself when no bar appears', async () => {
 });
 
 test('a chat deleted while macOS asks: nothing records when it answers', async () => {
-  let hooks!: Parameters<typeof startRecording>[0];
+  let hooks!: TakeHooks;
   let open = true;
   let there = true;
   const dictation = new Dictation((options) => { hooks = options; return { stop() {}, discard: () => { open = false; } }; });
@@ -104,7 +110,7 @@ test('the microphone of the window for Dictate closes with it', async () => {
   const { show } = await shows();
   const client = new query.QueryClient({ defaultOptions: { queries: { retry: false } } });
   cleanUp.push(() => client.clear());
-  const Window = () => <VoiceDictation kept={{ mode: 'dictate', engine: 'cloud', text: '' }} room={2_000} disabled={false} onText={() => {}} onKeep={() => {}} onReady={() => {}} leave={() => {}} done={() => {}} />;
+  const Window = () => <VoiceDictation kept={{ mode: 'dictate', engine: 'cloud', text: '' }} disabled={false} onText={() => {}} onKeep={() => {}} onReady={() => {}} onRecord={() => {}} leave={() => {}} done={() => {}} />;
   const routes = router.createRouter({ routeTree: router.createRootRoute({ component: Window }), history: router.createMemoryHistory(), origin: 'http://localhost' });
   await show(<query.QueryClientProvider client={client}><router.RouterProvider router={routes} /></query.QueryClientProvider>);
   const button = () => [...page.document.querySelectorAll('button')].find((item) => item.textContent === 'Record');

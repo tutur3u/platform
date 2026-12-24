@@ -4,6 +4,8 @@ import { checkMicrophone } from '../src/ui/lib/microphone-check';
 import { chooseMicrophone, type Instead } from '../src/ui/lib/microphones';
 import { type CallState, VoiceCall } from '../src/ui/lib/voice-call';
 import { startRecording } from '../src/ui/lib/voice-recording';
+import { startTake } from '../src/ui/lib/voice-take';
+import { keptPlayer } from '../src/ui/lib/kept-player';
 import { reader } from '../src/ui/reader';
 import { requests } from '../src/ui/request-activity';
 
@@ -36,22 +38,31 @@ const own = { name: 'the window that listens' };
 
 const names = ['localStorage', 'window', 'document', 'AudioContext', 'MutationObserver', 'fetch'] as const;
 const before = new Map<string, PropertyDescriptor | undefined>();
+let unanswered: Set<() => void>;
 const media = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
 beforeEach(() => {
-  tracks = []; contexts = []; broken = false; windows = [own]; watching = new Set();
+  tracks = []; contexts = []; broken = false; windows = [own]; watching = new Set(); unanswered = new Set();
   ask = async () => {};
   const kept = new Map<string, string>();
   const values = { localStorage: { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => { kept.set(key, value); } }, window: new EventTarget(), document: Object.assign(new EventTarget(), { visibilityState: 'visible', body: {}, querySelectorAll: () => windows }), AudioContext: Context, MutationObserver: Observer,
-    // Google never answers here: a talk stays in its connection until something ends it.
-    fetch: (_url: string, init?: RequestInit) => new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('', 'AbortError')))) };
+    // No answer comes during a test: a talk stays in its connection until something ends it.
+    fetch: (_url: string, init?: RequestInit) => new Promise((resolve, reject) => {
+      const answer = () => resolve(Response.json({ error: 'internal_error' }, { status: 500 }));
+      unanswered.add(answer);
+      init?.signal?.addEventListener('abort', () => { unanswered.delete(answer); reject(new DOMException('', 'AbortError')); });
+    }) };
   for (const name of names) {
     before.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
     Object.defineProperty(globalThis, name, { value: values[name], configurable: true, writable: true });
   }
   Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: async () => { await ask(); return stream(); } }, configurable: true });
 });
-afterEach(() => {
+afterEach(async () => {
   reader.stop();
+  keptPlayer.stop();
+  // Lumen answers every request in the end. Dictation begins a recording with one that nothing takes back.
+  for (const answer of unanswered) answer();
+  await settle();
   for (const [name, found] of before) if (found) Object.defineProperty(globalThis, name, found); else Reflect.deleteProperty(globalThis, name);
   if (media) Object.defineProperty(navigator, 'mediaDevices', media); else Reflect.deleteProperty(navigator, 'mediaDevices');
 });
@@ -77,7 +88,7 @@ const leave = () => window.dispatchEvent(new Event('pagehide'));
 const read = () => { expect(reader.start({ key: 'an-answer', compact: false, text: 'The garden project is on time.' })).toBe(true); };
 
 function dictate(write: () => Promise<string> = async () => 'text') {
-  const dictation = new Dictation(startRecording, write);
+  const dictation = new Dictation(startTake, write);
   dictation.start({ model: 'cohere-transcribe-2-nano', room: () => 100, onText() {}, onGoogle() {} });
   return { stop: () => dictation.stop(), leaveChat: () => dictation.discard(), state: () => dictation.current()?.name,
     told: () => { const now = dictation.current(); return now && 'instead' in now ? now.instead : undefined; } };
@@ -153,6 +164,25 @@ for (const [name, start] of Object.entries({ dictation: dictate, talk, 'the micr
       expect(open()).toBe(0);
     });
 
+    test('it closes at once when it is ended while the names of the microphones are looked up', async () => {
+      plug('Desk');
+      const { mediaDevices } = navigator;
+      const look = mediaDevices.enumerateDevices.bind(mediaDevices);
+      let asked = 0;
+      let names!: () => void;
+      // The first look is before anything is open. The second one never comes back by itself.
+      Object.assign(mediaDevices, { enumerateDevices: async () => { if (asked++) await new Promise<void>((done) => { names = done; }); return look(); } });
+      chooseMicrophone({ id: 'id-Gone', name: 'Gone' });
+      const running = start();
+      await settle();
+      expect([asked, open()]).toEqual([2, 2]);
+      running.leaveChat();
+      expect(open()).toBe(0);
+      names();
+      await settle();
+      expect([tracks.length, open(), running.told()]).toEqual([1, 0, undefined]);
+    });
+
     test('but goes on when only its own window, or one behind it, changes', async () => {
       const behind = {};
       windows = [behind, own];
@@ -174,6 +204,20 @@ for (const [name, start] of Object.entries({ dictation: dictate, talk, 'the micr
       await settle();
       expect(reader.current()).toBeUndefined();
       expect(open()).toBe(2);
+      running.leaveChat();
+    });
+
+    test('a kept recording and the microphone are never on together', async () => {
+      keptPlayer.play('one', 60);
+      const running = start();
+      expect(keptPlayer.current()).toBeUndefined();
+      await settle();
+      expect(open()).toBe(2);
+      keptPlayer.play('one', 60);
+      // Only what plays is left.
+      expect(open()).toBe(1);
+      keptPlayer.stop();
+      expect(open()).toBe(0);
       running.leaveChat();
     });
 

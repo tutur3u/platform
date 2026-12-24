@@ -63,6 +63,16 @@ describe('dates in a question', () => {
     ['Where did the family stay at the end of May and the start of June 2026?'], ['Cuối tháng 5 và đầu tháng 6 năm 2026 gia đình ở đâu?'], ['Where did the family stay before the end of June 2026?'],
   ])('a question about the past keeps its dates: %s', (question) => { expect(read(question).length).toBeGreaterThan(0); });
 
+  // Asked on 22 December, a Tuesday. These do not ask what is due.
+  test.each([
+    ['What do I have to do before the end of this week?', '..2026-12-27'], ['Tôi phải làm gì trước cuối tuần này?', '..2026-12-27'], ['How many meetings do I have before the end of this month?', '..2026-12-31'], ['Việc nào chưa xong trước cuối tháng này?', '..2026-12-31'],
+    ['What do I have to do after the start of next week?', '2026-12-28..'], ['Who was the host after the start of 2025?', '2025-01-01..2026-12-22'], ['Sau đầu năm 2025 ai là chủ nhà?', '2025-01-01..2026-12-22'],
+    ['What do I have to do before the start of next week?', '..2026-12-27'], ['Who was the host after the end of June 2026?', '2026-07-01..2026-12-22'],
+    ['Who was the host at the end of May and the start of June 2026?', '2026-05-01..2026-05-31', '2026-06-01..2026-06-30'], ['Cuối tháng 5 và đầu tháng 6 năm 2026 ai là chủ nhà?', '2026-05-01..2026-05-31', '2026-06-01..2026-06-30'],
+    ['How much is the rent compared to the start of 2025?', '2025-01-01..2025-12-31'], ['Where did the family stay before the end of June 2026?', '..2026-06-30'],
+    ['What did we decide yesterday about paying before the end of this month?', '2026-12-21..2026-12-21', '..2026-12-31'], ['What changed before the end of November?', '..2026-11-30'],
+  ])('before the end and after the start of some days: %s', (question, ...periods) => { expect(read(question)).toEqual(periods as string[]); });
+
   test('every date of an earlier answer is still found', () => {
     expect(daysIn('The rent is due before the end of January. The key was handed over on 5 December 2026.', NOW)).toEqual([dayWord('2026-12-05')]);
   });

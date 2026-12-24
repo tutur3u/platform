@@ -86,9 +86,9 @@ function events(model: string) {
 /**
  * Sends what the client library asks for to Ollama's own chat address, because its OpenAI-style one takes no
  * context length and would load the model again with Ollama's default. A server without that address gets the
- * request unchanged.
+ * request unchanged. `again` runs before a request goes out a second time, and what it throws ends it.
  */
-export function ollamaChat(context: number, base: Fetch = fetch, keep?: string): Fetch {
+export function ollamaChat(context: number, base: Fetch = fetch, keep?: string, again?: () => void): Fetch {
   return async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input);
     if (!url.pathname.endsWith('/chat/completions') || typeof init?.body !== 'string') return base(input, init);
@@ -100,8 +100,8 @@ export function ollamaChat(context: number, base: Fetch = fetch, keep?: string):
     if (!response.ok) {
       const said = await response.text();
       // Not every model takes a thinking level. It then answers in its own way.
-      if (response.status === 400 && THINK[asked.reasoning_effort ?? ''] && /think/i.test(said)) response = await send(false);
-      else if ((response.status === 404 || response.status === 405) && !localErrorCode(said)) return base(input, init);
+      if (response.status === 400 && THINK[asked.reasoning_effort ?? ''] && /think/i.test(said)) { again?.(); response = await send(false); }
+      else if ((response.status === 404 || response.status === 405) && !localErrorCode(said)) { again?.(); return base(input, init); }
       else return new Response(said, { status: response.status });
       if (!response.ok) return response;
     }

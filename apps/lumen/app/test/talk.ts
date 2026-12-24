@@ -1,4 +1,5 @@
 import type { PageRef } from '../src/chat-page/types';
+import type { SentTag } from '../src/chat-tags/sent';
 import { ChatStore } from '../src/chat/store';
 import { type ChatScope, observedChat } from '../src/chat/types';
 import type { ErasePlan } from '../src/data/erase-types';
@@ -10,6 +11,7 @@ import { chatRoutes } from '../src/server/chat-routes';
 import { dispatch } from '../src/server/router';
 import { UsageStore } from '../src/usage/service';
 import { fakeStudio, openWith } from './fake-lm-studio';
+import { asShown } from './fixtures/box-says';
 import { temporaryHome } from './helpers';
 
 export type Reply = (input: TextInput) => string;
@@ -34,10 +36,10 @@ export function talk(cleanup: (() => void)[], room: ContextRoom = { tokens: 32_7
   const chats = new ChatStore(app.store, new UsageStore(app.store.db, new ModelCatalog(prices.home)));
   const post = (path: string, body: unknown) => new Request(`http://localhost${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   /** Asks in a chat as the page does, and returns what the model was sent. */
-  const ask = async (chat: string, question: string, answer: string | Reply = 'Yes.', { provider = 'cloud', locale = 'en', thinking = 'standard', replace, page }: { provider?: string; locale?: string; thinking?: string; replace?: string; page?: PageRef } = {}) => {
+  const ask = async (chat: string, question: string, answer: string | Reply = 'Yes.', { provider = 'cloud', locale = 'en', thinking = 'standard', replace, page, tags }: { provider?: string; locale?: string; thinking?: string; replace?: string; page?: PageRef; tags?: SentTag[] } = {}) => {
     reply = typeof answer === 'string' ? () => answer : answer;
     const response = await dispatch(chatRoutes(chats, generation), post(`/api/chat/${chat}/send`,
-      { question, provider, model: 'm', thinking, locale, replace, page, observed: observedChat(chats.detail(chat)) })) as Response;
+      { question, provider, model: 'm', thinking, locale, replace, page, tags: asShown(app.store, chats.get(chat).scope, tags), observed: observedChat(chats.detail(chat)) })) as Response;
     const events = (await response.text()).trim().split('\n').map((line) => JSON.parse(line) as { type: string; code?: string });
     if (events.at(-1)?.type !== 'done') throw new Error(`The question failed: ${events.at(-1)?.code}`);
     const input = calls.at(-1)!;

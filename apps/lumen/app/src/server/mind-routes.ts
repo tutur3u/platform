@@ -16,6 +16,7 @@ import { dismissStep } from '../mind/overview';
 import { type Picker, TOGETHER } from '../mind/picker';
 import { AUTONOMY, type Captured, IDENTITY_NAMES, PROFILE_IDS, type ProfileKind } from '../mind/types';
 import { DAILY_USD_MAX } from '../mind/spending';
+import { REQUESTS_MAX } from '../shared/spending';
 import { Studio } from '../studio/service';
 import { STUDIO_LIMITS } from '../studio/types';
 import { SWITCHES } from '../switches';
@@ -25,10 +26,12 @@ import { asWritten } from '../secrets/hidden';
 const base64 = z.string().min(1).regex(/^[A-Za-z0-9+/]*={0,2}$/);
 const settings = z.strictObject({
   running: z.boolean(), autonomy: z.enum(AUTONOMY), recall: z.boolean(), ai: z.boolean(), aiChats: z.boolean(), aiQuestions: z.boolean(),
-  aiDaily: z.number().int().min(1).max(100), aiDailyUsd: z.number().min(0.01).max(DAILY_USD_MAX).nullable(), locale: z.enum(['en', 'vi']),
-  seen: z.strictObject({ readers: z.array(z.strictObject({ provider: z.string().max(64), model: z.string().max(200), place: z.enum(['device', 'network', 'cloud']) })).max(2),
+  aiDaily: z.number().int().min(1).max(100), aiDailyUsd: z.number().min(0.01).max(DAILY_USD_MAX).nullable(), locale: z.enum(['en', 'vi']), here: z.boolean(),
+  everywhereUsd: z.number().min(0.01).max(DAILY_USD_MAX).nullable(), everywhereUnpriced: z.number().int().min(1).max(REQUESTS_MAX),
+  seen: z.strictObject({ readers: z.array(z.strictObject({ provider: z.string().max(64), model: z.string().max(200), place: z.enum(['device', 'network', 'cloud']), address: z.string().max(500).optional() })).max(2),
     aiChats: z.boolean(), aiDaily: z.number(), aiDailyUsd: z.number().nullable() }),
 }).partial();
+const told = z.strictObject({ models: z.array(z.strictObject({ provider: z.string().max(200), model: z.string().max(200), place: z.enum(['network', 'cloud']), address: z.string().max(500).optional() })).min(1).max(4), yes: z.literal(true).optional() });
 const capture = z.strictObject({ text: z.string().trim().min(1).max(20_000), as: z.enum(['note', 'task', 'memory', 'link', 'contact']).optional(),
   /** For words that quote something or were a record: the deletion for good the window heard of last. */
   heard: z.string().max(64).optional() });
@@ -41,7 +44,7 @@ const identity = z.union([
   z.strictObject({ name: z.string().trim().min(1).max(200) }),
 ]);
 /** Whether Lumen may read one file whose name says it may hold passwords or keys. */
-const allow = z.strictObject({ path: z.string().min(1).max(4_096), allowed: z.boolean() });
+const allow = z.strictObject({ path: z.string().min(1).max(4_096), allowed: z.boolean(), /** Only tries again what is allowed already. */ again: z.literal(true).optional() });
 /** Try again: every file, those with one reason, or one file. */
 const again = z.strictObject({ reason: z.string().regex(/^[a-z_]{1,64}$/).optional(), path: z.string().min(1).max(4_096).optional() });
 const paths = z.strictObject({ paths: z.array(z.string().min(1).max(4_000)).min(1).max(50) });
@@ -101,10 +104,12 @@ export function mindRoutes(store: Store, mind: Autopilot, relationships: Relatio
     if (plan.kind === 'contact') return add('default-contacts', contact(plan.text));
     if (plan.kind === 'memory') {
       const { title } = titled(plan.text);
-      const { entries } = studio.save({ revision: studio.library().revision, kind: 'memory',
+      const before = studio.library();
+      const { entries } = studio.save({ revision: before.revision, kind: 'memory',
         title: title.slice(0, STUDIO_LIMITS.title), body: plan.text.slice(0, STUDIO_LIMITS.memory) });
       mind.timeline.add({ kind: 'captured', detail: 'memory' });
-      return { kind: 'memory', memoryId: entries.reduce((a, b) => a.createdAt >= b.createdAt ? a : b).id };
+      // Undo deletes by this id. The time doesn't tell which one is new: two can share it, and a clock can be set back.
+      return { kind: 'memory', memoryId: entries.find(({ id }) => !before.entries.some((entry) => entry.id === id))!.id };
     }
     if (plan.kind === 'link' && /^https?:\/\/\S+$/i.test(plan.text.trim())) {
       const page = await fetchPublicDocument(plan.text.trim(), signal);
@@ -125,6 +130,7 @@ export function mindRoutes(store: Store, mind: Autopilot, relationships: Relatio
       const [locale, turn] = [query.get('locale') === 'vi' ? 'vi' as const : 'en' as const, query.get('turn')];
       return turn ? SWITCHES.nextQuestions ? mind.asking.after(turn, locale) : [] : mind.asking.shown(locale, query.get('collections')?.split(','));
     } },
+    { method: 'GET', path: '/api/mind/questions/tour', handle: ({ query }) => mind.asking.tour(query.get('locale') === 'vi' ? 'vi' : 'en', query.get('collections')?.split(',')) },
     { method: 'POST', path: '/api/mind/questions', bodyLimit: 1_024, handle: ({ body }) => {
       const { remove, restore } = valid(z.strictObject({ remove: z.string().max(64).optional(), restore: z.string().max(64).optional() }), body);
       if (remove) mind.asking.remove(remove);
@@ -137,6 +143,7 @@ export function mindRoutes(store: Store, mind: Autopilot, relationships: Relatio
       dismissStep(store, input.key, input.restore === true);
       return { ok: true };
     } },
+    { method: 'POST', path: '/api/mind/told', bodyLimit: 2_048, handle: ({ body }) => { const { models, yes } = valid(told, body); mind.tell(models, yes); return { ok: true }; } },
     { method: 'PUT', path: '/api/mind/settings', bodyLimit: 4_096, handle: ({ body }) => mind.configure(valid(settings, body)) },
     { method: 'POST', path: '/api/mind/run', optionalBody: true, handle: () => { void mind.run(true); return mind.status(); } },
     { method: 'POST', path: '/api/mind/forget', optionalBody: true, handle: () => { mind.understanding.forget(); return { ok: true }; } },
@@ -183,7 +190,7 @@ export function mindRoutes(store: Store, mind: Autopilot, relationships: Relatio
     { method: 'POST', path: '/api/mind/sources/upload', bodyLimit: 12 * 1024 * 1024, handle: ({ body }) => changed(mind.sources.upload(valid(upload, body))) },
     { method: 'GET', path: '/api/mind/sources/:id/files', handle: ({ params, query }) => ({ files: mind.sources.files(params.id!, query.get('state')) }) },
     { method: 'POST', path: '/api/mind/sources/:id/retry', optionalBody: true, bodyLimit: 8_192, handle: ({ params, body }) => changed(mind.sources.retry(params.id!, valid(again, body ?? {}))) },
-    { method: 'POST', path: '/api/mind/sources/:id/allow', bodyLimit: 8_192, handle: ({ params, body }) => { const { path, allowed } = valid(allow, body); return mind.allow(params.id!, path, allowed); } },
+    { method: 'POST', path: '/api/mind/sources/:id/allow', bodyLimit: 8_192, handle: ({ params, body }) => { const { path, allowed, again } = valid(allow, body); return mind.allow(params.id!, path, allowed, again); } },
     { method: 'PATCH', path: '/api/mind/sources/:id', bodyLimit: 256, handle: ({ params, body }) =>
       changed({ sources: mind.sources.pause(params.id!, valid(z.strictObject({ paused: z.boolean() }), body).paused) }) },
     { method: 'DELETE', path: '/api/mind/sources/:id', handle: ({ params, query }) => ({ sources: mind.sources.remove(params.id!, seen(query)) }) },

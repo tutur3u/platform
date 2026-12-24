@@ -10,6 +10,7 @@ import { forgetUnread, heldSession } from './components/conversation-session';
 import { useI18n } from './i18n';
 import type { MessageKey } from './i18n/en';
 import { forgetSpoken } from './spoken';
+import { keptQuery, removeKept } from './voice-kept-api';
 
 export type NamedChat = Pick<ChatThread, 'id' | 'title' | 'pinned' | 'archived' | 'provider' | 'model'>;
 type Change = Partial<Pick<ChatThread, 'title' | 'pinned' | 'archived'>>;
@@ -66,7 +67,11 @@ export function useDeleteChat() {
   const router = useRouter();
   const { errorMessage } = useI18n();
   return useMutation({
-    mutationFn: ({ id }: NamedChat) => deleteConversation(id),
+    mutationFn: async ({ id, sounds }: NamedChat & { sounds?: boolean }) => {
+      await deleteConversation(id);
+      // The chat is gone either way. Sound that stays is still in Settings, and the person hears why.
+      if (sounds) await removeKept({ chat: id }).then((kept) => client.setQueryData(keptQuery.queryKey, kept), (error) => toast.error(errorMessage(error)));
+    },
     onSuccess: async (_, { id }) => {
       const { pathname, search } = router.state.location;
       const open = (search as { thread?: string }).thread?.replace(/^draft-/, '');

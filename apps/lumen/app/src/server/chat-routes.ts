@@ -1,5 +1,9 @@
 import { pageAgain } from '../chat-page/again';
 import { pageSchema } from '../chat-page/schema';
+import { checkPicks, picksSchema } from '../chat-asks/check';
+import { cardOf } from '../chat-asks/types';
+import { answeredText, writtenIn } from '../chat-asks/words';
+import { tagsSchema } from '../chat-tags/schema';
 import { trackActivity } from '../chat/activity';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -12,6 +16,7 @@ import { LumenError } from '../errors';
 import { generationErrorCode } from '../generate/ai-logging';
 import type { GenerationService } from '../generate/service';
 import { LOCALES } from '../generate/types';
+import { redactStoredText } from '../secrets/redact';
 import { STUDIO_LIMITS } from '../studio/types';
 import { SWITCHES } from '../switches';
 import type { QuestionPictures } from '../chat-files/pictures';
@@ -37,14 +42,18 @@ const sendSchema = z.object({
   replace: z.string().uuid().optional(),
   /** The page behind the small window: ids and filter values. */
   page: pageSchema.optional(),
-  /** The page is what the person tagged for this question. It is not sent without it. `false`: asked again without what was tagged before. */
+  /** The page is what the person opened this chat about. It is not sent without it. `false`: asked again without what it was about before. */
   tagged: z.boolean().optional(),
+  /** What the person tagged with @: ids, and where they stand in the question. */
+  tags: tagsSchema.optional(),
   /** Who gets the pictures among the files, as it stood above Send. Not kept, so asking again never sends them by itself. */
   pictures: z.strictObject({ provider: z.string().min(1).max(120), model: z.string().min(1).max(200), place: z.enum(['device', 'network', 'cloud']), whole: z.array(z.string().min(1).max(100)).max(FILE_LIMITS.files).optional(),
     originals: z.record(z.string().min(1).max(100), z.string().min(1).max(100)).refine((all) => Object.keys(all).length <= FILE_LIMITS.files).optional() }).optional(),
   /** Whether every word was typed. The card for a text that was pasted, dictated or filled in says so. */
   typed: z.boolean().optional(),
-  /** Whether the page shows a short first message while the answer is written. That is one more request. A question about tagged records has none: it goes with all of them or not at all, and that is only known once the answer is asked for. */
+  /** What was chosen on the card of the message before. The question says the same in words. */
+  answers: picksSchema.optional(),
+  /** Whether the page shows a short first message while the answer is written. That is one more request. A question with anything tagged has none: it goes with all of it or not at all, and that is only known once the answer is asked for. An answer to a card has none either: most of it is a model's words. */
   opening: z.boolean().optional(),
   observed: observedSchema,
   /** Names this try, so that it can be stopped and watched again. */
@@ -134,38 +143,50 @@ export function chatRoutes(store: ChatStore, generation: GenerationService, audi
         if (!input.success) throw new LumenError('invalid_request');
         const id = params.id!;
         free(id);
-        const { turns, observed, linked, erasures } = store.forSend(id, input.data.observed);
+        const { turns, cards, observed, linked, erasures } = store.forSend(id, input.data.observed);
         const { replace, question, provider, model, chosen, locale, pictures: told } = input.data;
         const index = replace ? turns.findIndex((turn) => turn.id === replace) : turns.length;
         if (index < 0) throw new LumenError('chat_stale', 409);
         if (index >= 300) throw new LumenError('chat_limit', 409);
         const { page, tagged, after } = pageAgain(input.data, question, turns[index]);
+        // The same message asked again keeps what it says about the card.
+        const asks = turns[index - 1] && cards.has(turns[index - 1]!.id) ? turns[index - 1] : undefined;
+        const again = turns[index]?.question === redactStoredText(question) ? turns[index]?.activity?.answers : undefined;
+        const answers = again ?? (input.data.answers && checkPicks(input.data.answers, asks, question));
+        // The message quotes the card, so it goes to no model once the card does not.
+        if (answers && !asks) throw new LumenError('chat_ask_closed', 409);
+        const names = answers && answeredText(cardOf(asks?.activity?.ask)!, answers, locale === 'vi' ? 'vi' : 'en');
+        const written = answers && writtenIn({ question, activity: { answers } });
         // Before anything of the question leaves.
         if (told) from?.holds(page, told);
+        const tags = store.tagsAgain(input.data.tags, question, turns[index], observed.scope);
+        // An answer to a card is only what was chosen or written on it. Nothing tagged goes along, whoever sends it.
+        if (answers && (tagged || tags?.length)) throw new LumenError('invalid_request');
         const learningMode = store.learningMode();
-        const sent = changes?.sending(input.data.typed === true, chosen, locale === 'vi', linked);
+        const sent = changes?.sending(input.data.typed === true && !answers, chosen, locale === 'vi', linked);
         return runs.start({
           chat: id, run: input.data.run ?? randomUUID(), local: generation.describe(provider)?.local ?? false, question, provider, model, mode: input.data.thinking,
-          replace, latest: observed.latest, draft: !turns.length, record: input.data.record, untagged: input.data.tagged === false || undefined,
-          erasures, along: () => store.sentAlong(page, tagged),
+          replace, latest: observed.latest, draft: !turns.length, record: input.data.record, untagged: input.data.tagged === false || undefined, answers,
+          erasures, along: () => store.sentAlong(page, tagged, tags),
         }, async (signal, send) => {
           try {
-            const before = store.afterWait(id, observed, erasures);
+            const before = store.afterWait(id, observed, erasures, answers && asks!.id);
             if (index !== (replace ? before.findIndex((turn) => turn.id === replace) : before.length)) throw new LumenError('chat_stale', 409);
             const trace = trackActivity(input.data.thinking, (step) => send({ type: 'step', step }),
               (text, kind) => send({ type: 'thinking', text, kind }), Date.now, (now) => send({ type: 'now', ...now }));
             const result = await generation.ask({
               trace,
-              provider, model, chosen, question, locale, turns: before.slice(0, index), threadId: id,
-              observed, linked, page, tagged, ...(told && from && { pictures: (asked, stop) => from.load(page, told, asked, stop) }),
+              provider, model, chosen, question, names, written, locale, turns: before.slice(0, index), threadId: id,
+              observed, linked, page, tagged, tags, ...(told && from && { pictures: (asked, stop) => from.load(page, told, asked, stop) }),
               onStart: () => send({ type: 'read' }),
               onDelta: (text) => send({ type: 'delta', text }),
               onAgain: () => send({ type: 'again' }),
-              ...(SWITCHES.opening && input.data.opening && !tagged && { onOpening: (text) => { trace.activity.opening = text; send({ type: 'opening', text }); } }),
+              ...(SWITCHES.opening && input.data.opening && !tagged && !tags?.length && !answers && { onOpening: (text) => { trace.activity.opening = text; send({ type: 'opening', text }); } }),
             }, signal);
             signal.throwIfAborted();
             if (!result.answer.trim()) throw new LumenError('generation_empty', 502);
             trace.activity.page = after(trace.activity.page);
+            if (answers) trace.activity.answers = answers;
             trace.mark('citations', result.sources.length);
             trace.mark('complete');
             signal.throwIfAborted();

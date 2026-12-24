@@ -3,6 +3,7 @@ import { useI18n } from '../i18n';
 import { modelSource, modelTool } from '../lib/model-sources';
 import { localProvidersQuery } from '../local-ai-api';
 import { settingsQuery } from '../settings-api';
+import { MainQuestion, ScopeSection } from './ai-scope';
 import { BetterModel } from './model-advice';
 import { ModelActivity } from './model-job';
 import { EnginesPage } from './model-engines';
@@ -28,6 +29,8 @@ function Overview({ keys, choose }: { keys: boolean; choose?: string }) {
   const providers = status.data ?? [];
   return (
     <>
+      <MainQuestion />
+      <ScopeSection />
       <ModelJobs choose={choose} />
       {status.error && <p role="alert" className="text-destructive text-sm">{errorMessage(status.error)}</p>}
       <BetterModel providers={providers} />

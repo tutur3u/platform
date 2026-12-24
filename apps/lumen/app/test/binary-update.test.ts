@@ -22,6 +22,9 @@ afterEach(() => {
 
 const unix = test.skipIf(process.platform === 'win32');
 const base = 'https://github.com/tutur3u/platform/releases/';
+/** Here our own address never answers, so these tests are about GitHub. Its own are in update-sources. */
+const ours = 'https://tuturuuu.com/lumen/download/';
+const missing = () => new Response(null, { status: 404 });
 const binary = (version: string) => `#!/bin/sh\n[ "$1" = --version ] || exit 1\necho ${version}\n`;
 const old = binary('0.4.9');
 const fresh = binary('0.4.10');
@@ -44,6 +47,7 @@ function fixture() {
   const calls: string[] = [];
   const request: Fetch = async (url, init) => {
     expect(init?.redirect).toBe('manual');
+    if (String(url).startsWith(ours)) return missing();
     expect(String(url).startsWith(base)).toBe(true);
     const key = String(url).slice(base.length);
     calls.push(key);
@@ -129,7 +133,8 @@ unix('rejects HTTP, untrusted redirects and oversized metadata before any write'
   const f = fixture();
   for (const location of ['http://github.com/', 'https://example.org/', 'https://github.com/other/releases']) {
     let count = 0;
-    f.runtime.request = async () => {
+    f.runtime.request = async (url) => {
+      if (String(url).startsWith(ours)) return missing();
       count++;
       return new Response(null, { status: 302, headers: { location } });
     };

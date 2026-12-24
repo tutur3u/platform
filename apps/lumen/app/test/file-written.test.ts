@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { MAIL_NOTES } from '../src/data/mail-notes';
 import { chatOfJson, chatOfLines } from '../src/previews/chat';
 import { mailOf, slidesOf } from '../src/previews/written';
 
@@ -6,11 +7,16 @@ test('an email is taken apart into its people, its text and what is attached', (
   expect(mailOf('From: Ada <ada@example.com>\nTo: Bo <bo@example.com>\nDate: 2026-11-17 10:20 +0700\nSubject: Oven: the plan\nAttachments: plan.docx, photo.png (not read)\n\nHello Bo,\n\nplan.docx: see below.\n\nplan.docx:\nFirst\n\nSecond')).toEqual({
     subject: 'Oven: the plan',
     about: [{ label: 'from', value: 'Ada <ada@example.com>' }, { label: 'to', value: 'Bo <bo@example.com>' }, { label: 'date', value: '2026-11-17 10:20 +0700' }],
-    body: 'Hello Bo,\n\nplan.docx: see below.',
+    notes: [], body: 'Hello Bo,\n\nplan.docx: see below.',
     files: [{ name: 'plan.docx', read: true, text: 'First\n\nSecond' }, { name: 'photo.png', read: false }],
   });
   expect(mailOf('Subject: Only this')).toMatchObject({ subject: 'Only this', body: '' });
   expect(mailOf('Just some words\n\nFrom: nobody')).toBeUndefined();
+  const all = mailOf(`From: (not given)\nNote: ${MAIL_NOTES.ends} ${MAIL_NOTES.pictures}\nBcc: Bo\nReply-To: Cy\nAttachments: "a, b.pdf" (not read), c.txt (not read)\n\nNote: ${MAIL_NOTES.long}`)!;
+  expect(all.about).toEqual([{ label: 'from', value: '(not given)' }, { label: 'bcc', value: 'Bo' }, { label: 'replyTo', value: 'Cy' }]);
+  // Only what stands on top is Lumen's.
+  expect(all.notes).toEqual(['ends', 'pictures']);
+  expect(all.files).toEqual([{ name: 'a, b.pdf', read: false }, { name: 'c.txt', read: false }]);
 });
 
 test('slides keep their numbers, points and notes', () => {

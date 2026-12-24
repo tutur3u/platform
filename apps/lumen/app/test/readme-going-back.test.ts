@@ -13,14 +13,15 @@ test('the command for going back a version clears what an earlier one would leav
   const readme = readFileSync(join(import.meta.dir, '..', 'README.md'), 'utf8');
   const sql = /^sqlite3 ~\/\.lumen\/lumen\.db "(.+)"$/m.exec(readme)?.[1] ?? '';
   // The shell must pass it on unchanged.
-  expect(sql.replace(/\$\.(?:thinking|opening)/g, '')).not.toMatch(/[$`\\"!]/);
+  expect(sql.replace(/\$\.(?:thinking|opening|ask|answers)/g, '')).not.toMatch(/[$`\\"!]/);
   const { home, cleanup } = temporaryHome();
   const app = openApp(home, { keychain: memoryKeychain(), logsPath: ':memory:' });
   try {
     const chats = new ChatStore(app.store, new UsageStore(app.db, new ModelCatalog(home)));
     const { id } = chats.create({ scope: { kind: 'all' } });
     const turn = { provider: 'ollama', model: 'small', sources: [] };
-    chats.append(id, { ...turn, question: 'One?', answer: 'Yes', activity: { mode: 'summary', steps: [], summary: 'Short', opening: 'About the zebrafinch', thinking: { text: 'zebrafinch', kind: 'full', ms: 5 } } });
+    chats.append(id, { ...turn, question: 'One?', answer: 'Yes', activity: { mode: 'summary', steps: [], summary: 'Short', opening: 'About the zebrafinch', thinking: { text: 'zebrafinch', kind: 'full', ms: 5 },
+      ask: { questions: [{ question: 'Which zebrafinch?' }] }, answers: [{ text: 'The zebrafinch' }] } as never });
     chats.append(id, { ...turn, question: 'Two?', answer: 'No' });
     app.store.setSetting(QUESTIONS, JSON.stringify({ items: [{ text: 'Where is the zebrafinch?' }] }));
     app.store.setSetting('mind.other', 'stays');

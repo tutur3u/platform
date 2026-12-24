@@ -7,7 +7,7 @@ import { openApp } from '../src/app';
 import { RelationshipStore } from '../src/db/relationships';
 import { EVENT_GROUPS } from '../src/mind/event-groups';
 import { timelineRows } from '../src/mind/model-steps';
-import { type EventKind, EVENTS, type MindEvent } from '../src/mind/types';
+import { type EventKind, EVENTS, MAILS_NOW, type MindEvent } from '../src/mind/types';
 import { parseActivity } from '../src/ui/routes/explorer/search';
 import { dispatch } from '../src/server/router';
 import { browserPage } from './browser-page';
@@ -77,6 +77,7 @@ test('a step has the cost of its request only when exactly one can be meant', as
 });
 
 test('the row says how much was read and when, and opens to its steps, in both languages', async () => {
+  event('added', -1, 15, `${MAILS_NOW}12`);
   request(0, 21_000_000);
   event('understood', 0, 24, 'gemini-large');
   app.db.query("UPDATE ai_usage SET model = 'gemini-large'").run();
@@ -100,9 +101,10 @@ test('the row says how much was read and when, and opens to its steps, in both l
     page.document.body.append(place);
     const root = createRoot(place as unknown as Element);
     await act(async () => root.render(<QueryClientProvider client={new QueryClient()}><I18nProvider><RouterProvider router={router as never} /></I18nProvider></QueryClientProvider>));
-    const [error, group] = [...place.querySelectorAll('li')];
+    const [error, group, read] = [...place.querySelectorAll('li')];
     expect(error!.textContent).toContain(language === 'en' ? 'Something went wrong' : 'Đã xảy ra lỗi');
     expect(group!.textContent).toContain(closed);
+    expect(read!.textContent).toContain(language === 'en' ? 'Read 15 new filesLumen reads emails now: 12 here' : 'Đã đọc 15 tệp mớiLumen nay đọc được email: 12 thư ở đây');
     expect([...group!.querySelectorAll('time')].map((time) => time.getAttribute('dateTime'))).toEqual([NOON, NOON + MINUTE].map((ts) => new Date(ts).toISOString()));
     const toggle = group!.querySelector('button')!;
     expect(toggle.getAttribute('aria-expanded')).toBe('false');

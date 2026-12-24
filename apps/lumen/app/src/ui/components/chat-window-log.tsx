@@ -1,24 +1,30 @@
 import { ArrowDown, Brain, FileText, Link2, ListChecks, NotebookText, RotateCcw, UserRound } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
-import { toast } from '@tuturuuu/ui/sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { type ReactNode, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { ChatTurn } from '../../chat/types';
+import type { AskPick } from '../../chat-asks/types';
+import { asSent, writtenIn } from '../../chat-asks/words';
+import type { ChatScope, ChatTurn } from '../../chat/types';
 import { isMapOpen, lightUp, showOnMap } from '../graph-ask';
-import type { ChatTag } from '../../chat-tags/types';
 import { chooseLinked } from '../chat-api';
 import { type ChatFile, filesOf } from '../chat-files';
 import { useI18n } from '../i18n';
 import { returnToPlace } from '../large-chat';
+import { askAround } from '../lib/ask-around';
+import { useStrayWords } from '../lib/ask-stray';
+import { addToDraft } from '../bubble';
+import { toast } from '@tuturuuu/ui/sonner';
+import { againFromBox, type BoxTag, tagsBack, untold } from '../lib/box-tags';
 import type { AddedSource, Saved, SaveKind, WindowChat, WindowItem } from '../window-chat';
+import type { AddedSince, Keep } from '../../chat-changes/added-since';
 import { AddData, type IntakeDraft } from './add-data';
 import { ChatAnswer, type TurnActions } from './chat-answer';
 import { useStartFrom } from './chat-origin';
 import { useArrival } from './chat-motion';
 import { QuoteSelection } from './chat-quote';
 import { ChatSource } from './chat-source';
-import { SentTags } from './chat-tags';
+import { OpenTagged } from './sent-tags';
 import type { CitedSource } from './source-card';
 import { LiveTurn } from './conversation-live';
 import { FailedTurn, QuestionBubble, TypingDots } from './conversation-pending';
@@ -30,6 +36,7 @@ import { MessageMenu } from './message-menu';
 import type { PlanTarget } from './plan-actions';
 import { RecordLink } from './record-link';
 import { AddedCard } from './adding-chat';
+import { UndoKept } from './undo-kept';
 
 const ICONS = { note: NotebookText, task: ListChecks, memory: Brain, link: Link2, contact: UserRound, file: FileText };
 const SWITCH = ['note', 'task', 'memory'] as const;
@@ -39,8 +46,12 @@ const NO_TURNS: never[] = [];
 const FIRST = 20;
 
 /** Everything sent from the small window: answers as on the Chat page, and what was saved instead. */
-export function ChatWindowLog({ chat, large, needsModel, empty, dropping, planTarget, onSetup, onEdit, onReply, onDraft, onPick }: {
+export function ChatWindowLog({ chat, to, scope, large, needsModel, empty, dropping, planTarget, onSetup, onEdit, onReply, onDraft, onPick }: {
   chat: WindowChat;
+  /** Who answers next. */
+  to: { provider?: string; model?: string };
+  /** What this chat is limited to, also before its first question. */
+  scope?: ChatScope;
   /** Nearly the whole screen, so the map behind is out of sight. */
   large: boolean;
   needsModel: boolean;
@@ -49,7 +60,7 @@ export function ChatWindowLog({ chat, large, needsModel, empty, dropping, planTa
   /** Choosing in Settings instead of in the window. */
   onSetup: (item: WindowItem) => void;
   /** A question that failed goes back into the box, with what it replied to and its files. */
-  onEdit: (text: string, files?: ChatFile[], tags?: ChatTag[]) => void;
+  onEdit: (text: string, files?: ChatFile[], tags?: BoxTag[]) => void;
   onReply: (quote: string) => void;
   onDraft: (text: string) => void;
   /** Shows another chat in the window. */
@@ -60,6 +71,7 @@ export function ChatWindowLog({ chat, large, needsModel, empty, dropping, planTa
   const { items, session, reply, busy } = chat;
   const turns = chat.turns ?? NO_TURNS;
   const active = useOutgoing(session, reply, turns);
+  useStrayWords(chat.thread, chat.turns, busy, (words) => addToDraft(words, true));
   const scroll = useFollowEnd(items.length > 0, false, busy);
   const [source, setSource] = useState<CitedSource>();
   const [capture, setCapture] = useState<IntakeDraft>();
@@ -78,10 +90,14 @@ export function ChatWindowLog({ chat, large, needsModel, empty, dropping, planTa
     // Over the map a source is shown there. Its details open from the map.
     open: (item: CitedSource) => isMapOpen() && !large ? showOnMap([item]) : setSource(item),
     retry: (turn: ChatTurn) => {
-      const files = filesOf(turn);
-      if (files.length) return onEdit(turn.question, files);
       const item = items.find((entry) => entry.turnId === turn.id);
-      if (item) chat.retry(item);
+      // What was chosen on a card never goes into the box, where it would be the person's own words.
+      if (turn.activity?.answers) return void (item && chat.retry(item));
+      const files = filesOf(turn);
+      // What is outside of the chat's limits by now goes out again only from the box, which says so.
+      const tags = tagsBack(turn.question, turn.tags);
+      if (files.length || againFromBox(turn, to) || untold(tags, scope)) return onEdit(turn.question, files, tags);
+      if (item) chat.retry({ ...item, tags: turn.tags && tags });
     },
     keep: (turnId: string) => { const item = items.find((entry) => entry.turnId === turnId); if (item) chat.keep(item); },
     reply: onReply,
@@ -90,6 +106,7 @@ export function ChatWindowLog({ chat, large, needsModel, empty, dropping, planTa
     jump: scroll.jump,
     startFrom: (turn: ChatTurn, quote?: string) => void startFrom(chat.thread!, turn, (next) => { onPick(next); if (quote) latest.current.reply(quote); }),
     includeLinked: () => void chooseLinked(client, chat.thread!, true).catch((error) => toast.error(errorMessage(error))),
+    answer: (message: string, answers: AskPick[]) => chat.answer(message, answers),
   };
   const latest = useRef(handlers);
   latest.current = handlers;
@@ -104,9 +121,13 @@ export function ChatWindowLog({ chat, large, needsModel, empty, dropping, planTa
     startFrom: (turn, quote) => latest.current.startFrom(turn, quote),
     includeLinked: leftOut ? () => latest.current.includeLinked() : undefined,
     draft: (text) => latest.current.draft(text),
+    answer: (message, answers) => latest.current.answer(message, answers),
     edit: () => {},
   }), [leftOut]);
 
+  const edit = (item: WindowItem) => { chat.discard(item); onEdit(writtenIn(asSent({ question: item.text, answers: item.answers })), item.files, item.answers ? undefined : item.tags); };
+  /** One that never began says nothing of the model it was for. */
+  const retry = (item: WindowItem, was: { provider?: string; model?: string } = {}) => !item.answers && (againFromBox({ tags: item.tags, provider: was.provider, model: was.model }, to) || untold(item.tags, scope)) ? edit(item) : chat.retry(item);
   // What failed before the window was opened again has been said already.
   const old = useRef(new Set(items.filter((item) => item.state === 'failed').map((item) => item.id)));
   useEffect(() => { for (const item of items) if (item.state === 'working') old.current.delete(item.id); }, [items]);
@@ -147,38 +168,32 @@ export function ChatWindowLog({ chat, large, needsModel, empty, dropping, planTa
       const turn = id && stored.get(id);
       if (turn) return (
         <ChatAnswer key={item.id} compact turn={turn} threadId={chat.thread!} actions={actions} last={item === last && turn === turns.at(-1)} fresh
-          showTime={false} trackViewed={false} canRetry={!needsModel && turn === turns.at(-1)} disabled={resting}
+          {...askAround(turns, turn, resting)} showTime={false} trackViewed={false} canRetry={!needsModel && turn === turns.at(-1)} disabled={resting}
           planTarget={resting ? undefined : planTarget} quoted={claimed.has(quotes.get(turn.id)?.id) ? quotes.get(turn.id)?.id : undefined} quotedMine={quotes.get(turn.id)?.mine} />
       );
       const failed = reply.composer.failures.find((entry) => entry.id === item.id);
       if (failed) return (
         <div key={item.id} className="space-y-1">
-          <FailedTurn message={failed} buttons={1} onJump={backFrom(failed.question)} canRetry={!busy && !needsModel} onRetry={() => chat.retry(item)}
-            onEdit={() => {
-              chat.discard(item);
-              onEdit(item.text, item.files, item.tags);
-              // Only Lumen knows what it was about, so the box cannot show it.
-              if (!item.tags?.length && !failed.untagged && stored.get(failed.replace ?? '')?.activity?.page?.tagged) toast.info(t('about.editAlone'), { position: 'top-center' });
-            }} onDiscard={() => chat.discard(item)} />
-          {!item.files && <div className="flex justify-end"><Keep disabled={busy} onClick={() => chat.keep(item)} /></div>}
+          <FailedTurn message={failed} buttons={1} onJump={backFrom(failed.question)} canRetry={!busy && !needsModel} onRetry={() => retry(item, failed)}
+            onEdit={writtenIn(asSent(failed)) ? () => edit(item) : undefined} onDiscard={() => chat.discard(item)} />
+          {!item.files && !item.answers && <div className="flex justify-end"><Keep disabled={busy} onClick={() => chat.keep(item)} /></div>}
         </div>
       );
     }
     return (
       <article key={item.id} className="chat-turn" data-last={item === last || undefined}>
-        <OwnMessage id={item.state === 'working' ? item.id : undefined} text={item.files && item.asked === false ? '' : item.text} files={item.files} onJump={item.asked ? backFrom(item.text) : undefined} />
+        <OwnMessage id={item.state === 'working' ? item.id : undefined} text={item.files && item.asked === false ? '' : item.text} files={item.files} tags={item.tags} onJump={item.asked ? backFrom(item.text) : undefined} />
         {(item.state === 'working' || (item.asked && item.state === 'done')) && <div className="mt-2 pl-1"><TypingDots /></div>}
-        {item.state === 'done' && item.saved && item.saved.kind !== 'ask' && (isSource(item.saved) ? <AddedCard saved={item.saved} /> : <SavedCard saved={item.saved} busy={busy} onUndo={() => chat.undo(item)} onChange={(to) => void chat.change(item, to)} />)}
+        {item.state === 'done' && item.saved && item.saved.kind !== 'ask' && (isSource(item.saved) ? <AddedCard saved={item.saved} /> : <SavedCard saved={item.saved} added={item.added} kept={item.kept} busy={busy} onUndo={(keep) => chat.undo(item, keep)} onChange={(to) => void chat.change(item, to)} />)}
         {item.state === 'failed' && (
           <div role={item === last && !old.current.has(item.id) ? 'alert' : undefined} className="mt-2 space-y-1">
-            {item.tags?.length ? <SentTags tags={item.tags} /> : null}
             {item.error && (needsModel || item.error !== t('bubble.needsModel')) && <p>{item.error}</p>}
             <div className="flex flex-wrap gap-1">
               {item.asked && needsModel ? <Button size="sm" variant="outline" disabled={busy} onClick={() => onSetup(item)}>{t('bubble.setup')}</Button>
-                : item.files ? <SendFilesAgain disabled={busy} onClick={() => { chat.discard(item); onEdit(item.asked ? item.text : '', item.files); }} />
-                : item.asked && <Button size="sm" variant="secondary" disabled={busy} onClick={() => chat.retry(item)}><RotateCcw aria-hidden="true" />{t('conversation.retry')}</Button>}
+                : item.files ? <SendFilesAgain disabled={busy} onClick={() => { chat.discard(item); onEdit(item.asked ? item.text : '', item.files, item.tags); }} />
+                : item.asked && <Button size="sm" variant="secondary" disabled={busy} onClick={() => retry(item)}><RotateCcw aria-hidden="true" />{t('conversation.retry')}</Button>}
               {item.files || item.asked === undefined ? <Button size="sm" variant="ghost" className="text-muted-foreground" disabled={busy} onClick={() => chat.discard(item)}>{t('conversation.discard')}</Button>
-                : <Keep disabled={busy} onClick={() => chat.keep(item)} />}
+                : !item.answers && <Keep disabled={busy} onClick={() => chat.keep(item)} />}
             </div>
           </div>
         )}
@@ -190,12 +205,12 @@ export function ChatWindowLog({ chat, large, needsModel, empty, dropping, planTa
     <div className="chat-stage">
       <p role="status" className="sr-only">{status}</p>
       <div className="chat-viewport" data-chat-viewport="" ref={scroll.view} onScroll={scroll.onScroll}>
-        <div className="chat-glide"><div className="chat-log">
+        <div className="chat-glide"><div className="chat-log"><OpenTagged value={actions.open}>
           {!items.length && empty}
           {items.slice(from).map(show)}
           {reply.waiting && <p className="text-muted-foreground">{t('conversation.waiting')}</p>}
           {dropping}
-        </div></div>
+        </OpenTagged></div></div>
       </div>
       {scroll.away && (
         <Button type="button" size="sm" variant="outline" className="chat-latest" onClick={scroll.glideToEnd}>
@@ -210,8 +225,8 @@ export function ChatWindowLog({ chat, large, needsModel, empty, dropping, planTa
   );
 }
 
-function OwnMessage({ id, text, files, onJump }: { id?: string; text: string; files?: readonly ChatFile[]; onJump?: () => void }) {
-  return <div className="chat-mine" ref={useArrival(id)}><QuestionBubble question={text} files={files} onJump={onJump} /></div>;
+function OwnMessage({ id, text, files, tags, onJump }: { id?: string; text: string; files?: readonly ChatFile[]; tags?: readonly BoxTag[]; onJump?: () => void }) {
+  return <div className="chat-mine" ref={useArrival(id)}><QuestionBubble question={text} files={files} tags={tags} onJump={onJump} /></div>;
 }
 
 function Keep({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
@@ -219,7 +234,7 @@ function Keep({ disabled, onClick }: { disabled: boolean; onClick: () => void })
   return <Button type="button" size="sm" variant="ghost" className="text-muted-foreground" disabled={disabled} onClick={onClick}><NotebookText aria-hidden="true" />{t('bubble.saveInstead')}</Button>;
 }
 
-function SavedCard({ saved, busy, onUndo, onChange }: { saved: Exclude<Saved, AddedSource | { kind: 'ask' }>; busy: boolean; onUndo: () => void; onChange: (to: SaveKind | 'ask') => void }) {
+function SavedCard({ saved, added, kept, busy, onUndo, onChange }: { saved: Exclude<Saved, AddedSource | { kind: 'ask' }>; added?: AddedSince[]; kept?: boolean; busy: boolean; onUndo: (keep?: Keep) => void; onChange: (to: SaveKind | 'ask') => void }) {
   const { t } = useI18n();
   if (saved.kind === 'ask') return null;
   const Icon = ICONS[saved.kind];
@@ -230,11 +245,13 @@ function SavedCard({ saved, busy, onUndo, onChange }: { saved: Exclude<Saved, Ad
       <p className="flex items-center gap-2 font-medium"><Icon aria-hidden="true" className="size-4 text-muted-foreground" />{t(`bubble.kind.${saved.kind}`)}</p>
       {saved.record && <div className="flex"><RecordLink record={saved.record} className="font-normal" /></div>}
       {saved.cut && <p role="alert" className="text-warning">{t('error.mind_long')}</p>}
-      <div className="-mx-1.5 flex flex-wrap">
-        {!('existed' in saved && saved.existed) && <Button size="sm" variant="ghost" className={link} disabled={busy} onClick={onUndo}>{t('mind.undo')}</Button>}
+      {kept && <p role="status">{t('undoKept.partly')}. {t('undoKept.stays', { names: saved.record?.title || t('records.untitled') })}</p>}
+      {added && <UndoKept entries={added} others={false} busy={busy} onKeep={onUndo} />}
+      {!kept && <div className="-mx-1.5 flex flex-wrap">
+        {!('existed' in saved && saved.existed) && <Button size="sm" variant="ghost" className={link} disabled={busy} onClick={() => onUndo()}>{t('mind.undo')}</Button>}
         {typed && SWITCH.filter((kind) => kind !== saved.kind).map((kind) => <Button key={kind} size="sm" variant="ghost" className={link} disabled={busy} onClick={() => onChange(kind)}>{t(`bubble.as.${kind}`)}</Button>)}
         {typed && <Button size="sm" variant="ghost" className={link} disabled={busy} onClick={() => onChange('ask')}>{t('bubble.askInstead')}</Button>}
-      </div>
+      </div>}
     </div>
   );
 }

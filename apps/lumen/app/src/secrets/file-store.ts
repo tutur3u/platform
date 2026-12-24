@@ -1,4 +1,5 @@
-import { closeSync, fstatSync, lstatSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { chmodSync, closeSync, fstatSync, lstatSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { LumenError } from '../errors';
 import { type LockOptions, withFileLock } from './file-lock';
@@ -67,7 +68,8 @@ export class FileSecretStore {
         insecure(`${this.path} belongs to another user`);
       }
       const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'));
-      if (typeof parsed !== 'object' || parsed === null) return {};
+      // Lumen writes an object only. Anything else may be what is left of one, so it does not count as a file without keys.
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) insecure(`${this.path} is damaged`);
       return Object.fromEntries(
         Object.entries(parsed).filter((entry): entry is [string, string] => typeof entry[1] === 'string')
       );
@@ -102,6 +104,18 @@ export class FileSecretStore {
     if (next === null) return false;
     writePrivateFile(this.path, `${JSON.stringify(next)}\n`);
     return true;
+  }
+
+  /**
+   * Begins an empty file and keeps the one that cannot be read next to it, as it may still hold keys. Only for a
+   * press of the person. The caller holds the lock.
+   */
+  setAsideHeld() {
+    this.checkDirectory();
+    // What a link leads to is not ours to change, and neither is a file of another user.
+    if (lstatSync(this.path).isFile()) try { chmodSync(this.path, 0o600); } catch {}
+    renameSync(this.path, `${this.path}.unreadable-${randomBytes(4).toString('hex')}`);
+    writePrivateFile(this.path, '{}\n');
   }
 
   /**

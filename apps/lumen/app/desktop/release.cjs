@@ -2,20 +2,10 @@ const {Menu,Notification,ipcMain,shell,app,autoUpdater,net}=require('electron')
 const fs=require('node:fs')
 const {randomUUID}=require('node:crypto')
 const {join}=require('node:path')
-const {fetchUpdate,serveUpdate}=require('./release-feed.cjs')
+const {findUpdate,serveUpdate}=require('./release-feed.cjs')
 const {answered}=require('./leave.cjs')
 
-const FEED='https://github.com/tutur3u/platform/releases/download/lumen-latest/releases.json'
 const EVERY=6*60*60*1000
-
-/** Whether the feed names a version above the installed one. macOS itself would also install an older one. */
-function newer(feed,installed) {
-  const parts=value=>/^(?:0|[1-9]\d{0,8})(?:\.(?:0|[1-9]\d{0,8})){2}$/.test(value)?value.split('.').map(Number):null
-  const [next,now]=[parts(feed?.currentRelease),parts(installed)]
-  if(!next || !now) throw Error('Invalid update feed')
-  const at=next.findIndex((part,index)=>part!==now[index])
-  return at>=0 && next[at]>now[at]
-}
 
 /** The public app: standard menus, and updates checked against the release key, then by macOS against this app's signature. */
 function install(win,root,origin,finish) {
@@ -42,12 +32,10 @@ function install(win,root,origin,finish) {
   })
   async function look() {
     try {
-      const response=await net.fetch(FEED,{cache:'no-store',signal:AbortSignal.timeout(30000)})
-      if(!response.ok) throw Error('Feed '+response.status)
-      const feed=await response.json()
-      if(!newer(feed,app.getVersion())) return set('current')
-      set('downloading')
-      serving=await serveUpdate(await fetchUpdate(net.fetch,feed.currentRelease,folder),feed.currentRelease)
+      const found=await findUpdate(net.fetch,app.getVersion(),folder,()=>set('downloading'))
+      // What an earlier run left when Lumen was quit halfway goes too.
+      if(!found) {done();return set('current')}
+      serving=await serveUpdate(found.file,found.version)
       autoUpdater.setFeedURL({url:serving.url,serverType:'json'})
       autoUpdater.checkForUpdates()
     } catch {done();set('failed')}
@@ -102,4 +90,4 @@ function install(win,root,origin,finish) {
   timer.unref()
   win.once('closed',()=>{clearTimeout(soon);clearInterval(timer)})
 }
-module.exports={install,newer}
+module.exports={install}

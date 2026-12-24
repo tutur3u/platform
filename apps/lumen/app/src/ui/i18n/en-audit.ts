@@ -1,6 +1,9 @@
 /** What the audit says happened. A new entry here also needs its address in lib/audit-words.ts. */
 export const enAudit = {
   'audit.settings': 'Changed settings',
+  'audit.aiScope': 'Chose which AI settings this project shares',
+  'audit.aiMain': 'Chose the AI settings for all projects',
+  'audit.aiTold': 'Lumen said which model reads this project',
   'audit.autopilot': 'Changed Autopilot settings',
   'audit.learning': 'Changed memory settings',
   'audit.budget': 'Changed the monthly budget',
@@ -12,6 +15,7 @@ export const enAudit = {
   'audit.recordErase': 'Deleted a record for good',
   'audit.recordUndo': 'Brought deleted records back',
   'audit.recordCopy': 'Duplicated records',
+  'audit.newUndo': 'Took back a new entry',
   'audit.recordRestore': 'Restored an earlier version of a record',
   'audit.datasetAdd': 'Created a dataset',
   'audit.datasetEdit': 'Changed a dataset',

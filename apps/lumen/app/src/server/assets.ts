@@ -112,5 +112,7 @@ export async function compileAssets(standalone = false, seen?: (files: string[])
       body: Bun.file(join(import.meta.dir, '..', 'ui', 'brand', `${name}.png`)), type: 'image/png',
     };
   }
-  return Object.assign(assets, sampleAssets());
+  Object.assign(assets, sampleAssets());
+  // Bun names its files in another order in every build. In the order of their addresses, two builds of the same source are the same bytes.
+  return Object.fromEntries(Object.keys(assets).sort().map((path) => [path, assets[path]!]));
 }

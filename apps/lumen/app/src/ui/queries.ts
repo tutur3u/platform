@@ -1,4 +1,5 @@
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
+import type { Keep } from '../chat-changes/added-since';
 import { api } from './api';
 import { changesOf, saveChanges } from './lib/save-changes';
 import type { Collection, Graph, LinkedRecord, Meta, RecordData, RecordLinks, StoredRecord } from './types';
@@ -109,6 +110,13 @@ export function useDeleteRecords() {
     mutationFn: (ids: string[]) => api<{ deleted: number; undo: Deletion[] }>('/api/records/delete', { method: 'POST', body: { ids, withUndo: true } }),
     onSettled: invalidate,
   });
+}
+
+/** Undo of an entry that was just saved. It is only deleted while it is as it was saved; `keep` leaves it and empties these fields. */
+export const undoNew = (id: string, keep?: Keep) => api<{ kept: boolean }>(`/api/records/${id}/undo-new`, { method: 'POST', body: { keep } });
+export function useUndoNew() {
+  const invalidate = useInvalidate();
+  return useMutation({ mutationFn: ({ id, keep }: { id: string; keep?: Keep }) => undoNew(id, keep), onSettled: invalidate });
 }
 
 export function useUpdateRecord() {

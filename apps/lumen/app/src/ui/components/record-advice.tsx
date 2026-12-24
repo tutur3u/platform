@@ -12,6 +12,7 @@ import { useI18n } from '../i18n';
 import { dueField } from '../lib/due-field';
 import { useModelName } from '../model-choice-api';
 import type { Collection, LinkedRecord, StoredRecord } from '../types';
+import { CostStopped } from './cost-stopped';
 import { DateText, useDates } from './date-text';
 import { ModelFailure } from './model-failure';
 import { ModelHere } from './model-here';
@@ -89,6 +90,7 @@ export function SuggestButton({ ai, guidance }: { ai: AdviceState; guidance: Gui
       </Button>
       <ModelHere job="suggest" value={model} onChange={setPicked} />
       {ai.over && model?.place === 'cloud' && <p className="w-full text-xs">{t('advice.over')}</p>}
+      {!again && usual?.place === 'cloud' && <CostStopped className="w-full" />}
     </div>
   );
 }

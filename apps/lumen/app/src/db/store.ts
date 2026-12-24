@@ -1,3 +1,4 @@
+import type { SharedSettings } from '../shared/settings';
 import { desktopRecord } from '../domain/desktop-records';
 import type { Erased } from '../data/erase-types';
 import type { Database } from 'bun:sqlite';
@@ -121,10 +122,14 @@ export class Store {
   readonly links: LinkIndex;
   /** The records and chats deleted for good since Lumen started. Only ids, never text. */
   private readonly gone: Omit<Erased, 'stamp'> = { records: [], chats: [] };
+  /** This start of Lumen. A chat without a message lives no longer than that, so a page can tell it ended from one that was deleted. */
+  readonly run = randomUUID();
 
   constructor(
     readonly db: Database,
-    private readonly now: () => number = Date.now
+    private readonly now: () => number = Date.now,
+    /** The settings that are the same in every project. Without it all of them are this database's own. */
+    readonly shared?: SharedSettings
   ) {
     this.deviceId = this.ensureDeviceId();
     this.db.transaction(() => this.seedDefaults())();
@@ -239,13 +244,24 @@ export class Store {
     if (erasure !== this.erasures) throw new LumenError('quote_erased', 409);
   }
 
-  /** A small setting kept in the database, such as a local provider's address. */
+  /** A small setting, such as a local provider's address: this project's own, or the default for every project. */
   getSetting(key: string) {
-    return readSetting(this.db, key);
+    return this.shared ? this.shared.get(key) : readSetting(this.db, key);
   }
 
+  /** Where the value that counts is kept, so what is counted about a setting is counted for all who use it. */
+  holderOf(key: string): Database { return this.shared?.holder(key) ?? this.db; }
+
+  /** Whether nothing of this project may go to another computer. */
+  get staysHere() { return this.shared?.staysHere ?? false; }
+  get defaultsSettled() { return this.shared?.settled() ?? true; }
+
+  /** Settings that belong together. The default ones are in the first project's database. */
+  settingsTogether<T>(run: () => T): T { return this.shared ? this.shared.together(run) : this.db.transaction(run)(); }
+
   setSetting(key: string, value: string | null) {
-    if (value === null) this.db.query('DELETE FROM meta WHERE key = ?').run(`setting.${key}`);
+    if (this.shared) this.shared.set(key, value);
+    else if (value === null) this.db.query('DELETE FROM meta WHERE key = ?').run(`setting.${key}`);
     else this.db.query('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)').run(`setting.${key}`, value);
   }
 

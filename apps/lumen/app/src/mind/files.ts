@@ -1,10 +1,11 @@
-import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readSync, statSync } from 'node:fs';
 import { lstat, open, readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 import { RAW_MAX_BYTES } from '../data/raw-types';
 import { LumenError } from '../errors';
+import { disk, markOf, numbered, OtherFile, zipMark } from './file-mark';
 import { hiddenFile, skippedFolder } from './passed-over';
 import { secretName } from './secret-files';
 
@@ -14,8 +15,11 @@ export interface FoundFile {
   path: string;
   size: number;
   mtime: number;
-  /** Rejects with SourceAway when it is the whole source that cannot be reached. */
-  read: () => Promise<Buffer>;
+  /** Which file it is, whatever its name. `sure`: no other file can have the same. */
+  mark?: () => string;
+  sure?: boolean;
+  /** Rejects with SourceAway when it is the whole source that cannot be reached, and with OtherFile when it has not this mark once it is open. */
+  read: (mark?: string) => Promise<Buffer>;
   /** Whether the system lets Lumen open it now. */
   opens?: () => Promise<boolean>;
 }
@@ -92,6 +96,8 @@ export async function walkFolder(root: string, signal: AbortSignal, look = newLo
     if (now.dev !== before.dev || now.ino !== before.ino) throw away();
   };
   const queue: { path: string; depth: number }[] = [{ path: root, depth: 0 }];
+  // Another disk can be mounted on a folder in it.
+  const disks = new Map<number, boolean>();
   for (let folder = queue.shift(); folder; folder = queue.shift()) {
     signal.throwIfAborted();
     // The root must be readable. A folder inside it that is not is passed over.
@@ -126,9 +132,11 @@ export async function walkFolder(root: string, signal: AbortSignal, look = newLo
       const stats = await lstat(full).catch((error) => { if (errno(error) !== 'ENOENT') return closed(error); look.changing = true; return null; });
       if (!stats?.isFile()) continue;
       look.files += 1;
+      if (!disks.has(stats.dev)) disks.set(stats.dev, await disk.steady(folder.path));
+      const steady = disks.get(stats.dev)!;
       files.push({
-        path, size: stats.size, mtime: Math.trunc(stats.mtimeMs),
-        read: () => readFile(full).catch(async (error) => {
+        path, size: stats.size, mtime: Math.trunc(stats.mtimeMs), mark: () => markOf(stats, steady), sure: numbered(stats, steady),
+        read: (mark) => readFile(full, mark, steady).catch(async (error) => {
           if (error instanceof LumenError) throw error;
           await still();
           throw denied(error) ? new LumenError('mind_no_access', 403) : errno(error) === 'ENOENT' ? new LumenError('mind_missing', 404) : error;
@@ -141,15 +149,27 @@ export async function walkFolder(root: string, signal: AbortSignal, look = newLo
   return { files, truncated, empty };
 }
 
-async function readFile(path: string) {
-  const file = await open(path, 'r');
+async function readFile(path: string, mark?: string, steady = false) {
+  // Between the look and now another file, or a link to one, may have been put in its place.
+  const file = await open(path, mark ? constants.O_RDONLY | constants.O_NOFOLLOW : 'r').catch((error) => { throw mark && errno(error) === 'ELOOP' ? new OtherFile() : error; });
   try {
-    const { size } = await file.stat();
+    const stats = await file.stat();
+    if (mark && markOf(stats, steady) !== mark) throw new OtherFile();
+    const { size } = stats;
     if (size > RAW_MAX_BYTES) throw new LumenError('data_size', 413);
     return await file.readFile();
   } finally {
     await file.close();
   }
+}
+
+/** Which file is there now, for a yes that is given to it. */
+export async function markAt(kind: string, root: string, path: string) {
+  if (kind === 'zip') { try { return zipMark(statSync(root), disk.steadyNow(root)); } catch (error) { throw away(error); } }
+  const full = join(root, path);
+  const stats = await lstat(full).catch((error) => { throw away(error); });
+  if (!stats.isFile()) throw away();
+  return markOf(stats, await disk.steady(dirname(full)));
 }
 
 const dosTime = (date: number, time: number) =>
@@ -171,13 +191,14 @@ export function listZip(path: string | Buffer, look = newLook()) {
     }
     return buffer;
   };
-  const using = <T>(work: (fd: number | Buffer, size: number) => T): T => {
-    if (typeof path !== 'string') return work(path, path.length);
+  const steady = typeof path === 'string' && disk.steadyNow(path);
+  const using = <T>(work: (fd: number | Buffer, size: number, mark: () => string) => T): T => {
+    if (typeof path !== 'string') return work(path, path.length, () => '');
     let fd: number;
     try { fd = openSync(path, 'r'); } catch (error) { throw away(error); }
-    try { return work(fd, fstatSync(fd).size); } finally { closeSync(fd); }
+    try { const stats = fstatSync(fd); return work(fd, stats.size, () => zipMark(stats, steady)); } finally { closeSync(fd); }
   };
-  return using((fd, size) => {
+  return using((fd, size, mark) => {
     if (size < 22) throw new LumenError('data_file_invalid');
     const tail = at(fd, Math.max(0, size - 65_557), Math.min(size, 65_557));
     let end = tail.length - 22;
@@ -221,12 +242,13 @@ export function listZip(path: string | Buffer, look = newLook()) {
       if (places.has(path)) twice.add(path);
       places.set(path, place);
       files[place] = {
-        path, size: unpacked, mtime,
-        read: async () => {
+        path, size: unpacked, mtime, mark, sure: false,
+        read: async (expected) => {
           if (unpacked > RAW_MAX_BYTES || packed > RAW_MAX_BYTES) throw new LumenError('data_size', 413);
           if (flags & 1) throw new LumenError('mind_zip_locked');
           if (method !== 0 && method !== 8) throw new LumenError('data_file_invalid');
-          return using((file) => {
+          return using((file, _, now) => {
+            if (expected && now() !== expected) throw new OtherFile();
             const header = at(file, local, 30);
             if (header.readUInt32LE(0) !== 0x04034b50) throw new LumenError('data_file_invalid');
             const body = at(file, local + 30 + header.readUInt16LE(26) + header.readUInt16LE(28), packed);

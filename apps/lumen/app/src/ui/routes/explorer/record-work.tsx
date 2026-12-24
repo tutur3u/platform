@@ -71,7 +71,7 @@ export function useRecordWork({ collection, collections, recent, record, order, 
       saved(stored, edit.base);
       return true;
     } catch (error) {
-      // Kept as unsaved text, what a model wrote would count as typed. The suggestion itself stays open.
+      // The suggestion itself stays open.
       if (error instanceof ApiError && error.code === 'text_hidden') { toast.error(errorMessage(error)); return false; }
       const kept = recordDrafts.get(item.id);
       recordDrafts.put(item.id, { values: { ...kept.values, ...edit.changes }, base: { ...edit.base, ...kept.base } });

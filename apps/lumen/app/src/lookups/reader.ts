@@ -58,8 +58,8 @@ export class RecordReader {
   close() { this.service.close(); }
 
   /** For a model. In a chat that is held to its datasets no text gives the title of a record outside, as with the question itself. */
-  private safe({ scope, heard, chat }: Asked, text: string) {
-    return safeText(scope.kind === 'collections' && reachOf(scope, chat?.linked ?? false) === 'inside' ? withoutOutside(this.store, scope.ids, heard)(text) : text);
+  private safe({ scope, heard, written = heard, chat }: Asked, text: string) {
+    return safeText(scope.kind === 'collections' && reachOf(scope, chat?.linked ?? false) === 'inside' ? withoutOutside(this.store, scope.ids, written)(text) : text);
   }
 
   private async read(asked: Asked, request: Pick<AskRequest, 'question' | 'threadId' | 'observed' | 'linked' | 'collectionIds' | 'recordIds' | 'expandLinks'>, had: Had, signal: AbortSignal): Promise<Found> {

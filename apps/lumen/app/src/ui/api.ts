@@ -44,7 +44,7 @@ function refusal(payload: { error?: string; detail?: string } | null, otherwise 
 
 export async function api<T>(
   path: string,
-  options: { method?: string; body?: unknown; signal?: AbortSignal; keepalive?: boolean } = {}
+  options: { method?: string; body?: unknown; signal?: AbortSignal; keepalive?: boolean; /** Another project than the one of this window. */ project?: string } = {}
 ): Promise<T> {
   const used = token;
   let response: Response;
@@ -53,7 +53,7 @@ export async function api<T>(
     response = await fetch(path, {
       method: options.method ?? 'GET',
       headers: {
-        ...projectHeaders, 'x-lumen-token': used,
+        ...projectHeaders, ...(options.project && { 'x-lumen-project': options.project }), 'x-lumen-token': used,
         ...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
       },
       body: options.body === undefined ? undefined : JSON.stringify(options.body),

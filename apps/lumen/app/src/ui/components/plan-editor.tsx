@@ -5,6 +5,7 @@ import { DateInput } from './date-input';
 import { Input } from '@tuturuuu/ui/input';
 import { Textarea } from '@tuturuuu/ui/textarea';
 import { useState } from 'react';
+import type { Keep } from '../../chat-changes/added-since';
 import type { Plan, PlanDraft } from '../../plans/types';
 import { FieldValue, useValueText } from './field-value';
 import { useI18n } from '../i18n';
@@ -14,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 /** A select cannot hold an empty value, so "nothing chosen" has its own. */
 const NONE = '__none__';
 
-export type PlanAction = { action: 'review'; draft: PlanDraft } | { action: 'apply'; confirmed: true } | { action: 'cancel' } | { action: 'undo' };
+export type PlanAction = { action: 'review'; draft: PlanDraft } | { action: 'apply'; confirmed: true } | { action: 'cancel' } | { action: 'undo'; keep?: Keep };
 
 export function PlanEditor({ plan, collections, busy, act }: {
   plan: Plan;

@@ -172,8 +172,8 @@ test('an old tab is refused everywhere and never reaches another project', async
   await s.request(garden.id, NOTES, { data: { title: 'Roses' } });
   await s.remove(s.root);
   const [first, other] = [content(s.home), content(s.folder(garden.id))];
-  // Not part of any project: a pack always opens as a new project of its own.
-  const shared = /^\/api\/(preferences|held|workspaces|deleted-projects|desktop|samples)\b/;
+  // Not part of any project: a pack always opens as a new project of its own, and the default for AI is asked for all of them, and so is where background AI is off.
+  const shared = /^\/api\/(preferences|held|workspaces|deleted-projects|desktop|samples|ai-main|ai-off)\b/;
   let asked = 0;
   for (const route of s.app().routes.filter((item) => !shared.test(item.path))) {
     for (const project of [undefined, s.root]) {

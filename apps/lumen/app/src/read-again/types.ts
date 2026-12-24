@@ -5,7 +5,7 @@ export interface AgainFile {
   name: string;
   /** The record that holds its text. */
   record: { id: string; collectionId: string };
-  kind: 'word' | 'sheet';
+  kind: 'word' | 'sheet' | 'mail';
   /** Its text holds dates with a time zone, which older versions wrote and moved by it. So they are wrong for certain. */
   dates?: true;
   /** Undo cannot bring all of its old text back: a record, and so its history, holds only the beginning of a long one. */

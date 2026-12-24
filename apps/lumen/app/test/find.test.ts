@@ -74,6 +74,9 @@ test('chats are found by title and by what was asked', async () => {
   insert('b', 'Garden', 'Which seeds?');
   expect((await find('opening')).chats).toMatchObject([{ id: 'a', title: 'Opening day' }]);
   expect((await find('invitations')).chats).toMatchObject([{ id: 'a', text: 'Who prints the invitations?' }]);
+  // Search is the only place that finds a chat by its words, so it does not stop at a few.
+  for (let n = 0; n < 15; n += 1) insert(`s${n}`, `Sowing ${n}`, 'When?');
+  expect((await find('sowing')).chats).toHaveLength(12);
 });
 
 test('records lead equal matches, and a better match elsewhere leads them', () => {

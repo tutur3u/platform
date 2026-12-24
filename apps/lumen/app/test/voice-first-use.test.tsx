@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
+import type { ReactNode } from 'react';
 import { browserPage, eventually, rest } from './browser-page';
+import { switchedOn } from './switched-on';
+
+switchedOn('voiceKeep');
 
 const MODEL = 'cohere-transcribe-2-nano';
 const CHAT = 'a-chat';
@@ -8,11 +12,21 @@ let answer: Promise<void> = Promise.resolve();
 const asked: string[] = [];
 const page = browserPage(async (url, init) => {
   asked.push(`${init?.method ?? 'GET'} ${url}`);
-  if (String(url) === '/api/voice/local/transcribe') return Response.json({ text: 'Chị Hạnh nhận hàng lúc ba giờ. '.repeat(80).trim() });
+  if (String(url).startsWith('/api/voice/recordings')) return recording(String(url), init?.method);
   if (String(url) !== '/api/voice/local') return Response.json({ error: 'not_found' }, { status: 404 });
   await answer;
   return Response.json({ supported: true, models: [{ id: MODEL, name: 'Nano', bytes: 334_728_224, downloaded }], job: { state: 'idle' } });
 });
+
+/** Lumen's own side of a recording: it takes the sound, and `ends` says what becomes of it. */
+let ends: () => Promise<object> = async () => ({ state: 'done', text: '' });
+async function recording(asked: string, method = 'GET') {
+  const url = asked.split('?')[0]!;
+  if (method === 'DELETE') return Response.json({});
+  if (url === '/api/voice/recordings' && method === 'GET') return Response.json({ recordings: [] });
+  const view = { id: 'one', state: 'open', place: 'disk', words: [], have: 0, seconds: 1, written: 0 };
+  return Response.json(url.endsWith('/end') ? { ...view, ...await ends() } : view);
+}
 
 /** Every way to the microphone. Nothing here opens one: it only counts who asks. */
 let opened: string[];
@@ -50,14 +64,14 @@ afterEach(async () => {
   for (const [name, on, found] of before) if (found) Object.defineProperty(on, name, found); else Reflect.deleteProperty(on, name);
 });
 
-async function open() {
+async function open(card?: ReactNode) {
   const [{ createRoot }, query, { VoiceControls }, { DictationBar }, { I18nProvider }] = await Promise.all([
     import('react-dom/client'), import('@tanstack/react-query'), import('../src/ui/components/voice-controls'),
     import('../src/ui/components/dictation-bar'), import('../src/ui/i18n'),
   ]);
   const client = new query.QueryClient({ defaultOptions: { queries: { retry: false } } });
   const app = createRoot(page.document.getElementById('root') as unknown as Element);
-  app.render(<I18nProvider><query.QueryClientProvider client={client}><DictationBar chat={CHAT} /><VoiceControls threadId={CHAT} review={false} room={1_000} disabled={false} onText={() => {}} /></query.QueryClientProvider></I18nProvider>);
+  app.render(<I18nProvider><query.QueryClientProvider client={client}>{card}<DictationBar chat={CHAT} /><VoiceControls threadId={CHAT} review={false} room={1_000} disabled={false} onText={() => {}} /></query.QueryClientProvider></I18nProvider>);
   const { dropSpoken } = await import('../src/ui/spoken');
   close = async () => { app.unmount(); await rest(); dropSpoken(CHAT); client.clear(); };
   await eventually(() => asked.length > 0);
@@ -84,7 +98,8 @@ test('without a model, dictating asks about the download first and opens no micr
   await eventually(() => /needs a speech model/.test(page.document.body.textContent ?? ''));
   await rest();
   expect(opened).toEqual([]);
-  expect(asked.filter((item) => item !== 'GET /api/voice/local')).toEqual([]);
+  // Looking for what was left the last time sends nothing.
+  expect(asked.filter((item) => item !== 'GET /api/voice/local' && !item.startsWith('GET /api/voice/recordings?'))).toEqual([]);
 });
 
 test('once the model is here the window goes, the microphone says so, and the next press records in the chat', async () => {
@@ -113,6 +128,29 @@ test('with a model, the same press opens it once', async () => {
   press();
   await eventually(() => opened.includes('microphone'));
   expect(opened).toEqual(['context', 'microphone']);
+});
+
+test('a box on a question card is only typed into: no microphone there, and the keys do nothing', async () => {
+  answer = Promise.resolve();
+  downloaded = true;
+  const { ChatAsk } = await import('../src/ui/components/chat-ask-card');
+  await open(<ChatAsk turn={{ id: 'one', createdAt: 1 }}
+    card={{ tail: 0, questions: [{ kind: 'text', question: 'What budget?' }] }} going={false} threadId={CHAT} disabled={false} onAnswer={() => {}} />);
+  await rest();
+  const box = page.document.querySelector('.ask-question textarea') as unknown as HTMLTextAreaElement;
+  expect(page.document.querySelectorAll('.ask-question button')).toHaveLength(0);
+  // This page does not know where the keyboard is.
+  let at: Element = box;
+  Object.defineProperty(page.document, 'activeElement', { get: () => at, configurable: true });
+  cleanUp.push(() => { Reflect.deleteProperty(page.document, 'activeElement'); });
+  press();
+  await rest(100);
+  send('keyup');
+  // Not into the card, and not into the message either.
+  expect([opened, bar(), page.document.querySelector('[role=dialog]')]).toEqual([[], null, null]);
+  at = page.document.body as unknown as Element;
+  press();
+  await eventually(() => opened.includes('microphone'));
 });
 
 for (const [name, change] of Object.entries({

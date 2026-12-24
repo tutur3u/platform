@@ -180,7 +180,7 @@ export const enWorkspace = {
   'desktopUpdate.failed': 'The update could not be fetched. Try again later.',
   'desktopUpdate.install': 'Restart to update',
   'desktopUpdate.automatic': 'Update automatically',
-  'desktopUpdate.source': 'Lumen asks GitHub for new versions. Your data is never sent.',
+  'desktopUpdate.source': 'Lumen looks for new versions at tuturuuu.com, and also at GitHub if it finds none there. Your data is never sent.',
   'settings.motion': 'Motion',
   'settings.reduceMotion': 'Reduce motion',
   'settings.languageDensity': 'Language and spacing',

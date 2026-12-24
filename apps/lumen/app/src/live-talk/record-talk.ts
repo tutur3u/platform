@@ -122,9 +122,11 @@ export class RecordTalk {
   /**
    * Whether the talk may go on. A live session cannot be made to forget, so it ends when a record, a memory or an
    * older answer it was given is deleted, or when its chat may read other records or uses other memories or skills since.
+   * Nor does it go on once the project stays on this Mac.
    */
   allowed() {
     const { store, chat } = this.services;
+    if (store.staysHere) return false;
     if (this.on && !recordsOn(store)) this.turnOff();
     if (store.erasures !== this.erasures) return false;
     try {

@@ -17,15 +17,16 @@ const WORKPLACE = 'Mai, Organisation: Harbour Clinic also connected with Harbour
 let state: ThreadChanges = { on: true, plans: [], items: [], notes: {}, reading: [] };
 const calls: { path: string; body: unknown }[] = [];
 let failure = '';
+let detail: string | undefined;
 const page = browserPage(async (url, init) => {
   const path = String(url);
   if (path.endsWith('/api/chat-changes/threads/chat')) return Response.json(state);
   if (path.includes('/api/chat-changes/threads/chat/items/')) {
     calls.push({ path: path.slice(path.indexOf('/items/')), body: JSON.parse(String(init?.body)) });
-    if (failure) return Response.json({ error: failure }, { status: 409 });
+    if (failure) return Response.json({ error: failure, detail }, { status: 409 });
     const action = path.split('/').at(-1);
     const [item] = state.items;
-    state = { ...state, items: [{ ...item!, updatedAt: item!.updatedAt + 1, status: action === 'undo' ? 'undone' : action === 'skip' ? 'skipped' : 'accepted', ask: null }, ...state.items.slice(1)] };
+    state = { ...state, items: [{ ...item!, ...(calls.at(-1)!.body as { keep?: object }).keep && { kept: true as const }, updatedAt: item!.updatedAt + 1, status: action === 'undo' ? 'undone' : action === 'skip' ? 'skipped' : 'accepted', ask: null }, ...state.items.slice(1)] };
     return Response.json(state.items[0]);
   }
   if (path.endsWith('/turns/turn/all')) {
@@ -124,6 +125,33 @@ test('an undo that is refused says why and leaves the change as saved', async ()
     expect(view.element.querySelector('[role=alert]')!.textContent).toBe('This was changed again since, so nothing was undone. Open the record to edit it.');
     expect(view.element.querySelector('[data-state=saved]')).not.toBeNull();
   } finally { failure = ''; await view.close(); }
+}, 60_000);
+
+test('Undo of a new entry that got something since: what it is, one press that keeps it, or only the reason when nothing can go', async () => {
+  const item: ChangeItem = { ...base, ops: [{ op: 'create', collectionId: contacts.id, data: { name: 'Mai', phone: '555 0100' } }] };
+  const none = { names: [], more: 0 };
+  const entry = { recordId: 'mai', title: 'Mai', collectionId: contacts.id, connected: none, mentioned: { names: ['First visit'], more: 0 }, files: none, facts: none, changed: [], back: ['phone'] };
+  for (const [back, line, offers] of [[['phone'], 'Only the saved values are emptied.', true], [[], 'You can open it to edit or delete it.', false]] as const) {
+    state = { on: true, plans: [], items: [item], notes: {}, reading: [] };
+    failure = 'chat_change_added'; detail = JSON.stringify([{ ...entry, back }]);
+    const view = await show();
+    try {
+      await eventually(() => Boolean(view.button('Open Mai')));
+      [...view.element.querySelectorAll('button')].find((each) => each.getAttribute('aria-label')?.startsWith('Undo: '))!.click();
+      await eventually(() => Boolean(view.element.querySelector('[role=alert]')?.textContent?.includes(line)));
+      expect(view.element.querySelector('[role=alert]')!.textContent).toContain('Something was added to Mai since it was saved:Named in First visit');
+      expect(view.button('Take back only these values') !== undefined).toBe(offers);
+      if (!offers) continue;
+      failure = '';
+      await rest(600);
+      view.button('Take back only these values')!.click();
+      await eventually(() => view.text().includes('Undone'));
+      expect(calls.at(-1)).toEqual({ path: '/items/one/undo', body: { updatedAt: 1, keep: { mai: ['phone'] } } });
+      expect(view.text()).toContain('Undone in part');
+      expect(view.text()).toContain('Kept, with what was added since: Mai');
+      expect(view.button('Open Mai') !== undefined).toBe(true);
+    } finally { failure = ''; detail = undefined; await view.close(); }
+  }
 }, 60_000);
 
 test('a card shows the change, what to look at and Save, and is never worded as done', async () => {

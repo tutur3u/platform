@@ -1,5 +1,6 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
+import type { Keep } from '../chat-changes/added-since';
 import type { ChangeItem, DirectChange, ThreadChanges } from '../chat-changes/types';
 import type { PlanView, SavedPlan } from '../plan-card/types';
 import { api } from './api';
@@ -9,8 +10,8 @@ import { putBack } from './lib/put-back';
 import { useInvalidate } from './queries';
 
 export type { ChangeItem, DirectChange, ThreadChanges };
-/** What a press says besides the card it is on: the record or day that was picked, or the older connection it is about. */
-export interface PressBody { choice?: string; connection?: { id: string; updatedAt: number } }
+/** What a press says besides the card it is on: the record or day that was picked, the older connection it is about, or the new entries that Undo leaves. */
+export interface PressBody { choice?: string; connection?: { id: string; updatedAt: number }; keep?: Keep }
 const base = '/api/chat-changes';
 /** Only Undo puts something back, so only Undo asks about a hidden text. Save says why it was refused. */
 export const press = (t: ReturnType<typeof useI18n>['t'], action: string) => <T,>(path: string, body: unknown): Promise<T> =>
@@ -56,8 +57,8 @@ function useActPlan(threadId: string, refetch: () => unknown) {
   const client = useQueryClient();
   const after = useAfterChange(threadId);
   return useMutation({
-    mutationFn: ({ plan: { id, updatedAt, setup }, action, steps }: { plan: PlanView; action: PlanAction; steps?: string[] }) =>
-      press(t, action)<PlanView>(`${base}/threads/${threadId}/plans/${id}/${action}`, { updatedAt, ...(steps && { steps }),
+    mutationFn: ({ plan: { id, updatedAt, setup }, action, steps, keep }: { plan: PlanView; action: PlanAction; steps?: string[]; keep?: Keep }) =>
+      press(t, action)<PlanView>(`${base}/threads/${threadId}/plans/${id}/${action}`, { updatedAt, ...(steps && { steps }), ...(keep && { keep }),
         // What the card said about each dataset. Save writes only that.
         ...(steps && setup && { seen: Object.fromEntries(Object.entries(setup.seen).filter(([step]) => steps.includes(step))) }) }),
     onSuccess: (plan) => {
@@ -75,7 +76,7 @@ export function useUndoSaved() {
   const client = useQueryClient();
   const [links, records] = [useInvalidateLinks(), useInvalidate()];
   return useMutation({
-    mutationFn: (id: string) => putBack<SavedPlan[]>(t, `${base}/saved/${id}/undo`),
+    mutationFn: ({ id, keep }: { id: string; keep?: Keep }) => putBack<SavedPlan[]>(t, `${base}/saved/${id}/undo`, keep && { keep }),
     onSuccess: () => Promise.all([client.invalidateQueries({ queryKey: ['chat-changes'] }), client.invalidateQueries({ queryKey: ['audit'] }), links(), records()]),
     onError: () => client.invalidateQueries({ queryKey: savedPlansQuery.queryKey }),
   });

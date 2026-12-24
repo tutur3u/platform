@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { openCards } from '../chat-asks/open';
 import type { Store } from '../db/store';
 import { forgetChatFacts } from '../facts/sources';
 import { LumenError } from '../errors';
@@ -15,19 +16,21 @@ import type { UsageStore } from '../usage/service';
 import { pageUsed } from '../chat-page/note';
 import { archiveChat, archivedChats, forgetArchived } from './archived';
 import type { PageRef } from '../chat-page/types';
+import { endTags, forgetGoneTags, tagsAgain, tagsUsed } from '../chat-tags/note';
+import type { SentTag } from '../chat-tags/sent';
 import { copyChat, originOf } from './copy';
 import { drafts } from './drafts';
 import { recalledNames } from './given';
 import { leftOutNames } from './left-out';
 import { checkChat } from './observation';
-import { chooseLinked, endLinked, forgetLinked, linkedChoices, linkedYes } from './linked-choice';
+import { chooseLinked, endLinked, forgetLinked, linkedChoices, linkedOf, linkedYes } from './linked-choice';
 import { type Kin, kinOf, passOn, passOnChats, withKin } from './kin';
 import { type DayCount, newTitle, type ShownModel } from './new-title';
 import { forgetRepeatAnswers } from './repeat-answers';
 import { readActivity, shownSchema, withShown } from './shown';
 import { LINKED_BY_DEFAULT } from './scope-links';
 import { titleFrom } from './title';
-import type { ChatDetail, ChatObservation, ChatScope, ChatThread, ChatTurn, SentAlong } from './types';
+import type { ChatActivity, ChatDetail, ChatObservation, ChatScope, ChatThread, ChatTurn, SentAlong } from './types';
 
 const MAX_THREADS = 1_000;
 const MAX_TURNS = 300;
@@ -73,7 +76,10 @@ const turnValue = ({ activity, ...row }: TurnRow): ChatTurn => ({
 export const onlyNamed = (input: unknown) => Object.keys(Object(input)).every((key) => key === 'title' || key === 'pinned');
 
 /** What was sent with each question is for the next request only. */
-function forPage(turn: ChatTurn): ChatTurn {
+function forPage(stored: ChatTurn, open: ReadonlySet<string>): ChatTurn {
+  // Its options can name what this chat may not read or what was deleted, so nobody answers with them any more. The answer still says what was asked.
+  const { ask: _ask, ...rest } = stored.activity ?? {} as ChatActivity;
+  const turn = stored.activity?.ask && !open.has(stored.id) ? { ...stored, activity: rest } : stored;
   if (!turn.activity?.given && !turn.activity?.held && !turn.activity?.recalled) return turn;
   const { given: _, held: __, recalled, ...activity } = turn.activity;
   const { records: _records, about: _about, saved: _saved, ...shown } = recalled ?? {};
@@ -87,6 +93,7 @@ export class ChatStore {
     this.db = store.db;
     // An older Lumen deletes a chat without knowing of its choice.
     forgetLinked(store);
+    forgetGoneTags(store);
   }
 
   list(search: string) {
@@ -113,8 +120,10 @@ export class ChatStore {
   }
 
   turns(id: string): ChatTurn[] {
+    // One that was deleted meanwhile has no turns, and no limits.
+    const scope = this.exists(id) ? this.get(id).scope : undefined;
     const rows = this.db.query(`SELECT ${TURN} FROM chat_turns WHERE thread_id = ? AND receipt_for IS NULL ORDER BY seq`).all(id) as TurnRow[];
-    const turns = rows.map(turnValue).map((turn): ChatTurn => ({ ...turn, leftOut: leftOutNames(this.store, turn.activity?.leftOut), page: pageUsed(this.store, turn.activity?.page),
+    const turns = rows.map(turnValue).map((turn): ChatTurn => ({ ...turn, leftOut: leftOutNames(this.store, turn.activity?.leftOut), page: pageUsed(this.store, turn.activity?.page), tags: tagsUsed(this.store, turn.activity, scope),
       olderChats: recalledNames(this.store, turn.activity?.recalled) }));
     const shares = readShares(this.store, turns.flatMap(({ sources }) => sources.map(({ id }) => id)));
     if (shares.size) for (const turn of turns) {
@@ -138,10 +147,13 @@ export class ChatStore {
   detail(id: string): ChatDetail {
     return this.db.transaction(() => {
       const turns = this.turns(id);
+      const thread = this.get(id);
+      const open = openCards(this.store, thread.scope, thread.linked === true, turns);
       const origin = originOf(this.store, turns);
       return {
-        thread: this.get(id), turns: turns.map(forPage).map((turn) => turn.id === origin?.turn ? { ...turn, origin: { chat: origin.chat } } : turn),
+        thread, turns: turns.map((turn) => forPage(turn, open)).map((turn) => turn.id === origin?.turn ? { ...turn, origin: { chat: origin.chat } } : turn),
         usage: this.usage.thread(id), studio: selectedVersions(this.store, id),
+        ...(drafts(this.store).has(id) ? { run: this.store.run } : {}),
       };
     })();
   }
@@ -174,16 +186,19 @@ export class ChatStore {
       // Included in another window: this one still says that they stay out, so the person sees it first.
       const linked = linkedYes(this.store, id);
       if (observed.scope.kind === 'collections' && linked !== null && !observed.linked) throw new LumenError('chat_stale', 409);
-      return { turns: this.turns(id), observed: { ...observed, studio }, linked, erasures: this.store.erasures };
+      const turns = this.turns(id);
+      return { turns, cards: openCards(this.store, observed.scope, linked !== null, turns), observed: { ...observed, studio }, linked, erasures: this.store.erasures };
     })();
   }
 
-  /** The turns once more when the question is at its turn. It can have waited, and none that was deleted meanwhile, or rests on something deleted for good, may go along. */
-  afterWait(id: string, observed: ChatObservation, erasures: string) {
+  /** The turns once more when the question is at its turn. It can have waited, and none that was deleted meanwhile, or rests on something deleted for good, may go along. `card` is the message whose card it answers. */
+  afterWait(id: string, observed: ChatObservation, erasures: string, card?: string) {
     return this.db.transaction(() => {
       if (this.store.erasures !== erasures) throw new LumenError('record_erased', 409);
       checkChat(this.store, id, observed);
-      return this.turns(id);
+      const turns = this.turns(id);
+      if (card && !openCards(this.store, observed.scope, linkedOf(this.store, id), turns).has(card)) throw new LumenError('chat_ask_closed', 409);
+      return turns;
     })();
   }
 
@@ -279,6 +294,7 @@ export class ChatStore {
         .run(after.title, Number(after.pinned), JSON.stringify(after.scope), after.provider, after.model, at, id);
       // Only words written in it bring it back, not another model or other records.
       if (away || before.archived) archiveChat(this.store, id, away ? at : undefined);
+      if (moved) endTags(this.store, id, after.scope);
       if (moved || linked !== undefined) chooseLinked(this.store, id, after.scope, moved ? undefined : linked);
       return this.get(id);
     }).immediate();
@@ -334,12 +350,16 @@ export class ChatStore {
   /** Changes whenever a record is deleted for good. */
   erasures = () => this.store.erasures;
 
-  /** Read when a page asks, so what was deleted since has no name in it. */
-  sentAlong(page: PageRef | undefined, tagged = false): SentAlong {
-    if (page?.kind === 'files') return { files: pageUsed(this.store, { kind: 'files', records: page.ids, total: page.ids.length }) };
-    if (!tagged) return {};
+  /** What was tagged for a question that is asked again. */
+  tagsAgain = (...again: [sent: SentTag[] | undefined, question: string, turn: ChatTurn | undefined, scope: ChatScope]) => tagsAgain(this.store, ...again);
+
+  /** Read when a page asks, so what was deleted since has no name in it. Of tags only the ids: the page asks for their names. */
+  sentAlong(page: PageRef | undefined, tagged = false, tags?: readonly SentTag[]): SentAlong {
+    const chosen = tags && { tags: [...tags] };
+    if (page?.kind === 'files') return { files: pageUsed(this.store, { kind: 'files', records: page.ids, total: page.ids.length }), ...chosen };
+    if (!tagged) return { ...chosen };
     const ids = page?.kind === 'selected' ? page.ids : page?.kind === 'record' ? [page.id] : [];
-    return { tags: ids.map((id) => ({ type: 'record', id })) };
+    return { tags: [...ids.map((id) => ({ type: 'record' as const, id })), ...tags ?? []] };
   }
 
   append(id: string, input: Omit<ChatTurn, 'id' | 'createdAt' | 'priorReceipts' | 'learnOnSend' | 'hasLearningReceipt'>,
@@ -368,8 +388,8 @@ export class ChatStore {
           .get(id, replace) as { seq: number; question: string; activity: string | null; createdAt: number } | null;
         if (!row) throw new LumenError('not_found', 404);
         seq = row.seq;
-        settle = passOn(this.db, (this.db.query('SELECT id FROM chat_turns WHERE thread_id = ? AND seq >= ?').all(id, seq) as { id: string }[]).map((turn) => turn.id));
         const regenerate = row.question === question;
+        settle = passOn(this.db, (this.db.query('SELECT id FROM chat_turns WHERE thread_id = ? AND seq >= ?').all(id, seq) as { id: string }[]).map((turn) => turn.id), [], regenerate ? [] : [replace]);
         if (regenerate) {
           // Regeneration retains the ID for receipts. Advance its revision even on a clock collision.
           now = Math.max(now, row.createdAt + 1);

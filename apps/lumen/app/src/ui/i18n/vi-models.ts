@@ -1,6 +1,8 @@
+import { viSharedAi } from './vi-shared-ai';
 import type { enModels } from './en-models';
 
 export const viModels: Record<keyof typeof enModels, string> = {
+  ...viSharedAi,
   'model.settings': "Cài đặt",
   'model.settingsFor': "Cài đặt cho {model}",
   'model.settingsTitle': "Cài đặt mô hình",

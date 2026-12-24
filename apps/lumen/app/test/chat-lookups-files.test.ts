@@ -4,6 +4,7 @@ import type { AddedOriginal } from '../src/chat-files/types';
 import { WIRE } from './fixtures/answer-wire';
 import { cleanUp, code, type Reply, search, town } from './fixtures/lookup-town';
 import { asks, results, says, spoken } from './fixtures/lookup-wire';
+import { named } from './fixtures/named-files';
 import { pdfFile, says as line } from './pdf-files';
 
 afterEach(cleanUp);
@@ -19,9 +20,10 @@ async function withPdf(provider: string, replies: Reply[], meanwhile: (own: Awai
     return reply(...now);
   }));
   const { original } = await own.request('/api/chat-files', { name: 'offer.pdf', data: Buffer.from(pdfFile({ pages: [line('The oven costs 4200 euros')] })).toString('base64'), locale: 'en' }) as AddedOriginal;
-  const pictures = { provider, model: WIRE[provider]!.model, place: 'cloud', whole: [original.record] };
+  const page = { kind: 'files', ids: [original.record] };
+  const pictures = named(own.store, page, { provider, model: WIRE[provider]!.model, place: 'cloud', whole: [original.record] });
   const chat = await own.open();
-  const events = await own.ask(chat, 'Who keeps the harbour lantern, and what does the oven cost?', () => {}, { page: { kind: 'files', ids: [original.record] }, pictures });
+  const events = await own.ask(chat, 'Who keeps the harbour lantern, and what does the oven cost?', () => {}, { page, pictures });
   return { ...own, events, turn: (await own.detail(chat)).turns.at(-1), files: own.calls.map(({ body }) => spoken(body).includes(PDF)) };
 }
 

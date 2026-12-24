@@ -45,8 +45,8 @@ async function ask(provider: string) {
   chats.append(chats.create({}).id, { question: 'Where does Mai work, at the harbour clinic?', answer: NEAR.recalled, ...before });
   const { id } = (await detail()).thread;
   chats.append(id, { question: NEAR.earlier, answer: NEAR.earlierAnswer, ...before });
-  // What the request cost counts for the day, and that is all that is new among the settings.
-  const settings = (name: string) => name === 'meta' ? " WHERE key <> 'setting.mind.spent'" : '';
+  // What the request cost counts for the day, here and for all projects together, and that is all that is new among the settings.
+  const settings = (name: string) => name === 'meta' ? " WHERE key NOT IN ('setting.mind.spent', 'setting.ai.everywhere.spent')" : '';
   const tables = () => Object.fromEntries((app.db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND sql NOT LIKE 'CREATE VIRTUAL%'").all() as { name: string }[])
     .map(({ name }) => [name, JSON.stringify(app.db.query(`SELECT * FROM "${name}"${settings(name)}`).all())]));
   const stood = tables();

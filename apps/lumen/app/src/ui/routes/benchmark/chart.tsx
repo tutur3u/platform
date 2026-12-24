@@ -39,12 +39,12 @@ export function Chart({ entries, metric, active, open, onActive, onOpen }: {
   // Those that reasoned are not ranked against the others, so the chart says which they are.
   const mixed = new Set(entries.map(({ result }) => result.settings.reasoning !== 'off')).size > 1;
   const tick = (value: number) => metric === 'cost' ? figures.about(value) : figures.number(value, 1);
-  const { left, right, top, bottom, start, lane, rows, columns, points } = layoutChart(
-    measured.map(({ entry: { result, range }, value }) => ({ id: result.id, name: result.model.name, note: mixed && result.settings.reasoning !== 'off' ? t('bench.chart.reasoned') : undefined, value, ...range })), { metric, width, height: HEIGHT, text: { tick, free: t('bench.costNone') } });
+  const axis = t(metric === 'cost' ? 'bench.cost' : `bench.axis.${metric}`);
+  const { left, right, top, bottom, title, lane, rows, columns, points } = layoutChart(
+    measured.map(({ entry: { result, range }, value }) => ({ id: result.id, name: result.model.name, note: mixed && result.settings.reasoning !== 'off' ? t('bench.chart.reasoned') : undefined, value, ...range })), { metric, width, height: HEIGHT, text: { tick, free: t('bench.costNone'), title: axis } });
   const prices = metric === 'cost' ? measured.flatMap(({ value }) => value === null ? [] : [value]) : [], ends = prices.length ? [tick(Math.min(...prices)), tick(Math.max(...prices))] : [];
   // Prices this close leave room for one amount on the scale, which says nothing about the distance between them.
   const narrow = columns.length < 2 && ends[0] !== ends[1];
-  const axis = t(metric === 'cost' ? 'bench.cost' : `bench.axis.${metric}`);
   return (
     <figure ref={redraws} className="space-y-2">
       {/* The room at the end is for the round button over the page, which would cover the end of the scale. */}
@@ -59,7 +59,7 @@ export function Chart({ entries, metric, active, open, onActive, onOpen }: {
             {columns.map((column) => <text key={column.value} x={column.x} y={bottom + 17} textAnchor="middle">{tick(column.value)}</text>)}
             {lane && <text x={(lane.left + lane.right) / 2} y={bottom + 17} textAnchor="middle">{t('bench.costNone')}</text>}
             {lane && lane.right < right && <line x1={lane.right + 7} x2={lane.right + 7} y1={top} y2={bottom} stroke="var(--border)" strokeDasharray="3 3" />}
-            {columns.length > 0 && <text x={(start + right) / 2} y={bottom + 36} textAnchor="middle">{axis}</text>}
+            {columns.length > 0 && <text x={title} y={bottom + 36} textAnchor="middle">{axis}</text>}
           </g>
           {/* All ranges first, so that none runs over a logo. */}
           <g aria-hidden="true" pointerEvents="none">

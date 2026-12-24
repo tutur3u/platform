@@ -6,6 +6,7 @@ import { cn } from '@tuturuuu/utils/format';
 import type { FileState } from '../../../mind/types';
 import { ApiError } from '../../api';
 import { AllowKeyButton } from '../../components/key-access';
+import { CostStopped } from '../../components/cost-stopped';
 import { Loading } from '../../components/loading';
 import { WorkIcon } from '../../components/work-icon';
 import { useI18n } from '../../i18n';
@@ -97,6 +98,7 @@ export function StatusView() {
           {tiles.map(({ label, value }) => <div key={label} className="rounded-lg bg-muted p-3"><dt className="text-muted-foreground text-xs">{label}</dt><dd className="mt-1 font-semibold text-xl">{value}</dd></div>)}
         </dl>
         <p className="text-muted-foreground text-sm">{ai.lastError ? errorMessage(new ApiError(ai.lastError)) : t(`auto.ai.${ai.state}`)}</p>
+        <CostStopped />
         {ai.state === 'needs_key' && ai.provider && <AllowKeyButton provider={ai.provider} />}
       </div>
       <section className="space-y-2">

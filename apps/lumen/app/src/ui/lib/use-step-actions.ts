@@ -3,6 +3,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import type { Apply, Undo } from '../../guidance/types';
 import type { NextStep } from '../../mind/types';
 import { api } from '../api';
+import { sayKept } from '../components/undo-kept';
 import { useI18n } from '../i18n';
 import { useMindAction, useMindChanged } from '../mind-api';
 
@@ -14,7 +15,9 @@ export function useStepActions() {
   const send = useMutation({
     mutationFn: ({ id, path, body }: { id: string; path: 'apply' | 'undo' | 'dismiss'; body: unknown }) =>
       api<{ undo?: Undo | null }>(`/api/records/${id}/guidance/${path}`, { method: 'POST', body }),
-    onError: (error) => { toast.error(errorMessage(error)); },
+    onError: (error, { id, path, body }) => {
+      if (!sayKept(error, (keep) => send.mutate({ id, path, body: { ...body as Undo, keep } }, { onSuccess: () => toast.success(t('undoKept.partly')) }))) toast.error(errorMessage(error));
+    },
     onSettled: changed,
   });
   const put = (key: string, restore: boolean, onSuccess?: () => void) => action.mutate({ path: 'steps', body: { key, restore } }, { onSuccess });

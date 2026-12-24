@@ -34,7 +34,7 @@ export class SetupChoices {
       const other = this.saved.get(purpose);
       return other !== undefined && other.at > turn && other.turn < turn && other.choice === now;
     };
-    return (provider: string, model: string) => this.store.db.transaction(() => {
+    return (provider: string, model: string) => this.store.settingsTogether(() => {
       const free = purposes.filter(open);
       for (const purpose of free) {
         const [providerKey, modelKey] = keys(purpose);
@@ -42,6 +42,6 @@ export class SetupChoices {
         this.saved.set(purpose, { turn, at: ++this.count, choice: this.choice(purpose) });
       }
       return free.length > 0;
-    })();
+    });
   }
 }

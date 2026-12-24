@@ -1,5 +1,6 @@
 // The microphone is closed whenever no talk is running, whatever ended it. A made-up microphone, no sound, no network.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { parseHTML } from 'linkedom';
 import type { CallState } from '../src/ui/lib/voice-call';
 import type { LiveEvent } from '../src/voice/types';
 import { eventually, rest } from './browser-page';
@@ -41,7 +42,12 @@ const answer = async (url: string, init?: RequestInit) => {
 const browser: Record<string, unknown> = { window: win, document: doc, AudioContext: Context, MutationObserver: Observer, fetch: answer };
 const before = new Map<string, PropertyDescriptor | undefined>();
 const devices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
-beforeAll(() => {
+beforeAll(async () => {
+  // The talk brings along parts of the page that write a style of their own when they are loaded. That needs a whole page
+  // and not the small one below. All files of a run share what is loaded, so without this the file only worked after another.
+  const { window: whole } = parseHTML('<!doctype html><html><head></head><body></body></html>');
+  Object.assign(globalThis, { window: whole, document: whole.document });
+  try { await import('../src/ui/lib/voice-call'); } finally { for (const name of ['window', 'document']) Reflect.deleteProperty(globalThis, name); }
   for (const [name, value] of Object.entries(browser)) {
     before.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
     Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });

@@ -620,6 +620,23 @@ test('a link that went to another record between two steps of an undo comes back
   expect(to()).toBe(target);
 });
 
+test('a link of a record that stayed leads to its own target again in the step that brings that one back', async () => {
+  const { id } = await connect('Harbour', { 'a.md': 'Target.', ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`b${i}.md`, 'Between.'])), 'z.md': 'See [[a]].' });
+  const [lena] = app.store.createRecords('default-contacts', [{ name: 'Lena Ortiz' }]);
+  await call('POST', '/api/relationships', { sourceId: called('z').id, targetId: lena!.id, label: 'about' });
+  const target = called('a').id;
+  const to = () => (app.store.db.query("SELECT target_id AS id FROM links WHERE source_id = ? AND label = 'a'").get(called('z').id) as { id: string | null }).id;
+  await undo(id, await plan(id));
+  expect(titles()).toEqual(['z']);
+  const [mine] = app.store.createRecords('default-notes', [{ title: 'a' }]);
+  expect(to()).toBe(mine!.id);
+  // It is the first to come back, and the last step is far away.
+  await putBackUntil(id, 3);
+  expect((await report(id)).undone).toMatchObject({ begun: true });
+  expect(titles()).toContain('a');
+  expect(to()).toBe(target);
+});
+
 test('a link whose record does not come back is looked up by its title, also when the rest is never put back', async () => {
   const { id } = await connect('Harbour', { 'a.md': 'See [[note]].', 'b.md': 'See [[note]].', 'note.md': 'Target.' });
   const target = called('note').id;

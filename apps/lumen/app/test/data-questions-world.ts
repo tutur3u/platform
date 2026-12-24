@@ -4,6 +4,14 @@ import type { openApp } from '../src/app';
 import { csvCell } from '../src/domain/export';
 import { type Doc, shape } from '../src/questions/corpus';
 
+interface Stored { id: string; about?: { kind: string }[] }
+/** Those about the same names on the same days of the week: by what they were made from, because the words can leave out the days. */
+export function rhythmsIn<T extends { id: string }>(app: ReturnType<typeof openApp>, questions: T[]) {
+  const { items = [], after = [] } = JSON.parse(app.store.getSetting('mind.questions') || '{}') as { items?: Stored[]; after?: Stored[] };
+  const ids = new Set([...items, ...after].filter(({ about }) => about?.some(({ kind }) => kind === 'rhythm')).map(({ id }) => id));
+  return questions.filter(({ id }) => ids.has(id));
+}
+
 const DAY = 86_400_000;
 const FIRST = Date.UTC(2026, 8, 7);
 export const iso = (at: number) => new Date(FIRST + at * DAY).toISOString().slice(0, 10);

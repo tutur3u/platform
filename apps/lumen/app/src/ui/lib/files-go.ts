@@ -9,7 +9,8 @@ const nameOf = ({ record, kind, hash, bytes, seconds }: ChatFile) => record ? `r
 
 /** Asked again while it is on screen: somebody can choose another model or index in another window. */
 export const goesQuery = (files: readonly ChatFile[], provider: string | undefined, model: string | undefined) => {
-  const query = new URLSearchParams([...(provider ? [['provider', provider], ['model', model ?? '']] : []), ...files.map((file) => ['file', nameOf(file)])]);
+  const query = new URLSearchParams([...(provider ? [['provider', provider], ['model', model ?? '']] : []), ...files.map((file) => ['file', nameOf(file)]),
+    ...(files.some(({ asked }) => asked) ? files.map(({ asked }) => ['asked', String(asked ?? '')]) : [])]);
   return queryOptions({
     // Every change of the settings makes the page ask again.
     queryKey: ['settings', 'files-go', query.toString()], staleTime: 0, gcTime: 0, refetchInterval: 5_000,

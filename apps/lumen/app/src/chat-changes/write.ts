@@ -5,10 +5,10 @@ import { withVersionContext } from '../data/history-context';
 import { desktopRecord } from '../domain/desktop-records';
 import { type RecordData, sameValue } from '../domain/fields';
 import { LumenError } from '../errors';
+import { type AddedSince, AddedToNew, addedSince, factsAbout, type Keep, OWN_FIELDS, withoutSaved } from './added-since';
 import { ASKED, type ChangeOp, type ChangeResult, type FieldValue, type MadeOp, type ReplacedFact } from './types';
 
-/** What Lumen itself writes beside a change. Nobody said it, so a receipt leaves it out. */
-const OWN_FIELDS = ['repeat', 'modified'];
+type Created = Extract<MadeOp, { op: 'create' }>;
 type FactRow = { id: string; field: string; state: string; replaces: string | null; updated_at: number };
 export type Written = Pick<ChangeResult, 'made' | 'same' | 'records' | 'relationships' | 'relationshipRevisions'>;
 
@@ -104,8 +104,11 @@ export class ChangeWriter {
     }
   }
 
-  /** Puts everything back as it was, or changes nothing and says that something is different now. */
-  undo(made: readonly MadeOp[]) {
+  /**
+   * Puts everything back as it was, or changes nothing and says that something is different now. A new entry that got something since stays:
+   * Undo says what that is, and only for an entry in `keep` it takes back the values alone.
+   */
+  undo(made: readonly MadeOp[], keep: Keep = {}) {
     const changed = (): never => { throw new LumenError('chat_change_changed', 409); };
     for (const op of made) {
       if (op.op !== 'link') continue;
@@ -118,12 +121,7 @@ export class ChangeWriter {
       const latest = this.history.latest(op.recordId);
       if (!latest || latest.deleted) return changed();
       if (op.op === 'create') {
-        // A later change that was taken back again left the record as this one made it.
-        const same = latest.id === op.version || JSON.stringify(latest.data) === JSON.stringify(this.history.find(op.recordId, op.version).data);
-        const linked = this.db.query('SELECT 1 FROM links WHERE target_id = ? LIMIT 1').get(op.recordId)
-          || this.db.query("SELECT 1 FROM record_relationships WHERE status = 'active' AND (source_id = ?1 OR target_id = ?1) LIMIT 1").get(op.recordId);
-        if (!same || linked || this.facts(op.recordId).length) changed();
-        this.history.deleteAs(op.recordId, 'user');
+        this.undoNew(op, keep[op.recordId] ?? null);
         continue;
       }
       for (const { made: fact, before } of op.facts) {
@@ -139,6 +137,36 @@ export class ChangeWriter {
       }
       for (const { made: fact, before } of op.facts) this.factBack(fact, before);
     }
+  }
+
+  /** What a new entry got since it was saved, or null when it is as the save left it. A later change that was taken back again left it like that. */
+  addedTo({ recordId, version }: Created): AddedSince | null {
+    const { record, saved, now } = this.since(recordId, version);
+    const added = addedSince(this.db, this.store.links, record, version, saved, now);
+    return added && { ...added, back: this.without(recordId, saved, now).back };
+  }
+  private undoNew(op: Created, keep: readonly string[] | null) {
+    const { recordId, version } = op;
+    if (keep) {
+      const { saved, now } = this.since(recordId, version);
+      const { data, back } = this.without(recordId, saved, now, keep);
+      if (back.length) withVersionContext(this.db, { actor: 'user', kind: 'edit' }, () => this.store.restoreRecord(recordId, data));
+      return;
+    }
+    const added = this.addedTo(op);
+    if (added) throw new AddedToNew([added]);
+    this.history.deleteAs(recordId, 'user');
+  }
+  private since(recordId: string, version: number) {
+    const [record, latest] = [this.store.links.describe(recordId), this.history.latest(recordId)];
+    if (!record || !latest) throw new LumenError('chat_change_changed', 409);
+    if (latest.id === version) return { record, saved: latest.data, now: latest.data };
+    try { return { record, saved: this.history.find(recordId, version).data, now: latest.data }; } catch { throw new LumenError('plan_history_gone', 409); }
+  }
+  private without(recordId: string, saved: RecordData, now: RecordData, only?: readonly string[]) {
+    const { fields } = this.store.getCollection(this.store.getRecord(recordId).collectionId);
+    const held = new Set(factsAbout(this.db, recordId).flatMap(({ field }) => field ?? []));
+    return withoutSaved(fields[0]!.key, saved, now, held, (next) => this.checked(recordId, next, now), only);
   }
 
   /** Whether Save would write exactly these values now. A card is offered only then, by the same rules as the write itself. */

@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Reply } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import { type AskCard, cardOf } from '../../chat-asks/types';
 import type { ChatTurn } from '../../chat/types';
 import { keepShown } from '../chat-api';
 import { filesOf } from '../chat-files';
@@ -13,6 +14,7 @@ import { AnswerFoot } from './answer-foot';
 import { AnswerGraph } from './answer-graph';
 import { type Artifacts, ArtifactContext } from './artifact-frame';
 import { PlanActions, type PlanTarget } from './plan-actions';
+import { type AnswerAsk, AskAnswers, ChatAsk } from './chat-ask-card';
 import { ChatChanges } from './chat-change-card';
 import { ChatIdentity } from './chat-identity';
 import { useTakingOver } from './chat-motion';
@@ -28,6 +30,7 @@ import { RecordPreview } from './conversation-record';
 import { excerpt, splitQuestion } from './conversation-text';
 import { useViewed } from './conversation-viewed';
 import { SentFiles } from './files/chat-file';
+import { MessageRecordings } from './kept-recordings';
 import { LearningCards } from './learning-cards';
 import { Markdown } from './markdown';
 import { ReadAloudButton } from './read-aloud-button';
@@ -35,6 +38,7 @@ import { ReplySteps } from './reply-progress';
 import { SourceCards } from './chat-sources';
 import type { CitedSource } from './source-card';
 import { saidWith } from '../lib/cited-spot';
+import { QuestionText, SentTags, TagsLeft } from './sent-tags';
 
 /** Stable across renders, so typing in the composer leaves the thread alone. */
 export interface TurnActions {
@@ -53,11 +57,14 @@ export interface TurnActions {
   /** Uses linked records from other datasets from now on. Only there while the chat leaves them out. */
   includeLinked?: () => void;
   draft: (text: string) => void;
+  /** Sends what was chosen on a card, as the next message or in the place of the one that answered it before. */
+  answer?: AnswerAsk;
   /** Keeps the question as a note instead of asking it. Only where both are possible. */
+  /** Not for an answer to a card, which says most of it in the model's words. */
   saveQuestion?: (turn: ChatTurn) => void;
 }
 
-export const ChatAnswer = memo(function ChatAnswer({ turn, compact = false, planTarget, threadId, last, fresh, showTime, quoted, quotedMine, foldAt, trackViewed, disabled, canRetry, actions }: {
+export const ChatAnswer = memo(function ChatAnswer({ turn, compact = false, planTarget, threadId, last, fresh, showTime, quoted, quotedMine, asked, next, later = 0, going = false, foldAt, trackViewed, disabled, canRetry, actions }: {
   turn: ChatTurn;
   /** In the small and large chat. An earlier question is not rewritten there, and nothing is looked for in it unasked. */
   compact?: boolean;
@@ -70,6 +77,14 @@ export const ChatAnswer = memo(function ChatAnswer({ turn, compact = false, plan
   /** The turn this question quotes, and whether it quotes the question there. */
   quoted?: string;
   quotedMine?: boolean;
+  /** The card this message answers. */
+  asked?: AskCard;
+  /** The message after a card in this one. */
+  next?: ChatTurn;
+  /** How many messages follow after that one. */
+  later?: number;
+  /** The next message is on its way. */
+  going?: boolean;
   foldAt?: number;
   trackViewed: boolean;
   disabled: boolean;
@@ -87,6 +102,10 @@ export const ChatAnswer = memo(function ChatAnswer({ turn, compact = false, plan
   const viewedAt = useViewed(turn.id, end, trackViewed);
   const question = splitQuestion(turn.question);
   const files = useMemo(() => filesOf(turn), [turn]);
+  const card = useMemo(() => cardOf(turn.activity?.ask), [turn]);
+  const answers = turn.activity?.answers;
+  // Whoever wrote something else instead of answering sees the questions as the text they are.
+  const asks = actions.answer && card && (!next || next.activity?.answers) ? card : undefined;
 
   const sources = useMemo<CitedSource[]>(() => turn.sources.map((source, index) => ({ ...source, said: saidWith(turn.answer, index + 1) })), [turn.answer, turn.sources]);
   // Every card reads its record, so only the answer that was the latest has them. It keeps them when the next one comes.
@@ -122,6 +141,8 @@ export const ChatAnswer = memo(function ChatAnswer({ turn, compact = false, plan
     if (quote) actions.reply?.(quote);
   };
 
+  // The questions stand on the card, so the bubble leaves out their text.
+  const said = asks ? turn.answer.slice(0, asks.tail ? -asks.tail : undefined).trim() || t('chatAsk.lead') : turn.answer;
   const words = (text: string, last: boolean) => (
     <LongMessage limit={foldAt} initiallyOpen={fresh} end={last ? end : undefined} onToggle={actions.hold}>
       <Markdown text={text} onCitation={openCitation} citation={citation} names={names} />
@@ -132,11 +153,14 @@ export const ChatAnswer = memo(function ChatAnswer({ turn, compact = false, plan
       {showTime && <p className="chat-time"><DateText value={turn.createdAt} clock="minutes" /></p>}
       <div className="chat-mine">
         <div className="chat-mine-stack">
-          {question.quote && <MessageQuote text={question.quote} onJump={quoted ? () => actions.jump(quoted, quotedMine, question.quote) : undefined} />}
+          {question.quote && !(asked && answers) && <MessageQuote text={question.quote} onJump={quoted ? () => actions.jump(quoted, quotedMine, question.quote) : undefined} />}
           {files.length > 0 && <SentFiles files={files} />}
+          <SentTags question={turn.question} tags={turn.tags} />
           <div className="chat-bubble chat-bubble-mine" ref={own}>
-            <LongMessage limit={foldAt} onToggle={actions.hold}><Markdown text={question.text} /></LongMessage>
+            <LongMessage limit={foldAt} onToggle={actions.hold}>{asked && answers ? <AskAnswers card={asked} answers={answers} /> : <QuestionText question={turn.question} text={question.text} tags={turn.tags} />}</LongMessage>
           </div>
+          <TagsLeft tags={turn.tags} />
+          <MessageRecordings turn={turn.id} />
           {!compact && <ChatRepeat threadId={threadId} text={question.text} />}
         </div>
         {(actions.reply || !compact) && <div className="chat-edit">
@@ -144,7 +168,8 @@ export const ChatAnswer = memo(function ChatAnswer({ turn, compact = false, plan
             onMouseDown={(event) => event.preventDefault()} onClick={() => reply(own.current, question.text)}>
             <Reply aria-hidden="true" />
           </Button>}
-          {!compact && <Button variant="ghost" size="icon" className="size-8" aria-label={t('chat.edit')} title={t('chat.edit')} onClick={() => actions.edit(turn)} disabled={disabled}>
+          {/* An answer to a card is changed on the card. As text its words would be the person's. */}
+          {!compact && !answers && <Button variant="ghost" size="icon" className="size-8" aria-label={t('chat.edit')} title={t('chat.edit')} onClick={() => actions.edit(turn)} disabled={disabled}>
             <Pencil aria-hidden="true" />
           </Button>}
         </div>}
@@ -157,12 +182,13 @@ export const ChatAnswer = memo(function ChatAnswer({ turn, compact = false, plan
         {turn.activity && <div className="chat-doing"><ReplySteps activity={turn.activity} who={turn} fresh={fresh} /></div>}
         <ArtifactContext value={artifacts}>
           {/* Answers from before there were several bubbles keep their look. */}
-          {turn.activity?.bubbles ? <AnswerBubbles text={turn.answer} all={answer}>{words}</AnswerBubbles>
-            : <div className="chat-bubble chat-bubble-theirs" ref={answer}>{words(turn.answer, true)}</div>}
+          {turn.activity?.bubbles ? <AnswerBubbles text={said} all={answer}>{words}</AnswerBubbles>
+            : <div className="chat-bubble chat-bubble-theirs" ref={answer}>{words(said, true)}</div>}
         </ArtifactContext>
         {/* What an answer changed or offers stands above its row, so the row is always the end. */}
         <div className="chat-extra">
           {cards > 0 && <SourceCards sources={sources.slice(0, cards)} citation={citation} onOpen={actions.open} />}
+          {asks && <ChatAsk turn={turn} card={asks} next={next && { turn: next, later }} going={going} threadId={threadId} disabled={disabled} fixed={compact} onAnswer={actions.answer!} />}
           <ChatChanges turn={turn} threadId={threadId} fresh={fresh} />
           <PlanActions key={turn.createdAt} target={planTarget} threadId={threadId} turn={turn} onReply={actions.draft} open={planning} setOpen={setPlanning} />
           <LearningCards turn={turn} threadId={threadId} onReply={actions.draft} fresh={looks} />

@@ -9,37 +9,19 @@ import { Label } from '@tuturuuu/ui/label';
 import { IconPicker } from './icon-picker';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './single-line-select';
 import { toast } from '@tuturuuu/ui/sonner';
-import { useId, useRef } from 'react';
+import { useId, useRef, useState } from 'react';
 import { FIELD_TYPES } from '../../domain/field-types';
 import { api } from '../api';
 import { useI18n } from '../i18n';
-import { fieldKey } from '../../domain/field-keys';
+import { type DraftField, draftFields, toDraft } from '../lib/dataset-draft';
 import { defaultIconName } from '../lib/dataset-icons';
 import { collectionsQuery } from '../queries';
 import type { Collection, Field, FieldType } from '../types';
-
-interface DraftField {
-  /** Kept for a field that already exists, so its values stay attached. */
-  key?: string;
-  label: string;
-  type: FieldType;
-  options: string;
-  /** For a relation: the collection it links to. */
-  target: string;
-}
 
 export interface DatasetTemplate {
   name: string;
   fields: Field[];
 }
-
-const toDraft = (field: Field): DraftField => ({
-  key: field.key,
-  label: field.label,
-  type: field.type,
-  options: field.options?.join(', ') ?? '',
-  target: field.target ?? '',
-});
 
 /** Creates a dataset, or edits a dataset's name and fields. */
 export function DatasetDialog({
@@ -70,7 +52,7 @@ export function DatasetDialog({
   );
 }
 
-function DatasetForm({ collection, template, name, onDone, onCreated }: {
+function DatasetForm({ collection: opened, template, name, onDone, onCreated }: {
   collection?: Collection; template?: DatasetTemplate; name?: string; onDone: () => void; onCreated?: (id: string) => void;
 }) {
   const { t, errorMessage, collectionName } = useI18n();
@@ -78,6 +60,8 @@ function DatasetForm({ collection, template, name, onDone, onCreated }: {
   const navigate = useNavigate();
   const client = useQueryClient();
   const nameId = useId();
+  // As it was when the window opened. Somebody can change the dataset meanwhile, and Lumen compares with this.
+  const [collection] = useState(opened);
   const source = collection ?? template;
 
   const form = useForm({
@@ -87,23 +71,10 @@ function DatasetForm({ collection, template, name, onDone, onCreated }: {
       fields: source ? source.fields.map((field) => ({ ...toDraft(field), key: collection ? field.key : undefined })) : [{ label: '', type: 'text', options: '', target: '' } as DraftField],
     },
     onSubmit: async ({ value }) => {
-      const taken = new Set(value.fields.flatMap((field) => (field.key ? [field.key] : [])));
-      const fields = value.fields.map((field) => {
-        const key = field.key ?? fieldKey(field.label, taken);
-        taken.add(key);
-        return {
-          key,
-          label: field.label.trim(),
-          type: field.type,
-          ...(field.type === 'choice'
-            ? { options: field.options.split(',').map((option) => option.trim()).filter(Boolean) }
-            : {}),
-          ...(field.type === 'relation' ? { target: field.target } : {}),
-        };
-      });
+      const fields = draftFields(value.fields, collection?.fields);
       try {
         const saved = collection
-          ? await api<Collection>(`/api/collections/${collection.id}`, { method: 'PATCH', body: { name: value.name, fields, icon: value.icon } })
+          ? await api<Collection>(`/api/collections/${collection.id}`, { method: 'PATCH', body: { fields, was: collection.fields, ...(value.name !== collection.name && { name: value.name }), ...(value.icon !== collection.icon && { icon: value.icon }) } })
           : await api<Collection>('/api/collections', { method: 'POST', body: { name: value.name, fields, icon: value.icon } });
         await client.invalidateQueries({ queryKey: ['collections'] });
         toast.success(collection ? t('dataset.saved') : t('dataset.created', { name: saved.name }));
@@ -113,6 +84,8 @@ function DatasetForm({ collection, template, name, onDone, onCreated }: {
           else void navigate({ to: '/c/$collectionId', params: { collectionId: saved.id } });
         }
       } catch (error) {
+        // Opened again, the window has to show the dataset as it is now.
+        if (collection) await client.invalidateQueries({ queryKey: ['collections'] });
         toast.error(errorMessage(error));
       }
     },

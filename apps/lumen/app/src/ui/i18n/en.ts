@@ -29,6 +29,7 @@ import { enStudio } from './en-studio';
 import { enBuiltInSkills } from './en-built-in-skills';
 import { enActivity } from './en-activity';
 import { enLearning } from './en-learning';
+import { enAsks } from './en-asks';
 import { enChanges } from './en-changes';
 import { enConversation } from './en-conversation';
 import { enQuestions } from './en-questions';
@@ -101,6 +102,7 @@ export const en = {
   ...enBuiltInSkills,
   ...enActivity,
   ...enLearning,
+  ...enAsks,
   ...enChanges,
   ...enCloudIndex,
   ...enConversation, ...enQuestions,
@@ -604,7 +606,6 @@ export const en = {
   'sidebar.resize': 'Resize sidebar',
   'chat.threads': 'Chats',
   'chat.back': 'Back',
-  'chat.closeSearch': 'Close search',
   'chat.noThreadsYet': 'No chats yet',
   'generate.streaming': 'Writing records: {n} of {total}',
   'generate.streamedList': 'Records received so far',

@@ -1,4 +1,4 @@
-import { LumenError } from '../errors';
+import { isStoppedHere, LumenError } from '../errors';
 import { type Fetch, secureInit } from '../net/pinned-fetch';
 import { failedResponseCode } from './local-errors';
 
@@ -28,6 +28,9 @@ export function localFetch(baseURL: string, base: Fetch = fetch, reply?: LocalRe
     try {
       response = await base(input, secureInit(init));
     } catch (error) {
+      if (isStoppedHere(error)) throw error;
+      // Lumen itself let no further try out. The library that asked would only say that the connection failed.
+      if (reply && error instanceof LumenError && error.code === 'reply_stopped') reply.cause = error.code;
       const failure = new Error('Network request failed');
       if (error instanceof Error) failure.name = error.name;
       throw failure;

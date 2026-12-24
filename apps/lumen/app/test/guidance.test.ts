@@ -132,7 +132,7 @@ test('every accepted action can be taken back, and not after someone changed wha
 
   const task = await apply(plan!, { do: 'task', title: 'Print invitations' }) as Undo & { do: 'task' };
   app.store.updateRecord(task.task, { ...app.store.getRecord(task.task).data, details: 'Forty of them' });
-  expect(undo(plan!, task)).rejects.toMatchObject({ code: 'record_changed' });
+  expect(undo(plan!, task)).rejects.toMatchObject({ code: 'chat_change_added' });
   expect(app.store.getRecord(task.task).data.details).toBe('Forty of them');
   expect(apply(plan!, { do: 'set', record: plan!.id, field: 'nothing', value: 'x' })).rejects.toMatchObject({ code: 'invalid_request' });
 });

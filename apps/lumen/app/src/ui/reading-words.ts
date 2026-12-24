@@ -46,6 +46,12 @@ export function matchWords(spoken: readonly string[], shown: readonly { text: st
 
 const highlights = () => typeof CSS !== 'undefined' && 'highlights' in CSS && typeof Highlight !== 'undefined' ? CSS.highlights : undefined;
 
+/** A folded bubble opens for a word in it that is out of sight. Each bubble of an answer has a fold of its own. */
+export function unfold(word: Element | null, bottom: number) {
+  const fold = word?.closest('.chat-fold[data-folded]');
+  if (fold && bottom > fold.getBoundingClientRect().bottom) fold.parentElement?.querySelector<HTMLElement>(':scope > .chat-fold-toggle')?.click();
+}
+
 /** Marks the word being read in `root`, keeps it in view and goes to a word that is pressed. Returns what ends it. */
 export function followWords(root: HTMLElement): () => void {
   const marks = highlights();
@@ -74,10 +80,8 @@ export function followWords(root: HTMLElement): () => void {
     follow(range);
   };
   const follow = (range: Range) => {
-    // A folded message opens for what is read in it.
-    const fold = root.querySelector('.chat-fold[data-folded]');
     const box = range.getBoundingClientRect();
-    if (fold && box.bottom > fold.getBoundingClientRect().bottom) root.querySelector<HTMLElement>('.chat-fold-toggle')?.click();
+    unfold(range.startContainer.parentElement, box.bottom);
     if (!viewport || performance.now() - scrolled < WAIT_MS) return;
     const view = viewport.getBoundingClientRect();
     if (box.top >= view.top + view.height * 0.1 && box.bottom <= view.top + view.height * 0.85) return;

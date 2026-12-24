@@ -1,3 +1,4 @@
+import { MAY_BE_HIDDEN } from '../data/mail-notes';
 import type { Store } from '../db/store';
 import { csvTable } from '../previews/csv';
 import { tableKind, wordsKind } from '../previews/kinds';
@@ -36,7 +37,8 @@ function headings(text: string, kind: 'csv' | 'xlsx') {
 function letter(text: string) {
   const mail = mailOf(text);
   if (!mail) return { said: text, names: [] as string[] };
-  const body = mail.body.split(/^-- ?$/m)[0]!.split('\n').filter((line) => !/\S@\S/.test(line)).join('\n');
+  // The word before what a picture shows is Lumen's own, and so is the mark.
+  const body = mail.body.replaceAll(MAY_BE_HIDDEN, ' ').replace(/\[Picture: ([^\]\n]*)\]/g, '$1').split(/^-- ?$/m)[0]!.split('\n').filter((line) => !/\S@\S/.test(line)).join('\n');
   return { said: `${mail.subject}\n${body}`, names: mail.about.filter(({ label }) => label !== 'date').flatMap(({ value }) => wordsOf(value.replace(/<[^>]*>|\S+@\S+/g, ' '))) };
 }
 

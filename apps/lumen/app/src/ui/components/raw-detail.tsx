@@ -98,7 +98,7 @@ function RawDetails({ raw, recordId }: { raw: Detail; recordId?: string }) {
   });
   const error = process.error ?? action.error ?? extract.error;
   const draft = review?.state === 'review' ? editing ?? review.data : undefined;
-  // What Accept would put the words in place of.
+  // The fields to look at before Accept.
   const over = draft && review?.recordId && collection ? replaced(draft, existing.data?.data ?? {}).flatMap((key) => collection.fields.find((field) => field.key === key) ?? []) : [];
   return (
     <>

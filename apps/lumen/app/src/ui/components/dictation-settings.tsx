@@ -6,6 +6,7 @@ import { chooseMicrophone, chosenMicrophone, idNow, useMicrophones } from '../li
 import { voiceShown } from '../lib/voice-shown';
 import { saveVoicePreferences, voicePreferences } from '../voice-preferences';
 import { DictationModels } from './dictation-models';
+import { KeptRecordings } from './kept-recordings';
 import { MicrophoneAccess, MicrophoneTest } from './microphone-test';
 import { SettingsRow, SettingsSection } from './settings-section';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './single-line-select';
@@ -38,7 +39,7 @@ function Settings() {
         </Select>
       </SettingsRow>
       <SettingsRow label={t('voice.shortcut')} hint={t('voice.shortcutHint')}><kbd className="text-sm">Control+Shift+Space</kbd></SettingsRow>
-      {/* Recordings go here: the kept recordings, the space they use and their removal. */}
+      <KeptRecordings />
       <MicrophoneAccess />
     </SettingsSection>
   );

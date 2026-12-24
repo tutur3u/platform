@@ -1,20 +1,25 @@
 import { expect, test } from 'bun:test';
 import { ApiError } from '../src/ui/api';
 import { Dictation, dictationKeys } from '../src/ui/dictation';
-import type { Clip, startRecording } from '../src/ui/lib/voice-recording';
+import type { Said } from '../src/ui/dictation';
+import type { Clip } from '../src/ui/lib/voice-recording';
+import type { Take, TakeHooks } from '../src/ui/lib/voice-take';
 
-const clip: Clip = { audio: new Blob(['x']), mime: 'audio/wav', seconds: 1 };
-type Hooks = Parameters<typeof startRecording>[0];
+const sound: Clip = { audio: new Blob(['x']), mime: 'audio/wav', seconds: 1 };
+let deleted = 0;
+let kept = 0;
+const clip: Said = { seconds: 1, take: { text: '', written: 0, drop: () => { deleted += 1; }, keep: async () => { kept += 1; return undefined; } } as unknown as Take };
+type Hooks = TakeHooks;
 
-function setup(write: (clip: Clip, model: string, signal: AbortSignal) => Promise<string>, room: number | (() => number) = 1_000) {
+function setup(write: (clip: Said, model: string, signal: AbortSignal) => Promise<string>, room: number | (() => number) = 1_000) {
   let hooks!: Hooks;
-  const seen = { opened: 0, dropped: 0, text: [] as string[], google: 0 };
+  const seen = { opened: 0, dropped: 0, text: [] as string[], google: 0, done: undefined as Clip['done'] };
   const dictation = new Dictation((options) => {
     hooks = options;
     seen.opened += 1;
     return { stop: () => options.onClip(clip), discard: () => { seen.dropped += 1; } };
   }, write);
-  const start = () => dictation.start({ model: 'cohere-transcribe-2-nano', room: () => typeof room === 'number' ? room : room(), onText: (text) => seen.text.push(text), onGoogle: () => { seen.google += 1; } });
+  const start = () => dictation.start({ model: 'cohere-transcribe-2-nano', room: () => typeof room === 'number' ? room : room(), onText: (text) => seen.text.push(text), onGoogle: (sent) => { seen.google += 1; seen.done = sent.done; } });
   return { dictation, seen, start, hooks: () => hooks };
 }
 const settle = () => Bun.sleep(5);
@@ -29,8 +34,10 @@ test('speech becomes text in the message, once', async () => {
   expect(dictation.current()?.name).toBe('recording');
   dictation.stop();
   expect(dictation.current()?.name).toBe('writing');
+  expect([deleted, kept]).toEqual([0, 0]);
   await settle();
-  expect(seen.text).toEqual(['Chào chị Hạnh.']);
+  // The sound goes to those that are kept once its words are in the message, and not before.
+  expect([seen.text, deleted, kept]).toEqual([['Chào chị Hạnh.'], 0, 1]);
   expect(dictation.current()).toBeUndefined();
 });
 
@@ -75,8 +82,13 @@ test('a failure stays on this Mac until the person chooses', async () => {
   hooks().onStart();
   dictation.stop();
   await settle();
-  dictation.useGoogle();
+  deleted = 0;
+  await dictation.useGoogle();
   expect(seen.google).toBe(1);
+  // Nobody has agreed to send it yet, so the encrypted one is still there.
+  expect(deleted).toBe(0);
+  seen.done!();
+  expect(deleted).toBe(1);
   expect(dictation.current()).toBeUndefined();
 });
 

@@ -11,6 +11,7 @@ import { en } from '../src/ui/i18n/en';
 import { vi } from '../src/ui/i18n/vi';
 import { fakeStudio, MODEL, sse } from './fake-lm-studio';
 import { knowModels, WIRE } from './fixtures/answer-wire';
+import { named } from './fixtures/named-files';
 import { memoryKeychain, temporaryHome } from './helpers';
 import { flacFile, mp3File, mp4File, oggFile, wavFile, webmFile } from './media-files';
 import { pdfFile, says } from './pdf-files';
@@ -51,7 +52,7 @@ function setup(reply = () => 'At nine [1].') {
     app.store.setSetting('default.ask.model', model);
     cloud.length = 0;
     const { id } = await call<{ id: string }>('/api/chat', 'POST', { scope: { kind: 'all' } });
-    const said = await (await call<Response>(`/api/chat/${id}/send`, 'POST', { question: 'When do we meet?', provider, model, observed: observedChat(await call<ChatDetail>(`/api/chat/${id}`)), page: { kind: 'files', ids }, pictures })).text();
+    const said = await (await call<Response>(`/api/chat/${id}/send`, 'POST', { question: 'When do we meet?', provider, model, observed: observedChat(await call<ChatDetail>(`/api/chat/${id}`)), page: { kind: 'files', ids }, pictures: named(app.store, { ids }, pictures) })).text();
     expect(said).toContain('"type":"done"');
     return { id, cloud: [...cloud], sent: JSON.stringify(provider === 'lmstudio' ? fake.state.chats.at(-1) : cloud.map(({ body }) => body)), turn: (await call<ChatDetail>(`/api/chat/${id}`)).turns.at(-1)! };
   };

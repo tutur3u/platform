@@ -7,7 +7,6 @@ import { cleanUp, LEFT, OUTSIDE } from './fixtures/limited-chat';
 import { ASKED, until, waitingRoom } from './fixtures/waiting-room';
 
 afterEach(cleanUp);
-
 describe('a question that waits', () => {
   for (const [provider, thinking] of [['here', 'standard'], ['online', 'standard'], ['online', 'research']] as const) {
     test(`goes without linked records when they are included only meanwhile: ${provider}, ${thinking}`, async () => {

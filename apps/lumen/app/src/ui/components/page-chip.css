@@ -26,10 +26,6 @@
   font-size: 0.75rem;
 }
 
-.page-chip-still {
-  padding-inline-end: 0.5rem;
-}
-
 .page-chip svg {
   flex: none;
   width: 0.875rem;
@@ -136,4 +132,26 @@
 
 .page-chip[data-gone] {
   color: var(--muted-foreground);
+}
+
+/* From outside of what the chat is about: told apart by its line, and said below. */
+.page-chip[data-outside] {
+  border-color: var(--warning);
+  border-style: dashed;
+}
+
+.chat-tag-row p[data-outside] {
+  color: var(--foreground);
+}
+
+.chat-tag-row p > svg {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--warning);
+}
+
+.chat-tag-row p > span {
+  flex: 1;
+  min-width: 0;
 }

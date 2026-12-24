@@ -15,44 +15,61 @@ test('updates are checked, reported and installed only when ready and asked for 
   let writing=false
   const wc=win.webContents={mainFrame:{url:origin+'/'},isDestroyed:()=>false,send:(_key,v)=>sent.push(v),executeJavaScript:async()=>writing?'answer':''}
   const updater=Object.assign(new EventEmitter(),{checks:0,setFeedURL(v){this.feed=v},checkForUpdates(){this.checks++}})
-  let feed={currentRelease:'0.5.1'}
+  let found={version:'0.5.1',file:'update.zip'}
   const settled=()=>new Promise(setImmediate)
-  const fake={net:{fetch:async()=>({ok:Boolean(feed),status:404,json:async()=>feed})},app:{getVersion:()=>'0.5.0'},autoUpdater:updater,shell:{openExternal:async()=>{}},
+  const fake={net:{fetch:async()=>{throw Error('Only the release feed asks')}},app:{getVersion:()=>'0.5.0'},autoUpdater:updater,shell:{openExternal:async()=>{}},
     ipcMain:{handle:(key,fn)=>handlers.set(key,fn)},Notification:class{static isSupported(){return false}},
     Menu:{setApplicationMenu(){},buildFromTemplate:v=>v}}
   const original=Module._load
-  let refused=false,closed=0
-  const release={fetchUpdate:async(_fetch,version,folder)=>{if(refused) throw Error('The release is not signed');return join(folder,version)},
+  let refused=false,closed=0,asked=0,slow
+  const release={findUpdate:async(fetch,installed,folder,begun)=>{
+    assert.deepEqual([fetch,installed,folder],[fake.net.fetch,'0.5.0',join(root,'update')])
+    if(found) begun()
+    asked++
+    if(refused) throw Error('The release is not signed')
+    await slow
+    return found
+  },
     serveUpdate:async(file,version)=>({url:'http://127.0.0.1/'+version,close:()=>{closed++}})}
   t.mock.method(Module,'_load',function(name,...rest){return name==='electron'?fake:name==='./release-feed.cjs'?release:original.call(this,name,...rest)})
   t.mock.timers.enable({apis:['setTimeout','setInterval']})
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
-  const {install,newer}=require('./release.cjs')
+  const {install}=require('./release.cjs')
   install(win,root,origin,(...args)=>finished.push(args))
   const own={sender:wc,senderFrame:wc.mainFrame}
   const call=(key,...args)=>handlers.get('lumen:'+key)(own,...args)
   assert.equal(updater.feed,undefined)
   assert.throws(()=>handlers.get('lumen:install')({sender:{},senderFrame:wc.mainFrame}),/Untrusted/)
   assert.equal(call('install'),false)
-  for(const [next,phase] of [['0.5.0','current'],['0.4.9','current'],['0.4.99','current'],['v0.6.0','failed'],[undefined,'failed']]) {
-    feed={currentRelease:next}
-    call('check')
-    await settled()
-    assert.equal(call('status').phase,phase,String(next))
-  }
-  feed=null
+  fs.mkdirSync(join(root,'update'))
+  found=undefined
   call('check')
   await settled()
-  assert.equal(call('status').phase,'failed')
+  assert.equal(call('status').phase,'current')
   assert.equal(updater.checks,0,'only a newer version reaches the system updater')
-  assert.equal(newer({currentRelease:'0.10.0'},'0.9.9'),true)
-  feed={currentRelease:'0.5.1'}
+  assert.equal(fs.existsSync(join(root,'update')),false,'a file that was left halfway is gone')
+  found={version:'0.5.1',file:'update.zip'}
   refused=true
   call('check')
   await settled()
   assert.equal(call('status').phase,'failed')
   assert.equal(updater.checks,0,'an unsigned version never reaches the system updater')
   refused=false
+  let arrived
+  slow=new Promise(resolve=>{arrived=resolve})
+  asked=0
+  call('check')
+  await settled()
+  for(const press of [1,2]) assert.equal(call('check').phase,'downloading','a second look during a long download joins it '+press)
+  assert.equal(call('install'),false)
+  assert.equal(call('automatic',true).phase,'downloading','the settings still work')
+  assert.equal(asked,1)
+  found=undefined
+  arrived()
+  await settled()
+  assert.equal(call('status').phase,'current')
+  slow=undefined
+  found={version:'0.5.1',file:'update.zip'}
   t.mock.timers.tick(10000)
   await settled()
   assert.equal(updater.checks,1)
@@ -62,6 +79,14 @@ test('updates are checked, reported and installed only when ready and asked for 
   updater.emit('error',new Error('private detail'))
   assert.equal(closed,1,'the update is served only while it is needed')
   assert.deepEqual(sent.at(-1),{version:'0.5.0',automatic:true,phase:'failed',next:null})
+  found=undefined
+  for(const look of [1,2,3,4]) {
+    asked=0
+    t.mock.timers.tick(6*60*60*1000)
+    await settled()
+    assert.equal(asked,1,'it looks again by itself, four times a day: '+look)
+  }
+  found={version:'0.5.1',file:'update.zip'}
   call('check')
   await settled()
   updater.emit('update-available')

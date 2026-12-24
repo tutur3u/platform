@@ -19,6 +19,7 @@ import { keysQuery, savedKeyRows, refreshAfterKeyChange } from '../keys-api';
 import { KeyAccessRow } from './key-access';
 import { KeyAddDialog } from './key-add-dialog';
 import { KeychainTrouble, keepKeysIn } from './keychain-trouble';
+import { LostKey, OlderKey, ScopeRow, useLostKey } from './ai-scope';
 import { SettingsSection } from './settings-section';
 import { KeySlotRow } from './key-slot-row';
 import { settles } from '../lib/list-motion';
@@ -32,6 +33,7 @@ export function KeysSection({ provider, name }: { provider: string; name: string
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
+  const lost = useLostKey(provider);
 
   const changeStore = async (store: 'file' | 'keychain') => {
     setBusy(true);
@@ -53,7 +55,10 @@ export function KeysSection({ provider, name }: { provider: string; name: string
 
   return (
     <SettingsSection id="keys" title={t('models.keys')} description={t('models.cloudState', { name })}
-      action={<Button size="sm" variant="outline" className="h-8" onClick={() => setAdding(true)} disabled={!data || data.slots === 'damaged'}><Plus aria-hidden="true" />{t('keys.add')}</Button>}>
+      action={<Button size="sm" variant="outline" className="h-8" onClick={() => setAdding(true)} disabled={!data || data.slots === 'damaged' || lost}><Plus aria-hidden="true" />{t('keys.add')}</Button>}>
+      <ScopeRow provider={provider} />
+      <LostKey provider={provider} name={name} />
+      <OlderKey provider={provider} />
       {data && adding && <KeyAddDialog open onOpenChange={setAdding} providers={data.providers} initialProvider={provider} />}
       {status.error ? <p className="p-4 md:px-5 text-destructive text-sm" role="alert">{errorMessage(status.error)}</p> : null}
       {data?.slots === 'damaged' && (
@@ -74,7 +79,7 @@ export function KeysSection({ provider, name }: { provider: string; name: string
             </li>
           ))}
         </ul>
-      ) : !status.error && (
+      ) : !status.error && !lost && (
         <p className="keys-empty" role="status">{t('keys.empty')}</p>
       ))}
       {data && current && <KeyAccessRow provider={current} mac={data.mac === true} />}

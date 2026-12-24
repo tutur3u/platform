@@ -1,4 +1,6 @@
+import { undoEntry } from '../chat-changes/undo-created';
 import type { RelationshipStore } from '../db/relationships';
+import type { Store } from '../db/store';
 import { LumenError } from '../errors';
 import type { LearningService } from '../learning/service';
 import type { Route } from './router';
@@ -6,8 +8,10 @@ import type { Route } from './router';
 const ORIGINS = new Set(['user', 'suggestion']);
 
 /** Direct links between records: make, label, remove and restore, and graph edges. */
-export function relationshipRoutes(relationships: RelationshipStore): Route[] {
+export function relationshipRoutes(relationships: RelationshipStore, store: Store): Route[] {
   return [
+    /** Undo of an entry that was just saved. It looks here, not on the page, at what somebody added to it since. */
+    { method: 'POST', path: '/api/records/:id/undo-new', optionalBody: true, bodyLimit: 16_384, handle: ({ params, body }) => undoEntry(store, relationships, params.id!, body) },
     { method: 'GET', path: '/api/records/:id/relationships', handle: ({ params }) => ({ relationships: relationships.forRecord(params.id!) }) },
     { method: 'GET', path: '/api/relationships/edges', handle: ({ query }) => ({ edges: relationships.edges(query.get('collection') ?? undefined) }) },
     {

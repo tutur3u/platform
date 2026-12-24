@@ -4,7 +4,7 @@ import { enInsights } from '../ui/i18n/en-insights';
 import { viAudit } from '../ui/i18n/vi-audit';
 import { viData } from '../ui/i18n/vi-data';
 import { viInsights } from '../ui/i18n/vi-insights';
-import { AUDIT_WORDS } from '../ui/lib/audit-words';
+import { AUDIT_WORDS, OUTCOME_WORDS } from '../ui/lib/audit-words';
 import { matchesSearch } from '../ui/lib/settings-search';
 import type { AuditInput } from './store';
 
@@ -14,7 +14,7 @@ export interface AuditMatches {
   done: string[];
   attempted: string[];
   actors: AuditInput['actor'][];
-  accepted: boolean;
+  outcomes: string[];
 }
 
 const LANGUAGES = [{ audit: enAudit, data: enData, insights: enInsights }, { audit: viAudit, data: viData, insights: viInsights }];
@@ -29,6 +29,6 @@ export function auditMatches(query: string): AuditMatches {
     done: addresses(false),
     attempted: addresses(true),
     actors: ACTORS.filter((actor) => LANGUAGES.some(({ data }) => shown(data[`history.actor.${actor}`]))),
-    accepted: LANGUAGES.some(({ insights }) => shown(insights['insights.accepted'])),
+    outcomes: Object.entries(OUTCOME_WORDS).filter(([, key]) => LANGUAGES.some(({ insights }) => shown(insights[key]))).map(([outcome]) => outcome),
   };
 }

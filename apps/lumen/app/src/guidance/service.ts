@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { keepSchema } from '../chat-changes/added-since';
+import { undoEntries } from '../chat-changes/undo-created';
 import { HistoryStore } from '../data/history';
 import { RELATIONSHIP_LABEL_MAX, type RelationshipStore } from '../db/relationships';
 import type { Store, StoredRecord } from '../db/store';
@@ -37,7 +39,7 @@ export const generateSchema = z.strictObject({
   own: z.boolean().optional(),
 }).refine((value) => !value.own || (value.place && !value.auto));
 export const undoSchema = z.discriminatedUnion('do', [
-  z.strictObject({ do: z.literal('task'), task: id, version: z.int(), link: id, keys }),
+  z.strictObject({ do: z.literal('task'), task: id, link: id, keep: keepSchema.optional(), keys }),
   z.strictObject({ do: z.literal('set'), record: id, version: z.int(), expect: z.int(), keys }),
   z.strictObject({ do: z.literal('link'), link: id, revision: z.int(), keys }),
   z.strictObject({ do: z.literal('review'), key, undo: z.array(z.string().max(200)).length(1) }),
@@ -161,7 +163,7 @@ export class GuidanceService {
     if (input.do === 'task' || input.do === 'again') {
       const task = input.do === 'again' ? this.again(input) : store.createRecords(TASKS, [{ title: input.title, details: input.details ?? '', status: 'todo', due_date: input.due ?? null, ...(input.repeat && { repeat: input.repeat }) }])[0]!;
       const { relationship } = relationships.create({ sourceId: task.id, targetId: recordId, origin: 'suggestion', originRef: 'app' });
-      return { do: 'task', task: task.id, version: history.latest(task.id)!.id, link: relationship.id, keys: input.keys };
+      return { do: 'task', task: task.id, link: relationship.id, keys: input.keys };
     }
     if (input.do === 'link') {
       const { relationship, created } = relationships.create({ sourceId: recordId, targetId: input.target, label: input.label, origin: 'suggestion', originRef: 'app' });
@@ -186,7 +188,7 @@ export class GuidanceService {
     return asWritten(() => store.createRecords(EVENTS, [{ ...record.data, title, repeat }])[0]!);
   }
 
-  /** Takes an accepted action back, unless what it made was changed since. */
+  /** Takes an accepted action back, unless what it made was changed since. A task that got something since stays, and Undo says what that is. */
   undo(recordId: string, input: Undo) {
     const { store, history, services: { relationships, mind: { review } } } = this;
     const before = versionOf(store.getRecord(recordId).data);
@@ -199,9 +201,11 @@ export class GuidanceService {
       if (input.do === 'set') history.restore(input.record, input.version, true, input.expect);
       else if (input.do === 'link') relationships.remove(input.link, input.revision);
       else {
-        if (history.latest(input.task)?.id !== input.version) throw new LumenError('record_changed', 409);
-        if (relationships.get(input.link).status === 'active') relationships.remove(input.link);
-        history.deleteWithUndo([input.task]);
+        // The connection was made with the task. One that a person worded since is theirs. A task that stays keeps it too.
+        const link = relationships.find(input.link);
+        if (!input.keep && link?.status === 'active' && link.updatedAt === link.createdAt) relationships.remove(link.id);
+        // Offered again, it would soon be there twice.
+        if (undoEntries(store, relationships, [input.task], input.keep).length) return;
       }
       if (input.do === 'set' && input.keys?.some((item) => item.startsWith('ai:'))) this.follow(recordId, before);
       this.restore(recordId, input.keys ?? []);

@@ -35,6 +35,10 @@ export interface Given {
   connections?: number;
   /** The only datasets whose records could be sent or named. Left out when links were followed out of them, and in older notes. */
   within?: string[];
+  /** The datasets outside of the chat's limits that something was tagged from, now or before. Only that chat may have the answer again, as long as `limits` are its own. */
+  tagged?: string[];
+  /** Stands for what the chat was limited to. Empty once that has changed. */
+  limits?: string;
   /** The language of the few words Lumen adds to facts, which is that of the question. */
   language?: 'en' | 'vi';
   records: GivenRecord[];

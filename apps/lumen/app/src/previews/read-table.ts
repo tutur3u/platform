@@ -18,17 +18,21 @@ const filled = (cells: TableCell[]) => cells.filter((cell) => cell !== '');
 const onlyWords = (cells: TableCell[]) => cells.every((cell) => typeof cell === 'string' && !DAY.test(cell)) && cells.some((cell) => !CLOCK.test(cellPlain(cell)));
 
 /**
- * Which row holds the names: the first one that fills most of the columns with words. What stands above it is a title, so a
- * row there is never as full as the others or as the names. Otherwise it is data, and the table has no names. -1 is none.
+ * Which row holds the names: the first one that fills most of the columns with words. What stands above it is a title. A row
+ * there with numbers is one only when it is less full than the others and than the names, and when it is a single cell or an
+ * empty row follows somewhere before the names. Otherwise it is data, and the table has no names. -1 is none.
  */
-function namesAt(rows: TableCell[][]) {
-  const usual = rows.slice(0, 200).map(({ length }) => length).sort((a, b) => b - a)[Math.floor(Math.min(rows.length, 200) / 4)] ?? 0;
+function namesAt(rows: { at: number; cells: TableCell[] }[]) {
+  const usual = rows.slice(0, 200).map(({ cells }) => cells.length).sort((a, b) => b - a)[Math.floor(Math.min(rows.length, 200) / 4)] ?? 0;
   let above = 0;
-  for (const [index, cells] of rows.slice(0, 20).entries()) {
+  let joined = false;
+  for (const [index, { at, cells }] of rows.slice(0, 20).entries()) {
+    if (index && at > rows[index - 1]!.at + 1) joined = false;
     if (!onlyWords(cells)) {
       if (cells.length >= usual) return -1;
       above = Math.max(above, cells.length);
-    } else if (cells.length >= usual * 0.6) return cells.length > above ? index : -1;
+      joined ||= cells.length > 1;
+    } else if (cells.length >= usual * 0.6) return !joined && cells.length > above ? index : -1;
   }
   return -1;
 }
@@ -70,7 +74,7 @@ function sheetTable(sheet: Worksheet, left: { cells: number; letters: number }):
     left.letters -= size;
     found.push({ at, cells });
   });
-  const names = namesAt(found.map(({ cells }) => filled(cells)));
+  const names = namesAt(found.map(({ at, cells }) => ({ at, cells: filled(cells) })));
   const first = names < 0 ? 0 : names + 1;
   const width = Math.min(widest, TABLE_LIMITS.columns);
   // Every row gets as many cells as the widest one, so one far cell makes all of them count.

@@ -1,5 +1,5 @@
 import { parseArgs } from 'node:util';
-import { type AppOptions, openProject } from '../app';
+import { type AppOptions, type FirstProject, openProject } from '../app';
 import { RelationshipStore } from '../db/relationships';
 import { LumenError } from '../errors';
 import { KeyReads } from '../secrets/key-reads';
@@ -50,9 +50,9 @@ export type RunInProject = <T>(signal: AbortSignal, run: (context: Context) => P
 export function bindProject(home: string, access: Access, withData: WithData, options: AppOptions = {}): RunInProject {
   let selected = access.project;
   const reads = new Map<string, KeyReads>();
-  const open = (folder: string) => {
+  const open = (folder: string, first?: FirstProject) => {
     if (!reads.has(folder)) reads.set(folder, new KeyReads(true));
-    return openProject(folder, { ...options, keyReads: reads.get(folder) });
+    return openProject(folder, { ...options, keyReads: reads.get(folder) }, first);
   };
   return (signal, run) => withData(async () => {
     signal.throwIfAborted();
@@ -67,7 +67,7 @@ export function bindProject(home: string, access: Access, withData: WithData, op
       const workspace = catalog.list().workspaces.find((ws) => ws.projects.some((p) => p.id === selected));
       const project = workspace?.projects.find((p) => p.id === selected);
       if (!project || !workspace) throw new LumenError('workspace_missing');
-      const app = selected === catalog.root ? root : open(folder);
+      const app = selected === catalog.root ? root : open(folder, { store: root.store, secrets: root.secrets, home });
       try {
         signal.throwIfAborted();
         const { store, generation, audit } = app;

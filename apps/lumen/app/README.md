@@ -237,10 +237,15 @@ Claude models from Anthropic can take a PDF itself, and Gemini models from
 Google a PDF, a recording or a video. The line above **Send** says which files
 go themselves, and to whom. Everything in such a file goes: pictures, hidden
 text, and what is saved with it, such as a place or a date. Lumen blanks nothing
-inside it. An answer can take several requests. Each one sends the file again,
-up to 4 times in all, or 5 with Google, and the provider charges for it each time. Lumen lets the files of one
-question take up to about 460,000 tokens for each request. That is its own
-estimate, not what the provider bills. Usage shows the cost after the answer.
+inside it. The record of the file in Library goes too, with the text that Lumen
+read in the file and what you added to it. That also holds for a file that
+you attach again from your disk, and for one of which only the text goes.
+
+An answer can take several requests. Each one sends the file and its record
+again, up to 4 times in all, or 5 with Google, and the provider charges for it
+each time. Lumen lets the files of one question take up to about 460,000 tokens
+for each request. That is its own estimate, not what the provider bills. Usage
+shows the cost after the answer.
 
 Every provider keeps requests by its own rules, for a time that it sets itself.
 With an unpaid Google key, Google can use what you send to improve its products,
@@ -293,6 +298,12 @@ HTML entities and other Unicode forms are not detected.
 
 In your system keychain (Keychain on macOS, the Secret Service on Linux). Other
 programs running under your user account may be able to read them there.
+
+Keys belong to the Lumen data folder and are used in every project of it. A project
+can have a key of its own instead, and then never goes on with the shared one by
+itself. The keychain entry names the folder by its path, so after the folder moves
+to another place each key has to be entered again. Keys are never copied into a
+project's folder, export or backup.
 
 Reading a saved key can make the system ask you for permission, so Lumen reads a key only
 when a request to its provider is about to be sent, and once per run. It then stays in
@@ -557,6 +568,25 @@ Lumen labels older rates and stops using them after seven days. Without a usable
 rate, spending displays in USD and converted alerts pause. Budget alerts do
 not cap spending.
 
+Models, limits, the monthly alert and keys are chosen once and count in every
+project, also in new ones. Each of these settings has a switch between **Uses your default**
+and **Only for this project**. Before a cloud model reads a new project in the background
+for the first time, one line names it, with a way to change or stop it. A project that
+**Stays on this Mac** uses no key and only models on this computer.
+
+Background AI is the exception: turning it on counts in that project and in the ones you
+create from then on. Projects that were there before stay off until you use their own
+switch in **Settings → Autopilot**. Turning it off counts in every project that uses your
+default. After an upgrade, each project keeps its own limits, and the limit for all
+projects together is US$3 a day, or the lowest one you had chosen if that is less.
+
+Background work has two daily cost limits in **Settings → Autopilot**: one for each project
+and one for all projects together. The first one reached stops cloud models until tomorrow.
+Before each request, Lumen sets aside the most it can cost at list prices from the limit for all projects.
+A request that was cut off after it was sent stays counted. An amount cannot limit a model
+without a known price, so its requests are counted instead: in each project by the daily number
+of requests, and in all projects together by a number of their own.
+
 **Settings → About** offers a manual check and optional automatic checks.
 Turning off automatic checks also stops future checks from other tabs in the
 same project. When an update is available, choose **Upgrade** in the bottom-right notification
@@ -596,8 +626,9 @@ needs it and the copy is missing or more than a day old, and when you press
 **Refresh**. A request to a cloud model can also bring it while there is no copy
 yet. If that fails, Lumen tries again after a short pause, once a page or request
 needs the list. Getting it sends no key, question or record. Checking for an
-upgrade connects to GitHub, and installing an upgrade can also reach the package
-registry. The sample collections come from `https://tuturuuu.com/lumen/packs/`, and
+upgrade connects to tuturuuu.com, and also to GitHub if it finds none there. A copy
+installed from source asks only GitHub, and installing an upgrade there can also reach
+the package registry. The sample collections come from `https://tuturuuu.com/lumen/packs/`, and
 only when you download one or open one that is not on this computer yet. That
 sends Lumen's version number and which collection you chose. Lumen sends no
 telemetry.
@@ -714,14 +745,14 @@ Version 0.5.2 and earlier cannot open data that 0.6.0 has updated, so you put th
 
 #### From one 0.6 version to an earlier one
 
-Version 0.6.0 and later open the same data, so nothing has to be put back. But this version keeps some things that earlier ones do not know about: what the model thought, the short first message of an answer, cards with a plan that you have not saved, the questions Lumen suggests about your data, and a big picture that is still being written. Each can quote a record. When you delete a record for good in an earlier version, they stay in the database. So clear them before you go back. Your answers and records stay, and so do the plans you saved. Lumen suggests new questions when you update again. Make a copy of the whole data folder, stop Lumen, then run the command below on your own database.
+Version 0.6.0 and later open the same data, so nothing has to be put back. But this version keeps some things that earlier ones do not know about: what the model thought, the short first message of an answer, the questions on a card and what you chose there, cards with a plan that you have not saved, the questions Lumen suggests about your data, and a big picture that is still being written. Each can quote a record. When you delete a record for good in an earlier version, they stay in the database. So clear them before you go back. Your answers and records stay, and so do the plans you saved. Lumen suggests new questions when you update again. Quit Lumen, stop every `lumen` command that is still running, and make a copy of the whole data folder. Then run the command below on your own database.
 
 - Set up from this repository: `~/.lumen/lumen.db`, as written below.
 - The installed Mac app: `"$HOME/Library/Application Support/Lumen/data/lumen.db"`, with the quotes.
 - With `LUMEN_HOME` set: `lumen.db` in that folder.
 
 ```sh
-sqlite3 ~/.lumen/lumen.db "PRAGMA secure_delete = ON; UPDATE chat_turns SET activity = json_remove(activity, '$.thinking', '$.opening') WHERE json_valid(activity); DELETE FROM learning_items WHERE key LIKE 'plan:%' AND status IN ('open', 'skipped'); DELETE FROM meta WHERE key IN ('setting.mind.questions', 'setting.mind.ai.reading'); PRAGMA wal_checkpoint(TRUNCATE);"
+sqlite3 ~/.lumen/lumen.db "PRAGMA secure_delete = ON; UPDATE chat_turns SET activity = json_remove(activity, '$.thinking', '$.opening', '$.ask', '$.answers') WHERE json_valid(activity); DELETE FROM learning_items WHERE key LIKE 'plan:%' AND status IN ('open', 'skipped'); DELETE FROM meta WHERE key IN ('setting.mind.questions', 'setting.mind.ai.reading'); PRAGMA wal_checkpoint(TRUNCATE);"
 ```
 
 Each other project has its own database at `projects/<id>/lumen.db` in the same folder; run it for each of them too. Backups and the copy you made still hold all of it.

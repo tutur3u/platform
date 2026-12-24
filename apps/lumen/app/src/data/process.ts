@@ -127,7 +127,7 @@ export class DataProcessing {
     return this.raw.propose({ rawId, recordId, lens, model, data, fields: scores, usage, score: recordScore(scores), baseVersion });
   }
 
-  /** `alone` when nobody looked at the draft. One with hidden words then waits for the person. They never take the place of a value in a record. */
+  /** `alone` when nobody looked at the draft. It then waits for the person when it holds words that its text does not have. */
   approve(reviewId: string, edited?: unknown, alone = false) {
     return this.store.db.transaction(() => {
       const review = this.raw.review(reviewId);
@@ -138,9 +138,9 @@ export class DataProcessing {
         throw new LumenError('data_review_conflict', 409);
       }
       const data = edited === undefined ? review.data : parseRecord(collection.fields, edited);
-      // Lumen's own draft is the text itself. A model was given that text with its keys hidden, unless they stand there like that.
+      // Lumen's own draft is the text itself. A model's draft is compared with the text it was made from.
       const hidden = Boolean(review.model) && hiddenDraft(data, this.raw.detail(input.id).text ?? '');
-      // A record that is there keeps its values, also when the words really stand in the text.
+      // A record that is there keeps its values.
       const over = review.recordId ? replaced(data, this.store.getRecord(review.recordId).data).length > 0 : false;
       if (alone && (hidden || over)) throw new LumenError('data_hidden_draft', 409);
       if (over) throw new LumenError('data_hidden_over', 409);

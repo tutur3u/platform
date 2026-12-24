@@ -1,4 +1,5 @@
 import { growChoice, growField } from '../actions/grow';
+import { mergeFields } from '../actions/merge-fields';
 import { convertRecords, undoConvert } from '../data/convert';
 import { HistoryStore } from '../data/history';
 import { linkRows } from '../data/import-links';
@@ -77,15 +78,15 @@ export function coreRoutes({ store, generation, version, dataDir, features, logg
       path: '/api/collections/:id',
       handle: ({ params, body }) => {
         const id = params.id as string;
-        // Fields, name and icon change together or not at all.
+        // Fields, name and icon change together or not at all. `was` is what a window with all fields got to begin with.
         return store.db.transaction(() => {
-          let updated = body.fields === undefined ? undefined : store.updateFields(id, body.fields);
+          let updated = body.fields === undefined ? undefined : store.updateFields(id, body.was === undefined ? body.fields : mergeFields(store, id, body.was, body.fields));
           if (body.name !== undefined || (body.fields === undefined && body.icon === undefined)) {
             updated = store.renameCollection(id, body.name);
           }
           if (body.icon !== undefined) updated = store.setCollectionIcon(id, body.icon);
           return updated ?? store.getCollection(id);
-        })();
+        }).immediate();
       },
     },
     // One field or one choice more. The fields that are there already are not sent, so none of them can be lost.

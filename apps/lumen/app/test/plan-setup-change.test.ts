@@ -100,6 +100,18 @@ test('a link that becomes another type names the dataset it leads to until then'
   expect(save(later).setup!.names[ports]).toBe('Harbours');
   expect(at.data(mo!.id).home).toBe('Hue');
 });
+test('a saved card still names the dataset that it archived itself, also behind a link', async () => {
+  const ports = at.store.createCollection({ name: 'Ports', fields: [{ key: 'name', label: 'Name', type: 'text' }] }).id;
+  at.store.updateFields(boats, [...at.store.getCollection(boats).fields, { key: 'home', label: 'Home', type: 'relation', target: ports }]);
+  const saved = save(await ask('Make the home in Boats a text and archive Ports', [step('change_type', { name: 'Home', type: 'text' }), step('remove_dataset', { dataset: 'Ports' })]));
+  expect(saved.setup!.steps.map(({ do: what }) => what)).toEqual(['retype', 'archive']);
+  expect(saved.setup!.names).toEqual({ [boats]: 'Boats', [ports]: 'Ports' });
+  // There is nothing to open.
+  expect(saved.setup!.made).not.toHaveProperty(saved.setup!.steps[1]!.id);
+  at.act(saved, 'undo');
+  at.store.renameCollection(ports, 'Harbours');
+  expect(at.plan(saved.threadId)!.setup!.names[ports]).toBe('Harbours');
+});
 test('says what it cannot do, and a limited chat changes only its own', async () => {
   const plan = await ask('Rename Contacts to People, remove the name and the colour from Boats, call used sold, and rename Boats to Ships', [step('rename_dataset', { dataset: 'Contacts', name: 'People' }), step('remove_field', { name: 'Name' }), step('remove_field', { name: 'Colour' }),
     step('rename_option', { name: 'State', target: 'Used', options: ['Sold'] }), step('rename_option', { name: 'Length', target: 'Used', options: ['New'] }), step('rename_dataset', { name: 'Ships' })]);

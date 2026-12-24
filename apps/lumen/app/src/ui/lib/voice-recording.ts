@@ -1,8 +1,9 @@
-import { type AudioType, audioType, DICTATION_MAX_MS, LIVE_INPUT_RATE, TRANSCRIBE_MAX_BYTES } from '../../voice/types';
+import { type AudioType, audioType, LIVE_INPUT_RATE, TRANSCRIBE_MAX_BYTES } from '../../voice/types';
 import { ApiError } from '../api';
 import type { Instead } from './microphones';
 import { openMicrophone, whenHidden } from './voice-audio';
 import { encodeWav, Resampler } from './voice-pcm';
+import type { Take } from './voice-take';
 
 /** Audio held in this page until the user sends or drops it. */
 export interface Clip {
@@ -12,6 +13,10 @@ export interface Clip {
   mime: AudioType;
   name?: string;
   seconds?: number;
+  /** What was recorded here. Its sound is not in the page but encrypted on this Mac, so `audio` is empty. */
+  take?: Take;
+  /** The encrypted recording it was taken from goes. Called once its words are here, or nobody wants them. */
+  done?: () => void;
 }
 
 export function clipFromFile(file: File): Clip {
@@ -38,6 +43,10 @@ export async function localClip(clip: Clip): Promise<Clip> {
   return { ...clip, audio, mime: 'audio/wav', seconds: samples.length / LIVE_INPUT_RATE };
 }
 
+/** A recording as the window for dictating has it. */
+export const recordedClip = ({ take, seconds }: { take: Take; seconds: number }): Clip =>
+  ({ audio: new Blob(), mime: 'audio/wav', seconds, take, done: () => take.drop() });
+
 /** The base64 the local API takes. */
 export const clipData = (clip: Clip) => new Promise<string>((resolve, reject) => {
   const reader = new FileReader();
@@ -52,7 +61,7 @@ export interface Recording {
 }
 
 /**
- * Records in the page until stopped, the time limit, or the page is hidden. Nothing is
+ * For the short test in Settings, and for Google while its switch is off: records in the page until stopped or the page is hidden. Nothing is
  * sent: `onClip` hands the recording back, and the user decides.
  */
 export function startRecording(options: {
@@ -62,6 +71,8 @@ export function startRecording(options: {
   onLevel: (level: number) => void;
   onClip: (clip: Clip) => void;
   onError: (error: unknown) => void;
+  /** Seconds after which it stops by itself. */
+  most?: number;
 }): Recording {
   const controller = new AbortController();
   const context = new AudioContext();
@@ -88,7 +99,7 @@ export function startRecording(options: {
       chunks.push(pcm);
       samples += pcm.length;
       options.onLevel(level);
-      if (samples >= (DICTATION_MAX_MS / 1000) * LIVE_INPUT_RATE) stop();
+      if (options.most && samples >= options.most * LIVE_INPUT_RATE) stop();
     },
     onLost: stop,
     onInstead: (instead) => { if (!done) options.onInstead(instead); },

@@ -1,6 +1,8 @@
 import type { RelationshipStore } from '../db/relationships';
 import type { Store } from '../db/store';
 import type { MadeOp } from '../chat-changes/types';
+import type { Keep } from '../chat-changes/added-since';
+import { undoCreated } from '../chat-changes/undo-created';
 import { ChangeWriter } from '../chat-changes/write';
 import { LumenError } from '../errors';
 import { asFields } from './check';
@@ -40,19 +42,23 @@ export class PlanWriter {
   }
 
   /** Puts all of it back, or throws and says which record or connection is another one now. The caller's transaction takes back the rest. */
-  undo({ made, ended }: PlanMade) {
+  undo({ made, ended }: PlanMade, keep: Keep = {}) {
     const links = made.filter((op) => op.op === 'link');
-    const records = made.filter((op) => op.op !== 'link');
+    const edits = made.filter((op) => op.op === 'set');
+    const created = made.filter((op) => op.op === 'create');
     this.writer.undo(links);
     for (const { id, updatedAt } of ended) {
       const link = this.relationships.find(id);
       if (link?.status !== 'removed' || link.updatedAt !== updatedAt) throw new LumenError('chat_change_changed', 409);
       this.relationships.restore(id);
     }
-    for (const op of records.toReversed()) {
-      try { this.writer.undo([op]); } catch (error) {
-        throw error instanceof LumenError && error.code === 'chat_change_changed' ? new PlanChanged(op.recordId) : error;
-      }
+    for (const op of edits.toReversed()) this.naming(op.recordId, () => this.writer.undo([op]));
+    undoCreated(this.writer, created, keep, (recordId, work) => this.naming(recordId, work));
+  }
+
+  private naming<T>(recordId: string, work: () => T): T {
+    try { return work(); } catch (error) {
+      throw error instanceof LumenError && error.code === 'chat_change_changed' ? new PlanChanged(recordId) : error;
     }
   }
 }

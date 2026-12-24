@@ -7,7 +7,7 @@ import type { DataQuestion } from '../src/questions/types';
 import { dispatch } from '../src/server/router';
 import { ModelCatalog } from '../src/model-catalog/service';
 import { UsageStore } from '../src/usage/service';
-import { answerTo, byTitle, club, isAsking, pass, readFolder } from './data-questions-world';
+import { answerTo, byTitle, club, isAsking, pass, readFolder, rhythmsIn } from './data-questions-world';
 import { chunk, fakeStudio, MODEL, sse } from './fake-lm-studio';
 import { memoryKeychain, temporaryHome } from './helpers';
 
@@ -54,7 +54,7 @@ test('a kind counts as liked or not only when that is clear, and a day counts on
 
 test('asking an offered question counts for its kind, once, and other questions count for nothing', async () => {
   const chats = new ChatStore(app.store, new UsageStore(app.db, new ModelCatalog(homes[0]!.home)));
-  const { text } = (await shown()).find((one) => one.text.includes('Tuesday'))!;
+  const { text } = rhythmsIn(app, await shown())[0]!;
   const { id } = chats.create({});
   const say = (question: string, replace?: string) => chats.append(id, { question, answer: 'x', sources: [], provider: 'p', model: 'm' }, replace ? { observed: observedChat(chats.detail(id)), replace } : undefined);
   say('What else is there?');

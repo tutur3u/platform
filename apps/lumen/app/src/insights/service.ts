@@ -40,10 +40,10 @@ export class InsightsService {
   }
 
   saveBudget(monthly: number | null, currency: BudgetCurrency) {
-    this.db.transaction(() => {
+    this.store.settingsTogether(() => {
       this.store.setSetting('budget.monthly', monthly === null ? null : String(monthly));
       this.store.setSetting('budget.currency', monthly === null || currency === 'USD' ? null : currency);
-    })();
+    });
     return this.budget();
   }
 

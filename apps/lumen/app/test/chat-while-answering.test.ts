@@ -144,7 +144,7 @@ test('a new title is in Usage and among the requests of the day, and the cost li
   // The background has used up its cost for today.
   app.mind.configure({ aiDailyUsd: 0.01 });
   app.mind.spent(null, 1);
-  expect(app.mind.overCost({ place: 'cloud' })).toBe(true);
+  expect(app.mind.overCost({ provider: 'google', model: MODEL, place: 'cloud' })).toBe(true);
   const wanted = title(id);
   await until(() => calls.length === 1);
   calls[0]!.end('{"title":"Harbour"}');

@@ -12,6 +12,7 @@ import { useI18n } from '../i18n';
 import { collectionsQuery, metaQuery, useInvalidate } from '../queries';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './single-line-select';
 import { type PlanAction, PlanEditor } from './plan-editor';
+import { addedIn, UndoKept } from './undo-kept';
 import { UsageCharge } from './usage-charge';
 
 interface Selection {
@@ -98,6 +99,7 @@ export function PlanActions({ threadId, turn, onReply, target, open, setOpen }: 
   const busy = action.isPending;
   const retry = !plan || ['cancelled', 'failed', 'clarify'].includes(plan.status);
   const error = action.error ?? generate.error ?? query.error;
+  const added = plan?.status === 'applied' ? addedIn(action.error) : null;
   const start = (
     <Button type="button" size="sm" className="min-h-8 max-w-full whitespace-normal" variant="ghost" aria-expanded={open}
       onClick={() => setOpen(true)}>
@@ -146,9 +148,10 @@ export function PlanActions({ threadId, turn, onReply, target, open, setOpen }: 
           )}
           {busy && action.variables?.action === 'apply' && <p role="status">{t('plan.applying')}</p>}
           {plan?.result && <Outcome plan={plan} busy={busy} undo={() => action.mutate({ action: 'undo' })} />}
+          {plan?.result && added && <UndoKept entries={added} others={plan.result.records.length + plan.result.links.length > added.length} busy={busy} onKeep={(keep) => action.mutate({ action: 'undo', keep })} />}
         </>
       )}
-      {error && !(error instanceof ApiError && error.code === 'cancelled') && (
+      {error && !added && !(error instanceof ApiError && error.code === 'cancelled') && (
         <p role="alert" className="text-destructive">{errorMessage(error)}</p>
       )}
       {query.error && <Button type="button" size="sm" variant="outline" onClick={refresh}>{t('app.retry')}</Button>}
@@ -193,7 +196,7 @@ function Outcome({ plan, busy, undo }: { plan: Plan; busy: boolean; undo: () => 
   const navigate = useNavigate();
   const { records, links, keptRecords = 0, keptLinks = 0 } = plan.result!;
   if (plan.status === 'undone') return (
-    <p role="status">{t('plan.undone')} {keptRecords || keptLinks ? t('plan.kept', { records: keptRecords, links: keptLinks }) : null}</p>
+    <p role="status">{t(keptRecords ? 'undoKept.partly' : 'plan.undone')}{keptRecords ? '.' : null} {keptRecords || keptLinks ? t('plan.kept', { records: keptRecords, links: keptLinks }) : null}</p>
   );
   return (
     <>

@@ -5,7 +5,7 @@ import { type CheckContext, outdated } from './check';
 import type { SetupView } from '../plan-setup/types';
 import { type Left, NEW, type PlanStep, type PlanView, recordsOf } from './types';
 
-export interface PlanRow { id: string; threadId: string; turnId: string; status: PlanView['status']; steps: PlanStep[]; left: PlanView['left']; read?: PlanView['read']; setup?: SetupView; updatedAt: number }
+export interface PlanRow { id: string; threadId: string; turnId: string; status: PlanView['status']; kept?: string[]; steps: PlanStep[]; left: PlanView['left']; read?: PlanView['read']; setup?: SetupView; updatedAt: number }
 
 /** What was left out, by the records and fields that Lumen has. What a model wrote is never kept or shown. */
 export function leftOut(left: readonly Left[], steps: readonly PlanStep[], context: Pick<CheckContext, 'record' | 'collections' | 'known'>): PlanView['left'] {
@@ -51,7 +51,7 @@ export function planView(row: PlanRow, store: Store, context: Pick<CheckContext,
   const done = (step: PlanStep) => step.do === 'edit' && ((step.field === 'done' && step.after === true) || (step.field === 'status' && step.after === 'done')) ? [step.recordId] : [];
   if (row.steps.length + (row.setup?.steps.length ?? 0) === 0) throw new LumenError('not_found', 404);
   return {
-    ...row, records, late: waits ? [...outdated(row.steps, context)] : [],
+    ...row, kept: row.kept?.flatMap((id) => describe(id) ?? []), records, late: waits ? [...outdated(row.steps, context)] : [],
     fields: Object.fromEntries([...datasets].flatMap((id) => { const collection = collections.get(id); return collection ? [[id, collection.fields]] : []; })),
     repeats: waits ? row.steps.flatMap(done).filter((id) => context.record(id)?.data.repeat) : [],
   };

@@ -4,20 +4,14 @@ import { withFileLockAsync } from './file-lock';
 import { FileSecretStore, type FileStoreOptions } from './file-store';
 import { KeyGenerations, newGeneration } from './generations';
 import { DEFAULT_SLOT, KeySlots, slotChanged, storageName } from './key-slots';
-import {
-  KEYCHAIN_SERVICE,
-  PendingRemovals,
-  type Removal,
-  removalChanged,
-  removalInOtherFolder,
-  removalPending,
-} from './pending-removals';
+import { KEYCHAIN_SERVICE, PendingRemovals, type Removal, removalChanged, removalInOtherFolder,
+  removalPending } from './pending-removals';
 import { type KeyAccess, KeyReads, type KeyUse } from './key-reads';
 import { keyStatus } from './key-status';
 import { changeRunning, noteChange } from './keychain-changes';
 import { idOfCanonical, incarnationOf, type Keychain, keychains, offKeychain } from './keychain-access';
-import { registerSecret } from './redact';
-import { cleanValue, dataFolderChanged, keyChanged, keyChangeRunning, keychainMode, keychainOff, keychainUnavailable,
+import { knownSecret as known, registerSecret } from './redact';
+import { cleanValue, dataFolderChanged, isKeychainOff, keyChanged, keyChangeRunning, keychainMode, keychainOff, keychainUnavailable,
   keyNotSaved, keyWaiting, otherRemovalWaiting } from './store-errors';
 
 export { homeId, type Keychain, keychains } from './keychain-access';
@@ -98,6 +92,13 @@ export class SecretStore {
     const { active } = this.slots.of(provider);
     return active ? storageName(provider, active) : null;
   }
+
+  /** Whether these keys may be used, and whose they are. A project answers for itself; see `ProjectKeys`. */
+  readonly allowed: boolean = true;
+  of(_name: string): SecretStore { return this; }
+
+  /** Those who must hear which providers lose their key before one is removed. When one of them throws, none is. */
+  readonly leaving = new Set<(providers: string[]) => void>();
 
   /** The storage name of the key in use for `provider`, or null; reads no key. */
   inUse(provider: SecretName) {
@@ -547,11 +548,20 @@ export class SecretStore {
     });
   }
 
-  async useFile() {
-    await this.locked(async () => {
-      this.file.updateHeld((current) => (current ? null : {}));
-    });
+  async useFile() { await this.locked(async () => { this.file.updateHeld((current) => (current ? null : {})); }); }
+
+  /** What of this folder's own cannot be read, so nobody can tell which keys are saved here: the key file or the record of keys in the keychain. */
+  unreadable(): 'file' | 'record' | null {
+    let what: 'file' | 'record' = 'file';
+    try {
+      if (this.file.exists()) this.file.read();
+      else { what = 'record'; this.generations.entries(); }
+      return null;
+    } catch { return what; }
   }
+
+  /** Begins an empty key file when this one cannot be read; see `setAsideHeld`. */
+  async startOver() { await this.locked(async () => { if (this.unreadable() === 'file') this.file.setAsideHeld(); }); }
 
   /** Deletes the file and every key in it. */
   async useKeychain() {
@@ -560,9 +570,7 @@ export class SecretStore {
   }
 
   /** Which keys are set; see `keyStatus`. Values never leave this class except to make a call. */
-  status() {
-    return keyStatus(this);
-  }
+  status() { return keyStatus(this); }
 
   /** The waiting removals, or null when their record cannot be read. */
   removals(): Map<string, Removal> | null {
@@ -689,11 +697,3 @@ export class SecretStore {
     }
   }
 }
-
-/** Every key that leaves the store is redacted from text from then on. */
-function known(value: string | null | undefined) {
-  if (value) registerSecret(value);
-  return value || null;
-}
-
-const isKeychainOff = (error: unknown) => error instanceof LumenError && error.code === 'keychain_off';

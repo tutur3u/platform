@@ -1,5 +1,6 @@
+import type { AskCard, AskPick } from '../chat-asks/types';
 import type { PageNote, PageUsed } from '../chat-page/types';
-import type { ChatTag } from '../chat-tags/types';
+import type { SentTag, TagNote, TagUsed } from '../chat-tags/sent';
 import type { LinkedRecord } from '../db/links';
 import type { AskSource } from '../generate/ask-context';
 import type { LookupKind } from '../lookups/types';
@@ -52,6 +53,8 @@ export interface ChatTurn {
   olderChats?: { id: string; title: string }[];
   /** What `activity.page` names, as far as it still exists. */
   page?: PageUsed;
+  /** What was tagged for the question, with the names of what still exists. */
+  tags?: TagUsed[];
   /** Sources that hold only the beginning of their file, as they are now. */
   cut?: (LinkedRecord & { share: ReadShare })[];
   provider: string;
@@ -73,6 +76,8 @@ export interface ChatDetail {
   thread: ChatThread;
   turns: ChatTurn[];
   usage: UsageGroup;
+  /** Only for a chat without a message, which Lumen does not store: the start of Lumen it lives in. */
+  run?: string;
 }
 
 export function observedChat({ thread, studio, turns }: ChatDetail): ChatObservation {
@@ -115,10 +120,12 @@ export interface RunningAnswer {
   record?: string;
   /** It is asked without what was tagged for it before, also when it is asked again. */
   untagged?: boolean;
+  /** What was chosen on the card it answers. Without it, the words of that card would count as the person's when it is asked again. */
+  answers?: AskPick[];
 }
 
 /** The files or tagged records of a question, for a page that did not send it. */
-export interface SentAlong { files?: PageUsed; tags?: ChatTag[] }
+export interface SentAlong { files?: PageUsed; tags?: SentTag[] }
 
 /** All times are milliseconds since the question came. */
 export interface AnswerSoFar {
@@ -241,6 +248,14 @@ export interface ChatActivity {
   held?: { facts: string[]; answer: boolean };
   /** The page the question was asked on. */
   page?: PageNote;
+  /** What a person tagged for the question. */
+  tags?: TagNote[];
+  /** On the last message: the chat was limited after it, and something that was tagged before is outside now. */
+  tagsEnded?: true;
   /** Shown in several bubbles. Absent on answers from before, which keep their look. */
   bubbles?: true;
+  /** Questions for the person that end this answer. */
+  ask?: AskCard;
+  /** What the person chose on the card of the message before, one for each of its questions. */
+  answers?: AskPick[];
 }

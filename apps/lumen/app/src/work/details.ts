@@ -1,5 +1,5 @@
 import type { Store } from '../db/store';
-import { UNREAD } from '../mind/import-many';
+import { UNREAD, unsettled } from '../mind/import-many';
 import type { Sources } from '../mind/sources';
 import { MOVED } from '../mind/types';
 import type { FinderResult } from '../review/types';
@@ -25,7 +25,7 @@ const ENTRIES = 60;
 
 /** From what is stored already: the files with their reasons, and Activity. Files that were only moved changed no record's content. */
 export function workDetails(store: Store, sources: Sources, last: FinderResult | null): WorkDetails {
-  const waiting = JSON.stringify([...sources.live].flatMap(([id, { pending }]) => [...pending].map((path) => `${id} ${path}`)));
+  const waiting = JSON.stringify(sources.list().flatMap(({ id }) => [...unsettled(sources, id)].map((path) => `${id} ${path}`)));
   const problems = store.db.query(`SELECT coalesce(f.reason, 'data_file_invalid') AS reason, count(*) AS n, sum(s.kind != 'upload' AND NOT s.paused) AS again
     FROM mind_files f JOIN mind_sources s ON s.id = f.source_id WHERE ${UNREAD} AND f.source_id || ' ' || f.path NOT IN (SELECT value FROM json_each(?))
     GROUP BY 1 ORDER BY n DESC, reason`).all(waiting) as Problem[];

@@ -16,6 +16,8 @@ export interface Asked {
   scope: ChatScope;
   /** All of the person's own words. Only they say which organizations are left out. Empty for work without a question. */
   heard: string;
+  /** What of it the person wrote, when they chose something on a card. Only that lets the title of a record outside stay. */
+  written?: string;
   locale: Locale;
   /** The chat this is for, checked again with every search. Without one, only the scope counts. */
   chat?: { id: string; observed: ChatObservation; /** Whether the person had included linked records when this answer began. */ linked: boolean };

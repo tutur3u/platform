@@ -2,8 +2,9 @@ import { dirname, join } from 'node:path';
 import { LumenError } from '../errors';
 import { standalone } from '../standalone';
 import { awakeTimeout } from './awake';
-import { DOCX, PPTX, type TextResult, XLSX } from './document-parse';
-import { OLD_OFFICE } from './office-types';
+import type { TextResult } from './document-parse';
+import { MAIL } from './mail-notes';
+import { DOCX, EPUB, ODP, ODS, ODT, OLD_OFFICE, PPTX, RTF, XLSX } from './office-types';
 import { RAW_MAX_TEXT } from './raw-types';
 
 export { checkOfficeZip } from './document-parse';
@@ -20,7 +21,16 @@ const FILE_MIME: Record<string, string> = {
   docx: DOCX,
   xlsx: XLSX,
   pptx: PPTX,
+  odt: ODT,
+  ods: ODS,
+  rtf: RTF,
+  odp: ODP,
+  epub: EPUB,
+  eml: MAIL,
 };
+
+/** Those whose bytes are read apart from Lumen, by a reader of their own. The others are text as they are. */
+const READ_APART = new Set(['text/html', 'application/pdf', DOCX, XLSX, PPTX, ODT, ODS, RTF, ODP, EPUB, MAIL]);
 
 export function classifyFile(name: string) {
   const extension = name.toLowerCase().split('.').at(-1) ?? '';
@@ -58,7 +68,7 @@ function next() {
  * ends that process and not Lumen. It gets the file, and nothing from Lumen's environment or data.
  */
 export async function extractDocument(bytes: Buffer, mime: string, signal?: AbortSignal, limits = READ_LIMITS): Promise<TextResult> {
-  if (mime !== 'text/html' && mime !== FILE_MIME.pdf && mime !== DOCX && mime !== XLSX && mime !== PPTX) return { text: bytes.toString('utf8').slice(0, RAW_MAX_TEXT) };
+  if (!READ_APART.has(mime)) return { text: bytes.toString('utf8').slice(0, RAW_MAX_TEXT) };
   return readApart<TextResult>(bytes, mime, signal, limits);
 }
 

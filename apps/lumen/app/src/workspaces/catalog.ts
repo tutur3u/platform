@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { readSetting } from '../db/store';
 import { LumenError } from '../errors';
 import { redactStoredText } from '../secrets/redact';
+import { projectMade } from '../shared/settings';
 import type { WorkspaceLook } from './looks';
 
 export const WORKSPACE_MIGRATION = `
@@ -281,6 +282,7 @@ export class Catalog {
       this.db.query('INSERT INTO local_projects (id,name,workspace_id,created_at) VALUES (?,?,?,?)')
         .run(id, project, workspaceId, Date.now());
       this.folder(id, true);
+      projectMade(this.db, id);
       return { id, name: project, workspaceId };
     }).immediate();
   }

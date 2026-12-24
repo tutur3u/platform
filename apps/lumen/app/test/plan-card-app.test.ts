@@ -128,3 +128,30 @@ test('the clean-up page is told how many saved changes can no longer be taken ba
     } finally { lumen.app.close(); }
   });
 }, 30_000);
+
+test('a new entry that got a fact since stays over both addresses, and what was added is read as it was written', async () => {
+  for (const where of ['chat', 'saved'] as const) {
+    const at = planChat();
+    try {
+      const [mai, chat] = [at.contact('Mai Tran'), at.chat()];
+      await at.talk(chat, 'Set her phone to 555 0100 and add a task: call Mai', [request, planReply([{ do: 'edit', record: '1', field: 'Phone', value: '555 0100' }, { do: 'add', record: 'a', field: 'Tasks', value: 'call Mai' }])], { used: [mai] });
+      const plan = at.act(at.plan(chat)!, 'apply');
+      const [call] = at.store.links.titlesInOrder('default-tasks');
+      at.facts.add(call!.id, { label: 'Say', value: '"Bearer" of news, token: 5' });
+      at.store.db.query('VACUUM INTO ?').run(databasePath(at.temp.home));
+      const lumen = running(at.temp.home);
+      try {
+        const path = where === 'chat' ? `/api/chat-changes/threads/${chat}/plans/${plan.id}/undo` : `/api/chat-changes/saved/${plan.id}/undo`;
+        const body = where === 'chat' ? { updatedAt: plan.updatedAt } : {};
+        expect(await lumen.refused('POST', path, body)).toBe('chat_change_added');
+        await lumen.call('POST', path, { ...body, keep: { [call!.id]: [] } });
+        const { plans } = await lumen.call<{ plans: unknown[] }>('GET', `/api/chat-changes/threads/${chat}`);
+        expect(plans).toMatchObject([{ status: 'undone', kept: [{ id: call!.id, title: 'call Mai' }] }]);
+        expect(lumen.app.db.query("SELECT json_extract(data, '$.phone') AS phone FROM records WHERE id = ?").get(mai)).toEqual({ phone: null });
+        // What was found is said to the person and written down nowhere.
+        expect(JSON.stringify(lumen.app.db.query('SELECT * FROM meta').all())).not.toContain('of news');
+        expect(JSON.stringify(await lumen.call('GET', '/api/audit'))).not.toContain('of news');
+      } finally { lumen.app.close(); }
+    } finally { at.close(); }
+  }
+}, 60_000);

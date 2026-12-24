@@ -132,13 +132,13 @@ function More({ turn, threadId, compact, fresh, disabled, canRetry, viewedAt, ac
           next.current = undefined;
         }}>
           {(!compact || canRetry) && <DropdownMenuItem disabled={disabled || !canRetry} onSelect={() => {
-            // With files the question goes into the box, which then takes the keyboard.
-            if (files) next.current = () => actions.retry(turn);
+            // With files, or a tag that the box has to say something about, the question goes into the box, which then takes the keyboard.
+            if (files || turn.tags?.some(({ type, ended }) => ended || type === 'chat')) next.current = () => actions.retry(turn);
             else actions.retry(turn);
           }}><RotateCcw aria-hidden="true" />{t(files ? 'files.again' : 'conversation.retry')}</DropdownMenuItem>}
           <DropdownMenuItem onSelect={() => actions.save(turn)}><Archive aria-hidden="true" />{t('chat.saveToData')}</DropdownMenuItem>
           {actions.startFrom && <DropdownMenuItem onSelect={() => { next.current = () => actions.startFrom!(turn); }}><MessageSquarePlus aria-hidden="true" />{t('message.startFrom')}</DropdownMenuItem>}
-          {actions.saveQuestion && <DropdownMenuItem disabled={disabled} onSelect={() => actions.saveQuestion!(turn)}><NotebookText aria-hidden="true" />{t('bubble.saveInstead')}</DropdownMenuItem>}
+          {actions.saveQuestion && !turn.activity?.answers && <DropdownMenuItem disabled={disabled} onSelect={() => actions.saveQuestion!(turn)}><NotebookText aria-hidden="true" />{t('bubble.saveInstead')}</DropdownMenuItem>}
           {graph && <GraphItem sources={graph} />}
           <DropdownMenuItem onSelect={() => { next.current = () => info.onOpenChange(true); }}><Info aria-hidden="true" />{t('stats.title')}</DropdownMenuItem>
           <DraftItem turn={turn} threadId={threadId} onPlan={onPlan} />
