@@ -7659,7 +7659,7 @@
     "lumen": {
       "description": "Ghi chú, công việc và dữ liệu nghiên cứu nằm trên máy tính của bạn. Không cần tài khoản.",
       "download_mac": "Tải cho Mac",
-      "mac_note": "Apple silicon, macOS 12 trở lên.",
+      "mac_note": "Apple silicon, macOS 13 trở lên.",
       "preview": "Bản nghiên cứu thử nghiệm"
     },
     "macos": {
