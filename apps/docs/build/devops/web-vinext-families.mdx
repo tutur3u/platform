@@ -98,27 +98,33 @@ added. Only the points under "New in X.Y.Z" or "New since X.Y.Z", and "Mới tro
 X.Y.Z" or "Mới từ sau X.Y.Z", of the Lumen release notes are listed; every other
 heading stays on GitHub.
 
-To withdraw a Windows or Linux package:
+To withdraw a Windows or Linux package of a release:
 
-1. Delete the package from its GitHub release.
-2. Delete `desktop.json` from the `app-release-status` release, and
-   `desktop-<build>.json` from its `app-release-status-desktop-<shard>` release.
-   While `desktop.json` exists, publishing the status of the same build again
-   keeps the old one, because a status never drops a Windows or Linux package.
-3. Publish the status of that build again: rerun the job "Report desktop beta
-   channel status" of its `desktop-beta.yaml` run. Continue only when the new
-   `desktop.json` no longer names the package. Until then `/download` can offer
-   it, and the next build writes the old status over step 4.
-4. In `apps/web/src/data/desktop-release-status.json`, remove the package from
-   the `assets` list of each release that names it, and an earlier release as a
-   whole when no package is left in it. If this leaves Windows or Linux without
-   any package, also change the test "ships a copy with Windows and Linux
-   packages" in `apps/web/src/lib/desktop-release-shipped.test.ts`.
-5. Commit the file and release the website. Without this, builds keep the
-   committed copy, and `/download` can still offer the package when neither the
-   status nor a saved copy can be read.
-
-See also [Desktop beta distribution](/build/devops/desktop-beta-distribution).
+1. Save `desktop.json` from the `app-release-status` release. Steps 3 and 4 use
+   its `version`, `build`, `label` and `sha`.
+2. Delete the package from its GitHub release. If it was the only one in the
+   release that `desktop.json` reports, publish a newer build instead of steps 3
+   and 4: a status cannot report a release without packages.
+3. Delete `desktop.json`, and the record `desktop-<build>.json` from its
+   `app-release-status-desktop-<shard>` release. `<build>` is the build that
+   `desktop.json` reports, also when the package belongs to an earlier release.
+   While `desktop.json` exists, publishing the same build again keeps the old
+   status, because a status never drops a Windows or Linux package.
+4. Publish the status again from `main`, with the command for correcting the live
+   pointer in [Desktop beta distribution](/build/devops/desktop-beta-distribution)
+   and the saved values. Do not rerun the job of the old workflow run: it uses
+   the publisher of that build's commit.
+5. Check the new `desktop.json`. It must have `desktopReleases`, no longer list
+   the package of that release, and still list the other packages. It can list
+   the same file of an older release. Until this is right, `/download` can offer
+   the withdrawn package.
+6. Replace `apps/web/src/data/desktop-release-status.json` with the new
+   `desktop.json`, commit it and release the website. Without this, builds keep
+   the committed copy when a file name is gone from the status, and `/download`
+   can still offer the package when neither the status nor a saved copy can be
+   read. Only if Windows or Linux has no package left at all, also change the
+   test "ships a copy with Windows and Linux packages" in
+   `apps/web/src/lib/desktop-release-shipped.test.ts`.
 
 Before `vp build`, `build-family.sh` runs `cloudflare/vinext/service-worker.ts`.
 The Next.js route `src/app/serwist/[path]/route.ts` bundles `src/app/sw.ts`
