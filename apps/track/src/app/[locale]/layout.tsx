@@ -4,6 +4,7 @@ import { TailwindIndicator } from '@tuturuuu/ui/custom/tailwind-indicator';
 import { Providers } from '@/components/providers';
 import { requestNonce } from '@tuturuuu/start-bridge/csp';
 import { siteConfig } from '@/constants/configs';
+import { clientMessageGroups } from '@/i18n/client-messages.bridge.gen';
 import { supportedLocales } from '@/i18n/routing';
 import '@tuturuuu/ui/globals.css';
 import { Toaster } from '@tuturuuu/ui/sonner';
@@ -71,7 +72,11 @@ export default async function RootLayout({ children }: Props) {
       >
         <NuqsAdapter>
           <Suspense>
-            <Providers appName={siteConfig.name} nonce={requestNonce()}>
+            <Providers
+              appName={siteConfig.name}
+              clientMessageGroups={clientMessageGroups}
+              nonce={requestNonce()}
+            >
               {children}
             </Providers>
           </Suspense>

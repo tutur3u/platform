@@ -8,6 +8,9 @@
   "pages": {
     "out": "src/start-bridge/page-registry.bridge.gen.ts"
   },
+  "clientMessages": {
+    "out": "src/i18n/client-messages.bridge.gen.ts"
+  },
   "stripSegments": {
     "[locale]": {
       "locale": "en"
