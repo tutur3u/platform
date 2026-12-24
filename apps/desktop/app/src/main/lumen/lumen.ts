@@ -59,8 +59,6 @@ const TYPED = `(() => { const leave = new Event('beforeunload', { cancelable: tr
 const LOOK_MS = 3_000;
 /** How the app was started can't change, but its files on the disk can. */
 const CHECKED_FOR_MS = 10 * 60_000;
-/** Answers that say what is wrong. Others say only that nothing is known. */
-const CLEAR = ['source', 'arguments', 'signature'];
 /** All that a person can do with samples: no own file, record or key. */
 const WITH_SAMPLES = new RegExp(
   `^/api/(?:${[
@@ -140,12 +138,13 @@ export function createLumen(host: LumenHost): Lumen {
 
   /**
    * The page is about to hand something over, perhaps a file or a key. It may
-   * also hold text that is not saved. So a busy computer, which gives no answer
-   * in time, does not end Lumen here: the next change asks again.
+   * also hold text that is not saved. After the yes at the start only the app's
+   * files can still change. Any other answer means that a busy computer gave
+   * none in time, so Lumen goes on and the next change asks again.
    */
   const maySend = async () => {
     const why = await reason(CHECKED_FOR_MS);
-    if (why === null || !CLEAR.includes(why)) return true;
+    if (why !== 'signature') return true;
     fail(failureOf(why));
     return false;
   };

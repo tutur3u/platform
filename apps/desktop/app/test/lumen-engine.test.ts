@@ -336,6 +336,34 @@ test(
     process.kill(parentOf(left), 'SIGKILL');
     await first.gone;
     assert.ok(await until(() => !isRunning(left)));
+
+    // Also while the engine is starting and has written no note yet.
+    const early = aFolder(t);
+    const second = await startEngine({
+      folder: early,
+      program,
+      keychain: false,
+    });
+    const started = () => {
+      const { stdout } = spawnSync(
+        '/bin/ps',
+        ['-axww', '-o', 'pid=,ppid=,args='],
+        { encoding: 'utf8' }
+      );
+      const port = readFileSync(join(early, 'port'), 'utf8');
+      const line = stdout
+        .split('\n')
+        .find((one) => one.includes(`${program} start --port ${port} `));
+      return line?.trim().split(/ +/).map(Number) ?? [0, 0];
+    };
+    assert.ok(await until(() => started()[0] !== 0));
+    // The guardian tells the app the number right after that.
+    await sleep(100);
+    const [pid = 0, guardian = 0] = started();
+    process.kill(guardian, 'SIGKILL');
+    await second.gone;
+    await second.ready.catch(() => {});
+    assert.ok(await until(() => !isRunning(pid)));
   }
 );
 

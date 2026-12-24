@@ -320,6 +320,8 @@ test(
     for (const [why, count] of [
       ['slow', 3],
       ['unknown', 4],
+      // Also said when the system does not name the command line in time.
+      ['arguments', 5],
     ] as const) {
       checks.why = why;
       assert.equal(await send(), false);

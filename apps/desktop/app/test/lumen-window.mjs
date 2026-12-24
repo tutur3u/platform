@@ -34,7 +34,11 @@ app.commandLine.appendSwitch(
 );
 app.on('window-all-closed', () => {});
 
-const say = (text) => process.stdout.write(`${text}\n`);
+let open = 0;
+const say = (text) => {
+  if (text.startsWith('OPEN')) open += 1;
+  process.stdout.write(`${text}\n`);
+};
 /** What a part opened, closed after it in any case. */
 const opened = [];
 const isRunning = (pid) => {
@@ -612,7 +616,7 @@ async function all() {
     for (const lumen of opened.splice(0)) await lumen.close();
     window.destroy();
   }
-  if (!failed) say('ALL PASSED');
+  if (!failed) say(open ? `NO FAULT, ${open} not proved` : 'ALL PASSED');
   rmSync(root, { recursive: true, force: true, maxRetries: 5 });
   app.exit(failed ? 1 : 0);
 }

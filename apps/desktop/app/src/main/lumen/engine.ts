@@ -156,9 +156,12 @@ function noteIn(home: string): Note | null {
  * process that runs our own program, on our own folder's note, is ended. On
  * Windows the system ends the engine together with its guardian.
  */
-export function endLeftOver(home: string, program: string): void {
+export function endLeftOver(
+  home: string,
+  program: string,
+  pid = noteIn(home)?.pid
+): void {
   if (isWindows) return;
-  const pid = noteIn(home)?.pid;
   if (typeof pid !== 'number' || !Number.isSafeInteger(pid) || pid < 2) return;
   const { stdout } = spawnSync(
     '/bin/ps',
@@ -283,7 +286,8 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   void gone.then(() => {
     ended.abort();
     // Somebody ended the guardian alone, so nobody else ends the engine.
-    endLeftOver(home, program);
+    // It may still be starting, without a note.
+    endLeftOver(home, program, pid || undefined);
   });
 
   let pid = 0;
