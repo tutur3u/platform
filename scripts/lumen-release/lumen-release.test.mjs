@@ -447,6 +447,20 @@ test('only a chosen commit on main is released, by hand', () => {
   );
 });
 
+test('every checkout takes the commit of the run, from this repository', () => {
+  const checkouts = workflow
+    .split('\n      - ')
+    .filter((step) => step.includes('actions/checkout@'));
+  assert.equal(checkouts.length, 2);
+  for (const step of checkouts) {
+    const [, given] = step.split('\n        with:\n');
+    assert.deepEqual(
+      given.match(/^ {10}[\w-]+(?=:)/gmu).map((name) => name.trim()),
+      ['persist-credentials']
+    );
+  }
+});
+
 test('credentials reach one step of a job that runs no dependency code', () => {
   assert.doesNotMatch(build, /secrets\.|vars\.|environment:/u);
   assert.match(sign, /^ {4}environment: desktop-beta$/mu);

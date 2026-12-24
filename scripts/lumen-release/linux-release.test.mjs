@@ -187,6 +187,21 @@ test('each check gets what it compares', () => {
   assert.match(jobs.test, /^ {10}PART: \$\{\{ matrix\.part \}\}$/mu);
 });
 
+test('every checkout takes the commit of the run, from this repository', () => {
+  const checkouts = workflow
+    .split('\n      - ')
+    .filter((step) => step.includes('actions/checkout@'));
+  assert.equal(checkouts.length, 3);
+  for (const step of checkouts) {
+    const [, given] = step.split('\n        with:\n');
+    const names = given
+      .match(/^ {10}[\w-]+(?=:)/gmu)
+      .map((name) => name.trim())
+      .filter((name) => name !== 'sparse-checkout');
+    assert.deepEqual(names, ['persist-credentials']);
+  }
+});
+
 test('credentials reach one step of a job that runs no dependency code and no built program', () => {
   for (const job of [jobs.build, jobs.test])
     assert.doesNotMatch(job, /secrets|vars\.|environment:/u);
