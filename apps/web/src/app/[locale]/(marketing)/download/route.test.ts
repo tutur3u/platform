@@ -475,6 +475,51 @@ describe('when release data does not arrive in time', () => {
     expect(hrefs('main a')).toContain(packageUrl('macos'));
   });
 
+  it('keeps to the status when the lookup stays late for a Mac visitor', async () => {
+    const { partial } = await withoutMac();
+    const downloads = partial.downloads.filter(
+      ({ platform }: { platform: string }) => platform === 'linux'
+    );
+    // The status no longer lists the Windows package that was saved earlier.
+    data.saved.mockImplementation(async (version?: string) =>
+      version ? { ...partial, downloads } : partial
+    );
+    const desktop = {
+      version: '0.27.59',
+      build: 1000041,
+      note: null,
+      desktopComplete: true,
+    };
+    data.status.mockReturnValue(
+      new Promise((resolve) => {
+        setTimeout(() => resolve({ ios: null, android: null, desktop }), 2000);
+      })
+    );
+    data.desktop.mockReturnValue(never);
+    const { hrefs } = await openAfter(4000, 'macos');
+    expect(hrefs('main a')).toContain(packageUrl('linux'));
+    expect(hrefs('main a')).not.toContain(packageUrl('windows'));
+  });
+
+  it('shows no status that arrives after the packages were chosen', async () => {
+    const { full } = await withoutMac();
+    const status = await data.status();
+    data.status.mockReturnValue(
+      new Promise((resolve) => {
+        setTimeout(() => resolve(status), 1300);
+      })
+    );
+    data.saved.mockReturnValue(
+      new Promise((resolve) => {
+        setTimeout(() => resolve(full), 1350);
+      })
+    );
+    data.desktop.mockReturnValue(never);
+    const { html, hrefs } = await openAfter(1350, 'windows');
+    expect(hrefs('main a')).toContain(packageUrl('windows'));
+    expect(html).not.toContain(status.ios.version);
+  });
+
   it('uses the saved packages when the lookup fails', async () => {
     await saved();
     data.desktop.mockRejectedValue(new Error('unavailable'));

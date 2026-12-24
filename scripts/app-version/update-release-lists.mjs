@@ -52,10 +52,12 @@ export function newsPoints(body, locale) {
   return points;
 }
 
-/** The published Lumen releases with news in both languages, newest first. */
-export function lumenReleases(catalog) {
+const versionOf = (tag) => tag.slice('lumen-v'.length);
+
+/** The published Lumen releases, oldest first. */
+function publishedLumen(catalog) {
   if (!Array.isArray(catalog)) throw new Error('The release list is invalid');
-  const releases = catalog
+  return catalog
     .filter(
       (release) =>
         /^lumen-v\d+\.\d+\.\d+$/u.test(release?.tag_name ?? '') &&
@@ -64,13 +66,17 @@ export function lumenReleases(catalog) {
         Number.isFinite(Date.parse(release.published_at))
     )
     .sort((a, b) => Date.parse(a.published_at) - Date.parse(b.published_at));
+}
+
+/** The published Lumen releases with news in both languages, newest first. */
+export function lumenReleases(catalog) {
   // Notes repeat the points of earlier versions; each stays with its first.
   const seen = new Set();
   const fresh = (points) =>
     points.filter((point) => !seen.has(point) && seen.add(point));
-  return releases
+  return publishedLumen(catalog)
     .map(({ tag_name: tag, published_at: publishedAt, body }) => ({
-      version: tag.slice('lumen-v'.length),
+      version: versionOf(tag),
       publishedAt,
       notes: {
         en: fresh(newsPoints(body, 'en')),
@@ -80,6 +86,34 @@ export function lumenReleases(catalog) {
     .filter(({ notes }) => notes.en.length && notes.vi.length)
     .reverse()
     .slice(0, MAX_LUMEN);
+}
+
+/**
+ * The listed Lumen releases with every newer one in front. Listed releases are
+ * never changed or listed twice, also when one was published again.
+ */
+export function addLumenReleases(listed, catalog) {
+  const newest = Math.max(
+    0,
+    ...listed.map(({ publishedAt }) => Date.parse(publishedAt))
+  );
+  const versions = new Set(listed.map(({ version }) => version));
+  const added = lumenReleases(catalog).filter(
+    ({ version, publishedAt }) =>
+      !versions.has(version) && Date.parse(publishedAt) > newest
+  );
+  for (const { version } of added) versions.add(version);
+  for (const release of publishedLumen(catalog)) {
+    const version = versionOf(release.tag_name);
+    if (versions.has(version)) continue;
+    const reason =
+      Date.parse(release.published_at) > newest
+        ? 'its notes lack points in English or Vietnamese'
+        : 'it is older than the newest listed release';
+    console.warn(`Not added: Lumen ${version}, ${reason}`);
+  }
+  if (!added.length) throw new Error('No newer release has notes');
+  return [...added, ...listed].slice(0, MAX_LUMEN);
 }
 
 /** Whether a status is a full list that the download page can start from. */
@@ -168,15 +202,8 @@ export async function updateReleaseLists({
   });
   if (withLumen)
     await attempt('Lumen', async () => {
-      const newest = Math.max(
-        0,
-        ...products.lumen.map(({ publishedAt }) => Date.parse(publishedAt))
-      );
-      const added = lumenReleases(
-        await readJson(RELEASES_URL, fetchImpl)
-      ).filter(({ publishedAt }) => Date.parse(publishedAt) > newest);
-      if (!added.length) throw new Error('No newer release has notes');
-      products.lumen = [...added, ...products.lumen].slice(0, MAX_LUMEN);
+      const catalog = await readJson(RELEASES_URL, fetchImpl);
+      products.lumen = addLumenReleases(products.lumen, catalog);
     });
   if (updated.length) write('product-releases.json', products);
   return updated;
