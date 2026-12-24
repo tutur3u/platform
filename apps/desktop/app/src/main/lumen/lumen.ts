@@ -60,8 +60,21 @@ const LOOK_MS = 3_000;
 /** How the app was started can't change, but its files on the disk can. */
 const CHECKED_FOR_MS = 10 * 60_000;
 /** All that a person can do with samples: no own file, record or key. */
-const WITH_SAMPLES =
-  /^\/api\/(?:samples\/(?:download|[^/]+\/(?:load|stop))|preferences|workspaces\/(?:start|[^/]+\/look)|chat(?:\/[^/]+(?:\/(?:send|stop|draft|title))?)?)$/;
+const WITH_SAMPLES = new RegExp(
+  `^/api/(?:${[
+    'samples/download',
+    'samples/[^/]+/(?:load|stop)',
+    'preferences',
+    'mind/settings',
+    'guide/setup',
+    'workspaces/start',
+    'workspaces/[^/]+/look',
+    'chat',
+    'chat/[^/]+',
+    'chat/[^/]+/(?:send|stop|draft|title|seen|copy)',
+    'chat/[^/]+/turns/[^/]+/shown',
+  ].join('|')})$`
+);
 
 export function createLumen(host: LumenHost): Lumen {
   let state: LumenState = 'closed';

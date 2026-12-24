@@ -68,12 +68,13 @@ function aHost(t: test.TestContext, more: Partial<LumenHost> = {}) {
 const contentsOf = () => seen.contents.at(-1) as FakeContents;
 const pidIn = (folder: string): number =>
   JSON.parse(readFileSync(join(folder, 'data/lumen.pid'), 'utf8')).pid;
-const cancelled = (url: string, resourceType = 'xhr', method = 'GET') =>
-  new Promise((resolve) =>
-    own.webRequest.ask?.({ url, resourceType, method }, (answer) =>
-      resolve((answer as { cancel: boolean }).cancel)
-    )
+type Answer = { cancel?: boolean; redirectURL?: string };
+const answerTo = (url: string, resourceType = 'xhr', method = 'GET') =>
+  new Promise<Answer>((resolve) =>
+    own.webRequest.ask?.({ url, resourceType, method }, resolve)
   );
+const cancelled = async (url: string, resourceType?: string) =>
+  (await answerTo(url, resourceType)).cancel === true;
 
 test(
   'nothing starts before Lumen is opened, and closing ends all',
@@ -152,11 +153,16 @@ test(
       'samples/download',
       'chat',
       'chat/1/send',
+      'chat/1/seen',
+      'chat/1/turns/2/shown',
+      'mind/settings',
+      'guide/setup',
       'preferences',
+      'not-here',
     ])
-      assert.equal(
-        await cancelled(`${at}/api/${path}`, 'xhr', 'POST'),
-        false,
+      assert.deepEqual(
+        await answerTo(`${at}/api/${path}`, 'xhr', 'POST'),
+        {},
         path
       );
     for (const path of [
@@ -170,12 +176,17 @@ test(
       'data/raw',
       'collections/1/records',
       'samples/save',
+      'settings',
+      'local-providers/ollama',
       'workspaces',
     ])
       for (const method of ['POST', 'PUT', 'PATCH'])
-        assert.equal(
-          await cancelled(`${at}/api/${path}`, 'xhr', method),
-          true,
+        assert.deepEqual(
+          await answerTo(`${at}/api/${path}`, 'xhr', method),
+          // An address that the engine doesn't have, and which then passes.
+          {
+            redirectURL: `${at}/api/not-here`,
+          },
           path
         );
 
@@ -208,7 +219,8 @@ test(
     assert.equal(checks.count, 2);
     const pid = pidIn(folder);
     const at = new URL(contentsOf().url).origin;
-    const send = () => cancelled(`${at}/api/keys/openai`, 'xhr', 'PUT');
+    const send = async () =>
+      (await answerTo(`${at}/api/keys/openai`, 'xhr', 'PUT')).cancel === true;
     assert.equal(await send(), false);
     assert.equal(checks.count, 2);
     // Somebody changed the app's files while it was open.
@@ -251,7 +263,11 @@ test(
     await lumen.open();
     const at = new URL(contentsOf().url).origin;
     for (const more of ['', '?x=1', '#x'])
-      assert.equal(await cancelled(`${at}/api/other-data${more}`), true, more);
+      assert.deepEqual(
+        await answerTo(`${at}/api/other-data${more}`),
+        { redirectURL: `${at}/api/meta` },
+        more
+      );
   }
 );
 

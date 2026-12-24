@@ -15,12 +15,20 @@ export const PASSING_PARTITION = 'lumen-samples';
 
 /** It would look for other Lumens on this computer and name their folders. */
 const NEVER_ASKED = '/api/other-data';
+/**
+ * Lumen's page takes a request that is cut off for an engine that is gone, and
+ * says so. These two get an ordinary answer from the engine instead: one that
+ * holds no list of folders, and one that says there is no such address.
+ */
+const NO_LIST = '/api/meta';
+const NOWHERE = '/api/not-here';
 
 /** Only this address may load, and only while its engine runs. */
 let origin: string | null = null;
 let own: WebContents | null = null;
 /** Whether the page may change something now. */
 let maySend: (path: string) => boolean | Promise<boolean> = () => false;
+let isPassing = false;
 
 /** Pages and requests: the engine's exact address and nothing else. */
 export function isEngineUrl(raw: string, at = origin): boolean {
@@ -48,17 +56,21 @@ const isMadeHere = (url: string) =>
 /** The page that the app writes; the app alone names its address. */
 let message = '';
 
-async function mayLoad(
+async function answerTo(
   url: string,
   method: string,
   resourceType: string
-): Promise<boolean> {
-  if (isMadeHere(url)) return true;
-  if (resourceType === 'mainFrame' && url === message) return true;
-  if (!isEngineUrl(url)) return false;
-  const { pathname } = new URL(url);
-  if (pathname === NEVER_ASKED) return false;
-  return method === 'GET' || method === 'HEAD' || maySend(pathname);
+): Promise<{ cancel?: boolean; redirectURL?: string }> {
+  if (isMadeHere(url)) return {};
+  if (resourceType === 'mainFrame' && url === message) return {};
+  if (!isEngineUrl(url)) return { cancel: true };
+  const { origin: at, pathname } = new URL(url);
+  if (pathname === NEVER_ASKED) return { redirectURL: at + NO_LIST };
+  if (method === 'GET' || method === 'HEAD' || pathname === NOWHERE) return {};
+  if (await maySend(pathname)) return {};
+  // Among samples a no is ordinary. Elsewhere something is wrong with the app,
+  // and then nothing of the request may go anywhere.
+  return isPassing ? { redirectURL: at + NOWHERE } : { cancel: true };
 }
 
 const prepared = new Set<string>();
@@ -81,9 +93,8 @@ function ownSession(partition: string): BrowserSession {
     if (!isMadeHere(item.getURL())) event.preventDefault();
   });
   lumen.webRequest.onBeforeRequest(({ url, method, resourceType }, answer) => {
-    mayLoad(url, method, resourceType).then(
-      (yes) => answer({ cancel: !yes }),
-      () => answer({ cancel: true })
+    answerTo(url, method, resourceType).then(answer, () =>
+      answer({ cancel: true })
     );
   });
   prepared.add(partition);
@@ -144,6 +155,7 @@ export function createLumenView(options: {
   const { webContents: contents } = view;
   own = contents;
   maySend = options.maySend;
+  isPassing = options.passing;
   let inLumen = false;
   contents.on('destroyed', () => {
     if (own !== contents) return;

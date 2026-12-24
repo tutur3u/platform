@@ -160,6 +160,65 @@ async function answers(contents, secret) {
   say('PASS it answers a question from a made-up record');
 }
 
+/** Lumen says so in this way when it thinks that its engine is gone. */
+async function staysQuiet(contents) {
+  await sleep(2_000);
+  assert.deepEqual(
+    await contents.executeJavaScript(
+      '[...document.querySelectorAll("[role=alert]")].map((one) => one.innerText)'
+    ),
+    []
+  );
+}
+
+/** As when the app was started with a switch. */
+async function showsSamplesOnly(window) {
+  const folder = join(root, 'Refused');
+  const lumen = createLumen({
+    folder,
+    engine,
+    language: 'en',
+    keychain: false,
+    refused: async () => 'arguments',
+    ask: async () => 1,
+    askNow: () => 1,
+    openLink() {},
+    changed() {},
+  });
+  await lumen.open();
+  assert.equal(lumen.error, 'refused');
+  assert.equal(existsSync(folder), false, 'an engine was started');
+  await sleep(500);
+  await lumen.view.webContents.executeJavaScript(
+    'document.querySelector("button").click()'
+  );
+  await until(() => lumen.state === 'open', 'the samples');
+  window.contentView.addChildView(lumen.view);
+  lumen.view.setBounds({ x: 0, y: 0, width: 1200, height: 800 });
+  const { webContents: contents } = lumen.view;
+  await until(
+    () =>
+      contents.executeJavaScript(
+        'document.querySelector("#root, main, nav")?.innerText.length > 50'
+      ),
+    'a page with words'
+  );
+  await staysQuiet(contents);
+  const home = join(folder, 'samples-only', 'data');
+  const secret = readFileSync(join(home, 'session-token'), 'utf8').trim();
+  const send = (path) =>
+    contents.executeJavaScript(
+      `fetch('/api/${path}', { method: 'POST', headers: { 'x-lumen-token': '${secret}', 'content-type': 'application/json' }, body: '{"name":"Own"}' }).then((r) => r.status)`
+    );
+  for (const path of ['workspaces', 'collections', 'chat-files', 'data/raw'])
+    assert.equal(await send(path), 404, path);
+  assert.equal(await send('chat'), 200);
+  window.contentView.removeChildView(lumen.view);
+  await lumen.close();
+  assert.equal(existsSync(join(folder, 'samples-only')), false);
+  say('PASS after a refusal: samples only, no own file, and nothing stays');
+}
+
 async function showsLumen(window) {
   const folder = join(root, 'Lumen');
   // A Lumen that was here before, in the home that the engine is told.
@@ -216,9 +275,11 @@ async function showsLumen(window) {
     'the engine finds the other one'
   );
   const refused = await ask(
-    'fetch("/api/other-data").then(() => "answered", () => "refused")'
+    `fetch('/api/other-data', { headers: { 'x-lumen-token': '${secret}' } })
+      .then((r) => r.json())
+      .then((said) => ('length' in said ? 'a list' : 'no list'))`
   );
-  assert.equal(refused, 'refused');
+  assert.equal(refused, 'no list');
   assert.equal(await ask('document.body.innerText.includes(".lumen")'), false);
   say('PASS the page never hears of another Lumen');
 
@@ -257,6 +318,28 @@ async function showsLumen(window) {
       url
     );
   say('PASS it reaches its engine and nothing else');
+
+  await staysQuiet(contents);
+
+  // How Lumen reads a PDF: a worker made inside a frame that belongs to nobody.
+  assert.equal(
+    await ask(`new Promise((resolve) => {
+      const frame = document.createElement('iframe');
+      const end = (said) => { frame.remove(); resolve(said); };
+      setTimeout(end, 10000, 'silent');
+      addEventListener('message', ({ source, data }) => {
+        if (source !== frame.contentWindow) return;
+        if (data === 'ready') frame.contentWindow.postMessage("postMessage('alive')", '*');
+        else end(data);
+      });
+      frame.setAttribute('sandbox', 'allow-scripts');
+      frame.hidden = true;
+      frame.src = '/assets/pdf-frame.html';
+      document.body.append(frame);
+    })`),
+    'alive'
+  );
+  say('PASS the frame that reads a PDF works');
 
   await answers(contents, secret);
 
@@ -486,6 +569,7 @@ async function all() {
     const window = new BaseWindow({ width: 1200, height: 800, show: false });
     window.showInactive();
     await showsLumen(window);
+    await showsSamplesOnly(window);
     await keepsWebsitesAway(window);
     say('ALL PASSED');
     code = 0;

@@ -28,7 +28,7 @@ type Text = {
 const en: Text = {
   starting: {
     title: 'Opening Lumen…',
-    body: 'The first time can take a minute.',
+    body: 'Lumen is now part of Tuturuuu. The first time can take a minute.',
   },
   failures: {
     refused: {
@@ -73,7 +73,7 @@ const en: Text = {
 const vi: Text = {
   starting: {
     title: 'Đang mở Lumen…',
-    body: 'Lần đầu có thể mất một phút.',
+    body: 'Lumen giờ là một phần của Tuturuuu. Lần đầu có thể mất một phút.',
   },
   failures: {
     refused: {
@@ -120,15 +120,15 @@ const textOf = (language: Language) => (language === 'vi' ? vi : en);
 /** Shown where a person types a key. */
 const KEYS = {
   en: 'Other programs running under your Mac account may be able to reach what Lumen can reach there, possibly including your saved keys.',
-  vi: 'Các chương trình khác chạy bằng tài khoản Mac của bạn có thể truy cập những gì Lumen truy cập được, có thể gồm cả các khóa đã lưu.',
+  vi: 'Các chương trình khác chạy dưới tài khoản Mac của bạn có thể truy cập những gì Lumen truy cập được ở đó, có thể gồm cả các khóa bạn đã lưu.',
 };
 const besideKeys = (language: string, text: string) =>
   `:root${language} .keys-dialog form:has(input[type=password])::after { content: ${JSON.stringify(text)}; font-size: 13px; line-height: 18px; opacity: .8; }`;
 
 /** What this app changes about the looks of Lumen's own page. */
 export const LUMEN_STYLE = [
-  // It would tell the person to update Lumen by a command.
-  '#updates { display: none !important; }',
+  // They would tell the person to update Lumen by a command, or to load it.
+  '#updates, a[href$="/download#lumen"] { display: none !important; }',
   besideKeys('', KEYS.en),
   besideKeys(':lang(vi)', KEYS.vi),
 ].join('\n');
