@@ -1,0 +1,348 @@
+name: Build Lumen unsigned
+run-name: Build Lumen unsigned from ${{ inputs.expected_sha }}
+
+# Builds and tests one version of Lumen on Linux only and holds no credentials.
+# The app and the programs are built twice, on two machines. Only when both
+# builds hold the same files, every test has passed and the checks of main are
+# green does GitHub sign a statement about the Mac app. Our own Mac signs only
+# an app with this statement. See scripts/lumen-release/OWN-MAC.md.
+# Both build jobs are written out, because checks that read workflows follow no anchors.
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Full SHA of the commit on main to build
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lumen-unsigned-build
+  cancel-in-progress: false
+
+jobs:
+  build-1:
+    name: Build without credentials (1 of 2)
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      sha256: ${{ steps.bundle.outputs.sha256 }}
+      sums: ${{ steps.programs.outputs.sums }}
+    env:
+      BUN_INSTALL_CACHE_DIR: ${{ github.workspace }}/../bun-cache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            apps/lumen
+            scripts
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Fetch the pinned Bun, its runtimes and Electron
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          fetch() { curl -qfsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 300 -o "$1" "$2"; }
+          fetch bun.zip https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-linux-x64.zip
+          fetch electron.zip https://github.com/electron/electron/releases/download/v42.0.0/electron-v42.0.0-darwin-arm64.zip
+          sha256sum -c - <<'SUMS'
+          bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c  bun.zip
+          3c619bb8ec6a243142e392335382a3383739a9977ca85067cb1f31599ff993e5  electron.zip
+          SUMS
+          unzip -q bun.zip
+          unzip -q electron.zip -d electron
+          echo "$RUNNER_TEMP/bun-linux-x64" >> "$GITHUB_PATH"
+          node "$GITHUB_WORKSPACE/scripts/lumen-release/linux-release.mjs" place "$BUN_INSTALL_CACHE_DIR" "$RUNNER_TEMP/runtimes"
+      - name: Compile and try the programs
+        id: programs
+        working-directory: apps/lumen/app
+        run: |
+          set -euo pipefail
+          test "$(bun --version)" = 1.4.4
+          bun install --frozen-lockfile --ignore-scripts
+          bun release/build.ts
+          node "$GITHUB_WORKSPACE/scripts/lumen-release/linux-release.mjs" check "$BUN_INSTALL_CACHE_DIR" .
+          version=$(node -p "require('./package.json').version")
+          mv "dist/v$version" "$RUNNER_TEMP/lumen-unsigned-standalone"
+          cd "$RUNNER_TEMP/lumen-unsigned-standalone"
+          sha256sum -c SHA256SUMS
+          echo "sums=$(sha256sum SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      # Before any built program is started, so that none can change the app.
+      - name: Put the Mac app together
+        id: bundle
+        run: |
+          set -euo pipefail
+          node apps/lumen/app/release/package-mac.mjs "$RUNNER_TEMP/electron/Electron.app" \
+            "$RUNNER_TEMP/lumen-unsigned-standalone/lumen-darwin-arm64" "$RUNNER_TEMP/Lumen.app"
+          node scripts/lumen-release/bundle.mjs "$RUNNER_TEMP/Lumen.app" "$RUNNER_TEMP/lumen-unsigned-macos"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lumen-unsigned-macos-${{ github.job }}
+          path: ${{ runner.temp }}/lumen-unsigned-macos/
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lumen-unsigned-standalone-${{ github.job }}
+          path: ${{ runner.temp }}/lumen-unsigned-standalone/
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 7
+      - name: Try the Linux program
+        run: |
+          set -euo pipefail
+          chmod 755 "$RUNNER_TEMP/lumen-unsigned-standalone/lumen-linux-x64"
+          python3 -I apps/lumen/app/release/smoke.py "$RUNNER_TEMP/lumen-unsigned-standalone/lumen-linux-x64" \
+            "$(cat "$RUNNER_TEMP/lumen-unsigned-standalone/VERSION")"
+
+  build-2:
+    name: Build without credentials (2 of 2)
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      sha256: ${{ steps.bundle.outputs.sha256 }}
+      sums: ${{ steps.programs.outputs.sums }}
+    env:
+      BUN_INSTALL_CACHE_DIR: ${{ github.workspace }}/../bun-cache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            apps/lumen
+            scripts
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Fetch the pinned Bun, its runtimes and Electron
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          fetch() { curl -qfsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 300 -o "$1" "$2"; }
+          fetch bun.zip https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-linux-x64.zip
+          fetch electron.zip https://github.com/electron/electron/releases/download/v42.0.0/electron-v42.0.0-darwin-arm64.zip
+          sha256sum -c - <<'SUMS'
+          bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c  bun.zip
+          3c619bb8ec6a243142e392335382a3383739a9977ca85067cb1f31599ff993e5  electron.zip
+          SUMS
+          unzip -q bun.zip
+          unzip -q electron.zip -d electron
+          echo "$RUNNER_TEMP/bun-linux-x64" >> "$GITHUB_PATH"
+          node "$GITHUB_WORKSPACE/scripts/lumen-release/linux-release.mjs" place "$BUN_INSTALL_CACHE_DIR" "$RUNNER_TEMP/runtimes"
+      - name: Compile and try the programs
+        id: programs
+        working-directory: apps/lumen/app
+        run: |
+          set -euo pipefail
+          test "$(bun --version)" = 1.4.4
+          bun install --frozen-lockfile --ignore-scripts
+          bun release/build.ts
+          node "$GITHUB_WORKSPACE/scripts/lumen-release/linux-release.mjs" check "$BUN_INSTALL_CACHE_DIR" .
+          version=$(node -p "require('./package.json').version")
+          mv "dist/v$version" "$RUNNER_TEMP/lumen-unsigned-standalone"
+          cd "$RUNNER_TEMP/lumen-unsigned-standalone"
+          sha256sum -c SHA256SUMS
+          echo "sums=$(sha256sum SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      # Before any built program is started, so that none can change the app.
+      - name: Put the Mac app together
+        id: bundle
+        run: |
+          set -euo pipefail
+          node apps/lumen/app/release/package-mac.mjs "$RUNNER_TEMP/electron/Electron.app" \
+            "$RUNNER_TEMP/lumen-unsigned-standalone/lumen-darwin-arm64" "$RUNNER_TEMP/Lumen.app"
+          node scripts/lumen-release/bundle.mjs "$RUNNER_TEMP/Lumen.app" "$RUNNER_TEMP/lumen-unsigned-macos"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lumen-unsigned-macos-${{ github.job }}
+          path: ${{ runner.temp }}/lumen-unsigned-macos/
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lumen-unsigned-standalone-${{ github.job }}
+          path: ${{ runner.temp }}/lumen-unsigned-standalone/
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 7
+      - name: Try the Linux program
+        run: |
+          set -euo pipefail
+          chmod 755 "$RUNNER_TEMP/lumen-unsigned-standalone/lumen-linux-x64"
+          python3 -I apps/lumen/app/release/smoke.py "$RUNNER_TEMP/lumen-unsigned-standalone/lumen-linux-x64" \
+            "$(cat "$RUNNER_TEMP/lumen-unsigned-standalone/VERSION")"
+
+  test:
+    name: Test without credentials (${{ matrix.part }} of 4)
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      # Every red test of a version is worth knowing, not only the first.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    defaults:
+      run:
+        working-directory: apps/lumen/app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            apps/lumen
+            scripts
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Fetch the pinned Bun
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          curl -qfsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 300 -o bun.zip \
+            https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-linux-x64.zip
+          echo 'bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c  bun.zip' | sha256sum -c -
+          unzip -q bun.zip
+          echo "$RUNNER_TEMP/bun-linux-x64" >> "$GITHUB_PATH"
+      - name: Install, check and test
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          set -euo pipefail
+          test "$(bun --version)" = 1.4.4
+          bun install --frozen-lockfile --ignore-scripts
+          if [ "$PART" = 1 ]; then
+            bun run typecheck
+          fi
+          node "$GITHUB_WORKSPACE/scripts/lumen-release/linux-release.mjs" test "$PART"
+
+  checks:
+    name: Wait for the checks of main
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha
+    runs-on: ubuntu-latest
+    # The script itself stops waiting after 80 minutes and says for what.
+    timeout-minutes: 90
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/lumen-release
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Tests, types, style, security and code scan of this commit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/lumen-release/main-checks.mjs
+
+  attest:
+    name: Compare both builds and sign the statement
+    needs: [build-1, build-2, test, checks]
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha && needs.build-1.result == 'success' && needs.build-2.result == 'success' && needs.test.result == 'success' && needs.checks.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Checks out nothing and runs nothing from the builds: it only reads them.
+    permissions:
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lumen-unsigned-macos-build-1
+          path: ${{ runner.temp }}/app-1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lumen-unsigned-macos-build-2
+          path: ${{ runner.temp }}/app-2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lumen-unsigned-standalone-build-1
+          path: ${{ runner.temp }}/programs-1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: lumen-unsigned-standalone-build-2
+          path: ${{ runner.temp }}/programs-2
+      - name: Compare every file of both builds
+        env:
+          SHA256_1: ${{ needs.build-1.outputs.sha256 }}
+          SHA256_2: ${{ needs.build-2.outputs.sha256 }}
+          SUMS_1: ${{ needs.build-1.outputs.sums }}
+          SUMS_2: ${{ needs.build-2.outputs.sums }}
+        shell: python3 -I {0}
+        run: |
+          import hashlib, os, re, sys, tarfile
+          TEMP, APP, PROGRAM = os.environ['RUNNER_TEMP'], 'Lumen-macos-unsigned.tar', 'lumen-darwin-arm64'
+          def sha256(file):
+              digest = hashlib.sha256()
+              while block := file.read(1 << 20):
+                  digest.update(block)
+              return digest.hexdigest()
+          def files(copy):
+              folder = os.path.join(TEMP, f'app-{copy}')
+              if os.listdir(folder) != [APP]:
+                  sys.exit('Expected only the unsigned app')
+              found, path = {}, os.path.join(folder, APP)
+              with open(path, 'rb') as archive:
+                  if sha256(archive) != os.environ[f'SHA256_{copy}']:
+                      sys.exit(f'Archive {copy} is not the one its build made')
+              with tarfile.open(path, 'r:') as archive:
+                  for part in archive:
+                      name = part.name.rstrip('/')
+                      if name in found or not (part.isfile() or part.isdir() or part.issym()):
+                          sys.exit(f'Not allowed in the app: {name}')
+                      digest = sha256(archive.extractfile(part)) if part.isfile() else ''
+                      found[name] = (part.type, None if part.issym() else part.mode, part.linkname, digest)
+              return found
+          def programs(copy):
+              folder = os.path.join(TEMP, f'programs-{copy}')
+              with open(os.path.join(folder, 'SHA256SUMS'), 'rb') as list:
+                  text = list.read()
+              if hashlib.sha256(text).hexdigest() != os.environ[f'SUMS_{copy}']:
+                  sys.exit(f'Programs {copy} are not the ones their build made')
+              rows = dict(reversed(re.fullmatch(r'([0-9a-f]{64})  ([\w.-]+)', row).groups()) for row in text.decode().splitlines())
+              if sorted(os.listdir(folder)) != sorted(['SHA256SUMS', *rows]):
+                  sys.exit('Unexpected set of programs')
+              for name, digest in rows.items():
+                  with open(os.path.join(folder, name), 'rb') as file:
+                      if sha256(file) != digest:
+                          sys.exit(f'{name} differs from SHA256SUMS')
+              return text.decode(), rows
+          one, two = files('1'), files('2')
+          different = sorted(name for name in one.keys() | two.keys() if one.get(name) != two.get(name))
+          print(f'{len(one)} parts, {len(different)} different')
+          print('\n'.join(different[:50]))
+          (text, rows), (other, _) = programs('1'), programs('2')
+          if text != other:
+              sys.exit(f'The programs differ:\n{text}\n{other}')
+          if different or len(one) < 100:
+              sys.exit(1)
+          if one[f'Lumen.app/Contents/Resources/app/{PROGRAM}'][3] != rows[PROGRAM]:
+              sys.exit('The app holds another program')
+          # What publishing compares. The Mac program is left out, because signing changes it.
+          with open(os.path.join(TEMP, 'PROGRAMS.sha256'), 'x') as list:
+              list.writelines(row + '\n' for row in text.splitlines() if not row.endswith(f'  {PROGRAM}'))
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/app-1/Lumen-macos-unsigned.tar
+      # GitHub keeps the digest of this one file, which publishing compares.
+      # Last, so that this job can run again after a failure and the run still has one such file.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/PROGRAMS.sha256
+          if-no-files-found: error
+          archive: false
+          retention-days: 14

@@ -50,6 +50,10 @@ export function updateFeed(version, published) {
   };
 }
 
+/** The same feed as the text of releases.json. */
+export const feedText = (version, date) =>
+  `${JSON.stringify(updateFeed(version, date.toISOString()), null, 2)}\n`;
+
 /** The SHA-256 of one file. */
 export async function digest(file) {
   const hash = createHash('sha256');
@@ -80,15 +84,10 @@ export async function readRelease(directory) {
   if (rows.join('') !== sums)
     throw new Error('Release files differ from SHA256SUMS');
   const version = (await readFile(join(directory, 'VERSION'), 'utf8')).trim();
-  const feed = JSON.parse(
-    await readFile(join(directory, 'releases.json'), 'utf8')
-  );
-  const expected = updateFeed(version, '').releases[0].updateTo.url;
-  if (
-    feed.currentRelease !== version ||
-    feed.releases?.length !== 1 ||
-    feed.releases[0].updateTo?.url !== expected
-  )
+  const feed = await readFile(join(directory, 'releases.json'), 'utf8');
+  // Only the date is free, so every other part has to be as updateFeed writes it.
+  const date = new Date(JSON.parse(feed).releases?.[0]?.updateTo?.pub_date);
+  if (Number.isNaN(date.getTime()) || feed !== feedText(version, date))
     throw new Error('The update feed does not name this version');
   return version;
 }

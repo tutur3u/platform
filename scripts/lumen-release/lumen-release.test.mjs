@@ -20,6 +20,7 @@ import {
 import { checkRun, JOBS, publish, signature } from './publish.mjs';
 import {
   digest,
+  feedText,
   POINTER_FILES,
   RELEASE_FILES,
   updateFeed,
@@ -183,7 +184,7 @@ async function releaseFixture(use, version = '0.6.0') {
     await writeFile(join(directory, 'VERSION'), `${version}\n`);
     await writeFile(
       join(directory, 'releases.json'),
-      JSON.stringify(updateFeed(version, '2026-12-22T00:00:00.000Z'))
+      feedText(version, new Date('2026-12-22T00:00:00.000Z'))
     );
     await writeChecksums(directory);
     made = `sha256:${await digest(join(directory, 'SHA256SUMS'))}`;
@@ -412,7 +413,7 @@ test('an older version, another commit, unclear releases and other files are ref
     await rm(join(directory, 'SHA256SUMS'));
     await writeFile(
       join(directory, 'releases.json'),
-      JSON.stringify(updateFeed('0.5.0', ''))
+      feedText('0.5.0', new Date())
     );
     await writeChecksums(directory);
     await assert.rejects(

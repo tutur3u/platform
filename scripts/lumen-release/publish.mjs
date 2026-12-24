@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import { checkSigned, programsDigest } from './own-mac.mjs';
 import {
   digest,
   newer,
@@ -21,25 +22,37 @@ const PINNED = new URL(
   '../../apps/lumen/app/desktop/release-key.json',
   import.meta.url
 );
+const TESTS = [1, 2, 3, 4].map(
+  (part) => `Test without credentials (${part} of 4)`
+);
 const SHARED = [
   'Build without credentials',
-  ...[1, 2, 3, 4].map((part) => `Test without credentials (${part} of 4)`),
+  ...TESTS,
   'Sign and notarize the Mac app',
 ];
-/** The two ways to release, and the jobs that a run of each has to have. */
+/** Builds and tests at GitHub. The Mac app is signed on our own Mac. */
+export const UNSIGNED = '.github/workflows/lumen-unsigned-build.yaml';
+/** The ways to release, and the jobs that a run of each has to have. */
 export const JOBS = {
   '.github/workflows/lumen-release.yaml': [
     ...SHARED,
     'Wait for the checks of main',
   ],
   '.github/workflows/lumen-linux-release.yaml': SHARED,
+  [UNSIGNED]: [
+    'Build without credentials (1 of 2)',
+    'Build without credentials (2 of 2)',
+    ...TESTS,
+    'Wait for the checks of main',
+    'Compare both builds and sign the statement',
+  ],
 };
 const run = promisify(execFile);
 const github = async (...args) =>
   (await run('gh', ['api', ...args], { maxBuffer: 1 << 24 })).stdout;
 
 /** Refuses a run that is not a complete and green release of this commit from main, or made other files. */
-export async function checkRun(gh, id, commit, directory) {
+export async function checkRun(gh, id, commit, directory, signedHere) {
   if (!/^\d+$/u.test(id ?? ''))
     throw new Error('Pass the number of the release run');
   const run = JSON.parse(await gh(`${API}/actions/runs/${id}`));
@@ -64,13 +77,18 @@ export async function checkRun(gh, id, commit, directory) {
     throw new Error(
       `Run ${id} did not finish every job: ${[...missing, ...other.map(({ name }) => name)].join(', ')}`
     );
-  // The run stored SHA256SUMS as it is, so GitHub's digest is the one of the file.
+  // The run stored its checksums as they are, so GitHub's digest is the one of the file.
+  const own = run.path === UNSIGNED;
+  const list = own ? 'PROGRAMS.sha256' : 'SHA256SUMS';
   const { artifacts } = JSON.parse(
-    await gh(`${API}/actions/runs/${id}/artifacts?name=SHA256SUMS`)
+    await gh(`${API}/actions/runs/${id}/artifacts?name=${list}`)
   );
-  const sums = await digest(join(directory, 'SHA256SUMS'));
+  const sums = own
+    ? await programsDigest(directory)
+    : await digest(join(directory, list));
   if (artifacts.length !== 1 || artifacts[0].digest !== `sha256:${sums}`)
     throw new Error(`Run ${id} made other files`);
+  if (own) await signedHere();
 }
 
 /** Signs the checksums for this version, after checking that installed copies trust the key. */
@@ -190,12 +208,14 @@ export async function publish(
   directory,
   commit,
   release,
-  { key, trusted, gh = github }
+  { key, trusted, gh = github, ownMac }
 ) {
   if (!/^[0-9a-f]{40}$/u.test(commit)) throw new Error('Pass the full commit');
   const version = await readRelease(directory);
   const signed = await signature(directory, version, key, trusted);
-  await checkRun(gh, release, commit, directory);
+  await checkRun(gh, release, commit, directory, () =>
+    checkSigned(directory, commit, version, ownMac)
+  );
   const extra = await mkdtemp(join(tmpdir(), 'lumen-signature-'));
   try {
     const file = join(extra, 'SHA256SUMS.sig');
