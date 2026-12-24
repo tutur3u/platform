@@ -50,7 +50,7 @@ function setup() {
     </QueryClientProvider>
   );
 }
-it('uses the existing provider MFA service and refreshes server authorization after verification', async () => {
+async function submitCode() {
   setup();
   expect(
     screen.getByRole('button', { name: 'required_mfa_verify' })
@@ -59,24 +59,90 @@ it('uses the existing provider MFA service and refreshes server authorization af
     target: { value: '123456' },
   });
   fireEvent.click(screen.getByRole('button', { name: 'required_mfa_verify' }));
-  await waitFor(() =>
-    expect(mocks.challengeAndVerify).toHaveBeenCalledWith({
-      factorId: 'current-factor',
-      code: '123456',
-    })
-  );
-  expect(mocks.refresh).toHaveBeenCalledTimes(1);
+}
+function factors(...totp: { id: string; status: string }[]) {
+  mocks.listFactors.mockResolvedValue({ data: { totp }, error: null });
+}
+/** Only this authenticator accepts the code. */
+function acceptedBy(id?: string) {
+  mocks.challengeAndVerify.mockImplementation(async ({ factorId }) => ({
+    error: factorId === id ? null : Error('rejected'),
+  }));
+}
+const tried = () =>
+  mocks.challengeAndVerify.mock.calls.map(([call]) => call.factorId);
+
+it('uses the existing provider MFA service and refreshes server authorization after verification', async () => {
+  await submitCode();
+  await waitFor(() => expect(mocks.refresh).toHaveBeenCalledTimes(1));
+  expect(mocks.challengeAndVerify.mock.calls).toEqual([
+    [{ factorId: 'current-factor', code: '123456' }],
+  ]);
 });
 it('shows an accessible failure and keeps the user on the page on rejected MFA', async () => {
-  mocks.challengeAndVerify.mockResolvedValue({ error: Error('rejected') });
-  setup();
-  fireEvent.change(await screen.findByLabelText('verification_code_label'), {
-    target: { value: '123456' },
-  });
-  fireEvent.click(screen.getByRole('button', { name: 'required_mfa_verify' }));
+  acceptedBy();
+  await submitCode();
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'required_mfa_error'
   );
+  expect(tried()).toEqual(['current-factor']);
+  expect(mocks.refresh).not.toHaveBeenCalled();
+});
+it('accepts a code from any verified authenticator and stops at the first that accepts', async () => {
+  factors(
+    { id: 'first', status: 'verified' },
+    { id: 'second', status: 'verified' },
+    { id: 'third', status: 'verified' }
+  );
+  acceptedBy('second');
+  await submitCode();
+  await waitFor(() => expect(mocks.refresh).toHaveBeenCalledTimes(1));
+  expect(tried()).toEqual(['first', 'second']);
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+it('goes on to the next authenticator when a request breaks off', async () => {
+  factors(
+    { id: 'first', status: 'verified' },
+    { id: 'second', status: 'verified' }
+  );
+  mocks.challengeAndVerify.mockRejectedValueOnce(Error('network'));
+  await submitCode();
+  await waitFor(() => expect(mocks.refresh).toHaveBeenCalledTimes(1));
+  expect(tried()).toEqual(['first', 'second']);
+});
+it('shows the same failure once every verified authenticator has refused', async () => {
+  factors(
+    { id: 'first', status: 'verified' },
+    { id: 'second', status: 'verified' }
+  );
+  acceptedBy();
+  await submitCode();
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'required_mfa_error'
+  );
+  expect(tried()).toEqual(['first', 'second']);
+  expect(mocks.refresh).not.toHaveBeenCalled();
+});
+it('never tries an unverified authenticator, even one that would accept', async () => {
+  factors(
+    { id: 'pending', status: 'unverified' },
+    { id: 'current', status: 'verified' }
+  );
+  acceptedBy('pending');
+  await submitCode();
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'required_mfa_error'
+  );
+  expect(tried()).toEqual(['current']);
+  expect(mocks.refresh).not.toHaveBeenCalled();
+});
+it('refuses without a verified authenticator', async () => {
+  factors({ id: 'pending', status: 'unverified' });
+  await submitCode();
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'required_mfa_error'
+  );
+  expect(tried()).toEqual([]);
   expect(mocks.refresh).not.toHaveBeenCalled();
 });
 it('signs in again through the step-up login path, outside the code card', async () => {
