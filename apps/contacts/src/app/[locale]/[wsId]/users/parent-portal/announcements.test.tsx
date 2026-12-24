@@ -41,10 +41,12 @@ async function write(title: string, body: string) {
     target: { value: body },
   });
 }
-const submit = () =>
-  fireEvent.click(
-    screen.getByRole('button', { name: 'messages.send:{"count":3}' })
-  );
+const press = (name: string) =>
+  fireEvent.click(screen.getByRole('button', { name }));
+const submit = () => {
+  press('messages.review');
+  press('messages.send');
+};
 
 describe('messages to families', () => {
   afterEach(cleanup);
@@ -91,6 +93,28 @@ describe('messages to families', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('shows how many parents get it and how it looks before sending', async () => {
+    answer({ recipients: 3, announcements: [] });
+    renderWithClient(<Announcements wsId={wsId} />);
+    await write('Holiday', 'Closed on Friday.');
+    // Enter in the title submits the form; it must only open the check.
+    fireEvent.submit(screen.getByLabelText('messages.title').closest('form')!);
+    expect(
+      screen.getByRole('heading', { name: 'messages.confirm:{"count":3}' })
+    ).toBeTruthy();
+    expect(screen.getByText('messages.from_center')).toBeTruthy();
+    expect(screen.getByText('Closed on Friday.').className).toContain(
+      'line-clamp-3'
+    );
+    expect(posts(path)).toEqual([]);
+    expect(document.activeElement?.textContent).toBe('messages.back');
+    press('messages.back');
+    expect(
+      (screen.getByLabelText('messages.title') as HTMLInputElement).value
+    ).toBe('Holiday');
+    expect(posts(path)).toEqual([]);
+  });
+
   it('keeps the words after a failure and reuses the ID until they change', async () => {
     answer({ recipients: 3, announcements: [] }, () => {
       throw Object.assign(new Error('synthetic'), { status: 503 });
@@ -100,8 +124,9 @@ describe('messages to families', () => {
     submit();
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(1));
     expect(mocks.toastError).toHaveBeenCalledWith('messages.send_failed');
-    submit();
+    press('messages.send');
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(2));
+    press('messages.back');
     fireEvent.change(screen.getByLabelText('messages.body'), {
       target: { value: 'Open.' },
     });

@@ -2,6 +2,7 @@ import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { MAX_URL_LENGTH } from '@tuturuuu/utils/constants';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { withCheckApprovalReset } from '../../../../../lib/post-approval-reset';
 import {
   getExistingPostCheckStates,
   recordPostCheckChanges,
@@ -29,6 +30,7 @@ const CheckSchema = z.object({
   notes: z.string().max(MAX_URL_LENGTH).nullable().optional(),
   user_id: z.guid(),
 });
+type Check = z.infer<typeof CheckSchema>;
 const ChecksSchema = z.array(CheckSchema).min(1);
 const ClearSchema = z.object({ user_ids: z.array(z.guid()).min(1) });
 
@@ -86,7 +88,7 @@ async function resolveScopedPost(req: Request, params: Params['params']) {
     };
   }
 
-  return { groupId, ok: true as const, postId, sbAdmin, wsId };
+  return { groupId, ok: true as const, permissions, postId, sbAdmin, wsId };
 }
 
 export async function PUT(req: Request, { params }: Params) {
@@ -153,6 +155,29 @@ export async function PUT(req: Request, { params }: Params) {
     );
   }
 
+  let writes: Awaited<ReturnType<typeof withCheckApprovalReset<Check>>>;
+  try {
+    writes = await withCheckApprovalReset(
+      scoped.sbAdmin,
+      {
+        canApprove: !scoped.permissions.withoutPermission('approve_posts'),
+        postId: scoped.postId,
+        wsId: scoped.wsId,
+      },
+      checks
+    );
+  } catch (error) {
+    console.error('Error resetting post check approval', {
+      error,
+      postId: scoped.postId,
+      wsId: scoped.wsId,
+    });
+    return NextResponse.json(
+      { message: 'Error updating user group post checks' },
+      { status: 500 }
+    );
+  }
+
   const previousStates = await getExistingPostCheckStates(
     scoped.sbAdmin,
     scoped.postId,
@@ -160,7 +185,7 @@ export async function PUT(req: Request, { params }: Params) {
   );
   const { error } = await upsertPostChecks(
     scoped.sbAdmin,
-    checks.map((check) => ({ ...check, post_id: scoped.postId }))
+    writes.map((check) => ({ ...check, post_id: scoped.postId }))
   );
 
   if (error) {

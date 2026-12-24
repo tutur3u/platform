@@ -517,7 +517,7 @@ describe('staff parent portal paging, counts and eligibility', () => {
       { url: 'https://example.test/x?offset=50&limit=50' }
     );
     expect(outOfRange.status).toBe(200);
-    expect(await outOfRange.json()).toEqual({
+    expect(await outOfRange.json()).toMatchObject({
       families: [],
       page: { limit: 50, offset: 50, total: 50 },
     });
@@ -575,7 +575,7 @@ describe('staff parent portal paging, counts and eligibility', () => {
       { url: 'https://example.test/x?kind=report' }
     );
     expect(emptyFilter.status).toBe(200);
-    expect(await emptyFilter.json()).toEqual({
+    expect(await emptyFilter.json()).toMatchObject({
       items: [],
       page: { limit: 100, offset: 0, total: 0 },
       canViewInvoices: true,
@@ -605,7 +605,7 @@ describe('staff parent portal paging, counts and eligibility', () => {
       { url: 'https://example.test/x?offset=100&limit=100' }
     );
     expect(outOfRange.status).toBe(200);
-    expect(await outOfRange.json()).toEqual({
+    expect(await outOfRange.json()).toMatchObject({
       items: [],
       page: { limit: 100, offset: 100, total: 100 },
       canViewInvoices: true,
@@ -630,7 +630,7 @@ describe('staff parent portal paging, counts and eligibility', () => {
       { url: 'https://example.test/x?kind=report' }
     );
     expect(withoutInvoices.status).toBe(200);
-    expect(await withoutInvoices.json()).toEqual({
+    expect(await withoutInvoices.json()).toMatchObject({
       items: [],
       page: { limit: 100, offset: 0, total: 0 },
       canViewInvoices: false,

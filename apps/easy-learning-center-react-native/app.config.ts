@@ -71,7 +71,7 @@ const config: ExpoConfig = {
           string,
           object,
         ][])
-      : []),
+      : ['./plugins/with-no-push-entitlement.js']),
     './plugins/with-unsigned-release.js',
     './plugins/with-hidden-recents.js',
   ],

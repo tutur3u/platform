@@ -20,11 +20,21 @@ const summary = {
   score: text,
   feedback: text,
   publishedAt: z.iso.datetime({ offset: true }),
-  /** Null when the report was published without class records. */
+  /** Null when the report was published without attendance. */
   attendance: z
     .strictObject({ present: count, late: count, absent: count })
     .nullable(),
 };
+
+export const reportMark = z.strictObject({
+  kind: z.enum(['test', 'mark']),
+  name: z.string(),
+  value: z.string(),
+  unit: text,
+  date,
+  /** The comment on this mark, while staff share it with this parent. */
+  feedback: text,
+});
 
 /** The class records of a report. Staff preview the same shape. */
 export const reportRecords = z.strictObject({
@@ -53,19 +63,7 @@ export const reportRecords = z.strictObject({
     )
     .max(100),
   /** Null when the publisher could not see scores. */
-  marks: z
-    .array(
-      z.strictObject({
-        kind: z.enum(['test', 'mark']),
-        name: z.string(),
-        value: z.string(),
-        unit: text,
-        date,
-        feedback: text,
-      })
-    )
-    .max(100)
-    .nullable(),
+  marks: z.array(reportMark).max(100).nullable(),
 });
 
 const list = z.strictObject({

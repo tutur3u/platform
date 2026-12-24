@@ -2,8 +2,10 @@ set local lock_timeout = '2s';
 set local statement_timeout = '15s';
 
 -- Class records that accompany a published report: the period's lessons, with
--- attendance, teacher feedback and homework, and its marks. They are copied when staff publish the report, so a family reads exactly what staff
--- previewed and later edits stay private until the report is published again.
+-- attendance, teacher feedback and homework, and its marks. They are copied when
+-- staff publish the report, so a family reads exactly what staff previewed and
+-- later edits stay private until the report is published again. Each mark keeps
+-- the ID of its source, so withdrawing that mark hides it here as well.
 -- Withdrawing the report deletes the copy.
 create table private.parent_portal_report_records (
   release_id uuid primary key
@@ -15,22 +17,6 @@ create table private.parent_portal_report_records (
 alter table private.parent_portal_report_records enable row level security;
 revoke all on table private.parent_portal_report_records
   from public, anon, authenticated, service_role;
-
--- tuturuuu: no-grant (internal)
-create function private.parent_portal_drop_report_records()
-returns trigger
-language plpgsql volatile security definer
-set search_path = pg_catalog, pg_temp
-as $$
-begin
-  delete from private.parent_portal_report_records where release_id = new.id;
-  return null;
-end;
-$$;
-create trigger parent_portal_drop_report_records
-  after update of revoked_at on private.parent_portal_releases
-  for each row when (new.revoked_at is not null)
-  execute function private.parent_portal_drop_report_records();
 
 -- A usable IANA time zone name, or Vietnam time.
 -- tuturuuu: no-grant (internal)
@@ -74,26 +60,44 @@ as $$
   where m.id = p_report_id;
 $$;
 
+-- Whether staff withdrew one test or mark from a family on its own. Ending the
+-- family's access withdraws everything at once; verifying the family again
+-- starts afresh, so releases ended before that do not count.
+-- tuturuuu: no-grant (internal)
+create function private.parent_portal_mark_withdrawn(p_verification_id uuid, p_source_id uuid)
+returns boolean language sql stable security definer
+set search_path = pg_catalog, pg_temp
+as $$
+  select exists (
+    select 1 from private.parent_portal_verifications v
+    join private.parent_portal_releases r on r.verification_id = v.id
+    where v.id = p_verification_id and p_source_id in (r.attempt_id, r.metric_id)
+      and r.revoked_at >= v.verified_at)
+$$;
+
 -- What a family would receive with one report. A class post is the teacher's
 -- record of a lesson, so it joins the lesson of its day: the last one started
 -- before the post was written, else the day's first. A post on a day without a
 -- scheduled lesson is a lesson of its own. Staff-only text stays out:
 -- attendance notes and post notes are never copied. A post counts only once it
 -- is approved, and so do one student's feedback and homework results. A test
--- counts only while its score is published. 'marks' is null when the caller
--- may not see scores.
+-- counts only while its score is published. A mark staff withdrew from this
+-- family on its own stays out. Its comment is not copied: families read the
+-- comment only while it is shared.
 -- tuturuuu: no-grant (internal)
 create function private.parent_portal_build_report_records(
-  p_report_id uuid, p_student_id uuid, p_include_marks boolean
+  p_report_id uuid, p_verification_id uuid
 ) returns jsonb
 language sql stable security definer
 set search_path = pg_catalog, pg_temp
 as $$
   with report as (
     select m.user_id as contact_id, m.group_id, g.ws_id, g.name as class_name,
-      p.period_start, p.period_end, p.zone
+      p.period_start, p.period_end, p.zone, v.id as verification_id, v.student_id
     from private.external_user_monthly_reports m
     join public.workspace_user_groups g on g.id = m.group_id
+    join private.parent_portal_verifications v
+      on v.id = p_verification_id and v.contact_id = m.user_id
     cross join lateral private.parent_portal_report_period(m.id) p
     where m.id = p_report_id
   ), sessions as (
@@ -126,7 +130,10 @@ as $$
     cross join lateral (select (p.created_at at time zone r.zone)::date as day) d
     left join private.user_group_post_checks k
       on k.post_id = p.id and k.user_id = r.contact_id and k.approval_status = 'APPROVED'
-    where p.post_approval_status = 'APPROVED'
+    -- Approvers decide on each student's result together with the post, so an
+    -- approved result also approves the pending post it belongs to.
+    where (p.post_approval_status = 'APPROVED'
+        or (p.post_approval_status = 'PENDING' and k.post_id is not null))
       and d.day between r.period_start and r.period_end
   ), days as (
     select s.day, s.id as session_id, s.starts_at, s.title, s.description from sessions s
@@ -171,24 +178,20 @@ as $$
     from days d
   ), marks as (
     select 'test' as kind, t.name, trim_scale(a.score::numeric)::text as value,
-      null::text as unit, (a.submitted_at at time zone r.zone)::date as day, a.id,
-      (select n.comment from private.parent_portal_exam_comments n
-       where n.attempt_id = a.id and n.student_id = p_student_id) as feedback
+      null::text as unit, (a.submitted_at at time zone r.zone)::date as day, a.id
     from report r
     join public.course_tests t on t.course_id = r.group_id
-    join public.course_test_attempts a on a.test_id = t.id and a.user_id = p_student_id
-    where p_include_marks and t.is_published and t.is_score_published
+    join public.course_test_attempts a on a.test_id = t.id and a.user_id = r.student_id
+    where t.is_published and t.is_score_published
       and a.score is not null
       and (a.submitted_at at time zone r.zone)::date between r.period_start and r.period_end
     union all
     select 'mark', i.name, trim_scale(v.value)::text, nullif(btrim(i.unit), ''),
-      (v.created_at at time zone r.zone)::date, i.id,
-      (select n.comment from private.parent_portal_exam_comments n
-       where n.metric_id = i.id and n.student_id = p_student_id)
+      (v.created_at at time zone r.zone)::date, i.id
     from report r
     join public.user_group_metrics i on i.group_id = r.group_id and i.ws_id = r.ws_id
     join public.user_indicators v on v.indicator_id = i.id and v.user_id = r.contact_id
-    where p_include_marks and v.value is not null
+    where v.value is not null
       and (v.created_at at time zone r.zone)::date between r.period_start and r.period_end
   )
   select jsonb_build_object(
@@ -205,14 +208,77 @@ as $$
         'homeworkCompleted', case when l.homework = '[]'::jsonb then l.homework_completed end)
         order by l.day, l.starts_at, l.session_id)
       from (select * from lessons order by day, starts_at, session_id limit 100) l), '[]'::jsonb),
-    'marks', case when p_include_marks then coalesce((select jsonb_agg(jsonb_build_object(
-        'kind', k.kind, 'name', k.name, 'value', k.value, 'unit', k.unit, 'date', k.day,
-        'feedback', k.feedback)
-        order by k.day, k.name, k.id)
-      from (select * from marks where nullif(btrim(name), '') is not null
-            order by day, name, id limit 100) k), '[]'::jsonb) end
+    'marks', coalesce((select jsonb_agg(jsonb_build_object(
+        'source', k.id, 'kind', k.kind, 'name', k.name, 'value', k.value, 'unit', k.unit,
+        'date', k.day) order by k.day, k.name, k.id)
+      from (select m.* from marks m where nullif(btrim(m.name), '') is not null
+              and not private.parent_portal_mark_withdrawn(p_verification_id, m.id)
+            order by m.day, m.name, m.id limit 100) k), '[]'::jsonb)
   )
   from report r;
+$$;
+
+-- The records without what a staff member may not see: marks and homework
+-- scores, class posts (a lesson's title, summary, feedback and homework come
+-- from them), and attendance. A lesson known only from the attendance roll goes
+-- with the attendance.
+-- tuturuuu: no-grant (internal)
+create function private.parent_portal_limit_records(
+  p_records jsonb, p_scores boolean, p_posts boolean, p_attendance boolean
+) returns jsonb
+language sql immutable
+set search_path = pg_catalog, pg_temp
+as $$
+  select p_records || jsonb_build_object(
+    'attendance', case when p_attendance then p_records -> 'attendance' end,
+    'marks', case when p_scores then p_records -> 'marks' end,
+    'lessons', coalesce(case when p_posts then (
+      select jsonb_agg(l.lesson
+          || case when p_attendance then '{}' else '{"status": null}' end::jsonb
+          || jsonb_build_object('homework', coalesce((
+            select jsonb_agg(h.item || case when p_scores then '{}'
+              else '{"score": null, "maxScore": null}' end::jsonb order by h.ord)
+            from jsonb_array_elements(l.lesson -> 'homework') with ordinality h(item, ord)), '[]'))
+        order by l.ord)
+      from jsonb_array_elements(p_records -> 'lessons') with ordinality l(lesson, ord)
+      where p_attendance or l.lesson - 'date' - 'status' is distinct from
+        '{"title": null, "summary": null, "feedback": null, "homework": [],
+          "homeworkCompleted": null}'::jsonb) end, '[]'::jsonb))
+$$;
+
+-- Saved or built records as they are read: marks withdrawn from the family are
+-- gone, and a mark carries its comment only while staff share it. Staff are
+-- also told which marks have a comment the family does not get.
+-- tuturuuu: no-grant (internal)
+create function private.parent_portal_visible_records(
+  p_records jsonb, p_verification_id uuid, p_for_staff boolean
+) returns jsonb
+language sql stable security definer
+set search_path = pg_catalog, pg_temp
+as $$
+  select case when jsonb_typeof(p_records -> 'marks') is distinct from 'array' then p_records
+    else jsonb_set(p_records, '{marks}', coalesce((
+      select jsonb_agg((k.mark - 'source') || jsonb_build_object('feedback', shared.comment)
+        || case when p_for_staff then jsonb_build_object('commentNotShared',
+             shared.comment is null and exists (
+               select 1 from private.parent_portal_exam_comments c
+               join private.parent_portal_verifications v
+                 on v.id = p_verification_id and v.student_id = c.student_id
+               where k.source in (c.attempt_id, c.metric_id)))
+           else '{}'::jsonb end
+        order by k.ord)
+      from (
+        select m.mark, m.ord, (m.mark ->> 'source')::uuid as source
+        from jsonb_array_elements(p_records -> 'marks') with ordinality m(mark, ord)
+      ) k
+      left join lateral (
+        select s.comment from private.parent_portal_releases r
+        join private.parent_portal_shared_comments s on s.release_id = r.id
+        where r.verification_id = p_verification_id and r.revoked_at is null
+          and k.source in (r.attempt_id, r.metric_id)
+      ) shared on true
+      where not private.parent_portal_mark_withdrawn(p_verification_id, k.source)
+    ), '[]'::jsonb)) end
 $$;
 
 -- tuturuuu: no-grant (internal)
@@ -224,10 +290,11 @@ as $$ select encode(sha256(convert_to(p_records::text, 'UTF8')), 'hex') $$;
 -- The records staff preview before publishing one report. For a report the
 -- family can already read, this is the saved copy ('saved' true, and null
 -- records when it was published without any). The digest must be echoed back
--- to publish these records.
+-- to publish these records. 'reports' lists the scores the family can read
+-- now, for the change and chart the parent app works out from them.
 create function private.staff_parent_portal_report_records(
   p_partner text, p_ws_id uuid, p_verification_id uuid, p_report_id uuid,
-  p_include_scores boolean
+  p_include_scores boolean, p_include_posts boolean, p_include_attendance boolean
 ) returns jsonb
 language plpgsql stable security definer
 set search_path = pg_catalog, pg_temp
@@ -235,30 +302,46 @@ as $$
 declare
   item record;
   built jsonb;
+  shown jsonb;
 begin
-  if p_include_scores is null or p_report_id is null then
+  if p_include_scores is null or p_include_posts is null or p_include_attendance is null
+     or p_report_id is null then
     raise exception 'parent_portal_items_invalid' using errcode = '22023';
   end if;
-  select p.release_id, p.release_state into item
+  select p.release_id, p.release_state = 'published' as shared into item
   from private.staff_parent_portal_preview(p_partner, p_ws_id, p_verification_id) p
   where p.kind = 'report' and p.source_id = p_report_id
     and p.release_state <> 'unavailable';
   if not found then
     raise exception 'parent_portal_source_unavailable' using errcode = 'P0002';
   end if;
-  if item.release_state = 'published' then
+  if item.shared then
     select s.records into built from private.parent_portal_report_records s
     where s.release_id = item.release_id;
-    if not p_include_scores and built is not null then
-      built := built || '{"marks": null}'::jsonb;
-    end if;
-    return jsonb_build_object('saved', true, 'records', built, 'digest', null);
+  else
+    built := private.parent_portal_build_report_records(p_report_id, p_verification_id);
   end if;
-  select private.parent_portal_build_report_records(p_report_id, v.student_id, p_include_scores)
-  into built
-  from private.parent_portal_verifications v where v.id = p_verification_id;
-  return jsonb_build_object('saved', false, 'records', built,
-    'digest', private.parent_portal_records_digest(built));
+  built := private.parent_portal_limit_records(
+    built, p_include_scores, p_include_posts, p_include_attendance);
+  shown := private.parent_portal_visible_records(built, p_verification_id, true);
+  return (
+    select jsonb_build_object('saved', item.shared, 'records', shown,
+      'digest', case when not item.shared then private.parent_portal_records_digest(built) end,
+      'className', coalesce(shown -> 'className', to_jsonb(g.name)),
+      'periodStart', coalesce(shown -> 'periodStart', to_jsonb(p.period_start)),
+      'periodEnd', coalesce(shown -> 'periodEnd', to_jsonb(p.period_end)),
+      'reports', coalesce((
+        select jsonb_agg(jsonb_build_object('id', x.report -> 'id', 'className', x.report -> 'className',
+          'periodStart', x.report -> 'periodStart', 'periodEnd', x.report -> 'periodEnd',
+          'score', x.report -> 'score') order by x.ord)
+        from private.parent_portal_verifications v
+        cross join lateral jsonb_array_elements(private.read_partner_parent_reports(
+          p_partner, v.parent_id, v.id) -> 'reports') with ordinality x(report, ord)
+        where v.id = p_verification_id), '[]'::jsonb))
+    from private.external_user_monthly_reports m
+    join public.workspace_user_groups g on g.id = m.group_id
+    cross join lateral private.parent_portal_report_period(m.id) p
+    where m.id = p_report_id);
 end;
 $$;
 
@@ -285,7 +368,8 @@ as $$
         'periodEnd', coalesce(s.records -> 'periodEnd', to_jsonb(p.period_end)),
         'attendance', s.records -> 'attendance'
       ) as summary,
-      s.records
+      case when p_report_id is not null then
+        private.parent_portal_visible_records(s.records, p_child_id, false) end as records
     from portal
     cross join lateral jsonb_array_elements(portal.body -> 'results') x(item)
     join private.parent_portal_releases r on r.id = (x.item ->> 'id')::uuid
@@ -314,159 +398,22 @@ as $$
   from portal;
 $$;
 
--- Publish as before; a report item may also carry 'recordsDigest', the digest
--- of the class records staff previewed. The records are rebuilt here, must
--- match it, and are saved with the release. 'includeMarks' is set by the web
--- route from the caller's permissions. Without a digest the report is
--- published without class records.
-create or replace function private.staff_parent_portal_publish(
-  p_partner text, p_ws_id uuid, p_verification_id uuid, p_actor uuid, p_items jsonb
-) returns integer
-language plpgsql volatile security definer
-set search_path = pg_catalog, pg_temp
-as $$
-declare
-  family private.parent_portal_verifications%rowtype;
-  src record;
-  written integer := 0;
-  released uuid;
-  records jsonb;
-  learning_used bigint;
-  invoices_used bigint;
-begin
-  if jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) not between 1 and 100 then
-    raise exception 'parent_portal_items_invalid' using errcode = '22023';
-  end if;
-  if (select count(distinct (it.value ->> 'kind') || '/' || lower(it.value ->> 'id'))
-      from jsonb_array_elements(p_items) it) <> jsonb_array_length(p_items) then
-    raise exception 'parent_portal_items_invalid' using errcode = '22023';
-  end if;
-  if private.parent_portal_partner_state(p_partner, p_ws_id) = 'disabled' then
-    raise exception 'parent_portal_partner_disabled' using errcode = '0A000';
-  end if;
-  select * into family from private.parent_portal_verifications
-  where id = p_verification_id and partner = p_partner and ws_id = p_ws_id
-    and revoked_at is null
-  for update;
-  if not found then
-    raise exception 'parent_portal_family_unavailable' using errcode = 'P0002';
-  end if;
-  if p_actor is null or p_actor in (family.parent_id, family.student_id) then
-    raise exception 'parent_portal_self_publication' using errcode = '42501';
-  end if;
-  if not private.parent_portal_family_ready(family.id) then
-    raise exception 'parent_portal_family_unavailable' using errcode = '55000';
-  end if;
-
-  for src in
-    with cur as materialized (
-      select * from private.staff_parent_portal_preview(p_partner, p_ws_id, p_verification_id)
-    )
-    select it.ord, it.value ->> 'digest' as want,
-      lower(it.value ->> 'recordsDigest') as want_records,
-      coalesce((it.value ->> 'includeMarks')::boolean, false) as include_marks, c.kind, c.source_id, c.digest,
-      c.release_state
-    from jsonb_array_elements(p_items) with ordinality it(value, ord)
-    left join cur c
-      on c.kind = it.value ->> 'kind' and c.source_id::text = lower(it.value ->> 'id')
-    order by it.ord
-  loop
-    if src.source_id is null or src.release_state = 'unavailable' then
-      raise exception 'parent_portal_source_unavailable' using errcode = 'P0002';
-    end if;
-    if src.digest is distinct from lower(src.want) then
-      raise exception 'parent_portal_preview_stale' using errcode = '40001';
-    end if;
-    if src.release_state = 'published' then
-      continue;
-    end if;
-
-    if src.kind = 'report' then
-      insert into private.parent_portal_releases as r
-        (verification_id, report_id, report_revision, published_at, published_by)
-      select family.id, m.id, m.review_revision, statement_timestamp(), p_actor
-      from private.external_user_monthly_reports m
-      where m.id = src.source_id
-        and encode(sha256(convert_to(m.review_revision::text, 'UTF8')), 'hex') = src.digest
-      on conflict (report_id, verification_id) do update
-        set report_revision = excluded.report_revision, published_at = excluded.published_at,
-          published_by = excluded.published_by, revoked_at = null
-      returning r.id into released;
-      if not found then
-        raise exception 'parent_portal_preview_stale' using errcode = '40001';
-      end if;
-      delete from private.parent_portal_report_records where release_id = released;
-      if src.want_records is not null then
-        records := private.parent_portal_build_report_records(
-          src.source_id, family.student_id, src.include_marks);
-        if private.parent_portal_records_digest(records) is distinct from src.want_records then
-          raise exception 'parent_portal_preview_stale' using errcode = '40001';
-        end if;
-        insert into private.parent_portal_report_records (release_id, report_revision, records)
-        select r.id, r.report_revision, records
-        from private.parent_portal_releases r where r.id = released;
-      end if;
-    elsif src.kind = 'attempt' then
-      insert into private.parent_portal_releases as r
-        (verification_id, attempt_id, source_sha256, published_at, published_by)
-      values (family.id, src.source_id, decode(src.digest, 'hex'),
-        statement_timestamp(), p_actor)
-      on conflict (attempt_id, verification_id) do update
-        set source_sha256 = excluded.source_sha256, published_at = excluded.published_at,
-          published_by = excluded.published_by, revoked_at = null;
-    elsif src.kind = 'metric' then
-      insert into private.parent_portal_releases as r
-        (verification_id, metric_id, source_sha256, published_at, published_by)
-      values (family.id, src.source_id, decode(src.digest, 'hex'),
-        statement_timestamp(), p_actor)
-      on conflict (metric_id, verification_id) do update
-        set source_sha256 = excluded.source_sha256, published_at = excluded.published_at,
-          published_by = excluded.published_by, revoked_at = null;
-    else
-      insert into private.parent_portal_releases as r
-        (verification_id, invoice_id, source_sha256, published_at, published_by)
-      values (family.id, src.source_id, decode(src.digest, 'hex'),
-        statement_timestamp(), p_actor)
-      on conflict (invoice_id, verification_id) do update
-        set source_sha256 = excluded.source_sha256, published_at = excluded.published_at,
-          published_by = excluded.published_by, revoked_at = null;
-    end if;
-    written := written + 1;
-  end loop;
-
-  if written > 0 then
-    select count(*) filter (where r.invoice_id is null),
-      count(*) filter (where r.invoice_id is not null)
-    into learning_used, invoices_used
-    from private.parent_portal_releases r
-    where r.verification_id = family.id and r.revoked_at is null;
-    if learning_used > 50 or invoices_used > 50 then
-      raise exception 'parent_portal_guardian_limit' using errcode = '54000';
-    end if;
-  end if;
-  return written;
-end;
-$$;
-
 revoke all on function
-  private.parent_portal_drop_report_records(),
   private.parent_portal_time_zone(text),
   private.parent_portal_report_period(uuid),
-  private.parent_portal_build_report_records(uuid, uuid, boolean),
+  private.parent_portal_mark_withdrawn(uuid, uuid),
+  private.parent_portal_build_report_records(uuid, uuid),
+  private.parent_portal_limit_records(jsonb, boolean, boolean, boolean),
+  private.parent_portal_visible_records(jsonb, uuid, boolean),
   private.parent_portal_records_digest(jsonb),
-  private.staff_parent_portal_report_records(text, uuid, uuid, uuid, boolean),
-  private.read_partner_parent_reports(text, uuid, uuid, uuid),
-  private.staff_parent_portal_publish(text, uuid, uuid, uuid, jsonb)
+  private.staff_parent_portal_report_records(text, uuid, uuid, uuid, boolean, boolean, boolean),
+  private.read_partner_parent_reports(text, uuid, uuid, uuid)
   from public, anon, authenticated, service_role;
--- tuturuuu: reviewed(function-grant): private.staff_parent_portal_report_records(text,uuid,uuid,uuid,boolean) review=service-role-parent-portal-staff-preview
+-- tuturuuu: reviewed(function-grant): private.staff_parent_portal_report_records(text,uuid,uuid,uuid,boolean,boolean,boolean) review=service-role-parent-portal-staff-preview
 grant execute on function
-  private.staff_parent_portal_report_records(text, uuid, uuid, uuid, boolean)
+  private.staff_parent_portal_report_records(text, uuid, uuid, uuid, boolean, boolean, boolean)
   to service_role;
 -- tuturuuu: reviewed(function-grant): private.read_partner_parent_reports(text,uuid,uuid,uuid) review=service-role-parent-portal-guardian-read
 grant execute on function
   private.read_partner_parent_reports(text, uuid, uuid, uuid)
-  to service_role;
--- tuturuuu: reviewed(function-grant): private.staff_parent_portal_publish(text,uuid,uuid,uuid,jsonb) review=service-role-parent-portal-staff-write
-grant execute on function
-  private.staff_parent_portal_publish(text, uuid, uuid, uuid, jsonb)
   to service_role;

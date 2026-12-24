@@ -3,7 +3,10 @@ import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { invoiceDetails } from '../../../partners/parent-portal-invoices';
-import { reportRecords } from '../../../partners/parent-portal-reports';
+import {
+  reportMark,
+  reportRecords,
+} from '../../../partners/parent-portal-reports';
 
 // The EASY parent app reads a fixed partner. Staff can only write that one.
 export const STAFF_PARENT_PORTAL_PARTNER = 'easy';
@@ -16,6 +19,7 @@ export type StaffRpc = (
 
 const id = z.uuid().transform((value) => value.toLowerCase());
 const kind = z.enum(['report', 'attempt', 'metric', 'invoice']);
+const digest = z.string().regex(/^[0-9a-f]{64}$/u);
 const verifyBody = z.strictObject({ linkId: id });
 const publishBody = z.strictObject({
   items: z
@@ -23,23 +27,29 @@ const publishBody = z.strictObject({
       z.strictObject({
         kind,
         id,
-        digest: z.string().regex(/^[0-9a-f]{64}$/u),
+        digest,
         // Reports only: the class records staff previewed with it.
-        recordsDigest: z
-          .string()
-          .regex(/^[0-9a-f]{64}$/u)
-          .optional(),
+        recordsDigest: digest.optional(),
+        // Invoices only: the details staff previewed with it.
+        detailsDigest: digest.optional(),
       })
     )
     .min(1)
     .max(100),
 });
-// A blank comment clears the saved one.
-const commentBody = z.strictObject({
-  kind: z.enum(['attempt', 'metric']),
-  id,
-  comment: z.string().max(2000),
-});
+const commented = { kind: z.enum(['attempt', 'metric']), id };
+const commentText = z.string().max(2000);
+// Without an action the comment is saved for staff only, and a blank one clears
+// it. Sharing repeats the saved text, so staff share exactly what they saw.
+const commentBody = z.union([
+  z.strictObject({ ...commented, comment: commentText }),
+  z.strictObject({
+    ...commented,
+    action: z.literal('share'),
+    comment: commentText.min(1),
+  }),
+  z.strictObject({ ...commented, action: z.literal('stop_sharing') }),
+]);
 // A family-wide withdrawal must be asked for explicitly. An empty, null or
 // unreadable body is refused rather than read as "revoke everything".
 const revokeBody = z.union([
@@ -115,7 +125,7 @@ const previewItem = z.object({
   amount: z.string().nullable(),
   paid_amount: z.string().nullable(),
   currency: z.string().nullable(),
-  digest: z.string().regex(/^[0-9a-f]{64}$/u),
+  digest,
   release_id: z.uuid().nullable(),
   release_state: z.enum([
     'unpublished',
@@ -151,24 +161,55 @@ const previewEmptyMetaRow = z.object({
   invoices_used: z.union([z.null(), z.coerce.number().int().min(0)]),
 });
 
-const recordsPreview = z.object({
+/** What a family reads with a shared item beyond its row, by release ID. */
+const sharedCopies = z.record(
+  z.string(),
+  z.union([
+    z.strictObject({ comment: z.string() }),
+    z.strictObject({ details: z.enum(['current', 'edited', 'missing']) }),
+  ])
+);
+
+const reportHeading = {
+  className: z.string().nullable(),
+  periodStart: z.iso.date(),
+  periodEnd: z.iso.date(),
+};
+const recordsPreview = z.strictObject({
+  ...reportHeading,
   saved: z.boolean(),
-  digest: z
-    .string()
-    .regex(/^[0-9a-f]{64}$/u)
-    .nullable(),
+  digest: digest.nullable(),
   records: reportRecords
     .extend({
-      className: z.string().nullable(),
-      periodStart: z.iso.date(),
-      periodEnd: z.iso.date(),
-      attendance: z.object({
-        present: z.number(),
-        late: z.number(),
-        absent: z.number(),
-      }),
+      ...reportHeading,
+      attendance: z
+        .object({
+          present: z.number(),
+          late: z.number(),
+          absent: z.number(),
+        })
+        .nullable(),
+      marks: z
+        .array(reportMark.extend({ commentNotShared: z.boolean() }))
+        .max(100)
+        .nullable(),
     })
     .nullable(),
+  /** The scores this family can read now, for the change between reports. */
+  reports: z
+    .array(
+      z.strictObject({
+        ...reportHeading,
+        id: z.uuid(),
+        score: z.string().nullable(),
+      })
+    )
+    .max(50),
+});
+const invoicePreview = z.strictObject({
+  current: invoiceDetails,
+  digest,
+  shared: invoiceDetails.nullable(),
 });
 
 const noStore = { 'Cache-Control': 'private, no-store' };
@@ -236,7 +277,9 @@ export type StaffParentPortalAction =
  * view_users_private_info in the workspace, plus the permission for each kind
  * of item: reports need view_user_groups_reports, test attempts and metrics
  * need view_user_groups_scores, invoices need view_invoices. Commenting on a
- * test or mark also needs update_user_groups_scores. Staff with none
+ * test or mark, and sharing that comment, also needs update_user_groups_scores.
+ * A report's class records leave out the scores, class posts and attendance
+ * that staff without the matching permission cannot see. Staff with none
  * of the three are refused, except that they can still withdraw: stopping
  * sharing discloses nothing and is never blocked. Nothing is disclosed until
  * staff publish named items for one verified family.
@@ -275,6 +318,13 @@ export async function handleStaffParentPortal(
   ) {
     return reply({ error: 'forbidden' }, 403);
   }
+  // Parts of a report's class records, in the preview and in what is shared.
+  const canSeePosts = permissions.containsPermission('view_user_groups_posts');
+  const canSeeAttendance = permissions.containsPermission(
+    'check_user_attendance'
+  );
+  const canComment =
+    canSeeScores && permissions.containsPermission('update_user_groups_scores');
   const canSeeKind = (value: z.infer<typeof kind>) =>
     value === 'invoice'
       ? canSeeInvoices
@@ -392,9 +442,9 @@ export async function handleStaffParentPortal(
         canViewInvoices: canSeeInvoices,
         canViewReports: canSeeReports,
         canViewScores: canSeeScores,
-        canComment:
-          canSeeScores &&
-          permissions.containsPermission('update_user_groups_scores'),
+        canViewPosts: canSeePosts,
+        canViewAttendance: canSeeAttendance,
+        canComment,
       };
       // Guardian slot usage counts every kind, so it is shown only to staff
       // who can see every kind it counts; otherwise it is unknown (null).
@@ -430,8 +480,26 @@ export async function handleStaffParentPortal(
       const items = parsed.data
         .filter((item) => canSeeKind(item.kind))
         .map((row) => previewItem.parse(row));
+      const copies = items.some((item) => item.release_id !== null)
+        ? await rpc('staff_parent_portal_shared_copies', {
+            ...base,
+            p_verification_id: verificationId?.data,
+            p_include_scores: canSeeScores,
+            p_include_invoices: canSeeInvoices,
+          })
+        : { data: {}, error: null };
+      if (copies.error) return fail(copies.error);
+      const shared = sharedCopies.safeParse(copies.data);
+      if (!shared.success) return fail(null);
       return reply({
-        items,
+        items: items.map((item) => {
+          const copy = shared.data[item.release_id ?? ''];
+          return {
+            ...item,
+            shared_comment: copy && 'comment' in copy ? copy.comment : null,
+            shared_details: copy && 'details' in copy ? copy.details : null,
+          };
+        }),
         page: { limit, offset, total: first?.total_items ?? items.length },
         ...visibility,
         // Also unknown (null) before the parity migration or in legacy fixtures.
@@ -448,6 +516,8 @@ export async function handleStaffParentPortal(
         p_verification_id: verificationId?.data,
         p_report_id: reportId.data,
         p_include_scores: canSeeScores,
+        p_include_posts: canSeePosts,
+        p_include_attendance: canSeeAttendance,
       });
       if (error) return fail(error);
       const parsed = recordsPreview.safeParse(data);
@@ -464,27 +534,27 @@ export async function handleStaffParentPortal(
         p_invoice_id: invoiceId.data,
       });
       if (error) return fail(error);
-      const parsed = invoiceDetails.safeParse(data);
+      const parsed = invoicePreview.safeParse(data);
       return parsed.success ? reply(parsed.data) : fail(null);
     }
     case 'comment': {
-      if (
-        !canSeeScores ||
-        !permissions.containsPermission('update_user_groups_scores')
-      ) {
-        return reply({ error: 'forbidden' }, 403);
-      }
+      if (!canComment) return reply({ error: 'forbidden' }, 403);
       const parsed = commentBody.safeParse(body);
       if (!parsed.success) return reply({ error: 'invalid_request' }, 400);
       const rpc = await rpcFactory();
-      const { data, error } = await rpc('staff_parent_portal_comment', {
-        ...base,
-        p_verification_id: verificationId?.data,
-        p_actor: user.id,
-        p_kind: parsed.data.kind,
-        p_source_id: parsed.data.id,
-        p_comment: parsed.data.comment,
-      });
+      const { data, error } = await rpc(
+        'action' in parsed.data
+          ? 'staff_parent_portal_share_comment'
+          : 'staff_parent_portal_comment',
+        {
+          ...base,
+          p_verification_id: verificationId?.data,
+          p_actor: user.id,
+          p_kind: parsed.data.kind,
+          p_source_id: parsed.data.id,
+          p_comment: 'comment' in parsed.data ? parsed.data.comment : null,
+        }
+      );
       if (error) return fail(error);
       const saved = z.string().nullable().safeParse(data);
       return saved.success ? reply({ comment: saved.data }) : fail(null);
@@ -500,13 +570,24 @@ export async function handleStaffParentPortal(
         ...base,
         p_verification_id: verificationId?.data,
         p_actor: user.id,
-        // Marks are copied only for staff who may see them, whatever the
-        // request says.
-        p_items: parsed.data.items.map((item) =>
-          item.kind === 'report' && item.recordsDigest
-            ? { ...item, includeMarks: canSeeScores }
-            : { kind: item.kind, id: item.id, digest: item.digest }
-        ),
+        // Class records are copied only as far as this staff member may see
+        // them, whatever the request says.
+        p_items: parsed.data.items.map((item) => ({
+          kind: item.kind,
+          id: item.id,
+          digest: item.digest,
+          ...(item.kind === 'report' && item.recordsDigest
+            ? {
+                recordsDigest: item.recordsDigest,
+                includeScores: canSeeScores,
+                includePosts: canSeePosts,
+                includeAttendance: canSeeAttendance,
+              }
+            : {}),
+          ...(item.kind === 'invoice' && item.detailsDigest
+            ? { detailsDigest: item.detailsDigest }
+            : {}),
+        })),
       });
       if (error) return fail(error);
       const published = z.number().int().min(0).safeParse(data);

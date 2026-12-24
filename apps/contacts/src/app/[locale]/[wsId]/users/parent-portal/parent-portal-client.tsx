@@ -6,12 +6,10 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
-import { Checkbox } from '@tuturuuu/ui/checkbox';
 import { Input } from '@tuturuuu/ui/input';
 import { toast } from '@tuturuuu/ui/sonner';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 import {
   isFamilyUnavailableError,
@@ -27,18 +25,17 @@ import {
   revokeParentPortal,
 } from './api';
 import {
+  isSelectable,
   PUBLISH_BATCH_LIMIT,
   selectableItems,
   selectionBlock,
   toggleSelection,
 } from './selection';
-import { groupDigits } from './amounts';
-import { ExamComment } from './exam-comment';
 import { FamilyRow } from './family-row';
-import { InvoiceDetails } from './invoice-details';
+import { useInvoicePreviews, useReportPreviews } from './item-previews';
 import { LoadingRows } from './loading-rows';
 import { Pager } from './pager';
-import { ReportRecords, useReportRecords } from './report-records';
+import { PreviewItem } from './preview-item';
 
 const ITEM_KINDS: ParentPortalItemKind[] = [
   'report',
@@ -65,6 +62,7 @@ function selectionKey(item: ParentPortalPreviewItem) {
 export function ParentPortalClient({ wsId }: { wsId: string }) {
   const t = useTranslations('parent-portal');
   const [familyId, setFamilyId] = useState<string | null>(null);
+  const [childName, setChildName] = useState('');
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [offset, setOffset] = useState(0);
@@ -148,7 +146,10 @@ export function ParentPortalClient({ wsId }: { wsId: string }) {
                 disabled={familiesStale}
                 family={family}
                 key={family.link_id}
-                onOpen={setFamilyId}
+                onOpen={(id) => {
+                  setFamilyId(id);
+                  setChildName(family.child_name ?? t('unnamed_child'));
+                }}
                 selected={family.verification_id === familyId}
                 wsId={wsId}
               />
@@ -163,6 +164,7 @@ export function ParentPortalClient({ wsId }: { wsId: string }) {
       </div>
       {familyId ? (
         <FamilyPreview
+          childName={childName}
           key={familyId}
           onRevoked={(id) =>
             setFamilyId((current) => (current === id ? null : current))
@@ -178,16 +180,17 @@ export function ParentPortalClient({ wsId }: { wsId: string }) {
 }
 
 function FamilyPreview({
+  childName,
   onRevoked,
   verificationId,
   wsId,
 }: {
+  childName: string;
   onRevoked: (verificationId: string) => void;
   verificationId: string;
   wsId: string;
 }) {
   const t = useTranslations('parent-portal');
-  const locale = useLocale();
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [opened, setOpened] = useState<Set<string>>(new Set());
@@ -209,17 +212,14 @@ function FamilyPreview({
     placeholderData: keepPreviousData,
     retry: shouldRetryQuery,
   });
-  // A ticked report always shows the class records it will share.
-  const records = useReportRecords(
-    wsId,
-    verificationId,
-    (preview.isPlaceholderData ? [] : (preview.data?.items ?? [])).filter(
-      (item) =>
-        item.kind === 'report' &&
-        item.release_state !== 'unavailable' &&
-        (selected.has(selectionKey(item)) || opened.has(item.source_id))
-    )
+  // A ticked report or invoice always shows what it will share.
+  const shown = (
+    preview.isPlaceholderData ? [] : (preview.data?.items ?? [])
+  ).filter(
+    (item) => selected.has(selectionKey(item)) || opened.has(item.source_id)
   );
+  const records = useReportPreviews(wsId, verificationId, shown);
+  const invoices = useInvoicePreviews(wsId, verificationId, shown);
   const closeRevokedFamily = () => {
     onRevoked(verificationId);
     queryClient.removeQueries({
@@ -278,13 +278,16 @@ function FamilyPreview({
         wsId,
         verificationId,
         items.map((item) => {
-          const state = records.get(item.source_id);
+          const report = records.get(item.source_id);
+          const invoice = invoices.get(item.source_id);
           return {
             ...item,
             recordsDigest:
-              item.kind === 'report' && state?.status === 'ready'
-                ? (state.preview.digest ?? undefined)
+              report?.status === 'ready'
+                ? (report.preview.digest ?? undefined)
                 : undefined,
+            detailsDigest:
+              invoice?.status === 'ready' ? invoice.preview.digest : undefined,
           };
         })
       ),
@@ -371,7 +374,9 @@ function FamilyPreview({
 
   const {
     canComment,
+    canViewAttendance,
     canViewInvoices,
+    canViewPosts,
     canViewReports,
     canViewScores,
     items,
@@ -384,10 +389,12 @@ function FamilyPreview({
   const previewOutOfRange = items.length === 0 && offset > 0;
   const selectable = previewStale ? [] : selectableItems(items);
   const chosen = selectable.filter((item) => selected.has(selectionKey(item)));
-  const recordsLoading = chosen.some(
-    (item) =>
-      item.kind === 'report' &&
-      records.get(item.source_id)?.status === 'loading'
+  // Staff share an invoice only with the details they can see; a report can go
+  // without its class records once staff are told so.
+  const notReady = chosen.some((item) =>
+    item.kind === 'invoice'
+      ? invoices.get(item.source_id)?.status !== 'ready'
+      : records.get(item.source_id)?.status === 'loading'
   );
   const capacityBlockedItems = selectable.filter(
     (item) =>
@@ -478,143 +485,37 @@ function FamilyPreview({
           }
         >
           {items.map((item) => {
-            const recordsState =
-              item.kind === 'report' ? records.get(item.source_id) : undefined;
-            const label =
-              item.kind === 'invoice' && item.amount !== null
-                ? t('invoice_line', {
-                    amount: groupDigits(item.amount, locale),
-                    paid: groupDigits(item.paid_amount ?? '0', locale),
-                    currency: item.currency ?? '',
-                  })
-                : (item.title ?? t(`kind.${item.kind}`));
+            const key = selectionKey(item);
+            const ticked = !previewStale && selected.has(key);
             return (
-              <li
-                className="flex flex-wrap items-start gap-3 p-3"
+              <PreviewItem
+                busy={previewBusy}
+                canComment={canComment && !previewStale}
+                childName={childName}
+                invoice={invoices.get(item.source_id)}
+                item={item}
                 key={`${item.kind}:${item.source_id}`}
-              >
-                <Checkbox
-                  aria-label={t('select_item', { item: label })}
-                  checked={!previewStale && selected.has(selectionKey(item))}
-                  disabled={
-                    previewBusy ||
-                    item.release_state === 'published' ||
-                    item.release_state === 'unavailable' ||
-                    (!selected.has(selectionKey(item)) &&
-                      selectionBlock(item, chosen, usage) !== null)
-                  }
-                  onCheckedChange={() => {
-                    if (previewBusy) return;
-                    setSelected((current) =>
-                      toggleSelection(current, selectionKey(item))
-                    );
-                  }}
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="wrap-anywhere font-medium">{label}</p>
-                  <p className="text-muted-foreground text-xs">
-                    {t(`kind.${item.kind}`)}
-                    {item.grade ? ` · ${item.grade}` : ''}
-                  </p>
-                  {item.release_state === 'unavailable' && (
-                    <p className="mt-1 text-muted-foreground text-xs">
-                      {t('unavailable_hint')}
-                    </p>
-                  )}
-                  {item.kind === 'report' && (
-                    <div className="mt-2 space-y-2 whitespace-pre-wrap wrap-anywhere text-sm">
-                      {item.result && <p>{item.result}</p>}
-                      {item.feedback && (
-                        <div>
-                          <p className="font-medium">{t('feedback')}</p>
-                          <p>{item.feedback}</p>
-                        </div>
-                      )}
-                      {item.release_state !== 'unavailable' &&
-                        !selected.has(selectionKey(item)) && (
-                          <Button
-                            aria-expanded={opened.has(item.source_id)}
-                            onClick={() =>
-                              setOpened((current) =>
-                                toggleSelection(current, item.source_id)
-                              )
-                            }
-                            size="sm"
-                            variant="outline"
-                          >
-                            {t(
-                              opened.has(item.source_id)
-                                ? 'records.hide'
-                                : 'records.show'
-                            )}
-                          </Button>
-                        )}
-                      {recordsState && <ReportRecords state={recordsState} />}
-                    </div>
-                  )}
-                  {(item.kind === 'attempt' || item.kind === 'metric') &&
-                    item.release_state !== 'unavailable' && (
-                      <ExamComment
-                        canEdit={canComment && !previewStale}
-                        item={{ ...item, kind: item.kind }}
-                        label={label}
-                        onSaved={refresh}
-                        verificationId={verificationId}
-                        wsId={wsId}
-                      />
-                    )}
-                  {item.kind === 'invoice' && (
-                    <p className="mt-1 wrap-anywhere text-muted-foreground text-xs">
-                      {item.invoice_created_at && (
-                        <time dateTime={item.invoice_created_at}>
-                          {new Intl.DateTimeFormat(locale, {
-                            dateStyle: 'medium',
-                            // The centre's calendar day, whatever the viewer's zone.
-                            timeZone: 'Asia/Ho_Chi_Minh',
-                          }).format(new Date(item.invoice_created_at))}{' '}
-                          ·{' '}
-                        </time>
-                      )}
-                      {item.source_id}
-                    </p>
-                  )}
-                  {item.kind === 'invoice' &&
-                    item.release_state !== 'unavailable' && (
-                      <InvoiceDetails
-                        item={item}
-                        verificationId={verificationId}
-                        wsId={wsId}
-                      />
-                    )}
-                </div>
-                <Badge
-                  variant={
-                    item.release_state === 'changed' ||
-                    item.release_state === 'unavailable'
-                      ? 'destructive'
-                      : 'outline'
-                  }
-                >
-                  {t(`state.${item.release_state}`)}
-                </Badge>
-                {item.release_id &&
-                (item.release_state === 'published' ||
-                  item.release_state === 'changed' ||
-                  item.release_state === 'unavailable') ? (
-                  <Button
-                    aria-label={t('withdraw_item', { item: label })}
-                    disabled={previewBusy}
-                    onClick={() => {
-                      if (previewBusy) return;
-                      revoke.mutate(item.release_id as string);
-                    }}
-                    size="sm"
-                    variant="ghost"
-                  >
-                    {t('withdraw')}
-                  </Button>
-                ) : null}
-              </li>
+                onChanged={refresh}
+                onOpen={() =>
+                  setOpened((current) =>
+                    toggleSelection(current, item.source_id)
+                  )
+                }
+                onSelect={() =>
+                  setSelected((current) => toggleSelection(current, key))
+                }
+                onWithdraw={(releaseId) => revoke.mutate(releaseId)}
+                opened={opened.has(item.source_id)}
+                report={records.get(item.source_id)}
+                selectable={
+                  isSelectable(item) &&
+                  (ticked || selectionBlock(item, chosen, usage) === null)
+                }
+                selected={ticked}
+                verificationId={verificationId}
+                visibility={{ canViewAttendance, canViewPosts, canViewScores }}
+                wsId={wsId}
+              />
             );
           })}
         </ul>
@@ -626,9 +527,9 @@ function FamilyPreview({
       />
       <div className="flex flex-wrap items-center gap-2">
         <Button
-          disabled={chosen.length === 0 || previewBusy || recordsLoading}
+          disabled={chosen.length === 0 || previewBusy || notReady}
           onClick={() => {
-            if (previewBusy || recordsLoading || chosen.length === 0) return;
+            if (previewBusy || notReady || chosen.length === 0) return;
             publish.mutate(chosen);
           }}
         >

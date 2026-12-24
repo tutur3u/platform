@@ -379,6 +379,8 @@ function createSyntheticPortalStore() {
           error: null,
         };
       }
+      case 'staff_parent_portal_shared_copies':
+        return { data: {}, error: null };
       default:
         throw new Error(`unexpected rpc ${fn}`);
     }

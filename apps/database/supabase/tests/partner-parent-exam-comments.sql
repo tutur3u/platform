@@ -1,5 +1,5 @@
 -- Teacher comments on tests and marks, and the homework columns they sit
--- beside. Synthetic data only; rolls back.
+-- beside: who reads a comment, and when. Synthetic data only; rolls back.
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
@@ -18,26 +18,46 @@ returns text language sql volatile as $$
   select private.staff_parent_portal_comment('easy', pg_temp.pid(10), pg_temp.fam(),
     pg_temp.pid(p_actor), p_kind, pg_temp.pid(p_source), p_text)
 $$;
-create function pg_temp.publish(p_kind text, p_source integer) returns integer
+create function pg_temp.fam3() returns uuid language sql stable as $$
+  select id from private.parent_portal_verifications where link_id = pg_temp.pid(32)
+$$;
+create function pg_temp.share(p_kind text, p_source integer, p_text text, p_actor integer default 1)
+returns text language sql volatile as $$
+  select private.staff_parent_portal_share_comment('easy', pg_temp.pid(10), pg_temp.fam(),
+    pg_temp.pid(p_actor), p_kind, pg_temp.pid(p_source), p_text)
+$$;
+create function pg_temp.copies(p_scores boolean default true) returns jsonb language sql stable as $$
+  select coalesce(jsonb_agg(c.value order by c.value ->> 'comment'), '[]')
+  from jsonb_each(private.staff_parent_portal_shared_copies(
+    'easy', pg_temp.pid(10), pg_temp.fam(), p_scores, true)) c
+$$;
+create function pg_temp.publish(p_kind text, p_source integer, p_fam uuid default null) returns integer
 language sql volatile as $$
-  select private.staff_parent_portal_publish('easy', pg_temp.pid(10), pg_temp.fam(), pg_temp.pid(1),
+  select private.staff_parent_portal_publish('easy', pg_temp.pid(10), coalesce(p_fam, pg_temp.fam()), pg_temp.pid(1),
     (select jsonb_build_array(jsonb_build_object('kind', p.kind, 'id', p.source_id, 'digest', p.digest))
-     from private.staff_parent_portal_preview('easy', pg_temp.pid(10), pg_temp.fam()) p
+     from private.staff_parent_portal_preview('easy', pg_temp.pid(10), coalesce(p_fam, pg_temp.fam())) p
      where p.kind = p_kind and p.source_id = pg_temp.pid(p_source)))
 $$;
 create function pg_temp.staff_feedback(p_source integer) returns text language sql stable as $$
   select feedback from private.staff_parent_portal_preview_details(
     'easy', pg_temp.pid(10), pg_temp.fam(), true, true, true) where source_id = pg_temp.pid(p_source)
 $$;
-create function pg_temp.parent_feedback() returns jsonb language sql stable as $$
+create function pg_temp.parent_feedback(p_parent integer default 2, p_fam uuid default null) returns jsonb language sql stable as $$
   select coalesce(jsonb_agg(x -> 'feedback' order by x ->> 'title'), '[]')
-  from jsonb_array_elements(private.read_partner_parent_portal('easy', pg_temp.pid(2), pg_temp.fam()) -> 'results') x
+  from jsonb_array_elements(private.read_partner_parent_portal(
+    'easy', pg_temp.pid(p_parent), coalesce(p_fam, pg_temp.fam())) -> 'results') x
 $$;
 
-select ok(not has_function_privilege(r::name,
-  'private.staff_parent_portal_comment(text,uuid,uuid,uuid,text,uuid,text)', 'execute'), r || ' cannot comment')
-from (values ('anon'), ('authenticated')) roles(r);
-select ok(not has_table_privilege(r::name, 'private.parent_portal_exam_comments', p), r || ' cannot ' || p || ' comments')
+select ok(not has_function_privilege(r::name, f, 'execute'), r || ' cannot call ' || f)
+from (values ('anon'), ('authenticated')) roles(r)
+cross join (values ('private.staff_parent_portal_comment(text,uuid,uuid,uuid,text,uuid,text)'),
+  ('private.staff_parent_portal_share_comment(text,uuid,uuid,uuid,text,uuid,text)'),
+  ('private.staff_parent_portal_shared_copies(text,uuid,uuid,boolean,boolean)')) fns(f);
+select ok(not has_table_privilege(r::name, 'private.parent_portal_exam_comments', p), r || ' cannot ' || p || ' drafts')
+from (values ('anon', 'select'), ('authenticated', 'select'), ('service_role', 'select'),
+  ('service_role', 'insert'), ('service_role', 'update'), ('service_role', 'delete')) roles(r, p);
+select ok(not has_table_privilege(r::name, 'private.parent_portal_shared_comments', p),
+  r || ' cannot ' || p || ' shared comments')
 from (values ('anon', 'select'), ('authenticated', 'select'), ('service_role', 'insert'),
   ('service_role', 'update'), ('service_role', 'delete')) roles(r, p);
 
@@ -53,7 +73,8 @@ values (pg_temp.pid(10), pg_temp.pid(4), pg_temp.pid(11))
 on conflict (platform_user_id, ws_id) do update set virtual_user_id = excluded.virtual_user_id;
 insert into public.tulearn_parent_student_links
   (id, ws_id, parent_user_id, student_platform_user_id, student_workspace_user_id, status, accepted_at)
-values (pg_temp.pid(31), pg_temp.pid(10), pg_temp.pid(2), pg_temp.pid(4), pg_temp.pid(11), 'active', now());
+values (pg_temp.pid(31), pg_temp.pid(10), pg_temp.pid(2), pg_temp.pid(4), pg_temp.pid(11), 'active', now()),
+  (pg_temp.pid(32), pg_temp.pid(10), pg_temp.pid(3), pg_temp.pid(4), pg_temp.pid(11), 'active', now());
 insert into private.parent_portal_partners (partner, ws_id, enabled)
 values ('easy', pg_temp.pid(10), true)
 on conflict (partner) do update set ws_id = excluded.ws_id, enabled = true;
@@ -78,21 +99,52 @@ insert into public.user_indicators (user_id, indicator_id, value, created_at) va
 set local role service_role;
 select is((select status from public.put_workspace_secret_config(pg_temp.pid(10), 'ENABLE_EDUCATION', 'true')),
   'ok', 'enable education');
-select isnt(private.staff_parent_portal_verify('easy', pg_temp.pid(10), pg_temp.pid(31), pg_temp.pid(1)),
-  null, 'staff verify the family');
+select isnt(private.staff_parent_portal_verify('easy', pg_temp.pid(10), pg_temp.pid(l), pg_temp.pid(1)),
+  null, 'staff verify a parent of the same child') from (values (31), (32)) links(l);
 
 select is(pg_temp.comment('attempt', 72, 'Check your spelling'), 'Check your spelling', 'comment on a test');
 select is(pg_temp.staff_feedback(72), 'Check your spelling', 'staff see it before sharing');
 select is(pg_temp.staff_feedback(75), null, 'an uncommented mark has none');
 select is(pg_temp.parent_feedback(), '[]'::jsonb, 'the family reads nothing before the test is shared');
+select throws_ok($$select pg_temp.share('attempt', 72, 'Check your spelling')$$, 'P0002', null,
+  'a comment waits for its test to be shared');
 select is(pg_temp.publish('attempt', 72), 1, 'share the test');
+select is(pg_temp.parent_feedback(), '[null]'::jsonb, 'a mark that was never shared is not listed');
 select is(pg_temp.publish('metric', 75), 1, 'share the mark');
-select is(pg_temp.parent_feedback(), '["Check your spelling", null]'::jsonb, 'the family reads the comment');
+select is(pg_temp.publish('attempt', 72, pg_temp.fam3()), 1, 'share the test with the other parent too');
+select is(pg_temp.parent_feedback(), '[null, null]'::jsonb, 'sharing a test does not share its comment');
+
+select throws_ok($$select pg_temp.share('attempt', 72, 'Something else')$$, '40001', null,
+  'only the saved comment can be shared');
+select is(pg_temp.share('attempt', 72, 'Check your spelling'), 'Check your spelling', 'share the comment');
+select is(pg_temp.parent_feedback(), '["Check your spelling", null]'::jsonb, 'this parent reads it');
+select is(pg_temp.parent_feedback(3, pg_temp.fam3()), '[null]'::jsonb, 'the other parent does not');
+select is(pg_temp.copies(), '[{"comment":"Check your spelling"}]'::jsonb, 'staff see what this parent reads');
+select is(pg_temp.copies(false), '[]'::jsonb, 'unless they cannot see scores');
+
+select is(pg_temp.comment('attempt', 72, 'Better spelling'), 'Better spelling', 'edit the comment');
+select is(pg_temp.parent_feedback(), '["Check your spelling", null]'::jsonb, 'the parent keeps the earlier one');
+select is(pg_temp.staff_feedback(72), 'Better spelling', 'staff see the edit');
+select is(pg_temp.share('attempt', 72, 'Better spelling'), 'Better spelling', 'share the edit');
+select is(pg_temp.parent_feedback(), '["Better spelling", null]'::jsonb, 'then the parent reads it');
+select is(pg_temp.share('attempt', 72, null), null, 'stop sharing the comment');
+select is(pg_temp.parent_feedback(), '[null, null]'::jsonb, 'the parent keeps the grade only');
 select is(pg_temp.comment('metric', 75, '  Clear voice  '), 'Clear voice', 'comment on a shared mark');
-select is(pg_temp.comment('attempt', 72, 'Better spelling'), 'Better spelling', 'edit a comment');
-select is(pg_temp.parent_feedback(), '["Better spelling", "Clear voice"]'::jsonb, 'both reach the family at once');
-select is(pg_temp.comment('attempt', 72, '  '), null, 'a blank comment clears it');
-select is(pg_temp.parent_feedback(), '[null, "Clear voice"]'::jsonb, 'and the family stops reading it');
+select is(pg_temp.share('metric', 75, 'Clear voice'), 'Clear voice', 'share it');
+select is(pg_temp.comment('attempt', 72, '  '), null, 'a blank comment clears the draft');
+
+select throws_ok($$select pg_temp.share('metric', 75, 'Clear voice', 2)$$, '42501', null, 'the guardian cannot share');
+select throws_ok($$select pg_temp.share('metric', 75, 'Clear voice', 4)$$, '42501', null, 'nor can the student');
+select throws_ok($$select pg_temp.share('report', 75, 'Clear voice')$$, '22023', null, 'a report takes no comment');
+select throws_ok(format('select private.staff_parent_portal_share_comment(''easy'', %L, %L, %L, ''metric'', %L, ''x'')',
+  pg_temp.pid(99), pg_temp.fam(), pg_temp.pid(1), pg_temp.pid(75)), 'P0002', null, 'nor can another workspace');
+select is(private.staff_parent_portal_shared_copies('easy', pg_temp.pid(99), pg_temp.fam(), true, true),
+  '{}'::jsonb, 'which reads nothing shared either');
+select lives_ok($$select private.staff_parent_portal_revoke_release('easy', pg_temp.pid(10), pg_temp.fam(),
+  (select id from private.parent_portal_releases where metric_id = pg_temp.pid(75)
+     and verification_id = pg_temp.fam()), pg_temp.pid(1))$$, 'withdraw the mark');
+select is(pg_temp.publish('metric', 75), 1, 'and share it again');
+select is(pg_temp.parent_feedback(), '[null, null]'::jsonb, 'its comment has to be shared again');
 
 select throws_ok($$select pg_temp.comment('attempt', 73, 'x')$$, 'P0002', null, 'a classmate''s test is refused');
 select throws_ok($$select pg_temp.comment('report', 72, 'x')$$, '22023', null, 'only tests and marks take comments');

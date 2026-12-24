@@ -51,6 +51,7 @@
   "apps/drive/src/app/": ["apps/desktop"],
   "apps/drive/src/app/[locale]/(dashboard)/[wsId]/drive/": ["packages/ui"],
   "apps/drive/start-bridge.config": ["apps/learn"],
+  "apps/easy-learning-center-react-native/src/l10n/": ["apps/contacts"],
   "apps/external/src/app/": ["apps/desktop"],
   "apps/finance/messages/": ["packages/ui"],
   "apps/finance/src/app/": ["apps/desktop"],

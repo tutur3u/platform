@@ -69,8 +69,20 @@ selected child and opens each one with its class records.
   Staff see the exact records in the preview, and publication is refused if they
   changed since. Later edits reach parents only when the report is withdrawn and
   published again. Withdrawing a report deletes its copy.
-- **Marks** need `view_user_groups_scores`. Without it the report is published
-  without a marks section, and the preview says so.
+- **Staff rights:** a copy holds only what the person sharing it may see. Marks,
+  homework marks included, need `view_user_groups_scores`; lessons need
+  `view_user_groups_posts`; attendance needs `check_user_attendance`. The preview
+  names each part that is left out.
+- **Withdrawn grades:** withdrawing a test or mark also removes it from the
+  reports the family already has, and new reports leave it out.
+- **Staff preview:** Contacts shows the parts of a report in the order, words and
+  empty messages of the parent app, with the score change and chart drawn from
+  the reports this family can read.
+- **Approval:** a class post appears once it is approved, or once this student's
+  result on it is, because the approvals page decides on both together. When post
+  approval is on and the editor lacks `approve_posts`, changing a post puts it and
+  its results back to pending; changing one student's comment or homework puts
+  back that result only. Reports the family already has keep their copy.
 - **Preview failure:** if the records cannot be loaded, staff are told that
   publishing shares the report without them.
 - **Period:** a report without a saved period covers the calendar month of its
@@ -83,7 +95,9 @@ selected child and opens each one with its class records.
 Regression coverage:
 `apps/database/supabase/tests/partner-parent-report-records.sql`,
 `apps/web/src/app/api/v1/partners/parent-portal-reports.test.ts`,
-`apps/contacts/src/app/[locale]/[wsId]/users/parent-portal/parent-portal-client.records.test.tsx`
+`packages/users-core/src/lib/post-approval-reset.test.ts`,
+`apps/contacts/src/app/[locale]/[wsId]/users/parent-portal/parent-portal-client.records.test.tsx`,
+`apps/contacts/src/app/[locale]/[wsId]/users/parent-portal/app-wording.test.ts`
 and `apps/easy-learning-center-react-native/test/reports.test.tsx`.
 
 ### Grades and exam comments
@@ -94,10 +108,12 @@ and the teacher's comment on it.
 - **Adding a comment:** staff who hold both `view_user_groups_scores` and
   `update_user_groups_scores` write one per item in the parent portal preview,
   up to 2,000 characters. Clearing the text removes it.
-- **Visibility:** a comment reaches the family with its item. If the item is
-  already published, a saved comment shows to the family at once.
-- **In reports:** a report's saved records keep the comments as they were when
-  the report was published.
+- **Visibility:** a comment is private until staff choose **Share comment**, which
+  needs a shared item and shares it with that one parent. After an edit the
+  parent keeps the earlier text until it is shared again, and staff see **Edited,
+  not shared yet**.
+- **In reports:** a monthly report includes only shared comments. The preview
+  marks the others **Comment not shared**.
 
 Regression coverage:
 `apps/database/supabase/tests/partner-parent-exam-comments.sql`,
@@ -114,14 +130,18 @@ fully paid, the same page opens an e-receipt that the parent can share as text.
   paid amount, dates and invoice number, in the words of the printed invoice,
   with the center's `BRAND_NAME`, `BRAND_LOCATION` and `BRAND_PHONE_NUMBER`.
   The internal note, wallet, category, warehouse and staff names stay out.
-- **Read live:** amounts stay bound to what staff published, so a changed amount
-  hides the invoice until it is published again. Other details, such as the
-  description, follow later edits without a new publication.
+- **Classes:** guest and unpublished groups are left out. An ended class keeps its
+  name.
+- **Saved when shared:** the family reads a copy of the details. A changed amount
+  hides the invoice until it is shared again. Other edits leave the copy as it
+  is, and Contacts says **Details edited since sharing**. An invoice shared
+  without a copy shows its amounts and no details until it is shared again.
 - **Receipt:** needs a payment that covers the whole amount. A part payment and
   an invoice of zero have none. The payment date is left out if the center did
   not record it. The receipt says that it is not a tax (VAT) invoice.
 - **Staff preview:** **Show invoice details** on the parent portal page shows
-  exactly what the family reads. It needs `view_invoices`.
+  exactly what the family reads, and **Show e-receipt** the text a parent can
+  share. Both need `view_invoices`.
 - **Exceptions:** only the React Native parent app opens invoices.
 
 Regression coverage:
@@ -140,7 +160,8 @@ there, and messages from staff.
   Items published together share one notice per child and type. Withdrawing an
   item removes its notice; publishing a correction marks it as updated.
 - **Messages:** **Messages** on the parent portal page sends one text to every
-  verified family and shows how many have read it. It needs the same permissions
+  verified family and shows how many have read it. Before sending, a confirmation
+  shows how many families get it and what they will see. It needs the same permissions
   as the page. A workspace can send 10 a day. Withdrawing a message removes it
   from the app; an alert already on a phone stays.
 - **Kept for 180 days,** at most the newest 50 per parent account.
@@ -252,7 +273,8 @@ occurrence. Use the Contacts web schedule editor for changes to a series.
 
 Open a group row's actions and choose **Group posts** if you have permission to view
 group posts. Editing also requires group-post update permission. Saving a post
-updates its text and preserves its approval state. It does not change messages
+updates its text. It keeps its approval state unless post approval is on and you
+cannot approve posts; then it waits for approval again. It does not change messages
 that were already sent. If a save cannot be confirmed, refresh before editing
 again. The mobile session-editor, group-posts, and CRM workspace tests cover
 these flows.

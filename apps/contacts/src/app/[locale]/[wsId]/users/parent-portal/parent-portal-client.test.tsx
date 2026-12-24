@@ -148,12 +148,7 @@ describe('ParentPortalClient staff flow', () => {
 
     // 2. Tick the changed invoice; first publish hits 409 stale and clears selection.
     fireEvent.click(checkboxes[1] as HTMLElement);
-    expect(
-      screen.getByRole('button', { name: 'publish_selected:{"count":1}' })
-    ).not.toBeDisabled();
-    fireEvent.click(
-      screen.getByRole('button', { name: 'publish_selected:{"count":1}' })
-    );
+    fireEvent.click(await readyToPublish(1));
 
     await waitFor(() => {
       expect(mocks.toastError).toHaveBeenCalledWith('preview_stale');
@@ -349,6 +344,9 @@ describe('ParentPortalClient paging, eligibility and capacity', () => {
     renderClient();
 
     fireEvent.click(await screen.findByRole('button', { name: 'open' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'records.show' })
+    );
     expect(await screen.findByText('Great progress')).toBeInTheDocument();
     expect(screen.getByText('Well done')).toBeInTheDocument();
     expect(

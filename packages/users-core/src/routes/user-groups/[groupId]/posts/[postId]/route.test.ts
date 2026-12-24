@@ -8,6 +8,13 @@ const mocks = vi.hoisted(() => ({
   resolveWorkspaceId: vi.fn(),
 }));
 
+const resets = vi.hoisted(() => ({ check: vi.fn(), post: vi.fn() }));
+vi.mock('../../../../../lib/post-approval-reset', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  withCheckApprovalReset: resets.check,
+  withPostApprovalReset: resets.post,
+}));
+
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: mocks.createAdminClient,
 }));
@@ -52,6 +59,7 @@ function adminClient() {
 describe('Contacts-compatible user group post mutations', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resets.post.mockImplementation(async (_db, _scope, patch) => patch);
     mocks.resolveWorkspaceId.mockResolvedValue(WS_ID);
     mocks.getPermissions.mockResolvedValue({ withoutPermission: () => false });
     mocks.hasPost.mockResolvedValue(true);
@@ -128,5 +136,41 @@ describe('Contacts-compatible user group post mutations', () => {
     expect(response.status).toBe(403);
     expect(withoutPermission).toHaveBeenCalledWith('delete_user_groups_posts');
     expect(mocks.createAdminClient).not.toHaveBeenCalled();
+  });
+
+  it('saves the reset of an editor who cannot approve posts', async () => {
+    const { client, update } = adminClient();
+    mocks.createAdminClient.mockResolvedValue(client);
+    mocks.getPermissions.mockResolvedValue({
+      withoutPermission: (name: string) => name === 'approve_posts',
+    });
+    resets.post.mockResolvedValue({
+      notes: 'New',
+      post_approval_status: 'PENDING',
+    });
+    const put = () =>
+      PUT(
+        new Request('https://contacts.tuturuuu.com/api/posts', {
+          body: JSON.stringify({ notes: 'New' }),
+          method: 'PUT',
+        }),
+        routeParams
+      );
+
+    expect((await put()).status).toBe(200);
+    expect(resets.post).toHaveBeenCalledWith(
+      client,
+      { canApprove: false, postId: POST_ID, wsId: WS_ID },
+      { notes: 'New' }
+    );
+    expect(update).toHaveBeenCalledExactlyOnceWith({
+      notes: 'New',
+      post_approval_status: 'PENDING',
+    });
+
+    resets.post.mockRejectedValue(new Error('unavailable'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await put()).status).toBe(500);
+    expect(update).toHaveBeenCalledOnce();
   });
 });

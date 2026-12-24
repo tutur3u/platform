@@ -1,10 +1,22 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { afterEach, expect, it, vi } from 'vitest';
+import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { DELETE, PUT } from './route';
 
 vi.mock('@tuturuuu/supabase/next/auth-session-user', () => ({
   resolveAuthenticatedSessionUser: vi.fn(),
 }));
+
+const checkReset = vi.hoisted(() =>
+  vi.fn(async (_db: unknown, _scope: unknown, checks: object[]) => checks)
+);
+vi.mock(
+  '@tuturuuu/users-core/lib/post-approval-reset',
+  async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    withCheckApprovalReset: checkReset,
+  })
+);
 
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: vi.fn(),
@@ -152,5 +164,53 @@ it('keeps delete failure diagnostics on one line', async () => {
   expect(log).toHaveBeenCalledExactlyOnceWith(
     '[DELETE /api/v1/workspaces/workspace/user-groups/group/group-checks/post] Error clearing checks:',
     'Databasereturnedan error'
+  );
+});
+
+it('puts a changed check back to pending when the editor cannot approve', async () => {
+  const upsert = vi.fn().mockResolvedValue({ error: null });
+  const from = vi.fn((table: string) =>
+    table === 'user_group_posts'
+      ? {
+          select: () => ({
+            eq: vi.fn().mockReturnThis(),
+            maybeSingle: async () => allowedPost,
+          }),
+        }
+      : { upsert }
+  );
+  vi.mocked(createAdminClient).mockResolvedValue({
+    schema: () => ({ from }),
+  } as unknown as Awaited<ReturnType<typeof createAdminClient>>);
+  vi.mocked(getPermissions).mockResolvedValueOnce({
+    withoutPermission: (name: string) => name === 'approve_posts',
+  } as unknown as Awaited<ReturnType<typeof getPermissions>>);
+  checkReset.mockImplementationOnce(async (_db, _scope, checks) =>
+    checks.map((item) => ({ ...item, reset_approval: true }))
+  );
+
+  const response = await PUT(
+    new Request('http://localhost', {
+      method: 'PUT',
+      body: JSON.stringify([check]),
+    }),
+    {
+      params: Promise.resolve({
+        wsId: 'workspace',
+        groupId: 'group',
+        postId: 'post',
+      }),
+    }
+  );
+
+  expect(response.status).toBe(200);
+  expect(checkReset).toHaveBeenLastCalledWith(
+    expect.anything(),
+    { canApprove: false, postId: 'post', wsId: 'workspace' },
+    [{ ...check, notes: null, post_id: 'post' }]
+  );
+  expect(upsert).toHaveBeenCalledExactlyOnceWith(
+    [expect.objectContaining({ approval_status: 'PENDING', user_id: userId })],
+    { onConflict: 'post_id,user_id' }
   );
 });

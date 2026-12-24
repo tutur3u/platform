@@ -25,6 +25,8 @@ const base = ['manage_users', 'view_users_private_info'];
 const reports = 'view_user_groups_reports';
 const scores = 'view_user_groups_scores';
 const invoices = 'view_invoices';
+const posts = 'view_user_groups_posts';
+const attendance = 'check_user_attendance';
 
 function allow(...granted: string[]) {
   deps.getPermissions.mockResolvedValue({
@@ -260,13 +262,18 @@ describe('staff parent portal class records', () => {
     verificationId: familyId,
     reportId: sourceId,
   } as const;
+  const heading = {
+    className: 'English A2',
+    periodStart: '2026-11-01',
+    periodEnd: '2026-11-30',
+  };
   const saved = {
+    ...heading,
     saved: false,
     digest,
+    reports: [{ ...heading, id: releaseId, score: '8.5' }],
     records: {
-      className: 'English A2',
-      periodStart: '2026-11-01',
-      periodEnd: '2026-11-30',
+      ...heading,
       attendance: { present: 1, late: 0, absent: 0 },
       lessons: [],
       marks: null,
@@ -277,8 +284,8 @@ describe('staff parent portal class records', () => {
     vi.resetAllMocks();
   });
 
-  it('previews records without marks for staff who cannot see scores', async () => {
-    allow(...base, reports);
+  it('previews records only as far as the staff member may see', async () => {
+    allow(...base, reports, posts);
     deps.rpc.mockResolvedValue({ data: saved, error: null });
     const res = await call(records);
     expect(res.status).toBe(200);
@@ -291,6 +298,8 @@ describe('staff parent portal class records', () => {
         p_verification_id: familyId,
         p_report_id: sourceId,
         p_include_scores: false,
+        p_include_posts: true,
+        p_include_attendance: false,
       }
     );
   });
@@ -302,11 +311,21 @@ describe('staff parent portal class records', () => {
   });
 
   it.each([
-    ['with', [reports, scores], true],
-    ['without', [reports], false],
+    [
+      [reports, scores, posts, attendance],
+      [true, true, true],
+    ],
+    [
+      [reports, posts],
+      [false, true, false],
+    ],
+    [
+      [reports, attendance],
+      [false, false, true],
+    ],
   ])(
-    'decides marks from permissions when publishing %s scores',
-    async (_name, granted, includeMarks) => {
+    'shares class records only as far as %j allow',
+    async (granted, [includeScores, includePosts, includeAttendance]) => {
       allow(...base, ...granted);
       deps.rpc.mockResolvedValue({ data: 1, error: null });
       const item = {
@@ -318,19 +337,19 @@ describe('staff parent portal class records', () => {
       const res = await call(publish, JSON.stringify({ items: [item] }));
       expect(res.status).toBe(200);
       expect(deps.rpc.mock.calls[0]?.[1]).toMatchObject({
-        p_items: [{ ...item, includeMarks }],
+        p_items: [{ ...item, includeScores, includePosts, includeAttendance }],
       });
     }
   );
 
-  it('refuses a request that chooses marks itself', async () => {
+  it('refuses a request that chooses its own rights', async () => {
     allow(...base, reports);
     const item = {
       kind: 'report',
       id: sourceId,
       digest,
       recordsDigest: digest,
-      includeMarks: true,
+      includeScores: true,
     };
     const res = await call(publish, JSON.stringify({ items: [item] }));
     expect(res.status).toBe(400);
@@ -363,9 +382,10 @@ describe('staff parent portal invoice details', () => {
 
   it('shows staff what the family reads, and nothing unreviewed', async () => {
     allow(...base, 'view_invoices');
-    deps.rpc.mockResolvedValueOnce({ data: details, error: null });
+    const data = { current: details, digest, shared: null };
+    deps.rpc.mockResolvedValueOnce({ data, error: null });
     const res = await call(invoice);
-    expect(await res.json()).toEqual(details);
+    expect(await res.json()).toEqual(data);
     expect(deps.rpc).toHaveBeenCalledWith('staff_parent_portal_invoice', {
       p_partner: 'easy',
       p_ws_id: wsId,
@@ -373,10 +393,25 @@ describe('staff parent portal invoice details', () => {
       p_invoice_id: sourceId,
     });
     deps.rpc.mockResolvedValueOnce({
-      data: { ...details, note: 'internal' },
+      data: { ...data, current: { ...details, note: 'internal' } },
       error: null,
     });
     expect((await call(invoice)).status).toBe(503);
+  });
+
+  it('shares the details staff previewed, and only with an invoice', async () => {
+    allow(...base, invoices, reports);
+    deps.rpc.mockResolvedValue({ data: 1, error: null });
+    const sent = { id: sourceId, digest, detailsDigest: digest };
+    const items = [
+      { ...sent, kind: 'invoice' },
+      { ...sent, kind: 'report' },
+    ];
+    expect((await call(publish, JSON.stringify({ items }))).status).toBe(200);
+    expect(deps.rpc.mock.calls[0]?.[1].p_items).toEqual([
+      { ...sent, kind: 'invoice' },
+      { kind: 'report', id: sourceId, digest },
+    ]);
   });
 
   it('refuses invoices to staff who cannot see them', async () => {
@@ -422,9 +457,75 @@ describe('staff parent portal comments', () => {
       400,
     ],
     ['no extra fields', [scores, edit], { ...body, actor: staff.id }, 400],
+    ['score editing to share', [scores], { ...body, action: 'share' }, 403],
+    [
+      'the text that is shared',
+      [scores, edit],
+      { ...body, comment: '', action: 'share' },
+      400,
+    ],
   ])('requires %s', async (_name, granted, payload, status) => {
     allow(...base, ...granted);
     expect((await call(comment, JSON.stringify(payload))).status).toBe(status);
     expect(deps.rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ ...body, action: 'share' }, 'Well read'],
+    [{ kind: 'attempt', id: sourceId, action: 'stop_sharing' }, null],
+  ])('changes what one parent reads for %j', async (payload, shared) => {
+    allow(...base, scores, edit);
+    deps.rpc.mockResolvedValue({ data: shared, error: null });
+    const res = await call(comment, JSON.stringify(payload));
+    expect(await res.json()).toEqual({ comment: shared });
+    expect(deps.rpc).toHaveBeenCalledWith('staff_parent_portal_share_comment', {
+      p_partner: 'easy',
+      p_ws_id: wsId,
+      p_verification_id: familyId,
+      p_actor: staff.id,
+      p_kind: 'attempt',
+      p_source_id: sourceId,
+      p_comment: shared,
+    });
+  });
+
+  it('tells staff what the family reads beside each shared item', async () => {
+    allow(...base, scores, invoices);
+    const invoiceRelease = '7a000000-0000-4000-8000-000000000007';
+    deps.rpc.mockResolvedValueOnce({
+      data: [
+        { ...row('attempt'), release_id: releaseId, feedback: 'Edited' },
+        { ...row('invoice'), release_id: invoiceRelease },
+        row('metric'),
+      ],
+      error: null,
+    });
+    deps.rpc.mockResolvedValueOnce({
+      data: {
+        [releaseId]: { comment: 'Well read' },
+        [invoiceRelease]: { details: 'edited' },
+      },
+      error: null,
+    });
+    const { items } = await (await call(preview)).json();
+    expect(items).toMatchObject([
+      {
+        feedback: 'Edited',
+        shared_comment: 'Well read',
+        shared_details: null,
+      },
+      { shared_comment: null, shared_details: 'edited' },
+      { shared_comment: null, shared_details: null },
+    ]);
+    expect(deps.rpc).toHaveBeenLastCalledWith(
+      'staff_parent_portal_shared_copies',
+      {
+        p_partner: 'easy',
+        p_ws_id: wsId,
+        p_verification_id: familyId,
+        p_include_scores: true,
+        p_include_invoices: true,
+      }
+    );
   });
 });

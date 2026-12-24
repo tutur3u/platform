@@ -6,6 +6,7 @@ import {
 } from '@tuturuuu/utils/constants';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { withPostApprovalReset } from '../../../../../lib/post-approval-reset';
 import { HomeworkItemsSchema } from '../../../../../lib/post-homework';
 import { revalidateUserGroupCache } from '../../../../../lib/user-groups/revalidate';
 import { getUserGroupRoutePermissions } from '../../../../../lib/user-groups/route-auth';
@@ -90,7 +91,7 @@ async function resolveScopedPost(
     };
   }
 
-  return { groupId, ok: true as const, postId, sbAdmin, wsId };
+  return { groupId, ok: true as const, permissions, postId, sbAdmin, wsId };
 }
 
 export async function PUT(req: Request, { params }: Params) {
@@ -116,10 +117,33 @@ export async function PUT(req: Request, { params }: Params) {
   );
   if (!scoped.ok) return scoped.response;
 
+  let changes: Awaited<ReturnType<typeof withPostApprovalReset>>;
+  try {
+    changes = await withPostApprovalReset(
+      scoped.sbAdmin,
+      {
+        canApprove: !scoped.permissions.withoutPermission('approve_posts'),
+        postId: scoped.postId,
+        wsId: scoped.wsId,
+      },
+      parsedBody.data
+    );
+  } catch (error) {
+    console.error('Error resetting post approval', {
+      error,
+      postId: scoped.postId,
+      wsId: scoped.wsId,
+    });
+    return NextResponse.json(
+      { message: 'Error updating workspace user group post' },
+      { status: 500 }
+    );
+  }
+
   const { data: updated, error } = await scoped.sbAdmin
     .schema('private')
     .from('user_group_posts')
-    .update(parsedBody.data)
+    .update(changes)
     .eq('id', scoped.postId)
     .eq('group_id', scoped.groupId)
     .select('id')

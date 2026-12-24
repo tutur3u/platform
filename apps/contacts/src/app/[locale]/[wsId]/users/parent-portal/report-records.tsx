@@ -1,239 +1,246 @@
 'use client';
 
-import { useQueries } from '@tanstack/react-query';
-import { Button } from '@tuturuuu/ui/button';
+import { Badge } from '@tuturuuu/ui/badge';
 import { useLocale, useTranslations } from 'next-intl';
-import type { ReactNode } from 'react';
-import {
-  type ParentPortalPreviewItem,
-  type ParentPortalReportRecords,
-  previewParentPortalReportRecords,
+import type { CSSProperties } from 'react';
+import type {
+  ParentPortalPreviewItem,
+  ParentPortalRecords,
+  ParentPortalReportRecords,
 } from './api';
+import { formatPeriod, formatShortDay } from './days';
+import type { ReportState } from './item-previews';
 import { LoadingRows } from './loading-rows';
+import { PreviewError, PreviewSection } from './preview-parts';
+import { ReportLesson } from './report-lesson';
+import { scoreHistory } from './score-history';
 
-export type RecordsState =
-  | { status: 'loading' }
-  | { status: 'error'; retry: () => void }
-  | { status: 'ready'; preview: ParentPortalReportRecords };
+/** What this staff member may see of a report's class records. */
+export type RecordsVisibility = {
+  canViewAttendance: boolean;
+  canViewPosts: boolean;
+  canViewScores: boolean;
+};
 
-/**
- * Class records of the ticked or opened reports, keyed by report. They load on
- * demand because one page can list a hundred reports.
- */
-export function useReportRecords(
-  wsId: string,
-  verificationId: string,
-  items: ParentPortalPreviewItem[]
-) {
-  const queries = useQueries({
-    queries: items.map((item) => ({
-      // Under the 'preview' key, so every refresh of the list drops it too.
-      queryKey: [
-        'parent-portal',
-        wsId,
-        'preview',
-        verificationId,
-        'records',
-        item.source_id,
-        item.digest,
-        item.release_state,
-      ],
-      queryFn: () =>
-        previewParentPortalReportRecords(wsId, verificationId, item.source_id),
-      retry: false,
-    })),
-  });
-  return new Map<string, RecordsState>(
-    items.map((item, index) => {
-      const query = queries[index];
-      if (query?.data) {
-        return [item.source_id, { status: 'ready', preview: query.data }];
-      }
-      if (query?.isError && !query.isFetching) {
-        return [
-          item.source_id,
-          { status: 'error', retry: () => void query.refetch() },
-        ];
-      }
-      return [item.source_id, { status: 'loading' }];
-    })
-  );
-}
-
-/** What the family receives with one report, as staff preview it. */
-export function ReportRecords({ state }: { state: RecordsState }) {
-  const t = useTranslations('parent-portal');
-  const locale = useLocale();
-  if (state.status === 'loading') {
-    return <LoadingRows srLabel={t('records.loading')} />;
-  }
-  if (state.status === 'error') {
-    return (
-      <div className="flex flex-wrap items-center gap-2" role="alert">
-        <p className="text-destructive text-xs">{t('records.failed')}</p>
-        <Button onClick={state.retry} size="sm" variant="outline">
-          {t('records.retry')}
-        </Button>
-      </div>
-    );
-  }
-  const { records } = state.preview;
-  if (!records) {
-    return <p className="text-muted-foreground text-xs">{t('records.none')}</p>;
-  }
-  const formatter = new Intl.DateTimeFormat(locale, {
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'UTC',
-  });
-  // Dates are calendar days, so they are read and shown in one fixed zone.
-  const day = (value: string) =>
-    formatter.format(new Date(`${value}T00:00:00Z`));
-  return (
-    <div className="space-y-3 border-l pl-3 text-sm">
-      <p className="text-muted-foreground text-xs">
-        {t('records.period', {
-          start: day(records.periodStart),
-          end: day(records.periodEnd),
-        })}
-        {' · '}
-        {t('records.attendance', records.attendance)}
-      </p>
-      <RecordsGroup
-        empty={records.lessons.length === 0 ? t('records.empty') : null}
-        title={t('records.lessons')}
-      >
-        {records.lessons.map((lesson, index) => (
-          <RecordsRow
-            date={lesson.date}
-            day={day(lesson.date)}
-            key={`${lesson.date}-${index}`}
-            title={lesson.title ?? t('records.untitled_lesson')}
-            value={lesson.status && t(`records.status.${lesson.status}`)}
-          >
-            <Detail text={lesson.summary} />
-            <Detail label={t('feedback')} text={lesson.feedback} />
-            {(lesson.homework.length > 0 ||
-              lesson.homeworkCompleted !== null) && (
-              <p className="mt-1 text-xs">
-                <span className="font-medium">{t('records.homework')}</span>
-                {lesson.homework.length === 0 &&
-                  `: ${t(lesson.homeworkCompleted ? 'records.done' : 'records.not_done')}`}
-              </p>
-            )}
-            {lesson.homework.length > 0 && (
-              <ul className="text-muted-foreground text-xs">
-                {lesson.homework.map((item, position) => (
-                  <li
-                    className="flex justify-between gap-3"
-                    key={`${item.title}-${position}`}
-                  >
-                    <span className="min-w-0 wrap-anywhere">{item.title}</span>
-                    <span className="shrink-0">
-                      {[
-                        t(
-                          item.completed === null
-                            ? 'records.not_checked'
-                            : item.completed
-                              ? 'records.done'
-                              : 'records.not_done'
-                        ),
-                        item.score !== null &&
-                          item.maxScore !== null &&
-                          `${item.score}/${item.maxScore}`,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </RecordsRow>
-        ))}
-      </RecordsGroup>
-      <RecordsGroup
-        empty={
-          records.marks === null
-            ? t('records.marks_hidden')
-            : records.marks.length === 0
-              ? t('records.empty')
-              : null
-        }
-        title={t('records.marks')}
-      >
-        {(records.marks ?? []).map((mark, index) => (
-          <RecordsRow
-            date={mark.date}
-            day={day(mark.date)}
-            key={`${mark.date}-${index}`}
-            title={mark.name}
-            // A unit such as "/10" belongs to the number; a word does not.
-            value={`${mark.value}${/^[/%]/.test(mark.unit ?? '/') ? '' : ' '}${mark.unit ?? ''}`}
-          >
-            <Detail text={mark.feedback} />
-          </RecordsRow>
-        ))}
-      </RecordsGroup>
-    </div>
-  );
-}
-
-function RecordsGroup({
-  children,
-  empty,
-  title,
+/** One report with the content and order the family reads in the app. */
+export function ReportRecords({
+  item,
+  state,
+  visibility,
 }: {
-  children: ReactNode;
-  /** Said instead of a list when there is nothing to list. */
-  empty: string | null;
-  title: string;
+  item: ParentPortalPreviewItem;
+  state: ReportState;
+  visibility: RecordsVisibility;
 }) {
+  const t = useTranslations('parent-portal');
   return (
-    <div>
-      <p className="font-medium">{title}</p>
-      {empty ? (
-        <p className="text-muted-foreground text-xs">{empty}</p>
+    <div className="space-y-4 border-l pl-3 text-sm">
+      {state.status === 'ready' && (
+        <Heading item={item} preview={state.preview} />
+      )}
+      {item.result && (
+        <PreviewSection title={t('records.overview')}>
+          <p className="wrap-anywhere whitespace-pre-wrap">{item.result}</p>
+        </PreviewSection>
+      )}
+      {item.feedback && (
+        <PreviewSection title={t('records.teacher_comment')}>
+          <p className="wrap-anywhere whitespace-pre-wrap">{item.feedback}</p>
+        </PreviewSection>
+      )}
+      {state.status === 'loading' ? (
+        <LoadingRows srLabel={t('records.loading')} />
+      ) : state.status === 'error' ? (
+        <PreviewError onRetry={state.retry}>{t('records.failed')}</PreviewError>
+      ) : state.preview.records ? (
+        <Records records={state.preview.records} visibility={visibility} />
       ) : (
-        <ul className="mt-1 space-y-2">{children}</ul>
+        <p className="text-muted-foreground">{t('records.none')}</p>
       )}
     </div>
   );
 }
 
-function RecordsRow({
-  children,
-  date,
-  day,
-  title,
-  value,
+function Heading({
+  item,
+  preview,
 }: {
-  children: ReactNode;
-  date: string;
-  day: string;
-  title: string;
-  value: string | null;
+  item: ParentPortalPreviewItem;
+  preview: ParentPortalReportRecords;
 }) {
+  const t = useTranslations('parent-portal');
+  const locale = useLocale();
+  const { className, periodEnd, periodStart } = preview;
+  const { change, scores } = scoreHistory(
+    preview.reports,
+    { className, periodEnd, periodStart, score: item.grade },
+    item.release_id
+  );
   return (
-    <li className="flex gap-3">
-      <time className="w-16 shrink-0 text-muted-foreground" dateTime={date}>
-        {day}
-      </time>
-      <div className="min-w-0 flex-1">
-        <p className="wrap-anywhere">{title}</p>
-        {children}
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <p className="wrap-anywhere font-medium">
+          {[formatPeriod(preview, locale), className]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+        {item.grade && (
+          <p>
+            {t('records.overall_score')}:{' '}
+            <span className="font-medium tabular-nums">{item.grade}</span>
+            {change && (
+              <span className="text-muted-foreground">
+                {' · '}
+                {t(
+                  change.by > 0
+                    ? 'records.score_up'
+                    : change.by < 0
+                      ? 'records.score_down'
+                      : 'records.score_same',
+                  {
+                    by: String(Math.abs(change.by)),
+                    month: formatPeriod(change.from, locale, 'inline'),
+                  }
+                )}
+              </span>
+            )}
+          </p>
+        )}
       </div>
-      {value && <span className="shrink-0">{value}</span>}
-    </li>
+      <ScoreTrend scores={scores.slice(-6)} />
+    </div>
   );
 }
 
-function Detail({ label, text }: { label?: string; text: string | null }) {
-  if (!text) return null;
+/** Overall scores of the class, once there are two to compare. */
+function ScoreTrend({
+  scores,
+}: {
+  scores: ReturnType<typeof scoreHistory>['scores'];
+}) {
+  const t = useTranslations('parent-portal');
+  const locale = useLocale();
+  const top = Math.max(...scores.map(({ score }) => score));
+  if (scores.length < 2 || top <= 0) return null;
   return (
-    <p className="whitespace-pre-wrap wrap-anywhere text-muted-foreground text-xs">
-      {label && <span className="font-medium text-foreground">{label}: </span>}
-      {text}
-    </p>
+    <div className="space-y-2">
+      <p className="font-medium">{t('records.score_trend')}</p>
+      <ol className="flex items-start gap-2">
+        {scores.map(({ report, score }, index) => (
+          <li
+            className="flex max-w-16 flex-1 flex-col items-center gap-1 text-xs"
+            key={`${report.periodStart}-${index}`}
+          >
+            <span className="tabular-nums">{report.score}</span>
+            <span className="flex h-16 w-full items-end">
+              <span
+                className={`h-(--score-height) min-h-1 w-full rounded-t-sm ${index === scores.length - 1 ? 'bg-primary' : 'bg-muted-foreground/40'}`}
+                // From zero, so heights compare fairly.
+                style={
+                  {
+                    '--score-height': `${(score / top) * 100}%`,
+                  } as CSSProperties
+                }
+              />
+            </span>
+            <span className="text-center text-muted-foreground">
+              {formatPeriod(report, locale, 'short')}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function Records({
+  records,
+  visibility,
+}: {
+  records: ParentPortalRecords;
+  visibility: RecordsVisibility;
+}) {
+  const t = useTranslations('parent-portal');
+  const { attendance, lessons, marks } = records;
+  const total = attendance
+    ? attendance.present + attendance.late + attendance.absent
+    : 0;
+  const hidden = [
+    !visibility.canViewAttendance && t('records.attendance_hidden'),
+    !visibility.canViewPosts && t('records.posts_hidden'),
+    !visibility.canViewScores && t('records.marks_hidden'),
+  ].filter(Boolean);
+  return (
+    <>
+      {attendance && total > 0 && (
+        <PreviewSection
+          title={t('records.attendance')}
+          value={t('records.attended_of', {
+            attended: attendance.present + attendance.late,
+            total,
+          })}
+        >
+          <p>{t('records.attendance_counts', attendance)}</p>
+        </PreviewSection>
+      )}
+      {lessons.length > 0 && (
+        <PreviewSection title={t('records.lessons')}>
+          <ul className="divide-y">
+            {lessons.map((lesson, index) => (
+              <ReportLesson key={`${lesson.date}-${index}`} lesson={lesson} />
+            ))}
+          </ul>
+        </PreviewSection>
+      )}
+      {marks && marks.length > 0 && (
+        <PreviewSection title={t('records.marks')}>
+          <ul className="space-y-2">
+            {marks.map((mark, index) => (
+              <Mark key={`${mark.date}-${index}`} mark={mark} />
+            ))}
+          </ul>
+        </PreviewSection>
+      )}
+      {total === 0 && lessons.length === 0 && !marks?.length && (
+        <p className="text-muted-foreground">{t('records.empty')}</p>
+      )}
+      {hidden.length > 0 && (
+        <p className="text-muted-foreground text-xs">{hidden.join(' ')}</p>
+      )}
+    </>
+  );
+}
+
+function Mark({
+  mark,
+}: {
+  mark: NonNullable<ParentPortalRecords['marks']>[number];
+}) {
+  const t = useTranslations('parent-portal');
+  const locale = useLocale();
+  const day = formatShortDay(mark.date, locale);
+  // A unit such as "/10" belongs to the number; a word does not.
+  const unit = mark.unit && (/^[/%]/.test(mark.unit) ? '' : ' ') + mark.unit;
+  return (
+    <li>
+      <div className="flex justify-between gap-3">
+        <div className="min-w-0">
+          <p className="wrap-anywhere">{mark.name}</p>
+          <p className="text-muted-foreground text-xs">
+            {mark.kind === 'test' ? `${t('records.test')} · ${day}` : day}
+          </p>
+        </div>
+        <p className="shrink-0 font-medium tabular-nums">
+          {mark.value}
+          {unit}
+        </p>
+      </div>
+      {mark.feedback && (
+        <p className="wrap-anywhere whitespace-pre-wrap">{mark.feedback}</p>
+      )}
+      {mark.commentNotShared && (
+        <Badge variant="outline">{t('records.comment_not_shared')}</Badge>
+      )}
+    </li>
   );
 }

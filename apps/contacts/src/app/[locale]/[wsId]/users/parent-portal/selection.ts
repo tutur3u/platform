@@ -8,16 +8,25 @@ import type {
 export const PUBLISH_BATCH_LIMIT = 100;
 
 /**
- * Items staff may (re)publish. Published items are already visible; a changed
+ * Items staff may (re)publish. Published items are already visible, but an
+ * invoice whose details the family lacks or has an older copy of can be shared
+ * again; a changed
  * item stays hidden from the family until staff deliberately re-publish it. An
  * unavailable item's source or family is not eligible, so it can only be
  * withdrawn.
  */
 export function selectableItems(items: ParentPortalPreviewItem[]) {
-  return items.filter(
-    (item) =>
-      item.release_state !== 'published' && item.release_state !== 'unavailable'
-  );
+  return items.filter(isSelectable);
+}
+
+export function isSelectable(item: ParentPortalPreviewItem) {
+  if (item.release_state === 'published') {
+    return (
+      item.kind === 'invoice' &&
+      (item.shared_details === 'edited' || item.shared_details === 'missing')
+    );
+  }
+  return item.release_state !== 'unavailable';
 }
 
 export function toggleSelection(current: Set<string>, id: string) {

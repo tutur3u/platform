@@ -20507,6 +20507,33 @@ export type Database = {
           },
         ];
       };
+      parent_portal_invoice_copies: {
+        Row: {
+          details: NonNullable<Json>;
+          release_id: string;
+          saved_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          details: NonNullable<Json>;
+          release_id: string;
+          saved_at?: string;
+        };
+        Update: {
+          details?: NonNullable<Json>;
+          release_id?: string;
+          saved_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'parent_portal_invoice_copies_release_id_fkey';
+            columns: ['release_id'];
+            isOneToOne: true;
+            referencedRelation: 'parent_portal_releases';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       parent_portal_notices: {
         Row: {
           announcement_id: string | null;
@@ -20726,6 +20753,36 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: 'parent_portal_report_records_release_id_fkey';
+            columns: ['release_id'];
+            isOneToOne: true;
+            referencedRelation: 'parent_portal_releases';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      parent_portal_shared_comments: {
+        Row: {
+          comment: string;
+          release_id: string;
+          shared_at: string;
+          shared_by: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          comment: string;
+          release_id: string;
+          shared_at?: string;
+          shared_by: string;
+        };
+        Update: {
+          comment?: string;
+          release_id?: string;
+          shared_at?: string;
+          shared_by?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'parent_portal_shared_comments_release_id_fkey';
             columns: ['release_id'];
             isOneToOne: true;
             referencedRelation: 'parent_portal_releases';
@@ -37143,11 +37200,7 @@ export type Database = {
         Returns: Json;
       };
       parent_portal_build_report_records: {
-        Args: {
-          p_include_marks: boolean;
-          p_report_id: string;
-          p_student_id: string;
-        };
+        Args: { p_report_id: string; p_verification_id: string };
         Returns: Json;
       };
       parent_portal_family_ready: {
@@ -37166,8 +37219,21 @@ export type Database = {
         Args: { p_grade: string; p_title: string };
         Returns: string;
       };
+      parent_portal_limit_records: {
+        Args: {
+          p_attendance: boolean;
+          p_posts: boolean;
+          p_records: Json;
+          p_scores: boolean;
+        };
+        Returns: Json;
+      };
       parent_portal_link_ready: {
         Args: { p_link_id: string; p_ws_id: string };
+        Returns: boolean;
+      };
+      parent_portal_mark_withdrawn: {
+        Args: { p_source_id: string; p_verification_id: string };
         Returns: boolean;
       };
       parent_portal_partner_state: {
@@ -37201,6 +37267,14 @@ export type Database = {
           id: string;
           is_read: boolean;
         }[];
+      };
+      parent_portal_visible_records: {
+        Args: {
+          p_for_staff: boolean;
+          p_records: Json;
+          p_verification_id: string;
+        };
+        Returns: Json;
       };
       parley_runtime_ready: {
         Args: Record<PropertyKey, never>;
@@ -39159,6 +39233,8 @@ export type Database = {
       };
       staff_parent_portal_report_records: {
         Args: {
+          p_include_attendance: boolean;
+          p_include_posts: boolean;
           p_include_scores: boolean;
           p_partner: string;
           p_report_id: string;
@@ -39185,6 +39261,28 @@ export type Database = {
           p_ws_id: string;
         };
         Returns: undefined;
+      };
+      staff_parent_portal_share_comment: {
+        Args: {
+          p_actor: string;
+          p_comment: string;
+          p_kind: string;
+          p_partner: string;
+          p_source_id: string;
+          p_verification_id: string;
+          p_ws_id: string;
+        };
+        Returns: string;
+      };
+      staff_parent_portal_shared_copies: {
+        Args: {
+          p_include_invoices: boolean;
+          p_include_scores: boolean;
+          p_partner: string;
+          p_verification_id: string;
+          p_ws_id: string;
+        };
+        Returns: Json;
       };
       staff_parent_portal_verify: {
         Args: {

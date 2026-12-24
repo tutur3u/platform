@@ -11,6 +11,13 @@ const mocks = vi.hoisted(() => ({
   upsert: vi.fn(),
 }));
 
+const resets = vi.hoisted(() => ({ check: vi.fn(), post: vi.fn() }));
+vi.mock('../../../../lib/post-approval-reset', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  withCheckApprovalReset: resets.check,
+  withPostApprovalReset: resets.post,
+}));
+
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: mocks.createAdminClient,
 }));
@@ -41,6 +48,7 @@ const ACTOR_ID = '55555555-5555-4555-8555-555555555555';
 describe('shared group-check collection route', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resets.check.mockImplementation(async (_db, _scope, checks) => checks);
     const membershipQuery = {
       select: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
@@ -235,5 +243,50 @@ describe('shared group-check collection route', () => {
       ).status
     ).toBe(500);
     expect(mocks.recordChanges).not.toHaveBeenCalled();
+  });
+
+  it('saves the reset of an editor who cannot approve posts', async () => {
+    mocks.getPermissions.mockResolvedValue({
+      withoutPermission: vi.fn((name: string) => name === 'approve_posts'),
+    });
+    resets.check.mockImplementation(async (_db, _scope, checks) =>
+      checks.map((check: object) => ({ ...check, reset_approval: true }))
+    );
+    const save = () =>
+      POST(
+        new Request('https://contacts.tuturuuu.com/api/checks', {
+          method: 'POST',
+          body: JSON.stringify({
+            is_completed: true,
+            post_id: POST_ID,
+            user_id: USER_ID,
+          }),
+        }),
+        {
+          params: Promise.resolve({ groupId: GROUP_ID, wsId: WORKSPACE_ID }),
+        }
+      );
+
+    expect((await save()).status).toBe(200);
+    expect(resets.check).toHaveBeenCalledWith(
+      expect.anything(),
+      { canApprove: false, postId: POST_ID, wsId: WORKSPACE_ID },
+      [expect.objectContaining({ user_id: USER_ID })]
+    );
+    expect(mocks.upsert).toHaveBeenCalledExactlyOnceWith(
+      [
+        expect.objectContaining({
+          approval_status: 'PENDING',
+          approved_by: null,
+          user_id: USER_ID,
+        }),
+      ],
+      { onConflict: 'post_id,user_id' }
+    );
+
+    resets.check.mockRejectedValue(new Error('unavailable'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await save()).status).toBe(500);
+    expect(mocks.upsert).toHaveBeenCalledOnce();
   });
 });

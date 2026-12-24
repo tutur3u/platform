@@ -4,12 +4,14 @@ set local statement_timeout = '15s';
 -- Homework given with one class post, in the order teachers list it:
 -- [{"id": uuid, "title": text, "description": text|null, "max_score": number|null}].
 -- A null max_score means the item is ticked but not marked. The items live on
--- the post, so its audit trail and review revision cover them.
+-- the post, so its audit trail and review revision cover them. Both checks
+-- below are NOT VALID so adding them never scans a busy table; a later
+-- migration validates them.
 alter table private.user_group_posts
   add column homework_content jsonb not null default '[]'::jsonb,
   add constraint user_group_posts_homework_content_check check (
     case when jsonb_typeof(homework_content) = 'array'
-      then jsonb_array_length(homework_content) <= 20 else false end);
+      then jsonb_array_length(homework_content) <= 20 else false end) not valid;
 
 -- One student's results by item id:
 -- {"<item id>": {"completed": boolean, "score": number|null}}.
@@ -17,7 +19,7 @@ alter table private.user_group_posts
 alter table private.user_group_post_checks
   add column homework_results jsonb not null default '{}'::jsonb,
   add constraint user_group_post_checks_homework_results_check
-    check (jsonb_typeof(homework_results) = 'object');
+    check (jsonb_typeof(homework_results) = 'object') not valid;
 
 create or replace trigger zz_report_review_revision
   before insert or update on private.user_group_posts
@@ -32,8 +34,8 @@ create or replace trigger zz_report_review_revision
     'approved_by', 'approved_at', 'rejected_by', 'rejected_at', 'rejection_reason',
     'homework_results');
 
--- What a teacher says about one test or mark. The student's account owns the
--- comment, so every guardian of the student reads the same one.
+-- What a teacher says about one test or mark. It is a draft for staff: a
+-- guardian reads only the copy staff share with that guardian.
 create table private.parent_portal_exam_comments (
   id uuid primary key default gen_random_uuid(),
   ws_id uuid not null references public.workspaces(id) on delete cascade,
@@ -53,12 +55,24 @@ create index parent_portal_exam_comments_updated_by_idx on private.parent_portal
 alter table private.parent_portal_exam_comments enable row level security;
 revoke all on table private.parent_portal_exam_comments
   from public, anon, authenticated, service_role;
--- The guardian read runs with the web server's own rights.
-grant select on table private.parent_portal_exam_comments to service_role;
 
--- Save or clear the comment on one test or mark of one verified family. A
--- blank comment clears it. A comment on an item the family already reads is
--- visible to them at once; otherwise it waits for the item to be shared.
+-- The comment one guardian reads with one shared test or mark, as staff
+-- shared it. Later edits stay with staff until they share the comment again.
+create table private.parent_portal_shared_comments (
+  release_id uuid primary key
+    references private.parent_portal_releases(id) on delete cascade,
+  comment text not null check (btrim(comment) <> '' and char_length(comment) <= 2000),
+  shared_at timestamptz not null default statement_timestamp(),
+  shared_by uuid not null
+);
+alter table private.parent_portal_shared_comments enable row level security;
+revoke all on table private.parent_portal_shared_comments
+  from public, anon, authenticated, service_role;
+-- The guardian read runs with the web server's own rights.
+grant select on table private.parent_portal_shared_comments to service_role;
+
+-- Save or clear the draft comment on one test or mark of one verified family.
+-- A blank comment clears it. No guardian reads the draft.
 create function private.staff_parent_portal_comment(
   p_partner text, p_ws_id uuid, p_verification_id uuid, p_actor uuid,
   p_kind text, p_source_id uuid, p_comment text
@@ -121,7 +135,73 @@ begin
 end;
 $$;
 
--- The guardian read, with the teacher's comment as the feedback of a test or
+-- Share the saved comment on one test or mark with this guardian only, or stop
+-- sharing it when p_comment is null. The item itself must already be shared,
+-- and the text must be the saved draft, so staff share exactly what they saw.
+create function private.staff_parent_portal_share_comment(
+  p_partner text, p_ws_id uuid, p_verification_id uuid, p_actor uuid,
+  p_kind text, p_source_id uuid, p_comment text
+) returns text
+language plpgsql volatile security definer
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  family private.parent_portal_verifications%rowtype;
+  released uuid;
+begin
+  if p_kind is null or p_kind not in ('attempt', 'metric') or p_source_id is null then
+    raise exception 'parent_portal_items_invalid' using errcode = '22023';
+  end if;
+  if private.parent_portal_partner_state(p_partner, p_ws_id) = 'disabled' then
+    raise exception 'parent_portal_partner_disabled' using errcode = '0A000';
+  end if;
+  select * into family from private.parent_portal_verifications
+  where id = p_verification_id and partner = p_partner and ws_id = p_ws_id
+    and revoked_at is null
+  for update;
+  if not found then
+    raise exception 'parent_portal_family_unavailable' using errcode = 'P0002';
+  end if;
+  if p_actor is null or p_actor in (family.parent_id, family.student_id) then
+    raise exception 'parent_portal_self_publication' using errcode = '42501';
+  end if;
+  select r.id into released from private.parent_portal_releases r
+  where r.verification_id = family.id and r.revoked_at is null
+    and ((p_kind = 'attempt' and r.attempt_id = p_source_id)
+      or (p_kind = 'metric' and r.metric_id = p_source_id))
+  for update;
+  if not found then
+    raise exception 'parent_portal_source_unavailable' using errcode = 'P0002';
+  end if;
+  if p_comment is null then
+    delete from private.parent_portal_shared_comments where release_id = released;
+    return null;
+  end if;
+
+  if not private.parent_portal_family_ready(family.id) then
+    raise exception 'parent_portal_family_unavailable' using errcode = '55000';
+  end if;
+  if not exists (
+    select 1 from private.staff_parent_portal_preview(p_partner, p_ws_id, p_verification_id) p
+    where p.release_id = released and p.release_state = 'published'
+  ) or not exists (
+    select 1 from private.parent_portal_exam_comments c
+    where c.student_id = family.student_id and c.comment = p_comment
+      and ((p_kind = 'attempt' and c.attempt_id = p_source_id)
+        or (p_kind = 'metric' and c.metric_id = p_source_id))
+  ) then
+    raise exception 'parent_portal_preview_stale' using errcode = '40001';
+  end if;
+  insert into private.parent_portal_shared_comments (release_id, comment, shared_by)
+  values (released, p_comment, p_actor)
+  on conflict (release_id) do update
+    set comment = excluded.comment, shared_by = excluded.shared_by,
+      shared_at = statement_timestamp();
+  return p_comment;
+end;
+$$;
+
+-- The guardian read, with the shared comment as the feedback of a test or
 -- mark. A monthly report keeps its own feedback.
 create or replace function private.read_partner_parent_portal(
   p_partner text, p_parent_id uuid, p_child_id uuid default null
@@ -189,8 +269,7 @@ as $$
     union all
     select r.id, r.published_at, r.ws_id, r.contact_id, t.course_id,
       t.name, null, trim_scale(a.score::numeric)::text,
-      (select n.comment from private.parent_portal_exam_comments n
-       where n.attempt_id = a.id and n.student_id = r.student_id), r.source_sha256
+      (select s.comment from private.parent_portal_shared_comments s where s.release_id = r.id), r.source_sha256
     from released r join public.course_test_attempts a
       on a.id = r.attempt_id and a.user_id = r.student_id
     join public.course_tests t on t.id = a.test_id
@@ -199,8 +278,7 @@ as $$
     union all
     select r.id, r.published_at, r.ws_id, r.contact_id, m.group_id,
       m.name, null, trim_scale(mark.value::numeric)::text,
-      (select n.comment from private.parent_portal_exam_comments n
-       where n.metric_id = m.id and n.student_id = r.student_id), r.source_sha256
+      (select s.comment from private.parent_portal_shared_comments s where s.release_id = r.id), r.source_sha256
     from released r join public.user_group_metrics m on m.id = r.metric_id and m.ws_id = r.ws_id
     join public.user_indicators mark on mark.indicator_id = m.id and mark.user_id = r.contact_id
     where mark.value is not null and mark.created_at <= r.published_at
@@ -248,7 +326,7 @@ as $$
   end;
 $$;
 
--- The staff preview, with the same comment as the feedback of a test or mark.
+-- The staff preview, with the draft comment as the feedback of a test or mark.
 create or replace function private.staff_parent_portal_preview_details(
   p_partner text, p_ws_id uuid, p_verification_id uuid,
   p_include_invoices boolean, p_include_reports boolean, p_include_scores boolean,
@@ -357,12 +435,17 @@ $$;
 
 revoke all on function
   private.staff_parent_portal_comment(text, uuid, uuid, uuid, text, uuid, text),
+  private.staff_parent_portal_share_comment(text, uuid, uuid, uuid, text, uuid, text),
   private.read_partner_parent_portal(text, uuid, uuid),
   private.staff_parent_portal_preview_details(text, uuid, uuid, boolean, boolean, boolean, text, integer, integer)
   from public, anon, authenticated, service_role;
 -- tuturuuu: reviewed(function-grant): private.staff_parent_portal_comment(text,uuid,uuid,uuid,text,uuid,text) review=service-role-parent-portal-staff-write
 grant execute on function
   private.staff_parent_portal_comment(text, uuid, uuid, uuid, text, uuid, text)
+  to service_role;
+-- tuturuuu: reviewed(function-grant): private.staff_parent_portal_share_comment(text,uuid,uuid,uuid,text,uuid,text) review=service-role-parent-portal-staff-write
+grant execute on function
+  private.staff_parent_portal_share_comment(text, uuid, uuid, uuid, text, uuid, text)
   to service_role;
 -- tuturuuu: reviewed(function-grant): private.read_partner_parent_portal(text,uuid,uuid) review=service-role-parent-portal-read
 grant execute on function private.read_partner_parent_portal(text, uuid, uuid) to service_role;

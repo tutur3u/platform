@@ -3,6 +3,8 @@ import type { Database } from '@tuturuuu/types';
 import { z } from 'zod';
 import { MAX_APPROVAL_REJECTION_REASON_LENGTH } from '../../../features/reports/report-limits';
 
+export { cancelQueuedPostEmails } from '../../../lib/post-approval-reset';
+
 export type ApprovalStatus = Database['public']['Enums']['approval_status'];
 
 export interface ApprovalRouteActor {
@@ -110,26 +112,6 @@ export function summarizePostEmailQueue(rows: PostApprovalQueueRow[]) {
       skipped: 0,
     }
   );
-}
-
-export async function cancelQueuedPostEmails(
-  sbAdmin: TypedSupabaseClient,
-  postId: string,
-  userIds: string[]
-) {
-  const { error } = await sbAdmin
-    .from('post_email_queue')
-    .update({
-      batch_id: null,
-      cancelled_at: new Date().toISOString(),
-      claimed_at: null,
-      status: 'cancelled',
-    })
-    .eq('post_id', postId)
-    .in('status', ['queued', 'failed', 'blocked'])
-    .in('user_id', userIds);
-
-  if (error) throw error;
 }
 
 export async function hasPostEmailBeenSent(

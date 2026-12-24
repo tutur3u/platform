@@ -1,5 +1,6 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { Database } from '@tuturuuu/types';
+import { CHECK_APPROVAL_RESET } from './post-approval-reset';
 import {
   type HomeworkResults,
   isHomeworkCompleted,
@@ -7,16 +8,13 @@ import {
   readHomeworkItems,
 } from './post-homework';
 
-type CheckWrite = Pick<
-  Database['private']['Tables']['user_group_post_checks']['Insert'],
-  'post_id' | 'user_id' | 'is_completed'
-> &
-  Partial<
-    Pick<
-      Database['private']['Tables']['user_group_post_checks']['Insert'],
-      'notes' | 'homework_results'
-    >
-  >;
+type CheckRow =
+  Database['private']['Tables']['user_group_post_checks']['Insert'];
+type CheckWrite = Pick<CheckRow, 'post_id' | 'user_id' | 'is_completed'> &
+  Partial<Pick<CheckRow, 'notes' | 'homework_results'>> & {
+    /** Puts the saved check back to pending in the same write. */
+    reset_approval?: boolean;
+  };
 
 /**
  * Homework results decide the check's single tick: it is complete when every
@@ -63,34 +61,28 @@ export async function upsertPostChecks(
   checks: CheckWrite[]
 ) {
   // PostgREST uses the union of batch columns. Keep omitted columns out of that
-  // union so a completion-only write never blanks an existing note or result.
-  const batches = [
-    [false, false],
-    [true, false],
-    [false, true],
-    [true, true],
-  ].map(([notes, results]) =>
-    checks
-      .filter(
-        (check) =>
-          (check.notes !== undefined) === notes &&
-          (check.homework_results !== undefined) === results
-      )
-      .map(({ post_id, user_id, is_completed, ...rest }) => ({
-        post_id,
-        user_id,
-        is_completed,
-        ...(notes ? { notes: rest.notes } : {}),
-        ...(results ? { homework_results: rest.homework_results } : {}),
-      }))
-  );
+  // union so a completion-only write never blanks an existing note or result,
+  // and an approval is only reset for the checks that ask for it.
+  const batches = new Map<string, object[]>();
+  for (const check of checks) {
+    const { post_id, user_id, is_completed, notes, homework_results } = check;
+    const row = {
+      post_id,
+      user_id,
+      is_completed,
+      ...(notes === undefined ? {} : { notes }),
+      ...(homework_results === undefined ? {} : { homework_results }),
+      ...(check.reset_approval ? CHECK_APPROVAL_RESET : {}),
+    };
+    const columns = Object.keys(row).join();
+    batches.set(columns, [...(batches.get(columns) ?? []), row]);
+  }
 
-  for (const batch of batches) {
-    if (batch.length === 0) continue;
+  for (const batch of batches.values()) {
     const { error } = await client
       .schema('private')
       .from('user_group_post_checks')
-      .upsert(batch, { onConflict: 'post_id,user_id' });
+      .upsert(batch as CheckRow[], { onConflict: 'post_id,user_id' });
     if (error) return { error };
   }
   return { error: null };

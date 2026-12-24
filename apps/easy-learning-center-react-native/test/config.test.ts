@@ -84,6 +84,8 @@ describe('app identity', () => {
       JSON.stringify(config?.plugins).includes(name);
     const plain = load('production');
     expect(has(plain, 'expo-notifications')).toBe(false);
+    // Prebuild adds the iPhone push capability on its own.
+    expect(has(plain, 'with-no-push-entitlement')).toBe(true);
     expect(plain?.extra?.pushEnabled).toBe(false);
     expect(plain?.android?.blockedPermissions).toContain(
       'android.permission.POST_NOTIFICATIONS'
@@ -94,6 +96,7 @@ describe('app identity', () => {
       process.env.EASY_GOOGLE_SERVICES_FILE = './google-services.json';
       const config = load('production');
       expect(has(config, 'expo-notifications')).toBe(true);
+      expect(has(config, 'with-no-push-entitlement')).toBe(false);
       expect(config?.extra?.pushEnabled).toBe(true);
       expect(config?.android?.googleServicesFile).toBe(
         './google-services.json'

@@ -48,6 +48,9 @@ cmp -s "$dir/codesign0" "$dir/expected.cer" || fail "signed with another certifi
 codesign -d --entitlements - --xml "$app" > "$dir/entitlements.plist" 2>/dev/null
 same "signed ID" "$(plist "$dir/entitlements.plist" application-identifier)" "$EASY_APPLE_TEAM_ID.$id"
 same "debugging" "$(plist "$dir/entitlements.plist" get-task-allow)" false
+# Alerts are off or for the store, exactly as the build was configured.
+push="$(node -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).extra.pushEnabled === true ? "production" : "none"' "${configs[0]}")"
+same "push capability" "$(plist "$dir/entitlements.plist" aps-environment 2> /dev/null || echo none)" "$push"
 
 # A store profile lists no devices. Development and ad hoc profiles do.
 security cms -D -i "$app/embedded.mobileprovision" > "$dir/profile.plist"

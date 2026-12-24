@@ -56,11 +56,49 @@ describe('exam comment', () => {
     });
   });
 
-  it('says that a comment on a shared result reaches the family at once', () => {
-    show({ release_state: 'published', feedback: 'Well done.' });
-    expect(screen.queryByText('comment.shared_hint')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /comment\.edit_for/ }));
-    expect(screen.getByText('comment.shared_hint')).toBeTruthy();
+  it('keeps a comment with staff until its grade is shared', () => {
+    show({ feedback: 'Well done.' });
+    expect(screen.getByText('comment.private')).toBeTruthy();
+    expect(screen.getByText('comment.share_first')).toBeTruthy();
+    const share = screen.getByRole('button', { name: /comment\.share_for/ });
+    expect((share as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('shares exactly the saved comment, and says what the parent reads until then', async () => {
+    show({
+      release_state: 'published',
+      feedback: 'Better.',
+      shared_comment: 'Well done.',
+    });
+    expect(screen.getByText('comment.edited')).toBeTruthy();
+    expect(screen.getByText('Well done.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /comment\.share_for/ }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+    expect(JSON.parse(mocks.json.mock.calls[0]?.[1].body)).toEqual({
+      kind: 'metric',
+      id: metricId,
+      action: 'share',
+      comment: 'Better.',
+    });
+  });
+
+  it('stops sharing one comment', async () => {
+    show({
+      release_state: 'published',
+      feedback: 'Well done.',
+      shared_comment: 'Well done.',
+    });
+    expect(screen.getByText('comment.shared')).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: /comment\.share_for/ })
+    ).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /comment\.stop_for/ }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+    expect(JSON.parse(mocks.json.mock.calls[0]?.[1].body)).toEqual({
+      kind: 'metric',
+      id: metricId,
+      action: 'stop_sharing',
+    });
   });
 
   it('keeps the draft when saving fails', async () => {

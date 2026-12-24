@@ -5,12 +5,32 @@ import { vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   json: vi.fn(),
-  // Class records load beside the list, so they never take one of its
+  // Reports and invoices load beside the list, so they never take one of its
   // ordered answers.
   records: vi.fn(async (_path: string): Promise<unknown> => ({
+    className: 'English A2',
+    periodStart: '2026-12-01',
+    periodEnd: '2026-12-31',
     saved: false,
     digest: null,
     records: null,
+    reports: [],
+  })),
+  invoice: vi.fn(async (_path: string): Promise<unknown> => ({
+    current: {
+      reference: '8b000000-0000-4000-8000-000000000005',
+      description: null,
+      issuedAt: '2026-12-01T20:00:00Z',
+      paidAt: null,
+      months: [],
+      classes: [],
+      lines: [],
+      discount: '0',
+      rounding: '0',
+      center: { name: null, address: null, phone: null },
+    },
+    digest: '3'.repeat(64),
+    shared: null,
   })),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
@@ -26,7 +46,11 @@ vi.mock('@tuturuuu/internal-api/client', () => ({
   encodePathSegment: (s: string) => encodeURIComponent(s),
   getInternalApiClient: () => ({
     json: (path: string, init?: unknown) =>
-      path.includes('/reports/') ? mocks.records(path) : mocks.json(path, init),
+      path.includes('/reports/')
+        ? mocks.records(path)
+        : path.includes('/invoices/')
+          ? mocks.invoice(path)
+          : mocks.json(path, init),
   }),
 }));
 

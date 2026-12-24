@@ -197,6 +197,30 @@ describe('Invoices tab', () => {
     }
   );
 
+  // Contacts shows staff the same receipt; its invoice-details.test.tsx
+  // expects this text too.
+  test('the shared text is the receipt staff preview', () => {
+    const { invoice } = parseInvoiceDetails(invoiceJson(childA, paid));
+    const text = receiptText(translator('vi'), 'vi', invoice, 'Sam');
+    expect(text.replaceAll('\u00a0', ' ')).toBe(
+      [
+        'Biên nhận thanh toán',
+        'EASY',
+        '1 Sample Street',
+        '',
+        'Học viên: Sam',
+        'January tuition',
+        '- Tuition: 160.000 ₫',
+        'Tổng cộng: 150.000 ₫',
+        'Đã trả: 150.000 ₫',
+        'Ngày thanh toán: 2 thg 1, 2026',
+        'Mã hóa đơn: 00000000-0000-4000-8000-000000000033',
+        '',
+        'Xác nhận trung tâm đã nhận khoản thanh toán này. Đây không phải hóa đơn thuế (VAT).',
+      ].join('\n')
+    );
+  });
+
   test('the shared text leaves out what the center did not fill in', () => {
     const { invoice } = parseInvoiceDetails(
       invoiceJson(childA, { ...paid, description: null })

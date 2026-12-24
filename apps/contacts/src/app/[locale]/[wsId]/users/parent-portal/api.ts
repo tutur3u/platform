@@ -54,48 +54,69 @@ export type ParentPortalPreviewItem = {
     | 'revoked'
     | 'unavailable';
   published_at: string | null;
+  /** The comment this parent reads, which can differ from `feedback`. */
+  shared_comment?: string | null;
+  /** Whether the parent's copy of the invoice details matches them now. */
+  shared_details?: 'current' | 'edited' | 'missing' | null;
 };
 
-export type ParentPortalReportRecords = {
+export type ParentPortalLesson = {
+  date: string;
+  title: string | null;
+  summary: string | null;
+  status: 'PRESENT' | 'LATE' | 'ABSENT' | null;
+  feedback: string | null;
+  homework: {
+    title: string;
+    description: string | null;
+    /** Null until a teacher has checked the item. */
+    completed: boolean | null;
+    score: string | null;
+    /** Null when the item has no highest mark. */
+    maxScore: string | null;
+  }[];
+  /** The lesson's single tick, for homework without listed items. */
+  homeworkCompleted: boolean | null;
+};
+
+type ParentPortalReportHeading = {
+  className: string | null;
+  periodStart: string;
+  periodEnd: string;
+};
+
+/** Parts this staff member may not see arrive empty or null. */
+export type ParentPortalRecords = ParentPortalReportHeading & {
+  attendance: { present: number; late: number; absent: number } | null;
+  lessons: ParentPortalLesson[];
+  marks:
+    | {
+        kind: 'test' | 'mark';
+        name: string;
+        value: string;
+        unit: string | null;
+        date: string;
+        /** The comment, while it is shared with this parent. */
+        feedback: string | null;
+        /** True when a comment exists that this parent does not get. */
+        commentNotShared: boolean;
+      }[]
+    | null;
+};
+
+/** The overall score of a report the family can read now, by release ID. */
+export type ParentPortalReportScore = ParentPortalReportHeading & {
+  id: string;
+  score: string | null;
+};
+
+export type ParentPortalReportRecords = ParentPortalReportHeading & {
   /** True when the family already reads this copy. */
   saved: boolean;
   /** Echoed back to publish exactly these records; null once saved. */
   digest: string | null;
-  records: {
-    className: string | null;
-    periodStart: string;
-    periodEnd: string;
-    attendance: { present: number; late: number; absent: number };
-    lessons: {
-      date: string;
-      title: string | null;
-      summary: string | null;
-      status: 'PRESENT' | 'LATE' | 'ABSENT' | null;
-      feedback: string | null;
-      homework: {
-        title: string;
-        description: string | null;
-        /** Null until a teacher has checked the item. */
-        completed: boolean | null;
-        score: string | null;
-        /** Null when the item is not marked. */
-        maxScore: string | null;
-      }[];
-      /** The lesson's single tick, for homework without listed items. */
-      homeworkCompleted: boolean | null;
-    }[];
-    /** Null when this staff member may not see scores. */
-    marks:
-      | {
-          kind: 'test' | 'mark';
-          name: string;
-          value: string;
-          unit: string | null;
-          date: string;
-          feedback: string | null;
-        }[]
-      | null;
-  } | null;
+  records: ParentPortalRecords | null;
+  reports: ParentPortalReportScore[];
 };
 
 /** What an invoice is for, as the family reads it once it is shared. */
@@ -122,6 +143,15 @@ export type ParentPortalInvoiceDetails = {
     address: string | null;
     phone: string | null;
   };
+};
+
+export type ParentPortalInvoicePreview = {
+  /** What sharing the invoice now would send. */
+  current: ParentPortalInvoiceDetails;
+  /** Echoed back to share exactly `current`. */
+  digest: string;
+  /** What the family reads now, if they can read any details. */
+  shared: ParentPortalInvoiceDetails | null;
 };
 
 export type ParentPortalAnnouncement = {
@@ -222,6 +252,8 @@ export async function previewParentPortalFamily(
     canViewInvoices?: boolean;
     canViewReports?: boolean;
     canViewScores?: boolean;
+    canViewPosts?: boolean;
+    canViewAttendance?: boolean;
     canComment?: boolean;
   }>(
     withQuery(`${base(wsId)}/${encodePathSegment(verificationId)}`, {
@@ -244,6 +276,8 @@ export async function previewParentPortalFamily(
     // Servers before per-kind permissions showed every learning kind.
     canViewReports: result.canViewReports ?? true,
     canViewScores: result.canViewScores ?? true,
+    canViewPosts: result.canViewPosts ?? true,
+    canViewAttendance: result.canViewAttendance ?? true,
     canComment: result.canComment ?? false,
   };
 }
@@ -259,7 +293,7 @@ export function previewParentPortalReportRecords(
   );
 }
 
-/** Saves the teacher's comment on one test or mark; a blank one clears it. */
+/** Saves a comment on one test or mark for staff; a blank one clears it. */
 export function saveParentPortalComment(
   wsId: string,
   verificationId: string,
@@ -271,12 +305,32 @@ export function saveParentPortalComment(
   );
 }
 
+/**
+ * Shares the saved comment on one test or mark with this parent only, or stops
+ * sharing it when `comment` is null.
+ */
+export function shareParentPortalComment(
+  wsId: string,
+  verificationId: string,
+  {
+    comment,
+    ...source
+  }: { kind: 'attempt' | 'metric'; id: string; comment: string | null }
+) {
+  return post<{ comment: string | null }>(
+    `${base(wsId)}/${encodePathSegment(verificationId)}/comments`,
+    comment === null
+      ? { ...source, action: 'stop_sharing' }
+      : { ...source, action: 'share', comment }
+  );
+}
+
 export function previewParentPortalInvoice(
   wsId: string,
   verificationId: string,
   invoiceId: string
 ) {
-  return api.json<ParentPortalInvoiceDetails>(
+  return api.json<ParentPortalInvoicePreview>(
     `${base(wsId)}/${encodePathSegment(verificationId)}/invoices/${encodePathSegment(invoiceId)}`,
     { cache: 'no-store' }
   );
@@ -317,6 +371,7 @@ export async function publishParentPortalItems(
   verificationId: string,
   items: (Pick<ParentPortalPreviewItem, 'kind' | 'source_id' | 'digest'> & {
     recordsDigest?: string | undefined;
+    detailsDigest?: string | undefined;
   })[]
 ) {
   const result = await post<{ published: number }>(
@@ -327,6 +382,7 @@ export async function publishParentPortalItems(
         id: item.source_id,
         digest: item.digest,
         ...(item.recordsDigest ? { recordsDigest: item.recordsDigest } : {}),
+        ...(item.detailsDigest ? { detailsDigest: item.detailsDigest } : {}),
       })),
     }
   );
