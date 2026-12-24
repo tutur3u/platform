@@ -14,18 +14,37 @@ import afterPack from '../../apps/desktop/app/packaging/compiled-code.mjs';
 import {
   assertInfo,
   DATA_NAME,
+  ENGINE_ENTITLEMENTS,
+  ENGINE_IDENTIFIER,
+  ENTITLEMENTS,
   IDENTIFIER,
   PRODUCT,
   VERSION,
 } from './app-info.mjs';
-import { assertContents, assertFiles, DATABASE_MODULE } from './contents.mjs';
+import {
+  fixture,
+  prepareFixture,
+  validIdentities,
+  withMacosSigning,
+} from '../desktop-deployment/developer-id-fixture.mjs';
+import {
+  assertContents,
+  assertFiles,
+  DATABASE_MODULE,
+  ENGINE,
+} from './contents.mjs';
+import { assertEngineBytes, engineAddress } from './engine.mjs';
 import {
   checksums,
   FEED_URL,
   RELEASE_FILES,
   updateFeed,
 } from './release-files.mjs';
-import { assertRequirement, assertSignatures } from './signature.mjs';
+import {
+  assertEntitlementsFile,
+  assertRequirement,
+  assertSignatures,
+} from './signature.mjs';
 
 const read = (path) =>
   readFile(new URL(`../../${path}`, import.meta.url), 'utf8');
@@ -80,6 +99,8 @@ const signature = {
   grants: Object.fromEntries(grants.map((key) => [key, true])),
 };
 
+const engineGrants = { 'com.apple.security.cs.allow-jit': true };
+
 const FUSE_MARK = 'dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX';
 /** What `compiled-code.mjs` leaves in the program. */
 const CLOSED = `\0Disabled by NODE_COMPILE_CACHE\0\0NODE_COMPILE_CACHE${'\0'.repeat(9)}`;
@@ -113,9 +134,11 @@ async function verifyHelper(
         );
     await assertSignatures(app, 'TEAM123456', {
       inspect: (_command, args) => {
-        const current = args.at(-1).endsWith(part)
-          ? { ...signature, ...change }
+        const path = args.at(-1);
+        const usual = path.endsWith(ENGINE)
+          ? { ...signature, grants: engineGrants }
           : signature;
+        const current = path.endsWith(part) ? { ...usual, ...change } : usual;
         return args.includes('--entitlements')
           ? {
               status: 0,
@@ -169,6 +192,144 @@ test('a weak signature of the database module stops the release', async () => {
       ),
       /our team/u
     );
+});
+
+test('the engine of Lumen is ours and has none of the rights of the app', async () => {
+  for (const change of [
+    { grants: signature.grants },
+    { grants: {} },
+    {
+      grants: {
+        ...engineGrants,
+        'com.apple.security.cs.disable-library-validation': true,
+      },
+    },
+    { details: signature.details.replace('0x10000(runtime)', '0x2(adhoc)') },
+    { details: signature.details.replace('=TEAM123456', '=OTHER12345') },
+  ])
+    await assert.rejects(verifyHelper(change, '', ENGINE));
+
+  const files = {
+    [ENTITLEMENTS]: signature.grants,
+    [ENGINE_ENTITLEMENTS]: engineGrants,
+  };
+  assertEntitlementsFile((path) => files[path]);
+  for (const path of Object.keys(files))
+    assert.throws(() =>
+      assertEntitlementsFile((asked) => ({
+        ...files[asked],
+        ...(asked === path && { 'com.apple.security.device.usb': true }),
+      }))
+    );
+});
+
+test('the signer gives the engine its own rights, and checks them', async () => {
+  const mach = Buffer.from([0xcf, 0xfa, 0xed, 0xfe]);
+  const module = 'Contents/Resources/module.node';
+  const [own, small] = await Promise.all(
+    [ENTITLEMENTS, ENGINE_ENTITLEMENTS].map((path) => readFile(path, 'utf8'))
+  );
+  /** Signs, and says which entitlements each program was given. */
+  const sign = async (
+    engineAnswer,
+    program = ENGINE,
+    identifier = ENGINE_IDENTIFIER
+  ) => {
+    const given = {};
+    const names = {};
+    let failure;
+    await fixture(async (directory) => {
+      const app = join(directory, `${PRODUCT}.app`);
+      await prepareFixture(app, IDENTIFIER);
+      for (const path of [ENGINE, module]) {
+        await mkdir(dirname(join(app, path)), { recursive: true });
+        await writeFile(join(app, path), mach);
+      }
+      failure = await withMacosSigning(
+        ({ signStandaloneApp }) =>
+          signStandaloneApp(app, {
+            identifier: IDENTIFIER,
+            entitlements: ENTITLEMENTS,
+            programs: {
+              [program]: { identifier, entitlements: ENGINE_ENTITLEMENTS },
+            },
+          }),
+        {
+          execute(command, args) {
+            if (args[0] === 'find-identity') return validIdentities;
+            if (command === 'codesign' && args[0] === '--force') {
+              const path = args.at(-1).slice(app.length + 1);
+              given[path] = args[args.indexOf('--entitlements') + 1];
+              if (args.includes('--identifier'))
+                names[path] = args[args.indexOf('--identifier') + 1];
+            }
+            return '';
+          },
+          inspect: (_command, args) =>
+            args.includes('--entitlements')
+              ? {
+                  status: 0,
+                  stdout: args.at(-1).endsWith(ENGINE) ? engineAnswer : own,
+                }
+              : {
+                  status: 0,
+                  stderr: `Identifier=${IDENTIFIER}\nTeamIdentifier=TEAM123456\n`,
+                },
+        }
+      ).then(
+        () => null,
+        (error) => error.message
+      );
+    });
+    return { given, names, failure };
+  };
+  const { given, names, failure } = await sign(small);
+  assert.equal(failure, null);
+  assert.equal(given[ENGINE], ENGINE_ENTITLEMENTS);
+  assert.equal(given[module], ENTITLEMENTS);
+  assert.equal(given[''], ENTITLEMENTS);
+  assert.deepEqual(names, { [ENGINE]: 'com.tuturuuu.desktop.lumen' });
+  // It carries the app's rights after all, or it is not there.
+  assert.match((await sign(own)).failure, /signed-entitlements/u);
+  assert.match((await sign(small, 'Contents/none')).failure, /signing-input/u);
+  for (const name of [IDENTIFIER, 'com.tuturuuu.lumen', 'lumen'])
+    assert.match((await sign(small, ENGINE, name)).failure, /signing-input/u);
+  const script = await read('scripts/desktop-nightly/sign.mjs');
+  assert.match(script, /programs: \{\s+\[ENGINE\]: \{/u);
+});
+
+test('only the pinned engine of Lumen goes into the app', async () => {
+  const name = 'lumen-darwin-arm64';
+  assert.match(
+    engineAddress(name),
+    /^https:\/\/github\.com\/tutur3u\/platform\/releases\/download\/lumen-v\d+\.\d+\.\d+\/lumen-darwin-arm64$/u
+  );
+  for (const other of ['lumen', 'toString', '../lumen-darwin-arm64'])
+    assert.throws(() => engineAddress(other), /Unknown engine/u);
+  assert.throws(() => assertEngineBytes(Buffer.from('other'), name), /pinned/u);
+  assert.throws(() => assertEngineBytes(Buffer.from(''), 'toString'));
+  // Compared after packing and again before signing, which changes the file.
+  for (const script of ['bundle', 'sign']) {
+    const text = await read(`scripts/desktop-nightly/${script}.mjs`);
+    assert.match(text, /^await assertEngine\(app\);$/mu, script);
+  }
+  const sign = await read('scripts/desktop-nightly/sign.mjs');
+  assert.ok(
+    sign.indexOf('await assertEngine(app)') <
+      sign.indexOf('withMacosSigning(async')
+  );
+  const fetched = await read('scripts/desktop-nightly/fetch-engine.mjs');
+  assert.ok(
+    fetched.indexOf('assertEngineBytes(bytes') <
+      fetched.indexOf('await writeFile(')
+  );
+});
+
+test('the packager takes the engine and its helper, and nothing beside them', () => {
+  assert.deepEqual(builder.mac.extraResources, [
+    { from: 'engine', to: 'lumen', filter: ['lumen', 'guardian.cjs'] },
+  ]);
+  assert.equal(builder.extraResources, undefined);
 });
 
 test('an app that would take compiled code from others stops the release', async () => {
@@ -343,6 +504,8 @@ test('a file that Electron and we did not bring stops the release', async () => 
       'Contents/Resources/app.asar',
       `Contents/Resources/app.asar.unpacked/${DATABASE_MODULE}`,
       'Contents/Resources/icon.icns',
+      'Contents/Resources/lumen/lumen',
+      'Contents/Resources/lumen/guardian.cjs',
     ];
     for (const path of expected) await add(path);
     await assertFiles(app);
@@ -358,6 +521,7 @@ test('a file that Electron and we did not bring stops the release', async () => 
     for (const path of [
       `${frameworks}/extra.dylib`,
       'Contents/Resources/extra.js',
+      'Contents/Resources/lumen/extra',
       'Contents/Resources/_CodeSignature/CodeResources',
       'Contents/MacOS/extra',
       `${frameworks}/Extra.framework/Versions/A/_CodeSignature/extra`,

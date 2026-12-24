@@ -3,8 +3,14 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { assertInfo, PRODUCT, readInfo } from './app-info.mjs';
-import { assertContents, assertFiles } from './contents.mjs';
+import {
+  assertInfo,
+  ENGINE_IDENTIFIER,
+  IDENTIFIER,
+  PRODUCT,
+  readInfo,
+} from './app-info.mjs';
+import { assertContents, assertFiles, ENGINE } from './contents.mjs';
 import { CHECKSUMS, checksums, DISK_IMAGE, UPDATE } from './release-files.mjs';
 import { assertRequirement, assertSignatures, TEAM } from './signature.mjs';
 
@@ -40,10 +46,15 @@ for (const folder of ['image', 'zip']) {
   await assertContents(app);
   await assertFiles(app);
   await assertSignatures(app, TEAM);
-  const requirement = spawnSync('codesign', ['-d', '-r-', app], {
-    encoding: 'utf8',
-  });
-  assertRequirement(requirement.stdout, TEAM);
+  for (const [path, identifier] of [
+    [app, IDENTIFIER],
+    [join(app, ENGINE), ENGINE_IDENTIFIER],
+  ]) {
+    const requirement = spawnSync('codesign', ['-d', '-r-', path], {
+      encoding: 'utf8',
+    });
+    assertRequirement(requirement.stdout, TEAM, identifier);
+  }
   run('spctl', '--assess', '--type', 'execute', '--verbose=2', app);
 }
 // The app in the image has no ticket of its own; the image carries it.

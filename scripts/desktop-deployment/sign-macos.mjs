@@ -317,7 +317,7 @@ export async function withMacosSigning(
       exec('security', ['find-identity', '-v', '-p', 'codesigning', keychain]),
       identity
     );
-    const sign = (path, artifactKind, entitlements) =>
+    const sign = (path, artifactKind, entitlements, identifier) =>
       exec(
         'codesign',
         [
@@ -330,13 +330,15 @@ export async function withMacosSigning(
           '--keychain',
           keychain,
           ...(entitlements ? ['--entitlements', entitlements] : []),
+          ...(identifier ? ['--identifier', identifier] : []),
           path,
         ],
         artifactKind
       );
     // Sign real Mach-O files first, then nested bundles from the inside out.
     // Frameworks and libraries never receive the executables' entitlements.
-    const signNested = async (app, executableEntitlements) => {
+    // `own` names programs that get their own entitlements and signing name.
+    const signNested = async (app, executableEntitlements, own = new Map()) => {
       async function visit(path) {
         const stat = await lstat(path);
         if (stat.isSymbolicLink()) return;
@@ -366,9 +368,11 @@ export async function withMacosSigning(
             sign(
               path,
               'mach-o',
-              path.startsWith(join(app, 'Contents', 'Resources'))
-                ? executableEntitlements
-                : undefined
+              own.get(path)?.entitlements ??
+                (path.startsWith(join(app, 'Contents', 'Resources'))
+                  ? executableEntitlements
+                  : undefined),
+              own.get(path)?.identifier
             );
         }
       }
@@ -378,7 +382,13 @@ export async function withMacosSigning(
     await callback({
       // An app without a provisioning profile, so it may carry no restricted
       // entitlement. It is never given the profile or the mobile app's grants.
-      async signStandaloneApp(app, { identifier, entitlements }) {
+      // `programs` gives a program inside the app, by its path from there, its
+      // own entitlements file and signing name. It has none of the app's then.
+      // macOS keeps saved keys for that name, so it must not depend on a file.
+      async signStandaloneApp(
+        app,
+        { identifier, entitlements, programs = {} }
+      ) {
         verified = false;
         stage = 'standalone-signing-input';
         if (
@@ -387,13 +397,26 @@ export async function withMacosSigning(
           !(await lstat(join(app, 'Contents', 'Info.plist'))).isFile()
         )
           throw new Error('Invalid standalone signing input');
-        const requested = assertSignedEntitlements(
-          await readRegularFile(entitlements, {
-            encoding: 'utf8',
-            maxBytes: identityOutputLimit,
-          })
-        );
-        await signNested(app, entitlements);
+        const keysOf = async (file) =>
+          assertSignedEntitlements(
+            await readRegularFile(file, {
+              encoding: 'utf8',
+              maxBytes: identityOutputLimit,
+            })
+          );
+        const requested = new Map([[app, await keysOf(entitlements)]]);
+        const own = new Map();
+        for (const [name, program] of Object.entries(programs)) {
+          const path = join(app, name);
+          if (
+            !program.identifier.startsWith(`${identifier}.`) ||
+            !(await lstat(path)).isFile()
+          )
+            throw new Error('Invalid standalone signing input');
+          own.set(path, program);
+          requested.set(path, await keysOf(program.entitlements));
+        }
+        await signNested(app, entitlements, own);
         sign(app, 'application', entitlements);
         exec(
           'codesign',
@@ -411,17 +434,19 @@ export async function withMacosSigning(
         )
           throw new Error('Unexpected signing team');
         stage = 'signed-entitlements-verification';
-        const signed = inspect(
-          'codesign',
-          ['-d', '--entitlements', '-', '--xml', app],
-          { encoding: 'utf8', maxBuffer: identityOutputLimit }
-        );
-        if (
-          signed.status !== 0 ||
-          assertSignedEntitlements(signed.stdout).sort().join() !==
-            requested.sort().join()
-        )
-          throw new Error('Signed entitlements differ');
+        for (const [path, keys] of requested) {
+          const signed = inspect(
+            'codesign',
+            ['-d', '--entitlements', '-', '--xml', path],
+            { encoding: 'utf8', maxBuffer: identityOutputLimit }
+          );
+          if (
+            signed.status !== 0 ||
+            assertSignedEntitlements(signed.stdout).sort().join() !==
+              keys.sort().join()
+          )
+            throw new Error('Signed entitlements differ');
+        }
         verified = true;
       },
       // Notarizing a disk image also issues tickets for the app inside it.

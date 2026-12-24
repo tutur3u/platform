@@ -1,3 +1,5 @@
 dist/
 release/
 node_modules/
+engine/lumen
+engine/lumen.exe

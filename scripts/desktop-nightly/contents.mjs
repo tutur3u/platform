@@ -4,6 +4,9 @@ import { join, relative, sep } from 'node:path';
 const MODULE = 'node_modules/better-sqlite3-multiple-ciphers';
 /** The encrypted database's program, the only file of ours outside the archive. */
 export const DATABASE_MODULE = `${MODULE}/prebuilds/darwin-arm64.node`;
+/** Lumen's engine and the script that ends it with the app. */
+export const ENGINE = 'Contents/Resources/lumen/lumen';
+const GUARDIAN = 'Contents/Resources/lumen/guardian.cjs';
 const ALLOWED = [
   'package.json',
   'dist/',
@@ -30,6 +33,8 @@ const OURS = [
   'Contents/Resources/app.asar',
   `Contents/Resources/app.asar.unpacked/${DATABASE_MODULE}`,
   'Contents/Resources/icon.icns',
+  ENGINE,
+  GUARDIAN,
 ];
 /** A signature adds the first of these to every bundle; Apple's ticket, one. */
 const OF_SIGNING =

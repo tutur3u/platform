@@ -2,7 +2,8 @@
 // Starts the app three times and checks that it opens no website by itself,
 // that the sign-in page opens when asked for, and that the stored session
 // survives a restart and an update. REPLACEMENT is moved over APP, as macOS
-// does for an update. The planner has to stay closed each time. The second and
+// does for an update. The planner has to stay closed each time, and Lumen may
+// offer nothing but samples, without its engine running. The second and
 // third start show that this test's argument alone is enough for that. Only the
 // first start also names a folder for compiled code, which must not appear.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -110,6 +111,7 @@ async function session(name, work, variables = {}) {
     const sites = (await pages()).filter(({ url }) => /^(http|ws)/u.test(url));
     if (sites.length) throw new Error(`Opened by itself: ${sites[0].url}`);
     const bar = await open('the bar of apps', 'data:');
+    await assertLumenClosed(bar, pages);
     await valueOf(bar, `document.querySelector('[data-app="user"]').click()`);
     await work(await open('the website opens when asked for', `${ORIGIN}/`));
     child.kill('SIGTERM');
@@ -133,6 +135,29 @@ async function assertClosed(send) {
     )
   );
 }
+
+/** Nor may Lumen hold anything of the person then, or start its engine. */
+async function assertLumenClosed(bar, pages) {
+  await valueOf(bar, `document.querySelector('[data-app="lumen"]').click()`);
+  const page = await within(20, 'Lumen shows a page of the app', async () =>
+    (await pages()).find(({ title }) => title === 'Lumen')
+  );
+  const send = await attach(page);
+  await within(20, 'Lumen offers samples only and says so', async () =>
+    /Only samples/u.test(
+      await valueOf(send, `document.querySelector('h1')?.textContent`)
+    )
+  );
+  await sleep(2000);
+  if (engines().length) throw new Error('The engine of Lumen runs');
+  console.log('PASS Lumen keeps nothing and its engine does not run');
+}
+
+const processes = () =>
+  execFileSync('ps', ['-axo', 'pid=,args='], { encoding: 'utf8' })
+    .split('\n')
+    .filter((row) => row.includes(`/${PRODUCT}.app/Contents/`));
+const engines = () => processes().filter((row) => row.includes('/lumen/'));
 
 const storedValue = async (send) =>
   (await send('Network.getCookies', { urls: [ORIGIN] })).cookies?.find(
@@ -178,10 +203,7 @@ async function assertListensToNobody(send) {
     })()`
   );
   if (made !== 'offer') throw new Error('No call could be made');
-  const own = execFileSync('ps', ['-axo', 'pid=,args='], { encoding: 'utf8' })
-    .split('\n')
-    .filter((row) => row.includes(`/${PRODUCT}.app/Contents/`))
-    .map((row) => row.trim().split(' ')[0]);
+  const own = processes().map((row) => row.trim().split(' ')[0]);
   if (own.length < 3) throw new Error('The processes of the app are missing');
   // It ends with 1 when it finds nothing, so only its list counts.
   const { stdout, error } = spawnSync(

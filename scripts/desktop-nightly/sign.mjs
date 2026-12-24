@@ -6,13 +6,16 @@ import { unpackMacosBundle } from '../desktop-deployment/macos-bundle.mjs';
 import { withMacosSigning } from '../desktop-deployment/sign-macos.mjs';
 import {
   assertInfo,
+  ENGINE_ENTITLEMENTS,
+  ENGINE_IDENTIFIER,
   ENTITLEMENTS,
   IDENTIFIER,
   PRODUCT,
   readInfo,
   VERSION,
 } from './app-info.mjs';
-import { assertContents, assertFiles } from './contents.mjs';
+import { assertContents, assertFiles, ENGINE } from './contents.mjs';
+import { assertEngine } from './engine.mjs';
 import {
   CHECKSUMS,
   checksums,
@@ -44,6 +47,7 @@ await rename(unpacked, app);
 await auditBundle(app);
 await assertContents(app);
 await assertFiles(app);
+await assertEngine(app);
 assertInfo(readInfo(app));
 assertEntitlementsFile();
 
@@ -53,6 +57,12 @@ await withMacosSigning(async ({ signStandaloneApp, notarize, stapleApp }) => {
   await signStandaloneApp(app, {
     identifier: IDENTIFIER,
     entitlements: ENTITLEMENTS,
+    programs: {
+      [ENGINE]: {
+        identifier: ENGINE_IDENTIFIER,
+        entitlements: ENGINE_ENTITLEMENTS,
+      },
+    },
   });
   // The signer reports only its own stages, so name this one first.
   console.log('Checking the app and helper signatures');

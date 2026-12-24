@@ -11,6 +11,13 @@ export const PRODUCT = 'Tuturuuu (Nightly)';
 export const DATA_NAME = 'Tuturuuu Desktop Nightly';
 export const IDENTIFIER = 'com.tuturuuu.desktop';
 export const ENTITLEMENTS = join(root, 'packaging/entitlements.mac.plist');
+/** macOS keeps the engine's saved keys for this name. Never change it. */
+export const ENGINE_IDENTIFIER = `${IDENTIFIER}.lumen`;
+/** Lumen's engine gets these and none of the app's: no camera, no microphone. */
+export const ENGINE_ENTITLEMENTS = join(
+  root,
+  'packaging/entitlements.engine.plist'
+);
 export const { version: VERSION } = readJson('package.json');
 
 const plistJson = (args, options) =>

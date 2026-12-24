@@ -5,6 +5,7 @@ import { auditBundle } from '../desktop-deployment/audit-bundle.mjs';
 import { packMacosBundle } from '../desktop-deployment/macos-bundle.mjs';
 import { assertInfo, readInfo } from './app-info.mjs';
 import { assertContents, assertFiles } from './contents.mjs';
+import { assertEngine } from './engine.mjs';
 
 // The build job has no credentials. The signing job accepts only this digest.
 const [built, output] = process.argv.slice(2).map((path) => resolve(path));
@@ -29,5 +30,6 @@ assertInfo(readInfo(app));
 await auditBundle(app);
 await assertContents(app);
 await assertFiles(app);
+await assertEngine(app);
 const sha256 = await packMacosBundle(app, output);
 await appendFile(process.env.GITHUB_OUTPUT, `sha256=${sha256}\n`);

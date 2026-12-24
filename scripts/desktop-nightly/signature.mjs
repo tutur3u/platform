@@ -4,13 +4,14 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { assertSignedEntitlements } from '../desktop-deployment/sign-macos.mjs';
 import {
+  ENGINE_ENTITLEMENTS,
   ENTITLEMENTS,
   IDENTIFIER,
   PRODUCT,
   parsePlist,
   readPlist,
 } from './app-info.mjs';
-import { DATABASE_MODULE } from './contents.mjs';
+import { DATABASE_MODULE, ENGINE } from './contents.mjs';
 
 export const TEAM = '8H6TTBD6T8';
 
@@ -19,6 +20,7 @@ const GRANTS = {
   'com.apple.security.device.audio-input': true,
   'com.apple.security.device.camera': true,
 };
+const ENGINE_GRANTS = { 'com.apple.security.cs.allow-jit': true };
 const HELPERS = ['', ' (GPU)', ' (Plugin)', ' (Renderer)'].map(
   (kind) => `${PRODUCT} Helper${kind}.app`
 );
@@ -27,10 +29,10 @@ const HELPERS = ['', ' (GPU)', ' (Plugin)', ' (Renderer)'].map(
  * macOS lets an app read its saved sign-in key while it meets this
  * requirement, so it must name our team and app and not one exact build.
  */
-export function assertRequirement(text, team) {
+export function assertRequirement(text, team, identifier = IDENTIFIER) {
   const rule = text.match(/^(?:# )?designated => (.+)$/mu)?.[1] ?? '';
   if (
-    !rule.startsWith(`identifier "${IDENTIFIER}" and anchor apple generic`) ||
+    !rule.startsWith(`identifier "${identifier}" and anchor apple generic`) ||
     !/ certificate leaf\[subject\.OU\] = "?([A-Z0-9]{10})"?$/u.test(rule) ||
     rule.match(/"?([A-Z0-9]{10})"?$/u)[1] !== team ||
     /cdhash| or /u.test(rule)
@@ -38,9 +40,12 @@ export function assertRequirement(text, team) {
     throw new Error('Updates would not count as the same app');
 }
 
-/** Fails unless the entitlements file grants exactly the reviewed set. */
+/** Fails unless both entitlements files grant exactly the reviewed sets. */
 export function assertEntitlementsFile(read = readPlist) {
-  if (!isDeepStrictEqual(read(ENTITLEMENTS), GRANTS))
+  if (
+    !isDeepStrictEqual(read(ENTITLEMENTS), GRANTS) ||
+    !isDeepStrictEqual(read(ENGINE_ENTITLEMENTS), ENGINE_GRANTS)
+  )
     throw new Error('Unreviewed entitlements');
 }
 
@@ -97,7 +102,8 @@ export async function assertFuses(app) {
 /**
  * The shared signer verifies the outer app. This checks the same facts on the
  * app and every helper, because Chromium runs its code inside the helpers, and
- * on the database module, which macOS loads into the app itself.
+ * on the database module, which macOS loads into the app itself. Lumen's engine
+ * has to be ours too, with fewer grants than the app.
  */
 export async function assertSignatures(
   app,
@@ -133,11 +139,15 @@ export async function assertSignatures(
   assertOurs(
     join(app, 'Contents/Resources/app.asar.unpacked', DATABASE_MODULE)
   );
-  for (const path of [app, ...helpers.map((name) => join(frameworks, name))]) {
+  const ofApp = [app, ...helpers.map((name) => join(frameworks, name))];
+  for (const [path, grants] of [
+    ...ofApp.map((path) => [path, GRANTS]),
+    [join(app, ENGINE), ENGINE_GRANTS],
+  ]) {
     assertOurs(path);
     const xml = show(path, '--entitlements', '-', '--xml').stdout;
     assertSignedEntitlements(xml);
-    if (!isDeepStrictEqual(parse(xml), GRANTS))
+    if (!isDeepStrictEqual(parse(xml), grants))
       throw new Error('Unexpected signed entitlements');
   }
 }

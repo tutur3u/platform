@@ -48,6 +48,8 @@ jobs:
           SUMS
           unzip -q bun.zip
           echo "$RUNNER_TEMP/bun-darwin-aarch64" >> "$GITHUB_PATH"
+      - name: Fetch the pinned engine of Lumen
+        run: node scripts/desktop-nightly/fetch-engine.mjs lumen-darwin-arm64 apps/desktop/app/engine/lumen
       - name: Test the release scripts
         run: node --test scripts/desktop-nightly/desktop-nightly.test.mjs
       - name: Install, check and package
