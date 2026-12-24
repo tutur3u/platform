@@ -59,6 +59,8 @@ const TYPED = `(() => { const leave = new Event('beforeunload', { cancelable: tr
 const LOOK_MS = 3_000;
 /** How the app was started can't change, but its files on the disk can. */
 const CHECKED_FOR_MS = 10 * 60_000;
+/** Answers that say what is wrong. Others say only that nothing is known. */
+const CLEAR = ['source', 'arguments', 'signature'];
 /** All that a person can do with samples: no own file, record or key. */
 const WITH_SAMPLES = new RegExp(
   `^/api/(?:${[
@@ -85,22 +87,34 @@ export function createLumen(host: LumenHost): Lumen {
   let engine: Engine | null = null;
   let opening: Promise<void> | null = null;
   let closing: Promise<void> | null = null;
+  /** An engine that is stopping, or what samples leave in memory. */
+  let ending: Promise<unknown> = Promise.resolve();
   let look: NodeJS.Timeout | null = null;
   let check: { at: number; answer: Promise<string | null> } | null = null;
   /** Inside Lumen's folder, so nothing of it is ever anywhere else. */
   const passingFolder = join(host.folder, 'samples-only');
 
-  /** Why Lumen may keep no data now. An unclear answer is a refusal. */
-  const refusal = async (age = -1): Promise<Failure | null> => {
+  /** Why Lumen may keep no data now. Null only after a clear yes. */
+  const reason = async (age = -1): Promise<string | null> => {
     if (!check || Date.now() - check.at > age)
       check = {
         at: Date.now(),
         answer: host.refused().catch(() => 'unknown'),
       };
     const why = await check.answer;
-    if (why === null) return null;
-    check = null;
-    return why === 'source' ? 'unprotected' : 'refused';
+    if (why !== null) check = null;
+    return why;
+  };
+  const failureOf = (why: string): Failure =>
+    why === 'source' ? 'unprotected' : 'refused';
+  const refusal = async (): Promise<Failure | null> => {
+    const why = await reason();
+    return why === null ? null : failureOf(why);
+  };
+
+  /** Nothing starts, and Lumen is not closed, before this is done. */
+  const finish = (work: Promise<void> | undefined) => {
+    ending = Promise.allSettled([ending, work]);
   };
 
   const become = (next: LumenState, why: Failure | null = null) => {
@@ -116,20 +130,24 @@ export function createLumen(host: LumenHost): Lumen {
     host.changed();
   };
 
-  /** Ends the engine first, so that a new start finds the folder free. */
-  const fail = async (why: Failure) => {
+  const fail = (why: Failure) => {
     if (state !== 'starting' && state !== 'open') return;
     const last = engine;
     engine = null;
     become('failed', why);
-    await last?.stop();
+    finish(last?.stop());
   };
 
-  /** The page is about to hand something over, perhaps a file or a key. */
+  /**
+   * The page is about to hand something over, perhaps a file or a key. It may
+   * also hold text that is not saved. So a busy computer, which gives no answer
+   * in time, does not end Lumen here: the next change asks again.
+   */
   const maySend = async () => {
-    const why = await refusal(CHECKED_FOR_MS);
-    if (why) void fail(why);
-    return why === null;
+    const why = await reason(CHECKED_FOR_MS);
+    if (why === null || !CLEAR.includes(why)) return true;
+    fail(failureOf(why));
+    return false;
   };
 
   const watch = () => {
@@ -144,9 +162,9 @@ export function createLumen(host: LumenHost): Lumen {
     look.unref();
   };
 
-  const start = async (passing: boolean) => {
+  const start = async (passing: boolean, before: Promise<void> | null) => {
     if (shown?.passing !== passing) {
-      shown?.close();
+      finish(shown?.close());
       shown = createLumenView({
         colour,
         passing,
@@ -157,18 +175,22 @@ export function createLumen(host: LumenHost): Lumen {
         },
         openLink: host.openLink,
         again: () => void begin(isSamplesOnly(error)),
-        lost: () => void fail('page'),
+        lost: () => fail('page'),
       });
     }
     const page = shown;
     become('starting');
+    // The engine before this one closes its database, or its folder goes.
+    await before;
+    await ending;
+    if (state !== 'starting') return;
     const refused = passing ? null : await refusal();
     if (state !== 'starting') return;
     if (refused) return become('failed', refused);
     let mine: Engine;
     try {
-      // Left behind if the app was killed.
-      await throwAway(passingFolder, host.engine);
+      // Left behind if the app was killed. Own files don't have to wait for it.
+      if (!passing) await throwAway(passingFolder, host.engine).catch(() => {});
       mine = await startEngine({
         folder: passing ? passingFolder : host.folder,
         program: host.engine,
@@ -183,7 +205,7 @@ export function createLumen(host: LumenHost): Lumen {
     engine = mine;
     void mine.gone.then(() => {
       if (engine === mine)
-        void fail(state === 'starting' ? 'not-started' : 'stopped');
+        fail(state === 'starting' ? 'not-started' : 'stopped');
     });
     const session = await mine.ready.catch(() => null);
     if (engine !== mine) return;
@@ -201,10 +223,13 @@ export function createLumen(host: LumenHost): Lumen {
   const begin = async (passing: boolean) => {
     await closing;
     if (state === 'open') return;
-    opening ??= start(passing).finally(() => {
-      opening = null;
+    // A start that has failed may still be on its way out.
+    if (opening && state !== 'failed') return opening;
+    const mine: Promise<void> = start(passing, opening).finally(() => {
+      if (opening === mine) opening = null;
     });
-    return opening;
+    opening = mine;
+    return mine;
   };
 
   return {
@@ -242,11 +267,12 @@ export function createLumen(host: LumenHost): Lumen {
         const last = engine;
         engine = null;
         become('closing');
-        shown?.close();
+        finish(shown?.close());
         shown = null;
-        await last?.stop();
+        finish(last?.stop());
         // A start that was under way ends its own engine.
-        await opening;
+        await opening?.catch(() => {});
+        await ending;
         become('closed');
       })().finally(() => {
         closing = null;

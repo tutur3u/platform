@@ -152,7 +152,7 @@ function noteIn(home: string): Note | null {
 }
 
 /**
- * An engine whose guardian was killed as well would keep the folder. Only a
+ * An engine whose guardian was killed would go on and keep the folder. Only a
  * process that runs our own program, on our own folder's note, is ended. On
  * Windows the system ends the engine together with its guardian.
  */
@@ -280,7 +280,11 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     guardian.once('error', () => resolve());
     guardian.once('exit', () => resolve());
   });
-  void gone.then(() => ended.abort());
+  void gone.then(() => {
+    ended.abort();
+    // Somebody ended the guardian alone, so nobody else ends the engine.
+    endLeftOver(home, program);
+  });
 
   let pid = 0;
   const started = async () => {
@@ -310,7 +314,8 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     const late = setTimeout(force, STOP_LIMIT_MS);
     await gone;
     clearTimeout(late);
-    if (passing) await throwAway(folder, program);
+    // What can't be removed now goes at the next start.
+    if (passing) await throwAway(folder, program).catch(() => {});
   };
   const ready = started();
   ready.catch(() => void stop());

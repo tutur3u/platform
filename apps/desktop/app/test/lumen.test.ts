@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 import type { LumenHost, Question } from '../src/main/lumen/lumen.ts';
 import { type FakeContents, own, seen, session } from './fake-electron.ts';
@@ -20,6 +20,13 @@ session.fromPartition = (name) => {
   partitions.push(name);
   return own;
 };
+/** How often what a page left in memory was cleared. */
+const cleared = { count: 0 };
+Object.assign(own, {
+  async clearStorageData() {
+    cleared.count += 1;
+  },
+});
 const { createLumen } = await import('../src/main/lumen/lumen.ts');
 const noWindows = { skip: process.platform === 'win32' };
 
@@ -38,14 +45,6 @@ function aHost(t: test.TestContext, more: Partial<LumenHost> = {}) {
     language: 'en',
     keychain: false,
     async refused() {
-      // What this stand-in for a page of Electron lacks.
-      const contents = seen.contents.at(-1);
-      assert.ok(contents);
-      Object.assign(contents.navigationHistory, { clear() {} });
-      Object.assign(contents, {
-        executeJavaScript: async (code: string) =>
-          code.includes('lumenOccupied') ? page.working : page.typed,
-      });
       checks.count += 1;
       return checks.why;
     },
@@ -58,7 +57,16 @@ function aHost(t: test.TestContext, more: Partial<LumenHost> = {}) {
       asked.push(question);
       return answer.button;
     },
-    changed() {},
+    changed() {
+      // What this stand-in for a page of Electron lacks.
+      const contents = seen.contents.at(-1);
+      if (!contents) return;
+      Object.assign(contents.navigationHistory, { clear() {} });
+      Object.assign(contents, {
+        executeJavaScript: async (code: string) =>
+          code.includes('lumenOccupied') ? page.working : page.typed,
+      });
+    },
     ...more,
   });
   t.after(() => lumen.close());
@@ -97,6 +105,14 @@ test(
 );
 
 const soon = (ms = 20) => new Promise((resolve) => setTimeout(resolve, ms));
+/** The button on a page of the app itself. */
+const again = () => {
+  const contents = contentsOf();
+  contents.ipc.emit('lumen:again', { senderFrame: contents.mainFrame });
+};
+const becomes = async (lumen: { state: string }, state: string) => {
+  while (lumen.state !== state) await soon();
+};
 
 test('without a clear yes there is no engine, and the page says why', async (t) => {
   for (const [refused, says] of [
@@ -126,13 +142,8 @@ test(
     const contents = contentsOf();
     assert.equal(partitions.at(-1), 'persist:lumen');
     await soon();
-    contents.ipc.emit('lumen:again', { senderFrame: contents.mainFrame });
-    // The stand-in for the new page lacks the same as the first one.
-    while (contentsOf() === contents) await soon(1);
-    Object.assign(contentsOf().navigationHistory, { clear() {} });
-    Object.assign(contentsOf(), { executeJavaScript: async () => true });
-    while ((lumen.state as string) === 'starting') await soon();
-    assert.equal(lumen.state, 'open');
+    again();
+    await becomes(lumen, 'open');
     // Its looks and layouts are not kept either.
     assert.equal(partitions.at(-1), 'lumen-samples');
     assert.equal(contents.destroyed, true);
@@ -194,6 +205,81 @@ test(
     await lumen.close();
     assert.equal(isRunning(pid), false);
     assert.equal(existsSync(own), false);
+    assert.equal(cleared.count, 1);
+  }
+);
+
+test(
+  'trying again at once waits for the engine before',
+  noWindows,
+  async (t) => {
+    // It needs a moment to close its database, and says when it has.
+    const slow = readFileSync(
+      join(dirname(aProgram(t)), 'stand-in.cjs'),
+      'utf8'
+    ).replace(
+      "if (process.env.STUBBORN) process.on('SIGTERM', () => {});",
+      `process.on('SIGTERM', () => setTimeout(() => {
+          writeFileSync(join(home, '..', '..', 'closed-' + process.pid), '');
+          process.exit();
+        }, 700));`
+    );
+    const { lumen, folder, checks } = aHost(t, { engine: aProgram(t, slow) });
+    const breaks = async (home: string) => {
+      const pid = pidIn(home);
+      contentsOf().emit('render-process-gone');
+      assert.equal(lumen.error, 'page');
+      await soon();
+      again();
+      return () =>
+        assert.ok(existsSync(join(home, '..', `closed-${pid}`)), 'cut off');
+    };
+    await lumen.open();
+    const closed = await breaks(folder);
+    await becomes(lumen, 'open');
+    closed();
+    await lumen.close();
+
+    checks.why = 'arguments';
+    await lumen.open();
+    await soon();
+    again();
+    await becomes(lumen, 'open');
+    const passing = join(folder, 'samples-only');
+    await breaks(passing);
+    while (lumen.error !== 'refused') await soon();
+    await soon();
+    again();
+    await becomes(lumen, 'open');
+    await soon(1_500);
+    assert.equal(lumen.state, 'open');
+    assert.ok(isRunning(pidIn(passing)));
+  }
+);
+
+test(
+  'samples that cannot be removed keep nobody from own files',
+  { skip: noWindows.skip || process.getuid?.() === 0 },
+  async (t) => {
+    const { lumen, folder, checks } = aHost(t);
+    checks.why = 'arguments';
+    await lumen.open();
+    await soon();
+    again();
+    await becomes(lumen, 'open');
+    const stuck = join(folder, 'samples-only', 'stuck');
+    mkdirSync(join(stuck, 'inside'), { recursive: true });
+    chmodSync(stuck, 0o500);
+    try {
+      await lumen.close();
+      assert.equal(lumen.state, 'closed');
+      assert.ok(existsSync(stuck));
+      checks.why = null;
+      await lumen.open();
+      assert.equal(lumen.state, 'open');
+    } finally {
+      chmodSync(stuck, 0o700);
+    }
   }
 );
 
@@ -230,6 +316,17 @@ test(
       Date.now = now;
     });
     Date.now = () => now() + 11 * 60_000;
+    // A busy computer is no reason to lose text, so the next change asks again.
+    for (const [why, count] of [
+      ['slow', 3],
+      ['unknown', 4],
+    ] as const) {
+      checks.why = why;
+      assert.equal(await send(), false);
+      assert.equal(checks.count, count);
+      assert.equal(lumen.state, 'open');
+    }
+    checks.why = 'signature';
     assert.equal(await cancelled(`${at}/api/meta`), false);
     assert.equal(await send(), true);
     Date.now = now;

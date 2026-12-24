@@ -111,7 +111,8 @@ export type LumenView = {
   showLumen(session: Session): Promise<boolean>;
   /** Asks the page. Null when it does not answer in time. */
   ask(code: string): Promise<unknown>;
-  close(): void;
+  /** Resolves when nothing of a passing page is left in memory. */
+  close(): Promise<void>;
 };
 
 /** A page that hangs must not keep the app open. */
@@ -227,8 +228,11 @@ export function createLumenView(options: {
       clearTimeout(late);
       return answer;
     },
-    close() {
+    async close() {
       if (!contents.isDestroyed()) contents.close();
+      // This session would otherwise keep it until the app quits.
+      if (options.passing)
+        await ownSession(PASSING_PARTITION).clearStorageData();
     },
   };
 }

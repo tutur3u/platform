@@ -11,6 +11,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
+import { get } from 'node:http';
 import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -86,9 +87,14 @@ test('an engine that will not stop is ended by force', noWindows, async (t) => {
   assert.ok(took >= 2_000 && took < 5_000, `${took} ms`);
 });
 
-/** `kill -9` gives the app no chance to do anything. */
-async function killTheApp(t: test.TestContext, program: string) {
-  const folder = aFolder(t);
+const parentOf = (pid: number) =>
+  Number(
+    execFileSync('/bin/ps', ['-o', 'ppid=', '-p', String(pid)], {
+      encoding: 'utf8',
+    })
+  );
+
+async function anApp(folder: string, program: string) {
   const app = spawn(
     process.execPath,
     [
@@ -102,6 +108,12 @@ async function killTheApp(t: test.TestContext, program: string) {
   assert.equal(String(said).trim(), 'ready');
   const pid = pidIn(folder);
   assert.ok(isRunning(pid));
+  return { app, pid };
+}
+
+/** `kill -9` gives the app no chance to do anything. */
+async function killTheApp(t: test.TestContext, program: string) {
+  const { app, pid } = await anApp(aFolder(t), program);
   app.kill('SIGKILL');
   assert.ok(await until(() => !isRunning(pid)), 'the engine outlived the app');
 }
@@ -268,6 +280,21 @@ test(
           (await fetch(`${origin}/api/meta`, { headers })).status
         )
       );
+    // A name that leads to this computer brings its own name along.
+    const named = (host: string) =>
+      new Promise((resolve, reject) =>
+        get(`${origin}/api/meta`, {
+          headers: { host, 'x-lumen-token': secret },
+        })
+          .on('response', (response) => {
+            response.resume();
+            resolve(response.statusCode);
+          })
+          .on('error', reject)
+      );
+    const { host, port } = new URL(origin);
+    assert.equal(await named(host), 200);
+    assert.equal(await named(`example.com:${port}`), 403);
     assert.equal(statSync(join(folder, 'data')).mode & 0o077, 0);
     const pid = pidIn(folder);
     await first.stop();
@@ -298,7 +325,7 @@ test('real engine: it goes when the app is killed', withReal, (t) =>
 );
 
 test(
-  'real engine: one whose guardian was killed is ended at the next start',
+  'real engine: it goes when its guardian is killed',
   withReal,
   async (t) => {
     const program = REAL_ENGINE ?? '';
@@ -306,13 +333,24 @@ test(
     const first = await startEngine({ folder, program, keychain: false });
     await first.ready;
     const left = pidIn(folder);
-    const parent = Number(
-      execFileSync('/bin/ps', ['-o', 'ppid=', '-p', String(left)], {
-        encoding: 'utf8',
-      })
-    );
-    process.kill(parent, 'SIGKILL');
+    process.kill(parentOf(left), 'SIGKILL');
     await first.gone;
+    assert.ok(await until(() => !isRunning(left)));
+  }
+);
+
+test(
+  'real engine: one that outlived the app and its guardian goes at the next start',
+  withReal,
+  async (t) => {
+    const program = REAL_ENGINE ?? '';
+    const folder = aFolder(t);
+    const { app, pid: left } = await anApp(folder, program);
+    // An app that stands still can't notice that the guardian is gone.
+    app.kill('SIGSTOP');
+    process.kill(parentOf(left), 'SIGKILL');
+    app.kill('SIGKILL');
+    await once(app, 'exit');
     assert.ok(isRunning(left));
     const second = await startEngine({ folder, program, keychain: false });
     await second.ready;
@@ -331,11 +369,7 @@ test(
     const engine = await startEngine({ folder, program, keychain: false });
     await engine.ready;
     const pid = pidIn(folder);
-    const parent = Number(
-      execFileSync('/bin/ps', ['-o', 'ppid=', '-p', String(pid)], {
-        encoding: 'utf8',
-      })
-    );
+    const parent = parentOf(pid);
     const ports = () =>
       spawnSync(
         '/usr/sbin/lsof',

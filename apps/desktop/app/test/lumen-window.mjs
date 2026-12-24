@@ -283,22 +283,41 @@ async function showsLumen(window) {
   assert.equal(await ask('document.body.innerText.includes(".lumen")'), false);
   say('PASS the page never hears of another Lumen');
 
-  // The same marks as in Lumen's own dialog for a key.
+  // Lumen's own dialog for a key, opened as a person does.
+  const was = await ask('location.hash');
+  await ask(
+    `location.hash = '${was.split('?')[0] || '#/home'}?settingsTab=models&settingsPart=openai'; 0`
+  );
+  await until(
+    () =>
+      ask(`(() => {
+        const add = [...document.querySelectorAll('button')].find((one) => one.innerText.trim() === 'Add key');
+        if (!add || add.disabled) return false;
+        add.click();
+        return true;
+      })()`),
+    'the button for a key'
+  );
+  const field = '.keys-dialog form input[type=password]';
+  await until(
+    () => ask(`Boolean(document.querySelector('${field}'))`),
+    'the field for a key'
+  );
   const beside = (lang) =>
     ask(`(() => {
-      const was = document.documentElement.lang;
-      const box = document.createElement('div');
-      box.className = 'keys-dialog';
-      box.innerHTML = '<form><input type="password"></form>';
-      document.body.append(box);
-      document.documentElement.lang = '${lang}';
-      const said = getComputedStyle(box.firstChild, '::after').content;
-      document.documentElement.lang = was;
-      box.remove();
+      const root = document.documentElement, was = root.lang;
+      root.lang = '${lang}';
+      const said = getComputedStyle(document.querySelector('${field}').form, '::after').content;
+      root.lang = was;
       return said;
     })()`);
   assert.match(await beside('en'), /Other programs running/);
   assert.match(await beside('vi'), /Các chương trình khác/);
+  await ask(`location.hash = ${JSON.stringify(was || '#/home')}; 0`);
+  await until(
+    () => ask(`!document.querySelector('${field}')`),
+    'the dialog gone'
+  );
   say('PASS where a key is typed, the page says who else may reach it');
 
   const wrote = await ask(
