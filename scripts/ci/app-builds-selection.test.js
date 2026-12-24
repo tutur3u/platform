@@ -15,14 +15,17 @@ const step = readWorkflow('app-builds-affected.yaml').jobs.affected.steps.find(
 function select(t, changed, { env = {}, event, removed = [] }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'app-builds-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const git = (...args) =>
-    execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+  const run = (args, input) =>
+    execFileSync('git', args, { cwd: root, encoding: 'utf8', input }).trim();
+  const git = (...args) => run(args);
+  let version = 0;
+  // Written straight to the index: a Mac keeps `apps` and `Apps` in one folder.
   const commit = (files) => {
+    version += 1;
     for (const file of files) {
-      fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-      fs.appendFileSync(path.join(root, file), 'x\n');
+      const blob = run(['hash-object', '-w', '--stdin'], `${version}\n`);
+      git('update-index', '--add', '--cacheinfo', `100644,${blob},${file}`);
     }
-    git('add', '-A');
     git('commit', '--quiet', '--no-verify', '-m', 'change');
     return git('rev-parse', 'HEAD');
   };

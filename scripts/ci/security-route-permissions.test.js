@@ -104,12 +104,30 @@ test('the inventory does not depend on git path pattern settings', (t) => {
     'apps/web/src/app/api/a/route.ts',
     'apps/web/src/legacy-api-routes/b/c/route.ts',
   ];
-  const root = repository(t, [...routes, 'apps/web/src/app/API/d/route.ts']);
+  // Its own app: a Mac keeps `api` and `API` of one app in the same folder.
+  const root = repository(t, [...routes, 'apps/admin/src/app/API/d/route.ts']);
   const normal = scanInventory(root);
   assert.deepEqual(
     normal.entries.map(({ file }) => file),
     routes
   );
+  // The script filters the listing again, which can hide a setting that git
+  // received. So this git also notes the settings it is given.
+  const bin = path.join(root, '.git', 'bin');
+  const received = path.join(bin, 'received');
+  fs.mkdirSync(bin);
+  fs.writeFileSync(
+    path.join(bin, 'git'),
+    [
+      '#!/bin/sh',
+      `env | grep '^GIT_.*_PATHSPECS=' >> "$(dirname "$0")/received"`,
+      'PATH=${PATH#*:}',
+      'exec git "$@"',
+      '',
+    ].join('\n'),
+    { mode: 0o755 }
+  );
+  const { PATH } = process.env;
   for (const name of [
     'GIT_LITERAL_PATHSPECS',
     'GIT_GLOB_PATHSPECS',
@@ -117,11 +135,14 @@ test('the inventory does not depend on git path pattern settings', (t) => {
     'GIT_ICASE_PATHSPECS',
   ]) {
     process.env[name] = '1';
+    process.env.PATH = `${bin}${path.delimiter}${PATH}`;
     try {
       assert.deepEqual(scanInventory(root), normal, name);
     } finally {
       delete process.env[name];
+      process.env.PATH = PATH;
     }
+    assert.equal(fs.readFileSync(received, 'utf8'), '', name);
   }
 });
 
