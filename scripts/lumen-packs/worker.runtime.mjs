@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { buffer } from 'node:stream/consumers';
 import { after, before, test } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { createLoopbackTlsFixture } from '../ci/fixtures/native-loopback-tls.mjs';
 import { build, workers } from './build.mjs';
 import { describe } from './files.mjs';
 
@@ -24,6 +25,8 @@ const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 const ZIP = `hotel/4/${sha256(content)}.zip`;
 const YEAR = 'public, max-age=31536000, immutable, no-transform';
 let directory;
+let httpsKey;
+let ca;
 let runtime;
 let address;
 
@@ -46,6 +49,8 @@ async function start(which, binding) {
       compatibilityDate,
       r2Buckets: [binding],
       https: true,
+      httpsKey,
+      httpsCert: ca,
       host: '127.0.0.1',
       telemetry: { enabled: false },
     })
@@ -54,6 +59,9 @@ async function start(which, binding) {
 
 before(async () => {
   directory = await mkdtemp(join(tmpdir(), 'lumen-packs-runtime-'));
+  const tls = await createLoopbackTlsFixture(directory);
+  httpsKey = await readFile(tls.httpsKeyPath, 'utf8');
+  ca = tls.ca;
   runtime = await start('packs', 'PACKS');
   address = await runtime.ready;
   const bucket = await runtime.getR2Bucket('PACKS');
@@ -79,8 +87,9 @@ const ask = (path, headers = {}, method = 'GET', to = address, at = 'packs') =>
         port: to.port,
         path: `/lumen/${at}/${path}`,
         method,
-        // The local certificate is self-signed.
-        rejectUnauthorized: false,
+        // Trust only the certificate of this run, and check it against the address.
+        ca,
+        servername: '',
         headers: { Host: 'tuturuuu.com', ...headers },
       },
       async (response) =>
