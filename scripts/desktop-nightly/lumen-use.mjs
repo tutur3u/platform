@@ -57,6 +57,8 @@ async function aModel() {
     },
     '/api/version': { version: '0.14.0' },
     '/api/ps': { models: [] },
+    // How a model is loaded: a request without a question.
+    '/api/generate': { model: MODEL.model, response: '', done: true },
     '/api/show': {
       capabilities: ['completion'],
       model_info: {

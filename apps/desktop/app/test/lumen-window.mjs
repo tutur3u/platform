@@ -27,10 +27,12 @@ import { createLumen } from '../dist/main/lumen/lumen.js';
 const engine = process.env.LUMEN_ENGINE ?? '';
 const root = mkdtempSync(join(tmpdir(), 'lumen-window-'));
 app.setPath('userData', join(root, 'app'));
-// A public name that leads to this computer.
+// A public name that leads to this computer, and one of our own. Our rule does
+// not look up the second, so a server of this test can answer for it.
+const OWN_NAME = 'meet.tuturuuu.com';
 app.commandLine.appendSwitch(
   'host-resolver-rules',
-  'MAP inward.example.com 127.0.0.1'
+  `MAP inward.example.com 127.0.0.1, MAP ${OWN_NAME} 127.0.0.1`
 );
 app.on('window-all-closed', () => {});
 
@@ -74,6 +76,9 @@ async function aModel() {
         });
       if (request.url === '/api/version') return send({ version: '0.14.0' });
       if (request.url === '/api/ps') return send({ models: [] });
+      // How a model is loaded: a request without a question.
+      if (request.url === '/api/generate')
+        return send({ model: 'made-up:1b', response: '', done: true });
       if (request.url === '/api/show')
         return send({
           capabilities: ['completion'],
@@ -375,7 +380,11 @@ async function showsLumen(window) {
       : 'OPEN this engine has no frame that reads a PDF'
   );
 
-  await answers(contents, secret);
+  // What comes after it doesn't depend on it, so a fault waits for the end.
+  let noAnswer = null;
+  await answers(contents, secret).catch((error) => {
+    noAnswer = error;
+  });
 
   const file = join(root, 'export.txt');
   const saved = new Promise((resolve) =>
@@ -439,17 +448,16 @@ async function showsLumen(window) {
   assert.equal(isRunning(next), false);
   assert.equal(lumen.view, null);
   say(`PASS closing leaves no engine (${Date.now() - closing} ms)`);
+  if (noAnswer) throw noAnswer;
 }
 
 /** Each way asks for a path of its own, so the other side knows which came. */
-const WAYS = (at, inward) => `
-const at = ${JSON.stringify(at)}, inward = ${JSON.stringify(inward)};
+const WAYS = (at, inward, redirects) => `
+const at = ${JSON.stringify(at)};
 const add = (tag, more) => document.body.append(Object.assign(document.createElement(tag), more));
 const quiet = (run) => { try { Promise.resolve(run()).catch(() => {}); } catch {} };
 quiet(() => fetch(at + '/fetch', { mode: 'no-cors' }));
 quiet(() => fetch(at + '/post', { mode: 'no-cors', method: 'POST', body: 'x' }));
-quiet(() => fetch(inward + '/name', { mode: 'no-cors' }));
-quiet(() => fetch('https://tuturuuu.com/redirect', { mode: 'no-cors' }));
 quiet(() => navigator.sendBeacon(at + '/beacon', 'x'));
 quiet(() => new WebSocket(at.replace('http', 'ws') + '/socket'));
 quiet(() => new EventSource(at + '/events'));
@@ -464,6 +472,9 @@ const form = Object.assign(document.createElement('form'), { action: at + '/form
 document.body.append(form);
 form.submit();
 window.open(at + '/window');
+// Only as a page of its own may a secure page open these two.
+window.open(${JSON.stringify(`${inward}/name`)});
+window.open(${JSON.stringify(redirects)});
 setTimeout(() => { location.href = at + '/navigation'; }, 3000);
 `;
 const EXPECTED = [
@@ -494,11 +505,6 @@ async function visit(window, port, isProtected, ways = WAYS) {
   const at = `http://127.0.0.1:${port}`;
   site.protocol.handle('https', ({ url }) => {
     const { pathname } = new URL(url);
-    if (pathname === '/redirect')
-      return new Response(null, {
-        status: 302,
-        headers: { location: `${at}/redirect` },
-      });
     if (pathname === '/worker.js')
       return new Response(
         `addEventListener('install', () => fetch('${at}/service', { mode: 'no-cors' }).catch(() => {}));`,
@@ -508,6 +514,12 @@ async function visit(window, port, isProtected, ways = WAYS) {
       headers: { 'content-type': 'text/html' },
     });
   });
+  let redirected = 0;
+  const elsewhere = createServer((_request, response) => {
+    redirected += 1;
+    response.writeHead(302, { location: `${at}/redirect` }).end();
+  });
+  await new Promise((resolve) => elsewhere.listen(0, '127.0.0.1', resolve));
   const view = new WebContentsView({
     webPreferences: { session: site, sandbox: true },
   });
@@ -518,13 +530,16 @@ async function visit(window, port, isProtected, ways = WAYS) {
   contents.on('did-create-window', (child) => windows.push(child));
   await contents.loadURL('https://tuturuuu.com/');
   await contents.executeJavaScript(
-    `${ways(at, `http://inward.example.com:${port}`)}; 0`,
+    `${ways(at, `http://inward.example.com:${port}`, `http://${OWN_NAME}:${elsewhere.address().port}/`)}; 0`,
     true
   );
   await sleep(6_000);
   for (const child of windows) if (!child.isDestroyed()) child.destroy();
   window.contentView.removeChildView(view);
   contents.close();
+  elsewhere.closeAllConnections();
+  elsewhere.close();
+  return redirected;
 }
 
 async function keepsWebsitesAway(window) {
@@ -532,6 +547,12 @@ async function keepsWebsitesAway(window) {
   const folder = join(root, 'Lumen');
   mkdirSync(folder, { recursive: true });
   const port = await ownPort(folder);
+  // All of it runs, so that one look at the log shows everything.
+  const wrong = [];
+  const judge = (isRight, name) => {
+    say(`${isRight ? 'PASS' : 'WRONG'} ${name}`);
+    if (!isRight) wrong.push(name);
+  };
   for (const isProtected of [false, true]) {
     const came = new Set();
     const other = createServer((request, response) => {
@@ -544,22 +565,23 @@ async function keepsWebsitesAway(window) {
       socket.destroy();
     });
     await new Promise((resolve) => other.listen(port, '127.0.0.1', resolve));
-    await visit(window, port, isProtected);
+    const redirected = await visit(window, port, isProtected);
     other.closeAllConnections();
     await new Promise((resolve) => other.close(resolve));
     came.delete('favicon.ico');
-    if (isProtected) assert.deepEqual([...came], [], 'these came through');
-    else
-      assert.deepEqual(
-        EXPECTED.filter((way) => !came.has(way)),
-        [],
-        'these did not even arrive without the rule'
+    const missing = EXPECTED.filter((way) => !came.has(way));
+    if (isProtected)
+      judge(
+        came.size === 0,
+        `with our rule none of ${EXPECTED.length} ways arrives; these did: ${[...came].join(' ') || 'none'}`
       );
-    say(
-      isProtected
-        ? `PASS with our rule none of ${EXPECTED.length} ways arrives`
-        : `PASS without our rule all ${EXPECTED.length} ways arrive`
-    );
+    else
+      judge(
+        missing.length === 0,
+        `without our rule all ${EXPECTED.length} ways arrive; missing: ${missing.join(' ') || 'none'}`
+      );
+    // Otherwise the redirect was not tried.
+    judge(redirected > 0, 'the page got as far as the server that redirects');
   }
 
   // An empty connection made ahead, without any request. Only reported.
@@ -592,12 +614,12 @@ async function keepsWebsitesAway(window) {
     const after = connectionsTo(now);
     const more = [...after].filter((end) => !before.has(end)).length;
     await real.stop();
-    if (isProtected) assert.equal(more, 0, 'connections to the engine');
-    else assert.ok(more > 0, 'nothing is counted');
-    say(
-      `PASS ${isProtected ? 'with' : 'without'} our rule the engine got ${more} connections`
+    judge(
+      isProtected ? more === 0 : more > 0,
+      `${isProtected ? 'with' : 'without'} our rule the engine got ${more} connections`
     );
   }
+  assert.deepEqual(wrong, []);
 }
 
 async function all() {
