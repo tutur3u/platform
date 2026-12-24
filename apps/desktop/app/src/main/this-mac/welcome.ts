@@ -33,7 +33,7 @@ export function welcome(
           ...preview,
         ],
         t.withoutText,
-        button(['start', t.start])
+        button(['start', t.start, 'main'])
       )
     : lumen
       ? card(t.without, preview, t.lumenText, button(['lumen', t.openLumen]))

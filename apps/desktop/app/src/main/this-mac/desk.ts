@@ -2,17 +2,16 @@ import { existsSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
 import {
   app,
-  type BaseWindow,
   clipboard,
   dialog,
   shell,
   View,
   type WebContentsView,
 } from 'electron';
-import { type Language, isoDate } from '../../page/dates.ts';
+import { isoDate } from '../../page/dates.ts';
 import { createCalls, type Screen } from './calls.ts';
+import type { Action, DeskOptions, Shown } from './desk-options.ts';
 import { calendarText, saveExport, tableText } from './export.ts';
-import type { FirstStart } from './first-start.ts';
 import {
   BadFile,
   type Choices,
@@ -30,11 +29,10 @@ import {
   planners,
   type Said,
 } from './messages.ts';
-import type { Notes } from './notes.ts';
 import type { Earlier } from './place.ts';
 import { NotAllDeleted, type OtherPlace } from './places.ts';
 import { MOST, StoreFull } from './store.ts';
-import type { Situation, ThisMac } from './this-mac.ts';
+import type { Situation } from './this-mac.ts';
 import {
   createMessageView,
   createPageView,
@@ -43,26 +41,6 @@ import {
   type OwnPage,
 } from './view.ts';
 import { welcome } from './welcome.ts';
-
-type Action = (index: number, on: readonly string[]) => unknown;
-/** A page of the app itself, and what its buttons do. */
-type Shown = { body: string; actions: Record<string, Action> };
-
-export type DeskOptions = {
-  mac: ThisMac;
-  notes: Notes;
-  firstStart: FirstStart;
-  language: Language;
-  colour: string;
-  window: BaseWindow;
-  isSignedIn(): boolean;
-  /** Only ever after a click. Without an address: to the start page. */
-  signIn(address?: string): void;
-  /** Null in an app without Lumen. */
-  openLumen: (() => void) | null;
-  /** Another screen shows, so the bar marks another item. */
-  changed(): void;
-};
 
 /** Home, Tasks and Calendar of this Mac, with the messages in their place. */
 export class Desk {
