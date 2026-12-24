@@ -1,4 +1,4 @@
-import type { TypedSupabaseClient } from '@tuturuuu/supabase/next/client';
+import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 
 /**
  * Ids of the calendars that only this person's accounts feed: at least one
