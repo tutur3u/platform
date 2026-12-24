@@ -5,7 +5,15 @@ import {
   generateWorkspaceKey,
 } from '@tuturuuu/utils/encryption';
 import { NextRequest } from 'next/server';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import {
   createFakeSchedulerStore,
   type FakeSchedulerStore,
@@ -109,6 +117,13 @@ const wrappedWith = async (
   data: { encrypted_key: await encryptWorkspaceKey(key, masterKey) },
   error: null,
 });
+
+// Deriving a key from a master key takes seconds on a busy machine. It is kept
+// after the first time, so no single test has to pay for it.
+beforeAll(async () => {
+  for (const masterKey of [MASTER_KEY, 'another-master-key'])
+    await encryptWorkspaceKey(generateWorkspaceKey(), masterKey);
+}, 60_000);
 
 beforeEach(() => {
   vi.resetAllMocks();
