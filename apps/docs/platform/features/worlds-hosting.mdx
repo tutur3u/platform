@@ -98,6 +98,16 @@ Web draft and generation routes under
 the workspace's `manage_workspace_settings` permission. The Mind AI route
 `/api/ai/mind` accepts verified satellite app sessions for `['mind', 'worlds']`.
 
+## Worlds Worker sign-in lifetime
+
+The Worlds Worker checks its own sign-in token without asking Web again, so a
+sign-in counts for one hour after it is issued, or until the token expires if
+that is sooner, so account state is read from Web again at least hourly. The
+cookie ends at the same time. A join that fails because the
+sign-in is over goes through Web sign-in once and returns to the hall.
+`apps/worlds/src/session/session-limit.test.ts` and
+`apps/worlds/src/components/explore/ExploreHallSignIn.test.tsx` cover it.
+
 ## Custom domain lifecycle
 
 An authorized workspace actor can claim a hostname for a world in that workspace.

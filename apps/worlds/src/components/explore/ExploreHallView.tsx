@@ -28,6 +28,7 @@ import {
   type ExploreRoomConnection,
   type ExploreRoomConnector,
 } from './explore-room.ts';
+import { type HallSignIn, hallSignIn } from './explore-sign-in.ts';
 
 export type ExploreHallViewProps = {
   locale: WorldsLocale;
@@ -38,6 +39,8 @@ export type ExploreHallViewProps = {
   onBoothChange?: (number: number | null) => void;
   /** Replaces the room socket, for tests and previews. */
   connect?: ExploreRoomConnector;
+  /** Replaces the way back through sign-in, for tests and previews. */
+  signIn?: HallSignIn;
   initialRoom?: RoomState;
 };
 
@@ -47,6 +50,7 @@ export function ExploreHallView({
   boothId = null,
   onBoothChange,
   connect = connectHallRoom,
+  signIn = hallSignIn,
   initialRoom = { status: 'idle' },
 }: ExploreHallViewProps) {
   const t = createWorldsTranslator(locale);
@@ -64,10 +68,18 @@ export function ExploreHallView({
   const [room, setRoom] = useState<RoomState>(initialRoom);
   const [notice, setNotice] = useState<string | null>(null);
   const connection = useRef<ExploreRoomConnection | null>(null);
+  const roomStep = useRef(0);
   const search = useRef<HTMLInputElement>(null);
   const searchId = useId();
   useSlashFocus(search);
-  useEffect(() => () => connection.current?.dispose(), []);
+  useEffect(() => {
+    // Back from the sign-in that a join started: join, but never start another.
+    if (signIn.takeReturn()) join(false);
+    return () => {
+      roomStep.current += 1;
+      connection.current?.dispose();
+    };
+  }, []);
 
   const matches = query.trim() ? filterBooths(query, t) : null;
   const matchedIds = matches && new Set(matches.map((booth) => booth.id));
@@ -102,10 +114,24 @@ export function ExploreHallView({
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
-  function join() {
+  function join(maySignIn: boolean) {
     connection.current?.dispose();
     setNotice(null);
-    connection.current = connect(setRoom);
+    let wasJoined = false;
+    connection.current = connect((state) => {
+      const step = ++roomStep.current;
+      wasJoined ||= state.status === 'joined';
+      if (state.status !== 'unavailable' || wasJoined || !maySignIn) {
+        setRoom(state);
+        return;
+      }
+      // The join failed: find out whether only the sign-in is over.
+      void signIn.isOver().then((over) => {
+        if (step !== roomStep.current) return;
+        if (over) signIn.start(loginHref);
+        else setRoom(state);
+      });
+    });
   }
 
   function openBooth(item: { id: string; number: number }) {
@@ -187,7 +213,7 @@ export function ExploreHallView({
             room={room}
             loginHref={loginHref}
             notice={notice}
-            onJoin={join}
+            onJoin={() => join(true)}
             onLeave={() => connection.current?.leave()}
             onMove={move}
           />

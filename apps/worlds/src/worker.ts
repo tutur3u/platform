@@ -29,6 +29,7 @@ import {
   WORLDS_CALLBACK_PATH,
   WORLDS_LOGIN_PATH,
   WORLDS_LOGOUT_PATH,
+  WORLDS_SESSION_STATUS_PATH,
   worldsLabsRedirect,
 } from './mount.ts';
 import { ROOM_SOCKET_PATH } from './multiplayer/room-protocol.ts';
@@ -38,6 +39,7 @@ import {
 } from './multiplayer/room-upgrade.ts';
 import {
   handleWorldsSession,
+  handleWorldsSessionStatus,
   isWorldsConsolidationEnabled,
   type WorldsSessionEnv,
 } from './session/session.ts';
@@ -111,6 +113,8 @@ export function createWorldsWorker(deps: LabsWorkerDependencies = {}) {
           (pathname === '/login' || pathname === '/verify-token'))
       )
         return handleWorldsSession(request, env);
+      if (pathname === WORLDS_SESSION_STATUS_PATH)
+        return handleWorldsSessionStatus(request, env);
       if (pathname === ROOM_SOCKET_PATH) return handleRoomUpgrade(request, env);
       if (pathname === LABS_SOCKET_PATH)
         return handleLabsRoomUpgrade(request, env, deps.verifyAccess);

@@ -18,6 +18,7 @@ import {
   WORLDS_CALLBACK_PATH,
   WORLDS_LOGIN_PATH,
   WORLDS_LOGOUT_PATH,
+  WORLDS_SESSION_STATUS_PATH,
   worldsLabsRedirect,
 } from '../mount.ts';
 import { isActorId, isRecord } from '../multiplayer/admission.ts';
@@ -25,6 +26,11 @@ import { isActorId, isRecord } from '../multiplayer/admission.ts';
 const TARGET = 'worlds';
 const STATE_COOKIE = '__Secure-worlds_login_state';
 export const WORLDS_SESSION_COOKIE = '__Secure-worlds_session';
+/**
+ * Worlds has no renewal of its own, so a sign-in counts for at most an hour
+ * from when Web issued it. Signing in again asks Web for the current account.
+ */
+export const WORLDS_SESSION_MAX_SECONDS = 60 * 60;
 
 export type WorldsSessionEnv = {
   /** Accept-only slot that stages a new coordination secret. */
@@ -58,8 +64,10 @@ function verifyWorldsActor(
   );
   if (!result.ok) return null;
   const { sub, exp, iat } = result.claims;
-  if (!isActorId(sub) || iat * 1000 > now || exp * 1000 <= now) return null;
-  return { id: sub, sessionExpiresAt: exp };
+  const sessionExpiresAt = Math.min(exp, iat + WORLDS_SESSION_MAX_SECONDS);
+  if (!isActorId(sub) || iat * 1000 > now || sessionExpiresAt * 1000 <= now)
+    return null;
+  return { id: sub, sessionExpiresAt };
 }
 
 export function resolveWorldsActor(
@@ -84,6 +92,25 @@ export function resolveWorldsActor(
   } catch {
     return null;
   }
+}
+
+/** Tells the page only whether its own Worlds sign-in still counts. */
+export function handleWorldsSessionStatus(
+  request: Request,
+  env: WorldsSessionEnv,
+  now = Date.now()
+) {
+  const url = new URL(request.url);
+  const answer = (status: number) =>
+    new Response(null, { status, headers: { 'Cache-Control': 'no-store' } });
+  if (
+    url.origin !== env.WORLDS_VIEWER_ORIGIN ||
+    url.pathname !== WORLDS_SESSION_STATUS_PATH
+  )
+    return answer(404);
+  if (request.method !== 'GET') return answer(405);
+  if (!resolveCoordinationSecrets(env)) return answer(503);
+  return answer(resolveWorldsActor(request, env, now) ? 204 : 401);
 }
 
 export function isWorldsConsolidationEnabled(env: WorldsSessionEnv) {
