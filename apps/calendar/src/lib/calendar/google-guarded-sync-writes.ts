@@ -39,7 +39,6 @@ export async function incrementalActiveSync(
 
   console.debug('🔍 [DEBUG] incrementalActiveSync called with:', {
     wsId,
-    calendarId,
     eventsToSyncCount: eventsToSync.length,
     startDate: startDateObj.toISOString(),
     endDate: endDateObj.toISOString(),
@@ -113,9 +112,8 @@ export async function incrementalActiveSync(
         if (batchError) {
           console.error('Failed to query encrypted Google events batch', {
             wsId,
-            calendarId,
             batchSize: batchIds.length,
-            error: batchError,
+            code: batchError.code,
           });
           // Continue to next batch - this is best-effort caching
           continue;

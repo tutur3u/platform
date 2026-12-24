@@ -302,7 +302,7 @@ export async function createEventsFromPreview(
       const existingEventStart = new Date(existingEvent.start_at);
       if (existingEventStart < windowStart) {
         console.log(
-          `[Schedule] Skipping in-progress/past event ${sanitizeLogValue(existingEvent.id)} (started ${existingEvent.start_at}) - will create new event instead`
+          `[Schedule] Skipping in-progress/past event ${sanitizeLogValue(existingEvent.id)} - will create new event instead`
         );
         existingEvent = undefined; // Force creation of new event
       }

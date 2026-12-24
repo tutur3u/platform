@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { sanitizeLogError, sanitizeLogValue } from './log-sanitizer';
+import {
+  errorCodes,
+  sanitizeLogError,
+  sanitizeLogValue,
+} from './log-sanitizer';
 
 describe('sanitizeLogValue', () => {
   it('keeps ordinary values unchanged', () => {
@@ -79,4 +83,49 @@ describe('sanitizeLogError', () => {
       `Error: ${'x'.repeat(13)}...[truncated]`
     );
   });
+});
+
+describe('errorCodes', () => {
+  it('returns only the codes of a provider error', () => {
+    const event = { summary: 'Planning', start: '2026-12-24T09:30:00Z' };
+    const error = Object.assign(new Error('Invalid value for Planning'), {
+      code: 403,
+      config: { body: JSON.stringify(event) },
+      response: { status: 403, data: { error: event } },
+    });
+
+    expect(errorCodes(error)).toEqual({
+      name: 'Error',
+      code: '403',
+      status: '403',
+    });
+  });
+
+  it('returns only the code of a database error', () => {
+    expect(
+      errorCodes({
+        code: '23514',
+        message: 'violates check constraint',
+        details: 'Failing row contains (event-1, Planning)',
+      })
+    ).toEqual({ name: undefined, code: '23514', status: undefined });
+  });
+
+  it.each([{ statusCode: 429 }, { status: 429 }])(
+    'reads the status of %j',
+    (error) => {
+      expect(errorCodes(error).status).toBe('429');
+    }
+  );
+
+  it.each([undefined, null, 'Planning', { code: 'Planning at 09:30' }])(
+    'returns nothing for %j',
+    (error) => {
+      expect(errorCodes(error)).toEqual({
+        name: undefined,
+        code: undefined,
+        status: undefined,
+      });
+    }
+  );
 });

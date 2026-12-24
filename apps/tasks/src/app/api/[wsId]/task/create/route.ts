@@ -7,6 +7,7 @@ import type { Task } from '@tuturuuu/ai/scheduling/types';
 import { createClient } from '@tuturuuu/supabase/next/server';
 import type { TaskPriority } from '@tuturuuu/types/primitives/Priority';
 import { EncryptionUnavailableError } from '@tuturuuu/utils/encryption';
+import { errorCodes } from '@tuturuuu/utils/log-sanitizer';
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -183,7 +184,7 @@ export async function POST(
       .single();
 
     if (taskInsertError) {
-      console.error('Supabase error creating task:', taskInsertError);
+      console.error('Error creating task', errorCodes(taskInsertError));
       return NextResponse.json(
         { error: 'Failed to create task in database.' },
         { status: 500 }
@@ -242,7 +243,10 @@ export async function POST(
         if (insertError) throw insertError;
       }
     } catch (insertError) {
-      console.error('Error inserting events of a new task:', insertError);
+      console.error(
+        'Error inserting events of a new task',
+        errorCodes(insertError)
+      );
       return NextResponse.json(
         {
           ...dbTask,
@@ -258,7 +262,7 @@ export async function POST(
 
     return NextResponse.json(dbTask, { status: 201 });
   } catch (e: unknown) {
-    console.error('Error in task creation route:', e);
+    console.error('Error in task creation route', errorCodes(e));
     if (e instanceof SyntaxError) {
       return NextResponse.json(
         { error: 'Invalid JSON in request body' },

@@ -304,7 +304,9 @@ async function post(request: Request) {
       .single();
 
     if (insertError) {
-      console.error('Error creating calendar connection:', insertError);
+      console.error('Error creating calendar connection', {
+        code: insertError.code,
+      });
 
       // Check for unique constraint violation
       if (insertError.code === '23505') {
@@ -423,7 +425,9 @@ async function patch(request: Request) {
       .single();
 
     if (updateError) {
-      console.error('Error updating calendar connection:', updateError);
+      console.error('Error updating calendar connection', {
+        code: updateError.code,
+      });
       return NextResponse.json(
         { error: 'Failed to update calendar connection' },
         { status: 500 }

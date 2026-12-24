@@ -33,6 +33,7 @@ import {
   operationFailure,
 } from '@/lib/calendar/google-color-operations/route-handlers';
 import { refreshOwnedGoogleSourceColor } from '@/lib/calendar/google-source-color-refresh';
+import { logCalendarFailure } from '@/lib/calendar/log-failure';
 import { getProviderSyncFields } from '@/lib/calendar/provider-sync-fields';
 import { accessibleTaskIds } from '@/lib/calendar/schedule-source-access';
 import { createProviderEvent } from '@/lib/calendar/provider-writes';
@@ -194,7 +195,7 @@ async function get(request: Request, { params }: Params) {
         : { has_more: hasMore, next_cursor: nextCursor }),
     });
   } catch (error) {
-    console.error('Calendar events API error', { wsId, error });
+    logCalendarFailure('Calendar events API error', error, { wsId });
     return NextResponse.json(
       { error: 'An error occurred while processing your request' },
       { status: 500 }
@@ -337,10 +338,9 @@ export async function POST(request: Request, { params }: Params) {
           });
         } catch (error) {
           providerWriteError = error;
-          console.warn('Failed to mirror native calendar event', {
+          logCalendarFailure('Failed to mirror native calendar event', error, {
             wsId,
             provider: outboundSource.provider,
-            error,
           });
         }
       }

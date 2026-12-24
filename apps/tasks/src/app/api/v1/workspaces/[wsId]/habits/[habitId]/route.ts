@@ -13,6 +13,7 @@ import {
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { TablesUpdate } from '@tuturuuu/types';
 import type { Habit, HabitInput } from '@tuturuuu/types/primitives/Habit';
+import { errorCodes } from '@tuturuuu/utils/log-sanitizer';
 import {
   normalizeWorkspaceId,
   verifyWorkspaceMembershipType,
@@ -478,7 +479,7 @@ export async function PUT(
       .single();
 
     if (updateError || !updatedHabit) {
-      console.error('Error updating habit:', updateError);
+      console.error('Error updating habit', errorCodes(updateError));
       return NextResponse.json(
         { error: 'Failed to update habit' },
         { status: 500 }
@@ -500,7 +501,7 @@ export async function PUT(
       message: 'Habit updated',
     });
   } catch (error) {
-    console.error('Error in habit PUT:', error);
+    console.error('Error in habit PUT', errorCodes(error));
     return NextResponse.json(
       { error: 'Internal server error' },
       { status: 500 }

@@ -70,7 +70,6 @@ export async function performIncrementalActiveSync(
   console.debug('🔍 [DEBUG] performIncrementalActiveSync called with:', {
     wsId,
     userId,
-    calendarId,
     authTokenId,
     startDate: startDateObj.toISOString(),
     endDate: endDateObj.toISOString(),
@@ -243,7 +242,6 @@ export async function performIncrementalActiveSync(
     const syncToken = await getSyncToken(wsId, syncTokenKey, supabase);
     console.debug('🔍 [DEBUG] Sync token result:', {
       hasSyncToken: !!syncToken,
-      calendarId,
     });
 
     metrics.syncTokenUsed = !!syncToken;
@@ -429,7 +427,6 @@ export async function performIncrementalActiveSync(
           eventsUpdated: result.eventsUpdated,
           eventsDeleted: result.eventsDeleted,
           durationMs: syncDuration,
-          calendarId,
         });
 
         if (nextSyncToken) {
@@ -450,8 +447,7 @@ export async function performIncrementalActiveSync(
         };
       } catch (error) {
         console.error('❌ [DEBUG] Error in incrementalActiveSync:', {
-          error: error instanceof Error ? error.message : 'Unknown error',
-          stack: error instanceof Error ? error.stack : undefined,
+          code: classifyCalendarSyncError(error),
         });
         throw error;
       }

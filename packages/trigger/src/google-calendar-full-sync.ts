@@ -5,6 +5,7 @@ import {
   replayDeferredGoogleImports,
   verifiedGoogleImportToken,
 } from '@tuturuuu/utils/google-calendar-import-fence';
+import { errorCodes } from '@tuturuuu/utils/log-sanitizer';
 import dayjs from 'dayjs';
 import { getGoogleCalendarColorContext } from './google-calendar-color-context';
 import {
@@ -130,11 +131,9 @@ export async function performFullSyncForWorkspace(
 
     return events;
   } catch (error) {
-    console.error('Error during full sync:', {
-      error: error instanceof Error ? error.message : 'Unknown error',
-      stack: error instanceof Error ? error.stack : undefined,
-      ws_id,
-      calendarId,
+    console.error('Error during full sync', {
+      wsId: ws_id,
+      ...errorCodes(error),
     });
     throw error;
   }

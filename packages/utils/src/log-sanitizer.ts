@@ -84,3 +84,29 @@ export function sanitizeLogValue(
 export function sanitizeLogError(error: unknown, maxLength = 500): string {
   return sanitizeLogValue(formatErrorLike(error, false) ?? error, maxLength);
 }
+
+const SHORT_CODE = /^[\w.-]{1,40}$/;
+
+function shortCode(value: unknown): string | undefined {
+  const text = String(value ?? '');
+  return SHORT_CODE.test(text) ? text : undefined;
+}
+
+/**
+ * The name, code and HTTP status of an error for logs, without its message,
+ * details, stack or request.
+ */
+export function errorCodes(error: unknown) {
+  const { code, name, response, status, statusCode } = (error ?? {}) as {
+    code?: unknown;
+    name?: unknown;
+    response?: { status?: unknown };
+    status?: unknown;
+    statusCode?: unknown;
+  };
+  return {
+    name: shortCode(name),
+    code: shortCode(code),
+    status: shortCode(response?.status ?? statusCode ?? status),
+  };
+}

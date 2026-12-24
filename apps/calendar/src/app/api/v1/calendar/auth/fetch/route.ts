@@ -1,5 +1,6 @@
 import { google, OAuth2Client } from '@tuturuuu/google';
 import { convertGoogleAllDayEvent } from '@tuturuuu/utils/calendar-utils';
+import { errorCodes } from '@tuturuuu/utils/log-sanitizer';
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { resolveSessionAuthContext } from '@/lib/api-auth';
@@ -222,8 +223,8 @@ export async function GET(request: Request) {
           }));
         } catch (calendarError: any) {
           console.error(
-            `Error fetching events from calendar ${calendarId}:`,
-            calendarError
+            'Error fetching events of a connected calendar',
+            errorCodes(calendarError)
           );
           // Return empty array for failed calendars to continue with others
           return [];

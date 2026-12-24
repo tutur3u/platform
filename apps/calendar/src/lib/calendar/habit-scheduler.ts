@@ -484,7 +484,7 @@ export async function scheduleHabit(
         .single();
 
       if (eventError || !event) {
-        console.error('Error creating habit event:', eventError);
+        console.error('Error creating habit event', { code: eventError?.code });
         break;
       }
 
@@ -498,7 +498,7 @@ export async function scheduleHabit(
         });
 
       if (linkError) {
-        console.error('Error linking habit to event:', linkError);
+        console.error('Error linking habit to event', { code: linkError.code });
         await deleteWorkspaceEvents(supabase, wsId, [event.id]);
         break;
       }

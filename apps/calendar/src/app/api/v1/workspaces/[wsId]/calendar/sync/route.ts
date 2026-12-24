@@ -293,7 +293,7 @@ async function syncTuturuuuOutbound(args: {
         wsId: args.wsId,
         eventId: event.id,
         provider: source.provider,
-        syncError,
+        code: classifyCalendarSyncError(syncError),
       });
     }
   }

@@ -282,9 +282,9 @@ export const storeSyncToken = async (
   });
 
   if (error) {
-    console.error(`Error storing sync token for calendar ${calendarId}:`, {
+    console.error('Error storing sync token', {
       wsId: ws_id,
-      error,
+      code: error.code,
     });
     throw error;
   }
@@ -308,9 +308,9 @@ export const getSyncToken = async (
   });
 
   if (error) {
-    console.error(`Error fetching sync token for calendar ${calendarId}:`, {
+    console.error('Error fetching sync token', {
       wsId: ws_id,
-      error: error.message,
+      code: error.code,
     });
     return null;
   }
@@ -333,9 +333,9 @@ export const clearSyncToken = async (
   });
 
   if (error) {
-    console.error(`Error clearing sync token for calendar ${calendarId}:`, {
+    console.error('Error clearing sync token', {
       wsId: ws_id,
-      error: error.message,
+      code: error.code,
     });
     throw error;
   }

@@ -2,6 +2,7 @@ import type { CalendarEvent as BaseCalendarEvent } from '@tuturuuu/ai/calendar/e
 import { google, OAuth2Client } from '@tuturuuu/google';
 import { isAllDayEvent } from '@tuturuuu/utils/calendar-utils';
 import {
+  errorCodes,
   sanitizeLogError,
   sanitizeLogValue,
 } from '@tuturuuu/utils/log-sanitizer';
@@ -14,6 +15,7 @@ import {
   handleRecoverableGooglePut,
   unsupportedGoogleMutation,
 } from '@/lib/calendar/google-color-operations/route-handlers';
+import { logCalendarFailure } from '@/lib/calendar/log-failure';
 import { authorizeLegacySync } from '../legacy-sync-access';
 
 interface CalendarEvent extends BaseCalendarEvent {
@@ -158,8 +160,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ googleEventId: googleEventId }, { status: 200 });
   } catch (error: any) {
     console.error(
-      'Failed to sync with Google Calendar (POST):',
-      sanitizeLogError(error)
+      'Failed to sync with Google Calendar (POST)',
+      errorCodes(error)
     );
     if (error.response?.data?.error === 'invalid_grant') {
       return NextResponse.json(
@@ -325,9 +327,8 @@ export async function PUT(request: Request) {
       { status: 200 }
     );
   } catch (error: any) {
-    console.error('Failed to update Google Calendar event', {
+    logCalendarFailure('Failed to update Google Calendar event', error, {
       eventId: googleCalendarEventId,
-      error,
     });
     if (error.response?.data?.error === 'invalid_grant') {
       return NextResponse.json(
@@ -428,9 +429,8 @@ export async function DELETE(request: Request) {
       { status: 200 }
     );
   } catch (error: any) {
-    console.error('Failed to delete Google Calendar event', {
+    logCalendarFailure('Failed to delete Google Calendar event', error, {
       eventId: googleCalendarEventId,
-      error,
     });
     if (error.response?.status === 404 || error.response?.status === 410) {
       // Event already gone, consider it a success in terms of local state

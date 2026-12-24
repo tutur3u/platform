@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { inspect } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createFakeSchedulerStore,
@@ -104,6 +105,7 @@ describe('scheduleWorkspace force reschedule workspace scope', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.useRealTimers();
   });
 
@@ -134,6 +136,23 @@ describe('scheduleWorkspace force reschedule workspace scope', () => {
     for (const entry of deletes) {
       expect(hasFilter(entry, 'ws_id', WS_A)).toBe(true);
     }
+  });
+
+  it('keeps names and times out of the console', async () => {
+    const write = vi.fn();
+    vi.stubGlobal('console', {
+      ...console,
+      log: write,
+      warn: write,
+      error: write,
+    });
+    const result = await forceReschedule(seedStore());
+
+    expect(inspect(result.debugLogs)).toContain('Shared');
+    const written = inspect(write.mock.calls, { depth: null });
+    expect(written).toContain('[SmartSchedule]');
+    expect(written).not.toContain('Shared');
+    expect(written).not.toMatch(/\d{2}:\d{2}/);
   });
 
   it('ships the same fenced scheduler in the calendar and web apps', () => {

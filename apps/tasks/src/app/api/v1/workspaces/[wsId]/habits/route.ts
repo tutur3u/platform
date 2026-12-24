@@ -8,6 +8,7 @@
 import { CLI_APP_TARGET_APP } from '@tuturuuu/auth/cli-session';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { HabitInput } from '@tuturuuu/types/primitives/Habit';
+import { errorCodes } from '@tuturuuu/utils/log-sanitizer';
 import {
   normalizeWorkspaceId,
   verifyWorkspaceMembershipType,
@@ -388,7 +389,7 @@ export const POST = withSessionAuth<RouteParams>(
         .single();
 
       if (createError || !habit) {
-        console.error('Error creating habit:', createError);
+        console.error('Error creating habit', errorCodes(createError));
         return NextResponse.json(
           { error: 'Failed to create habit' },
           { status: 500 }
@@ -403,7 +404,7 @@ export const POST = withSessionAuth<RouteParams>(
         message: 'Habit created',
       });
     } catch (error) {
-      console.error('Error in habits POST:', error);
+      console.error('Error in habits POST', errorCodes(error));
       return NextResponse.json(
         { error: 'Internal server error' },
         { status: 500 }

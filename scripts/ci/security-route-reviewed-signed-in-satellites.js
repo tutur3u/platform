@@ -94,7 +94,7 @@ module.exports = {
   },
   'apps/calendar/src/app/api/v1/calendar/connections/route.ts': {
     ...review,
-    digest: '58b37b3b401e0a7f48e328cd96715c990deedead1f00de219590a2167c7e4067',
+    digest: 'c932ea293d90fe4738bb7ae2911713aadf566e5366b34bff7fa32cc2e9b07766',
     scope:
       'GET, POST, PATCH and DELETE require a Supabase session (cookie or access bearer) or Calendar/Tasks app session and workspace membership. GET lists that workspace; POST checks ownership of any supplied account token. PATCH checks membership against the saved connection workspace or requested workspace and binds the update to it. DELETE is bound to the authorized workspace.',
     imports: [

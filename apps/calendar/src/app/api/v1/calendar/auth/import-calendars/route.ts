@@ -88,7 +88,6 @@ export async function POST(request: Request) {
     const newConnections = [];
     for (const cal of calendars) {
       if (!cal.id || existingCalendarIds.has(cal.id)) {
-        console.log(`Skipping calendar ${cal.id} - already exists`);
         continue;
       }
 
@@ -108,7 +107,9 @@ export async function POST(request: Request) {
         .insert(newConnections);
 
       if (insertError) {
-        console.error('Error inserting calendar connections:', insertError);
+        console.error('Error inserting calendar connections', {
+          code: insertError.code,
+        });
         return NextResponse.json(
           { error: 'Failed to import calendar connections' },
           { status: 500 }

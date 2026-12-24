@@ -821,7 +821,7 @@
   },
   {
     "file": "apps/calendar/src/app/api/v1/calendar/auth/fetch/route.ts",
-    "digest": "a20253a9b1249e07a4e60f1e74af855bf7974568ac71ab216832b0e5b9eb7ab5"
+    "digest": "251a2983f31acc222b1c3745c59b54c3ccbe587633a1a378c2e9aa2fc8f655a8"
   },
   {
     "file": "apps/calendar/src/app/api/v1/calendar/auth/list-calendars/route.ts",
@@ -837,7 +837,7 @@
   },
   {
     "file": "apps/calendar/src/app/api/v1/calendar/auth/sync/route.ts",
-    "digest": "7a92a5fceca5b48943155609dbec22b6eaabbe115b90ccd7c7ff4eba40c255e5"
+    "digest": "08745390927fad49d7857a3be0d1981ab147b0b4cceb7d031f06dfa6ae257fd1"
   },
   {
     "file": "apps/calendar/src/app/api/v1/calendar/auth/tokens/route.ts",
@@ -885,7 +885,7 @@
   },
   {
     "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/events/route.ts",
-    "digest": "e57bec7ec74df7bac6eb4ecc1c23a7f48ed444d35d5bccf0097aa64a4e52c46a"
+    "digest": "fbe8c54c522db6b99ec2d60e09571780dd0b44638833f00f8d28fb1fb41374fb"
   },
   {
     "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/habit-events/route.ts",
@@ -901,7 +901,7 @@
   },
   {
     "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendar/sync/route.ts",
-    "digest": "041ec6a22f0c8c1d09c30145535bbbfc89de584cfbe50c346e51e4ae21ef3182"
+    "digest": "9891694c95a7bf94eabf035c7d9efc0554164124d248375cd719113dc7d4c625"
   },
   {
     "file": "apps/calendar/src/app/api/v1/workspaces/[wsId]/calendars/route.ts",
@@ -2978,7 +2978,7 @@
   },
   {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/habits/[habitId]/route.ts",
-    "digest": "cdc95fcd87a862615925c937484196c4b8eaf5581f2719125328bf8446e735fa"
+    "digest": "b5ba379e1c10934dbf9dc89aec1027485ded03174815e6a4ed1ede1e07c16f6d"
   },
   {
     "file": "apps/tasks/src/app/api/v1/workspaces/[wsId]/habits/[habitId]/schedule/history/route.ts",

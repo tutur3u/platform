@@ -224,6 +224,27 @@ describe('Sync Token Operations', () => {
     });
   });
 
+  it.each([
+    ['store', () => storeSyncToken('ws-1', 'token', new Date(), 'a@b.test')],
+    ['get', () => getSyncToken('ws-1', 'a@b.test')],
+    ['clear', () => clearSyncToken('ws-1', 'a@b.test')],
+  ])('logs the workspace and code when %s fails', async (_name, run) => {
+    mockSupabaseAdmin.rpc.mockResolvedValue({
+      data: null,
+      error: { code: '23514', message: 'Failing row contains a@b.test' },
+    });
+
+    await Promise.allSettled([run()]);
+
+    expect(console.error).toHaveBeenCalledExactlyOnceWith(expect.any(String), {
+      wsId: 'ws-1',
+      code: '23514',
+    });
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain(
+      'a@b.test'
+    );
+  });
+
   describe('storeSyncToken', () => {
     const wsId = 'test-workspace-id';
     const syncToken = 'sync-token-123';

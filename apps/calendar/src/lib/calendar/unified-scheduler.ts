@@ -176,11 +176,11 @@ class SchedulingLogger {
       relatedName,
     });
 
-    // Also log to console for server-side debugging
-    if (type === 'error') console.error(`[SmartSchedule] ${message}`, details);
-    else if (type === 'warning')
-      console.warn(`[SmartSchedule] ${message}`, details);
-    else console.log(`[SmartSchedule] ${message}`, details ? details : '');
+    // The console gets fixed texts, ids and codes. The full entry stays in the
+    // logs of the run.
+    const entry = { relatedId, code: details?.code };
+    if (type === 'error') console.error(`[SmartSchedule] ${message}`, entry);
+    else if (type === 'warning') console.warn('[SmartSchedule] warning', entry);
   }
 
   warn(
@@ -550,8 +550,7 @@ function getDayTimeBlocks(
 
   const timeBlocks = daySettings.timeBlocks || [];
   console.log(
-    `[SmartSchedule] getDayTimeBlocks for ${dayName} (${calendarHours ?? 'personal_hours'}):`,
-    JSON.stringify(timeBlocks)
+    `[SmartSchedule] getDayTimeBlocks for ${dayName} (${calendarHours ?? 'personal_hours'}): ${timeBlocks.length} block(s)`
   );
 
   return timeBlocks;
@@ -644,11 +643,7 @@ function findAvailableSlotsInDay(
   // Debug: log summary of found slots
   if (slots.length > 0) {
     console.log(
-      `[SmartSchedule] findAvailableSlotsInDay found ${slots.length} slot(s) for ${date.toISOString().split('T')[0]}:`,
-      slots.map(
-        (s) =>
-          `${s.start.toTimeString().slice(0, 5)}-${s.end.toTimeString().slice(0, 5)} (${s.maxAvailable}m)`
-      )
+      `[SmartSchedule] findAvailableSlotsInDay found ${slots.length} slot(s)`
     );
   }
 
@@ -2149,9 +2144,7 @@ async function scheduleUniversalBreaks(
           breaksCreated++;
           cumulativeWorkMinutes = 0; // Reset after scheduling a break
         } else {
-          logger.warn('Failed to create break event', {
-            error: breakEventError,
-          });
+          logger.warn('Failed to create break event', breakEventError);
         }
       } else {
         logger.log(

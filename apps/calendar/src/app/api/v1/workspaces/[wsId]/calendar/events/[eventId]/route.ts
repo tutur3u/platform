@@ -35,6 +35,7 @@ import { seriesDelete } from '@/lib/calendar/google-series-delete-route';
 import { refreshOwnedGoogleSourceColor } from '@/lib/calendar/google-source-color-refresh';
 import { upsertHabitSkip } from '@/lib/calendar/habit-skips';
 import { cancelGuestInvitationsBeforeDelete } from '@/lib/calendar/invitations/route-support';
+import { logCalendarFailure } from '@/lib/calendar/log-failure';
 import { applyProviderSyncFields } from '@/lib/calendar/provider-sync-fields';
 import {
   createProviderEvent,
@@ -92,7 +93,7 @@ export async function GET(request: Request, { params }: Params) {
     });
     return NextResponse.json(hydratedEvent);
   } catch (error) {
-    console.error('Calendar event API error', { wsId, eventId, error });
+    logCalendarFailure('Calendar event API error', error, { wsId, eventId });
     return NextResponse.json(
       { error: 'An error occurred while processing your request' },
       { status: 500 }
@@ -406,12 +407,11 @@ export async function PUT(request: Request, { params }: Params) {
             });
           } catch (error) {
             providerWriteError = error;
-            console.warn('Failed to mirror native calendar event update', {
-              wsId,
-              eventId,
-              provider: outboundSource.provider,
+            logCalendarFailure(
+              'Failed to mirror native calendar event update',
               error,
-            });
+              { wsId, eventId, provider: outboundSource.provider }
+            );
           }
         }
       }
@@ -545,7 +545,7 @@ export async function PUT(request: Request, { params }: Params) {
       return NextResponse.json({ error: message }, { status: 400 });
     }
 
-    console.error('Calendar event API error', { wsId, eventId, error });
+    logCalendarFailure('Calendar event API error', error, { wsId, eventId });
     return NextResponse.json(
       { error: 'An error occurred while processing your request' },
       { status: 500 }
@@ -690,7 +690,7 @@ export async function DELETE(request: Request, { params }: Params) {
       return NextResponse.json({ error: message }, { status: 400 });
     }
 
-    console.error('Calendar event API error', { wsId, eventId, error });
+    logCalendarFailure('Calendar event API error', error, { wsId, eventId });
     return NextResponse.json(
       { error: 'An error occurred while processing your request' },
       { status: 500 }
