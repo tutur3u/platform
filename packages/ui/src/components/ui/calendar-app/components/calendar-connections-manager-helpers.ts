@@ -93,9 +93,7 @@ export function pauseCalendarChange(
 export function ownCalendarAccounts(
   response: Pick<AccountsResponse, 'accounts' | 'needsReconnect'> | undefined
 ) {
-  return (
-    response && [...response.accounts, ...(response.needsReconnect ?? [])]
-  );
+  return response && [...response.accounts, ...(response.needsReconnect ?? [])];
 }
 
 export function getCalendarColor(color: string) {
