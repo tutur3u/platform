@@ -6,6 +6,7 @@ import {
   WebContentsView,
 } from 'electron';
 import type { Session } from './engine.ts';
+import { LUMEN_STYLE } from './text.ts';
 
 /** Lumen's own. The website's pages run in another session. */
 export const LUMEN_PARTITION = 'persist:lumen';
@@ -123,7 +124,9 @@ export function createLumenView(options: {
       session: ownSession(
         options.passing ? PASSING_PARTITION : LUMEN_PARTITION
       ),
-      preload: fileURLToPath(new URL('../../preload/lumen.cjs', import.meta.url)),
+      preload: fileURLToPath(
+        new URL('../../preload/lumen.cjs', import.meta.url)
+      ),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -168,9 +171,7 @@ export function createLumenView(options: {
     if (!inLumen || options.leaves()) event.preventDefault();
   });
   contents.on('dom-ready', () => {
-    // It would tell the person to update Lumen by a command.
-    if (inLumen)
-      contents.insertCSS('#updates { display: none !important }').catch(() => {});
+    if (inLumen) contents.insertCSS(LUMEN_STYLE).catch(() => {});
   });
   contents.on('render-process-gone', () => {
     if (inLumen) options.lost();

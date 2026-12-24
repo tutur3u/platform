@@ -75,21 +75,25 @@ const cancelled = (url: string, resourceType = 'xhr', method = 'GET') =>
     )
   );
 
-test('nothing starts before Lumen is opened, and closing ends all', noWindows, async (t) => {
-  const { lumen, folder } = aHost(t);
-  assert.equal(lumen.state, 'closed');
-  assert.equal(lumen.view, null);
-  assert.equal(existsSync(folder), false);
-  await Promise.all([lumen.open(), lumen.open()]);
-  assert.equal(lumen.state, 'open');
-  const pid = pidIn(folder);
-  await lumen.close();
-  assert.equal(lumen.state, 'closed');
-  assert.equal(lumen.view, null);
-  assert.equal(isRunning(pid), false);
-  await lumen.open();
-  assert.equal(lumen.state, 'open');
-});
+test(
+  'nothing starts before Lumen is opened, and closing ends all',
+  noWindows,
+  async (t) => {
+    const { lumen, folder } = aHost(t);
+    assert.equal(lumen.state, 'closed');
+    assert.equal(lumen.view, null);
+    assert.equal(existsSync(folder), false);
+    await Promise.all([lumen.open(), lumen.open()]);
+    assert.equal(lumen.state, 'open');
+    const pid = pidIn(folder);
+    await lumen.close();
+    assert.equal(lumen.state, 'closed');
+    assert.equal(lumen.view, null);
+    assert.equal(isRunning(pid), false);
+    await lumen.open();
+    assert.equal(lumen.state, 'open');
+  }
+);
 
 const soon = (ms = 20) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -110,148 +114,184 @@ test('without a clear yes there is no engine, and the page says why', async (t) 
   }
 });
 
-test('then only samples open, in a folder that goes again', noWindows, async (t) => {
-  const { lumen, folder, checks } = aHost(t, { keychain: true });
-  checks.why = 'arguments';
-  await lumen.open();
-  assert.equal(lumen.state, 'failed');
-  const contents = contentsOf();
-  assert.equal(partitions.at(-1), 'persist:lumen');
-  await soon();
-  contents.ipc.emit('lumen:again', { senderFrame: contents.mainFrame });
-  // The stand-in for the new page lacks the same as the first one.
-  while (contentsOf() === contents) await soon(1);
-  Object.assign(contentsOf().navigationHistory, { clear() {} });
-  Object.assign(contentsOf(), { executeJavaScript: async () => true });
-  while ((lumen.state as string) === 'starting') await soon();
-  assert.equal(lumen.state, 'open');
-  // Its looks and layouts are not kept either.
-  assert.equal(partitions.at(-1), 'lumen-samples');
-  assert.equal(contents.destroyed, true);
-  assert.equal(existsSync(join(folder, 'data')), false);
-  const own = join(folder, 'samples-only');
-  const pid = pidIn(own);
-  const at = new URL(contentsOf().url).origin;
-  const { env } = await (
-    await fetch(`${at}/api/meta`, {
-      headers: { 'x-lumen-token': 'a'.repeat(43) },
-    })
-  ).json();
-  assert.equal(env.LUMEN_KEYCHAIN, 'off');
-  assert.equal(env.HOME, own);
+test(
+  'then only samples open, in a folder that goes again',
+  noWindows,
+  async (t) => {
+    const { lumen, folder, checks } = aHost(t, { keychain: true });
+    checks.why = 'arguments';
+    await lumen.open();
+    assert.equal(lumen.state, 'failed');
+    const contents = contentsOf();
+    assert.equal(partitions.at(-1), 'persist:lumen');
+    await soon();
+    contents.ipc.emit('lumen:again', { senderFrame: contents.mainFrame });
+    // The stand-in for the new page lacks the same as the first one.
+    while (contentsOf() === contents) await soon(1);
+    Object.assign(contentsOf().navigationHistory, { clear() {} });
+    Object.assign(contentsOf(), { executeJavaScript: async () => true });
+    while ((lumen.state as string) === 'starting') await soon();
+    assert.equal(lumen.state, 'open');
+    // Its looks and layouts are not kept either.
+    assert.equal(partitions.at(-1), 'lumen-samples');
+    assert.equal(contents.destroyed, true);
+    assert.equal(existsSync(join(folder, 'data')), false);
+    const own = join(folder, 'samples-only');
+    const pid = pidIn(own);
+    const at = new URL(contentsOf().url).origin;
+    const { env } = await (
+      await fetch(`${at}/api/meta`, {
+        headers: { 'x-lumen-token': 'a'.repeat(43) },
+      })
+    ).json();
+    assert.equal(env.LUMEN_KEYCHAIN, 'off');
+    assert.equal(env.HOME, own);
 
-  for (const path of [
-    'samples/hotel/load',
-    'samples/download',
-    'chat',
-    'chat/1/send',
-    'preferences',
-  ])
-    assert.equal(await cancelled(`${at}/api/${path}`, 'xhr', 'POST'), false, path);
-  for (const path of [
-    'keys/openai',
-    'keys/openai/slots',
-    'key-store',
-    'chat-files',
-    'mind/sources',
-    'mind/sources/upload',
-    'mind/files',
-    'data/raw',
-    'collections/1/records',
-    'samples/save',
-    'workspaces',
-  ])
-    for (const method of ['POST', 'PUT', 'PATCH'])
-      assert.equal(await cancelled(`${at}/api/${path}`, 'xhr', method), true, path);
+    for (const path of [
+      'samples/hotel/load',
+      'samples/download',
+      'chat',
+      'chat/1/send',
+      'preferences',
+    ])
+      assert.equal(
+        await cancelled(`${at}/api/${path}`, 'xhr', 'POST'),
+        false,
+        path
+      );
+    for (const path of [
+      'keys/openai',
+      'keys/openai/slots',
+      'key-store',
+      'chat-files',
+      'mind/sources',
+      'mind/sources/upload',
+      'mind/files',
+      'data/raw',
+      'collections/1/records',
+      'samples/save',
+      'workspaces',
+    ])
+      for (const method of ['POST', 'PUT', 'PATCH'])
+        assert.equal(
+          await cancelled(`${at}/api/${path}`, 'xhr', method),
+          true,
+          path
+        );
 
-  assert.equal(await lumen.mayClose(), true);
-  await lumen.close();
-  assert.equal(isRunning(pid), false);
-  assert.equal(existsSync(own), false);
-});
+    assert.equal(await lumen.mayClose(), true);
+    await lumen.close();
+    assert.equal(isRunning(pid), false);
+    assert.equal(existsSync(own), false);
+  }
+);
 
-test('samples that a killed app left are gone at the next start', noWindows, async (t) => {
-  const { lumen, folder } = aHost(t);
-  const left = join(folder, 'samples-only', 'data');
-  mkdirSync(left, { recursive: true });
-  await lumen.open();
-  assert.equal(lumen.state, 'open');
-  assert.equal(existsSync(join(folder, 'samples-only')), false);
-});
+test(
+  'samples that a killed app left are gone at the next start',
+  noWindows,
+  async (t) => {
+    const { lumen, folder } = aHost(t);
+    const left = join(folder, 'samples-only', 'data');
+    mkdirSync(left, { recursive: true });
+    await lumen.open();
+    assert.equal(lumen.state, 'open');
+    assert.equal(existsSync(join(folder, 'samples-only')), false);
+  }
+);
 
-test('the check comes before the engine, its page and every own file', noWindows, async (t) => {
-  const { lumen, folder, checks } = aHost(t);
-  await lumen.open();
-  assert.equal(checks.count, 2);
-  const pid = pidIn(folder);
-  const at = new URL(contentsOf().url).origin;
-  const send = () => cancelled(`${at}/api/keys/openai`, 'xhr', 'PUT');
-  assert.equal(await send(), false);
-  assert.equal(checks.count, 2);
-  // Somebody changed the app's files while it was open.
-  checks.why = 'signature';
-  const { now } = Date;
-  t.after(() => {
+test(
+  'the check comes before the engine, its page and every own file',
+  noWindows,
+  async (t) => {
+    const { lumen, folder, checks } = aHost(t);
+    await lumen.open();
+    assert.equal(checks.count, 2);
+    const pid = pidIn(folder);
+    const at = new URL(contentsOf().url).origin;
+    const send = () => cancelled(`${at}/api/keys/openai`, 'xhr', 'PUT');
+    assert.equal(await send(), false);
+    assert.equal(checks.count, 2);
+    // Somebody changed the app's files while it was open.
+    checks.why = 'signature';
+    const { now } = Date;
+    t.after(() => {
+      Date.now = now;
+    });
+    Date.now = () => now() + 11 * 60_000;
+    assert.equal(await cancelled(`${at}/api/meta`), false);
+    assert.equal(await send(), true);
     Date.now = now;
-  });
-  Date.now = () => now() + 11 * 60_000;
-  assert.equal(await cancelled(`${at}/api/meta`), false);
-  assert.equal(await send(), true);
-  Date.now = now;
-  while (isRunning(pid)) await soon();
-  assert.equal(lumen.state, 'failed');
-  assert.equal(lumen.error, 'refused');
-});
+    while (isRunning(pid)) await soon();
+    assert.equal(lumen.state, 'failed');
+    assert.equal(lumen.error, 'refused');
+  }
+);
 
-test('a page that asks for the check too late does not open', noWindows, async (t) => {
-  let count = 0;
-  const { lumen, folder } = aHost(t, {
-    refused: async () => (++count === 1 ? null : 'signature'),
-  });
-  await lumen.open();
-  assert.equal(count, 2);
-  assert.equal(lumen.error, 'refused');
-  assert.doesNotMatch(contentsOf().history.join(' '), /token=/);
-  while (isRunning(pidIn(folder))) await soon();
-});
+test(
+  'a page that asks for the check too late does not open',
+  noWindows,
+  async (t) => {
+    let count = 0;
+    const { lumen, folder } = aHost(t, {
+      refused: async () => (++count === 1 ? null : 'signature'),
+    });
+    await lumen.open();
+    assert.equal(count, 2);
+    assert.equal(lumen.error, 'refused');
+    assert.doesNotMatch(contentsOf().history.join(' '), /token=/);
+    while (isRunning(pidIn(folder))) await soon();
+  }
+);
 
-test('other Lumens on this computer are never looked for', noWindows, async (t) => {
-  const { lumen } = aHost(t);
-  await lumen.open();
-  const at = new URL(contentsOf().url).origin;
-  for (const more of ['', '?x=1', '#x'])
-    assert.equal(await cancelled(`${at}/api/other-data${more}`), true, more);
-});
+test(
+  'other Lumens on this computer are never looked for',
+  noWindows,
+  async (t) => {
+    const { lumen } = aHost(t);
+    await lumen.open();
+    const at = new URL(contentsOf().url).origin;
+    for (const more of ['', '?x=1', '#x'])
+      assert.equal(await cancelled(`${at}/api/other-data${more}`), true, more);
+  }
+);
 
-test('another project does not cost unsaved text without a question', noWindows, async (t) => {
-  const { lumen, asked, answer } = aHost(t);
-  await lumen.open();
-  const contents = contentsOf();
-  contents.unsaved = true;
-  assert.equal(contents.mayLeave(), false);
-  answer.button = 1;
-  assert.equal(contents.mayLeave(), true);
-  assert.equal(asked.length, 2);
-});
+test(
+  'another project does not cost unsaved text without a question',
+  noWindows,
+  async (t) => {
+    const { lumen, asked, answer } = aHost(t);
+    await lumen.open();
+    const contents = contentsOf();
+    contents.unsaved = true;
+    assert.equal(contents.mayLeave(), false);
+    answer.button = 1;
+    assert.equal(contents.mayLeave(), true);
+    assert.equal(asked.length, 2);
+  }
+);
 
-test('a crash of the engine is said, and Lumen opens again', noWindows, async (t) => {
-  const { lumen, folder } = aHost(t);
-  await lumen.open();
-  process.kill(pidIn(folder), 'SIGKILL');
-  while ((lumen.state as string) !== 'failed')
+test(
+  'a crash of the engine is said, and Lumen opens again',
+  noWindows,
+  async (t) => {
+    const { lumen, folder } = aHost(t);
+    await lumen.open();
+    process.kill(pidIn(folder), 'SIGKILL');
+    while ((lumen.state as string) !== 'failed')
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(lumen.error, 'stopped');
+    const contents = contentsOf();
     await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.equal(lumen.error, 'stopped');
-  const contents = contentsOf();
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.match(decodeURIComponent(contents.url), /stopped unexpectedly/);
-  // Only the app's own page may ask for another start.
-  contents.ipc.emit('lumen:again', { senderFrame: { url: contents.url } });
-  assert.equal(lumen.state, 'failed');
-  contents.ipc.emit('lumen:again', { senderFrame: contents.mainFrame });
-  while ((lumen.state as string) !== 'open')
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.equal(lumen.error, null);
-});
+    assert.match(decodeURIComponent(contents.url), /stopped unexpectedly/);
+    // Only the app's own page may ask for another start.
+    contents.ipc.emit('lumen:again', { senderFrame: { url: contents.url } });
+    assert.equal(lumen.state, 'failed');
+    contents.ipc.emit('lumen:again', { senderFrame: contents.mainFrame });
+    while ((lumen.state as string) !== 'open')
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(lumen.error, null);
+  }
+);
 
 test('an engine that does not start is said', noWindows, async (t) => {
   const { lumen } = aHost(t, { engine: aProgram(t, 'process.exit(1)') });
@@ -325,7 +365,11 @@ test('Lumen loads its engine and nothing else', noWindows, async (t) => {
   for (const url of others) {
     assert.equal(await cancelled(url), true, url);
     assert.equal(await cancelled(url, 'mainFrame'), true, url);
-    for (const name of ['will-navigate', 'will-frame-navigate', 'will-redirect']) {
+    for (const name of [
+      'will-navigate',
+      'will-frame-navigate',
+      'will-redirect',
+    ]) {
       let stopped = false;
       const preventDefault = () => {
         stopped = true;
@@ -335,7 +379,11 @@ test('Lumen loads its engine and nothing else', noWindows, async (t) => {
     }
   }
   const open = contents.newWindow as unknown as (o: { url: string }) => object;
-  for (const url of ['https://example.com/', 'http://example.com/', 'file:///x'])
+  for (const url of [
+    'https://example.com/',
+    'http://example.com/',
+    'file:///x',
+  ])
     assert.deepEqual(open({ url }), { action: 'deny' });
   assert.deepEqual(links, ['https://example.com/']);
 
@@ -375,7 +423,12 @@ test('Lumen loads its engine and nothing else', noWindows, async (t) => {
 });
 
 test('no website page gets a word of Lumen', () => {
-  for (const name of ['preload.cts', 'webrtc-guard.cts', 'bar.cts', 'this-mac.cts'])
+  for (const name of [
+    'preload.cts',
+    'webrtc-guard.cts',
+    'bar.cts',
+    'this-mac.cts',
+  ])
     assert.doesNotMatch(
       readFileSync(new URL(`../src/preload/${name}`, import.meta.url), 'utf8'),
       /lumenFiles|lumenDesktop|lumen:/,

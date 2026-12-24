@@ -98,7 +98,8 @@ const OF_THE_PERSON = [
   ...['XDG_CONFIG_HOME', 'XDG_DATA_HOME'],
 ];
 /** These change what a program does, or belong to somebody else's account. */
-const LEFT_OUT = /^(?:NODE|ELECTRON|BUN|LUMEN)_|_(?:KEY|TOKEN|SECRET|PASSWORD)$/i;
+const LEFT_OUT =
+  /^(?:NODE|ELECTRON|BUN|LUMEN)_|_(?:KEY|TOKEN|SECRET|PASSWORD)$/i;
 
 export function surroundings(
   { folder, keychain }: Pick<EngineOptions, 'folder' | 'keychain'>,
@@ -193,7 +194,11 @@ function giveSamples(home: string, program: string): void {
   privateFolder(to);
   for (const name of readdirSync(from))
     if (/^[0-9a-f]{64}\.zip$/.test(name))
-      copyFileSync(join(from, name), join(to, name), constants.COPYFILE_FICLONE);
+      copyFileSync(
+        join(from, name),
+        join(to, name),
+        constants.COPYFILE_FICLONE
+      );
 }
 
 /** The answer must come from the engine we started, on the folder we named. */

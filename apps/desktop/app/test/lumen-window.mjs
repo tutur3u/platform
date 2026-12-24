@@ -52,6 +52,114 @@ async function until(probe, what, ms = 20_000) {
   assert.fail(`never: ${what}`);
 }
 
+/** Stands in for a model on this computer. It always says the same. */
+async function aModel() {
+  const heard = [];
+  const server = createServer((request, response) => {
+    let body = '';
+    request.on('data', (part) => {
+      body += part;
+    });
+    request.on('end', () => {
+      const send = (value) => response.end(JSON.stringify(value));
+      if (request.url === '/api/tags')
+        return send({
+          models: [{ name: 'made-up:1b', size: 1_000, digest: 'a'.repeat(64) }],
+        });
+      if (request.url === '/api/version') return send({ version: '0.14.0' });
+      if (request.url === '/api/ps') return send({ models: [] });
+      if (request.url === '/api/show')
+        return send({
+          capabilities: ['completion'],
+          model_info: {
+            'general.architecture': 'llama',
+            'llama.context_length': 32_768,
+          },
+        });
+      if (request.url !== '/api/chat') {
+        response.writeHead(404);
+        return send({ error: 'not here' });
+      }
+      heard.push(body);
+      const message = {
+        role: 'assistant',
+        content: 'We have 12 kilos of rice.',
+      };
+      const last = { done: true, done_reason: 'stop', eval_count: 8 };
+      if (JSON.parse(body).stream !== true) return send({ message, ...last });
+      response.write(`${JSON.stringify({ message, done: false })}\n`);
+      response.end(
+        `${JSON.stringify({ message: { content: '' }, ...last })}\n`
+      );
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return { heard, port: server.address().port, close: () => server.close() };
+}
+
+/** Asks in Lumen's page about a made-up record, and reads the answer there. */
+async function answers(contents, secret) {
+  const model = await aModel();
+  const call = (method, path, body) =>
+    contents.executeJavaScript(
+      `fetch('/api/${path}', {
+        method: '${method}',
+        headers: { 'x-lumen-token': '${secret}', 'content-type': 'application/json' },
+        body: ${body ? `JSON.stringify(${JSON.stringify(body)})` : 'undefined'},
+      }).then(async (r) => {
+        const said = await r.text();
+        try { return JSON.parse(said); } catch { return { status: r.status, said }; }
+      })`
+    );
+  const { id: list } = await call('POST', 'collections', {
+    name: 'Stock',
+    fields: [{ key: 'title', label: 'Title', type: 'text' }],
+  });
+  await call('POST', `collections/${list}/records`, {
+    data: { title: 'Rice in stock: 12 kilos' },
+  });
+  await call('PUT', 'local-providers/ollama', {
+    baseURL: `http://127.0.0.1:${model.port}/v1`,
+  });
+  const chosen = { provider: 'ollama', model: 'made-up:1b' };
+  const { id } = await call('POST', 'chat', chosen);
+  const { thread, studio } = await call('GET', `chat/${id}`);
+  const sent = await call('POST', `chat/${id}/send`, {
+    question: 'How much rice is in stock?',
+    ...chosen,
+    observed: {
+      scope: thread.scope,
+      ...(thread.linked !== undefined && { linked: thread.linked }),
+      studio,
+      latest: null,
+    },
+  });
+  let answer = '';
+  await until(async () => {
+    const { turns } = await call('GET', `chat/${id}`);
+    answer = JSON.stringify(turns?.at(-1) ?? '');
+    return answer.includes('12 kilos of rice');
+  }, 'an answer').catch(() =>
+    assert.fail(
+      `no answer: ${JSON.stringify(sent).slice(0, 600)} ${answer.slice(0, 600)}`
+    )
+  );
+  assert.ok(
+    model.heard.some((body) => body.includes('Rice in stock: 12 kilos')),
+    'the model never saw the record'
+  );
+  await contents.executeJavaScript(`location.hash = '#/chat?thread=${id}'; 0`);
+  await until(
+    () =>
+      contents.executeJavaScript(
+        'document.body.innerText.includes("We have 12 kilos of rice.")'
+      ),
+    'the answer on the page'
+  );
+  model.close();
+  say('PASS it answers a question from a made-up record');
+}
+
 async function showsLumen(window) {
   const folder = join(root, 'Lumen');
   // A Lumen that was here before, in the home that the engine is told.
@@ -83,7 +191,8 @@ async function showsLumen(window) {
   const { webContents: contents } = lumen.view;
   const ask = (code) => contents.executeJavaScript(code, true);
   await until(
-    () => ask('document.querySelector("#root, main, nav")?.innerText.length > 50'),
+    () =>
+      ask('document.querySelector("#root, main, nav")?.innerText.length > 50'),
     'a page with words'
   );
   assert.doesNotMatch(await ask('location.href'), /token/);
@@ -93,12 +202,19 @@ async function showsLumen(window) {
   const { pid, port } = JSON.parse(
     readFileSync(join(folder, 'data/lumen.pid'), 'utf8')
   );
-  const secret = readFileSync(join(folder, 'data/session-token'), 'utf8').trim();
+  const secret = readFileSync(
+    join(folder, 'data/session-token'),
+    'utf8'
+  ).trim();
   const at = `http://127.0.0.1:${port}`;
   const asked = await fetch(`${at}/api/other-data`, {
     headers: { 'x-lumen-token': secret },
   });
-  assert.equal((await asked.json()).length, 1, 'the engine finds the other one');
+  assert.equal(
+    (await asked.json()).length,
+    1,
+    'the engine finds the other one'
+  );
   const refused = await ask(
     'fetch("/api/other-data").then(() => "answered", () => "refused")'
   );
@@ -106,7 +222,27 @@ async function showsLumen(window) {
   assert.equal(await ask('document.body.innerText.includes(".lumen")'), false);
   say('PASS the page never hears of another Lumen');
 
-  const wrote = await ask(`fetch('/api/keys/notice', { method: 'POST', headers: { 'x-lumen-token': '${secret}' } }).then((r) => r.status)`);
+  // The same marks as in Lumen's own dialog for a key.
+  const beside = (lang) =>
+    ask(`(() => {
+      const was = document.documentElement.lang;
+      const box = document.createElement('div');
+      box.className = 'keys-dialog';
+      box.innerHTML = '<form><input type="password"></form>';
+      document.body.append(box);
+      document.documentElement.lang = '${lang}';
+      const said = getComputedStyle(box.firstChild, '::after').content;
+      document.documentElement.lang = was;
+      box.remove();
+      return said;
+    })()`);
+  assert.match(await beside('en'), /Other programs running/);
+  assert.match(await beside('vi'), /Các chương trình khác/);
+  say('PASS where a key is typed, the page says who else may reach it');
+
+  const wrote = await ask(
+    `fetch('/api/keys/notice', { method: 'POST', headers: { 'x-lumen-token': '${secret}' } }).then((r) => r.status)`
+  );
   assert.equal(typeof wrote, 'number', 'the page may change something');
   for (const url of [
     'https://tuturuuu.com/',
@@ -114,11 +250,15 @@ async function showsLumen(window) {
     `http://localhost:${port}/`,
   ])
     assert.equal(
-      await ask(`fetch(${JSON.stringify(url)}, { mode: 'no-cors' }).then(() => 'answered', () => 'refused')`),
+      await ask(
+        `fetch(${JSON.stringify(url)}, { mode: 'no-cors' }).then(() => 'answered', () => 'refused')`
+      ),
       'refused',
       url
     );
   say('PASS it reaches its engine and nothing else');
+
+  await answers(contents, secret);
 
   const file = join(root, 'export.txt');
   const saved = new Promise((resolve) =>
@@ -154,7 +294,9 @@ async function showsLumen(window) {
     'no'
   );
   assert.equal(
-    await ask('navigator.mediaDevices.getUserMedia({ audio: true }).then(() => "yes", () => "no")'),
+    await ask(
+      'navigator.mediaDevices.getUserMedia({ audio: true }).then(() => "yes", () => "no")'
+    ),
     'no'
   );
   say('PASS no reading of the clipboard, no microphone');
@@ -223,7 +365,7 @@ const connectionsTo = (port) =>
       .map((part) => part[3])
   );
 
-async function visit(window, port, isProtected) {
+async function visit(window, port, isProtected, ways = WAYS) {
   const site = session.fromPartition(`website-${port}-${isProtected}`);
   // More than the website gets, so that only our rule can stop it.
   site.setPermissionCheckHandler(() => true);
@@ -256,7 +398,7 @@ async function visit(window, port, isProtected) {
   contents.on('did-create-window', (child) => opened.push(child));
   await contents.loadURL('https://tuturuuu.com/');
   await contents.executeJavaScript(
-    `${WAYS(at, `http://inward.example.com:${port}`)}; 0`,
+    `${ways(at, `http://inward.example.com:${port}`)}; 0`,
     true
   );
   await sleep(6_000);
@@ -299,8 +441,29 @@ async function keepsWebsitesAway(window) {
     );
   }
 
+  // An empty connection made ahead, without any request. Only reported.
+  let empty = 0;
+  const other = createServer().on('connection', () => {
+    empty += 1;
+  });
+  await new Promise((resolve) => other.listen(port, '127.0.0.1', resolve));
+  await visit(
+    window,
+    port,
+    true,
+    (at) =>
+      `document.head.append(Object.assign(document.createElement('link'), { rel: 'preconnect', href: ${JSON.stringify(at)} }))`
+  );
+  other.closeAllConnections();
+  await new Promise((resolve) => other.close(resolve));
+  say(`NOTE connections made ahead by a page, without a request: ${empty}`);
+
   for (const isProtected of [false, true]) {
-    const real = await startEngine({ folder, program: engine, keychain: false });
+    const real = await startEngine({
+      folder,
+      program: engine,
+      keychain: false,
+    });
     const { origin } = await real.ready;
     const now = Number(new URL(origin).port);
     const before = connectionsTo(now);

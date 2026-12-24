@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import {
@@ -14,6 +14,7 @@ import {
 import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import {
   ownPort,
@@ -174,16 +175,20 @@ test('the engine gets our folder and nothing it need not know', () => {
   }
 });
 
-test('the first program does not make the engine run files', noWindows, async (t) => {
-  const engine = await startEngine({
-    folder: aFolder(t),
-    program: aProgram(t),
-    keychain: false,
-  });
-  const { value } = await ask(await engine.ready, 'meta');
-  assert.equal(value.env.BUN_BE_BUN, undefined);
-  await engine.stop();
-});
+test(
+  'the first program does not make the engine run files',
+  noWindows,
+  async (t) => {
+    const engine = await startEngine({
+      folder: aFolder(t),
+      program: aProgram(t),
+      keychain: false,
+    });
+    const { value } = await ask(await engine.ready, 'meta');
+    assert.equal(value.env.BUN_BE_BUN, undefined);
+    await engine.stop();
+  }
+);
 
 test('samples come with the app, once', noWindows, async (t) => {
   const folder = aFolder(t);
@@ -223,82 +228,134 @@ test('the port stays, unless another program has it', async (t) => {
   assert.notEqual(await ownPort(folder), 4747);
 });
 
-test('real engine: a record survives, and nothing stays behind', withReal, async (t) => {
-  const program = REAL_ENGINE ?? '';
-  const digest = () =>
-    createHash('sha256').update(readFileSync(program)).digest('hex');
-  const before = digest();
-  const folder = aFolder(t);
-  const start = () => startEngine({ folder, program, keychain: false });
+test(
+  'real engine: a record survives, and nothing stays behind',
+  withReal,
+  async (t) => {
+    const program = REAL_ENGINE ?? '';
+    const digest = () =>
+      createHash('sha256').update(readFileSync(program)).digest('hex');
+    const before = digest();
+    const folder = aFolder(t);
+    const start = () => startEngine({ folder, program, keychain: false });
 
-  const first = await start();
-  const session = await first.ready;
-  const made = await ask(session, 'collections', {
-    name: 'Made up',
-    fields: [{ key: 'title', label: 'Title', type: 'text' }],
-  });
-  assert.ok(made.value.id, JSON.stringify(made));
-  const record = await ask(session, `collections/${made.value.id}/records`, {
-    data: { title: 'Buy rice' },
-  });
-  assert.ok(record.value.id, JSON.stringify(record));
-  // The engine cannot replace itself inside our app.
-  for (const [path, body] of [
-    ['update/status', undefined],
-    ['update/run', {}],
-  ] as const)
-    assert.equal((await ask(session, path, body)).status, 404, path);
-  // Without the secret, or from a page elsewhere, there is no answer.
-  const { origin, secret } = session;
-  for (const headers of [
-    {},
-    { 'x-lumen-token': 'b'.repeat(43) },
-    { 'x-lumen-token': secret, origin: 'https://tuturuuu.com' },
-  ] as Record<string, string>[])
-    assert.ok([401, 403].includes((await fetch(`${origin}/api/meta`, { headers })).status));
-  assert.equal(statSync(join(folder, 'data')).mode & 0o077, 0);
-  const pid = pidIn(folder);
-  await first.stop();
-  assert.equal(isRunning(pid), false);
-  assert.equal(existsSync(join(folder, 'data/lumen.pid')), false);
+    const first = await start();
+    const session = await first.ready;
+    const made = await ask(session, 'collections', {
+      name: 'Made up',
+      fields: [{ key: 'title', label: 'Title', type: 'text' }],
+    });
+    assert.ok(made.value.id, JSON.stringify(made));
+    const record = await ask(session, `collections/${made.value.id}/records`, {
+      data: { title: 'Buy rice' },
+    });
+    assert.ok(record.value.id, JSON.stringify(record));
+    // The engine cannot replace itself inside our app.
+    for (const [path, body] of [
+      ['update/status', undefined],
+      ['update/run', {}],
+    ] as const)
+      assert.equal((await ask(session, path, body)).status, 404, path);
+    // Without the secret, or from a page elsewhere, there is no answer.
+    const { origin, secret } = session;
+    for (const headers of [
+      {},
+      { 'x-lumen-token': 'b'.repeat(43) },
+      { 'x-lumen-token': secret, origin: 'https://tuturuuu.com' },
+    ] as Record<string, string>[])
+      assert.ok(
+        [401, 403].includes(
+          (await fetch(`${origin}/api/meta`, { headers })).status
+        )
+      );
+    assert.equal(statSync(join(folder, 'data')).mode & 0o077, 0);
+    const pid = pidIn(folder);
+    await first.stop();
+    assert.equal(isRunning(pid), false);
+    assert.equal(existsSync(join(folder, 'data/lumen.pid')), false);
 
-  const second = await start();
-  const again = await second.ready;
-  assert.equal(again.origin, session.origin);
-  assert.notEqual(again.secret, session.secret);
-  const { value } = await ask(again, `collections/${made.value.id}/records`);
-  assert.deepEqual(
-    value.records.map(({ data }: { data: object }) => data),
-    [{ title: 'Buy rice' }]
-  );
-  // The log must not hold the way in.
-  assert.doesNotMatch(readFileSync(join(folder, 'engine.log'), 'utf8'), /token=/);
-  await second.stop();
-  assert.equal(digest(), before);
-});
+    const second = await start();
+    const again = await second.ready;
+    assert.equal(again.origin, session.origin);
+    assert.notEqual(again.secret, session.secret);
+    const { value } = await ask(again, `collections/${made.value.id}/records`);
+    assert.deepEqual(
+      value.records.map(({ data }: { data: object }) => data),
+      [{ title: 'Buy rice' }]
+    );
+    // The log must not hold the way in.
+    assert.doesNotMatch(
+      readFileSync(join(folder, 'engine.log'), 'utf8'),
+      /token=/
+    );
+    await second.stop();
+    assert.equal(digest(), before);
+  }
+);
 
 test('real engine: it goes when the app is killed', withReal, (t) =>
   killTheApp(t, REAL_ENGINE ?? '')
 );
 
-test('real engine: one whose guardian was killed is ended at the next start', withReal, async (t) => {
-  const program = REAL_ENGINE ?? '';
-  const folder = aFolder(t);
-  const first = await startEngine({ folder, program, keychain: false });
-  await first.ready;
-  const left = pidIn(folder);
-  const { execFileSync } = await import('node:child_process');
-  const parent = Number(
-    execFileSync('/bin/ps', ['-o', 'ppid=', '-p', String(left)], {
-      encoding: 'utf8',
-    })
-  );
-  process.kill(parent, 'SIGKILL');
-  await first.gone;
-  assert.ok(isRunning(left));
-  const second = await startEngine({ folder, program, keychain: false });
-  await second.ready;
-  assert.equal(isRunning(left), false);
-  assert.notEqual(pidIn(folder), left);
-  await second.stop();
-});
+test(
+  'real engine: one whose guardian was killed is ended at the next start',
+  withReal,
+  async (t) => {
+    const program = REAL_ENGINE ?? '';
+    const folder = aFolder(t);
+    const first = await startEngine({ folder, program, keychain: false });
+    await first.ready;
+    const left = pidIn(folder);
+    const parent = Number(
+      execFileSync('/bin/ps', ['-o', 'ppid=', '-p', String(left)], {
+        encoding: 'utf8',
+      })
+    );
+    process.kill(parent, 'SIGKILL');
+    await first.gone;
+    assert.ok(isRunning(left));
+    const second = await startEngine({ folder, program, keychain: false });
+    await second.ready;
+    assert.equal(isRunning(left), false);
+    assert.notEqual(pidIn(folder), left);
+    await second.stop();
+  }
+);
+
+test(
+  'real engine: a signal opens no port for a debugger',
+  withReal,
+  async (t) => {
+    const folder = aFolder(t);
+    const program = REAL_ENGINE ?? '';
+    const engine = await startEngine({ folder, program, keychain: false });
+    await engine.ready;
+    const pid = pidIn(folder);
+    const parent = Number(
+      execFileSync('/bin/ps', ['-o', 'ppid=', '-p', String(pid)], {
+        encoding: 'utf8',
+      })
+    );
+    const ports = () =>
+      spawnSync(
+        '/usr/sbin/lsof',
+        ['-nP', '-a', '-iTCP', '-sTCP:LISTEN', '-Fn', '-p', `${pid},${parent}`],
+        { encoding: 'utf8' }
+      )
+        .stdout.split('\n')
+        .filter((line) => line.startsWith('n'));
+    const own = `n127.0.0.1:${readFileSync(join(folder, 'port'), 'utf8')}`;
+    assert.deepEqual(ports(), [own]);
+    for (const target of [pid, parent]) {
+      if (isRunning(target)) process.kill(target, 'SIGUSR1');
+      await sleep(2_000);
+      // Ending is fine. A second port is not.
+      assert.deepEqual(
+        ports().filter((port) => port !== own),
+        []
+      );
+    }
+    await engine.stop();
+    assert.equal(isRunning(pid), false);
+  }
+);

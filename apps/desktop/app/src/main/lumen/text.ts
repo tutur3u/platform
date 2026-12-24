@@ -33,11 +33,11 @@ const en: Text = {
   failures: {
     refused: {
       title: 'Only samples for now',
-      body: 'Tuturuuu was started in an unusual way that could let another program read along. So Lumen shows made-up samples only, and everything in it is deleted when you close it. To use your own files, quit Tuturuuu and open it as you normally do.',
+      body: 'Tuturuuu was started in an unusual way that could let another program read along. So Lumen shows made-up samples only, which it loads from the internet, and everything in it is deleted when you close it. To use your own files, quit Tuturuuu and open it as you normally do.',
     },
     unprotected: {
       title: 'Only samples for now',
-      body: 'This version cannot protect your own files on this computer yet. So Lumen shows made-up samples only, and everything in it is deleted when you close it.',
+      body: 'This version cannot protect your own files on this computer yet. So Lumen shows made-up samples only, which it loads from the internet, and everything in it is deleted when you close it.',
     },
     'not-started': {
       title: 'Lumen could not start',
@@ -78,11 +78,11 @@ const vi: Text = {
   failures: {
     refused: {
       title: 'Hiện chỉ có dữ liệu mẫu',
-      body: 'Tuturuuu được khởi động theo cách khác thường, có thể để chương trình khác đọc được dữ liệu. Vì vậy Lumen chỉ mở dữ liệu mẫu và xóa mọi thứ trong đó khi bạn đóng Lumen. Để dùng tệp của mình, hãy thoát Tuturuuu rồi mở lại như bình thường.',
+      body: 'Tuturuuu được khởi động theo cách khác thường, có thể để chương trình khác đọc được dữ liệu. Vì vậy Lumen chỉ mở dữ liệu mẫu, được tải từ internet, và xóa mọi thứ trong đó khi bạn đóng Lumen. Để dùng tệp của mình, hãy thoát Tuturuuu rồi mở lại như bình thường.',
     },
     unprotected: {
       title: 'Hiện chỉ có dữ liệu mẫu',
-      body: 'Phiên bản này chưa bảo vệ được tệp của bạn trên máy tính này. Vì vậy Lumen chỉ mở dữ liệu mẫu và xóa mọi thứ trong đó khi bạn đóng Lumen.',
+      body: 'Phiên bản này chưa bảo vệ được tệp của bạn trên máy tính này. Vì vậy Lumen chỉ mở dữ liệu mẫu, được tải từ internet, và xóa mọi thứ trong đó khi bạn đóng Lumen.',
     },
     'not-started': {
       title: 'Không mở được Lumen',
@@ -117,6 +117,22 @@ const vi: Text = {
 
 const textOf = (language: Language) => (language === 'vi' ? vi : en);
 
+/** Shown where a person types a key. */
+const KEYS = {
+  en: 'Other programs running under your Mac account may be able to reach what Lumen can reach there, possibly including your saved keys.',
+  vi: 'Các chương trình khác chạy bằng tài khoản Mac của bạn có thể truy cập những gì Lumen truy cập được, có thể gồm cả các khóa đã lưu.',
+};
+const besideKeys = (language: string, text: string) =>
+  `:root${language} .keys-dialog form:has(input[type=password])::after { content: ${JSON.stringify(text)}; font-size: 13px; line-height: 18px; opacity: .8; }`;
+
+/** What this app changes about the looks of Lumen's own page. */
+export const LUMEN_STYLE = [
+  // It would tell the person to update Lumen by a command.
+  '#updates { display: none !important; }',
+  besideKeys('', KEYS.en),
+  besideKeys(':lang(vi)', KEYS.vi),
+].join('\n');
+
 /** The first button always stays. */
 export function question(
   language: Language,
@@ -125,7 +141,8 @@ export function question(
 ): Question | null {
   if (!typed && !working) return null;
   const text = textOf(language);
-  const { title, body } = text[typed ? (working ? 'both' : 'typed') : 'working'];
+  const { title, body } =
+    text[typed ? (working ? 'both' : 'typed') : 'working'];
   return { message: title, detail: body, buttons: [text.back, text.leave] };
 }
 
