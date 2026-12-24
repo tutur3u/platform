@@ -313,12 +313,19 @@ async function secondUse(list) {
   if (started.isRunning) await started.quit();
   check('quit 2', Boolean(await until(GONE_SECONDS, nobodyOfLumen)));
 
-  started = await Started.open();
-  await started.lumen();
-  check('window 1', started.closeWindow());
-  check('window 2', Boolean(await until(GONE_SECONDS, nobodyOfLumen)));
-  check('window 3', started.isRunning);
-  if (started.isRunning) await started.quit();
+  // Quits right away, and once Lumen is closed and holds nothing back.
+  for (const [name, seconds] of [
+    ['window', 0],
+    ['later', 2],
+  ]) {
+    started = await Started.open();
+    await started.lumen();
+    check(`${name} 1`, started.closeWindow());
+    check(`${name} 2`, Boolean(await until(GONE_SECONDS, nobodyOfLumen)));
+    check(`${name} 3`, started.isRunning);
+    await sleep(seconds * 1000);
+    if (started.isRunning) await started.quit();
+  }
 
   started = await Started.open();
   // The engine is there before its page. Whoever ends it then hears that Lumen

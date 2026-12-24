@@ -139,7 +139,9 @@ function prepareLumen(): Lumen | null {
       .catch(() => {})
       .then(() => {
         gone = true;
-        app.quit();
+        // With Lumen closed already, Electron is still calling the first quit
+        // off here, and would ignore this one.
+        setImmediate(() => app.quit());
       });
   });
   return made;
