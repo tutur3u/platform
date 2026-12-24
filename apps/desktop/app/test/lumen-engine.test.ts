@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import {
   existsSync,
@@ -281,22 +281,46 @@ test(
         )
       );
     // A name that leads to this computer brings its own name along.
-    const named = (host: string) =>
+    const answerTo = (path: string, headers: Record<string, string>) =>
       new Promise((resolve, reject) =>
-        get(`${origin}/api/meta`, {
-          headers: { host, 'x-lumen-token': secret },
-        })
+        get(origin + path, { headers, timeout: 5_000 })
           .on('response', (response) => {
             response.resume();
             resolve(response.statusCode);
           })
+          .on('upgrade', (response, socket) => {
+            socket.destroy();
+            resolve(response.statusCode);
+          })
+          .on('timeout', () => reject(new Error(`no answer: ${path}`)))
           .on('error', reject)
       );
     const { host, port } = new URL(origin);
-    assert.equal(await named(host), 200);
-    assert.equal(await named(`example.com:${port}`), 403);
+    const known = { host, 'x-lumen-token': secret };
+    const foreign = { ...known, host: `example.com:${port}` };
+    assert.equal(await answerTo('/api/meta', known), 200);
+    assert.equal(await answerTo('/api/meta', foreign), 403);
+    // The opening message of a socket gets the same answers, and no socket.
+    const opening = {
+      host,
+      connection: 'Upgrade',
+      upgrade: 'websocket',
+      'sec-websocket-version': '13',
+      'sec-websocket-key': randomBytes(16).toString('base64'),
+    };
+    const own = await answerTo('/api/meta', { ...opening, ...known });
+    assert.equal(own, 200);
+    for (const path of ['/', '/api/meta', '/api/collections'])
+      for (const from of ['https://tuturuuu.com', 'null'])
+        for (const headers of [opening, { ...opening, ...known }])
+          assert.equal(
+            await answerTo(path, { ...headers, origin: from }),
+            403,
+            `${path} from ${from}`
+          );
     assert.equal(statSync(join(folder, 'data')).mode & 0o077, 0);
     const pid = pidIn(folder);
+    assert.ok(isRunning(pid));
     await first.stop();
     assert.equal(isRunning(pid), false);
     assert.equal(existsSync(join(folder, 'data/lumen.pid')), false);
