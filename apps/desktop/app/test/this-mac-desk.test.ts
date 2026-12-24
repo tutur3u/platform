@@ -135,7 +135,9 @@ test('a planner that is still opening is never called empty', async (t) => {
   assert.deepEqual(boxes(), []);
   look();
   await Promise.all(asked);
-  const calledEmpty = boxes().filter((text) => /nothing|empty$/.test(text));
+  const calledEmpty = boxes().filter(
+    (text) => text.includes('nothing') || text.endsWith('empty')
+  );
   assert.deepEqual(calledEmpty, []);
   assert.match(readFileSync(seen.file, 'utf8'), /Salt/);
   assert.equal(thisMac.store?.trash().tasks.length, 0);
