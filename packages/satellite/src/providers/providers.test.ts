@@ -8,7 +8,11 @@ import {
 } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ connection: vi.fn(), session: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  connection: vi.fn(),
+  messages: vi.fn(),
+  session: vi.fn(),
+}));
 vi.mock('next/server', () => ({ connection: mocks.connection }));
 vi.mock('../auth', () => ({ getSatelliteAppSessionUser: mocks.session }));
 vi.mock('./client-providers', () => ({ ClientProviders: () => null }));
@@ -19,22 +23,27 @@ vi.mock('@tuturuuu/utils/launchable-apps', () => ({
   getLaunchableAppByTitle: () => undefined,
 }));
 vi.mock('next-intl', () => ({ NextIntlClientProvider: () => null }));
+vi.mock('next-intl/server', () => ({ getMessages: mocks.messages }));
 vi.mock('next-themes', () => ({ ThemeProvider: () => null }));
 
 import { SorbetPrePaintScript } from '@tuturuuu/ui/custom/sorbet-pre-paint';
+import { NextIntlClientProvider } from 'next-intl';
 import { Providers } from './providers';
 
 type ChildrenElement = ReactElement<{ children: ReactNode }>;
 
-function verifiedProvider(
-  props: Partial<Parameters<typeof Providers>[0]> = { currentApp: 'tasks' }
-) {
+function intlProvider(props: Partial<Parameters<typeof Providers>[0]>) {
   const theme = Providers({ children: 'content', ...props });
   const suspense = Children.toArray(theme.props.children).find(
     (child) => isValidElement(child) && child.type === Suspense
   ) as ChildrenElement;
-  const intl = suspense.props.children as ChildrenElement;
-  return intl.props.children as ReactElement<{
+  return suspense.props.children as ChildrenElement;
+}
+
+function verifiedProvider(
+  props: Partial<Parameters<typeof Providers>[0]> = { currentApp: 'tasks' }
+) {
+  return intlProvider(props).props.children as ReactElement<{
     children: ReactNode;
     currentApp: 'tasks';
   }>;
@@ -126,8 +135,8 @@ describe('satellite providers', () => {
   it('keeps runtime i18n resolution inside suspense and theme setup outside', () => {
     const themeProvider = source.indexOf('<ThemeProvider');
     const suspense = source.indexOf('<Suspense ');
-    const intlProvider = source.indexOf('<NextIntlClientProvider>');
-    const intlProviderEnd = source.indexOf('</NextIntlClientProvider>');
+    const intlProvider = source.indexOf('<IntlProvider>');
+    const intlProviderEnd = source.indexOf('</IntlProvider>');
     const suspenseEnd = source.lastIndexOf('</Suspense>');
     const themeProviderEnd = source.indexOf('</ThemeProvider>');
 
@@ -137,6 +146,25 @@ describe('satellite providers', () => {
     expect(intlProvider).toBeLessThan(intlProviderEnd);
     expect(intlProviderEnd).toBeLessThan(suspenseEnd);
     expect(suspenseEnd).toBeLessThan(themeProviderEnd);
+  });
+
+  it('sends the browser only the listed message groups', async () => {
+    mocks.messages.mockResolvedValue({
+      common: { save: 'Save' },
+      server: { title: 'Server' },
+    });
+    const intl = intlProvider({ clientMessageGroups: ['common'] });
+    const render = intl.type as (
+      props: typeof intl.props
+    ) => Promise<ReactElement<{ messages: unknown }>>;
+    const rendered = await render(intl.props);
+    expect(rendered.type).toBe(NextIntlClientProvider);
+    expect(rendered.props.messages).toEqual({ common: { save: 'Save' } });
+  });
+
+  it('leaves the provider unchanged for apps without a list', () => {
+    expect(intlProvider({}).type).toBe(NextIntlClientProvider);
+    expect(mocks.messages).not.toHaveBeenCalled();
   });
 
   it('disables accountSync on anonymous pages so shell profile queries do not fire', async () => {

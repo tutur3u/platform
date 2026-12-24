@@ -2,12 +2,14 @@ import type { AppSessionTargetApp } from '@tuturuuu/auth/app-session';
 import { InstantThemeSwap } from '@tuturuuu/ui/custom/instant-theme-swap';
 import { SorbetPrePaintScript } from '@tuturuuu/ui/custom/sorbet-pre-paint';
 import { tuturuuuThemeProviderProps } from '@tuturuuu/ui/custom/theme-provider-preset';
+import { pickClientMessages } from '@tuturuuu/utils/client-messages';
 import {
   getLaunchableAppByTitle,
   type LaunchableAppSlug,
 } from '@tuturuuu/utils/launchable-apps';
 import { connection } from 'next/server';
 import { NextIntlClientProvider } from 'next-intl';
+import { getMessages } from 'next-intl/server';
 import { ThemeProvider as DefaultThemeProvider } from 'next-themes';
 import { type ReactNode, Suspense } from 'react';
 import { getSatelliteAppSessionUser } from '../auth';
@@ -17,6 +19,7 @@ import { ClientProviders } from './client-providers';
 export function Providers({
   appName = 'Tuturuuu App',
   children,
+  clientMessageGroups,
   currentApp,
   loadingFallback = null,
   nonce,
@@ -25,6 +28,12 @@ export function Providers({
 }: {
   appName?: string;
   children: ReactNode;
+  /**
+   * The message groups the app's browser code uses (the generated list of
+   * `clientMessages` in start-bridge.routes.json). Without it every page
+   * carries the app's whole message file.
+   */
+  clientMessageGroups?: readonly string[];
   currentApp?: LaunchableAppSlug;
   loadingFallback?: ReactNode;
   /**
@@ -45,6 +54,10 @@ export function Providers({
     getLaunchableAppByTitle(appName)?.slug ??
     getLaunchableAppByTitle(appName.replace(/^Tuturuuu\s+/i, ''))?.slug;
 
+  const IntlProvider = clientMessageGroups
+    ? intlProviderWith(clientMessageGroups)
+    : NextIntlClientProvider;
+
   return (
     <ThemeProvider {...tuturuuuThemeProviderProps} nonce={nonce}>
       <InstantThemeSwap nonce={nonce} />
@@ -52,11 +65,11 @@ export function Providers({
       {/*
         ThemeProvider stays ABOVE the Suspense boundary on purpose. next-themes
         injects a no-flash <script>; when that script lives inside a Suspense
-        subtree React re-renders it on the client. NextIntlClientProvider stays
+        subtree React re-renders it on the client. The intl provider stays
         inside because resolving its request config can access runtime data.
       */}
       <Suspense fallback={loadingFallback}>
-        <NextIntlClientProvider>
+        <IntlProvider>
           <VerifiedClientProviders
             currentApp={launchableApp}
             sessionApp={sessionApp ?? launchableApp}
@@ -69,10 +82,26 @@ export function Providers({
               />
             </Suspense>
           </VerifiedClientProviders>
-        </NextIntlClientProvider>
+        </IntlProvider>
       </Suspense>
     </ThemeProvider>
   );
+}
+
+function intlProviderWith(groups: readonly string[]) {
+  return async function ClientMessagesProvider({
+    children,
+  }: {
+    children: ReactNode;
+  }) {
+    return (
+      <NextIntlClientProvider
+        messages={pickClientMessages(await getMessages(), groups)}
+      >
+        {children}
+      </NextIntlClientProvider>
+    );
+  };
 }
 
 async function VerifiedClientProviders({
