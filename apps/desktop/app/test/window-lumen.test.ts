@@ -184,6 +184,22 @@ test('only the page in front opens Lumen with its link', async (t) => {
   assert.equal(lumen.opened, 1);
 });
 
+test('a foreign frame cannot open Lumen in a new window', async (t) => {
+  const { inFront, lumen, page } = await withLumen(t);
+  const open = page(0).newWindow as unknown as (asked: object) => object;
+  const from = (url: string) =>
+    open({ url: at('/desktop/lab'), referrer: { url } });
+  assert.deepEqual(from('https://evil.example/'), { action: 'deny' });
+  // One that hides where it is counts as foreign too.
+  from('');
+  await tick();
+  assert.equal(lumen.opened, 0);
+  from(at('/personal'));
+  await tick();
+  assert.equal(lumen.opened, 1);
+  assert.ok(inFront());
+});
+
 test('the window asks Lumen before it closes, and only once', async (t) => {
   const { app, inFront, lumen, page, press } = await withLumen(t);
   press('lumen');

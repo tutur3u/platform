@@ -54,6 +54,9 @@ jobs:
         run: node --test scripts/desktop-nightly/desktop-nightly.test.mjs
       - name: Install, check and package
         working-directory: apps/desktop/app
+        env:
+          # The tests start it too, with a folder of their own.
+          LUMEN_ENGINE: ${{ github.workspace }}/apps/desktop/app/engine/lumen
         run: |
           set -euo pipefail
           test "$(bun --version)" = 1.4.4

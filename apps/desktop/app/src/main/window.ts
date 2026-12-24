@@ -482,7 +482,6 @@ export function createAppWindow({
       return false;
     },
     popup(page, url, referrerUrl) {
-      if (opensLumen(page, url)) return;
       const decision = decideWindowOpen({
         url,
         referrerUrl,
@@ -490,7 +489,8 @@ export function createAppWindow({
           (frame) => frame.origin
         ),
       });
-      if (!apply(page, decision)) return;
+      // Only for a frame of ours; a foreign one gets no further than here.
+      if (!apply(page, decision) || opensLumen(page, url)) return;
       if (page === active()) apps.open(url);
       else page.load(url);
     },
