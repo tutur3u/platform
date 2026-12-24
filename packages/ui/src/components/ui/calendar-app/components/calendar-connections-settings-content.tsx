@@ -7,6 +7,7 @@ import {
   RotateCcw,
   Sparkles,
   Target,
+  Trash2,
 } from '@tuturuuu/icons';
 import type { CalendarSourceOption } from '@tuturuuu/internal-api/calendar';
 import Image from 'next/image';
