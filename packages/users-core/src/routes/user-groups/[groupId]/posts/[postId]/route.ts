@@ -6,6 +6,7 @@ import {
 } from '@tuturuuu/utils/constants';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { HomeworkItemsSchema } from '../../../../../lib/post-homework';
 import { revalidateUserGroupCache } from '../../../../../lib/user-groups/revalidate';
 import { getUserGroupRoutePermissions } from '../../../../../lib/user-groups/route-auth';
 import {
@@ -22,6 +23,7 @@ const UpdateGroupPostSchema = z
     title: z.string().max(MAX_NAME_LENGTH).nullable().optional(),
     content: z.string().max(MAX_LONG_TEXT_LENGTH).nullable().optional(),
     notes: z.string().max(MAX_MEDIUM_TEXT_LENGTH).nullable().optional(),
+    homework_content: HomeworkItemsSchema.optional(),
   })
   .strict()
   .refine((value) => Object.keys(value).length > 0, {

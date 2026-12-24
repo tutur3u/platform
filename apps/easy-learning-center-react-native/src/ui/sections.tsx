@@ -1,86 +1,122 @@
-import type { ReactNode } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
-import { Text, useTheme } from 'react-native-paper';
-import {
-  type ChildDetail,
-  type Invoice,
-  invoiceStatus,
-  type LearningResult,
-} from '../data/models';
+import { Text } from 'react-native-paper';
+import type { ChildDetail, Invoice, LearningResult } from '../data/models';
 import { useStrings } from '../l10n/context';
-import type { StringKey } from '../l10n/strings';
-import { formatDate, formatMoney } from './format';
+import { formatDate } from './format';
 import type { IconName } from './icon';
+import { InvoiceRow } from './invoices/invoice-row';
+import { Row, spoken, useLead } from './rows';
 import { MessageView, type Refresher } from './state-views';
+import { useBrandTheme } from './theme';
 
-type LearningSection = 'results' | 'grades' | 'feedback';
-export type Section = LearningSection | 'invoices';
+export type Section = 'reports' | 'grades' | 'invoices' | 'notifications';
 
-export const sections: { key: Section; icon: IconName; empty: StringKey }[] = [
-  { key: 'results', icon: 'task-alt', empty: 'noResults' },
-  { key: 'grades', icon: 'star-outline', empty: 'noGrades' },
-  { key: 'feedback', icon: 'forum', empty: 'noFeedback' },
-  { key: 'invoices', icon: 'receipt-long', empty: 'noInvoices' },
+export const sections: { key: Section; icon: IconName }[] = [
+  { key: 'reports', icon: 'assignment' },
+  { key: 'grades', icon: 'star-outline' },
+  { key: 'invoices', icon: 'receipt-long' },
+  { key: 'notifications', icon: 'notifications-none' },
 ];
 
-const learningField = {
-  results: 'result',
-  grades: 'grade',
-  feedback: 'feedback',
-} as const;
-
-/**
- * One tab of the selected child's detail. All text is rendered as plain text
- * with no links.
- */
-export function SectionList(props: {
-  section: Section;
+/** Every exam with its mark, the teacher's feedback on it, or both. */
+export function GradeList(props: {
   detail: ChildDetail;
   refresher: Refresher;
 }) {
   const { t } = useStrings();
-  const { section, detail, refresher } = props;
-  const meta = sections.find(({ key }) => key === section);
-  const cards: { id: string; card: ReactNode }[] =
-    section === 'invoices'
-      ? detail.invoices.map((invoice) => ({
-          id: invoice.id,
-          card: <InvoiceCard invoice={invoice} />,
-        }))
-      : detail.results
-          .filter((result) => result[learningField[section]] !== null)
-          .map((result) => ({
-            id: result.id,
-            card: <ResultCard result={result} section={section} />,
-          }));
-  const incomplete = section === 'invoices' && detail.invoicesIncomplete;
-  if (cards.length === 0) {
-    return incomplete ? (
+  const { detail, refresher } = props;
+  const results = detail.results.filter(
+    ({ grade, feedback }) => grade !== null || feedback !== null
+  );
+  if (results.length === 0) {
+    return (
       <MessageView
-        icon="info-outline"
-        title={t('invoicesIncomplete')}
-        body={t('checkInvoices')}
-        refresher={refresher}
-      />
-    ) : (
-      <MessageView
-        icon={meta?.icon ?? 'task-alt'}
-        title={t(meta?.empty ?? 'noResults')}
+        icon="star-outline"
+        title={t('noGrades')}
         refresher={refresher}
       />
     );
   }
   return (
     <FlatList
-      key={`${detail.child.id}-${section}`}
-      data={cards}
+      key={detail.child.id}
+      data={results}
       keyExtractor={({ id }) => id}
-      renderItem={({ item }) => <>{item.card}</>}
-      contentContainerStyle={styles.list}
+      renderItem={({ item }) => <GradeRow result={item} />}
+      refreshControl={refresher}
+    />
+  );
+}
+
+/** All text is rendered as plain text with no links. */
+function GradeRow({ result }: { result: LearningResult }) {
+  const { t, language } = useStrings();
+  const { colors } = useBrandTheme();
+  const lead = useLead();
+  const { title, grade, feedback } = result;
+  const published = t('published', {
+    date: formatDate(result.publishedAt, language),
+  });
+  return (
+    <Row label={spoken(title, grade, published, feedback)}>
+      <View style={styles.stack}>
+        <View style={styles.line}>
+          <View style={lead}>
+            <Text variant="titleMedium" style={{ color: colors.primary }}>
+              {title}
+            </Text>
+            <Text
+              variant="bodySmall"
+              style={{ color: colors.onSurfaceVariant }}
+            >
+              {published}
+            </Text>
+          </View>
+          {grade ? (
+            <Text
+              variant="titleLarge"
+              style={[styles.grade, { color: colors.primary }]}
+            >
+              {grade}
+            </Text>
+          ) : null}
+        </View>
+        {feedback ? <Text variant="bodyLarge">{feedback}</Text> : null}
+      </View>
+    </Row>
+  );
+}
+
+export function InvoiceList(props: {
+  detail: ChildDetail;
+  onInvoice: (invoice: Invoice) => void;
+  refresher: Refresher;
+}) {
+  const { t } = useStrings();
+  const { detail, refresher } = props;
+  const { invoices, invoicesIncomplete } = detail;
+  if (invoices.length === 0) {
+    return (
+      <MessageView
+        icon={invoicesIncomplete ? 'info-outline' : 'receipt-long'}
+        title={t(invoicesIncomplete ? 'invoicesIncomplete' : 'noInvoices')}
+        body={invoicesIncomplete ? t('checkInvoices') : undefined}
+        refresher={refresher}
+      />
+    );
+  }
+  return (
+    <FlatList
+      key={detail.child.id}
+      data={invoices}
+      keyExtractor={({ id }) => id}
+      renderItem={({ item }) => (
+        <InvoiceRow invoice={item} onOpen={() => props.onInvoice(item)} />
+      )}
       refreshControl={refresher}
       ListHeaderComponent={
-        incomplete ? (
-          <Text accessibilityLiveRegion="polite">
+        invoicesIncomplete ? (
+          <Text accessibilityLiveRegion="polite" style={styles.incomplete}>
             {`${t('invoicesIncomplete')} ${t('checkInvoices')}`}
           </Text>
         ) : null
@@ -89,99 +125,14 @@ export function SectionList(props: {
   );
 }
 
-function Card({ children }: { children: ReactNode }) {
-  const { colors } = useTheme();
-  return (
-    <View style={[styles.card, { backgroundColor: colors.elevation.level1 }]}>
-      {children}
-    </View>
-  );
-}
-
-function Published({ date }: { date: Date }) {
-  const { t, language } = useStrings();
-  return (
-    <Text variant="bodySmall" style={styles.gap}>
-      {t('published', { date: formatDate(date, language) })}
-    </Text>
-  );
-}
-
-function ResultCard({
-  result,
-  section,
-}: {
-  result: LearningResult;
-  section: LearningSection;
-}) {
-  const { t } = useStrings();
-  const { colors } = useTheme();
-  const field = learningField[section];
-  const value = result[field] ?? '';
-  const grade = section === 'grades';
-  return (
-    <Card>
-      <Text variant="titleMedium">{result.title}</Text>
-      <Published date={result.publishedAt} />
-      <Text
-        variant={grade ? 'headlineSmall' : 'bodyLarge'}
-        accessibilityLabel={`${t(field)}\n${value}`}
-        style={[styles.value, grade && { color: colors.primary }]}
-      >
-        {value}
-      </Text>
-    </Card>
-  );
-}
-
-function InvoiceCard({ invoice }: { invoice: Invoice }) {
-  const { t, language } = useStrings();
-  const { colors } = useTheme();
-  const status = invoiceStatus(invoice);
-  const color = {
-    paid: colors.primary,
-    partial: colors.tertiary,
-    unpaid: colors.error,
-  }[status];
-  const amount = formatMoney(invoice.amount, invoice.currency, language);
-  const paid = formatMoney(invoice.paidAmount, invoice.currency, language);
-  return (
-    <Card>
-      <View style={styles.amount}>
-        <Text variant="titleLarge">{amount}</Text>
-        <View style={[styles.chip, { borderColor: color }]}>
-          <Text variant="labelLarge" style={{ color }}>
-            {t(status)}
-          </Text>
-        </View>
-      </View>
-      <Text variant="bodyMedium" style={styles.gap}>
-        {t('paidOf', { paid, amount })}
-      </Text>
-      <Published date={invoice.publishedAt} />
-    </Card>
-  );
-}
-
 const styles = StyleSheet.create({
-  list: { padding: 16, gap: 12 },
-  card: {
-    padding: 16,
-    borderRadius: 12,
-    boxShadow: '0 1px 2px rgba(0, 0, 0, 0.3)',
-  },
-  gap: { marginTop: 4 },
-  value: { marginTop: 12 },
-  amount: {
+  incomplete: { padding: 16 },
+  stack: { gap: 8 },
+  line: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 12,
+    columnGap: 12,
   },
-  chip: {
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-  },
+  grade: { fontVariant: ['tabular-nums'] },
 });

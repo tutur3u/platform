@@ -5,3 +5,6 @@
 .expo/
 /coverage
 *.log
+
+# The center's Firebase project file, supplied when building with alerts
+google-services.json

@@ -4,12 +4,12 @@ import { AppState, type AppStateStatus, Platform } from 'react-native';
 import { CHILDREN_PATH } from '../src/data/parent-api';
 import {
   childA,
-  childPath,
-  detailJson,
+  childRoutes,
   FakeAuth,
   json,
   parent,
   renderApp,
+  reportId,
   status,
 } from './fakes';
 
@@ -36,7 +36,7 @@ const go = (state: AppStateStatus) =>
 
 async function openHome() {
   const app = await renderApp({ auth: new FakeAuth(parent) });
-  await screen.findByText('Reading');
+  await screen.findByTestId(`report-${reportId}`);
   return app;
 }
 
@@ -94,13 +94,12 @@ describe('returning to the app', () => {
 
   test('drops what the center withdrew meanwhile', async () => {
     const app = await openHome();
-    app.backend.routes[childPath(childA)] = () =>
-      json(detailJson(childA, { empty: true }));
+    Object.assign(app.backend.routes, childRoutes(childA, { empty: true }));
     await go('background');
     expect(reads(app)).toBe(1);
     await go('active');
-    expect(await screen.findByText('No results yet')).toBeOnTheScreen();
-    expect(screen.queryByText('Reading')).toBeNull();
+    expect(await screen.findByText('No reports yet')).toBeOnTheScreen();
+    expect(screen.queryByTestId(`report-${reportId}`)).toBeNull();
     expect(reads(app)).toBe(2);
   });
 
@@ -110,7 +109,7 @@ describe('returning to the app', () => {
     await go('background');
     await go('active');
     expect(await screen.findByText(/unavailable right now/)).toBeOnTheScreen();
-    expect(screen.queryByText('Reading')).toBeNull();
+    expect(screen.queryByTestId(`report-${reportId}`)).toBeNull();
   });
 
   test('signs out when the session ended meanwhile', async () => {
@@ -127,6 +126,6 @@ describe('returning to the app', () => {
     await go('inactive');
     await go('active');
     expect(reads(app)).toBe(1);
-    expect(screen.getByText('Reading')).toBeOnTheScreen();
+    expect(screen.getByTestId(`report-${reportId}`)).toBeOnTheScreen();
   });
 });

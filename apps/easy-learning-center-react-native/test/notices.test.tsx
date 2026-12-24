@@ -1,0 +1,322 @@
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react-native';
+import { Linking } from 'react-native';
+import { FormatError } from '../src/data/models';
+import { parseNotices } from '../src/data/notices';
+import {
+  CHILDREN_PATH,
+  DEVICE_REMOVE_PATH,
+  DEVICES_PATH,
+  NOTICES_PATH,
+  NOTICES_READ_PATH,
+} from '../src/data/parent-api';
+import type { PushClient, PushPermission } from '../src/push/push-client';
+import {
+  childA,
+  childB,
+  childrenJson,
+  detailJson,
+  childPath,
+  FakeAuth,
+  type FakeBackend,
+  gradeId,
+  json,
+  noticeIds,
+  noticesJson,
+  parent,
+  renderApp,
+  status,
+  twoChildren,
+} from './fakes';
+
+class FakePush implements PushClient {
+  current: PushPermission;
+  answer: PushPermission = 'granted';
+  device = 'synthetic-device-token-1';
+  forgotten = 0;
+  change = () => {};
+  tap = () => {};
+  constructor(current: PushPermission) {
+    this.current = current;
+  }
+  permission = async () => this.current;
+  request = async () => (this.current = this.answer);
+  token = async () => ({ token: this.device, platform: 'ios' as const });
+  forget = async () => {
+    this.forgotten++;
+  };
+  onChange = (listener: () => void) => {
+    this.change = listener;
+    return () => {
+      this.change = () => {};
+    };
+  };
+  onTap = (listener: () => void) => {
+    this.tap = listener;
+    return () => {
+      this.tap = () => {};
+    };
+  };
+}
+
+function inboxBackend(notices = noticesJson()) {
+  const backend = twoChildren();
+  backend.routes[NOTICES_PATH] = () => json(notices);
+  for (const path of [NOTICES_READ_PATH, DEVICES_PATH, DEVICE_REMOVE_PATH]) {
+    backend.routes[path] = () => json({ ok: true });
+  }
+  return backend;
+}
+
+const sent = (backend: FakeBackend, path: string) =>
+  backend.requests
+    .filter((request) => request.path === path)
+    .map(({ init }) => JSON.parse(String(init.body)));
+
+const start = (backend: FakeBackend, push?: PushClient) =>
+  renderApp({ auth: new FakeAuth(parent), backend, push });
+/** The tab bar draws its tabs once it knows its width. */
+const openInbox = async () => {
+  await fireEvent(
+    await screen.findByTestId('bottom-navigation-bar-content'),
+    'layout',
+    { nativeEvent: { layout: { width: 390, height: 80 } } }
+  );
+  await press('tab-notifications');
+};
+const press = async (testID: string) =>
+  fireEvent.press(await screen.findByTestId(testID));
+
+describe('notice data', () => {
+  test('skips a kind this version does not know, and refuses a broken row', () => {
+    const { notices } = noticesJson();
+    expect(parseNotices({ notices })).toHaveLength(4);
+    const later = { ...notices[0], kind: 'event' };
+    expect(parseNotices({ notices: [later, notices[1]] })).toHaveLength(1);
+    expect(() =>
+      parseNotices({ notices: [{ ...notices[1], childId: null }] })
+    ).toThrow(FormatError);
+  });
+});
+
+describe('notifications', () => {
+  test('the tab counts unread notices and lists them', async () => {
+    const backend = inboxBackend();
+    await start(backend);
+    await openInbox();
+    expect(screen.getByLabelText('Notifications, 3 unread')).toBeOnTheScreen();
+    for (const text of [
+      'Holiday',
+      'New report',
+      'December report',
+      '2 grades updated',
+      'New invoice',
+      '₫150,000',
+    ]) {
+      expect(screen.getByText(text)).toBeOnTheScreen();
+    }
+    await press('markAllRead');
+    expect(sent(backend, NOTICES_READ_PATH)).toEqual([
+      { ids: [noticeIds.announcement, noticeIds.report, noticeIds.grade] },
+    ]);
+    expect(screen.queryByTestId('markAllRead')).toBeNull();
+    expect(screen.getByLabelText('Notifications')).toBeOnTheScreen();
+  });
+
+  test('a message opens in place and stays in the list', async () => {
+    const backend = inboxBackend();
+    await start(backend);
+    await openInbox();
+    const row = await screen.findByTestId(`notice-${noticeIds.announcement}`);
+    const body = within(row).getByText(/closed on Friday/);
+    expect(body.props.numberOfLines).toBe(3);
+    await fireEvent.press(row);
+    expect(
+      screen.getByText(/closed on Friday/).props.numberOfLines
+    ).toBeUndefined();
+    expect(sent(backend, NOTICES_READ_PATH)).toEqual([
+      { ids: [noticeIds.announcement] },
+    ]);
+  });
+
+  test('a report notice opens that report, for whichever child it is', async () => {
+    const backend = inboxBackend();
+    await start(backend);
+    await press('childSwitcher');
+    await press(`child-${childB}`);
+    await screen.findByText('No reports yet');
+    await openInbox();
+    await press(`notice-${noticeIds.report}`);
+    expect(await screen.findByText('Mid-term')).toBeOnTheScreen();
+    await press('closePage');
+    expect(screen.getByText('Sam')).toBeOnTheScreen();
+  });
+
+  test('an invoice notice opens the invoice', async () => {
+    await start(inboxBackend());
+    await openInbox();
+    await press(`notice-${noticeIds.invoice}`);
+    expect(await screen.findByText('January tuition')).toBeOnTheScreen();
+  });
+
+  test('a result that is only feedback opens in Grades', async () => {
+    const notices = {
+      notices: [
+        { ...noticesJson().notices[2], count: 1, itemId: gradeId },
+      ] as object[],
+    };
+    const backend = inboxBackend(notices);
+    const detail = detailJson(childA);
+    for (const result of detail.results) result.grade = null;
+    backend.routes[childPath(childA)] = () => json(detail);
+    await start(backend);
+    await openInbox();
+    await press(`notice-${noticeIds.grade}`);
+    expect(await screen.findByText('Good progress.')).toBeOnTheScreen();
+  });
+
+  test('opening one while the list is refreshing never gets stuck', async () => {
+    const { session } = await start(inboxBackend());
+    await openInbox();
+    const row = await screen.findByTestId(`notice-${noticeIds.report}`);
+    await act(async () => {
+      const refreshing = session.getSnapshot().controller?.refresh();
+      fireEvent.press(row);
+      await refreshing;
+    });
+    expect(await screen.findByText('Mid-term')).toBeOnTheScreen();
+  });
+
+  test('a server without notifications leaves the rest of the app', async () => {
+    const backend = inboxBackend();
+    backend.routes[NOTICES_PATH] = () => status(404);
+    await start(backend);
+    expect(await screen.findByText('December 2025')).toBeOnTheScreen();
+    await openInbox();
+    expect(await screen.findByText(/unavailable right now/)).toBeOnTheScreen();
+  });
+
+  test('a session lost on every request signs out once', async () => {
+    const backend = inboxBackend();
+    backend.routes[NOTICES_PATH] = () => status(401);
+    backend.routes[CHILDREN_PATH] = () => status(401);
+    const { auth } = await start(backend);
+    expect(await screen.findByText('Parent sign in')).toBeOnTheScreen();
+    expect(auth.signOuts).toBe(1);
+  });
+});
+
+describe('alerts on the phone', () => {
+  const device = (language: string, token = 'synthetic-device-token-1') => ({
+    token,
+    platform: 'ios',
+    language,
+  });
+
+  test('a build without alerts never offers them', async () => {
+    await start(inboxBackend({ notices: [] }));
+    await openInbox();
+    expect(await screen.findByText('No notifications yet')).toBeOnTheScreen();
+    expect(screen.queryByTestId('alerts')).toBeNull();
+  });
+
+  test('are asked for in the inbox, then registered per language', async () => {
+    const backend = inboxBackend();
+    await start(backend, new FakePush('ask'));
+    await openInbox();
+    expect(sent(backend, DEVICES_PATH)).toEqual([]);
+    await press('alerts');
+    await waitFor(() =>
+      expect(sent(backend, DEVICES_PATH)).toEqual([device('en')])
+    );
+    expect(screen.queryByTestId('alerts')).toBeNull();
+    await press('accountMenu');
+    await press('language-vi');
+    await waitFor(() =>
+      expect(sent(backend, DEVICES_PATH)).toEqual([device('en'), device('vi')])
+    );
+  });
+
+  test('a refusal points to the phone settings', async () => {
+    const settings = jest
+      .spyOn(Linking, 'openSettings')
+      .mockResolvedValue(undefined);
+    try {
+      const push = new FakePush('ask');
+      push.answer = 'denied';
+      const backend = inboxBackend();
+      await start(backend, push);
+      await openInbox();
+      await press('alerts');
+      await fireEvent.press(await screen.findByText('Open settings'));
+      expect(settings).toHaveBeenCalled();
+      expect(sent(backend, DEVICES_PATH)).toEqual([]);
+    } finally {
+      settings.mockRestore();
+    }
+  });
+
+  test('a new phone token is sent, and a tap opens the inbox', async () => {
+    const push = new FakePush('granted');
+    const backend = inboxBackend();
+    await start(backend, push);
+    await waitFor(() => expect(sent(backend, DEVICES_PATH)).toHaveLength(1));
+    push.device = 'synthetic-device-token-2';
+    await act(async () => push.change());
+    await waitFor(() =>
+      expect(sent(backend, DEVICES_PATH)[1]).toEqual(device('en', push.device))
+    );
+    await act(async () => push.tap());
+    expect(await screen.findByTestId('inbox')).toBeOnTheScreen();
+  });
+
+  test('stop at sign-out, before the session ends', async () => {
+    const push = new FakePush('granted');
+    const backend = inboxBackend();
+    const { auth, session } = await start(backend, push);
+    await waitFor(() => expect(sent(backend, DEVICES_PATH)).toHaveLength(1));
+    let signedOutFirst = false;
+    backend.routes[DEVICE_REMOVE_PATH] = () => {
+      signedOutFirst = auth.signOuts > 0;
+      return json({ ok: true });
+    };
+    await act(async () => session.signOut());
+    expect(sent(backend, DEVICE_REMOVE_PATH)).toEqual([
+      { token: 'synthetic-device-token-1' },
+    ]);
+    expect(signedOutFirst).toBe(false);
+    expect(auth.signOuts).toBe(1);
+    expect(push.forgotten).toBe(1);
+  });
+
+  test('a stalled server delays sign-out only briefly', async () => {
+    const push = new FakePush('granted');
+    push.forget = () => new Promise(() => {});
+    const { auth, session } = await start(inboxBackend(), push);
+    await act(async () => {});
+    jest.useFakeTimers();
+    try {
+      await act(async () => {
+        const leaving = session.signOut();
+        await jest.advanceTimersByTimeAsync(2_000);
+        await leaving;
+      });
+    } finally {
+      jest.useRealTimers();
+    }
+    expect(auth.signOuts).toBe(1);
+  });
+
+  test('a removed child list never asks the server for alerts', async () => {
+    const backend = inboxBackend();
+    backend.routes[CHILDREN_PATH] = () => json(childrenJson([]));
+    backend.routes[DEVICES_PATH] = () => status(404);
+    await start(backend, new FakePush('granted'));
+    expect(await screen.findByText('No linked children yet')).toBeOnTheScreen();
+  });
+});

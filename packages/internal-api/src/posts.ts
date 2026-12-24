@@ -9,7 +9,22 @@ export interface ForceSendWorkspacePostEmailPayload {
   userId: string;
 }
 
+/** A null `max_score` means the item is ticked but not marked. */
+export interface UserGroupPostHomeworkItem {
+  id: string;
+  title: string;
+  description: string | null;
+  max_score: number | null;
+}
+
+export type UserGroupPostHomeworkResults = Record<
+  string,
+  { completed: boolean; score: number | null }
+>;
+
 export interface UserGroupPostCheckPayload {
+  /** When given, the server derives `is_completed` from it. */
+  homework_results?: UserGroupPostHomeworkResults;
   user_id: string;
   is_completed: boolean;
   notes?: string | null;
@@ -42,6 +57,7 @@ export interface UserGroupPostRecord {
   created_at: string;
   creator_id: string | null;
   group_id: string;
+  homework_content?: UserGroupPostHomeworkItem[];
   id: string;
   notes: string | null;
   post_approval_status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'SKIPPED';
@@ -112,7 +128,12 @@ export function updateUserGroupPost(
   workspaceId: string,
   groupId: string,
   postId: string,
-  payload: Partial<Pick<UserGroupPostRecord, 'content' | 'notes' | 'title'>>,
+  payload: Partial<
+    Pick<
+      UserGroupPostRecord,
+      'content' | 'homework_content' | 'notes' | 'title'
+    >
+  >,
   options?: InternalApiClientOptions
 ) {
   return getInternalApiClient(options).json<{ message: string }>(

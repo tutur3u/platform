@@ -30,10 +30,8 @@ export function App({
   deviceLanguage: Language;
 }) {
   const { session } = services;
-  const { ready, user, controller, signOutProblem } = useSyncExternalStore(
-    session.subscribe,
-    session.getSnapshot
-  );
+  const { ready, user, controller, notices, signOutProblem } =
+    useSyncExternalStore(session.subscribe, session.getSnapshot);
   // Follows the device until the parent picks a language.
   const [picked, setPicked] = useState<Language | null>(null);
   const language = picked ?? deviceLanguage;
@@ -47,11 +45,12 @@ export function App({
           <StatusBar style="auto" />
           {!ready ? (
             <LoadingView />
-          ) : user && controller ? (
+          ) : user && controller && notices ? (
             <HomeScreen
               key={user.id}
               user={user}
               controller={controller}
+              notices={notices}
               onSignOut={session.signOut}
               onLanguage={setPicked}
             />

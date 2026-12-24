@@ -18,6 +18,7 @@ import { collectMobileIssues, MOBILE_ISSUES_JOB } from './mobile-issues';
 import { eraseMeetAttendance } from './meet-attendance-erasure';
 import { retainMeetAttendance } from './meet-attendance-retention';
 import { purgeMeetTranscripts } from './meet-transcript-retention';
+import { PARENT_PUSH_JOB, sendParentPushes } from './partner-parent-push';
 import { collectProviderCosts } from './provider-cost-collection';
 import {
   collectCloudflareObservability,
@@ -56,6 +57,7 @@ export const WORKER_PROCESSORS: Record<
   'meet-attendance-erasure': eraseMeetAttendance,
   'meet-attendance-retention': retainMeetAttendance,
   'meet-transcript-retention': purgeMeetTranscripts,
+  [PARENT_PUSH_JOB]: sendParentPushes,
   'provider-cost-collection': (context) => collectProviderCosts(context),
   'observability-cloudflare': collectCloudflareObservability,
   'observability-github-actions': collectGithubObservability,

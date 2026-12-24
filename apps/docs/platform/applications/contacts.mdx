@@ -46,6 +46,121 @@ Staff verify each guardian's accepted link before previewing and explicitly
 publishing selected items; revoking a family or withdrawing an item stops
 parent visibility immediately.
 
+### Class records in a monthly report
+
+The parent app's **Report** (**Báo cáo**) tab lists the published reports of the
+selected child and opens each one with its class records.
+
+- **Content:** attendance by session, lessons, and tests and marks with their
+  comments, all from the report's class and month. Staff notes, unpublished
+  scores and unapproved posts are never included.
+- **Lessons:** each opens from the list or its day in the calendar and shows the
+  lesson summary, the teacher's feedback on that student and the homework. A
+  class post belongs to the session it was written in or after on the same day:
+  the last one started by then, otherwise the day's first. A post on a day
+  without a session is a lesson of its own, without attendance.
+- **Homework items:** staff list up to 20 on a class post, each with an optional
+  instruction and highest mark. On the post's page they tick each student's items
+  done or not done and enter a mark where there is a highest mark. The student's
+  homework counts as completed once every item is done, which also drives the
+  post's email. A post without items keeps its single tick, and families see
+  that tick instead of a list.
+- **Saved at publication:** publishing a report saves a copy of its records.
+  Staff see the exact records in the preview, and publication is refused if they
+  changed since. Later edits reach parents only when the report is withdrawn and
+  published again. Withdrawing a report deletes its copy.
+- **Marks** need `view_user_groups_scores`. Without it the report is published
+  without a marks section, and the preview says so.
+- **Preview failure:** if the records cannot be loaded, staff are told that
+  publishing shares the report without them.
+- **Period:** a report without a saved period covers the calendar month of its
+  creation date minus 10 days, so a report written early in a month describes
+  the month before.
+- **Exceptions:** reports published before records existed show their score and
+  comments with a notice that there are no class details. Only the React Native
+  parent app shows records; the Flutter app gets no new features.
+
+Regression coverage:
+`apps/database/supabase/tests/partner-parent-report-records.sql`,
+`apps/web/src/app/api/v1/partners/parent-portal-reports.test.ts`,
+`apps/contacts/src/app/[locale]/[wsId]/users/parent-portal/parent-portal-client.records.test.tsx`
+and `apps/easy-learning-center-react-native/test/reports.test.tsx`.
+
+### Grades and exam comments
+
+The **Grades** (**Điểm**) tab lists each published test and mark with its result
+and the teacher's comment on it.
+
+- **Adding a comment:** staff who hold both `view_user_groups_scores` and
+  `update_user_groups_scores` write one per item in the parent portal preview,
+  up to 2,000 characters. Clearing the text removes it.
+- **Visibility:** a comment reaches the family with its item. If the item is
+  already published, a saved comment shows to the family at once.
+- **In reports:** a report's saved records keep the comments as they were when
+  the report was published.
+
+Regression coverage:
+`apps/database/supabase/tests/partner-parent-exam-comments.sql`,
+`apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/staff-parent-portal.kinds.test.ts`,
+`apps/contacts/src/app/[locale]/[wsId]/users/parent-portal/exam-comment.test.tsx`
+and `apps/easy-learning-center-react-native/test/app.test.tsx`.
+
+### Invoice details and e-receipt
+
+Tapping a published invoice in the parent app opens what it is for. When it is
+fully paid, the same page opens an e-receipt that the parent can share as text.
+
+- **Content:** description, lines, classes, months, discount, rounding, total,
+  paid amount, dates and invoice number, in the words of the printed invoice,
+  with the center's `BRAND_NAME`, `BRAND_LOCATION` and `BRAND_PHONE_NUMBER`.
+  The internal note, wallet, category, warehouse and staff names stay out.
+- **Read live:** amounts stay bound to what staff published, so a changed amount
+  hides the invoice until it is published again. Other details, such as the
+  description, follow later edits without a new publication.
+- **Receipt:** needs a payment that covers the whole amount. A part payment and
+  an invoice of zero have none. The payment date is left out if the center did
+  not record it. The receipt says that it is not a tax (VAT) invoice.
+- **Staff preview:** **Show invoice details** on the parent portal page shows
+  exactly what the family reads. It needs `view_invoices`.
+- **Exceptions:** only the React Native parent app opens invoices.
+
+Regression coverage:
+`apps/database/supabase/tests/partner-parent-invoice-details.sql`,
+`apps/web/src/app/api/v1/partners/parent-portal-invoices.test.ts`,
+`apps/contacts/src/app/[locale]/[wsId]/users/parent-portal/invoice-details.test.tsx`
+and `apps/easy-learning-center-react-native/test/invoices.test.tsx`.
+
+### Parent notifications and messages
+
+The **Notifications** (**Thông báo**) tab of the parent app counts and lists what
+the center shared: new or corrected reports, grades and invoices, which open from
+there, and messages from staff.
+
+- **From publication:** a notice exists only for something the family can open.
+  Items published together share one notice per child and type. Withdrawing an
+  item removes its notice; publishing a correction marks it as updated.
+- **Messages:** **Messages** on the parent portal page sends one text to every
+  verified family and shows how many have read it. It needs the same permissions
+  as the page. A workspace can send 10 a day. Withdrawing a message removes it
+  from the app; an alert already on a phone stays.
+- **Kept for 180 days,** at most the newest 50 per parent account.
+- **Phone alerts** are off by default for each partner. They say only what type
+  of update it is, never a name, mark, amount or message text. The parent turns
+  them on in the notification list, and signing out turns them off for that
+  phone. Setup is in the
+  [EASY parent app release](/build/devops/easy-parent-app-release#phone-alerts).
+- **Exceptions:** only the React Native parent app shows notifications.
+
+Regression coverage:
+`apps/database/supabase/tests/partner-parent-notices.sql`,
+`apps/web/src/app/api/v1/partners/parent-notices.test.ts`,
+`apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/staff-announcements.test.ts`,
+`apps/contacts/src/app/[locale]/[wsId]/users/parent-portal/announcements.test.tsx`,
+`apps/cron-control/src/partner-parent-push.test.ts` and
+`apps/easy-learning-center-react-native/test/notices.test.tsx`.
+
+### Portal access coverage
+
 Regression coverage: `apps/contacts/src/app/[locale]/[wsId]/navigation.test.tsx`,
 `apps/contacts/src/lib/parent-portal-access.test.ts`,
 `apps/contacts/src/lib/workspace-route-ownership.test.ts`, and

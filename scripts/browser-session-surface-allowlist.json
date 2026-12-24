@@ -189,6 +189,10 @@
       "reason": "Connected mail provider OAuth tokens, stored and used server-side"
     },
     {
+      "file": "apps/cron-control/src/processors/partner-parent-push-providers.ts",
+      "reason": "Firebase service-account access token used as an upstream bearer by a scheduled Worker, server-side; it is never returned"
+    },
+    {
       "file": "apps/mail/src/lib/mail/connected/transport.ts",
       "reason": "Connected mail provider access token used as an upstream bearer, server-side"
     },

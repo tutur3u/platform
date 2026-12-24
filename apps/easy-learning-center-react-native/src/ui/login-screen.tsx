@@ -1,3 +1,4 @@
+import { StatusBar } from 'expo-status-bar';
 import { type ComponentProps, useEffect, useRef } from 'react';
 import {
   AccessibilityInfo,
@@ -8,13 +9,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import {
-  Button,
-  HelperText,
-  Text,
-  TextInput,
-  useTheme,
-} from 'react-native-paper';
+import { Button, HelperText, Text, TextInput } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { AuthService } from '../auth/auth-service';
 import {
@@ -24,12 +19,14 @@ import {
 import { useStrings } from '../l10n/context';
 import type { StringKey } from '../l10n/strings';
 import type { SignOutProblem } from '../state/app-session';
+import { Wordmark } from './brand';
 import { ContactHelp } from './contact-help';
 import { legalLinks, legalUrl } from './legal-links';
 import { Notice, useAnnouncement } from './notice';
 import { openLink } from './open-link';
 import { SecurityCheckHost } from './security-check-host';
 import { TextButton } from './text-button';
+import { useBrandTheme } from './theme';
 import { type LoginMode, useLogin } from './use-login';
 
 const submitLabel: Record<LoginMode, StringKey> = {
@@ -53,7 +50,7 @@ export function LoginScreen(props: {
   signOutProblem: SignOutProblem | null;
 }) {
   const { t, language } = useStrings();
-  const { colors } = useTheme();
+  const { colors } = useBrandTheme();
   const login = useLogin(props.auth, props.challenge);
   const { mode, busy, checking, error } = login;
   const misconfigured = props.missingConfig.length > 0;
@@ -76,7 +73,8 @@ export function LoginScreen(props: {
   }, [invalid, t]);
 
   return (
-    <SafeAreaView style={[styles.fill, { backgroundColor: colors.background }]}>
+    <SafeAreaView style={[styles.fill, { backgroundColor: colors.hero }]}>
+      <StatusBar style="light" />
       <KeyboardAvoidingView
         style={styles.fill}
         // Android draws edge to edge, so its window does not resize either.
@@ -87,104 +85,108 @@ export function LoginScreen(props: {
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.form}>
-            <Text
-              variant="headlineMedium"
-              accessibilityRole="header"
-              style={[styles.brand, { color: colors.primary }]}
-            >
-              {t('appName')}
-            </Text>
-            <Text variant="bodySmall" style={styles.powered}>
-              {t('poweredBy')}
-            </Text>
-            <Text variant="titleLarge" style={styles.heading}>
-              {t('signInTitle')}
-            </Text>
-            <Text variant="bodyMedium" style={styles.subtitle}>
-              {t('signInSubtitle')}
-            </Text>
-            {misconfigured ? (
-              <Notice
-                text={t('configMissing', {
-                  names: props.missingConfig.join(', '),
-                })}
+            <View style={styles.brand}>
+              <Wordmark height={64} color={colors.onHero} />
+              <Text variant="bodySmall" style={{ color: colors.onHero }}>
+                {t('poweredBy')}
+              </Text>
+            </View>
+            <View style={[styles.card, { backgroundColor: colors.surface }]}>
+              <Text
+                variant="titleLarge"
+                accessibilityRole="header"
+                style={{ color: colors.primary }}
+              >
+                {t('signInTitle')}
+              </Text>
+              <Text variant="bodyMedium" style={styles.subtitle}>
+                {t('signInSubtitle')}
+              </Text>
+              {misconfigured ? (
+                <Notice
+                  text={t('configMissing', {
+                    names: props.missingConfig.join(', '),
+                  })}
+                />
+              ) : null}
+              {props.signOutProblem && !error ? (
+                <View style={styles.notice}>
+                  <Notice text={t(props.signOutProblem)} />
+                </View>
+              ) : null}
+              <LoginFields
+                login={login}
+                locked={locked}
+                pendingEmail={props.auth.pendingSecondFactorEmail}
               />
-            ) : null}
-            {props.signOutProblem && !error ? (
-              <View style={styles.notice}>
-                <Notice text={t(props.signOutProblem)} />
-              </View>
-            ) : null}
-            <LoginFields
-              login={login}
-              locked={locked}
-              pendingEmail={props.auth.pendingSecondFactorEmail}
-            />
-            {error ? (
-              <View style={styles.error}>
-                <Notice text={t(error.key, error.args)} />
-              </View>
-            ) : null}
-            <Button
-              testID="submitButton"
-              mode="contained"
-              disabled={locked}
-              loading={busy}
-              onPress={() => void login.submit()}
-              style={styles.submit}
-              contentStyle={styles.submitContent}
-            >
-              {t(submitLabel[mode])}
-            </Button>
-            {checking ? (
-              <View style={styles.secondary}>
-                <Text
-                  accessibilityLiveRegion="polite"
-                  style={styles.checkingText}
-                >
-                  {t('securityChecking')}
-                </Text>
-                <Button testID="cancelCheck" onPress={login.cancelCheck}>
-                  {t('cancel')}
-                </Button>
-              </View>
-            ) : mode === 'mfaCode' ? (
-              <TextButton
-                testID="mfaCancel"
-                disabled={busy}
-                onPress={() => void login.cancelSecondFactor()}
-                label={t('mfaCancel')}
-              />
-            ) : login.canSwitchMode ? (
-              <TextButton
-                testID="switchMode"
+              {error ? (
+                <View style={styles.error}>
+                  <Notice text={t(error.key, error.args)} />
+                </View>
+              ) : null}
+              <Button
+                testID="submitButton"
+                mode="contained"
+                buttonColor={colors.accent}
+                textColor={colors.onAccent}
                 disabled={locked}
-                onPress={() =>
-                  login.switchMode(
-                    mode === 'otpEmail' ? 'password' : 'otpEmail'
-                  )
-                }
-                label={t(switchLabel[mode])}
-              />
-            ) : null}
-            {needsContact ? (
-              <ContactHelp
-                prompt={mode === 'otpCode' ? 'codeMissing' : 'contactHelp'}
-              />
-            ) : null}
-            <View style={styles.legal}>
-              {legalLinks.map(({ id, label, path }) => {
-                const url = legalUrl(path, language);
-                return (
-                  <TextButton
-                    key={id}
-                    testID={`${id}Link`}
-                    role="link"
-                    label={t(label)}
-                    onPress={() => void openLink(url, url)}
-                  />
-                );
-              })}
+                loading={busy}
+                onPress={() => void login.submit()}
+                style={styles.submit}
+                contentStyle={styles.submitContent}
+              >
+                {t(submitLabel[mode])}
+              </Button>
+              {checking ? (
+                <View style={styles.secondary}>
+                  <Text
+                    accessibilityLiveRegion="polite"
+                    style={styles.checkingText}
+                  >
+                    {t('securityChecking')}
+                  </Text>
+                  <Button testID="cancelCheck" onPress={login.cancelCheck}>
+                    {t('cancel')}
+                  </Button>
+                </View>
+              ) : mode === 'mfaCode' ? (
+                <TextButton
+                  testID="mfaCancel"
+                  disabled={busy}
+                  onPress={() => void login.cancelSecondFactor()}
+                  label={t('mfaCancel')}
+                />
+              ) : login.canSwitchMode ? (
+                <TextButton
+                  testID="switchMode"
+                  disabled={locked}
+                  onPress={() =>
+                    login.switchMode(
+                      mode === 'otpEmail' ? 'password' : 'otpEmail'
+                    )
+                  }
+                  label={t(switchLabel[mode])}
+                />
+              ) : null}
+              {needsContact ? (
+                <ContactHelp
+                  prompt={mode === 'otpCode' ? 'codeMissing' : 'contactHelp'}
+                />
+              ) : null}
+              <View style={styles.legal}>
+                {legalLinks.map(({ id, label, path }) => {
+                  const url = legalUrl(path, language);
+                  return (
+                    <TextButton
+                      key={id}
+                      testID={`${id}Link`}
+                      role="link"
+                      label={t(label)}
+                      onPress={() => void openLink(url, url)}
+                    />
+                  );
+                })}
+              </View>
             </View>
           </View>
         </ScrollView>
@@ -290,6 +292,7 @@ function Field({
     <View>
       <TextInput
         mode="outlined"
+        outlineStyle={styles.outline}
         error={Boolean(invalid)}
         accessibilityLabel={
           typeof input.label === 'string' ? input.label : undefined
@@ -307,18 +310,18 @@ function Field({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  scroll: { flexGrow: 1, justifyContent: 'center', padding: 24 },
+  scroll: { flexGrow: 1, justifyContent: 'center', padding: 16 },
   form: { width: '100%', maxWidth: 440, alignSelf: 'center' },
-  brand: { textAlign: 'center', fontWeight: '700' },
-  powered: { textAlign: 'center', marginTop: 4 },
-  heading: { marginTop: 32 },
+  brand: { alignItems: 'center', gap: 12, marginBottom: 24 },
+  card: { padding: 24, borderRadius: 8 },
+  outline: { borderRadius: 8 },
   subtitle: { marginTop: 8, marginBottom: 24 },
   fields: { gap: 16 },
   mfaTitle: { marginBottom: 8 },
   intro: { marginBottom: 16 },
   notice: { marginBottom: 16 },
   error: { marginTop: 16 },
-  submit: { marginTop: 24, borderRadius: 26 },
+  submit: { marginTop: 24 },
   submitContent: { minHeight: 52 },
   secondary: { marginTop: 8 },
   checkingText: { textAlign: 'center' },

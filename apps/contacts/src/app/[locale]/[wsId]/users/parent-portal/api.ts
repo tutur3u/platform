@@ -56,10 +56,96 @@ export type ParentPortalPreviewItem = {
   published_at: string | null;
 };
 
+export type ParentPortalReportRecords = {
+  /** True when the family already reads this copy. */
+  saved: boolean;
+  /** Echoed back to publish exactly these records; null once saved. */
+  digest: string | null;
+  records: {
+    className: string | null;
+    periodStart: string;
+    periodEnd: string;
+    attendance: { present: number; late: number; absent: number };
+    lessons: {
+      date: string;
+      title: string | null;
+      summary: string | null;
+      status: 'PRESENT' | 'LATE' | 'ABSENT' | null;
+      feedback: string | null;
+      homework: {
+        title: string;
+        description: string | null;
+        /** Null until a teacher has checked the item. */
+        completed: boolean | null;
+        score: string | null;
+        /** Null when the item is not marked. */
+        maxScore: string | null;
+      }[];
+      /** The lesson's single tick, for homework without listed items. */
+      homeworkCompleted: boolean | null;
+    }[];
+    /** Null when this staff member may not see scores. */
+    marks:
+      | {
+          kind: 'test' | 'mark';
+          name: string;
+          value: string;
+          unit: string | null;
+          date: string;
+          feedback: string | null;
+        }[]
+      | null;
+  } | null;
+};
+
+/** What an invoice is for, as the family reads it once it is shared. */
+export type ParentPortalInvoiceDetails = {
+  reference: string;
+  description: string | null;
+  issuedAt: string;
+  /** Set when fully paid, which also gives the family a receipt. */
+  paidAt: string | null;
+  months: string[];
+  classes: string[];
+  /** Amounts are decimal text. */
+  lines: {
+    name: string | null;
+    unit: string | null;
+    quantity: string;
+    price: string;
+    total: string;
+  }[];
+  discount: string;
+  rounding: string;
+  center: {
+    name: string | null;
+    address: string | null;
+    phone: string | null;
+  };
+};
+
+export type ParentPortalAnnouncement = {
+  id: string;
+  title: string;
+  body: string;
+  sentAt: string;
+  withdrawn: boolean;
+  recipients: number;
+  read: number;
+};
+
+export const EXAM_COMMENT_LIMIT = 2000;
+export const ANNOUNCEMENT_TITLE_LIMIT = 120;
+export const ANNOUNCEMENT_BODY_LIMIT = 2000;
+
 const api = getInternalApiClient();
 
+function portal(wsId: string) {
+  return `/api/v1/workspaces/${encodePathSegment(wsId)}/parent-portal`;
+}
+
 function base(wsId: string) {
-  return `/api/v1/workspaces/${encodePathSegment(wsId)}/parent-portal/families`;
+  return `${portal(wsId)}/families`;
 }
 
 function post<T>(path: string, body: unknown) {
@@ -136,6 +222,7 @@ export async function previewParentPortalFamily(
     canViewInvoices?: boolean;
     canViewReports?: boolean;
     canViewScores?: boolean;
+    canComment?: boolean;
   }>(
     withQuery(`${base(wsId)}/${encodePathSegment(verificationId)}`, {
       kind: options.kind,
@@ -157,14 +244,80 @@ export async function previewParentPortalFamily(
     // Servers before per-kind permissions showed every learning kind.
     canViewReports: result.canViewReports ?? true,
     canViewScores: result.canViewScores ?? true,
+    canComment: result.canComment ?? false,
   };
+}
+
+export function previewParentPortalReportRecords(
+  wsId: string,
+  verificationId: string,
+  reportId: string
+) {
+  return api.json<ParentPortalReportRecords>(
+    `${base(wsId)}/${encodePathSegment(verificationId)}/reports/${encodePathSegment(reportId)}`,
+    { cache: 'no-store' }
+  );
+}
+
+/** Saves the teacher's comment on one test or mark; a blank one clears it. */
+export function saveParentPortalComment(
+  wsId: string,
+  verificationId: string,
+  comment: { kind: 'attempt' | 'metric'; id: string; comment: string }
+) {
+  return post<{ comment: string | null }>(
+    `${base(wsId)}/${encodePathSegment(verificationId)}/comments`,
+    comment
+  );
+}
+
+export function previewParentPortalInvoice(
+  wsId: string,
+  verificationId: string,
+  invoiceId: string
+) {
+  return api.json<ParentPortalInvoiceDetails>(
+    `${base(wsId)}/${encodePathSegment(verificationId)}/invoices/${encodePathSegment(invoiceId)}`,
+    { cache: 'no-store' }
+  );
+}
+
+export function listParentPortalAnnouncements(wsId: string) {
+  return api.json<{
+    /** Verified guardian accounts a new message would reach now. */
+    recipients: number;
+    announcements: ParentPortalAnnouncement[];
+  }>(`${portal(wsId)}/announcements`, { cache: 'no-store' });
+}
+
+/** Repeating a request with the same `requestId` sends the message once. */
+export function sendParentPortalAnnouncement(
+  wsId: string,
+  message: { requestId: string; title: string; body: string }
+) {
+  return post<{ id: string; recipients: number }>(
+    `${portal(wsId)}/announcements`,
+    message
+  );
+}
+
+export function withdrawParentPortalAnnouncement(
+  wsId: string,
+  announcementId: string
+) {
+  return post<{ withdrawn: true }>(
+    `${portal(wsId)}/announcements/${encodePathSegment(announcementId)}/withdraw`,
+    {}
+  );
 }
 
 /** Publishes exactly the items staff selected, bound to the digests they saw. */
 export async function publishParentPortalItems(
   wsId: string,
   verificationId: string,
-  items: Pick<ParentPortalPreviewItem, 'kind' | 'source_id' | 'digest'>[]
+  items: (Pick<ParentPortalPreviewItem, 'kind' | 'source_id' | 'digest'> & {
+    recordsDigest?: string | undefined;
+  })[]
 ) {
   const result = await post<{ published: number }>(
     `${base(wsId)}/${encodePathSegment(verificationId)}/publish`,
@@ -173,6 +326,7 @@ export async function publishParentPortalItems(
         kind: item.kind,
         id: item.source_id,
         digest: item.digest,
+        ...(item.recordsDigest ? { recordsDigest: item.recordsDigest } : {}),
       })),
     }
   );
@@ -224,4 +378,14 @@ export function isFamilyUnavailableError(error: unknown) {
 /** The verified family or release is no longer active (404). */
 export function isNotFoundError(error: unknown) {
   return errorInfo(error).status === 404;
+}
+
+/** The workspace already sent as many messages as one day allows. */
+export function isDailyLimitError(error: unknown) {
+  return errorInfo(error).code === 'daily_limit';
+}
+
+/** No verified guardian account can receive a message now. */
+export function isNoRecipientsError(error: unknown) {
+  return errorInfo(error).code === 'no_recipients';
 }

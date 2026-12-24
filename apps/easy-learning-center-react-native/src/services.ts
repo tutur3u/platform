@@ -18,7 +18,8 @@ import {
 } from './config/env';
 import { ParentApi } from './data/parent-api';
 import { boundedFetch, type Fetch } from './data/request';
-import { resolveLanguage } from './l10n/strings';
+import { resolveLanguage, translator } from './l10n/strings';
+import { createPush } from './push/device-push';
 import { AppSession } from './state/app-session';
 import type { AppServices } from './ui/app';
 
@@ -74,7 +75,8 @@ export function createServices(): AppServices {
       apiBase: env.apiBaseUrl,
       token: () => auth.accessToken(),
       fetch: platformFetch,
-    })
+    }),
+    createPush(env.pushEnabled, translator(language)('notifications'))
   );
   void session.start();
 

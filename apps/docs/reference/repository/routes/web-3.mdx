@@ -151,8 +151,15 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/notifications` | GET, HEAD, PATCH | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/notifications/route.ts) |
 | `/api/v1/notifications/unread-count` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/notifications/unread-count/route.ts) |
 | `/api/v1/nova/me/team` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/nova/me/team/route.ts) |
+| `/api/v1/partners/easy/parent/children/[childId]/invoices/[invoiceId]` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/partners/easy/parent/children/%5BchildId%5D/invoices/%5BinvoiceId%5D/route.ts) |
+| `/api/v1/partners/easy/parent/children/[childId]/reports/[reportId]` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/partners/easy/parent/children/%5BchildId%5D/reports/%5BreportId%5D/route.ts) |
+| `/api/v1/partners/easy/parent/children/[childId]/reports` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/partners/easy/parent/children/%5BchildId%5D/reports/route.ts) |
 | `/api/v1/partners/easy/parent/children/[childId]` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/partners/easy/parent/children/%5BchildId%5D/route.ts) |
 | `/api/v1/partners/easy/parent/children` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/partners/easy/parent/children/route.ts) |
+| `/api/v1/partners/easy/parent/devices/remove` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/partners/easy/parent/devices/remove/route.ts) |
+| `/api/v1/partners/easy/parent/devices` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/partners/easy/parent/devices/route.ts) |
+| `/api/v1/partners/easy/parent/notifications/read` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/partners/easy/parent/notifications/read/route.ts) |
+| `/api/v1/partners/easy/parent/notifications` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/partners/easy/parent/notifications/route.ts) |
 | `/api/v1/people/changes` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/people/changes/route.ts) |
 | `/api/v1/people/events` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/people/events/route.ts) |
 | `/api/v1/people/recall` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/people/recall/route.ts) |
@@ -187,12 +194,5 @@ This inventory lists concrete Next page and handler files, including generated w
 | `/api/v1/storage/delete` | DELETE | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/storage/delete/route.ts) |
 | `/api/v1/storage/download/[...path]` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/storage/download/%5B...path%5D/route.ts) |
 | `/api/v1/storage/folders` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/storage/folders/route.ts) |
-| `/api/v1/storage/guarded-download/[token]` | GET, HEAD, OPTIONS | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/storage/guarded-download/%5Btoken%5D/route.ts) |
-| `/api/v1/storage/list` | GET | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/storage/list/route.ts) |
-| `/api/v1/storage/share` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/storage/share/route.ts) |
-| `/api/v1/storage/share-batch` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/storage/share-batch/route.ts) |
-| `/api/v1/storage/upload` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/storage/upload/route.ts) |
-| `/api/v1/storage/upload-url` | POST | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/storage/upload-url/route.ts) |
-| `/api/v1/topic-announcement-verifications/[token]` | GET, HEAD | [Implementation](https://github.com/tutur3u/platform/blob/main/apps/web/src/app/api/v1/topic-announcement-verifications/%5Btoken%5D/route.ts) |
 
 [All apps and services](/reference/repository/catalog). [Versions](/reference/repository/versions).

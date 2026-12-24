@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { Linking, Share } from 'react-native';
 import type { AuthFailure } from '../src/auth/auth-service';
 import { supportedLanguages, translator } from '../src/l10n/strings';
-import { FakeAuth, parent, renderApp } from './fakes';
+import { FakeAuth, parent, renderApp, reportId } from './fakes';
 
 const press = async (testID: string) =>
   fireEvent.press(await screen.findByTestId(testID));
@@ -100,7 +100,7 @@ describe.each([
 
   test('open from the account menu', async () => {
     await renderApp({ language, auth: new FakeAuth(parent) });
-    await screen.findByText('Reading');
+    await screen.findByTestId(`report-${reportId}`);
     await press('accountMenu');
     await press('privacyItem');
     await press('accountMenu');

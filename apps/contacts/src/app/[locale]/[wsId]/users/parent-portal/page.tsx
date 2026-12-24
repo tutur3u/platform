@@ -13,7 +13,7 @@ import {
   isEasyParentPortalEnabledForWorkspace,
 } from '@/lib/parent-portal-access';
 import { getContactsWorkspacePermissions } from '@/lib/workspace';
-import { ParentPortalClient } from './parent-portal-client';
+import { ParentPortalTabs } from './parent-portal-tabs';
 
 export const metadata: Metadata = {
   title: 'Parent portal',
@@ -78,7 +78,7 @@ export default async function ParentPortalPage({ params }: PageProps) {
               </p>
             </div>
             <div className="mt-6">
-              <ParentPortalClient wsId={wsId} />
+              <ParentPortalTabs wsId={wsId} />
             </div>
           </div>
         );

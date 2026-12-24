@@ -76,6 +76,7 @@ export function MessageView(props: {
         <Button
           mode="outlined"
           icon="refresh"
+          accessibilityLabel={t('retry')}
           onPress={props.onRetry}
           style={styles.action}
         >
@@ -130,6 +131,7 @@ export function LoadingView() {
 export function SkeletonList({ refresher }: { refresher: Refresher }) {
   const { t } = useStrings();
   const { colors } = useTheme();
+  const line = colors.elevation.level5;
   return (
     <ScrollView
       testID="skeleton"
@@ -141,16 +143,15 @@ export function SkeletonList({ refresher }: { refresher: Refresher }) {
         accessibilityRole="progressbar"
         aria-label={t('loading')}
         accessibilityState={{ busy: true }}
-        style={styles.list}
       >
         {[0, 1, 2, 3].map((row) => (
           <View
             key={row}
-            style={[
-              styles.placeholder,
-              { backgroundColor: colors.elevation.level5 },
-            ]}
-          />
+            style={[styles.row, { borderBottomColor: colors.outlineVariant }]}
+          >
+            <View style={[styles.long, { backgroundColor: line }]} />
+            <View style={[styles.short, { backgroundColor: line }]} />
+          </View>
         ))}
       </View>
     </ScrollView>
@@ -169,6 +170,12 @@ const styles = StyleSheet.create({
   action: { marginTop: 20 },
   fill: { flexGrow: 1 },
   loading: { flex: 1, justifyContent: 'center' },
-  list: { padding: 16, gap: 12 },
-  placeholder: { height: 84, borderRadius: 12 },
+  row: {
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 20,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  long: { width: '64%', height: 14 },
+  short: { width: '40%', height: 12 },
 });

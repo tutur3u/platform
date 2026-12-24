@@ -34,8 +34,8 @@ vi.mock('@/components/feature-gate/workspace-feature-gate', () => ({
     return null;
   },
 }));
-vi.mock('./parent-portal-client', () => ({
-  ParentPortalClient: function Client() {
+vi.mock('./parent-portal-tabs', () => ({
+  ParentPortalTabs: function Client() {
     return null;
   },
 }));
@@ -58,7 +58,7 @@ async function render(isPersonal = false) {
   const { default: Page } = await import('./page');
   const gates =
     await import('@/components/feature-gate/workspace-feature-gate');
-  const { ParentPortalClient } = await import('./parent-portal-client');
+  const { ParentPortalTabs } = await import('./parent-portal-tabs');
   const wrapper = (await Page({
     params: Promise.resolve({ locale: 'en', wsId: 'ws-easy' }),
   })) as ReactElement<{
@@ -71,7 +71,7 @@ async function render(isPersonal = false) {
     isPersonal,
     wsId: 'ws-easy',
   });
-  return { element, gates, ParentPortalClient };
+  return { element, gates, ParentPortalTabs };
 }
 
 describe('parent portal page', () => {
@@ -102,12 +102,12 @@ describe('parent portal page', () => {
   });
 
   it('renders the staff client only for an enabled workspace', async () => {
-    const { element, ParentPortalClient } = await render();
+    const { element, ParentPortalTabs } = await render();
     const [, body] = element.props.children as ReactElement<{
       children: ReactElement<{ wsId: string }>;
     }>[];
 
-    expect(body?.props.children.type).toBe(ParentPortalClient);
+    expect(body?.props.children.type).toBe(ParentPortalTabs);
     expect(body?.props.children.props.wsId).toBe('ws-easy');
   });
 

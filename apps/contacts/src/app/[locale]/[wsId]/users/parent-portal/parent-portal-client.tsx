@@ -20,13 +20,11 @@ import {
   isPortalDisabledError,
   isStalePreviewError,
   listParentPortalFamilies,
-  type ParentPortalFamily,
   type ParentPortalItemKind,
   type ParentPortalPreviewItem,
   previewParentPortalFamily,
   publishParentPortalItems,
   revokeParentPortal,
-  verifyParentPortalFamily,
 } from './api';
 import {
   PUBLISH_BATCH_LIMIT,
@@ -34,8 +32,13 @@ import {
   selectionBlock,
   toggleSelection,
 } from './selection';
+import { groupDigits } from './amounts';
+import { ExamComment } from './exam-comment';
+import { FamilyRow } from './family-row';
+import { InvoiceDetails } from './invoice-details';
 import { LoadingRows } from './loading-rows';
 import { Pager } from './pager';
+import { ReportRecords, useReportRecords } from './report-records';
 
 const ITEM_KINDS: ParentPortalItemKind[] = [
   'report',
@@ -174,107 +177,6 @@ export function ParentPortalClient({ wsId }: { wsId: string }) {
   );
 }
 
-function FamilyRow({
-  disabled = false,
-  family,
-  onOpen,
-  selected,
-  wsId,
-}: {
-  disabled?: boolean;
-  family: ParentPortalFamily;
-  onOpen: (id: string) => void;
-  selected: boolean;
-  wsId: string;
-}) {
-  const t = useTranslations('parent-portal');
-  const queryClient = useQueryClient();
-  const active = family.verification_id && !family.revoked_at;
-  const eligible = family.eligible !== false;
-  const hidden = family.hidden_releases ?? 0;
-  const verify = useMutation({
-    mutationFn: () => verifyParentPortalFamily(wsId, family.link_id),
-    onSuccess: async (verificationId) => {
-      toast.success(t('verified'));
-      queryClient.removeQueries({
-        queryKey: ['parent-portal', wsId, 'preview'],
-        type: 'inactive',
-      });
-      onOpen(verificationId);
-      queryClient.removeQueries({
-        queryKey: ['parent-portal', wsId, 'families'],
-        type: 'inactive',
-      });
-      await queryClient.invalidateQueries({
-        queryKey: ['parent-portal', wsId, 'families'],
-      });
-    },
-    onError: (error) =>
-      toast.error(
-        isPortalDisabledError(error)
-          ? t('portal_disabled')
-          : isFamilyUnavailableError(error)
-            ? t('family_unavailable')
-            : t('action_failed')
-      ),
-  });
-
-  return (
-    <li className={`rounded-lg border p-3 ${selected ? 'border-primary' : ''}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
-          <p className="truncate font-medium">
-            {family.child_name ?? t('unnamed_child')}
-          </p>
-          <p className="truncate text-muted-foreground text-xs">
-            {t('guardian', {
-              name: family.parent_name ?? t('unnamed_guardian'),
-            })}
-          </p>
-        </div>
-        {active ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="secondary">
-              {t('shared_count', { count: family.active_releases })}
-            </Badge>
-            {hidden > 0 && (
-              <Badge variant="destructive">
-                {t('hidden_count', { count: hidden })}
-              </Badge>
-            )}
-            {!eligible && <Badge variant="outline">{t('ineligible')}</Badge>}
-            <Button
-              disabled={disabled}
-              onClick={() => {
-                if (!disabled) onOpen(family.verification_id as string);
-              }}
-              size="sm"
-              variant="outline"
-            >
-              {t('open')}
-            </Button>
-          </div>
-        ) : (
-          <Button
-            disabled={disabled || verify.isPending || !eligible}
-            onClick={() => {
-              if (!disabled) verify.mutate();
-            }}
-            size="sm"
-          >
-            {family.revoked_at ? t('reverify') : t('verify')}
-          </Button>
-        )}
-      </div>
-      {!eligible && (
-        <p className="mt-2 text-muted-foreground text-xs">
-          {t('ineligible_hint')}
-        </p>
-      )}
-    </li>
-  );
-}
-
 function FamilyPreview({
   onRevoked,
   verificationId,
@@ -288,6 +190,7 @@ function FamilyPreview({
   const locale = useLocale();
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [opened, setOpened] = useState<Set<string>>(new Set());
   const [confirmRevoke, setConfirmRevoke] = useState(false);
   const [kind, setKind] = useState<ParentPortalItemKind | undefined>();
   const [offset, setOffset] = useState(0);
@@ -306,6 +209,17 @@ function FamilyPreview({
     placeholderData: keepPreviousData,
     retry: shouldRetryQuery,
   });
+  // A ticked report always shows the class records it will share.
+  const records = useReportRecords(
+    wsId,
+    verificationId,
+    (preview.isPlaceholderData ? [] : (preview.data?.items ?? [])).filter(
+      (item) =>
+        item.kind === 'report' &&
+        item.release_state !== 'unavailable' &&
+        (selected.has(selectionKey(item)) || opened.has(item.source_id))
+    )
+  );
   const closeRevokedFamily = () => {
     onRevoked(verificationId);
     queryClient.removeQueries({
@@ -360,7 +274,20 @@ function FamilyPreview({
 
   const publish = useMutation({
     mutationFn: (items: ParentPortalPreviewItem[]) =>
-      publishParentPortalItems(wsId, verificationId, items),
+      publishParentPortalItems(
+        wsId,
+        verificationId,
+        items.map((item) => {
+          const state = records.get(item.source_id);
+          return {
+            ...item,
+            recordsDigest:
+              item.kind === 'report' && state?.status === 'ready'
+                ? (state.preview.digest ?? undefined)
+                : undefined,
+          };
+        })
+      ),
     onSuccess: async (count) => {
       setSelected(new Set());
       await refresh();
@@ -442,14 +369,26 @@ function FamilyPreview({
     );
   }
 
-  const { canViewInvoices, canViewReports, canViewScores, items, page, usage } =
-    preview.data;
+  const {
+    canComment,
+    canViewInvoices,
+    canViewReports,
+    canViewScores,
+    items,
+    page,
+    usage,
+  } = preview.data;
   const previewStale = preview.isPlaceholderData;
   const previewMutating = publish.isPending || revoke.isPending;
   const previewBusy = previewStale || preview.isRefetching || previewMutating;
   const previewOutOfRange = items.length === 0 && offset > 0;
   const selectable = previewStale ? [] : selectableItems(items);
   const chosen = selectable.filter((item) => selected.has(selectionKey(item)));
+  const recordsLoading = chosen.some(
+    (item) =>
+      item.kind === 'report' &&
+      records.get(item.source_id)?.status === 'loading'
+  );
   const capacityBlockedItems = selectable.filter(
     (item) =>
       !selected.has(selectionKey(item)) &&
@@ -539,17 +478,19 @@ function FamilyPreview({
           }
         >
           {items.map((item) => {
+            const recordsState =
+              item.kind === 'report' ? records.get(item.source_id) : undefined;
             const label =
               item.kind === 'invoice' && item.amount !== null
                 ? t('invoice_line', {
-                    amount: item.amount,
-                    paid: item.paid_amount ?? '',
+                    amount: groupDigits(item.amount, locale),
+                    paid: groupDigits(item.paid_amount ?? '0', locale),
                     currency: item.currency ?? '',
                   })
                 : (item.title ?? t(`kind.${item.kind}`));
             return (
               <li
-                className="flex flex-wrap items-center gap-3 p-3"
+                className="flex flex-wrap items-start gap-3 p-3"
                 key={`${item.kind}:${item.source_id}`}
               >
                 <Checkbox
@@ -589,8 +530,39 @@ function FamilyPreview({
                           <p>{item.feedback}</p>
                         </div>
                       )}
+                      {item.release_state !== 'unavailable' &&
+                        !selected.has(selectionKey(item)) && (
+                          <Button
+                            aria-expanded={opened.has(item.source_id)}
+                            onClick={() =>
+                              setOpened((current) =>
+                                toggleSelection(current, item.source_id)
+                              )
+                            }
+                            size="sm"
+                            variant="outline"
+                          >
+                            {t(
+                              opened.has(item.source_id)
+                                ? 'records.hide'
+                                : 'records.show'
+                            )}
+                          </Button>
+                        )}
+                      {recordsState && <ReportRecords state={recordsState} />}
                     </div>
                   )}
+                  {(item.kind === 'attempt' || item.kind === 'metric') &&
+                    item.release_state !== 'unavailable' && (
+                      <ExamComment
+                        canEdit={canComment && !previewStale}
+                        item={{ ...item, kind: item.kind }}
+                        label={label}
+                        onSaved={refresh}
+                        verificationId={verificationId}
+                        wsId={wsId}
+                      />
+                    )}
                   {item.kind === 'invoice' && (
                     <p className="mt-1 wrap-anywhere text-muted-foreground text-xs">
                       {item.invoice_created_at && (
@@ -606,6 +578,14 @@ function FamilyPreview({
                       {item.source_id}
                     </p>
                   )}
+                  {item.kind === 'invoice' &&
+                    item.release_state !== 'unavailable' && (
+                      <InvoiceDetails
+                        item={item}
+                        verificationId={verificationId}
+                        wsId={wsId}
+                      />
+                    )}
                 </div>
                 <Badge
                   variant={
@@ -646,9 +626,9 @@ function FamilyPreview({
       />
       <div className="flex flex-wrap items-center gap-2">
         <Button
-          disabled={chosen.length === 0 || previewBusy}
+          disabled={chosen.length === 0 || previewBusy || recordsLoading}
           onClick={() => {
-            if (previewBusy || chosen.length === 0) return;
+            if (previewBusy || recordsLoading || chosen.length === 0) return;
             publish.mutate(chosen);
           }}
         >

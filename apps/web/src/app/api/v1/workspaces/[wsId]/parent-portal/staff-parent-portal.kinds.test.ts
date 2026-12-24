@@ -202,6 +202,7 @@ describe('staff parent portal item kinds', () => {
     expect(body).toMatchObject({
       canViewReports: true,
       canViewScores: false,
+      canComment: false,
       canViewInvoices: false,
       usage: null,
     });
@@ -250,5 +251,180 @@ describe('staff parent portal item kinds', () => {
       ],
     });
     expect(await (await call(publish, body)).json()).toEqual({ published: 2 });
+  });
+});
+
+describe('staff parent portal class records', () => {
+  const records = {
+    type: 'records',
+    verificationId: familyId,
+    reportId: sourceId,
+  } as const;
+  const saved = {
+    saved: false,
+    digest,
+    records: {
+      className: 'English A2',
+      periodStart: '2026-11-01',
+      periodEnd: '2026-11-30',
+      attendance: { present: 1, late: 0, absent: 0 },
+      lessons: [],
+      marks: null,
+    },
+  };
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it('previews records without marks for staff who cannot see scores', async () => {
+    allow(...base, reports);
+    deps.rpc.mockResolvedValue({ data: saved, error: null });
+    const res = await call(records);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(saved);
+    expect(deps.rpc).toHaveBeenCalledWith(
+      'staff_parent_portal_report_records',
+      {
+        p_partner: 'easy',
+        p_ws_id: wsId,
+        p_verification_id: familyId,
+        p_report_id: sourceId,
+        p_include_scores: false,
+      }
+    );
+  });
+
+  it('refuses records to staff who cannot see reports', async () => {
+    allow(...base, scores);
+    expect((await call(records)).status).toBe(403);
+    expect(deps.rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['with', [reports, scores], true],
+    ['without', [reports], false],
+  ])(
+    'decides marks from permissions when publishing %s scores',
+    async (_name, granted, includeMarks) => {
+      allow(...base, ...granted);
+      deps.rpc.mockResolvedValue({ data: 1, error: null });
+      const item = {
+        kind: 'report',
+        id: sourceId,
+        digest,
+        recordsDigest: digest,
+      };
+      const res = await call(publish, JSON.stringify({ items: [item] }));
+      expect(res.status).toBe(200);
+      expect(deps.rpc.mock.calls[0]?.[1]).toMatchObject({
+        p_items: [{ ...item, includeMarks }],
+      });
+    }
+  );
+
+  it('refuses a request that chooses marks itself', async () => {
+    allow(...base, reports);
+    const item = {
+      kind: 'report',
+      id: sourceId,
+      digest,
+      recordsDigest: digest,
+      includeMarks: true,
+    };
+    const res = await call(publish, JSON.stringify({ items: [item] }));
+    expect(res.status).toBe(400);
+    expect(deps.rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe('staff parent portal invoice details', () => {
+  const invoice = {
+    type: 'invoice',
+    verificationId: familyId,
+    invoiceId: sourceId,
+  } as const;
+  const details = {
+    reference: sourceId,
+    description: 'December tuition',
+    issuedAt: '2026-12-01T02:00:00+00:00',
+    paidAt: null,
+    months: [],
+    classes: [],
+    lines: [],
+    discount: '0',
+    rounding: '0',
+    center: { name: null, address: null, phone: null },
+  };
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it('shows staff what the family reads, and nothing unreviewed', async () => {
+    allow(...base, 'view_invoices');
+    deps.rpc.mockResolvedValueOnce({ data: details, error: null });
+    const res = await call(invoice);
+    expect(await res.json()).toEqual(details);
+    expect(deps.rpc).toHaveBeenCalledWith('staff_parent_portal_invoice', {
+      p_partner: 'easy',
+      p_ws_id: wsId,
+      p_verification_id: familyId,
+      p_invoice_id: sourceId,
+    });
+    deps.rpc.mockResolvedValueOnce({
+      data: { ...details, note: 'internal' },
+      error: null,
+    });
+    expect((await call(invoice)).status).toBe(503);
+  });
+
+  it('refuses invoices to staff who cannot see them', async () => {
+    allow(...base, reports, scores);
+    expect((await call(invoice)).status).toBe(403);
+    expect(deps.rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe('staff parent portal comments', () => {
+  const comment = { type: 'comment', verificationId: familyId } as const;
+  const body = { kind: 'attempt', id: sourceId, comment: 'Well read' };
+  const edit = 'update_user_groups_scores';
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it('saves a comment for the signed-in staff member', async () => {
+    allow(...base, scores, edit);
+    deps.rpc.mockResolvedValue({ data: 'Well read', error: null });
+    const res = await call(comment, JSON.stringify(body));
+    expect(await res.json()).toEqual({ comment: 'Well read' });
+    expect(deps.rpc).toHaveBeenCalledWith('staff_parent_portal_comment', {
+      p_partner: 'easy',
+      p_ws_id: wsId,
+      p_verification_id: familyId,
+      p_actor: staff.id,
+      p_kind: 'attempt',
+      p_source_id: sourceId,
+      p_comment: 'Well read',
+    });
+  });
+
+  it.each([
+    ['score editing', [scores], body, 403],
+    ['score viewing', [reports, edit], body, 403],
+    ['a test or mark', [scores, edit], { ...body, kind: 'report' }, 400],
+    [
+      'a short comment',
+      [scores, edit],
+      { ...body, comment: 'x'.repeat(2001) },
+      400,
+    ],
+    ['no extra fields', [scores, edit], { ...body, actor: staff.id }, 400],
+  ])('requires %s', async (_name, granted, payload, status) => {
+    allow(...base, ...granted);
+    expect((await call(comment, JSON.stringify(payload))).status).toBe(status);
+    expect(deps.rpc).not.toHaveBeenCalled();
   });
 });

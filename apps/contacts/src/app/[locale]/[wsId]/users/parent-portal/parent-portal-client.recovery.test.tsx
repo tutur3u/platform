@@ -13,6 +13,7 @@ import {
   renderClientWithRetryDefaults,
   familiesPath,
   previewPath,
+  readyToPublish,
   familyRow,
   previewItem,
 } from './parent-portal-client.fixtures';
@@ -521,9 +522,7 @@ describe('ParentPortalClient paging, eligibility and capacity', () => {
 
     const [draftCheck] = screen.getAllByRole('checkbox');
     fireEvent.click(draftCheck as HTMLElement);
-    fireEvent.click(
-      screen.getByRole('button', { name: 'publish_selected:{"count":1}' })
-    );
+    fireEvent.click(await readyToPublish(1));
 
     await waitFor(() => expect(postRevokePreviewCalls).toBe(1));
     const resetPublishBtn = await screen.findByRole('button', {

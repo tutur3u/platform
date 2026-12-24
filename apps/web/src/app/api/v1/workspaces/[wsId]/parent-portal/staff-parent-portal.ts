@@ -2,12 +2,14 @@ import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { invoiceDetails } from '../../../partners/parent-portal-invoices';
+import { reportRecords } from '../../../partners/parent-portal-reports';
 
 // The EASY parent app reads a fixed partner. Staff can only write that one.
 export const STAFF_PARENT_PORTAL_PARTNER = 'easy';
 
-type RpcError = { code?: string; message?: string } | null;
-type StaffRpc = (
+export type RpcError = { code?: string; message?: string } | null;
+export type StaffRpc = (
   fn: string,
   args: Record<string, unknown>
 ) => PromiseLike<{ data: unknown; error: RpcError }>;
@@ -22,10 +24,21 @@ const publishBody = z.strictObject({
         kind,
         id,
         digest: z.string().regex(/^[0-9a-f]{64}$/u),
+        // Reports only: the class records staff previewed with it.
+        recordsDigest: z
+          .string()
+          .regex(/^[0-9a-f]{64}$/u)
+          .optional(),
       })
     )
     .min(1)
     .max(100),
+});
+// A blank comment clears the saved one.
+const commentBody = z.strictObject({
+  kind: z.enum(['attempt', 'metric']),
+  id,
+  comment: z.string().max(2000),
 });
 // A family-wide withdrawal must be asked for explicitly. An empty, null or
 // unreadable body is refused rather than read as "revoke everything".
@@ -138,13 +151,33 @@ const previewEmptyMetaRow = z.object({
   invoices_used: z.union([z.null(), z.coerce.number().int().min(0)]),
 });
 
+const recordsPreview = z.object({
+  saved: z.boolean(),
+  digest: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/u)
+    .nullable(),
+  records: reportRecords
+    .extend({
+      className: z.string().nullable(),
+      periodStart: z.iso.date(),
+      periodEnd: z.iso.date(),
+      attendance: z.object({
+        present: z.number(),
+        late: z.number(),
+        absent: z.number(),
+      }),
+    })
+    .nullable(),
+});
+
 const noStore = { 'Cache-Control': 'private, no-store' };
 
-function reply(body: unknown, status = 200) {
+export function reply(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: noStore });
 }
 
-function fail(error: RpcError) {
+export function fail(error: RpcError) {
   switch (error?.code) {
     case 'P0002':
       return reply({ error: 'not_found' }, 404);
@@ -182,7 +215,7 @@ function readQuery<T extends z.ZodType>(request: Request, schema: T) {
   return parsed.success ? (parsed.data as z.infer<T>) : null;
 }
 
-async function defaultRpc(): Promise<StaffRpc> {
+export async function defaultRpc(): Promise<StaffRpc> {
   const db = await createAdminClient({ noCookie: true });
   const scoped = db.schema('private') as unknown as { rpc: StaffRpc };
   return (fn, args) => scoped.rpc(fn, args);
@@ -192,6 +225,9 @@ export type StaffParentPortalAction =
   | { type: 'families' }
   | { type: 'verify' }
   | { type: 'preview'; verificationId: string }
+  | { type: 'records'; verificationId: string; reportId: string }
+  | { type: 'invoice'; verificationId: string; invoiceId: string }
+  | { type: 'comment'; verificationId: string }
   | { type: 'publish'; verificationId: string }
   | { type: 'revoke'; verificationId: string };
 
@@ -199,7 +235,8 @@ export type StaffParentPortalAction =
  * Staff side of the parent portal. Requires manage_users and
  * view_users_private_info in the workspace, plus the permission for each kind
  * of item: reports need view_user_groups_reports, test attempts and metrics
- * need view_user_groups_scores, invoices need view_invoices. Staff with none
+ * need view_user_groups_scores, invoices need view_invoices. Commenting on a
+ * test or mark also needs update_user_groups_scores. Staff with none
  * of the three are refused, except that they can still withdraw: stopping
  * sharing discloses nothing and is never blocked. Nothing is disclosed until
  * staff publish named items for one verified family.
@@ -355,6 +392,9 @@ export async function handleStaffParentPortal(
         canViewInvoices: canSeeInvoices,
         canViewReports: canSeeReports,
         canViewScores: canSeeScores,
+        canComment:
+          canSeeScores &&
+          permissions.containsPermission('update_user_groups_scores'),
       };
       // Guardian slot usage counts every kind, so it is shown only to staff
       // who can see every kind it counts; otherwise it is unknown (null).
@@ -398,6 +438,57 @@ export async function handleStaffParentPortal(
         usage: first ? usageOf(first) : null,
       });
     }
+    case 'records': {
+      if (!canSeeReports) return reply({ error: 'forbidden' }, 403);
+      const reportId = id.safeParse(action.reportId);
+      if (!reportId.success) return reply({ error: 'not_found' }, 404);
+      const rpc = await rpcFactory();
+      const { data, error } = await rpc('staff_parent_portal_report_records', {
+        ...base,
+        p_verification_id: verificationId?.data,
+        p_report_id: reportId.data,
+        p_include_scores: canSeeScores,
+      });
+      if (error) return fail(error);
+      const parsed = recordsPreview.safeParse(data);
+      return parsed.success ? reply(parsed.data) : fail(null);
+    }
+    case 'invoice': {
+      if (!canSeeInvoices) return reply({ error: 'forbidden' }, 403);
+      const invoiceId = id.safeParse(action.invoiceId);
+      if (!invoiceId.success) return reply({ error: 'not_found' }, 404);
+      const rpc = await rpcFactory();
+      const { data, error } = await rpc('staff_parent_portal_invoice', {
+        ...base,
+        p_verification_id: verificationId?.data,
+        p_invoice_id: invoiceId.data,
+      });
+      if (error) return fail(error);
+      const parsed = invoiceDetails.safeParse(data);
+      return parsed.success ? reply(parsed.data) : fail(null);
+    }
+    case 'comment': {
+      if (
+        !canSeeScores ||
+        !permissions.containsPermission('update_user_groups_scores')
+      ) {
+        return reply({ error: 'forbidden' }, 403);
+      }
+      const parsed = commentBody.safeParse(body);
+      if (!parsed.success) return reply({ error: 'invalid_request' }, 400);
+      const rpc = await rpcFactory();
+      const { data, error } = await rpc('staff_parent_portal_comment', {
+        ...base,
+        p_verification_id: verificationId?.data,
+        p_actor: user.id,
+        p_kind: parsed.data.kind,
+        p_source_id: parsed.data.id,
+        p_comment: parsed.data.comment,
+      });
+      if (error) return fail(error);
+      const saved = z.string().nullable().safeParse(data);
+      return saved.success ? reply({ comment: saved.data }) : fail(null);
+    }
     case 'publish': {
       const parsed = publishBody.safeParse(body);
       if (!parsed.success) return reply({ error: 'invalid_request' }, 400);
@@ -409,7 +500,13 @@ export async function handleStaffParentPortal(
         ...base,
         p_verification_id: verificationId?.data,
         p_actor: user.id,
-        p_items: parsed.data.items,
+        // Marks are copied only for staff who may see them, whatever the
+        // request says.
+        p_items: parsed.data.items.map((item) =>
+          item.kind === 'report' && item.recordsDigest
+            ? { ...item, includeMarks: canSeeScores }
+            : { kind: item.kind, id: item.id, digest: item.digest }
+        ),
       });
       if (error) return fail(error);
       const published = z.number().int().min(0).safeParse(data);

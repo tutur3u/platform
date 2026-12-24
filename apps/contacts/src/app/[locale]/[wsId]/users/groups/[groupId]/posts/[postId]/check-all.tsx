@@ -4,6 +4,8 @@ import { useMutation } from '@tanstack/react-query';
 import { CheckCheck, RotateCcw } from '@tuturuuu/icons';
 import {
   clearUserGroupPostChecks,
+  type UserGroupPostHomeworkItem,
+  type UserGroupPostHomeworkResults,
   updateUserGroupPostChecks,
 } from '@tuturuuu/internal-api/posts';
 import type { WorkspaceUser } from '@tuturuuu/types/primitives/WorkspaceUser';
@@ -18,6 +20,8 @@ export function CheckAll({
   postId,
   users,
   completed,
+  homework,
+  results,
   canUpdateUserGroupsPosts = false,
 }: {
   wsId: string;
@@ -25,6 +29,8 @@ export function CheckAll({
   postId: string;
   users: WorkspaceUser[];
   completed: boolean;
+  homework: UserGroupPostHomeworkItem[];
+  results: Record<string, UserGroupPostHomeworkResults>;
   canUpdateUserGroupsPosts?: boolean;
 }) {
   const t = useTranslations();
@@ -39,6 +45,18 @@ export function CheckAll({
             postId,
             users.map((user) => ({
               is_completed: true,
+              // Marks already given stay with their items.
+              ...(homework.length > 0 && {
+                homework_results: Object.fromEntries(
+                  homework.map((item) => [
+                    item.id,
+                    {
+                      completed: true,
+                      score: results[user.id]?.[item.id]?.score ?? null,
+                    },
+                  ])
+                ),
+              }),
               user_id: user.id,
             }))
           )

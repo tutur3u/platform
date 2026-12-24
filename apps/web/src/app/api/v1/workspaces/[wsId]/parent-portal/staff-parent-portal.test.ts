@@ -581,6 +581,7 @@ describe('staff parent portal paging, counts and eligibility', () => {
       canViewInvoices: true,
       canViewReports: true,
       canViewScores: true,
+      canComment: false,
       usage: {
         learning: 12,
         learningMax: 50,
@@ -610,6 +611,7 @@ describe('staff parent portal paging, counts and eligibility', () => {
       canViewInvoices: true,
       canViewReports: true,
       canViewScores: true,
+      canComment: false,
       usage: {
         learning: 50,
         learningMax: 50,
@@ -634,6 +636,7 @@ describe('staff parent portal paging, counts and eligibility', () => {
       canViewInvoices: false,
       canViewReports: true,
       canViewScores: true,
+      canComment: false,
       usage: {
         learning: 12,
         learningMax: 50,

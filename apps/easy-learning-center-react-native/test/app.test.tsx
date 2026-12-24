@@ -6,6 +6,7 @@ import {
   childA,
   childB,
   childPath,
+  childRoutes,
   childrenJson,
   detailJson,
   FakeAuth,
@@ -14,6 +15,8 @@ import {
   json,
   parent,
   renderApp,
+  reportId,
+  reportsPath,
   status,
   twoChildren,
 } from './fakes';
@@ -44,7 +47,7 @@ describe('sign-in', () => {
     await type('passwordField', 'pw');
     await press('submitButton');
     expect(auth.calls).toEqual(['password:p@example.test']);
-    expect(await screen.findByText('Reading')).toBeOnTheScreen();
+    expect(await screen.findByTestId(`report-${reportId}`)).toBeOnTheScreen();
   });
 
   test('email code flow and Vietnamese copy', async () => {
@@ -59,7 +62,7 @@ describe('sign-in', () => {
       'send:p@example.test',
       'verify:p@example.test:123456',
     ]);
-    expect((await screen.findAllByText('Kết quả')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('Báo cáo')).length).toBeGreaterThan(0);
   });
 
   test('rate limit shows a localized retry time', async () => {
@@ -86,13 +89,12 @@ describe('sign-in', () => {
 });
 
 describe('home', () => {
-  test('tabs show results, grades, feedback and invoices', async () => {
+  test('tabs show reports, grades with their feedback, and invoices', async () => {
     await renderApp({ auth: new FakeAuth(parent) });
-    expect(await screen.findByText('Completed')).toBeOnTheScreen();
-    expect(screen.queryByText('Writing')).toBeNull();
+    expect(await screen.findByText('December 2025')).toBeOnTheScreen();
     await pressTab('grades');
     expect(screen.getByText('8/10')).toBeOnTheScreen();
-    await pressTab('feedback');
+    expect(screen.queryByText('Writing')).toBeNull();
     expect(screen.getByText('Good progress.')).toBeOnTheScreen();
     await pressTab('invoices');
     expect(screen.getByText('Partly paid')).toBeOnTheScreen();
@@ -103,9 +105,12 @@ describe('home', () => {
     expect(await screen.findByText('Sam')).toBeOnTheScreen();
     await press('childSwitcher');
     await press(`child-${childB}`);
-    expect(await screen.findByText('No results yet')).toBeOnTheScreen();
-    expect(screen.queryByText('Reading')).toBeNull();
-    expect(backend.requests.at(-1)?.path).toBe(childPath(childB));
+    expect(await screen.findByText('No reports yet')).toBeOnTheScreen();
+    expect(screen.queryByTestId(`report-${reportId}`)).toBeNull();
+    expect(backend.requests.slice(-2).map(({ path }) => path)).toEqual([
+      childPath(childB),
+      reportsPath(childB),
+    ]);
   });
 
   test('no linked children shows guidance', async () => {
@@ -121,13 +126,13 @@ describe('home', () => {
     const backend = new FakeBackend({
       [CHILDREN_PATH]: () =>
         fail ? status(503) : json(childrenJson([childA])),
-      [childPath(childA)]: () => json(detailJson(childA)),
+      ...childRoutes(childA),
     });
     await renderApp({ auth: new FakeAuth(parent), backend });
     expect(await screen.findByText(/unavailable right now/)).toBeOnTheScreen();
     fail = false;
     await pressText('Try again');
-    expect(await screen.findByText('Reading')).toBeOnTheScreen();
+    expect(await screen.findByTestId(`report-${reportId}`)).toBeOnTheScreen();
   });
 
   test('revoked child (404) is dropped with a message', async () => {
@@ -165,23 +170,23 @@ describe('home', () => {
     let second = false;
     const backend = new FakeBackend({
       [CHILDREN_PATH]: () => json(childrenJson([second ? childB : childA])),
-      [childPath(childA)]: () => json(detailJson(childA)),
-      [childPath(childB)]: () => json(detailJson(childB)),
+      ...childRoutes(childA),
+      ...childRoutes(childB),
     });
     const auth = new FakeAuth(parent);
     await renderApp({ auth, backend });
-    await screen.findByText('Reading');
+    await screen.findByTestId(`report-${reportId}`);
     await press('accountMenu');
     await press('signOutItem');
     await press('confirmSignOut');
     expect(auth.signOuts).toBe(1);
-    expect(screen.queryByText('Reading')).toBeNull();
+    expect(screen.queryByTestId(`report-${reportId}`)).toBeNull();
 
     second = true;
     await act(async () => {
       auth.emit({ id: 'parent-2', email: 'b@example.test' });
     });
-    expect(await screen.findByText('Speaking')).toBeOnTheScreen();
+    expect(await screen.findByText(/^Speaking · 2 of/)).toBeOnTheScreen();
     expect(screen.queryByText('Sam')).toBeNull();
   });
 
@@ -200,17 +205,17 @@ describe('home', () => {
     const auth = new FakeAuth(parent);
     auth[part] = false;
     await renderApp({ auth });
-    await screen.findByText('Reading');
+    await screen.findByTestId(`report-${reportId}`);
     await press('accountMenu');
     await press('signOutItem');
     await press('confirmSignOut');
     expect(await screen.findByText(message)).toBeOnTheScreen();
-    expect(screen.queryByText('Reading')).toBeNull();
+    expect(screen.queryByTestId(`report-${reportId}`)).toBeNull();
 
     // The next sign-in and a confirmed sign-out leave no old message.
     auth[part] = true;
     await act(async () => auth.emit(parent));
-    await screen.findByText('Reading');
+    await screen.findByTestId(`report-${reportId}`);
     await act(async () => auth.emit(null));
     expect(await screen.findByText('Parent sign in')).toBeOnTheScreen();
     expect(screen.queryByText(message)).toBeNull();
@@ -218,7 +223,7 @@ describe('home', () => {
 
   test('the account menu changes language', async () => {
     await renderApp({ auth: new FakeAuth(parent) });
-    await screen.findByText('Reading');
+    await screen.findByTestId(`report-${reportId}`);
     await press('accountMenu');
     expect(screen.getByLabelText('Show menu')).toBeOnTheScreen();
     expect(await screen.findByText(/parent@example.test/)).toBeOnTheScreen();
@@ -230,7 +235,7 @@ describe('home', () => {
 
   test('the account menu stays open when reopened while closing', async () => {
     await renderApp({ auth: new FakeAuth(parent) });
-    await screen.findByText('Reading');
+    await screen.findByTestId(`report-${reportId}`);
     jest.useFakeTimers();
     try {
       const tap = (testID: string) =>
@@ -259,7 +264,7 @@ describe('home', () => {
       [...handlers].reverse().some((handle) => handle({} as never));
     try {
       await renderApp({ auth: new FakeAuth(parent) });
-      await screen.findByText('Reading');
+      await screen.findByTestId(`report-${reportId}`);
       await press('accountMenu');
       await screen.findByTestId('language-vi');
       let handled = false;
@@ -280,30 +285,6 @@ describe('home', () => {
 describe.each(supportedLanguages)('in %s', (language) => {
   const t = translator(language);
 
-  test('long reports render whole, as plain text', async () => {
-    const report = Array(6)
-      .fill(
-        language === 'vi'
-          ? 'Em đọc lưu loát và hiểu ý chính.'
-          : 'Reads fluently and identifies the main idea.'
-      )
-      .join('\n\n');
-    const data = detailJson(childA);
-    data.results = data.results.map((row, index) => ({
-      ...row,
-      result: index === 0 ? report : '<b>Next report</b>',
-    }));
-    const backend = twoChildren();
-    backend.routes[childPath(childA)] = () => json(data);
-    await renderApp({ auth: new FakeAuth(parent), backend, language });
-    const body = await screen.findByText(report);
-    expect(body.props.numberOfLines).toBeUndefined();
-    expect(body.props.accessibilityLabel).toBe(`${t('result')}\n${report}`);
-    expect(screen.getByText('<b>Next report</b>')).toBeOnTheScreen();
-    await pressTab('grades');
-    expect(screen.getByText('8/10')).toBeOnTheScreen();
-  });
-
   test('incomplete invoices never imply no invoices', async () => {
     const backend = twoChildren();
     backend.routes[childPath(childA)] = () =>
@@ -314,7 +295,7 @@ describe.each(supportedLanguages)('in %s', (language) => {
         invoicesIncomplete: true,
       });
     await renderApp({ auth: new FakeAuth(parent), backend, language });
-    await screen.findByText('Completed');
+    await screen.findByTestId(`report-${reportId}`);
     const notice = t('invoicesIncomplete');
     expect(screen.queryByText(notice, { exact: false })).toBeNull();
     await pressTab('invoices');
@@ -347,7 +328,7 @@ describe.each(supportedLanguages)('in %s', (language) => {
     expect(auth.signOuts).toBe(0);
     backend.routes[path] = success;
     await pressText(t('retry'));
-    expect(await screen.findByText('Reading')).toBeOnTheScreen();
+    expect(await screen.findByTestId(`report-${reportId}`)).toBeOnTheScreen();
     expect(reads()).toBe(2);
     expect(challenge.issued).toBe(0);
   });

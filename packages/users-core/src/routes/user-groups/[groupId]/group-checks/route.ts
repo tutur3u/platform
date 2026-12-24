@@ -7,7 +7,11 @@ import {
   recordPostCheckChanges,
 } from '../../../../lib/post-check-audit';
 import { validatePostCheckParticipants } from '../../../../lib/post-check-participants';
-import { upsertPostChecks } from '../../../../lib/post-check-write';
+import {
+  resolveHomeworkChecks,
+  upsertPostChecks,
+} from '../../../../lib/post-check-write';
+import { HomeworkResultsSchema } from '../../../../lib/post-homework';
 import { getUserGroupRoutePermissions } from '../../../../lib/user-groups/route-auth';
 import {
   hasUserGroupPostInWorkspace,
@@ -20,6 +24,7 @@ interface Params {
 }
 
 const CheckSchema = z.object({
+  homework_results: HomeworkResultsSchema.optional(),
   is_completed: z.boolean(),
   notes: z.string().max(MAX_URL_LENGTH).nullable().optional(),
   post_id: z.guid(),
@@ -145,14 +150,16 @@ export async function POST(req: Request, { params }: Params) {
     return NextResponse.json({ message: 'Invalid payload' }, { status: 400 });
   }
 
-  const checks = Array.isArray(parsed.data) ? parsed.data : [parsed.data];
-  if (new Set(checks.map((check) => check.user_id)).size !== checks.length) {
+  const submitted = Array.isArray(parsed.data) ? parsed.data : [parsed.data];
+  if (
+    new Set(submitted.map((check) => check.user_id)).size !== submitted.length
+  ) {
     return NextResponse.json(
       { message: 'Duplicate user IDs' },
       { status: 400 }
     );
   }
-  const postIds = [...new Set(checks.map((check) => check.post_id))];
+  const postIds = [...new Set(submitted.map((check) => check.post_id))];
   if (postIds.length !== 1 || !postIds[0]) {
     return NextResponse.json(
       { message: 'All checks must belong to the same post' },
@@ -174,12 +181,35 @@ export async function POST(req: Request, { params }: Params) {
     postId: scoped.postId,
     groupId: scoped.groupId,
     wsId: scoped.wsId,
-    userIds: checks.map((check) => check.user_id),
+    userIds: submitted.map((check) => check.user_id),
   });
   if (participantError) {
     return NextResponse.json(
       { message: participantError.message },
       { status: participantError.status }
+    );
+  }
+
+  const { checks, error: homeworkError } = await resolveHomeworkChecks(
+    scoped.sbAdmin,
+    scoped.postId,
+    submitted
+  );
+  if (homeworkError) {
+    console.error('Error reading post homework', {
+      error: homeworkError,
+      postId: scoped.postId,
+      wsId: scoped.wsId,
+    });
+    return NextResponse.json(
+      { message: 'Error reading post homework' },
+      { status: 500 }
+    );
+  }
+  if (!checks) {
+    return NextResponse.json(
+      { message: 'A mark does not fit its homework item' },
+      { status: 400 }
     );
   }
 

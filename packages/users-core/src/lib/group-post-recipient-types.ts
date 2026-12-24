@@ -4,11 +4,14 @@ import type {
   PostEmailQueueStatus,
   PostReviewStage,
 } from '@tuturuuu/users-core/lib/post-types';
+import type { HomeworkResults } from './post-homework';
 
 export interface GroupPostRecipientRow {
   row_key: string;
   check_created_at: string | null;
   notes: string | null;
+  /** Results by homework item id; absent when not loaded. */
+  homework_results?: HomeworkResults;
   user_id: string;
   email_id: string | null;
   is_completed: boolean | null;

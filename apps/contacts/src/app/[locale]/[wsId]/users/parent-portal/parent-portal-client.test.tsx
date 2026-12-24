@@ -16,6 +16,7 @@ import {
   renderClient,
   familiesPath,
   previewPath,
+  readyToPublish,
   familyRow,
   previewItem,
 } from './parent-portal-client.fixtures';
@@ -412,9 +413,7 @@ describe('ParentPortalClient paging, eligibility and capacity', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'open' }));
     fireEvent.click(await screen.findByRole('checkbox'));
-    fireEvent.click(
-      screen.getByRole('button', { name: 'publish_selected:{"count":1}' })
-    );
+    fireEvent.click(await readyToPublish(1));
     await waitFor(() =>
       expect(mocks.toastError).toHaveBeenCalledWith('guardian_limit')
     );

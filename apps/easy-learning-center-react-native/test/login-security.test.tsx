@@ -1,6 +1,6 @@
 // Synthetic fixtures only. No real people, accounts or security check keys.
 import { act, fireEvent, screen } from '@testing-library/react-native';
-import { FakeAuth, FakeChallenge, renderApp } from './fakes';
+import { FakeAuth, FakeChallenge, renderApp, reportId } from './fakes';
 
 const press = (testID: string) => fireEvent.press(screen.getByTestId(testID));
 const type = (testID: string, text: string) =>
@@ -32,7 +32,7 @@ test('password sign-in carries a fresh token on every attempt', async () => {
   auth.nextResult = { status: 'ok' };
   await press('submitButton');
   expect(auth.tokens).toEqual(['synthetic-check-1', 'synthetic-check-2']);
-  expect(await screen.findByText('Reading')).toBeOnTheScreen();
+  expect(await screen.findByTestId(`report-${reportId}`)).toBeOnTheScreen();
 });
 
 test('code send is checked; code verify is not', async () => {
@@ -76,7 +76,7 @@ test.each<[string, () => Promise<boolean>]>([
   await act(async () => {});
   expect(screen.queryByTestId('switchMode')).toBeNull();
   await signIn('p@example.test');
-  expect(await screen.findByText('Reading')).toBeOnTheScreen();
+  expect(await screen.findByTestId(`report-${reportId}`)).toBeOnTheScreen();
 });
 
 test('cancelling the check sends nothing and allows a retry', async () => {
@@ -128,14 +128,14 @@ test('second step keeps the portal closed until the code works', async () => {
   expect(auth.currentUser).toBeNull();
   await submitCode('000000');
   expect(screen.getByText(/That code did not work/)).toBeOnTheScreen();
-  expect(screen.queryByText('Reading')).toBeNull();
+  expect(screen.queryByTestId(`report-${reportId}`)).toBeNull();
   await submitCode('654321');
   expect(auth.calls).toEqual([
     'password:p@example.test',
     'mfa:000000',
     'mfa:654321',
   ]);
-  expect(await screen.findByText('Reading')).toBeOnTheScreen();
+  expect(await screen.findByTestId(`report-${reportId}`)).toBeOnTheScreen();
 });
 
 test('second step in Vietnamese', async () => {
@@ -160,7 +160,7 @@ test('cancelling the second step signs out; next account is clean', async () => 
   await signIn('b@example.test');
   expect(auth.currentUser?.email).toBe('b@example.test');
   expect(auth.calls.filter((call) => call.startsWith('mfa:'))).toEqual([]);
-  expect(await screen.findByText('Reading')).toBeOnTheScreen();
+  expect(await screen.findByTestId(`report-${reportId}`)).toBeOnTheScreen();
 });
 
 test.each([
@@ -187,7 +187,7 @@ test('an unsupported second step returns to sign-in with guidance', async () => 
   await submitCode('654321');
   expect(screen.getByText(/Finish it in the Tuturuuu app/)).toBeOnTheScreen();
   expect(screen.getByTestId('passwordField')).toBeOnTheScreen();
-  expect(screen.queryByText('Reading')).toBeNull();
+  expect(screen.queryByTestId(`report-${reportId}`)).toBeNull();
 });
 
 test.each([

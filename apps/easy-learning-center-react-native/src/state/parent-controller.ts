@@ -1,5 +1,14 @@
-import type { Child, ChildDetail } from '../data/models';
+import { hasReceipt, type InvoiceDetails } from '../data/invoices';
+import type { Child, ChildDetail, Invoice } from '../data/models';
 import { ApiError, type ApiFailure, type ParentApi } from '../data/parent-api';
+import {
+  findPlace,
+  type Homework,
+  type Lesson,
+  type Place,
+  type Report,
+  type ReportSummary,
+} from '../data/reports';
 import { Store } from './store';
 
 export type LoadStatus = 'idle' | 'loading' | 'ready' | 'failed';
@@ -11,7 +20,42 @@ export type ParentState = {
   childrenStatus: LoadStatus;
   detailStatus: LoadStatus;
   failure: ApiFailure | null;
+  /** Loaded beside the detail, so a failure here leaves the other tabs. */
+  reports: ReportSummary[];
+  reportsStatus: LoadStatus;
+  reportsFailure: ApiFailure | null;
+  opened: OpenedReport | null;
+  openedInvoice: OpenedInvoice | null;
 };
+
+export type OpenedReport = {
+  summary: ReportSummary;
+  status: 'loading' | 'ready' | 'failed';
+  report: Report | null;
+  failure: ApiFailure | null;
+  /** The lesson shown over the report, if any. */
+  place: Place | null;
+};
+
+export type OpenedInvoice = {
+  summary: Invoice;
+  status: 'loading' | 'ready' | 'failed';
+  details: InvoiceDetails | null;
+  failure: ApiFailure | null;
+  /** The receipt is shown over the details. */
+  receipt: boolean;
+};
+
+const nothingOpen = {
+  opened: null,
+  openedInvoice: null,
+} satisfies Partial<ParentState>;
+
+const noReports = {
+  reports: [],
+  reportsStatus: 'idle',
+  reportsFailure: null,
+} satisfies Partial<ParentState>;
 
 const empty: ParentState = {
   children: [],
@@ -20,7 +64,15 @@ const empty: ParentState = {
   childrenStatus: 'idle',
   detailStatus: 'idle',
   failure: null,
+  ...noReports,
+  ...nothingOpen,
 };
+
+/** The reads one parent's data comes from. */
+export type ParentReads = Pick<
+  ParentApi,
+  'children' | 'child' | 'reports' | 'report' | 'invoice'
+>;
 
 const failureOf = (error: unknown): ApiFailure =>
   error instanceof ApiError ? error.failure : 'malformed';
@@ -37,9 +89,11 @@ export class ParentController extends Store<ParentState> {
   /** Bumped by every load, so a late answer never replaces a newer one. */
   private generation = 0;
   private disposed = false;
+  /** The place to return to once a refresh has read the report again. */
+  private kept: { report: Report; place: Place } | null = null;
 
   constructor(
-    private readonly api: Pick<ParentApi, 'children' | 'child'>,
+    private readonly api: ParentReads,
     /** Called on 401 so the app can sign the parent out. */
     private readonly onSessionLost: () => Promise<void>
   ) {
@@ -49,26 +103,53 @@ export class ParentController extends Store<ParentState> {
   readonly refresh = async (): Promise<void> => {
     if (this.disposed) return;
     const generation = ++this.generation;
+    const { opened, openedInvoice } = this.getSnapshot();
+    if (opened?.report && opened.place) {
+      this.kept = { report: opened.report, place: opened.place };
+    }
     this.patch({
       childrenStatus: 'loading',
       detailStatus: 'idle',
       failure: null,
+      ...noReports,
+      // The parent keeps their place; the text itself is read again.
+      opened: opened && {
+        summary: opened.summary,
+        status: 'loading',
+        report: null,
+        failure: null,
+        place: null,
+      },
+      openedInvoice: openedInvoice && {
+        ...openedInvoice,
+        status: 'loading',
+        details: null,
+        failure: null,
+      },
     });
     try {
       const children = await this.api.children();
       if (generation !== this.generation) return;
       const { selectedChildId: current } = this.getSnapshot();
       const keep = children.some((child) => child.id === current);
+      if (!keep) this.kept = null;
       this.patch({
         children,
         childrenStatus: 'ready',
         selectedChildId: keep ? current : (children[0]?.id ?? null),
         detail: null,
+        ...(!keep && nothingOpen),
       });
-      await this.loadDetail(generation);
+      const { opened: reading, openedInvoice: invoice } = this.getSnapshot();
+      await Promise.all([
+        this.loadDetail(generation),
+        reading && this.loadReport(reading.summary),
+        invoice && this.openInvoice(invoice.summary, invoice.receipt),
+      ]);
     } catch (error) {
       if (generation !== this.generation) return;
       const failure = failureOf(error);
+      this.kept = null;
       this.set({ ...empty, childrenStatus: 'failed', failure });
       if (failure === 'unauthenticated') await this.onSessionLost();
     }
@@ -78,7 +159,14 @@ export class ParentController extends Store<ParentState> {
     const { children, selectedChildId, detail } = this.getSnapshot();
     if (!children.some((child) => child.id === childId)) return;
     if (childId === selectedChildId && detail) return;
-    this.patch({ selectedChildId: childId, detail: null });
+    this.kept = null;
+    // This load replaces a running refresh, whose list is still good.
+    this.patch({
+      childrenStatus: 'ready',
+      selectedChildId: childId,
+      detail: null,
+      ...nothingOpen,
+    });
     await this.loadDetail(++this.generation);
   };
 
@@ -87,7 +175,187 @@ export class ParentController extends Store<ParentState> {
     await this.loadDetail(++this.generation);
   };
 
+  readonly retryReports = (): Promise<void> =>
+    this.loadReports(this.generation);
+
+  readonly openReport = (summary: ReportSummary): Promise<void> => {
+    this.kept = null;
+    return this.loadReport(summary);
+  };
+
+  private async loadReport(summary: ReportSummary): Promise<void> {
+    const childId = this.getSnapshot().selectedChildId;
+    if (childId === null) return;
+    const opened: OpenedReport = {
+      summary,
+      status: 'loading',
+      report: null,
+      failure: null,
+      place: null,
+    };
+    this.patch({ opened });
+    // Closing, reopening or any reload replaces `opened`, which drops this.
+    const current = () => this.getSnapshot().opened === opened;
+    try {
+      const report = await this.api.report(childId, summary.id);
+      if (!current()) return;
+      const { kept } = this;
+      this.kept = null;
+      const place = kept && findPlace(kept.report, kept.place, report);
+      this.patch({ opened: { ...opened, status: 'ready', report, place } });
+    } catch (error) {
+      if (!current()) return;
+      const failure = failureOf(error);
+      if (failure === 'unauthenticated') return this.loseSession();
+      this.kept = null;
+      this.patch({ opened: { ...opened, status: 'failed', failure } });
+    }
+  }
+
+  readonly openLesson = (lesson: Lesson): void =>
+    this.showPlace({ lesson, homework: null });
+
+  readonly openHomework = (homework: Homework): void => {
+    const place = this.getSnapshot().opened?.place;
+    if (place) this.showPlace({ ...place, homework });
+  };
+
+  private showPlace(place: Place | null): void {
+    const { opened } = this.getSnapshot();
+    if (opened?.report) this.patch({ opened: { ...opened, place } });
+  }
+
+  /** One step back: homework, its lesson, the report, then the list. */
+  readonly closeReport = (): void => {
+    const place = this.getSnapshot().opened?.place;
+    if (!place) return this.closeAll();
+    this.showPlace(place.homework ? { ...place, homework: null } : null);
+  };
+
+  readonly openInvoice = async (
+    summary: Invoice,
+    receipt = false
+  ): Promise<void> => {
+    const childId = this.getSnapshot().selectedChildId;
+    if (childId === null) return;
+    const openedInvoice: OpenedInvoice = {
+      summary,
+      status: 'loading',
+      details: null,
+      failure: null,
+      receipt,
+    };
+    this.patch({ openedInvoice });
+    const current = () => this.getSnapshot().openedInvoice === openedInvoice;
+    try {
+      const details = await this.api.invoice(childId, summary.id);
+      if (!current()) return;
+      this.patch({
+        openedInvoice: {
+          ...openedInvoice,
+          status: 'ready',
+          details,
+          // A refund since the last look leaves no receipt to show.
+          receipt: receipt && hasReceipt(details),
+        },
+      });
+    } catch (error) {
+      if (!current()) return;
+      const failure = failureOf(error);
+      if (failure === 'unauthenticated') return this.loseSession();
+      this.patch({
+        openedInvoice: { ...openedInvoice, status: 'failed', failure },
+      });
+    }
+  };
+
+  readonly showReceipt = (): void => {
+    const { openedInvoice } = this.getSnapshot();
+    if (!openedInvoice?.details || !hasReceipt(openedInvoice.details)) return;
+    this.patch({ openedInvoice: { ...openedInvoice, receipt: true } });
+  };
+
+  /** One step back: from the receipt to the details, then to the list. */
+  readonly closeInvoice = (): void => {
+    const { openedInvoice } = this.getSnapshot();
+    this.patch({
+      openedInvoice: openedInvoice?.receipt
+        ? { ...openedInvoice, receipt: false }
+        : null,
+    });
+  };
+
+  /** Leaves whatever is open, for a tab that was tapped. */
+  readonly closeAll = (): void => {
+    this.kept = null;
+    this.patch(nothingOpen);
+  };
+
+  /**
+   * Shows what a notice is about. Everything is read again first, because the
+   * notice can be newer than the data on screen.
+   */
+  readonly showItem = async (
+    kind: 'report' | 'grade' | 'invoice',
+    childId: string,
+    itemId: string | null
+  ): Promise<void> => {
+    this.closeAll();
+    const known = () =>
+      this.getSnapshot().children.some((child) => child.id === childId);
+    if (!known()) await this.refresh();
+    if (!known()) return;
+    const generation = ++this.generation;
+    this.patch({
+      childrenStatus: 'ready',
+      selectedChildId: childId,
+      detail: null,
+    });
+    await this.loadDetail(generation);
+    if (generation !== this.generation) return;
+    const { reports, detail } = this.getSnapshot();
+    const report = reports.find(({ id }) => id === itemId);
+    const invoice = detail?.invoices.find(({ id }) => id === itemId);
+    if (kind === 'report' && report) await this.openReport(report);
+    if (kind === 'invoice' && invoice) await this.openInvoice(invoice);
+  };
+
+  private async loseSession(): Promise<void> {
+    this.generation++;
+    this.kept = null;
+    this.set({
+      ...empty,
+      childrenStatus: 'ready',
+      detailStatus: 'failed',
+      failure: 'unauthenticated',
+    });
+    await this.onSessionLost();
+  }
+
+  private async loadReports(generation: number): Promise<void> {
+    const childId = this.getSnapshot().selectedChildId;
+    if (childId === null) return;
+    this.patch({ ...noReports, reportsStatus: 'loading' });
+    try {
+      const reports = await this.api.reports(childId);
+      if (generation !== this.generation) return;
+      this.patch({ reports, reportsStatus: 'ready' });
+    } catch (error) {
+      if (generation !== this.generation) return;
+      const failure = failureOf(error);
+      if (failure === 'unauthenticated') return this.loseSession();
+      this.patch({ reportsStatus: 'failed', reportsFailure: failure });
+    }
+  }
+
   private async loadDetail(generation: number): Promise<void> {
+    await Promise.all([
+      this.loadChild(generation),
+      this.loadReports(generation),
+    ]);
+  }
+
+  private async loadChild(generation: number): Promise<void> {
     const childId = this.getSnapshot().selectedChildId;
     if (childId === null) return;
     this.patch({ detailStatus: 'loading', failure: null, detail: null });
@@ -98,16 +366,8 @@ export class ParentController extends Store<ParentState> {
     } catch (error) {
       if (generation !== this.generation) return;
       const failure = failureOf(error);
-      if (failure === 'unauthenticated') {
-        this.set({
-          ...empty,
-          childrenStatus: 'ready',
-          detailStatus: 'failed',
-          failure,
-        });
-        await this.onSessionLost();
-        return;
-      }
+      if (failure === 'unauthenticated') return this.loseSession();
+      if (failure === 'notFound') this.kept = null;
       this.patch({
         detailStatus: 'failed',
         failure,
@@ -115,6 +375,8 @@ export class ParentController extends Store<ParentState> {
         ...(failure === 'notFound' && {
           children: this.getSnapshot().children.filter((c) => c.id !== childId),
           selectedChildId: null,
+          ...noReports,
+          ...nothingOpen,
         }),
       });
     }
@@ -126,6 +388,7 @@ export class ParentController extends Store<ParentState> {
 
   dispose(): void {
     this.generation++;
+    this.kept = null;
     this.set(empty);
     this.disposed = true;
   }

@@ -6,8 +6,10 @@ import { connection, type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withSessionAuth } from '@/lib/api-auth';
 import { getRequestBearerToken } from '@/lib/auth/mobile-client-credential';
+import { parseParentInvoice } from './parent-portal-invoices';
+import { parseParentReports } from './parent-portal-reports';
 
-type Partner = 'easy';
+export type Partner = 'easy';
 
 const child = z.strictObject({ id: z.uuid(), name: z.string().nullable() });
 const list = z.strictObject({ children: z.array(child).max(100) });
@@ -61,7 +63,7 @@ const detail = z.strictObject({
 });
 const missing = z.strictObject({ child: z.null() });
 
-function unavailable() {
+export function unavailable() {
   return NextResponse.json({ error: 'unavailable' }, { status: 503 });
 }
 
@@ -99,8 +101,69 @@ async function readPortal(
   });
 }
 
-function parentPortalGet(partner: Partner, view: 'list' | 'detail') {
-  const authorized = withSessionAuth<{ childId?: string }>(
+async function callPrivate(
+  fn: 'read_partner_parent_reports' | 'read_partner_parent_invoice',
+  args: Record<string, string>
+) {
+  const db = await createAdminClient({ noCookie: true });
+  // The generated database types do not list these functions yet.
+  const scoped = db.schema('private') as unknown as {
+    rpc: (
+      name: string,
+      args: Record<string, string>
+    ) => PromiseLike<{ data: unknown; error: unknown }>;
+  };
+  return scoped.rpc(fn, args);
+}
+
+async function readReports(
+  partner: Partner,
+  parentId: string,
+  childId: string,
+  reportId?: string
+) {
+  const { data, error } = await callPrivate('read_partner_parent_reports', {
+    p_partner: partner,
+    p_parent_id: parentId,
+    p_child_id: childId,
+    ...(reportId ? { p_report_id: reportId } : {}),
+  });
+  if (error) return unavailable();
+  const body = parseParentReports(data, childId, reportId);
+  return body ? NextResponse.json(body) : notFound();
+}
+
+async function readInvoice(
+  partner: Partner,
+  parentId: string,
+  childId: string,
+  invoiceId: string
+) {
+  const { data, error } = await callPrivate('read_partner_parent_invoice', {
+    p_partner: partner,
+    p_parent_id: parentId,
+    p_child_id: childId,
+    p_invoice_id: invoiceId,
+  });
+  if (error) return unavailable();
+  const body = parseParentInvoice(data, childId, invoiceId);
+  return body ? NextResponse.json(body) : notFound();
+}
+
+type PortalParams = { childId?: string; reportId?: string; invoiceId?: string };
+
+/**
+ * A route for one signed-in parent: Bearer only, with a verified session that
+ * has passed the account's second step. The handler gets the parent's ID.
+ */
+export function parentRoute(
+  handle: (
+    request: NextRequest,
+    parentId: string,
+    params: PortalParams
+  ) => Promise<NextResponse>
+) {
+  const authorized = withSessionAuth<PortalParams>(
     async (request, { user, supabase }, params) => {
       const token = getRequestBearerToken(request.headers);
       if (user.is_anonymous || request.headers.has('cookie') || !token) {
@@ -135,17 +198,14 @@ function parentPortalGet(partner: Partner, view: 'list' | 'detail') {
       ) {
         return NextResponse.json({ error: 'forbidden' }, { status: 403 });
       }
-      if (view === 'list') return readPortal(partner, user.id);
-      const id = z.uuid().safeParse(params.childId);
-      if (!id.success) return notFound();
-      return readPortal(partner, user.id, id.data.toLowerCase());
+      return handle(request, user.id, params);
     },
     { rateLimit: { windowMs: 60_000, maxRequests: 60 } }
   );
 
   return async (
     request: NextRequest,
-    context?: { params: Promise<{ childId?: string }> }
+    context?: { params: Promise<PortalParams> }
   ) => {
     await connection();
     let response: NextResponse;
@@ -163,5 +223,29 @@ function parentPortalGet(partner: Partner, view: 'list' | 'detail') {
   };
 }
 
+const parentPortalGet = (
+  partner: Partner,
+  view: 'list' | 'detail' | 'reports' | 'report' | 'invoice'
+) =>
+  parentRoute(async (_request, parentId, params) => {
+    if (view === 'list') return readPortal(partner, parentId);
+    const id = z.uuid().safeParse(params.childId);
+    if (!id.success) return notFound();
+    const childId = id.data.toLowerCase();
+    if (view === 'detail') return readPortal(partner, parentId, childId);
+    if (view === 'reports') return readReports(partner, parentId, childId);
+    const item = z
+      .uuid()
+      .safeParse(view === 'invoice' ? params.invoiceId : params.reportId);
+    if (!item.success) return notFound();
+    const itemId = item.data.toLowerCase();
+    return view === 'invoice'
+      ? readInvoice(partner, parentId, childId, itemId)
+      : readReports(partner, parentId, childId, itemId);
+  });
+
 export const listEasyChildren = parentPortalGet('easy', 'list');
 export const getEasyChild = parentPortalGet('easy', 'detail');
+export const listEasyReports = parentPortalGet('easy', 'reports');
+export const getEasyReport = parentPortalGet('easy', 'report');
+export const getEasyInvoice = parentPortalGet('easy', 'invoice');

@@ -3,12 +3,23 @@
 Parent app for EASY Learning Center, built on Tuturuuu with Expo and React
 Native. Parents sign in with their Tuturuuu account (password or email code,
 the same native endpoints as `apps/mobile`; codes are offered only while the
-platform's OTP settings allow them) and see each linked child's results,
-grades, feedback and invoices in English or Vietnamese.
+platform's OTP settings allow them) and see each linked child's monthly reports
+with their lessons and homework, grades with the teacher's comments, and invoices
+with receipts for paid ones, in English or Vietnamese. A notifications tab lists
+what the center shared or announced and opens it.
 
 It replaces the Flutter app in `apps/easy-learning-center`, which gets no new
 features. Both use the same application IDs, so a device holds one or the other;
 uninstall the Flutter build first, because the two are signed separately.
+
+## Brand
+
+Colors, type and shapes follow the center's site, https://easynhatrang.com:
+navy on white, one red action per screen, Montserrat headings and Nunito text.
+Pages are flat: `src/ui/rows.tsx` holds the sections and full-width rows split by
+hairlines that every screen uses instead of cards. `src/ui/theme.ts` holds the palette
+for light and dark mode, and `test/theme.test.ts` keeps its text pairs at WCAG
+AA contrast. `assets/wordmark.png` is the center's own logo, tinted per mode.
 
 ## Run locally
 
@@ -45,6 +56,11 @@ client values. Release builds refuse sign-in until all are set, with HTTPS URLs:
 `APP_VARIANT` picks the identity from `distribution/identity.json`:
 `development` (default), `staging` or `production`.
 
+`EASY_PUSH=true` with `EASY_GOOGLE_SERVICES_FILE`, the path of the center's
+`google-services.json`, builds in phone alerts. Without them the app has no push
+entitlement or permission and never offers alerts. See
+[Phone alerts](https://docs.tuturuuu.com/build/devops/easy-parent-app-release#phone-alerts).
+
 ## Data handling
 
 The app calls only EASY parent API v1 (`/api/v1/partners/easy/parent/...`) with
@@ -55,6 +71,9 @@ keychain or Android keystore, and the first launch after an iOS reinstall remove
 the earlier one. If the server is
 unreachable when an expired session needs a refresh, the app keeps the session
 and loads no data until the refresh succeeds.
+
+Alerts carry only the type of update. The phone's token goes to the parent API
+after the parent turns alerts on, and is removed at sign-out.
 
 The app switcher does not show child data: iOS covers the screen, and Android 13
 and later do not store it. Android 12 and earlier still show the last screen.

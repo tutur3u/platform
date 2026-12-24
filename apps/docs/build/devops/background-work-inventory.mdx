@@ -167,6 +167,11 @@ Control processor in `apps/cron-control/src/processors/ai-model-catalog.ts`.
 It shares the daily 19:43 UTC trigger and requires both job admission and an
 open database stop fence. [Model catalog operations](/platform/ai/model-catalog)
 
+Phone alerts of the EASY parent app are owned by the `partner-parent-push` Cron
+Control processor in `apps/cron-control/src/processors/partner-parent-push.ts`.
+It shares the one-minute trigger, claims a database queue under a lease, and is
+registered but not enabled. [Phone alerts](/build/devops/easy-parent-app-release#phone-alerts)
+
 Workspace managed cron jobs (`workspace_cron_jobs`) have a due-job claim RPC
 but no live scheduler since the Docker runner retired; only run-now routes
 execute them. A Cron Control job draining that claim RPC is the target, gated on

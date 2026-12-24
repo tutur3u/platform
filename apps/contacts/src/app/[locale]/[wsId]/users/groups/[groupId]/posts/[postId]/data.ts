@@ -6,6 +6,10 @@ import type {
   GroupPostRecipientRow,
   GroupPostStatusSummaryRow,
 } from '@tuturuuu/users-core/lib/group-post-recipient-types';
+import {
+  type HomeworkResults,
+  readHomeworkResults,
+} from '@tuturuuu/users-core/lib/post-homework';
 import { normalizeAvatarImageSrc } from '@tuturuuu/utils/avatar-url';
 import { notFound } from 'next/navigation';
 
@@ -122,7 +126,8 @@ export async function getRecipientRows(
   wsId: string,
   groupId: string,
   postId: string,
-  { q }: SearchParams = {}
+  { q }: SearchParams = {},
+  withHomework = false
 ) {
   const sbAdmin = await createAdminClient();
   const privateDb = sbAdmin.schema(
@@ -142,8 +147,24 @@ export async function getRecipientRows(
     throw error;
   }
 
+  const results = new Map<string, HomeworkResults>();
+  if (withHomework) {
+    const checks = await sbAdmin
+      .schema('private')
+      .from('user_group_post_checks')
+      .select('user_id, homework_results')
+      .eq('post_id', postId);
+    if (checks.error) throw checks.error;
+    for (const check of checks.data) {
+      results.set(check.user_id, readHomeworkResults(check.homework_results));
+    }
+  }
+
   return (data ?? []).map((recipient) => ({
     ...recipient,
+    ...(withHomework
+      ? { homework_results: results.get(recipient.user_id) ?? {} }
+      : {}),
     user_avatar_url: normalizeAvatarImageSrc(recipient.user_avatar_url) ?? null,
   })) as GroupPostRecipientRow[];
 }
