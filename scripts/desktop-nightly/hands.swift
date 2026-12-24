@@ -29,7 +29,15 @@ func all(_ app: AXUIElement) -> [AXUIElement] {
 }
 func find(_ app: AXUIElement, _ pattern: String, _ seconds: Double) -> (AXUIElement, String)? {
   let until = Date().addingTimeInterval(seconds)
+  var asked = Date.distantPast
   repeat {
+    // The app's pages can be read once it has heard this and then nothing more
+    // of it for two seconds. In the first moment after its start it may hear
+    // nothing, so this says it again, but not too often.
+    if Date().timeIntervalSince(asked) > 3 {
+      AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+      asked = Date()
+    }
     for e in all(app) {
       for name in names(e) where name.range(of: pattern, options: .regularExpression) != nil { return (e, name) }
     }
@@ -85,7 +93,6 @@ if words[0] == "asks" && words.count == 2 {
 guard words.count >= 2, let pid = pid_t(words[0]) else { end("no such process", 2) }
 let app = AXUIElementCreateApplication(pid)
 AXUIElementSetMessagingTimeout(app, 3)
-AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
 
 switch words[1] {
 case "wait" where words.count == 4:
