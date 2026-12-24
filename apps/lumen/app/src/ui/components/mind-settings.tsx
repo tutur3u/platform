@@ -22,7 +22,7 @@ import { Loading } from './loading';
 import { More, Setting } from './setting-parts';
 import { AskAgain, useReaders } from '../routes/explorer/import-next';
 import { SettingsSection, showPart } from './settings-section';
-import { ScopeRow } from './ai-scope';
+import { GoogleSearchRow, ScopeRow } from './ai-scope';
 import { BackgroundProjects } from './background-projects';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './single-line-select';
 
@@ -30,7 +30,7 @@ const DAILY = [1, 3, 5, 10, 20, 50, 100];
 const NONE = 'none';
 const STATES = {
   off: { icon: Clock, tone: undefined }, ready: { icon: CircleCheck, tone: 'good' },
-  waiting: { icon: Clock, tone: undefined }, needs_model: { icon: CircleAlert, tone: 'warning' }, needs_key: { icon: KeyRound, tone: 'warning' }, first: { icon: Eye, tone: undefined }, ask: { icon: Eye, tone: 'warning' },
+  waiting: { icon: Clock, tone: undefined }, needs_model: { icon: CircleAlert, tone: 'warning' }, needs_key: { icon: KeyRound, tone: 'warning' }, first: { icon: Eye, tone: undefined }, ask: { icon: Eye, tone: 'warning' }, web: { icon: CircleAlert, tone: 'warning' },
 } as const;
 
 /** An amount for a day, or no limit. */
@@ -89,10 +89,11 @@ export function AutopilotSettings({ part }: { part?: string }) {
         {!settings.ai && readers.length > 0 && <ul className="space-y-1 p-4 text-muted-foreground text-sm md:px-5">{[t('home.briefProfile'), ...readers].map((line) => <li key={line}>{line}</li>)}</ul>}
         {settings.ai && ai.state !== 'off' && <Setting icon={Activity} label={t('auto.status')}>
           <Fact icon={state.icon} tone={state.tone} text={t(`auto.now.${ai.state}`)} tip={t(`auto.ai.${ai.state}`)} />
-          {ai.state === 'needs_model' && <Button size="sm" variant="outline" onClick={() => pages.open('models', 'ask')}>{t('models.choose')}</Button>}
+          {(ai.state === 'needs_model' || ai.state === 'web') && <Button size="sm" variant="outline" onClick={() => pages.open('models', 'ask')}>{t('models.choose')}</Button>}
           {ai.state === 'needs_key' && ai.provider && <AllowKeyButton provider={ai.provider} />}
         </Setting>}
         {ai.state === 'ask' && <div className="p-4 text-sm md:px-5"><AskAgain /></div>}
+        <GoogleSearchRow />
         <Setting icon={MessagesSquare} label={t('auto.set.aiChats')} hint={t('auto.set.aiChatsHint')}>
           <Switch aria-label={t('auto.set.aiChats')} checked={settings.aiChats} disabled={!settings.ai || save.isPending} onCheckedChange={(on) => save.mutate({ aiChats: on })} />
         </Setting>

@@ -1,7 +1,9 @@
-import { copyFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { version } from '../package.json';
 import { compileAssets } from '../src/server/assets';
+import { closedEngine } from './engine';
 import { notices } from './notices';
 
 if (!/^(?:0|[1-9]\d{0,8})(?:\.(?:0|[1-9]\d{0,8})){2}$/.test(version)) {
@@ -70,19 +72,34 @@ async function bundleUI() {
   return entry;
 }
 
+/**
+ * The Bun that the program for the Mac is made from: see engine.ts. It is deleted again as soon as the program is there.
+ * On a Mac it is the one that runs this build. Any other system has it in Bun's cache, where Bun itself looks for it.
+ */
+function macEngine() {
+  const mac = process.platform === 'darwin' && process.arch === 'arm64';
+  const cache = process.env.BUN_INSTALL_CACHE_DIR ?? join(homedir(), '.bun/install/cache');
+  const path = join(staging, 'bun');
+  writeFileSync(path, closedEngine(readFileSync(mac ? process.execPath : join(cache, 'bun-darwin-aarch64-v' + Bun.version))), { mode: 0o600 });
+  return path;
+}
+
 async function build() {
   const assets = await bundleUI();
   const release = join(staging, 'release');
   mkdirSync(release);
   for (const [name, target] of Object.entries(targets)) {
+    const engine = name === 'lumen-darwin-arm64' ? macEngine() : undefined;
     const result = await Bun.build({
       ...program(assets),
       compile: {
         target, outfile: join(release, name),
+        ...(engine && { executablePath: engine }),
         autoloadDotenv: false, autoloadBunfig: false,
         autoloadTsconfig: false, autoloadPackageJson: false,
       },
     });
+    if (engine) rmSync(engine);
     if (!result.success) throw new AggregateError(result.logs, 'Build failed for ' + target);
     console.log('Built', name);
   }

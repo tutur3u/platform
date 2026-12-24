@@ -59,10 +59,10 @@ export class QuestionPictures {
       const now = originalOf(store, id);
       if (!attached) {
         // The newest one would go without a word. A page from before an update does not name any.
-        if (now && (told.whole?.includes(id) || raw.detail(now).input.mime.startsWith('image/'))) throw new LumenError('file_unnamed', 409);
+        if (now && told.provider && (told.whole?.includes(id) || raw.detail(now).input.mime.startsWith('image/'))) throw new LumenError('file_unnamed', 409);
         continue;
       }
-      if (now !== attached || !existsSync(raw.path(raw.detail(attached).input.hash))) throw new LumenError('file_replaced', 409);
+      if (now !== attached || told.provider && !existsSync(raw.path(raw.detail(attached).input.hash))) throw new LumenError('file_replaced', 409);
     }
   }
 
@@ -73,7 +73,7 @@ export class QuestionPictures {
     this.holds(page, told);
     if (page?.kind !== 'files' || told.provider !== asked.provider || told.model !== asked.model) return found;
     const now = await this.to(asked.provider, asked.model);
-    if (now?.place !== told.place) return found;
+    if (!now || now.place !== told.place) return found;
     const { store, raw } = this.parts;
     const files: Whole[] = [];
     for (const id of new Set(page.ids)) {
@@ -87,7 +87,7 @@ export class QuestionPictures {
       }
       if (!input?.mime.startsWith('image/')) continue;
       try {
-        const { mime, data } = await readApart<SmallPicture>(Buffer.from(await Bun.file(raw.path(input.hash)).bytes()), `picture:${SIDE[told.place]}`, signal);
+        const { mime, data } = await readApart<SmallPicture>(Buffer.from(await Bun.file(raw.path(input.hash)).bytes()), `picture:${SIDE[now.place]}`, signal);
         found.set(id, { mime, data: Uint8Array.fromBase64(data) });
       } catch {
         // The model is told that it cannot see this one, and says so.

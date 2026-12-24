@@ -4,7 +4,7 @@ import { AudioLines, FileSpreadsheet, FileText, FileType, ImageIcon, Mail, Prese
 import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useState } from 'react';
-import { type ChatFile, isGone, originalQuery, thumbQuery } from '../../chat-files';
+import { type ChatFile, isGone, originalQuery, readerQuery, thumbQuery } from '../../chat-files';
 import { useI18n } from '../../i18n';
 import { LIMITS } from '../../../domain/fields';
 import { goesDetails, goesWords, useGoes } from '../../lib/files-go';
@@ -64,6 +64,8 @@ export function FilesRow({ files, reading, provider, model, blocked, onRemove, b
     (text) => back.write(withText(back.draft, text.replace(/\r\n?/g, '\n')), files.filter((item) => item !== file)), () => toast.error(t('files.noShow')));
   const long = files.filter(({ file, chars = 0 }) => file && chars > LIMITS.longtext);
   const { goes, most, failed } = useGoes(files, provider?.id, model);
+  const reader = useQuery(readerQuery).data;
+  const seen = files.some(({ kind }) => kind === 'picture' || kind === 'pdf');
   if (!files.length && !reading) return null;
   const details = !reading && !blocked && !most && goes && goesDetails(goes, t);
   return (
@@ -73,6 +75,8 @@ export function FilesRow({ files, reading, provider, model, blocked, onRemove, b
       </ul>}
       {(blocked || most) && files.length > 0 ? <p role="alert" className="chat-files-note">{t(blocked ? 'files.scope' : 'files.tooMany')}</p>
         : <p role={failed ? 'alert' : undefined} className="chat-files-note">{reading ? t('files.wait') : goes ? goesWords(goes, t, language) : failed ? t('files.goesUnknown') : ''}</p>}
+      {seen && reader?.preparing && <p role="status" className="chat-files-note">{t('seeing.preparing')}. {t('seeing.once')}</p>}
+      {seen && reader?.failed && <p role="status" className="chat-files-note">{t('error.data_media_unready')}</p>}
       {details && <details className="chat-files-note"><summary>{t('files.goesDetails')}</summary>{details}</details>}
       {!reading && goes && files.map((file, at) => goes.files[at]?.changed && <p key={file.id} className="chat-files-note">{t('files.changed', { name: file.name })}</p>)}
       {long.map((file) => <p key={file.id} className="chat-files-note">{t('files.reads', { name: file.name, n: LIMITS.longtext.toLocaleString(language), all: file.chars!.toLocaleString(language) })}</p>)}

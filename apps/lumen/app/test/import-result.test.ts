@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openApp } from '../src/app';
+import { pictureReader } from '../src/data/picture-words';
 import type { ImportResult } from '../src/mind/import-result';
 import type { DataQuestion } from '../src/questions/types';
 import { dispatch } from '../src/server/router';
@@ -32,7 +33,7 @@ afterAll(() => { app.close(); data.cleanup(); files.cleanup(); });
 
 test('nothing is said before an import and until all of it was looked through', async () => {
   expect(await result()).toBeNull();
-  await call('POST', '/api/mind/sources', { paths: [join(root, 'Factory')] });
+  await call('POST', '/api/mind/sources', { paths: [join(root, 'Factory')], pictures: true });
   expect(await result()).toBeNull();
 });
 
@@ -40,9 +41,10 @@ test('the card says what was added, and what was not read by what a person can d
   await scan();
   const found = (await result())!;
   expect(found).toMatchObject({ sources: [{ name: 'Factory' }], byHand: 0, read: 2, records: [{ n: 2 }], cut: [], questions: [] });
+  // Where pictures are read, these two are damaged ones.
   expect(found.notRead).toEqual([
-    { reason: 'data_media_needs_setup', what: 'image', n: 2, again: 2 },
-    { reason: 'data_file_invalid', n: 1, again: 1 },
+    ...(pictureReader() ? [{ reason: 'data_file_invalid', n: 3, again: 3 }]
+      : [{ reason: 'data_media_needs_setup', what: 'image' as const, n: 2, again: 2 }, { reason: 'data_file_invalid', n: 1, again: 1 }]),
     { reason: 'data_media_needs_setup', what: 'media', n: 1, again: 1 },
   ]);
 });

@@ -3,6 +3,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { afterEach, expect, test } from 'bun:test';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
+import type { IndexStatus } from '../src/embeddings/types';
 import type { MindSettings, MindStatus } from '../src/mind/types';
 import { browserPage } from './browser-page';
 
@@ -16,7 +17,7 @@ const HERE = { provider: 'ollama', label: 'Ollama', model: 'gemma4:e4b', place: 
 const SETTINGS: MindSettings = { running: true, autonomy: 'ask', recall: true, ai: false, aiChats: false, aiQuestions: false, aiDaily: 10, aiDailyUsd: 1, everywhereUsd: 3, everywhereUnpriced: 30 };
 
 /** The card with this status, or the same on Home or in Settings: its words, its buttons, and what its first button or its switch for AI sends. */
-async function shown(ai: object, settings: Partial<MindSettings> = {}, { language = 'en', where = 'card' }: { language?: 'en' | 'vi'; where?: 'card' | 'home' | 'settings' } = {}) {
+async function shown(ai: object, settings: Partial<MindSettings> = {}, { language = 'en', where = 'card', search }: { language?: 'en' | 'vi'; where?: 'card' | 'home' | 'settings'; search?: Partial<IndexStatus> } = {}) {
   const { I18nProvider, useI18n } = await import('../src/ui/i18n');
   const { WhatComesNext } = await import('../src/ui/routes/explorer/import-next');
   const { BigPicture } = await import('../src/ui/routes/home/brief');
@@ -27,6 +28,7 @@ async function shown(ai: object, settings: Partial<MindSettings> = {}, { languag
   client.setQueryData(mindStatusQuery.queryKey, { phase: 'idle', lastPass: null, settings: { ...SETTINGS, ...settings },
     ai: { state: 'off', summaryAt: null, lastError: null, elsewhere: false, provider: 'google', priced: true, usedToday: 0, limit: 10, spent: 0, unpriced: 0, costReached: false, everywhere: { usd: 0, unpriced: 0, reached: false, needs: 0, byNumber: false }, models: { links: CLOUD, other: CLOUD }, ...ai } } as unknown as MindStatus);
   if (where === 'card') client.setQueryData(importResultQuery.queryKey, { result: { read: 2 } } as never);
+  if (search) client.setQueryData(['embeddings'], { model: 'test', state: 'ready', ready: 2, total: 2, ...search });
   const sent: unknown[] = [];
   globalThis.fetch = (async (_: unknown, init?: RequestInit) => { sent.push(JSON.parse(String(init?.body))); return Response.json({ jobs: [] }); }) as unknown as typeof fetch;
   function Shown() {
@@ -137,4 +139,24 @@ test('a request that failed keeps saying so once its line was put away, and can 
   expect(text).not.toContain('They start in a moment.');
   expect(buttons).toEqual(['Try again', 'Stop']);
   expect(sent).toEqual([{ id: 'think', action: 'retry' }]);
+});
+
+const besideSwitch = async (search: Partial<IndexStatus>, language: 'en' | 'vi' = 'en') => (await shown({}, {}, { where: 'settings', search, language })).text!;
+const GOOGLE = 'Search by meaning with Google';
+
+test('beside the switch for background AI stands the search with Google that it does not stop', async () => {
+  expect(await besideSwitch({ provider: 'google' })).toContain('Turning background AI off doesn’t stop this search.');
+  expect(await besideSwitch({ provider: 'google' }, 'vi')).toContain('Tắt AI chạy nền không dừng cách tìm kiếm này.');
+  for (const provider of ['builtin', 'off', 'ollama'] as const) expect(await besideSwitch({ provider })).not.toContain(GOOGLE);
+});
+
+test('it stands there while the first index with Google is built and another one, or none, is still in use', async () => {
+  const next = { provider: 'google', model: 'test', state: 'indexing', ready: 1, total: 9 } as const;
+  for (const provider of ['off', 'builtin'] as const) expect(await besideSwitch({ provider, next })).toContain(GOOGLE);
+});
+
+test('it does not stand there once the agreement has ended and nothing goes to Google, though it is still the choice', async () => {
+  expect(await besideSwitch({ provider: 'google', state: 'unavailable', reason: 'embeddings_consent_required' })).not.toContain(GOOGLE);
+  // Another trouble passes, and then records go there again.
+  expect(await besideSwitch({ provider: 'google', state: 'unavailable', reason: 'embeddings_timeout' })).toContain(GOOGLE);
 });

@@ -3,7 +3,7 @@ import { Button } from '@tuturuuu/ui/button';
 import { useState } from 'react';
 import { ApiError } from '../../api';
 import { useDates } from '../../components/date-text';
-import { importRunsQuery } from '../../import-api';
+import { importRunsQuery } from '../../import-page-api';
 import { Card, useImportWords } from './import-parts';
 
 const COUNTS = ['added', 'updated', 'moved', 'cut', 'skipped', 'failed', 'missing'] as const;

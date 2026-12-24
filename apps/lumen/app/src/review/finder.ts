@@ -21,7 +21,7 @@ const BUSY_MS = 2_000;
 const BUSY_TRIES = 90;
 
 /** Failures from before anything was sent, so they cost nothing and count for no limit. */
-export const UNSENT: ReadonlySet<string> = new Set(['generation_busy', 'suggest_no_model', 'suggest_model_changed', 'record_erased', 'local_model_elsewhere', 'local_model_left_out']);
+export const UNSENT: ReadonlySet<string> = new Set(['generation_busy', 'suggest_no_model', 'suggest_model_changed', 'record_erased', 'local_model_elsewhere', 'local_model_left_out', 'web_ours']);
 
 type Services = {
   store: Store; relationships: RelationshipStore; generation: GenerationService;
@@ -305,7 +305,7 @@ export class ConnectionFinder {
         try {
           still();
           // Gives way to a question the user is asking, so a long run never blocks the chat.
-          return await generation.workspaceText({ provider: model.provider, model: model.model, operation: 'process', background: true, asks, system, prompt, format: FORMAT, effort: 'low', moreRoom, ...counted, still: () => { still(); if (stale()) throw new LumenError('generation_busy', 409); } }, signal);
+          return await generation.workspaceText({ provider: model.provider, model: model.model, operation: 'process', background: true, asks, system, prompt, format: FORMAT, effort: 'low', moreRoom, step: { task: 'links', records: [...all.keys()] }, ...counted, still: () => { still(); if (stale()) throw new LumenError('generation_busy', 409); } }, signal);
         } catch (error) {
           signal.throwIfAborted();
           // A record was deleted for good between two tries. As after one deleted during a request, these records wait for the next run.

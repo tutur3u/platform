@@ -9,7 +9,11 @@ import { redactStoredText } from '../secrets/redact';
 import { keyChanged } from '../secrets/store-errors';
 import type { KeySource } from '../shared/keys';
 import type { UsageStore } from '../usage/service';
+import { pictureWords } from './picture-words';
 import { RAW_MAX_TEXT } from './raw-types';
+import { inTurn } from './text-extract';
+
+export { pictureReader } from './picture-words';
 
 const OCI_TIMEOUT = 120_000;
 
@@ -43,10 +47,7 @@ export const canHear = () => Boolean(Bun.which('ffmpeg') && Bun.which('whisper-c
 
 async function localMedia(path: string, mime: string, signal: AbortSignal, locale: string) {
   if (mime.startsWith('image/')) {
-    const tesseract = Bun.which('tesseract');
-    if (!tesseract) return undefined;
-    const preferred = locale === 'vi' ? 'vie+eng' : 'eng';
-    return capture([tesseract, 'stdin', 'stdout', '-l', preferred], signal, path);
+    return inTurn(async () => pictureWords(await Bun.file(path).bytes(), locale, signal), signal);
   }
   const ffmpeg = Bun.which('ffmpeg');
   const whisper = Bun.which('whisper-cli');
@@ -76,6 +77,7 @@ export class MediaExtraction {
     if (!options.provider) {
       const local = await localMedia(path, mime, limited(), options.locale);
       if (local) return local;
+      if (local === '') throw new LumenError('data_no_words');
       throw new LumenError('data_media_needs_setup', 409);
     }
     if (!options.consent) throw new LumenError('local_consent_required', 409);

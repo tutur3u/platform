@@ -3,12 +3,13 @@ import { chatTurns, givenOf } from '../chat/given';
 import { linkedOf } from '../chat/linked-choice';
 import { reachOf } from '../chat/scope-links';
 import { notesOf } from '../chat-tags/note';
-import type { ChatScope } from '../chat/types';
+import type { ChatActivity, ChatScope } from '../chat/types';
 import type { Store } from '../db/store';
 import { RECORD_ID } from '../domain/fields';
 import { LumenError } from '../errors';
 import { recordAccess } from '../generate/record-access';
 import { redactStoredText } from '../secrets/redact';
+import type { WebPage } from '../web/types';
 import type { Plan } from './types';
 
 export const stale = () => new LumenError('plan_stale', 409);
@@ -43,6 +44,12 @@ export function answerStays(store: Store, threadId: string, turnId: string) {
   const access = recordAccess(store, { scope, links: reachOf(scope, linkedOf(store, threadId)) });
   const turns = chatTurns(store, threadId);
   if (!access.heldTo(given) || access.apart(given, turns.slice(0, turns.findIndex(({ id }) => id === turnId) + 1).flatMap(({ activity }) => notesOf(activity)))) throw new LumenError('plan_elsewhere', 409);
+}
+
+/** The pages of an answer that something of the web went into, now or before. Undefined for any other. */
+function webOf(store: Store, turnId: string): WebPage[] | undefined {
+  const row = store.db.query('SELECT activity FROM chat_turns WHERE id = ?').get(turnId) as { activity: string | null } | null;
+  try { const { web } = JSON.parse(row?.activity ?? '{}') as Pick<ChatActivity, 'web'>; return web && (web.pages ?? []); } catch { return []; }
 }
 
 type Title = { id: string; collectionId: string; title: string; updatedAt: number };
@@ -103,7 +110,7 @@ export function planContext(store: Store, threadId: string, turnId: string, sour
   });
   if (prompt.length > 32_000) throw new LumenError('plan_scope');
   const fingerprint = createHash('sha256').update(JSON.stringify({ turn, datasets, existing })).digest('hex');
-  return { prompt, fingerprint, datasets, existing, titles, turn };
+  return { prompt, fingerprint, datasets, existing, titles, turn, message, web: source === 'answer' ? webOf(store, turnId) : undefined };
 }
 
 export type PlanContext = ReturnType<typeof planContext>;

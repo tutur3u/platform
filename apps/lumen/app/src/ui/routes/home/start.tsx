@@ -8,6 +8,7 @@ import { Textarea } from '@tuturuuu/ui/textarea';
 import { lazy, type ReactNode, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { type Scenario, SCENARIOS } from '../../../guide/scenario-catalog';
 import { api } from '../../api';
+import { CodeQuestions } from '../../components/code-questions';
 import { OtherData } from '../../components/other-data';
 import { Page } from '../../components/page';
 import { useAddFiles, usePickSource } from '../../components/source-intake';
@@ -51,6 +52,7 @@ export function StartView({ again, examples: opened }: { again: boolean; example
         <h1 className="font-semibold text-2xl tracking-tight md:text-3xl">{t('start.title')}</h1>
         <p className="max-w-2xl text-muted-foreground md:text-lg">{t('start.body')}</p>
       </header>
+      <CodeQuestions />
       <OtherData />
       <section aria-labelledby="start-choose" className="max-w-6xl space-y-3">
         <h2 id="start-choose" className="font-semibold text-lg">{t('start.choose')}</h2>

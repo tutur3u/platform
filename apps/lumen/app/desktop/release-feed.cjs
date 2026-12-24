@@ -20,7 +20,7 @@ const SOURCES=[
   {newest:OURS+'latest.json',read:feed=>feed?.version,files:version=>`${OURS}${version}/`,
     init:{redirect:'error',credentials:'omit'},small:10000,pace:20000,least:1024*1024,most:{newest:1024,sums:65536}},
   {newest:RELEASES+'lumen-latest/releases.json',read:feed=>feed?.currentRelease,files:version=>`${RELEASES}lumen-v${version}/`,
-    init:{},small:30000,pace:60000,least:1,most:{newest:Infinity,sums:Infinity}}
+    init:{},notice:feed=>feed?.notice,small:30000,pace:60000,least:1,most:{newest:Infinity,sums:Infinity}}
 ]
 
 /** Whether a source names a version above the installed one. macOS itself would also install an older one. */
@@ -114,13 +114,16 @@ async function fetchUpdate(fetch,version,folder,key,source) {
 /**
  * Looks for a version above the installed one and downloads it: from us, and whole from GitHub if ours names nothing
  * newer or anything fails there, so ours can be behind without holding anybody back. Returns nothing when there is none.
+ * `notice` gets what GitHub's file holds beside the version. Nothing about it can stop an update.
  */
-async function findUpdate(fetch,installed,folder,begun=()=>{},key=pinned,sources=SOURCES) {
+async function findUpdate(fetch,installed,folder,{begun=()=>{},notice=()=>{}}={},key=pinned,sources=SOURCES) {
   let nothing=false
   for(const [index,source] of sources.entries()) {
     let named=false
     try {
-      const version=source.read(JSON.parse(await small(fetch,source,source.newest,source.most.newest)))
+      const feed=JSON.parse(await small(fetch,source,source.newest,source.most.newest))
+      try {if(source.notice?.(feed)) notice(source.notice(feed))} catch {}
+      const version=source.read(feed)
       if(!newer(version,installed)) {
         nothing=true
         continue

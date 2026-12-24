@@ -2,6 +2,8 @@ import { inflateRawSync } from 'node:zlib';
 import { LumenError } from '../errors';
 import { MAIL } from './mail-notes';
 import { parseMail } from './mail-parse';
+import { parseCode, parseNotebook } from './code-parse';
+import { languageOf, NOTEBOOK } from './code-types';
 import { parseEpub } from './epub-parse';
 import { parseOdp } from './odp-parse';
 import { parseOds } from './ods-parse';
@@ -15,7 +17,16 @@ import { wordText } from './word-text';
 
 export { DOCX, PPTX, XLSX };
 
-export interface TextResult { text: string; title?: string; date?: string; site?: string }
+export interface TextResult {
+  text: string; title?: string; date?: string; site?: string;
+  /** Of a PDF with pages that have no text of their own, such as scans: the text of each page. */
+  pages?: string[];
+  /** Of a PDF that goes on after the last page that was read: how many pages it has. */
+  of?: number;
+}
+/** A page with fewer letters than this is a picture, perhaps with a number or a stamp on it. */
+export const FEW_LETTERS = 16;
+export const bare = (page: string) => (page.match(/[\p{L}\p{N}]/gu)?.length ?? 0) < FEW_LETTERS;
 
 /** What `lookOf` in mail-styles.ts asks of <html> and <body>. A page can say thousands of other things there. */
 const LOOKS = /^(?:style|class|id|hidden|bgcolor|background|text)$/i;
@@ -40,7 +51,7 @@ async function openPage(page: string) {
     && !(first === 'head' && beside(root.children[0]!, IN_HEAD)) && document.querySelectorAll('html, head, body').length === (first === 'head' ? 3 : 2)) return document;
   // An empty element keeps the place of <html> and <body>, so the parser reads what they say. No sender knows its name, and it holds no quote, as it can stand in a quoted value. Every `>` stays, as it can end something else.
   const mark = `data-${crypto.randomUUID()}`;
-  const inside = page.replace(/<(?:!doctype[^<>]*|(?:\/(?:html|body)|\/?head)(?:[\s/][^<>]*)?)>/gi, '</x-end>').replace(/<(html|body)(?=[\s/>])/gi, `<meta ${mark}=$1 `);
+  const inside = page.replace(/<(?:!doctype[^<>]*|\/(?:html|body|head)(?:[\s/][^<>]*)?)>/gi, '</x-end>').replace(/<head(?=[\s/>])/gi, '<meta').replace(/<(html|body)(?=[\s/>])/gi, `<meta ${mark}=$1 `);
   const whole = parseHTML(`<html><head></head><body>${inside}</body></html>`).document;
   // Each element is asked once, as a page can be very deep and hold very many of these.
   const asked = new Map<Element, boolean>();
@@ -176,7 +187,7 @@ export async function parseDocument(bytes: Buffer, mime: string): Promise<TextRe
         paragraphs.push(text);
         page.cleanup();
       }
-      return { text: paragraphs.join('\n\n') };
+      return { text: paragraphs.join('\n\n'), ...((paragraphs.some(bare) || paragraphs.length < pdf.numPages) && { pages: paragraphs }), ...(paragraphs.length < pdf.numPages && { of: pdf.numPages }) };
     } finally {
       await task.destroy();
     }
@@ -211,5 +222,8 @@ export async function parseDocument(bytes: Buffer, mime: string): Promise<TextRe
   if (mime === RTF) return { text: parseRtf(bytes) };
   if (mime === ODP) return { text: parseOdp(checkOfficeZip(bytes)) };
   if (mime === EPUB) return { text: parseEpub(checkOfficeZip(bytes)) };
+  if (mime === NOTEBOOK) return { text: parseNotebook(bytes) };
+  const language = languageOf(mime);
+  if (language) return { text: parseCode(bytes, language) };
   return { text: bytes.toString('utf8').slice(0, RAW_MAX_TEXT) };
 }

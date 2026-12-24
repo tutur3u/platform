@@ -101,7 +101,7 @@ for (const [why, harm] of BROKEN) test(`a key file that is ${why}: nothing is se
   const left = readFileSync(file(), 'utf8');
   open();
   const id = ids.North!;
-  expect((await scope(id)).lost).toEqual({ openai: 'file', anthropic: 'file', google: 'file', 'tuturuuu-ai': 'file' });
+  expect((await scope(id)).lost).toEqual({ openai: 'file', anthropic: 'file', google: 'file', 'tuturuuu-ai': 'file', firecrawl: 'file' });
   const status = await call<{ providers: { name: string; active: string | null; slots: unknown[] }[] }>(id, 'GET', 'keys');
   expect(status.providers.find(({ name }) => name === 'openai')).toMatchObject({ active: null, slots: [] });
   await refused(id);
@@ -116,7 +116,7 @@ for (const [why, harm] of BROKEN) test(`a key file that is ${why}: nothing is se
   expect(readFileSync(join(home(), aside()[0]!), 'utf8')).toBe(left);
   expect(statSync(join(home(), aside()[0]!)).mode & 0o777).toBe(0o600);
   const now = await scope(id);
-  expect(now.lost).toEqual({ anthropic: 'file', google: 'file', 'tuturuuu-ai': 'file' });
+  expect(now.lost).toEqual({ anthropic: 'file', google: 'file', 'tuturuuu-ai': 'file', firecrawl: 'file' });
   expect(now.keys.openai).toBe(true);
   await ask(id).catch(() => {});
   expect(sent).toEqual([`Bearer ${again}`]);
@@ -125,7 +125,7 @@ for (const [why, harm] of BROKEN) test(`a key file that is ${why}: nothing is se
   shut(); open();
   expect((await scope(id)).lost).toEqual(now.lost);
   await call(id, 'PUT', 'ai-scope', { key: 'google', own: false });
-  expect((await scope(id)).lost).toEqual({ anthropic: 'file', 'tuturuuu-ai': 'file' });
+  expect((await scope(id)).lost).toEqual({ anthropic: 'file', 'tuturuuu-ai': 'file', firecrawl: 'file' });
   for (const key of [mine, again, everywhere]) expect(answers.join()).not.toContain(key);
 });
 

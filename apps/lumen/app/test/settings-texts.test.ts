@@ -66,6 +66,7 @@ test('the audit has words only for changes that Lumen makes', () => {
   const app = openApp(data.home, { keychain: memoryKeychain(), logsPath: ':memory:' });
   try {
     const real = new Set(app.routes.map((route) => `${route.method} ${route.path}`)).add('chat.answer').add('chat.change').add('projects.erased');
+    for (const done of ['search', 'page', 'records_allowed', 'records_refused']) real.add(`web.${done}`);
     for (const done of ['card.opened', 'card.away', 'card.shown', 'card.updated', 'change.saved', 'change.undone', 'link.ended', 'link.restored']) real.add(`chat.${done}`);
     expect(Object.keys(AUDIT_WORDS).filter((action) => !real.has(action))).toEqual([]);
     const used = new Set<string>(Object.values(AUDIT_WORDS));

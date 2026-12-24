@@ -8,7 +8,7 @@ const QUOTE_LIMIT = 280;
 const HOUR = 3_600_000;
 
 /** An answer as one line of words, without its source numbers. */
-export const plainText = (markdown: string) => withoutSigns(markdown.replace(/ ?\[\d{1,3}\](?![([:])/g, ''));
+export const plainText = (markdown: string) => withoutSigns(markdown.replace(/ ?\[(?:\d{1,3}|W\d{1,4})\](?![([:])/g, ''));
 
 /** The start of a message, cut between words. */
 export function excerpt(markdown: string, limit = QUOTE_LIMIT) {

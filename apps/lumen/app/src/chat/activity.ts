@@ -15,9 +15,9 @@ export function trackActivity(mode: ThinkingMode, publish: (step: ActivityStep) 
     activity.steps.push(step);
     publish(step);
   }
-  /** What was searched for goes to the page and not into the record. */
+  /** What was searched for goes to the page and not into the record. What left for the web stays there to be seen, unless it came from a record. */
   function lookup({ words, ...kept }: LookupStep, count?: number) {
-    const step: ActivityStep = { kind: 'search', elapsedMs: Math.max(0, now() - started), count, lookup: kept };
+    const step: ActivityStep = { kind: 'search', elapsedMs: Math.max(0, now() - started), count, lookup: words && kept.web && !kept.once ? { ...kept, words } : kept };
     // It wrote the answer only after the last of them.
     const writing = activity.steps.filter(({ kind }) => kind === 'answer').map((item) => ({ ...item, elapsedMs: step.elapsedMs }));
     activity.steps = [...activity.steps.filter(({ kind }) => kind !== 'answer'), step, ...writing];

@@ -16,6 +16,7 @@ import { collectionsQuery, metaQuery } from '../queries';
 import { chooseNew, useNew } from '../new-things';
 import { CommandPalette } from './command-palette';
 import { DefaultMadeLine } from './ai-scope';
+import { MovedLine } from './moved-notice';
 import { FirstReadLine } from './first-read-line';
 import { GuideProvider } from './guide-provider';
 import { KeyAccessNotice } from './key-access';
@@ -170,6 +171,7 @@ export function AppShell() {
           </Button>
           <LumenLogo /><span className="font-semibold">Lumen</span>
           <div className="ml-auto flex items-center">
+            {!inChat && <span className="chat-spot mr-1 w-9" aria-hidden="true" />}
             <WorkCircle side="bottom" className={`flex size-9 items-center justify-center rounded-md ${rowInteractive}`} />
             <Button variant="ghost" size="icon" aria-label={t('new.title')} aria-haspopup="dialog" onClick={() => chooseNew()}><Plus /></Button>
           </div>
@@ -180,6 +182,7 @@ export function AppShell() {
         </main>
         <FirstReadLine />
         <DefaultMadeLine />
+        <MovedLine />
       </div>
       {/* In reach over an open record too, and beside a page in full screen: that is what a question is often about. */}
       {!inChat && <div className="contents" data-chat-window="" data-stays=""><CaptureBubble /></div>}

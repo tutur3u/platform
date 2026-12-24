@@ -1,8 +1,14 @@
 import type { enMany } from './en-many';
 
 export const viMany: Record<keyof typeof enMany, string> = {
-  'many.pick': 'Chọn thư mục và tệp zip để Lumen đọc. Giữ phím Command để chọn nhiều mục.',
+  'many.pick': 'Chọn thư mục và tệp zip để Lumen đọc. Giữ phím Command để chọn nhiều mục.\nNếu chưa chọn mục nào, thư mục đang mở sẽ được thêm.',
   'many.pickDo': 'Thêm',
+  'many.whole': 'Thêm cả thư mục “{name}”?',
+  'many.wholeNote': 'Lumen sẽ đọc mọi thứ trong thư mục này và theo dõi thay đổi. Hiện chưa đọc gì. Nếu chỉ muốn thêm một phần, hãy hủy rồi chọn một thư mục bên trong.',
+  'many.wholeYes': 'Thêm cả thư mục',
+  'many.wholes': 'Thêm toàn bộ các thư mục {names}?',
+  'many.wholesNote': 'Lumen sẽ đọc mọi thứ trong các thư mục này và theo dõi thay đổi. Hiện chưa đọc gì trong đó. Nếu chỉ muốn thêm một phần, hãy hủy rồi chọn các thư mục bên trong.',
+  'many.wholesYes': 'Thêm toàn bộ thư mục',
   'many.hint': 'Bạn có thể chọn nhiều thư mục và tệp zip cùng lúc.',
   'many.refused': 'Chưa thêm được: {n}',
   'many.already': 'Đã kết nối từ trước: {n}',
@@ -18,7 +24,10 @@ export const viMany: Record<keyof typeof enMany, string> = {
   'many.askRead': 'Lumen đọc các tệp bên trong.',
   'many.askCount': 'Số tệp: {n}.',
   'many.askInstead': 'Nếu chỉ muốn hỏi về vài tệp, hãy chỉ thêm những tệp đó.',
+  'many.askCode': 'Lumen hỏi bạn trước khi đọc mã nguồn trong đó.',
   'many.askYes': 'Thêm vào dữ liệu',
+  'many.made': '{name}: không nhận các tệp mã nguồn do phần mềm tạo ra hoặc bị .gitignore loại ra: {n}.',
+  'many.unfollowed': '{name}: danh sách loại trừ (.gitignore) quá dài nên không được áp dụng: {n}.',
   'many.unread': 'Tệp không đọc được: {n}',
   'many.unreadShow': 'Xem tệp và lý do',
   'many.unreadHint': 'Xếp theo thư mục, mỗi tệp kèm lý do. Tệp gốc không thay đổi.',

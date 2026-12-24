@@ -9,6 +9,7 @@ import type { ProjectTrash } from '../workspaces/trash';
 import { tableKind } from '../previews/kinds';
 import type { TablePreview } from '../previews/table-types';
 import { readApart } from '../data/text-extract';
+import type { Reading } from '../mind/import-many';
 import type { Picker } from '../mind/picker';
 import { type Samples, unreadIn } from './catalog';
 import type { Downloads } from './downloads';
@@ -126,7 +127,9 @@ export function sampleRoutes({ samples, downloads, db, catalog, trash, logger, r
       if (!there || there.unfinished) return { files };
       const project = there.project.id;
       const source = await filled(project, pack);
-      const reading = source?.scannedAt === null && !source.paused;
+      // Pictures are read after the texts, when it already counts as read.
+      const left = source && (await ask<Reading>('GET', '/api/mind/reading', { project })).sources.find(({ id }) => id === source.id)?.left;
+      const reading = source && !source.paused && (source.scannedAt === null || Boolean(left));
       const known = new Map(source === undefined ? [] : (await ask<{ files: { path: string; state: FileState; recordId: string | null }[] }>('GET', '/api/mind/sources/:id/files', { project, params: { id: source.id } }))
         .files.map((file) => [file.path, file]));
       return { project, files: files.map((file) => {

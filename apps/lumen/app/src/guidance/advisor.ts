@@ -65,7 +65,7 @@ export class Advisor {
     return {
       model, error, working: Boolean(working), asked: working?.model ?? (error ? problem!.model : null),
       // `needs_key` is about the model for questions. Suggestions can have another one, so its own key counts.
-      auto: Boolean(model && this.alone(model) && mind.mayRead(model) && !generation.waitsForKey(model.provider)) && settings.running && (ai.state === 'ready' || ai.state === 'needs_key' || free) && !current && !error && !this.working,
+      auto: Boolean(model && this.alone(model) && mind.mayRead(model) && !generation.waitsForKey(model.provider) && !generation.closed(model.provider)) && settings.running && (ai.state === 'ready' || ai.state === 'needs_key' || ai.state === 'web' || free) && !current && !error && !this.working,
       over: ai.usedToday >= ai.limit,
       result: advice ? { model: advice.model, provider: advice.provider, place: advice.place, at: advice.at, old: !current, items: advice.items.flatMap(show), questions: advice.questions } : null,
     };

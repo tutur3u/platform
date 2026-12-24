@@ -6,6 +6,8 @@ import { noneErased } from '../generate/chosen-model';
 import { LOCAL_PROVIDERS, localBaseURL } from '../llm/local';
 import { isLoopbackBaseURL, isSafeLocalModelId } from '../local-ai/catalog';
 import type { Logger } from '../logs/logger';
+import { noteStep } from '../mind/step-log';
+import { placeOf } from '../models/saved';
 import { INDEX_ENDED } from '../shared/settings';
 import type { UsageStore } from '../usage/service';
 import type { Fetch } from '../net/pinned-fetch';
@@ -208,7 +210,7 @@ export class EmbeddingService {
     // The records were read just now: nothing was awaited since.
     const kept = noneErased(this.store);
     const asked = batch.filter((item) => item.text !== undefined);
-    const vectors = asked.length ? await this.call(config, asked.map((item) => item.text!), 'record', signal, undefined, datasetId, limitMs, asks, kept) : [];
+    const vectors = asked.length ? await this.call(config, asked.map((item) => item.text!), 'record', signal, undefined, datasetId, limitMs, asks, kept, asked.map(({ row }) => row.id)) : [];
     if (signal.aborted) throw new LumenError('embeddings_timeout', 504);
     for (const [index, item] of asked.entries()) item.vector = vectors[index];
     return this.indexData.save(config, batch);
@@ -480,13 +482,18 @@ export class EmbeddingService {
   }
 
   /** `asks` says that a person is waiting, so the system may ask for the key. `kept` throws once `input` is not to be sent any more. */
-  private async call(config: IndexConfig, input: string[], purpose: EmbeddingPurpose, signal?: AbortSignal, threadId?: string, datasetId?: string, limitMs?: number, asks = false, kept?: () => void) {
+  private async call(config: IndexConfig, input: string[], purpose: EmbeddingPurpose, signal?: AbortSignal, threadId?: string, datasetId?: string, limitMs?: number, asks = false, kept?: () => void, records: readonly string[] = []) {
+    const place = placeOf(this.store, config.provider, config.model, !isCloud(config));
     const started = performance.now();
     let errorCode: string | null = null;
     let tokens: number | undefined;
     let ended = false;
     let givenUp = false;
-    const tell = (code: string | null) => this.report(config, input.length, Math.round(performance.now() - started), code, tokens, threadId, datasetId);
+    const tell = (code: string | null) => {
+      const ms = Math.round(performance.now() - started);
+      const charge = this.report(config, input.length, ms, code, tokens, threadId, datasetId);
+      if (charge) noteStep(this.store, { task: 'index', provider: config.provider, model: config.model, place, records, ms, costUsd: charge.costUsd, failed: code !== null }, this.logger);
+    };
     const still = () => { try { kept?.(); } catch (error) { givenUp = true; throw error; } };
     const used = (count: number) => {
       tokens = count;
@@ -536,11 +543,12 @@ export class EmbeddingService {
 
   private report(config: IndexConfig, count: number, durationMs: number, errorCode: string | null, tokens?: number, threadId?: string, datasetId?: string) {
     // Nothing left this computer, so there is nothing to count.
-    if (!isCloud(config) || tokens !== undefined) this.usage?.record('embed', config.provider, config.model, { inputTokens: tokens, outputTokens: 0 }, threadId,
-      { datasetId }, { durationMs, errorCode: errorCode ?? undefined });
+    const charge = !isCloud(config) || tokens !== undefined ? this.usage?.record('embed', config.provider, config.model, { inputTokens: tokens, outputTokens: 0 }, threadId,
+      { datasetId }, { durationMs, errorCode: errorCode ?? undefined }) : undefined;
     this.logger?.log(errorCode ? 'warn' : 'info', 'ai', 'embed', errorCode ? 'Embedding failed' : 'Embedding completed', {
       provider: config.provider, model: config.model, count, latencyMs: durationMs, errorCode,
     });
+    return charge;
   }
 }
 

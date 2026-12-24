@@ -29,6 +29,8 @@ export const workDetailsQuery = queryOptions({ queryKey: ['mind', 'work', 'detai
 
 const ENGINES: Record<string, string> = { builtin: GEMMA.name, ollama: 'Ollama', lmstudio: 'LM Studio' };
 const NONE: WorkJob[] = [];
+/** Reasons that end only when the person does something, or when the day is over. */
+const SHORT = ['needs_model', 'needs_key', 'first', 'ask', 'web', 'limit'] as const;
 
 /** While the page of an import is open, everything on screen counts its files as that page does. Both are asked for in turn, so on their own they would be a few files apart. */
 function useSameCount(jobs: WorkJob[]) {
@@ -123,7 +125,13 @@ export function useWorkWords() {
     return [state, count(job), left(job)].filter(Boolean).join(', ');
   };
   const says = (job: WorkJob) => { const more = detail(job); return more ? `${title(job)}: ${more}` : title(job); };
+  /** The same where there is little room: the reason, then what a person can do. Anything else is said in full. */
+  const brief = (job: WorkJob): { now: string; next?: string } => {
+    const short = SHORT.find((item) => item === job.why);
+    if (short && job.state !== 'working' && job.state !== 'paused') return { now: t(`work.short.${short}`), next: t(`work.do.${short}`) };
+    return job.state === 'attention' ? { now: title(job), next: t('work.do.error') } : { now: says(job) };
+  };
   /** What there is to say while nothing goes on. "Up to date" only when every file was read. */
   const quiet = (files: Work['files'] | undefined) => files?.unread ? t('work.unread', { read: number(files.read), all: number(allFiles(files)), n: number(files.unread) }) : t('auto.phase.idle');
-  return { t, language, title, detail, says, quiet, why, count, left };
+  return { t, language, title, detail, says, brief, quiet, why, count, left };
 }

@@ -23,21 +23,30 @@ export function replyCounts() {
   /** Of the request that is being answered. */
   let asked: number | undefined;
   let google: Counts;
-  const ended: { input?: number; output?: number; cached?: number }[] = [];
+  const ended: Omit<TokenUsage, 'requests'>[] = [];
+  const answered = () => ({ inputTokens: asked, outputTokens: added([google?.candidatesTokenCount, google?.thoughtsTokenCount]), cacheReadTokens: added([google?.cachedContentTokenCount]) });
   return {
     see(value: unknown) {
       const event = value as Event;
-      asked = Math.max(asked ?? 0, questionTokens(event) ?? 0) || undefined;
+      // Counts without anything of a reply, right after a request ended, are still about that one.
+      const late = event?.usageMetadata && !event.candidates?.length && asked === undefined && !google ? ended.pop() : undefined;
+      asked = Math.max(asked ?? 0, late?.inputTokens ?? 0, questionTokens(event) ?? 0) || undefined;
       google = event?.usageMetadata ?? google;
-      if (event?.candidates?.[0]?.finishReason !== 'CONTINUATION') return;
-      ended.push({ input: asked, output: added([google?.candidatesTokenCount, google?.thoughtsTokenCount]), cached: added([google?.cachedContentTokenCount]) });
+      if (!late && event?.candidates?.[0]?.finishReason !== 'CONTINUATION') return;
+      const { inputTokens, outputTokens = late?.outputTokens, cacheReadTokens = late?.cacheReadTokens } = answered();
+      ended.push({ inputTokens, outputTokens, cacheReadTokens });
       asked = google = undefined;
     },
     /** `over`: every request that left came to its own end. */
     used(over: boolean): TokenUsage {
-      const inputTokens = added([...ended.map(({ input }) => input), asked]);
-      const outputTokens = over && ended.length && ended.every(({ output }) => output !== undefined) ? added(ended.map(({ output }) => output)) : undefined;
-      return { inputTokens, outputTokens, cacheReadTokens: added(ended.map(({ cached }) => cached)) };
+      const last = asked === undefined && !google ? [] : [answered()];
+      const all = [...ended, ...last.map((request) => over ? request : { ...request, outputTokens: undefined, cacheReadTokens: undefined })];
+      const sum = (key: 'inputTokens' | 'outputTokens' | 'cacheReadTokens') => added(all.map((request) => request[key]));
+      return {
+        inputTokens: sum('inputTokens'), cacheReadTokens: sum('cacheReadTokens'),
+        outputTokens: over && all.every(({ outputTokens }) => outputTokens !== undefined) ? sum('outputTokens') : undefined,
+        ...(all.length > 1 ? { requests: all } : {}),
+      };
     },
   };
 }

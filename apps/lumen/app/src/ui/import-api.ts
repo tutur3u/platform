@@ -4,6 +4,7 @@ import type { ImportOutcome } from '../mind/import-outcome';
 import type { FileQuery, ImportFiles, ImportReport, SourceRecords } from '../mind/import-report';
 import type { ImportResult } from '../mind/import-result';
 import type { ImportRuns } from '../mind/import-runs';
+import type { SourceSteps } from '../mind/step-tasks';
 import { api } from './api';
 
 /** As often as the list of running work, so both show the same number. */
@@ -51,6 +52,13 @@ export const sourceRecordsQuery = (id: string) => queryOptions({
   queryKey: ['mind', 'import', id, 'records'],
   queryFn: () => api<SourceRecords>(`/api/mind/sources/${encodeURIComponent(id)}/records`),
   refetchOnWindowFocus: true, retry: false,
+});
+
+/** Which model did what for it, as counted when it happened. */
+export const importStepsQuery = (id: string) => queryOptions({
+  queryKey: ['mind', 'import', id, 'steps'],
+  queryFn: () => api<SourceSteps>(`/api/mind/sources/${encodeURIComponent(id)}/steps`),
+  refetchInterval: CALM, retry: false,
 });
 
 /** The looks through it that found something new. */

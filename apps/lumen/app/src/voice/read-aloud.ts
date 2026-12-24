@@ -26,7 +26,7 @@ export function speakable(markdown: string): string[] {
     .replace(/\bdata:[\w.+-]+\/[\w.+-]+[;,][^\s)"'<>]*/gi, '')
     // Every search has an end: an answer can hold any text, and this runs while the page waits.
     .replace(/!?\[([^\]]{0,500})\]\([^)]{0,2000}\)/g, '$1')
-    .replace(/ ?\[\d+(?:\s*,\s*\d+)*\]/g, '')
+    .replace(/ ?\[W?\d+(?:\s*,\s*W?\d+)*\]/g, '')
     .replace(/https?:\/\/\S+/g, '')
     .replace(/^[ \t:|-]+$/gm, (line) => line.includes('---') ? '' : line)
     .replace(/^[ \t]*(?:#{1,6}|>|[-*+]|\d+[.)])[ \t]+/gm, '')

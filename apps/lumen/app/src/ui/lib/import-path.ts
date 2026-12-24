@@ -65,7 +65,8 @@ export function importPath({ report, outcome, moment, again, jobs }: {
     { id: 'found', sign: read ? 'done' : reading ? 'working' : halt('waiting'), ...(reading && { percent: percentDone({ done: past, total }) }), ...((records > 0 || counted) && { n: records }) },
     { id: 'linked', ...(moment === 'linking' ? { sign: 'working' }
       : !over ? { sign: 'waiting' }
-      : { sign: connecting ? 'working' : suggested ? 'attention' : connected?.links ? 'done' : 'idle', ...(connecting && { percent: percentDone(connecting) }),
+      // Suggestions wait for a look. Nothing went wrong, so they are no alarm.
+      : { sign: connecting ? 'working' : connected?.links ? 'done' : 'idle', ...(connecting && { percent: percentDone(connecting) }),
         ...(connected && { n: connected.links }), ...(suggested && { open: suggested }) }) },
     { id: 'ask', ...(!over ? { sign: 'waiting' } : !records ? { sign: 'idle' } : { sign: index ? 'working' : 'done', n: records, ...(index && { percent: percentDone(index) }) }) },
   ];

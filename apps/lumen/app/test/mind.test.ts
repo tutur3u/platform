@@ -49,7 +49,7 @@ function zip(entries: Record<string, string>) {
 
 test('a connected folder is read, kept up to date and never followed outside itself', async () => {
   const plan = file('work/Harbour Bridge Plan.md', 'The harbour bridge opens in spring.');
-  file('.env', 'TOKEN=abc'); file('node_modules/x.txt', 'no'); file('photo.png', 'x');
+  file('.env', 'TOKEN=abc'); file('node_modules/x.txt', 'no'); file('sound.mp3', 'x');
   symlinkSync('/etc', join(files.home, 'outside'));
   await connect();
   await app.mind.run(true);
@@ -65,7 +65,7 @@ test('a connected folder is read, kept up to date and never followed outside its
   rmSync(plan);
   await app.mind.run(true);
   const { sources } = await call<{ sources: Source[] }>('GET', '/api/mind/sources');
-  expect(sources[0]!.files).toEqual({ done: 0, skipped: 1, failed: 0, missing: 1 });
+  expect(sources[0]!.files).toEqual({ done: 0, skipped: 1, failed: 0, missing: 1, unneeded: 0 });
   expect(library()).toHaveLength(1);
 });
 

@@ -14,6 +14,8 @@ type Status = {
   automatic: boolean;
   phase: 'idle' | 'checking' | 'downloading' | 'current' | 'ready' | 'failed';
   next: string | null;
+  /** A signed notice for this system: what holds for the person's data, and whether this version has shown it. */
+  moved?: { data: 'stays' | 'move'; shown: boolean } | null;
 };
 type Bridge = {
   onStatus(receive: (status: Status) => void): () => void;
@@ -22,6 +24,7 @@ type Bridge = {
   automatic(value: boolean): Promise<Status>;
   install(back?: 'back'): Promise<boolean>;
   seen(): Promise<Status>;
+  moved(): Promise<Status>;
 };
 
 /** Present only in the public desktop app. */
@@ -31,11 +34,16 @@ export const desktopBridge = () =>
 const KEY = ['desktop-update'];
 const ICONS = { idle: CircleHelp, checking: RefreshCw, downloading: Download, current: CircleCheck, ready: ArrowUpCircle, failed: CircleAlert };
 
+export function useDesktopStatus(bridge: Bridge | undefined) {
+  const client = useQueryClient();
+  useEffect(() => bridge?.onStatus((status) => client.setQueryData(KEY, status)), [bridge, client]);
+  return useQuery({ queryKey: KEY, queryFn: () => bridge!.getStatus(), enabled: Boolean(bridge) });
+}
+
 export function DesktopUpdates({ bridge }: { bridge: Bridge }) {
   const { t, errorMessage, language } = useI18n();
   const client = useQueryClient();
-  const { data } = useQuery({ queryKey: KEY, queryFn: () => bridge.getStatus() });
-  useEffect(() => bridge.onStatus((status) => client.setQueryData(KEY, status)), [bridge, client]);
+  const { data } = useDesktopStatus(bridge);
   const run = (action: Promise<Status | boolean>) => void action.then(
     (result) => { if (typeof result !== 'boolean') client.setQueryData(KEY, result); },
     (error) => toast.error(errorMessage(error)),

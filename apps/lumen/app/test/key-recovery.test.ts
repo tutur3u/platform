@@ -92,6 +92,7 @@ describe('a removal on a computer with no usable keychain', () => {
       ['anthropic', true],
       ['google', false],
       ['tuturuuu-ai', false],
+      ['firecrawl', false],
     ]);
   });
 

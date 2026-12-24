@@ -2,8 +2,9 @@ import { expect, test } from 'bun:test';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { openApp } from '../src/app';
+import { pictureReader } from '../src/data/picture-words';
 import { sampleAssets } from '../src/samples/assets';
-import { readAs, Samples } from '../src/samples/catalog';
+import { Samples } from '../src/samples/catalog';
 import { checkPack } from '../src/samples/check';
 import { PackFiles } from '../src/samples/downloads';
 import { SAMPLE_ASSETS, type SampleList, type SampleLoaded, type SamplePack } from '../src/samples/types';
@@ -107,7 +108,7 @@ test('a pack says which of its files Lumen does not read, and still shows them',
   try {
     const [pack] = (await s.request<SampleList>('samples')).packs;
     // What can be read is what the import itself reads, so this list gets shorter with it.
-    expect(pack!.unread).toEqual((['png', 'mp4'] as const).filter((type) => !readAs(`a.${type}`)));
+    expect(pack!.unread).toEqual((['png', 'mp4'] as const).filter((type) => type !== 'png' || !pictureReader()));
     expect(pack!.unread).toContain('mp4');
     const file = async (path: string) => Buffer.from(await (await s.request<Response>(`samples/garden/file?${new URLSearchParams({ path })}`)).arrayBuffer());
     expect(await file('photos/bed.png')).toEqual(PICTURE);

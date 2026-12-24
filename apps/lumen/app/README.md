@@ -148,6 +148,20 @@ steps are in [Going back to an earlier version](#going-back-to-an-earlier-versio
 - **Folders and zip files** can be added several at once. Every one has a page
   that shows what was found, read and left out, and why. **Undo import** deletes
   the records an import made, and you can put them back.
+- On a Mac, Lumen reads the **words in pictures and scanned PDFs** without
+  internet. They become part of the records, so a cloud model you allowed to read
+  the records gets them too. The page of a folder has the switch, **Read words in
+  pictures**. If photos in a folder with this on are only in iCloud, macOS
+  downloads them. The switch starts off for folders you connected before 0.7.0,
+  and for every folder on Linux and Windows. Pictures need Tesseract there, and
+  scanned PDFs are not read yet.
+- On a Mac, a cloud model can **search the web** for your question. This is off
+  until you turn it on, with **Web** beside the model or in **Settings → Web**. The
+  search words and the addresses of pages it opens go to Firecrawl, a service in
+  the USA. Words that only your records contain are sent only if you allow them.
+  A web page can try to influence the answer, and also which page the model opens
+  next. That choice can hint at something in your records.
+  After its first web search, a project can never use Tuturuuu AI Studio again.
 - **CSV and Excel files** open as tables you can filter and sort. PowerPoint
   files are read slide by slide.
 - **Chat** takes pictures and files you paste or drop, and says who gets them
@@ -312,6 +326,19 @@ showing which keys are set read no key; `key-generations.json` answers them. Req
 come while the system asks share the one question. After a refusal Lumen asks again only when
 you use that provider or choose Try again. Background work never makes the system ask: it
 uses a key already read in this run, and otherwise waits and says so.
+
+The macOS app that is signed by its developer also remembers which keys you allowed. Once
+you have used a key yourself or chosen Allow key, background work reads it by itself after a
+restart or an update, and only when macOS gives it without a window. The choice is in
+`key-allowed.json` in the data folder. It holds no key: only the name of the keychain entry,
+a hash of the app's signing identity, and a proof made with the key that cannot be turned
+back into it. Lumen asks again when the key was replaced or removed, when the app is signed
+by somebody else, or when macOS refuses. A locked keychain only makes background work wait.
+Stop allowing, in Settings > Models under that provider, ends it; what you start yourself
+still uses the key. Deleting this file or restoring an older copy of it also undoes Stop
+allowing; to end it for good, remove the key. A remembered key starts nothing: whether
+anything is sent in the background is decided by the settings of that work. Every other
+build, and every command, works as described above and keeps no such choice.
 
 If the keychain cannot be used, for example in an SSH session, Lumen saves
 nothing and says so. Only then does it offer to keep keys in a file, which you
@@ -572,7 +599,9 @@ Models, limits, the monthly alert and keys are chosen once and count in every
 project, also in new ones. Each of these settings has a switch between **Uses your default**
 and **Only for this project**. Before a cloud model reads a new project in the background
 for the first time, one line names it, with a way to change or stop it. A project that
-**Stays on this Mac** uses no key and only models on this computer.
+**Stays on this Mac** uses only models on this computer. Programs you connected through
+[MCP](docs/mcp.md) are refused there unless you allow them in **Settings → Models**. Adding a
+web page by its address still contacts that site.
 
 Background AI is the exception: turning it on counts in that project and in the ones you
 create from then on. Projects that were there before stay off until you use their own
@@ -630,8 +659,9 @@ upgrade connects to tuturuuu.com, and also to GitHub if it finds none there. A c
 installed from source asks only GitHub, and installing an upgrade there can also reach
 the package registry. The sample collections come from `https://tuturuuu.com/lumen/packs/`, and
 only when you download one or open one that is not on this computer yet. That
-sends Lumen's version number and which collection you chose. Lumen sends no
-telemetry.
+sends Lumen's version number and which collection you chose. Web search connects to
+Firecrawl (`api.firecrawl.dev`), only in a project where you turned it on. Lumen sends
+no telemetry.
 
 ## Tuturuuu CLI
 
@@ -731,7 +761,7 @@ An update from 0.6.0 or later does not change how your data is stored, so **Lume
 
 Before you go back to an earlier version, finish or put back every undo and every disconnect of an import that is not done.
 
-#### From 0.6 to 0.5.2 or earlier
+#### From 0.7 or 0.6 to 0.5.2 or earlier
 
 Version 0.5.2 and earlier cannot open data that 0.6.0 has updated, so you put the backup from before the update back by hand. What you changed since the update is lost, and records you deleted for good since then come back.
 
@@ -743,16 +773,16 @@ Version 0.5.2 and earlier cannot open data that 0.6.0 has updated, so you put th
 6. Every other project is a folder inside `projects`, with its own `lumen.db` and `backups`. Do steps 4 and 5 there too. A project you have not opened since the update has no such backup and needs nothing.
 7. Install the earlier version and open it. In **Settings → About**, turn off **Update automatically**, or it updates again.
 
-#### From one 0.6 version to an earlier one
+#### To an earlier version from 0.6.0 on
 
-Version 0.6.0 and later open the same data, so nothing has to be put back. But this version keeps some things that earlier ones do not know about: what the model thought, the short first message of an answer, the questions on a card and what you chose there, cards with a plan that you have not saved, the questions Lumen suggests about your data, and a big picture that is still being written. Each can quote a record. When you delete a record for good in an earlier version, they stay in the database. So clear them before you go back. Your answers and records stay, and so do the plans you saved. Lumen suggests new questions when you update again. Quit Lumen, stop every `lumen` command that is still running, and make a copy of the whole data folder. Then run the command below on your own database.
+Version 0.6.0 and later open the same data, so nothing has to be put back. But this version keeps some things that earlier ones do not know about: what the model thought, the short first message of an answer, the questions on a card and what you chose there, cards with a plan that you have not saved, the questions Lumen suggests about your data, a big picture that is still being written, and the pages and search words of an answer that used the web. They can quote a record. When you delete a record for good in an earlier version, they stay in the database. So clear them before you go back. Your answers and records stay, and so do the plans you saved. An answer that used the web no longer lists its pages or its steps. Lumen suggests new questions when you update again. Versions before 0.6.5 also do not know the choice **Stays on this Mac**. There, a project with that choice sends to its cloud model again when you ask something. Versions before 0.7.0 let connected programs use such a project without asking. If you turn **Stays on this Mac** off and on again there, check **Let connected programs use this project** after you update: a choice you made before counts again. Versions before 0.7.0 also do not know **Stop allowing**: background work there uses a key again once you have used it yourself since Lumen started. They do not read program code either, so records made from it stay but no longer follow their files. Versions before 0.7.0 also do not know that a project used web search. There, it can use Tuturuuu AI Studio again, and an answer made with the web can go along with a later question. Quit Lumen, stop every `lumen` command that is still running, and make a copy of the whole data folder. Then run the command below on your own database.
 
 - Set up from this repository: `~/.lumen/lumen.db`, as written below.
 - The installed Mac app: `"$HOME/Library/Application Support/Lumen/data/lumen.db"`, with the quotes.
 - With `LUMEN_HOME` set: `lumen.db` in that folder.
 
 ```sh
-sqlite3 ~/.lumen/lumen.db "PRAGMA secure_delete = ON; UPDATE chat_turns SET activity = json_remove(activity, '$.thinking', '$.opening', '$.ask', '$.answers') WHERE json_valid(activity); DELETE FROM learning_items WHERE key LIKE 'plan:%' AND status IN ('open', 'skipped'); DELETE FROM meta WHERE key IN ('setting.mind.questions', 'setting.mind.ai.reading'); PRAGMA wal_checkpoint(TRUNCATE);"
+sqlite3 ~/.lumen/lumen.db "PRAGMA secure_delete = ON; UPDATE chat_turns SET activity = json_remove(activity, '$.thinking', '$.opening', '$.ask', '$.answers') WHERE json_valid(activity); UPDATE chat_turns SET activity = json_set(activity, '$.web.searches', json('[]'), '$.web.pages', json('[]'), '$.steps', json('[]')) WHERE json_valid(activity) AND json_type(activity, '$.web') = 'object'; DELETE FROM learning_items WHERE key LIKE 'plan:%' AND status IN ('open', 'skipped'); DELETE FROM meta WHERE key IN ('setting.mind.questions', 'setting.mind.ai.reading'); PRAGMA wal_checkpoint(TRUNCATE);"
 ```
 
 Each other project has its own database at `projects/<id>/lumen.db` in the same folder; run it for each of them too. Backups and the copy you made still hold all of it.

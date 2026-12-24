@@ -2,9 +2,12 @@ import { dirname, join } from 'node:path';
 import { LumenError } from '../errors';
 import { standalone } from '../standalone';
 import { awakeTimeout } from './awake';
-import type { TextResult } from './document-parse';
+import { codeMime, languageOf, NOTEBOOK } from './code-types';
+import { parseCode } from './code-parse';
+import { bare, type TextResult } from './document-parse';
 import { MAIL } from './mail-notes';
 import { DOCX, EPUB, ODP, ODS, ODT, OLD_OFFICE, PPTX, RTF, XLSX } from './office-types';
+import { pageReader, pageWords, SEE_LIMITS, withLeft } from './picture-words';
 import { RAW_MAX_TEXT } from './raw-types';
 
 export { checkOfficeZip } from './document-parse';
@@ -30,11 +33,11 @@ const FILE_MIME: Record<string, string> = {
 };
 
 /** Those whose bytes are read apart from Lumen, by a reader of their own. The others are text as they are. */
-const READ_APART = new Set(['text/html', 'application/pdf', DOCX, XLSX, PPTX, ODT, ODS, RTF, ODP, EPUB, MAIL]);
+const READ_APART = new Set(['text/html', 'application/pdf', DOCX, XLSX, PPTX, ODT, ODS, RTF, ODP, EPUB, MAIL, NOTEBOOK]);
 
 export function classifyFile(name: string) {
   const extension = name.toLowerCase().split('.').at(-1) ?? '';
-  const mime = FILE_MIME[extension];
+  const mime = FILE_MIME[extension] ?? codeMime(name);
   if (!mime) throw new LumenError(OLD_OFFICE.has(extension) ? 'data_file_old' : 'data_file_format', 415);
   return { mime, extension, media: Boolean(MEDIA_MIME[extension]) };
 }
@@ -63,13 +66,39 @@ function next() {
   else reading -= 1;
 }
 
+/** Waits until few enough files are read at once, whichever program reads them. */
+export async function inTurn<T>(work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  await turn(signal);
+  try { return await work(); } finally { next(); }
+}
+
+/**
+ * `looked` says that a program that sees pictures went over the pages without text. `unseen` says that there are such pages and
+ * nothing looked at them, `plain` is the text that is there without looking, `late` that there was no time for some of them, and `unready` that the reader did not start.
+ */
+export interface ReadResult extends Omit<TextResult, 'pages' | 'of'> { looked?: true; plain?: string; unseen?: true; late?: true; unready?: true }
+/** How pages without text are read. With `see` false they are left as they are. */
+export interface Seeing { locale?: string; ms?: number; see?: boolean }
+
 /**
  * Reads a document's text in a process of its own, so a file that never ends, or fills the memory,
  * ends that process and not Lumen. It gets the file, and nothing from Lumen's environment or data.
  */
-export async function extractDocument(bytes: Buffer, mime: string, signal?: AbortSignal, limits = READ_LIMITS): Promise<TextResult> {
-  if (!READ_APART.has(mime)) return { text: bytes.toString('utf8').slice(0, RAW_MAX_TEXT) };
-  return readApart<TextResult>(bytes, mime, signal, limits);
+export async function extractDocument(bytes: Buffer, mime: string, signal?: AbortSignal, limits = READ_LIMITS, seeing: Seeing = {}): Promise<ReadResult> {
+  const language = languageOf(mime);
+  // All of a file with code is searched for keys. A long one is searched apart, so that Lumen goes on meanwhile.
+  if (language && bytes.length <= RAW_MAX_TEXT) return { text: parseCode(bytes, language) };
+  if (!language && !READ_APART.has(mime)) return { text: bytes.toString('utf8').slice(0, RAW_MAX_TEXT) };
+  const { pages, of, ...read } = await readApart<TextResult>(bytes, mime, signal, limits);
+  if (!pages) return read;
+  const { locale, ms, see = true } = seeing;
+  const beyond = Array.from({ length: (of ?? pages.length) - pages.length }, (_, index) => pages.length + index + 1);
+  const empty = pages.flatMap((page, index) => bare(page) ? [index + 1] : []);
+  if (!empty.length || !pageReader()) return { ...read, text: withLeft(read.text, beyond, locale) };
+  const plain = withLeft(read.text, [...empty, ...beyond], locale);
+  if (!see) return { ...read, text: plain, unseen: true };
+  const { text, left, late, unready } = await inTurn(() => pageWords(bytes, pages, empty, locale, signal, { ...SEE_LIMITS, ms: Math.min(ms ?? SEE_LIMITS.ms, SEE_LIMITS.ms), all: ms ?? SEE_LIMITS.all }), signal);
+  return { ...read, text: withLeft(text, [...left, ...beyond], locale), plain, looked: true, ...(late && { late }), ...(unready && { unready }) };
 }
 
 /** What that process says about one file: `what` is a type of document, `picture:<side>` for a small copy, `table:csv` and `table:xlsx`, `view:word` for a preview, or `pdf-facts`. */

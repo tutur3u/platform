@@ -68,7 +68,7 @@ export function EndedSteps({ message, failed }: { message: LiveMessage & Who; fa
   if (!last) return null;
   return (
     <Fold head={<><StepMark icon={last.icon} state={last.state} /><span className="truncate">
-      {[words(last), t(failed ? 'step.failed' : 'step.stopped'), ...(last.ms === undefined ? [] : [time(last.ms)])].join(' · ')}</span></>}>
+      {[words(last), t(failed ? 'step.didNotWork' : 'step.stopped'), ...(last.ms === undefined ? [] : [time(last.ms)])].join(' · ')}</span></>}>
       <StepRows rows={rows} who={message} />
     </Fold>
   );

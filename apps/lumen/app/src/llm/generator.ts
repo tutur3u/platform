@@ -126,8 +126,10 @@ function endable(fetcher: Fetch) {
 
 /** Whether any try of one request has gone out. `out` is set again for each request of an answer that takes several. */
 interface Sent { left: boolean; out?: boolean; files?: number }
+/** A question together with whose request it is. Without `use`, a person's. */
+type Asked = TextInput & { use?: KeyUse };
 /** Who hears right before a try leaves, and when it did not leave after all. */
-type Checks = Pick<TextInput, 'still' | 'unsent' | 'pictures'>;
+type Checks = Pick<Asked, 'still' | 'unsent' | 'pictures' | 'use'>;
 
 export function llmGenerator(provider: LlmProvider, secrets: KeySource, baseFetch?: Fetch): Generator {
   const host = new URL(provider.baseURL).host;
@@ -145,11 +147,11 @@ export function llmGenerator(provider: LlmProvider, secrets: KeySource, baseFetc
    * was prepared gets nothing. This is the only way out, so it also covers a request the SDK sends by itself, as it
    * does when Google ends a reply before it is complete. `sent` is shared by every try of one request.
    */
-  function guard(apiKey: string, { still, unsent, pictures }: Checks, fetcher: Fetch, sent: Sent) {
+  function guard(apiKey: string, { still, unsent, pictures, use }: Checks, fetcher: Fetch, sent: Sent) {
     const guarded: { fetcher: Fetch; refusal?: LumenError } = {
       fetcher: async (request, init) => {
         try {
-          if (!secrets.isCurrent(provider.secret, apiKey)) throw keyChanged();
+          if (!secrets.isCurrent(provider.secret, apiKey, use)) throw keyChanged();
           still?.();
         } catch (error) {
           // An earlier try left and may have cost money, so this is no longer "nothing was sent".
@@ -187,10 +189,13 @@ export function llmGenerator(provider: LlmProvider, secrets: KeySource, baseFetc
   /** A plain text answer, such as one about the user's records. */
   const prepareText = async (model: string, use?: KeyUse) => {
     const apiKey = await key(model, use);
-    const ask = (input: TextInput, round?: Round) => input.onDelta ? streamAnswer(apiKey, model, input, input.onDelta, false, round?.sent, round) : wholeAnswer(apiKey, model, input, false, baseFetch, round?.sent, round);
+    const ask = (text: TextInput, round?: Round) => {
+      const input = { ...text, use };
+      return input.onDelta ? streamAnswer(apiKey, model, input, input.onDelta, false, round?.sent, round) : wholeAnswer(apiKey, model, input, false, baseFetch, round?.sent, round);
+    };
     return (input: TextInput) => input.lookups ? answerInRounds(apiKey, input, input.lookups, (round, counted) => ask(counted, round),
       // Gemini at times ends without a word after its lookups.
-      provider.id === 'google') : ask(input);
+      { onceMore: provider.id === 'google', ...(holdsFile(input.pictures) && { sends: fileSends(provider.id) }) }) : ask(input);
   };
   /**
    * `plainly` leaves out the longer reply, the lower effort and what helps a chat to be read again, for a model that
@@ -244,7 +249,7 @@ export function llmGenerator(provider: LlmProvider, secrets: KeySource, baseFetc
     if (!input.onSummary || !summaryOptions(provider.id, model)) return;
     if (!containsSecret(summary, apiKey)) input.onSummary(summary, reasoningTokens);
   }
-  async function wholeAnswer(apiKey: string, model: string, input: TextInput, plainly = false, fetchOverride = baseFetch, sent: Sent = { left: false }, round?: Round): Promise<string> {
+  async function wholeAnswer(apiKey: string, model: string, input: Asked, plainly = false, fetchOverride = baseFetch, sent: Sent = { left: false }, round?: Round): Promise<string> {
     const { request, canAskPlainly } = answerRequest(apiKey, model, input, plainly, round);
     const guarded = ordinary(apiKey, input, fetchOverride, sent);
     let ended: LanguageModelUsage | undefined;
@@ -268,7 +273,7 @@ export function llmGenerator(provider: LlmProvider, secrets: KeySource, baseFetc
       throw toProviderError(error);
     }
   }
-  async function streamAnswer(apiKey: string, model: string, input: TextInput, onDelta: (text: string) => void, plainly = false, sent: Sent = { left: false }, round?: Round): Promise<string> {
+  async function streamAnswer(apiKey: string, model: string, input: Asked, onDelta: (text: string) => void, plainly = false, sent: Sent = { left: false }, round?: Round): Promise<string> {
     const { request, canAskPlainly } = answerRequest(apiKey, model, input, plainly, round);
     const refused = watchStreaming();
     const guarded = guard(apiKey, input, refused.fetcher, sent);
@@ -373,9 +378,9 @@ export function llmGenerator(provider: LlmProvider, secrets: KeySource, baseFetc
     return text;
 
     function reportUsage() {
-      // After a refusal here nothing more left, so every request came to its end.
-      const seen = counts.used(guarded.refusal !== undefined);
-      input.onUsage?.(usage ? { ...usage, inputTokens: usage.inputTokens ?? seen.inputTokens } : seen);
+      // After a refusal here nothing more left, so every request came to its end, as with an answer that is complete.
+      const seen = counts.used(guarded.refusal !== undefined || usage !== undefined);
+      input.onUsage?.(usage ? { ...usage, inputTokens: usage.inputTokens ?? seen.inputTokens, requests: seen.requests } : seen);
     }
   }
   /** Notices a server that will not stream, and keeps the ordinary completion it may have sent instead. */

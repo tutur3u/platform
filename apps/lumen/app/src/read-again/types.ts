@@ -5,7 +5,8 @@ export interface AgainFile {
   name: string;
   /** The record that holds its text. */
   record: { id: string; collectionId: string };
-  kind: 'word' | 'sheet' | 'mail';
+  /** `pdf`: it has pages without text, which an older version could not read. */
+  kind: 'word' | 'sheet' | 'mail' | 'pdf';
   /** Its text holds dates with a time zone, which older versions wrote and moved by it. So they are wrong for certain. */
   dates?: true;
   /** Undo cannot bring all of its old text back: a record, and so its history, holds only the beginning of a long one. */
@@ -33,5 +34,5 @@ export const AGAIN_AT_ONCE = 20;
 
 /** What takes one new text back: the version from before, and the one that must still be the newest. */
 export interface AgainUndo { record: string; version: number; expect: number }
-/** `more`: files that still wait. `failed`: its new text could not be stored, so it has the old one. */
-export interface AgainDone { read: number; more: number; undo: AgainUndo[]; left: { name: string; why: 'edited' | 'away' | 'failed' }[] }
+/** `more`: files that still wait. `failed`: its new text could not be stored, so it has the old one. `same`: its pages without text hold no words. */
+export interface AgainDone { read: number; more: number; undo: AgainUndo[]; left: { name: string; why: 'edited' | 'away' | 'failed' | 'same' | 'cloud' }[] }

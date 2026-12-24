@@ -212,7 +212,7 @@ export function ChatWindowLog({ chat, to, scope, large, needsModel, empty, dropp
           {dropping}
         </OpenTagged></div></div>
       </div>
-      {scroll.away && (
+      {scroll.leads && (
         <Button type="button" size="sm" variant="outline" className="chat-latest" onClick={scroll.glideToEnd}>
           <ArrowDown aria-hidden="true" />{t('conversation.latest')}
         </Button>

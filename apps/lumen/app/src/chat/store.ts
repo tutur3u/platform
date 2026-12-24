@@ -354,9 +354,9 @@ export class ChatStore {
   tagsAgain = (...again: [sent: SentTag[] | undefined, question: string, turn: ChatTurn | undefined, scope: ChatScope]) => tagsAgain(this.store, ...again);
 
   /** Read when a page asks, so what was deleted since has no name in it. Of tags only the ids: the page asks for their names. */
-  sentAlong(page: PageRef | undefined, tagged = false, tags?: readonly SentTag[]): SentAlong {
+  sentAlong(page: PageRef | undefined, tagged = false, tags?: readonly SentTag[], time?: number): SentAlong {
     const chosen = tags && { tags: [...tags] };
-    if (page?.kind === 'files') return { files: pageUsed(this.store, { kind: 'files', records: page.ids, total: page.ids.length }), ...chosen };
+    if (page?.kind === 'files') return { files: pageUsed(this.store, { kind: 'files', records: page.ids, total: page.ids.length, time }), ...chosen };
     if (!tagged) return { ...chosen };
     const ids = page?.kind === 'selected' ? page.ids : page?.kind === 'record' ? [page.id] : [];
     return { tags: [...ids.map((id) => ({ type: 'record' as const, id })), ...tags ?? []] };

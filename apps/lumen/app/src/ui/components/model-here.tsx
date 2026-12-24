@@ -11,9 +11,11 @@ import type { FinderModel, Place } from '../../review/types';
 import { useI18n } from '../i18n';
 import { modelTitle } from '../lib/local-model-list';
 import { sourcePart } from '../lib/model-sources';
+import { groupBy } from '../lib/older-browsers';
 import { catalogQuery } from '../model-catalog-api';
 import { modelChoicesQuery, useKeepModel, useModelName } from '../model-choice-api';
 import { useSettingsNavigation } from '../settings-navigation';
+import { useClosed } from '../web-state';
 import { LoadingWord } from './loading';
 import { ProviderMark } from './provider-mark';
 
@@ -75,6 +77,7 @@ function Choices({ job, value, onChange, records, onClose }: Pick<ModelHereProps
   const id = useId();
   const nameOf = useModelName();
   const settings = useSettingsNavigation();
+  const closed = useClosed();
   const { data } = useQuery(modelChoicesQuery);
   // Whoever looks for a model may want one in the cloud, so the list is asked for now.
   useQuery(catalogQuery);
@@ -92,7 +95,7 @@ function Choices({ job, value, onChange, records, onClose }: Pick<ModelHereProps
   const words = typed.toLowerCase().split(/\s+/).filter(Boolean);
   const matches = (item: ReadyModel) => { const text = `${nameOf(item)} ${item.model} ${item.label}`.toLowerCase(); return words.every((word) => text.includes(word)); };
   const now = [value?.provider, usual?.provider];
-  const groups = [...Map.groupBy(data?.models.filter(matches) ?? [], (item) => item.provider).values()].map((models) => {
+  const groups = [...groupBy(data?.models.filter(matches) ?? [], (item) => item.provider).values()].map((models) => {
     const { provider, label, place } = models[0]!;
     const listed = words.length || whole === provider ? models : models.filter((item, index) => index < SHOWN || item.first || same(item, value));
     return { provider, label, place, models: listed, hidden: models.length - listed.length, elsewhere: place !== 'device' && now.some(Boolean) && !now.includes(provider) };
@@ -101,7 +104,7 @@ function Choices({ job, value, onChange, records, onClose }: Pick<ModelHereProps
   // A cloud can have a model nobody listed yet. The other jobs take listed ones only.
   const name = typed.trim();
   const others = (job === 'generate' || job === 'ask') && /^[\w./:@-]+$/.test(name) && !data?.models.some((item) => item.model === name)
-    ? [...new Map(data?.models.filter((item) => item.place === 'cloud').map((item) => [item.provider, item])).values()] : [];
+    ? [...new Map(data?.models.filter((item) => item.place === 'cloud' && !closed(item.provider)).map((item) => [item.provider, item])).values()] : [];
   return <>
     <Command shouldFilter={false} label={t('here.search')} defaultValue={value ? keyOf(value) : undefined} className="min-h-0 flex-1">
       <CommandInput data-saves-itself="" placeholder={t('app.find')} value={typed} onValueChange={setTyped} />
@@ -112,8 +115,9 @@ function Choices({ job, value, onChange, records, onClose }: Pick<ModelHereProps
           <div key={group.provider}>
             {group === first && <p className="mx-1 border-t px-2 pt-2 text-muted-foreground text-xs">{t(records ? 'here.new.records' : 'here.new.request')}</p>}
             <CommandGroup heading={<span className="flex items-center gap-1.5"><ProviderMark provider={group.provider} size={14} /><span className="min-w-0 flex-1 truncate">{group.label}</span><ModelPlace place={group.place} /></span>}>
+              {closed(group.provider) && <p className="px-2 pb-1 text-muted-foreground text-xs" data-web-kept>{t('webSwitch.kept')}</p>}
               {group.models.map((item) => (
-                <CommandItem key={item.model} value={keyOf(item)} title={item.model} onSelect={() => pick(item)}>
+                <CommandItem key={item.model} value={keyOf(item)} title={item.model} disabled={closed(item.provider)} onSelect={() => pick(item)}>
                   <Check aria-hidden="true" className={same(item, value) ? 'opacity-100' : 'opacity-0'} />
                   <span className="min-w-0 flex-1 truncate">{nameOf(item)}</span>
                   {same(item, usual) && <span className="shrink-0 text-muted-foreground text-xs">{t('here.usual')}</span>}
@@ -142,7 +146,7 @@ function Choices({ job, value, onChange, records, onClose }: Pick<ModelHereProps
     </Command>
     <div className="flex shrink-0 items-center gap-2 border-t px-3 py-2">
       {/* With a model picked already, this keeps that one. */}
-      <Switch id={id} aria-describedby={`${id}-once`} checked={keeping} disabled={keep.isPending} onCheckedChange={(on) => { setKeeping(on); if (on && value && !same(value, usual)) pick(value, true); }} />
+      <Switch id={id} aria-describedby={`${id}-once`} checked={keeping} disabled={keep.isPending || closed(value?.provider)} onCheckedChange={(on) => { setKeeping(on); if (on && value && !same(value, usual)) pick(value, true); }} />
       <div className="min-w-0"><label htmlFor={id} className="block text-sm">{t(`here.keep.${job}`)}</label><p id={`${id}-once`} className="text-muted-foreground text-xs">{t('here.once')}</p></div>
     </div>
   </>;

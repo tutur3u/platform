@@ -47,7 +47,7 @@ const notes = (count: number, folder = '') => Object.fromEntries(Array.from({ le
 test('every file and folder is counted once, also those that are passed over', async () => {
   const deep = `${Array.from({ length: 26 }, (_, i) => `d${i}`).join('/')}/`;
   const { root, id } = await connect('Harbour', {
-    'plan.md': 'The harbour opens in spring.', 'empty.md': '', 'photo.png': 'x', 'thing.xyz': 'x', 'broken.docx': 'not a document',
+    'plan.md': 'The harbour opens in spring.', 'empty.md': '', 'sound.mp3': 'x', 'thing.xyz': 'x', 'broken.docx': 'not a document',
     'work/one.md': 'One.', 'work/more/two.md': 'Two.', 'work/more/empty/': '',
     '.hidden.md': 'x', 'server.pem': 'x', 'node_modules/a/b.md': 'x', '.git/config': 'x', [deep]: '',
   });
@@ -57,14 +57,14 @@ test('every file and folder is counted once, also those that are passed over', a
     complete: true, folders: 1 + 3 + 24, files: 8, over: 0, hidden: 1, links: 0,
     own: { n: 2, names: ['.git', 'node_modules'] }, locked: { n: 0 }, deep: { n: 1 },
   });
-  expect(seen.files).toEqual({ done: 3, skipped: 4, failed: 1, missing: 0, cut: 0, waiting: 0 });
-  expect(seen.files.done + seen.files.skipped + seen.files.failed).toBe(seen.look!.files);
+  expect(seen.files).toEqual({ done: 3, skipped: 3, failed: 1, missing: 0, unneeded: 1, cut: 0, waiting: 0 });
+  expect(seen.files.done + seen.files.skipped + seen.files.failed + seen.files.unneeded).toBe(seen.look!.files);
   expect(seen.records).toBe(3);
   expect(Object.fromEntries(seen.reasons.map((item) => [item.reason, item.state]))).toEqual({
-    data_file_invalid: 'failed', data_empty_text: 'skipped', data_file_format: 'skipped', data_media_needs_setup: 'skipped', mind_secret: 'skipped',
+    data_file_invalid: 'failed', data_file_format: 'skipped', data_media_needs_setup: 'skipped', mind_secret: 'skipped',
   });
   expect(seen.folders).toEqual([
-    { name: '.', done: 1, skipped: 4, failed: 1, waiting: 0 }, { name: 'work', done: 2, skipped: 0, failed: 0, waiting: 0 },
+    { name: '.', done: 1, skipped: 3, failed: 1, waiting: 0 }, { name: 'work', done: 2, skipped: 0, failed: 0, waiting: 0 },
   ]);
   expect(seen.state).toBe('idle');
   expect(seen.latest).toHaveLength(3);
@@ -149,7 +149,7 @@ test('try again reads only what was asked for, and never brings back a record th
 });
 
 test('the list of files holds what each number counts, a page at a time', async () => {
-  const { id } = await connect('Harbour', { ...notes(60, 'work/'), 'Trà đá.md': 'Trà.', 'photo.png': 'x' });
+  const { id } = await connect('Harbour', { ...notes(60, 'work/'), 'Trà đá.md': 'Trà.', 'sound.mp3': 'x' });
   await scan();
   const first = await found(id, { folder: 'work' });
   expect(first).toMatchObject({ total: 60, next: 'work/note-049.md' });
@@ -159,7 +159,7 @@ test('the list of files holds what each number counts, a page at a time', async 
   expect(first.files[0]).toMatchObject({ state: 'done', reason: null, record: { title: 'note-000' } });
   expect((await found(id, { q: 'TRÀ ĐÁ'.normalize('NFD') })).files.map((file) => file.path)).toEqual(['Trà đá.md']);
   expect((await found(id, { folder: '.' })).total).toBe(2);
-  expect((await found(id, { state: 'skipped', reason: 'data_media_needs_setup' })).files).toMatchObject([{ path: 'photo.png', record: null }]);
+  expect((await found(id, { state: 'skipped', reason: 'data_media_needs_setup' })).files).toMatchObject([{ path: 'sound.mp3', record: null }]);
   expect((await found(id, { q: '%' })).total).toBe(0);
   await expect(found(id, { state: 'all' as never })).rejects.toThrow('invalid_request');
   // A deleted record is not shown with its file any more.
@@ -197,7 +197,7 @@ test('what the files turned into adds up from one step to the next', async () =>
   const [lena, omar] = app.store.createRecords('default-contacts', [{ name: 'Lena Ortiz' }, { name: 'Omar Haddad' }]);
   const { root, id } = await connect('Harbour', {
     'one.md': 'Talk with [[Lena Ortiz]] and [[Omar Haddad]].', 'two.txt': 'Call [[Lena Ortiz]] about [[one]].', 'three.md': 'Nobody.', 'gone.md': 'Old.',
-    'photo.png': 'x', 'plan.docx': 'damaged', 'costs.csv': 'oak,3', 'no-ending': 'x', 'removed.md': 'Bye.',
+    'sound.mp3': 'x', 'plan.docx': 'damaged', 'costs.csv': 'oak,3', 'no-ending': 'x', 'removed.md': 'Bye.',
   });
   await scan();
   rmSync(join(root, 'removed.md'));
@@ -205,7 +205,7 @@ test('what the files turned into adds up from one step to the next', async () =>
   app.store.deleteRecord((await found(id, { q: 'gone' })).files[0]!.record!.id);
   const [seen, all] = [await outcome(id), await report(id)];
   expect(Object.fromEntries(seen.kinds.map(({ kind, ...counts }) => [kind, counts]))).toEqual({
-    text: { done: 4, skipped: 0, failed: 0, waiting: 0 }, image: { done: 0, skipped: 1, failed: 0, waiting: 0 },
+    text: { done: 4, skipped: 0, failed: 0, waiting: 0 }, media: { done: 0, skipped: 1, failed: 0, waiting: 0 },
     word: { done: 0, skipped: 0, failed: 1, waiting: 0 }, sheet: { done: 1, skipped: 0, failed: 0, waiting: 0 }, other: { done: 0, skipped: 1, failed: 0, waiting: 0 },
   });
   // Every step holds as many files as the one before, and as the rest of the page.
@@ -239,7 +239,7 @@ test('only questions about records of these files are counted as open', async ()
 
 test('a source names its live records, and those of no other', async () => {
   const records = (id: string) => call<SourceRecords>('GET', `/api/mind/sources/${id}/records`);
-  const { id } = await connect('Harbour', { 'plan.md': 'Harbour plan.', 'old.md': 'Old plan.', 'photo.png': 'x' });
+  const { id } = await connect('Harbour', { 'plan.md': 'Harbour plan.', 'old.md': 'Old plan.', 'sound.mp3': 'x' });
   const other = await connect('Other', { 'note.md': 'Other note.' });
   await scan();
   const idOf = async (source: string, q: string) => (await found(source, { q })).files[0]!.record!.id;
@@ -293,7 +293,7 @@ const NONE = { added: 0, updated: 0, cut: 0, skipped: 0, failed: 0, missing: 0, 
 const later = () => app.store.db.query('UPDATE mind_events SET ts = ts - 60000').run();
 
 test('each look that found something new is listed with what it counted', async () => {
-  const { root, id } = await connect('Harbour', { 'one.md': 'One.', 'two.md': 'Two.', 'photo.png': 'x', 'broken.docx': 'x', 'long.md': 'word '.repeat(60_000) });
+  const { root, id } = await connect('Harbour', { 'one.md': 'One.', 'two.md': 'Two.', 'sound.mp3': 'x', 'broken.docx': 'x', 'long.md': 'word '.repeat(60_000) });
   await connect('Other', { 'else.md': 'Else.' });
   expect(await runs(id)).toEqual({ runs: [], more: false });
   await scan();
@@ -323,7 +323,7 @@ test('only the latest looks are listed, and the list says that there are more', 
 });
 
 test('Activity does not name a record that was deleted for good, nor its file', async () => {
-  const { root, id } = await connect('Harbour', { 'first.md': 'First.', 'photo.png': 'x' });
+  const { root, id } = await connect('Harbour', { 'first.md': 'First.', 'sound.mp3': 'x' });
   const erase = async (record: string) => {
     const { token } = await call<{ token: string }>('GET', `/api/records/${record}/erase`);
     await call('POST', `/api/records/${record}/erase`, { token, confirm: true });

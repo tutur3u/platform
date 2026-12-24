@@ -9,7 +9,11 @@ import { READER } from '../src/read-again/service';
  * raise `READER`, so that "Read again" finds the ones that were read before, and add a line here. Never change a line, except
  * while no build with that number has been given to anybody.
  */
-const GIVES: Record<number, string> = { 2: 'af835199560fc6ab146ecc75cfa0f4ecccaad91e00f72f416add2db6d329c127' };
+const GIVES: Record<number, string> = {
+  2: 'af835199560fc6ab146ecc75cfa0f4ecccaad91e00f72f416add2db6d329c127',
+  // The same for these. Pages with quoted values in the end of an element, or with odd remarks, are read in another way, and pictures and scanned pages are read too.
+  3: 'af835199560fc6ab146ecc75cfa0f4ecccaad91e00f72f416add2db6d329c127',
+};
 
 const lines = (...all: string[]) => all.join('\r\n');
 const about = ['From: Lan <lan@quay.example>', 'To: Minh <minh@quay.example>', 'Date: Wed, 11 Nov 2026 08:40:00 +0700'];

@@ -30,6 +30,9 @@ export function parseAccess(args: string[]): Access {
   }
 }
 
+/** The person did not let connected programs use a project that stays on this computer. */
+export const NOT_ALLOWED = 'programs_not_allowed';
+
 type Services = Pick<ReturnType<typeof openProject>, 'store' | 'generation' | 'audit'>;
 export interface Context extends Services {
   project: LocalProject;
@@ -71,6 +74,8 @@ export function bindProject(home: string, access: Access, withData: WithData, op
       try {
         signal.throwIfAborted();
         const { store, generation, audit } = app;
+        // Asked here, where every tool passes, and before anything is read. The project was opened for this call, so a change counts from the next one.
+        if (!store.shared!.programsMay) throw new LumenError(NOT_ALLOWED, 403, `The project “${project.name}” stays on this Mac, so connected programs may not use it. Only the person can allow that: in Lumen, open this project, then Settings, Models, “Let connected programs use this project”.`);
         return await run({
           store, generation, audit, project, workspace: workspace.name, access, signal,
           relationships: new RelationshipStore(store.db, store.links), studio: new Studio(store),

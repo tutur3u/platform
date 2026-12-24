@@ -124,7 +124,7 @@ function Listed({ kinds, records, onShow }: Parts) {
 }
 
 /** One number as a part of a whole. */
-export const Share = ({ value, of, tone = TONES.done, opacity = 1 }: { value: number; of: number; tone?: string; opacity?: number }) => (
+const Share = ({ value, of, tone = TONES.done, opacity = 1 }: { value: number; of: number; tone?: string; opacity?: number }) => (
   <svg aria-hidden="true" viewBox="0 0 1000 10" preserveAspectRatio="none" className="block h-2 w-full overflow-hidden rounded-full bg-muted">
     <rect width={Math.max(4, value / of * 1000)} height={10} fill={tone} opacity={opacity} />
   </svg>

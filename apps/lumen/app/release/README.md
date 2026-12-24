@@ -56,6 +56,12 @@ Keep that key off GitHub: installed copies refuse an update without its signatur
 even if someone else can change the release. Its public half is
 `desktop/release-key.json`.
 
+`release/notice.mjs` signs a notice for installed Mac apps with the same key. The app
+reads it from `releases.json` of `lumen-latest` when it looks for updates. The notice
+only names systems, an end date, a number and which of the app's own texts applies.
+It is a dry run until you pass `--write`, and it uploads nothing. Every release writes
+`releases.json` anew, so sign the notice again after publishing, with a higher number.
+
 The build writes one file with the licences of every package, font and program in
 Lumen, and About shows it. It stops when a package states no licence, one that is
 not on the list in `notices.ts`, or gives no text; `licences/` holds the texts that
@@ -67,6 +73,12 @@ again at the versions its sources name: `scripts/build/deps`, the crates of
 `cargo tree -p bun_runtime -e normal,no-proc-macro` for each system, the lock file in
 `src/node-fallbacks`, the projects in its `LICENSE.md`, and the notices at the top of
 its own files. Update `licences/bun.md`, a copy of that `LICENSE.md`, too.
+
+The program for the Mac is made from a copy of Bun that takes no settings from variables
+meant for Bun. `engine.ts` holds the table of what differs, and the build stops when Bun
+has another version than the table. For a new Bun, `bun tools/engine-places.ts` prints a
+new one on a Mac. A build on another system takes the Bun for the Mac from Bun's cache
+(`bun-darwin-aarch64-v1.4.4`), and stops if it is not there.
 
 To build locally with Bun 1.4.4:
 

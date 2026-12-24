@@ -34,6 +34,7 @@ export const enFiles = {
   'files.pdfsGo': 'The PDFs themselves go to {who}, with their pictures and everything saved in them.',
   'files.pdfRest': 'The others are too large together, so only their text goes.',
   'files.pdfWords': 'Only the text of a PDF is read here, not its pictures.',
+  'files.pdfScans': 'The text of a PDF includes the words Lumen reads on scanned pages, but not its pictures.',
   'files.pdfOther': '{name} can read the PDF itself.',
   'files.audioGoes': 'The recording itself goes to {who}, with everything saved in the file.',
   'files.audiosGo': 'The recordings themselves go to {who}, with everything saved in the files.',

@@ -36,6 +36,7 @@ export const viFiles: Record<keyof typeof enFiles, string> = {
   'files.pdfsGo': 'Chính các tệp PDF được gửi cho {who}, kèm hình và mọi thứ lưu trong đó.',
   'files.pdfRest': 'Các tệp còn lại quá lớn khi gộp chung, nên chỉ gửi phần chữ.',
   'files.pdfWords': 'Chỉ phần chữ của PDF được đọc, không gồm hình.',
+  'files.pdfScans': 'Phần chữ của PDF gồm cả chữ Lumen đọc từ các trang quét, nhưng không gồm hình.',
   'files.pdfOther': '{name} đọc được chính tệp PDF.',
   'files.audioGoes': 'Chính bản ghi âm được gửi cho {who}, kèm mọi thứ lưu trong tệp.',
   'files.audiosGo': 'Chính các bản ghi âm được gửi cho {who}, kèm mọi thứ lưu trong tệp.',

@@ -7,6 +7,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { ImportState } from '../../../mind/import-states';
 import { BY_HAND, type Source } from '../../../mind/types';
 import { ApiError } from '../../api';
+import { CodeQuestions } from '../../components/code-questions';
 import { DateText } from '../../components/date-text';
 import { ErrorState } from '../../components/error-state';
 import { RawDataView } from '../../components/raw-data-view';
@@ -50,6 +51,7 @@ export function SourcesView({ search }: { search: SourcesSearch }) {
       <section aria-label={t('ex.connected')} className="space-y-3">
         <SectionHead title={t('ex.connected')} />
         {query.data && <SourceIntake compact={connected.length > 0} dataset={search.collection} />}
+        <CodeQuestions />
         <UnreadFiles />
         <SampleOffer />
         {query.error ? <ErrorState error={query.error} onRetry={() => void query.refetch()} /> : !query.data ? <Skeleton className="h-64 w-full rounded-lg" /> : connected.length === 0

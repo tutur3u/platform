@@ -7,6 +7,7 @@ import type { Store, StoredRecord } from '../db/store';
 import { LumenError } from '../errors';
 import { localDay } from '../facts/dates';
 import { type AskBudget, renumbered } from '../generate/ask-context';
+import { uncited } from '../web/answer';
 import { offerOrder } from '../generate/ask-order';
 import { dayWords } from '../generate/in-words';
 import type { QuietTurns } from '../generate/quiet-turns';
@@ -66,7 +67,7 @@ function chatText(store: Store, id: string, most: number, { access, quiet, langu
   let room: number = most;
   for (const row of rows) {
     if ((known && !known.has(row.id)) || quiet.older(id, row.id) || access.elsewhere(`${row.question}\n${row.answer}`)) continue;
-    const answer = renumbered(row.answer, () => undefined);
+    const answer = uncited(renumbered(row.answer, () => undefined));
     const line = JSON.stringify({ asked: dayWords(localDay(row.at), language), question: redactStoredText(row.question.slice(0, CHATS.question)), answer: redactStoredText(answer.slice(0, CHATS.answer)) });
     if (line.length > room) { part = true; break; }
     part ||= row.question.length > CHATS.question || answer.length > CHATS.answer;

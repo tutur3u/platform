@@ -1,11 +1,13 @@
 import type { Store } from '../db/store';
 import type { ReadState } from './live-reads';
+import { askedCode } from './source-code';
 import type { Sources } from './sources';
 import type { FileState, SourceKind } from './types';
 
 /** How far Lumen is with one source, for a page that shows several. */
 export interface SourceReading {
   id: string;
+  name: string;
   state: ReadState;
   /** What the look found so far, or null before there is one. */
   folders: number | null;
@@ -13,6 +15,8 @@ export interface SourceReading {
   /** Files still to read. Null until the look is complete. */
   left: number | null;
   current: string | null;
+  /** Files with code in one that was just added, while the person has not said whether they are read. */
+  code: number;
 }
 export interface Reading { sources: SourceReading[]; /** Files of all sources together that could not be read, and folders that could not be opened. */ unread: number }
 
@@ -25,16 +29,16 @@ export interface UnreadSource {
   files: { path: string; state: FileState; reason: string }[];
 }
 
-/** A record the person deleted stays deleted. That is no file that could not be read. */
-export const UNREAD = "state IN ('failed', 'skipped') AND coalesce(reason, '') != 'mind_deleted'";
+/** A record the person deleted stays deleted, and code waits until they ask for it. Those are no files that could not be read. */
+export const UNREAD = "state IN ('failed', 'skipped') AND coalesce(reason, '') NOT IN ('mind_deleted', 'mind_code')";
 /** The sources files are added to by hand keep each of them in a folder of its own, so two can have one name. */
 const byHand = (path: string) => path.replace(/^[0-9a-f-]{36}\//, '');
 
-/** The files of a source that wait to be read again or are being read. Nobody can say yet that they could not be read. */
+/** The files of a source of which nobody says that they could not be read: they wait to be read again, are being read, or nobody has to read them. */
 export function unsettled(sources: Sources, id: string): ReadonlySet<string> {
   const pending = sources.live.get(id)?.pending ?? new Set<string>();
   const { open } = sources;
-  return open?.id === id && !pending.has(open.path) ? new Set([...pending, open.path]) : pending;
+  return new Set([...pending, ...sources.unneeded(id).keys(), ...(open?.id === id ? [open.path] : [])]);
 }
 
 /** Files that could not be read, and folders that could not be opened. A file that waits to be read again is not among them. */
@@ -54,12 +58,14 @@ export const filesRead = (store: Store, sources: Sources) => ({
 });
 
 export function readingOf(store: Store, sources: Sources): Reading {
-  const connected = sources.list().map(({ id, scannedAt, paused }): SourceReading => {
+  const connected = sources.list().map(({ id, name, scannedAt, paused }): SourceReading => {
     const live = sources.live.get(id);
     const seen = live && (live.looked || live.state === 'looking') ? live.look : null;
+    const counted = sources.toRead(id);
     return {
-      id, state: live?.state ?? (scannedAt === null && !paused ? 'waiting' : 'idle'),
-      folders: seen?.folders ?? null, files: seen ? seen.files - seen.over : null, left: live?.looked ? live.pending.size : null, current: live?.current ?? null,
+      id, name, state: live?.state ?? (scannedAt === null && !paused ? 'waiting' : 'idle'),
+      folders: seen?.folders ?? null, files: counted?.files ?? (seen ? seen.files - seen.over : null), left: counted?.left ?? null, current: live?.current ?? null,
+      code: paused ? 0 : askedCode(store, id, live?.pending),
     };
   });
   return { sources: connected, unread: unreadCount(store, sources) };

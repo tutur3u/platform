@@ -17,6 +17,7 @@ export const viAgain: Record<keyof typeof enAgain, string> = {
   'again.going': 'Đã đọc lại: {n} trên {all}',
   'again.done': 'Số tệp đã đọc lại: {n}',
   'again.left': 'Giữ nguyên: {n}.',
+  'again.cloud': 'Chỉ có trong iCloud nên chưa mở: {n}.',
   'again.failed': 'Không lưu được nên vẫn giữ nội dung cũ: {n}.',
   'again.back': 'Số phần chữ cũ đã đưa trở lại: {n}',
   'again.lost': 'Không hoàn tác được, vì đã thay đổi sau đó: {n}',

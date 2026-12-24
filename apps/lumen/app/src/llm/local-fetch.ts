@@ -30,7 +30,7 @@ export function localFetch(baseURL: string, base: Fetch = fetch, reply?: LocalRe
     } catch (error) {
       if (isStoppedHere(error)) throw error;
       // Lumen itself let no further try out. The library that asked would only say that the connection failed.
-      if (reply && error instanceof LumenError && error.code === 'reply_stopped') reply.cause = error.code;
+      if (reply && error instanceof LumenError && (error.code === 'reply_stopped' || error.code === 'web_ours')) reply.cause = error.code;
       const failure = new Error('Network request failed');
       if (error instanceof Error) failure.name = error.name;
       throw failure;

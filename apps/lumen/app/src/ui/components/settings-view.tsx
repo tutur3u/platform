@@ -19,6 +19,7 @@ import { MemoryPage, SkillsPage } from './studio';
 
 import { LANGUAGES, type Language, useI18n } from '../i18n';
 import { metaQuery } from '../queries';
+import { WebSettings } from './web-settings';
 import { WindowSetting } from './window-setting';
 import { ThemeSettings } from './theme-settings';
 import { ConversationSettings } from './conversation-settings';
@@ -59,6 +60,7 @@ export function SettingsView({ tab, part, onTabChange, onClose }: {
       {tab === 'memory' && <MemoryPage part={part} />}
       {tab === 'skills' && <SkillsPage part={part} />}
       {tab === 'retrieval' && <Suspense fallback={<Loading />}><RetrievalSettings /></Suspense>}
+      {tab === 'web' && <WebSettings />}
       {tab === 'datasets' && <DatasetsSettings />}
       {tab === 'data' && <><DataSection /><DeletedRecords /><RetentionSettings open={part === 'retention'} /><PrivacySection /></>}
       </SettingsPage>

@@ -20,6 +20,7 @@ import { toldBy, useGoes } from '../lib/files-go';
 import { useWindowModel } from '../lib/window-model';
 import { useWindowSize } from '../lib/window-size';
 import { useSettingsNavigation } from '../settings-navigation';
+import { useClosed } from '../web-state';
 import { giveBack, setQuote, showChat, useAddingScope, useKeptModel, useWindowChat, WINDOW, type WindowItem } from '../window-chat';
 import { AddingIntro } from './adding-chat';
 import { usePickSource, useTakeDropped } from './source-intake';
@@ -39,6 +40,7 @@ import { preloadMarkdown } from './markdown';
 import { FilesRow } from './files/chat-file';
 import { FolderQuestion } from './folder-question';
 import { ModelChoices } from './model-choices';
+import { WebKept, WebSwitch } from './web-switch';
 import { PageChip, usePageInUse } from './page-chip';
 import { ReadingBar } from './reading-bar';
 import { shortcutText } from './shortcuts-section';
@@ -46,6 +48,7 @@ import './chat.css';
 import './conversation.css';
 import './chat-window.css';
 import './chat-large.css';
+import './chat-spot.css';
 
 /** The most a note takes; a question has a shorter limit of its own. */
 const MOST = 20_000;
@@ -76,6 +79,7 @@ export function CaptureBubble() {
   // Without a chooser on this computer, Sources takes the path of a folder instead.
   useEffect(() => { if (typing) void navigate({ to: '/explorer/sources' }); }, [typing, navigate]);
   const target = useWindowModel(useKeptModel());
+  const closed = useClosed();
   const { current } = target;
   const needsModel = current.state === 'none' || current.state === 'unavailable';
   const answers = current.state === 'ready' ? { provider: current.provider, model: current.model } : { model: '' };
@@ -252,9 +256,9 @@ export function CaptureBubble() {
     // Never from under somebody's focus or a file on its way to it.
     const hidden = spare && !focused && !over;
     return (
-      <button ref={button} type="button" data-stays="" {...drop} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onClick={() => openSmall()} aria-label={label} title={label} aria-expanded={false}
-        className={`fixed right-4 bottom-4 ${layer} grid size-12 place-content-center rounded-full bg-primary text-primary-foreground shadow-lg transition-[scale,opacity,visibility] hover:scale-105 motion-reduce:transition-none ${over ? 'scale-110' : ''} ${hidden ? 'invisible opacity-0' : ''}`}>
-        {busy ? <TypingDots /> : <Sparkles aria-hidden="true" className="size-5" />}
+      <button ref={button} type="button" data-stays="" {...drop} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onClick={() => openSmall()} aria-label={label} title={label} aria-expanded={false} data-floating={mapFull || undefined}
+        className={`chat-button fixed right-4 bottom-4 ${layer} grid size-12 place-content-center rounded-full bg-primary text-primary-foreground shadow-lg transition-[scale,opacity,visibility] hover:scale-105 motion-reduce:transition-none ${over ? 'scale-110' : ''} ${hidden ? 'invisible opacity-0' : ''}`}>
+        <span className="chat-button-row">{busy ? <TypingDots /> : <Sparkles aria-hidden="true" className="size-5 shrink-0" />}<span aria-hidden="true" className="chat-button-label">{t('bubble.open')}</span></span>
         {unseen && <span aria-hidden="true" className="absolute top-0 right-0 size-3 rounded-full border-2 border-background bg-info" />}
       </button>
     );
@@ -286,7 +290,7 @@ export function CaptureBubble() {
       <header className="chat-window-head">
         {large && !beside && <Button ref={lister} {...tool} aria-expanded={list} aria-controls={list ? `${id}-earlier` : undefined} aria-label={t('large.earlier')} title={t('large.earlier')} onClick={() => setListed(!list)}><MessagesSquare aria-hidden="true" /></Button>}
         <h2 className={beside ? 'chat-large-title' : 'sr-only'} title={detail?.thread.title || undefined}>{large ? detail?.thread.title || t('bubble.new') : t('bubble.title')}</h2>
-        {target.provider && target.providers.includes(target.provider) ? <ChatModel id={`${id}-model`} provider={target.provider} model={target.model} disabled={busy} onChoose={choose} />
+        {target.provider && target.providers.includes(target.provider) ? <><ChatModel id={`${id}-model`} provider={target.provider} model={target.model} disabled={busy} onChoose={choose} /><WebSwitch provider={target.provider} model={target.model} scope={scope ?? willRead} disabled={busy} /></>
           : <p className="mr-auto min-w-0 truncate pl-2 text-muted-foreground">{needsModel && t('bubble.noModel')}</p>}
         {(items.length > 0 || earlier) && !beside && <Button {...tool} disabled={busy && !large} aria-label={t('bubble.new')} title={`${t('bubble.new')} (${shortcutText(newChatKeys().keys)})`} aria-keyshortcuts={newChatKeys().aria} onClick={start}><Plus aria-hidden="true" /></Button>}
         {large && asked && !phone && <Button {...tool} aria-label={t('bubble.full')} title={t('bubble.full')} onClick={toPage}><ArrowUpRight aria-hidden="true" /></Button>}
@@ -315,6 +319,7 @@ export function CaptureBubble() {
       {added.length || reading ? <FilesRow files={added} reading={reading} provider={answers.provider} model={answers.model || undefined} blocked={blocked} onRemove={(file) => { setBubbleFiles(added.filter((item) => item !== file)); input.current?.focus(); }}
         back={{ draft, room: added.length > 1 || quote ? questionRoom(quote) : MOST, write: (text, next) => { writeWith(text, next); input.current?.focus(); } }} />
         : <PageChip shown={behind} />}
+      <WebKept provider={answers.provider?.id} />
       <div className="chat-window-write">
         {quote && <ComposerContext label={t('conversation.replyingTo')} text={quote} clearLabel={t('conversation.cancelReply')} onClear={cancelReply} />}
         <Button type="button" size="icon" variant="ghost" className="size-9 shrink-0" aria-label={t('bubble.attach')} title={t('bubble.attach')} onClick={() => files.current?.click()}><Paperclip aria-hidden="true" /></Button>
@@ -322,7 +327,7 @@ export function CaptureBubble() {
         <ChatInput ref={input} formId={formId} value={draft} room={room} files={added} tags={chosen} onTags={setBubbleTags} scope={scope ?? willRead} chat={chat.thread} onWrite={writeWith} followUp={false} label={t('bubble.placeholder')} onChange={setBubbleDraft} onFiles={attach} onSend={submit} onNew={startWith} onEscape={quote ? cancelReply : undefined} />
         {adds && <Button key="add" type="submit" form={formId} size="icon" variant="secondary" className="size-9 shrink-0" aria-label={t('conversation.addMore')} title={t('conversation.addMore')}><ArrowUp aria-hidden="true" /></Button>}
         {chat.stoppable ? <Button key="stop" type="button" size="icon" className="chat-submit size-9 shrink-0" aria-label={stop} title={stop} onClick={() => { input.current?.focus(); chat.stop(); }}><Square aria-hidden="true" className="fill-current" /></Button>
-          : <Button key="send" type="submit" form={formId} size="icon" className="chat-submit size-9 shrink-0" disabled={!sendable} aria-label={t('bubble.send')} title={t('bubble.send')}><ArrowUp aria-hidden="true" /></Button>}
+          : <Button key="send" type="submit" form={formId} size="icon" className="chat-submit size-9 shrink-0" disabled={!sendable || closed(answers.provider?.id)} aria-label={t('bubble.send')} title={t('bubble.send')}><ArrowUp aria-hidden="true" /></Button>}
       </div>
     </section>
   </>);

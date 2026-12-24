@@ -46,11 +46,13 @@ const sendSchema = z.object({
   tagged: z.boolean().optional(),
   /** What the person tagged with @: ids, and where they stand in the question. */
   tags: tagsSchema.optional(),
-  /** Who gets the pictures among the files, as it stood above Send. Not kept, so asking again never sends them by itself. */
-  pictures: z.strictObject({ provider: z.string().min(1).max(120), model: z.string().min(1).max(200), place: z.enum(['device', 'network', 'cloud']), whole: z.array(z.string().min(1).max(100)).max(FILE_LIMITS.files).optional(),
+  /** Who gets the pictures among the files, as it stood above Send, and which files these are. Without a model only words go. Not kept, so asking again never sends them by itself. */
+  pictures: z.strictObject({ provider: z.string().min(1).max(120).optional(), model: z.string().min(1).max(200).optional(), place: z.enum(['device', 'network', 'cloud']).optional(), whole: z.array(z.string().min(1).max(100)).max(FILE_LIMITS.files).optional(),
     originals: z.record(z.string().min(1).max(100), z.string().min(1).max(100)).refine((all) => Object.keys(all).length <= FILE_LIMITS.files).optional() }).optional(),
   /** Whether every word was typed. The card for a text that was pasted, dictated or filled in says so. */
   typed: z.boolean().optional(),
+  /** Some of the words were dictated. They count as the person's own for a change, but not for what leaves to the web. */
+  dictated: z.boolean().optional(),
   /** What was chosen on the card of the message before. The question says the same in words. */
   answers: picksSchema.optional(),
   /** Whether the page shows a short first message while the answer is written. That is one more request. A question with anything tagged has none: it goes with all of it or not at all, and that is only known once the answer is asked for. An answer to a card has none either: most of it is a model's words. */
@@ -149,6 +151,7 @@ export function chatRoutes(store: ChatStore, generation: GenerationService, audi
         if (index < 0) throw new LumenError('chat_stale', 409);
         if (index >= 300) throw new LumenError('chat_limit', 409);
         const { page, tagged, after } = pageAgain(input.data, question, turns[index]);
+        const came = Date.now();
         // The same message asked again keeps what it says about the card.
         const asks = turns[index - 1] && cards.has(turns[index - 1]!.id) ? turns[index - 1] : undefined;
         const again = turns[index]?.question === redactStoredText(question) ? turns[index]?.activity?.answers : undefined;
@@ -163,11 +166,13 @@ export function chatRoutes(store: ChatStore, generation: GenerationService, audi
         // An answer to a card is only what was chosen or written on it. Nothing tagged goes along, whoever sends it.
         if (answers && (tagged || tags?.length)) throw new LumenError('invalid_request');
         const learningMode = store.learningMode();
+        // For the web only what was typed counts: no dictation and no words of a card. The same words asked again keep what is stored about them.
+        const typed = !answers && ((input.data.typed === true && !input.data.dictated) || (turns[index]?.question === redactStoredText(question) && turns[index]?.activity?.typed === true));
         const sent = changes?.sending(input.data.typed === true && !answers, chosen, locale === 'vi', linked);
         return runs.start({
           chat: id, run: input.data.run ?? randomUUID(), local: generation.describe(provider)?.local ?? false, question, provider, model, mode: input.data.thinking,
           replace, latest: observed.latest, draft: !turns.length, record: input.data.record, untagged: input.data.tagged === false || undefined, answers,
-          erasures, along: () => store.sentAlong(page, tagged, tags),
+          erasures, along: () => store.sentAlong(page, tagged, tags, came),
         }, async (signal, send) => {
           try {
             const before = store.afterWait(id, observed, erasures, answers && asks!.id);
@@ -176,7 +181,7 @@ export function chatRoutes(store: ChatStore, generation: GenerationService, audi
               (text, kind) => send({ type: 'thinking', text, kind }), Date.now, (now) => send({ type: 'now', ...now }));
             const result = await generation.ask({
               trace,
-              provider, model, chosen, question, names, written, locale, turns: before.slice(0, index), threadId: id,
+              provider, model, chosen, question, typed, names, written, locale, turns: before.slice(0, index), threadId: id,
               observed, linked, page, tagged, tags, ...(told && from && { pictures: (asked, stop) => from.load(page, told, asked, stop) }),
               onStart: () => send({ type: 'read' }),
               onDelta: (text) => send({ type: 'delta', text }),
@@ -185,7 +190,9 @@ export function chatRoutes(store: ChatStore, generation: GenerationService, audi
             }, signal);
             signal.throwIfAborted();
             if (!result.answer.trim()) throw new LumenError('generation_empty', 502);
-            trace.activity.page = after(trace.activity.page);
+            const note = after(trace.activity.page);
+            trace.activity.page = note?.kind === 'files' ? { ...note, time: came } : note;
+            if (typed) trace.activity.typed = true;
             if (answers) trace.activity.answers = answers;
             trace.mark('citations', result.sources.length);
             trace.mark('complete');

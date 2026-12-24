@@ -113,7 +113,8 @@ export class ProjectKeys {
     return this.of(provider) === store ? value : store === this.own ? this.shared.get(provider, use) : this.own.get(provider, use);
   }
 
-  isCurrent(provider: string, value: string) { return this.allowed && !this.lost(provider) && this.of(provider).isCurrent(provider, value); }
+  /** `use` goes on to the store: background work is refused there once the person stopped allowing the key. */
+  isCurrent(provider: string, value: string, use?: KeyUse) { return this.allowed && !this.lost(provider) && this.of(provider).isCurrent(provider, value, use); }
   async has(provider: string) { return this.allowed && !this.lost(provider) && this.of(provider).has(provider); }
 
   async status() {
@@ -131,7 +132,7 @@ type Status = Awaited<ReturnType<SecretStore['status']>>;
 /** No key is named where nobody can tell which ones there are. */
 const unknown = (status: Status): Status => ({ ...status, slots: 'ok',
   keys: status.keys.map(({ name, label }) => ({ name, label, set: false, pending: false, removal: null, otherFolder: null })),
-  providers: status.providers.map(({ name, label }) => ({ name, label, active: null, access: null, slots: [] })) });
+  providers: status.providers.map(({ name, label }) => ({ name, label, active: null, access: null, background: null, slots: [] })) });
 
 /** What asks for keys: a project's, or one store of them. */
 export type KeySource = Pick<SecretStore, 'get' | 'isCurrent' | 'has' | 'of' | 'allowed' | 'definitions'>;

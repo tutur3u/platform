@@ -1,5 +1,8 @@
 import { expect, test } from 'bun:test';
-import { isStray } from '../src/ui/lib/grow';
+import { isGone, isStray } from '../src/ui/lib/grow';
+import { browserPage } from './browser-page';
+
+const { document } = browserPage();
 
 const press = (at: number, x = 100, y = 100) => ({ at, x, y });
 
@@ -28,4 +31,18 @@ test('every other press is meant', () => {
   // Not on something that opened, or the first press of all.
   expect(isStray(press(0), press(90), undefined)).toBe(false);
   expect(isStray(undefined, press(90), 20)).toBe(false);
+});
+
+test('a closed choice in an open dialog does not make the dialog gone', () => {
+  const place = document.createElement('div');
+  document.body.append(place);
+  const first = (html: string) => { place.innerHTML = html; return place.firstElementChild!; };
+  expect(isGone(first('<div data-slot="dialog-content" data-state="open"><button data-state="closed">30 days</button></div>'))).toBe(false);
+  expect(isGone(first('<div data-slot="dialog-content" data-state="closed"><button data-state="closed">30 days</button></div>'))).toBe(true);
+  // Around a menu, only what stands in the wrapper knows that it closed.
+  expect(isGone(first('<div data-radix-popper-content-wrapper=""><div role="menu" data-state="open"></div></div>'))).toBe(false);
+  const menu = first('<div data-radix-popper-content-wrapper=""><div role="menu" data-state="closed"></div></div>');
+  expect(isGone(menu)).toBe(true);
+  place.remove();
+  expect(isGone(first('<div data-slot="dialog-content" data-state="open"></div>'))).toBe(true);
 });

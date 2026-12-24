@@ -27,8 +27,9 @@ export const isStray = (first: Press | undefined, now: Press, opened: number | u
 interface Source { element?: Element; x: number; y: number }
 let pressed: (Source & { at: number }) | undefined;
 const sources = new WeakMap<Element, Source>();
-/** It still fades, but a press goes through it already. */
-const isGone = (over: Element) => !over.isConnected || over.matches('[data-state="closed"]') || over.querySelector(':scope > [data-state="closed"]') !== null;
+/** It still fades, but a press goes through it already. Around a menu it is what stands in the wrapper that says so. In a dialog that can be a choice that is closed. */
+export const isGone = (over: Element) => !over.isConnected || over.matches('[data-state="closed"]')
+  || (over.matches('[data-radix-popper-content-wrapper]') && [...over.children].some((child) => child.matches('[data-state="closed"]')));
 /** When each of them came in. */
 const since = new WeakMap<Element, number>();
 

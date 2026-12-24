@@ -28,6 +28,8 @@ import { enChat } from './en-chat';
 import { enStudio } from './en-studio';
 import { enBuiltInSkills } from './en-built-in-skills';
 import { enActivity } from './en-activity';
+import { enWeb } from './en-web';
+import { enWebSwitch } from './en-web-switch';
 import { enLearning } from './en-learning';
 import { enAsks } from './en-asks';
 import { enChanges } from './en-changes';
@@ -47,6 +49,7 @@ import { enGraph } from './en-graph';
 import { enIdentity } from './en-identity';
 import { enProfile } from './en-profile';
 import { enAbout } from './en-about';
+import { enMoved } from './moved';
 import { enGuide } from './en-guide';
 import { enStart } from './en-start';
 import { enSamples } from './en-samples';
@@ -65,7 +68,7 @@ import { enTransfer } from './en-transfer';
 import { enLogs } from './en-logs';
 
 export const en = {
-  ...enAbout, ...enGuide, ...enStart,
+  ...enAbout, ...enMoved, ...enGuide, ...enStart,
   ...enSamples,
   ...enPacks,
   'changes.title': 'What’s new',
@@ -101,6 +104,8 @@ export const en = {
   ...enStudio,
   ...enBuiltInSkills,
   ...enActivity,
+  ...enWeb,
+  ...enWebSwitch,
   ...enLearning,
   ...enAsks,
   ...enChanges,

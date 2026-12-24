@@ -23,7 +23,7 @@ import { TypingDots } from './conversation-pending';
 import { useAnswering, useUnread } from './conversation-session';
 import { shortcutText } from './shortcuts-section';
 import { SidebarFoot } from './sidebar-foot';
-import { IconAction, isMac, RailTip, rowColumns, rowGrid, rowInteractive, SidebarAction, SidebarHeader, slotIcon } from './sidebar-parts';
+import { IconAction, isMac, RailTip, rowColumns, rowGrid, rowInteractive, SidebarAction, SidebarHeader, SidebarLine, slotIcon } from './sidebar-parts';
 
 /** Starts a thread and opens it; shared by the sidebar and the empty Chat page. */
 export function useCreateChat() {
@@ -80,6 +80,7 @@ export function ChatSidebar({
           <MessageSquarePlus className={slotIcon} aria-hidden="true" />
         </SidebarAction>
       </div>
+      {!compact && <SidebarLine />}
       {!compact && <div data-sidebar-action="chats" tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none"><ThreadList thread={thread} query="" onNavigate={onNavigate} /></div>}
       <div className="mt-auto space-y-0.5">
         {compact && (

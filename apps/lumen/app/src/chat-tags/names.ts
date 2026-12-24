@@ -31,10 +31,13 @@ export function withoutTagged(store: Store, asked: readonly Asked[]): string[] {
   });
 }
 
-/** One stored question by itself, without the names of what was tagged for it. An answer to a card is only what the person wrote there: the rest is words of an answer. */
+/**
+ * One stored question by itself, without the names of what was tagged for it. An answer to a card is only what the person
+ * wrote there: the rest is words of an answer. So are quoted lines, which go last, as the places of the tags count them.
+ */
 export function ownWords(store: Store, question: string, stored: string | null) {
   let activity: ChatActivity | undefined;
   let own = question;
   try { activity = JSON.parse(stored ?? 'null') ?? undefined; own = writtenIn({ question, activity }); } catch { /* A damaged note has no tags. */ }
-  return redactStoredText(withoutTagged(store, [{ question: own, activity }])[0]!);
+  return redactStoredText(withoutTagged(store, [{ question: own, activity }])[0]!.replace(/^[^\S\n]*>[^\n]*(?:\n|$)/gm, '').trim());
 }

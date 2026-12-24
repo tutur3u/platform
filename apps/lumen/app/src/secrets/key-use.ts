@@ -28,7 +28,7 @@ export function waitsForKey(source: KeySource, provider: string) {
     const name = store.inUse(provider);
     if (!name) return false;
     const access = store.accessOf(name);
-    return (store.removals()?.has(name) ?? true) || (access !== null && access !== 'read');
+    return (store.removals()?.has(name) ?? true) || (access !== null && store.background.waits(name));
   } catch {
     return false;
   }

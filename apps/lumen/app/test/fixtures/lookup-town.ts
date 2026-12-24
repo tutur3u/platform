@@ -30,8 +30,14 @@ export interface Options {
   asShipped?: boolean;
   /** Also ask whether a message wants a change. That is a request of its own, so it is off where requests are counted. */
   changes?: boolean;
+  /** Answers in place of Firecrawl. Without it, nothing may go there. */
+  web?: (path: string, body: Body, key: string | null, signal: AbortSignal, init: RequestInit) => Response | Promise<Response>;
+  /** Hears of every address before anything answers, and of every name that is looked up. */
+  heard?: (what: 'request' | 'name', host: string) => void;
   /** More about each model in the list, such as its prices. */
   model?: Partial<CatalogModel>;
+  /** The web in the chat works on a Mac only. The tests run on every system. */
+  platform?: string;
 }
 
 /** An invented harbour town with far more records than one question takes along. */
@@ -45,13 +51,16 @@ export async function town(provider: string, replies: Reply[], options: Options 
     return Number(/\[(\d+)\]/.exec(line)![1]);
   };
   const fetcher: Fetch = async (input, init = {}) => {
-    if (new URL(String(input instanceof Request ? input.url : input)).host !== WIRE[provider]!.host) throw new TypeError('no other network');
+    const url = new URL(String(input instanceof Request ? input.url : input));
+    options.heard?.('request', url.host);
+    if (options.web && url.host === 'api.firecrawl.dev') return options.web(url.pathname, JSON.parse(String(init.body)) as Body, new Headers(init.headers).get('authorization'), init.signal!, init);
+    if (url.host !== WIRE[provider]!.host) throw new TypeError('no other network');
     calls.push({ body: JSON.parse(String(init.body)) as Body, signal: init.signal!, sent: sentAs(input, init) });
     const reply = replies[Math.min(calls.length, replies.length) - 1]!;
     return reply(calls.at(-1)!, numberOf, calls.length);
   };
   writeFileSync(join(temporary.home, 'model-catalog.json'), JSON.stringify({ updatedAt: Date.now(), models: PRICED.map((model) => ({ ...model, ...options.model, capabilities: [...(options.tools === false ? [] : ['tool-use']), 'vision', 'file-input'] })) }));
-  const app = openApp(temporary.home, { keychain: memoryKeychain(), fetch: fetcher, localFetch: async () => { throw new TypeError('refused'); }, logsPath: ':memory:', ...(options.asShipped ? {} : { lookUp: PROVIDERS }) });
+  const app = openApp(temporary.home, { platform: options.platform ?? 'darwin', keychain: memoryKeychain(), fetch: fetcher, localFetch: async (input) => { options.heard?.('request', new URL(String(input instanceof Request ? input.url : input)).host); throw new TypeError('refused'); }, logsPath: ':memory:', resolve: async (host) => { options.heard?.('name', host); return host.endsWith('-press.com') ? [{ address: '93.184.215.14', family: 4 }] : []; }, ...(options.asShipped ? {} : { lookUp: PROVIDERS }) });
   cleanup.push(temporary.cleanup, app.close);
   await app.secrets.set(provider, options.key ?? canaryKey());
   const { store } = app;

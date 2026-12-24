@@ -20,7 +20,7 @@
 }
 .search-rows li[data-child] { padding-inline-start: 1.25rem; }
 .search-rows li[data-note] { align-items: flex-start; line-height: 1.4; }
-.search-rows li[data-note] .search-words { white-space: normal; }
+.search-rows li[data-note] .search-words { white-space: normal; overflow-wrap: anywhere; }
 /* One turning circle is enough, and that is the one of the step above. */
 .search-rows .step-mark[data-state='running'] { color: inherit; }
 .search-rows .step-mark[data-state='running']::before { content: none; }

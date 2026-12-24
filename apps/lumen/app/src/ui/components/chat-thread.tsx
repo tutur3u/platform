@@ -417,7 +417,7 @@ export function ChatThreadView({ detail }: { detail: ChatDetail }) {
                 onEdit={own ? edit : undefined} onDiscard={() => { keepFocus(); discard(message); }} />;
             })}
             {active && <LiveTurn key={active.id} session={session} foldAt={foldAt} buttons={2} onJump={backFrom(active.question)} />}
-            {latestTurn && !failures.length && !busy && !talk.open && !full && !draft.editing && <NextQuestions key={latestTurn.id} turn={latestTurn} scope={thread.scope} onChoose={choose} onShow={scroll.leave} />}
+            {latestTurn && !failures.length && !busy && !talk.open && !full && !draft.editing && <NextQuestions key={latestTurn.id} turn={latestTurn} scope={thread.scope} onChoose={choose} onShow={(section) => scroll.leave(section, Boolean(draft.text))} />}
             {!turns.length && !failures.length && !busy && !talk.on && (
               <EmptyConversation scope={thread.scope} linked={thread.linked} answers={{ provider, model }} onChoose={choose} onAdd={() => setCapture({})}
                 onSetup={providers.length || meta.isPending ? undefined : () => settings.open('models', 'ask')} />
@@ -434,7 +434,7 @@ export function ChatThreadView({ detail }: { detail: ChatDetail }) {
             if (event.detail) keepFocus();
             else page.current?.querySelector<HTMLElement>('[data-next-questions] button')?.focus({ preventScroll: true });
           }}><ArrowDown aria-hidden="true" />{t('ask.data.below')}</Button>
-        ) : scroll.away && (
+        ) : scroll.leads && (
           <Button type="button" size="sm" variant="outline" className="chat-latest" onClick={() => { keepFocus(); scroll.glideToEnd(); }}>
             <ArrowDown aria-hidden="true" />{t(unseenReply ? 'conversation.newReply' : 'conversation.latest')}
           </Button>

@@ -12,6 +12,7 @@ import { briefView, olderSteps, subjects } from './brief';
 import { connectedIds, flows, linkTotals } from './connections';
 import { openWork, workDays } from './open-work';
 import { Profiles } from './profile';
+import { UNNEEDED_ROW } from './not-needed';
 import { IS_CUT } from './read-share';
 import { overlap, phrases, plainWords, termSet } from './terms';
 import { ORGANIZATIONS } from '../profile/types';
@@ -89,7 +90,7 @@ export function totals(store: Store) {
 /** How much of the workspace Lumen has read and connected. Each part is a plain share, so it can be explained. */
 export function understanding(store: Store, profile: number, count = totals(store)) {
   const files = store.db.query(`SELECT count(*) AS n, coalesce(sum(state = 'done' AND NOT ${IS_CUT}), 0) AS done
-    FROM mind_files WHERE state != 'missing'`).get() as { n: number; done: number };
+    FROM mind_files WHERE state != 'missing' AND NOT ${UNNEEDED_ROW}`).get() as { n: number; done: number };
   const text = store.db.query(`SELECT count(*) AS n FROM records r WHERE deleted = 0 AND synthetic = 0 AND length(data) > 60`).get() as { n: number };
   const parts = [
     { key: 'connected' as const, value: count.records ? Math.round(count.linked / count.records * 100) : 0, weight: 4 },

@@ -11,6 +11,7 @@ import { Tabs, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
 import { slides } from '../lib/sliding-mark';
 import { Textarea } from '@tuturuuu/ui/textarea';
 import { useEffect, useId, useRef, useState } from 'react';
+import { isCode } from '../../data/code-types';
 import { RAW_MAX_BYTES, type RawInput } from '../../data/raw-types';
 import { ApiError, apiUpload } from '../api';
 import { collectionLensQuery, lensesQuery } from '../data-api';
@@ -55,6 +56,8 @@ function AddForm({ draft, collection, close, onReview }: {
   const [mode, setMode] = useState<Mode>(draft.mode ?? (draft.files?.length ? 'file' : 'text'));
   const [text, setText] = useState(draft.text ?? '');
   const [files, setFiles] = useState(draft.files ?? []);
+  /** Files with code from inside a folder. They wait for a yes, for nobody chose them one by one. */
+  const [code, setCode] = useState<File[]>([]);
   const [split, setSplit] = useState(false);
   const [review, setReview] = useState(true);
   const [prepare, setPrepare] = useState(true);
@@ -81,6 +84,8 @@ function AddForm({ draft, collection, close, onReview }: {
     if (files.length + next.length > MAX_FILES) tooMany();
     setFiles((prior) => limitedFiles([...prior, ...next]));
   }
+
+  const askCode = (next: File[]) => setCode((prior) => limitedFiles([...prior, ...next]));
 
   async function send() {
     if (upload.current || !collectionId) return;
@@ -140,7 +145,7 @@ function AddForm({ draft, collection, close, onReview }: {
         {fileMode ? (
           <div className="grid justify-items-center gap-2 rounded-xl border border-dashed bg-muted/30 p-5"
             onDragOver={(event) => event.preventDefault()} onDrop={(event) => {
-              event.preventDefault(); event.stopPropagation(); void droppedFiles(event.dataTransfer, tooMany).then(addFiles);
+              event.preventDefault(); event.stopPropagation(); void droppedFiles(event.dataTransfer, tooMany, askCode).then(addFiles);
             }}>
             <FileUp className="size-6" aria-hidden="true" />
             <p className="font-semibold text-sm">{t('data.drop')}</p>
@@ -150,12 +155,17 @@ function AddForm({ draft, collection, close, onReview }: {
             </div>
             <Input ref={fileInput} type="file" multiple className="hidden" onChange={(event) => addFiles([...event.target.files ?? []])} />
             <input type="file" multiple className="hidden" ref={(node) => { folderInput.current = node; node?.setAttribute('webkitdirectory', ''); }}
-              onChange={(event) => addFiles([...event.target.files ?? []])} />
+              onChange={(event) => { const chosen = [...event.target.files ?? []]; addFiles(chosen.filter(({ name }) => !isCode(name))); askCode(chosen.filter(({ name }) => isCode(name))); }} />
           </div>
         ) : (
           <Textarea value={text} rows={6} onChange={(event) => setText(event.target.value)} disabled={Boolean(progress)}
             aria-label={t(`data.kind.${mode}`)} placeholder={mode === 'synthetic' ? syntheticPrompt : t(mode === 'url' ? 'data.urlsHint' : 'data.textHint')} />
         )}
+        {fileMode && code.length > 0 && <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
+          <p className="min-w-0 flex-1 basis-56"><span className="font-medium">{t('code.askForm')}</span> {t('code.count', { n: code.length })}</p>
+          <Button variant="ghost" size="sm" disabled={Boolean(progress)} onClick={() => setCode([])}>{t('code.leave')}</Button>
+          <Button variant="outline" size="sm" disabled={Boolean(progress)} onClick={() => { addFiles(code); setCode([]); }}>{t('read.code')}</Button>
+        </div>}
         {fileMode && files.length > 0 && (
           <ul className="max-h-44 divide-y overflow-auto rounded-lg border">
             {files.map((file, index) => {

@@ -8,14 +8,15 @@ import type { ProjectKeys } from '../shared/keys';
 import { SHARED_GROUPS, type SharedGroup } from '../shared/settings';
 import type { Route } from './router';
 
-/** Which of a project's AI settings are its own. `older` names the providers whose own key is still saved here but not used, `lost` those whose own key cannot be read. */
-export interface AiScope { groups: Record<SharedGroup, boolean>; keys: Record<string, boolean>; older: string[]; lost: Record<string, 'file' | 'record'>; here: boolean; settled: boolean }
+/** Which of a project's AI settings are its own. `older` names the providers whose own key is still saved here but not used, `lost` those whose own key cannot be read. `programs`: whether programs connected through MCP may use the project. */
+export interface AiScope { groups: Record<SharedGroup, boolean>; keys: Record<string, boolean>; older: string[]; lost: Record<string, 'file' | 'record'>; here: boolean; programs: boolean; settled: boolean }
 export interface MainChoice { choices: { id: string; name: string; workspace: string }[]; made?: string }
 
 const change = z.union([
   z.strictObject({ group: z.enum(SHARED_GROUPS as [SharedGroup, ...SharedGroup[]]), own: z.boolean() }),
   z.strictObject({ key: z.string().max(60), own: z.boolean() }),
   z.strictObject({ here: z.boolean() }),
+  z.strictObject({ programs: z.boolean() }),
 ]);
 
 /** Whether a project uses the default or its own choice, and whether everything in it stays on this computer. */
@@ -27,7 +28,7 @@ export function scopeRoutes(store: Store, keys: ProjectKeys, embeddings: Embeddi
     keys: Object.fromEntries(keys.definitions.map(({ name }) => [name, keys.own !== keys.shared && keys.isOwn(name)])),
     older: keys.definitions.map(({ name }) => name).filter((name) => keys.hasOlder(name)),
     lost: Object.fromEntries(keys.definitions.flatMap(({ name }) => { const why = keys.lost(name); return why ? [[name, why]] : []; })),
-    here: shared.staysHere, settled: shared.settled(),
+    here: shared.staysHere, programs: shared.programsMay, settled: shared.settled(),
   });
   return [
     { method: 'GET', path: '/api/ai-scope', handle: scope },
@@ -41,7 +42,8 @@ export function scopeRoutes(store: Store, keys: ProjectKeys, embeddings: Embeddi
           // An agreement to send records away ends with it, so it does not come back when this is turned off.
           if (data.here) embeddings.keysLeaving(keys.definitions.map(({ name }) => name));
           shared.stayHere(data.here);
-        } else if ('key' in data) {
+        } else if ('programs' in data) shared.letPrograms(data.programs);
+        else if ('key' in data) {
           if (keys.own === keys.shared || !keys.definitions.some(({ name }) => name === data.key)) throw new LumenError('unknown_provider', 404);
           if (keys.isOwn(data.key) !== data.own) embeddings.keysLeaving([data.key]);
           keys.setOwn(data.key, data.own);

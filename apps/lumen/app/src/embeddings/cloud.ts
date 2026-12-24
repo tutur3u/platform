@@ -19,10 +19,10 @@ export interface CloudConfig {
 
 /** What Lumen gives the index so it can ask a model on the internet. */
 export interface CloudAccess {
-  /** The saved key. In the background only a key that was already read is given, so the system never asks a person who is not waiting. */
+  /** The saved key. In the background only one that needs no question is given, so the system never asks a person who is not waiting. */
   key(name: string, use: KeyUse): Promise<string | null>;
-  /** Whether `value` is still the key in use, asked right before it is sent. */
-  current(name: string, value: string): boolean;
+  /** Whether `value` is still the key in use, asked right before it is sent. Throws when the person ended `use` meanwhile. */
+  current(name: string, value: string, use: KeyUse): boolean;
   has(name: string): Promise<boolean>;
   budget(): Promise<Pick<Budget, 'monthly' | 'currency' | 'quote' | 'spent' | 'uncounted'>>;
   fetch?: Fetch;
@@ -122,7 +122,7 @@ export function embedCloud(config: CloudConfig, input: string[], purpose: Embedd
       badKey = wire.badKey((await response.text().catch(() => '')).slice(0, 64_000));
       return new Response(null, { status: 400 });
     });
-    if (!access.current(secret, key)) throw keyChanged();
+    if (!access.current(secret, key, use)) throw keyChanged();
     // From here on the provider may count it, even when the answer never arrives.
     report(tokens);
     let response: Response;

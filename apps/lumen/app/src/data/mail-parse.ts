@@ -222,15 +222,7 @@ export async function pageText(html: string, openPage: OpenPage, seen: Seen, not
   const all = asBrowsers(html);
   const page = all.slice(0, MOST.page);
   if (all.length > MOST.page) note('page');
-  // Some letters get longer in lower case, and then every place behind them would be another one.
-  const lower = page.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
-  const styles: string[] = [];
-  for (let at = lower.indexOf('<style'); at >= 0; at = lower.indexOf('<style', at)) {
-    const [start, end] = [lower.indexOf('>', at) + 1, lower.indexOf('</style', at)];
-    if (!start || end < start) break;
-    styles.push(page.slice(start, end));
-    at = end;
-  }
+  let { at, odd, text, styles } = openEnd(page);
   if (whispers(page)) seen.hidden = true;
   const sheets = sheetsOf(styles.join('\n'));
   /** The words of a part, when the parser came to its end. */
@@ -244,8 +236,7 @@ export async function pageText(html: string, openPage: OpenPage, seen: Seen, not
     for (const what of ['hidden', 'unsure', 'leads'] as const) seen[what] ||= found[what];
     return words;
   };
-  let { at, odd } = openEnd(page);
-  let words = await read(page.slice(0, at));
+  let words = await read(text);
   // What only the limit cut off is no fault of the page.
   const whole = at === page.length || (all.length > MOST.page && openEnd(all.slice(at)).at > 0);
   if (words === undefined || !whole) {

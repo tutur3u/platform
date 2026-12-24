@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { ChevronLeft, FileArchive, Folder, Layers, Pause, Play, RotateCw, Unplug } from '@tuturuuu/icons/lucide';
+import { ChevronLeft, Code, FileArchive, Folder, Layers, Pause, Play, RotateCw, Unplug } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
@@ -10,19 +10,22 @@ import { ApiError } from '../../api';
 import { useDates } from '../../components/date-text';
 import { ErrorState } from '../../components/error-state';
 import { RecordLink } from '../../components/record-link';
-import { importOutcomeQuery, importReportQuery } from '../../import-api';
+import { importOutcomeQuery, importReportQuery, mindStatusQuery, useMindChanged, useMindSettings, useSourceActions } from '../../import-page-api';
+import { counted } from '../../lib/counted';
 import { SOURCE } from '../../lib/explorer-query';
 import { momentOf } from '../../lib/import-path';
 import { useSearchPart } from '../../lib/list-state';
-import { mindStatusQuery, useMindAction, useMindChanged, useMindSettings } from '../../mind-api';
 import { DisconnectSource } from './disconnect-source';
 import { ExplorerFrame } from './frame';
+import { ImportCode } from './import-code';
 import { ImportFileList } from './import-files';
 import { ImportNow, InWork } from './import-live';
 import { ConnectedWith, StillOpen } from './import-outcome';
 import { Card, FINAL, ReadBar, useImportWords } from './import-parts';
 import { EachLook } from './import-runs';
+import { DoneBy } from './import-steps';
 import { KeepFolderCopy } from './keep-folder';
+import { PictureSwitch } from './picture-switch';
 import type { ImportSearch } from './search';
 import { UndoImport, UndoneNotice, useCameBack } from './undo-import';
 
@@ -56,11 +59,11 @@ const COLUMN = 'min-w-0 flex-1 space-y-5 empty:hidden';
 function Report({ report, search, onLeaving }: { report: ImportReport; search: ImportSearch; onLeaving: () => void }) {
   const { t, number, errorMessage } = useImportWords();
   const update = useSearchPart<ImportSearch>();
-  const action = useMindAction();
   const status = useQuery(mindStatusQuery).data;
   const list = useRef<HTMLElement>(null);
   const [opened, setOpened] = useState(false);
   const { source, files, state, look } = report;
+  const actions = useSourceActions(source.id);
   const waiting = files.waiting ?? 0;
   const started = useCameBack(report);
   const running = status?.settings.running ?? true;
@@ -80,23 +83,29 @@ function Report({ report, search, onLeaving }: { report: ImportReport; search: I
     list.current?.scrollIntoView({ block: 'start' });
     list.current?.focus({ preventScroll: true });
   };
-  const send = (path: string, method?: string, body?: unknown) => action.mutateAsync({ path: `sources/${source.id}${path}`, method, body });
   /** Asks for something and looks again now, even while the source is paused. The action shows its own errors. */
-  const again = async (path: string, body: unknown) => {
+  const again = async (ask: () => Promise<unknown>, look = actions.look) => {
     try {
-      if (source.paused) await send('', 'PATCH', { paused: false });
-      await send(path, 'POST', body);
-      await action.mutateAsync({ path: 'run' });
+      if (source.paused) await actions.pause(false);
+      await ask();
+      await look();
     } catch { /* Shown by the action. */ }
   };
-  const retry = (only: { reason?: string; path?: string }) => again('/retry', only);
+  const retry = (only: { reason?: string; path?: string }) => again(() => actions.retry(only));
+  const readCode = () => void again(actions.readCode, actions.lookAsked);
   /** Only this one file is read or closed. A paused source stays paused, and no look is started. */
-  const allow = (path: string, allowed: boolean, again = false) => send('/allow', 'POST', { path, allowed, ...(again && { again }) }).catch(() => {});
+  const allow = (path: string, allowed: boolean, again = false) => actions.allow(path, allowed, again).catch(() => {});
+  const anyway = (path: string) => actions.readAnyway(path).catch(() => {});
+  const code = <ImportCode report={report} busy={actions.busy} paused={!running} onRead={readCode} />;
   return <>
     <Head report={report} steady={moment === 'over'} onLeaving={onLeaving} />
     {report.undone ? <UndoneNotice source={source} undone={report.undone} onStart={started} /> : (moment !== 'stopped' || !running) && <Notices report={report} running={running} />}
     {source.error && source.error !== 'mind_truncated' && <p role="alert" className="rounded-lg border border-destructive/40 bg-card p-4 text-sm">{errorMessage(new ApiError(source.error))}</p>}
+    {/* A question comes before the numbers, which would look as if the code had been skipped. */}
+    {report.code.asks && code}
     {!(source.error && !files.done && !waiting) && <ImportNow report={report} outcome={outcome} moment={moment} running={running} onShow={show} />}
+    {!report.code.asks && code}
+    {!source.undone && !report.undone && <PictureSwitch source={source} preparing={status?.preparing === true} />}
     {!source.undone && !report.undone && <KeepFolderCopy source={source.id} reading={live} />}
     <div className="flex flex-col gap-5 lg:flex-row">
       <div className={COLUMN}>
@@ -104,7 +113,7 @@ function Report({ report, search, onLeaving }: { report: ImportReport; search: I
       {moment === 'reading' && <InWork report={report} onShow={show} />}
       {moment !== 'reading' && report.reasons.length + report.closed > 0 && <Card title={t('read.why')}>
         <ul className="divide-y text-sm">
-          {report.reasons.map((item) => <Reason key={`${item.state} ${item.reason}`} item={item} busy={action.isPending || source.undone} onShow={() => show({ state: item.state, reason: item.reason })} onRetry={() => void retry({ reason: item.reason })} />)}
+          {report.reasons.map((item) => <Reason key={`${item.state} ${item.reason}`} item={item} busy={actions.busy || source.undone} onShow={() => show({ state: item.state, reason: item.reason })} onRetry={() => void retry({ reason: item.reason })} onCode={readCode} />)}
           {files.cut > 0 && <Line text={t('read.state.cut')} n={number(files.cut)}><ShowFiles onClick={() => show({ state: 'cut' })} name={t('read.state.cut')} /></Line>}
           {report.closed > 0 && <Line text={t('read.secret.closedNow')} n={number(report.closed)}><ShowFiles onClick={() => show({ state: 'done', reason: 'mind_secret' })} name={t('read.secret.closedNow')} /></Line>}
         </ul>
@@ -114,16 +123,18 @@ function Report({ report, search, onLeaving }: { report: ImportReport; search: I
       </div>
       <div className={COLUMN}>
       {!live && outcome && <ConnectedWith outcome={outcome} />}
+      <DoneBy report={report} />
       {report.folders.length > 1 && <Folders report={report} over={moment === 'over' && (!source.error || source.error === 'mind_truncated')} onShow={(folder) => show({ folder })} />}
       {look && <PassedOver look={look} />}
       </div>
     </div>
-    {files.done + files.skipped + files.failed + files.missing + waiting > 0 && <section ref={list} tabIndex={-1} aria-labelledby="import-files" className="scroll-mt-4 space-y-3">
+    {files.done + files.skipped + files.failed + files.missing + files.unneeded + waiting > 0 && <section ref={list} tabIndex={-1} aria-labelledby="import-files" className="scroll-mt-4 space-y-3">
       <div className="flex items-center justify-between gap-3">
         <h3 id="import-files" className="font-semibold text-base">{t('read.list')}</h3>
         {live && <Button size="sm" variant="outline" aria-expanded={listed} onClick={() => { setOpened(!listed); if (listed) update(nothing); }}>{t(listed ? 'read.hideFiles' : 'auto.cutShow')}</Button>}
       </div>
-      {listed && <ImportFileList report={report} search={search} onChange={update} onRetry={(path) => void retry({ path })} onAllow={(path, allowed, again) => void allow(path, allowed, again)} busy={action.isPending || source.undone} />}
+      {listed && <ImportFileList report={report} search={search} onChange={update} onRetry={(path) => void retry({ path })} onAllow={(path, allowed, again) => void allow(path, allowed, again)} onAnyway={(path) => void anyway(path)} busy={actions.busy || source.undone} />}
+      {files.unneeded > 0 && search.state !== 'unneeded' && <button type="button" className="rounded-sm text-left text-muted-foreground text-sm underline-offset-2 hover:underline" onClick={() => show({ state: 'unneeded' })}>{t(counted('read.unneeded', files.unneeded), { n: number(files.unneeded) })}</button>}
     </section>}
   </>;
 }
@@ -133,7 +144,7 @@ function Head({ report: { source, records, undone }, steady, onLeaving }: { repo
   const { t } = useImportWords();
   const dates = useDates();
   const navigate = useNavigate();
-  const action = useMindAction();
+  const actions = useSourceActions(source.id);
   const [leaving, setLeaving] = useState(false);
   const Icon = source.kind === 'folder' ? Folder : FileArchive;
   return (
@@ -148,7 +159,7 @@ function Head({ report: { source, records, undone }, steady, onLeaving }: { repo
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="ghost" disabled={Boolean(undone?.back ?? undone?.going)} onClick={() => setLeaving(true)}><Unplug aria-hidden="true" />{t('auto.remove')}</Button>
         {records > 0 && !source.undone && <UndoImport source={source} />}
-        {!source.undone && steady && <Button size="sm" variant="outline" disabled={action.isPending} onClick={() => action.mutate({ path: `sources/${source.id}`, method: 'PATCH', body: { paused: !source.paused } })}>
+        {!source.undone && steady && <Button size="sm" variant="outline" disabled={actions.busy} onClick={() => void actions.pause(!source.paused).catch(() => {})}>
           {source.paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}{t(source.paused ? 'auto.resume' : 'auto.pause')}</Button>}
         {records > 0 && <Button asChild size="sm" variant="outline"><Link to="/explorer" search={{ f: { [SOURCE]: { in: [source.id] } } }}><Layers aria-hidden="true" />{t('read.see')}</Link></Button>}
       </div>
@@ -182,11 +193,12 @@ function ShowFiles({ onClick, name }: { onClick: () => void; name: string }) {
   const { t } = useImportWords();
   return <Button size="sm" variant="ghost" className="h-8 px-2" aria-label={`${t('auto.cutShow')}: ${name}`} onClick={onClick}>{t('auto.cutShow')}</Button>;
 }
-function Reason({ item, busy, onShow, onRetry }: { item: ImportReport['reasons'][number]; busy: boolean; onShow: () => void; onRetry: () => void }) {
+function Reason({ item, busy, onShow, onRetry, onCode }: { item: ImportReport['reasons'][number]; busy: boolean; onShow: () => void; onRetry: () => void; onCode: () => void }) {
   const { t, number, why } = useImportWords();
   const name = why(item.reason);
   return <Line text={name} n={number(item.n)}>
     {!FINAL.includes(item.reason) && <Button size="sm" variant="ghost" className="h-8 px-2" disabled={busy} aria-label={`${t('auto.retry')}: ${name}`} onClick={onRetry}><RotateCw aria-hidden="true" />{t('auto.retry')}</Button>}
+    {item.reason === 'mind_code' && <Button size="sm" variant="ghost" className="h-8 px-2" disabled={busy} onClick={onCode}><Code aria-hidden="true" />{t('read.code')}</Button>}
     <ShowFiles name={name} onClick={onShow} />
   </Line>;
 }
@@ -234,16 +246,16 @@ function Latest({ report }: { report: ImportReport }) {
 function PassedOver({ look }: { look: NonNullable<ImportReport['look']> }) {
   const { t, number } = useImportWords();
   const lines = [
-    ...(['locked', 'twice', 'own', 'deep'] as const).map((key) => ({ key, ...look[key] })),
-    ...(['over', 'hidden', 'links'] as const).map((key) => ({ key, n: look[key], names: [] as string[] })),
+    ...(['locked', 'twice', 'own', 'made', 'ignored', 'unfollowed', 'deep'] as const).map((key) => ({ key, folders: look[key].n, ...look[key] })),
+    ...(['over', 'hidden', 'links'] as const).map((key) => ({ key, n: look[key], folders: 0, names: [] as string[] })),
   ].filter(({ n }) => n > 0);
   if (!lines.length) return null;
   return (
     <Card title={t('read.passed')} hint={t('read.passedHint')}>
       <ul className="space-y-2 text-sm">
-        {lines.map(({ key, n, names }) => <li key={key}>
+        {lines.map(({ key, n, names, folders }) => <li key={key}>
           <p>{t(`read.passed.${key}`, { n: number(n) })}</p>
-          {names.length > 0 && <p className="text-muted-foreground text-xs [overflow-wrap:anywhere]">{n > names.length ? t('read.names', { names: names.join(', '), n: number(n - names.length) }) : names.join(', ')}</p>}
+          {names.length > 0 && <p className="text-muted-foreground text-xs [overflow-wrap:anywhere]">{folders > names.length ? t('read.names', { names: names.join(', '), n: number(folders - names.length) }) : names.join(', ')}</p>}
         </li>)}
       </ul>
     </Card>

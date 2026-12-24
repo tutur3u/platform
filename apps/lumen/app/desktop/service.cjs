@@ -34,8 +34,6 @@ async function stablePort(root) {
   fs.writeFileSync(file,String(port),{mode:0o600})
   return port
 }
-// Without these Bun also reads a bunfig.toml and an .env from the folder it starts in. A bunfig can name code to run.
-const PLAIN = ['--config=/dev/null','--no-env-file']
 function launch(root, binary, {sample=true,port=0,userHome}={}) {
   const home = privateDir(join(root,'data'))
   const fresh = sample && !fs.existsSync(join(home,'lumen.db')) && !fs.existsSync(join(root,'workshop-v1'))
@@ -43,11 +41,11 @@ function launch(root, binary, {sample=true,port=0,userHome}={}) {
   const log = join(root,'engine.log')
   // The last start is kept too, because opening Lumen again is what people do first.
   if (fs.existsSync(log)) fs.renameSync(log,join(root,'engine.previous.log'))
-  // The Lumen executable runs this file itself, so Electron never has to run as plain Node.
-  // It starts in `/`: a tsconfig.json or jsconfig.json in the folder it starts in, or in one above it, can put other code in place of the guardian.
-  const guard = spawn(binary,[...PLAIN,join(__dirname,'guardian.cjs'),binary,String(port),userHome?'keychain':'off',log],{
+  // The Lumen executable is its own guardian, so Electron never has to run as plain Node.
+  // It starts in `/`: a tsconfig.json or jsconfig.json in the folder it starts in, or in one above it, can put other code in place of a program's own.
+  const guard = spawn(binary,['desktop-guardian',String(port),userHome?'keychain':'off',log],{
     detached:true,cwd:'/',stdio:['pipe','pipe','ignore'],
-    env:{HOME:userHome || root,LUMEN_HOME:home,TMPDIR:privateDir(join(root,'tmp')),BUN_BE_BUN:'1'}
+    env:{HOME:userHome || root,LUMEN_HOME:home,TMPDIR:privateDir(join(root,'tmp'))}
   })
   guard.stdin.on('error',()=>{})
   const closed = new Promise(resolve=>{
@@ -78,4 +76,4 @@ function launch(root, binary, {sample=true,port=0,userHome}={}) {
   ready.catch(stop)
   return {ready,closed,stop}
 }
-module.exports = {PLAIN,launch,privateDir,stablePort}
+module.exports = {launch,privateDir,stablePort}

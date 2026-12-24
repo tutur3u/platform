@@ -5,6 +5,10 @@ import { quotedPart } from './conversation-text';
 
 const AT_END = 24;
 const AWAY = 160;
+/** The button that leads to the end, with the space under it and some room, as the card moves while it goes. */
+const BUTTON = 64;
+/** Cards that wait for a press: a question for the person, and the one about the web, unless it only says that this model cannot use it. */
+const WAITS = '[data-chat-ask="open"], [data-web-offer]:not([data-web-offer="model"])';
 /** The stored answer takes the place of the one being written, and its row comes in below it. */
 const AFTER = 600;
 
@@ -30,8 +34,13 @@ export function placeAfter(following: boolean, { top, before, left, below, talle
   return { following: follows, apart: follows && below > 0 };
 }
 
-/** Whether what came in under the end needs a word, because it is out of sight. */
+/** Whether what came in under the end is out of sight. */
 export const isHidden = (left: number, below: number) => below > 0 && left > AT_END;
+/** Whether it needs a word when it comes. Somebody who is writing already has a question. */
+export const needsWord = ({ left, below, writing }: { left: number; below: number; writing: boolean }) => !writing && isHidden(left, below);
+
+/** Whether a card is where the button to the end would lie, by its place and the lower edge of what can be seen of the thread. */
+export const isUnderButton = ({ top, bottom }: Pick<DOMRect, 'top' | 'bottom'>, edge: number) => top < edge && bottom > edge - BUTTON;
 
 /**
  * Keeps the thread at its end while the reader is there, and still while they are not. Replies,
@@ -56,6 +65,8 @@ export function useFollowEnd(hasMessages: boolean, midway = false, live = false)
   const late = useRef<HTMLElement>(undefined);
   const apart = useRef(false);
   const [away, setAway] = useState(false);
+  /** A card that waits for an answer is where the button would lie. */
+  const [covered, setCovered] = useState(false);
   /** Something is there that nobody has seen yet. */
   const [more, setMore] = useState(false);
 
@@ -68,6 +79,13 @@ export function useFollowEnd(hasMessages: boolean, midway = false, live = false)
   const left = (viewport: HTMLDivElement) => viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop;
   /** Only messages count: somebody who reads the last one is not away. */
   const isAway = (viewport: HTMLDivElement) => follows.current && !atEnd.current && left(viewport) - height() > AWAY;
+  const look = (viewport: HTMLDivElement) => {
+    const now = isAway(viewport);
+    setAway(now);
+    if (!now) return;
+    const edge = viewport.getBoundingClientRect().bottom;
+    setCovered([...viewport.querySelectorAll(WAITS)].some((card) => isUnderButton(card.getBoundingClientRect(), edge)));
+  };
   const place = (viewport: HTMLDivElement) => viewport.scrollTop - viewport.getBoundingClientRect().top;
   const follow = () => {
     const viewport = view.current;
@@ -85,7 +103,7 @@ export function useFollowEnd(hasMessages: boolean, midway = false, live = false)
     if (!viewport?.firstElementChild) return;
     const observer = new ResizeObserver(() => {
       if (atEnd.current && follows.current) follow();
-      setAway(isAway(viewport));
+      look(viewport);
       setMore((now) => now && isHidden(left(viewport), below()));
     });
     observer.observe(viewport);
@@ -97,6 +115,8 @@ export function useFollowEnd(hasMessages: boolean, midway = false, live = false)
     view,
     atEnd,
     away,
+    /** Whether a button leads to the end. Never over a card that waits for an answer: it would hide a choice or Send. */
+    leads: away && !covered,
     more,
     onScroll: () => {
       const viewport = view.current;
@@ -113,7 +133,7 @@ export function useFollowEnd(hasMessages: boolean, midway = false, live = false)
       lastTop.current = viewport.scrollTop;
       lastPlace.current = place(viewport);
       lastHeight.current = viewport.clientHeight;
-      setAway(isAway(viewport));
+      look(viewport);
     },
     /** Follows again at once; the sender's own message always comes into view. */
     toEnd: () => {
@@ -135,11 +155,11 @@ export function useFollowEnd(hasMessages: boolean, midway = false, live = false)
     /** The person writes, so nothing needs to be pointed out any more. */
     noticed: () => setMore(false),
     /** Something came in after the last message. Whoever is at the end stays exactly where they are. A chat that has only just opened shows it at once. */
-    leave: (element: HTMLElement) => {
+    leave: (element: HTMLElement, writing: boolean) => {
       const viewport = view.current;
       late.current = element;
       apart.current = atEnd.current && lastHeight.current > 0;
-      if (viewport) setMore(isHidden(left(viewport), below()));
+      if (viewport) setMore(needsWord({ left: left(viewport), below: below(), writing }));
     },
     /** Leads to an answer, there to the bubble the quote is from, or with `mine` to the question above it. */
     jump: (turnId: string, mine = false, quote?: string) => {

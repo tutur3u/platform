@@ -40,11 +40,11 @@ export function ReadBar({ parts, thick = false }: { parts: Parts; thick?: boolea
 }
 
 const WHY = [
-  'data_file_format', 'data_file_old', 'data_file_locked', 'data_media_needs_setup', 'data_size', 'data_empty_text', 'mind_deleted', 'data_file_invalid', 'data_file_heavy', 'data_file_stopped', 'mind_zip_locked', 'limit_reached',
-  'mind_no_access', 'mind_missing', 'mind_secret',
+  'data_file_format', 'data_file_old', 'data_file_locked', 'data_media_needs_setup', 'data_size', 'data_empty_text', 'data_no_words', 'data_media_late', 'data_media_unready', 'data_pictures_off', 'mind_deleted', 'data_file_invalid', 'data_file_heavy', 'data_file_stopped', 'mind_zip_locked', 'limit_reached',
+  'mind_no_access', 'mind_missing', 'mind_secret', 'mind_code', 'data_code_key', 'mind_technical', 'mind_empty',
 ] as const;
 /** Reading these again changes nothing until the file itself is another one, which Lumen notices by itself. */
-export const FINAL: readonly string[] = ['data_file_format', 'data_file_old', 'data_file_locked', 'data_media_needs_setup', 'data_size', 'data_empty_text', 'mind_deleted', 'mind_secret'];
+export const FINAL: readonly string[] = ['data_file_format', 'data_file_old', 'data_file_locked', 'data_media_needs_setup', 'data_size', 'data_empty_text', 'data_no_words', 'data_pictures_off', 'mind_deleted', 'mind_secret', 'mind_code', 'data_code_key'];
 
 /** Numbers and reasons in words, for every part of the page. */
 export function useImportWords() {

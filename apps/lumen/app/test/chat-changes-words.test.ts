@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { followSpeech, followTyping, wasTyped } from '../src/ui/lib/typed-text';
+import { addWritten, followSpeech, followTyping, wasHeard, wasTyped } from '../src/ui/lib/typed-text';
 import { otherWay, readDay } from '../src/chat-changes/days';
 import { parseReading, READER_FORMAT, readerPrompt } from '../src/chat-changes/reader';
 import { claimsChange, endsOffering, forPronoun, holdOf, ownWords } from '../src/chat-changes/words';
@@ -73,6 +73,10 @@ test('dictated words that stand in the field before they are sent count as typed
   followSpeech('Spoken 8', 'Spoken 8 and 9');
   followTyping('Spoken 8 and 9', 'Spoken 8 and 9.', 'insertText');
   expect(wasTyped('Spoken 8 and 9.')).toBe(true);
+  // What leaves to the web goes by this, also after typing on and in another field.
+  expect([wasHeard('Spoken 8 and 9.'), wasHeard(addWritten('', 'Spoken 8 and 9.')), wasHeard('Never seen')]).toEqual([true, true, false]);
+  followTyping('', 'Typed 11', 'insertText');
+  expect([wasTyped('Typed 11'), wasHeard('Typed 11')]).toEqual([true, false]);
   followTyping('', 'Pasted 10', 'insertFromPaste');
   followSpeech('Pasted 10', 'Pasted 10 spoken');
   expect(wasTyped('Pasted 10 spoken')).toBe(false);

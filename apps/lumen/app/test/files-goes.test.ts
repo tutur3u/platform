@@ -123,3 +123,13 @@ test('the row names who gets the picture itself, and does not call that only a n
   // Without a picture nobody is asked whether the model sees.
   expect((await setup({}, false, true).of(['document'])).pictures).toBeUndefined();
 });
+
+test('a PDF whose text alone goes along says that the words of its scanned pages go too', () => {
+  const goes = (scans: boolean): Goes => ({ receivers: [{ label: 'Claude', place: 'cloud', uses: ['answer'] }], files: [{ picture: false, part: 'text', native: { kind: 'pdf', goes: false } }], reads: scans, ...(scans && { scans: true }) });
+  expect(words(goes(true))).toBe('The text of a PDF includes the words Lumen reads on scanned pages, but not its pictures. The text in them goes to Claude (answer), with anything added to it in Library. Also saved in Library.');
+  expect(words(goes(true), 'vi')).toContain('chữ Lumen đọc từ các trang quét');
+  expect(words(goes(false))).toStartWith('Only the text of a PDF is read here');
+  // The PDF itself goes, so there is nothing to add.
+  const whole = goes(true);
+  expect(words({ ...whole, files: [{ ...whole.files[0]!, native: { kind: 'pdf', goes: true } }] })).not.toContain('scanned');
+});

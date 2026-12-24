@@ -5,6 +5,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { useI18n } from '../../i18n';
 import { apiBlob } from '../../api';
 import { rawQuery } from '../../data-api';
+import { base64 } from '../../lib/base64';
 import { filesize } from '../local-job-progress';
 import { Loading } from '../loading';
 
@@ -20,7 +21,7 @@ export function FileView({ id, name, title }: { id: string; name: string; title:
   const drawn = Boolean(input && PICTURES.has(input.mime) && input.bytes <= MAX_PICTURE);
   const picture = useQuery({
     queryKey: ['entry-picture', id], enabled: drawn, staleTime: Infinity, gcTime: 60_000,
-    queryFn: async () => `data:${input!.mime};base64,${new Uint8Array(await (await apiBlob(`/api/data/raw/${id}/download`)).arrayBuffer()).toBase64()}`,
+    queryFn: async () => `data:${input!.mime};base64,${base64(new Uint8Array(await (await apiBlob(`/api/data/raw/${id}/download`)).arrayBuffer()))}`,
   });
   const shown = name || input?.title || t('entry.file');
   if (!id || raw.error) return <p className="flex items-center gap-2 text-muted-foreground text-sm"><FileText aria-hidden="true" className="size-4 shrink-0" />{shown} · {t(id ? 'entry.fileGone' : 'entry.fileNone')}</p>;

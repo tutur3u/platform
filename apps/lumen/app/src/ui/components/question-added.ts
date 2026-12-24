@@ -8,9 +8,9 @@ import { againFromBox, besideTags, type BoxTag, isAbout, itemsOf, joinTags, used
 import type { OutgoingMessage } from './conversation-pending';
 import { QUESTION_LIMIT } from './conversation-text';
 
-/** What a model searched for is shown while it answers. A question that failed can stay for long. */
+/** What a model searched for is shown while it answers. A question that failed can stay for long. What went to the web stays to be seen, unless it came from a record. */
 export const withoutWords = (message: OutgoingMessage): OutgoingMessage => !message.steps ? message
-  : { ...message, steps: message.steps.map((step) => step.lookup ? { ...step, lookup: { ...step.lookup, words: undefined } } : step) };
+  : { ...message, steps: message.steps.map((step) => step.lookup && (!step.lookup.web || step.lookup.once) ? { ...step, lookup: { ...step.lookup, words: undefined } } : step) };
 
 type Asked = Pick<OutgoingMessage, 'question' | 'tags' | 'provider' | 'model'>;
 /** Who answers next, as the box shows it. */

@@ -4,7 +4,7 @@ import { useNavigate, useSearch } from '@tanstack/react-router';
 export const SETTINGS_GROUPS = [
   { id: 'preferences', tabs: ['general', 'appearance'] },
   { id: 'you', tabs: ['profile', 'conversation', 'memory'] },
-  { id: 'ai', tabs: ['autopilot', 'models', 'retrieval', 'skills'] },
+  { id: 'ai', tabs: ['autopilot', 'models', 'retrieval', 'web', 'skills'] },
   { id: 'workspace', tabs: ['projects', 'datasets', 'data'] },
   { id: 'activity', tabs: ['insights', 'logs'] },
   { id: 'app', tabs: ['guide', 'about'] },

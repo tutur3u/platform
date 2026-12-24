@@ -10,6 +10,7 @@ import { MAILS_NOW, type MindEvent, MOVED } from '../../mind/types';
 import { ApiError } from '../api';
 import { useI18n } from '../i18n';
 import { SOURCE } from '../lib/explorer-query';
+import { groupBy } from '../lib/older-browsers';
 import { useModelName } from '../model-choice-api';
 import { usd } from '../model-catalog-api';
 import { LinksMade } from './links-made';
@@ -24,7 +25,7 @@ const ICONS = {
 export function MindTimeline({ events }: { events: MindEvent[] }) {
   const { t, language, errorMessage } = useI18n();
   const day = (ts: number) => new Date(ts).toDateString();
-  const groups = Map.groupBy(events, (event) => day(event.ts));
+  const groups = groupBy(events, (event) => day(event.ts));
   return (
     <div className="space-y-5">
       {[...groups].map(([key, items]) => (
@@ -40,7 +41,9 @@ export function MindTimeline({ events }: { events: MindEvent[] }) {
               // More links may join the row while the run goes on.
               if (event.links) return <LinksMade key={event.links.run} event={event} links={event.links} time={time} />;
               const Icon = ICONS[event.kind];
-              const reason = event.kind === 'failed' || event.kind === 'skipped' || event.kind === 'error' ? event.detail : event.kind === 'cut' ? 'mind_long' : null;
+              const why = event.kind === 'failed' || event.kind === 'skipped' || event.kind === 'error' ? event.detail : event.kind === 'cut' ? 'mind_long' : null;
+              // Some name the files behind the reason, as in "data_code_key: config.py".
+              const [, reason, names] = /^([a-z_]+)(?:: (.+))?$/s.exec(why ?? '') ?? [];
               const mails = event.kind === 'added' && event.detail?.startsWith(MAILS_NOW) ? event.detail.slice(MAILS_NOW.length) : null;
               return (
                 <li key={event.id} className="relative flex items-start gap-3 py-2 text-sm">
@@ -55,7 +58,7 @@ export function MindTimeline({ events }: { events: MindEvent[] }) {
                       : (event.kind === 'source' || event.kind === 'removed') && event.detail && <span className="font-medium">{event.detail}</span>}
                     {event.sourceId && event.count > 1 && (event.kind === 'added' || event.kind === 'updated') &&
                       <Link to="/explorer" search={{ f: { [SOURCE]: { in: [event.sourceId] } } }} className="rounded-sm font-medium underline-offset-2 hover:underline">{t('ex.seeAll')}</Link>}
-                    {reason && /^[a-z_]+$/.test(reason) && <span className="w-full text-muted-foreground">{errorMessage(new ApiError(reason))}</span>}
+                    {reason && <span className="w-full text-muted-foreground [overflow-wrap:anywhere]">{names && `${names}: `}{errorMessage(new ApiError(reason))}</span>}
                     {mails && <span className="w-full text-muted-foreground">{t('auto.mailsNow', { n: mails })}</span>}
                   </div>
                   {time}

@@ -32,7 +32,7 @@ export function titleFrom(reply: string) {
   let found: unknown;
   try { found = (extractJson(reply) as { title?: unknown } | null)?.title; } catch { return ''; }
   if (typeof found !== 'string') return '';
-  const line = redactStoredText(found).replace(/\[\d+(?:\s*,\s*\d+)*\]/g, '').replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim()
+  const line = redactStoredText(found).replace(/\[W?\d+(?:\s*,\s*W?\d+)*\]/g, '').replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim()
     // Marks around words go. Inside one they belong to it, as in "C#" or "snake_case".
     .replace(/^#{1,6} /, '').replace(/(?<![\p{L}\p{N}])(\*{1,3}|`+)(?=\S)(.+?)(?<=\S)\1(?![\p{L}\p{N}])/gu, '$2').trim()
     .replace(/^["'“”‘’«»]+|["'“”‘’«».]+$/gu, '').trim();

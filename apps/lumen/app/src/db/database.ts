@@ -146,6 +146,12 @@ export function openDatabase(path: string, onMigration?: (from: number, to: numb
   // First of all, so opening waits too while another process starts or closes with this file.
   db.run(`PRAGMA busy_timeout = ${WAIT_MS}`);
   writeAhead(db);
+  // Every save goes to the drive before it counts as saved. Left alone, the SQLite of macOS does that only when it takes the
+  // log into the file, and the last saves are gone when the system stops. The second one keeps the order in which the drive
+  // writes them there, so a power cut never leaves a later save without an earlier one. The drive may still hold the last
+  // ones in its own memory: this SQLite never asks it to empty that. Other systems do not know the second one.
+  db.run('PRAGMA synchronous = FULL');
+  db.run('PRAGMA fullfsync = ON');
   db.run('PRAGMA foreign_keys = ON');
   // Deleted content is overwritten rather than left in free pages.
   db.run('PRAGMA secure_delete = ON');

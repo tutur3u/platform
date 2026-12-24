@@ -15,7 +15,7 @@ export const enImprove = {
   'improve.level.ask': 'Asks before linking',
   'improve.level.clear': 'Links clear matches',
   'improve.level.all': 'Links everything it suggests',
-  'improve.aiOff': 'No model reads in the background',
+  'improve.aiOff': 'Background AI is off',
   'improve.used': '{n} of {limit} requests, {spent} of {most} today',
   'improve.usedNoLimit': '{n} of {limit} requests, {spent} today',
   'improve.unpriced': 'price unknown: {n}',

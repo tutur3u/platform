@@ -1,8 +1,17 @@
 import type { LinkedRecord } from '../db/links';
 import type { Erased } from '../data/erase-types';
 import type { FinderModel } from '../review/types';
+import type { Field } from '../domain/fields';
 
 export const LIBRARY = 'mind-library';
+export const LIBRARY_FIELDS: Field[] = [
+  { key: 'title', label: 'Title', type: 'text' },
+  { key: 'text', label: 'Text', type: 'longtext' },
+  { key: 'topics', label: 'Topics', type: 'text' },
+  { key: 'source', label: 'Source', type: 'text' },
+  { key: 'path', label: 'File', type: 'text' },
+  { key: 'modified', label: 'Modified', type: 'date' },
+];
 export const PROFILES = 'mind-profile';
 /** The dataset of the organizations the person belongs to or works with. They are ordinary records. */
 export const ORGANIZATIONS = 'mind-organizations';
@@ -75,9 +84,12 @@ export interface Source {
   createdAt: number;
   scannedAt: number | null;
   error: string | null;
-  files: Record<FileState, number>;
+  /** `unneeded`: technical and empty files, which are in no other number. */
+  files: Record<FileState | 'unneeded', number>;
   /** Files read only in part: a record holds the first 20,000 characters. */
   cut: number;
+  /** Whether the words in its pictures and scans are read. Left out where nothing on this computer reads them. */
+  pictures?: boolean;
 }
 
 export const EVENTS = ['added', 'updated', 'cut', 'missing', 'skipped', 'failed', 'linked', 'unlinked', 'captured', 'source', 'removed', 'profile', 'understood', 'suggested', 'advised', 'compared', 'error'] as const;
@@ -114,6 +126,8 @@ export type Phase = 'idle' | 'reading' | 'connecting' | 'understanding' | 'compa
 
 export interface MindStatus {
   phase: Phase;
+  /** macOS prepares itself for reading pictures. That happens once and can take a minute. */
+  preparing?: true;
   /** The file or source being worked on. */
   current: string | null;
   done: number;
@@ -122,7 +136,9 @@ export interface MindStatus {
   nextPassAt: number | null;
   /** `summaryAt` is when the next summary may come, or null when nothing asks for one. */
   /** `first`: the page has not said yet which model will read. `ask`: the model is from another provider, or runs elsewhere, than the one the person said yes to. */
-  ai: { summaryAt: number | null; usedToday: number; limit: number; state: 'off' | 'ready' | 'needs_model' | 'needs_key' | 'waiting' | 'first' | 'ask'; lastError: string | null;
+  ai: { summaryAt: number | null; usedToday: number; limit: number; state: 'off' | 'ready' | 'needs_model' | 'needs_key' | 'waiting' | 'first' | 'ask' | 'web'; lastError: string | null;
+    /** One of the two models is closed to this project, as it used the web. Nothing is sent to that one. */
+    closed: boolean;
     /** Ollama passed the model for summaries on to another computer when it was last asked, so nothing is sent and no summary comes. */
     elsewhere: boolean;
     /** Today's cost in US dollars, and how many of today's requests have no known cost. */

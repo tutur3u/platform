@@ -16,6 +16,7 @@ if(process.isMainFrame && process.argv.includes('--lumen-release')) contextBridg
   automatic:(value)=>ipcRenderer.invoke('lumen:automatic',value),
   install:(back)=>ipcRenderer.invoke('lumen:install',back==='back'?'back':undefined),
   seen:()=>ipcRenderer.invoke('lumen:seen'),
+  moved:()=>ipcRenderer.invoke('lumen:moved'),
   place:()=>ipcRenderer.invoke('lumen:place')
 })
 else if(process.isMainFrame) contextBridge.exposeInMainWorld('nightly',{

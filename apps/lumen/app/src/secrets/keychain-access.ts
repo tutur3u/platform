@@ -8,6 +8,11 @@ export const incarnationOf = (dir: string) => {
   return `${info.dev}:${info.ino}`;
 };
 
+/** Whether the folder at `dir` is still that one. False as well when there is none. */
+export const stillThere = (dir: string, incarnation: string) => {
+  try { return incarnationOf(dir) === incarnation; } catch { return false; }
+};
+
 /** The part of `Bun.secrets` that Lumen uses. */
 export interface Keychain {
   get(query: { service: string; name: string }): Promise<string | null>;

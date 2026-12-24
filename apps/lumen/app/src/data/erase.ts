@@ -32,6 +32,7 @@ import { ORGANIZATIONS } from '../profile/types';
 import { forgetQuestions } from '../questions/service';
 import { neighbours } from '../review/context';
 import { readMarks, saveMarks } from '../review/records';
+import { forgetPages } from '../web/forget';
 import type { DeletedRecord, EraseChat, ErasePlan, EraseResult } from './erase-types';
 import { unnamedFiles } from './named-files';
 import { namedIn, plainName } from './names';
@@ -134,6 +135,7 @@ export class Eraser {
       forgetGiven(this.store, ids, named);
       forgetPage(this.store, ids);
       forgetTags(this.store, ids);
+      forgetPages(this.store, this.titles(ids), made);
       forgetMade(this.db, ids);
       run(`DELETE FROM facts WHERE record_id IN ${IDS}`, all);
       // Facts of other records keep their value, but not the words taken from these.

@@ -22,7 +22,9 @@ test('updates are checked, reported and installed only when ready and asked for 
     Menu:{setApplicationMenu(){},buildFromTemplate:v=>v}}
   const original=Module._load
   let refused=false,closed=0,asked=0,slow
-  const release={findUpdate:async(fetch,installed,folder,begun)=>{
+  let beside
+  const release={findUpdate:async(fetch,installed,folder,{begun,notice})=>{
+    if(beside) notice(beside)
     assert.deepEqual([fetch,installed,folder],[fake.net.fetch,'0.5.0',join(root,'update')])
     if(found) begun()
     asked++
@@ -78,7 +80,8 @@ test('updates are checked, reported and installed only when ready and asked for 
   assert.equal(updater.checks,1,'a running check is not repeated')
   updater.emit('error',new Error('private detail'))
   assert.equal(closed,1,'the update is served only while it is needed')
-  assert.deepEqual(sent.at(-1),{version:'0.5.0',automatic:true,phase:'failed',next:null})
+  assert.deepEqual(sent.at(-1),{version:'0.5.0',automatic:true,phase:'failed',next:null,moved:null})
+  beside={text:'{}',signature:'none'}
   found=undefined
   for(const look of [1,2,3,4]) {
     asked=0
@@ -101,6 +104,10 @@ test('updates are checked, reported and installed only when ready and asked for 
   t.mock.timers.tick(1000)
   await settled()
   assert.deepEqual(finished,[[0,true]],'then it restarts once')
+  assert.equal(call('status').moved,null,'an unsigned notice says nothing')
+  assert.equal(call('moved').moved,null)
+  assert.equal(fs.existsSync(join(root,'notice.json')),false)
+  assert.throws(()=>handlers.get('lumen:moved')({sender:{},senderFrame:wc.mainFrame}),/Untrusted/)
   assert.throws(()=>call('automatic','no'),/Invalid/)
   assert.equal(call('automatic',false).automatic,false)
   assert.deepEqual(JSON.parse(fs.readFileSync(join(root,'updates.json'),'utf8')),{automatic:false})

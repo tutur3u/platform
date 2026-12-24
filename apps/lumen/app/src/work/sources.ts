@@ -19,11 +19,12 @@ export function readingWork(mind: Autopilot, now: () => number = Date.now): Work
       if (undone) return [];
       const job = { id: READ + id, kind: 'read' as const, name };
       const live = sources.live.get(id);
-      const left = live?.pending.size ?? 0;
+      const counted = sources.toRead(id);
+      const left = counted?.left ?? 0;
       const stands = paused || !all();
       // A source that was read before is looked through again every minute. That is no work until something in it is new.
       if (!left && scannedAt !== null) return error && error !== 'mind_truncated' && !stands ? [{ ...job, state: 'attention', why: error, can: ['retry'] }] : [];
-      const total = live?.looked ? live.look.files - live.look.over : undefined;
+      const total = counted?.files;
       const known = { unit: 'files' as const, ...(total !== undefined && { done: total - left, total }) };
       // While everything is paused, one folder cannot go on alone, and its button must not start all the other work.
       if (stands) return [{ ...job, ...known, state: 'paused', can: all() ? ['resume'] : [] }];
@@ -46,7 +47,8 @@ export function readingWork(mind: Autopilot, now: () => number = Date.now): Work
 /** Why a model does not go on with new records by itself, when there are some. */
 function heldUp({ ai, settings }: MindStatus) {
   if (!settings.ai || !settings.running) return null;
-  if (ai.state === 'needs_model' || ai.state === 'needs_key' || ai.state === 'first' || ai.state === 'ask') return ai.state;
+  if (ai.state === 'needs_model' || ai.state === 'needs_key' || ai.state === 'first' || ai.state === 'ask' || ai.state === 'web') return ai.state;
+  if (ai.closed) return 'web';
   return ai.state === 'waiting' ? 'limit' : null;
 }
 

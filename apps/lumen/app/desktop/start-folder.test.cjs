@@ -5,7 +5,7 @@ const child=require('node:child_process')
 const fs=require('node:fs')
 const {join}=require('node:path')
 const {tmpdir}=require('node:os')
-const {PLAIN,launch}=require('./service.cjs')
+const {launch}=require('./service.cjs')
 const binary=join(__dirname,'lumen-darwin-arm64')
 
 /** A folder whose tsconfig.json puts planted code in place of every file, and a program started inside it. */
@@ -17,9 +17,9 @@ function planted(t) {
   process.chdir(below)
   t.after(()=>{process.chdir(before);fs.rmSync(dir,{recursive:true,force:true})})
   const ran=()=>{const yes=fs.existsSync(hit);fs.rmSync(hit,{force:true});return yes}
-  /** The same program and file, started in the planted folder, so a pass is not an empty one. */
-  const works=(file,env)=>{
-    child.spawnSync(binary,[...PLAIN,file],{cwd:below,env:{HOME:dir,PATH:'/usr/bin:/bin',BUN_BE_BUN:'1',...env},timeout:20000})
+  /** Bun itself, started in the planted folder, runs the planted code, so a pass is not an empty one. */
+  const works=file=>{
+    child.spawnSync('bun',[file],{cwd:below,env:{HOME:dir,PATH:process.env.PATH},timeout:20000})
     assert.equal(ran(),true,'started in that folder it would run')
   }
   return {dir,below,ran,works}
@@ -35,5 +35,5 @@ test('the guardian and the service start where nobody can plant code',async t=>{
   for(const id of [guard,String(pid)]) assert.match(child.execFileSync('/usr/sbin/lsof',['-a','-p',id,'-d','cwd','-Fn'],{encoding:'utf8'}),/^n\/$/m)
   assert.equal(await run.stop(),0)
   assert.equal(ran(),false)
-  works(join(__dirname,'guardian.cjs'))
+  works(join(__dirname,'policy.cjs'))
 })

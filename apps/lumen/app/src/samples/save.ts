@@ -1,6 +1,7 @@
-import { constants } from 'node:fs';
-import { lstat, mkdir, open, realpath, rename, rmdir, stat, statfs, unlink, utimes } from 'node:fs/promises';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { createHash } from 'node:crypto';
+import { type BigIntStats, constants } from 'node:fs';
+import { lstat, mkdir, open, realpath, rename, rmdir, stat, statfs, unlink } from 'node:fs/promises';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { LumenError } from '../errors';
 import type { FoundFile } from '../mind/files';
 import { inside } from './catalog';
@@ -42,11 +43,55 @@ async function fresh(parent: string, name: string) {
   throw new LumenError('sample_save_failed', 500);
 }
 
-/** Everything that was made here, in that order, and which file or folder it is. */
-type Made = Map<string, string>;
-const isMade = async (made: Made, path: string) => { const now = await lstat(path).catch(() => undefined); return now && made.get(path) === idOf(now) ? now : undefined; };
+/** What says which file or folder something is. `born` is when it was made, and 0 where a drive keeps no such time. */
+export interface Mark { id: string; kind: 'folder' | 'file' | 'other'; born: bigint }
+export type Marker = (now: BigIntStats) => Mark;
+const markOf: Marker = (now) => ({ id: idOf(now), kind: now.isDirectory() ? 'folder' : now.isFile() ? 'file' : 'other', born: now.birthtimeNs });
+
+const printOf = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+
+/** Everything that was made here, in that order. A file is noted with the bytes that Lumen wrote into it. */
+class Made {
+  private readonly things = new Map<string, Mark & { size: bigint; print?: string }>();
+  constructor(private readonly mark: Marker) {}
+  has(path: string) { return this.things.has(path); }
+  /** `written` is what goes into a file. When only its beginning is there yet, that is what is noted. */
+  keep(path: string, now: BigIntStats, written?: Uint8Array) {
+    this.things.set(path, { ...this.mark(now), size: now.size, print: written && printOf(written.subarray(0, Number(now.size))) });
+  }
+  async keepNow(path: string) { this.keep(path, await lstat(path, { bigint: true })); }
+  /** Whether files can go on into it. A drive may round the time or keep none, so the time does not count here. */
+  isFolder(path: string, now: BigIntStats) {
+    const [then, here] = [this.things.get(path), this.mark(now)];
+    return then?.id === here.id && then.kind === 'folder' && here.kind === 'folder';
+  }
+  /** Whether it is still there as it was made, and so is every folder on the way to it. */
+  private async isHere(path: string) {
+    for (let at = path, then = this.things.get(at); then; at = dirname(at), then = this.things.get(at)) {
+      const now = await lstat(at, { bigint: true });
+      const here = this.mark(now);
+      if (here.id !== then.id || here.kind !== then.kind || (then.kind === 'folder' ? here.born !== then.born : now.size !== then.size)) return false;
+    }
+    return true;
+  }
+  private async holds(path: string, print?: string) {
+    const handle = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+    try { return printOf(await handle.readFile()) === print; } finally { await handle.close(); }
+  }
+  /** Takes away what was made here, the last first: a file while it holds just what Lumen wrote, a folder once it is empty. Everything else stays, and so do the folders it is in. */
+  async takeAway() {
+    for (const [path, { kind, print }] of [...this.things].reverse()) {
+      try {
+        if (!await this.isHere(path)) continue;
+        if (kind === 'folder') await rmdir(path);
+        // Reading takes a while, so it is looked at once more right before it goes.
+        else if (await this.holds(path, print) && await this.isHere(path)) await unlink(path);
+      } catch { /* What cannot be looked at or taken away stays. */ }
+    }
+  }
+}
 /** A folder that is gone is told as gone, and another one or a link in its place is not used. */
-const sameFolder = async (made: Made, path: string) => { const now = await lstat(path); if (!now.isDirectory() || made.get(path) !== idOf(now)) throw new LumenError('sample_save_failed', 500); };
+const sameFolder = async (made: Made, path: string) => { if (!made.isFolder(path, await lstat(path, { bigint: true }))) throw new LumenError('sample_save_failed', 500); };
 
 /** Puts one file where nothing is yet. Every folder on the way, from `top` on, was made here and is still the same one. */
 async function put(top: string, root: string, file: FoundFile, made: Made) {
@@ -60,37 +105,28 @@ async function put(top: string, root: string, file: FoundFile, made: Made) {
   for (const path of new Set([top, root])) await sameFolder(made, path);
   for (const part of parts.slice(0, -1)) {
     folder = join(folder, part);
-    if (!made.has(folder)) { await mkdir(folder); made.set(folder, idOf(await lstat(folder))); }
+    if (!made.has(folder)) { await mkdir(folder); await made.keepNow(folder); }
     await sameFolder(made, folder);
   }
   const path = join(folder, parts.at(-1)!);
   if (!within(root, path)) throw new LumenError('sample_missing', 404);
   const handle = await open(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0), 0o644);
   try {
-    made.set(path, idOf(await handle.stat()));
-    await handle.writeFile(bytes);
-    const now = await handle.stat();
-    // Some drives number a file anew once something is in it.
-    made.set(path, idOf(now));
-    if (now.size !== bytes.length) throw new LumenError('sample_save_failed', 500);
+    const note = async () => { const now = await handle.stat({ bigint: true }); made.keep(path, now, bytes); return now.size; };
+    await note();
+    // Some drives number a file anew once something is in it, so it is noted again, also when only a part could be written.
+    try { await handle.writeFile(bytes); } catch (error) { await note().catch(() => undefined); throw error; }
+    if (await note() !== BigInt(bytes.length)) throw new LumenError('sample_save_failed', 500);
+    // The day of a file belongs to its story. A drive that keeps no days still has the file.
+    if (file.mtime > 0) await handle.utimes(new Date(), new Date(file.mtime)).catch(() => undefined);
   } finally { await handle.close(); }
-  // The day of a file belongs to its story. A drive that keeps no days still has the file.
-  if (file.mtime > 0) await utimes(path, new Date(), new Date(file.mtime)).catch(() => undefined);
-}
-
-/** Takes away what was made here, the last first. Whatever somebody else put there stays, and so do the folders it is in. */
-async function takeAway(made: Made) {
-  for (const path of [...made.keys()].reverse()) {
-    const now = await isMade(made, path);
-    if (now) await (now.isDirectory() ? rmdir(path) : unlink(path)).catch(() => undefined);
-  }
 }
 
 /**
  * Unpacks packs into a new folder in the one the person chose. Until every file is in it, the folder has a name that says so,
  * and when that fails everything that was made is taken away again. Nothing of anybody else is changed.
  */
-export async function savePacks({ chosen, name, unfinished, packs, own, move = rename }: {
+export async function savePacks({ chosen, name, unfinished, packs, own, move = rename, mark = markOf }: {
   /** What the window of the system gave back. No request names it. */
   chosen: string;
   name: string;
@@ -102,8 +138,10 @@ export async function savePacks({ chosen, name, unfinished, packs, own, move = r
   own: string;
   /** Replaced in tests: a drive with rules of its own. */
   move?: typeof rename;
+  /** Replaced in tests: a drive with marks of its own. */
+  mark?: Marker;
 }): Promise<SavedFolder> {
-  const made: Made = new Map();
+  const made = new Made(mark);
   try {
     if (!isAbsolute(chosen)) throw new LumenError('sample_save_gone', 404);
     const parent = await realpath(chosen);
@@ -115,14 +153,15 @@ export async function savePacks({ chosen, name, unfinished, packs, own, move = r
     if (room && room.bavail * room.bsize < size + ROOM) throw new LumenError('sample_save_full', 507);
 
     const path = await fresh(parent, folderName(unfinished));
-    made.set(path, idOf(await lstat(path)));
+    await made.keepNow(path);
     for (const pack of packs) {
       const root = packs.length === 1 ? path : await fresh(path, folderName(pack.name));
-      made.set(root, idOf(await lstat(root)));
+      await made.keepNow(root);
       for (const file of pack.files) await put(path, root, file, made);
     }
     // The drive can be another one by now, and the folder too.
-    if (idOf(await stat(parent)) !== idOf(target) || !await isMade(made, path)) throw new LumenError('sample_save_gone', 404);
+    const now = await lstat(path, { bigint: true }).catch(() => undefined);
+    if (idOf(await stat(parent)) !== idOf(target) || !now || !made.isFolder(path, now)) throw new LumenError('sample_save_gone', 404);
     const taken = (error: unknown) => ['ENOTEMPTY', 'EEXIST'].includes(errno(error));
     for (let tries = 0; tries < NAMING; tries += 1) {
       // The free name is taken by an empty folder first. Renaming takes the place of an empty folder only, so files that came in between stay.
@@ -138,7 +177,7 @@ export async function savePacks({ chosen, name, unfinished, packs, own, move = r
     }
     throw new LumenError('sample_save_failed', 500);
   } catch (error) {
-    await takeAway(made);
+    await made.takeAway();
     throw told(error);
   }
 }

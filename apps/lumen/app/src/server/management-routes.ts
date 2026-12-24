@@ -11,7 +11,7 @@ import { KEPT_JOBS } from '../models/types';
 import { setSettings, settingValues, timesNone } from '../settings';
 import type { Route } from './router';
 
-export function managementRoutes(home: string, store: Store, logger: Logger, localFetch?: Fetch): Route[] {
+export function managementRoutes(home: string, store: Store, logger: Logger, localFetch?: Fetch, web?: { works: () => void }): Route[] {
   const settings = () => ({
     values: settingValues(store),
     dataDir: home,
@@ -55,6 +55,8 @@ export function managementRoutes(home: string, store: Store, logger: Logger, loc
       method: 'PUT',
       path: '/api/settings',
       handle: async ({ body }) => {
+        // Refused as a whole, so a switch never stands there that does nothing.
+        if ((body.values as Record<string, unknown> | null)?.['web.enabled'] === true) web?.works();
         const none = timesNone(store);
         await checkModelChoice(store, body.values, localFetch);
         // Asking the server about the model takes a while. None chosen meanwhile is the newer choice.

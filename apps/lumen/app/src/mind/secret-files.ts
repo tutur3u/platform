@@ -1,6 +1,9 @@
+import type { Database } from 'bun:sqlite';
 import { createHash } from 'node:crypto';
 import type { Store } from '../db/store';
 import type { FoundFile } from './files';
+import type { FileRow } from './moved-files';
+import { technical } from './not-needed';
 
 /** Why a file was not opened: its name says that it may hold passwords or keys. The text in it is never looked at to tell. */
 export const SECRET = 'mind_secret';
@@ -9,6 +12,7 @@ export const SECRET = 'mind_secret';
 const TYPES = new Set([
   'env', 'pem', 'key', 'p8', 'p12', 'pfx', 'ppk', 'pkcs12', 'jks', 'keystore',
   'kdb', 'kdbx', 'keychain', 'keychain-db', '1pif', '1pux', 'opvault', 'agilekeychain', 'psafe3',
+  'crt', 'cer', 'der', 'gpg', 'ovpn', 'mobileprovision', 'htpasswd', 'tfvars', 'tfstate',
 ]);
 /** Names that mean it wherever they stand, also between other words. */
 const WORDS = [
@@ -20,14 +24,36 @@ const WORDS = [
 ];
 /** Everyday words too, so they count only when they are the whole name. */
 const ALONE = ['secret', 'secrets', 'token', 'tokens'];
+/** Files of programs that hold the passwords of a server or a whole database, whatever stands around them. */
+const FILES = new Set(['wp-config.php', 'settings.py', 'dump.sql']);
 /** What password managers call the files they export. */
 const EXPORTS = /^(bitwarden|1password|lastpass|keepass(xc)?|dashlane|nordpass|enpass|roboform|proton ?pass)\b.*\.(csv|json|xml|txt|zip|html?)$/;
 
 /** Whether the name or type of a file says that it may hold passwords or keys. */
 export function secretName(path: string) {
-  const name = path.slice(path.lastIndexOf('/') + 1).normalize('NFC').toLowerCase();
+  const name = path.slice(path.lastIndexOf('/') + 1).normalize('NFC');
+  if (tells(name)) return true;
+  if (!technical(name)) return false;
+  // A program puts its own ends behind the name of the file it works on, as in "server.pem.tmp" and ".settings.py.17.swp".
+  for (let rest = name.replace(/^\.+/, ''), at = rest.lastIndexOf('.'); at > 0; at = rest.lastIndexOf('.')) {
+    rest = rest.slice(0, at);
+    if (tells(rest)) return true;
+  }
+  return false;
+}
+
+function tells(given: string) {
+  // Programmers join words with capitals, as in "dbPassword.py" and "AWSCredentials.ts".
+  const apart = given.replace(/(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})/gu, '_');
+  return holds(given.toLowerCase()) || (apart !== given && holds(apart.toLowerCase()));
+}
+
+function holds(name: string) {
   const dot = name.lastIndexOf('.');
   if (TYPES.has(name.slice(dot + 1)) && dot >= 0) return true;
+  if (FILES.has(name)) return true;
+  // Settings of a program, such as "prod.env.ts".
+  if (name.includes('.env.')) return true;
   const spaced = name.replace(/[_-]+/g, ' ');
   if (EXPORTS.test(spaced)) return true;
   const own = dot > 0 ? name.slice(0, dot) : name;
@@ -122,3 +148,16 @@ export class Allowed {
   }
 }
 export const forgetAllowed = (store: Store, id: string) => store.setSetting(setting(id), null);
+
+/**
+ * Lists a file by name and leaves it closed. One that was read before keeps its record, and is not called gone.
+ * True when it is new here.
+ */
+export function keepClosed(db: Database, id: string, file: FoundFile, row: FileRow | undefined, now: number) {
+  if (row && row.state !== 'missing' && (row.state === 'done' || row.reason === SECRET || row.reason === 'mind_deleted')) return false;
+  const back = row?.state === 'missing' && (row.record_id || row.reason === 'mind_deleted');
+  const [state, reason] = !back ? ['skipped', SECRET] : row.reason === 'mind_deleted' ? ['skipped', row.reason] : ['done', row.reason];
+  db.query(`INSERT OR REPLACE INTO mind_files (source_id, path, size, mtime, text_hash, record_id, state, reason, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, file.path, file.size, file.mtime, row?.text_hash ?? null, row?.record_id ?? null, state!, reason!, now);
+  return !row;
+}

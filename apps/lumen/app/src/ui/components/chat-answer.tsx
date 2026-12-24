@@ -15,6 +15,7 @@ import { AnswerGraph } from './answer-graph';
 import { type Artifacts, ArtifactContext } from './artifact-frame';
 import { PlanActions, type PlanTarget } from './plan-actions';
 import { type AnswerAsk, AskAnswers, ChatAsk } from './chat-ask-card';
+import { WebOfferCard } from './web-switch';
 import { ChatChanges } from './chat-change-card';
 import { ChatIdentity } from './chat-identity';
 import { useTakingOver } from './chat-motion';
@@ -39,6 +40,7 @@ import { SourceCards } from './chat-sources';
 import type { CitedSource } from './source-card';
 import { saidWith } from '../lib/cited-spot';
 import { QuestionText, SentTags, TagsLeft } from './sent-tags';
+import { WebPages } from './web-pages';
 
 /** Stable across renders, so typing in the composer leaves the thread alone. */
 export interface TurnActions {
@@ -133,6 +135,8 @@ export const ChatAnswer = memo(function ChatAnswer({ turn, compact = false, plan
   const client = useQueryClient();
   const artifacts = useMemo<Artifacts>(() => ({ shown: turn.shown, hold: actions.hold, keep: (item, open) => keepShown(client, threadId, turn.id, item, open) }),
     [actions, client, threadId, turn.id, turn.shown]);
+  const pages = turn.activity?.web?.pages;
+  const web = useMemo(() => pages && { pages }, [pages]);
   const names = useMemo(() => turn.sources.map((source) => source.title), [turn.sources]);
 
   /** The words selected in that message, or its start. */
@@ -145,7 +149,7 @@ export const ChatAnswer = memo(function ChatAnswer({ turn, compact = false, plan
   const said = asks ? turn.answer.slice(0, asks.tail ? -asks.tail : undefined).trim() || t('chatAsk.lead') : turn.answer;
   const words = (text: string, last: boolean) => (
     <LongMessage limit={foldAt} initiallyOpen={fresh} end={last ? end : undefined} onToggle={actions.hold}>
-      <Markdown text={text} onCitation={openCitation} citation={citation} names={names} />
+      <Markdown text={text} onCitation={openCitation} citation={citation} names={names} web={web} />
     </LongMessage>
   );
   return (
@@ -188,7 +192,9 @@ export const ChatAnswer = memo(function ChatAnswer({ turn, compact = false, plan
         {/* What an answer changed or offers stands above its row, so the row is always the end. */}
         <div className="chat-extra">
           {cards > 0 && <SourceCards sources={sources.slice(0, cards)} citation={citation} onOpen={actions.open} />}
+          {turn.activity?.web && <WebPages key={`web ${turn.createdAt}`} web={turn.activity.web} threadId={threadId} onAgain={last && canRetry && !disabled ? () => actions.retry(turn) : undefined} />}
           {asks && <ChatAsk turn={turn} card={asks} next={next && { turn: next, later }} going={going} threadId={threadId} disabled={disabled} fixed={compact} onAnswer={actions.answer!} />}
+          {last && turn.activity?.webOffer && !going && <WebOfferCard key={`offer ${turn.createdAt}`} threadId={threadId} target={planTarget} disabled={disabled || !canRetry} onAgain={() => actions.retry(turn)} />}
           <ChatChanges turn={turn} threadId={threadId} fresh={fresh} />
           <PlanActions key={turn.createdAt} target={planTarget} threadId={threadId} turn={turn} onReply={actions.draft} open={planning} setOpen={setPlanning} />
           <LearningCards turn={turn} threadId={threadId} onReply={actions.draft} fresh={looks} />

@@ -1,20 +1,22 @@
 import { DeletedPage } from './components/deleted-page';
 import { Relaunch } from './components/relaunch';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
 import { TooltipProvider } from '@tuturuuu/ui/tooltip';
 import { createRoot } from 'react-dom/client';
-import { adoptToken, ApiError } from './api';
+import { adoptToken } from './api';
 import { followChatPage } from './chat-early';
 import { keepUnsent, unsentFiles, unsentTags, unsentWords } from './components/conversation-session';
 import { errorNow, I18nProvider, textNow } from './i18n';
 import { loadPages } from './lib/load-pages';
 import { elsewhere, justStarted } from './lib/start-page';
+import { createQueryClient } from './query-client';
 import { router } from './router';
 import { followAnswers } from './running-answers';
 import { loadPreferences } from './saved-preferences';
 import { applyLook, currentLook, watchSystemTheme } from './theme';
 import { ThemedToaster } from './components/themed-toaster';
+import { WholeFolder } from './components/whole-folder';
 import { startGrowing } from './lib/grow';
 import { startTabFocus } from './lib/tab-focus';
 import { addWritten } from './lib/typed-text';
@@ -41,16 +43,7 @@ startGrowing();
 // Words typed for a chat that never came wait in the next new one.
 followChatPage(router, (words) => keepUnsent(addWritten(unsentWords(), words), unsentFiles(), unsentTags()));
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      // A refused token or a stopped server will not fix itself by asking again.
-      retry: (count, error) => !(error instanceof ApiError && ['unauthorized', 'offline'].includes(error.code)) && count < 1,
-      refetchOnWindowFocus: false,
-      staleTime: 5_000,
-    },
-  },
-});
+const queryClient = createQueryClient();
 
 await followAnswers(queryClient, { words: textNow, error: errorNow, open: (thread) => void router.navigate({ to: '/chat', search: { thread } }) });
 
@@ -62,6 +55,7 @@ if (root) {
         <TooltipProvider delayDuration={300}>
           <RouterProvider router={router} />
           <ThemedToaster />
+          <WholeFolder />
           <DeletedPage />
           <Relaunch />
         </TooltipProvider>

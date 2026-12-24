@@ -1,3 +1,4 @@
+import { withoutNoteLines } from '../data/picture-words';
 import type { Store } from '../db/store';
 import type { Field, RecordData } from '../domain/fields';
 import { plainText } from '../domain/plain-text';
@@ -63,7 +64,8 @@ export function* readCorpus(store: Store): Steps<Corpus> {
     if (!data) continue;
     const file = row.collection === LIBRARY;
     const title = String(data[fields[0]!.key] ?? '').slice(0, MOST.line);
-    const whole = file ? String(data.text ?? '') : fields.slice(1).filter(shown).map(({ key }) => plainText(String(data[key] ?? '').slice(0, MOST.text))).filter(Boolean).join('\n');
+    // What Lumen wrote above the words of a picture says nothing about them.
+    const whole = file ? withoutNoteLines(String(data.text ?? '')) : fields.slice(1).filter(shown).map(({ key }) => plainText(String(data[key] ?? '').slice(0, MOST.text))).filter(Boolean).join('\n');
     const text = whole.slice(0, MOST.text);
     chars += text.length;
     const path = file ? String(data.path ?? '') : '';

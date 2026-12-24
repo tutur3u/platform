@@ -10,6 +10,7 @@ import { sourcesQuery } from '../mind-api';
 import { collectionsQuery } from '../queries';
 import { SourceProgress } from '../routes/explorer/unread-files';
 import type { AddedSource } from '../window-chat';
+import { CodeQuestions } from './code-questions';
 import { CollectionIcon } from './collection-icon';
 import { ConversationHero } from './conversation-empty';
 
@@ -53,6 +54,7 @@ export function AddedCard({ saved }: { saved: AddedSource }) {
         <Progress value={100 * adding.done / adding.total} aria-label={saved.name} />
         <p className="text-right text-muted-foreground text-xs tabular-nums">{t('read.of', { done: number(adding.done), total: number(adding.total) })}</p>
       </div>}
+      {saved.source ? <CodeQuestions source={saved.source} /> : saved.kind === 'files' && <CodeQuestions dropped={saved.name} />}
       {dataset && <p className="text-sm">{t('adding.inLibrary', { name: collectionName(dataset) })}</p>}
       {facts.some(Boolean) && <p className="text-muted-foreground text-xs">{facts.filter(Boolean).join(' · ')}</p>}
       <div className="-mx-1.5"><Button asChild size="sm" variant="ghost" className="h-auto px-1.5 py-0.5 text-muted-foreground text-xs">

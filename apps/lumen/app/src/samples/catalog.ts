@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { extractDocument } from '../data/text-extract';
 import { LumenError } from '../errors';
 import { type FoundFile, listZip } from '../mind/files';
-import { fileType } from '../mind/sources';
+import { readablePicture } from '../mind/picture-files';
+import { fileType } from '../mind/file-type';
 import type { PackFiles } from './downloads';
 import { samplePack } from './schema';
 import { SAMPLE_ASSETS, SAMPLE_FORMAT, type SamplePack, sampleType, type SampleType } from './types';
@@ -20,7 +21,9 @@ export function readAs(path: string) {
   const type = fileType(path);
   return type && type !== 'media' && type !== 'old' ? type : undefined;
 }
-export const unreadIn = (pack: SamplePack) => (Object.keys(pack.files) as SampleType[]).filter((type) => !readAs(`file.${type}`));
+/** Whether adding a file of a pack makes a record of it on this computer. */
+const willRead = (path: string) => Boolean(readAs(path)) || readablePicture(path);
+export const unreadIn = (pack: SamplePack) => (Object.keys(pack.files) as SampleType[]).filter((type) => !willRead(`file.${type}`));
 
 /** The files of a pack, once its zip is exactly the one that was described. */
 export function openPack(pack: SamplePack, zip: Buffer): FoundFile[] {
@@ -105,7 +108,7 @@ export class Samples {
   /** Every file of a pack, by the paths of its own list. */
   async contents(id: string) {
     const { pack, files } = await this.open(id);
-    return { pack, files: files.map(({ path, size }) => ({ path, size, read: Boolean(readAs(path)) })) };
+    return { pack, files: files.map(({ path, size }) => ({ path, size, read: willRead(path) })) };
   }
 
   /** One of them. A path that is not in the list leads nowhere. */

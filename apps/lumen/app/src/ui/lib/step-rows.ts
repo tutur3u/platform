@@ -1,7 +1,7 @@
 import type { ActivityNow, ActivityStep, ChatActivity, ChatThinking, LookupStep, PlaceCount, ThinkingMode } from '../../chat/types';
 import type { MessageKey } from '../i18n/en';
 
-export type StepIcon = 'question' | 'search' | 'read' | 'open' | 'plan' | 'wait' | 'think' | 'write' | 'check'
+export type StepIcon = 'question' | 'search' | 'read' | 'open' | 'web' | 'plan' | 'wait' | 'think' | 'write' | 'check'
   | 'words' | 'links' | 'left' | 'facts' | 'belongs' | 'history' | 'shortened' | 'recall' | 'profile' | 'memories' | 'chats';
 export type RowState = 'waiting' | 'running' | 'done' | 'stopped' | 'failed';
 
@@ -12,7 +12,7 @@ export interface StepRow {
   /** Its words. They can name the model. */
   text: MessageKey;
   n?: number;
-  /** What was searched for, while the answer is made. */
+  /** What was searched for, while the answer is made. What went to the web stays, unless a record's words are in it. */
   words?: string;
   /** How long this step alone took. */
   ms?: number;
@@ -74,10 +74,14 @@ function notes(steps: readonly ActivityStep[]): StepRow[] {
 
 const LOOKUPS = { search: 'search', open: 'open', linked: 'links', history: 'history' } as const;
 
+const webWords = ({ kind, words, held, failed }: Omit<LookupStep, 'searches'>): MessageKey => held ? (words ? 'activity.web.heldWords' : 'activity.web.held') : failed ? 'activity.web.failed'
+  : kind === 'open' ? (words ? 'activity.web.open' : 'activity.web.opened') : words ? 'activity.web.words' : 'activity.web.search';
+
 /** What the model looked up before it answered, in its order. Their time is part of the wait for the model. */
 function lookups(steps: readonly ActivityStep[]): StepRow[] {
   return steps.flatMap(({ lookup, count }): StepRow[] => {
     if (!lookup) return [];
+    if (lookup.web) return [{ icon: lookup.failed || lookup.held ? 'words' : 'web', state: 'done', words: lookup.words, text: webWords(lookup) }];
     if (lookup.failed) return [{ icon: 'words', state: 'done', text: 'activity.lookup.failed' }];
     const { kind, words, searches, noMeaning } = lookup;
     const several = searches && searches.length > 1;
@@ -108,6 +112,8 @@ export interface SearchRow {
   different?: true;
   child?: true;
   note?: true;
+  /** What went to the web, or did not. `text` says it with the words in it, and all of them show. */
+  web?: true;
 }
 
 /** More rows than this make the list jump more than it says. The earlier ones are in the full list. */
@@ -125,6 +131,7 @@ export function searchRows({ steps = [], progress }: LiveMessage): SearchRow[] {
     const { kind, words, searches, failed, noMeaning } = lookup;
     const key = `${at}`;
     const state = failed ? 'failed' : over ? 'done' : 'running';
+    if (lookup.web) return [{ key, icon: failed || lookup.held ? 'words' : 'web', state: 'done', text: webWords(lookup), words, web: true }];
     if (!searches || searches.length < 2) return [{ key, icon: LOOKUPS[kind], state, text: NAMES[kind], words, n: over && kind !== 'history' ? count : undefined },
       ...(noMeaning ? [{ key: `${key} note`, icon: 'words', state: 'done', text: 'activity.lookup.noMeaning', child: true, note: true } satisfies SearchRow] : [])];
     return [{ key, icon: 'search', state, text: 'search.many', of: searches.length, n: over ? count : undefined, different: true },
@@ -179,15 +186,17 @@ export function finishedRows({ steps, speed, thinking, summary }: ChatActivity):
 export function headline({ steps }: ChatActivity): { parts: Pick<StepRow, 'text' | 'n'>[]; ms?: number } {
   const step = finder(steps);
   const context = step('context');
-  const looked = steps.flatMap(({ lookup }) => lookup && !lookup.failed ? [lookup] : []);
+  const looked = steps.flatMap(({ lookup }) => lookup && !lookup.web && !lookup.failed ? [lookup] : []);
   const searches = looked.reduce((sum, { kind, searches }) => sum + (kind === 'search' ? searches?.length || 1 : 0), 0);
+  const web = steps.filter(({ lookup }) => lookup?.web && lookup.kind === 'search' && !lookup.failed && !lookup.held).length;
   const opened = looked.filter(({ kind }) => kind === 'open').length;
   return {
     parts: [...(context ? [read(context.count ?? 0)] : []), ...(step('outline') ? [{ text: 'step.planned' } as const] : []),
       // The same words as in the rows while it worked.
       ...(searches ? [{ text: searches === 1 ? 'search.manyOne' : 'search.many', n: searches } as const] : []),
       ...(opened ? [{ text: opened === 1 ? 'activity.openedOne' : 'activity.openedMany', n: opened } as const] : []),
-      ...(looked.some(({ kind }) => kind === 'linked') ? [{ text: 'activity.openedLinked' } as const] : []), ...(looked.some(({ kind }) => kind === 'history') ? [{ text: 'activity.openedHistory' } as const] : [])],
+      ...(looked.some(({ kind }) => kind === 'linked') ? [{ text: 'activity.openedLinked' } as const] : []), ...(looked.some(({ kind }) => kind === 'history') ? [{ text: 'activity.openedHistory' } as const] : []),
+      ...(web ? [{ text: web === 1 ? 'activity.webOne' : 'activity.webMany', n: web } as const] : [])],
     ms: step('complete')?.elapsedMs,
   };
 }

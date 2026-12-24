@@ -109,7 +109,8 @@ function recordsSince(store: Store, ids: string, since: number): ReadonlySet<str
 
 const WHAT: Partial<Record<FileKind, NonNullable<NotRead['what']>>> = { image: 'image', media: 'media' };
 
-function notRead(store: Store, sources: Sources, ids: string, since: number): NotRead[] {
+/** `ids`: a JSON list of sources. `since` counts only for files added by hand. */
+export function notRead(store: Store, sources: Sources, ids: string, since: number): NotRead[] {
   const rows = store.db.query(`SELECT f.source_id AS source, f.path, coalesce(f.reason, 'data_file_invalid') AS reason, s.kind != 'upload' AND NOT s.paused AS again ${FILES} AND f.${UNREAD}`)
     .all(ids, since) as { source: string; path: string; reason: string; again: number }[];
   const waiting = new Map((JSON.parse(ids) as string[]).map((id) => [id, unsettled(sources, id)]));

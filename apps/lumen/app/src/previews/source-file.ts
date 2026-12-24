@@ -5,6 +5,7 @@ import { RAW_MAX_BYTES } from '../data/raw-types';
 import type { Store } from '../db/store';
 import { LumenError } from '../errors';
 import { checkFolder, listZip, skipped } from '../mind/files';
+import { timeOf } from '../mind/moved-files';
 import { secretName } from '../mind/secret-files';
 import type { SourceFile, SourceTrouble } from './source-types';
 
@@ -148,7 +149,7 @@ export class SourceFiles {
     const about = { name: row.path.split('/').at(-1)!, source: row.source };
     try {
       const { size, mtime } = await this.found(row, false);
-      return { ...about, bytes: size, ...(this.finds(row) && { finder: true as const }), ...(size !== row.size || mtime !== row.mtime) && { changed: true } };
+      return { ...about, bytes: size, ...(this.finds(row) && { finder: true as const }), ...(size !== row.size || mtime !== timeOf(row.mtime)) && { changed: true } };
     } catch (error) {
       const { code } = error as LumenError;
       return { ...about, bytes: row.size, trouble: TROUBLES.includes(code) ? code as SourceTrouble : 'data_file_invalid' };

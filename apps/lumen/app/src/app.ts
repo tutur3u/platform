@@ -48,6 +48,9 @@ import { openDatabase } from './db/database';
 import { RelationshipStore } from './db/relationships';
 import { LearningService } from './learning/service';
 import { chatLookups } from './lookups/chat';
+import { NotToOurs } from './web/ours';
+import { WebAccess } from './web/service';
+import { webRoutes } from './server/web-routes';
 import { dailyCost } from './chat-changes/daily-cost';
 import { ChatChanges } from './chat-changes/service';
 import { ChatPlans } from './plan-card/service';
@@ -73,6 +76,7 @@ import { chatRoutes } from './server/chat-routes';
 import { FileGoes } from './chat-files/goes';
 import { QuestionPictures } from './chat-files/pictures';
 import { ChatFiles } from './chat-files/service';
+import { stopPreparing } from './data/picture-run';
 import { chatFileRoutes } from './server/chat-file-routes';
 import { previewRoutes } from './server/preview-routes';
 import { KeepFolder } from './previews/keep-folder';
@@ -108,6 +112,7 @@ import { usageRoutes } from './server/usage-routes';
 import { choiceRoutes } from './server/choice-routes';
 import { Logger } from './logs/logger';
 import type { Fetch } from './net/pinned-fetch';
+import type { Resolve } from './net/public-address';
 import { databasePath, ensurePrivateDir, logsPath } from './paths';
 import { Preferences } from './preferences';
 import { coreRoutes } from './server/core-routes';
@@ -123,6 +128,7 @@ import type { Route } from './server/router';
 import { type UpdateRunner, updateRoutes, updateRuntime } from './server/update-routes';
 import { SignedNotice } from './secrets/signed-notice';
 import type { KeyReads } from './secrets/key-reads';
+import { withoutWindows } from './secrets/quiet-keychain';
 import { type Keychain, keychainMode, SecretStore } from './secrets/store';
 
 export const VERSION = packageJson.version;
@@ -144,6 +150,10 @@ export interface AppOptions {
   readiness?: ReadinessLimits;
   /** Replaced in tests and for a real run: the providers whose models look things up in the chat. */
   lookUp?: readonly string[];
+  /** Replaced in tests: where the name of a web page leads. */
+  resolve?: Resolve;
+  /** Replaced in tests: the system that the web in the chat goes by. */
+  platform?: string;
   /** Use ':memory:' or a separate temporary file in tests. */
   logsPath?: string;
   updateRunner?: UpdateRunner;
@@ -183,7 +193,8 @@ export function openApp(home: string, options: AppOptions = {}) {
       }, (folder) => new AudioKey(folder, options.keychain).forget());
     // Before the clean-up, which can change the list that says what may still come back.
     tidySettings(preferences, trash, root.logger);
-    void trash.sweep();
+    // Nobody asked for it now, so it must not raise a window either.
+    void withoutWindows(() => trash.sweep());
     const projects = projectRoutes(catalog, trash, preferences, root, (folder) => openProject(folder, {
       ...options,
       speech: root.speech,
@@ -206,7 +217,7 @@ export function openApp(home: string, options: AppOptions = {}) {
     const watched = options.autopilot ? watchKeepDays(() => catalog.list().workspaces.flatMap(({ projects: all }) => all.map(({ id }) => id)).filter((id) => catalog.opens(id)).map((id) => catalog.folder(id))) : undefined;
     return {
       ...root, ...projects,
-      close() { watched?.(); downloads.close(); projects.close(); },
+      close() { watched?.(); downloads.close(); stopPreparing(); projects.close(); },
       routes: [...projects.routes, ...withAudit([...desktop, ...samples, ...mainRoutes(defaults, chooseMain)], root.audit, root.logger, () => undefined)],
     };
   } catch (error) {
@@ -244,8 +255,9 @@ export function openProject(home: string, options: AppOptions = {}, first?: Firs
   if (migration) logger.log('info', 'migration', 'schema', 'Migrated the database', migration);
   /** What may be under way to a model on another computer. A server of the person's own counts as one unless it is on this one. */
   const outgoing = new Outgoing(() => shared.staysHere);
-  const toCloud = outgoing.through(options.fetch);
-  const toServers = outgoing.through(options.localFetch, (url) => !isLoopbackBaseURL(url));
+  const ours = new NotToOurs(store);
+  const toCloud = outgoing.through(ours.through(options.fetch));
+  const toServers = outgoing.through(ours.through(options.localFetch), (url) => !isLoopbackBaseURL(url));
   const leaves = (id: string) => {
     const server = LOCAL_PROVIDERS.find((item) => item.id === id);
     return server ? !isLoopbackBaseURL(localBaseURL(store, server)) : id !== sampleGenerator.id;
@@ -267,18 +279,20 @@ export function openProject(home: string, options: AppOptions = {}, first?: Firs
   const left = (provider: string) => catalog.wanted(provider);
   const usage = new UsageStore(db, catalog);
   const embeddings = new EmbeddingService(store, toServers, logger, builtin, usage, undefined, {
-    key: (name, use) => keys.get(name, use), current: (name, value) => keys.isCurrent(name, value), has: (name) => keys.has(name), budget: () => insights.budget(), fetch: toCloud,
+    key: (name, use) => keys.get(name, use), current: (name, value, use) => keys.isCurrent(name, value, use), has: (name) => keys.has(name), budget: () => insights.budget(), fetch: toCloud,
   });
   const generation = new GenerationService(
     store,
-    outgoing.named([...llmGenerators(keys, toCloud), ...localGenerators(store, toServers, logger, studio, guard, ollama), sampleGenerator], leaves),
+    outgoing.named(ours.named([...llmGenerators(keys, toCloud), ...localGenerators(store, toServers, logger, studio, guard, ollama), sampleGenerator]), leaves),
     options.readiness,
     logger,
     embeddings,
     usage,
     left
   );
-  generation.lookups = chatLookups(store, catalog, embeddings, () => generation.now(), options.lookUp);
+  const web = new WebAccess({ store, shared: first?.store ?? store, secrets: keys, fetch: toCloud, resolve: options.resolve, platform: options.platform, audit: recordOrLog(audit, logger) });
+  generation.closed = (id) => ours.closed(id);
+  generation.lookups = chatLookups(store, catalog, embeddings, () => generation.now(), options.lookUp, web);
   const speed = speedCheck(generation);
   const media = new MediaExtraction(keys, usage, toCloud, left);
   // Each project has its own: what was said in one is never offered in another.
@@ -324,13 +338,13 @@ export function openProject(home: string, options: AppOptions = {}, first?: Firs
   if (process.env.LUMEN_DOCUMENTATION_ENABLED === '1') features.push('wiki');
   if (options.desktop && desktopNoticePending(first?.store ?? store)) features.push('desktop-setup');
   const sourceFiles = new SourceFiles(store, home);
-  const originals = new ChatFiles({ store, raw: data.raw, lenses: data.lenses, media, sources: mind.sources });
+  const originals = new ChatFiles({ store, raw: data.raw, lenses: data.lenses, media, sources: mind.sources, logger });
   const keepFolder = new KeepFolder(store, sourceFiles, originals, home);
   const routes: Route[] = [
     ...studioRoutes(store),
     ...mindRoutes(store, mind, relationships, options.picker ?? systemPicker, originals),
     ...workRoutes(store, mind, work),
-    ...importRoutes(store, mind.sources, mind.review, () => mind.soon(), () => mind.questions, () => mind.settings().ai),
+    ...importRoutes(store, mind.sources, mind.review, (asked) => mind.soon(asked), () => mind.questions, () => mind.settings().ai),
     ...relationshipRoutes(relationships, store),
     ...improveRoutes(mind),
     ...reviewRoutes(mind, choices),
@@ -349,12 +363,13 @@ export function openProject(home: string, options: AppOptions = {}, first?: Firs
     ...localSetupRoutes(store, builtin, runtimes, jobs, options.localFetch, studio, speed, ollama),
     ...engineRoutes(new Engines(store, runtimes, builtin, command, options.localFetch), jobs),
     ...speedRoutes(speed, usage),
-    ...managementRoutes(home, store, logger, options.localFetch),
+    ...managementRoutes(home, store, logger, options.localFetch, web),
     ...usageRoutes(catalog, usage),
     ...choiceRoutes(choices),
     ...chatRoutes(chats, generation, (event) => audit.append(event), changes, pictures, answers, mind),
     { method: 'GET', path: '/api/relationships/types', handle: () => ({ types: usedTypes(store) }) },
     ...chatChangesRoutes(changes, plans, recordOrLog(audit, logger)),
+    ...webRoutes(web, keys, chats),
     ...data.routes,
     ...chatFileRoutes(originals, new FileGoes({ store, raw: data.raw, generation, embeddings, mind, pictures }), () => mind.soon()),
     ...previewRoutes(sourceFiles, originals, keepFolder),
@@ -372,7 +387,7 @@ export function openProject(home: string, options: AppOptions = {}, first?: Firs
     from.leaving.add(tell);
     return () => from.leaving.delete(tell);
   });
-  const start = () => { mind.start(); embeddings.start(); };
+  const start = () => { mind.start(); embeddings.start(); void originals.catchUp(); };
   let stopped = false;
   /** Ends all work of this project. Its database stays open: the first project's also holds the list of projects. */
   const stop = () => {
@@ -385,6 +400,7 @@ export function openProject(home: string, options: AppOptions = {}, first?: Firs
     changes.close();
     generation.close();
     keepFolder.close();
+    originals.close();
     mind.close();
     readAgain.close();
     embeddings.close();

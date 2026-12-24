@@ -3,24 +3,33 @@ import { HistoryStore } from '../data/history';
 import { withVersionContext } from '../data/history-context';
 import { type LensStore, recordScore, scoreFields } from '../data/lenses';
 import type { MediaExtraction } from '../data/media';
+import { NOTEBOOK } from '../data/code-types';
 import { MAIL } from '../data/mail-notes';
 import { DOCX, EPUB, ODP, ODS, ODT, PPTX, RTF, XLSX } from '../data/office-types';
 import type { RawStore } from '../data/raw-store';
+import { LATE, pictureReader, readerReady, REST, UNREADY } from '../data/picture-run';
 import { RAW_MAX_TEXT, type RawInput } from '../data/raw-types';
 import { extractDocument, readApart } from '../data/text-extract';
 import type { Store } from '../db/store';
 import { LIMITS } from '../domain/fields';
 import { LumenError } from '../errors';
+import type { Logger } from '../logs/logger';
+import { fileTopics, foundIn, namesOf } from '../mind/file-topics';
+import { seesRecord } from '../mind/picture-files';
 import type { Sources } from '../mind/sources';
 import { LIBRARY } from '../mind/types';
 import { differs } from '../read-again/service';
+import { asWritten } from '../secrets/hidden';
 import { redactStoredText } from '../secrets/redact';
 import { originalOf } from './attached';
 import type { OfficeFile } from './office-types';
+import { readsIfAdded } from './still-reads';
 import { type AddedOriginal, cleanName, type FileKind, type FileProblem, type Original, typeOfFile } from './types';
 
 /** Reading the words in a picture must not hold up a question for longer. */
 const PICTURE_MS = 30_000;
+/** The second try, which nobody waits for. */
+const AGAIN_MS = 240_000;
 /** Turning speech into words takes longer. What is not done by then stays without text, and Explorer can do it later. */
 const SPEECH_MS = 90_000;
 /** A text this long may have been longer. Spaces at its ends and blanked keys make what is kept a little shorter. */
@@ -28,6 +37,9 @@ const COUNTED = RAW_MAX_TEXT * 0.9;
 const REFUSED: Partial<Record<FileProblem, [code: string, status: number]>> = {
   'files.tooBig': ['data_size', 413], 'files.unknown': ['data_file_format', 415], 'files.old': ['data_file_old', 415], 'files.zip': ['data_file_format', 415],
 };
+
+/** Why the words of a picture are not there. Every time limit counts as one. */
+const whyNot = (failure: unknown) => failure instanceof LumenError ? failure.code : (failure as Error)?.name === 'TimeoutError' ? LATE : 'data_media_extract_failed';
 
 /** How a file is shown, by what it was saved as. The page looks at its first bytes again before it draws anything. */
 function kindOf(mime: string): FileKind | undefined {
@@ -39,7 +51,7 @@ function kindOf(mime: string): FileKind | undefined {
   if (mime === XLSX || mime === ODS) return 'sheet';
   if (mime === PPTX || mime === ODP) return 'slides';
   if (mime === MAIL) return 'mail';
-  return mime.startsWith('text/') || mime === 'application/json' ? 'text' : undefined;
+  return mime.startsWith('text/') || mime === 'application/json' || mime === NOTEBOOK ? 'text' : undefined;
 }
 
 /** Read in a process of its own, as when the file was saved. */
@@ -52,16 +64,23 @@ async function viewed(bytes: Buffer, mime: string, signal?: AbortSignal): Promis
   return { kind: kind === 'mail' ? kind : 'words', text: redactStoredText((await extractDocument(bytes, mime, signal)).text).trim() };
 }
 
-interface Parts { store: Store; raw: RawStore; lenses: LensStore; media: Pick<MediaExtraction, 'process'>; sources: Pick<Sources, 'original' | 'library'> }
+interface Parts { store: Store; raw: RawStore; lenses: LensStore; media: Pick<MediaExtraction, 'process'>; sources: Pick<Sources, 'original' | 'library'>; logger: Pick<Logger, 'log'> }
 
 /** Files that were put into a chat. Each becomes a record in Library, and its original stays with that record. */
 export class ChatFiles {
   private readonly history: HistoryStore;
   private readonly lengths = new Map<string, number>();
+  private readonly people: () => ReadonlySet<string>;
+  private readonly stop = new AbortController();
+  private catching: Promise<void> | undefined;
+  private later: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly parts: Parts, private readonly pictureMs = PICTURE_MS) {
     this.history = new HistoryStore(parts.store);
+    this.people = namesOf(parts.store);
   }
+
+  close() { this.stop.abort(); clearTimeout(this.later); }
 
   /** Saves one file. When it cannot be read or the person stops it, nothing of it stays. */
   async add(given: string, bytes: Buffer, locale: string, signal?: AbortSignal): Promise<AddedOriginal> {
@@ -70,22 +89,25 @@ export class ChatFiles {
     if (typeof type === 'string') { const [code, status] = REFUSED[type] ?? ['data_file_invalid', 400]; throw new LumenError(code, status); }
     const { raw, lenses } = this.parts;
     const media = type.kind === 'picture' || type.kind === 'audio' || type.kind === 'video';
-    let text = media ? '' : redactStoredText((await extractDocument(bytes, type.mime, signal)).text).trim();
+    let { text, error } = media ? { text: '', error: null } : await this.words(bytes, type.mime, locale, this.pictureMs, signal);
     signal?.throwIfAborted();
     const lens = lenses.forCollection(LIBRARY);
-    const put = () => raw.put({ collectionId: LIBRARY, kind: media ? 'media' : 'file', body: bytes, mime: type.mime, title: name, origin: '', lens, ...(text ? { text } : { error: media ? 'data_media_needs_setup' : 'data_empty_text' }) });
+    const put = () => raw.put({ collectionId: LIBRARY, kind: media ? 'media' : 'file', body: bytes, mime: type.mime, title: name, origin: '', lens, ...(text && { text }), ...(error ? { error } : !text && { error: media ? 'data_media_needs_setup' : 'data_empty_text' }) });
     this.parts.sources.library();
     const { input, duplicate } = put();
     try {
       const known = this.live(input.id);
-      if (known) return { ...this.added(known, true), ...(!media && differs(raw, input.id, text)) };
-      let error: string | null = null;
+      if (known) {
+        // It was there without its words, for want of time or of something that reads them.
+        if (readsIfAdded(input, raw.detail(input.id).text, Boolean(pictureReader()))) await this.again(input.id, locale, this.pictureMs, signal);
+        return { ...this.added(known, true), ...(!media && differs(raw, input.id, text)) };
+      }
       if (media) {
         // Only by a program on this computer. The file goes to nobody here.
         text = await this.parts.media.process(raw.path(input.hash), type.mime, name, { locale }, AbortSignal.any([AbortSignal.timeout(type.kind === 'picture' ? this.pictureMs : SPEECH_MS), ...(signal ? [signal] : [])]))
-          .then((read) => redactStoredText(read).trim(), (failure) => { error = failure instanceof LumenError ? failure.code : 'data_media_extract_failed'; return ''; });
+          .then((read) => redactStoredText(read).trim(), (failure) => { error = type.kind === 'picture' ? whyNot(failure) : failure instanceof LumenError ? failure.code : 'data_media_extract_failed'; return ''; });
         signal?.throwIfAborted();
-        if (!text) error ??= 'data_empty_text';
+        if (!text) error ??= 'data_no_words';
       }
       return this.parts.store.db.transaction(() => {
         // Another request can have saved or taken back the same file while the picture was read.
@@ -93,6 +115,8 @@ export class ChatFiles {
         const known = this.live(input.id);
         if (known) return this.added(known, true);
         if (media) raw.extracted(input.id, text || null, error);
+        if (error === LATE) setTimeout(() => void this.catchUp(), 0);
+        if (error === UNREADY) this.tryLater();
         const { record, cut } = this.parts.sources.original(name, text, input.id, lens);
         this.finished(input, record.id);
         return this.added(record.id, false, cut);
@@ -101,6 +125,82 @@ export class ChatFiles {
       if (!duplicate) raw.discard(input.id);
       throw error;
     }
+  }
+
+  /** The text of a document. One whose pages could not all be seen says so with LATE or UNREADY. */
+  private async words(bytes: Buffer, mime: string, locale: string | undefined, ms: number, signal?: AbortSignal, see = true): Promise<{ text: string; error: string | null }> {
+    try {
+      const { text, late, unready } = await extractDocument(bytes, mime, signal, undefined, { locale, ms, see });
+      return { text: redactStoredText(text).trim(), error: unready ? UNREADY : late ? LATE : null };
+    } catch (error) {
+      if (error instanceof LumenError && (error.code === LATE || error.code === UNREADY)) return { text: '', error: error.code };
+      throw error;
+    }
+  }
+
+  /** Reads once more, with more time, what a question could not wait for. One after another, and only one time. */
+  catchUp(): Promise<void> {
+    return this.catching ??= (async () => {
+      const { signal } = this.stop;
+      if (signal.aborted) return;
+      const tried = new Set<string>();
+      // Asked anew each time, because another file can be saved without its words meanwhile.
+      const next = () => (this.parts.store.db.query('SELECT raw_id AS id FROM raw_extracts WHERE error IN (?, ?) ORDER BY recorded_at').all(LATE, UNREADY) as { id: string }[]).find(({ id }) => !tried.has(id))?.id;
+      if (!next()) return;
+      try { await readerReady(signal); } catch { return this.tryLater(); }
+      for (let id = next(); id; id = next()) {
+        tried.add(id);
+        const error = await this.again(id, this.parts.store.getSetting('mind.locale') ?? 'en', AGAIN_MS, signal, true).catch((failure) => { if (!signal.aborted) this.giveUp(id, failure); });
+        if (signal.aborted) return;
+        if (error === UNREADY) return this.tryLater();
+      }
+    })().catch((failure) => {
+      // When Lumen closed meanwhile, the next start looks again.
+      if (!this.stop.signal.aborted) this.failed('Files of chats could not be read again', failure);
+    }).finally(() => { this.catching = undefined; });
+  }
+
+  private failed(message: string, failure: unknown, id?: string) {
+    this.parts.logger.log('error', 'import', 'chat_file_not_read', message, { id, error: failure instanceof LumenError ? failure.code : String(failure) });
+  }
+
+  /** Neither time nor the reader was missing, so another try would end the same way. One that is gone meanwhile needs nothing. */
+  private giveUp(id: string, failure: unknown) {
+    const { changes } = this.parts.store.db.query("UPDATE raw_extracts SET error = CASE WHEN coalesce(text, '') = '' THEN 'data_media_extract_failed' END WHERE raw_id = ?").run(id);
+    if (changes) this.failed('A file of a chat could not be read again', failure, id);
+  }
+
+  /** The reader did not start. Once it had its rest, what waits is read. */
+  private tryLater() {
+    clearTimeout(this.later);
+    if (!this.stop.signal.aborted) this.later = setTimeout(() => void this.catchUp(), REST.ms + 1_000);
+  }
+
+  /** Reads an original again and gives its record the words, unless the person changed what it says. */
+  private async again(id: string, locale: string, ms: number, signal?: AbortSignal, last = false) {
+    const { store, raw, media } = this.parts;
+    const { input, text: before } = raw.detail(id);
+    const picture = input.mime.startsWith('image/');
+    const found = picture
+      ? await media.process(raw.path(input.hash), input.mime, input.title, { locale }, AbortSignal.any([AbortSignal.timeout(ms), ...(signal ? [signal] : [])]))
+        .then((read) => ({ text: redactStoredText(read).trim(), error: null }), (failure) => ({ text: '', error: whyNot(failure) }))
+      : await Bun.file(raw.path(input.hash)).arrayBuffer().then((bytes) => this.words(Buffer.from(bytes), input.mime, locale, ms, signal)).catch(() => ({ text: '', error: 'data_media_extract_failed' }));
+    signal?.throwIfAborted();
+    // What takes too long every time is not tried for ever. A text with pages that are missing says so itself.
+    const error = last && found.error === LATE ? (found.text || before ? null : 'data_media_extract_failed') : found.error;
+    store.db.transaction(() => {
+      if (!store.db.query('SELECT 1 FROM raw_inputs WHERE id = ?').get(id)) return;
+      raw.extracted(id, found.text || before, error);
+      const record = this.live(id);
+      if (!found.text || !record) return;
+      const { data } = store.getRecord(record);
+      const had = String(data.text ?? '');
+      if (had !== (before ?? '').slice(0, LIMITS.longtext).trim()) return;
+      const text = found.text.slice(0, LIMITS.longtext).trim();
+      const topics = foundIn(data.topics, had, input.title, this.people()) ? { topics: fileTopics(text, input.title, this.people()).join(', ') } : {};
+      withVersionContext(store.db, { actor: 'import', kind: 'process', rawId: id, lens: input.lens }, () => asWritten(() => store.updateRecord(record, { ...data, text, ...topics }, undefined, 'import')));
+    }).immediate();
+    return error;
   }
 
   /** Gives a record that was made from a file its original. What the record says stays as it is. */
@@ -113,7 +213,7 @@ export class ChatFiles {
     const type = typeOfFile(name, bytes);
     if (typeof type === 'string') { const [code, status] = REFUSED[type] ?? ['data_file_invalid', 400]; throw new LumenError(code, status); }
     const media = ['picture', 'audio', 'video'].includes(type.kind);
-    const text = media ? '' : redactStoredText((await extractDocument(bytes, type.mime, signal)).text).trim();
+    const { text } = media ? { text: '' } : await this.words(bytes, type.mime, undefined, this.pictureMs, signal, seesRecord(store, record));
     signal?.throwIfAborted();
     const lens = lenses.forCollection(LIBRARY);
     const { input, duplicate } = raw.put({ collectionId: LIBRARY, kind: media ? 'media' : 'file', body: bytes, mime: type.mime, title: name, origin: '', lens, ...(text ? { text } : { error: media ? 'data_media_needs_setup' : 'data_empty_text' }) });
@@ -163,7 +263,7 @@ export class ChatFiles {
 
   /** Of a text that is longer than what is kept of it, how long it really is. The original is whole, so it is counted there, once. */
   private whole({ hash, mime }: RawInput, text: string | null) {
-    if ((text?.length ?? 0) < COUNTED || mime === 'text/html' || kindOf(mime) !== 'text') return {};
+    if ((text?.length ?? 0) < COUNTED || mime === 'text/html' || mime === NOTEBOOK || kindOf(mime) !== 'text') return {};
     let chars = this.lengths.get(hash);
     if (chars === undefined) {
       try { chars = readFileSync(this.parts.raw.path(hash), 'utf8').trim().length; } catch { return {}; }

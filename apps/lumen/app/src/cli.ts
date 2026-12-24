@@ -16,6 +16,7 @@ import { READ_COMMAND } from './data/text-extract';
 import { logsCommand } from './cli-logs';
 import { runUpgrade } from './cli-upgrade-runtime';
 import { desktopCommand, skipAutoInstall } from './desktop/install';
+import { GUARD_COMMAND, guardService } from './desktop/guardian';
 import { desktopRuntime } from './desktop/runtime';
 import { prepareDesktopNotice } from './server/desktop-routes';
 import { openBrowser, reopen, sessionLink, startArguments } from './desktop/open';
@@ -24,6 +25,7 @@ import { EXPORT_FORMATS, exportCollection } from './domain/export';
 import { LIMITS } from './domain/fields';
 import { LumenError } from './errors';
 import { databasePath, lumenHome } from './paths';
+import { UNLOCK_COMMAND, unlockKeychain, useQuietKeychain } from './secrets/mac-keychain';
 import { redactStoredText } from './secrets/redact';
 import { keychainMode } from './secrets/store';
 import { buildAssets } from './server/assets';
@@ -96,6 +98,7 @@ async function start(home: string, input: string[]) {
     if (reopen(home, desktop)) return;
     const startedAt = processStartedAt(process.pid);
     if (!startedAt) throw new LumenError('pid_start_time', 500, 'Could not read Lumen’s process start time.');
+    useQuietKeychain();
     const app = openApp(home, { autopilot: true, samples: buildAssets, desktop: standalone ? undefined : desktopRuntime(home, port) });
     let server: ReturnType<typeof startServer> | undefined;
     try {
@@ -175,7 +178,9 @@ async function main() {
   // Everything Lumen creates is private to its owner.
   process.umask(0o077);
   const [command = 'help', ...args] = process.argv.slice(2);
+  if (standalone && command === UNLOCK_COMMAND) return process.exit(unlockKeychain() ? 0 : 1);
   if (standalone && command === READ_COMMAND) return readDocument(args);
+  if (standalone && command === GUARD_COMMAND) return guardService(args);
   const home = lumenHome();
   switch (command) {
     case 'version':

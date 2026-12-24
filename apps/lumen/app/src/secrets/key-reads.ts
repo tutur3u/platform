@@ -3,9 +3,10 @@ import { keychainUnavailable, keyDenied } from './store-errors';
 
 /**
  * Who a key is read for. `person`: someone asked for it just now, so the system may show
- * its prompt. `background`: nobody is waiting, so only a key already read is used.
+ * its prompt. `again`: the same after they had refused it, and it says nothing about background
+ * work. `background`: nobody is waiting, so only a key that needs no question is used.
  */
-export type KeyUse = 'person' | 'background';
+export type KeyUse = 'person' | 'again' | 'background';
 
 /**
  * What this run knows of one saved key: not read yet, being read, waiting so long that the
@@ -22,7 +23,7 @@ export const ASKING_MS = 3_000;
 
 /** `Bun.secrets` codes for a prompt that was refused or closed. Its messages are never used. */
 const REFUSED = ['ERR_SECRETS_USER_CANCELED', 'ERR_SECRETS_AUTH_FAILED', 'ERR_SECRETS_ACCESS_DENIED'];
-const refused = (error: unknown) => REFUSED.includes(String((error as { code?: unknown } | null)?.code));
+export const refused = (error: unknown) => REFUSED.includes(String((error as { code?: unknown } | null)?.code));
 
 interface Kept {
   /** The keychain account the key was read from. It names one save, so another save's key never matches. */
@@ -96,6 +97,11 @@ export class KeyReads {
       }
     })();
     return next.reading;
+  }
+
+  /** Keeps the key a quiet read found at `account`. What a person's request does with it at that moment goes first. */
+  keep(name: string, account: string, value: string) {
+    if (!this.#of(name, account)?.reading) this.#kept.set(name, { account, access: 'read', value });
   }
 
   /** The keychain did not confirm storing the key at `account`. */

@@ -4,6 +4,7 @@ const {randomUUID}=require('node:crypto')
 const {join}=require('node:path')
 const {findUpdate,serveUpdate}=require('./release-feed.cjs')
 const {answered}=require('./leave.cjs')
+const {keepNotice}=require('./notice.cjs')
 
 const EVERY=6*60*60*1000
 
@@ -14,9 +15,10 @@ function install(win,root,origin,finish) {
   let automatic=true
   try { automatic=JSON.parse(fs.readFileSync(file,'utf8')).automatic!==false } catch {}
   let phase='idle',next=null,serving=null,waiting
+  const notice=keepNotice(join(root,'notice.json'))
   const folder=join(root,'update')
   const done=()=>{serving?.close();serving=null;fs.rmSync(folder,{recursive:true,force:true})}
-  const status=()=>({version:app.getVersion(),automatic,phase,next})
+  const status=()=>({version:app.getVersion(),automatic,phase,next,moved:notice.status(app.getVersion())})
   function set(value,version=null) {
     phase=value
     next=version
@@ -32,7 +34,7 @@ function install(win,root,origin,finish) {
   })
   async function look() {
     try {
-      const found=await findUpdate(net.fetch,app.getVersion(),folder,()=>set('downloading'))
+      const found=await findUpdate(net.fetch,app.getVersion(),folder,{begun:()=>set('downloading'),notice:notice.take})
       // What an earlier run left when Lumen was quit halfway goes too.
       if(!found) {done();return set('current')}
       serving=await serveUpdate(found.file,found.version)
@@ -78,6 +80,7 @@ function install(win,root,origin,finish) {
     automatic=value
     return status()
   })
+  bind('moved',()=>{notice.shown(app.getVersion());return status()})
   bind('install',()=>{
     if(phase!=='ready') return false
     // An answer that is being written is finished first, without a question.

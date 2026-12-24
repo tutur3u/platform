@@ -98,6 +98,9 @@ export function QuestionBubble({ question, files = [], tags, foldAt, onJump }: {
   );
 }
 
+/** An answer that is not finished was not checked, so no address in it can be opened. */
+const UNCHECKED = { pages: [] };
+
 /** The room for the buttons of a question. It has them once its answer is stored, and until then nothing else may stand there, or all below would move. */
 function ButtonRoom({ buttons }: { buttons: number }) {
   const reads = useCanRead();
@@ -136,7 +139,7 @@ export function PendingTurn({ message, waiting = false, foldAt, buttons, onJump 
         </div>
         <ArtifactContext value={WRITING}>
           <AnswerBubbles text={message.text} writing first={bubble} typing={!message.text} dots={<TypingDots />}>
-            {(text) => text && <Markdown text={text} streaming citation={noCitation} />}
+            {(text) => text && <Markdown text={text} streaming citation={noCitation} web={UNCHECKED} />}
           </AnswerBubbles>
         </ArtifactContext>
         {message.text && <LiveStats text={message.text} />}
@@ -171,7 +174,7 @@ export function FailedTurn({ message, foldAt, buttons, canRetry, onRetry, onEdit
           <ChatIdentity provider={message.provider} model={message.model} />
           <ArtifactContext value={UNSTORED}>
             <AnswerBubbles text={message.text} className=" chat-bubble-partial">
-              {(text) => <LongMessage limit={foldAt}><Markdown text={text} citation={noCitation} /></LongMessage>}
+              {(text) => <LongMessage limit={foldAt}><Markdown text={text} citation={noCitation} web={UNCHECKED} /></LongMessage>}
             </AnswerBubbles>
           </ArtifactContext>
           <p className="chat-foot chat-foot-note">{t('conversation.partial')}</p>

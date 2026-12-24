@@ -31,7 +31,7 @@ beforeAll(() => {
   app = openApp(data.home, { keychain: memoryKeychain(), logsPath: ':memory:' });
   put('Factory/a.md', 'The press runs at night.');
   put('Factory/b.md', 'The press is oiled on Fridays.');
-  put('Factory/c.png', 'x');
+  put('Factory/c.mp4', 'x');
   put('Harbour/d.md', 'Boats leave at six.');
 });
 afterAll(() => { app.close(); data.cleanup(); files.cleanup(); });
@@ -86,7 +86,7 @@ test('the list says why files were not read, opens them again, and what ended la
   expect(ended.map(({ at }) => at)).toEqual(ended.map(({ at }) => at).sort((a, b) => b - a));
   expect(ended.reduce((sum, { added = 0 }) => sum + added, 0)).toBe(5);
 
-  app.store.db.query("UPDATE mind_files SET reason = 'data_file_invalid' WHERE path = 'c.png'").run();
+  app.store.db.query("UPDATE mind_files SET reason = 'data_file_invalid' WHERE path = 'c.mp4'").run();
   await call('POST', '/api/work/again', { reason: 'data_file_invalid' });
   await app.mind.run(true);
   expect((await details()).problems).toEqual([{ reason: 'data_media_needs_setup', n: 1, again: 1 }]);

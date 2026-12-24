@@ -1,3 +1,4 @@
+import { preparingReader } from '../data/picture-run';
 import type { RelationshipStore } from '../db/relationships';
 import type { Store } from '../db/store';
 import type { EmbeddingService } from '../embeddings/service';
@@ -14,6 +15,7 @@ import { stoppedByKey } from '../secrets/store-errors';
 import type { ReviewService } from '../review/service';
 import type { Place } from '../review/types';
 import { AfterImport, type Task } from './after-import';
+import { AllowedLinks } from './allowed-links';
 import { Consent, nameOf } from './consent';
 import { Timeline } from './events';
 import { IdentityService } from './identity';
@@ -34,6 +36,8 @@ export type { RequestCount };
 
 const PASS_MS = 60_000;
 const SOON_MS = 1_500;
+/** Pictures are read for this long, then new texts, questions and links have their turn. */
+const PICTURES_MS = 45_000;
 /** How long an answer waits for the one file the person let in. */
 const ANSWER_MS = 2_000;
 const AI_RETRY_MS = 60 * 60_000;
@@ -67,6 +71,9 @@ export class Autopilot {
   readonly after: AfterImport;
   /** The next request of what follows an import comes right away. */
   private hurry = false;
+  /** Sources whose files a person asked for. They are read also while Autopilot is paused. */
+  private wanted = new Set<string>();
+  private readonly links: AllowedLinks;
   private readonly consent: Consent;
   private readonly spending: Spending;
   /** The limit for all projects together, kept with the first one. */
@@ -75,7 +82,8 @@ export class Autopilot {
   private short: { model: string; most: number | null } | null = null;
   private checking?: ReturnType<typeof setTimeout>;
   private timer?: ReturnType<typeof setTimeout>;
-  private pass?: { stop: AbortController; done: Promise<void> };
+  /** `only`: while Autopilot is paused, the sources it reads. `dropped`: a pause ended it, so nothing of it follows. */
+  private pass?: { stop: AbortController; done: Promise<void>; only?: ReadonlySet<string>; dropped?: boolean };
   private allowed = new AbortController();
   private started = false;
   private closed = false;
@@ -94,6 +102,7 @@ export class Autopilot {
   ) {
     this.timeline = new Timeline(store, now);
     this.improvements = new Improvements(store, relationships, this.timeline, review);
+    this.links = new AllowedLinks(store, review, this.timeline, () => this.settings(), logger);
     this.spending = new Spending(store, () => dayOf(this.now()));
     this.everywhere = new SharedSpending(store.shared?.everywhere ?? store.db, () => dayOf(this.now()));
     this.sources = new Sources(store, home, this.timeline, now);
@@ -110,7 +119,7 @@ export class Autopilot {
     this.finder = new ConnectionFinder({
       store, relationships, generation, now, locale: () => this.locale,
       meaning: embeddings && ((id, limit) => embeddings.near(id, limit)),
-      saved: (startedAt) => this.settle(searchRun(startedAt)),
+      saved: (startedAt) => this.links.settle(searchRun(startedAt)),
     });
     this.consent.begin();
     if (!this.settings().ai) { this.consent.off(); this.noQuestions(); }
@@ -158,6 +167,8 @@ export class Autopilot {
     // A new yes to background work for another provider or place does not bring along an old one to questions.
     if (values.aiQuestions === false || values.ai === false || (values.ai && !this.consent.questions)) this.noQuestions();
     if (values.aiQuestions && values.ai !== false) this.consent.agreeToQuestions();
+    // A pause comes after every yes before it, so what was asked for waits as well.
+    if (values.running === false) { this.wanted.clear(); if (this.pass) this.pass.dropped = true; }
     if (values.running === false || values.aiChats === false || values.aiQuestions === false) this.pass?.stop.abort();
     if (values.running === false || values.ai === false) this.halt();
     if (values.ai || values.running || values.autonomy || values.aiQuestions) {
@@ -247,8 +258,8 @@ export class Autopilot {
     this.schedule(SOON_MS);
   }
 
-  /** Something changed: look again shortly instead of at the next pass. */
-  soon() { if (this.started && !this.pass) this.schedule(SOON_MS); }
+  /** Something changed: look again shortly instead of at the next pass. `asked`: a source whose files a person asked for: also when a pass is under way, right after it. */
+  soon(asked?: string) { if (asked) this.wanted.add(asked); if (this.pass) this.hurry ||= Boolean(asked ?? this.pass.only); else if (this.started) this.schedule(SOON_MS); }
 
   private schedule(ms: number) {
     if (this.closed || !this.started) return;
@@ -258,18 +269,23 @@ export class Autopilot {
     this.timer.unref?.();
   }
 
-  /** Runs one pass, or joins the one already running. */
+  /** Runs one pass, or joins the one already running. While Autopilot is paused, only the files a person asked for are read. */
   run(force = false): Promise<void> {
     if (this.closed) return Promise.resolve();
-    if (this.pass) return this.pass.done;
-    if (!force && !this.settings().running) {
-      this.schedule(PASS_MS);
-      return Promise.resolve();
-    }
+    const now = this.pass;
+    // A look at only some sources does not stand for a whole one, which then follows.
+    if (now) return force && now.only ? now.done.then(() => now.dropped ? undefined : this.run(true)) : now.done;
+    const asked = this.wanted;
+    const only = force || this.settings().running ? undefined : asked;
+    if (only && !only.size) { this.schedule(PASS_MS); return Promise.resolve(); }
+    this.wanted = new Set();
     clearTimeout(this.timer);
     this.nextPassAt = null;
     const stop = new AbortController();
-    const done = this.step(stop.signal, force).catch((error) => {
+    const pass: NonNullable<typeof this.pass> = { stop, only, done: Promise.resolve() };
+    pass.done = this.step(stop.signal, force, only).catch((error) => {
+      // Ended by another setting: what was asked for is still to be read.
+      if (stop.signal.aborted && !pass.dropped && asked.size) { for (const id of asked) this.wanted.add(id); this.hurry = true; }
       if (stop.signal.aborted || this.closed) return;
       const code = error instanceof LumenError ? error.code : 'internal_error';
       this.logger?.log('error', 'app', 'autopilot', 'A background pass failed', { code });
@@ -280,8 +296,8 @@ export class Autopilot {
       this.schedule(this.hurry ? SOON_MS : PASS_MS);
       this.hurry = false;
     });
-    this.pass = { stop, done };
-    return done;
+    this.pass = pass;
+    return pass.done;
   }
 
   /** Lets Lumen read one file in spite of its name, or takes that back. It is read now, and no other file is because of it. */
@@ -299,88 +315,68 @@ export class Autopilot {
     return answer;
   }
 
+  /** Reads one technical file, because the person asked for it. No other file is read because of it. */
+  async readAnyway(id: string, path: string) {
+    const done = await Promise.race([this.readOne(id, path, true).then(() => true), Bun.sleep(ANSWER_MS).then(() => false)]);
+    if (done && !this.closed && this.sources.unneeded(id).has(path)) throw new LumenError('data_empty_text', 409);
+    return { ok: true };
+  }
+
   private readonly answers = new Map<string, object>();
 
-  /** In the place of a pass, so nothing else reads the same file. Passes go on as they were planned. */
-  private async readOne(id: string, path: string) {
+  /** In the place of a pass, so nothing else reads the same file. Passes go on as they were planned, or right after it when a person asked for one. */
+  private async readOne(id: string, path: string, anyway = false) {
     while (this.pass) await this.pass.done;
     if (this.closed) return;
     const next = this.nextPassAt;
     clearTimeout(this.timer);
     const stop = new AbortController();
     this.work = { phase: 'reading', current: null, done: 0, total: 1 };
-    const work = this.sources.readOne(id, path, stop.signal);
+    const work = this.sources[anyway ? 'readAnyway' : 'readOne'](id, path, stop.signal);
     const done = work.catch(() => {}).finally(() => {
       this.pass = undefined;
       this.work = { phase: 'idle', current: null, done: 0, total: 0 };
-      this.schedule(Math.max(0, (next ?? this.now() + PASS_MS) - this.now()));
+      this.schedule(this.hurry ? SOON_MS : Math.max(0, (next ?? this.now() + PASS_MS) - this.now())); this.hurry = false;
     });
     this.pass = { stop, done };
     await work.catch((error) => { if (!stop.signal.aborted) throw error; });
   }
 
-  private version() {
-    const row = this.store.db.query(`SELECT (SELECT coalesce(max(updated_at), 0) || ':' || count(*) FROM records) || '|' ||
-      (SELECT coalesce(max(updated_at), 0) || ':' || count(*) FROM record_relationships) || '|' ||
-      (SELECT coalesce(max(created_at), 0) || ':' || count(*) FROM mind_ideas WHERE state = 'open') AS value`).get() as { value: string };
-    return `${row.value}|${this.settings().autonomy}`;
-  }
-
-  private async step(signal: AbortSignal, force: boolean) {
+  /** With `only`, the files of these sources are read and nothing else is done: no other source, no model and no links. */
+  private async step(signal: AbortSignal, force: boolean, only?: ReadonlySet<string>) {
     const started = performance.now();
     const run = newRun();
     this.work = { phase: 'reading', current: null, done: 0, total: 0 };
     this.after.before();
-    const { read, cut } = await this.sources.scan(signal, (current, done, total) => { this.work = { phase: 'reading', current, done, total }; });
+    const { read, cut, more } = await this.sources.scan(signal, (current, done, total) => { this.work = { phase: 'reading', current, done, total }; }, PICTURES_MS, only);
     signal.throwIfAborted();
     // An import is worth asking now. A model that failed a while ago keeps its rest.
     if (this.after.after() && !this.aiError) this.aiAfter = 0;
     // The person waits for these, and they need no model.
     await this.lookForQuestions(signal);
     this.look();
-    await this.think(signal, force, run);
+    if (!only) await this.think(signal, force, run);
     signal.throwIfAborted();
     let linked = 0;
-    if (force || this.version() !== this.seen) {
+    if (!only && (force || this.links.version() !== this.seen)) {
       this.work = { phase: 'connecting', current: null, done: 0, total: 0 };
       await Bun.sleep(0);
       // Only so many suggestions wait at once, so linking some makes room for the ones held back.
       for (let made = -1; made !== 0;) {
         this.names();
-        made = this.connect(run);
+        made = this.links.connect(run);
         linked += made;
         if (!this.identity.get().result?.more) break;
         await Bun.sleep(0);
         signal.throwIfAborted();
       }
-      this.seen = this.version();
+      this.seen = this.links.version();
     }
-    await this.follow(signal);
+    if (!only) await this.follow(signal);
     this.remember();
+    // Pictures that are left in what a person asked for are still to be read, also while Autopilot is paused.
+    if (more) { this.hurry = true; for (const id of only ?? []) this.wanted.add(id); }
     this.last = { at: this.now(), ms: Math.round(performance.now() - started), read, cut, linked };
-  }
-
-  /** Makes the links the user lets it make without asking. Each one is on the timeline and can be undone. */
-  private connect(run: string) {
-    const { autonomy } = this.settings();
-    if (autonomy === 'ask') return 0;
-    const items = this.review.report().items.filter((item) => item.kind === 'connect' && (autonomy === 'all' || item.confidence === 'clear') && !this.review.unsure(item));
-    // A link nobody can find on the timeline could not be undone from it, so both are saved or neither is.
-    return this.store.db.transaction(() => {
-      const made = this.review.link(items, 'autopilot');
-      for (const link of made) this.timeline.add({ kind: 'linked', sourceId: run, recordId: link.sourceId, otherId: link.targetId, relationshipId: link.id, detail: link.label });
-      return made.length;
-    })();
-  }
-
-  /** The same for a run the user started, whose suggestions are saved whether or not linking works. */
-  private settle(run: string) {
-    if (!this.settings().running) return;
-    try { this.connect(run); } catch (error) {
-      const code = error instanceof LumenError ? error.code : 'internal_error';
-      this.logger?.log('error', 'app', 'autopilot', 'Could not link suggestions', { code });
-      this.timeline.add({ kind: 'error', sourceId: run, detail: code });
-    }
   }
 
   private usedToday() {
@@ -581,6 +577,8 @@ export class Autopilot {
       const still = () => { watched(); within(); };
       // Only a pass the person starts may make the system ask for the saved key.
       if (!force && this.generation.waitsForKey(target.provider)) continue;
+      // Also when the person starts it: the status says why, and it does not end by itself.
+      if (this.generation.closed(target.provider)) continue;
       this.store.setSetting(LAST_ASK, task);
       this.consent.reads(target);
       const tried = !this.understanding.again(false);
@@ -603,8 +601,8 @@ export class Autopilot {
         this.aiError = null;
         this.elsewhere.delete(named(target));
         this.look();
-        this.hurry = after.next !== null;
-        this.aiAfter = this.now() + (this.hurry ? 0 : this.due(false).length ? PASS_MS : AI_GAP_MS);
+        this.hurry ||= after.next !== null;
+        this.aiAfter = this.now() + (after.next !== null ? 0 : this.due(false).length ? PASS_MS : AI_GAP_MS);
       } catch (error) {
         // Closing keeps the count: nothing can be written any more.
         if (signal.aborted && !this.closed) request.unsent();
@@ -672,17 +670,17 @@ export class Autopilot {
     const all = this.everywhere.spent();
     const first = this.consent.first();
     return {
-      ...work, phase: this.work.phase === 'idle' && !settings.running ? 'paused' : this.work.phase,
+      ...work, phase: this.work.phase === 'idle' && !settings.running ? 'paused' : this.work.phase, ...(preparingReader() && { preparing: true }),
       lastPass: this.last, nextPassAt: settings.running ? this.nextPassAt : null, settings, erased: this.store.erased, run: this.store.run,
       // The same call as when a question about chosen records is sent, so the page cannot say anything else.
       profileGoesAlong: recall(this.store, { question: '', everything: false }).used?.profile === true,
-      ai: { summaryAt: this.summaryDue(false) && !(asked && !this.mayRead(asked)) ? Math.max(this.nextPassAt ?? 0, this.missing ? 0 : this.aiAfter, this.after.tasks.includes('brief') ? 0 : this.understanding.nextAt()) : null, usedToday, limit: settings.aiDaily, lastError: this.aiError, elsewhere: asked !== null && this.elsewhere.has(named(asked)), provider,
+      ai: { summaryAt: this.summaryDue(false) && !(asked && !this.mayRead(asked)) ? Math.max(this.nextPassAt ?? 0, this.missing ? 0 : this.aiAfter, this.after.tasks.includes('brief') ? 0 : this.understanding.nextAt()) : null, usedToday, limit: settings.aiDaily, lastError: this.aiError, closed: [asked, links].some((model) => model && this.generation.closed(model.provider)), elsewhere: asked !== null && this.elsewhere.has(named(asked)), provider,
         spent: usd, unpriced, costReached, first, needsYes: first.some((model) => this.consent.needsYes(model)), models: this.models(),
         priced: asked !== null && (this.generation.usage?.ordinary(asked.provider, asked.model, { inputTokens: 1, outputTokens: 1 }) ?? null) !== null,
         everywhere: { ...all, reached: over.length > 0, needs: Math.max(0, ...over.map((most) => most ?? 0)),
           byNumber: over.length > 0 && over.every((most) => most === null) && all.usd < (settings.everywhereUsd ?? 0) },
         state: !settings.ai ? 'off' : !asked || !provider ? 'needs_model' : !this.mayRead(asked) ? (this.consent.needsYes(asked) ? 'ask' : 'first') : usedToday >= settings.aiDaily || (costReached && asked.place === 'cloud') ? 'waiting'
-          : this.generation.waitsForKey(provider) ? 'needs_key' : 'ready' },
+          : this.generation.closed(provider) ? 'web' : this.generation.waitsForKey(provider) ? 'needs_key' : 'ready' },
     };
   }
 

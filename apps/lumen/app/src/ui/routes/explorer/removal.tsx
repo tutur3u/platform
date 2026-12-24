@@ -3,21 +3,18 @@ import { Pause } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { useEffect, useState } from 'react';
-import type { RemovalPlan } from '../../../mind/import-removal';
-import { ApiError, api } from '../../api';
-import { useMindAction } from '../../mind-api';
+import { ApiError } from '../../api';
+import { removalQuery, useSourceActions } from '../../import-page-api';
 import { useImportWords } from './import-parts';
 
 /**
  * What goes and what stays, counted while the question is open. `run` sends what the person sees. When that is not what
  * would be deleted by then, the server deletes nothing, the new numbers are shown and `run` gives false.
+ * With `of`, only the records that came from code are counted.
  */
-export function useRemoval(id: string, open: boolean) {
+export function useRemoval(id: string, open: boolean, of?: 'code') {
   const [changed, setChanged] = useState(false);
-  const { data, error, refetch } = useQuery({
-    queryKey: ['mind', 'import', id, 'removal'], queryFn: () => api<RemovalPlan>(`/api/mind/sources/${encodeURIComponent(id)}/removal`),
-    enabled: open, refetchInterval: 2_000, staleTime: 0, gcTime: 0, retry: false,
-  });
+  const { data, error, refetch } = useQuery(removalQuery(id, open, of));
   useEffect(() => { if (!open) setChanged(false); }, [open]);
   const run = async (send: (seen: string) => Promise<unknown>) => {
     try {
@@ -35,7 +32,7 @@ export function useRemoval(id: string, open: boolean) {
 
 export function RemovalNumbers({ id, removal: { plan, error, changed } }: { id: string; removal: ReturnType<typeof useRemoval> }) {
   const { t, number, records, links, errorMessage } = useImportWords();
-  const action = useMindAction();
+  const { busy, pause } = useSourceActions(id);
   if (!plan) return error ? <p role="alert" className="text-destructive text-sm">{errorMessage(error)}</p> : <Skeleton className="h-16 w-full rounded-md" />;
   const names = plan.keeps.map((record) => record.title).join(', ');
   return (
@@ -50,7 +47,7 @@ export function RemovalNumbers({ id, removal: { plan, error, changed } }: { id: 
       </div>
       {plan.reading && <div className="flex flex-wrap items-center gap-2 border-t pt-2">
         <p className="min-w-0 flex-1 basis-48">{t('undo.reading')}</p>
-        <Button size="sm" variant="outline" disabled={action.isPending} onClick={() => action.mutate({ path: `sources/${id}`, method: 'PATCH', body: { paused: true } })}><Pause aria-hidden="true" />{t('auto.pause')}</Button>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => void pause(true).catch(() => {})}><Pause aria-hidden="true" />{t('auto.pause')}</Button>
       </div>}
     </div>
   );

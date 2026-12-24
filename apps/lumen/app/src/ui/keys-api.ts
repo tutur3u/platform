@@ -1,6 +1,8 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
+import type { BackgroundUse } from '../secrets/background-keys';
 import type { KeyAccess } from '../secrets/key-reads';
 import { api } from './api';
+import { webChanged } from './web-state';
 
 export interface KeySlotStatus {
   id: string;
@@ -17,6 +19,8 @@ export interface ProviderKeys {
   active: string | null;
   /** What this run of Lumen knows of the key in use; null without a keychain entry. */
   access?: KeyAccess | null;
+  /** Whether background work may read the key in use by itself; null where Lumen keeps no such choice. */
+  background?: BackgroundUse | null;
   slots: KeySlotStatus[];
 }
 
@@ -59,15 +63,20 @@ export const slotPath = (provider: string, id: string) =>
 
 /**
  * After keys change: whatever was read with the key used before is read again, so
- * readiness, model lists and the default models follow the new key at once.
+ * readiness, model lists and the default models follow the new key at once. What the web
+ * costs depends on a key too, and is read again in every window.
  */
 export const refreshAfterKeyChange = (client: QueryClient) =>
-  Promise.all(
-    [['keys'], ['meta'], ['model-catalog'], ['local-provider']].map((queryKey) => client.invalidateQueries({ queryKey }))
-  );
+  Promise.all([
+    webChanged(client),
+    ...[['keys'], ['meta'], ['model-catalog'], ['local-provider']].map((queryKey) => client.invalidateQueries({ queryKey })),
+  ]);
 
-/** Lets the system ask for the key in use for `provider`. Resolves once Lumen may use it. */
-export const allowKey = (provider: string) => api(`/api/keys/${encodeURIComponent(provider)}/allow`, { method: 'POST' });
+/** Lets the system ask for the key in use for `provider`. Resolves once Lumen may use it. `again`: only that. Whether background work may use it stays as it was. */
+export const allowKey = (provider: string, again: boolean) => api(`/api/keys/${encodeURIComponent(provider)}/allow`, { method: 'POST', ...(again && { body: { again } }) });
+
+/** Background work stops using the keys of `provider`. */
+export const stopKey = (provider: string) => api(`/api/keys/${encodeURIComponent(provider)}/allow`, { method: 'DELETE' });
 
 export async function chooseKey(client: QueryClient, provider: string, slot: string) {
   await api(`/api/keys/${encodeURIComponent(provider)}/active`, { method: 'PUT', body: { slot } });

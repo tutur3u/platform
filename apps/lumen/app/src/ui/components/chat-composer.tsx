@@ -8,6 +8,7 @@ import { useI18n } from '../i18n';
 import { type BoxTag, withoutTag } from '../lib/box-tags';
 import type { TalkPlace } from '../talk-place';
 import type { ProviderInfo } from '../types';
+import { useClosed } from '../web-state';
 import type { ChatDetail, ChatScope, ThinkingMode } from '../../chat/types';
 import { StudioPicker } from './studio';
 import { ThinkingPicker } from './chat-activity';
@@ -18,6 +19,7 @@ import { ComposerContext } from './conversation-quote';
 import { questionRoom, remainingForTranscript } from './conversation-text';
 import { FilesRow } from './files/chat-file';
 import { VoiceControls } from './voice-controls';
+import { WebKept, WebSwitch } from './web-switch';
 
 export interface Draft {
   text: string;
@@ -72,6 +74,7 @@ export function ChatComposer({ reviewedStudio, onStudioReview, threadId, talk, t
   const { t } = useI18n();
   const current = useQueryClient().getQueryData(chatQuery(threadId).queryKey);
   const needsReview = Boolean(current && needsStudioReview(reviewedStudio, current.studio));
+  const kept = useClosed()(provider?.id);
   const formId = `${id}-send`;
   const sendLabel = t(draft.editing ? 'chat.resend' : 'chat.send');
   const stopLabel = t('conversation.stop');
@@ -91,10 +94,12 @@ export function ChatComposer({ reviewedStudio, onStudioReview, threadId, talk, t
       <TagRow shown={shown} ended={ended} onRemove={(tag) => { onChange((now) => ({ ...now, ...withoutTag(now.text, now.tags ?? [], tag) })); ref.current?.focus(); }} />
       <ChatInput ref={ref} formId={formId} value={draft.text} onFiles={onFiles} files={files} onWrite={write} room={room} followUp={followUp}
         tags={draft.tags ?? NO_TAGS} onTags={(tags) => onChange((now) => ({ ...now, tags }))} scope={scope} chat={threadId}
-        onChange={(text) => onChange((now) => ({ ...now, text }))} onSend={onSend} onNew={onNew}
+        onChange={(text) => onChange((now) => ({ ...now, text }))} onSend={kept ? () => {} : onSend} onNew={onNew}
         onEscape={draft.quote ? cancelReply : draft.editing ? cancelEdit : undefined} />
+      <WebKept provider={provider?.id} />
       <div className="chat-composer-bar">
         <ChatModel id={id} provider={provider} model={model} disabled={locked} onChoose={onChoose} />
+        <WebSwitch provider={provider} model={model} scope={scope} disabled={locked} />
         <div className="chat-composer-actions">
           <Button type="button" size="icon" variant="ghost" className="size-8 shrink-0" aria-label={t('files.add')} title={t('files.add')} onClick={() => picker.current?.click()}><Paperclip aria-hidden="true" /></Button>
           <input ref={picker} type="file" multiple hidden onChange={(event) => { onFiles([...event.target.files ?? []]); event.target.value = ''; }} />
@@ -106,7 +111,7 @@ export function ChatComposer({ reviewedStudio, onStudioReview, threadId, talk, t
             ? <Button key="stop" size="icon" className="chat-submit size-8 shrink-0" type="button" aria-label={stopLabel} title={stopLabel} onClick={onStop}>
                 <Square aria-hidden="true" className="fill-current" />
               </Button>
-            : <Button key="send" size="icon" className="chat-submit size-8 shrink-0" type="submit" form={formId} disabled={!canSend} aria-label={sendLabel} title={sendLabel}>
+            : <Button key="send" size="icon" className="chat-submit size-8 shrink-0" type="submit" form={formId} disabled={!canSend || kept} aria-label={sendLabel} title={sendLabel}>
                 <ArrowUp aria-hidden="true" />
               </Button>}
         </div>

@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pageReader } from '../src/data/picture-words';
 import { openApp } from '../src/app';
 import { fitting, MOST_TOKENS, nativeOf, PAGE_TOKENS, roomFor } from '../src/chat-files/native';
 import type { AddedOriginal, Goes, PicturesTold } from '../src/chat-files/types';
@@ -36,14 +37,14 @@ const told = (goes: Goes, ...records: string[]) => {
 const PDF = Buffer.from('%PDF-').toString('base64').slice(0, 6);
 const words = (goes: Goes, language: 'en' | 'vi' = 'en') => goesWords(goes, (key, values) => Object.entries(values ?? {}).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, String(value)), (language === 'en' ? en : vi)[key] as string), language);
 
-function setup(reply: () => string | Response = () => '4200 euros [1].', looksUp = false) {
+function setup(reply: () => string | Response = () => '4200 euros [1].', looksUp: boolean | object = false) {
   const fake = fakeStudio({ loaded: 32_768 });
   const { home, cleanup: remove } = temporaryHome();
   // The list says what the models take, and which of them can look things up. The others get the question once.
-  if (looksUp) writeFileSync(join(home, 'model-catalog.json'), JSON.stringify({ updatedAt: Date.now(), models: CLOUDS.map(([provider, model]) => ({ ...PRICED.find((item) => item.provider === provider)!, id: `${provider}/${model}`, model, capabilities: ['tool-use', 'vision', 'file-input'] })) }));
+  if (looksUp) writeFileSync(join(home, 'model-catalog.json'), JSON.stringify({ updatedAt: Date.now(), models: CLOUDS.map(([provider, model]) => ({ ...PRICED.find((item) => item.provider === provider)!, id: `${provider}/${model}`, model, capabilities: ['tool-use', 'vision', 'file-input'], ...(looksUp === true ? {} : looksUp) })) }));
   else knowModels(home, ['vision', 'file-input']);
   const cloud: { url: string; body: any }[] = [];
-  const app = openApp(home, { keychain: memoryKeychain(), logsPath: ':memory:', localFetch: fake.fetcher, fetch: (async (input: unknown, init?: RequestInit) => {
+  const app = openApp(home, { keychain: memoryKeychain(), platform: 'darwin', logsPath: ':memory:', localFetch: fake.fetcher, fetch: (async (input: unknown, init?: RequestInit) => {
     cloud.push({ url: String(input), body: init?.body ? JSON.parse(String(init.body)) : undefined });
     const wire = Object.values(WIRE).find(({ host }) => String(input).includes(host));
     if (!wire) return Response.json({}, { status: 500 });
@@ -138,9 +139,12 @@ test('for one answer a file goes no more often than the line says, whatever the 
     [google, silent, 2, 'generation_empty'],
     [google, endless, 5, 'file_sent_most'],
   ];
-  for (const [[provider, model], reply, times, end] of cases) {
+  // With the web on, an answer may take more rounds, but not with such a file.
+  const withWeb: typeof cases = [[anthropic, look('anthropic'), 4, 'generation_empty'], [google, look('google'), 5, 'generation_empty']];
+  for (const [at, [[provider, model], reply, times, end]] of [...cases, ...withWeb].entries()) {
     const { app, add, goes, ask, call, cloud } = setup(reply, true);
     await call('/api/models/catalog');
+    if (at >= cases.length) await call('/api/settings', 'PUT', { values: { 'web.enabled': true } });
     const record = await add('offer.pdf', offer());
     const row = await goes([`record:${record}`], provider, model);
     expect(words(row)).toContain(`up to ${provider === 'google' ? 5 : 4} times.`);
@@ -150,6 +154,25 @@ test('for one answer a file goes no more often than the line says, whatever the 
     expect(cloud).toHaveLength(times);
     // Every one of them was paid for, so Usage has them all.
     if (reply === endless) expect(app.store.db.query("SELECT input_tokens AS input, output_tokens AS output FROM ai_usage WHERE operation = 'ask'").all()).toEqual([{ input: 50, output: 25 }]);
+  }
+}, 60_000);
+
+test('an answer of several requests costs what each of them costs, not what one of that size would', async () => {
+  const [, [provider, model]] = CLOUDS;
+  const steps = (low: string, high: string) => [{ min: 0, max: 200_000, cost: low }, { min: 200_000, cost: high }];
+  for (const [last, times] of [[0, 5], [3, 3]] as const) {
+    let n = 0;
+    const { app, add, goes, ask, call, cloud } = setup(() => {
+      const ends = (n += 1) === last;
+      return sse({ candidates: [{ content: { role: 'model', parts: [{ text: 'And more. ' }] }, finishReason: ends ? 'STOP' : 'CONTINUATION', ...(ends ? {} : { continuationToken: 't' }) }], usageMetadata: { promptTokenCount: 150_000, candidatesTokenCount: 1_000, totalTokenCount: 151_000 } });
+    }, { input: '0.000001', output: '0.00001', inputTiers: steps('0.000001', '0.000002'), outputTiers: steps('0.00001', '0.00002') });
+    await call('/api/models/catalog');
+    const record = await add('offer.pdf', offer());
+    await ask(provider, model, { kind: 'files', ids: [record] }, told(await goes([`record:${record}`], provider, model), record));
+    expect(cloud).toHaveLength(times);
+    const rows = app.store.db.query("SELECT input_tokens AS input, output_tokens AS output, cost_nanos / 1e9 AS cost FROM ai_usage WHERE operation = 'ask'").all() as { input: number; output: number; cost: number }[];
+    expect(rows).toMatchObject([{ input: times * 150_000, output: times * 1_000 }]);
+    expect(rows[0]!.cost).toBeCloseTo(times * 0.16, 9);
   }
 }, 60_000);
 
@@ -285,6 +308,52 @@ test('a question from before says which of its files has changed since', async (
   await expect(call(`/api/chat-files/goes?file=document&asked=x`)).rejects.toMatchObject({ code: 'invalid_request' });
 }, 60_000);
 
+test('a file that is replaced while the answer is written is named later, also in a copy of the chat', async () => {
+  let during = () => {};
+  const { app, call, add, goes, ask } = setup(() => { during(); return '4200 euros [1].'; });
+  const originalOf = async (record: string) => (await call<{ original: AddedOriginal['original'] }>(`/api/chat-files/record/${record}`)).original.id;
+  const [first, other] = [await add('march.pdf', offer('March')), await add('april.pdf', offer('April'))];
+  const newer = await originalOf(other);
+  const row = await goes([`record:${first}`], ...CLOUDS[0]);
+  await Bun.sleep(5);
+  during = () => {
+    const until = Date.now() + 5;
+    while (Date.now() < until);
+    withVersionContext(app.store.db, { actor: 'import', kind: 'process', rawId: newer }, () => app.store.db.query('UPDATE records SET data = data WHERE id = ?').run(first));
+  };
+  const { id, turn } = await ask(...CLOUDS[0], { kind: 'files', ids: [first] }, told(row, first));
+  const copy = await call<{ id: string }>(`/api/chat/${id}/copy`, 'POST', { id: turn!.id, createdAt: turn!.createdAt });
+  for (const stored of [turn!, (await call<ChatDetail>(`/api/chat/${copy.id}`)).turns.at(-1)!]) {
+    const files = filesOf(stored);
+    expect(files[0]!.asked).toBeLessThan(stored.createdAt);
+    expect((await call<Goes>(`/api/chat-files/goes?${goesQuery(files, ...CLOUDS[0]).queryKey[2]}`)).files[0]!.changed).toBe(true);
+  }
+}, 60_000);
+
+test('the words of a file that was replaced do not go either, to a model that takes neither files nor pictures', async () => {
+  const { app, call, add, goes, ask, cloud } = setup(undefined, { capabilities: ['tool-use'] });
+  await call('/api/models/catalog');
+  const [provider, model] = CLOUDS[0];
+  const [first, other] = [await add('march.pdf', offer('March costs 4200 euros')), await add('april.pdf', offer('April costs 9900 euros'))];
+  const row = await goes([`record:${first}`], provider, model);
+  expect(row.pictures).toBeUndefined();
+  const read = told(row, first);
+  expect(Object.keys(read!)).toEqual(['originals']);
+  const page = { kind: 'files', ids: [first] };
+  const { sent } = await ask(provider, model, page, read);
+  expect(sent).toContain('March costs 4200 euros');
+  expect(sent).not.toContain(PDF);
+  const { original } = await call<{ original: AddedOriginal['original'] }>(`/api/chat-files/record/${other}`);
+  withVersionContext(app.store.db, { actor: 'import', kind: 'process', rawId: original.id }, () => app.store.db.query('UPDATE records SET data = (SELECT data FROM records WHERE id = ?) WHERE id = ?').run(other, first));
+  await expect(ask(provider, model, page, read)).rejects.toMatchObject({ code: 'file_replaced', status: 409 });
+  expect(cloud).toHaveLength(0);
+  // A page from before an update says nothing of it, and asks as before.
+  expect((await ask(provider, model, page)).said).toContain('"type":"done"');
+  // One saved right here is known by its own answer, also when the row had not said anything yet.
+  expect(toldRecords(undefined, [{ id: 'a', name: 'march.pdf', record: first, original: 'march' }])).toEqual({ originals: { [first]: 'march' } });
+  expect(toldRecords(undefined, [{ id: 'a', name: 'march.pdf', record: first }])).toBeUndefined();
+}, 60_000);
+
 test('what was saved for the question counts, not what its record became since', () => {
   const files = [{ id: 'a', name: 'march.pdf', record: 'r1', original: 'march' }, { id: 'b', name: 'plan.pdf', record: 'r2' }, { id: 'c', name: 'notes.txt', record: 'r3' }];
   expect(toldRecords({ provider: 'google', model: 'any', place: 'cloud', whole: ['a', 'b'], originals: { r1: 'april', r2: 'plan' } }, files))
@@ -307,6 +376,9 @@ test('a PDF that is only open, outside the chat, in the bin or gone for good nev
   expect((await ask(provider, model, { kind: 'files', ids: [binned, gone] }, { ...row, whole: [binned, gone] })).sent).not.toContain(PDF);
 }, 60_000);
 
+/** Only on a Mac are scanned pages read too. */
+const ONLY_TEXT = pageReader() ? 'The text of a PDF includes the words Lumen reads on scanned pages, but not its pictures.' : 'Only the text of a PDF is read here, not its pictures.';
+
 test('a model that takes no PDF gets the text, and the row names one that can', async () => {
   const { app, add, goes, ask } = setup();
   const record = await add('offer.pdf', offer());
@@ -316,13 +388,13 @@ test('a model that takes no PDF gets the text, and the row names one that can', 
   await app.secrets.set('google', 'test-key-google-0000000000');
   const row = await goes([`record:${record}`], 'lmstudio', MODEL);
   expect(row.other).toMatch(/^Gemini/);
-  expect(words(row)).toStartWith(`Only the text of a PDF is read here, not its pictures. ${row.other} can read the PDF itself. With this question, nothing goes to the internet.`);
+  expect(words(row)).toStartWith(`${ONLY_TEXT} ${row.other} can read the PDF itself. With this question, nothing goes to the internet.`);
   const { sent } = await ask('lmstudio', MODEL, { kind: 'files', ids: [record] }, { provider: 'lmstudio', model: MODEL, place: 'device', whole: [record] });
   expect(sent).toContain('4200 euros');
   expect(sent).not.toContain(PDF);
   // OpenAI has the words of a PDF, and the row does not promise more.
   const gpt = await goes([`record:${record}`], 'openai', 'gpt-6-luna');
-  expect(words(gpt)).toStartWith(`Only the text of a PDF is read here, not its pictures. ${row.other} can read the PDF itself. The text in them goes to OpenAI`);
+  expect(words(gpt)).toStartWith(`${ONLY_TEXT} ${row.other} can read the PDF itself. The text in them goes to OpenAI`);
   expect((await ask('openai', 'gpt-6-luna', { kind: 'files', ids: [record] }, { provider: 'openai', model: 'gpt-6-luna', place: 'cloud', whole: [record] })).sent).not.toContain(PDF);
   // A question without a PDF says nothing about it.
   expect(words(await goes(['document'], 'lmstudio', MODEL))).not.toContain('PDF');

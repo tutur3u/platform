@@ -197,7 +197,7 @@ test('what the row said goes with the question: who looks at the pictures, and w
     await askWith(o, `What is on it, ${said ? 'please' : 'then'}?`, 'elm.txt');
     const count = said ? 1 : 2;
     await eventually(() => sent.length === count);
-    expect(sent.at(-1)!.pictures).toEqual((said && { ...said, whole: ['rec-elm.txt'], originals: { 'rec-elm.txt': 'raw-elm.txt' } }) as never);
+    expect(sent.at(-1)!.pictures).toEqual({ ...(said && { ...said, whole: ['rec-elm.txt'] }), originals: { 'rec-elm.txt': 'raw-elm.txt' } } as never);
     await eventually(() => Boolean(named('Check and send again')));
   }
 }, 30_000);

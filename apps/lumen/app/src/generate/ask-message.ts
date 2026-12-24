@@ -40,8 +40,8 @@ export interface QuestionParts {
   plain?: { excerpts: boolean };
   /** For the answer to a card: the person's own words whose language counts, or empty when they do not go along. */
   began?: string;
-  /** The model may look things up itself. */
-  lookups?: boolean;
+  /** For a model that may look things up itself: what it is told about that. */
+  lookups?: string;
 }
 
 /**
@@ -95,6 +95,6 @@ ${counted}${sent.notes}${duplicates}${empty.above}${about}
 
 Question: ${question}${empty.after}
 
-${lastLines(locale, parts.lookups, parts.began?.replace(/^>.*$/gm, '').trim().slice(0, BEGAN))}${lens.last()}`;
+${lastLines(locale, Boolean(parts.lookups), parts.began?.replace(/^>.*$/gm, '').trim().slice(0, BEGAN))}${lens.last()}`;
   return { system: fixedRules(locale, parts.lookups, locale === 'vi' || sent.languages.includes('vi')), messages: [...sent.messages, { role: 'user', content }], heads: [...sent.heads, head.length], ...rest };
 }

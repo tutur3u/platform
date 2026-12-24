@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { BadgeCheck, BookOpen, BookOpenCheck, BookOpenText, Brain, Building2, ChevronRight, CircleCheck, CircleStop, CircleX, EyeOff, History, Hourglass, Link2, ListChecks, ListTodo, type LucideIcon,
+import { BadgeCheck, BookOpen, BookOpenCheck, BookOpenText, Brain, Building2, ChevronRight, CircleCheck, CircleStop, CircleX, EyeOff, Globe, History, Hourglass, Link2, ListChecks, ListTodo, type LucideIcon,
   MessageCircleQuestionMark, MessagesSquare, PencilLine, Search, SearchCheck, SearchX, UserRound } from '@tuturuuu/icons/lucide';
 import { type ReactNode, useEffect, useState } from 'react';
 import type { PlaceCount } from '../../chat/types';
@@ -15,7 +15,7 @@ import './step-rows.css';
 
 /** The picture of each step, and another one for when it is over, where there is one. */
 const ICONS: Record<StepIcon, readonly [LucideIcon, LucideIcon?]> = {
-  question: [MessageCircleQuestionMark], search: [Search, SearchCheck], read: [BookOpen, BookOpenCheck], open: [BookOpenText], plan: [ListTodo, ListChecks],
+  question: [MessageCircleQuestionMark], search: [Search, SearchCheck], read: [BookOpen, BookOpenCheck], open: [BookOpenText], web: [Globe], plan: [ListTodo, ListChecks],
   wait: [Hourglass, CircleCheck], think: [Brain], write: [PencilLine], check: [BadgeCheck],
   words: [SearchX], links: [Link2], left: [EyeOff], facts: [EyeOff], belongs: [Building2], history: [History], shortened: [History],
   recall: [Brain], profile: [UserRound], memories: [Brain], chats: [MessagesSquare],
@@ -94,7 +94,7 @@ export function StepRows({ rows, who, thoughts }: { rows: readonly StepRow[]; wh
       <span className="step-text">{words(row)}{row.state === 'waiting' && <span className="sr-only"> · {t('step.notYet')}</span>}</span>
       {row.places && <span className="step-more"><Places places={row.places} /></span>}
       <span className="step-time">
-        {row.state === 'stopped' || row.state === 'failed' ? `${t(row.state === 'failed' ? 'step.failed' : 'step.stopped')}${row.ms === undefined ? '' : ` · ${time(row.ms)}`}`
+        {row.state === 'stopped' || row.state === 'failed' ? `${t(row.state === 'failed' ? 'step.didNotWork' : 'step.stopped')}${row.ms === undefined ? '' : ` · ${time(row.ms)}`}`
           : row.since !== undefined ? <Ticking since={row.since} /> : (row.ms ?? 0) >= WORTH_SAYING ? time(row.ms!) : null}
       </span>
     </>

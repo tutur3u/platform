@@ -9,13 +9,13 @@ import type { ImportReport } from '../../../mind/import-report';
 import type { ImportState } from '../../../mind/import-states';
 import { RecordLink } from '../../components/record-link';
 import { WorkIcon } from '../../components/work-icon';
-import { importRunsQuery } from '../../import-api';
+import { importRunsQuery, useWork, useWorkAction } from '../../import-page-api';
 import { counted } from '../../lib/counted';
 import { goneThrough, type ImportMoment, importPath, type PathStep, tookOf } from '../../lib/import-path';
-import { useWork, useWorkAction } from '../../work-api';
-import { ImportFlow } from './import-flow';
 import { Card, FINAL, ReadBar, useImportWords } from './import-parts';
 import { ReadLegend } from './import-progress';
+import { useDoneBy } from './import-steps';
+import { ImportStory, ToRead } from './import-story';
 import type { ImportSearch } from './search';
 
 type Show = (part: Partial<ImportSearch>) => void;
@@ -41,7 +41,7 @@ export function ImportNow({ report, outcome, moment, running, onShow }: Now & { 
           <p className="text-balance font-semibold text-xl tabular-nums sm:text-2xl">{says}</p>
           {/* Its line is kept while reading goes on, so nothing moves when the time is known. */}
           {moment === 'reading' ? <p className="min-h-5 text-muted-foreground text-sm tabular-nums">{minutes !== null && (minutes < 1 ? t('read.leftSoon') : t(counted('read.left', minutes), { n: number(minutes), speed: number(report.perMinute!) }))}</p>
-            : moment === 'over' && <Ended report={report} />}
+            : moment === 'over' && <>{outcome && <ToRead report={report} outcome={outcome} onShow={onShow} />}<Ended report={report} /></>}
           {/* Said every tenth and at each new stage, not with every file. */}
           <p role="status" className="sr-only">{moment === 'reading' ? t('read.percent', { n: percent }) : says}</p>
         </div>
@@ -52,19 +52,20 @@ export function ImportNow({ report, outcome, moment, running, onShow }: Now & { 
           <Button asChild size="sm" variant={moment === 'over' ? 'default' : 'outline'}><Link to="/home"><FolderOpen aria-hidden="true" />{t('importing.project')}</Link></Button>
         </div>
       </div>
-      <Path report={report} outcome={outcome} moment={moment} onShow={onShow} />
-      {past + left > 0 && <div className="space-y-2.5">
+      {/* On the way each step has its number. Once it is over, they would all be the same one, so the story takes their place. */}
+      {moment !== 'over' && <Path report={report} outcome={outcome} moment={moment} onShow={onShow} />}
+      {moment === 'over' ? past > 0 && <ReadBar thick parts={{ done: files.done, skipped: files.skipped, failed: files.failed }} /> : past + left > 0 && <div className="space-y-2.5">
         {!uncounted && <ReadBar thick parts={{ done: files.done, skipped: files.skipped, failed: files.failed, waiting: left }} />}
         <ReadLegend report={report} onShow={(state: ImportState) => onShow({ state })} />
       </div>}
-      {moment === 'over' && outcome && <div className="border-t pt-4"><ImportFlow outcome={outcome} onShow={onShow} /></div>}
+      {moment === 'over' && outcome && files.done > 0 && <ImportStory report={report} outcome={outcome} onShow={onShow} />}
     </section>
   );
 }
 
 /** Always true now, and made of counted numbers only. */
-function useSentence({ files, look, records, connected, after }: ImportReport, moment: ImportMoment) {
-  const { t, number, files: words, records: made, links } = useImportWords();
+function useSentence({ files, look, records, after }: ImportReport, moment: ImportMoment) {
+  const { t, number, files: words, records: made } = useImportWords();
   const past = goneThrough(files);
   const all = past + (files.waiting ?? 0);
   if (moment === 'soon') return after ? t('importing.turn', { name: after }) : t('importing.soon');
@@ -75,9 +76,7 @@ function useSentence({ files, look, records, connected, after }: ImportReport, m
   if (moment === 'stopped') return past ? t('importing.stopped', { done: number(past), files: words(all), records: made(records) }) : t('importing.stoppedEarly');
   if (!all) return t('read.nothing');
   if (!files.done) return t('importing.none', { files: words(all) });
-  const values = { files: words(all), done: number(files.done), records: made(files.done) };
-  const part = files.done < all;
-  return connected?.links ? t(part ? 'read.resultPartLinks' : 'read.resultLinks', { ...values, links: links(connected.links) }) : t(part ? 'read.resultPart' : 'read.result', values);
+  return files.done < all ? t('story.read', { done: number(files.done), files: words(all) }) : t('story.readAll', { files: words(all) });
 }
 
 /** How long it took and what it cost. Reading asks no model and sends nothing. */
@@ -90,24 +89,24 @@ function Ended({ report: { source, files } }: { report: ImportReport }) {
   return <p className="min-h-5 text-muted-foreground text-sm tabular-nums">{[time && t('importing.took', { time }), t('importing.free')].filter(Boolean).join('. ')}.</p>;
 }
 
-/** The five steps in a row, or one under the other where a row does not fit. */
+/** The five steps in a row, or one under the other where a row does not fit. Shown until the import is over. */
 function Path({ report, outcome, moment, onShow }: Now) {
   const { t, number, folders } = useImportWords();
   const { jobs } = useWork();
+  const doneBy = useDoneBy(report.source.id);
   const again = report.reasons.reduce((sum, { reason, n }) => FINAL.includes(reason) ? sum : sum + n, 0);
   const steps = importPath({ report, outcome, moment, again, jobs });
-  const over = moment === 'over';
   const way = 'rounded-sm text-left underline underline-offset-2 hover:text-foreground';
   /** One short line under each number: what it means, or what can be done. */
   const note = ({ id, sign, n, open }: PathStep): ReactNode => {
     if (id === 'in') return moment === 'looking' ? t('path.counting') : report.look?.complete && report.look.folders > 0 && t('path.folders', { folders: folders(report.look.folders) });
     if (id === 'read') return open ? <button type="button" className={way} onClick={() => onShow({ state: report.files.failed ? 'failed' : 'skipped' })}>{t('path.unread', { n: number(open) })}</button> : null;
     if (id === 'found') return n ? t('path.each') : null;
-    if (id === 'linked') return moment === 'linking' || sign === 'working' ? t('path.linking') : !over ? t('path.after')
-      : open ? <Link to="/graph" search={{ view: 'links', review: 'connect', source: report.source.id }} className={way}>{t('path.check', { n: number(open) })}</Link>
-      : !n && report.records > 0 ? <Link to="/graph" search={{ view: 'links', review: 'connect' }} className={way}>{t('path.findLinks')}</Link> : report.connected && n ? t(counted('path.joined', report.connected.records), { n: number(report.connected.records) }) : null;
-    return !over ? t('path.last') : sign === 'working' ? t('path.meaning') : n ? <Link to="/chat" className={way}>{t('path.askNow')}</Link> : null;
+    if (id === 'linked') return moment === 'linking' || sign === 'working' ? t('path.linking') : t('path.after');
+    return t('path.last');
   };
+  /** What did it stands under every step that has begun. */
+  const by = ({ id, sign }: PathStep) => sign === 'waiting' ? null : doneBy(id);
   return (
     <ol aria-label={t('path.title')} className="grid gap-y-3 sm:grid-cols-5">
       {steps.map((step, at) => <li key={step.id} data-step={step.id} data-sign={step.sign} aria-current={step.sign === 'working' ? 'step' : undefined}
@@ -118,10 +117,10 @@ function Path({ report, outcome, moment, onShow }: Now) {
         </span>
         <span className="min-w-0 sm:block sm:pr-3">
           <span className={cn('font-medium', step.sign === 'waiting' && 'text-muted-foreground')}>{t(`path.${step.id}`)}</span><span className="sr-only">: {t(`path.sign.${step.sign}`)}</span>
-          <span className="block min-h-4 text-muted-foreground text-xs sm:hidden">{note(step)}</span>
+          <span className="block min-h-4 text-muted-foreground text-xs sm:hidden">{note(step)}{by(step) && <span className="block">{by(step)}</span>}</span>
         </span>
         <span className={cn('font-semibold tabular-nums sm:block sm:min-h-8 sm:text-2xl', step.n === undefined && 'text-muted-foreground')}>{step.n === undefined ? <span aria-hidden="true">–</span> : number(step.n)}</span>
-        <span className="hidden min-h-8 pr-3 text-muted-foreground text-xs sm:block">{note(step)}</span>
+        <span className="hidden min-h-8 pr-3 text-muted-foreground text-xs sm:block">{note(step)}{by(step) && <span data-done-by className="block">{by(step)}</span>}</span>
       </li>)}
     </ol>
   );

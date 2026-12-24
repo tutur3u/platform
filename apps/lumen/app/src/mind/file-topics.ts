@@ -1,4 +1,5 @@
 import { MAY_BE_HIDDEN } from '../data/mail-notes';
+import { withoutNotes } from '../data/picture-words';
 import type { Store } from '../db/store';
 import { csvTable } from '../previews/csv';
 import { tableKind, wordsKind } from '../previews/kinds';
@@ -45,7 +46,7 @@ function letter(text: string) {
 /** Topics for the text of a file. Never a person: names say who, not what. */
 export function fileTopics(text: string, path: string, people: ReadonlySet<string>): string[] {
   const kind = wordsKind(path);
-  const { said, names } = kind === 'mail' ? letter(text) : { said: text, names: [] as string[] };
+  const { said, names } = kind === 'mail' ? letter(text) : { said: withoutNotes(text), names: [] as string[] };
   const own = new Set(names);
   const named = (label: string) => wordsOf(label).some((word) => people.has(word) || own.has(word));
   const table = tableKind(path);

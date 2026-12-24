@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, RotateCcw } from '@tuturuuu/icons/lucide';
+import { Ban, KeyRound, RotateCcw } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { ApiError, api } from '../api';
 import { useI18n } from '../i18n';
-import { allowKey, type KeyStatus, keysQuery, type ProviderKeys } from '../keys-api';
+import { allowKey, type KeyStatus, keysQuery, type ProviderKeys, stopKey } from '../keys-api';
 import { requests } from '../request-activity';
+import { Setting } from './setting-parts';
 import '../keys.css';
 
 const NOTICE = 'key-access-notice';
@@ -19,12 +20,12 @@ const reading = ({ access }: ProviderKeys) => access === 'reading' || access ===
 export const keysAgain = (status: KeyStatus | undefined, busy: boolean) =>
   status?.providers.some(reading) || (busy && !status?.providers.every(settled)) ? 1_000 : false;
 
-/** Asks the system for a provider's saved key and refreshes what depended on it. */
-export function useAllowKey() {
+/** Asks the system for a provider's saved key and refreshes what depended on it. `again`: after a refusal, see `allowKey`. */
+export function useAllowKey(again = false) {
   const { t, errorMessage } = useI18n();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: allowKey,
+    mutationFn: (provider: string) => allowKey(provider, again),
     onSuccess: () => toast.success(t('keyAccess.allowed')),
     // A refusal has its own message with the way out, shown from the key's state.
     onError: (error) => { if (!(error instanceof ApiError && error.code === 'key_denied')) toast.error(errorMessage(error)); },
@@ -53,7 +54,7 @@ export function KeyAccessNotice() {
     refetchInterval: ({ state }) => keysAgain(state.data, busy),
     refetchIntervalInBackground: true,
   });
-  const allow = useAllowKey();
+  const allow = useAllowKey(true);
   const { mutate } = allow;
   const before = useRef(new Map<string, ProviderKeys['access']>());
 
@@ -100,10 +101,10 @@ export function KeyAccessNotice() {
   return null;
 }
 
-/** In Settings, under a provider's keys: the same explanation, for as long as it is true. */
-export function KeyAccessRow({ provider, mac }: { provider: ProviderKeys; mac: boolean }) {
+/** In Settings, under a provider's keys: the same explanation, for as long as it is true. `shared`: other projects use this key too. */
+export function KeyAccessRow({ provider, mac, shared = false }: { provider: ProviderKeys; mac: boolean; shared?: boolean }) {
   const { t } = useI18n();
-  const allow = useAllowKey();
+  const allow = useAllowKey(true);
   const values = { provider: provider.label };
   if (provider.access === 'asking') {
     return (
@@ -113,12 +114,32 @@ export function KeyAccessRow({ provider, mac }: { provider: ProviderKeys; mac: b
       </p>
     );
   }
-  if (provider.access !== 'denied') return null;
+  if (provider.access !== 'denied') return provider.background ? <BackgroundKeyRow provider={provider} use={provider.background} shared={shared} /> : null;
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm md:px-5">
       <p className="min-w-0 flex-1 basis-60"><span className="block font-medium">{t('keyAccess.denied', values)}</span><span className="block text-muted-foreground">{t(mac ? 'keyAccess.deniedMac' : 'keyAccess.deniedOther', values)}</span></p>
       <Button size="sm" variant="outline" disabled={allow.isPending} onClick={() => allow.mutate(provider.name)}><RotateCcw aria-hidden="true" />{t('keyAccess.retry')}</Button>
     </div>
+  );
+}
+
+/** Whether background work may read the key by itself after a restart, and the way to end or allow that. */
+function BackgroundKeyRow({ provider, use, shared }: { provider: ProviderKeys; use: NonNullable<ProviderKeys['background']>; shared: boolean }) {
+  const { t, errorMessage } = useI18n();
+  const client = useQueryClient();
+  const stop = useMutation({
+    mutationFn: stopKey,
+    onSuccess: () => toast.success(t('keyAccess.stopped')),
+    onError: (error) => toast.error(errorMessage(error)),
+    onSettled: () => Promise.all([['keys'], ['mind']].map((queryKey) => client.invalidateQueries({ queryKey }))),
+  });
+  const hint = t(`keyAccess.background.${use}`, { provider: provider.label });
+  return (
+    <Setting icon={KeyRound} label={t('keyAccess.background')} hint={shared ? `${hint} ${t('keyAccess.shared', { action: t(use === 'allowed' ? 'keyAccess.stop' : 'keyAccess.allow') })}` : hint}>
+      {use === 'allowed'
+        ? <Button size="sm" variant="outline" disabled={stop.isPending} onClick={() => stop.mutate(provider.name)}><Ban aria-hidden="true" />{t('keyAccess.stop')}</Button>
+        : <AllowKeyButton provider={provider.name} />}
+    </Setting>
   );
 }
 

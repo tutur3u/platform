@@ -10,6 +10,7 @@ import { copyText } from '../lib/clipboard';
 import { metaQuery } from '../queries';
 import { updateQuery } from '../settings-api';
 import { LumenLogo } from './lumen-logo';
+import { MovedRow } from './moved-notice';
 import { NoticesDialog } from './notices-dialog';
 import { showPart } from './settings-section';
 import { UpdatesSection } from './settings-updates';
@@ -53,6 +54,7 @@ export function AboutView({ part }: { part?: string }) {
           {facts.map(([label, value]) => value && <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="font-medium tabular-nums">{value}</dd></div>)}
         </dl>
       </section>
+      <MovedRow />
       <UpdatesSection />
       {version && <WhatsNew version={version} />}
       <footer>

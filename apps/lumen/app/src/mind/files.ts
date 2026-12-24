@@ -5,10 +5,14 @@ import { dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:p
 import { inflateRawSync } from 'node:zlib';
 import { RAW_MAX_BYTES } from '../data/raw-types';
 import { LumenError } from '../errors';
+import { isCode } from '../data/code-types';
 import { disk, markOf, numbered, OtherFile, zipMark } from './file-mark';
-import { hiddenFile, skippedFolder } from './passed-over';
+import { IGNORE_LIMITS } from './gitignore';
+import { type CodePlaces, type LeftCode, ownCode } from './own-code';
+import { hiddenFile, isProject, skippedFolder } from './passed-over';
 import { secretName } from './secret-files';
 
+/** `files`: documents of one source, and as many files with code. So code never takes the place of a document. */
 export const SOURCE_LIMITS = { files: 5_000, depth: 24, entries: 200_000, directoryBytes: 64 * 1024 * 1024 } as const;
 
 export interface FoundFile {
@@ -41,6 +45,11 @@ export interface Look {
   over: number;
   /** Folders of programs, and hidden ones. */
   own: string[];
+  /** Code in folders that programs made, and code that a .gitignore in the source leaves out. It is not among the files. */
+  made: LeftCode;
+  ignored: LeftCode;
+  /** Every .gitignore that is too long to follow. */
+  unfollowed: string[];
   /** Folders that could not be opened. */
   locked: string[];
   /** Folders too far down. */
@@ -52,7 +61,7 @@ export interface Look {
   /** Something went away between being listed and being looked at, so this is not all there is. */
   changing: boolean;
 }
-export const newLook = (): Look => ({ folders: 0, files: 0, over: 0, own: [], locked: [], deep: [], twice: [], hidden: 0, links: 0, changing: false });
+export const newLook = (): Look => ({ folders: 0, files: 0, over: 0, own: [], made: { files: 0, folders: [] }, ignored: { files: 0, folders: [] }, unfollowed: [], locked: [], deep: [], twice: [], hidden: 0, links: 0, changing: false });
 
 /** Hidden folders, caches and files whose name says that they may hold passwords or keys. */
 export function skipped(path: string) {
@@ -83,8 +92,17 @@ export async function checkFolder(input: string, dataDir: string) {
   return path;
 }
 
+/** Files with code whose record is kept up to date, wherever they lie now. */
+type Keep = ReadonlySet<string>;
+/** Sorts out the code that nobody keeps for themselves, and notes how much that is. */
+async function sortCode(paths: readonly string[], places: CodePlaces, look: Look, signal?: AbortSignal, keep?: Keep) {
+  const { paths: own, ...left } = await ownCode(paths, places, signal, keep);
+  Object.assign(look, left);
+  return own;
+}
+
 /** `look` is filled on the way, so it can be shown before the end. */
-export async function walkFolder(root: string, signal: AbortSignal, look = newLook()) {
+export async function walkFolder(root: string, signal: AbortSignal, look = newLook(), keep?: Keep) {
   const files: FoundFile[] = [];
   let truncated = false;
   let seen = 0;
@@ -95,58 +113,87 @@ export async function walkFolder(root: string, signal: AbortSignal, look = newLo
     const now = await lstat(root).catch((error) => { throw away(error); });
     if (now.dev !== before.dev || now.ino !== before.ino) throw away();
   };
-  const queue: { path: string; depth: number }[] = [{ path: root, depth: 0 }];
+  /** The root must be readable. A folder inside it that is not is passed over. */
+  const closed = (folder: string, error: unknown) => {
+    if (errno(error) === 'ENOENT' && folder !== root) { look.changing = true; return null; }
+    if (folder === root) throw away(error);
+    const path = inSource(folder);
+    if (!look.locked.some((outer) => `${path}/`.startsWith(`${outer}/`))) look.locked.push(path);
+    return null;
+  };
+  const inSource = (full: string) => relative(root, full).split(sep).join('/');
   // Another disk can be mounted on a folder in it.
   const disks = new Map<number, boolean>();
-  for (let folder = queue.shift(); folder; folder = queue.shift()) {
+  const add = async (full: string, path: string) => {
+    // A folder can be listed and still not let Lumen near what it holds.
+    const stats = await lstat(full).catch((error) => { if (errno(error) !== 'ENOENT') return closed(dirname(full), error); look.changing = true; return null; });
+    if (!stats?.isFile()) return;
+    look.files += 1;
+    if (!disks.has(stats.dev)) disks.set(stats.dev, await disk.steady(dirname(full)));
+    const steady = disks.get(stats.dev)!;
+    files.push({
+      path, size: stats.size, mtime: Math.trunc(stats.mtimeMs), mark: () => markOf(stats, steady), sure: numbered(stats, steady),
+      read: (mark) => readFile(full, mark, steady).catch(async (error) => {
+        if (error instanceof LumenError) throw error;
+        await still();
+        throw denied(error) ? new LumenError('mind_no_access', 403) : errno(error) === 'ENOENT' ? new LumenError('mind_missing', 404) : error;
+      }),
+      opens: () => open(full, 'r').then((file) => file.close()).then(() => true, () => false),
+    });
+  };
+  const code: string[] = [], projects = new Set<string>(), lists = new Map<string, string | null>();
+  let letters = 0;
+  const queue: { path: string; depth: number }[] = [{ path: root, depth: 0 }];
+  walk: for (let folder = queue.shift(); folder; folder = queue.shift()) {
     signal.throwIfAborted();
-    // The root must be readable. A folder inside it that is not is passed over.
-    const closed = (error: unknown) => {
-      if (errno(error) === 'ENOENT' && folder!.path !== root) { look.changing = true; return null; }
-      if (folder!.path === root) throw away(error);
-      const path = relative(root, folder!.path).split(sep).join('/');
-      if (!look.locked.some((outer) => `${path}/`.startsWith(`${outer}/`))) look.locked.push(path);
-      return null;
-    };
-    const entries = await readdir(folder.path, { withFileTypes: true }).catch(closed);
+    const { path: at, depth } = folder;
+    const entries = await readdir(at, { withFileTypes: true }).catch((error) => closed(at, error));
     if (!entries) continue;
     // A hidden file such as .DS_Store can be left where a drive was, and nobody sees it there.
-    if (folder.path === root) empty = entries.every((entry) => !entry.isDirectory() && hiddenFile(entry.name));
+    if (at === root) empty = entries.every((entry) => !entry.isDirectory() && hiddenFile(entry.name));
     look.folders += 1;
+    if (isProject(entries.map((entry) => entry.name))) projects.add(inSource(at));
     entries.sort((a, b) => a.name.localeCompare(b.name));
     for (const entry of entries) {
-      if (++seen > SOURCE_LIMITS.entries) return { files, truncated: true, empty };
-      const full = join(folder.path, entry.name);
-      const path = relative(root, full).split(sep).join('/');
+      if (++seen > SOURCE_LIMITS.entries) { truncated = true; break walk; }
+      const full = join(at, entry.name);
+      const path = inSource(full);
       if (entry.isDirectory()) {
         if (skippedFolder(entry.name)) look.own.push(path);
-        else if (folder.depth >= SOURCE_LIMITS.depth) look.deep.push(path);
-        else queue.push({ path: full, depth: folder.depth + 1 });
+        else if (depth >= SOURCE_LIMITS.depth) look.deep.push(path);
+        else queue.push({ path: full, depth: depth + 1 });
         continue;
       }
       // Links are never followed, so a source cannot reach outside its folder.
       if (entry.isSymbolicLink()) look.links += 1;
+      if (entry.isFile() && entry.name === '.gitignore') {
+        const text = lists.size >= IGNORE_LIMITS.files || letters > IGNORE_LIMITS.all ? null : await readRules(full);
+        letters += text?.length ?? 0;
+        lists.set(inSource(at), text);
+      }
       if (!entry.isFile() || passed(entry.name, look)) continue;
+      if (isCode(entry.name)) { code.push(path); continue; }
       if (files.length >= SOURCE_LIMITS.files) { truncated = true; look.files += 1; look.over += 1; continue; }
-      // A folder can be listed and still not let Lumen near what it holds.
-      const stats = await lstat(full).catch((error) => { if (errno(error) !== 'ENOENT') return closed(error); look.changing = true; return null; });
-      if (!stats?.isFile()) continue;
-      look.files += 1;
-      if (!disks.has(stats.dev)) disks.set(stats.dev, await disk.steady(folder.path));
-      const steady = disks.get(stats.dev)!;
-      files.push({
-        path, size: stats.size, mtime: Math.trunc(stats.mtimeMs), mark: () => markOf(stats, steady), sure: numbered(stats, steady),
-        read: (mark) => readFile(full, mark, steady).catch(async (error) => {
-          if (error instanceof LumenError) throw error;
-          await still();
-          throw denied(error) ? new LumenError('mind_no_access', 403) : errno(error) === 'ENOENT' ? new LumenError('mind_missing', 404) : error;
-        }),
-        opens: () => open(full, 'r').then((file) => file.close()).then(() => true, () => false),
-      });
+      await add(full, path);
     }
   }
+  const own = await sortCode(code, { projects, lists }, look, signal, keep);
+  for (const path of own.slice(0, SOURCE_LIMITS.files)) { signal.throwIfAborted(); await add(join(root, path), path); }
+  const over = Math.max(0, own.length - SOURCE_LIMITS.files);
+  look.files += over;
+  look.over += over;
   await still();
-  return { files, truncated, empty };
+  return { files, truncated: truncated || over > 0, empty };
+}
+
+/** A .gitignore, or null when it is too long. One that cannot be read leaves nothing out. */
+async function readRules(path: string) {
+  const file = await open(path, 'r').catch(() => null);
+  try {
+    if (!file) return '';
+    const { bytesRead, buffer } = await file.read(Buffer.alloc(IGNORE_LIMITS.bytes + 1), 0, IGNORE_LIMITS.bytes + 1, 0);
+    return bytesRead > IGNORE_LIMITS.bytes ? null : buffer.toString('utf8', 0, bytesRead);
+  } catch { return ''; } finally { await file?.close(); }
 }
 
 async function readFile(path: string, mark?: string, steady = false) {
@@ -175,7 +222,7 @@ export async function markAt(kind: string, root: string, path: string) {
 const dosTime = (date: number, time: number) =>
   new Date(1980 + (date >> 9), ((date >> 5) & 15) - 1, date & 31, time >> 11, (time >> 5) & 63, (time & 31) * 2).getTime() || 0;
 
-/** Lists a zip, by its path or from its bytes. Each entry is unpacked only when read, never past its stated size. */
+/** Lists a zip, by its path or from its bytes, with all its code. Each entry is unpacked only when read, never past its stated size. */
 export function listZip(path: string | Buffer, look = newLook()) {
   const at = (fd: number | Buffer, position: number, length: number) => {
     if (typeof fd !== 'number') {
@@ -215,6 +262,8 @@ export function listZip(path: string | Buffer, look = newLook()) {
     const twice = new Set<string>();
     const folders = new Set(['']);
     const own = new Set<string>();
+    const projects = new Set<string>(), rules = new Map<string, FoundFile | null>();
+    let documents = 0;
     let truncated = false;
     let offset = 0;
     for (let index = 0; index < count; index += 1) {
@@ -232,16 +281,22 @@ export function listZip(path: string | Buffer, look = newLook()) {
       const file = parts.pop()!;
       const stop = parts.findIndex(skippedFolder);
       if (stop >= 0) { own.add(parts.slice(0, stop + 1).join('/')); continue; }
-      parts.forEach((_, at) => folders.add(parts.slice(0, at + 1).join('/')));
-      if (!file || passed(file, look)) continue;
+      parts.forEach((part, at) => {
+        folders.add(parts.slice(0, at + 1).join('/'));
+        if (part.includes('.') && isProject([part])) projects.add(parts.slice(0, at).join('/'));
+      });
+      const folder = parts.join('/');
+      if (!projects.has(folder) && isProject([file])) projects.add(folder);
+      const listed = file !== '.gitignore';
+      if (!file || (passed(file, look) && listed)) continue;
       // A zip can hold one name twice. As when it is unpacked, the last one counts.
       const path = name.slice(0, 1_000);
       const place = places.get(path) ?? files.length;
-      if (place === files.length) look.files += 1;
-      if (place >= SOURCE_LIMITS.files) { truncated = true; look.over += 1; continue; }
-      if (places.has(path)) twice.add(path);
-      places.set(path, place);
-      files[place] = {
+      if (listed && place === files.length) {
+        look.files += 1;
+        if (!isCode(file) && ++documents > SOURCE_LIMITS.files) { truncated = true; look.over += 1; continue; }
+      }
+      const found: FoundFile = {
         path, size: unpacked, mtime, mark, sure: false,
         read: async (expected) => {
           if (unpacked > RAW_MAX_BYTES || packed > RAW_MAX_BYTES) throw new LumenError('data_size', 413);
@@ -260,10 +315,35 @@ export function listZip(path: string | Buffer, look = newLook()) {
           });
         },
       };
+      // What takes more room packed than unpacked is no list that a program wrote.
+      if (!listed) { rules.set(folder, Math.max(packed, unpacked) > IGNORE_LIMITS.bytes ? null : found); continue; }
+      if (places.has(path)) twice.add(path);
+      places.set(path, place);
+      files[place] = found;
     }
     look.folders = folders.size;
     look.own = [...own];
     look.twice = [...twice];
-    return { files, truncated, empty: false };
+    return { files, truncated, empty: false, projects, rules };
   });
+}
+
+/** Lists a zip as `walkFolder` lists a folder. */
+export async function readZip(path: string, signal: AbortSignal, look = newLook(), keep?: Keep) {
+  const { files, truncated, empty, projects, rules } = listZip(path, look);
+  const lists = new Map<string, string | null>();
+  let letters = 0;
+  for (const [folder, list] of rules) {
+    // One that is damaged leaves nothing out.
+    const text = !list || lists.size >= IGNORE_LIMITS.files || letters > IGNORE_LIMITS.all ? null : await list.read().then((bytes) => bytes.toString('utf8'), () => '');
+    letters += text?.length ?? 0;
+    lists.set(folder, text);
+  }
+  const code = files.filter((file) => isCode(file.path)).map((file) => file.path);
+  const own = await sortCode(code, { projects, lists }, look, signal, keep);
+  const taken = new Set(own.slice(0, SOURCE_LIMITS.files));
+  const over = own.length - taken.size;
+  look.files -= code.length - own.length;
+  look.over += over;
+  return { files: files.filter((file) => !isCode(file.path) || taken.has(file.path)), truncated: truncated || over > 0, empty };
 }

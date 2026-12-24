@@ -271,6 +271,10 @@ describe('what a tag brought along', () => {
     const question = 'Now @Lantern workshop is in the mill, and Kiln repair is over.';
     expect(ownWords(own.store, question, JSON.stringify({ tags: [record(own.lantern, [4, 21])] }))).toBe('Now … is in the mill, and Kiln repair is over.');
     expect(ownWords(own.store, question, '{"tags":')).toBe(question);
+    // Quoted lines are somebody else's words. The place of the tag counts them.
+    const quoting = '> The mill is closed.\n  > For good.\n\nNo, @Lantern workshop is there, and 3 > 2.';
+    const at = quoting.indexOf('@');
+    expect(ownWords(own.store, quoting, JSON.stringify({ tags: [record(own.lantern, [at, at + 17])] }))).toBe('No, … is there, and 3 > 2.');
   });
 
   test('is forgotten after deleting for good: in copied, archived and waiting chats, and when an older version deleted it', async () => {

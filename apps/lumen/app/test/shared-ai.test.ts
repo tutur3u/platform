@@ -536,12 +536,13 @@ test('without a known price the limit for all projects counts requests', () => {
 });
 
 const CUT = {
-  'taken back and given again': async (id: string) => {
+  'taken back and given again': async ([id]: string[]) => {
     await call(id, 'PUT', 'mind/settings', { ai: false, here: true });
     for (let i = 0; (await mind(id)).phase !== 'idle'; i += 1) { if (i > 1_000) throw new Error('No end'); await Bun.sleep(5); }
     await call(id, 'PUT', 'mind/settings', { ai: true });
   },
-  'closed and reopened': async () => { reopen(); await Bun.sleep(20); },
+  // The list of prices is read from the disk again, and what a request costs is known only after that.
+  'closed and reopened': async (ids: string[]) => { reopen(); for (const id of ids) await call(id, 'GET', 'models/catalog'); },
 };
 for (const [how, cut] of Object.entries(CUT)) for (const [price, model] of [['a', 'gpt-4.1'], ['no', 'gpt-test']] as const) test(`a request that was sent and cut off stays in the limit for all projects: ${how}, with ${price} known price`, async () => {
   open();
@@ -563,7 +564,7 @@ for (const [how, cut] of Object.entries(CUT)) for (const [price, model] of [['a'
   // Room for this one and half of another.
   await call(undefined, 'PUT', 'mind/settings', price === 'a' ? { everywhereUsd: Math.ceil(usd * 1.5 * 1e4) / 1e4 } : { everywhereUnpriced: 1 });
   for (let i = 0; i < 3; i += 1) {
-    await cut(ids[0]!);
+    await cut(ids);
     await pass(ids[0]!);
     await pass(ids[1]!);
   }

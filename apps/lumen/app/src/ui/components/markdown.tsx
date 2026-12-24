@@ -1,6 +1,7 @@
 import type { Collection } from '../types';
 import { lazy, Suspense, type ReactNode } from 'react';
 import { plainLines } from '../../domain/plain-text';
+import type { WebPage } from '../../web/types';
 import type { Changes } from './markdown-changes';
 
 /** Asked for while a chat is still being read, so its messages show with their formatting at once. */
@@ -18,6 +19,10 @@ export interface MarkdownProps {
   citation?: (index: number) => Citation | undefined;
   /** The titles of the cited records, in the order of their numbers. Where the text names one, the name is a link too. */
   names?: readonly string[];
+  /**
+   * For an answer that a page of the web could have led: its pages. Any other address in it is shown as text. It is decided here because only here it is known what the Markdown turned into.
+   */
+  web?: { pages: readonly WebPage[] };
   /** The words of tags in a message a person sent, and what stands in their place. */
   mentions?: readonly { words: string; show: (children: ReactNode) => ReactNode }[];
 }

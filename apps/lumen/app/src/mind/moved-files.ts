@@ -1,14 +1,38 @@
 import type { Database } from 'bun:sqlite';
+import { createHash } from 'node:crypto';
 import { basename, extname } from 'node:path';
+import { LIMITS } from '../domain/fields';
+import { redactStoredText } from '../secrets/redact';
 import type { FoundFile, Look } from './files';
-import { shareOf } from './read-share';
+import { cutReason, shareOf } from './read-share';
 import type { FileState } from './types';
 
 /** What Lumen remembers of a file it looked at. */
 export type FileRow = { path: string; size: number; mtime: number; text_hash: string | null; record_id: string | null; state: FileState; reason: string | null; /** When its text was read. */ updated_at: number };
+export const COLUMNS = 'path, size, mtime, text_hash, record_id, state, reason, updated_at';
+/** Further back than the time of any file. A file that is read once more has its time moved by this, so that it stays known. */
+const AGAIN = 1_000_000_000_000_000;
+export const againAt = (mtime: number) => mtime - AGAIN;
+/** For a query of `mind_files`: moves the time of those that were not marked before. */
+export const MARK_AGAIN = `mtime = CASE WHEN mtime < -${AGAIN / 2} THEN mtime ELSE mtime - ${AGAIN} END`;
+/** The time the file had when it was read, whether or not it is read once more. -1 when that is not known. */
+export const timeOf = (mtime: number) => mtime < -AGAIN / 2 ? mtime + AGAIN : mtime;
+/** Whether a file is read once more although nothing about it changed. */
+export const readsAgain = (mtime: number) => mtime === -1 || mtime < -AGAIN / 2;
+
 /** A new file that was read and may be one that Lumen knows from another place. `write` makes a record of it. */
-export interface Held<Result> { file: FoundFile; textHash: string; reason: string | null; /** The text is all there is in the file, so the same text is the same file. */ exact: boolean; write: () => Result }
-type Read = Pick<Held<unknown>, 'file' | 'textHash' | 'reason' | 'exact'>;
+export interface Held<Result> { file: FoundFile; textHash: string; reason: string | null; /** The text is all there is in the file, so the same text is the same file. */ exact: boolean; /** The same without what was only seen in it, as it was read before pictures were. */ plain?: AsKept; write: () => Result }
+/** What became of one file that was read. */
+export interface Outcome { state: 'done' | 'skipped' | 'failed' | 'undone'; reason: string | null; created: boolean; changed: boolean; moved?: true; /** Known before. */ still?: true; recordId: string | null }
+/** What became of a list of files. */
+export interface Pass { read: number; cut: number; /** Everything was gone through. */ whole: boolean; /** The time for pictures was over first. */ left?: boolean }
+type Read = Pick<Held<unknown>, 'file' | 'textHash' | 'reason' | 'exact' | 'plain'>;
+type AsKept = { textHash: string; reason: string | null };
+/** What is remembered of a text that a record is made of. */
+export function asKept(whole: string): AsKept {
+  const text = redactStoredText(whole).trim();
+  return { textHash: createHash('sha256').update(text.slice(0, LIMITS.longtext).trim()).digest('hex'), reason: text.length > LIMITS.longtext ? cutReason(text.length) : null };
+}
 /** What there is of one size: the new files that are opened to be compared, and what Lumen knows already. */
 export interface SameSize { added: FoundFile[]; gone: FileRow[]; here: FileRow[] }
 
@@ -63,15 +87,18 @@ const coarse = (mtime: number) => mtime % 1_000 === 0;
  * The file that this one was before, when there is no doubt: the same size, time and text, and only one of each. Where the
  * text is not all there is, as with pictures, a key that was taken out or a long file, only the time tells files apart, so it
  * has to be a time that no other file is likely to have. In any doubt it is a new file: a wrong record is worse than a new one.
+ * A PDF that was read before its scanned pages could be is known by the text without them.
  */
 export function wasBefore(held: Read, read: readonly Read[], { added, gone, here }: SameSize) {
   // One of them could not be read, so it may be the same file.
-  if (read.length !== added.length || read.some((other) => other !== held && other.textHash === held.textHash)) return null;
-  if (here.some((row) => row.text_hash === held.textHash)) return null;
+  const same = (hash: string | null | undefined) => Boolean(hash) && (hash === held.textHash || hash === held.plain?.textHash);
+  if (read.length !== added.length || read.some((other) => other !== held && (same(other.textHash) || same(other.plain?.textHash)))) return null;
+  if (here.some((row) => same(row.text_hash))) return null;
   if (!held.exact && coarse(held.file.mtime)) return null;
   // One whose text is not known any more may be the same too, and so may one that has been gone for longer.
-  const [before, ...others] = gone.filter((row) => row.text_hash === held.textHash || !row.text_hash || row.reason === 'mind_edited');
-  return before && !others.length && known(before) && before.text_hash === held.textHash && before.mtime === held.file.mtime && before.reason === held.reason
+  const [before, ...others] = gone.filter((row) => same(row.text_hash) || !row.text_hash || row.reason === 'mind_edited');
+  return before && !others.length && known(before) && same(before.text_hash) && timeOf(before.mtime) === held.file.mtime
+    && before.reason === (before.text_hash === held.textHash ? held : held.plain!).reason
     && !setAside(before.path, held.file.path) ? before : null;
 }
 

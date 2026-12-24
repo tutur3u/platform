@@ -28,7 +28,7 @@ export const overviewQuery = queryOptions({
 });
 export const sourcesQuery = queryOptions({
   queryKey: ['mind', 'sources'],
-  queryFn: () => api<{ sources: Source[]; /** Whether folders and zips can be chosen in one window. */ together?: boolean }>('/api/mind/sources'),
+  queryFn: () => api<{ sources: Source[]; /** Whether folders and zips can be chosen in one window. */ together?: boolean; /** Whether something on this computer reads the words in pictures. */ pictures?: boolean }>('/api/mind/sources'),
 });
 export const profileQuery = queryOptions({
   queryKey: ['mind', 'profile'],
@@ -91,8 +91,8 @@ export function useMindSync() {
   }, [client, erased]);
   useEffect(() => {
     if (!pass) return;
-    // A page opened during the first pass hears about it too, but not about one from before.
-    if (pass.cut && seen.current !== pass.at && pass.at > opened.current) toast.warning(t('auto.cut', { n: pass.cut }), { duration: 20_000 });
+    // A page opened during the first pass hears about it too, but not about one from before. The pages of the sources say it themselves, and the message would lie on them.
+    if (pass.cut && !location.hash.startsWith('#/explorer/sources') && seen.current !== pass.at && pass.at > opened.current) toast.warning(t('auto.cut', { n: pass.cut }), { duration: 20_000 });
     if (seen.current !== undefined && seen.current !== pass.at && (pass.read || pass.linked)) void changed();
     seen.current = pass.at;
   }, [pass, changed, t]);

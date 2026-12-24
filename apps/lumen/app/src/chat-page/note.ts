@@ -23,7 +23,7 @@ export function pageUsed(store: Store, note: PageNote | undefined): PageUsed | u
     kind, narrowed: narrowed === true, total: count(rest.total), records, deleted: idsOf(rest.records).length - records.length + count(erased?.records),
     ...(cut === true ? { cut } : {}), ...(idsOf(parts).length ? { parts: idsOf(parts) } : {}), ...(idsOf(seen).length ? { seen: idsOf(seen) } : {}), ...(idsOf(whole).length ? { whole: idsOf(whole) } : {}), ...(linked.length ? { linked } : {}), ...(linkedDeleted ? { linkedDeleted } : {}),
     ...(asked?.kind === 'calendar' ? { period: { from: asked.from, to: asked.to } } : {}), ...(skipped === 'off' || skipped === 'lost' ? { skipped } : {}),
-    ...(typeof rest.dataset === 'string' ? { dataset: rest.dataset } : {}),
+    ...(typeof rest.dataset === 'string' ? { dataset: rest.dataset } : {}), ...(kind === 'files' && count(rest.time) ? { time: count(rest.time) } : {}),
     ...(left && typeof left === 'object' ? { left: { gone: count(left.gone), scope: count(left.scope), organization: count(left.organization) } } : {}),
   };
 }

@@ -40,8 +40,8 @@ export function sentFor(store: Store, turns: readonly EarlierTurn[]): Sent {
       visited.add(turn.id);
       const { activity, createdAt: at } = turn;
       const [given, recalled, page] = [givenOf(activity), activity?.recalled, activity?.page];
-      // What stands in a picture that a model looked at, or in a file it got as it is, is in no text here.
-      if (!given || !activity || activity.unread || activity.held || page?.erased || page?.seen || page?.whole || !Array.isArray(activity.steps) || activity.steps.some(({ kind }) => !Object.hasOwn(KNOWN, kind))) complete = false;
+      // What stands in a picture that a model looked at, in a file it got as it is or on a page of the web, is in no text here.
+      if (!given || !activity || activity.unread || activity.held || activity.web || page?.erased || page?.seen || page?.whole || !Array.isArray(activity.steps) || activity.steps.some(({ kind }) => !Object.hasOwn(KNOWN, kind))) complete = false;
       for (const id of recordsWith(turn)) ids.add(id);
       sources.push({ text: turn.question, said: true, at });
       // The words a list was filtered by.

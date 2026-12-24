@@ -13,7 +13,7 @@ test('the command for going back a version clears what an earlier one would leav
   const readme = readFileSync(join(import.meta.dir, '..', 'README.md'), 'utf8');
   const sql = /^sqlite3 ~\/\.lumen\/lumen\.db "(.+)"$/m.exec(readme)?.[1] ?? '';
   // The shell must pass it on unchanged.
-  expect(sql.replace(/\$\.(?:thinking|opening|ask|answers)/g, '')).not.toMatch(/[$`\\"!]/);
+  expect(sql.replace(/\$\.(?:thinking|opening|ask|answers|web\.searches|web\.pages|web|steps)/g, '')).not.toMatch(/[$`\\"!]/);
   const { home, cleanup } = temporaryHome();
   const app = openApp(home, { keychain: memoryKeychain(), logsPath: ':memory:' });
   try {
@@ -23,6 +23,9 @@ test('the command for going back a version clears what an earlier one would leav
     chats.append(id, { ...turn, question: 'One?', answer: 'Yes', activity: { mode: 'summary', steps: [], summary: 'Short', opening: 'About the zebrafinch', thinking: { text: 'zebrafinch', kind: 'full', ms: 5 },
       ask: { questions: [{ question: 'Which zebrafinch?' }] }, answers: [{ text: 'The zebrafinch' }] } as never });
     chats.append(id, { ...turn, question: 'Two?', answer: 'No' });
+    // One from the web keeps what an earlier version has to know of it, here that it is not sent again.
+    chats.append(id, { ...turn, question: 'Three?', answer: 'Found [W1]', activity: { mode: 'summary', steps: [{ kind: 'search', elapsedMs: 1, lookup: { kind: 'search', web: true, words: 'zebrafinch lanterns' } }], summary: 'Looked', unread: true,
+      web: { searches: [{ words: 'zebrafinch lanterns' }], pages: [{ number: 1, title: 'The zebrafinch', address: 'https://lamp-press.com/zebrafinch', at: 1 }] } } as never });
     app.store.setSetting(QUESTIONS, JSON.stringify({ items: [{ text: 'Where is the zebrafinch?' }] }));
     app.store.setSetting('mind.other', 'stays');
     app.store.setSetting('mind.ai.reading', JSON.stringify({ ahead: {}, draft: { ts: 1, text: 'The zebrafinch moved' } }));
@@ -33,7 +36,8 @@ test('the command for going back a version clears what an earlier one would leav
     expect(app.db.query('SELECT id FROM learning_items ORDER BY id').all()).toEqual([{ id: 'change:1 open' }, { id: 'plan:card accepted' }]);
     expect(app.store.getSetting('mind.ai.reading')).toBeNull();
     expect([QUESTIONS, 'mind.other'].map((key) => app.store.getSetting(key))).toEqual([null, 'stays']);
-    expect(chats.turns(id).map(({ answer, activity }) => [answer, activity])).toEqual([['Yes', { mode: 'summary', steps: [], summary: 'Short' }], ['No', undefined]]);
+    expect(chats.turns(id).map(({ answer, activity }) => [answer, activity])).toEqual([['Yes', { mode: 'summary', steps: [], summary: 'Short' }], ['No', undefined],
+      ['Found [W1]', { mode: 'summary', steps: [], summary: 'Looked', unread: true, web: { searches: [], pages: [] } }]]);
     expect(JSON.stringify(app.db.query('SELECT * FROM chat_turns').all())).not.toContain('zebrafinch');
   } finally {
     app.close();

@@ -121,4 +121,7 @@ test('writing a stored question again starts with its files', () => {
   const turn = { page: { kind: 'files', total: 2, deleted: 1, narrowed: false, records: [{ id: 'r1', title: 'Oven offer', collectionId: LIBRARY }] } } as unknown as ChatDetail['turns'][number];
   expect(filesOf(turn)).toEqual([{ id: 'r1', record: 'r1', name: 'Oven offer' }]);
   expect(filesOf({ page: { ...turn.page!, kind: 'record' } })).toEqual([]);
+  // When it was asked, not when its answer was stored. An answer from before only knows the second.
+  expect(filesOf({ ...turn, createdAt: 9 })[0]!.asked).toBe(9);
+  expect(filesOf({ page: { ...turn.page!, time: 5 }, createdAt: 9 })[0]!.asked).toBe(5);
 });

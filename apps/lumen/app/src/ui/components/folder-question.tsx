@@ -19,7 +19,7 @@ export function FolderQuestion({ sources: { paths, groups }, onYes, onNo }: { so
       <div className="min-w-0 flex-1 basis-60">
         <p className="font-medium text-foreground wrap-anywhere">{names.length === 1 ? t('many.ask', { name: names[0]! }) : t('many.askAll', { n: names.length })}</p>
         {names.length > 1 && <p className="wrap-anywhere">{names.slice(0, NAMED).map((name) => `“${name}”`).join(', ')}{names.length > NAMED && ` ${t('many.askMore', { n: names.length - NAMED })}`}</p>}
-        <p>{t(known.some((name) => !zip(name)) ? 'many.askConnect' : 'many.askRead')}{count > 0 && ` ${t('many.askCount', { n: count.toLocaleString(language) })}`} {t('many.askInstead')}</p>
+        <p>{t(known.some((name) => !zip(name)) ? 'many.askConnect' : 'many.askRead')}{count > 0 && ` ${t('many.askCount', { n: count.toLocaleString(language) })}`} {t('many.askCode')} {t('many.askInstead')}</p>
       </div>
       <div className="flex shrink-0 items-center gap-2">
         <Button type="button" size="sm" variant="outline" onClick={onYes}>{t('many.askYes')}</Button>

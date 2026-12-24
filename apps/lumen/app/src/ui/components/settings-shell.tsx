@@ -1,4 +1,4 @@
-import { ArrowLeft, Archive, BookOpen, Bot, Boxes, Brain, ChartNoAxesCombined, ChevronRight, History, Info, Layers, MessagesSquare, Palette, Puzzle, Search, SlidersHorizontal, Sparkles, UserRound, X } from '@tuturuuu/icons/lucide';
+import { ArrowLeft, Archive, BookOpen, Bot, Boxes, Brain, ChartNoAxesCombined, ChevronRight, Globe, History, Info, Layers, MessagesSquare, Palette, Puzzle, Search, SlidersHorizontal, Sparkles, UserRound, X } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@tuturuuu/ui/dialog';
 import { Input } from '@tuturuuu/ui/input';
@@ -13,7 +13,7 @@ import { SETTINGS_GROUPS, settingsGroup, type SettingsTab } from '../settings-na
 export const TAB_ICONS = {
   general: SlidersHorizontal, appearance: Palette,
   profile: UserRound, conversation: MessagesSquare, memory: Brain,
-  autopilot: Bot, models: Sparkles, retrieval: Search, skills: Puzzle,
+  autopilot: Bot, models: Sparkles, retrieval: Search, web: Globe, skills: Puzzle,
   projects: Layers, datasets: Boxes, data: Archive, insights: ChartNoAxesCombined, logs: History,
   guide: BookOpen, about: Info,
 } satisfies Record<SettingsTab, unknown>;

@@ -3,8 +3,7 @@ import {
 } from '@tuturuuu/ui/alert-dialog';
 import { Button } from '@tuturuuu/ui/button';
 import type { ImportFile } from '../../../mind/import-report';
-import { useDeleteOne } from '../../lib/use-delete-one';
-import { useMindChanged } from '../../mind-api';
+import { useDeleteOne, useMindChanged } from '../../import-page-api';
 import { useImportWords } from './import-parts';
 
 /** What the person can do about a file whose name says it may hold passwords or keys, one file at a time. */

@@ -13,6 +13,7 @@ import type { PlanAction } from '../chat-changes-api';
 import { useI18n } from '../i18n';
 import { counted } from '../lib/counted';
 import { isEmpty } from '../lib/record-values';
+import { groupBy } from '../lib/older-browsers';
 import { collectionsQuery } from '../queries';
 import { useValueText } from './field-value';
 import { SetupLeft, SetupSteps, useSetupWords } from './setup-steps';
@@ -159,7 +160,7 @@ export function PlanCard({ plan, busy, error, onAct }: { plan: PlanView; busy: b
     );
   }
   // What happens to one record stands together, in the order in which its first step came.
-  const groups = [...Map.groupBy(main, (step) => isEdit(step) ? step.recordId : step.id)];
+  const groups = [...groupBy(main, (step) => isEdit(step) ? step.recordId : step.id)];
   return (
     <div className="change-card plan-card" data-state={open ? 'open' : 'saved'} tabIndex={-1} data-change-item={plan.id} role="group" aria-labelledby={id}>
       <div className="change-row">{open ? <ListChecks aria-hidden="true" /> : <Check aria-hidden="true" />}<p id={id} className="change-ask">{title}</p></div>

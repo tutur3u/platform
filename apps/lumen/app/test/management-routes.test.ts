@@ -14,7 +14,7 @@ let server: ReturnType<typeof startServer>;
 
 beforeEach(() => {
   temporary = temporaryHome();
-  app = openApp(temporary.home, { keychain: memoryKeychain() });
+  app = openApp(temporary.home, { keychain: memoryKeychain(), platform: 'darwin' });
   server = startServer({
     port: 0,
     token: 'management-test-token',
@@ -76,7 +76,7 @@ test('settings have typed defaults and accept only validated partial writes', as
       'embeddings.provider': 'builtin', 'embeddings.model': 'embeddinggemma-2-q8_0',
       'retrieval.method': 'classic',
       'chat.page': true, 'chat.opening': true, 'ui.density': 'comfortable', 'updates.channel': 'main', 'updates.autoCheck': false,
-      'logs.retentionDays': 14, 'logs.verbose': false, 'privacy.telemetry': false,
+      'logs.retentionDays': 14, 'logs.verbose': false, 'privacy.telemetry': false, 'web.enabled': false, 'web.dailyCredits': 60,
     },
   });
   const values = {
@@ -86,7 +86,7 @@ test('settings have typed defaults and accept only validated partial writes', as
     'embeddings.provider': 'ollama', 'embeddings.model': 'embedding-test',
     'retrieval.method': 'hybrid',
     'chat.page': false, 'chat.opening': false, 'ui.density': 'compact', 'updates.channel': 'main', 'updates.autoCheck': true,
-    'logs.retentionDays': 365, 'logs.verbose': true, 'privacy.telemetry': false,
+    'logs.retentionDays': 365, 'logs.verbose': true, 'privacy.telemetry': false, 'web.enabled': true, 'web.dailyCredits': 100,
   };
   expect((await json('/api/settings', 'PUT', { values })).values).toEqual(values);
   expect((await json('/api/settings')).values).toEqual(values);

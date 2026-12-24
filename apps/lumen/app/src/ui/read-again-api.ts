@@ -13,6 +13,8 @@ const STAY_MS = 20_000;
 const BACK = 1_000;
 /** What was read in one go, and what takes it back. */
 interface Reading { read: number; items: AgainUndo[] }
+/** `left` counts every file that keeps its text, also the ones that failed or are only in iCloud. */
+interface Sum { read: number; left: number; failed: number; cloud: number; undo: AgainUndo[] }
 
 export const readAgainQuery = queryOptions({
   queryKey: ['mind', 'read-again'],
@@ -48,15 +50,15 @@ export function useReadAgain() {
       duration: STAY_MS, description: more || undefined, action: reading.items.length ? { label: t('app.undo'), onClick: () => undo.mutate(reading) } : undefined,
     });
   }
-  const tell = (read: number, left: number, failed: number, items: AgainUndo[]) => {
+  const tell = ({ read, left, failed, cloud, undo: items }: Sum) => {
     if (!read && !left) return;
-    offer({ read, items }, [left > failed && t('again.left', { n: n(left - failed) }), failed && t('again.failed', { n: n(failed) })].filter(Boolean).join(' '));
+    offer({ read, items }, [left > failed + cloud && t('again.left', { n: n(left - failed - cloud) }), cloud && t('again.cloud', { n: n(cloud) }), failed && t('again.failed', { n: n(failed) })].filter(Boolean).join(' '));
   };
   const run = useMutation({
     mutationFn: async (ids?: string[]) => {
       // Lumen checks it as well. Asked here, the line does not say that it begins.
       if (client.getQueryData(mindStatusQuery.queryKey)?.settings.running === false) throw new ApiError('again_paused');
-      const sum = { read: 0, left: 0, failed: 0, undo: [] as AgainUndo[] };
+      const sum: Sum = { read: 0, left: 0, failed: 0, cloud: 0, undo: [] };
       const all = ids?.length ?? client.getQueryData(readAgainQuery.queryKey)?.differ.n ?? 0;
       setGoing({ done: 0, all });
       try {
@@ -65,13 +67,14 @@ export function useReadAgain() {
           sum.read += done.read;
           sum.left += done.left.length;
           sum.failed += done.left.filter(({ why }) => why === 'failed').length;
+          sum.cloud += done.left.filter(({ why }) => why === 'cloud').length;
           sum.undo.push(...done.undo);
           setGoing({ done: Math.min(all, sum.read + sum.left), all });
           more = ids ? 0 : done.more;
         }
       } finally {
         // What was read before a failure can still be taken back.
-        tell(sum.read, sum.left, sum.failed, sum.undo);
+        tell(sum);
         setGoing(undefined);
       }
     },

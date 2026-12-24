@@ -5,7 +5,7 @@ import { useI18n } from '../i18n';
 import { ProjectSwitcher, RailProject } from './project-switcher';
 import { useUnread } from './conversation-session';
 import { SidebarFoot } from './sidebar-foot';
-import { SidebarAction, isMac, RailTip, rowActive, rowColumns, rowGrid, rowInteractive, SidebarHeader, slotIcon } from './sidebar-parts';
+import { SidebarAction, isMac, RailTip, rowActive, rowColumns, rowGrid, rowInteractive, SidebarHeader, SidebarLine, slotIcon } from './sidebar-parts';
 import { slides } from '../lib/sliding-mark';
 import { LumenLogo } from './lumen-logo';
 import { NewAction } from './new-menu';
@@ -59,6 +59,7 @@ export function Sidebar({
           <Search className={slotIcon} aria-hidden="true" />
         </SidebarAction>
         <NewAction compact={compact} onNavigate={onNavigate} />
+        <div className="py-2"><SidebarLine /></div>
         {shown.map(({ to, icon: Icon, label }) => {
           const forced = to === '/explorer' && collectionPage;
           // An answer in Chat that nobody has read yet.
@@ -83,6 +84,8 @@ export function Sidebar({
         })}
       </div>
       <div className="mt-auto space-y-0.5">
+        {/* The button that opens the chat is laid over this: see chat-spot.css. */}
+        <span className="chat-spot mb-2" aria-hidden="true" />
         <RailProject compact={compact} onNavigate={onNavigate} />
         <SidebarFoot compact={compact} onSettings={onSettings} onNavigate={onNavigate} />
       </div>

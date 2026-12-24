@@ -4,6 +4,7 @@ import { desktopRecord } from '../domain/desktop-records';
 import { type RecordData, RECORD_ID } from '../domain/fields';
 import { LumenError } from '../errors';
 import { redactStoredText } from '../secrets/redact';
+import { cleanAnswer } from '../web/answer';
 import { fold, invalid, type PlanContext } from './context';
 import type { PlanDraft } from './types';
 
@@ -104,11 +105,14 @@ export function parsePlan(text: string, context: PlanContext): { draft: PlanDraf
   }
   const parsed = reply.safeParse(json);
   if (!parsed.success) throw invalid();
-  if ('question' in parsed.data) return { question: safe(parsed.data.question) };
+  // A page of the web can have led the model to write an address with something of a record in it. Only those of the answer and its pages stay.
+  const { web } = context, given = [context.message, ...context.existing.map(({ title }) => title)];
+  const clean = <T>(value: T) => (web && typeof value === 'string' ? cleanAnswer(value, web, given) : value) as T;
+  if ('question' in parsed.data) return { question: safe(clean(parsed.data.question)) };
   const records = parsed.data.records.map(({ ref, dataset, data }) => {
     const target = context.datasets.find((item) => item.ref === dataset);
     if (!target) throw invalid();
-    return { ref, collectionId: target.id, data };
+    return { ref, collectionId: target.id, data: Object.fromEntries(Object.entries(data).map(([key, value]) => [key, clean(value)])) };
   });
-  return { draft: validateDraft(context, { records, links: parsed.data.links }) };
+  return { draft: validateDraft(context, { records, links: parsed.data.links.map((link) => ({ ...link, label: clean(link.label) })) }) };
 }

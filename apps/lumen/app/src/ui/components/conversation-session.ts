@@ -10,9 +10,10 @@ import { keepChat, releaseChat } from '../lib/chat-kept';
 import { dropAsks, sentAsk } from '../lib/ask-drafts';
 import type { Progress } from '../lib/step-rows';
 import { sendSounds } from '../lib/placed-sounds';
-import { wasTyped } from '../lib/typed-text';
+import { wasHeard, wasTyped } from '../lib/typed-text';
 import { forgetUnread, setUnread, unreadNow } from '../lib/chat-unread';
 import { until } from '../lib/until';
+import { anySignal } from '../lib/older-browsers';
 import { settingsQuery } from '../settings-api';
 import { type BoxTag, isAbout, joinTags, sentTags, tagsAlong, withoutNames } from '../lib/box-tags';
 import { tagsPage } from '../lib/tags-page';
@@ -436,8 +437,9 @@ export class ChatSession {
       if (ended) await until(ended, signal);
       // Read after that, as it can change while a stop is on its way.
       const { question, tags } = this.live ?? submission;
+      const written = [splitQuestion(submission.question).text, ...this.more];
       const request = this.request = new AbortController();
-      const both = AbortSignal.any([signal, request.signal]);
+      const both = anySignal([signal, request.signal]);
       const chosen = check ? await until(check(), signal) : submission.chosen;
       const run = crypto.randomUUID();
       const heard = this.hear(both);
@@ -447,7 +449,7 @@ export class ChatSession {
         await stream<ChatStreamEvent>(`/api/chat/${this.id}/send`, {
           body: { question, thinking, provider, model, chosen, locale, replace, observed, page, pictures, answers, tags: tags && sentTags(question, tags, observed.scope),
             // Lumen keeps what the question was about before. When that was taken out, it has to be told.
-            tagged: tags?.some(isAbout) ? true : tags && replace ? false : undefined, typed: [splitQuestion(submission.question).text, ...this.more].every(wasTyped), opening: true, run, record: this.live?.record }, signal: both,
+            tagged: tags?.some(isAbout) ? true : tags && replace ? false : undefined, typed: written.every(wasTyped), dictated: written.some(wasHeard) || undefined, opening: true, run, record: this.live?.record }, signal: both,
           // The server answers the request before the model replies, which is what makes it sent.
           fetch: (async (...input: Parameters<typeof fetch>) => {
             const response = await fetch(...input);

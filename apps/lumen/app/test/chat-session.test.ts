@@ -9,6 +9,7 @@ import { ChatSession, clearUnsent, keepUnsent, pace, READ_AFTER, type Submission
 import { chatLink, keepsChat, keptChat, releaseChat } from '../src/ui/lib/chat-kept';
 import { en } from '../src/ui/i18n/en';
 import { vi } from '../src/ui/i18n/vi';
+import { followSpeech, followTyping } from '../src/ui/lib/typed-text';
 import { openChatEntry, openDraft, ownsDraft, rememberConversation } from '../src/ui/lib/chat-entry';
 
 const usage = { requests: 0 } as ChatDetail['usage'];
@@ -283,6 +284,16 @@ describe('more is written while the question is on its way', () => {
     return { calls, bodies, session, sending };
   };
 
+  test('one part that was pasted or dictated decides for the whole question what may leave to the web', async () => {
+    for (const how of ['insertText', 'insertFromPaste', 'speech']) {
+      const [first, more] = [`First ${how}`, `More ${how}`]; followTyping('', first, 'insertText');
+      if (how === 'speech') followSpeech('', more); else followTyping('', more, how);
+      const { calls, bodies, session, sending } = await start(first); await calls[0]!.accept(); session.add(more); await settled();
+      expect([how, ...(bodies as { typed?: boolean; dictated?: boolean }[]).map(({ typed, dictated }) => [typed, dictated])]).toEqual([how, [true, undefined], [how !== 'insertFromPaste', how === 'speech' || undefined]]);
+      calls[1]!.emit({ type: 'done', detail: detail(session.id, [turn('a', `${first}\n\n${more}`)]) });
+      calls[1]!.end(); await sending;
+    }
+  });
   test('the question goes again as a whole, and only its answer is shown', async () => {
     const { calls, bodies, session, sending } = await start();
     expect(session.takes('For the garden')).toBe(false);

@@ -44,7 +44,7 @@ test('in the list, trying such a file again asks for that file alone, and one th
   document.body.append(place);
   const root = createRoot(place);
   await React.act(async () => root.render(<I18nProvider><query.QueryClientProvider client={client}>
-    <ImportFileList report={report} search={{} as never} onChange={() => {}} onRetry={(path) => asked.push(`look again: ${path}`)} onAllow={(path, allowed, again) => asked.push(`only: ${path} ${allowed}${again ? ', if it still may' : ''}`)} busy={false} />
+    <ImportFileList report={report} search={{} as never} onChange={() => {}} onRetry={(path) => asked.push(`look again: ${path}`)} onAllow={(path, allowed, again) => asked.push(`only: ${path} ${allowed}${again ? ', if it still may' : ''}`)} onAnyway={(path) => asked.push(`anyway: ${path}`)} busy={false} />
   </query.QueryClientProvider></I18nProvider>));
   const rows = [...place.querySelectorAll('li')];
   const again = rows.map((row) => row.querySelector<HTMLButtonElement>('button[title="Try again"]'));

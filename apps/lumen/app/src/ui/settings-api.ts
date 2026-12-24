@@ -14,6 +14,8 @@ export interface SettingValues {
   'default.connect.provider'?: string | null;
   'default.connect.model'?: string | null;
   'chat.page'?: boolean;
+  'web.enabled'?: boolean;
+  'web.dailyCredits'?: number;
   'chat.opening'?: boolean;
   'ui.density'?: 'comfortable' | 'compact';
   'updates.channel'?: 'main';

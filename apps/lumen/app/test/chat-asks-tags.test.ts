@@ -88,5 +88,6 @@ test('a new title and the search for facts get only what the person wrote on a c
     if (tagged) expect(sent.at(-1)).not.toContain('honey'); else expect(sent.at(-1)).toContain('honey');
   }
   expect(ownWords(own.store, question, JSON.stringify({ answers }))).toBe('Only on Fridays.');
-  expect(ownWords(own.store, question, null)).toBe(question);
+  // Going back to an earlier version takes the choices away. The quoted lines are still not the person's.
+  expect(ownWords(own.store, question, null)).toBe('Only on Fridays.');
 });

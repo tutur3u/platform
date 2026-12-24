@@ -101,6 +101,8 @@ export class MainProject {
           const key = secrets.inUse(name);
           const value = key && await secrets.getStored(key);
           if (!value || !key) continue;
+          // What the person ended for background work stays ended for the copy. Written down first: a copy without it would be skipped the next time.
+          if (secrets.background.state(key) === 'withdrawn') all.background.withdraw(name);
           await all.set(name, value);
           this.copies.note(name, id as string, key);
           copied.push({ name, key });

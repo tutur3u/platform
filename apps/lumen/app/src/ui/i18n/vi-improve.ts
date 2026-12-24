@@ -15,7 +15,7 @@ export const viImprove = {
   'improve.level.ask': 'Hỏi trước khi liên kết',
   'improve.level.clear': 'Tự liên kết khi khớp rõ ràng',
   'improve.level.all': 'Tự tạo mọi liên kết được gợi ý',
-  'improve.aiOff': 'Không có mô hình nào đọc trong nền',
+  'improve.aiOff': 'AI chạy nền đang tắt',
   'improve.used': 'Hôm nay: {n} trên {limit} yêu cầu, {spent} trên {most}',
   'improve.usedNoLimit': 'Hôm nay: {n} trên {limit} yêu cầu, {spent}',
   'improve.unpriced': 'chưa rõ giá: {n}',

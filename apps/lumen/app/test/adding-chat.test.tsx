@@ -197,6 +197,26 @@ test('a folder dropped beside a question asks before it becomes part of the data
   await eventually(() => added.length === 3 && words().includes('2 added'));
 }, 30_000);
 
+test('the code in a folder that was dropped waits in the chat until the person asks for it', async () => {
+  const o = await open();
+  const drop = (name: string) => dropOn(root().querySelector('.chat-large')!, [folder(name, ['one.txt', 'tide.ts', 'quay.py']), single('chosen.ts')]);
+  drop('Harbour');
+  await eventually(() => words().includes('Read the code in “Harbour” too?') && words().includes('Files with code: 2.') && added.length === 1);
+  await rest(60);
+  // The other files don't wait for the answer, and a single file stands in the box, where it was chosen.
+  expect([added, o.bubble.bubbleFiles().map(({ name }) => name)]).toEqual([['one.txt'], ['chosen.ts']]);
+  fire(named('Leave it out'), 'click');
+  await eventually(() => !words().includes('Read the code in'));
+  await rest(60);
+  expect(added).toEqual(['one.txt']);
+  o.bubble.setBubbleFiles([]);
+  drop('Quay');
+  await eventually(() => words().includes('Read the code in “Quay” too?') && added.length === 2);
+  fire(named('Read the code too'), 'click');
+  await eventually(() => added.length === 4 && !words().includes('Read the code in'));
+  expect(added).toEqual(['one.txt', 'one.txt', 'tide.ts', 'quay.py']);
+}, 30_000);
+
 test('a zip that is chosen asks like one that is dropped, and only beside the chat it was chosen for', async () => {
   const o = await open();
   const choose = (...names: string[]) => {

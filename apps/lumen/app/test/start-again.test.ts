@@ -15,7 +15,7 @@ unix('quitting while Lumen starts does not block every later start', async () =>
     const first = cli(home);
     const lock = join(home, 'lumen.instance.lock');
     expect(await until(() => existsSync(lock), START)).toBe(true);
-    // What desktop/guardian.cjs sends when the person quits.
+    // What src/desktop/guardian.ts sends when the person quits.
     first.kill('SIGTERM');
     await first.exited;
     const second = cli(home);

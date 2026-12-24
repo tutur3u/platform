@@ -21,6 +21,7 @@ import { type BuiltinKey, builtinBody, SMALL_CONTEXT } from '../studio/builtin';
 import { BUILTIN_TEXT } from '../studio/builtin-text';
 import { builtinOn } from '../studio/chosen';
 import { selectedVersions, studioContext } from '../studio/context';
+import { spokenWithWeb, webCame } from '../web/start';
 import { type Lookup, type LookupKind, type LookupRoom, type TalkStyle, talkModel } from '../voice/types';
 import type { LiveAnswer } from '../voice/gemini-live';
 import type { Exchange, Exchanges } from './exchanges';
@@ -77,6 +78,8 @@ export class RecordTalk {
   private readonly linked: boolean;
   /** Set once anything of the person's went to Google. From then on a record that is deleted for good ends the talk. */
   private readonly erasures: string;
+  /** Something of the web was given to Gemini, which remembers it for the rest of the talk. */
+  private web = false;
   private readonly startedWith: ReturnType<typeof keptWith>;
 
   constructor(private readonly services: RecordTalkServices, private readonly request: RecordTalkRequest, private readonly now = Date.now) {
@@ -215,6 +218,7 @@ export class RecordTalk {
       if (!given) {
         given = true;
         this.chars += found.text.length;
+        this.web ||= webCame(this.services.store, [], recalled?.chats);
         for (const [key, there] of along) this.read.set(key, there);
         for (const [index, { id }] of found.records) this.refs.set(`${number}-${index}`, id);
         this.made.set(exchange, [...this.made.get(exchange) ?? [], { found, opened, lookup: number }]);
@@ -273,14 +277,16 @@ export class RecordTalk {
       const given = mergeGiven(made.flatMap(({ found }) => found.given ?? []), { at: exchange.at, edges: newest }, turns, this.held);
       const recalled = mergeRecalled([this.startedWith, ...made.map(({ found }) => found.recalled)]);
       const page = made.findLast(({ found }) => found.page)?.found.page;
+      const said = exchange.said.trim();
+      const { answer, web } = this.web || webCame(store, turns, recalled?.chats) ? spokenWithWeb(said, turns, made.map(({ found }) => found.text)) : { answer: said };
       const sources = spokenOf(exchange.said, made);
       // For the person only, as with a typed question.
       const ids = (sources.length ? sources : made.flatMap(({ found }) => [...found.records.values()])).map(({ id }) => id);
       const elsewhere = this.held && ids.length ? linkedElsewhere(store, this.held, ids) : undefined;
       chat.append(threadId, {
-        question: exchange.heard.trim() || (locale === 'vi' ? '(nói tiếp)' : '(continued)'), answer: exchange.said.trim(),
+        question: exchange.heard.trim() || (locale === 'vi' ? '(nói tiếp)' : '(continued)'), answer,
         provider: 'google', model: talkModel(this.request.style ?? 'turns'), sources,
-        activity: { mode: 'standard', steps: [], given, ...(recalled ? { recalled } : {}), ...(page ? { page } : {}), ...(elsewhere ? { elsewhere } : {}) },
+        activity: { mode: 'standard', steps: [], given, ...(recalled ? { recalled } : {}), ...(page ? { page } : {}), ...(elsewhere ? { elsewhere } : {}), ...(web ? { web } : {}) },
         // Words that were misheard must not teach Lumen anything.
       }, { observed: { scope: this.observed.scope, studio, latest: last ? { id: last.id, createdAt: last.createdAt } : null }, erasures: this.erasures }, 'off');
       chat.update(threadId, { provider: thread.provider, model: thread.model });

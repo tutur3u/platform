@@ -1,4 +1,5 @@
 import type { Collection, Store, StoredRecord } from '../db/store';
+import { howRead } from '../data/picture-words';
 import { type Field, relationIds } from '../domain/fields';
 import { askFacts, holdsNow } from '../facts/ask';
 import { changesForAsk } from '../facts/changes';
@@ -116,7 +117,7 @@ export function recordWriter(store: Store, options: { collectionId?: string; len
     const linked = from !== undefined;
     const name = JSON.stringify(collectionOf(record.collectionId).name);
     const label = linked ? ` (linked from [${from}], collection ${name})` : collectionId ? '' : ` (collection ${name})`;
-    const origin = datesOf(record, Boolean(hit), language) + (record.synthetic ? ' (synthetic sample, exclude from factual analysis)' : '') + partOf(record.id);
+    const origin = datesOf(record, Boolean(hit), language) + (record.synthetic ? ' (synthetic sample, exclude from factual analysis)' : '') + partOf(record.id) + (typeof record.data.text === 'string' ? howRead(record.data.text) : '');
     const names = namesOf(record, language, Boolean(hit));
     const said = (data: object) => dataWords(collectionOf(record.collectionId), names, data, language);
     const evidence = { ...(hit ? { title: title.slice(0, 200), section: hit.path, excerpt: hit.excerpt } : said({ ...(record.collectionId === ORGANIZATIONS && lens ? lens.plainly(record) : withoutIds(record, record.data, readable)), ...linkedNames(record, readable) })),

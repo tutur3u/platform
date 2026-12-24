@@ -46,9 +46,9 @@ export const keyDenied = () =>
       'Try again, and choose Always Allow when the system asks.'
   );
 
-/** Work nobody is waiting for needs a key that was not read yet in this run. It never asks for one. */
+/** Work nobody is waiting for needs a key it may not read by itself, or cannot read without a question. It never asks for one. */
 export const keyWaiting = () =>
-  new LumenError('key_waiting', 409, 'Background work waits until the saved key was used once since Lumen started. Nothing was sent.');
+  new LumenError('key_waiting', 409, 'Background work waits until the saved key is allowed. Nothing was sent.');
 
 /** The key was replaced, removed or switched between getting it and sending it. */
 export const keyChanged = () =>
@@ -62,13 +62,14 @@ export const stoppedByKey = (code: string) => UNSENT.has(code);
 export const ownKeyUnreadable = () =>
   new LumenError('own_key_unreadable', 409, 'The own key of this project cannot be read, so nothing was sent and no other key was used in its place.');
 
-export const isKeychainOff = (error: unknown) => error instanceof LumenError && error.code === 'keychain_off';
 export const keychainOff = () =>
   new LumenError(
     'keychain_off',
     503,
     'The system keychain is turned off (LUMEN_KEYCHAIN=off). Keys are kept only in the key file.'
   );
+
+export const isKeychainOff = (error: unknown) => error instanceof LumenError && error.code === 'keychain_off';
 
 /**
  * Reads `LUMEN_KEYCHAIN`, the only place it is read. Exactly `off` turns the

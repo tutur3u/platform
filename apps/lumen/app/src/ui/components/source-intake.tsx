@@ -6,10 +6,13 @@ import { Progress } from '@tuturuuu/ui/progress';
 import { toast } from '@tuturuuu/ui/sonner';
 import { Textarea } from '@tuturuuu/ui/textarea';
 import { cn } from '@tuturuuu/utils/format';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../api';
 import { useI18n } from '../i18n';
 import { type Added, addGroups, stopAdding, useAdding } from '../lib/adding-files';
+import { askAboutCode } from '../lib/dropped-code';
+import { leftOut } from '../lib/left-out';
+import { type Connected, connectPlaces, connectWhole } from '../lib/connect-places';
 import { type Dropped, droppedItems } from '../lib/dropped-items';
 import type { Source } from '../../mind/types';
 import { sourcesQuery, useMindAction, useMindChanged } from '../mind-api';
@@ -18,14 +21,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 
 /** Named one by one up to here. */
 const FEW = 3;
-/** As many places as one request takes. */
-const AT_ONCE = 50;
 
 type Opened = (added: string[], /** The same ones, with their names. */ sources: Source[]) => void;
 const newOnes = ({ added, sources = [] }: Connected) => sources.filter(({ id }) => added.includes(id));
-
-/** What became of folders and zips that were chosen together. */
-interface Connected { cancelled?: boolean; sources?: Source[]; added: string[]; refused: { name: string; reason: string }[]; already: number }
 
 /** Says which of several could not be connected and why, and which were there before. */
 function useSayConnected() {
@@ -41,22 +39,33 @@ function useSayConnected() {
 export function usePickSource() {
   const { t } = useI18n();
   const action = useMindAction();
+  const changed = useMindChanged();
   const say = useSayConnected();
   const [typing, setTyping] = useState(false);
-  const together = useQuery(sourcesQuery).data?.together ?? false;
+  const { together = false, pictures = false } = useQuery(sourcesQuery).data ?? {};
+  /** Only the window of a Mac has room to say it. Elsewhere a folder starts with its pictures closed, however it is connected, and the box says so. */
+  const told = together && pictures;
+  const here = useRef(false);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  /** Nobody who has gone somewhere else meanwhile is taken away from there. */
+  const tell = (result: Connected, connected?: Opened) => { say(result); if (here.current && (result.added.length || result.already)) connected?.(result.added, newOnes(result)); };
+  // Each answer is waited for here: what a request itself calls back is lost once the menu it came from is closed.
+  const choose = async (kind: 'folder' | 'zip', connected?: Opened) => {
+    const result = await action.mutateAsync({ path: 'sources/pick', body: together
+      ? { kind: 'any', prompt: told ? `${t('many.pick')}\n${t('seeing.adding')}` : t('many.pick'), button: t('many.pickDo'), ...(told && { pictures: true }) } : { kind, prompt: t(kind === 'folder' ? 'auto.pickFolder' : 'auto.pickZip') } }) as Connected;
+    if (result.cancelled) return;
+    tell(result, connected);
+    await connectWhole(result, (more) => { tell(more, connected); void changed(); }, null, told);
+  };
   return {
-    busy: action.isPending, typing, setTyping, together,
+    busy: action.isPending, typing, setTyping, together, pictures, told,
     /** Folders, and zips too where one window can offer both. */
-    pick: (kind: 'folder' | 'zip', connected?: Opened) => action.mutate({ path: 'sources/pick', body: together
-      ? { kind: 'any', prompt: t('many.pick'), button: t('many.pickDo') } : { kind, prompt: t(kind === 'folder' ? 'auto.pickFolder' : 'auto.pickZip') } }, {
-      onSuccess: (reply) => { const result = reply as Connected; if (result.cancelled) return; say(result); if (result.added.length || result.already) connected?.(result.added, newOnes(result)); },
-      onError: (error) => { if (error instanceof ApiError && error.code === 'mind_no_picker') setTyping(true); },
-    }),
+    pick: (kind: 'folder' | 'zip', connected?: Opened) => void choose(kind, connected).catch((error) => { if (error instanceof ApiError && error.code === 'mind_no_picker') setTyping(true); }),
   };
 }
 
 /** Says what came of files that were added. A few are named one by one; the list on this page names all of them. */
-function useSayAdded() {
+export function useSayAdded() {
   const { t, errorMessage } = useI18n();
   return ({ added, unread, cut }: Added) => {
     if (added) toast.success(t('auto.uploaded', { n: added }));
@@ -88,26 +97,24 @@ export function useTakeDropped() {
   const connected = useSayConnected();
   const said = useSayAdded();
   const changed = useMindChanged();
-  return async (dropped: Promise<Dropped>, opened?: Opened) => {
+  /** `pictures`: it was dropped where the page says that words in pictures are read too. */
+  return async (dropped: Promise<Dropped>, opened?: Opened, pictures = false) => {
     try {
       const { paths, groups } = await dropped;
-      for (const { name = t('many.files'), over, files } of groups) {
-        if (over) toast.warning(t('many.first', { name, n: over }), { duration: 30_000 });
-        else if (!files.length) toast.info(`${name}: ${t('read.nothing')}`);
+      for (const group of groups) {
+        const { name = t('many.files'), files } = group;
+        const out = leftOut(group, name, t);
+        for (const said of out) toast.warning(said, { duration: 30_000 });
+        if (!files.length && !group.code && !out.length) toast.info(`${name}: ${t('read.nothing')}`);
       }
+      askAboutCode(groups);
       if (paths.length) {
-        const result: Connected = { added: [], refused: [], already: 0 };
-        const sources: Source[] = [];
-        for (let at = 0; at < paths.length; at += AT_ONCE) {
-          const reply = await api<Connected>('/api/mind/sources', { method: 'POST', body: { paths: paths.slice(at, at + AT_ONCE) } });
-          result.added.push(...reply.added);
-          sources.push(...newOnes(reply));
-          result.refused.push(...reply.refused);
-          result.already += reply.already;
-        }
-        connected(result);
-        void changed();
-        opened?.(result.added, sources);
+        // Files that were dropped beside a whole folder do not wait for the answer about it.
+        void connectPlaces(paths, (result) => {
+          connected(result);
+          void changed();
+          if (result.added.length || result.already) opened?.(result.added, newOnes(result));
+        }, null, pictures).catch((error) => toast.error(errorMessage(error)));
       }
       if (groups.length) said(await addGroups(groups));
     } catch (error) {
@@ -139,12 +146,24 @@ function AddingFolders() {
 
 /** Every way to give Lumen something to read, in one box, or in one line once there are sources. */
 export function SourceIntake({ compact = false, dataset }: { compact?: boolean; /** The one that is chosen on this page. */ dataset?: string }) {
-  const { t } = useI18n();
-  const { pick, busy, typing, setTyping, together } = usePickSource();
+  const { t, errorMessage } = useI18n();
+  const { pick, busy, typing, setTyping, together, pictures, told } = usePickSource();
   const say = useSayConnected();
   const add = useAddFiles();
   const take = useTakeDropped();
-  const action = useMindAction();
+  const changed = useMindChanged();
+  const connect = useMutation({
+    mutationFn: ({ places, field }: { places: string[]; field: HTMLElement | null }) => connectPlaces(places, (result) => {
+      say(result);
+      void changed();
+      // After a no to a whole folder what was typed stays, to name a part of it instead.
+      if (!result.added.length && !result.already && !result.refused.length) return;
+      setPaths('');
+      setTyping(false);
+      open(result.added);
+    }, field, told),
+    onError: (error) => toast.error(errorMessage(error)),
+  });
   const input = useRef<HTMLInputElement>(null);
   /** The field for paths comes once its menu is gone, so it keeps the keyboard. */
   const asked = useRef(false);
@@ -159,12 +178,13 @@ export function SourceIntake({ compact = false, dataset }: { compact?: boolean; 
       <div data-over={over || undefined} className={cn('flex gap-3 rounded-lg border border-dashed bg-card transition-colors data-over:border-ring data-over:bg-accent', compact ? 'flex-wrap items-center p-3' : 'flex-col items-center p-6 text-center')}
         onDragOver={(event) => { if (event.dataTransfer.types.includes('Files')) { event.preventDefault(); setOver(true); } }}
         onDragLeave={() => setOver(false)}
-        onDrop={(event) => { event.preventDefault(); setOver(false); void take(droppedItems(event.dataTransfer), open); }}>
+        onDrop={(event) => { event.preventDefault(); setOver(false); void take(droppedItems(event.dataTransfer), open, told); }}>
         <Upload aria-hidden="true" className="size-5 text-muted-foreground" />
         <div className={cn(compact && 'min-w-0 flex-1 basis-40')}>
           <p className={cn('font-medium', compact && 'text-sm')}>{t('auto.drop')}</p>
           {together && <p className="text-muted-foreground text-sm">{t('many.hint')}</p>}
           {!compact && <p className="text-muted-foreground text-sm">{t('auto.dropHint')}</p>}
+          {pictures && <p className="text-muted-foreground text-sm">{t(told ? 'seeing.adding' : 'seeing.later')}</p>}
         </div>
         <div className={cn('flex flex-wrap gap-2', !compact && 'justify-center')}>
           <Button size="sm" variant={compact ? 'outline' : 'default'} disabled={add.isPending} onClick={() => input.current?.click()}><Upload aria-hidden="true" />{t('bubble.attach')}</Button>
@@ -183,11 +203,14 @@ export function SourceIntake({ compact = false, dataset }: { compact?: boolean; 
       {typing && (
         <form className="space-y-2" onSubmit={(event) => {
           event.preventDefault();
-          action.mutate({ path: 'sources', body: { paths: list } }, { onSuccess: (reply) => { setPaths(''); setTyping(false); say(reply as Connected); open((reply as Connected).added); } });
+          // The button is off while it waits, so the keyboard goes to the field, and back to it after a no.
+          const field = event.currentTarget.querySelector('textarea');
+          field?.focus();
+          connect.mutate({ places: list, field });
         }}>
           <Textarea autoFocus aria-label={t('auto.paths')} value={paths} rows={3} placeholder={t('auto.pathsHint')} onChange={(event) => setPaths(event.target.value)} />
           <div className="flex gap-2">
-            <Button size="sm" type="submit" disabled={!list.length || action.isPending}>{t('auto.connect')}</Button>
+            <Button size="sm" type="submit" disabled={!list.length || connect.isPending}>{t('auto.connect')}</Button>
             <Button size="sm" type="button" variant="outline" onClick={() => setTyping(false)}>{t('app.cancel')}</Button>
           </div>
         </form>

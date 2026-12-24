@@ -63,3 +63,29 @@ test.each([
   expect(code(events)).not.toBe('done');
   expect(calls).toHaveLength(1);
 }, 60_000);
+
+/** A card for a deletion is not shown, and the model is asked again without it. */
+const CARD = { name: 'ask_person', input: { language: 'English', deletes: true, questions: [{ kind: 'yes_no', question: 'Delete it?' }] } };
+const mustAnswer = (body: object) => /none/i.test(JSON.stringify((body as { tool_choice?: unknown }).tool_choice ?? (body as { toolConfig?: unknown }).toolConfig ?? ''));
+
+test.each(['anthropic', 'google'])('a card that is not shown takes the place of a lookup when a PDF goes along, so there is an answer (%s)', async (provider) => {
+  for (const card of [1, 2, 3]) {
+    // It looks something up for as long as it may.
+    const { calls, events, files, turn, usage } = await withPdf(provider, [({ body }, _, at) => mustAnswer(body) ? says(provider, '4200 euros.') : asks(provider, [at === card ? CARD : search(`Quarry ${at}`)], at)]);
+    expect(code(events)).toBe('done');
+    expect(turn!.answer).toBe('4200 euros.');
+    expect(files).toEqual([true, true, true, true]);
+    expect(usage()).toHaveLength(4);
+    // It is told so with the last results, wherever the card was.
+    expect(calls.map(({ body }) => results(body).filter((text) => text.includes('That was the last lookup')).length)).toEqual([0, 0, 0, 1]);
+    expect(results(calls[3]!.body).at(-1)).toContain('That was the last lookup');
+    expect(results(calls[3]!.body)).toHaveLength(2);
+    cleanUp();
+  }
+}, 60_000);
+
+test('a reply without a word after such a card is still asked for once more, and no more often than the line says', async () => {
+  const { events, files } = await withPdf('google', [({ body }, _, at) => mustAnswer(body) ? says('google', '') : asks('google', [at === 1 ? CARD : search(`Quarry ${at}`)], at)]);
+  expect(code(events)).toBe('generation_empty');
+  expect(files).toEqual([true, true, true, true, true]);
+}, 60_000);

@@ -9,7 +9,7 @@ import { newLook } from '../src/mind/files';
 import type { RemovalPlan } from '../src/mind/import-removal';
 import type { ImportReport } from '../src/mind/import-report';
 import type { ImportRuns } from '../src/mind/import-runs';
-import { type FileRow, movedGroups, setAside, wasBefore } from '../src/mind/moved-files';
+import { againAt, type FileRow, movedGroups, readsAgain, setAside, timeOf, wasBefore } from '../src/mind/moved-files';
 import type { Progress } from '../src/mind/sources';
 import { dispatch } from '../src/server/router';
 import { memoryKeychain, temporaryHome } from './helpers';
@@ -192,6 +192,16 @@ test('one file is another only when everything about them is the same and there 
   // Another time, and another length of a long file.
   expect(wasBefore(held, [held], { ...same, gone: [{ ...row, mtime: 2 }] })).toBeNull();
   expect(wasBefore({ ...held, reason: 'mind_long:9' }, [held], { ...same, gone: [{ ...row, reason: 'mind_long:8' }] })).toBeNull();
+  // Known by the text without the scanned pages that are read now. The same text in a second file says too little.
+  const more = { ...held, textHash: 'more', reason: 'mind_long:9', plain: { textHash: 'x', reason: null } };
+  expect(wasBefore(more, [more], same)).toBe(row);
+  expect(wasBefore(more, [more], { ...same, gone: [{ ...row, reason: 'mind_long:9' }] })).toBeNull();
+  expect(wasBefore(more, [more], { ...same, here: [{ ...row, path: 'd.md' }] })).toBeNull();
+  expect(wasBefore(more, [more, { ...more, textHash: 'other' }], { ...same, added: [file, file] })).toBeNull();
+});
+
+test('a file that is read once more keeps its time, also one from before 1970 or without a time', () => {
+  for (const time of [1_790_000_000_123, 0, -400_000_000_877, -1]) expect([timeOf(time), timeOf(againAt(time)), readsAgain(againAt(time)), readsAgain(time)]).toEqual([time, time, true, time === -1]);
 });
 
 test('a file written anew, a copy that is still there and one that cannot be read are never matched', async () => {

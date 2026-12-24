@@ -6,7 +6,7 @@ const {tmpdir} = require('node:os')
 const {spawn,execFileSync} = require('node:child_process')
 const {once} = require('node:events')
 const {setTimeout:delay} = require('node:timers/promises')
-const {PLAIN,launch,stablePort} = require('./service.cjs')
+const {launch,stablePort} = require('./service.cjs')
 const {allowed,exported,external,switched} = require('./policy.cjs')
 const binary = join(__dirname,'lumen-darwin-arm64')
 const fresh = ()=>fs.mkdtempSync(join(tmpdir(),'nightly-'))
@@ -94,15 +94,13 @@ test('independent service, edited task, failed candidate and restart',async t=>{
   assert.equal(await control.stop(),0)
   gone(other.pid)
 })
-test('the guardian runs without Electron and its mode does not reach the service',async t=>{
+test('the Lumen executable guards itself',async t=>{
   const run=launch(fresh(),binary)
   t.after(()=>run.stop().then(()=>{}))
   const {pid}=await run.ready
   const ps=(...args)=>execFileSync('/bin/ps',args,{encoding:'utf8'})
   const guard=ps('-o','ppid=','-p',String(pid)).trim()
-  assert(ps('-o','command=','-p',guard).startsWith([binary,...PLAIN,''].join(' ')+join(__dirname,'guardian.cjs')))
-  assert.match(ps('-Eww','-o','command=','-p',guard),/ BUN_BE_BUN=1/)
-  assert.doesNotMatch(ps('-Eww','-o','command=','-p',String(pid)),/BUN_BE_BUN/)
+  assert(ps('-o','command=','-p',guard).startsWith(binary+' desktop-guardian '))
   assert.equal(await run.stop(),0)
   gone(pid)
 })
@@ -116,19 +114,11 @@ test('the guardian takes no settings from the folder it starts in or from the ho
     fs.writeFileSync(file,`preload = [${JSON.stringify(code)}]\n`)
   }
   const traces=()=>{try {return fs.readFileSync(ran,'utf8')} catch {return ''} finally {fs.rmSync(ran,{force:true})}}
-  fs.writeFileSync(join(cwd,'.env'),'PLANTED=yes\n')
-  fs.writeFileSync(probe,"console.log(process.env.PLANTED ?? 'clean')")
-  const start=(...how)=>execFileSync(binary,[...how,probe],{cwd,encoding:'utf8',env:{HOME:root,PATH:'/usr/bin:/bin',BUN_BE_BUN:'1'}}).trim()
-  for(const [file,name] of [[join(cwd,'bunfig.toml'),'folder'],[join(root,'.bunfig.toml'),'home']]) {
-    plant(file,name)
-    t.diagnostic(`${name}, without the switches: ${start()} ${traces()}`)
-    assert.equal(start(...PLAIN),'clean')
-    assert.equal(traces(),'')
-    if(name==='folder') {
-      assert.equal(start(),'yes')
-      assert.equal(traces(),'folder ')
-    }
-  }
+  fs.writeFileSync(probe,'')
+  for(const [file,name] of [[join(cwd,'bunfig.toml'),'folder'],[join(root,'.bunfig.toml'),'home']]) plant(file,name)
+  // Bun itself does take them, so a pass below is not an empty one.
+  execFileSync('bun',[probe],{cwd,env:{HOME:root,PATH:process.env.PATH}})
+  assert.match(traces(),/folder/)
   const run=launch(root,binary)
   t.after(()=>run.stop().then(()=>{}))
   const {pid}=await run.ready

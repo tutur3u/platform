@@ -3,7 +3,7 @@ import { RAW_MAX_BYTES } from '../../data/raw-types';
 import { kindOf } from '../../mind/import-states';
 import { ApiError } from '../api';
 import { addFile, noteFile } from '../mind-api';
-import type { Group } from './dropped-items';
+import type { Group, GroupFile } from './dropped-items';
 import { showWork } from './own-work';
 
 /** How far one folder is whose files are added one after another. */
@@ -28,11 +28,11 @@ export const useAdding = () => useSyncExternalStore((listener) => { listeners.ad
 export const stopAdding = () => stop?.abort();
 
 const LOST = new Set(['offline', 'unauthorized', 'workspace_deleted']);
-/** Files over the limit, and pictures, sound and video in a folder, are only noted and never sent. One that was dropped by itself is kept. */
-const unsendable = (file: File, path?: string) => file.size > RAW_MAX_BYTES || (path !== undefined && ['image', 'media'].includes(kindOf(file.name)));
+/** Files over the limit, and sound and video in a folder, are only noted and never sent. One that was dropped by itself is kept. */
+const unsendable = (file: File, path?: string) => file.size > RAW_MAX_BYTES || (path !== undefined && kindOf(file.name) === 'media');
 
-/** Adds the files of every group, in order. Another drop meanwhile goes on behind this one. */
-export async function addGroups(groups: Group[]): Promise<Added> {
+/** Adds the files of every group, in order, and says after each that it is done with it. Another drop meanwhile goes on behind this one. */
+export async function addGroups(groups: Group[], through: (file: GroupFile) => void = () => {}): Promise<Added> {
   const result: Added = { added: 0, unread: [], cut: [], stopped: false };
   const waiting = groups.filter((group) => group.files.length);
   if (!waiting.length) return result;
@@ -49,7 +49,8 @@ export async function addGroups(groups: Group[]): Promise<Added> {
     for (const [index, group] of waiting.entries()) {
       let row = own[index]!;
       const change = (part: Partial<Adding>) => { const next = { ...row, ...part }; show(state.map((item) => item === row ? next : item)); row = next; };
-      for (const { file, path } of group.files) {
+      for (const item of group.files) {
+        const { file, path } = item;
         if (signal.aborted) { result.stopped = true; break; }
         const name = path ?? file!.name;
         change({ current: name });
@@ -64,6 +65,7 @@ export async function addGroups(groups: Group[]): Promise<Added> {
           result.unread.push({ name, error });
           change({ done: row.done + 1, unread: row.unread + 1 });
         }
+        through(item);
       }
       change({ current: null });
     }

@@ -10,6 +10,7 @@ import type { Locale } from '../generate/types';
 import { type QuietTurns, quietTurns } from '../generate/quiet-turns';
 import type { RecordAccess } from '../generate/record-access';
 import { redactStoredText } from '../secrets/redact';
+import { uncited } from '../web/answer';
 
 /** Turns that are looked through, the best of them that are checked, and those that go along in the end. */
 const LIMIT = { turns: 5_000, tried: 12, sent: 3 } as const;
@@ -83,7 +84,7 @@ export function olderChats(store: Store, asked: { question: string; focus?: stri
   for (const { row } of fitting.slice(0, LIMIT.tried)) {
     if (sent.length === LIMIT.sent) break;
     if (quiet.older(row.chat, row.id) || access.elsewhere(row.title) || limits.rests(row.chat, row.id)) continue;
-    const answer = row.answer && bestPart(renumbered(row.answer, () => undefined), PART.answer, weight);
+    const answer = row.answer && bestPart(uncited(renumbered(row.answer, () => undefined)), PART.answer, weight);
     // The name of a chat that was started from another one can be about a message that did not come along.
     sent.push({ chat: row.chat, turn: row.id, line: JSON.stringify({ ...(!startedFrom(store, row.chat) && quiet.named(row.chat, row.title) && { chat: redactStoredText(row.title.slice(0, PART.title)) }), asked: dayWords(localDay(row.at), asked.language ?? 'en'),
       question: redactStoredText(row.question.slice(0, PART.question)), ...(answer ? { answer: redactStoredText(answer) } : {}) }) });

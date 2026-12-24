@@ -1,34 +1,17 @@
-import { lookup } from 'node:dns/promises';
 import { request as http } from 'node:http';
 import { request as https } from 'node:https';
-import { parse as parseIp, process as mapIp } from 'ipaddr.js';
 import robotsParser from 'robots-parser';
 import { LumenError } from '../errors';
+import { publicUrl, resolvePublic } from '../net/public-address';
 
 const USER_AGENT = 'LumenResearch/1.0';
 const TIME_LIMIT = 18_000;
 const URL_BYTES = 2 * 1024 * 1024;
 
 export function readPublicUrl(input: string) {
-  let url: URL;
-  try {
-    url = new URL(input);
-  } catch {
-    throw new LumenError('data_url_invalid');
-  }
-  if (!['http:', 'https:'].includes(url.protocol) || url.port || url.password || url.username || url.href.length > 2_000) {
-    throw new LumenError('data_url_invalid');
-  }
-  url.hash = '';
+  const url = publicUrl(input);
+  if (!url) throw new LumenError('data_url_invalid');
   return url;
-}
-
-function publicAddress(ip: string) {
-  try {
-    return mapIp(ip).range() === 'unicast' && parseIp(ip).range() !== 'ipv4Mapped';
-  } catch {
-    return false;
-  }
 }
 
 interface Download {
@@ -39,13 +22,11 @@ interface Download {
 
 async function download(url: URL, limit: number, signal: AbortSignal): Promise<Download> {
   const host = url.hostname.replace(/^\[|\]$/g, '');
-  const addresses = await lookup(host, { all: true });
+  const place = await resolvePublic(host, signal);
   signal.throwIfAborted();
-  if (!addresses.length || addresses.some(({ address }) => !publicAddress(address))) {
-    throw new LumenError('data_url_private');
-  }
+  if (!place) throw new LumenError('data_url_private');
   // DNS is resolved once and the socket is pinned to that address. TLS still checks the original hostname.
-  const { address, family } = addresses[0]!;
+  const { address, family } = place;
   const send = url.protocol === 'https:' ? https : http;
   return new Promise((resolve, reject) => {
     const operation = send(url, {

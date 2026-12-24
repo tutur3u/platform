@@ -5,9 +5,8 @@ import { Checkbox } from '@tuturuuu/ui/checkbox';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useEffect, useState } from 'react';
 import type { Source } from '../../../mind/types';
-import { api } from '../../api';
 import { useI18n } from '../../i18n';
-import { useMindChanged } from '../../mind-api';
+import { disconnectSource, useMindChanged } from '../../import-page-api';
 import { RemovalNumbers, useRemoval } from './removal';
 
 /** Asks before a source is disconnected, and whether its records go too. */
@@ -23,10 +22,10 @@ export function DisconnectSource({ source, open, onOpenChange, onDone, onBegun }
   const disconnect = async () => {
     // In a large import the records go step by step, and the source with the last of them.
     let begun = false;
-    const send = async (query = '') => { begun = (await api<{ sources: Source[] }>(`/api/mind/sources/${source.id}${query}`, { method: 'DELETE' })).sources.some(({ id }) => id === source.id); };
+    const send = async (seen?: string) => { begun = await disconnectSource(source.id, seen); };
     setBusy(true);
     try {
-      const done = withRecords ? await removal.run((seen) => send(`?records=true&seen=${seen}`)) : (await send(), true);
+      const done = withRecords ? await removal.run(send) : (await send(), true);
       if (done) { onOpenChange(false); (begun ? onBegun : onDone)?.(); }
     } catch (error) { toast.error(errorMessage(error)); onOpenChange(false); }
     setBusy(false);

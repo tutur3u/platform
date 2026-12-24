@@ -171,6 +171,24 @@ test('only a version whose checksums carry the release signature is kept, and Gi
   await assert.rejects(findUpdate(places().fetch,'0.5.9',folder),/not signed/,'the pinned key is not the test key')
 })
 
+test('what GitHub names beside the version is handed on, and nothing about it stops an update',{timeout:20000},async t=>{
+  const {folder}=setup(t)
+  const look=(at,installed,notice)=>findUpdate(at.fetch,installed,folder,{notice},key)
+  const beside=(notice,version='0.6.0')=>({'lumen-latest/releases.json':JSON.stringify({currentRelease:version,notice})})
+  const got=[],take=value=>got.push(value)
+  const at=places({'latest.json':'{"version":"0.6.0","notice":{"text":"ours"}}'},beside({text:'theirs'}))
+  assert.equal(await look(at,'0.6.0',take),undefined)
+  assert.deepEqual(got.splice(0),[{text:'theirs'}],'only GitHub\'s file has one')
+  assert.deepEqual(at.asked,[['ours','latest.json'],['github','lumen-latest/releases.json']],'no question more than without it')
+  assert.equal(await look(places({'latest.json':'{"version":"0.6.0"}'}),'0.6.0',take),undefined)
+  assert.deepEqual(got,[],'nothing to hand on')
+  for(const notice of ['x',7,[],{text:'theirs'}]) {
+    const found=await look(places({'latest.json':undefined},beside(notice)),'0.5.9',()=>{throw Error('refused')})
+    assert.deepEqual(fs.readFileSync(found.file),zip)
+  }
+  await assert.rejects(look(places({'latest.json':undefined},beside({text:'theirs'},'new')),'0.5.9',take),/Invalid/)
+})
+
 test('the checked file is served to this Mac only, at an address that cannot be guessed',{timeout:20000},async t=>{
   const root=fs.mkdtempSync(join(tmpdir(),'release-feed-'))
   const file=join(root,'update.zip')

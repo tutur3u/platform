@@ -5,6 +5,7 @@ import { MarkdownManager } from '@tiptap/markdown';
 import { Plugin } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { StarterKit } from '@tiptap/starter-kit';
+import { halfAddress } from '../../components/markdown-addresses';
 
 /** `[[Title]]` stays plain text in the note, so nothing about it can be lost. It is only shown as a link. */
 const LINK = /\[\[([^[\]\n|]{1,200})(\|[^[\]\n]{1,200})?\]\]/g;
@@ -46,9 +47,16 @@ const Wikilinks = Extension.create({
 
 /** What a note page can hold. Anything else keeps the note in Markdown. */
 export const extensions = (): AnyExtension[] => [
-  StarterKit.configure({ underline: false, link: { openOnClick: false, autolink: true, defaultProtocol: 'https' } }),
+  StarterKit.configure({ underline: false, link: {
+    openOnClick: false, autolink: true, defaultProtocol: 'https',
+    // Such a link leads nowhere on the page. The note keeps it as it was written.
+    isAllowedUri: (url, { defaultValidate }) => defaultValidate(url) && !halfAddress(url),
+  } }),
   TaskList, TaskItem.configure({ nested: true }), TableKit.configure({ table: { resizable: false } }), Wikilinks,
 ];
+
+/** Where a press on a link leads. A refused address is drawn as an empty one, and a browser takes that for the page it is on. */
+export const leadsTo = (link: Pick<HTMLAnchorElement, 'getAttribute' | 'href'>) => link.getAttribute('href') && /^(https?|mailto):/.test(link.href) ? link.href : undefined;
 
 /** The same text with the choices Markdown leaves open written one way. */
 function plain(markdown: string) {

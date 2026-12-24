@@ -27,6 +27,8 @@ import { addedIn } from './components/undo-kept';
 import { useI18n } from './i18n';
 import { openDraft } from './lib/chat-entry';
 import { addGroups } from './lib/adding-files';
+import { askAboutCode } from './lib/dropped-code';
+import { leftOut } from './lib/left-out';
 import { chatLink } from './lib/chat-kept';
 import { type Dropped, type Group, splitDropped } from './lib/dropped-items';
 import { withStored } from './lib/stored-items';
@@ -434,11 +436,13 @@ export function useWindowChat(target: WindowModel) {
   /** Many files, one after another. It can take long, so the conversation goes on meanwhile. */
   async function addMany(group: Group, visit: number | undefined) {
     const name = group.name ?? t('many.files');
-    if (!group.files.length) return void toast.info(`${name}: ${t('read.nothing')}`);
-    if (group.over) toast.warning(t('many.first', { name, n: group.over }), { duration: 30_000 });
+    const out = leftOut(group, name, t);
+    for (const said of out) toast.warning(said, { duration: 30_000 });
+    if (!group.files.length && !group.code) { if (!out.length) toast.info(`${name}: ${t('read.nothing')}`); return; }
     const id = crypto.randomUUID();
     const dataset = addingTo();
     if (state.visit === visit) update({ items: [...state.items, { id, text: name, state: 'done', saved: { kind: 'files', name, dataset } }] });
+    askAboutCode([group]);
     try {
       const { added, unread, cut } = await addGroups([group]);
       const counts = { added, unread: unread.length, cut: cut.length };

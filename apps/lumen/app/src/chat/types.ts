@@ -7,6 +7,7 @@ import type { LookupKind } from '../lookups/types';
 import type { ReadShare } from '../mind/read-share';
 import type { QuestionSearch } from '../embeddings/types';
 import type { UsageCharge, UsageGroup } from '../usage/types';
+import type { WebUsed } from '../web/types';
 import type { CopiedFrom } from './copy';
 import type { Given, Recalled } from './given';
 
@@ -174,6 +175,12 @@ export interface LookupStep {
   searches?: (SearchPart & { count: number })[];
   /** It asked for a search by meaning while that was not ready, so only words were searched for. */
   noMeaning?: true;
+  /** It went to the web: `search` there, or `open` for one of its pages, with the site as `words`. These words are kept. */
+  web?: true;
+  /** Words of a web search that came from a record. They are shown while it runs and not kept. */
+  once?: true;
+  /** A web search that was not sent, as its words stand only in records. */
+  held?: true;
 }
 
 /** How many records of one collection. */
@@ -248,12 +255,18 @@ export interface ChatActivity {
   held?: { facts: string[]; answer: boolean };
   /** The page the question was asked on. */
   page?: PageNote;
+  /** The person typed every word of the question. */
+  typed?: true;
+  /** What it searched for and read on the web. Not records, and never counted as such. */
+  web?: WebUsed;
   /** What a person tagged for the question. */
   tags?: TagNote[];
   /** On the last message: the chat was limited after it, and something that was tagged before is outside now. */
   tagsEnded?: true;
   /** Shown in several bubbles. Absent on answers from before, which keep their look. */
   bubbles?: true;
+  /** It ended because it needs the web, which was off. The card for that is shown under it. */
+  webOffer?: true;
   /** Questions for the person that end this answer. */
   ask?: AskCard;
   /** What the person chose on the card of the message before, one for each of its questions. */

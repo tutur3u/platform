@@ -73,6 +73,9 @@ export function SidebarAction({ compact, label, shortcut, children, ...props }: 
   );
 }
 
+/** Between what one can do and where one can go. The eye needs it; to a screen reader it says nothing. */
+export const SidebarLine = () => <div aria-hidden="true" className="mx-2 h-px shrink-0 bg-sidebar-border" />;
+
 /** An icon-only button with its name and shortcut in a tooltip on hover and focus. */
 export function IconAction({
   label,

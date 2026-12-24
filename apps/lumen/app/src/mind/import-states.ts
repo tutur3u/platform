@@ -1,5 +1,7 @@
-/** What a file of a source can be. `cut` is a part of `done`: only its beginning was kept. */
-export const IMPORT_STATES = ['done', 'cut', 'skipped', 'failed', 'waiting', 'missing'] as const;
+import { CODE_ENDS, codeMime } from '../data/code-types';
+
+/** What a file of a source can be. `cut` is a part of `done`: only its beginning was kept. `unneeded` ones are in no other number. */
+export const IMPORT_STATES = ['done', 'cut', 'skipped', 'failed', 'waiting', 'missing', 'unneeded'] as const;
 export type ImportState = (typeof IMPORT_STATES)[number];
 /** Stands for files that are in no folder inside the source. No folder can have this name. */
 export const NO_FOLDER = '.';
@@ -13,6 +15,7 @@ const KINDS = {
   slides: ['ppt', 'pptx', 'odp', 'key'],
   mail: ['eml', 'msg', 'mbox'],
   web: ['html', 'htm', 'xml', 'json', 'yaml', 'yml'],
+  code: CODE_ENDS,
   image: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'heic', 'heif', 'svg', 'tif', 'tiff', 'bmp', 'avif'],
   media: ['mp3', 'm4a', 'wav', 'aac', 'flac', 'ogg', 'mp4', 'mov', 'm4v', 'webm', 'mkv', 'avi'],
 } as const;
@@ -21,5 +24,7 @@ export const FILE_KINDS = [...Object.keys(KINDS), 'other'] as FileKind[];
 const KIND = new Map<string, FileKind>(Object.entries(KINDS).flatMap(([kind, ends]) => ends.map((end) => [end, kind as FileKind] as const)));
 export const kindOf = (path: string): FileKind => {
   const name = path.slice(path.lastIndexOf('/') + 1);
-  return name.includes('.') ? KIND.get(name.slice(name.lastIndexOf('.') + 1).toLowerCase()) ?? 'other' : 'other';
+  const kind = name.includes('.') ? KIND.get(name.slice(name.lastIndexOf('.') + 1).toLowerCase()) : undefined;
+  // Some files with code are known by their whole name.
+  return kind ?? (codeMime(name) ? 'code' : 'other');
 };

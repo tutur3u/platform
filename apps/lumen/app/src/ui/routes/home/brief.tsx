@@ -105,7 +105,7 @@ function NoBrief({ gone }: { gone: boolean }) {
     if (!status.settings.running) return t('home.briefPaused');
     if (elsewhere) return t('home.briefElsewhere', { model: ai.models.other?.model ?? '' });
     if (phase === 'understanding') return t('home.briefNow');
-    if (ai.state === 'needs_key' || ai.state === 'first' || ai.state === 'ask') return t(`auto.ai.${ai.state}`);
+    if (ai.state === 'needs_key' || ai.state === 'first' || ai.state === 'ask' || ai.state === 'web') return t(`auto.ai.${ai.state}`);
     if (ai.summaryAt === null) return t(gone ? 'home.briefGone' : 'home.briefLater');
     if (ai.state === 'waiting') return t('home.briefTomorrow');
     if (ai.lastError) return t('home.briefRetry', { time: dates.exact(ai.summaryAt, 'minutes') });
@@ -116,7 +116,7 @@ function NoBrief({ gone }: { gone: boolean }) {
       <h2 id={id} className="font-semibold">{t('home.brief')}</h2>
       <p role="status" className="min-w-0 flex-1 basis-56 text-muted-foreground">{words()}</p>
       {ai.state === 'off' && <Button size="sm" variant="outline" disabled={save.isPending} onClick={() => save.mutate({ ai: true, seen: termsOf(ai.models, status.settings) })}>{t('home.briefOn')}</Button>}
-      {(ai.state === 'needs_model' || elsewhere) && <Button size="sm" variant="outline" onClick={() => settings.open('models', 'ask')}>{t('bubble.setup')}</Button>}
+      {(ai.state === 'needs_model' || ai.state === 'web' || elsewhere) && <Button size="sm" variant="outline" onClick={() => settings.open('models', 'ask')}>{t('bubble.setup')}</Button>}
       {ai.state === 'needs_key' && ai.provider && <AllowKeyButton provider={ai.provider} />}
       {!gone && !elsewhere && ai.state === 'ready' && ai.summaryAt === null && phase === 'idle' && status.settings.running && <Button size="sm" variant="outline" disabled={action.isPending} onClick={() => action.mutate({ path: 'run' })}>{t('home.briefTry')}</Button>}
     </section>

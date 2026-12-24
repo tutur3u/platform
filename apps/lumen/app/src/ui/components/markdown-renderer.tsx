@@ -5,12 +5,13 @@ import { code } from '@streamdown/code';
 import { math } from '@streamdown/math';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
 import { type ComponentProps, createContext, type MouseEvent, type ReactNode, useContext, useMemo } from 'react';
-import { defaultComponents, defaultRemarkPlugins, Streamdown, useIsCodeFenceIncomplete, type Components } from 'streamdown';
+import { defaultComponents, defaultRehypePlugins, defaultRemarkPlugins, Streamdown, useIsCodeFenceIncomplete, type Components } from 'streamdown';
 import { ApiError } from '../api';
 import { useI18n } from '../i18n';
 import { useOneAtATime } from '../lib/one-at-a-time';
 import { ArtifactContext, ArtifactFrame } from './artifact-frame';
-import { CITATION_HREF, markdownCitations } from './markdown-citations';
+import { markdownAddresses } from './markdown-addresses';
+import { CITATION_HREF, markdownCitations, WEB_HREF } from './markdown-citations';
 import { markdownBreaks } from './markdown-breaks';
 import { markdownChanges } from './markdown-changes';
 import { DAY_HREF, markdownDates } from './markdown-dates';
@@ -23,9 +24,14 @@ import { recordQuery } from './conversation-record';
 import { LinkedTitle } from './entry/linked-title';
 import { CollectionIcon } from './collection-icon';
 import { diagramTitle, MermaidImage } from './mermaid-image';
+import { opens } from '../../web/opens';
 import type { MarkdownProps } from './markdown';
+import { WebPill } from './web-pages';
 
 const BASE_PLUGINS = { code, math };
+const { harden, ...reading } = defaultRehypePlugins;
+/** Addresses are looked at as they were written, so before the step that writes them anew. */
+const HTML_PLUGINS = [...Object.values(reading), markdownAddresses, harden!];
 const TEXT_PLUGINS = Object.values(defaultRemarkPlugins);
 const CITATION_PLUGINS = [...Object.values(defaultRemarkPlugins), markdownCitations];
 const RECORD_PLUGINS = [...Object.values(defaultRemarkPlugins), markdownDates, markdownLinks, markdownBreaks];
@@ -43,7 +49,7 @@ const startOf = (node?: { position?: { start: { offset?: number } } }) => node?.
 /** A date or an amount reads as one word. Longer text in a table still wraps. */
 const isFigure = (text: string) => text.trim().length <= 24 && /\d/.test(text);
 
-type CitationSource = Pick<MarkdownProps, 'onCitation' | 'citation' | 'streaming' | 'mentions'>;
+type CitationSource = Pick<MarkdownProps, 'onCitation' | 'citation' | 'streaming' | 'web' | 'mentions'>;
 
 /**
  * Citations travel by context so the component map never changes: a new map would remount every
@@ -111,6 +117,17 @@ function RecordName({ index, children }: { index: number; children: ReactNode })
   );
 }
 
+function WebCitation({ number }: { number: number }) {
+  return <WebPill number={number} page={useContext(Citations).web?.pages.find((page) => page.number === number)} />;
+}
+
+function Outside({ href, children }: { href: string; children: ReactNode }) {
+  const { web } = useContext(Citations);
+  if (web && !opens(href, web.pages)) return <span>{children}</span>;
+  // The Mac app has no status bar, so this is where the address can be seen before a click.
+  return <a className="break-words text-info underline" href={href} title={href} rel="noreferrer noopener" target="_blank">{children}</a>;
+}
+
 const markdownComponents: Components = {
   a: ({ href, children }) => {
     if (href?.startsWith(CITATION_HREF)) return <CitationPill index={Number(href.slice(CITATION_HREF.length))} />;
@@ -120,10 +137,8 @@ const markdownComponents: Components = {
     if (named !== undefined) return <RecordName index={named}>{children}</RecordName>;
     if (href?.startsWith(DAY_HREF)) return <DateText value={href.slice(DAY_HREF.length)} />;
     if (href?.startsWith(RECORD_HREF)) return <LinkedTitle title={decodeURIComponent(href.slice(RECORD_HREF.length))}>{children}</LinkedTitle>;
-    // The Mac app has no status bar, so this is where the address can be seen before a click.
-    return href
-      ? <a className="break-words text-info underline" href={href} title={href} rel="noreferrer noopener" target="_blank">{children}</a>
-      : <span>{children}</span>;
+    if (href?.startsWith(WEB_HREF)) return <WebCitation number={Number(href.slice(WEB_HREF.length))} />;
+    return href ? <Outside href={href}>{children}</Outside> : <span>{children}</span>;
   },
   input: function MarkdownTask({ checked }) {
     const { t } = useI18n();
@@ -171,14 +186,14 @@ const changeComponents: Components = {
 const LINK_SAFETY = { enabled: false };
 const webUrl = (url: string) => /^https?:\/\//i.test(url) ? url : undefined;
 const webOrDayUrl = (url: string) => /^#lumen-(?:day-\d{4}-\d{2}-\d{2}|record-[\w%.!~*'()-]+)$/.test(url) ? url : webUrl(url);
-const webOrCitationUrl = (url: string) => /^#lumen-source-\d{1,3}$/.test(url) || namedSource(url) !== undefined ? url : webUrl(url);
+const webOrCitationUrl = (url: string) => /^#lumen-(?:source-\d{1,3}|web-\d{1,4})$/.test(url) || namedSource(url) !== undefined ? url : webUrl(url);
 
 const webOrTagUrl = (url: string) => mentioned(url) !== undefined ? url : webUrl(url);
 
-export default function MarkdownRenderer({ text, streaming, onCitation, citation, names, record, changes, mentions }: MarkdownProps) {
+export default function MarkdownRenderer({ text, streaming, onCitation, citation, names, record, changes, web, mentions }: MarkdownProps) {
   const { t } = useI18n();
   const cites = Boolean(onCitation || citation);
-  const citations = useMemo(() => ({ onCitation, citation, streaming, mentions }), [onCitation, citation, streaming, mentions]);
+  const citations = useMemo(() => ({ onCitation, citation, streaming, web, mentions }), [onCitation, citation, streaming, web, mentions]);
   const tagging = useMemo(() => mentions && [...TEXT_PLUGINS, [markdownMentions, { words: mentions.map(({ words }) => words) }]] as typeof TEXT_PLUGINS, [mentions]);
   const { other, side, whole } = changes ?? {};
   const comparing = useMemo(() => other === undefined ? undefined : [...COMPARED_PLUGINS, [markdownChanges, { other, side, whole }], markdownBreaks] as typeof RECORD_PLUGINS, [other, side, whole]);
@@ -193,6 +208,7 @@ export default function MarkdownRenderer({ text, streaming, onCitation, citation
         isAnimating={streaming}
         components={comparing ? changeComponents : markdownComponents}
         remarkPlugins={comparing ?? (cites ? naming : record ? RECORD_PLUGINS : tagging)}
+        rehypePlugins={HTML_PLUGINS}
         plugins={BASE_PLUGINS}
         controls={false}
         skipHtml

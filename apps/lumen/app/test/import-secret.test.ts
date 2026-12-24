@@ -50,9 +50,11 @@ test('names and types that may hold secrets are told from everyday ones', () => 
     'prod.env', 'server.pem', 'apple.p8', 'putty.ppk', 'login.keychain-db', 'Vault.kdbx', 'id_rsa', 'id_ed25519.pub', 'Passwords 2024.txt', 'password1.txt', 'My passwords.docx',
     'Chrome Passwords.csv', 'bitwarden_export_2024.json', '1Password Export.csv', 'api-key.txt', 'API keys.md', 'token.txt', 'token 2.txt', 'recovery codes.txt', 'secrets.json', 'client_secret_12.json',
     'credentials.csv', 'aws-credentials.txt', 'service-account.json', 'mật khẩu.txt', 'mật khẩu.txt'.normalize('NFD'), 'mat khau wifi.txt', 'Mã khôi phục.md', 'work/deep/secret.txt',
+    'awsCredentials.ts', 'AWSCredentials.md', 'dbPassword.py', 'userPasswords.rb', 'serviceAccountKey.ts', 'clientSecret.docx', 'authTokens.ts', 'AppSecrets.cs', 'matKhau.txt', 'wp-config.php', 'settings.py', 'dump.sql',
   ]) expect([name, secretName(name)]).toEqual([name, true]);
   for (const name of [
     'plan.md', 'The secret garden.txt', 'Design tokens.md', 'Token economics.md', 'environment.md', 'env', 'keynote notes.md', 'Key results.md', 'Passport.pdf', 'monkey.txt', 'Recovery plan.md', 'secrets/plan.md', 'khẩu hiệu.txt', '1Password review.md',
+    'TokenStore.ts', 'KeyboardView.ts', 'dumpling.sql', 'settings.md', 'JavaScript.md', 'PassportScan.pdf',
   ]) expect([name, secretName(name)]).toEqual([name, false]);
 });
 

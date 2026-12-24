@@ -6,6 +6,7 @@ import { LIMITS } from '../domain/fields';
 import { LumenError } from '../errors';
 import { modelSetting } from '../generate/chosen-model';
 import type { GenerationService } from '../generate/service';
+import { isCodeMime } from '../data/code-types';
 import { Eraser } from '../data/erase';
 import { HistoryStore } from '../data/history';
 import { LensStore } from '../data/lenses';
@@ -105,9 +106,13 @@ export function dataRoutes(home: string, store: Store, generation: GenerationSer
           if (type.media) error = 'data_media_needs_setup';
           else {
             try {
-              text = (await extractDocument(bytes, mime, signal)).text;
+              text = (await extractDocument(bytes, mime, signal, undefined, { locale: input.locale })).text;
               if (!text.trim()) error = 'data_empty_text';
-            } catch (failure) { error = failure instanceof LumenError ? failure.code : 'data_file_invalid'; }
+            } catch (failure) {
+              error = failure instanceof LumenError ? failure.code : 'data_file_invalid';
+              // Any other file that cannot be read is kept as it is. Code is kept only when all of it was searched and no key was found.
+              if (isCodeMime(mime)) throw new LumenError(error);
+            }
           }
         } else if (input.source === 'url') {
           const result = await fetchPublicDocument(input.value, signal);

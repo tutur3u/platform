@@ -1,10 +1,17 @@
 {
   "linuxLeavesOut": [
+    "again-in-cloud.test.ts",
     "benchmark-dry-run.test.tsx",
     "desktop.test.ts",
     "import-many.test.ts",
+    "large-folders.test.ts",
     "local-runtime-routes.test.ts",
     "mac-runtime-start.test.ts",
+    "picture-folders.test.ts",
+    "picture-wall.test.ts",
+    "picture-words.test.ts",
+    "picture-yes.test.ts",
+    "read-again-scans.test.ts",
     "ui-cloud-confirm.test.ts",
     "voice-local.test.ts",
     "voice-read.test.ts"

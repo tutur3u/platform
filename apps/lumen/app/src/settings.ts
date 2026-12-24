@@ -12,6 +12,7 @@ import { LumenError } from './errors';
 import { NO_MODEL } from './local-ai/catalog';
 import { DEFAULT_RETENTION_DAYS } from './logs/logger';
 import { redactStoredText } from './secrets/redact';
+import { DAILY } from './web/types';
 
 const optionalName = (value: unknown): value is string | null =>
   value === null || (typeof value === 'string' && value.length <= 200 && value === redactStoredText(value));
@@ -41,6 +42,9 @@ const definitions = {
     valid: (value: unknown) => typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 365,
   },
   'logs.verbose': { initial: false, valid: boolean },
+  // Nothing goes to the web until a person turns it on.
+  'web.enabled': { initial: false, valid: boolean },
+  'web.dailyCredits': { initial: DAILY.initial as number, valid: (value: unknown) => typeof value === 'number' && Number.isInteger(value) && value >= DAILY.least && value <= DAILY.most },
   'privacy.telemetry': { initial: false, valid: (value: unknown) => value === false },
 } as const;
 

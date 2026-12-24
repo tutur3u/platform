@@ -26,7 +26,8 @@ export function useGoes(files: readonly ChatFile[], provider: string | undefined
 
 /** What the row said, for Send: who gets the files, and which of them go themselves. `whole` names them as they wait in the box. */
 export const toldBy = (goes: Goes | undefined, files: readonly ChatFile[]): PicturesTold | undefined => {
-  if (!goes?.pictures) return undefined;
+  // Also when only words go: they are those of the very files in the row.
+  if (!goes?.pictures) return goes?.originals && { originals: goes.originals };
   const { provider, model, place } = goes.pictures;
   return { provider, model, place, ...(goes.originals && { originals: goes.originals }), whole: files.flatMap(({ id }, at) => goes.files[at]?.native?.goes ? [id] : []) };
 };
@@ -48,7 +49,7 @@ function pictureWords({ receivers, files, reads, pictures }: Goes, t: Say) {
 const GOES = { pdf: ['files.pdfGoes', 'files.pdfsGo'], audio: ['files.audioGoes', 'files.audiosGo'], video: ['files.videoGoes', 'files.videosGo'] } as const satisfies Record<Native, readonly [MessageKey, MessageKey]>;
 
 /** The files a model can take as they are: which go so, and which only with their words. */
-function wholeWords({ receivers, files, pictures, other }: Goes, t: Say) {
+function wholeWords({ receivers, files, pictures, other, scans }: Goes, t: Say) {
   const who = receivers.find(({ uses }) => uses.includes('answer'))?.label;
   const of = (...kinds: Native[]) => files.filter(({ native }) => native && kinds.includes(native.kind));
   const [pdfs, media] = [of('pdf'), of('audio', 'video')];
@@ -58,7 +59,8 @@ function wholeWords({ receivers, files, pictures, other }: Goes, t: Say) {
   return [
     ...NATIVE.flatMap((kind) => { const n = of(kind).filter(({ native }) => native!.goes).length; return n && who ? [t(GOES[kind][n === 1 ? 0 : 1], { who })] : []; }),
     ...(going && pictures ? [t('files.goesAgain', { n: fileSends(pictures.provider) })] : []),
-    ...(pdfsStay.length ? [t(pdfsStay.length < pdfs.length ? 'files.pdfRest' : 'files.pdfWords')] : []),
+    ...(pdfsStay.length ? pdfsStay.length < pdfs.length ? [t('files.pdfRest')] : scans ? [] : [t('files.pdfWords')] : []),
+    ...(pdfsStay.length && scans ? [t('files.pdfScans')] : []),
     ...(mediaStay.length ? [t(heard ? 'files.mediaLong' : 'files.mediaNot'), ...(mediaStay.some(({ part }) => part === 'text') ? [t('files.mediaWords')] : [])] : []),
     ...(other ? [t(mediaStay.length ? 'files.otherTakes' : 'files.pdfOther', { name: other })] : []),
   ];

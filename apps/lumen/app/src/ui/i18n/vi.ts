@@ -28,6 +28,8 @@ import { viChat } from './vi-chat';
 import { viStudio } from './vi-studio';
 import { viBuiltInSkills } from './vi-built-in-skills';
 import { viActivity } from './vi-activity';
+import { viWeb } from './vi-web';
+import { viWebSwitch } from './vi-web-switch';
 import { viLearning } from './vi-learning';
 import { viAsks } from './vi-asks';
 import { viChanges } from './vi-changes';
@@ -47,6 +49,7 @@ import { viGraph } from './vi-graph';
 import { viIdentity } from './vi-identity';
 import { viProfile } from './vi-profile';
 import { viAbout } from './vi-about';
+import { viMoved } from './moved';
 import { viGuide } from './vi-guide';
 import { viStart } from './vi-start';
 import { viSamples } from './vi-samples';
@@ -67,7 +70,7 @@ import { viTransfer } from './vi-transfer';
 import { viLogs } from './vi-logs';
 
 export const vi: Record<MessageKey, string> = {
-  ...viAbout, ...viGuide, ...viStart,
+  ...viAbout, ...viMoved, ...viGuide, ...viStart,
   ...viSamples,
   ...viPacks,
   'changes.title': 'Có gì mới',
@@ -103,6 +106,8 @@ export const vi: Record<MessageKey, string> = {
   ...viStudio,
   ...viBuiltInSkills,
   ...viActivity,
+  ...viWeb,
+  ...viWebSwitch,
   ...viLearning,
   ...viAsks,
   ...viChanges,

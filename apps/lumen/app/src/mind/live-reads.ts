@@ -1,4 +1,5 @@
 import { type FoundFile, type Look, newLook } from './files';
+import { type Unneeded, unneededAs } from './not-needed';
 
 /** waiting: another source is read first. stopped: paused with files left to read. idle: nothing to do now. */
 export type ReadState = 'waiting' | 'looking' | 'reading' | 'stopped' | 'idle';
@@ -14,6 +15,8 @@ export class LiveRead {
   /** Every file the last look found, and those of them still to read. */
   found: ReadonlySet<string> = new Set();
   readonly pending = new Set<string>();
+  /** Those of `pending` that nobody has to wait for. */
+  readonly aside = new Map<string, Unneeded>();
   current: string | null = null;
   /** When the last file of a pass that read something was done. */
   readAt: number | null = null;
@@ -28,12 +31,18 @@ export class LiveRead {
     return look;
   }
 
-  read(look: Look, files: readonly FoundFile[], changed: readonly FoundFile[], now: number) {
+  /** `own`: whether a file became a record once, is code the person is asked about, or was let in by them. Then it is no matter of its name or size. */
+  read(look: Look, files: readonly FoundFile[], changed: readonly FoundFile[], now: number, own: (path: string) => boolean = () => false) {
     this.look = look;
     this.looked = true;
     this.found = new Set(files.map((file) => file.path));
     this.pending.clear();
-    for (const file of changed) this.pending.add(file.path);
+    this.aside.clear();
+    for (const file of changed) {
+      this.pending.add(file.path);
+      const why = unneededAs(file);
+      if (why && !own(file.path)) this.aside.set(file.path, why);
+    }
     this.state = 'reading';
     this.started = now;
     this.ended = [];
@@ -41,15 +50,16 @@ export class LiveRead {
 
   done(path: string, now: number) {
     this.pending.delete(path);
+    this.aside.delete(path);
     this.current = null;
     this.ended.push(now);
     while (this.ended[0]! < now - MINUTE) this.ended.shift();
   }
 
-  /** The pass over this source ended, whether or not every file was read. */
-  end(now: number) {
+  /** The pass over this source ended, whether or not every file was read. With `more`, the rest comes by itself. */
+  end(now: number, more = false) {
     if (this.state === 'reading' && !this.pending.size && this.ended.length) this.readAt = now;
-    this.state = this.pending.size ? 'stopped' : 'idle';
+    this.state = more ? 'waiting' : this.pending.size ? 'stopped' : 'idle';
     this.current = null;
   }
 

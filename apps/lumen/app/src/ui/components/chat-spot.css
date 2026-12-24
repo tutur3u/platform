@@ -1,0 +1,64 @@
+/*
+  The button that opens the chat stands in the frame of the app, so it covers no page: in the sidebar, and on a phone in
+  the header. Each keeps a spot free for it. The button itself stays beside the chat window, and is laid over the spot.
+*/
+.chat-spot {
+  display: none;
+}
+
+@supports (position-anchor: --chat-spot) and (width: anchor-size(width)) {
+  :is([data-sidebar-rail], [data-sidebar-panel], [data-shell-page] > header) .chat-spot {
+    display: block;
+    height: 2.25rem;
+  }
+
+  [data-sidebar-rail]:not([inert]) .chat-spot,
+  [data-sidebar-panel][data-open='true'] .chat-spot,
+  [data-shell-page] > header .chat-spot {
+    anchor-name: --chat-spot;
+  }
+
+  /* Over a record that covers the frame, and over a map that fills the window, it floats in the corner. */
+  :root:not([data-record-cover]) .chat-button:not([data-floating]) {
+    position-anchor: --chat-spot;
+    inset: anchor(top) auto auto anchor(left);
+    width: anchor-size(width);
+    height: anchor-size(height);
+    grid-template-columns: minmax(0, 1fr);
+    container-type: inline-size;
+    border-radius: var(--radius-md);
+    box-shadow: none;
+  }
+
+  :root:not([data-record-cover]) .chat-button:not([data-floating]):hover {
+    scale: 1;
+  }
+
+  @container (min-width: 6rem) {
+    .chat-button-row {
+      justify-content: start;
+      padding-inline: 0.625rem;
+    }
+
+    .chat-button-row > .chat-button-label {
+      display: block;
+    }
+  }
+}
+
+.chat-button-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.chat-button-label {
+  display: none;
+  overflow: hidden;
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

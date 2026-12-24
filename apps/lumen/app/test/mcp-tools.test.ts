@@ -4,6 +4,8 @@ import { bindProject, parseAccess } from '../src/mcp/project';
 import { Protocol } from '../src/mcp/protocol';
 import { toolset } from '../src/mcp/tools';
 import type { Fetch } from '../src/net/pinned-fetch';
+import { dispatch } from '../src/server/router';
+import type { AiScope } from '../src/server/shared-routes';
 import { Studio } from '../src/studio/service';
 import { Catalog } from '../src/workspaces/catalog';
 import { canaryKey, memoryKeychain, temporaryHome } from './helpers';
@@ -216,4 +218,104 @@ test('large responses fail closed and sensitive values stay out of replies and p
     collectionId: notes, recordIds: [records[0]!.id], question: 'Summarize', provider: 'ollama', model: 'test',
   }, 'sensitive_content');
   expect(sent).toEqual([]);
+});
+
+/** The person's own switches, as the app's settings send them. */
+const settings = (app: ReturnType<typeof openApp>) => (project: string, change: object) => dispatch(app.routes, new Request('http://localhost/api/ai-scope', {
+  method: 'PUT', body: JSON.stringify(change), headers: { 'content-type': 'application/json', 'x-lumen-project': project },
+})) as Promise<AiScope>;
+const REFUSED = 'programs_not_allowed';
+
+test('a project that stays on this Mac refuses reading, writing and asking until the person allows programs there', async () => {
+  const { app, catalog, client, sent } = fixture();
+  const set = settings(app);
+  const project = catalog.create({ name: 'Research', project: 'Botany' });
+  const { call } = client('--project', project.id, '--allow-write', '--allow-provider');
+  const collectionId = (await call('collection_create', { name: 'Plants', fields: [{ type: 'text', key: 'name', label: 'Name' }] })).id;
+  const recordId = (await call('record_create', { collectionId, data: { name: 'Fern' } })).id;
+  const ask = { collectionId, provider: 'ollama', model: 'test', question: 'What is this?', recordIds: [recordId] };
+
+  // The same connection was used before, so this also shows that the change counts at once.
+  expect(await set(project.id, { here: true })).toMatchObject({ here: true, programs: false });
+  for (const [name, input] of [
+    ['project', {}], ['collections', {}], ['records', { collectionId }], ['record', { recordId }], ['titles', { search: 'Fern' }], ['graph', {}], ['studio', {}],
+    ['record_create', { collectionId, data: { name: 'Moss' } }], ['collection_create', { name: 'Trees', fields: [{ type: 'text', key: 'name', label: 'Name' }] }],
+    ['ask', ask],
+  ] as const) {
+    const refused = await call(name, input, REFUSED);
+    expect(Object.keys(refused).sort()).toEqual(['error', 'reason']);
+    expect(refused.reason).toContain('“Botany” stays on this Mac');
+    expect(refused.reason).toContain('Settings, Models, “Let connected programs use this project”');
+    expect(refused.reason).not.toContain('Fern');
+  }
+  expect(sent).toEqual([]);
+
+  expect(await set(project.id, { programs: true })).toMatchObject({ here: true, programs: true });
+  // Nothing was written while it was refused.
+  expect((await call('collections')).map((item: { name: string }) => item.name)).not.toContain('Trees');
+  expect((await call('records', { collectionId })).total).toBe(1);
+  await call('record_create', { collectionId, data: { name: 'Moss' } });
+  expect((await call('ask', ask)).citations).toEqual([recordId]);
+  expect(sent.join()).toContain('Fern');
+  // Letting a program in is no yes to a cloud model: Lumen still asks none for this project.
+  await call('ask', { ...ask, provider: 'openai' }, 'project_stays_here');
+
+  expect(await set(project.id, { programs: false })).toMatchObject({ here: true, programs: false });
+  await call('records', { collectionId }, REFUSED);
+});
+
+test('one project that stays on this Mac changes nothing for programs in the others', async () => {
+  const { app, catalog, client } = fixture();
+  const set = settings(app);
+  const project = catalog.create({ name: 'Research', project: 'Botany' });
+  const first = client('--allow-write');
+  const other = client('--project', project.id, '--allow-write');
+  await set(project.id, { here: true });
+  await other.call('project', {}, REFUSED);
+  await first.call('record_create', { collectionId: notes, data: { title: 'Fern' } });
+  // The first project holds what all share, but not this.
+  await set(catalog.root, { here: true });
+  expect((await first.call('project', {}, REFUSED)).reason).not.toContain('Botany');
+  await set(project.id, { here: false });
+  await other.call('collections');
+  await first.call('records', { collectionId: notes }, REFUSED);
+  await set(catalog.root, { programs: true });
+  expect((await first.call('records', { collectionId: notes })).total).toBe(1);
+});
+
+test('letting programs in belongs to a project that stays here now, and to the person', async () => {
+  const { app, catalog, client } = fixture();
+  const set = settings(app);
+  const id = catalog.root;
+  const { call, tools } = client('--allow-write', '--allow-provider');
+  // Said while it does not stay here, it is not kept for later.
+  expect(await set(id, { programs: true })).toMatchObject({ here: false, programs: true });
+  expect(await set(id, { here: true })).toMatchObject({ programs: false });
+  await set(id, { programs: true });
+  await call('project');
+  // Turned off and on again, the question is a new one.
+  await set(id, { here: false });
+  expect(await set(id, { here: true })).toMatchObject({ programs: false });
+  await call('project', {}, REFUSED);
+  // A project set this way before the switch came has no row for it.
+  expect(app.db.query("SELECT key FROM meta WHERE key LIKE '%programs%'").all()).toEqual([]);
+  await expect(dispatch(app.routes, new Request('http://localhost/api/settings', {
+    method: 'PUT', body: JSON.stringify({ values: { 'programs.here': 'true' } }), headers: { 'content-type': 'application/json' },
+  }))).rejects.toThrow();
+  await call('project', {}, REFUSED);
+  expect(tools.definitions.map(({ name }) => name).filter((name) => /setting|scope|allow|program/.test(name))).toEqual([]);
+});
+
+test('a refusal is answered whatever the project is called', async () => {
+  const { app, catalog, client } = fixture();
+  const set = settings(app);
+  // Names that Lumen takes. Written into an answer, the first one looks like the start of a key.
+  for (const [workspace, name] of [['Research', 'x-api-key:"'], ['Garden', 'Two "quotes" and a \\ line']] as const) {
+    const project = catalog.create({ name: workspace, project: name });
+    await set(project.id, { here: true });
+    const { call } = client('--project', project.id);
+    await call('project', {}, REFUSED);
+    // The connection still answers the next call.
+    await call('collections', {}, REFUSED);
+  }
 });

@@ -1,3 +1,4 @@
+import { CodeQuestions } from '../../components/code-questions';
 import { DateText } from '../../components/date-text';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
@@ -46,6 +47,7 @@ export function HomeView({ start }: { start?: true | 'examples' }) {
         <h1 className="font-semibold text-2xl tracking-tight">{data.profile.name ? t('home.greet', { hello, name: data.profile.name }) : hello}</h1>
         <StatusPill />
       </header>
+      <CodeQuestions />
       <ImportResultCard />
       <QuestionBox />
       {!empty && <HomeQuestions />}

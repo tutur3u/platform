@@ -40,7 +40,7 @@ function setup({ loaded = 32_768 } = {}) {
   const add = (name: string, bytes: Uint8Array | string, locale = 'en') => call<AddedOriginal>('/api/chat-files', 'POST', { name, data: base64(bytes), locale });
   const raw = new RawStore(home, app.store);
   /** The same with a program that reads pictures and answers what a test says. */
-  const reader = (process: ConstructorParameters<typeof ChatFiles>[0]['media']['process'], ms?: number) => new ChatFiles({ store: app.store, raw, lenses: new LensStore(app.store), media: { process }, sources: app.mind.sources }, ms);
+  const reader = (process: ConstructorParameters<typeof ChatFiles>[0]['media']['process'], ms?: number) => new ChatFiles({ store: app.store, raw, lenses: new LensStore(app.store), media: { process }, sources: app.mind.sources, logger: app.logger }, ms);
   const send = async (id: string, body: object) => {
     const response = await dispatch(chatRoutes(chats, app.generation), request('POST', `/api/chat/${id}/send`, { provider: 'lmstudio', model: MODEL, observed: observedChat(chats.detail(id)), ...body })) as Response;
     expect(await response.text()).toContain('"type":"done"');

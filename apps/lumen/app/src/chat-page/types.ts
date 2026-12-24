@@ -66,6 +66,8 @@ export interface PageNote {
    * filtered by are the person's own like those of the question, and they stay and go with the chat in the same way.
    */
   asked?: PageRef;
+  /** Of files: when the question came, before its answer was written. */
+  time?: number;
   /** The page is what the person tagged for the question, which is not asked again without it. */
   tagged?: true;
   /** The answer was written again without the page: the setting is off, or what the page was is no longer known. */

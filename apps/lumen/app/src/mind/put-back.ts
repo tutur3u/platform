@@ -72,6 +72,8 @@ export class PutBacks {
   constructor(private readonly store: Store) {}
 
   close() { this.closed = true; }
+  /** Whether Lumen is closing, so that nothing more is begun. */
+  get over() { return this.closed; }
   has(id: string) { return this.running.has(id); }
   stop(id: string) { const run = this.running.get(id); if (run) run.stop = true; }
   forget(id: string) { this.errors.delete(id); this.ended.delete(id); }

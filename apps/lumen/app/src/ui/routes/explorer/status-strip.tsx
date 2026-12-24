@@ -3,6 +3,7 @@ import { ChevronRight, Pause, Play, RefreshCw } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@tuturuuu/ui/dialog';
+import { cn } from '@tuturuuu/utils/format';
 import { WorkIcon } from '../../components/work-icon';
 import { useI18n } from '../../i18n';
 import { WAITING, waitingTotal } from '../../improve-api';
@@ -23,17 +24,20 @@ export function StatusStrip({ summary, open, onOpenChange }: { summary?: Improve
   const action = useMindAction();
   const save = useMindSettings();
   const { files, first, sign } = useWork();
-  const { says, quiet } = useWorkWords();
-  const { phase = 'idle', lastPass, nextPassAt } = status ?? {};
+  const { says, brief, quiet } = useWorkWords();
+  const { phase = 'idle', lastPass, nextPassAt, preparing } = status ?? {};
   // Files are counted as the circle and the page of an import count them. A pass that goes on after a stop knows only the rest.
   const { done = 0, total = 0 } = phase === 'reading' && first?.kind === 'read' && first.total ? first : status ?? {};
   const running = status?.settings.running ?? true;
   const busy = phase !== 'idle' && phase !== 'paused';
   const last = lastPass && t('ex.last', { time: dates.moment(lastPass.at) });
   const next = nextPassAt && nextPassAt > Date.now() && t('ex.next', { time: dates.moment(nextPassAt) });
-  const beside = busy ? total > 0 && t('auto.progress', { done, total }) : last;
+  const readies = preparing && phase === 'reading';
+  const beside = busy ? !readies && total > 0 && t('auto.progress', { done, total }) : last;
   // Never up to date while something waits, or while files could not be read.
-  const now = phase === 'idle' ? first ? says(first) : quiet(files) : t(`auto.phase.${phase}`);
+  const now = readies ? t('seeing.preparing') : phase === 'idle' ? first ? says(first) : quiet(files) : t(`auto.phase.${phase}`);
+  // The strip is narrow, so a reason that needs the person is short there. The dialog and the pointer's hint say all of it.
+  const short = phase === 'idle' && first ? brief(first) : { now };
   const icon = <WorkIcon sign={busy ? 'working' : phase === 'paused' ? 'paused' : sign} percent={busy && total ? percentDone({ done, total }) : first && percentDone(first)} />;
   const count = summary ? waitingTotal(summary) : 0;
   return (
@@ -42,9 +46,9 @@ export function StatusStrip({ summary, open, onOpenChange }: { summary?: Improve
         className="flex h-8 min-w-0 flex-1 items-center gap-2 px-2.5 text-left text-sm hover:bg-accent sm:w-52 sm:flex-none xl:w-104">
         {!status ? <Skeleton aria-hidden="true" className="h-4 w-24" /> : <>
           {icon}
-          <span className="truncate xl:max-w-64 xl:shrink-0"><span className="sr-only">{t('nav.autopilot')}: </span>{now}</span>
-          {beside && <span className="hidden truncate text-muted-foreground tabular-nums xl:inline">{beside}</span>}
-          {count > 0 && <span ref={softens} className="ml-auto shrink-0 rounded-md bg-secondary px-1.5 py-0.5 font-medium text-xs tabular-nums">{t('improve.strip', { n: count })}</span>}
+          <span className="truncate xl:max-w-64 xl:shrink-0"><span className="sr-only">{t('nav.autopilot')}: </span>{short.now}</span>
+          {(short.next || beside) && <span className="hidden truncate text-muted-foreground tabular-nums xl:inline">{short.next ?? beside}</span>}
+          {count > 0 && <span ref={softens} className={cn('ml-auto shrink-0 rounded-md bg-secondary px-1.5 py-0.5 font-medium text-xs tabular-nums', short.next && 'sm:max-xl:hidden')}>{t('improve.strip', { n: count })}</span>}
         </>}
       </button>
       <span aria-hidden="true" className="mx-0.5 h-5 w-px shrink-0 bg-border" />

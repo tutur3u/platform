@@ -172,10 +172,10 @@ test('a press on Restart says why nothing happens yet: an answer is written, or 
   const bridge = { install: async () => { pressed += 1; return true; } };
   const says = async (answering: (() => Promise<boolean>) | undefined, vi: boolean, wait = 5) => {
     Object.assign(globalThis, { window: { lumenAnswering: answering } });
-    const known = toast.getHistory().length;
+    const known = new Set(toast.getHistory());
     expect(await restart(bridge, vi)).toBe(true);
     await Bun.sleep(wait);
-    return toast.getHistory().slice(known).map((each) => (each as { title?: unknown }).title);
+    return toast.getHistory().filter((each) => !known.has(each)).map((each) => (each as { title?: unknown }).title);
   };
   try {
     expect(await says(async () => false, false)).toEqual([]);

@@ -362,3 +362,20 @@ test('typed custom datasets reject hidden relation fields and schema changes inv
   expect(() => f.apply(ready)).toThrow('plan_stale');
   expect(store.getCollection(group.id).count).toBe(0);
 });
+
+test('no address that only the model wrote gets into a plan made from an answer with the web', async () => {
+  const evil = 'https://evil-press.com/5550142', page = { number: 1, title: 'Lanterns', address: 'https://lamp-press.com/prices', at: 1 };
+  const data = { title: `Call ${evil}`, body: `See ${page.address}, https://pier-press.com/a and [here](${evil}).` };
+  for (const web of [undefined, { searches: [], pages: [page] }]) {
+    const f = fixture(undefined, 'Lanterns cost 900 [W1]. See https://pier-press.com/a.');
+    if (web) store.db.query('UPDATE chat_turns SET activity = json_set(activity, \'$.web\', json(?)) WHERE id = ?').run(JSON.stringify(web), f.turn.id);
+    respond = () => JSON.stringify({ records: [{ ref: 'n1', dataset: 'd1', data }], links: [] });
+    const { draft, status } = await f.generate();
+    expect(status).toBe('review');
+    expect(draft!.records[0]!.data).toMatchObject(web ? { title: 'Call evil-press.com', body: `See ${page.address}, https://pier-press.com/a and here.` } : data);
+    respond = () => JSON.stringify({ question: `Is it ${evil}?` });
+    const asked = fixture(undefined, 'Lanterns cost 900 [W1].');
+    if (web) store.db.query('UPDATE chat_turns SET activity = json_set(activity, \'$.web\', json(?)) WHERE id = ?').run(JSON.stringify(web), asked.turn.id);
+    expect((await asked.generate()).question).toBe(web ? 'Is it evil-press.com?' : `Is it ${evil}?`);
+  }
+});

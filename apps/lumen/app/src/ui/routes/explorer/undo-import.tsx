@@ -7,9 +7,9 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { useEffect, useRef, useState } from 'react';
 import type { CameBack, Undone } from '../../../mind/put-back';
 import type { Source } from '../../../mind/types';
-import { ApiError, api } from '../../api';
+import { ApiError } from '../../api';
 import { useDates } from '../../components/date-text';
-import { useMindChanged } from '../../mind-api';
+import { changeUndo, undoImport, useMindChanged } from '../../import-page-api';
 import { ReadBar, useImportWords } from './import-parts';
 import { RemovalNumbers, useRemoval } from './removal';
 
@@ -23,7 +23,7 @@ export function UndoImport({ source, rest = false }: { source: Source; rest?: bo
   const undo = async () => {
     setBusy(true);
     try {
-      if (await removal.run((seen) => api(`/api/mind/sources/${source.id}/undo`, { method: 'POST', body: { seen } }))) setOpen(false);
+      if (await removal.run((seen) => undoImport(source.id, seen))) setOpen(false);
     } catch (error) { toast.error(errorMessage(error)); setOpen(false); }
     setBusy(false);
     await changed();
@@ -74,11 +74,11 @@ export function UndoneNotice({ source, undone, onStart }: { source: Source; undo
   const [busy, setBusy] = useState(false);
   const { back, going, leaving, restorable, lost, since } = undone;
   const work = back ?? going;
-  const send = async (path: string) => {
+  const send = async (what: Parameters<typeof changeUndo>[1]) => {
     setBusy(true);
     try {
-      await api(`/api/mind/sources/${source.id}/${path}`, { method: 'POST', body: {} });
-      if (path === 'put-back') onStart();
+      await changeUndo(source.id, what);
+      if (what === 'put-back') onStart();
     } catch (error) { toast.error(errorMessage(error)); }
     await changed();
     setBusy(false);

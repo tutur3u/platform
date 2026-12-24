@@ -5,6 +5,7 @@ import { sayOnlyInside } from '../chat/outside-titles';
 import { type Reach, reachOf } from '../chat/scope-links';
 import { type Given, givenOf } from '../chat/given';
 import { timeAnswer } from '../chat/speed';
+import { placeOf } from '../models/saved';
 import { checkMade } from '../secrets/hidden';
 import { redactStoredText as redactOutline } from '../secrets/redact';
 import type { Store, StoredRecord } from '../db/store';
@@ -17,12 +18,13 @@ import { flattenRecord } from '../llm/json-reply';
 import type { Logger } from '../logs/logger';
 import type { UsageStore } from '../usage/service';
 import { addCharges } from '../usage/charges';
-import type { UsageCharge, UsageOperation } from '../usage/types';
+import type { UsageCharge } from '../usage/types';
 import { generationErrorCode, logAiCall, type TokenUsage } from './ai-logging';
 import { keptWith, recall } from '../mind/recall';
 import { goesAlong } from '../mind/still-there';
+import { noteStep } from '../mind/step-log';
 import { NOTHING_RULE, ORGANIZATION_RULE, organizationLens } from '../profile/lens';
-import { type Counted, holding, mostTokens } from './counted';
+import { holding, mostTokens, unknownCost } from './counted';
 import { type Evidence, evidenceFor, type EvidenceOptions } from '../retrieval/context';
 import { pageContext, tagsGoAlong as pageGoesAlong } from '../chat-page/context';
 import { recalledWith, tagsGoAlong, withTags } from '../chat-tags/context';
@@ -38,7 +40,7 @@ import { agendaFor } from './ask-agenda';
 import type { AskRequest } from './ask-request';
 import { DATE_RULES, todayWords } from './ask-now';
 import { blendDates } from './ask-order';
-import { ASK, type AskSource, askContext, inCharacters, askRecords, citeAnswer, mergeRecords, newestRecords } from './ask-context';
+import { ASK, type AskSource, askContext, inCharacters, askRecords, mergeRecords, newestRecords } from './ask-context';
 import { watchAnswer } from './answer-watch';
 import { openConversation } from './conversation';
 import { beginOpening, type DailyLimit, mayOpen, withCharge } from './opening';
@@ -60,12 +62,15 @@ import { askMessages } from './ask-message';
 import { AskSession, WITHOUT_ASKING } from '../chat-asks/session';
 import { beganWith } from '../chat-asks/language';
 import { writtenIn } from '../chat-asks/words';
-import { TOOL_RULES } from './ask-rules';
+import { answerWithWeb, earlierPages, webCame, webStart, webWarning } from '../web/start';
+import { CHAT_LOOKUPS } from '../lookups/types';
 import { countLine, questionLanguage } from './ask-totals';
 import { recordsBehind } from '../questions/behind';
+import { WebOffer } from '../web/offer';
 import { previewResponse } from './stream';
 import { deadline, GENERATION_LIMITS, keyUnavailable, withinBound } from './limits';
-import { type GenerateRequest, type Generator, LOCALES, type Locale, type ModelPicture, type ReplyFormat, type TextInput } from './types';
+import { type GenerateRequest, type Generator, LOCALES, type Locale, type ModelPicture, type TextInput } from './types';
+import type { WorkspaceRequest } from './workspace-request';
 
 export { GENERATION_LIMITS, keyUnavailable, withinBound };
 export type { GenerateRequest, ReadinessLimits };
@@ -85,6 +90,8 @@ export class GenerationService {
 
   /** What models that can use tools may look up for a question in a chat. Set by the app. */
   lookups?: Lookups;
+  /** Whether nothing of this project goes to a provider any more; see `NotToOurs`. */
+  closed: (id: string) => boolean = () => false;
 
   private readonly over = new AbortController();
 
@@ -314,19 +321,7 @@ export class GenerationService {
   }
 
   async workspaceText(
-    request: { provider: string; model: string; system: string; prompt: string; operation: UsageOperation; threadId?: string; datasetId?: string; lensId?: string;
-      /** Work nobody is waiting for: it gives way to a request that is running and never blocks the next one. */
-      background?: boolean;
-      /** Background work the person started just now, so the system may ask them for the saved key. */
-      asks?: boolean; format?: ReplyFormat; effort?: 'low'; moreRoom?: boolean;
-      /** Called once the key is there, right before sending: throws when the model is no longer the chosen one. */
-      still?: () => void;
-      /** The setting the model came from, when the caller has no check of its own. */
-      setting?: ModelSetting;
-      /** From `noneErased`, for a prompt that holds records. */
-      kept?: () => void;
-      /** The chosen limits hear what it can cost at most, and what it cost. */
-    } & Counted,
+    request: WorkspaceRequest,
     asked?: AbortSignal
   ) {
     const signal = this.open(asked);
@@ -344,6 +339,7 @@ export class GenerationService {
     else if (this.places.busy) throw new LumenError('generation_busy', 409);
     else if (generator.local) this.unattended.add(turn);
     let usage: UsageCharge | undefined;
+    const place = placeOf(this.store, generator.id, model, Boolean(generator.local));
     const held = holding(still, request, () => this.usage?.ordinary(generator.id, model, mostTokens(model, request)) ?? null);
     try {
       const runSignal = AbortSignal.any([deadline(generator), turn.signal, ...(signal ? [signal] : [])]);
@@ -362,6 +358,7 @@ export class GenerationService {
           const cost = usage?.costUsd ?? null;
           const about = cost ?? (usage && this.usage?.ordinary(generator.id, model, usage)) ?? null;
           held.settle(cost, about, metrics.errorCode);
+          if (request.step) noteStep(this.store, { ...request.step, provider: generator.id, model, place, ms: metrics.durationMs, costUsd: cost ?? unknownCost(metrics.errorCode), failed: Boolean(metrics.errorCode) }, this.logger);
         }
       );
       return { text: text.slice(0, 40_000), model, usage };
@@ -444,8 +441,8 @@ export class GenerationService {
       still();
       leave = this.begin(request.threadId ? generator.local ? 'local' : 'online' : undefined);
 
-      const look = request.threadId && request.observed && !generator.local ? this.lookups?.(generator.id, model) : undefined;
-      const runSignal = AbortSignal.any([deadline(generator, look ? 2 : 1), watch.signal, ...(signal ? [signal] : [])]);
+      const look = request.threadId && request.observed && !generator.local ? this.lookups?.(generator.id, model, request.observed.scope) : undefined;
+      const runSignal = AbortSignal.any([deadline(generator, look?.web ? 3 : look ? 2 : 1), watch.signal, ...(signal ? [signal] : [])]);
       guard?.();
       const singleCollection = collections.length === 1 ? collections[0] : undefined;
       if (request.onOpening && mayOpen({ store: this.store, generator, model, question, later: Boolean(request.turns?.length), usage: this.usage, daily: this.daily })) {
@@ -571,7 +568,7 @@ export class GenerationService {
         page: page && ((numberOf) => { shown = page.shows(pictures, numberOf); return page.lines(numberOf); }), duplicates: twins?.lines, empty: (numberOf) => emptyFields(this.store, question, [...talk.ids], access(), numberOf, words),
         // Only when that message goes along itself.
         ...(began && { began: !began.turn || talk.said.some((turn) => turn.question === began.turn!.question) ? began.text : '' }),
-        lookups: Boolean(look), ...(plain ? { plain: { excerpts: method !== 'classic' || hits.size > 0 } } : {}),
+        lookups: look?.rules, ...(plain ? { plain: { excerpts: method !== 'classic' || hits.size > 0 } } : {}),
       }, chosen + remembered), chosen);
       let sent = compose(); pageAlong(sent.numberOf, lens); along(tags.note(sent.numberOf)); tagsThere = tags.there(tags.note(sent.numberOf), quiet);
       if (request.lookup) {
@@ -623,15 +620,18 @@ export class GenerationService {
       const background = known(follow?.about);
       const rereadTags = () => tags.again({ access: access(), quiet: quietTurns(this.store, access) }); rereadTags();
       const recalled = recalledWith(background.used, tags.chats());
+      let came = false;
       if (recalled?.profile) trace?.mark('profile');
       if (recalled?.memories) trace?.mark('memories', recalled.memories);
       if (recalled?.chats) trace?.mark('chats', new Set(recalled.chats.map(({ chat }) => chat)).size);
       const chosenNow = () => guard?.(true, { locale, tokens: contextTokens }) ?? '';
-      let asker!: AskSession;
+      let asker!: AskSession, offer: WebOffer | undefined;
       const prepare = ({ text, used }: ReturnType<typeof known>) => {
         const kept = keptWith(this.store, recalledWith(used, tags.chats()), quiet, request.observed?.studio, lens.mentioned());
         if (trace) trace.activity.recalled = kept;
-        sent = compose(chosenNow(), text + tags.text(), trace?.activity.outline);
+        // An older chat comes along by itself or because it was tagged.
+        came = webCame(this.store, request.turns, recalledWith(used, tags.chats())?.chats);
+        sent = compose(chosenNow(), webWarning(came) + (look?.web ? earlierPages(request) : '') + text + tags.text(), trace?.activity.outline);
         const notes = tags.note(sent.numberOf);
         if (trace) Object.assign(trace.activity, { page: page?.note(sent.numberOf), tags: notes });
         still(); pageAlong(sent.numberOf, lens); along(notes);
@@ -639,7 +639,8 @@ export class GenerationService {
         // A question that goes once more without its files starts its lookups anew, as its records have other numbers then.
         lookups?.close();
         asker = new AskSession(request.turns ?? [], locale, began?.text ?? question, sent.system);
-        lookups = look?.({ scope: request.observed!.scope, heard: request.names ?? question, written: request.written, locale, chat: { id: request.threadId!, observed: request.observed!, linked: linkedToo } }, { numbers: sent.numbers, whole: talk.whole, sources: sent.sources,
+        offer = look?.offers ? new WebOffer(locale, began?.text ?? question) : undefined;
+        lookups = look?.({ scope: request.observed!.scope, heard: request.names ?? question, written: request.written, locale, chat: { id: request.threadId!, observed: request.observed!, linked: linkedToo } }, { numbers: sent.numbers, whole: talk.whole, sources: sent.sources, ...(look.web && { web: webStart(request, came, sent.messages) }),
           along: goesAlong(this.store, { turns: talk.said, recalled: used, kept }, chosenNow) }, runSignal, (step, count) => trace?.lookup(step, count));
       };
       await opening?.ready();
@@ -659,7 +660,7 @@ export class GenerationService {
             ...(request.threadId ? { stable: sentBefore(this.store, request.threadId, `${generator.id} ${model}`, sent.system, sent.messages) } : {}),
             onUsage,
             answer: true,
-            ...(lookups && { lookups: { tools: [...lookups.tools, asker.tool], ask: asker.call, unasked: WITHOUT_ASKING, rounds: lookups.rounds, call: (name, input) => lookups!.call(name, input), rules: TOOL_RULES, onRequest: charge }, onAgain: () => { trace?.again(); timer.again(); request.onAgain?.(); } }),
+            ...(lookups && { lookups: { tools: [...lookups.tools, asker.tool, ...(offer ? [offer.tool] : [])], ask: (...asked) => offer?.call(...asked) ?? asker.call(...asked), /* A file goes no more often than the person was told. */ unasked: WITHOUT_ASKING, rounds: shown.length ? Math.min(lookups.rounds, CHAT_LOOKUPS.rounds) : lookups.rounds, call: (name, input) => lookups!.call(name, input), rules: look!.rules, onRequest: charge }, onAgain: () => { trace?.again(); timer.again(); request.onAgain?.(); } }),
             effort: trace?.activity.mode === 'standard' ? 'low' : undefined,
             onStart: () => { timer.start(); request.onStart?.(); },
             onDelta: request.onDelta && ((part: string) => { timer.word(part); if (part.trim()) { opening?.answering(); trace?.answering(); } request.onDelta?.(part); }),
@@ -678,14 +679,14 @@ export class GenerationService {
       // A model that is cut off can end with an empty text, which is not an answer.
       this.open();
       trace?.answered();
-      if (lookups && trace) Object.assign(trace.activity, asker.card && { ask: asker.card }, { given: lookups.kept(given), recalled: lookups.besides(trace.activity.recalled) });
+      const { result, web, ask } = answerWithWeb(text, lookups, came, request.turns, sent, asker.card);
+      if (trace) Object.assign(trace.activity, ask && { ask }, offer?.made && { webOffer: true }, lookups && { given: lookups.kept(given), recalled: lookups.besides(trace.activity.recalled) }, web && { web });
       const spent = addCharges(charges);
       const usage = spent && withCharge(spent, await opening?.end());
       const all = lookups?.sources ?? sent.sources;
-      const cited = citeAnswer(text, all);
       // For the person only: what the records of this answer link to in other datasets, which stayed out.
-      if (trace && within && scope) trace.activity.elsewhere = linkedElsewhere(this.store, within, (cited.sources.length ? cited.sources : all.filter((source) => source !== undefined)).map(({ id }) => id), apart);
-      return { ...cited, ...(request.threadId && usage ? { usage } : {}) };
+      if (trace && within && scope) trace.activity.elsewhere = linkedElsewhere(this.store, within, (result.sources.length ? result.sources : all.filter((source) => source !== undefined)).map(({ id }) => id), apart);
+      return { ...result, ...(request.threadId && usage ? { usage } : {}) };
     } catch (error) {
       throw opening?.halfway(error) ?? error;
     } finally {

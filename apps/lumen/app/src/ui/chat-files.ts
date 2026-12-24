@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { type QueryClient, queryOptions } from '@tanstack/react-query';
+import { NOTEBOOK } from '../data/code-types';
 import type { OfficeFile } from '../chat-files/office-types';
 import { type AddedOriginal, cleanName, FILE_LIMITS, type FileKind, type FileProblem, type Original, type PicturesTold, pictureMime, pictureProblem, typeOfFile } from '../chat-files/types';
 import { mediaMime, mediaSeconds } from '../chat-files/media';
@@ -8,6 +9,7 @@ import type { ChatScope, ChatTurn } from '../chat/types';
 import { LIBRARY } from '../mind/types';
 import { api, apiBlob, ApiError } from './api';
 import { tellOlder } from './read-again-api';
+import { base64 } from './lib/base64';
 import { fileBase64 } from './lib/import-files';
 
 /**
@@ -33,7 +35,7 @@ export interface ChatFile {
   record?: string;
   /** The original it was saved as. Only this one goes. */
   original?: string;
-  /** When the stored question it comes from was asked. */
+  /** When the question it comes from was asked. */
   asked?: number;
 }
 export type AddProblem = { key: FileProblem | 'files.most'; name: string };
@@ -41,7 +43,7 @@ export type AddProblem = { key: FileProblem | 'files.most'; name: string };
 /** As large as a small copy is shown on a sharp screen. */
 const THUMB = 320;
 
-const dataUrl = (bytes: Uint8Array, mime: string) => `data:${mime};base64,${bytes.toBase64()}`;
+const dataUrl = (bytes: Uint8Array, mime: string) => `data:${mime};base64,${base64(bytes)}`;
 
 /** Draws a small copy. Its size was checked before, so nothing huge is ever unpacked. Rejects for a picture that cannot be drawn. */
 async function smallCopy(bytes: Uint8Array) {
@@ -97,7 +99,7 @@ export async function readFiles(files: readonly File[], have: number): Promise<{
       const bytes = new Uint8Array(await file.arrayBuffer());
       const type = typeOfFile(name, bytes);
       if (typeof type === 'string') { problems.push({ key: type, name }); continue; }
-      found.push({ id: crypto.randomUUID(), name, kind: type.kind, bytes: file.size, file, ...(type.kind === 'text' && type.mime !== 'text/html' ? { chars: lettersIn(bytes) } : {}), ...(type.kind === 'picture' ? { thumb: await smallCopy(bytes), hash: await hashOf(bytes) } : {}),
+      found.push({ id: crypto.randomUUID(), name, kind: type.kind, bytes: file.size, file, ...(type.kind === 'text' && type.mime !== 'text/html' && type.mime !== NOTEBOOK ? { chars: lettersIn(bytes) } : {}), ...(type.kind === 'picture' ? { thumb: await smallCopy(bytes), hash: await hashOf(bytes) } : {}),
         ...(type.kind === 'audio' || type.kind === 'video' ? { seconds: mediaSeconds(type.mime, bytes) } : {}) });
     } catch {
       // It went away, may not be read, or cannot be drawn.
@@ -125,15 +127,23 @@ export function pastedFiles(clipboard: Pick<DataTransfer, 'files' | 'getData'>, 
 export const takesFiles = (scope: ChatScope | undefined) => !scope || scope.kind === 'all' || (scope.kind === 'collections' && scope.ids.includes(LIBRARY));
 
 /** The same with the records that the files became once they were saved. */
-export const toldRecords = (told: PicturesTold | undefined, files: readonly ChatFile[] = []): PicturesTold | undefined => told && {
-  ...told, whole: [...new Set(files.flatMap(({ id, record }) => record && told.whole?.includes(id) ? [record] : []))],
-  ...originalsOf(told, files),
+export const toldRecords = (told: PicturesTold | undefined, files: readonly ChatFile[] = []): PicturesTold | undefined => {
+  const originals = originalsOf(told, files);
+  if (!told?.provider) return originals.originals && originals;
+  return { ...told, whole: [...new Set(files.flatMap(({ id, record }) => record && told.whole?.includes(id) ? [record] : []))], ...originals };
 };
 /** The very file of each record: the one that was saved here, or the one the row was about. */
-function originalsOf(told: PicturesTold, files: readonly ChatFile[]) {
-  const originals = Object.fromEntries(files.flatMap(({ record, original = record && told.originals?.[record] }) => record && original ? [[record, original]] : []));
+function originalsOf(told: PicturesTold | undefined, files: readonly ChatFile[]): Pick<PicturesTold, 'originals'> {
+  const originals = Object.fromEntries(files.flatMap(({ record, original = record && told?.originals?.[record] }) => record && original ? [[record, original]] : []));
   return Object.keys(originals).length ? { originals } : {};
 }
+
+/** While a chat box is open, the reader for pictures is made ready. Whether that takes a while, or did not work. */
+export const readerQuery = queryOptions({
+  queryKey: ['picture-reader'], staleTime: Infinity, retry: false,
+  queryFn: () => api<{ preparing: boolean; failed: boolean }>('/api/chat-files/reader'),
+  refetchInterval: ({ state }) => state.data?.preparing ? 1_500 : state.data?.failed ? 60_000 : false,
+});
 
 /** What the question is asked with once every file is saved. */
 export const filesPage = (files: readonly ChatFile[]): PageRef | undefined => files.length ? { kind: 'files', ids: files.map(({ record }) => record!) } : undefined;
@@ -178,8 +188,11 @@ export const officeQuery = (from: { id: string; name: string; file?: File; /** W
     : api<OfficeFile>(from.address ?? `/api/chat-files/view/${encodeURIComponent(from.id)}`, { signal }),
 });
 /** The files a stored question was asked with, for writing it again. */
-export const filesOf = ({ page, createdAt }: Pick<ChatTurn, 'page'> & Partial<Pick<ChatTurn, 'createdAt'>>): ChatFile[] => page?.kind === 'files'
-  ? page.records.map(({ id, title }) => ({ id, record: id, name: title, ...(createdAt !== undefined && { asked: createdAt }) })) : [];
+export const filesOf = ({ page, createdAt }: Pick<ChatTurn, 'page'> & Partial<Pick<ChatTurn, 'createdAt'>>): ChatFile[] => {
+  // Answers from before that time was kept only have the one at which they were stored.
+  const asked = page?.time ?? createdAt;
+  return page?.kind === 'files' ? page.records.map(({ id, title }) => ({ id, record: id, name: title, ...(asked !== undefined && { asked }) })) : [];
+};
 
 /** Without the files of records that were deleted for good. One that was never saved is the person's own. */
 export function withoutRecords(files: ChatFile[] | undefined, records: readonly string[]) {

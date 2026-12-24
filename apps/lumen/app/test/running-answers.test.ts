@@ -13,6 +13,7 @@ import { chatRoutes } from '../src/server/chat-routes';
 import { dispatch } from '../src/server/router';
 import { startServer } from '../src/server/server';
 import { newSessionToken } from '../src/server/token';
+import { filesOf } from '../src/ui/chat-files';
 import { UsageStore } from '../src/usage/service';
 import { chunk, fakeStudio, MODEL, openWith } from './fake-lm-studio';
 import { temporaryHome } from './helpers';
@@ -401,3 +402,20 @@ test('in the running program: only the page with the token may look, join and st
   expect(again.last()).toMatchObject({ type: 'done', detail: { turns: [{ answer: 'At the quay.' }] } });
   expect(await (await reach('/api/held')).json()).toEqual([]);
 }, 20_000);
+
+test('a page that joins an answer about files learns when the question came', async () => {
+  const { id: record } = store.createRecords('default-notes', [{ title: 'Oven offer', body: '4200 euros' }], 'user')[0]!;
+  const [chat, before] = [newChat(), Date.now()];
+  const page = await ask(chat, 'What does it say?', { page: { kind: 'files', ids: [record] } });
+  await until(() => calls.length === 1);
+  const after = Date.now();
+  const joined = await join(chat, page.run);
+  await until(() => joined.has('joined'));
+  const [event] = joined.events as Extract<Event, { type: 'joined' }>[];
+  const asked = filesOf({ page: event!.files })[0]!.asked!;
+  expect(asked >= before && asked <= after).toBe(true);
+  calls[0]!.say('4200 euros.');
+  calls[0]!.end();
+  await until(() => joined.has('done'));
+  expect(chats.detail(chat).turns.at(-1)!.page!.time).toBe(asked);
+});

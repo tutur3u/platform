@@ -1,15 +1,18 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Boxes, Folder, Globe, KeyRound, Laptop, Search, Sparkles, TriangleAlert, Wallet } from '@tuturuuu/icons/lucide';
+import { Boxes, Folder, Globe, KeyRound, Laptop, Plug, Search, Sparkles, TriangleAlert, Wallet } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
+import { Switch } from '@tuturuuu/ui/switch';
 import { useState } from 'react';
 import type { AiScope, MainChoice } from '../../server/shared-routes';
 import type { SharedGroup } from '../../shared/settings';
 import { api } from '../api';
 import { useI18n } from '../i18n';
 import { removalNotice } from '../key-removal';
+import { embeddingsQuery } from '../settings-api';
 import { useSettingsNavigation } from '../settings-navigation';
 import { KeyEditDialog } from './key-edit-dialog';
+import { workspacesQuery } from './project-settings';
 import { IconChoices, Setting } from './setting-parts';
 import { SettingsSection } from './settings-section';
 import { QuietLine } from './quiet-line';
@@ -17,7 +20,7 @@ import { QuietLine } from './quiet-line';
 const scopeQuery = queryOptions({ queryKey: ['ai-scope'], queryFn: () => api<AiScope>('/api/ai-scope') });
 const mainQuery = queryOptions({ queryKey: ['ai-main'], queryFn: () => api<MainChoice>('/api/ai-main') });
 const ICONS = { models: Boxes, index: Search, background: Sparkles, budget: Wallet } as const;
-type Change = { group: SharedGroup; own: boolean } | { key: string; own: boolean } | { here: boolean };
+type Change = { group: SharedGroup; own: boolean } | { key: string; own: boolean } | { here: boolean } | { programs: boolean };
 
 function useScope() {
   const client = useQueryClient();
@@ -56,6 +59,32 @@ export function ScopeRow(props: { group: SharedGroup } | { provider: string }) {
   );
 }
 
+/** In a project that stays on this Mac, connected programs are refused until the person allows them here. */
+function ProgramsRow() {
+  const { t } = useI18n();
+  const { scope, change } = useScope();
+  if (!scope?.here) return null;
+  return (
+    <Setting icon={Plug} label={t('scope.programs')} hint={t('scope.programsHint')}>
+      <Switch aria-label={t('scope.programs')} checked={scope.programs} disabled={change.isPending} onCheckedChange={(programs) => change.mutate([{ programs }])} />
+    </Setting>
+  );
+}
+
+/** Beside the switch for background AI: the search with Google that this switch does not stop, while there is one. */
+export function GoogleSearchRow() {
+  const { t } = useI18n();
+  const settings = useSettingsNavigation();
+  const index = useQuery(embeddingsQuery).data;
+  // The first index with Google is `next` until it is complete, and most is sent then. Without an agreement nothing goes there.
+  if (![index, index?.next].some((item) => item?.provider === 'google' && item.reason !== 'embeddings_consent_required')) return null;
+  return (
+    <Setting icon={Search} label={t('scope.google')} hint={t('scope.googleHint')}>
+      <Button size="sm" variant="outline" aria-label={`${t('first.change')}: ${t('scope.google')}`} onClick={() => settings.open('models')}>{t('first.change')}</Button>
+    </Setting>
+  );
+}
+
 /** The project's own key cannot be read. Nothing takes its place until the person enters it again or goes back to the default. */
 export function LostKey({ provider, name }: { provider: string; name: string }) {
   const { t } = useI18n();
@@ -78,6 +107,13 @@ export function LostKey({ provider, name }: { provider: string; name: string }) 
 /** Whether that is so, for what stands beside it. */
 export const useLostKey = (provider: string) => Boolean(useScope().scope?.lost[provider]);
 
+/** Whether the key used here is the one for all projects, and there is more than one. */
+export function useSharedKey(provider: string) {
+  const { scope } = useScope();
+  const projects = useQuery(workspacesQuery).data?.workspaces.flatMap((workspace) => workspace.projects) ?? [];
+  return Boolean(scope?.settled && !scope.keys[provider] && projects.length > 1);
+}
+
 /** A key this project saved before it used the default. It stays until the person removes it. */
 export function OlderKey({ provider }: { provider: string }) {
   const { t, errorMessage } = useI18n();
@@ -99,7 +135,7 @@ export function OlderKey({ provider }: { provider: string }) {
 
 export function ScopeSection() {
   const { t } = useI18n();
-  return <SettingsSection id="scope" title={t('scope.title')}><ScopeRow group="models" /><ScopeRow group="index" /></SettingsSection>;
+  return <SettingsSection id="scope" title={t('scope.title')}><ScopeRow group="models" /><ProgramsRow /><ScopeRow group="index" /></SettingsSection>;
 }
 
 /** One quiet line after an update: the first project had a model, so its choices are the default now. It goes away once seen. */

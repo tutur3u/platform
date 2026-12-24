@@ -25,7 +25,7 @@ beforeAll(async () => {
   app = openApp(data.home, { keychain: memoryKeychain(), logsPath: ':memory:' });
   put('Mill/a.md', 'The mill grinds at dawn.');
   put('Mill/b.md', 'The miller sleeps at noon.');
-  put('Mill/c.png', 'x');
+  put('Mill/c.mp4', 'x');
   put('Mill/d.md', 'Flour leaves by boat.');
   await dispatch(app.routes, new Request('http://localhost/api/mind/sources', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ paths: [join(root, 'Mill')] }) }));
   id = app.mind.sources.list().find(({ name }) => name === 'Mill')!.id;
@@ -59,6 +59,11 @@ test('every step has its number and state from the moment the folder is added un
   expect(momentOf(report, true, false)).toBe('over');
   expect(brief(steps(report))).toEqual(['in done 4', 'read done 3', 'found done 3', 'linked idle 0', 'ask done 3']);
   expect(steps(report)[1]!.open).toBe(1);
+  // Suggestions wait for a look. That is no fault, so the sign is no alarm.
+  const outcome = importOutcome(app.store, app.mind.sources, app.mind.review, id);
+  const suggested = (now: ImportReport) => importPath({ report: now, moment: 'over', again: 0, jobs: [], outcome: { ...outcome, open: { ...outcome.open, connect: 25 } } })[3]!;
+  expect(suggested(report)).toMatchObject({ id: 'linked', sign: 'idle', n: 0, open: 25 });
+  expect(suggested({ ...report, connected: { links: 4, records: 3 } })).toMatchObject({ sign: 'done', n: 4, open: 25 });
   // A file that can be read once a person does something asks for that person.
   expect(steps(report, 'over', 1)[1]!.sign).toBe('attention');
 });

@@ -17,7 +17,7 @@ import { LLM_PROVIDERS } from '../llm/providers';
 import { hasHidden } from '../secrets/hidden';
 import { redactStoredText } from '../secrets/redact';
 import { STUDIO_LIMITS, TOOLS } from '../studio/types';
-import type { Access, Context, RunInProject } from './project';
+import { type Access, type Context, NOT_ALLOWED, type RunInProject } from './project';
 
 type Scope = 'read' | 'write' | 'provider';
 const id = z.string().regex(RECORD_ID);
@@ -254,8 +254,10 @@ function relationshipId(value: unknown): string | undefined {
 
 export function failure(error: unknown): ToolResult {
   const code = error instanceof LumenError && /^[a-z_]{1,64}$/.test(error.code) ? error.code : 'operation_failed';
-  return { ...result({ error: code, ...(code === 'text_hidden' && { reason: 'This text was partly hidden when it was read, so saving it would replace the original.' }),
-    ...(code === 'field_key_used' && { reason: (error as LumenError).detail }) }), isError: true };
+  const reason = code === 'text_hidden' ? 'This text was partly hidden when it was read, so saving it would replace the original.'
+    : code === 'field_key_used' || code === NOT_ALLOWED ? (error as LumenError).detail : undefined;
+  // A reason can hold a name the user gave. One that looks like a key is withheld, and the code alone still answers the call.
+  try { return { ...result({ error: code, reason }), isError: true }; } catch { return { ...result({ error: code }), isError: true }; }
 }
 
 export function toolset(access: Access, run: RunInProject) {

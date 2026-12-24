@@ -15,6 +15,7 @@ export const enAgain = {
   'again.going': 'Read again: {n} of {all}',
   'again.done': 'Files read again: {n}',
   'again.left': 'Left as they are: {n}.',
+  'again.cloud': 'Only in iCloud, so not opened: {n}.',
   'again.failed': 'Could not be saved, so they keep the old text: {n}.',
   'again.back': 'Old texts brought back: {n}',
   'again.lost': 'Not undone, because they changed since: {n}',

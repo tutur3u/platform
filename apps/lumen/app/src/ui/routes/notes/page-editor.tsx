@@ -14,7 +14,7 @@ import { useI18n } from '../../i18n';
 import { currentPlace, movePart } from '../../lib/entry/arrange';
 import { type OpenPage, openPage } from '../../lib/entry/page';
 import { titlesQuery } from '../../queries';
-import { extensions, openLink, openSlash } from './format';
+import { extensions, leadsTo, openLink, openSlash } from './format';
 
 const STYLES = ['text', 'title', 'heading', 'subheading'] as const;
 type Style = (typeof STYLES)[number];
@@ -116,10 +116,11 @@ function Page({ page, onUnfit, label, focus, wanted, inner, tools, onChange, onO
         if (!event.metaKey && !event.ctrlKey) return false;
         const target = event.target as HTMLElement;
         const title = target.closest<HTMLElement>('.lumen-wikilink')?.dataset.title;
-        const href = target.closest('a')?.href;
+        const link = target.closest('a');
+        const href = link && leadsTo(link);
         if (title) onOpen?.(title);
-        else if (href && /^(https?|mailto):/.test(href)) window.open(href, '_blank', 'noopener,noreferrer');
-        return Boolean(title || href);
+        else if (href) window.open(href, '_blank', 'noopener,noreferrer');
+        return Boolean(title || link);
       },
     },
   });

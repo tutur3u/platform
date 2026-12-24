@@ -394,7 +394,7 @@ export class DataQuestions {
       const reply = await this.generation.workspaceText({
         provider: permit.model.provider, model: permit.model.model, operation: 'process', background: true, asks: permit.asks, ...permit.counted,
         still: () => { permit.still(); if (erasures !== this.store.erasures) throw new LumenError('record_erased', 409); unchanged(); },
-        kept, format: QUESTIONS_FORMAT, effort: 'low', system: request.system, prompt: request.prompt,
+        kept, step: { task: 'questions', records: sent.slice(0, request.sent).flatMap(({ records, quotes }) => [...records, ...quotes.map(({ record }) => record)]) }, format: QUESTIONS_FORMAT, effort: 'low', system: request.system, prompt: request.prompt,
       }, signal);
       signal.throwIfAborted();
       if (erasures !== this.store.erasures) return 0;

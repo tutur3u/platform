@@ -17,7 +17,7 @@ export interface Round {
   /** What earlier rounds said and got, after the messages of the question. */
   before: ModelMessage[];
   /** Whether any request of this answer has gone out, and whether this one has. */
-  sent: { left: boolean; out?: boolean };
+  sent: { left: boolean; out?: boolean; /** How often a file went along as it is. */ files?: number };
   calls: LookupCall[];
   /** The model's own message, with what its provider wants back unchanged, such as a signature of its thinking. */
   said: ModelMessage[];
@@ -35,12 +35,16 @@ const answered = (messages: readonly ModelMessage[]) => new Set(messages.flatMap
  * Asks until the model answers. Each round is a request of its own, so whatever is checked right before a request is
  * checked for every one of them, with all the records it holds by then, and each is counted by itself.
  * With `onceMore` a reply without a word is asked for a second time, once for the whole answer and only while nothing of it was shown.
+ * `sends` is how often one of them may leave. When only the one for the answer is left, the model has to answer, whatever took the others.
  */
-export async function answerInRounds(apiKey: string, input: TextInput, lookups: Lookups, ask: (round: Round, input: TextInput) => Promise<string>, onceMore = false): Promise<string> {
+export async function answerInRounds(apiKey: string, input: TextInput, lookups: Lookups, ask: (round: Round, input: TextInput) => Promise<string>,
+  { onceMore = false, sends = Infinity }: { onceMore?: boolean; sends?: number } = {}): Promise<string> {
   let tools = toolSet(lookups.tools);
   const before: ModelMessage[] = [];
   const sent: Round['sent'] = { left: false };
   let mayRepeat = onceMore;
+  /** What the last lookups came back with. */
+  let found: { type: 'json'; value: JSONValue }[] = [];
   /** The request, once a question for the person is out of it. */
   let asked = input;
   /** Whether this round showed a word. */
@@ -66,7 +70,11 @@ export async function answerInRounds(apiKey: string, input: TextInput, lookups: 
     }
   };
   for (let at = 0; ; at += 1) {
-    const round: Round = { first: !before.length, tools, choice: at >= lookups.rounds ? 'none' : 'auto', before, sent, calls: [], said: [] };
+    // One that may be repeated leaves room for that.
+    const last = at >= lookups.rounds || sends - (sent.files ?? 0) <= (mayRepeat ? 2 : 1);
+    // This request takes no more calls. A model that is not told so asks for one all the same, and then says nothing.
+    if (last) for (const output of found) if (output.value && typeof output.value === 'object' && !Array.isArray(output.value)) output.value = { ...output.value, last: LAST_LOOKUP };
+    const round: Round = { first: !before.length, tools, choice: last ? 'none' : 'auto', before, sent, calls: [], said: [] };
     let text = '';
     try { text = await request(round); } catch (error) {
       if (!mayRepeat || shown || !(error instanceof LumenError) || error.code !== 'generation_empty') throw error;
@@ -77,10 +85,11 @@ export async function answerInRounds(apiKey: string, input: TextInput, lookups: 
       continue;
     }
     if (!round.calls.length) return text;
-    const put = (id: string, name: string, value: JSONValue) => before.push({ role: 'tool', content: [{ type: 'tool-result', toolCallId: id, toolName: name,
-      output: { type: 'json', value: last && value && typeof value === 'object' && !Array.isArray(value) ? { ...value, last: LAST_LOOKUP } : value } }] });
-    // The next request takes no more calls. A model that is not told so asks for one all the same, and then says nothing.
-    const last = at + 1 >= lookups.rounds;
+    const put = (id: string, name: string, value: JSONValue) => {
+      const output = { type: 'json' as const, value };
+      found.push(output);
+      before.push({ role: 'tool', content: [{ type: 'tool-result', toolCallId: id, toolName: name, output }] });
+    };
     const done = answered(round.said);
     const questions = new Map<string, JSONValue>();
     let without = false;
@@ -105,6 +114,7 @@ export async function answerInRounds(apiKey: string, input: TextInput, lookups: 
       continue;
     }
     before.push(...round.said);
+    found = [];
     for (const { id, name, input: values } of round.calls) {
       if (done.has(id)) continue;
       input.signal.throwIfAborted();

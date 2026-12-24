@@ -19,14 +19,17 @@ import { keysQuery, savedKeyRows, refreshAfterKeyChange } from '../keys-api';
 import { KeyAccessRow } from './key-access';
 import { KeyAddDialog } from './key-add-dialog';
 import { KeychainTrouble, keepKeysIn } from './keychain-trouble';
-import { LostKey, OlderKey, ScopeRow, useLostKey } from './ai-scope';
+import { LostKey, OlderKey, ScopeRow, useLostKey, useSharedKey } from './ai-scope';
 import { SettingsSection } from './settings-section';
 import { KeySlotRow } from './key-slot-row';
 import { settles } from '../lib/list-motion';
 import '../keys.css';
 
+/** Its key is for the web and never for a model. */
+const WEB = 'firecrawl';
+
 /** One provider's named keys, one of them in use. Where they are kept is said only when it is not the keychain. */
-export function KeysSection({ provider, name }: { provider: string; name: string }) {
+export function KeysSection({ provider, name, description, empty }: { provider: string; name: string; /** What the key is for, when it is not for a model, and what it means to have none. */ description?: string; empty?: string }) {
   const { t, errorMessage } = useI18n();
   const client = useQueryClient();
   const status = useQuery(keysQuery);
@@ -34,6 +37,7 @@ export function KeysSection({ provider, name }: { provider: string; name: string
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
   const lost = useLostKey(provider);
+  const shared = useSharedKey(provider);
 
   const changeStore = async (store: 'file' | 'keychain') => {
     setBusy(true);
@@ -54,12 +58,12 @@ export function KeysSection({ provider, name }: { provider: string; name: string
   const rows = savedKeyRows(data?.providers ?? []).filter((row) => row.provider.name === provider);
 
   return (
-    <SettingsSection id="keys" title={t('models.keys')} description={t('models.cloudState', { name })}
+    <SettingsSection id="keys" title={t('models.keys')} description={description ?? t('models.cloudState', { name })}
       action={<Button size="sm" variant="outline" className="h-8" onClick={() => setAdding(true)} disabled={!data || data.slots === 'damaged' || lost}><Plus aria-hidden="true" />{t('keys.add')}</Button>}>
       <ScopeRow provider={provider} />
       <LostKey provider={provider} name={name} />
       <OlderKey provider={provider} />
-      {data && adding && <KeyAddDialog open onOpenChange={setAdding} providers={data.providers} initialProvider={provider} />}
+      {data && adding && <KeyAddDialog open onOpenChange={setAdding} providers={data.providers.filter((item) => (item.name === WEB) === (provider === WEB))} initialProvider={provider} />}
       {status.error ? <p className="p-4 md:px-5 text-destructive text-sm" role="alert">{errorMessage(status.error)}</p> : null}
       {data?.slots === 'damaged' && (
         <p className="p-4 md:px-5 text-destructive text-sm" role="alert">
@@ -80,9 +84,9 @@ export function KeysSection({ provider, name }: { provider: string; name: string
           ))}
         </ul>
       ) : !status.error && !lost && (
-        <p className="keys-empty" role="status">{t('keys.empty')}</p>
+        <p className="keys-empty" role="status">{empty ?? t('keys.empty')}</p>
       ))}
-      {data && current && <KeyAccessRow provider={current} mac={data.mac === true} />}
+      {data && current && <KeyAccessRow provider={current} mac={data.mac === true} shared={shared} />}
       {data?.store === 'keychain' && !data.available && <div className="p-4 md:px-5"><KeychainTrouble busy={busy} onFile={() => void changeStore('file')} /></div>}
       {data?.store === 'file' && (
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 md:px-5">

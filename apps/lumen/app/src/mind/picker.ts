@@ -22,7 +22,11 @@ async function run(command: string[], input?: string) {
 /** One path on each line. A space at the end of a line belongs to the name. */
 export const lines = (text: string) => text.split(/\r?\n/).filter((line) => line.trim());
 
-/** Runs on a Mac with its own scripting. AppleScript can ask for files or for folders, but not for both at once. */
+/**
+ * Runs on a Mac with its own scripting. AppleScript can ask for files or for folders, but not for both at once.
+ * It names no kinds of file: with only zips named, a folder that is open cannot be added, and in columns every chosen
+ * folder is open. What is neither a folder nor a zip is refused afterwards, with its reason.
+ */
 export const TOGETHER_SCRIPT = `ObjC.import('AppKit');
 function run([message, button]) {
   const app = $.NSApplication.sharedApplication;
@@ -31,7 +35,6 @@ function run([message, button]) {
   panel.canChooseDirectories = true;
   panel.canChooseFiles = true;
   panel.allowsMultipleSelection = true;
-  panel.allowedFileTypes = $(['zip']);
   panel.message = $(message);
   if (button) panel.prompt = $(button);
   app.activateIgnoringOtherApps(true);

@@ -1,3 +1,4 @@
+import { codeMime } from '../data/code-types';
 import { MAIL } from '../data/mail-notes';
 import { DOCX, EPUB, ODP, ODS, ODT, OLD_OFFICE, PPTX, RTF, XLSX } from '../data/office-types';
 import { isMediaName, mediaMime } from './media';
@@ -150,7 +151,7 @@ export function typeOfFile(name: string, bytes: Uint8Array): FileType | FileProb
   if (extension === 'rtf') return is(bytes, 0, '{\\rtf') ? { kind: 'word', mime: RTF } : 'files.damaged';
   const office = OFFICE[extension];
   if (office) return is(bytes, 0, 'PK\x03\x04') ? office : 'files.damaged';
-  const text = TEXT[extension];
+  const text = TEXT[extension] ?? codeMime(name);
   if (!text) return 'files.unknown';
   // A program under the name of a text.
   return bytes.subarray(0, 8_192).includes(0) ? 'files.damaged' : { kind: text === MAIL ? 'mail' : 'text', mime: text };
@@ -186,8 +187,9 @@ export interface PicturesTo { provider: string; model: string; place: 'device' |
 /**
  * What Send gives back of it. `whole`: the records of the files that the person was told go themselves. No other file does.
  * `originals`: by record, the very file that was attached. If the record stands for another one by then, nothing is sent.
+ * Without a model only words go, and they are held to the same originals.
  */
-export interface PicturesTold extends Omit<PicturesTo, 'takes'> { whole?: string[]; originals?: Record<string, string> }
+export interface PicturesTold extends Partial<Omit<PicturesTo, 'takes'>> { whole?: string[]; originals?: Record<string, string> }
 export interface Goes {
   /** Everybody outside this computer who gets it. Empty when it stays here. */
   receivers: Receiver[];
@@ -201,4 +203,6 @@ export interface Goes {
   originals?: Record<string, string>;
   /** Whether the words in a picture can be read on this computer. */
   reads: boolean;
+  /** Whether the words on the scanned pages of a PDF are read here too, and so go where its text goes. */
+  scans?: true;
 }

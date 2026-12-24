@@ -4,15 +4,16 @@ import { withFileLockAsync } from './file-lock';
 import { FileSecretStore, type FileStoreOptions } from './file-store';
 import { KeyGenerations, newGeneration } from './generations';
 import { DEFAULT_SLOT, KeySlots, slotChanged, storageName } from './key-slots';
-import { KEYCHAIN_SERVICE, PendingRemovals, type Removal, removalChanged, removalInOtherFolder,
-  removalPending } from './pending-removals';
+import { KEYCHAIN_SERVICE, PendingRemovals, type Removal, removalChanged, removalInOtherFolder, removalPending } from './pending-removals';
+import { BackgroundKeys } from './background-keys';
 import { type KeyAccess, KeyReads, type KeyUse } from './key-reads';
 import { keyStatus } from './key-status';
 import { changeRunning, noteChange } from './keychain-changes';
-import { idOfCanonical, incarnationOf, type Keychain, keychains, offKeychain } from './keychain-access';
+import { idOfCanonical, incarnationOf, type Keychain, keychains, offKeychain, stillThere } from './keychain-access';
+import { QuietKeychain } from './quiet-keychain';
 import { knownSecret as known, registerSecret } from './redact';
 import { cleanValue, dataFolderChanged, isKeychainOff, keyChanged, keyChangeRunning, keychainMode, keychainOff, keychainUnavailable,
-  keyNotSaved, keyWaiting, otherRemovalWaiting } from './store-errors';
+  keyNotSaved, otherRemovalWaiting } from './store-errors';
 
 export { homeId, type Keychain, keychains } from './keychain-access';
 export { cleanValue, dataFolderChanged, keyChangeRunning, keychainMode, keyNotSaved, otherRemovalWaiting } from './store-errors';
@@ -22,6 +23,7 @@ export const SECRETS = [
   { name: 'anthropic', label: 'Anthropic' },
   { name: 'google', label: 'Google Gemini' },
   { name: 'tuturuuu-ai', label: 'Tuturuuu AI Studio' },
+  { name: 'firecrawl', label: 'Firecrawl', background: false }, // Only a person's own request uses it.
 ] as const;
 
 export type SecretName = string;
@@ -45,6 +47,8 @@ export class SecretStore {
   /** The labeled keys of each provider and the one in use; see `KeySlots`. */
   readonly slots: KeySlots;
   private readonly keychain: Keychain;
+  /** Which keys background work may use; see `BackgroundKeys`. */
+  readonly background: BackgroundKeys;
   /** Whether the system keychain is turned off with LUMEN_KEYCHAIN=off. */
   readonly keychainSetting: 'on' | 'off';
   /** This data folder's name in the keychain; see `homeId`. */
@@ -64,7 +68,7 @@ export class SecretStore {
   constructor(
     home: string,
     keychain?: Keychain,
-    readonly definitions: readonly { name: string; label: string }[] = SECRETS,
+    readonly definitions: readonly { name: string; label: string; background?: false }[] = SECRETS,
     private readonly fileOptions: FileStoreOptions = {},
     /** The keychain keys read in this run, in memory only; see `KeyReads`. */
     private readonly reads = new KeyReads()
@@ -80,6 +84,8 @@ export class SecretStore {
     this.generations = new KeyGenerations(this.dir);
     this.names = new Set(definitions.map((item) => item.name));
     this.slots = new KeySlots(this.dir, this.names);
+    this.background = new BackgroundKeys(this.dir, definitions.filter((item) => item.background ?? true).map((item) => item.name), reads, this.keychain instanceof QuietKeychain ? this.keychain : null,
+      (name) => (this.backend === 'file' ? null : this.savedAccount(name)));
   }
 
   /**
@@ -112,16 +118,19 @@ export class SecretStore {
       if (!name) return null;
       const value = await this.getStored(name, use);
       // Another key may have been chosen while the system waited for an answer.
-      if (this.resolve(provider) === name) return value;
+      if (this.resolve(provider) !== name) continue;
+      if (value && use === 'person') this.background.used(name, value);
+      return value;
     }
     throw keyChanged();
   }
 
-  /** Whether `value` is still the key in use for `provider`, asked right before it is sent. Reads no keychain. */
-  isCurrent(provider: SecretName, value: string) {
+  /** Whether `value` is still the key in use for `provider`, asked right before it is sent. Throws when `use` was ended meanwhile. Reads no keychain. */
+  isCurrent(provider: SecretName, value: string, use: KeyUse = 'person') {
     this.sameFolder();
     const name = this.resolve(provider);
     if (!name || this.removalWaiting(name)) return false;
+    if (use === 'background') this.background.checkNotEnded(name);
     if (this.backend === 'file') return this.file.read()[name] === value;
     const account = this.savedAccount(name);
     return account !== null && this.reads.value(name, account) === value;
@@ -214,7 +223,7 @@ export class SecretStore {
 
   /**
    * The key stored under `name` itself, for a provider's name its first key. The keychain is
-   * read once per saved key and run; see `KeyReads`. For background work it is never touched.
+   * read once per saved key and run; see `KeyReads`. For background work see `BackgroundKeys`.
    */
   async getStored(name: SecretName, use: KeyUse = 'person'): Promise<string | null> {
     const quiet = use === 'background' && this.keychainSetting === 'on';
@@ -229,8 +238,8 @@ export class SecretStore {
       const account = this.savedAccount(name);
       // A key with no generation was never saved in the keychain by this folder.
       if (!account) return null;
-      if (quiet && !this.reads.value(name, account)) throw keyWaiting();
-      const value = known(await this.reads.read(name, account, () => this.keychain.get({ service: SERVICE, name: account }), existsSync(this.file.lockPath)));
+      const value = known(quiet ? await this.background.read(name, account)
+        : await this.reads.read(name, account, () => this.keychain.get({ service: SERVICE, name: account }), existsSync(this.file.lockPath)));
       // Replaced or removed, here or by another process, while the system waited for an answer.
       if (this.backend === 'keychain' && !this.pending.has(name) && this.savedAccount(name) === account) return value;
     }
@@ -653,15 +662,7 @@ export class SecretStore {
   }
 
   /** Stops unless the folder at `dir` is still the one the store opened. */
-  private sameFolder() {
-    let now: string;
-    try {
-      now = incarnationOf(this.dir);
-    } catch {
-      throw dataFolderChanged();
-    }
-    if (now !== this.incarnation) throw dataFolderChanged();
-  }
+  private sameFolder() { if (!stillThere(this.dir, this.incarnation)) throw dataFolderChanged(); }
 
   /**
    * Where the system keychain keeps the key stored under `name`: its service and account,

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { isHidden, placeAfter } from '../src/ui/components/conversation-scroll';
+import { isHidden, isUnderButton, needsWord, placeAfter } from '../src/ui/components/conversation-scroll';
 
 // The last message ends at 1000, and 200 more came in below it.
 const at = (top: number, before: number, more = {}) => ({ top, before, left: 1200 - top, below: 200, ...more });
@@ -33,4 +33,21 @@ test('it is pointed out only while it is out of sight', () => {
   expect(isHidden(0, 200)).toBe(false);
   expect(isHidden(20, 200)).toBe(false);
   expect(isHidden(300, 0)).toBe(false);
+});
+
+test('a card is under the button while any of it is at the lower edge', () => {
+  const edge = 700;
+  expect(isUnderButton({ top: 100, bottom: 690 }, edge)).toBe(true);
+  // Higher than the window.
+  expect(isUnderButton({ top: -400, bottom: 1500 }, edge)).toBe(true);
+  expect(isUnderButton({ top: 695, bottom: 1500 }, edge)).toBe(true);
+  // Still below, and already above.
+  expect(isUnderButton({ top: 700, bottom: 1500 }, edge)).toBe(false);
+  expect(isUnderButton({ top: 100, bottom: 630 }, edge)).toBe(false);
+});
+
+test('somebody who is already writing when it comes is not told', () => {
+  expect(needsWord({ left: 200, below: 200, writing: false })).toBe(true);
+  expect(needsWord({ left: 200, below: 200, writing: true })).toBe(false);
+  expect(needsWord({ left: 0, below: 200, writing: false })).toBe(false);
 });

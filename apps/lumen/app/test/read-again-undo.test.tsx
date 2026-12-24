@@ -8,7 +8,7 @@ const page = browserPage(async (url, init) => {
   const path = String(url).slice(String(url).indexOf('/api/'));
   if (!path.startsWith('/api/read-again') || init?.method !== 'POST') return Response.json({ error: 'not_found' }, { status: 404 });
   calls.push({ path, body: JSON.parse(String(init.body)) });
-  if (path === '/api/read-again') return Response.json({ read: 2, more: 0, undo, left: [{ name: 'c.docx', why: 'edited' }] });
+  if (path === '/api/read-again') return Response.json({ read: 2, more: 0, undo, left: [{ name: 'c.docx', why: 'edited' }, { name: 'd.pdf', why: 'cloud' }] });
   if (path === '/api/read-again/undo/look') return Response.json({ asks: true });
   return Response.json({ back: 2, lost: 0 });
 });
@@ -26,8 +26,8 @@ test('after a no, Undo of files that were read again is offered again, and a lat
     return <button type="button" onClick={() => run()}>Read</button>;
   }
   for (const [language, words] of [
-    ['en', { done: 'Files read again: 2', ask: 'This older text was partly hidden', undo: 'Undo', kept: 'Nothing was put back.' }],
-    ['vi', { done: 'Số tệp đã đọc lại: 2', ask: 'Văn bản cũ này bị ẩn một phần', undo: 'Hoàn tác', kept: 'Chưa có gì được đưa lại.' }],
+    ['en', { done: 'Files read again: 2', left: 'Left as they are: 1. Only in iCloud, so not opened: 1.', ask: 'This older text was partly hidden', undo: 'Undo', kept: 'Nothing was put back.' }],
+    ['vi', { done: 'Số tệp đã đọc lại: 2', left: 'Giữ nguyên: 1. Chỉ có trong iCloud nên chưa mở: 1.', ask: 'Văn bản cũ này bị ẩn một phần', undo: 'Hoàn tác', kept: 'Chưa có gì được đưa lại.' }],
   ] as const) {
     Object.defineProperty(navigator, 'language', { value: language, configurable: true });
     calls.length = 0;
@@ -42,7 +42,7 @@ test('after a no, Undo of files that were read again is offered again, and a lat
       await eventually(() => Boolean(element.querySelector('button')));
       element.querySelector('button')!.click();
       await eventually(() => Boolean(find(words.done)));
-      expect(find(words.done)!.description).not.toBe(words.kept);
+      expect(find(words.done)!.description).toBe(words.left);
       // As often as the person says no.
       for (let no = 0; no < 2; no++) {
         press(find(words.done)!, 'action');

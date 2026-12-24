@@ -1,6 +1,7 @@
 import { holdOf, isRework, lower, says, withoutQuotes } from '../chat-changes/words';
 import { normalized } from '../domain/unicode';
 import { splitSentences } from '../learning/extract';
+import { onlyFrom } from '../web/answer';
 import type { Before } from './types';
 
 const sentencesOf = (part: string) => part.split('\n').flatMap((line) => splitSentences(line)).filter((sentence) => /[\p{L}\p{N}]/u.test(sentence));
@@ -63,7 +64,7 @@ export const clearly = ({ text, own, clear }: Said, words: string, typed: boolea
 /** The sentences with these words in them. */
 export const saying = <T extends { text: string }>(said: readonly T[], words: string) => said.filter(({ text }) => says(text, words));
 
-/** An answer without its marks for bold, lists and sources, so that a title in it can be compared. */
-export const plainAnswer = (answer: string) => answer.replace(/ ?\[\d{1,3}(?:\s*[,;–-]\s*\d{1,3})*\]/g, '').replace(/[*`#]+|(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, '').replace(/^[ \t]*(?:[-+•]|\d+[.)])[ \t]+/gm, '');
+/** An answer without its marks for bold, lists and sources, so that a title in it can be compared. Without them, two parts of it do not join to an address. */
+export const plainAnswer = (answer: string) => onlyFrom(answer.replace(/ ?\[\d{1,3}(?:\s*[,;–-]\s*\d{1,3})*\]/g, '').replace(/[*`#]+|(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, '').replace(/^[ \t]*(?:[-+•]|\d+[.)])[ \t]+/gm, ''), answer);
 /** The sentences of what was said before, the newest first. */
 export const saidBefore = (before: readonly Before[]) => before.toReversed().flatMap(({ text, of }) => sentencesOf(of === 'answer' ? plainAnswer(text) : text).map((sentence): Before => ({ text: sentence, of })));

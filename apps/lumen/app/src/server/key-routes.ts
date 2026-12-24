@@ -38,15 +38,32 @@ export function keyRoutes(keys: ProjectKeys, viewer: NativeKeyViewer = macViewer
     { method: 'GET', path: '/api/keys', handle: async () => ({ ...(await keys.status()), notice: notice?.pending() ?? false }) },
     { method: 'POST', path: '/api/keys/notice', optionalBody: true, handle: () => { notice?.seen(); return { ok: true }; } },
     {
-      // The person lets the system ask for this provider's key now: after a refusal, or for background work.
-      // The key stays in memory; the answer says only that it is there.
+      // The person lets the system ask for this provider's key now. With "Allow key" background work may read it by
+      // itself from then on, also when they had ended that. `again`, after a refusal, only reads the key: whether
+      // background work may use it stays as it was. The key stays in memory; the answer says only that it is there.
       method: 'POST',
       path: '/api/keys/:provider/allow',
       optionalBody: true,
-      handle: async ({ params, signal }) => {
+      handle: async ({ params, body, signal }) => {
         const name = provider(params);
         if (!keys.definitions.some((definition) => definition.name === name)) throw new LumenError('unknown_provider', 404);
-        await askedKey(keys, name, signal);
+        const again = body.again === true;
+        const key = await askedKey(keys, name, signal, again ? 'again' : 'person');
+        if (again) return { ok: true };
+        const secrets = keys.of(name);
+        const used = secrets.inUse(name);
+        if (used) secrets.background.allow(used, key);
+        return { ok: true };
+      },
+    },
+    {
+      // Background work stops using this provider's keys. What the person asks for themselves still works.
+      method: 'DELETE',
+      path: '/api/keys/:provider/allow',
+      handle: ({ params }) => {
+        const name = provider(params);
+        if (!keys.definitions.some((definition) => definition.name === name)) throw new LumenError('unknown_provider', 404);
+        keys.of(name).background.withdraw(name);
         return { ok: true };
       },
     },

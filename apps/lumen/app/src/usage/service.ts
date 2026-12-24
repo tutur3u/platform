@@ -34,7 +34,7 @@ type Rate = Pick<CatalogModel, 'input' | 'output' | 'cacheRead' | 'cacheWrite' |
  * Each token is priced once: read from the provider's cache, written to it, or neither. Without a price for a part,
  * or with parts that are more than the whole, the cost is unknown rather than guessed.
  */
-function estimate(rate: Rate | undefined, { inputTokens: all, outputTokens }: UsageCharge, read = 0, written = 0) {
+function estimate(rate: Rate | undefined, { inputTokens: all, outputTokens }: Pick<UsageCharge, 'inputTokens' | 'outputTokens'>, read = 0, written = 0) {
   if (!rate || (all !== null && read + written > all)) return null;
   // The size of the whole question decides which price step applies, cached or not.
   const parts = [
@@ -46,6 +46,21 @@ function estimate(rate: Rate | undefined, { inputTokens: all, outputTokens }: Us
   return parts.reduce((sum, part) => sum === null || part === null ? null : sum + part, 0);
 }
 
+/**
+ * What several requests cost together. The size of each decides its own price step. When a count of one is missing, or they
+ * do not add up to the whole, the whole is priced as one.
+ */
+function together(rate: Rate | undefined, whole: Pick<UsageCharge, 'inputTokens' | 'outputTokens'>, used: TokenUsage) {
+  const { requests = [] } = used;
+  const adds = (key: 'inputTokens' | 'outputTokens') => requests.every((request) => request[key] !== undefined) && requests.reduce((sum, request) => sum + request[key]!, 0) === whole[key];
+  const cached = (key: 'cacheReadTokens' | 'cacheWriteTokens') => requests.reduce((sum, request) => sum + (request[key] ?? 0), 0) === (used[key] ?? 0);
+  if (requests.length > 1 && adds('inputTokens') && adds('outputTokens') && cached('cacheReadTokens') && cached('cacheWriteTokens')) {
+    const costs = requests.map((request) => estimate(rate, { inputTokens: request.inputTokens!, outputTokens: request.outputTokens! }, request.cacheReadTokens, request.cacheWriteTokens));
+    if (costs.every((cost) => cost !== null)) return costs.reduce((sum, cost) => sum + cost, 0);
+  }
+  return estimate(rate, whole, used.cacheReadTokens, used.cacheWriteTokens);
+}
+
 export class UsageStore {
   constructor(private readonly db: Database, private readonly catalog: ModelCatalog) {}
 
@@ -55,7 +70,7 @@ export class UsageStore {
     const totalTokens = used.totalTokens ?? (inputTokens === null || outputTokens === null ? null : inputTokens + outputTokens);
     const tokens = { inputTokens, outputTokens, totalTokens, costUsd: null };
     const modelName = redactStoredText(model);
-    const cost = FREE.has(provider) ? 0 : estimate(this.rate(provider, model), tokens, used.cacheReadTokens, used.cacheWriteTokens);
+    const cost = FREE.has(provider) ? 0 : together(this.rate(provider, model), tokens, used);
     const nanos = cost === null ? null : Math.round(cost * DOLLAR);
     const costNanos = nanos !== null && Number.isSafeInteger(nanos) ? nanos : null;
     const { low } = this.db.query(`INSERT INTO ai_usage (ts, operation, provider, model, input_tokens, output_tokens, total_tokens, cost_nanos, thread_id, dataset_id, lens_id, duration_ms, error_code)
@@ -83,7 +98,7 @@ export class UsageStore {
 
   /** What one request comes to at the ordinary prices, for a limit. Null without a price or a count. */
   ordinary(provider: string, model: string, tokens: Pick<UsageCharge, 'inputTokens' | 'outputTokens'>) {
-    return FREE.has(provider) ? 0 : estimate(this.rate(provider, model), { ...tokens, totalTokens: null, costUsd: null });
+    return FREE.has(provider) ? 0 : estimate(this.rate(provider, model), tokens);
   }
 
   /**

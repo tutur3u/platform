@@ -33,6 +33,8 @@ export interface AskRequest {
   /** What Ask was set to when the person sent the question. Without it, what it is set to now. */
   chosen?: AskChoice;
   question: string;
+  /** Whether the person typed every word of it. */
+  typed?: boolean;
   /** The person's own part of it, when it quotes something. Only that names an organization. */
   names?: string;
   /** Only what the person wrote, when the question is an answer to a card. What was chosen there are the words of a model. */

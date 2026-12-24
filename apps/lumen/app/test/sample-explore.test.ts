@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { openApp } from '../src/app';
+import { pictureReader } from '../src/data/picture-words';
 import { sampleAssets } from '../src/samples/assets';
 import { Samples } from '../src/samples/catalog';
 import { SAMPLE_ASSETS, type SampleContents, type SampleList, type SampleLoaded } from '../src/samples/types';
@@ -32,7 +33,7 @@ test('every file of a pack can be looked at before it is opened, and nothing out
     const { files, project } = await s.request<SampleContents>('samples/garden/files');
     expect(project).toBeUndefined();
     expect(files.map(({ path }) => path).sort()).toEqual(Object.keys(s.files).sort());
-    expect(files.filter(({ read }) => !read).map(({ path }) => path)).toContain('plans/bed.png');
+    expect(files.find(({ path }) => path === 'plans/bed.png')!.read).toBe(Boolean(pictureReader()));
     expect(files.every((file) => file.size > 0 && !file.record && !file.waiting)).toBe(true);
     for (const { path } of files) expect(Buffer.from(await (await s.request<Response>(s.of('file', path))).arrayBuffer())).toEqual(Buffer.from(s.files[path as keyof typeof s.files]));
     expect(await s.request(s.of('text', 'tables/beds.csv'))).toEqual({ text: GARDEN['tables/beds.csv'] });
@@ -65,7 +66,7 @@ test('once a pack has a project, its files lead to what was read there', async (
       expect(data.title).toBeTruthy();
     }
     expect(of('letters/empty.txt')).toMatchObject({ read: true, left: true });
-    expect(of('plans/bed.png')).toEqual({ path: 'plans/bed.png', size: PICTURE.length, read: false });
+    expect(of('plans/bed.png')).toEqual({ path: 'plans/bed.png', size: PICTURE.length, ...(pictureReader() ? { read: true, left: true } : { read: false }) });
   } finally { s.close(); }
 });
 

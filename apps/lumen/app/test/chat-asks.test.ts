@@ -4,7 +4,7 @@ import { ASK_REFUSED, ASK_RULES, ASK_TOOL } from '../src/chat-asks/tool';
 import { ANSWER_LIMIT, ASK_LIMITS, type AskPick, type AskQuestion, cardOf } from '../src/chat-asks/types';
 import { beganWith } from '../src/chat-asks/language';
 import { AskSession } from '../src/chat-asks/session';
-import { fixedRules } from '../src/generate/ask-rules';
+import { fixedRules, TOOL_RULES } from '../src/generate/ask-rules';
 import { limitsText } from '../src/chat-asks/values';
 import { answerText, askText } from '../src/chat-asks/words';
 import { ownWords } from '../src/chat-changes/words';
@@ -327,7 +327,7 @@ test('the language of an answer to a card is that of a whole sentence of the per
 });
 
 test('a card that repeats what the model was told, or comes when something is to be deleted, is not shown', () => {
-  const run = (call: object, message = 'Tidy up the record of Osric Fenn.', instructions = fixedRules('en', true)) => new AskSession([], 'en', message, instructions).call('ask_person', call, '', false);
+  const run = (call: object, message = 'Tidy up the record of Osric Fenn.', instructions = fixedRules('en', TOOL_RULES)) => new AskSession([], 'en', message, instructions).call('ask_person', call, '', false);
   const one = (question: string, more: object = {}) => ({ language: 'English', deletes: false, questions: [{ kind: 'yes_no', question }], ...more });
   for (const question of ['What should be different? Lumen may then show the change below it.', 'Lumen itself may show it below your answer.', 'Shall I ask what should be different in your own words?']) expect([question, run(one(question))]).toEqual([question, 'without']);
   // The card a real model made, with the words it had then.
@@ -344,7 +344,7 @@ test('a card that repeats what the model was told, or comes when something is to
   // Whatever the reason was, an answer goes on without the tool only once.
   const wrong = [one('Bạn có thể dành ra bao nhiêu tiền mỗi tháng?'), one('Lumen itself may show it below your answer.'), one('Which Osric do you mean?', { deletes: true })];
   for (const first of wrong) for (const second of wrong) {
-    const session = new AskSession([], 'en', 'Tidy up the record of Osric Fenn for me this week.', fixedRules('en', true));
+    const session = new AskSession([], 'en', 'Tidy up the record of Osric Fenn for me this week.', fixedRules('en', TOOL_RULES));
     expect([first, second].map((call) => session.call('ask_person', call, '', false))).toEqual(['without', { result: { error: expect.stringContaining('Ask in words') } }]);
   }
 });

@@ -8,7 +8,7 @@ import type { FoundFile } from '../src/mind/files';
 import type { Picker } from '../src/mind/picker';
 import { sampleAssets } from '../src/samples/assets';
 import { Samples } from '../src/samples/catalog';
-import { folderName, savePacks, showSaved } from '../src/samples/save';
+import { folderName, type Marker, savePacks, showSaved } from '../src/samples/save';
 import type { SampleSaved } from '../src/samples/types';
 import { dispatch } from '../src/server/router';
 import { memoryKeychain, temporaryHome } from './helpers';
@@ -19,7 +19,7 @@ const place = () => { const path = realpathSync(mkdtempSync(join(tmpdir(), 'lume
 afterEach(() => { for (const path of folders.splice(0)) { chmodSync(path, 0o755); rmSync(path, { recursive: true, force: true }); } });
 
 const file = (path: string, text: string, change: Partial<FoundFile> = {}): FoundFile => ({ path, size: Buffer.byteLength(text), mtime: Date.UTC(2026, 9, 5, 3), read: async () => Buffer.from(text), ...change });
-const save = (chosen: string, files: FoundFile[], own = join(tmpdir(), 'lumen-own-data'), move?: typeof rename) => savePacks({ chosen, name: 'Garden', unfinished: 'Garden (not finished)', packs: [{ name: 'Garden', files }], own, move });
+const save = (chosen: string, files: FoundFile[], own = join(tmpdir(), 'lumen-own-data'), move?: typeof rename, mark?: Marker) => savePacks({ chosen, name: 'Garden', unfinished: 'Garden (not finished)', packs: [{ name: 'Garden', files }], own, move, mark });
 const all = (root: string) => readdirSync(root, { recursive: true }).map(String).sort();
 const code = (value: string) => Object.assign(new Error(value), { code: value });
 
@@ -84,6 +84,65 @@ test('what somebody puts into the unfinished folder outlives a failure, and noth
   await expect(save(root, [file('a.txt', 'x'), file('notes/a.txt', 'x'), file('plans/a.txt', 'x'), late])).rejects.toThrow('sample_save_full');
   expect(all(root)).toEqual(['Garden (not finished)', 'Garden (not finished)/a.txt', 'Garden (not finished)/a.txt/mine', 'Garden (not finished)/notes', 'Garden (not finished)/notes/thesis.txt']);
   expect(readFileSync(join(folder, 'notes/thesis.txt'), 'utf8')).toBe('mine');
+});
+
+// Drives with marks of their own.
+const plainMarks: Marker = (now) => ({ id: '1', kind: now.isDirectory() ? 'folder' : now.isFile() ? 'file' : 'other', born: now.birthtimeNs });
+const noTimes: Marker = (now) => ({ ...plainMarks(now), id: `${now.dev}:${now.ino}`, born: 0n });
+
+for (const [what, own, put, kept] of [
+  ['a link for a folder', 'notes', (path: string, elsewhere: string) => symlinkSync(elsewhere, path), (path: string) => lstatSync(path).isSymbolicLink()],
+  ['a file for a folder', 'notes', (path: string) => writeFileSync(path, 'mine'), (path: string) => readFileSync(path, 'utf8') === 'mine'],
+  ['a file for a file', 'a.txt', (path: string) => writeFileSync(path, 'mine'), (path: string) => readFileSync(path, 'utf8') === 'mine'],
+  ['a folder for a folder', 'notes', (path: string) => mkdirSync(path), (path: string) => lstatSync(path).isDirectory()],
+] as const) test(`what a person puts in stays after a failure: ${what}`, async () => {
+  const [root, elsewhere] = [place(), place()];
+  const path = join(root, 'Garden (not finished)', own);
+  const late = file('b.txt', 'y', { read: async () => {
+    // Longer than the step in which some systems count time.
+    await Bun.sleep(30);
+    rmSync(path, { recursive: true });
+    put(path, elsewhere);
+    throw code('ENOSPC');
+  } });
+  await expect(save(root, [file('a.txt', 'x'), file('notes/a.txt', 'x'), file('plans/a.txt', 'x'), late], undefined, undefined, plainMarks)).rejects.toThrow('sample_save_full');
+  expect(kept(path)).toBe(true);
+  // Everything from here is gone all the same.
+  expect(all(root)).toEqual(['Garden (not finished)', `Garden (not finished)/${own}`]);
+});
+
+test('what a person writes into a file while others are saved stays, whatever its length', async () => {
+  for (const words of ['y', 'x and mine', '']) {
+    const root = place();
+    const path = join(root, 'Garden (not finished)', 'notes/a.txt');
+    const late = file('b.txt', 'y', { read: async () => { writeFileSync(path, words); throw code('ENOSPC'); } });
+    await expect(save(root, [file('a.txt', 'x'), file('notes/a.txt', 'x'), late])).rejects.toThrow('sample_save_full');
+    expect(all(root)).toEqual(['Garden (not finished)', 'Garden (not finished)/notes', 'Garden (not finished)/notes/a.txt']);
+    expect(readFileSync(path, 'utf8')).toBe(words);
+  }
+});
+
+test('nothing outside the new folder changes after a failure, not even a file with the same words', async () => {
+  const [root, elsewhere] = [place(), place()];
+  const notes = join(root, 'Garden (not finished)', 'notes');
+  writeFileSync(join(elsewhere, 'a.txt'), 'x');
+  const late = file('b.txt', 'y', { read: async () => { rmSync(notes, { recursive: true }); symlinkSync(elsewhere, notes); throw code('ENOSPC'); } });
+  await expect(save(root, [file('a.txt', 'x'), file('notes/a.txt', 'x'), late], undefined, undefined, plainMarks)).rejects.toThrow('sample_save_full');
+  expect(all(elsewhere)).toEqual(['a.txt']);
+  // Not `all`, which also lists what is behind a link.
+  expect(readdirSync(join(root, 'Garden (not finished)'))).toEqual(['notes']);
+  expect(lstatSync(notes).isSymbolicLink()).toBe(true);
+});
+
+test('a drive that keeps no times gets the files, and after a failure only what a person wrote is left', async () => {
+  const root = place();
+  const files = [file('a.txt', 'x'), file('notes/a.txt', 'x')];
+  const late = (before: () => void) => file('b.txt', 'y', { read: async () => { before(); throw code('ENOSPC'); } });
+  expect((await save(root, files, undefined, undefined, noTimes)).path).toBe(join(root, 'Garden'));
+  await expect(save(root, [...files, late(() => undefined)], undefined, undefined, noTimes)).rejects.toThrow('sample_save_full');
+  expect(all(root)).toEqual(['Garden', 'Garden/a.txt', 'Garden/notes', 'Garden/notes/a.txt']);
+  await expect(save(root, [...files, late(() => writeFileSync(join(root, 'Garden (not finished)/a.txt'), 'mine'))], undefined, undefined, noTimes)).rejects.toThrow('sample_save_full');
+  expect(all(root)).toEqual(['Garden', 'Garden (not finished)', 'Garden (not finished)/a.txt', 'Garden/a.txt', 'Garden/notes', 'Garden/notes/a.txt']);
 });
 
 test('a drive that lets nothing take the place of an empty folder still gets the files, and no empty folders', async () => {

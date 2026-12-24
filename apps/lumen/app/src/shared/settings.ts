@@ -35,6 +35,8 @@ const AI = 'mind.ai';
 const MADE = 'ai.on.new.';
 /** Nothing of this project goes to another computer. */
 const HERE = 'ai.here';
+/** In a project that stays here: a person let programs connected through MCP use it. Not one of the `ai.` rows, which taking back a choice of default puts back. */
+const PROGRAMS = 'programs.here';
 /** The providers, each with its place, that a person let read in the background under the default. */
 export const AGREED = 'ai.agreed';
 /** The providers, each with its place, that this project's page named before they read anything in the background. */
@@ -205,6 +207,11 @@ export class SharedSettings {
   get source() { return this.settled() && read(this.own, SOURCE) === read(this.root, SETTLED); }
 
   get staysHere() { return read(this.own, HERE) === 'true'; }
+  /** Whether programs connected through MCP may use this project. Read anew each time, as the program runs in a process of its own. */
+  get programsMay() { return !this.staysHere || read(this.own, PROGRAMS) === 'true'; }
+  /** The yes is for a project that stays here now. It ends when that is turned on or off. */
+  letPrograms(on: boolean) { write(this.own, PROGRAMS, on && this.staysHere ? 'true' : null); }
+
   /** It then has its own choices: one made for a project that stays here says nothing about the others. */
   stayHere(on: boolean) {
     this.together(() => {
@@ -218,6 +225,7 @@ export class SharedSettings {
       if (on && readersIn(read(this.own, TOLD)).size) write(this.own, TOLD, ENDED);
       if (on || this.staysHere) write(this.own, INDEX_ENDED, 'true');
       write(this.own, HERE, on ? 'true' : null);
+      write(this.own, PROGRAMS, null);
     });
     if (on) this.hereNow?.();
     this.changed?.('models');
@@ -317,6 +325,7 @@ export class SharedSettings {
     this.own.transaction(() => {
       for (const [key] of this.kept()) write(this.own, key, null);
       for (const [key, value] of rows) write(this.own, key, value);
+      if (!this.staysHere) write(this.own, PROGRAMS, null);
     })();
   }
   /** Tells every open project that what counts may have changed. */

@@ -241,7 +241,8 @@ test('two tries of one answer add up, and nothing cached is left out', async () 
     report({ inputTokens: 20, outputTokens: 2, ...details(5) });
   }, (used) => seen.push(used));
   await logAiCall(undefined, 'ask', { provider: 'p', model: 'm' }, undefined, () => 0, async (report) => report({ inputTokens: 10, outputTokens: 1, ...details(0, 0) }), (used) => seen.push(used));
-  expect(seen).toEqual([{ inputTokens: 30, cacheReadTokens: 9, cacheWriteTokens: 2, outputTokens: 3 }, { inputTokens: 10, outputTokens: 1 }]);
+  expect(seen).toEqual([{ inputTokens: 30, cacheReadTokens: 9, cacheWriteTokens: 2, outputTokens: 3,
+    requests: [{ inputTokens: 10, cacheReadTokens: 4, cacheWriteTokens: 2, outputTokens: 1 }, { inputTokens: 20, cacheReadTokens: 5, outputTokens: 2 }] }, { inputTokens: 10, outputTokens: 1 }]);
 });
 
 test('the model list knows what cached input costs, also right after an update from a Lumen that did not', async () => {

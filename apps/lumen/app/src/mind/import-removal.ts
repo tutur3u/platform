@@ -8,6 +8,7 @@ import { localDay } from '../guidance/facts';
 import { redactStoredText } from '../secrets/redact';
 import { linksOf } from './connections';
 import { foundIn, namesOf } from './file-topics';
+import { timeOf } from './moved-files';
 import { broughtBack } from './undo-note';
 
 /** What deleting the records of a source would do, counted now. */
@@ -43,7 +44,7 @@ function asRead(data: RecordData, file: FileOf, people: ReadonlySet<string>) {
   const { title, text, topics: about, source, path, modified, ...others } = data;
   const words = String(text ?? '');
   const same = (value: unknown, written: string) => String(value ?? '').trim() === written.trim();
-  return same(title, fileTitle(file.path)) && same(source, file.source) && same(path, redactStoredText(file.path).slice(0, 1_000)) && same(modified, localDay(file.mtime))
+  return same(title, fileTitle(file.path)) && same(source, file.source) && same(path, redactStoredText(file.path).slice(0, 1_000)) && same(modified, localDay(timeOf(file.mtime)))
     && Object.values(others).every((value) => value === null || value === '' || value === false)
     // The text as it was read may have ended in a space that the record never had.
     && ['', ' ', '\n', '\n\n'].some((end) => hash(words + end) === file.textHash)
@@ -122,8 +123,8 @@ export function sorted(store: Store, id: string, only?: readonly string[]) {
 }
 
 /** Counts without changing anything. Call it again in the transaction that deletes, and compare the tokens. */
-export function planRemoval(store: Store, id: string, reading: boolean): RemovalPlan & { goes: string[] } {
-  const { goes, stays } = sorted(store, id);
+export function planRemoval(store: Store, id: string, reading: boolean, only?: readonly string[]): RemovalPlan & { goes: string[] } {
+  const { goes, stays } = sorted(store, id, only);
   const { links } = linksOf(store, new Set(goes));
   return {
     goes, deleted: goes.length, links, kept: stays.length, reading,
