@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
@@ -10,7 +11,7 @@ import {
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { exportText, saveExport } from '../src/main/this-mac/export.ts';
-import { type Refusal, refusal } from '../src/main/this-mac/gate.ts';
+import { type Refusal, refusal, run } from '../src/main/this-mac/gate.ts';
 import { readExport } from '../src/main/this-mac/import.ts';
 import { KeychainRefused } from '../src/main/this-mac/keys.ts';
 import { MOST, StoreFull } from '../src/main/this-mac/store.ts';
@@ -369,6 +370,42 @@ test('an import into a new Mac, and deleting everything', async (t) => {
   await app.import(file, choices);
   assert.ok(((await app.earlier())?.length ?? 0) >= 2);
   rmSync(path);
+});
+
+const onlyMac = { skip: process.platform !== 'darwin' };
+test('a path with Vietnamese letters opens the store', onlyMac, async (t) => {
+  const inside = 'Tuturuuu (Nightly).app/Contents/MacOS/Tuturuuu (Nightly)';
+  const path = `/Users/x/Ứng dụng của tôi/${inside}`;
+  // The real `ps` reads a real process. Its seconds are no part of the case.
+  const ask = async (file: string, args: string[]) => {
+    if (file !== '/bin/ps') return '';
+    const line = await run(file, args);
+    return line.replace(/ 60\n$/, '\n');
+  };
+  const answer = (line: string, execPath: string) => {
+    const sleeping = spawn('/bin/sleep', ['60'], { argv0: line });
+    t.after(() => sleeping.kill());
+    const given = { isPackaged: true, execPath, pid: sleeping.pid ?? 0 };
+    return refusal({ ...given, platform: 'darwin', env: {} }, ask);
+  };
+  // Both ways to write the letters name the same folder.
+  for (const line of [path.normalize('NFC'), path.normalize('NFD')])
+    for (const own of [path.normalize('NFC'), path.normalize('NFD')])
+      assert.equal(await answer(line, own), null);
+  // A foreign start stays one, also with these letters.
+  for (const line of [
+    `${path} --remote-debugging-port=0`,
+    `${path} -remote-debugging-port=0`,
+    `${path} Ứ`,
+    `${path} `,
+    path.replace('Ứng', 'Ưng'),
+    path.replace('Ứng', 'Ung'),
+    path.replace('tôi', 'toi'),
+  ])
+    assert.equal(await answer(line, path), 'arguments', line);
+  const hidden = `/tmp/Ứ --remote-debugging-port=9222 /${inside}`;
+  for (const own of [hidden.normalize('NFC'), hidden.normalize('NFD')])
+    assert.equal(await answer(own, own), 'arguments');
 });
 
 test('only the released app without any argument may open the store', async () => {

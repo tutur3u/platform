@@ -16,9 +16,12 @@ const OURS = [
 
 type Run = (file: string, args: string[]) => Promise<string>;
 
-const run: Run = (file, args) =>
+/** Without a language, `ps` writes "Ứ" as signs that no path has. */
+const LANGUAGE = { LC_ALL: 'en_US.UTF-8' };
+
+export const run: Run = (file, args) =>
   new Promise((resolve, reject) => {
-    const options = { env: {}, timeout: 30_000 };
+    const options = { env: LANGUAGE, timeout: 30_000 };
     execFile(file, args, options, (error, out) =>
       error ? reject(error) : resolve(out)
     );
@@ -60,13 +63,16 @@ export async function refusal(
   ask: Run = run
 ): Promise<Refusal | null> {
   const { isPackaged, execPath, pid, platform, env } = given;
+  // macOS takes both ways to write "Ứ" for the same folder.
+  const path = execPath.normalize('NFC');
   if (!isPackaged || platform !== 'darwin') return 'source';
   if (Object.keys(env).some((name) => GIVES_ORDERS.test(name)))
     return 'arguments';
-  if (MAY_HIDE_A_SWITCH.test(execPath)) return 'arguments';
+  if (MAY_HIDE_A_SWITCH.test(path)) return 'arguments';
   try {
     // Exactly this text: a space at the end is an argument too.
-    if ((await commandLine(ask, pid)) !== execPath) return 'arguments';
+    const line = await commandLine(ask, pid);
+    if (line.normalize('NFC') !== path) return 'arguments';
   } catch {
     return 'arguments';
   }
