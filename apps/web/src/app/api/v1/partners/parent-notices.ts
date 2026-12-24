@@ -1,7 +1,11 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { type Partner, parentRoute, unavailable } from './parent-portal';
+import {
+  type ParentHandler,
+  type Partner,
+  unavailable,
+} from './parent-responses';
 
 /**
  * What a guardian is told about, as private.read_partner_parent_notices
@@ -89,17 +93,19 @@ const invalid = () =>
   NextResponse.json({ error: 'invalid_request' }, { status: 400 });
 const done = () => NextResponse.json({ ok: true });
 
-const list = (partner: Partner) =>
-  parentRoute(async (_request, parentId) => {
+export const listNotices =
+  (partner: Partner): ParentHandler =>
+  async (_request, parentId) => {
     const { data, error } = await call('read_partner_parent_notices', {
       p_partner: partner,
       p_parent_id: parentId,
     });
     return error ? unavailable() : NextResponse.json(notices.parse(data));
-  });
+  };
 
-const markRead = (partner: Partner) =>
-  parentRoute(async (request, parentId) => {
+export const markNoticesRead =
+  (partner: Partner): ParentHandler =>
+  async (request, parentId) => {
     const body = await bodyOf(request, readBody);
     if (!body) return invalid();
     const { error } = await call('mark_partner_parent_notices_read', {
@@ -108,10 +114,11 @@ const markRead = (partner: Partner) =>
       p_ids: body.ids,
     });
     return error ? unavailable() : done();
-  });
+  };
 
-const saveDevice = (partner: Partner) =>
-  parentRoute(async (request, parentId) => {
+export const saveDevice =
+  (partner: Partner): ParentHandler =>
+  async (request, parentId) => {
     const body = await bodyOf(request, deviceBody);
     if (!body) return invalid();
     const { data, error } = await call('save_partner_parent_device', {
@@ -126,10 +133,11 @@ const saveDevice = (partner: Partner) =>
     return data === true
       ? done()
       : NextResponse.json({ error: 'not_found' }, { status: 404 });
-  });
+  };
 
-const removeDevice = (partner: Partner) =>
-  parentRoute(async (request, parentId) => {
+export const removeDevice =
+  (partner: Partner): ParentHandler =>
+  async (request, parentId) => {
     const body = await bodyOf(request, removeBody);
     if (!body) return invalid();
     const { error } = await call('remove_partner_parent_device', {
@@ -138,9 +146,4 @@ const removeDevice = (partner: Partner) =>
       p_token: body.token,
     });
     return error ? unavailable() : done();
-  });
-
-export const listEasyNotices = list('easy');
-export const markEasyNoticesRead = markRead('easy');
-export const saveEasyDevice = saveDevice('easy');
-export const removeEasyDevice = removeDevice('easy');
+  };

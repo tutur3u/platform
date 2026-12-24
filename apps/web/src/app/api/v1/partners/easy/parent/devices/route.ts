@@ -1,1 +1,1 @@
-export { saveEasyDevice as POST } from '../../../parent-notices';
+export { saveEasyDevice as POST } from '../../../parent-portal';

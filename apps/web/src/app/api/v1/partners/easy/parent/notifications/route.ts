@@ -1,1 +1,1 @@
-export { listEasyNotices as GET } from '../../../parent-notices';
+export { listEasyNotices as GET } from '../../../parent-portal';

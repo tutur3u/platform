@@ -6,10 +6,20 @@ import { connection, type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withSessionAuth } from '@/lib/api-auth';
 import { getRequestBearerToken } from '@/lib/auth/mobile-client-credential';
+import {
+  listNotices,
+  markNoticesRead,
+  removeDevice,
+  saveDevice,
+} from './parent-notices';
 import { parseParentInvoice } from './parent-portal-invoices';
 import { parseParentReports } from './parent-portal-reports';
-
-export type Partner = 'easy';
+import {
+  type ParentHandler,
+  type PortalParams,
+  type Partner,
+  unavailable,
+} from './parent-responses';
 
 const child = z.strictObject({ id: z.uuid(), name: z.string().nullable() });
 const list = z.strictObject({ children: z.array(child).max(100) });
@@ -62,10 +72,6 @@ const detail = z.strictObject({
     .max(50),
 });
 const missing = z.strictObject({ child: z.null() });
-
-export function unavailable() {
-  return NextResponse.json({ error: 'unavailable' }, { status: 503 });
-}
 
 function notFound() {
   return NextResponse.json({ error: 'not_found' }, { status: 404 });
@@ -150,19 +156,11 @@ async function readInvoice(
   return body ? NextResponse.json(body) : notFound();
 }
 
-type PortalParams = { childId?: string; reportId?: string; invoiceId?: string };
-
 /**
  * A route for one signed-in parent: Bearer only, with a verified session that
  * has passed the account's second step. The handler gets the parent's ID.
  */
-export function parentRoute(
-  handle: (
-    request: NextRequest,
-    parentId: string,
-    params: PortalParams
-  ) => Promise<NextResponse>
-) {
+function parentRoute(handle: ParentHandler) {
   const authorized = withSessionAuth<PortalParams>(
     async (request, { user, supabase }, params) => {
       const token = getRequestBearerToken(request.headers);
@@ -249,3 +247,8 @@ export const getEasyChild = parentPortalGet('easy', 'detail');
 export const listEasyReports = parentPortalGet('easy', 'reports');
 export const getEasyReport = parentPortalGet('easy', 'report');
 export const getEasyInvoice = parentPortalGet('easy', 'invoice');
+
+export const listEasyNotices = parentRoute(listNotices('easy'));
+export const markEasyNoticesRead = parentRoute(markNoticesRead('easy'));
+export const saveEasyDevice = parentRoute(saveDevice('easy'));
+export const removeEasyDevice = parentRoute(removeDevice('easy'));

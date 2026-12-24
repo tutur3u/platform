@@ -1,1 +1,1 @@
-export { removeEasyDevice as POST } from '../../../../parent-notices';
+export { removeEasyDevice as POST } from '../../../../parent-portal';

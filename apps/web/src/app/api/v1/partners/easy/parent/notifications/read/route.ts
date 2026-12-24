@@ -1,1 +1,1 @@
-export { markEasyNoticesRead as POST } from '../../../../parent-notices';
+export { markEasyNoticesRead as POST } from '../../../../parent-portal';

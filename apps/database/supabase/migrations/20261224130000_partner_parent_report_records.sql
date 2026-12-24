@@ -145,14 +145,14 @@ as $$
       coalesce((select p.title from posts p
         where p.day = d.day and p.session_id is not distinct from d.session_id
           and p.title is not null order by p.created_at, p.id limit 1), d.title) as title,
-      coalesce((select string_agg(p.content, E'\n\n' order by p.created_at, p.id) from posts p
+      coalesce((select string_agg(p.content, chr(10) || chr(10) order by p.created_at, p.id) from posts p
         where p.day = d.day and p.session_id is not distinct from d.session_id), d.description) as summary,
       -- A lesson's own mark wins over a mark for the whole day.
       coalesce(
         (select a.status from roll a where a.session_id = d.session_id),
         (select a.status from roll a where a.session_id is null and a.day = d.day)
       ) as status,
-      (select string_agg(p.feedback, E'\n\n' order by p.created_at, p.id) from posts p
+      (select string_agg(p.feedback, chr(10) || chr(10) order by p.created_at, p.id) from posts p
         where p.day = d.day and p.session_id is not distinct from d.session_id) as feedback,
       coalesce((select jsonb_agg(jsonb_build_object(
             'title', i.item ->> 'title',
