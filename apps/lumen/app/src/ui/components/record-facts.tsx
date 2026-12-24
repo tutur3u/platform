@@ -20,6 +20,7 @@ import { useDates } from './date-text';
 import { FieldInput } from './field-input';
 import { FieldValue, useValueText } from './field-value';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './single-line-menu';
+import { settles } from '../lib/list-motion';
 
 const OWN = '-';
 type Mode = 'add' | 'update' | 'end' | 'dates' | 'remove';
@@ -221,7 +222,7 @@ export function RecordFacts({ record, collection }: { record: StoredRecord; coll
   );
   return (
     <FactSection>
-      {current.length > 0 && <ul className="divide-y">{current.map(row)}</ul>}
+      {current.length > 0 && <ul ref={settles} className="divide-y">{current.map(row)}</ul>}
       {mode === 'add' ? form() : <Button size="sm" variant="outline" onClick={() => open('add')}><Plus aria-hidden="true" />{t('facts.add')}</Button>}
       {past.length > 0 && <details className="text-sm" open={past.some((fact) => fact.id === values.fact) || undefined}>
         <summary className="cursor-pointer py-1 text-muted-foreground">{t('facts.earlier', { n: past.length })}</summary>

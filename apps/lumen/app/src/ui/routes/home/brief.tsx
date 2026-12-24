@@ -3,6 +3,7 @@ import { X } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { cn } from '@tuturuuu/utils/format';
 import { useEffect, useId, useState } from 'react';
+import { termsOf } from '../../../mind/readers';
 import type { BriefView } from '../../../mind/types';
 import { openBubble } from '../../bubble';
 import { DateText, useDates } from '../../components/date-text';
@@ -12,6 +13,8 @@ import { Small } from '../../components/record-guidance-row';
 import { RecordLink } from '../../components/record-link';
 import { useI18n } from '../../i18n';
 import { useStepActions } from '../../lib/use-step-actions';
+import { importResultQuery } from '../../import-api';
+import { AskAgain, useReaders } from '../explorer/import-next';
 import { mindStatusQuery, overviewQuery, useMindAction, useMindSettings } from '../../mind-api';
 import { useSettingsNavigation } from '../../settings-navigation';
 
@@ -20,7 +23,16 @@ const FIRST = 3;
 
 /** The summary, or a line on when there will be one. A summary whose points all lead to deleted records may have nothing left to say, until one of them is back. */
 export function BigPicture({ brief }: { brief: BriefView | null }) {
-  return brief && (brief.lead || brief.points.length > 0) ? <BriefPanel brief={brief} /> : <NoBrief gone={brief !== null} />;
+  const status = useQuery(mindStatusQuery).data;
+  // While everything is paused, the line below says that first.
+  const state = status?.ai.state === 'ask' && !status.settings.running ? undefined : status?.ai.state;
+  const result = useQuery(importResultQuery).data?.result;
+  // The card of an import asks for the same yes, and says more about it.
+  const asked = Boolean(result?.read);
+  return <>
+    {state === 'ask' && !asked && <div className="text-sm"><AskAgain /></div>}
+    {brief && (brief.lead || brief.points.length > 0) ? <BriefPanel brief={brief} /> : state !== 'ask' && !(state === 'off' && asked) && <NoBrief gone={brief !== null} />}
+  </>;
 }
 
 /** What matters now: one sentence and a few points, with the questions beside them. Nothing in it is ever cut. */
@@ -80,6 +92,7 @@ function NoBrief({ gone }: { gone: boolean }) {
   const save = useMindSettings();
   const action = useMindAction();
   const settings = useSettingsNavigation();
+  const readers = useReaders(status?.ai.models);
   // A pass that only wrote the summary changes nothing else, so nobody else tells the page.
   const pass = status?.lastPass?.at;
   useEffect(() => { if (pass) void client.invalidateQueries({ queryKey: overviewQuery.queryKey }); }, [client, pass]);
@@ -87,7 +100,7 @@ function NoBrief({ gone }: { gone: boolean }) {
   const { ai, phase } = status;
   const elsewhere = ai.state !== 'off' && status.settings.running && ai.elsewhere;
   const words = () => {
-    if (ai.state === 'off') return t('home.briefOff');
+    if (ai.state === 'off') return [t('home.briefOff'), t('home.briefProfile'), ...(status.settings.aiChats ? [t('next.chats')] : []), ...readers].join(' ');
     if (ai.state === 'needs_model') return t('home.briefModel');
     if (!status.settings.running) return t('home.briefPaused');
     if (elsewhere) return t('home.briefElsewhere', { model: ai.models.other?.model ?? '' });
@@ -102,7 +115,7 @@ function NoBrief({ gone }: { gone: boolean }) {
     <section aria-labelledby={id} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-card px-4 py-3 text-sm sm:px-5">
       <h2 id={id} className="font-semibold">{t('home.brief')}</h2>
       <p role="status" className="min-w-0 flex-1 basis-56 text-muted-foreground">{words()}</p>
-      {ai.state === 'off' && <Button size="sm" variant="outline" disabled={save.isPending} onClick={() => save.mutate({ ai: true })}>{t('home.briefOn')}</Button>}
+      {ai.state === 'off' && <Button size="sm" variant="outline" disabled={save.isPending} onClick={() => save.mutate({ ai: true, seen: termsOf(ai.models, status.settings) })}>{t('home.briefOn')}</Button>}
       {(ai.state === 'needs_model' || elsewhere) && <Button size="sm" variant="outline" onClick={() => settings.open('models', 'ask')}>{t('bubble.setup')}</Button>}
       {ai.state === 'needs_key' && ai.provider && <AllowKeyButton provider={ai.provider} />}
       {!gone && !elsewhere && ai.state === 'ready' && ai.summaryAt === null && phase === 'idle' && status.settings.running && <Button size="sm" variant="outline" disabled={action.isPending} onClick={() => action.mutate({ path: 'run' })}>{t('home.briefTry')}</Button>}

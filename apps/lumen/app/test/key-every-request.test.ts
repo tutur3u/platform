@@ -88,7 +88,7 @@ describe('the second request for one reply', () => {
       await request({ token: (await request()).token, confirm: true });
     });
     expect(keys).toHaveLength(1);
-    expect(last).toEqual({ type: 'error', code: 'reply_stopped' });
+    expect(last).toEqual({ type: 'error', code: 'answer_erased' });
   }, 20_000);
 
   for (const path of ['generate', 'generate/stream'] as const) {

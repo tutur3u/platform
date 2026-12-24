@@ -9,12 +9,15 @@ import type { RecordData } from '../domain/fields';
 import { LumenError } from '../errors';
 import { modelSetting, noneErased } from '../generate/chosen-model';
 import type { GenerationService } from '../generate/service';
+import { isMarked } from '../questions/behind';
+import { asWritten } from '../secrets/hidden';
 import { redactStoredText } from '../secrets/redact';
 import {
   type Candidate, type ClarifyPayload, EXTRACT_LIMITS, extractLearning, type FactPayload, type LearningKind,
   type LinkPayload, type Proposal,
 } from './extract';
 import { modelPrompt, parseModelReply } from './model-extract';
+import { forgetLearned } from '../questions/behind';
 import { learningMode, type LearningMode, MODE_SETTING } from './mode';
 
 export type { LearningMode } from './mode';
@@ -112,6 +115,7 @@ export class LearningService {
     const { mode, model, collectionId } = parsed.data;
     if (collectionId) this.store.getCollection(collectionId);
     if (mode) this.store.setSetting(SETTING.mode, mode === 'off' ? null : mode);
+    if (mode === 'off') forgetLearned(this.store);
     if (model !== undefined) this.store.setSetting(SETTING.model, model ? 'true' : null);
     if (collectionId) this.store.setSetting(SETTING.collection, collectionId);
     return this.settings();
@@ -139,7 +143,7 @@ export class LearningService {
     const settings = this.settings();
     if (settings.mode === 'off') return this.list(turnId);
     const turn = this.turn(threadId, turnId);
-    if (turn.archived || (apply && turn.mode === 'off')) return this.list(turnId);
+    if (turn.archived || (apply && turn.mode === 'off') || isMarked(this.store, turnId)) return this.list(turnId);
     // A manual or review-only scan cannot be replayed later with automatic writes enabled.
     const auto = apply && turn.mode === 'auto' && settings.mode === 'auto';
     if (turn.mode === 'auto' && !auto) {
@@ -177,6 +181,7 @@ export class LearningService {
     const kept = noneErased(this.store);
     const turn = this.turn(threadId, turnId);
     if (turn.archived) throw new LumenError('learning_stale', 409);
+    if (isMarked(this.store, turnId)) return this.list(turnId);
     if (this.db.query("SELECT 1 FROM learning_items WHERE turn_id = ? AND kind = 'marker' AND key = 'model'").get(turnId)) return this.list(turnId);
     const { provider, model, locale } = parsed.data;
     const prompt = modelPrompt(turn.question, locale ?? 'en');
@@ -336,7 +341,8 @@ export class LearningService {
     const data: RecordData = { [first.key]: text.length > 120 ? `${text.slice(0, 119).trimEnd()}…` : text };
     const body = collection.fields.find((field, index) => index > 0 && field.type === 'longtext');
     if (fact && body) data[body.key] = text;
-    const [created] = this.store.createRecords(collection.id, [data], actor);
+    // The person's own words. A key in them was hidden here, and none was stored before.
+    const [created] = asWritten(() => this.store.createRecords(collection.id, [data], actor));
     if (!created) throw new LumenError('internal_error', 500);
     return created.id;
   }

@@ -6,7 +6,7 @@ import { useDates } from '../../components/date-text';
 import { importRunsQuery } from '../../import-api';
 import { Card, useImportWords } from './import-parts';
 
-const COUNTS = ['added', 'updated', 'cut', 'skipped', 'failed', 'missing'] as const;
+const COUNTS = ['added', 'updated', 'moved', 'cut', 'skipped', 'failed', 'missing'] as const;
 const SHOWN = 5;
 
 /** Every look that found something new, with what it counted. */

@@ -41,22 +41,25 @@ function numbers(cells: readonly string[], comma: boolean): { values: (number | 
   if (!unit.before && !unit.after && cells.some((cell, index) => values[index] !== null && /\p{L}/u.test(cell))) return undefined;
   let digits = 0;
   const lengths = new Set<number>();
-  let [whole, separated, count] = [true, false, 0];
+  let [whole, separated, count, round] = [true, false, 0, true];
   for (const [index, value] of values.entries()) {
     if (value === null) continue;
     count += 1;
     digits = Math.max(digits, decimals(cells[index]!, value));
     whole &&= Number.isInteger(value);
     separated ||= /\d[.,'’\s]\d{3}(?!\d)/.test(cells[index]!) && Number.isInteger(value);
+    round &&= value % 100 === 0;
     lengths.add(String(Math.trunc(Math.abs(value))).length);
   }
   // Years, codes and numbers of orders are all equally long, and are read without separators.
-  const codes = whole && !separated && !unit.before && !unit.after && ((lengths.size === 1 && !lengths.has(1) && !lengths.has(2) && !lengths.has(3) && count > 1) || Math.max(...lengths) > 11);
+  // Prices such as 100000 and 250000 can be so, too, but all of them end in two zeros.
+  const prices = round && Math.min(...lengths) > 4;
+  const codes = whole && !separated && !prices && !unit.before && !unit.after && ((lengths.size === 1 && !lengths.has(1) && !lengths.has(2) && !lengths.has(3) && count > 1) || Math.max(...lengths) > 11);
   return { values, look: { ...unit, digits, grouped: !codes } };
 }
 
 /** The same shape for every table of texts: what each column holds, and its numbers as numbers. */
-export function shapeText(name: string, header: readonly string[], rows: string[][], at: number[], more: Pick<TableSheet, 'above' | 'total' | 'moreColumns'>, comma = false): TableSheet {
+export function shapeText(name: string, header: readonly string[], rows: string[][], at: number[], more: Pick<TableSheet, 'above' | 'total' | 'moreColumns' | 'cut'>, comma = false): TableSheet {
   const width = rows.reduce((most, row) => Math.max(most, row.length), header.length);
   const looks: NumberLook[] = [];
   const cells: TableCell[][] = rows.map(() => new Array<TableCell>(width).fill(''));

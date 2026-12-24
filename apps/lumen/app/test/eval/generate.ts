@@ -20,7 +20,7 @@ export function dataSet(set: SetName): DataSet {
   return { set, docs, questions: questions(world, book.insurance, codes) };
 }
 
-export function writeSet(data: DataSet, folder: string) {
+export function writeSet(data: Pick<DataSet, 'docs'>, folder: string) {
   for (const doc of data.docs) {
     const path = join(folder, doc.path);
     mkdirSync(dirname(path), { recursive: true });

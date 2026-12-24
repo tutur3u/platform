@@ -6,6 +6,7 @@ import { resolveRelations } from '../domain/resolve-relations';
 import { LumenError } from '../errors';
 import { modelSetting, noneErased } from '../generate/chosen-model';
 import type { GenerationService } from '../generate/service';
+import { asWritten, hiddenDraft, replaced } from '../secrets/hidden';
 import { redactStoredText } from '../secrets/redact';
 import { HistoryStore } from './history';
 import { withVersionContext } from './history-context';
@@ -126,7 +127,8 @@ export class DataProcessing {
     return this.raw.propose({ rawId, recordId, lens, model, data, fields: scores, usage, score: recordScore(scores), baseVersion });
   }
 
-  approve(reviewId: string, edited?: unknown) {
+  /** `alone` when nobody looked at the draft. One with hidden words then waits for the person. They never take the place of a value in a record. */
+  approve(reviewId: string, edited?: unknown, alone = false) {
     return this.store.db.transaction(() => {
       const review = this.raw.review(reviewId);
       if (review.state !== 'review') throw new LumenError('data_review_conflict', 409);
@@ -136,6 +138,12 @@ export class DataProcessing {
         throw new LumenError('data_review_conflict', 409);
       }
       const data = edited === undefined ? review.data : parseRecord(collection.fields, edited);
+      // Lumen's own draft is the text itself. A model was given that text with its keys hidden, unless they stand there like that.
+      const hidden = Boolean(review.model) && hiddenDraft(data, this.raw.detail(input.id).text ?? '');
+      // A record that is there keeps its values, also when the words really stand in the text.
+      const over = review.recordId ? replaced(data, this.store.getRecord(review.recordId).data).length > 0 : false;
+      if (alone && (hidden || over)) throw new LumenError('data_hidden_draft', 409);
+      if (over) throw new LumenError('data_hidden_over', 409);
       const recalculated = scoreFields(collection.fields, data, review.lens);
       const fields: Record<string, FieldEvidence> = Object.fromEntries(Object.entries(recalculated).map(([key, value]) =>
         [key, data[key] === review.data[key] ? review.fields[key] ?? value : { ...value, reason: 'manual' }]));
@@ -143,7 +151,8 @@ export class DataProcessing {
         actor: edited !== undefined ? 'user' : review.model ? 'model' : 'import',
         kind: 'process', rawId: input.id, lens: review.lens, model: review.model, fields,
         score: recordScore(fields), baseVersion: review.baseVersion,
-      }, () => review.recordId ? this.store.updateRecord(review.recordId, data) : this.store.createRecords(collection.id, [data])[0]!);
+      }, () => hidden && review.recordId ? this.store.updateRecord(review.recordId, data)
+        : asWritten(() => review.recordId ? this.store.updateRecord(review.recordId, data) : this.store.createRecords(collection.id, [data])[0]!));
       this.raw.finish(reviewId, 'accepted', record.id);
       return record;
     })();

@@ -6,7 +6,7 @@ import { DialogFooter } from '@tuturuuu/ui/dialog';
 import { Label } from '@tuturuuu/ui/label';
 import { Switch } from '@tuturuuu/ui/switch';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import type { ChatScope } from '../../chat/types';
+import type { ChatThread } from '../../chat/types';
 import type { AskSource } from '../../generate/ask-context';
 import { LOOKUPS } from '../../live-talk/tools';
 import type { Lookup } from '../../voice/types';
@@ -99,7 +99,7 @@ export function RecordsSetting() {
 
 export function useScopeLine() {
   const { t } = useI18n();
-  return (scope: ChatScope) => scope.kind === 'all' ? t('talk.scope.all') : t(`talk.scope.${scope.kind}`, { n: scope.ids.length });
+  return ({ scope, linked }: Pick<ChatThread, 'scope' | 'linked'>) => scope.kind === 'all' ? t('talk.scope.all') : t(linked ? 'talk.scope.linked' : `talk.scope.${scope.kind}`, { n: scope.ids.length });
 }
 
 const SHOWN = 6;

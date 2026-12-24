@@ -4,6 +4,7 @@ import { forgetFact, rememberFact } from '../chat/given';
 import type { Store } from '../db/store';
 import type { RecordValue } from '../domain/fields';
 import { LumenError } from '../errors';
+import { asWritten, checkHidden } from '../secrets/hidden';
 import { redactStoredText } from '../secrets/redact';
 import { checkOrder, factDate, localDay, standing } from './dates';
 import { besideOf, canFollow, disagree, factValue, isOrigin, plainFact, sameFact } from './follow';
@@ -132,10 +133,10 @@ export class Facts {
           const from = factDate(input.from);
           const value = this.asField(row, input.value);
           if (plainFact(value) === plainFact(row.value)) throw new LumenError('fact_same');
-          if (sameFact(value, row.value)) this.correct(row, value, from);
+          if (sameFact(value, row.value)) asWritten(() => this.correct(row, value, from));
           else {
             checkOrder(row.true_from, from);
-            this.replace(row, value, from);
+            asWritten(() => this.replace(row, value, from));
           }
           break;
         }
@@ -205,6 +206,7 @@ export class Facts {
       const fact = this.row(row.replaces ?? '');
       if (fact.state !== 'current' || fact.updated_at !== input.fact) throw new LumenError('fact_changed', 409);
       const kind = says(row, fact);
+      if (kind === 'changed') checkHidden({ value: row.value }, { value: fact.value });
       if (input.answer === 'both') {
         // Both stand side by side as a disagreement until someone decides.
         if (kind !== 'changed') throw new LumenError('invalid_request');

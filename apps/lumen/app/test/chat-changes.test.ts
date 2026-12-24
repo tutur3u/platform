@@ -498,7 +498,7 @@ describe('finding 9: what was turned off or changed since the message was sent',
     const [mai, thread] = [s.contact('Mai'), s.chat()];
     const first = await s.saved(thread, WORKS, works());
     await s.send(thread, PHONE, phone());
-    expect(s.changes.saveSettings({ on: false })).toEqual({ on: false });
+    expect(s.changes.saveSettings({ on: false })).toEqual({ on: false, atOnce: false });
     await s.send(thread, 'Mai now works at City Lab.', works('Mai', 'City Lab'));
     expect(s.requests).toHaveLength(2);
     refuses(() => s.act(thread, 'apply', undefined, 1), 'chat_changes_off');

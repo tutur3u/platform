@@ -18,6 +18,7 @@ import { ModelFacts, useMemoryFit } from './model-row';
 import { TestedFacts, TestedSettings } from './model-tested';
 import { SettingsSection } from './settings-section';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './single-line-menu';
+import { settles } from '../lib/list-motion';
 
 /** Groups in display order. Speech models get their own group here once Lumen can run them locally. */
 const GROUPS = [
@@ -48,7 +49,7 @@ export function InstalledModels({ name, models, speeds, busy, running }: { name:
             return items.length > 0 && (
               <section key={group.id} className="model-group" aria-labelledby={`models-${group.id}`}>
                 <h4 id={`models-${group.id}`} className="model-group-name">{t(`models.group.${group.id}`)}</h4>
-                <ul className="model-rows">
+                <ul ref={settles} className="model-rows">
                   {items.map((model) => (
                     <InstalledRow key={`${model.provider.id}/${model.id}`} model={model} speed={speeds?.get(`${model.provider.id}/${model.id}`)}
                       busy={busy} onSettings={() => setConfiguring(model)} />

@@ -5,14 +5,18 @@
   uses darker inks of the same hues in light mode, where the pure ones miss 4.5:1.
   [data-classic-preview] gives one element these colours, as in sorbet-presets.css.
 */
-:root {
+/*
+  Shared by both designs; Sorbet has its own values for :root[data-ui='sorbet']. Written for html and not :root, because
+  the minifier keeps only the last of two rules with the same selector and as many variables, and graph.css has such a rule.
+*/
+html {
   --sorbet-scrim: rgb(9 9 11 / 0.4);
   --sorbet-shadow-md: 0 10px 30px -18px rgb(9 9 11 / 0.35);
   --sorbet-shadow-lg: 0 24px 48px -24px rgb(9 9 11 / 0.45);
-  --sorbet-duration-fast: 120ms;
-  --sorbet-duration-base: 180ms;
-  --sorbet-duration-slow: 280ms;
-  --sorbet-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --sorbet-duration-fast: var(--motion-fast);
+  --sorbet-duration-base: var(--motion-base);
+  --sorbet-duration-slow: var(--motion-slow);
+  --sorbet-ease-standard: var(--motion-in);
   --sorbet-ease-emphasized: cubic-bezier(0.3, 0, 0, 1);
 }
 

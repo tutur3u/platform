@@ -26,7 +26,7 @@ const OTHERS: { name: string; licence: string; file: string }[] = [
   { name: 'Bun itself', licence: 'MIT', file: 'bun-mit.txt' },
   { name: 'JavaScriptCore and WebKit, in Bun', licence: 'LGPL-2.0', file: 'lgpl-2.0.txt' },
   { name: 'TinyCC, in Bun', licence: 'LGPL-2.1', file: 'lgpl-2.1.txt' },
-  { name: 'Logos of OpenAI, Anthropic and Gemini from @lobehub/icons-static-svg 1.107.0', licence: 'MIT', file: 'lobehub-icons.txt' },
+  { name: 'Logos of OpenAI, Anthropic, Google, Gemini, Meta, Mistral, Nvidia, Alibaba and Ai2 from @lobehub/icons-static-svg 1.107.0', licence: 'MIT', file: 'lobehub-icons.txt' },
 ];
 
 /** What is inside the Bun that runs Lumen, with the texts from the sources its build names. Bun's own file only links to most of them. */

@@ -10,7 +10,8 @@ export interface Period {
   assumed: boolean;
 }
 
-type Span = { from: string; until: string; assumed?: boolean };
+/** `whole`: both of its ends were named, as in "25 to 28 December". */
+type Span = { from: string; until: string; assumed?: boolean; whole?: boolean };
 type Found = Span & { at: number; end: number };
 
 const DAY = 86_400_000;
@@ -47,14 +48,24 @@ const T = `1[0-2]|0?[1-9]|${any(THANG)}`;
 const LAST = 'last|this|next';
 const YEARS: Record<string, number> = { 'last year': -1, 'this year': 0, 'next year': 1, 'năm ngoái': -1, 'năm trước': -1, 'năm nay': 0, 'năm sau': 1, 'năm tới': 1 };
 const YEAR_VI = `(?:\\s+năm|\\s*/)\\s*(${YEAR})|\\s+(năm (?:ngoái|trước|nay|sau|tới))`;
+const NUMBER = '1[0-2]|0?[1-9]';
+const TH = '(?:st|nd|rd|th)?';
+const SIDE_EN = '(?:(last|past|previous|next|coming)\\s+)?';
+// "Tới" and "qua" also stand before what follows, so here they need the end of the sentence.
+const SIDE_VI = '(?:\\s+(vừa rồi|vừa qua|sắp tới|tới(?=\\s*(?:$|[?!.,]))))?';
 const YEAR_EN = `(?:,?\\s+(?:of\\s+)?(${YEAR}|(?:${LAST})\\s+year))`;
 
-/** What a question asks about, worked out from its words and today's date. English and Vietnamese. */
-export function periodsIn(question: string, now = Date.now()): Period[] {
+/** What a question asks about, worked out from its words and today's date. English and Vietnamese. `every`: all dates in a text, also those a question about what is due does without. */
+export function periodsIn(question: string, now = Date.now(), every = false): Period[] {
   const text = question.normalize('NFC').toLocaleLowerCase('vi');
   const today = localDay(now);
   const [thisYear, thisMonth] = [Number(today.slice(0, 4)), Number(today.slice(5, 7))];
   const ahead = has(text, "will|going to|plan(?:ned|s)?|upcoming|sẽ|sắp|dự kiến|kế hoạch|sắp tới");
+  const past = has(text, "did|was|were|had|since|changed|updated|happened|added|edited|đã|hồi|kể từ") || (asksChanges(text) && has(text, 'from|after|từ|sau'));
+  const due = asksDue(text);
+  const plans = has(text, "happens?|happening|free|busy|calendar|schedule|appointments?|events?|meetings?|what(?:['’]s| is| do i have| do we have) on|có gì|lịch|rảnh|bận|diễn ra|sự kiện|cuộc họp");
+  /** It asks for what is still to come, so "Friday" is the next one and "from today" has no end. */
+  const coming = !past && (ahead || due || plans);
   const taken: Found[] = [];
   /** Words that look like a date and are none, such as 31 February. No part of them is read as another date. */
   const passed: Pick<Found, 'at' | 'end'>[] = [];
@@ -68,17 +79,25 @@ export function periodsIn(question: string, now = Date.now()): Period[] {
     }
   };
   const named = (words: string | undefined) => words === undefined ? undefined : words in YEARS ? thisYear + YEARS[words]! : Number(words);
-  /** Without a year the last one that has come, or the next one when the question looks ahead. */
-  const nearest = (read: (y: number) => Span | null): Span | null => {
+  const away = ({ from, until }: Span) => Math.max(0, time(from) - time(today), time(today) - time(until));
+  /**
+   * Without a year the last one that has come, or the next one when the question looks ahead. A day is the closest one,
+   * and so is what something is due or planned in: "before 28 December", asked on the 23rd, is not about last year.
+   * `side` is "last" or "next", when the question says so.
+   */
+  const nearest = (read: (y: number) => Span | null, close = false, side = ''): Span | null => {
     const options = [-1, 0, 1].map((add) => read(thisYear + add)).filter((span) => span !== null);
-    const span = ahead ? options.find((item) => item.until >= today) : options.findLast((item) => item.from <= today);
+    const span = side ? /^(?:last|past|previous|vừa)/.test(side) ? options.findLast((item) => item.until < today) : options.find((item) => item.from > today)
+      : ahead ? options.find((item) => item.until >= today)
+      : !past && (close || due || plans) ? options.toSorted((a, b) => away(a) - away(b))[0] : options.findLast((item) => item.from <= today);
     return span ? { ...span, assumed: true } : null;
   };
   const inMonth = (m: number, y?: number) => y === undefined ? nearest((n) => month(n, m)) : month(y, m);
-  const onDay = (d: number, m: number, y?: number) => {
-    const read = (n: number) => { const day = real(n, m, d); return day ? oneDay(day) : null; };
-    return y === undefined ? nearest(read) : read(y);
+  const onDays = (first: number, last: number, m: number, y?: number, side?: string) => {
+    const read = (n: number): Span | null => { const [from, until] = [real(n, m, first), real(n, m, last)]; return from && until && from <= until ? { from, until, whole: first !== last } : null; };
+    return y === undefined ? nearest(read, true, side) : read(y);
   };
+  const onDay = (d: number, m: number, y?: number, side?: string) => onDays(d, d, m, y, side);
   const thang = (word: string) => /^\d/.test(word) ? Number(word) : which(THANG, word) + 1;
 
   // Whole dates first, then what is left of the text.
@@ -87,9 +106,18 @@ export function periodsIn(question: string, now = Date.now()): Period[] {
   // Which number is the month differs between countries. When it could be either, it is only read in a Vietnamese question.
   find(`(\\d{1,2})[/.](\\d{1,2})[/.](${YEAR})`, ([, a, b, y]) => Number(a) > 12 || a === b || VIETNAMESE.test(text) ? onDay(Number(a), Number(b), Number(y))
     : Number(b) > 12 ? onDay(Number(b), Number(a), Number(y)) : null);
-  find(`(?:ngày|mùng|mồng)\\s+(\\d{1,2})(?:\\s+tháng\\s+|/)(${T})(?:${YEAR_VI})?`, ([, d, m, y, near]) => onDay(Number(d), thang(m!), named(y ?? near)));
-  find(`(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(${M})${YEAR_EN}?`, ([, d, m, y]) => onDay(Number(d), which(MONTHS, m!) + 1, named(y)));
-  find(`(${M})\\s+(\\d{1,2})(?:st|nd|rd|th)?${YEAR_EN}?`, ([, m, d, y]) => onDay(Number(d), which(MONTHS, m!) + 1, named(y)));
+  // Two days of one month. "5 and 8 December" are two days, "between 5 and 8 December" is a stretch.
+  find(`(?<!tháng\\s+)(?:ngày\\s+)?(\\d{1,2})(?:\\s*[-–]\\s*|\\s+(?:đến|tới|(?<=giữa\\s+(?:ngày\\s+)?\\d{1,2}\\s+)và)\\s+)(?:ngày\\s+)?(\\d{1,2})\\s+tháng\\s+(${NUMBER})(?:${YEAR_VI})?`,
+    ([, a, b, m, y, near]) => onDays(Number(a), Number(b), Number(m), named(y ?? near)));
+  const TO = `(?:\\s*[-–]\\s*|\\s+(?:to|until|till|through|(?<=between\\s[^.?!]{1,24}\\s)and)\\s+)`;
+  find(`(?<!(?:${M})\\s+)(\\d{1,2})${TH}${TO}(\\d{1,2})${TH}\\s+(?:of\\s+)?(${M})${YEAR_EN}?`, ([, a, b, m, y]) => onDays(Number(a), Number(b), which(MONTHS, m!) + 1, named(y)));
+  find(`(${M})\\s+(\\d{1,2})${TH}${TO}(\\d{1,2})${TH}(?!\\s+(?:of\\s+)?(?:${M}))${YEAR_EN}?`, ([, m, a, b, y]) => onDays(Number(a), Number(b), which(MONTHS, m!) + 1, named(y)));
+  find(`(?:ngày|mùng|mồng)\\s+(\\d{1,2})(?:\\s+tháng\\s+|/)(${T})(?:${YEAR_VI})?${SIDE_VI}`, ([, d, m, y, near, side]) => onDay(Number(d), thang(m!), named(y ?? near), side));
+  // Without "ngày", "3 tháng" may be three months and "1/2" a half.
+  find(`(\\d{1,2})\\s+tháng\\s+(${NUMBER})(?!\\s+(?:tuần|ngày|lần))(?:${YEAR_VI})?${SIDE_VI}`, ([, d, m, y, near, side]) => onDay(Number(d), Number(m), named(y ?? near), side));
+  if (VIETNAMESE.test(text)) find(`(?<=(?:trước|từ|đến|tới|sau|vào|hôm|hạn)\\s+)(\\d{1,2})/(${NUMBER})`, ([, d, m]) => due || Number(d) > 12 ? onDay(Number(d), Number(m)) : null);
+  find(`${SIDE_EN}(\\d{1,2})${TH}\\s+(?:of\\s+)?(${M})${YEAR_EN}?`, ([, side, d, m, y]) => onDay(Number(d), which(MONTHS, m!) + 1, named(y), side));
+  find(`${SIDE_EN}(${M})\\s+(\\d{1,2})${TH}${YEAR_EN}?`, ([, side, m, d, y]) => onDay(Number(d), which(MONTHS, m!) + 1, named(y), side));
   find(`(?:q|quý\\s+|quarter\\s+)([1-4])(?:${YEAR_EN}|${YEAR_VI})?`, ([, q, y, vy, near]) => {
     const quarter = (n: number): Span => ({ from: month(n, Number(q) * 3 - 2).from, until: month(n, Number(q) * 3).until });
     const at = named(y ?? vy ?? near);
@@ -108,7 +136,9 @@ export function periodsIn(question: string, now = Date.now()): Period[] {
   find('yesterday|hôm qua', () => oneDay(shift(today, -1)));
   find('today|hôm nay', () => oneDay(today));
   find('tomorrow|ngày mai', () => oneDay(shift(today, 1)));
-  find(`(${any(THU)})\\s+tuần\\s+(trước|này)`, ([, day, side]) => oneDay(shift(week(today, side === 'này' ? 0 : -1).from, which(THU, day!))));
+  const inWeek = (weeks: number, index: number) => oneDay(shift(week(today, weeks).from, index));
+  find(`(${any(THU)})\\s+tuần\\s+(trước|này|sau|tới)`, ([, day, side]) => inWeek(side === 'này' ? 0 : side === 'trước' ? -1 : 1, which(THU, day!)));
+  find(`(?<!lần\\s+)(${any(THU)})\\s+này`, ([, day]) => inWeek(0, which(THU, day!)));
   const count = (word: string) => /^\d/.test(word) ? Number(word) : which(NUMBERS, word) + 1;
   const back = (n: number, unit: string): Span | null => n > 1_000 ? null
     : /^(day|ngày)/.test(unit) ? oneDay(shift(today, -n)) : /^(week|tuần)/.test(unit) ? oneDay(shift(today, -7 * n))
@@ -117,12 +147,16 @@ export function periodsIn(question: string, now = Date.now()): Period[] {
   find(`${N}(days?|weeks?|months?|years?)\\s+ago`, ([, n, unit]) => back(count(n!), unit!));
   find(`${N}(ngày|tuần|tháng|năm)\\s+trước`, ([, n, unit]) => back(count(n!), unit!));
   find(`(?:last|past)\\s+${N}(days?|weeks?|months?|years?)`, ([, n, unit]) => { const from = back(count(n!), unit!); return from && { from: from.from, until: today }; });
-  find(`(${any(DAYS)})\\s+last\\s+week|last\\s+week(?:'s)?\\s+(${any(DAYS)})`, ([, a, b]) => oneDay(shift(week(today, -1).from, which(DAYS, (a ?? b)!))));
-  // The latest day of that name before today.
-  const latest = (index: number) => oneDay(shift(today, -(((weekday(today) - index + 6) % 7) + 1)));
-  find(`(?<=(?:on|since|last|before|after|until|till|by|from)\\s+)(${any(DAYS)})`, ([, day]) => latest(which(DAYS, day!)));
+  const WEEKS: Record<string, number> = { last: -1, this: 0, next: 1 };
+  find(`(${any(DAYS)})\\s+(${LAST})\\s+week|(${LAST})\\s+week(?:'s)?\\s+(${any(DAYS)})`, ([, a, side, other, b]) => inWeek(WEEKS[(side ?? other)!]!, which(DAYS, (a ?? b)!)));
+  find(`this\\s+(${any(DAYS)})`, ([, day]) => inWeek(0, which(DAYS, day!)));
+  // The latest day of that name before today, or the next one from today on. "Before Friday" said on a Friday is a week ahead.
+  const latest = (index: number, word?: string) => coming && word !== 'last'
+    ? oneDay(shift(today, (index - weekday(today) + 7) % 7 || (word === 'before' || word === 'trước' ? 7 : 0))) : oneDay(shift(today, -(((weekday(today) - index + 6) % 7) + 1)));
+  const leading = ({ index }: RegExpExecArray) => /(\p{L}+)\s+$/u.exec(text.slice(0, index))?.[1];
+  find(`(?<=(?:on|since|last|before|after|until|till|by|from|due)\\s+)(${any(DAYS)})`, (match) => latest(which(DAYS, match[1]!), leading(match)));
   // "Thứ hai" also means "the second", so it needs a word that leads to a date.
-  find(`(?<=(?:từ|kể từ|hôm|vào|trước|sau|đến|tới)\\s+)(${any(THU)})`, ([, day]) => latest(which(THU, day!)));
+  find(`(?<=(?:từ|kể từ|hôm|vào|trước|sau|đến|tới|hạn)\\s+)(${any(THU)})`, (match) => latest(which(THU, match[1]!), leading(match)));
   const near = (side: string) => side === 'last' || side === 'trước' || side === 'vừa rồi' || side === 'qua' ? -1 : side === 'this' || side === 'này' ? 0 : 1;
   find(`(${LAST})\\s+week`, ([, side]) => week(today, near(side!)));
   find('tuần\\s+(trước|vừa rồi|qua|này|sau|tới)', ([, side]) => week(today, near(side!)));
@@ -132,16 +166,35 @@ export function periodsIn(question: string, now = Date.now()): Period[] {
   // A number alone may be an amount, so a year needs a word that leads to a date.
   find(`(?<=(?:in|during|since|until|till|by|before|after|from|to|and|or|of|early|late|mid|between|than|năm|từ|trước|sau|đến|tới)\\s+)(${YEAR})`, ([, y]) => year(Number(y)));
 
-  return join(text, taken.sort((a, b) => a.at - b.at), today).slice(0, MOST);
+  taken.sort((a, b) => a.at - b.at);
+  // What is due by a day that was read wrong would be a wrong list. The model has today's date and the dates of the records.
+  if (due && !every && taken.some((item) => moved(text, item))) return [];
+  return join(text, taken, today, coming).slice(0, MOST);
+}
+
+const EDGED = /(?<![\p{L}\p{N}])(since|after|before|until|till|up to|by|between|from|earlier than|later than|and|to|through|kể từ|từ|sau|trước|cho đến|cho tới|đến|tới|giữa|và)((?:\s+(?:the|(?:start|beginning|middle|end) of|early|late|mid|khi|hồi|năm|đầu|cuối|giữa))*)\s+$/u;
+
+/**
+ * Whether a word for the start, the middle or the end of a stretch of days moves the day that counts: "before the end of this
+ * week" is not before this week. "By the end of" and "from the start of" mean the end and the start that are read anyway.
+ */
+function moved(text: string, { at, end, whole }: Found) {
+  const [, word = '', edge = ''] = EDGED.exec(text.slice(0, at)) ?? [];
+  // "Giữa tháng 1" is the middle of it. "Giữa tháng 1 và tháng 3" is a stretch.
+  if (word === 'giữa' && !edge.trim()) return !whole && !/^\s+(?:và|đến|tới)\s/u.test(text.slice(end));
+  if (/early|late|mid|beginning|giữa/.test(edge)) return true;
+  return (['since', 'from', 'between', 'before', 'earlier than', 'từ', 'kể từ', 'giữa', 'trước'].includes(word) ? /end of|cuối/ : /start of|đầu/).test(edge);
 }
 
 const VIETNAMESE = /[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/u;
 function has(text: string, words: string) { return new RegExp(`(?<![\\p{L}\\p{N}])(?:${words})(?![\\p{L}\\p{N}])`, 'u').test(text); }
 
 /** The word before a date says which side of it is meant, and two dates can be the ends of one period. */
-function join(text: string, found: Found[], today: string): Period[] {
+function join(text: string, found: Found[], today: string, coming: boolean): Period[] {
   const lead = (at: number) => /(?<![\p{L}\p{N}])(since|after|before|until|till|up to|by|between|from|earlier than|later than|kể từ|từ|sau|trước|cho đến|cho tới|đến|tới|giữa)(?:\s+(?:the|start of|end of|early|late|mid|khi|hồi|năm|đầu|cuối|giữa))*\s+$/u.exec(text.slice(0, at));
   const periods: Period[] = [];
+  // What is known reaches until today. What is due or planned does not end there.
+  const open = (begins: string) => begins <= today && !coming ? today : null;
   for (let i = 0; i < found.length; i += 1) {
     const item = found[i]!;
     const before = lead(item.at);
@@ -154,13 +207,45 @@ function join(text: string, found: Found[], today: string): Period[] {
       i += 1;
       continue;
     }
-    const [from, until] = !word || word === 'between' || word === 'giữa' ? [item.from, item.until]
-      : ['since', 'from', 'từ', 'kể từ'].includes(word) ? [item.from, item.from <= today ? today : null]
-        : ['after', 'later than', 'sau'].includes(word) ? [shift(item.until, 1), item.until < today ? today : null]
+    const starts = ['since', 'from', 'từ', 'kể từ'].includes(word ?? '');
+    const [from, until] = !word || word === 'between' || word === 'giữa' || (item.whole && starts) ? [item.from, item.until]
+      : starts ? [item.from, open(item.from)]
+        : ['after', 'later than', 'sau'].includes(word) ? [shift(item.until, 1), open(shift(item.until, 1))]
           : ['before', 'earlier than', 'trước'].includes(word) ? [null, shift(item.from, -1)] : [null, item.until];
     periods.push({ words: text.slice(start, item.end), from, until, assumed: Boolean(item.assumed) });
   }
   return periods;
+}
+
+/** Whether a question asks for what has to be done by some day. */
+export const asksDue = (question: string) =>
+  has(question.normalize('NFC').toLocaleLowerCase('vi'), "due|deadlines?|(?:có|đến|tới|hết) hạn|hạn (?:chót|cuối|trước|sau|vào|trong|là)");
+
+/** All that a question may say besides one stretch of days, for Lumen to be sure that it asks what is due then and nothing else. */
+const DUE_WORDS = new Set(`a all any are at be coming date dates deadline deadlines do due every everything for give got has have i in is item items job jobs left list me my need
+  of on open our please re record records s show still task tasks tell that the there thing things to up upcoming us was we were what which will with work
+  anh bản biết các cả cần cho chúng chị có công của ghi gì hãy hạn kê làm liệt là mình mọi mục nào này nhiệm nhé những phải sắp ta thời tôi tất tới trong vào việc vụ xem đang đến em ạ`.split(/\s+/));
+
+/**
+ * The days a question asks for work to be due in, or none when one word of it is not understood. In "due today or tomorrow",
+ * "added since 1 December, due before the 28th", "on 26 and 30 December" or "sent on 24 December" the days that were read are
+ * not the whole answer, or say when something else was.
+ */
+export function dueIn(question: string, periods: readonly Period[]): Period | undefined {
+  const text = question.normalize('NFC').toLocaleLowerCase('vi');
+  const [period] = periods;
+  const at = period ? text.indexOf(period.words) : -1;
+  if (!period || at < 0 || periods.length > 1 || !asksDue(text)) return undefined;
+  // "Cuối tháng này" is not all of the month, also behind "hạn".
+  if (/cuối\s+$/.test(text.slice(0, at)) && /^(?:tuần|tháng|quý|năm)/.test(period.words)) return undefined;
+  // "Xem trước tuần sau" shows next week ahead, it does not mean before it.
+  if (/(?<!\p{L})(?:xem|biết|kê)\s+$/u.test(text.slice(0, at)) && period.words.startsWith('trước')) return undefined;
+  // "Before this week is up" is not before it, and "up" is also a word of "coming up".
+  if (/^(?:['’]s|\s+(?:is|was|has|had|will|gets?|goes))\s(?:[^.?!,;]*\s)?up(?!\p{L})/u.test(text.slice(at + period.words.length))) return undefined;
+  // "Không" asks at the end. Before the date, as in "không sau ngày 28", it turns the question around.
+  const rest = `${text.slice(0, at).replace(/(?:last|this|next|coming)\s+$/, '')} ${text.slice(at + period.words.length).replace(/(?:\s+có)?\s+không\P{L}*$/u, '')}`
+    .replace(/hạn (?:chót|cuối)/g, 'hạn');
+  return (rest.match(/[\p{L}\p{N}]+/gu) ?? []).every((word) => DUE_WORDS.has(word)) ? period : undefined;
 }
 
 /** Whether a question asks what happened, so records that changed belong in the answer. */

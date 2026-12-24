@@ -1,0 +1,59 @@
+/* A chat in the list. Its menu shows while the pointer or the keyboard is on the row, and the name makes room for it. */
+.chat-row {
+  position: relative;
+}
+
+.chat-row > .chat-row-menu {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: 2rem;
+  height: 100%;
+  background: transparent;
+  color: var(--muted-foreground);
+  opacity: 0;
+}
+
+.chat-row > .chat-row-menu:is(:hover, [data-state='open']) {
+  color: var(--foreground);
+}
+
+.chat-row:hover > .chat-row-menu,
+.chat-row:has(:focus-visible, [data-state='open']) > .chat-row-menu {
+  opacity: 1;
+}
+
+.chat-row:hover > :is(a, button):first-child,
+.chat-row:has(:focus-visible, [data-state='open']) > :is(a, button):first-child {
+  padding-inline-end: 2rem;
+}
+
+/* An archived chat has one button more, which brings it back. */
+.chat-row > .chat-row-back {
+  inset-inline-end: 2rem;
+}
+
+.chat-row[data-archived]:hover > :is(a, button):first-child,
+.chat-row[data-archived]:has(:focus-visible, [data-state='open']) > :is(a, button):first-child {
+  padding-inline-end: 4rem;
+}
+
+/* A finger cannot rest on a row. */
+@media (hover: none) {
+  .chat-row > .chat-row-menu {
+    opacity: 1;
+  }
+
+  .chat-row > :is(a, button):first-child {
+    padding-inline-end: 2rem;
+  }
+
+  .chat-row[data-archived] > :is(a, button):first-child {
+    padding-inline-end: 4rem;
+  }
+}
+
+/* In a narrow window the list is a sheet, which keeps the pointer from all that is outside. The way to undo a change of the list is part of it. */
+body:has([role='dialog'] [data-chat-list]) [data-sonner-toast] {
+  pointer-events: auto;
+}

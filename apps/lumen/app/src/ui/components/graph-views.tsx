@@ -9,6 +9,7 @@ import { useI18n } from '../i18n';
 import { addView, type GraphState, isShown, LONGEST_NAME, readViews, type SavedView } from '../lib/graph-saved';
 import { readPreference, writePreference } from '../preferences';
 import { GraphButton } from './graph-row';
+import { settles } from '../lib/list-motion';
 
 const KEY = 'lumen.graph.views';
 
@@ -55,7 +56,7 @@ export function GraphViews({ now, onShow, onImage, compact }: {
       <PopoverContent align="end" collisionPadding={8} aria-label={t('graph.views')}
         className="flex max-h-[var(--radix-popover-content-available-height)] w-[min(20rem,calc(100vw-1rem))] flex-col gap-3 p-4">
         <h2 className="font-medium text-sm">{t('graph.savedViews')}</h2>
-        {views.length > 0 && <ul className="-mx-2 max-h-64 min-h-0 overflow-y-auto overscroll-contain">
+        {views.length > 0 && <ul ref={settles} className="-mx-2 max-h-64 min-h-0 overflow-y-auto overscroll-contain">
           {views.map((view) => {
             const on = isShown(view, now);
             return (

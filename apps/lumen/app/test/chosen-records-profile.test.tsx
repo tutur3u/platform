@@ -40,7 +40,7 @@ test.each([
     Object.defineProperty(navigator, 'language', { value: language, configurable: true });
     try {
       return renderToStaticMarkup(<QueryClientProvider client={client}><I18nProvider>
-        <ChatScopePicker threadId={id} scope={shown} answers={{ model: '' }} change={() => {}} disabled={false} />
+        <ChatScopePicker threadId={id} scope={shown} answers={{ model: '' }} change={() => {}} onLinked={() => {}} disabled={false} />
       </I18nProvider></QueryClientProvider>);
     } finally {
       globalThis.document = page;

@@ -1,3 +1,4 @@
+import { growChoice, growField } from '../actions/grow';
 import { convertRecords, undoConvert } from '../data/convert';
 import { HistoryStore } from '../data/history';
 import { linkRows } from '../data/import-links';
@@ -10,7 +11,9 @@ import { copyFacts, originFacts, originsFrom } from '../facts/copy';
 import type { GenerationService } from '../generate/service';
 import type { ModelChoices } from '../models/choices';
 import type { Place } from '../review/types';
+import { asWritten } from '../secrets/hidden';
 import { redactStoredText } from '../secrets/redact';
+import { SWITCHES } from '../switches';
 import type { Logger } from '../logs/logger';
 import type { Route } from './router';
 
@@ -31,6 +34,7 @@ function generatedBy(body: Record<string, unknown>) {
 }
 
 export function coreRoutes({ store, generation, version, dataDir, features, logger, choices }: CoreContext): Route[] {
+  const growing = () => { if (!SWITCHES.growInPlace) throw new LumenError('not_found', 404); };
   // Who picks a model says where it was shown to run, as a server's address can change behind an open page.
   const checked = (id: string, body: Record<string, unknown>) => {
     const request = generateRequest(id, body);
@@ -84,6 +88,9 @@ export function coreRoutes({ store, generation, version, dataDir, features, logg
         })();
       },
     },
+    // One field or one choice more. The fields that are there already are not sent, so none of them can be lost.
+    { method: 'POST', path: '/api/collections/:id/fields', handle: ({ params, body }) => { growing(); return growField(store, params.id!, body); } },
+    { method: 'POST', path: '/api/collections/:id/fields/:key/options', handle: ({ params, body }) => { growing(); return { option: growChoice(store, params.id!, params.key!, body.name) }; } },
     {
       method: 'DELETE',
       path: '/api/collections/:id',
@@ -105,7 +112,7 @@ export function coreRoutes({ store, generation, version, dataDir, features, logg
     {
       method: 'POST',
       path: '/api/collections/:id/records',
-      handle: ({ params, body }) => store.createRecords(params.id as string, [body.data])[0],
+      handle: ({ params, body }) => asWritten(() => store.createRecords(params.id as string, [body.data])[0]),
     },
     {
       method: 'POST',
@@ -124,7 +131,8 @@ export function coreRoutes({ store, generation, version, dataDir, features, logg
             : undefined;
           const actor = source === 'import' ? 'import' : body.source === 'generate' ? 'model' : 'user';
           const items = resolved?.records ?? body.items as unknown[];
-          const create = () => store.createRecords(collectionId, items, actor, generatedBy(body), { synthetic: actor === 'model' && body.synthetic === true });
+          const made = () => store.createRecords(collectionId, items, actor, generatedBy(body), { synthetic: actor === 'model' && body.synthetic === true });
+          const create = () => actor === 'model' ? made() : asWritten(made);
           const origins = body.origins === undefined || source !== 'import' ? undefined : originsFrom(body.origins, items.length);
           const { records, unresolved } = source === 'import' ? store.db.transaction(() => {
             const made = create();
@@ -167,7 +175,7 @@ export function coreRoutes({ store, generation, version, dataDir, features, logg
         }
         return store.db.transaction(() => ids.map((id) => {
           const record = store.getRecord(id);
-          const copy = store.createRecords(record.collectionId, [record.data], 'user', undefined, { synthetic: record.synthetic })[0]!;
+          const copy = asWritten(() => store.createRecords(record.collectionId, [record.data], 'user', undefined, { synthetic: record.synthetic })[0]!);
           copyFacts(store, record.id, copy.id);
           return copy;
         })).immediate();
@@ -198,10 +206,13 @@ export function coreRoutes({ store, generation, version, dataDir, features, logg
       path: '/api/records/:id',
       // `changes` with the values they replace is safe beside other edits. Whole `data` replaces every field: an editor
       // that sends the revision it read is told when the record changed meanwhile.
-      handle: ({ params, body }) => body.changes !== undefined ? store.changeRecord(params.id!, body.changes, body.base, generatedBy(body)) : store.db.transaction(() => {
-        if (body.updatedAt !== undefined && store.getRecord(params.id!).updatedAt !== body.updatedAt) throw new LumenError('record_changed', 409);
-        return store.updateRecord(params.id as string, body.data, generatedBy(body));
-      }).immediate(),
+      handle: ({ params, body }) => {
+        const save = () => body.changes !== undefined ? store.changeRecord(params.id!, body.changes, body.base, generatedBy(body)) : store.db.transaction(() => {
+          if (body.updatedAt !== undefined && store.getRecord(params.id!).updatedAt !== body.updatedAt) throw new LumenError('record_changed', 409);
+          return store.updateRecord(params.id as string, body.data, generatedBy(body));
+        }).immediate();
+        return body.source === 'generate' ? save() : asWritten(save);
+      },
     },
     {
       method: 'DELETE',

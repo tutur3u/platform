@@ -73,8 +73,8 @@ export class Advisor {
 
   /** Reading by itself was allowed for the model for questions. One kept for suggestions joins in only on this computer. */
   private alone(model: FinderModel) {
-    const { store, generation } = this.services;
-    return model.place === 'device' || same(model, savedModel(store, generation, 'ask'));
+    const { store, generation, mind } = this.services;
+    return model.place === 'device' || (same(model, savedModel(store, generation, 'ask')) && mind.mayRead(model));
   }
 
   /**
@@ -93,11 +93,13 @@ export class Advisor {
     if (model.provider !== shown.provider || model.model !== shown.model || (shown.place && model.place !== shown.place)) throw new LumenError('suggest_model_changed', 409);
     const { store, generation, mind, choices } = this.services;
     const watched = choices.watch(model, picked ? null : 'suggest');
+    /** What the person asks for counts too, but only what starts by itself is held against the cost limit. */
+    const count = mind.counting({ place: model.place, cost: Boolean(shown.auto) });
     const still = () => {
       watched();
       // The model for questions can become another one while this waits for its key.
       if (shown.auto && !this.alone(model)) throw new LumenError('suggest_model_changed', 409);
-      if (shown.auto && mind.overCost(model)) throw new LumenError('generation_busy', 409);
+      if (shown.auto && !count.sent && (mind.spentAll() || mind.overCost(model))) throw new LumenError('generation_busy', 409);
     };
     const version = versionOf(record.data);
     const { answers, advice } = this.memory.read(record.id);
@@ -106,7 +108,6 @@ export class Advisor {
     const request = buildRequest({ ...context, store, record, locale: shown.locale, answered: [...new Set([...answers.flatMap(({ text }) => text ?? []), ...kept])] });
     // Reading by itself ends when the person turns background AI off or pauses it. What they asked for goes on.
     const signal = shown.auto ? AbortSignal.any([this.stop.signal, mind.whileAllowed]) : this.stop.signal;
-    let charged = false;
     const { erasures } = store;
     const ask = async () => {
       this.problems.delete(record.id);
@@ -114,31 +115,36 @@ export class Advisor {
         const { text } = await this.send(() => {
           still();
           return generation.workspaceText({
-            provider: model.provider, model: model.model, operation: 'process', background: true, asks: !shown.auto, system: request.system, prompt: request.prompt, format: FORMAT, effort: 'low', still, kept: unerased, charged: (cost, about) => { charged = true; if (shown.auto) mind.spent(cost, about); },
+            provider: model.provider, model: model.model, operation: 'process', background: true, asks: !shown.auto, system: request.system, prompt: request.prompt, format: FORMAT, effort: 'low', still, kept: unerased, ...count.counted,
           }, signal);
         }, Boolean(shown.auto));
         signal.throwIfAborted();
         // The reply may repeat a record that was deleted for good meanwhile. The request still counts.
-        if (erasures !== store.erasures) return mind.failed();
+        if (erasures !== store.erasures) return count.failed();
         const reply = readAdvice(text, request, context.linkable);
         if (!reply) throw new LumenError('mind_reply', 502);
         if (!store.links.describe(record.id)) return;
         store.db.transaction(() => {
           this.memory.advise(record.id, { ...reply, version, model: model.model, provider: model.provider, place: model.place, at: Date.now() });
           mind.timeline.add({ kind: 'advised', recordId: record.id, detail: model.model });
+          count.told();
         })();
       } catch (error) {
         if (signal.aborted) {
-          // Stopped by the person, so it is no problem to show. A service may still charge for it.
-          if (charged && model.place !== 'device' && !this.stop.signal.aborted) mind.failed();
+          // Stopped by the person, so it is no problem to show. One that left for a service stays counted. While Lumen closes nothing is written any more.
+          if (!this.stop.signal.aborted) count.unsent();
           return;
         }
         const code = error instanceof LumenError ? error.code : 'generation_failed';
         // The cost limit was reached while it waited. The page says that by itself, and it may ask again tomorrow.
-        if (shown.auto && code === 'generation_busy' && mind.overCost(model)) return;
+        if (shown.auto && code === 'generation_busy' && (mind.spentAll() || mind.overCost(model))) {
+          count.unsent();
+          return;
+        }
         this.problems.set(record.id, { version, code, model });
         // Nothing was sent when the model was busy or changed, its saved key could not be used, or a record is gone.
-        if (!UNSENT.has(code) && !stoppedByKey(code)) mind.failed();
+        if (UNSENT.has(code) || stoppedByKey(code)) count.unsent();
+        else count.failed();
       } finally {
         this.working = null;
       }

@@ -11,6 +11,7 @@ import { ASK } from '../generate/ask-context';
 import { LOCALES } from '../generate/types';
 import { LOCAL_PROVIDERS } from '../llm/local';
 import { LLM_PROVIDERS } from '../llm/providers';
+import { hasHidden } from '../secrets/hidden';
 import { redactStoredText } from '../secrets/redact';
 import { STUDIO_LIMITS, TOOLS } from '../studio/types';
 import type { Access, Context, RunInProject } from './project';
@@ -236,7 +237,7 @@ function relationshipId(value: unknown): string | undefined {
 
 export function failure(error: unknown): ToolResult {
   const code = error instanceof LumenError && /^[a-z_]{1,64}$/.test(error.code) ? error.code : 'operation_failed';
-  return { ...result({ error: code }), isError: true };
+  return { ...result({ error: code, ...(code === 'text_hidden' && { reason: 'This text was partly hidden when it was read, so saving it would replace the original.' }) }), isError: true };
 }
 
 export function toolset(access: Access, run: RunInProject) {
@@ -251,6 +252,8 @@ export function toolset(access: Access, run: RunInProject) {
         if (tool.scope !== 'read') {
           const text = JSON.stringify(input);
           if (redactStoredText(text) !== text) throw new LumenError('sensitive_content');
+          // These two are compared with what is stored, field by field.
+          if (tool.scope === 'write' && name !== 'lumen_record_update' && name !== 'lumen_studio_update' && hasHidden(text)) throw new LumenError('text_hidden');
         }
         return run(signal, async (context) => {
           if (tool.scope === 'read') return result(execute(context));

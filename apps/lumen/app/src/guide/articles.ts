@@ -5,7 +5,7 @@ import type { Words } from './text';
 /** Where a button under an article leads. `label` is the name the app itself gives that place. */
 export type ArticleLink = { label: MessageKey } & (
   | { to: '/explorer'; add?: true }
-  | { to: '/home' | '/explorer/sources' | '/explorer/activity' | '/explorer/improve' | '/graph' | '/chat' }
+  | { to: '/home' | '/explorer/sources' | '/explorer/activity' | '/graph' | '/chat' }
   | { settings: SettingsTab; part?: string }
   | { action: 'setup' | 'tour' }
 ) | { article: string };
@@ -51,7 +51,7 @@ export const ARTICLES: Article[] = [
     ] },
     steps: [
       { en: 'Choose {guide.setup}. Add a folder, files or a note, or open {start.exampleDo} and pick one with made-up records.', vi: 'Chọn {guide.setup}. Thêm một thư mục, vài tệp hoặc một ghi chú, hoặc mở {start.exampleDo} rồi chọn một ví dụ có bản ghi tạo sẵn.' },
-      { en: 'To add more later, open {nav.explorer} and choose {data.add}.', vi: 'Để thêm nữa về sau, mở {nav.explorer} và chọn {data.add}.' },
+      { en: 'To add more later, choose {new.title} in the sidebar. It is there on every page.', vi: 'Để thêm nữa về sau, chọn {new.title} trong thanh bên. Nút này có ở mọi trang.' },
       { en: 'Set up a model in {page:models}. Adding, searching and linking by hand work without one.', vi: 'Thiết lập một mô hình trong {page:models}. Thêm, tìm và tự liên kết bản ghi thì không cần mô hình.' },
       { en: 'Open {chat.title} and ask a question about your records.', vi: 'Mở {chat.title} và hỏi về các bản ghi của bạn.' },
     ],
@@ -107,7 +107,7 @@ export const ARTICLES: Article[] = [
     ] },
     steps: [
       { en: 'Open {page:models}. Under {models.sources}, choose LM Studio or Ollama and install or start it there.', vi: 'Mở {page:models}. Trong mục {models.sources}, chọn LM Studio hoặc Ollama rồi cài hoặc khởi động ở đó.' },
-      { en: 'Choose {models.back}. Under {models.picks}, choose {models.setUp} beside a suggested model. Lumen shows its size and whether it fits.', vi: 'Chọn {models.back}. Trong mục {models.picks}, chọn {models.setUp} cạnh một mô hình được gợi ý. Lumen cho biết kích thước và máy có chạy được không.' },
+      { en: 'Choose {models.back}. Under {models.picks}, choose {local.downloadAction} beside a suggested model. Your first model is used right away. For a later one, choose {local.useAction} after the download. Lumen shows its size and whether it runs well.', vi: 'Chọn {models.back}. Trong mục {models.picks}, chọn {local.downloadAction} cạnh một mô hình được gợi ý. Mô hình đầu tiên được dùng ngay. Với mô hình sau, hãy chọn {local.useAction} khi tải xong. Lumen cho biết kích thước và máy có chạy tốt không.' },
       { en: 'Under {models.inUse}, check which model is chosen for {settings.defaultGenerate} and {settings.defaultAsk}. The lightning button tests it.', vi: 'Trong mục {models.inUse}, xem mô hình nào được chọn cho {settings.defaultGenerate} và {settings.defaultAsk}. Nút tia chớp để chạy thử.' },
       { en: 'To find records by meaning, choose a model for {models.findRelated}. With a model on this computer, Lumen then prepares your records by itself.', vi: 'Để tìm bản ghi theo ý nghĩa, chọn mô hình cho {models.findRelated}. Nếu mô hình ở trên máy này, Lumen sẽ tự chuẩn bị các bản ghi.' },
     ],
@@ -154,13 +154,14 @@ export const ARTICLES: Article[] = [
       { icon: 'record', label: { en: 'Record', vi: 'Bản ghi' } },
     ] },
     steps: [
-      { en: 'Open {nav.explorer} and choose {data.add}, or drop files anywhere on the page.', vi: 'Mở {nav.explorer} và chọn {data.add}, hoặc thả tệp vào bất cứ đâu trên trang.' },
+      { en: 'Choose {new.title} on any page or {data.add} in {nav.explorer}. You can also drop files anywhere in {nav.explorer}. With {adding.do} you drop, paste or write it in a chat.', vi: 'Chọn {new.title} ở bất kỳ trang nào hoặc {data.add} trong {nav.explorer}. Bạn cũng có thể thả tệp vào bất cứ đâu trong {nav.explorer}. Với {adding.do}, bạn thả, dán hoặc viết trong cuộc trò chuyện.' },
       { en: 'Choose the dataset the records belong in.', vi: 'Chọn bộ dữ liệu sẽ chứa các bản ghi.' },
       { en: 'Check what Lumen filled in, then choose {data.accept} or {data.discard}. The original is kept either way.', vi: 'Xem lại những gì Lumen đã điền, rồi chọn {data.accept} hoặc {data.discard}. Bản gốc luôn được giữ.' },
     ],
     points: [
       { en: 'Lumen reads PDF, Word, Excel, PowerPoint, CSV, JSON, web pages, Markdown and text, up to 20 MB each.', vi: 'Lumen đọc được PDF, Word, Excel, PowerPoint, CSV, JSON, trang web, Markdown và văn bản, mỗi tệp tối đa 20 MB.' },
       { en: 'For a whole folder, open {auto.sources} in {nav.explorer} and choose {auto.addFolder}. Its page shows what was read, what was left out and why. New and changed files are read while Lumen is open.', vi: 'Với cả thư mục, mở {auto.sources} trong {nav.explorer} rồi chọn {auto.addFolder}. Trang của thư mục cho biết tệp nào đã đọc, tệp nào bị bỏ qua và vì sao. Tệp mới và tệp đã sửa được đọc khi Lumen đang mở.' },
+      { en: 'A file that you rename or move inside a connected folder keeps its record when Lumen is sure that it is the same file. A name that only adds to the old one, such as “report” to “report final”, may be a copy, so that file gets a new record. In a zip, or when a file goes to another connected folder, it gets a new record.', vi: 'Tệp được đổi tên hoặc chuyển chỗ bên trong một thư mục đã kết nối vẫn giữ bản ghi của nó khi Lumen chắc chắn đó là cùng một tệp. Nếu tên mới chỉ thêm chữ vào tên cũ, ví dụ “báo cáo” thành “báo cáo cuối”, đó có thể là một bản sao nên tệp sẽ có bản ghi mới. Trong tệp zip, hoặc khi tệp được chuyển sang một thư mục đã kết nối khác, tệp sẽ có bản ghi mới.' },
       { en: 'From a folder, Lumen keeps the first 20,000 characters of each file and marks the ones it cut. It skips pictures and sound.', vi: 'Với thư mục, Lumen giữ 20.000 ký tự đầu của mỗi tệp và đánh dấu tệp bị cắt. Hình ảnh và âm thanh được bỏ qua.' },
       { en: 'Your own files are never changed.', vi: 'Tệp của bạn không bao giờ bị thay đổi.' },
     ],
@@ -252,11 +253,11 @@ export const ARTICLES: Article[] = [
       { en: '{auto.pause} and {auto.run} are at the top of {nav.explorer}.', vi: '{auto.pause} và {auto.run} nằm ở đầu trang {nav.explorer}.' },
       { en: 'It starts with {auto.level.ask}: no suggested link is made without your yes.', vi: 'Lúc đầu là {auto.level.ask}: không liên kết gợi ý nào được tạo khi bạn chưa đồng ý.' },
       { en: '{auto.set.ai} is off until you turn it on. With a cloud model, it sends parts of your records and may cost money.', vi: '{auto.set.ai} đang tắt cho đến khi bạn bật. Với mô hình đám mây, một phần bản ghi được gửi đi và có thể tốn tiền.' },
-      { en: '{improve.tab} in {nav.explorer} shows what waits for your answer and which links Lumen made by itself, with the reason. You can undo one link or a whole run.', vi: '{improve.tab} trong {nav.explorer} cho biết mục nào đang chờ bạn trả lời và liên kết nào Lumen đã tự tạo, kèm lý do. Bạn có thể hoàn tác một liên kết hoặc cả lần chạy.' },
-      { en: '{auto.set.dailyUsd} stops cloud models in the background until tomorrow once they have cost that much in this project. A model on this computer goes on, and so does what you ask yourself.', vi: '{auto.set.dailyUsd} dừng các mô hình đám mây chạy nền đến ngày mai khi chi phí trong dự án này đạt mức đó. Mô hình trên máy này và những gì bạn tự hỏi vẫn tiếp tục.' },
+      { en: '{ex.activity} in {nav.explorer} starts with what waits for your answer. Below it is what Lumen did, with the reason for each link it made. You can undo one link or a whole run.', vi: '{ex.activity} trong {nav.explorer} bắt đầu bằng những mục đang chờ bạn trả lời. Bên dưới là những gì Lumen đã làm, kèm lý do của từng liên kết đã tạo. Bạn có thể hoàn tác một liên kết hoặc cả lần chạy.' },
+      { en: '{auto.set.dailyUsd} stops cloud models in the background until tomorrow once they have cost that much in this project. It also counts and stops the requests that {chatChange.setting} makes after your messages. A model on this computer goes on, and so does what you ask yourself.', vi: '{auto.set.dailyUsd} dừng các mô hình đám mây chạy nền đến ngày mai khi chi phí trong dự án này đạt mức đó. Mức này cũng tính và dừng các yêu cầu mà {chatChange.setting} gửi sau tin nhắn của bạn. Mô hình trên máy này và những gì bạn tự hỏi vẫn tiếp tục.' },
       { en: 'Records you edited or deleted are not overwritten.', vi: 'Bản ghi bạn đã sửa hoặc xóa không bị ghi đè.' },
     ],
-    links: [{ label: 'settings.tab.autopilot', settings: 'autopilot' }, { label: 'improve.tab', to: '/explorer/improve' }, { label: 'auto.sources', to: '/explorer/sources' }, { label: 'ex.activity', to: '/explorer/activity' }],
+    links: [{ label: 'settings.tab.autopilot', settings: 'autopilot' }, { label: 'auto.sources', to: '/explorer/sources' }, { label: 'ex.activity', to: '/explorer/activity' }],
   },
   {
     id: 'privacy', icon: 'privacy',
@@ -294,6 +295,7 @@ export const ARTICLES: Article[] = [
     points: [
       { en: 'Costs are estimates from public prices. Your provider’s bill is what counts.', vi: 'Chi phí được ước tính theo giá công khai. Hóa đơn của nhà cung cấp mới là con số đúng.' },
       { en: 'Models on this computer cost nothing per question.', vi: 'Mô hình trên máy này không tốn tiền cho mỗi câu hỏi.' },
+      { en: 'With a cloud model, the quick first reply in a chat is one more small paid request for your question. It is made from the question alone, without your records.', vi: 'Với mô hình đám mây, phản hồi nhanh ban đầu trong cuộc trò chuyện là thêm một yêu cầu nhỏ có tính phí cho câu hỏi của bạn. Tin này chỉ dựa vào câu hỏi, không dùng bản ghi của bạn.' },
       { en: '{insights.tab.storage} shows what takes up space. {insights.tab.health} shows what needs a look.', vi: '{insights.tab.storage} cho biết thứ gì chiếm chỗ. {insights.tab.health} cho biết điều gì cần xem lại.' },
     ],
     links: [

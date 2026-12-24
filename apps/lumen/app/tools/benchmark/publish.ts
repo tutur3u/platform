@@ -37,17 +37,25 @@ export function resultOf(state: RunState, set: Pick<TestSet, 'cases' | 'hash'>):
   return figuresOf(state);
 }
 
+/** One digit a question, in the order of their ids. Undefined when a digit cannot hold how often each was asked. */
+function marksIn({ plan, answers }: RunState): string | undefined {
+  if (plan.runs > 9) return;
+  const times = new Map<string, number>();
+  for (const { key, verdict } of answers.values()) { const id = key.slice(0, key.lastIndexOf('#')); times.set(id, (times.get(id) ?? 0) + Number(verdict === 'right')); }
+  return [...times].sort(([a], [b]) => a < b ? -1 : 1).map(([, right]) => right).join('');
+}
+
 /** Everything a result says about a finished test, worked out from its saved answers alone. */
 function figuresOf(state: RunState): BenchmarkResult {
   const { plan, answers, speeds, memory } = state;
   const { right, wrong, failed } = progressOf(state);
   const all = [...answers.values()];
   const costs = all.map(({ cost }) => cost);
-  const answered = right + wrong > 0;
+  const answered = right + wrong > 0, marks = marksIn(state);
   return {
     id: plan.id, date: dayOf(all.map(({ at }) => at).sort().at(-1)!), model: plan.model, engine: plan.engine, settings: plan.settings, computer: plan.computer,
     lumenVersion: plan.lumenVersion, promptVersion: plan.promptVersion, skill: plan.skill && { name: plan.skill.name, version: plan.skill.version },
-    language: plan.language, testSet: plan.testSet.version, cases: plan.testSet.cases, runs: plan.runs, right, wrong, failed,
+    language: plan.language, testSet: plan.testSet.version, cases: plan.testSet.cases, runs: plan.runs, right, wrong, failed, ...(marks ? { marks } : {}),
     firstWordSeconds: answered ? digits(middle(all.map(({ firstWordSeconds }) => firstWordSeconds)), 2) : null,
     tokensPerSecond: answered ? digits(middle([...speeds.values()].map(({ tokensPerSecond }) => tokensPerSecond)), 1) : null,
     memory: plan.model.open ? memory : { loadBytes: null, peakBytes: null },
@@ -62,7 +70,9 @@ function figuresOf(state: RunState): BenchmarkResult {
 export function changedSince(result: BenchmarkResult, state: RunState): string[] {
   if (result.record !== state.digest) return ['record'];
   const saved = JSON.parse(JSON.stringify(figuresOf(state))) as BenchmarkResult;
-  return (Object.keys({ ...saved, ...result }) as (keyof BenchmarkResult)[]).filter((name) => !isDeepStrictEqual(result[name], saved[name]));
+  return (Object.keys({ ...saved, ...result }) as (keyof BenchmarkResult)[]).filter((name) => !isDeepStrictEqual(result[name], saved[name])
+    // The first results were published before a result held these.
+    && !(name === 'marks' && result.marks === undefined));
 }
 
 /** Adds one result. The whole file is checked again, and nothing already in it may change. */

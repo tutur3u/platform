@@ -6,8 +6,9 @@ import { DIRECT_HISTORY_MIGRATION } from '../data/direct-history-migration';
 import { LEARNING_MIGRATION, CONSENT_MIGRATION } from '../learning/migration';
 import { PLAN_MIGRATION } from '../plans/migration';
 import { Database } from 'bun:sqlite';
-import { chmodSync } from 'node:fs';
+import { chmodSync, rmSync } from 'node:fs';
 import { AUDIT_MIGRATION } from '../audit/migration';
+import { hasTwin } from './upgrade-backup';
 import { RAW_MIGRATION } from '../data/raw-migration';
 import { HISTORY_MIGRATION } from '../data/history-migration';
 import { CHAT_MIGRATION } from '../chat/migration';
@@ -139,7 +140,7 @@ function writeAhead(db: Database) {
   }
 }
 
-export function openDatabase(path: string, onMigration?: (from: number, to: number) => void, beforeMigration?: () => void) {
+export function openDatabase(path: string, onMigration?: (from: number, to: number) => void, beforeMigration?: () => string | null | void) {
   const db = new Database(path, { create: true, strict: true });
   if (path !== ':memory:' && process.platform !== 'win32') chmodSync(path, 0o600);
   // First of all, so opening waits too while another process starts or closes with this file.
@@ -165,31 +166,54 @@ export function openDatabase(path: string, onMigration?: (from: number, to: numb
   return db;
 }
 
-function migrate(db: Database, beforeMigration?: () => void) {
+function migrate(db: Database, beforeMigration?: () => string | null | void) {
   const saved = () => {
     const { user_version: version } = db.query('PRAGMA user_version').get() as { user_version: number };
     if (version > MIGRATIONS.length) throw new LumenError('database_too_new', 500, 'Update Lumen to open this database');
     return version;
   };
   const current = saved();
-  if (current > 0 && current < MIGRATIONS.length) beforeMigration?.();
-  for (let version = current; version < MIGRATIONS.length;) {
-    version = db.transaction(() => {
-      // Another Lumen that started at the same moment may have done this step while this one waited.
-      const done = saved();
-      if (done !== version) return done;
-      const sql = MIGRATIONS[version]!;
-      // Some preview databases already contain both consent columns.
-      const applied = sql === CONSENT_MIGRATION && db.query(
-        "SELECT COUNT(*) FROM pragma_table_info('chat_turns') WHERE name IN ('learning_mode','receipt_for') HAVING COUNT(*) = 2"
-      ).get();
-      if (!applied) db.exec(sql);
-      if (version === 3 && current !== 0) {
-        db.run("INSERT OR IGNORE INTO meta (key, value) VALUES ('setting.embeddings.provider', 'off')");
-      }
-      db.run(`PRAGMA user_version = ${version + 1}`);
-      return version + 1;
-    }).immediate();
+  const backup = current > 0 && current < MIGRATIONS.length ? beforeMigration?.() : undefined;
+  try {
+    steps();
+  } catch (error) {
+    // Nothing has changed, so the copy just made holds only what is still here. Kept, there would be one more with every try.
+    // A damaged database or disk is different: the copy may be the only whole one, so it stays unless another one is the same.
+    try {
+      const damaged = /^SQLITE_(?:CORRUPT|NOTADB|IOERR)/.test(String((error as { code?: unknown }).code));
+      if (backup && unchanged() && (!damaged || hasTwin(backup))) rmSync(backup, { force: true });
+    } catch {
+      // One copy too many is no reason to hide why the upgrade failed.
+    }
+    throw error;
   }
   return current;
+
+  function unchanged() {
+    try {
+      return saved() === current;
+    } catch {
+      return false;
+    }
+  }
+  function steps() {
+    for (let version = current; version < MIGRATIONS.length;) {
+      version = db.transaction(() => {
+        // Another Lumen that started at the same moment may have done this step while this one waited.
+        const done = saved();
+        if (done !== version) return done;
+        const sql = MIGRATIONS[version]!;
+        // Some preview databases already contain both consent columns.
+        const applied = sql === CONSENT_MIGRATION && db.query(
+          "SELECT COUNT(*) FROM pragma_table_info('chat_turns') WHERE name IN ('learning_mode','receipt_for') HAVING COUNT(*) = 2"
+        ).get();
+        if (!applied) db.exec(sql);
+        if (version === 3 && current !== 0) {
+          db.run("INSERT OR IGNORE INTO meta (key, value) VALUES ('setting.embeddings.provider', 'off')");
+        }
+        db.run(`PRAGMA user_version = ${version + 1}`);
+        return version + 1;
+      }).immediate();
+    }
+  }
 }

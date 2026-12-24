@@ -8,6 +8,7 @@ import { localToday } from '../domain/repeat-records';
 import type { Store } from '../db/store';
 import { occurrences } from '../guidance/repeats';
 import type { Route } from './router';
+import { returning } from '../secrets/hidden';
 
 function valid<T extends z.ZodType>(schema: T, value: unknown): z.infer<T> {
   const result = schema.safeParse(value);
@@ -57,8 +58,8 @@ export function guidanceRoutes(guidance: GuidanceService, store: Store): Route[]
       const data = input.do === 'set' && input.field === 'done' && input.value === true ? store.getRecord(input.record).data : null;
       return { undo, next: data && data.done !== true ? data.due_date : null };
     } },
-    { method: 'POST', path: `${path}/undo`, bodyLimit: 16_384, handle: ({ params, body }) => {
-      guidance.undo(params.id!, valid(undoSchema, body));
+    { method: 'POST', path: `${path}/undo`, bodyLimit: 16_384, handle: ({ params, query, body }) => {
+      returning(query, () => guidance.undo(params.id!, valid(undoSchema, body)));
       return { ok: true };
     } },
   ];

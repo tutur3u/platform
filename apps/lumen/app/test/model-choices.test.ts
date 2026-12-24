@@ -231,10 +231,10 @@ test('a record read by itself is not sent once questions moved to another model 
   await app.secrets.set('google', canaryKey());
   // Nothing runs by itself before the key was used once.
   await app.secrets.get('google');
-  app.mind.configure({ ai: true });
   const save = (values: object) => call('PUT', '/api/settings', { values });
   const cloud = { 'default.ask.provider': 'google', 'default.ask.model': FLASH.model };
-  await save({ 'default.suggest.provider': 'google', 'default.suggest.model': FLASH.model });
+  await save({ ...cloud, 'default.suggest.provider': 'google', 'default.suggest.model': FLASH.model });
+  app.mind.configure({ ai: true });
   // What the real request does once its key is there.
   let key: () => unknown = () => {};
   (app.generation as unknown as { workspaceText: unknown }).workspaceText = async ({ provider, model, still }: FinderModel & { still: () => void }) => {

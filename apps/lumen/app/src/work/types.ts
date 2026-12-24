@@ -1,4 +1,4 @@
-export const WORK_KINDS = ['read', 'add', 'connect', 'compare', 'summary', 'mind', 'index', 'model', 'speech'] as const;
+export const WORK_KINDS = ['read', 'add', 'connect', 'compare', 'summary', 'questions', 'mind', 'index', 'model', 'speech'] as const;
 /** What kind of work it is. A new one needs its words `work.kind.…` in both languages. */
 export type WorkKind = (typeof WORK_KINDS)[number];
 /** working: it goes on now. paused: the person stopped it for a while. waiting: it goes on by itself, or once `why` is settled. attention: it cannot go on without the person. */
@@ -31,13 +31,17 @@ export interface WorkJob {
   /** What the person can do with it now. */
   can?: WorkAction[];
 }
+/** The job of the model that reads by itself. Stop switches that off for the project, so that nothing begins again. */
+export const THINK = 'think';
 /** Reasons to wait that are no errors. */
-export const WAITS = ['turn', 'soon', 'needs_model', 'needs_key', 'limit'] as const;
+export const WAITS = ['turn', 'soon', 'needs_model', 'ask', 'needs_key', 'limit'] as const;
 
 export interface WorkSource {
   /** Every open window asks for this about once a second while something runs, so it reads no file and asks no model. */
   jobs: () => WorkJob[];
   act?: (id: string, action: WorkAction) => void;
+  /** What holds even when the job has just ended or changed. */
+  always?: (id: string, action: WorkAction) => boolean;
 }
 
 /** Files of all folders, zips and additions together. */

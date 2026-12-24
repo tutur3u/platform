@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import { XLSX } from '../src/data/document-parse';
 import { extractDocument, readApart } from '../src/data/text-extract';
 import { csvTable, decodeText, separatorOf } from '../src/previews/csv';
-import { lookOf } from '../src/previews/read-table';
 import { TABLE_LIMITS, type TablePreview } from '../src/previews/table-types';
 import { arrange, cellWriter, columnWidth } from '../src/ui/lib/table-order';
 import { datedWorkbook, workbook } from './office-files';
@@ -34,6 +33,10 @@ describe('a CSV file as a table', () => {
     expect(rows).toEqual([['001', '2026', '10001', '0901234567', '1.250.000'], ['002', '2025', '10002', '0907654321', '900']]);
   });
 
+  test('round prices of one length get separators, and numbers of orders of one length do not', () => {
+    expect(shown('price,order\n100000,100201\n250000,100202').rows).toEqual([['100,000', '100201'], ['250,000', '100202']]);
+  });
+
   test('a day is read as one only when it can be only one', () => {
     expect(shown('when\n2026-12-23\n2026-01-02').rows).toEqual([['23 Dec 2026'], ['2 Jan 2026']]);
     expect(shown('when\n23/12/2026\n02/01/2026').rows).toEqual([['23 Dec 2026'], ['2 Jan 2026']]);
@@ -51,6 +54,11 @@ describe('a CSV file as a table', () => {
     const sheet = csvTable(`a,b,c\n${'word-long,x,y\n'.repeat(10)}`, { limits });
     expect(sheet).toMatchObject({ total: 10, moreColumns: 1 });
     expect(sheet.rows).toEqual(Array.from({ length: 3 }, () => ['word…', 'x']));
+    // Each cell that goes on in the file is named, by its row there.
+    expect(sheet.cut).toEqual([[2, 0], [3, 0], [4, 0]]);
+    const long = csvTable(`name,note\nLamp,${'x'.repeat(32_767)}\nOven,${'y'.repeat(32_768)}`);
+    expect([long.cut, long.rows[0]![1]!, long.rows[1]![1]]).toEqual([[[3, 1]], 'x'.repeat(32_767), `${'y'.repeat(32_767)}…`]);
+    expect(shown('a,b\n1,2').sheet).not.toHaveProperty('cut');
     expect(csvTable('')).toMatchObject({ total: 0, rows: [], columns: [] });
     // One long row makes every other one as long, and those cells count, too.
     const wide = csvTable(`${'a,'.repeat(9)}a\n${'x\n'.repeat(50)}`, { limits: { ...TABLE_LIMITS, cells: 200 } });
@@ -77,7 +85,7 @@ test('rows are filtered with or without accents, and sorted as numbers, days and
 });
 
 test('numbers of a workbook look as Excel writes them', () => {
-  const look = (format: string, value = 1234.5) => { const { scale, ...rest } = lookOf(format, value); return cellWriter([rest], 'en')([value * scale, 0], false); };
+  const look = (format: string, value = 1234.5) => cellWriter([{ format }], 'en')([value, 0], false);
   expect([look('#,##0.00'), look('0'), look('General'), look('0.0%', 0.125), look('"$"#,##0'), look('#,##0 "kg"'), look('[$€-407]#,##0.00'), look('#,##0\\ "₫"'), look('[Red]0.0;[Blue]0.0', -2.5)])
     .toEqual(['1,234.50', '1235', '1234.5', '12.5%', '$1,235', '1,235 kg', '€1,234.50', '1,235 ₫', '-2.5']);
 });
@@ -88,11 +96,35 @@ test('an Excel file becomes sheets with names, days and row numbers, apart from 
   const { sheets, more } = await readApart<TablePreview>(Buffer.from(file), 'table:xlsx');
   expect(more).toBe(0);
   expect(sheets).toEqual([{ name: 'Costs', columns: [{ name: 'Item', kind: 'text' }, { name: 'Price', kind: 'number' }], above: ['Costs of the kitchen'], at: [4, 6], total: 2, moreColumns: 0,
-    looks: [{ before: '', after: '', digits: 0, grouped: false }, { before: '', after: '', digits: 1, grouped: false }], rows: [['Oven', [1200, 0]], ['Lamp', [35.5, 1]]] }]);
+    looks: [{ format: '' }], rows: [['Oven', [1200, 0]], ['Lamp', [35.5, 0]]] }]);
   const dated = await readApart<TablePreview>(Buffer.from(datedWorkbook([[46379, 'dd/mm/yyyy'], [46380, 'dd/mm/yyyy']])), 'table:xlsx');
   expect(dated.sheets[0]).toMatchObject({ columns: [{ name: 'A', kind: 'date' }], rows: [['2026-12-23'], ['2026-12-24']] });
+  // A format can write days for some numbers and an amount for others.
+  const mixed = await readApart<TablePreview>(Buffer.from(datedWorkbook([[46379, '[>1000]yyyy-mm-dd;0.00'], [7.5, '[>1000]yyyy-mm-dd;0.00'], [12, '0.00;yyyy-mm-dd'], [12, '0 \\k\\m']])), 'table:xlsx');
+  expect(mixed.sheets[0]!.rows).toEqual([['2026-12-23'], [[7.5, 0]], [[12, 1]], [[12, 2]]]);
+  const write = cellWriter(mixed.sheets[0]!.looks, 'en');
+  expect(mixed.sheets[0]!.rows.map(([cell]) => write(cell!, false))).toEqual(['2026-12-23', '7.50', '12.00', '12 km']);
   // The text for search stays what it was.
   expect((await extractDocument(Buffer.from(file), XLSX)).text).toContain('Oven\t1200');
+}, 30_000);
+
+test('a sheet without names keeps every row, and only a title stands above the names', async () => {
+  const sheet = async (...rows: (string | number)[][]) => {
+    const xml = rows.map((cells, at) => `<row r="${at + 1}">${cells.map((cell, column) => {
+      const place = `${'ABCD'[column]}${at + 1}`;
+      return typeof cell === 'number' ? `<c r="${place}"><v>${cell}</v></c>` : cell && `<c r="${place}" t="inlineStr"><is><t>${cell}</t></is></c>`;
+    }).join('')}</row>`).join('');
+    const { columns, above, at } = (await readApart<TablePreview>(Buffer.from(workbook('A1', 1, '', xml)), 'table:xlsx')).sheets[0]!;
+    return { names: columns.map(({ name }) => name), above, at };
+  };
+  // A row of words between or below the numbers is data, too.
+  expect(await sheet(['Lamp', 5], ['Oven', 3], ['Shelf', 'none left'], ['Table', 2])).toEqual({ names: ['A', 'B'], above: [], at: [1, 2, 3, 4] });
+  expect(await sheet([5], [3], ['Sum'], [8])).toEqual({ names: ['A'], above: [], at: [1, 2, 3, 4] });
+  expect(await sheet(['Lamp', 5], ['Oven', 'broken'], ['Shelf', 4, 'red'], ['Table', 2, 'blue'], ['Chair', 1, 'green'])).toEqual({ names: ['A', 'B', 'C'], above: [], at: [1, 2, 3, 4, 5] });
+  expect(await sheet(['09:30'], ['12:00'], [4])).toEqual({ names: ['A'], above: [], at: [1, 2, 3] });
+  // Lines about the table may hold a number or a day. Names may be times, as in a timetable.
+  expect(await sheet(['Stock'], ['Year', 2026], ['Item', 'Price', 'Left'], ['Lamp', 5, 1], ['Oven', 3, 2])).toEqual({ names: ['Item', 'Price', 'Left'], above: ['Stock', 'Year · 2026'], at: [4, 5] });
+  expect(await sheet(['Room', '09:00', '10:00'], ['Blue', 4, 2], ['Red', 3, 1])).toEqual({ names: ['Room', '09:00', '10:00'], above: [], at: [2, 3] });
 }, 30_000);
 
 test('a damaged workbook and one that is too heavy are refused, and Lumen goes on', async () => {

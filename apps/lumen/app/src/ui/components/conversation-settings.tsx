@@ -7,6 +7,7 @@ import {
 } from './conversation-preferences';
 import { ChatChangesSetting } from './chat-changes-setting';
 import { MemoryLink } from './learning-settings';
+import { OpeningSetting } from './opening-setting';
 import { PageSetting } from './page-chip';
 import { IconChoices, More, Setting } from './setting-parts';
 import { SettingsSection, showPart } from './settings-section';
@@ -42,6 +43,7 @@ export function ConversationSettings({ part }: { part?: string }) {
           </SelectContent>
         </Select>
       </Setting>
+      <OpeningSetting />
       <PageSetting />
       <MemoryLink />
       <ChatChangesSetting />

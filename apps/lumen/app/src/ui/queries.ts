@@ -70,6 +70,7 @@ export function useInvalidate() {
       client.invalidateQueries({ queryKey: ['relationship-history'] }),
       client.invalidateQueries({ queryKey: ['guide-setup'] }),
       client.invalidateQueries({ queryKey: ['mind', 'explorer'] }),
+      client.invalidateQueries({ queryKey: ['mind', 'improve', 'summary'] }),
     ]);
 }
 

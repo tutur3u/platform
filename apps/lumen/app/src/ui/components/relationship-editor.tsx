@@ -1,20 +1,18 @@
-import { Loading } from './loading';
-import { useDebouncedValue } from '@tanstack/react-pacer';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { Link2, MessageSquare, Plus, X } from '@tuturuuu/icons/lucide';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@tuturuuu/ui/command';
 import { Input } from '@tuturuuu/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
 import { toast } from '@tuturuuu/ui/sonner';
 import { type FormEvent, useId, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
-import { incomingLabel } from '../lib/link-words';
-import { type RecordRelationship, relationshipApi, relationshipsQuery, useInvalidateLinks } from '../learning-api';
-import { titlesQuery } from '../queries';
+import { type RecordRelationship, relationshipApi, relationshipsQuery, useIncomingLabel, useInvalidateLinks } from '../learning-api';
+import { useRelationshipWords } from '../lib/relationship-words';
 import type { LinkedRecord } from '../types';
+import { RecordSearch } from './record-search';
+import { SuggestInput } from './suggest-input';
 
 const FILTER_FROM = 8;
 
@@ -150,6 +148,7 @@ function RelationshipChip({
   const { t } = useI18n();
   const [editing, setEditing] = useState(false);
   const [label, setLabel] = useState(item.label);
+  const incomingLabel = useIncomingLabel();
   const name = item.record.title || t('records.untitled');
   const incoming = item.direction === 'in';
   const open = <button type="button" className="max-w-48 truncate" onClick={onOpen}>{name}</button>;
@@ -223,27 +222,21 @@ export function AddRelationship({ exclude, onLink, text }: { exclude: string; te
   const [typed, setTyped] = useState('');
   const [label, setLabel] = useState('');
   const [target, setTarget] = useState<LinkedRecord | null>(null);
-  const [search] = useDebouncedValue(typed, { wait: 150 });
-  const options = useQuery({ ...titlesQuery(search, undefined, 30), enabled: open });
-  const reset = (next: boolean) => {
-    setOpen(next);
-    if (!next) {
-      setTarget(null);
-      setLabel('');
-      setTyped('');
-    }
-  };
+  const words = useRelationshipWords(open);
   const submit = (event: FormEvent) => {
     // The popover renders in a portal, but React still bubbles its submit to the record form.
     event.preventDefault();
     event.stopPropagation();
     if (!target) return;
     onLink(target, label.trim());
-    reset(false);
+    setOpen(false);
+    setTarget(null);
+    setLabel('');
+    setTyped('');
   };
 
   return (
-    <Popover open={open} onOpenChange={reset}>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button type="button" variant="outline" size="sm" className="h-7">
           <Plus aria-hidden="true" />
@@ -255,12 +248,14 @@ export function AddRelationship({ exclude, onLink, text }: { exclude: string; te
           <form className="space-y-2 p-3" onSubmit={submit}>
             <Badge variant="secondary" className="max-w-full truncate">{target.title || t('records.untitled')}</Badge>
             <label htmlFor={`${ids}-label`} className="block font-medium text-xs">{t('relationships.label')}</label>
-            <Input
+            <SuggestInput
               id={`${ids}-label`}
               autoFocus
+              options={words}
               value={label}
               maxLength={60}
-              onChange={(event) => setLabel(event.target.value)}
+              onValueChange={setLabel}
+              aria-label={t('relationships.label')}
               placeholder={t('relationships.labelPlaceholder')}
             />
             <div className="flex justify-end gap-2">
@@ -269,19 +264,7 @@ export function AddRelationship({ exclude, onLink, text }: { exclude: string; te
             </div>
           </form>
         ) : (
-          <Command label={t('relationships.search')} shouldFilter={false}>
-            <CommandInput placeholder={t('app.find')} value={typed} onValueChange={setTyped} />
-            <CommandList>
-              <CommandEmpty>{options.isLoading ? <Loading live={false} className="px-3" /> : t('relationships.none')}</CommandEmpty>
-              <CommandGroup>
-                {(options.data ?? []).filter((item) => item.id !== exclude).map((item) => (
-                  <CommandItem key={item.id} value={item.id} onSelect={() => setTarget(item)}>
-                    <span className="truncate">{item.title || t('records.untitled')}</span>
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            </CommandList>
-          </Command>
+          <RecordSearch label={t('relationships.search')} exclude={exclude} typed={typed} onTyped={setTyped} onPick={setTarget} onUndone={(id) => setTarget((now) => now?.id === id ? null : now)} />
         )}
       </PopoverContent>
     </Popover>

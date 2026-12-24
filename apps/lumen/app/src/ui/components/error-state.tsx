@@ -4,6 +4,7 @@ import { CatchBoundary } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { useI18n } from '../i18n';
 import { fileMissing } from '../lib/load-pages';
+import { closeNew, useNew } from '../new-things';
 import { useSettingsNavigation } from '../settings-navigation';
 
 const reload = () => window.location.reload();
@@ -33,14 +34,32 @@ export function SettingsBoundary({ children }: { children: ReactNode }) {
   return <CatchBoundary getResetKey={() => tab ?? ''} errorComponent={SettingsMissing}>{children}</CatchBoundary>;
 }
 
+/** The same for what is being made over a page. */
+export function NewBoundary({ children }: { children: ReactNode }) {
+  const { thing } = useNew();
+  return <CatchBoundary getResetKey={() => thing?.kind ?? ''} errorComponent={NewMissing}>{children}</CatchBoundary>;
+}
+
+function NewMissing({ error }: { error: unknown }) {
+  const { t } = useI18n();
+  const { thing } = useNew();
+  if (!fileMissing(error)) throw error;
+  return <PagesMissingDialog title={t('new.title')} open={Boolean(thing)} close={closeNew} />;
+}
+
 function SettingsMissing({ error }: { error: unknown }) {
   const { t } = useI18n();
   const { tab, close } = useSettingsNavigation();
   if (!fileMissing(error)) throw error;
+  return <PagesMissingDialog title={t('nav.settings')} open={Boolean(tab)} close={close} />;
+}
+
+function PagesMissingDialog({ title, open, close }: { title: string; open: boolean; close: () => void }) {
+  const { t } = useI18n();
   return (
-    <Dialog open={Boolean(tab)} onOpenChange={(open) => { if (!open) close(); }}>
+    <Dialog open={open} onOpenChange={(next) => { if (!next) close(); }}>
       <DialogContent className="max-w-sm">
-        <DialogTitle>{t('nav.settings')}</DialogTitle>
+        <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{t('app.pagesMissing')}</DialogDescription>
         <Button onClick={reload}>{t('app.reload')}</Button>
       </DialogContent>

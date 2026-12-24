@@ -5,18 +5,17 @@ import { ApiError } from '../../api';
 import { pictureUrl } from '../../chat-files';
 import { useI18n } from '../../i18n';
 import { extensionOf } from '../../lib/file-tree';
-import { sampleBytesQuery, sampleTable, sampleTextQuery } from '../../samples-api';
+import { sampleBytes, sampleBytesQuery, sampleTable, sampleTextQuery } from '../../samples-api';
 import { FileNote, FileText } from '../files/file-preview';
 import { SavedTable } from '../files/file-table';
+import { PdfView } from '../files/pdf-view';
 import { PictureView } from '../files/picture-view';
 
 const PICTURES = new Set(['png', 'jpg', 'jpeg', 'webp']);
 const VIDEOS: Record<string, string> = { mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' };
 const SOUNDS: Record<string, string> = { mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', flac: 'audio/flac' };
 /** Drawn as words alone, although the file looks different. */
-const WORDS_ONLY = new Set(['docx', 'pptx', 'pdf', 'html']);
-/** A dialog hears Escape before its search field does. The first one empties the search, the next one closes the dialog. */
-export const searchFirst = (event: KeyboardEvent) => { if (event.target instanceof HTMLInputElement && event.target.type === 'search' && event.target.value) event.preventDefault(); };
+const WORDS_ONLY = new Set(['docx', 'pptx', 'html']);
 export const nameOf = (path: string) => path.split('/').at(-1)!;
 export const pictured = (path: string) => PICTURES.has(extensionOf(path));
 export const filmed = (path: string) => extensionOf(path) in VIDEOS;
@@ -27,6 +26,7 @@ export function PackFile({ pack, path }: { pack: string; path: string }) {
   const name = nameOf(path);
   const type = extensionOf(path);
   if (tableKind(name)) return <SavedTable address={sampleTable(pack, path)} name={name} words={<Words pack={pack} path={path} />} />;
+  if (type === 'pdf') return <PdfView load={() => sampleBytes(pack, path)} name={name} words={<Words pack={pack} path={path} />} />;
   if (pictured(path)) return <Picture pack={pack} path={path} />;
   if (type in VIDEOS || type in SOUNDS) return <Player pack={pack} path={path} />;
   return <Words pack={pack} path={path} />;

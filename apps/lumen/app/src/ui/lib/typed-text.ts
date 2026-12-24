@@ -21,5 +21,8 @@ export function addWritten(before: string, words: string) {
   return after;
 }
 
-/** Whether a person typed exactly this. A text that is not known counts as not typed. */
+/** The words of a dictation that were put into the field, where they can be read before anything is sent. They are the person's own, like typed ones. */
+export function followSpeech(before: string, after: string) { followTyping(before, after, 'insertText'); }
+
+/** Whether a person typed or dictated exactly this. A text that is not known counts as not typed. */
 export const wasTyped = (text: string) => [...texts].some((each) => each.trim() === text.trim());

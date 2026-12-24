@@ -1,23 +1,17 @@
 import { useHotkey } from '@tanstack/react-hotkeys';
-import { ArrowLeft, ArrowRightLeft, ChevronDown, ChevronUp, Copy, CopyPlus, MoreHorizontal, Sparkles, Trash2, Wand2, Waypoints } from '@tuturuuu/icons/lucide';
+import { ArrowLeft, ArrowRightLeft, ChevronDown, ChevronUp, Copy, CopyPlus, MessageSquarePlus, MoreHorizontal, Sparkles, Trash2, Wand2, Waypoints } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
-import { Label } from '@tuturuuu/ui/label';
-import { toast } from '@tuturuuu/ui/sonner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { type FormEvent, type ReactNode, useEffect, useId, useState } from 'react';
-import { api } from '../api';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
-import { recordDrafts, useRecordDraft } from '../lib/record-drafts';
 import { recordTrail } from '../lib/record-trail';
 import type { useRecordActions } from '../lib/use-record-actions';
-import { useInvalidate } from '../queries';
+import { useNew } from '../new-things';
+import { chatAbout } from '../window-chat';
 import type { Collection, LinkedRecord, StoredRecord } from '../types';
-import { dayOfRecord } from '../../domain/repeat';
-import { listField } from '../../domain/value-lists';
 import { EraseRecord } from './erase-record';
-import { FieldInput } from './field-input';
-import { FrameButtons, FrameDescription, FrameTitle, OVER_TITLE, RecordFrame, useNarrowFrame } from './record-frame';
+import { RecordFrame, useNarrowFrame } from './record-frame';
 import type { GraphSearch } from './graph-view';
 import { RecordView } from './record-view';
 import {
@@ -35,17 +29,15 @@ export interface RecordPanelActions {
 // Opening a record of another collection replaces the panel, and the way back has to outlive that.
 let panels = 0;
 
-/** A record of a dataset over its table, with previous and next in the table's order, or a form for a new one. */
+/** A record of a dataset over its table, with previous and next in the table's order. */
 export function RecordPanel({
   collection,
   record,
-  open,
-  onOpenChange,
+  onClose,
   previous,
   next,
   onNavigate,
   onLinked,
-  onCreated,
   onTag,
   actions,
   recordActions,
@@ -53,16 +45,14 @@ export function RecordPanel({
   extra,
 }: {
   collection: Collection;
-  /** Undefined for a new record. */
+  /** None while the panel is closed. */
   record?: StoredRecord;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  onClose: () => void;
   previous?: string;
   next?: string;
   onNavigate: (id: string) => void;
   /** Opens a connected record. Without it, the record opens in its own collection. */
   onLinked?: (id: string) => void;
-  onCreated: (record: StoredRecord) => void;
   onTag: (tag: string) => void;
   actions: RecordPanelActions;
   recordActions: ReturnType<typeof useRecordActions>;
@@ -75,12 +65,10 @@ export function RecordPanel({
     panels += 1;
     return () => { panels -= 1; queueMicrotask(() => { if (!panels) recordTrail.leave(); }); };
   }, []);
-  const close = () => { recordTrail.clear(); onOpenChange(false); };
+  const close = () => { recordTrail.clear(); onClose(); };
   return (
-    <RecordFrame open={open} onClose={close}>
-      {open && (record
-        ? <OpenRecord key={record.id} {...{ collection, record, previous, next, onNavigate, onLinked, onTag, actions, recordActions, graph, extra }} onClose={close} />
-        : <NewRecord collection={collection} onCreated={onCreated} onClose={close} />)}
+    <RecordFrame open={Boolean(record)} onClose={close}>
+      {record && <OpenRecord key={record.id} {...{ collection, record, previous, next, onNavigate, onLinked, onTag, actions, recordActions, graph, extra }} onClose={close} />}
     </RecordFrame>
   );
 }
@@ -101,9 +89,15 @@ function OpenRecord({ collection, record, previous, next, onNavigate, onLinked, 
   };
   const [erasing, setErasing] = useState(false);
   const [menu, setMenu] = useState(false);
+  const more = useRef<HTMLButtonElement>(null);
+  /** Chosen in the menu, for once the keyboard is back at its button. */
+  const about = useRef(false);
   const narrow = useNarrowFrame();
-  useHotkey('J', () => next && step(next), { enabled: Boolean(next) && !erasing, ignoreInputs: true });
-  useHotkey('K', () => previous && step(previous), { enabled: Boolean(previous) && !erasing, ignoreInputs: true });
+  const { choosing, thing } = useNew();
+  // A form for something new can be open over this record.
+  const making = choosing || Boolean(thing);
+  useHotkey('J', () => next && step(next), { enabled: Boolean(next) && !erasing && !making, ignoreInputs: true });
+  useHotkey('K', () => previous && step(previous), { enabled: Boolean(previous) && !erasing && !making, ignoreInputs: true });
   return <>
     <RecordView record={record} collection={collection} onTag={onTag} origin={extra} notes={showJson && <VisualJson value={record.data} />}
       onOpen={follow}
@@ -126,11 +120,19 @@ function OpenRecord({ collection, record, previous, next, onNavigate, onLinked, 
         )}
         <DropdownMenu open={menu} onOpenChange={setMenu}>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="size-8" aria-label={t('records.actions')}>
+            <Button ref={more} variant="ghost" size="icon" className="size-8" aria-label={t('records.actions')}>
               <MoreHorizontal />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
+          <DropdownMenuContent align="end" className="w-56" onCloseAutoFocus={(event) => {
+            if (!about.current) return;
+            about.current = false;
+            event.preventDefault();
+            more.current?.focus({ preventScroll: true });
+            chatAbout({ type: 'record', id: record.id });
+          }}>
+            <DropdownMenuItem onSelect={() => { about.current = true; }}><MessageSquarePlus />{t('about.do')}</DropdownMenuItem>
+            <DropdownMenuSeparator />
             {graph && narrow && <>
               <DropdownMenuItem onSelect={() => void navigate({ to: '/graph', search: graph })}><Waypoints />{t('ex.showInGraph')}</DropdownMenuItem>
               <DropdownMenuSeparator />
@@ -185,54 +187,6 @@ function OpenRecord({ collection, record, previous, next, onNavigate, onLinked, 
       </>} />
     {erasing && <EraseRecord id={record.id} title={title} onClose={() => setErasing(false)} onErased={onClose} />}
   </>;
-}
-
-function NewRecord({ collection, onCreated, onClose }: { collection: Collection; onCreated: (record: StoredRecord) => void; onClose: () => void }) {
-  const { t, fieldLabel, collectionName, errorMessage } = useI18n();
-  const invalidate = useInvalidate();
-  const formId = useId();
-  const key = `new:${collection.id}`;
-  const { values } = useRecordDraft(key);
-  const [saving, setSaving] = useState(false);
-  const save = async (event: FormEvent) => {
-    event.preventDefault();
-    setSaving(true);
-    try {
-      const created = await api<StoredRecord>(`/api/collections/${collection.id}/records`, { method: 'POST', body: { data: values } });
-      recordDrafts.drop(key);
-      toast.success(t('records.created'));
-      onCreated(created);
-      await invalidate();
-    } catch (error) {
-      toast.error(errorMessage(error));
-    } finally {
-      setSaving(false);
-    }
-  };
-  return (
-    <>
-      <header className="shrink-0 space-y-2 border-b px-5 py-4">
-        <div className="flex items-center gap-1">
-          <div className={`mr-auto min-w-0 ${OVER_TITLE}`}><FrameDescription><span className="truncate">{collectionName(collection)}</span></FrameDescription></div>
-          <FrameButtons />
-        </div>
-        <div className="mx-auto max-w-[48rem]"><FrameTitle>{t('records.add')}</FrameTitle></div>
-      </header>
-      <form id={formId} data-record-scroll="" className="min-h-0 flex-1 overflow-y-auto px-5 py-4" noValidate onSubmit={(event) => void save(event)}><div className="mx-auto max-w-[48rem] space-y-5">
-        {collection.fields.map((field, index) => (
-          <div key={field.key} className={field.type === 'boolean' ? 'flex items-center gap-3' : 'space-y-2'}>
-            <Label htmlFor={listField(collection.id, field.key) ? undefined : `${formId}-${field.key}`} className={field.type === 'boolean' ? 'order-2' : ''}>{fieldLabel(collection, field)}</Label>
-            <FieldInput id={`${formId}-${field.key}`} collection={collection} field={field} day={dayOfRecord(collection.id, values)} required={index === 0 && field.type !== 'boolean'}
-              value={values[field.key] ?? null} onChange={(value) => recordDrafts.type(key, field.key, value, null)} />
-          </div>
-        ))}
-      </div></form>
-      <footer className="flex shrink-0 justify-end gap-2 border-t px-5 py-3">
-        <Button type="button" variant="outline" onClick={onClose}>{t('app.close')}</Button>
-        <Button type="submit" form={formId} disabled={saving}>{t('app.save')}</Button>
-      </footer>
-    </>
-  );
 }
 
 function NavButton({

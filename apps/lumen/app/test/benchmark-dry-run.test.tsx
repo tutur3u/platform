@@ -151,8 +151,8 @@ test.skipIf(process.platform !== 'darwin')('a paid and an open model, from the f
   // A changed figure is noticed before anything is added to it, and a lost ledger does not start at zero again.
   const good = readFileSync(results, 'utf8'), add = ['-C', copy, '-c', 'user.name=Sample', '-c', 'user.email=sample@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', 'commit', '-q', '-a', '-m', 'Add'];
   expect(Bun.spawnSync(['git', ...add]).exitCode).toBe(0);
-  writeFileSync(results, good.replace('"wrong": 1', '"wrong": 0').replace(`"right": ${total('en') - 1}`, `"right": ${total('en')}`));
-  check(await run('show', id), 0, 'changed by hand since: right, wrong do not follow');
+  writeFileSync(results, good.replace('"wrong": 1', '"wrong": 0').replace(`"right": ${total('en') - 1}`, `"right": ${total('en')}`).replace(/"marks": "1*0/, (marks) => `${marks.slice(0, -1)}1`));
+  check(await run('show', id), 0, 'changed by hand since: right, wrong, marks do not follow');
   // Committing it does not hide it.
   expect(Bun.spawnSync(['git', ...add]).exitCode).toBe(0);
   check(await run('correct', id, '--text', 'Another word.', ...privately), 1, 'changed by hand');

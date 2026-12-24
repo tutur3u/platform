@@ -1,7 +1,7 @@
 import { LumenError } from '../errors';
 
-/** `any` is folders and zips in one window. Only a Mac has such a window. */
-export type PickKind = 'any' | 'folder' | 'zip';
+/** `any` is folders and zips in one window. Only a Mac has such a window. `place` is one folder, to put something into. */
+export type PickKind = 'any' | 'folder' | 'zip' | 'place';
 export const TOGETHER = process.platform === 'darwin';
 export type Picker = (kind: PickKind, prompt: string, button?: string) => Promise<string[] | null>;
 
@@ -54,11 +54,12 @@ export const systemPicker: Picker = async (wanted, prompt, button) => {
     const chosen = await pickTogether(prompt, button);
     if (chosen !== undefined) return chosen;
   }
-  const kind = wanted === 'any' ? 'folder' : wanted;
+  const kind = wanted === 'zip' ? 'zip' : 'folder';
+  const one = wanted === 'place';
   if (process.platform === 'darwin') {
     const choose = kind === 'folder' ? 'choose folder' : 'choose file of type {"public.zip-archive", "zip"}';
     const { output, errors, exit } = await run(['/usr/bin/osascript', '-'], [
-      'activate', `set picked to ${choose} with prompt ${quoted(prompt)} with multiple selections allowed`,
+      'activate', one ? `set picked to {${choose} with prompt ${quoted(prompt)}}` : `set picked to ${choose} with prompt ${quoted(prompt)} with multiple selections allowed`,
       'set found to ""', 'repeat with item_ in picked', 'set found to found & POSIX path of item_ & linefeed', 'end repeat', 'return found', '',
     ].join('\n'));
     if (exit === 0) return lines(output);
@@ -74,7 +75,7 @@ export const systemPicker: Picker = async (wanted, prompt, button) => {
     if (exit !== 0) throw new LumenError('mind_no_picker');
     return output.trim() ? lines(output) : null;
   }
-  const { output, exit } = await run(['zenity', '--file-selection', '--multiple', '--separator=\n', `--title=${prompt}`,
+  const { output, exit } = await run(['zenity', '--file-selection', ...(one ? [] : ['--multiple', '--separator=\n']), `--title=${prompt}`,
     ...(kind === 'folder' ? ['--directory'] : ['--file-filter=*.zip'])]);
   if (exit === 1) return null;
   if (exit !== 0) throw new LumenError('mind_no_picker');

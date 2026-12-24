@@ -259,11 +259,11 @@ test('Ask ranks matching embeddings, follows one hop, and returns sources in cit
   const [newest] = app.notes('Latest record');
   await app.configure();
   await app.index(NOTE);
-  const ask = (recordIds?: string[]) => app.generation.ask({
-    collectionId: NOTE, provider: 'ollama', model: 'ask-model', question: 'What is the galaxy?', recordIds,
+  const ask = (recordIds?: string[], expandLinks?: boolean) => app.generation.ask({
+    collectionId: NOTE, provider: 'ollama', model: 'ask-model', question: 'What is the galaxy?', recordIds, expandLinks,
   });
   answer = 'Elena [3], then the galaxy [1]. Again [3]. Bad [99].';
-  expect(await ask()).toEqual({
+  expect(await ask(undefined, true)).toEqual({
     answer: 'Elena [1], then the galaxy [2]. Again [1]. Bad.',
     citations: [person!.id, source!.id],
     sources: [
@@ -273,11 +273,15 @@ test('Ask ranks matching embeddings, follows one hop, and returns sources in cit
   });
   expect(message).toMatch(/\[1\] \(added \w+, \d+ \w+ \d{4}\) \{"title":"galaxy"/);
   expect(message).toMatch(/\[3\] \(linked from \[1\], collection "Team"\) \(added \w+, \d+ \w+ \d{4}\) \{"name":"Elena"\}/);
+  // By itself a question about one dataset stays in it.
+  answer = 'Galaxy [1]';
+  expect(await ask()).toMatchObject({ citations: [source!.id] });
+  expect(message).not.toMatch(/Elena|Team/);
   // Chosen records are the only ones sent, each once.
   answer = 'Galaxy [1], Elena [2]';
   expect(await ask([source!.id, source!.id])).toMatchObject({ citations: [source!.id] });
   expect(message).not.toContain('linked from');
-  expect(questionCalls).toBe(1);
+  expect(questionCalls).toBe(2);
   fail = true;
   // Without vectors the record that matches the words still comes before the newest one.
   answer = 'Match [1], newest [2]';

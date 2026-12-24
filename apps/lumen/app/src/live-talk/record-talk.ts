@@ -1,3 +1,6 @@
+import { linkedElsewhere } from '../chat/left-out';
+import { linkedOf } from '../chat/linked-choice';
+import { reachOf } from '../chat/scope-links';
 import type { ChatStore } from '../chat/store';
 import type { ChatObservation } from '../chat/types';
 import { recordFor } from '../chat-page/check';
@@ -70,6 +73,8 @@ export class RecordTalk {
   private chars = 0;
   private on = true;
   private observed: ChatObservation;
+  /** Whether linked records went along when it began. */
+  private readonly linked: boolean;
   /** Set once anything of the person's went to Google. From then on a record that is deleted for good ends the talk. */
   private readonly erasures: string;
   private readonly startedWith: ReturnType<typeof keptWith>;
@@ -79,11 +84,12 @@ export class RecordTalk {
     if (!recordsOn(store)) throw new LumenError('voice_records_off', 409);
     const { observed, erasures } = chat.forSend(request.threadId, request.observed);
     this.observed = observed;
+    this.linked = linkedOf(store, request.threadId);
     this.erasures = erasures;
     const skills = builtinOn(store);
     this.kinds = ['search', 'open', 'due', 'datasets', ...(this.page && usesPage(store, this.page) ? ['page' as const] : []), ...(skills.length ? ['skill' as const] : [])];
     this.tools = toolsFor(this.kinds);
-    this.startedWith = keptWith(store, undefined, quietTurns(store, () => recordAccess(store, { scope: observed.scope, links: false })), observed.studio);
+    this.startedWith = keptWith(store, undefined, quietTurns(store, () => recordAccess(store, { scope: observed.scope, links: 'none' })), observed.studio);
     this.instruction = recordInstruction({
       style: request.style, locale: request.locale, today: todayLine(now(), request.locale),
       skills: skills.map((name) => ({ name, line: BUILTIN_TEXT[request.locale].skills[name].line })),
@@ -93,6 +99,9 @@ export class RecordTalk {
   }
 
   get records() { return this.on; }
+
+  /** The only datasets whose records Gemini may get, when linked ones elsewhere stay out. */
+  private get held() { const { scope } = this.observed; return scope.kind === 'collections' && reachOf(scope, this.linked) === 'inside' ? scope.ids : undefined; }
 
   /** What the person has in front of them. Files they added to a typed message belong to that message, so a talk leaves them out. */
   private get page() { return this.request.page?.kind === 'files' ? undefined : this.request.page; }
@@ -120,6 +129,7 @@ export class RecordTalk {
     if (store.erasures !== this.erasures) return false;
     try {
       if (JSON.stringify(chat.get(this.request.threadId).scope) !== JSON.stringify(this.observed.scope)) return false;
+      if (this.observed.scope.kind === 'collections' && linkedOf(store, this.request.threadId) !== this.linked) return false;
       const studio = selectedVersions(store, this.request.threadId);
       if (studio.length !== this.observed.studio.length || this.observed.studio.some((seen) => !studio.some((item) => item.id === seen.id && item.updatedAt === seen.updatedAt))) return false;
     } catch (error) {
@@ -190,7 +200,8 @@ export class RecordTalk {
         if (controller.signal.aborted) throw new LumenError('cancelled', 499);
         if (!this.allowed() || !this.on) throw new LumenError('voice_records_off', 409);
         if (sources.some(({ id }) => typeof recordFor(this.services.store, id, {}) !== 'object')) throw new LumenError('not_found', 404);
-        if (this.now() - at > FRESH_MS || ![...along.values()].every((there) => there())) {
+        // Also one made while linked records were included for a moment.
+        if ((this.held && note && !note.within) || this.now() - at > FRESH_MS || ![...along.values()].every((there) => there())) {
           // Looking again is not one lookup more for this question.
           if (open) this.asked.set(exchange, (this.asked.get(exchange) ?? 1) - 1);
           throw new LumenError('lookup_waited', 409);
@@ -257,13 +268,17 @@ export class RecordTalk {
       const { thread, turns, studio } = chat.detail(threadId);
       const last = turns.at(-1);
       const { newest } = store.db.query("SELECT coalesce(max(created_at), 0) AS newest FROM record_relationships WHERE status = 'active'").get() as { newest: number };
-      const given = mergeGiven(made.flatMap(({ found }) => found.given ?? []), { at: exchange.at, edges: newest }, turns);
+      const given = mergeGiven(made.flatMap(({ found }) => found.given ?? []), { at: exchange.at, edges: newest }, turns, this.held);
       const recalled = mergeRecalled([this.startedWith, ...made.map(({ found }) => found.recalled)]);
       const page = made.findLast(({ found }) => found.page)?.found.page;
+      const sources = spokenOf(exchange.said, made);
+      // For the person only, as with a typed question.
+      const ids = (sources.length ? sources : made.flatMap(({ found }) => [...found.records.values()])).map(({ id }) => id);
+      const elsewhere = this.held && ids.length ? linkedElsewhere(store, this.held, ids) : undefined;
       chat.append(threadId, {
         question: exchange.heard.trim() || (locale === 'vi' ? '(nói tiếp)' : '(continued)'), answer: exchange.said.trim(),
-        provider: 'google', model: talkModel(this.request.style ?? 'turns'), sources: spokenOf(exchange.said, made),
-        activity: { mode: 'standard', steps: [], given, ...(recalled ? { recalled } : {}), ...(page ? { page } : {}) },
+        provider: 'google', model: talkModel(this.request.style ?? 'turns'), sources,
+        activity: { mode: 'standard', steps: [], given, ...(recalled ? { recalled } : {}), ...(page ? { page } : {}), ...(elsewhere ? { elsewhere } : {}) },
         // Words that were misheard must not teach Lumen anything.
       }, { observed: { scope: this.observed.scope, studio, latest: last ? { id: last.id, createdAt: last.createdAt } : null }, erasures: this.erasures }, 'off');
       chat.update(threadId, { provider: thread.provider, model: thread.model });

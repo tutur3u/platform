@@ -11,7 +11,7 @@ import { useI18n } from '../i18n';
 import { Input } from '@tuturuuu/ui/input';
 import type { GraphContent, GraphNode } from '../lib/graph-layout';
 import { directLabel } from '../lib/graph-relationships';
-import { incomingLabel } from '../lib/link-words';
+import { useIncomingLabel } from '../learning-api';
 import { useKept } from '../lib/same-place';
 import type { Collection, LinkedRecord, RecordData } from '../types';
 import { DateText } from './date-text';
@@ -40,6 +40,7 @@ export function GraphContext({ initial, layout, collections, frame, close, retur
   returnFocus: () => void;
 }) {
   const { t, errorMessage, collectionName, fieldLabel } = useI18n();
+  const incomingLabel = useIncomingLabel();
   const navigate = useNavigate();
   const [path, setPath] = useState<LinkedRecord[]>([initial]);
   const node = path.at(-1)!;

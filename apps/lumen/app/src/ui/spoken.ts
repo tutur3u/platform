@@ -3,6 +3,7 @@ import { chatSession, heldSession } from './components/conversation-session';
 import { appendText, remainingForTranscript } from './components/conversation-text';
 import { Dictation } from './dictation';
 import { type CallState, IDLE_CALL } from './lib/voice-call';
+import { followSpeech } from './lib/typed-text';
 import type { Clip } from './lib/voice-recording';
 import type { SpeechModelId } from '../voice/local-catalog';
 import type { Dictation as Engine } from './voice-preferences';
@@ -106,8 +107,11 @@ export function dictate(chat: string, model: SpeechModelId, dictation = new Dict
       const { draft } = chatSession(at).read().composer;
       return remainingForTranscript(draft.text, draft.quote);
     },
-    onText: (text) => chatSession(home()).compose((state) =>
-      ({ ...state, draft: { ...state.draft, text: appendText(state.draft.text, text) } })),
+    onText: (text) => chatSession(home()).compose((state) => {
+      const all = appendText(state.draft.text, text);
+      followSpeech(state.draft.text, all);
+      return { ...state, draft: { ...state.draft, text: all } };
+    }),
     onGoogle: (clip) => {
       const at = home();
       const item: Kept = { mode: 'dictate', engine: 'cloud', clip };

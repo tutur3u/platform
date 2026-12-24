@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { Button } from '@tuturuuu/ui/button';
 import { cn } from '@tuturuuu/utils/format';
-import type { FileState, Phase } from '../../../mind/types';
+import type { FileState } from '../../../mind/types';
 import { ApiError } from '../../api';
 import { AllowKeyButton } from '../../components/key-access';
 import { Loading } from '../../components/loading';
@@ -17,12 +17,6 @@ import { useWork, useWorkWords } from '../../work-api';
 
 export const Dot = ({ color, className }: { color: string; className?: string }) =>
   <svg aria-hidden="true" viewBox="0 0 8 8" className={cn('size-2 shrink-0', className)}><circle cx={4} cy={4} r={4} fill={color} /></svg>;
-
-/** Whether Autopilot is working right now, as a dot next to its state. */
-export function PhaseDot({ phase }: { phase: Phase }) {
-  const busy = phase !== 'idle' && phase !== 'paused';
-  return <Dot color={phase === 'paused' ? 'var(--muted-foreground)' : 'var(--success)'} className={busy ? 'motion-safe:animate-pulse' : undefined} />;
-}
 
 /** What Lumen is doing, in one line on Home, in the same words as the sign in the sidebar. */
 export function StatusPill() {
@@ -57,7 +51,7 @@ export function FileStates({ files, compact = false }: { files: Record<FileState
   });
   return (
     <div className="space-y-2">
-      {(!compact || bars.length > 1) && <svg aria-hidden="true" viewBox="0 0 100 2" preserveAspectRatio="none" className="h-2 w-full rounded-full bg-muted">
+      {(!compact || bars.length > 1) && <svg aria-hidden="true" data-share="" viewBox="0 0 100 2" preserveAspectRatio="none" className="h-2 w-full rounded-full bg-muted">
         {bars.map(({ state, x, width }) => <rect key={state} x={x} width={width} height={2} fill={TONES[state]} />)}
       </svg>}
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground text-xs">

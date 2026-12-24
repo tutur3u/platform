@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { CheckCircle2, Cpu, FileUp, FolderPlus, NotebookPen, Shapes } from '@tuturuuu/icons/lucide';
+import { CheckCircle2, Cpu, FileUp, FolderPlus, MessageSquarePlus, NotebookPen, Shapes } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@tuturuuu/ui/dialog';
 import { toast } from '@tuturuuu/ui/sonner';
@@ -17,6 +17,7 @@ import { loadPages } from '../../lib/load-pages';
 import { samplesQuery } from '../../samples-api';
 import { capture, useMindChanged } from '../../mind-api';
 import { useSettingsNavigation } from '../../settings-navigation';
+import { addWithChat } from '../../window-chat';
 
 const SamplePacks = lazy(() => loadPages().then(({ SamplePacks }) => ({ default: SamplePacks })));
 
@@ -60,6 +61,7 @@ export function StartView({ again, examples: opened }: { again: boolean; example
               <Button variant="outline" disabled={files.isPending} onClick={() => input.current?.click()}><FileUp aria-hidden="true" />{t('start.files')}</Button>
               <Button variant="outline" onClick={() => setNote(true)}><NotebookPen aria-hidden="true" />{t('start.note')}</Button>
             </div>
+            <Button variant="outline" className="w-full" onClick={() => addWithChat()}><MessageSquarePlus aria-hidden="true" />{t('adding.do')}</Button>
           </Choice>
           <Choice icon={<Cpu />} title={t('start.ai')} hint={t('start.aiHint')}>
             {connected && <p className="flex items-center gap-2 text-sm"><CheckCircle2 aria-hidden="true" className="size-4 text-success" />{t('start.aiOn')}</p>}

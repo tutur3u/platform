@@ -7,11 +7,12 @@ import { checkout } from '../src/cli-instance';
 import { until } from './start-helpers';
 
 /** The installed app's main.cjs with nothing real around it. `did` is what happened, in order. */
-async function start(updates: Record<string, unknown> = {}, mayLeave = async () => true, argv = ['Lumen']) {
+async function start(updates: Record<string, unknown> = {}, mayLeave: (win: unknown, dialog: unknown, vi: boolean, how: { update: boolean; off: boolean }) => Promise<boolean> = async () => true, argv = ['Lumen']) {
   const did: string[] = [];
   const say = (what: string) => () => { did.push(what); };
   const told: { message: string; detail: string }[] = [];
   const signals = new EventEmitter();
+  const power = new EventEmitter();
   let locks = 0;
   const app = Object.assign(new EventEmitter(), {
     isPackaged: true, name: 'Lumen', commandLine: { appendSwitch() {} }, setName() {}, setPath() {}, getPath: () => '/invented', getLocale: () => 'en', isHidden: () => false,
@@ -31,16 +32,16 @@ async function start(updates: Record<string, unknown> = {}, mayLeave = async () 
   const session = Object.assign(new EventEmitter(), { setPermissionRequestHandler() {}, setPermissionCheckHandler() {}, webRequest: { onBeforeRequest() {} } });
   const place = { bounds: () => ({}), watch() {}, show: say('show'), save() {}, forward: say('forward'), activate: say('activate') };
   const modules: Record<string, unknown> = {
-    electron: { app, BrowserWindow, Menu: { setApplicationMenu() {} }, dialog: { showMessageBox: async (words: (typeof told)[number]) => { told.push(words); } }, shell: {}, session: { fromPartition: () => session }, ipcMain: { handle() {} }, screen: { getPrimaryDisplay: () => ({ id: 1, workArea: {} }), getAllDisplays: () => [] } },
+    electron: { app, BrowserWindow, powerMonitor: power, Menu: { setApplicationMenu() {} }, dialog: { showMessageBox: async (words: (typeof told)[number]) => { told.push(words); } }, shell: {}, session: { fromPartition: () => session }, ipcMain: { handle() {} }, screen: { getPrimaryDisplay: () => ({ id: 1, workArea: {} }), getAllDisplays: () => [] } },
     'node:path': { join }, 'node:fs': {},
     './service.cjs': { privateDir: (path: string) => path, stablePort: async () => 1, launch: () => ({ closed: new Promise(() => {}), ready: Promise.resolve({ origin: 'http://127.0.0.1:1', url: 'http://127.0.0.1:1/' }), stop: async () => { did.push('engine stopped'); return 0; } }) },
-    './policy.cjs': { switched: (args: string[]) => args.slice(1).some((arg) => arg.startsWith('-')) }, './memory.cjs': {}, './microphone.cjs': { guard: () => ({}) }, './leave.cjs': { mayLeave, askOnLeave() {} }, './window.cjs': { windowState: () => place },
+    './policy.cjs': { switched: (args: string[]) => args.slice(1).some((arg) => arg.startsWith('-')) }, './memory.cjs': {}, './microphone.cjs': { guard: () => ({}) }, './leave.cjs': { mayLeave, hurry: say('questions closed'), askOnLeave() {} }, './window.cjs': { windowState: () => place },
     './release.cjs': { install: () => ({ quit: say('install') }), ...updates },
   };
   vm.runInNewContext(`(function (require, __dirname) {${readFileSync(join(checkout, 'desktop/main.cjs'), 'utf8')}\n})`, { console, process: { argv, umask() {}, exit: (code: number) => { did.push(`exit ${code}`); throw new Error('ended'); }, on: (name: string, run: () => void) => signals.on(name, run) }, Error, setTimeout })(
     (name: string) => { if (!(name in modules)) throw new Error(`Not expected: ${name}`); return modules[name]; }, '/invented');
   await Bun.sleep(20);
-  return { app, did, signals, told, contents, locks: () => locks, leave: () => app.emit('before-quit', { preventDefault() {} }), ended: () => until(() => did.includes('exit'), 2_000),
+  return { app, did, signals, power, told, contents, locks: () => locks, leave: () => app.emit('before-quit', { preventDefault() {} }), ended: () => until(() => did.includes('exit'), 2_000),
     /** The red button or Command-W. A window that is not kept open goes away. */
     close: async () => { let stays = false; win.emit('close', { preventDefault: () => { stays = true; } }); if (!stays) win.destroy(); await Bun.sleep(5); } };
 }
@@ -90,6 +91,18 @@ test('closing the window asks about unsent text once, like quitting, and only th
   await lumen.ended();
   expect(asked).toBe(2);
   expect(lumen.did).toEqual(['show', 'window gone', 'install', 'engine stopped', 'exit']);
+});
+
+test('a Mac that shuts down is not kept waiting by a question about an answer', async () => {
+  const how: { update: boolean; off: boolean }[] = [];
+  const lumen = await start({}, async (_win, _dialog, _vi, given) => { how.push({ ...given }); return given.off; });
+  await lumen.close();
+  lumen.power.emit('shutdown');
+  expect(lumen.did).toEqual(['show', 'questions closed']);
+  lumen.leave();
+  await lumen.ended();
+  expect(how).toEqual([{ update: false, off: false }, { update: false, off: true }]);
+  expect(lumen.did).toContain('engine stopped');
 });
 
 test('a start that someone asked for comes to the front, and its window is theirs', async () => {

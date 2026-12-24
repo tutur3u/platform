@@ -1,29 +1,32 @@
-import { showDate } from '../lib/dates';
 import { ProjectSwitcher, RailProject } from './project-switcher';
-import { ArrowLeft, MessageSquare, Plus, Search, TextSearch, X } from '@tuturuuu/icons/lucide';
+import { Archive, ArchiveRestore, ArrowLeft, ChevronRight, MessageSquare, MessageSquarePlus, Search, TextSearch, X } from '@tuturuuu/icons/lucide';
+import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useDebouncedValue } from '@tanstack/react-pacer';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useState } from 'react';
+import { type KeyboardEvent, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { ChatThread } from '../../chat/types';
+import { askForChat, CHAT_KEYS, isRenameKey } from '../chat-actions';
 import { chatListQuery, useOpenChat } from '../chat-api';
+import { hasPointer } from '../chat-keyboard';
 import { useI18n } from '../i18n';
+import { chatGroups } from '../lib/chat-groups';
 import { chatLink } from '../lib/chat-kept';
+import { settlesGroups, softens } from '../lib/list-motion';
+import { newChatKeys } from '../lib/new-chat';
 import { chatReturnTarget } from '../lib/sidebar-layout';
+import './chat-row.css';
+import { ChatMenu } from './chat-thread-actions';
+import { ChatTitleField } from './chat-title';
 import { TypingDots } from './conversation-pending';
-import { useAnswering } from './conversation-session';
+import { useAnswering, useUnread } from './conversation-session';
+import { NewAction } from './new-menu';
+import { shortcutText } from './shortcuts-section';
 import { SidebarFoot } from './sidebar-foot';
 import { IconAction, isMac, RailTip, rowColumns, rowGrid, rowInteractive, SidebarAction, SidebarHeader, slotIcon } from './sidebar-parts';
-
-function groupDate(timestamp: number, language: string, today: Date, yesterday: Date) {
-  const day = new Date(timestamp);
-  const value = day.toDateString();
-  if (value === today.toDateString()) return 'today';
-  if (value === yesterday.toDateString()) return 'yesterday';
-  return showDate(timestamp, language);
-}
 
 /** Starts a thread and opens it; shared by the sidebar and the empty Chat page. */
 export function useCreateChat() {
@@ -80,6 +83,7 @@ export function ChatSidebar({
         <SidebarAction compact={compact} label={t('sidebar.search')} aria-label={t('palette.open')} shortcut={isMac() ? '⌘K' : 'Ctrl K'} aria-keyshortcuts="Meta+K Control+K" onClick={onOpenPalette}>
           <Search className={slotIcon} aria-hidden="true" />
         </SidebarAction>
+        <NewAction compact={compact} onNavigate={onNavigate} />
         <SidebarAction
           compact={compact}
           data-sidebar-action="thread-search"
@@ -89,8 +93,8 @@ export function ChatSidebar({
         >
           <TextSearch className={slotIcon} aria-hidden="true" />
         </SidebarAction>
-        <SidebarAction compact={compact} label={t('chat.new')} disabled={create.isPending} onClick={() => create.mutate()}>
-          <Plus className={slotIcon} aria-hidden="true" />
+        <SidebarAction compact={compact} label={t('chat.new')} shortcut={shortcutText(newChatKeys().keys)} aria-keyshortcuts={newChatKeys().aria} disabled={create.isPending} onClick={() => create.mutate()}>
+          <MessageSquarePlus className={slotIcon} aria-hidden="true" />
         </SidebarAction>
       </div>
       {!compact && (
@@ -154,59 +158,127 @@ export function ThreadList({ thread, query, onNavigate, onPick }: { thread?: str
   const { t, language, errorMessage } = useI18n();
   const chats = useQuery(chatListQuery(query));
   const answering = useAnswering();
+  const unread = useUnread();
+  const [archive, setArchive] = useState(false);
+  const archived = chats.data?.filter((chat) => chat.archived) ?? [];
+  // The last one that goes back closes the view, so the next one that is archived does not open it.
+  if (archive && !query && chats.data && !chats.isPlaceholderData && !archived.length) setArchive(false);
+  // A search looks in all of them.
+  const away = archive && !query && archived.length > 0;
+  const shown = query ? chats.data : away ? archived.map((chat) => ({ ...chat, pinned: false })) : chats.data?.filter((chat) => !chat.archived);
   // A new chat is stored with its first reply. Until then it is listed while that reply is written.
-  const drafts = query ? [] : answering.filter((item) => item.draft && !chats.data?.some((chat) => chat.id === item.id));
-  const today = new Date();
-  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
-  const groups = new Map<string, ChatThread[]>();
-  for (const item of chats.data ?? []) {
-    const key = item.pinned ? 'pinned' : groupDate(item.updatedAt, language, today, yesterday);
-    const list = groups.get(key);
-    if (list) list.push(item);
-    else groups.set(key, [item]);
-  }
+  const drafts = query || away ? [] : answering.filter((item) => item.draft && !chats.data?.some((chat) => chat.id === item.id));
+  // An answer can bring a chat to the top at any time. Not while a menu is open: it would go along, from under the pointer.
+  const [menu, setMenu] = useState<string>();
+  // One menu can still be closing while the next one is open already.
+  const onMenu = (id: string, open: boolean) => setMenu((now) => open ? id : now === id ? undefined : now);
+  const latest = { drafts, groups: chatGroups(shown ?? [], language) };
+  const listed = useRef(latest);
+  if (!menu) listed.current = latest;
+  const none = !listed.current.drafts.length && listed.current.groups.every(({ items }) => !items.length);
+  const known = new Map(chats.data?.map((chat) => [chat.id, chat]));
   return (
-    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto">
+    <div ref={settlesGroups} className="min-h-0 flex-1 space-y-3 overflow-y-auto [overflow-anchor:none]">
       {chats.error && <p className="px-2 text-destructive text-sm" role="alert">{errorMessage(chats.error)}</p>}
-      {chats.data?.length === 0 && !drafts.length && <p className="px-2 text-muted-foreground text-sm">{t(query ? 'chat.noThreads' : 'chat.noThreadsYet')}</p>}
-      {drafts.length > 0 && (
-        <ul className="space-y-0.5">
-          {drafts.map(({ id, question }) => <ThreadRow key={id} link={chatLink(id, true)} label={question} current={thread === (onPick ? id : chatLink(id, true))} answering onNavigate={onNavigate} onPick={onPick && (() => onPick(id))} />)}
-        </ul>
-      )}
-      {[...groups].map(([name, items]) => (
-        <section key={name}>
-          <h2 className="grid grid-cols-[2rem_minmax(0,1fr)] gap-2 px-2 pb-1 font-semibold text-muted-foreground text-xs">
-            <span aria-hidden="true" />
-            {name === 'pinned' || name === 'today' || name === 'yesterday' ? t(`chat.${name}`) : name}
-          </h2>
-          <ul className="space-y-0.5">
-            {items.map((item) => (
-              <ThreadRow key={item.id} link={item.id} label={item.title || t('chat.untitled')} current={item.id === thread}
-                answering={answering.some((entry) => entry.id === item.id)} onNavigate={onNavigate} onPick={onPick && (() => onPick(item.id))} />
-            ))}
-          </ul>
-        </section>
-      ))}
+      {away && <button type="button" data-place="archive-back" className={`${rowGrid} ${rowColumns(false)} ${rowInteractive} font-semibold`} onClick={() => setArchive(false)}>
+        <ArrowLeft className={slotIcon} aria-hidden="true" /><span className="truncate">{t('chat.archivedList')}</span><span className="sr-only">{t('chat.archivedBack')}</span>
+      </button>}
+      {shown && none && <p className="px-2 text-muted-foreground text-sm">{t(query ? 'chat.noThreads' : archived.length ? 'chat.allArchived' : 'chat.noThreadsYet')}</p>}
+      {listed.current.groups.map(({ name, items }) => {
+        const starting = name === 'today' ? listed.current.drafts : [];
+        return (items.length > 0 || starting.length > 0) && (
+          <section key={name}>
+            <h2 data-place={`group-${name}`} className="grid grid-cols-[2rem_minmax(0,1fr)] gap-2 px-2 pb-1 font-semibold text-muted-foreground text-xs">
+              <span aria-hidden="true" />
+              {name === 'pinned' || name === 'today' || name === 'yesterday' ? t(`chat.${name}`) : name}
+            </h2>
+            <ul className="space-y-0.5">
+              {starting.map(({ id, question }) => <ThreadRow key={id} place={id} link={chatLink(id, true)} label={question} current={thread === (onPick ? id : chatLink(id, true))} answering onNavigate={onNavigate} onPick={onPick && (() => onPick(id))} />)}
+              {items.map((entry) => known.get(entry.id) ?? entry).map((item) => (
+                <ThreadRow key={item.id} place={item.id} onMenu={(open) => onMenu(item.id, open)} chat={item} mark={Boolean(query && item.archived)} link={item.id} label={item.title || t('chat.untitled')} current={item.id === thread}
+                  answering={answering.some((entry) => entry.id === item.id)} unread={unread.has(item.id)} onNavigate={onNavigate} onPick={onPick && (() => onPick(item.id))} />
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+      {!query && !away && archived.length > 0 && <button type="button" data-place="archive" className={`${rowGrid} grid-cols-[2rem_minmax(0,1fr)_auto] ${rowInteractive}`} onClick={() => setArchive(true)}>
+        {/* The dot in the side bar leads here, so it goes on to the chat. */}
+        {archived.some(({ id }) => unread.has(id)) ? unreadDot : <Archive className="size-3.5 justify-self-center text-muted-foreground" aria-hidden="true" />}
+        <span className="truncate">{t('chat.archivedList')}{archived.some(({ id }) => unread.has(id)) && <span className="sr-only"> · {t('conversation.newAnswer')}</span>}</span>
+        <span className="flex items-center gap-1 text-muted-foreground text-xs tabular-nums">{archived.length}<ChevronRight className="size-3.5" aria-hidden="true" /></span>
+      </button>}
     </div>
   );
 }
 
-function ThreadRow({ link, label, current, answering, onNavigate, onPick }: { link: string; label: string; current: boolean; answering: boolean; onNavigate: () => void; onPick?: () => void }) {
+/** An answer that nobody has read yet. */
+const unreadDot = <span className="size-2 justify-self-center rounded-full bg-info" aria-hidden="true" />;
+
+function ThreadRow({ place, onMenu, chat, mark = false, link, label, current, answering, unread = false, onNavigate, onPick }: {
+  /** What it is called wherever it stands: see lib/list-motion.ts. */
+  place: string;
+  /** Its menu opens, or is gone. */
+  onMenu?: (open: boolean) => void;
+  /** Absent until its first reply is stored. */
+  chat?: ChatThread;
+  /** Says that it is archived, where it stands among others. */
+  mark?: boolean;
+  link: string; label: string; current: boolean; answering: boolean; unread?: boolean; onNavigate: () => void; onPick?: () => void;
+}) {
   const { t } = useI18n();
-  const row = {
-    className: `${rowGrid} ${rowColumns(false)} ${rowInteractive} ${current ? 'bg-accent font-semibold text-accent-foreground' : ''}`,
+  const row = useRef<HTMLLIElement>(null);
+  // Most rows are never pointed at, so a long list goes without their menus. A finger cannot rest on a row.
+  const [near, setNear] = useState(() => !hasPointer());
+  const [menu, setMenu] = useState(false);
+  const [naming, setNaming] = useState(false);
+  const icon = answering ? <span className="chat-row-typing"><TypingDots /></span>
+    : unread ? unreadDot
+    : <MessageSquare className="size-3.5 justify-self-center text-muted-foreground" aria-hidden="true" />;
+  const columns = `${rowGrid} ${rowColumns(false)}`;
+  if (chat && naming) return (
+    <li ref={row} data-place={place} className={columns}>
+      {icon}
+      <ChatTitleField chat={chat} className="-ml-1.5 h-7 min-w-0 px-1.5 md:text-sm" onDone={(keys) => {
+        flushSync(() => setNaming(false));
+        if (keys) row.current?.querySelector<HTMLElement>('a, button')?.focus();
+      }} />
+    </li>
+  );
+  const opener = {
+    className: `${columns} ${rowInteractive} ${current ? 'bg-accent font-semibold text-accent-foreground' : ''}`,
     title: label,
+    ...(chat && {
+      'aria-keyshortcuts': CHAT_KEYS.rename,
+      onDoubleClick: () => setNaming(true),
+      onKeyDown: (event: KeyboardEvent) => {
+        if (!isRenameKey(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setNaming(true);
+      },
+    }),
   };
   const words = <>
-    {answering ? <span className="chat-row-typing"><TypingDots /></span>
-      : <MessageSquare className="size-3.5 justify-self-center text-muted-foreground" aria-hidden="true" />}
-    <span className="truncate">{label}{answering && <span className="sr-only"> · {t('conversation.writing')}</span>}</span>
+    {icon}
+    <span className="flex min-w-0 items-baseline gap-2">
+      {/* The words for a screen reader stand after the whole name, so they are cut off with it instead of making the list wider. */}
+      <span className="relative truncate"><span ref={softens}>{label}</span>{(answering || unread) && <span className="sr-only"> · {t(answering ? 'conversation.writing' : 'conversation.newAnswer')}</span>}</span>
+      {mark && <span className="shrink-0 font-normal text-muted-foreground text-xs">{t('chat.archivedMark')}</span>}
+    </span>
   </>;
   return (
-    <li>
-      {onPick ? <button type="button" {...row} aria-current={current || undefined} onClick={() => { onPick(); onNavigate(); }}>{words}</button>
-        : <Link to="/chat" search={{ thread: link }} {...row} aria-current={current ? 'page' : undefined} onClick={onNavigate}>{words}</Link>}
+    <li ref={row} data-place={place} className="chat-row" data-archived={chat?.archived || undefined} onPointerEnter={() => setNear(true)} onFocus={() => setNear(true)} onContextMenu={(event) => {
+      if (!chat || !event.currentTarget.contains(event.target as Node)) return;
+      event.preventDefault();
+      setNear(true);
+      setMenu(true);
+      onMenu?.(true);
+    }}>
+      {onPick ? <button type="button" {...opener} aria-current={current || undefined} onClick={() => { onPick(); onNavigate(); }}>{words}</button>
+        : <Link to="/chat" search={{ thread: link }} {...opener} aria-current={current ? 'page' : undefined} onClick={onNavigate}>{words}</Link>}
+      {chat?.archived && near && <Button type="button" size="icon" variant="ghost" className="chat-row-menu chat-row-back" aria-label={`${t('chat.unarchive')}: ${label}`} title={t('chat.unarchive')} onClick={() => askForChat({ kind: 'archive', chat })}><ArchiveRestore aria-hidden="true" /></Button>}
+      {chat && near && <ChatMenu chat={chat} name={label} busy={answering} open={menu} onOpenChange={(open) => { setMenu(open); if (open) onMenu?.(true); }} onClosed={() => onMenu?.(false)} className="chat-row-menu" onRename={() => flushSync(() => setNaming(true))} />}
     </li>
   );
 }

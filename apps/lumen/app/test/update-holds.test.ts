@@ -5,6 +5,7 @@ import type { Fetch } from '../src/net/pinned-fetch';
 import { dispatch } from '../src/server/router';
 import { closeBubble, setBubbleDraft } from '../src/ui/bubble';
 import { chatSession, clearUnsent, draftedChat, keepUnsent } from '../src/ui/components/conversation-session';
+import { restart } from '../src/ui/lib/restart';
 import { holdup, watchWork } from '../src/ui/lib/unsaved-work';
 import { unsentMessage } from '../src/ui/lib/unsent';
 import { LocalSpeech } from '../src/voice/local-speech';
@@ -162,4 +163,26 @@ test('a deleted first project holds nothing, and once it is back it holds under 
   await call('POST', `deleted-projects/${current}/restore`, {}, work.id);
   await draft();
   expect(await held()).toEqual([{ why: 'drafts', organization: false, project: null }]);
+});
+
+test('a press on Restart says why nothing happens yet: an answer is written, or nobody can tell', async () => {
+  const { toast } = await import('@tuturuuu/ui/sonner');
+  const before = globalThis.window;
+  let pressed = 0;
+  const bridge = { install: async () => { pressed += 1; return true; } };
+  const says = async (answering: (() => Promise<boolean>) | undefined, vi: boolean, wait = 5) => {
+    Object.assign(globalThis, { window: { lumenAnswering: answering } });
+    const known = toast.getHistory().length;
+    expect(await restart(bridge, vi)).toBe(true);
+    await Bun.sleep(wait);
+    return toast.getHistory().slice(known).map((each) => (each as { title?: unknown }).title);
+  };
+  try {
+    expect(await says(async () => false, false)).toEqual([]);
+    expect(await says(async () => true, false)).toEqual(['Lumen restarts as soon as your answer is written.']);
+    // The service says nothing at all.
+    expect(await says(() => new Promise(() => {}), false, 2_200)).toEqual(['Lumen cannot tell yet whether an answer is being written, so it waits before it restarts.']);
+    expect(await says(undefined, true)).toEqual(['Lumen chưa xác định được có câu trả lời nào đang viết dở hay không. Lumen sẽ đợi rồi mới khởi động lại.']);
+    expect(pressed).toBe(4);
+  } finally { Object.assign(globalThis, { window: before }); }
 });

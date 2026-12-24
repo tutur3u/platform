@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Store } from '../db/store';
 import { RECORD_ID } from '../domain/fields';
 import { LumenError } from '../errors';
+import { checkHidden } from '../secrets/hidden';
 import { redactStoredText } from '../secrets/redact';
 import { drafts } from '../chat/drafts';
 import { BUILTIN_KEYS, builtinFor, builtinId, builtinVersion } from './builtin';
@@ -85,6 +86,8 @@ export class Studio {
     const body = clean(data.body, STUDIO_LIMITS[data.kind]);
     const db = this.store.db;
     return this.change(data.revision, () => {
+      // A program read the entry with its keys hidden.
+      if (source !== 'user') checkHidden({ title: data.title, body: data.body }, (id && db.query('SELECT title, body FROM studio_entries WHERE id = ?').get(id) as { title: string; body: string } | null) || {});
       const time = this.now();
       if (id !== undefined) {
         const edit = db.query(`UPDATE studio_entries SET title = ?, body = ?, edited_by = ?, updated_at = max(updated_at + 1, ?)

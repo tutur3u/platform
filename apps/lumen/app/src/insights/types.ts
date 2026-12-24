@@ -44,6 +44,8 @@ export interface RelevanceChange {
 export interface Insights {
   usage: UsageOverview;
   dailyUsage: UsageGroup[];
+  /** Hours of the person's own clock, only for a single day. */
+  hours?: Pick<UsageGroup, 'name' | 'requests' | 'totalTokens' | 'costUsd'>[];
   storage: StorageUsage;
   datasets: DatasetUsage[];
   largest: { id: string; name: string; size: number; dataset: string }[];
@@ -56,4 +58,8 @@ export interface Insights {
   budget: Budget;
   localRequests: number;
   cloudRequests: number;
+  /** The providers each model ran at in these days. */
+  modelProviders: Record<string, string[]>;
+  /** Names by id, for what usage only knows by its id. */
+  names: { lenses: Record<string, string> };
 }

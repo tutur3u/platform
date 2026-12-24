@@ -37,7 +37,9 @@ for (const method of ['classic', 'hybrid']) {
     const two = await ask([chosen!.id, app.store.listRecords(plans.id).records.find(({ id }) => id !== chosen!.id)!.id]);
     expect(two).toContain('unchosen-incoming');
     expect(two).not.toContain('unchosen-by');
-    // A question about the whole dataset still brings records it links to. Of those that share no word with it only a few go.
-    expect(await ask()).toContain('unchosen-by-');
+    // A question about the whole dataset stays in it: its other records can come along, and nothing of the people they link to.
+    const whole = await ask();
+    expect(whole).toContain('unchosen-incoming');
+    expect(whole).not.toMatch(/unchosen-by|Ada Sample|Ben Sample|Cleo Sample/);
   });
 }

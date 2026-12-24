@@ -33,6 +33,8 @@ export async function downloadVerified(artifact: Artifact, target: string, hosts
   const signal = job.signal;
   let file: Awaited<ReturnType<typeof open>> | undefined;
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  // Told before the first byte, so a source that never answers is noticed as soon as one that stops.
+  job.report({ completed: 0, total: artifact.bytes });
   try {
     const response = await fetchArtifact(new URL(artifact.url), hosts, signal);
     const length = response.headers.get('content-length');
@@ -42,7 +44,6 @@ export async function downloadVerified(artifact: Artifact, target: string, hosts
     file = await open(scratch, 'wx', 0o600);
     const hash = createHash(artifact.algorithm ?? 'sha256');
     let completed = 0;
-    job.report({ completed, total: artifact.bytes });
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;

@@ -18,12 +18,31 @@ export function Reading({ results, testSet, language, onLocal }: { results: read
         <li>{t(results.every(({ runs }) => runs === 1) ? 'bench.read.once' : 'bench.read.cases', { cases })}</li>
         <li>{t('bench.read.short')}</li>
         <li>{t('bench.read.small')}</li>
-        {new Set(results.map(({ settings }) => settings.reasoning)).size > 1 && <li>{t('bench.read.reasoning')}</li>}
+        {new Set(results.map(({ settings }) => settings.reasoning !== 'off')).size > 1 && <li>{t('bench.read.reasoning')}</li>}
+        {reasoned.length > 0 && <li>{t('bench.read.level')}</li>}
         {reasoned.length > 0 && <li>{t('bench.reasonFirst', { names: new Intl.ListFormat(shown).format(reasoned) })}</li>}
-        <li>{t(results.some(({ model }) => model.open) ? 'bench.speedNote' : 'bench.speedNoteClosed')}</li>
+        {results.some(({ model }) => model.open) && <li>{t('bench.speedNote')}</li>}
+        {results.some(({ model }) => !model.open) && <li>{t('bench.speedNoteClosed')}</li>}
         {hidden > 0 && <li>{t('bench.read.hidden', { hidden, cases })}</li>}
         {!results.some(({ model }) => model.open) && <li>{t('bench.read.local', { picks: t('models.picks') })}{' '}
           <Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={onLocal}>{t('bench.read.localLink')}</Button></li>}
+      </ul>
+    </section>
+  );
+}
+
+/** What the chart under the ranking shows, and what it leaves out. */
+export function ChartNotes({ results }: { results: readonly BenchmarkResult[] }) {
+  const { t } = useI18n();
+  return (
+    <section aria-labelledby="bench-chart-notes" className="space-y-2">
+      <h3 id="bench-chart-notes" className="font-semibold">{t('bench.chart.read')}</h3>
+      <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
+        <li>{t('bench.chart.line')}</li>
+        <li>{t('bench.chart.names')}</li>
+        {new Set(results.flatMap(({ cost, cases, runs }) => cost ? [cost.usd / (cases * runs)] : [])).size > 1 && <li>{t('bench.chart.steps')}</li>}
+        <li>{t('bench.chart.unmeasured')}</li>
+        {new Set(results.map(({ model }) => model.open)).size > 1 && <li>{t('bench.chart.noMemory')}</li>}
       </ul>
     </section>
   );

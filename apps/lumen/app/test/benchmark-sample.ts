@@ -15,6 +15,9 @@ export function sampleResult(changes: Partial<BenchmarkResult> = {}): BenchmarkR
   };
 }
 
+/** Marks of 40 questions for that many right answers. The wrong ones come first, so a better model is right wherever a worse one is. */
+export const marksFor = (right: number) => '1'.repeat(right).padStart(40, '0');
+
 export const closedResult = (changes: Partial<BenchmarkResult> = {}) => sampleResult({
   id: 'sample-closed-en', model: { name: 'Sample Closed', id: 'sample-closed-1', version: null, maker: 'Sample Inc', open: false, compression: null },
   engine: { name: 'Sample API', version: null }, computer: null, memory: { loadBytes: null, peakBytes: null },

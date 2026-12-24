@@ -27,16 +27,18 @@ export function SidebarFoot({ compact, onSettings, onNavigate }: { compact: bool
       <RailTip compact={compact} label={t('nav.settings')}>
         <button type="button" className={`${rowGrid} ${rowColumns(compact)} ${rowInteractive} min-w-0`} onClick={onSettings} aria-haspopup="dialog" aria-label={t('nav.settings')}>
           <Settings className={slotIcon} aria-hidden="true" />
-          {!compact && <span className="truncate">{t('nav.settings')}</span>}
+          {!compact && <span className="truncate" data-side="text">{t('nav.settings')}</span>}
         </button>
       </RailTip>
       {!compact && (
-        <Tooltip>
-          <TooltipTrigger asChild>{link}</TooltipTrigger>
-          <TooltipContent side="top">{t('bench.title')}</TooltipContent>
-        </Tooltip>
+        <span className="flex items-center gap-0.5" data-side="spot">
+          <Tooltip>
+            <TooltipTrigger asChild>{link}</TooltipTrigger>
+            <TooltipContent side="top">{t('bench.title')}</TooltipContent>
+          </Tooltip>
+          {work}
+        </span>
       )}
-      {!compact && work}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { Database } from 'bun:sqlite';
-import { constants, chmodSync, closeSync, copyFileSync, fsyncSync, linkSync, lstatSync, mkdtempSync, openSync, readdirSync, renameSync, rmSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { constants, chmodSync, closeSync, copyFileSync, fsyncSync, linkSync, lstatSync, mkdtempSync, openSync, readdirSync, readSync, renameSync, rmSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { LumenError } from '../errors';
 import { databasePath, ensurePrivateDir } from '../paths';
 
@@ -105,6 +106,39 @@ function publishBackup(folder: string, temporary: string, timestamp: number) {
     }
   }
   throw new LumenError('upgrade_backup', 500);
+}
+
+/**
+ * Whether an older backup beside this one holds exactly the same bytes. Only an older one counts: when two
+ * programs try at the same moment, the first copy finds no reason to go, so one always stays.
+ */
+export function hasTwin(backup: string) {
+  const folder = dirname(backup);
+  const own = basename(backup);
+  const { size } = lstatSync(backup);
+  const same = readdirSync(folder, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && BACKUP_NAME.test(entry.name) && isOlder(entry.name, own) && lstatSync(join(folder, entry.name)).size === size);
+  if (!same.length) return false;
+  const mine = digest(backup);
+  return same.some(({ name }) => digest(join(folder, name)) === mine);
+}
+
+/** By the time in the name, whichever sign stands between its parts. No two files share a whole name. */
+function isOlder(name: string, own: string) {
+  const [time, ownTime] = [name.replace(/[:-]/g, ''), own.replace(/[:-]/g, '')];
+  return time === ownTime ? name < own : time < ownTime;
+}
+
+function digest(path: string) {
+  const file = openSync(path, 'r');
+  try {
+    const hash = createHash('sha256');
+    const part = Buffer.allocUnsafe(1 << 20);
+    for (let read = readSync(file, part); read; read = readSync(file, part)) hash.update(part.subarray(0, read));
+    return hash.digest('hex');
+  } finally {
+    closeSync(file);
+  }
 }
 
 /** A process that was killed while it copied the database leaves the copy behind. One still running keeps its own. */

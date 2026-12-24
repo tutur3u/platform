@@ -58,7 +58,7 @@ function OpenedPage({ value, onChange, ...props }: PageProps & { inner?: boolean
     const wait = written.current === null ? (open(), 0) : window.setTimeout(open, 60);
     return () => { live = false; window.clearTimeout(wait); };
   }, [value]);
-  if (!shown) return <p className="min-h-12 whitespace-pre-wrap break-words py-3 text-sm">{value}</p>;
+  if (!shown) return <p className="min-h-12 flex-1 whitespace-pre-wrap break-words py-3 text-sm">{value}</p>;
   const change = (text: string) => {
     if (text === written.current) return;
     written.current = text;

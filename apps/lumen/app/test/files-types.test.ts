@@ -39,7 +39,7 @@ test('every other file is named for what it is, or refused with the reason', () 
   expect(typeOfFile('notes.md', text('# Hello'))).toEqual({ kind: 'text', mime: 'text/markdown' });
   expect(typeOfFile('a.html', text('<script>alert(1)</script>'))).toEqual({ kind: 'text', mime: 'text/html' });
   for (const name of ['a.pdf', 'a.docx', 'a.xlsx', 'a.pptx', 'a.png', 'a.jpg']) expect(typeOfFile(name, text('MZ not that'))).toBe('files.damaged');
-  for (const name of ['a.svg', 'a.exe', 'a.docm', 'a.xlsm', 'a.pptm', 'a.mp4', 'a.tiff', 'noending', 'a.']) expect(typeOfFile(name, text('<svg onload="alert(1)">'))).toBe('files.unknown');
+  for (const name of ['a.svg', 'a.exe', 'a.docm', 'a.xlsm', 'a.pptm', 'a.avi', 'a.tiff', 'noending', 'a.']) expect(typeOfFile(name, text('<svg onload="alert(1)">'))).toBe('files.unknown');
   for (const name of ['a.doc', 'a.xls', 'a.ppt']) expect(typeOfFile(name, text('x'))).toBe('files.old');
   expect(typeOfFile('a.zip', text('PK\x03\x04'))).toBe('files.zip');
   expect(typeOfFile('a.txt', new Uint8Array())).toBe('files.empty');

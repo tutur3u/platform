@@ -56,7 +56,7 @@ describe('while the model is thinking', () => {
     expect(usage()).toMatchObject([{ error: 'answer_turned_off' }]);
     expect((await detail()).turns).toEqual([]);
     expect(stored()).not.toContain('Private thought');
-    expect((app.generation as unknown as { busy: boolean }).busy).toBe(false);
+    expect((app.generation as unknown as { places: { busy: boolean } }).places.busy).toBe(false);
   });
 
   const GOES_ON: [name: string, change: (opened: Opened) => unknown][] = [

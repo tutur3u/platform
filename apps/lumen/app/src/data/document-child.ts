@@ -3,7 +3,9 @@ import { standalone } from '../standalone';
 import { countdown } from './awake';
 import { parseDocument } from './document-parse';
 import { readTable } from '../previews/read-table';
+import { pdfFacts } from './pdf-facts';
 import { smallPicture } from './small-picture';
+import { readWord } from './word-view';
 
 /** Ends this process at its limits, or when Lumen (`parent`) is gone. A document keeps the main thread busy, so another one watches it. */
 function watch(ms: number, bytes: number, parent: number) {
@@ -15,7 +17,7 @@ function watch(ms: number, bytes: number, parent: number) {
   return new Promise((resolve, reject) => { watcher.onmessage = resolve; watcher.onerror = reject; });
 }
 
-/** Reads one file from the input and writes its text, its table or a small copy of a picture to the output. See `readApart`. */
+/** Reads one file from the input and writes its text, its table, a small copy of a picture, or what a preview draws, to the output. See `readApart`. */
 export async function readDocument([what = '', ms, bytes, parent]: string[]) {
   // The output is the answer, and what a parser has to say about a file is private.
   console.log = console.info = console.warn = console.error = () => {};
@@ -23,7 +25,7 @@ export async function readDocument([what = '', ms, bytes, parent]: string[]) {
   const file = Buffer.from(await Bun.stdin.arrayBuffer());
   const side = /^picture:(\d{2,4})$/.exec(what)?.[1];
   const table = /^table:(csv|xlsx)$/.exec(what)?.[1] as 'csv' | 'xlsx' | undefined;
-  const answer = await (side ? smallPicture(file, Number(side)) : table ? readTable(file, table) : parseDocument(file, what))
+  const answer = await (side ? smallPicture(file, Number(side)) : table ? readTable(file, table) : what === 'pdf-facts' ? pdfFacts(file) : what === 'view:word' ? readWord(file) : parseDocument(file, what))
     .catch((error) => ({ error: error instanceof LumenError ? error.code : 'data_file_invalid' }));
   await Bun.write(Bun.stdout, JSON.stringify(answer));
   process.exit(0);

@@ -5,10 +5,10 @@ import { localProvidersQuery } from '../local-ai-api';
 import { settingsQuery } from '../settings-api';
 import { BetterModel } from './model-advice';
 import { ModelActivity } from './model-job';
-import { ModelPicks } from './model-add';
 import { EnginesPage } from './model-engines';
 import { HardwarePage } from './model-hardware';
 import { ModelJobs } from './model-jobs';
+import { ModelList } from './model-list';
 import { ModelSourcePage } from './model-source-page';
 import { ModelSources, ModelTools } from './model-sources';
 import './models.css';
@@ -34,7 +34,7 @@ function Overview({ keys, choose }: { keys: boolean; choose?: string }) {
       <ModelActivity providers={providers} />
       <ModelSources providers={providers} keys={keys} />
       <ModelTools />
-      {status.data && <ModelPicks providers={providers} values={values} />}
+      {status.data && <ModelList providers={providers} values={values} />}
     </>
   );
 }

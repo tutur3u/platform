@@ -20,26 +20,29 @@ export const KEEP_LOADED = '30m';
 /** Ollama adds `latest` to a name without a tag. */
 export const sameOllama = (name: string, model: string) => name === model || name === `${model}:latest`;
 
-/** Empty for a server that is not Ollama and answers something else. */
+/** Undefined for a server that is not Ollama and answers something else. */
 function readShown(text: string) {
   try {
-    return shown.safeParse(JSON.parse(text)).data ?? {};
+    return shown.safeParse(JSON.parse(text)).data;
   } catch {
-    return {};
+    return;
   }
 }
 
 /**
  * Refuses a model that Ollama would pass on to another computer. Asked before every run, because a saved name can be
  * given to another model at any time. Without an answer nothing is sent; one that does not know the model says so itself.
+ * `root` is where the run itself goes, so both reach the same server. False when the answer says nothing about the model:
+ * neither what it is nor, with 404, that there is no such model or question here.
  */
-export async function checkRunsHere(baseURL: string, model: string, signal: AbortSignal, fetcher?: Fetch) {
-  const response = await localFetch(baseURL, fetcher)(`${new URL(baseURL).origin}/api/show`, {
+export async function checkRunsHere(baseURL: string, model: string, signal: AbortSignal, fetcher?: Fetch, root = new URL(baseURL).origin) {
+  const response = await localFetch(baseURL, fetcher)(`${root}/api/show`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model }), signal: AbortSignal.any([signal, AbortSignal.timeout(SHOW_MS)]),
   });
   if (response.status >= 500) throw new LumenError('provider_error', 502, `HTTP ${response.status}`);
-  const text = response.ok ? await response.text() : '';
-  if (text && runsElsewhere(readShown(text))) throw new LumenError('local_model_elsewhere', 409);
+  const found = response.ok ? readShown(await response.text()) : undefined;
+  if (found && runsElsewhere(found)) throw new LumenError('local_model_elsewhere', 409);
+  return Boolean(found) || response.status === 404;
 }
 
 /** The models in Ollama's memory and what each takes. Undefined when it does not say. */

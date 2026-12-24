@@ -40,6 +40,7 @@ It asks 5% of the questions and pauses. Look at them with `show ID`, then go on 
 
 - Open models are asked only on this computer (`127.0.0.1`), one test at a time. Load the model first and leave the computer alone.
 - `--reasoning` is `off` unless said otherwise; `default` leaves it to the model.
+- A model that reasons is ranked with one level, whatever its scores: medium where its maker offers it, otherwise the nearest one, the lower of two as near. Test that one, and publish English and Vietnamese together. The page chooses by this rule alone and puts other levels into the details.
 - `--pid` with the process of the model server also measures memory. If the server maps the model's file instead of loading it, macOS does not count it and the result says "not measured".
 - For a test with a skill, put it in `tools/benchmark/skills/NAME.md` and add `--skill NAME --skill-version VERSION`. Skills are public. They are read from nowhere else, so that no other file can be sent to a service.
 - An answer that ends early counts as no answer.

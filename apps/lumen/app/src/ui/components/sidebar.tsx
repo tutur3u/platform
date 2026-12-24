@@ -3,9 +3,12 @@ import { Calendar, Database, House, ListChecks, MessageSquare, NotebookText, Sea
 import { type Experiment, type OptionalTab, useExperiments, useHiddenTabs } from '../experiments';
 import { useI18n } from '../i18n';
 import { ProjectSwitcher, RailProject } from './project-switcher';
+import { useUnread } from './conversation-session';
 import { SidebarFoot } from './sidebar-foot';
 import { SidebarAction, isMac, RailTip, rowActive, rowColumns, rowGrid, rowInteractive, SidebarHeader, slotIcon } from './sidebar-parts';
+import { slides } from '../lib/sliding-mark';
 import { LumenLogo } from './lumen-logo';
+import { NewAction } from './new-menu';
 
 export const SIDEBAR_LINKS = [
   { to: '/home', icon: House, label: 'nav.home' },
@@ -39,6 +42,7 @@ export function Sidebar({
 }) {
   const { t } = useI18n();
   const shown = useSidebarLinks();
+  const news = useUnread().size > 0;
   const collectionPage = useRouterState({ select: ({ location }) => location.pathname.startsWith('/c/') });
   const shortcut = isMac() ? '⌘K' : 'Ctrl K';
   const row = `${rowGrid} ${rowColumns(compact)} ${rowInteractive}`;
@@ -50,24 +54,29 @@ export function Sidebar({
         title="Lumen"
         actions={<ProjectSwitcher onNavigate={onNavigate} />}
       />
-      <div className="min-h-0 space-y-0.5 overflow-y-auto">
+      <div ref={slides} className="min-h-0 space-y-0.5 overflow-y-auto">
         <SidebarAction compact={compact} label={t('sidebar.search')} aria-label={t('palette.open')} shortcut={shortcut} aria-keyshortcuts="Meta+K Control+K" onClick={onOpenPalette}>
           <Search className={slotIcon} aria-hidden="true" />
         </SidebarAction>
+        <NewAction compact={compact} onNavigate={onNavigate} />
         {shown.map(({ to, icon: Icon, label }) => {
           const forced = to === '/explorer' && collectionPage;
+          // An answer in Chat that nobody has read yet.
+          const marked = to === '/chat' && news;
+          const name = marked ? `${t(label)} · ${t('conversation.newAnswer')}` : t(label);
           return (
             <RailTip key={to} compact={compact} label={t(label)}>
               <Link
                 to={to}
-                className={forced ? `${row} ${rowActive}` : row}
+                className={forced ? `${row} ${rowActive}` : marked ? `relative ${row}` : row}
                 aria-current={forced ? 'page' : undefined}
-                aria-label={compact ? t(label) : undefined}
+                aria-label={compact || marked ? name : undefined}
                 activeProps={{ className: rowActive, 'aria-current': 'page' }}
                 onClick={onNavigate}
               >
                 <Icon className={slotIcon} aria-hidden="true" />
-                {!compact && <span className="truncate">{t(label)}</span>}
+                {marked && <span className="absolute top-1 left-7 size-2 rounded-full bg-info" aria-hidden="true" data-news="" />}
+                {!compact && <span className="truncate" data-side="text">{t(label)}</span>}
               </Link>
             </RailTip>
           );

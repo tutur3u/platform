@@ -1,10 +1,12 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef } from 'react';
+import { depthOf } from '../lib/list-motion';
+import { MOTION } from '../lib/motion';
 import { scrollBehavior } from './conversation-preferences';
 
-const GLIDE = 280;
-const RISE = 300;
+const GLIDE = MOTION.slow;
+const RISE = MOTION.slow;
 const FLY = 340;
-const EASE = 'cubic-bezier(0.2, 0, 0, 1)';
+const EASE = MOTION.in;
 /** Between the press that sent the words and their bubble. */
 const SOON = 500;
 
@@ -36,12 +38,17 @@ export function useSmoothHeight(section: RefObject<HTMLElement | null>, free: bo
       height = element.offsetHeight;
       if (!before || before === height || !now.current || !moves()) return;
       element.setAttribute('data-growing', '');
-      growing = element.animate({ height: [`${before}px`, `${height}px`] }, { duration: GLIDE, easing: EASE });
+      growing = element.animate({ height: [`${before}px`, `${height}px`] }, { duration: GLIDE, easing: EASE, fill: 'forwards' });
       growing.onfinish = () => {
+        // Between two steps the window has its full height for a moment, where the browser takes the thread up a line.
+        const view = element.querySelector('.chat-viewport');
+        const top = view?.scrollTop ?? 0;
+        growing?.cancel();
         growing = undefined;
         // More can have come in on the way.
         check();
         if (!growing) element.removeAttribute('data-growing');
+        else if (view) view.scrollTop = top;
       };
     };
     // New words are seen before the next frame begins, so nothing is ever placed by a height that is not shown.
@@ -145,7 +152,10 @@ export function useArrival(id: string | undefined): RefObject<HTMLDivElement | n
 function placeOf(turn: Element | null | undefined) {
   const mine = turn?.querySelector<HTMLElement>('.chat-bubble-mine');
   const theirs = turn?.querySelector<HTMLElement>('.chat-bubble-theirs');
-  return mine && theirs ? { top: mine.offsetTop, gap: theirs.offsetTop - mine.offsetTop } : undefined;
+  if (!mine || !theirs) return undefined;
+  // Not by `offsetTop` alone: what came in with an animation is measured from its own box from then on.
+  const top = depthOf(mine);
+  return { top, gap: depthOf(theirs) - top };
 }
 const slide = (element: Element | null, by: number) => {
   // Further than this it was not the same place.
@@ -163,7 +173,7 @@ export function useGrowing(writing: boolean, above: string): RefObject<HTMLDivEl
   useLayoutEffect(() => {
     const before = last.current;
     last.current = placeOf(bubble.current?.closest('.chat-turn'))?.gap;
-    if (before !== undefined && last.current !== undefined) slide(bubble.current, before - last.current);
+    if (before !== undefined && last.current !== undefined) slide(bubble.current?.closest('.chat-parts') ?? bubble.current, before - last.current);
   }, [above]);
   useLayoutEffect(() => {
     const turn = bubble.current?.closest('.chat-turn');

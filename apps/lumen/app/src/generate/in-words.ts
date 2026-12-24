@@ -53,14 +53,18 @@ export const fieldWords = (collection: Pick<Collection, 'kind'>, { key, label }:
 
 export const isEmpty = (value: unknown) => value === null || value === undefined || value === '' || (Array.isArray(value) && !value.length);
 
-/** The names of the fields of a dataset by their keys. No name stands twice in a record. */
-export function fieldNames(collection: Pick<Collection, 'kind' | 'fields'>, language: Locale) {
+/** Names that only differ in capitals, accents or signs are one name to a reader. */
+const sameName = (name: string) => name.normalize('NFD').toLowerCase().replaceAll('đ', 'd').replace(/[^\p{L}\p{N}]/gu, '') || name;
+
+/** The names of the fields of a dataset by their keys. No name stands twice in a record, and none is one of `others` that stand there too. */
+export function fieldNames(collection: Pick<Collection, 'kind' | 'fields'>, language: Locale, others: readonly string[] = []) {
   const names = new Map<string, string>();
   const taken = new Set<string>();
+  const beside = new Set(others.map(sameName));
   for (const field of collection.fields) {
     const name = shown(field.key, fieldWords(collection, field, language));
     let own = name;
-    for (let n = 2; taken.has(own); n += 1) own = `${name} (${n})`;
+    for (let n = 2; taken.has(own) || beside.has(sameName(own)); n += 1) own = `${name} (${n})`;
     taken.add(own);
     names.set(field.key, own);
   }

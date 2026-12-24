@@ -27,8 +27,13 @@ them by ID. An empty index still allows text ranking. Text methods rank up to 20
 records keep the rest of the selection in its original order after the matches.
 For an unrestricted search with no match, Ask uses up to 20 recent records.
 A fallback record is supplied as ordinary context, without a passage locator.
-Benchmark searches omit this conversational fallback to measure abstention. Ask retains the existing direct-link expansion
-setting, which can add context from other datasets. Context stays within
+Benchmark searches omit this conversational fallback to measure abstention. A chat about everything also takes
+records one link away. One that is limited to datasets follows links only inside them, unless
+the person included linked records in that chat. Until then nothing from the other datasets goes to a model:
+no text, title, value, id or word of a connection, no title in a `[[link]]`, no line about the user that comes
+from there, and no older answer that was written with more than these datasets in front of the model. The same name
+written without brackets in a chosen record is that record's own text and is sent. A question can wait behind other
+answers: linked records go along only if they were included when it was sent and never left out since. Context stays within
 200 records and 40,000 characters. A missing match cannot establish absence from the full project.
 
 For text ranking, Lumen projects record fields into sections with field names

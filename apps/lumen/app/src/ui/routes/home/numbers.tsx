@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import { cn } from '@tuturuuu/utils/format';
 import type { HomeNumbers } from '../../../mind/types';
 import { useI18n } from '../../i18n';
+import { softens } from '../../lib/list-motion';
 import { CHANGED, DUE, type Filters, LINKED } from '../../lib/explorer-query';
 
 /** The list of everything that is late, the earliest first. */
@@ -25,7 +26,7 @@ export function Numbers({ numbers }: { numbers: HomeNumbers }) {
           <Link to="/explorer" search={{ f, sort }}
             className="group flex h-full flex-col-reverse justify-end gap-0.5 px-4 py-3 outline-none transition-colors hover:bg-accent">
             <span className="text-muted-foreground text-sm group-hover:underline">{t(key === 'records' && n === 1 ? 'home.number.recordsOne' : `home.number.${key}`)}</span>
-            <span className={cn('font-semibold text-2xl tabular-nums', key === 'overdue' && n > 0 && 'text-destructive')}>{n.toLocaleString(language)}</span>
+            <span ref={softens} className={cn('font-semibold text-2xl tabular-nums', key === 'overdue' && n > 0 && 'text-destructive')}>{n.toLocaleString(language)}</span>
           </Link>
         </li>
       ))}

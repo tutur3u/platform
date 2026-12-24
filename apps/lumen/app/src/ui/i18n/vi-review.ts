@@ -41,6 +41,7 @@ export const viReview = {
   "review.none": "Không có mục nào cần xem lại",
   "review.undo": "Hoàn tác",
   "review.done": "Đã cập nhật {n} mục",
+  "review.doneOne": "Đã cập nhật 1 mục",
   "review.more": "Xem thêm",
   "review.exit": "Quay lại danh sách",
   "review.askPair": "So sánh hai bản ghi này. Nội dung của chúng có cho thấy liên kết {label} không? Trích dẫn từng bản ghi, nêu mâu thuẫn hoặc bằng chứng còn thiếu và đề xuất chỉnh sửa. Đừng mặc định liên kết là đúng.",

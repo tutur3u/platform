@@ -30,7 +30,7 @@ function createTranslator(language: Language) {
   return {
     t,
     /** Built-in names are translated until the user renames them. */
-    collectionName(collection: Collection) {
+    collectionName(collection: Pick<Collection, 'id' | 'name'>) {
       const key = collection.id.replace(/^default-/, 'collection.');
       // Changing the icon also changes `updatedAt`, so the name itself says whether it was renamed.
       const untouched = DEFAULT_COLLECTIONS.some((item) => item.id === collection.id && item.name === collection.name);
@@ -85,7 +85,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 }
 
 /** For what is not drawn by React. */
-export const textNow = (key: MessageKey) => MESSAGES[document.documentElement.lang === 'vi' ? 'vi' : 'en'][key];
+const languageNow = (): Language => document.documentElement.lang === 'vi' ? 'vi' : 'en';
+export const textNow = (key: MessageKey) => MESSAGES[languageNow()][key];
+export const errorNow = (error: unknown) => createTranslator(languageNow()).errorMessage(error);
 
 export function useI18n() {
   const value = useContext(Context);

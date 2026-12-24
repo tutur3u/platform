@@ -5,7 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@tuturuuu/ui/command';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import type { ChatScope } from '../../chat/types';
+import type { ChatScope, ChatThread } from '../../chat/types';
 import { api } from '../api';
 import { chatQuery } from '../chat-api';
 import { useI18n } from '../i18n';
@@ -20,26 +20,37 @@ interface ScopeTitle {
   collectionId: string | null;
 }
 
-/** In the menu, before a dataset is chosen and after: records from other datasets can go along. */
-export function LinkedNotice({ scope, names, answers }: { scope: ChatScope; names: string; answers: Answers }) {
-  const linked = useLinkedText(scope, answers);
-  const text = linked.whole(names) || linked.before;
-  return text && <p className="wrap-anywhere border-b p-2 text-muted-foreground text-xs">{text}</p>;
+/** In the menu, before a dataset is chosen and after: whether records from other datasets go along, and the way to change it. */
+export function LinkedNotice({ scope, linked, names, answers, disabled, onLinked }: Pick<ChatThread, 'scope' | 'linked'> & {
+  names: string; answers: Answers; disabled?: boolean; onLinked?: (linked: boolean) => void;
+}) {
+  const { t } = useI18n();
+  const text = useLinkedText({ scope, linked }, answers);
+  return (
+    <div className="border-b p-2 text-xs">
+      <p className="wrap-anywhere text-muted-foreground">{text.whole(names) || text.before}</p>
+      {onLinked && scope.kind === 'collections' && <Button type="button" size="sm" variant="outline" className="mt-2 h-auto min-h-8 w-full whitespace-normal py-1" disabled={disabled}
+        onClick={() => onLinked(!linked)}>{t(linked ? 'ask.excludeLinked' : 'ask.includeLinked')}</Button>}
+    </div>
+  );
 }
 
-export function ChatScopePicker({ threadId, scope, answers, change, disabled, review }: {
+export function ChatScopePicker({ threadId, scope, linked: included, answers, change, onLinked, disabled, review }: {
   threadId: string;
   scope: ChatScope;
+  /** Whether linked records from other datasets go along, for a chat that is limited to some. */
+  linked?: boolean;
   /** Who answers next: the menu says where linked records go. */
   answers: Answers;
   change: (scope: ChatScope) => void;
+  onLinked: (linked: boolean) => void;
   disabled: boolean;
   review?: () => void;
 }) {
   const { t, collectionName, errorMessage } = useI18n();
   const client = useQueryClient();
   const collections = useQuery(collectionsQuery);
-  const linked = useLinkedText(scope, answers);
+  const linked = useLinkedText({ scope, linked: included }, answers);
   const profile = useQuery(mindStatusQuery).data?.profileGoesAlong && scope.kind === 'records';
   const [open, setOpen] = useState(false);
   const [q, setQuery] = useState('');
@@ -81,11 +92,11 @@ export function ChatScopePicker({ threadId, scope, answers, change, disabled, re
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="sm" className={`min-w-0 max-w-full gap-1.5 text-muted-foreground ${profile || whole ? 'h-auto py-1' : ''}`}
+        <Button variant="ghost" size="sm" className={`min-w-0 max-w-full gap-1.5 text-muted-foreground ${profile || linked.short ? 'h-auto py-1' : ''}`}
           disabled={disabled} aria-label={t('chat.changeScope') + ': ' + (whole || summary)} title={whole || summary}>
           {names.length === 1 ? <CollectionIcon collection={names[0]!.item} /> : <Layers aria-hidden="true" />}
           {/* What goes along stands at the end, so this line wraps and is never cut. */}
-          {whole ? <span className="min-w-0 text-left"><span className="block truncate">{summary}</span><span className="block whitespace-normal text-xs">{linked.short}</span></span>
+          {linked.short ? <span className="min-w-0 text-left"><span className="block truncate">{summary}</span><span className="block whitespace-normal text-xs">{linked.short}</span></span>
             : <span className={profile ? 'whitespace-normal text-left' : 'truncate'}>{summary}</span>}
           <ChevronDown aria-hidden="true" />
         </Button>
@@ -117,7 +128,7 @@ export function ChatScopePicker({ threadId, scope, answers, change, disabled, re
             </Button>
           </div>
         )}
-        <LinkedNotice scope={scope} names={summary} answers={answers} />
+        <LinkedNotice scope={scope} linked={included} names={summary} answers={answers} disabled={disabled} onLinked={onLinked} />
         {review && <div className="border-b p-2">
           {scope.kind === 'all' && <p className="mb-2 text-sm">{summary}</p>}
           <Button type="button" size="sm" className="w-full" disabled={!ready || disabled}

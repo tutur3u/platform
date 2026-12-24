@@ -13,7 +13,7 @@ import { projectRoutes } from './workspaces/routes';
 import { ProjectTrash } from './workspaces/trash';
 import { type SampleFiles, Samples } from './samples/catalog';
 import { Downloads, PackFiles } from './samples/downloads';
-import { sampleRoutes } from './samples/routes';
+import { type Run, sampleRoutes } from './samples/routes';
 import { recordOrLog } from './audit/record';
 import { AuditStore } from './audit/store';
 import { InsightsService } from './insights/service';
@@ -39,20 +39,30 @@ import { backUpDatabase } from './db/upgrade-backup';
 import { openDatabase } from './db/database';
 import { RelationshipStore } from './db/relationships';
 import { LearningService } from './learning/service';
+import { chatLookups } from './lookups/chat';
+import { dailyCost } from './chat-changes/daily-cost';
 import { ChatChanges } from './chat-changes/service';
+import { ChatPlans } from './plan-card/service';
 import { chatChangesRoutes } from './server/chat-changes-routes';
 import { learningRoutes, relationshipRoutes } from './server/learning-routes';
+import { usedTypes } from './db/relationship-types';
 import { planRoutes } from './server/plan-routes';
 import { readAloudRoutes } from './server/read-aloud-routes';
 import { voiceRoutes } from './server/voice-routes';
 import { LocalSpeech } from './voice/local-speech';
 import { Speaker } from './voice/speaker';
+import { AnswerRuns } from './chat/runs';
 import { ChatStore } from './chat/store';
 import { chatRoutes } from './server/chat-routes';
 import { FileGoes } from './chat-files/goes';
 import { QuestionPictures } from './chat-files/pictures';
 import { ChatFiles } from './chat-files/service';
 import { chatFileRoutes } from './server/chat-file-routes';
+import { previewRoutes } from './server/preview-routes';
+import { KeepFolder } from './previews/keep-folder';
+import { SourceFiles } from './previews/source-file';
+import { ReadAgain } from './read-again/service';
+import { readAgainRoutes } from './server/read-again-routes';
 import { MediaExtraction } from './data/media';
 import { dataRoutes } from './server/data-routes';
 import { explorerRoutes } from './server/explorer-routes';
@@ -115,6 +125,8 @@ export interface AppOptions {
   /** Replaced in tests: the memory the check before loading a model sees. */
   localMemory?: () => Promise<MemoryNow | undefined>;
   readiness?: ReadinessLimits;
+  /** Replaced in tests and for a real run: the providers whose models look things up in the chat. */
+  lookUp?: readonly string[];
   /** Use ':memory:' or a separate temporary file in tests. */
   logsPath?: string;
   updateRunner?: UpdateRunner;
@@ -130,6 +142,8 @@ export interface AppOptions {
   autopilot?: boolean;
   /** The packs of made-up files that came with this Lumen. */
   samples?: SampleFiles;
+  /** Shows a folder that was saved in the window of the system. */
+  runShown?: Run;
   /** Speech on this computer. Projects share the one of the root, and with it one copy of each model. */
   speech?: LocalSpeech;
 }
@@ -160,7 +174,7 @@ export function openApp(home: string, options: AppOptions = {}) {
     const desktop = desktopRoutes(options.desktop ?? (() => 'disabled'), root.store, id => catalog.folder(id));
     const packs = new PackFiles(join(home, 'sample-packs'));
     const downloads = new Downloads(packs, { fetch: options.fetch ?? fetch, version: VERSION });
-    const samples = sampleRoutes({ samples: new Samples(options.samples, packs), downloads, db: root.db, catalog, trash, logger: root.logger, routes: projects.routes });
+    const samples = sampleRoutes({ samples: new Samples(options.samples, packs), downloads, db: root.db, catalog, trash, logger: root.logger, routes: projects.routes, pick: options.picker ?? systemPicker, home, run: options.runShown });
     return {
       ...root, ...projects,
       close() { downloads.close(); projects.close(); },
@@ -218,15 +232,18 @@ export function openProject(home: string, options: AppOptions = {}, rootStore?: 
     usage,
     left
   );
+  generation.lookups = chatLookups(store, catalog, embeddings, () => generation.now(), options.lookUp);
   const speed = speedCheck(generation);
   const media = new MediaExtraction(secrets, usage, options.fetch, left);
   const data = dataRoutes(home, store, generation, media);
   const pictures = new QuestionPictures({ store, raw: data.raw, generation, catalog });
   const insights = new InsightsService(store, usage, logger, options.fetch);
-  const retention = new RetentionService(store, logger, audit, data.raw);
+  const retention = new RetentionService(store, logger, audit, data.raw, () => answers.list().filter(({ state }) => state === 'waiting' || state === 'writing').map(({ chat }) => chat));
   const relationships = new RelationshipStore(db, store.links);
   const learning = new LearningService(store, relationships, generation);
-  const changes = new ChatChanges(store, relationships, generation, logger);
+  const plans = new ChatPlans(store, relationships, generation);
+  const changes = new ChatChanges(store, relationships, generation, logger, undefined, undefined, plans,
+    (action, entity) => recordOrLog(audit, logger)({ actor: 'user', action, entity, outcome: 'accepted' }));
   const speech = options.speech ?? new LocalSpeech(home, {
     onFinish: (outcome) => audit.append({ actor: 'system', action: 'voice.local_download', outcome }),
   });
@@ -234,22 +251,30 @@ export function openProject(home: string, options: AppOptions = {}, rootStore?: 
   const speaker = options.speaker ?? new Speaker();
   sealDismissed(store);
   const mind = new Autopilot(home, store, relationships, new ReviewService(store, relationships), generation, logger, embeddings);
+  generation.daily = mind.daily;
+  changes.daily = dailyCost(store, generation, usage, mind.spending);
   const choices = new ModelChoices({ store, generation, catalog, localFetch: options.localFetch });
   const guidance = new GuidanceService({ store, relationships, mind, generation, embeddings, choices });
   const profileFill = new ProfileFill({ store, relationships, generation, mind, embeddings, logger, backUp: () => backUpDatabase(home) });
   const work = new WorkBoard(logger).add(readingWork(mind), mindWork(mind), indexWork(embeddings), downloadWork('model', jobs), downloadWork('speech', speech.jobs));
+  const chats = new ChatStore(store, usage);
+  const answers = new AnswerRuns(chats.erasures, chats.exists);
+  const readAgain = new ReadAgain(store, data.raw, () => mind.settings().running);
   const features = ['keys'];
   if (process.env.LUMEN_DOCUMENTATION_ENABLED === '1') features.push('wiki');
   if (options.desktop && desktopNoticePending(rootStore ?? store)) features.push('desktop-setup');
+  const sourceFiles = new SourceFiles(store, home);
+  const originals = new ChatFiles({ store, raw: data.raw, lenses: data.lenses, media, sources: mind.sources });
+  const keepFolder = new KeepFolder(store, sourceFiles, originals, home);
   const routes: Route[] = [
     ...studioRoutes(store),
-    ...mindRoutes(store, mind, relationships, options.picker ?? systemPicker),
+    ...mindRoutes(store, mind, relationships, options.picker ?? systemPicker, originals),
     ...workRoutes(store, mind, work),
-    ...importRoutes(store, mind.sources, mind.review, () => mind.soon(), () => mind.questions),
+    ...importRoutes(store, mind.sources, mind.review, () => mind.soon(), () => mind.questions, () => mind.settings().ai),
     ...relationshipRoutes(relationships),
     ...improveRoutes(mind),
     ...reviewRoutes(mind, choices),
-    ...explorerRoutes(store, mind.review),
+    ...explorerRoutes(store),
     ...guidanceRoutes(guidance, store),
     ...profileRoutes(profileFill),
     ...learningRoutes(learning),
@@ -266,10 +291,13 @@ export function openProject(home: string, options: AppOptions = {}, rootStore?: 
     ...managementRoutes(home, store, logger, options.localFetch),
     ...usageRoutes(catalog, usage),
     ...choiceRoutes(choices),
-    ...chatRoutes(new ChatStore(store, usage), generation, (event) => audit.append(event), changes, pictures),
-    ...chatChangesRoutes(changes, recordOrLog(audit, logger)),
+    ...chatRoutes(chats, generation, (event) => audit.append(event), changes, pictures, answers, mind),
+    { method: 'GET', path: '/api/relationships/types', handle: () => ({ types: usedTypes(store) }) },
+    ...chatChangesRoutes(changes, plans, recordOrLog(audit, logger)),
     ...data.routes,
-    ...chatFileRoutes(new ChatFiles({ store, raw: data.raw, lenses: data.lenses, media, sources: mind.sources }), new FileGoes({ store, raw: data.raw, generation, embeddings, mind, pictures }), () => mind.soon()),
+    ...chatFileRoutes(originals, new FileGoes({ store, raw: data.raw, generation, embeddings, mind, pictures }), () => mind.soon()),
+    ...previewRoutes(sourceFiles, originals, keepFolder),
+    ...readAgainRoutes(readAgain, () => mind.soon()),
     ...factRoutes(new Facts(store)),
     ...guideRoutes(store, data.lenses, builtin),
     ...(rootStore ? [] : otherDataRoutes(home, store)),
@@ -285,9 +313,12 @@ export function openProject(home: string, options: AppOptions = {}, rootStore?: 
     if (stopped) return;
     stopped = true;
     catalog.close();
+    answers.close();
     changes.close();
     generation.close();
+    keepFolder.close();
     mind.close();
+    readAgain.close();
     embeddings.close();
     guidance.advisor.close();
     profileFill.close();
@@ -305,9 +336,10 @@ export function openProject(home: string, options: AppOptions = {}, rootStore?: 
     start, stop,
     /** What a restart would cut short here, the work of the person first. */
     held: (): HeldHere[] => [
+      ...(answers.busy ? [{ why: 'answering' as const }] : []),
       ...profileFill.held(),
       ...(guidance.advisor.busy ? [{ why: 'advice' as const }] : []),
-      ...(mind.busy ? [{ why: 'reading' as const }] : []),
+      ...(mind.busy || keepFolder.busy ? [{ why: 'reading' as const }] : []),
       ...(mind.finder.busy ? [{ why: 'connecting' as const }] : []),
       // Every project names a download of the shared speech model: the first one may be deleted.
       ...([jobs, speech.jobs].some((list) => Object.values(list.all()).some(({ state }) => state === 'working')) ? [{ why: 'download' as const }] : []),

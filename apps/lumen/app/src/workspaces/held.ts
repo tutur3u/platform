@@ -1,5 +1,5 @@
 /** Work an update would cut short, or that is kept in memory only. The page adds what only it knows. */
-export type HeldBy = 'filling' | 'drafts' | 'advice' | 'reading' | 'connecting' | 'download';
+export type HeldBy = 'answering' | 'filling' | 'drafts' | 'advice' | 'reading' | 'connecting' | 'download';
 export interface Held {
   why: HeldBy;
   /** For My profile: whether it is about an organization. */

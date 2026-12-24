@@ -696,3 +696,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
+
+## Fonts in the PDFs of the sample collections
+
+The PDFs of the sample collections that Lumen downloads carry the letters they use from these fonts. Each font keeps its own licence, the SIL Open Font License, Version 1.1: https://openfontlicense.org
+
+- Liberation Sans and Liberation Serif 2.1.5. Digitized data copyright (c) 2010 Google Corporation. Copyright (c) 2012 Red Hat, Inc. Liberation is a trademark of Red Hat, Inc.
+- Noto Serif 2.015. Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic). Noto is a trademark of Google LLC.

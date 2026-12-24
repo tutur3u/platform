@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { Store } from '../db/store';
 import { LumenError } from '../errors';
+import { isMarked, markOffered } from '../questions/behind';
 import { chosenBuiltin, saveBuiltin } from '../studio/chosen';
 import { ownVersions } from '../studio/context';
 import type { Given } from './given';
 import { kinOf, withKin } from './kin';
+import { copyLinked } from './linked-choice';
 import { copyRepeatAnswers } from './repeat-answers';
 import type { ChatThread, ChatTurn } from './types';
 
@@ -51,7 +53,8 @@ function withOrigin(stored: string | null, copied: CopiedFrom, ids: ReadonlyMap<
  * cannot come along. A message that was marked then is copied with its mark. Without it, a later one that repeats it
  * would look as if nothing was wrong.
  *
- * Cards, drafts and what was learned stay with the first chat, where they can be undone. Nothing is learned from the copies.
+ * Cards, drafts and what was learned stay with the first chat, where they can be undone. Nothing is learned from the copies,
+ * and one that was Lumen's own question stays known as that.
  * They also tell which records came from a message that does not name them, so all copies of a message share that: see `Kin`.
  */
 export function copyChat(store: Store, thread: ChatThread, last: Pick<ChatTurn, 'id' | 'createdAt'>) {
@@ -66,7 +69,10 @@ export function copyChat(store: Store, thread: ChatThread, last: Pick<ChatTurn, 
   const ids = new Map(turns.map((turn) => [turn.id, randomUUID() as string]));
   const save = db.query(`INSERT INTO chat_turns (id, thread_id, seq, question, answer, sources, provider, model, usage, activity, learning_mode, created_at)
     SELECT ?, ?, seq, question, answer, sources, provider, model, usage, ?, 'off', created_at FROM chat_turns WHERE id = ?`);
-  for (const turn of turns) save.run(ids.get(turn.id)!, id, withOrigin(turn.activity, { chat: thread.id, turn: turn.id }, ids), turn.id);
+  for (const turn of turns) {
+    save.run(ids.get(turn.id)!, id, withOrigin(turn.activity, { chat: thread.id, turn: turn.id }, ids), turn.id);
+    if (isMarked(store, turn.id)) markOffered(store, id, ids.get(turn.id)!, now);
+  }
 
   // The memories and the skill chosen for this chat, as far as they still count.
   if (db.query('SELECT 1 FROM studio_chats WHERE thread_id = ?').get(thread.id)) {
@@ -77,6 +83,7 @@ export function copyChat(store: Store, thread: ChatThread, last: Pick<ChatTurn, 
     if (skill) saveBuiltin(store, id, { ...skill, revision });
   }
   copyRepeatAnswers(store, thread.id, id);
+  copyLinked(store, thread.id, id);
   return id;
 }
 

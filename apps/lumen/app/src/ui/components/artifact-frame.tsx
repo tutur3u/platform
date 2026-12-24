@@ -17,6 +17,8 @@ export interface Artifacts {
   hold?: () => void;
   /** The answer is still being written: the frames look the same, and their buttons wait. */
   live?: boolean;
+  /** Where the words around it begin in the answer, when they are only a part of it. */
+  at?: number;
 }
 export const ArtifactContext = createContext<Artifacts | null>(null);
 

@@ -41,6 +41,7 @@ export function privateText(text: string, names: readonly string[] = []): string
 }
 
 const DIGEST = /^sha256:[0-9a-f]{12,64}$/;
+const MARKS = /^\d{1,1000}$/;
 const text = (most: number) => z.string().trim().min(1).max(most);
 const slug = z.string().regex(/^[a-z0-9][a-z0-9.-]{0,99}$/);
 const count = z.number().int().nonnegative().max(1_000_000);
@@ -71,6 +72,7 @@ const result = z.strictObject({
   language: z.enum(['en', 'vi']),
   testSet: slug,
   cases: some, runs: some.max(1_000), right: count, wrong: count, failed: count,
+  marks: z.string().regex(MARKS).optional(),
   firstWordSeconds: z.number().positive().max(86_400).nullable(),
   tokensPerSecond: z.number().positive().max(1_000_000).nullable(),
   memory: z.strictObject({ loadBytes: bytes, peakBytes: bytes }),
@@ -118,6 +120,8 @@ function* disagreements({ testSets, results, corrections }: BenchmarkFile, today
     }
     if (late(item.date)) yield { at: `${at}.date`, problem: 'is in the future' };
     if (item.right + item.wrong + item.failed !== item.cases * item.runs) yield { at, problem: 'right, wrong and failed do not add up to cases times runs' };
+    const marks = [...item.marks ?? ''].map(Number);
+    if (item.marks !== undefined && (marks.length !== item.cases || marks.some((times) => times > item.runs) || marks.reduce((sum, times) => sum + times, 0) !== item.right)) yield { at: `${at}.marks`, problem: 'do not agree with the cases and the right answers' };
     if (item.model.open !== Boolean(item.computer)) yield { at: `${at}.computer`, problem: item.model.open ? 'is needed for an open model' : 'must be null for a closed model' };
     if (item.model.open && item.cost) yield { at: `${at}.cost`, problem: 'must be null for an open model' };
     if (!item.model.open && (item.memory.loadBytes !== null || item.memory.peakBytes !== null)) yield { at: `${at}.memory`, problem: 'cannot be known for a closed model' };
@@ -142,6 +146,8 @@ export function checkBenchmark(input: unknown, { names = [], now = Date.now() }:
   const problems: Problem[] = [];
   for (const [at, value] of texts(input)) {
     if (/^results\.\d+\.(?:model\.version|record)$/.test(at) && DIGEST.test(value)) continue;
+    // As long as a key, but only digits, and they have to agree with the right answers below.
+    if (/^results\.\d+\.marks$/.test(at) && MARKS.test(value)) continue;
     const problem = privateText(value, names);
     if (problem) problems.push({ at: privateText(at) ? 'file' : at, problem });
   }

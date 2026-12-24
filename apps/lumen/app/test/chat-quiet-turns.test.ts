@@ -237,6 +237,8 @@ test('the old name of a linked record goes when that record is renamed, and the 
   const plans = at.store.createCollection({ name: 'Plans', fields: [{ key: 'title', label: 'Title', type: 'text' }, { key: 'crew', label: 'Crew', type: 'relation', target: at.people }] }).id;
   at.store.createRecords(plans, [{ title: 'Lantern workshop', crew: maple }], 'user');
   const chat = at.open({ kind: 'collections', ids: [plans] });
+  // The people are another dataset, so their names only go along when linked records do.
+  at.chats.update(chat, { linked: true });
   await at.ask(chat, 'What is planned?', (input) => `A lantern workshop [${numberIn(input, 'Lantern workshop')}].`);
   await at.ask(chat, 'Who is the crew?', 'Maple Oduya.');
   at.store.updateRecord(maple, { name: 'Maple Quill', note: 'Glass.' });
@@ -264,7 +266,7 @@ test('the name of a cited record that may not be read is not written above an an
   const turns = chatTurns(at.store, chat).map((turn) => ({ ...turn, activity: undefined }));
   const lens = organizationLens(at.store, '');
   const written = () => {
-    const talk = openConversation(at.store, turns, { lens, links: true, access: (through) => recordAccess(at.store, { scope: { kind: 'all' }, links: true }, lens, through),
+    const talk = openConversation(at.store, turns, { lens, access: (through) => recordAccess(at.store, { scope: { kind: 'all' }, links: 'all' }, lens, through),
       quiet: { of: () => ['none'], older: () => false, named: () => true, behind: () => ({ records: [], about: [], saved: [] }) } });
     talk.shorten({ most: 10_000, size: (text) => text.length });
     return talk.texts.join('\n');

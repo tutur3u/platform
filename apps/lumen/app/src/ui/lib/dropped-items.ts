@@ -9,6 +9,15 @@ export interface GroupFile { /** Absent when the browser could not open it. */ f
 export interface Group { name?: string; files: GroupFile[]; /** Files that did not fit any more. */ over: number }
 export interface Dropped { /** Folders and zips Lumen can connect, because the desktop app knows where they are. */ paths: string[]; groups: Group[] }
 
+/** Single files, and apart from them the folders and zips, which are sources. */
+export function splitDropped({ paths, groups }: Dropped): { files: File[]; sources?: Dropped } {
+  const single = groups.flatMap(({ name, files }) => name ? [] : files.flatMap(({ file }) => file ? [file] : []));
+  const zips = single.filter(({ name }) => isZip(name));
+  const folders = groups.filter(({ name }) => name);
+  return { files: single.filter((file) => !zips.includes(file)),
+    ...(paths.length || folders.length || zips.length ? { sources: { paths, groups: [...folders, ...(zips.length ? [{ files: zips.map((file) => ({ file })), over: 0 }] : [])] } } : {}) };
+}
+
 interface FilesBridge { path(file: File): string }
 /** The desktop app says where a dropped folder is. A browser never does. */
 const pathOf = (file: File | null) => (file && (globalThis as { lumenFiles?: FilesBridge }).lumenFiles?.path(file)) || '';

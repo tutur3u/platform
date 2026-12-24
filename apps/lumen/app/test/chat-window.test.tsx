@@ -78,14 +78,16 @@ test('the small window shows words as they arrive, who writes them, and keeps a 
     expect(status()).toEqual(['Sent']);
     emit({ type: 'step', step: { kind: 'context', elapsedMs: 40, count: 6, of: 397 } });
     emit({ type: 'thinking', text: 'Tasks have <b>due dates</b>.', kind: 'full' });
-    await eventually(() => text().includes('Searched 397 records') && text().includes('Read 6 records') && text().includes('Thinking'));
+    // One line for what happens now, and below it what was searched for with what it found. Every step is a press away.
+    await eventually(() => element.querySelector('.search-rows')?.textContent === 'Your question6 records' && element.querySelector('.step-now summary')!.textContent!.startsWith('Thinking'));
+    expect(text()).not.toContain('Searched 397 records');
     // Folded away, and never mixed into the answer.
     expect(text()).not.toContain('Tasks have');
     emit({ type: 'delta', text: 'The garden plan ' });
     await eventually(() => text().includes('The garden plan'));
     // The steps are one line now, at the place where the finished answer has its own.
     expect(element.querySelector('.chat-turn-pending .chat-doing')!.textContent).toStartWith('Writing the answer · ');
-    expect(element.querySelector('.chat-turn-pending .step-rows')).toBeNull();
+    expect(element.querySelector('.chat-turn-pending :is(.step-rows, .search-rows)')).toBeNull();
     await eventually(() => status().join() === 'Read');
     // The reply is still open here: no `done` was sent.
     expect(text()).not.toContain('is due on Friday');

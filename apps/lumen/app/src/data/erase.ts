@@ -1,11 +1,14 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { basename, join, sep } from 'node:path';
-import { forgetCards } from '../chat-changes/receipts';
+import { cardsNaming, forgetCards } from '../chat-changes/receipts';
 import { forgetGiven } from '../chat/given';
-import { forgetMade, kinWith, passOnChats, savedFrom } from '../chat/kin';
+import { forgetMade, kinWith, passOn, passOnChats, savedFrom } from '../chat/kin';
+import { PlanReceipts } from '../plan-card/receipts';
 import { forgetPage, pageWords } from '../chat-page/note';
 import { forgetLeftOut } from '../chat/left-out';
+import { forgetArchived } from '../chat/archived';
+import { forgetLinked } from '../chat/linked-choice';
 import { forgetRepeatAnswers } from '../chat/repeat-answers';
 import type { Store } from '../db/store';
 import { backUpDatabase, BACKUPS_KEPT, clearLeftovers, listBackups, pruneUpgradeBackups } from '../db/upgrade-backup';
@@ -15,14 +18,17 @@ import { listLines } from '../domain/value-lists';
 import { LumenError } from '../errors';
 import { forgetChatFacts, forgetFactSources } from '../facts/sources';
 import { GuidanceMemory } from '../guidance/memory';
+import { savedBrief } from '../mind/brief';
 import { forgetIdentity } from '../mind/identity';
 import { forgetDismissed } from '../mind/overview';
+import { forgetRead, pictures, startAgain } from '../mind/reading';
 import { judged } from '../mind/terms';
-import { ME, ORGANIZATION } from '../mind/types';
+import { ME, MOVED, ORGANIZATION } from '../mind/types';
 import { kept } from '../mind/unchanged';
 import { namesOf } from '../profile/organizations';
 import { forgetPrevious } from '../profile/previous';
 import { ORGANIZATIONS } from '../profile/types';
+import { forgetQuestions } from '../questions/service';
 import { neighbours } from '../review/context';
 import { readMarks, saveMarks } from '../review/records';
 import type { DeletedRecord, EraseChat, ErasePlan, EraseResult } from './erase-types';
@@ -35,8 +41,8 @@ const HASH = /^[a-f0-9]{64}$/;
 
 type Json = Record<string, unknown>;
 type LearnedRow = { id: string; turn_id: string; kind: string; payload: string; result: string | null };
-/** Nobody can tell what a model's thinking, its summary or its research plan quotes, so all go from every answer the record can be in. */
-const THOUGHTS = "created_at >= ? AND json_valid(activity) AND coalesce(json_type(activity, '$.summary'), json_type(activity, '$.outline'), json_type(activity, '$.thinking')) IS NOT NULL";
+/** Nobody can tell what a model's thinking, its summary, its first message or its research plan quotes, so all go from every answer the record can be in. */
+const THOUGHTS = "created_at >= ? AND json_valid(activity) AND coalesce(json_type(activity, '$.summary'), json_type(activity, '$.outline'), json_type(activity, '$.thinking'), json_type(activity, '$.opening')) IS NOT NULL";
 /** Every record that goes, given as one JSON list. */
 const IDS = '(SELECT value FROM json_each(?1))';
 
@@ -61,7 +67,6 @@ export class Eraser {
       const count = (sql: string, ...values: (string | number)[]) => (this.db.query(sql).get(...values) as { n: number }).n;
       const originals = this.originals(ids);
       const since = Math.min(made, ...originals.map((item) => item.ts));
-      const brief = this.brief();
       const named = namedIn(titles, true);
       const plan: Omit<ErasePlan, 'token'> = {
         id, title: this.titles([id])[0] ?? '',
@@ -73,7 +78,7 @@ export class Eraser {
         suggestions: count(`SELECT count(*) AS n FROM mind_ideas WHERE source_id IN ${IDS} OR target_id IN ${IDS}`, all) + this.quoted(all, named).length,
         advice: this.advised(ids, named),
         search: count(`SELECT count(*) AS n FROM embeddings WHERE record_id IN ${IDS}`, all) > 0,
-        summary: Boolean(brief && (brief.ts >= made || brief.points?.some(({ record }) => record && ids.includes(record)))),
+        summary: pictures(this.store).some((brief) => brief.ts >= made || brief.points?.some(({ record }) => record && ids.includes(record))),
         thoughts: count(`SELECT count(*) AS n FROM chat_turns WHERE ${THOUGHTS}`, made),
         originals: originals.map(({ id, title, bytes, shared }) => ({ id, title, bytes, shared })),
         chats: this.chats(ids, titles),
@@ -110,7 +115,7 @@ export class Eraser {
       const versions = new Map(ids.map((one) => [one, (this.db.query('SELECT data FROM record_versions WHERE record_id = ?').all(one) as { data: string }[]).map((row) => row.data)]));
       const facts = this.db.query(`SELECT record_id, value FROM facts WHERE record_id IN ${IDS}`).all(all) as { record_id: string; value: string }[];
       const organization = this.organization(ids);
-      const brief = this.brief();
+      const none = !savedBrief(this.store);
       const files = this.removeOriginals(ids);
       const settle = passOnChats(this.db, input.chats, ids);
       for (const chat of input.chats) {
@@ -119,6 +124,8 @@ export class Eraser {
       }
       settle();
       forgetRepeatAnswers(this.store, named);
+      forgetArchived(this.store);
+      forgetLinked(this.store);
       forgetLeftOut(this.store, ids);
       forgetGiven(this.store, ids, named);
       forgetPage(this.store, ids);
@@ -126,16 +133,21 @@ export class Eraser {
       run(`DELETE FROM facts WHERE record_id IN ${IDS}`, all);
       // Facts of other records keep their value, but not the words taken from these.
       forgetFactSources(this.db, ids);
-      this.db.query(`UPDATE chat_turns SET activity = json_remove(activity, '$.summary', '$.outline', '$.thinking') WHERE ${THOUGHTS}`).run(made);
+      this.db.query(`UPDATE chat_turns SET activity = json_remove(activity, '$.summary', '$.outline', '$.thinking', '$.opening') WHERE ${THOUGHTS}`).run(made);
+      const cards = cardsNaming(this.db, named);
+      // A card can be about several records, and has words of all of them. The others still have to lead to its message.
+      const others = passOn(this.db, [...this.learned(ids).map(({ row }) => row.turn_id), ...cards.map(({ turn }) => turn)], ids, true);
       this.removeLearned(ids);
-      forgetCards(this.db, named);
+      forgetCards(this.db, cards);
+      others();
       run(`DELETE FROM mind_ideas WHERE source_id IN ${IDS} OR target_id IN ${IDS}`, all);
       for (const idea of this.quoted(all, named)) run('UPDATE mind_ideas SET reason = ?, label = ? WHERE id = ?', '', named(idea.label) ? '' : idea.label, idea.id);
       for (const event of this.db.query("SELECT id, detail FROM mind_events WHERE kind = 'linked' AND detail != ''").all() as { id: number; detail: string }[]) {
         if (named(event.detail)) this.db.query('UPDATE mind_events SET detail = NULL WHERE id = ?').run(event.id);
       }
       this.forgetFiles(all);
-      run(`UPDATE mind_events SET record_id = NULL, detail = NULL WHERE record_id IN ${IDS}`, all);
+      // That files were moved names none of them.
+      run(`UPDATE mind_events SET record_id = NULL, detail = CASE WHEN kind = 'updated' AND detail = '${MOVED}' THEN detail END WHERE record_id IN ${IDS}`, all);
       run(`UPDATE mind_events SET other_id = NULL, detail = NULL WHERE other_id IN ${IDS}`, all);
       run(`DELETE FROM record_relationships WHERE source_id IN ${IDS} OR target_id IN ${IDS}`, all);
       for (const one of ids) this.store.links.remove(one);
@@ -143,9 +155,14 @@ export class Eraser {
       run(`DELETE FROM link_versions WHERE source_id IN ${IDS} OR target_id IN ${IDS}`, all);
       run(`DELETE FROM record_versions WHERE record_id IN ${IDS}`, all);
       run(`DELETE FROM records WHERE id IN ${IDS}`, all);
-      if (plan.summary) for (const key of ['mind.brief', 'mind.ai.cursor']) this.store.setSetting(key, null);
+      new PlanReceipts(this.store).sweep();
+      // The new picture comes from a selection, so what was read is not read again.
+      if (plan.summary) startAgain(this.store, 'deleted', Date.now(), ids);
+      else forgetRead(this.store, Date.now(), ids);
+      // Questions made from the data quote records, and are made again from what is left.
+      forgetQuestions(this.store);
       // Steps dismissed from an older summary may name the record too. A summary that stays is older than the record.
-      forgetDismissed(this.store, { suggested: plan.summary || !brief,
+      forgetDismissed(this.store, { suggested: plan.summary || none,
         profile: ids.includes(ME) ? 'me' : organization ? 'organization' : undefined });
       const marks = readMarks(this.store);
       for (const one of ids) {
@@ -267,8 +284,6 @@ export class Eraser {
     return [...others].filter((id) => !ids.includes(id)).length;
   }
 
-  private brief() { return JSON.parse(this.store.getSetting('mind.brief') ?? 'null') as { ts: number; points?: { record?: string }[] } | null; }
-
   /** Every record it was ever linked with. */
   private linked(id: string) {
     const rows = this.db.query(['link_versions', 'links', 'record_relationships'].map((table) => `
@@ -380,22 +395,23 @@ export class Eraser {
     const learned = new Set(this.learned(ids).map(({ row }) => row.turn_id));
     const plans = new Set((this.db.query('SELECT turn_id FROM chat_plans WHERE EXISTS (SELECT 1 FROM json_each(?1) WHERE instr(state, value))').all(JSON.stringify(ids)) as { turn_id: string }[]).map((row) => row.turn_id));
     const saved = savedFrom(this.db).filter(({ record }) => ids.includes(record)).map(({ turn }) => turn);
-    // Through a card, a learned item or a source saved from it, a record belongs to every copy of that message, in whichever chat the item is.
+    // Through a card, a learned item, a source saved from it or a fact read in it, a record belongs to every copy of that message, in whichever chat the item is.
     const kin = kinWith(this.db, ids, new Set([...learned, ...plans, ...saved]));
-    const found = new Map<string, number>();
+    /** By chat, the messages about it. One that was emptied when its question was edited counts as the one in its place. */
+    const found = new Map<string, Set<string>>();
     // The ids of what an answer left out, or was sent, of the page it was asked on and of what was opened in it are no words of the chat. What that page was filtered by is.
-    const turns = this.db.query(`SELECT id, thread_id, question, answer, sources, coalesce(CASE WHEN json_valid(activity) THEN json_remove(activity, '$.leftOut', '$.given', '$.recalled', '$.page', '$.shown', '$.copied', '$.kin') ELSE activity END, '') AS activity,
+    const turns = this.db.query(`SELECT id, coalesce(receipt_for, id) AS place, thread_id, question, answer, sources, coalesce(CASE WHEN json_valid(activity) THEN json_remove(activity, '$.leftOut', '$.given', '$.recalled', '$.page', '$.shown', '$.copied', '$.kin') ELSE activity END, '') AS activity,
       CASE WHEN json_valid(activity) AND json_extract(activity, '$.page.asked.kind') = 'dataset' THEN activity ELSE '' END AS page FROM chat_turns`).iterate() as
-      Iterable<{ id: string; thread_id: string; question: string; answer: string; sources: string; activity: string; page: string }>;
+      Iterable<{ id: string; place: string; thread_id: string; question: string; answer: string; sources: string; activity: string; page: string }>;
     for (const turn of turns) {
       if (ids.some((id) => turn.sources.includes(id)) || kin(turn.id) || named(`${turn.question}\n${turn.answer}\n${turn.activity}\n${turn.page && pageWords(turn.page)}`)) {
-        found.set(turn.thread_id, (found.get(turn.thread_id) ?? 0) + 1);
+        found.set(turn.thread_id, (found.get(turn.thread_id) ?? new Set()).add(turn.place));
       }
     }
     const threads = this.db.query('SELECT id, title, scope, updated_at AS updatedAt FROM chat_threads ORDER BY updated_at DESC').all() as
       { id: string; title: string; scope: string; updatedAt: number }[];
     return threads.flatMap(({ id: thread, title, scope, updatedAt }) => found.has(thread) || ids.some((id) => scope.includes(id)) || named(title)
-      ? [{ id: thread, title, updatedAt, messages: found.get(thread) ?? 0 }] : []);
+      ? [{ id: thread, title, updatedAt, messages: found.get(thread)?.size ?? 0 }] : []);
   }
 
   private files(all: string) {

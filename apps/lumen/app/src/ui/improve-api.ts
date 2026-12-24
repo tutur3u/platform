@@ -1,6 +1,6 @@
 import { queryOptions, useMutation } from '@tanstack/react-query';
 import { toast } from '@tuturuuu/ui/sonner';
-import type { Improved, ImprovedLink, ImprovementRun, ImproveSummary, MindStatus } from '../mind/types';
+import type { Improved, ImprovedLink, ImproveSummary, MindStatus } from '../mind/types';
 import { api } from './api';
 import { useI18n } from './i18n';
 import { useMindChanged } from './mind-api';
@@ -20,7 +20,10 @@ export const improveQuery = queryOptions({
   queryFn: () => api<ImproveSummary>('/api/improve'),
   refetchInterval: 15_000,
 });
-export const improveRuns = (before?: number) => api<{ runs: ImprovementRun[]; more: boolean }>(`/api/improve/runs${before ? `?before=${before}` : ''}`);
+/** The kinds of what waits for an answer, in the order they are shown. */
+export const WAITING = ['inputs', 'connect', 'duplicate', 'verify', 'facts'] as const satisfies (keyof ImproveSummary['waiting'])[];
+/** Everything that waits for an answer, whatever its kind. It is the one number of Explorer: on the tab, beside Autopilot and in the list itself. */
+export const waitingTotal = ({ waiting }: ImproveSummary) => Object.values(waiting).reduce((sum, n) => sum + n, 0);
 export const runLinksQuery = (id: string) => queryOptions({
   queryKey: ['mind', 'improve', 'run', id],
   queryFn: async () => (await api<{ links: ImprovedLink[] }>(`/api/improve/runs/${id}`)).links,

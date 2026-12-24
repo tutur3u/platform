@@ -1,13 +1,12 @@
 import type { LinkedRecord } from '../db/links';
 import type { Store } from '../db/store';
+import type { DataQuestion } from '../questions/types';
 import type { ReviewService } from '../review/service';
 import { UNREAD } from './import-many';
 import { type FileKind, kindOf } from './import-states';
 import { IS_CUT } from './read-share';
 import type { Sources } from './sources';
 
-/** A question the imported records can answer. `from`: those of them it is about. */
-export interface DataQuestion { id: string; text: string; from: string[] }
 /** Whoever finds good questions about records. `make` is called once an import is over and its records are read. */
 export interface QuestionMaker {
   about(records: ReadonlySet<string>): DataQuestion[];
@@ -33,6 +32,8 @@ export interface ImportResult {
   linked: number;
   suggested: number;
   questions: DataQuestion[];
+  /** Nothing follows by itself any more. */
+  over: boolean;
 }
 
 const STATE = 'mind.import';
@@ -43,26 +44,33 @@ const QUESTIONS = 5;
 /** One file added by hand is said where it is added. */
 const SEVERAL = 2;
 
-interface Saved { since: number }
-const saved = (store: Store): Saved | null => {
+/** Times, counts and ids only. `since`: when the card was last closed. The rest is what `AfterImport` still has to do: about everything imported after `from`. */
+export interface ImportState { since: number; from?: number; left?: number; asked?: boolean; /** Files added by hand that were seen. */ hand?: number; /** Sources that were not read to their end when the last look began. */ first?: string[] }
+const saved = (store: Store): ImportState | null => {
   try {
-    const value = JSON.parse(store.getSetting(STATE) ?? 'null') as Partial<Saved> | null;
-    return typeof value?.since === 'number' ? { since: value.since } : null;
+    const value = JSON.parse(store.getSetting(STATE) ?? 'null') as Partial<ImportState> | null;
+    return typeof value?.since === 'number' ? { ...value, since: value.since } : null;
   } catch { return null; }
 };
+export const importState = (store: Store): ImportState => saved(store) ?? { since: 0 };
+export const saveImportState = (store: Store, state: ImportState) => store.setSetting(STATE, JSON.stringify(state));
 
 /** Without this, a project full of old folders would show them all as new. */
 export function beginImports(store: Store, now: number) {
-  if (!saved(store)) store.setSetting(STATE, JSON.stringify({ since: now - FRESH } satisfies Saved));
+  if (!saved(store)) saveImportState(store, { since: now - FRESH });
 }
-export const closeResult = (store: Store, now: number) => store.setSetting(STATE, JSON.stringify({ since: now } satisfies Saved));
+/** What follows goes on without the card, but only where a model was already allowed to. `goesOn` says so. */
+export function closeResult(store: Store, now: number, goesOn: boolean) {
+  const { from, left, asked, first } = importState(store);
+  saveImportState(store, { since: now, first, ...(goesOn && from !== undefined && { from, left, asked }) });
+}
 
 /** Files of the folders and zips connected since then, and those added by hand since then. */
 const FILES = `FROM mind_files f JOIN mind_sources s ON s.id = f.source_id WHERE s.id IN (SELECT value FROM json_each(?1)) AND (s.kind != 'upload' OR f.updated_at > ?2)`;
 
 /** Null while there is no import to tell about: none since then, or the first look is not over. */
 export function importResult(store: Store, sources: Sources, review: ReviewService, questions?: Pick<QuestionMaker, 'about'>): ImportResult | null {
-  const since = saved(store)?.since ?? 0;
+  const { since, from } = importState(store);
   const connected = sources.list().filter(({ createdAt, undone }) => createdAt > since && !undone);
   // One that is paused before its end stays as it is, so what it has is told.
   if (connected.some(({ scannedAt, paused }) => scannedAt === null && !paused)) return null;
@@ -84,7 +92,15 @@ export function importResult(store: Store, sources: Sources, review: ReviewServi
     sources: connected.map(({ id, name }) => ({ id, name })), byHand: hand.length ? byHand : 0, read, records,
     cut: cutRecords.slice(0, CUT_SHOWN), cutMore: Math.max(0, cutRecords.length - CUT_SHOWN),
     notRead: notRead(store, sources, ids, since), linked, suggested, questions: questions?.about(made).slice(0, QUESTIONS) ?? [],
+    over: from === undefined,
   };
+}
+
+/** The records of everything imported since then. */
+export function importedSince(store: Store, sources: Sources, since: number) {
+  const ids = [...sources.list().filter(({ createdAt, undone }) => createdAt > since && !undone).map(({ id }) => id),
+    ...(store.db.query("SELECT id FROM mind_sources WHERE kind = 'upload'").all() as { id: string }[]).map(({ id }) => id)];
+  return recordsSince(store, JSON.stringify(ids), since);
 }
 
 function recordsSince(store: Store, ids: string, since: number): ReadonlySet<string> {

@@ -1,5 +1,7 @@
 import { basename } from 'node:path';
 import { z } from 'zod';
+import type { ChatFiles } from '../chat-files/service';
+import { typeOfFile } from '../chat-files/types';
 import { fetchPublicDocument } from '../data/url-source';
 import { extractDocument } from '../data/text-extract';
 import { RAW_MAX_BYTES } from '../data/raw-types';
@@ -16,12 +18,16 @@ import { AUTONOMY, type Captured, IDENTITY_NAMES, PROFILE_IDS, type ProfileKind 
 import { DAILY_USD_MAX } from '../mind/spending';
 import { Studio } from '../studio/service';
 import { STUDIO_LIMITS } from '../studio/types';
+import { SWITCHES } from '../switches';
 import type { Route } from './router';
+import { asWritten } from '../secrets/hidden';
 
 const base64 = z.string().min(1).regex(/^[A-Za-z0-9+/]*={0,2}$/);
 const settings = z.strictObject({
-  running: z.boolean(), autonomy: z.enum(AUTONOMY), recall: z.boolean(), ai: z.boolean(), aiChats: z.boolean(),
+  running: z.boolean(), autonomy: z.enum(AUTONOMY), recall: z.boolean(), ai: z.boolean(), aiChats: z.boolean(), aiQuestions: z.boolean(),
   aiDaily: z.number().int().min(1).max(100), aiDailyUsd: z.number().min(0.01).max(DAILY_USD_MAX).nullable(), locale: z.enum(['en', 'vi']),
+  seen: z.strictObject({ readers: z.array(z.strictObject({ provider: z.string().max(64), model: z.string().max(200), place: z.enum(['device', 'network', 'cloud']) })).max(2),
+    aiChats: z.boolean(), aiDaily: z.number(), aiDailyUsd: z.number().nullable() }),
 }).partial();
 const capture = z.strictObject({ text: z.string().trim().min(1).max(20_000), as: z.enum(['note', 'task', 'memory', 'link', 'contact']).optional(),
   /** For words that quote something or were a record: the deletion for good the window heard of last. */
@@ -34,6 +40,8 @@ const identity = z.union([
   z.strictObject({ record: z.string().regex(RECORD_ID).nullable().optional(), names: z.array(z.string().max(200)).max(IDENTITY_NAMES).optional() }),
   z.strictObject({ name: z.string().trim().min(1).max(200) }),
 ]);
+/** Whether Lumen may read one file whose name says it may hold passwords or keys. */
+const allow = z.strictObject({ path: z.string().min(1).max(4_096), allowed: z.boolean() });
 /** Try again: every file, those with one reason, or one file. */
 const again = z.strictObject({ reason: z.string().regex(/^[a-z_]{1,64}$/).optional(), path: z.string().min(1).max(4_096).optional() });
 const paths = z.strictObject({ paths: z.array(z.string().min(1).max(4_000)).min(1).max(50) });
@@ -48,7 +56,7 @@ const kind = (value: string | undefined): ProfileKind => {
   throw new LumenError('not_found', 404);
 };
 
-export function mindRoutes(store: Store, mind: Autopilot, relationships: RelationshipStore, pick: Picker): Route[] {
+export function mindRoutes(store: Store, mind: Autopilot, relationships: RelationshipStore, pick: Picker, originals: Pick<ChatFiles, 'add'>): Route[] {
   const studio = new Studio(store);
   /** What the person saw counted before they agreed that the records go too. Without it none goes. */
   const seen = (query: URLSearchParams) => {
@@ -79,7 +87,7 @@ export function mindRoutes(store: Store, mind: Autopilot, relationships: Relatio
     const guess = classify(input.text);
     const plan = input.as && input.as !== guess.kind ? { kind: input.as, text: input.text } : guess;
     const add = (collection: string, data: Record<string, string>) => {
-      const [record] = store.createRecords(collection, [data], 'user');
+      const [record] = asWritten(() => store.createRecords(collection, [data], 'user'));
       mind.timeline.add({ kind: 'captured', recordId: record!.id, detail: plan.kind });
       return { kind: plan.kind, record: store.links.describe(record!.id)! };
     };
@@ -113,19 +121,32 @@ export function mindRoutes(store: Store, mind: Autopilot, relationships: Relatio
   return [
     { method: 'GET', path: '/api/mind/status', handle: () => mind.status() },
     { method: 'GET', path: '/api/mind/overview', handle: () => mind.overview() },
+    { method: 'GET', path: '/api/mind/questions', handle: ({ query }) => {
+      const [locale, turn] = [query.get('locale') === 'vi' ? 'vi' as const : 'en' as const, query.get('turn')];
+      return turn ? SWITCHES.nextQuestions ? mind.asking.after(turn, locale) : [] : mind.asking.shown(locale, query.get('collections')?.split(','));
+    } },
+    { method: 'POST', path: '/api/mind/questions', bodyLimit: 1_024, handle: ({ body }) => {
+      const { remove, restore } = valid(z.strictObject({ remove: z.string().max(64).optional(), restore: z.string().max(64).optional() }), body);
+      if (remove) mind.asking.remove(remove);
+      if (restore) mind.asking.putBack(restore);
+      return { ok: true };
+    } },
     { method: 'GET', path: '/api/mind/steps', handle: () => mind.steps() },
     { method: 'POST', path: '/api/mind/steps', bodyLimit: 2_048, handle: ({ body }) => {
       const input = valid(z.strictObject({ key: z.string().min(1).max(300), restore: z.boolean().optional() }), body);
       dismissStep(store, input.key, input.restore === true);
       return { ok: true };
     } },
-    { method: 'PUT', path: '/api/mind/settings', bodyLimit: 1_024, handle: ({ body }) => mind.configure(valid(settings, body)) },
+    { method: 'PUT', path: '/api/mind/settings', bodyLimit: 4_096, handle: ({ body }) => mind.configure(valid(settings, body)) },
     { method: 'POST', path: '/api/mind/run', optionalBody: true, handle: () => { void mind.run(true); return mind.status(); } },
     { method: 'POST', path: '/api/mind/forget', optionalBody: true, handle: () => { mind.understanding.forget(); return { ok: true }; } },
-    { method: 'GET', path: '/api/mind/timeline', handle: ({ query }) => ({
-      events: mind.timeline.list({ kind: query.get('kind'), source: query.get('source'), before: Number(query.get('before')) || undefined, limit: Number(query.get('limit')) || undefined }),
-      activity: query.has('before') ? [] : mind.timeline.activity(),
-    }) },
+    { method: 'GET', path: '/api/mind/timeline', handle: ({ query }) => {
+      const asked = { kind: query.get('kind'), show: query.get('show'), source: query.get('source'), before: Number(query.get('before')) || undefined, limit: Number(query.get('limit')) || undefined };
+      return {
+        events: query.has('whole') ? mind.timeline.whole(asked, (run) => mind.improvements.made(run)) : mind.timeline.list(asked),
+        activity: query.has('before') ? [] : mind.timeline.activity(),
+      };
+    } },
     { method: 'POST', path: '/api/mind/timeline/:id/undo', optionalBody: true, handle: ({ params }) => {
       const row = store.db.query("SELECT relationship_id AS link, record_id AS record, other_id AS other FROM mind_events WHERE id = ? AND kind = 'linked'").get(Number(params.id)) as
         { link: string | null; record: string; other: string } | null;
@@ -138,7 +159,7 @@ export function mindRoutes(store: Store, mind: Autopilot, relationships: Relatio
     { method: 'GET', path: '/api/mind/profile', handle: () => ({ me: mind.profiles.get('me'), organization: mind.profiles.get('organization'), complete: mind.profiles.complete() }) },
     { method: 'PUT', path: '/api/mind/profile/:kind', bodyLimit: 131_072, handle: ({ params, body }) => {
       const which = kind(params.kind);
-      const record = mind.profiles.save(which, valid(profile, body));
+      const record = asWritten(() => mind.profiles.save(which, valid(profile, body)));
       mind.timeline.add({ kind: 'profile', recordId: record.id });
       return changed(record);
     } },
@@ -162,13 +183,19 @@ export function mindRoutes(store: Store, mind: Autopilot, relationships: Relatio
     { method: 'POST', path: '/api/mind/sources/upload', bodyLimit: 12 * 1024 * 1024, handle: ({ body }) => changed(mind.sources.upload(valid(upload, body))) },
     { method: 'GET', path: '/api/mind/sources/:id/files', handle: ({ params, query }) => ({ files: mind.sources.files(params.id!, query.get('state')) }) },
     { method: 'POST', path: '/api/mind/sources/:id/retry', optionalBody: true, bodyLimit: 8_192, handle: ({ params, body }) => changed(mind.sources.retry(params.id!, valid(again, body ?? {}))) },
+    { method: 'POST', path: '/api/mind/sources/:id/allow', bodyLimit: 8_192, handle: ({ params, body }) => { const { path, allowed } = valid(allow, body); return mind.allow(params.id!, path, allowed); } },
     { method: 'PATCH', path: '/api/mind/sources/:id', bodyLimit: 256, handle: ({ params, body }) =>
       changed({ sources: mind.sources.pause(params.id!, valid(z.strictObject({ paused: z.boolean() }), body).paused) }) },
     { method: 'DELETE', path: '/api/mind/sources/:id', handle: ({ params, query }) => ({ sources: mind.sources.remove(params.id!, seen(query)) }) },
     { method: 'POST', path: '/api/mind/capture', bodyLimit: 131_072, handle: async ({ body, signal }) => changed(await save(valid(capture, body), signal)) },
-    { method: 'POST', path: '/api/mind/files', bodyLimit: Math.ceil(RAW_MAX_BYTES * 4 / 3) + 2_048, handle: async ({ body }) => {
-      const input = valid(z.strictObject({ name: z.string().min(1).max(300), data: z.union([base64, z.literal('')]).optional(), folder: inside.optional(), size: z.number().int().min(0).optional() }), body);
-      return changed(await mind.sources.file(input.name, input.data === undefined ? null : Buffer.from(input.data, 'base64'), input.folder, input.size));
+    { method: 'POST', path: '/api/mind/files', bodyLimit: Math.ceil(RAW_MAX_BYTES * 4 / 3) + 2_048, handle: async ({ body, signal }) => {
+      const input = valid(z.strictObject({ name: z.string().min(1).max(300), data: z.union([base64, z.literal('')]).optional(), folder: inside.optional(), size: z.number().int().min(0).optional(), locale: z.string().max(10).optional() }), body);
+      const bytes = input.data === undefined ? null : Buffer.from(input.data, 'base64');
+      // A whole folder is read like a connected one, without its originals. A kind without a preview says why it is not read.
+      if (!bytes || input.folder !== undefined || typeof typeOfFile(input.name, bytes) === 'string') return changed(await mind.sources.file(input.name, bytes, input.folder, input.size));
+      // It has no folder to be read from later, so its original stays with Lumen.
+      const { original, cut } = await originals.add(input.name, bytes, input.locale ?? 'en', signal);
+      return changed({ record: store.links.describe(original.record)!, cut });
     } },
   ];
 }

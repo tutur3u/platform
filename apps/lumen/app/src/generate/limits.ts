@@ -1,3 +1,4 @@
+import type { Generator } from './types';
 import { LumenError } from '../errors';
 
 export const GENERATION_LIMITS = {
@@ -51,3 +52,7 @@ export async function withinBound<T>(work: Promise<T>, ms: number, signal?: Abor
     if (onAbort) signal?.removeEventListener('abort', onAbort);
   }
 }
+
+/** An answer that looks things up takes several requests, so it gets twice the time. */
+export const deadline = (generator: Generator, times = 1) =>
+  AbortSignal.timeout(times * (generator.local ? GENERATION_LIMITS.localTimeoutMs : GENERATION_LIMITS.timeoutMs));

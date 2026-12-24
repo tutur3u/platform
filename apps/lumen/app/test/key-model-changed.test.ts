@@ -161,7 +161,8 @@ describe.each(WORK)('%s, and a record is deleted for good while the key read wai
     expect(sent.filter(({ body }) => body.includes('zebrafinch'))).toEqual([]);
     // Find connections reads the records again and goes on. The others say why they stopped.
     if (name === 'Find connections') return;
-    expect(result).toBe('record_erased');
+    // A chat ends its running answers itself, with one plain line of its own.
+    expect(result).toBe(name.startsWith('Chat') ? 'answer_erased' : 'record_erased');
     expect(sent).toEqual([]);
     expect(await usedToday()).toBe(0);
   });
@@ -193,7 +194,7 @@ describe('a question that waited before it reached Lumen', () => {
 describe('a pass over the workspace that the person started', () => {
   const pass = async (change: () => Promise<unknown>) => {
     app.store.createRecords('default-notes', Array.from({ length: 6 }, (_, i) => ({ title: `Tide ${i}`, body: 'High water at noon.' })));
-    app.store.setSetting('mind.ai', 'true');
+    app.mind.configure({ ai: true });
     const work = app.mind.run(true);
     await until(() => asking);
     // The picture of the workspace is what it asks for first.

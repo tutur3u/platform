@@ -442,12 +442,12 @@ test('a local model answers over its own server, waits its turn behind a questio
   app.store.setSetting('default.ask.provider', 'ollama');
   app.store.setSetting('default.ask.model', 'small');
   notes(['One', 'a'], ['Two', 'b']);
-  const service = app.generation as unknown as { busy: boolean };
-  service.busy = true;
+  const { places } = app.generation as unknown as { places: { alone: boolean } };
+  places.alone = true;
   await call('POST', '/api/graph/suggest', { provider: 'ollama', model: 'small' });
   await Bun.sleep(300);
   expect(bodies).toHaveLength(0);
-  service.busy = false;
+  places.alone = false;
   await app.mind.finder.finished();
   expect((await status()).last).toMatchObject({ outcome: 'done', found: 1, error: null });
   expect(bodies).toHaveLength(1);

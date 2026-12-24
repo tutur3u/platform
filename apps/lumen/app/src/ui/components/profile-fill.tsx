@@ -68,7 +68,7 @@ function AskDialog({ fill, label }: { fill: ProfileFillActions; label: (field: F
   const count = (kind: Source['kind']) => sources.filter((source) => source.kind === kind).length;
   return (
     <Dialog open onOpenChange={(open) => { if (!open) fill.refuse(); }}>
-      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-lg">
+      <DialogContent data-asks="" className="max-h-[85dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="[overflow-wrap:anywhere]">{t('fill.ask.title', { model: model.model })}</DialogTitle>
           <DialogDescription>{t('fill.ask.what', { model: model.model, place: t(`find.place.${model.place}`, { provider: model.label }), records: count('record'), memories: count('memory'), chats: count('chat') })} {t('fill.ask.once')}</DialogDescription>

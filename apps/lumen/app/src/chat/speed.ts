@@ -13,6 +13,8 @@ export function timeAnswer(now: () => number = () => performance.now()) {
       wordMs = since();
       startMs ??= wordMs;
     },
+    /** Those words only led to a lookup. */
+    again() { wordMs = undefined; },
     done(tokens: Omit<AnswerSpeed, 'startMs' | 'wordMs' | 'totalMs'>): AnswerSpeed {
       return { startMs, wordMs, totalMs: since(), ...tokens };
     },

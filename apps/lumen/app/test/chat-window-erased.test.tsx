@@ -54,6 +54,8 @@ const page = browserPage(async (url, init) => {
 
 interface Tools {
   press: (name: string) => void;
+  /** Whether that button can be pressed. */
+  free: (name: string) => boolean;
   ask: (question: string) => Promise<void>;
   /** The latest question in the window, its words and its buttons. */
   latest: () => string;
@@ -92,6 +94,7 @@ async function replying(run: (tools: Tools) => Promise<void>) {
       if (!button) throw new Error(`no button ${name}`);
       button.dispatchEvent(new page.Event('click', { bubbles: true, cancelable: true }));
     },
+    free: (name) => [...element.querySelectorAll('button')].some((each) => each.textContent === name && !each.hasAttribute('disabled')),
     ask: async (question) => {
       bubble.setBubbleDraft(question);
       await rest();
@@ -153,14 +156,16 @@ async function eraseBeforeItLeaves({ ask, erase, latest }: Tools) {
 }
 
 /** Deletes a record while the reply is being answered. */
-async function eraseWhileAnswered({ ask, erase, latest }: Tools) {
+async function eraseWhileAnswered({ ask, erase, latest, free }: Tools) {
   await ask('Why so much?');
   await eventually(() => sent.length === 2);
   expect(sent[1]).toBe(`> ${SECRET}\n\nWhy so much?`);
   emit({ type: 'delta', text: 'Because the zebrafinch' });
   await eventually(() => latest().includes('Because the zebrafinch'));
   await erase();
-  await eventually(() => latest().includes('Try again'));
+  // Lumen was answering already, so the chat says why that ended.
+  await eventually(() => latest().includes('Ask again') && free('Ask again'));
+  expect(latest()).toContain('A record was deleted for good meanwhile, so this reply was ended.');
   expect(latest()).toContain('Why so much?');
   expect(latest()).not.toContain('zebrafinch');
 }
@@ -168,7 +173,7 @@ async function eraseWhileAnswered({ ask, erase, latest }: Tools) {
 for (const [when, erase, before] of [['before the reply leaves', eraseBeforeItLeaves, 1], ['while the reply is answered', eraseWhileAnswered, 2]] as const) {
   test(`deleted for good ${when}: the quote goes, and trying again sends only the person's words`, () => replying(async (tools) => {
     await erase(tools);
-    tools.press('Try again');
+    tools.press(before === 1 ? 'Try again' : 'Ask again');
     await eventually(() => sent.length === before + 1);
     expect(sent.at(-1)).toBe('Why so much?');
   }), 60_000);
@@ -456,4 +461,19 @@ test('words that were a record are not saved again after it was deleted for good
   expect(kept[0]!.heard).toEqual(expect.any(String));
   expect(kept.length).toBe(1);
   expect(box()).toBe('');
+}), 60_000);
+
+test('words added to a question come back into the box with it when it fails while another chat is open', () => replying(async ({ press, ask, other, box }) => {
+  press('Cancel reply');
+  detail.turns = [];
+  await ask('Which is cheaper?');
+  await eventually(() => sent.length === 2);
+  await rest(100);
+  await ask('Only the blue ones');
+  await eventually(() => sent.length === 3);
+  other();
+  await rest(50);
+  emit({ type: 'error', code: 'internal' } as never);
+  await eventually(() => box() !== '');
+  expect(box()).toBe('Which is cheaper?\n\nOnly the blue ones');
 }), 60_000);

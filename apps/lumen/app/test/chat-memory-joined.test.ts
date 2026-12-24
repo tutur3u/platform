@@ -4,6 +4,7 @@ import { observedChat } from '../src/chat/types';
 import type { RawChange } from '../src/chat-changes/reader';
 import type { ThreadChanges } from '../src/chat-changes/types';
 import type { ErasePlan } from '../src/data/erase-types';
+import { MEASURED } from '../src/plan-card/types';
 import { ModelCatalog } from '../src/model-catalog/service';
 import { dispatch } from '../src/server/router';
 import { UsageStore } from '../src/usage/service';
@@ -137,12 +138,15 @@ describe('a question that older chats went along with', () => {
 
   test.each(PROVIDERS)('still asks the provider to keep nothing, and its card comes only from the words typed now (%s)', async (provider) => {
     const said = await withOlder(provider, 'Mai has the phone number 0903 123 456 now.', [older, say('field', 'Mai', 'Phone', '0903 123 456')]);
-    const [question, reading, ...more] = said.bodies;
-    expect(more).toEqual([]);
+    const [question, reading, ...plans] = said.bodies;
+    // Only the measured makers are asked for changes to datasets too.
+    expect(plans).toHaveLength(MEASURED.includes(provider) ? 1 : 0);
     expect(said.turn.olderChats).toHaveLength(1);
     expect(JSON.stringify(question)).toContain('0903 555 111');
-    expect(JSON.stringify(reading)).not.toContain('555 111');
-    for (const body of [question!, reading!]) {
+    // The changes to entries and those to datasets are both read from the words typed now, never from the older chat.
+    for (const body of plans) expect(JSON.stringify(body)).toContain('Their datasets and fields:');
+    for (const body of [reading, ...plans]) expect(JSON.stringify(body)).not.toContain('555 111');
+    for (const body of [question!, reading!, ...plans]) {
       if (['openai', 'google'].includes(provider)) expect(body.store).toBe(false);
       else expect(body).not.toHaveProperty('store');
       expect(body).not.toHaveProperty('previous_response_id');
@@ -155,9 +159,9 @@ describe('a question that older chats went along with', () => {
   test('makes no card when the message only points at the older chat', async () => {
     const said = await withOlder('openai', 'Mai has the phone number we talked about.', [older]);
     expect(said.turn.olderChats).toHaveLength(1);
-    expect(said.bodies).toHaveLength(2);
+    expect(said.bodies).toHaveLength(3);
     expect(JSON.stringify(said.bodies[0])).toContain('0903 555 111');
-    expect(JSON.stringify(said.bodies[1])).not.toContain('555 111');
+    expect(JSON.stringify(said.bodies.slice(1))).not.toContain('555 111');
     expect(said.items).toEqual([]);
   });
 });

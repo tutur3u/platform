@@ -10,9 +10,9 @@ function invalid(detail: string): never {
   throw new LumenError('invalid_record', 400, detail);
 }
 
-/** Apply the built-in schema at the same boundary for single and bulk writes. */
-export function desktopRecord(id: string, fields: Field[], input: unknown, previous?: RecordData): RecordData {
-  const parsed = parseRecord(fields, input);
+/** Apply the built-in schema at the same boundary for single and bulk writes. `stored` is the record as it is saved now: a value in it that does not fit may stay. */
+export function desktopRecord(id: string, fields: Field[], input: unknown, previous?: RecordData, stored?: RecordData): RecordData {
+  const parsed = parseRecord(fields, input, stored);
   if (id === 'default-tasks') {
     // Older editors toggle only done. A status-aware editor writes both fields.
     const reopened = previous?.done === true && parsed.done === false && parsed.status === 'done';

@@ -11,7 +11,7 @@ import { useMindChanged } from '../../mind-api';
 import { RemovalNumbers, useRemoval } from './removal';
 
 /** Asks before a source is disconnected, and whether its records go too. */
-export function DisconnectSource({ source, open, onOpenChange, onDone }: { source: Source; open: boolean; onOpenChange: (open: boolean) => void; onDone?: () => void }) {
+export function DisconnectSource({ source, open, onOpenChange, onDone, onBegun }: { source: Source; open: boolean; onOpenChange: (open: boolean) => void; onDone?: () => void; onBegun?: () => void }) {
   const { t, errorMessage } = useI18n();
   const changed = useMindChanged();
   const [withRecords, setWithRecords] = useState(false);
@@ -21,11 +21,13 @@ export function DisconnectSource({ source, open, onOpenChange, onDone }: { sourc
   useEffect(() => { if (!open) setWithRecords(false); }, [open]);
   /** Leaves the page of the source before anything is asked for again, since that source is gone. */
   const disconnect = async () => {
-    const send = (query = '') => api(`/api/mind/sources/${source.id}${query}`, { method: 'DELETE' });
+    // In a large import the records go step by step, and the source with the last of them.
+    let begun = false;
+    const send = async (query = '') => { begun = (await api<{ sources: Source[] }>(`/api/mind/sources/${source.id}${query}`, { method: 'DELETE' })).sources.some(({ id }) => id === source.id); };
     setBusy(true);
     try {
       const done = withRecords ? await removal.run((seen) => send(`?records=true&seen=${seen}`)) : (await send(), true);
-      if (done) { onOpenChange(false); onDone?.(); }
+      if (done) { onOpenChange(false); (begun ? onBegun : onDone)?.(); }
     } catch (error) { toast.error(errorMessage(error)); onOpenChange(false); }
     setBusy(false);
     await changed();
@@ -35,7 +37,7 @@ export function DisconnectSource({ source, open, onOpenChange, onDone }: { sourc
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{t('auto.removeTitle', { name: source.name })}</AlertDialogTitle>
-          <AlertDialogDescription>{t('auto.removeBody')}{source.undone && ` ${t('undo.leave')}`}</AlertDialogDescription>
+          <AlertDialogDescription>{t('auto.removeBody')}{source.undone && !source.leaving && ` ${t('undo.leave')}`}</AlertDialogDescription>
         </AlertDialogHeader>
         <label className="flex items-center gap-2 text-sm"><Checkbox checked={withRecords} onCheckedChange={(on) => setWithRecords(on === true)} />{t('auto.removeRecords')}</label>
         {withRecords && <RemovalNumbers id={source.id} removal={removal} />}

@@ -348,6 +348,12 @@ describe('connections', () => {
     expect(await cards('Mai is a colleague of Linh.', say('link', 'Mai', 'colleague', 'Linh'))).toEqual([[['Mai', 'colleague', 'Linh'], null, null]]);
     await none([['Mai met Linh.', say('link', 'Mai', 'sister', 'Linh')], ["Mai's brother is a friend of Linh.", say('link', 'Mai', 'friend', 'Linh')], ['Disconnect Mai and Linh.', say('link', 'Mai', '', 'Linh')]]);
   });
+  test('a value that two of them have in common is none', async () => {
+    s.contact('Mai'); s.contact('Linh');
+    await none([['Mai has the same phone number as Linh.', say('link', 'Mai', 'same phone number as', 'Linh')], ['Mai has the same phone as Linh', say('link', 'Mai', 'has the same phone as', 'Linh')],
+      ['Mai dùng chung số điện thoại với Linh', say('link', 'Mai', 'dùng chung số điện thoại với', 'Linh')]]);
+    expect(await cards('Connect Mai with Linh, they have the same phone', say('link', 'Mai', '', 'Linh'))).toEqual([[['Mai', '', 'Linh'], null, null]]);
+  });
 });
 
 describe('finding 10: a chat about some datasets', () => {

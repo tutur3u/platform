@@ -40,6 +40,11 @@
   min-height: 1.25rem;
 }
 
+.chat-files-note > summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
 .chat-files-note[role='alert'] {
   color: var(--destructive);
 }
@@ -210,9 +215,36 @@ button.chat-file-open:hover {
   height: min(70dvh, 48rem);
 }
 
+.file-media {
+  display: grid;
+  place-items: center;
+}
+
+/* A recording has nothing to look at, so its words get the room. */
+.file-media[data-sound] {
+  flex: none;
+  height: 6rem;
+}
+
+.file-media > video {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+
+.file-media > audio {
+  width: calc(100% - 1.5rem);
+}
+
 /* In the window of an original there is more above it, and its buttons must stay in sight. */
 .files-original > * {
   height: min(45dvh, 32rem);
+}
+
+.files-original > .file-stage.document-stage {
+  height: auto;
+  max-height: min(45dvh, 32rem);
 }
 
 .file-stage-scroll {
@@ -296,6 +328,128 @@ button.chat-file-open:hover {
   .chat-file-remove {
     width: 2.75rem;
   }
+}
+
+.pdf-stage {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+/* What is missing in the whole file. Below the pages, so they stay where they are when it comes. */
+.pdf-stage > .pdf-note {
+  display: block;
+  height: auto;
+  padding: 0.5rem 0.625rem;
+  /* Room for the buttons in this corner. */
+  padding-inline-end: 12rem;
+  border-top: 1px solid var(--border);
+  background: var(--background);
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  text-align: start;
+}
+
+.pdf-search {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.375rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--background);
+}
+
+.pdf-search > input {
+  min-width: 0;
+  max-width: 20rem;
+  flex: 1;
+}
+
+.pdf-search > :is(output, .pdf-count) {
+  min-width: 4rem;
+  margin-left: auto;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.pdf-scroll {
+  min-width: 0;
+  padding: 0.75rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  /* What lies above a page must not lie above the buttons in the corner. */
+  isolation: isolate;
+  /* The width of the pages must not depend on whether they are long enough to scroll. */
+  scrollbar-gutter: stable;
+}
+
+/* Above the buttons in the corner and over the pages, so nothing moves when it comes. */
+.pdf-offer {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 3.25rem;
+  max-width: calc(100% - 1rem);
+}
+
+/* Paper stays white in the dark, too: a file is shown as it was made. */
+.pdf-page {
+  position: relative;
+  width: max-content;
+  margin: 0 auto 0.75rem;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.pdf-page > svg {
+  position: relative;
+  z-index: 1;
+  display: block;
+}
+
+.pdf-page rect {
+  fill: #facc15;
+  fill-opacity: 0.4;
+}
+
+.pdf-page rect[data-current] {
+  fill: #f97316;
+  fill-opacity: 0.55;
+}
+
+.pdf-page > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.pdf-page > p {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  padding: 1rem;
+  place-content: center;
+  color: #52525b;
+  text-align: center;
+}
+
+/* The page is there, only not all of it. */
+.pdf-page > p[data-left] {
+  inset: auto 0.5rem 0.5rem;
+  z-index: 1;
+  padding: 0.25rem 0.625rem;
+  border-radius: 0.375rem;
+  background: #f4f4f5;
+  font-size: 0.75rem;
+}
+
+.pdf-rest {
+  padding: 0.5rem;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  text-align: center;
 }
 
 .table-stage {
@@ -393,7 +547,7 @@ button.chat-file-open:hover {
   white-space: pre-wrap;
 }
 
-/* Below the rows, and no higher than its words. */
+/* Below what is shown, and no higher than its words. */
 .file-stage > .table-note {
   display: block;
   height: auto;

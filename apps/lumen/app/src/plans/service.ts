@@ -6,7 +6,7 @@ import { LumenError } from '../errors';
 import { modelSetting, noneErased } from '../generate/chosen-model';
 import { GENERATION_LIMITS, type GenerationService } from '../generate/service';
 import { redactStoredText } from '../secrets/redact';
-import { instructions, planContext, stale, type PlanContext } from './context';
+import { answerStays, instructions, planContext, stale, type PlanContext } from './context';
 import { MAX_ATTEMPTS, type Plan } from './types';
 import { draftSchema, parsePlan, validateDraft } from './validate';
 import { createPlanRecords, undoPlan } from './write';
@@ -88,13 +88,16 @@ export class PlanService {
     if (signal?.aborted) throw new LumenError('cancelled', 409);
     const { provider, model, source, previous, locale, scope } = request.data;
     const setting = modelSetting(this.store, 'ask');
-    const kept = noneErased(this.store);
+    const erased = noneErased(this.store);
+    // Asked again right before it is sent, as the person can leave linked records out while it waits.
+    const kept = () => { erased(); if (source === 'answer') answerStays(this.store, threadId, turnId); };
     const { plan, context } = this.db.transaction(() => {
       const row = this.find(threadId, turnId);
       const current = row && read(row);
       if ((current?.id ?? null) !== previous || (current && !['failed', 'cancelled', 'clarify'].includes(current.status))) throw stale();
       const attempt = (current?.attempt ?? 0) + 1;
       if (attempt > MAX_ATTEMPTS) throw new LumenError('plan_limit', 409);
+      if (source === 'answer') answerStays(this.store, threadId, turnId);
       const context = planContext(this.store, threadId, turnId, source);
       const { turn } = context;
       if (turn.createdAt !== request.data.turnRevision || JSON.stringify(turn.scope) !== JSON.stringify(scope)

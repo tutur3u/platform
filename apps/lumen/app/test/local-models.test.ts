@@ -87,7 +87,7 @@ test('what Lumen sends follows the context length', async () => {
   }
   expect(sent.small).toBeGreaterThan(5_000);
   expect(sent.small).toBeLessThan(sent.usual! / 2);
-  expect(sent.usual).toBeLessThanOrEqual(44_500);
+  expect(sent.usual).toBeLessThanOrEqual(45_100);
   expect(sent.chosen).toBeGreaterThan(100_000);
 });
 

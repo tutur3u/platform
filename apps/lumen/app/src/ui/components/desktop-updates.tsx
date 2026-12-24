@@ -5,6 +5,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { Switch } from '@tuturuuu/ui/switch';
 import { useEffect } from 'react';
 import { useI18n } from '../i18n';
+import { restart } from '../lib/restart';
 import { Setting } from './setting-parts';
 import { SettingsSection } from './settings-section';
 
@@ -31,7 +32,7 @@ const KEY = ['desktop-update'];
 const ICONS = { idle: CircleHelp, checking: RefreshCw, downloading: Download, current: CircleCheck, ready: ArrowUpCircle, failed: CircleAlert };
 
 export function DesktopUpdates({ bridge }: { bridge: Bridge }) {
-  const { t, errorMessage } = useI18n();
+  const { t, errorMessage, language } = useI18n();
   const client = useQueryClient();
   const { data } = useQuery({ queryKey: KEY, queryFn: () => bridge.getStatus() });
   useEffect(() => bridge.onStatus((status) => client.setQueryData(KEY, status)), [bridge, client]);
@@ -45,7 +46,7 @@ export function DesktopUpdates({ bridge }: { bridge: Bridge }) {
     <SettingsSection id="updates" title={t('settings.updates')}>
       <Setting icon={ICONS[phase]} label={<span role="status">{t(phase === 'idle' ? 'updates.notChecked' : `desktopUpdate.${phase}`)}</span>}>
         {phase === 'ready'
-          ? <Button size="sm" onClick={() => run(bridge.install())}>{t('desktopUpdate.install')}</Button>
+          ? <Button size="sm" onClick={() => run(restart(bridge, language === 'vi'))}>{t('desktopUpdate.install')}</Button>
           : <Button size="sm" variant="outline" disabled={!data || busy} onClick={() => run(bridge.check())}>
               <RefreshCw aria-hidden="true" className={busy ? 'animate-spin' : undefined} />{t('updates.check')}
             </Button>}

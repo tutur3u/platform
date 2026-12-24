@@ -12,15 +12,20 @@ import { type Field, LIMITS } from '../domain/fields';
 import { LumenError } from '../errors';
 import { localDay } from '../guidance/facts';
 import { ensurePrivateDir } from '../paths';
+import { asWritten } from '../secrets/hidden';
 import { redactStoredText } from '../secrets/redact';
 import type { Timeline } from './events';
-import { deleteAll, fileTitle, planRemoval, type RemovalPlan } from './import-removal';
-import { forgetUndo, isUndone, PutBacks, rememberUndo } from './put-back';
+import { fileTitle, planRemoval, type RemovalPlan } from './import-removal';
+import { forgetUndo, PutBacks } from './put-back';
 import { checkFolder, type FoundFile, listZip, type Look, skipped, SourceAway, walkFolder } from './files';
 import { LiveRead } from './live-reads';
+import { fileTopics, foundIn, namesOf } from './file-topics';
+import { broughtBack, type FileRow, type Held, movedGroups, type SameSize, wasBefore } from './moved-files';
 import { CUT, cutReason, IS_CUT, shareOf, uncounted } from './read-share';
+import { Allowed, forgetAllowed, SECRET, secretName } from './secret-files';
 import { topics } from './terms';
-import { type FileState, LIBRARY, type Source, type SourceKind } from './types';
+import { type FileState, LIBRARY, MOVED, type Source, type SourceKind } from './types';
+import { isUndone, leavingWith } from './undo-note';
 
 const LIBRARY_FIELDS: Field[] = [
   { key: 'title', label: 'Title', type: 'text' },
@@ -35,7 +40,10 @@ const UPLOAD_MAX = 2 * 1024 * 1024 * 1024;
 const TEXT_FILES = new Set(['log', 'rst', 'org', 'tex', 'tsv', 'yaml', 'yml', 'xml', 'markdown', 'text', 'srt', 'vtt']);
 
 type SourceRow = { id: string; kind: SourceKind; path: string; name: string; paused: number; created_at: number; scanned_at: number | null; error: string | null };
-type FileRow = { path: string; size: number; mtime: number; text_hash: string | null; record_id: string | null; state: FileState; reason: string | null };
+interface Outcome { state: 'done' | 'skipped' | 'failed' | 'undone'; reason: string | null; created: boolean; changed: boolean; moved?: true; recordId: string | null }
+const COLUMNS = 'path, size, mtime, text_hash, record_id, state, reason, updated_at';
+/** What the record of a file in a source says about where it is. */
+const pathWritten = (path: string) => redactStoredText(path).slice(0, 1_000).trim();
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 /** The reason a file has while it is read. It stays if Lumen ends meanwhile, so the next start passes over that file. */
 const STOPPED = 'data_file_stopped';
@@ -67,10 +75,12 @@ export class Sources {
   /** What is known about each source only while Lumen runs, for its page. */
   readonly live = new Map<string, LiveRead>();
   readonly returning: PutBacks;
+  private readonly people: () => ReadonlySet<string>;
 
   constructor(private readonly store: Store, private readonly home: string, private readonly timeline: Timeline, private readonly now: () => number = Date.now) {
     this.uploads = join(home, 'uploads');
     this.returning = new PutBacks(store);
+    this.people = namesOf(store);
   }
 
   private get db() { return this.store.db; }
@@ -84,7 +94,7 @@ export class Sources {
     return rows.map((row) => {
       const files = { done: 0, skipped: 0, failed: 0, missing: 0 };
       for (const count of counts) if (count.source_id === row.id) files[count.state] = count.n;
-      return { id: row.id, kind: row.kind, path: row.path, name: row.name, paused: Boolean(row.paused), undone: isUndone(this.store, row.id), createdAt: row.created_at, scannedAt: row.scanned_at, error: row.error, files, cut: cut.get(row.id) ?? 0 };
+      return { id: row.id, kind: row.kind, path: row.path, name: row.name, paused: Boolean(row.paused), undone: isUndone(this.store, row.id), leaving: leavingWith(this.store, row.id) !== null, createdAt: row.created_at, scannedAt: row.scanned_at, error: row.error, files, cut: cut.get(row.id) ?? 0 };
     });
   }
 
@@ -139,43 +149,59 @@ export class Sources {
     return planRemoval(this.store, id, !row.paused && Boolean(live && (live.pending.size || live.state === 'reading' || (!live.looked && live.state === 'looking'))));
   }
 
-  /** Counts again and deletes, both in the caller's transaction, so that nothing goes that the person did not see counted. */
-  private deleteSeen(id: string, seen: string) {
+  /** Counts again in the caller's transaction, so that nothing goes that the person did not see counted. */
+  private agreed(id: string, seen: string) {
     const plan = this.counted(id);
     if (plan.token !== seen) throw new LumenError('import_changed', 409);
-    return deleteAll(this.store, plan.goes);
+    return plan.goes;
   }
 
-  /** Disconnects a source. Its records stay, unless `seen` names the ones that the person agreed to delete. */
+  /**
+   * Disconnects a source. Its records stay, unless `seen` names the ones that the person agreed to delete. Then it is paused
+   * and they go first, step by step like in an undo, and the source goes together with the last of them.
+   */
   remove(id: string, seen?: string) {
-    const row = this.db.transaction(() => {
+    const goOn = this.db.transaction(() => {
       const source = this.row(id);
-      if (this.returning.has(id)) throw new LumenError('import_coming_back', 409);
-      const count = seen === undefined ? 0 : this.deleteSeen(id, seen).versions.length;
-      forgetUndo(this.store, id);
-      this.db.query('DELETE FROM mind_sources WHERE id = ?').run(id);
-      this.timeline.add({ kind: 'removed', count, detail: source.name });
-      return source;
+      this.returning.idle(id);
+      const last = (count: number) => {
+        forgetUndo(this.store, id);
+        this.db.query('DELETE FROM mind_sources WHERE id = ?').run(id);
+        forgetAllowed(this.store, id);
+        this.timeline.add({ kind: 'removed', count, detail: source.name });
+      };
+      const then = () => {
+        this.live.delete(id);
+        this.returning.forget(id);
+        // Only a copy the user uploaded belongs to Lumen. A connected zip or folder is left alone.
+        if (source.path.startsWith(this.uploads)) rmSync(source.path, { force: true });
+      };
+      if (seen === undefined) { last(leavingWith(this.store, id) ?? 0); return then; }
+      const goes = this.agreed(id, seen);
+      this.db.query('UPDATE mind_sources SET paused = 1 WHERE id = ?').run(id);
+      // Files added one by one share a source without a page, and more can be added at any time, so it is never left half gone.
+      return this.returning.undo(id, goes, this.now(), Boolean(source.paused), { last, then, whole: source.kind === 'upload' });
     }).immediate();
-    this.live.delete(id);
-    this.returning.forget(id);
-    // Only a copy the user uploaded belongs to Lumen. A connected zip or folder is left alone.
-    if (row.path.startsWith(this.uploads)) rmSync(row.path, { force: true });
+    goOn();
     return this.list();
   }
 
-  /** Deletes the records of a source and pauses it. The source stays, with the way to put them back. */
+  /**
+   * Pauses a source and deletes its records. What does not go at once goes step by step while Lumen goes on. The source stays,
+   * with the way to put them back. An undo that ended early can be asked for again, for the rest.
+   */
   undo(id: string, seen: string) {
-    this.db.transaction(() => {
+    const goOn = this.db.transaction(() => {
       const row = this.row(id);
-      if (isUndone(this.store, id)) throw new LumenError('import_undone', 409);
+      if (isUndone(this.store, id) && !this.returning.partly(id)) throw new LumenError('import_undone', 409);
       // Files that were added one by one share a source without a page, so there would be no way back.
       if (row.kind === 'upload') throw new LumenError('invalid_request');
-      const deleted = this.deleteSeen(id, seen);
-      if (!deleted.versions.length) throw new LumenError('invalid_request');
-      rememberUndo(this.store, id, deleted, this.now(), Boolean(row.paused));
+      const goes = this.agreed(id, seen);
+      if (!goes.length) throw new LumenError('invalid_request');
       this.db.query('UPDATE mind_sources SET paused = 1 WHERE id = ?').run(id);
+      return this.returning.undo(id, goes, this.now(), Boolean(row.paused));
     }).immediate();
+    goOn();
     return this.list();
   }
 
@@ -253,10 +279,10 @@ export class Sources {
   text(title: string, text: string, origin: string) {
     this.library();
     const safe = redactStoredText(text);
-    const [record] = this.store.createRecords(LIBRARY, [{
+    const [record] = asWritten(() => this.store.createRecords(LIBRARY, [{
       title: title.slice(0, 200), text: safe.slice(0, LIMITS.longtext), topics: topics(text).join(', '),
       source: origin.slice(0, 500), path: null, modified: localDay(this.now()),
-    }], 'import');
+    }], 'import'));
     return this.kept(record!.id, safe.trimEnd().length > LIMITS.longtext);
   }
 
@@ -265,9 +291,9 @@ export class Sources {
     this.library();
     const whole = redactStoredText(text).trim();
     const kept = whole.slice(0, LIMITS.longtext).trim();
-    const [record] = withVersionContext(this.db, { actor: 'import', kind: 'process', rawId, lens }, () => this.store.createRecords(LIBRARY, [{
-      title: redactStoredText(titleOf(name)).slice(0, 200), text: kept || null, topics: topics(kept).join(', '), source: null, path: name.slice(0, 1_000), modified: localDay(this.now()),
-    }], 'import'));
+    const [record] = withVersionContext(this.db, { actor: 'import', kind: 'process', rawId, lens }, () => asWritten(() => this.store.createRecords(LIBRARY, [{
+      title: redactStoredText(titleOf(name)).slice(0, 200), text: kept || null, topics: fileTopics(kept, name, this.people()).join(', '), source: null, path: name.slice(0, 1_000), modified: localDay(this.now()),
+    }], 'import')));
     this.timeline.add({ kind: 'captured', recordId: record!.id, detail: name });
     return this.kept(record!.id, whole.length > LIMITS.longtext);
   }
@@ -320,59 +346,90 @@ export class Sources {
   }
 
   private async sync(source: SourceRow, live: LiveRead, look: Look, files: FoundFile[], truncated: boolean, signal: AbortSignal, progress: Progress) {
-    const known = new Map((this.db.query('SELECT path, size, mtime, text_hash, record_id, state, reason FROM mind_files WHERE source_id = ?')
+    const known = new Map((this.db.query(`SELECT ${COLUMNS} FROM mind_files WHERE source_id = ?`)
       .all(source.id) as FileRow[]).map((row) => [row.path, row]));
     const changed: FoundFile[] = [];
+    const allowed = new Allowed(this.store, source.id);
+    let closed = 0;
     for (const file of files) {
       const row = known.get(file.path);
+      if (allowed.held(file.path)) { closed += Number(this.keepClosed(source.id, file, row)); continue; }
       // A long file that an earlier version did not count is read once more, only to say how long it is.
       // The size and time are those of the file that could not be opened, so only opening it tells that it can be read now.
       // A newer Lumen reads kinds of files that an older one passed over.
-      if (!row || row.state === 'missing' || row.size !== file.size || row.mtime !== file.mtime || (row.reason === 'data_file_format' && fileType(file.path)) || (row.state === 'done' && uncounted(row.reason)) || (row.reason !== null && PASSING.includes(row.reason) && await file.opens?.())) changed.push(file);
+      if (!row || row.state === 'missing' || row.size !== file.size || row.mtime !== file.mtime || row.reason === SECRET || (row.reason === 'data_file_format' && fileType(file.path))
+        || (row.state === 'done' && uncounted(row.reason)) || (row.reason !== null && PASSING.includes(row.reason) && await file.opens?.())) changed.push(file);
     }
     // What a folder held that cannot be opened now is not gone. It keeps its state, so it still counts as found.
     const found = new Set(files.map((file) => file.path));
     const hidden = [...known.values()].filter((row) => row.state !== 'missing' && !found.has(row.path) && look.locked.some((folder) => row.path.startsWith(`${folder}/`)));
     look.files += hidden.length;
     live.read(look, files, changed, this.now());
-    const counts = { added: 0, updated: 0, cut: 0, skipped: 0, failed: 0 };
-    const last: { added?: string; updated?: string; cut?: string } = {};
+    const counts = { added: 0, updated: 0, moved: 0, cut: 0, skipped: closed, failed: 0 };
+    const last: { added?: string; updated?: string; moved?: string; cut?: string } = {};
     let cut = 0;
     /** A record deleted for good while files are read is not named any more, and neither is its file. */
     const erased = (record: string | null | undefined) => Boolean(record) && !this.db.query('SELECT 1 FROM records WHERE id = ?').get(record!);
     /** What was read is on the timeline however reading ends. Quitting closes the database right after, so this cannot wait. */
     const tell = () => {
-      for (const kind of ['added', 'updated', 'cut', 'skipped', 'failed'] as const) {
+      for (const kind of ['added', 'updated', 'moved', 'cut', 'skipped', 'failed'] as const) {
         const count = counts[kind];
         counts[kind] = 0;
         const recordId = kind === 'skipped' || kind === 'failed' ? undefined : last[kind];
-        if (count) this.timeline.add({ kind, count, sourceId: source.id, recordId: erased(recordId) ? undefined : recordId });
+        if (count) this.timeline.add({ kind: kind === 'moved' ? 'updated' : kind, count, sourceId: source.id, recordId: erased(recordId) ? undefined : recordId, ...(kind === 'moved' && { detail: MOVED }) });
       }
+    };
+    // Files in a zip often have no time, or all the same one, so nothing tells for certain which one was renamed.
+    const { groups, order } = source.kind === 'folder' ? movedGroups(look, truncated, known, files, changed) : { groups: new Map<number, SameSize>(), order: changed };
+    const moved = new Set<string>();
+    const held: Held<Outcome>[] = [];
+    const count = (file: FoundFile, result: Outcome) => {
+      if (result.state === 'done') {
+        const kind = result.moved ? 'moved' : result.created ? 'added' : 'updated';
+        if (result.moved) { counts.moved += 1; last.moved = result.recordId ?? undefined; }
+        else if (result.created || result.changed) {
+          for (const item of shareOf(result.reason) ? [kind, 'cut'] as const : [kind] as const) { counts[item] += 1; last[item] = result.recordId ?? undefined; }
+          if (shareOf(result.reason)) cut += 1;
+        }
+      } else if (result.state !== 'undone') counts[result.state] += 1;
+      live.done(file.path, this.now());
+    };
+    const open = () => Boolean(this.db.query('SELECT 1 FROM mind_sources WHERE id = ? AND paused = 0').get(source.id));
+    /** All new files of one size were read, so it is clear which of them was moved. False when the import was undone meanwhile. */
+    const settle = () => {
+      const read = held.splice(0);
+      for (const item of read) {
+        const before = wasBefore(item, read, groups.get(item.file.size)!);
+        const result = (before && this.move(source.id, before, item)) || item.write();
+        if (result.state === 'undone') return false;
+        if (before && result.moved) moved.add(before.path);
+        count(item.file, result);
+      }
+      return true;
     };
     signal.addEventListener('abort', tell, { once: true });
     try {
-      for (const [index, file] of changed.entries()) {
+      for (const [index, file] of order.entries()) {
         signal.throwIfAborted();
-        if (!this.db.query('SELECT 1 FROM mind_sources WHERE id = ? AND paused = 0').get(source.id)) return { read: index, cut, whole: false };
-        progress(`${source.name}/${file.path}`, index, changed.length);
+        if (!open()) return { read: index, cut, whole: false };
+        if (held.length && held[0]!.file.size !== file.size && !settle()) return { read: index, cut, whole: false };
+        // The person may have taken it back since this look began.
+        if (secretName(file.path) && new Allowed(this.store, source.id).held(file.path)) { live.done(file.path, this.now()); continue; }
+        progress(`${source.name}/${file.path}`, index, order.length);
         live.current = file.path;
         const previous = known.get(file.path) ?? null;
-        const result = await this.read(source.id, previous, file, source.name, signal);
-        if (result.state === 'undone') return { read: index, cut, whole: false };
-        if (result.state === 'done') {
-          const kind = result.created ? 'added' : 'updated';
-          if (result.created || result.changed) {
-            for (const item of shareOf(result.reason) ? [kind, 'cut'] as const : [kind] as const) { counts[item] += 1; last[item] = result.recordId ?? undefined; }
-            if (shareOf(result.reason)) cut += 1;
-          }
-        } else counts[result.state] += 1;
-        live.done(file.path, this.now());
+        const result = await this.read(source.id, previous, file, source.name, signal, !previous && groups.has(file.size) ? held : undefined);
+        if (result?.state === 'undone') return { read: index, cut, whole: false };
+        if (result) count(file, result);
         await Bun.sleep(0);
       }
+      signal.throwIfAborted();
+      if (held.length && (!open() || !settle())) return { read: order.length - 1, cut, whole: false };
       const kept = new Set(hidden);
-      const gone = truncated ? [] : [...known.values()].filter((row) => row.state !== 'missing' && !found.has(row.path) && !kept.has(row));
+      const gone = truncated ? [] : [...known.values()].filter((row) => row.state !== 'missing' && !found.has(row.path) && !kept.has(row) && !moved.has(row.path));
       for (const row of gone) this.db.query("UPDATE mind_files SET state = 'missing', updated_at = ? WHERE source_id = ? AND path = ?").run(this.now(), source.id, row.path);
-      if (gone.length) this.timeline.add({ kind: 'missing', count: gone.length, sourceId: source.id, detail: gone.find((row) => !erased(row.record_id))?.path });
+      // The name of a closed file stays in the list of files.
+      if (gone.length) this.timeline.add({ kind: 'missing', count: gone.length, sourceId: source.id, detail: gone.find((row) => !secretName(row.path) && !erased(row.record_id))?.path });
       return { read: changed.length, cut, whole: true };
     } finally {
       signal.removeEventListener('abort', tell);
@@ -380,7 +437,69 @@ export class Sources {
     }
   }
 
-  private async read(sourceId: string, previous: FileRow | null, file: FoundFile, sourceName = '', signal?: AbortSignal) {
+  /**
+   * Lists a file by name and leaves it closed. One that was read before keeps its record, and is not called gone.
+   * True when it is new here.
+   */
+  private keepClosed(id: string, file: FoundFile, row: FileRow | undefined) {
+    if (row && row.state !== 'missing' && (row.state === 'done' || row.reason === SECRET || row.reason === 'mind_deleted')) return false;
+    const back = row?.state === 'missing' && (row.record_id || row.reason === 'mind_deleted');
+    const [state, reason] = !back ? ['skipped', SECRET] : row.reason === 'mind_deleted' ? ['skipped', row.reason] : ['done', row.reason];
+    this.db.query(`INSERT OR REPLACE INTO mind_files (source_id, path, size, mtime, text_hash, record_id, state, reason, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, file.path, file.size, file.mtime, row?.text_hash ?? null, row?.record_id ?? null, state!, reason!, this.now());
+    return !row;
+  }
+
+  /** Lets Lumen read one file in spite of its name, or takes that back. A record it already became stays either way. */
+  allow(id: string, path: string, allowed: boolean) {
+    this.row(id);
+    this.db.transaction(() => {
+      if (!secretName(path) || !this.db.query("SELECT 1 FROM mind_files WHERE source_id = ? AND path = ? AND state != 'missing'").get(id, path)) throw new LumenError('not_found', 404);
+      new Allowed(this.store, id).set(path, allowed);
+      // The next look reads it as it is now, or closes it again.
+      if (allowed) this.db.query("UPDATE mind_files SET mtime = -1 WHERE source_id = ? AND path = ? AND coalesce(reason, '') != 'mind_deleted'").run(id, path);
+      else this.db.query("UPDATE mind_files SET state = 'skipped', reason = ? WHERE source_id = ? AND path = ? AND state != 'done' AND coalesce(reason, '') != 'mind_deleted'").run(SECRET, id, path);
+    }).immediate();
+    return { changed: 1 };
+  }
+
+  /**
+   * Leads the record of a file to where the file is now. Its text, links, facts and what the person wrote stay as they are.
+   * Null when anything changed since the look, or the record is not only this file's: then the file is a new one.
+   */
+  private move(sourceId: string, before: FileRow, { file, reason }: Held<Outcome>): Outcome | null {
+    try {
+      return this.db.transaction((): Outcome | null => {
+        if (isUndone(this.store, sourceId)) return null;
+        const row = this.db.query(`SELECT ${COLUMNS} FROM mind_files WHERE source_id = ? AND path = ?`).get(sourceId, before.path) as FileRow | null;
+        const { n } = this.db.query('SELECT count(*) AS n FROM mind_files WHERE record_id = ?').get(before.record_id) as { n: number };
+        const record = this.db.query('SELECT data FROM records WHERE id = ? AND deleted = 0').get(before.record_id) as { data: string } | null;
+        if (!row || !record || n !== 1 || row.record_id !== before.record_id || row.text_hash !== before.text_hash || row.state !== before.state) return null;
+        const data = JSON.parse(record.data);
+        // What the person wrote in their place stays.
+        const own = (field: 'title' | 'path', name: string) => String(data[field] ?? '').trim() === name.trim() || broughtBack(this.db, before.record_id!, field);
+        const text = String(data.text ?? '');
+        // A table has other topics than a text. Those the person typed stay.
+        const kind = extname(before.path).toLowerCase() !== extname(file.path).toLowerCase() && foundIn(data.topics, text, before.path, this.people());
+        const now = {
+          ...(own('title', fileTitle(before.path)) && { title: fileTitle(file.path) }),
+          ...(own('path', pathWritten(before.path)) && { path: pathWritten(file.path) }),
+          ...(kind && { topics: fileTopics(text, file.path, this.people()).join(', ') }),
+        };
+        if (Object.entries(now).some(([key, value]) => data[key] !== value)) asWritten(() => this.store.updateRecord(before.record_id!, { ...data, ...now }, undefined, 'import'));
+        this.db.query("UPDATE mind_files SET path = ?, size = ?, mtime = ?, state = 'done' WHERE source_id = ? AND path = ?")
+          .run(file.path, file.size, file.mtime, sourceId, before.path);
+        // Nothing else knows the old name from now on, so it could not be found when the record is deleted for good.
+        this.timeline.forgetFile(sourceId, before.path);
+        return { state: 'done', reason, created: false, changed: false, moved: true, recordId: before.record_id };
+      }).immediate();
+    } catch { return null; }
+  }
+
+  private async read(sourceId: string, previous: FileRow | null, file: FoundFile, sourceName: string, signal: AbortSignal | undefined, held: Held<Outcome>[] | undefined): Promise<Outcome | null>;
+  private async read(sourceId: string, previous: FileRow | null, file: FoundFile, sourceName?: string, signal?: AbortSignal): Promise<Outcome>;
+  /** With `held`, a file that could be read waits there and nothing is said about it yet. */
+  private async read(sourceId: string, previous: FileRow | null, file: FoundFile, sourceName = '', signal?: AbortSignal, held?: Held<Outcome>[]): Promise<Outcome | null> {
     const save = (state: FileState, reason: string | null, recordId: string | null, textHash: string | null) =>
       this.db.query(`INSERT OR REPLACE INTO mind_files (source_id, path, size, mtime, text_hash, record_id, state, reason, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(sourceId, file.path, file.size, file.mtime, textHash, recordId, state, reason, this.now());
@@ -390,7 +509,10 @@ export class Sources {
     /** The file is the same as when it was cut, so only its length is missing. */
     const recount = previous?.state === 'done' && uncounted(previous.reason) && previous.size === file.size && previous.mtime === file.mtime;
     const counted = (total: number | null) => {
-      save('done', cutReason(total), previous!.record_id, oldHash());
+      // The text stays the one that was read then, and so does the time.
+      // It was marked before it was opened. Another reason means that its record was deleted for good meanwhile.
+      this.db.query("UPDATE mind_files SET state = 'done', reason = ?, updated_at = ? WHERE source_id = ? AND path = ? AND (state = 'done' OR reason = ?)")
+        .run(cutReason(total), previous!.updated_at, sourceId, file.path, STOPPED);
       return { state: 'done' as const, reason: cutReason(total), created: false, changed: false, recordId: previous!.record_id };
     };
     const stop = (state: 'skipped' | 'failed', reason: string) => {
@@ -400,6 +522,7 @@ export class Sources {
       return { state, reason, created: false, changed: false, recordId: null };
     };
     let text: string;
+    let exact = false;
     try {
       const mime = fileType(file.path);
       if (!mime) return stop('skipped', 'data_file_format');
@@ -408,7 +531,11 @@ export class Sources {
       if (file.size > RAW_MAX_BYTES) return stop('skipped', 'data_size');
       // An empty value after redaction or extraction has nothing to learn from.
       const extract = async () => (await extractDocument(await within(file.read(), OPEN_MS, signal), mime, signal)).text;
-      text = redactStoredText(await (signal ? this.marked(sourceId, previous, file, signal, extract) : extract())).trim();
+      const whole = await (signal ? this.marked(sourceId, previous, file, signal, extract) : extract());
+      text = redactStoredText(whole).trim();
+      exact = (mime === 'application/json' || (mime.startsWith('text/') && mime !== 'text/html')) && text === whole.trim() && text.length <= LIMITS.longtext
+        // Letters that could not be read look the same, whatever they were.
+        && !text.includes('\ufffd');
     } catch (error) {
       signal?.throwIfAborted();
       if (error instanceof SourceAway) throw error;
@@ -418,13 +545,13 @@ export class Sources {
     const reason = text.length > LIMITS.longtext ? cutReason(text.length) : null;
     // Trimmed as when it is saved: a cut that ends in a space must not look like an edit by the user.
     const kept = text.slice(0, LIMITS.longtext).trim();
-    try {
+    const write = (): Outcome => { try {
       return this.db.transaction(() => {
         this.library();
         // The import was undone while this file was open. It stays as it was, so it is read when the import is put back.
         if (isUndone(this.store, sourceId)) {
-          if (previous) this.db.query('UPDATE mind_files SET size = ?, mtime = ?, state = ?, reason = ? WHERE source_id = ? AND path = ?')
-            .run(previous.size, previous.mtime, previous.state, previous.reason, sourceId, file.path);
+          if (previous) this.db.query('UPDATE mind_files SET size = ?, mtime = ?, state = ?, reason = ?, updated_at = ? WHERE source_id = ? AND path = ?')
+            .run(previous.size, previous.mtime, previous.state, previous.reason, previous.updated_at, sourceId, file.path);
           else this.db.query('DELETE FROM mind_files WHERE source_id = ? AND path = ?').run(sourceId, file.path);
           return { state: 'undone' as const, reason: null, created: false, changed: false, recordId: null };
         }
@@ -436,7 +563,8 @@ export class Sources {
           return { state: 'skipped' as const, reason: 'mind_deleted', created: false, changed: false, recordId: null };
         }
         // Whatever the person did with the record since stays as it is.
-        if (live && recount && reason) return counted(text.length);
+        // Now it may give a text that fits. That replaces the old one when the person asks for it, not by counting.
+        if (live && recount) return counted(reason ? text.length : null);
         const modified = localDay(file.mtime || this.now());
         if (live && previous) {
           const data = JSON.parse(live.data);
@@ -445,33 +573,57 @@ export class Sources {
           // Earlier versions remembered the space at the end of a cut text, which the record never had.
           const edited = !['', ' ', '\n', '\n\n'].some((end) => hash(stored + end) === previous.text_hash);
           // Topics that are not the ones Lumen found in the text were typed by the user.
-          const found = String(data.topics ?? '') === topics(stored).join(', ');
+          const found = foundIn(data.topics, stored, file.path, this.people());
           const changed = !edited && textHash !== previous.text_hash;
-          if (changed) this.store.updateRecord(previous.record_id!, { ...data, text: kept, ...(found && { topics: topics(kept).join(', ') }), modified }, undefined, 'import');
+          if (changed) asWritten(() => this.store.updateRecord(previous.record_id!, { ...data, text: kept, ...(found && { topics: fileTopics(kept, file.path, this.people()).join(', ') }), modified }, undefined, 'import'));
           save('done', edited ? 'mind_edited' : reason, previous.record_id, edited ? previous.text_hash : textHash);
           return { state: 'done' as const, reason, created: false, changed, recordId: previous.record_id };
         }
-        const [record] = this.store.createRecords(LIBRARY, [{
-          title: fileTitle(file.path), text: kept, topics: topics(kept).join(', '), source: sourceName,
-          path: sourceName ? redactStoredText(file.path).slice(0, 1_000) : basename(file.path).slice(0, 1_000), modified,
-        }], 'import');
+        const [record] = asWritten(() => this.store.createRecords(LIBRARY, [{
+          title: fileTitle(file.path), text: kept, topics: fileTopics(kept, file.path, this.people()).join(', '), source: sourceName,
+          path: sourceName ? pathWritten(file.path) : basename(file.path).slice(0, 1_000), modified,
+        }], 'import'));
         save('done', reason, record!.id, hash(String(record!.data.text ?? '')));
         return { state: 'done' as const, reason, created: true, changed: true, recordId: record!.id };
       })();
     } catch (error) {
       return stop('failed', code(error));
-    }
+    } };
+    if (!held) return write();
+    // It is not in the list until it is settled, so that it is new again if Lumen ends before.
+    this.db.query('DELETE FROM mind_files WHERE source_id = ? AND path = ? AND reason = ?').run(sourceId, file.path, STOPPED);
+    held.push({ file, textHash: hash(kept), reason, exact, write });
+    return null;
+  }
+
+  /**
+   * Reads one file that the person let in, and no other, also while its source is paused. The rest of the source is only
+   * listed, to find it. What cannot be reached now is read at the next look, or says why it cannot.
+   */
+  async readOne(id: string, path: string, signal: AbortSignal) {
+    const source = this.row(id);
+    const { files } = source.kind === 'zip' ? listZip(source.path) : await walkFolder(source.path, signal);
+    const file = files.find((item) => item.path === path);
+    if (!file) throw new LumenError('mind_missing', 404);
+    const row = this.db.query(`SELECT ${COLUMNS} FROM mind_files WHERE source_id = ? AND path = ?`).get(id, path) as FileRow | null;
+    // Taken back again, or read meanwhile.
+    if (new Allowed(this.store, id).held(path) || (row?.state === 'done' && row.size === file.size && row.mtime === file.mtime)) return;
+    const { state, reason, created, changed, recordId } = await this.read(id, row, file, source.name, signal);
+    if (state === 'undone' || (state === 'done' && !created && !changed)) return;
+    const kind = state !== 'done' ? state : created ? 'added' as const : 'updated' as const;
+    this.timeline.add({ kind, count: 1, sourceId: id, recordId: recordId ?? undefined });
+    if (shareOf(reason)) this.timeline.add({ kind: 'cut', count: 1, sourceId: id, recordId: recordId ?? undefined });
   }
 
   /** Marks a file before it is opened, so one that ends Lumen is not opened again at every start. */
   private async marked<T>(id: string, previous: FileRow | null, file: FoundFile, signal: AbortSignal, work: () => Promise<T>) {
     // The row as it is now. Its record may have been deleted for good since this look began, and took the hash along.
-    const before = this.db.query('SELECT size, mtime, state, reason FROM mind_files WHERE source_id = ? AND path = ?').get(id, file.path) as Pick<FileRow, 'size' | 'mtime' | 'state' | 'reason'> | null;
+    const before = this.db.query('SELECT size, mtime, state, reason, updated_at FROM mind_files WHERE source_id = ? AND path = ?').get(id, file.path) as Pick<FileRow, 'size' | 'mtime' | 'state' | 'reason' | 'updated_at'> | null;
     // Quitting or pausing is not the file's doing. The database closes right after, so this cannot wait.
     const forget = () => {
       // Another reason means the record was deleted for good while its file was read, and that stays.
-      if (before) this.db.query('UPDATE mind_files SET size = ?, mtime = ?, state = ?, reason = ? WHERE source_id = ? AND path = ? AND reason = ?')
-        .run(before.size, before.mtime, before.state, before.reason, id, file.path, STOPPED);
+      if (before) this.db.query('UPDATE mind_files SET size = ?, mtime = ?, state = ?, reason = ?, updated_at = ? WHERE source_id = ? AND path = ? AND reason = ?')
+        .run(before.size, before.mtime, before.state, before.reason, before.updated_at, id, file.path, STOPPED);
       else this.db.query('DELETE FROM mind_files WHERE source_id = ? AND path = ?').run(id, file.path);
     };
     signal.throwIfAborted();
@@ -520,6 +672,7 @@ export class Sources {
 
 const titleOf = (name: string) => name.slice(0, name.length - extname(name).length).replace(/[_]+/g, ' ').trim() || name;
 
+/** How a file is read, from its name: 'media' for one that needs another program, and null for one that is not read. */
 export function fileType(path: string) {
   const extension = extname(path).slice(1).toLowerCase();
   if (TEXT_FILES.has(extension)) return 'text/plain';

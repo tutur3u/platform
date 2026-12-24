@@ -7,6 +7,7 @@ export const viLiveTalk: Record<keyof typeof enLiveTalk, string> = {
   'talk.lookEnded': 'Đã tắt. Gemini không tra cứu thêm nữa. Những gì đã đọc vẫn còn trong cuộc nói chuyện này đến khi bạn kết thúc.',
   'talk.scope.all': 'Cuộc trò chuyện này được dùng mọi bản ghi.',
   'talk.scope.collections': 'Cuộc trò chuyện này được dùng các bộ dữ liệu bạn đã chọn: {n}.',
+  'talk.scope.linked': 'Cuộc trò chuyện này được dùng các bộ dữ liệu bạn đã chọn: {n}. Bản ghi được liên kết ở những bộ dữ liệu khác cũng được dùng.',
   'talk.scope.records': 'Cuộc trò chuyện này được dùng các bản ghi bạn đã chọn: {n}.',
   'talk.notice': 'Trước khi Gemini đọc bản ghi của bạn',
   'talk.notice.sent': 'Những gì được tra cứu sẽ gửi tới Google: nội dung các bản ghi phù hợp, bản ghi liên kết và ngày tháng của chúng. Ghi nhớ và kỹ năng bạn chọn cho cuộc trò chuyện này cũng được gửi.',

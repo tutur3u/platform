@@ -1,5 +1,6 @@
 import { listInLine } from '../../domain/value-lists';
 import { birthdayOf, isBirthday } from '../../domain/birthday';
+import { misfit } from '../../domain/fields';
 import { isRepeat, parseRepeat } from '../../domain/repeat';
 import { useI18n } from '../i18n';
 import { isChoice } from '../lib/choices';
@@ -26,6 +27,7 @@ export function useValueText() {
   const birthdays = useBirthdays();
   const repeats = useRepeats();
   return (collection: Collection | undefined, field: Field, value: RecordValue | undefined) => {
+    if (misfit(field, value)) return String(value);
     const text = plainValue(field, value, [t('app.yes'), t('app.no')]);
     if (!text) return '';
     if (isBirthday(collection, field) && birthdayOf(value)) return birthdays.full(value);
@@ -46,7 +48,8 @@ export function FieldValue({ collection, field, value, streaming, entry, record 
 }) {
   const { fieldLabel } = useI18n();
   const words = useValueText()(collection, field, value);
-  if (!words) return null;
+  // A value from before the field had this type is read as it was written.
+  if (!words || misfit(field, value)) return words || null;
   if (field.type === 'relation') return <RelationChips field={field} value={value ?? null} />;
   const list = field.type === 'longtext' || field.type === 'text' ? valueList(collection?.id, field.key, value) : null;
   if (list?.values.length) return <ValueChips list={list} label={collection ? fieldLabel(collection, field) : field.label} field={field.key} record={entry ?? record?.id} />;

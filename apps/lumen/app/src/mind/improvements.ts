@@ -3,7 +3,7 @@ import type { RelationshipStore } from '../db/relationships';
 import type { Store } from '../db/store';
 import { LumenError } from '../errors';
 import type { ReviewService } from '../review/service';
-import type { Timeline } from './events';
+import { RUN_KEY as KEY, stepCost, type Timeline } from './events';
 import { type LinkRow, LinkTrail } from './link-trail';
 import type { Improved, ImprovedLink, ImproveSummary, ImprovementRun, LinkState } from './types';
 
@@ -18,8 +18,7 @@ const RUNS = 20;
 const SHOWN = 20;
 const MOST_FACTS = 5;
 
-/** Which run an event belongs to. An error of a folder names the folder and belongs to none. */
-const KEY = "CASE WHEN e.source_id IS NULL THEN 'day-' || date(e.ts / 1000, 'unixepoch', 'localtime') ELSE e.source_id END";
+/** An error of a folder names the folder and belongs to no run. */
 const EVENTS = `mind_events e WHERE e.kind IN ${KINDS} AND (e.source_id IS NULL OR e.source_id GLOB 'run-*')`;
 
 type EventRow = { id: number; ts: number; record_id: string | null; other_id: string | null; relationship_id: string | null };
@@ -37,8 +36,10 @@ export class Improvements {
     const facts = this.store.db.query(`SELECT s.record_id AS id, count(*) AS n FROM facts s JOIN facts f ON f.id = s.replaces AND f.state = 'current'
       JOIN records r ON r.id = s.record_id AND r.deleted = 0 JOIN collections c ON c.id = r.collection_id AND c.deleted = 0
       WHERE s.state = 'suggested' GROUP BY s.record_id ORDER BY max(s.rowid) DESC`).all() as { id: string; n: number }[];
+    const inputs = (this.store.db.query(`SELECT count(*) AS n FROM raw_inputs i WHERE 'review' =
+      (SELECT state FROM raw_reviews WHERE raw_id = i.id ORDER BY rowid DESC LIMIT 1)`).get() as { n: number }).n;
     return {
-      waiting: { ...count, facts: facts.reduce((sum, { n }) => sum + n, 0) },
+      waiting: { inputs, ...count, facts: facts.reduce((sum, { n }) => sum + n, 0) },
       facts: facts.slice(0, MOST_FACTS).flatMap(({ id, n }) => { const record = this.store.links.describe(id); return record ? [{ record, count: n }] : []; }),
       factRecords: facts.length,
     };
@@ -54,13 +55,19 @@ export class Improvements {
   }
 
   private inside(id: string, trail: LinkTrail): Pick<ImprovementRun, 'steps' | 'links' | 'total' | 'undoable'> {
-    const steps = this.store.db.query(`SELECT e.kind, sum(e.count) AS count, e.detail FROM ${EVENTS} AND e.kind != 'linked' AND ${KEY} = ?
-      GROUP BY e.kind, e.detail ORDER BY min(e.id)`).all(id) as { kind: ImprovementRun['steps'][number]['kind']; count: number; detail: string | null }[];
+    const steps = this.store.db.query(`SELECT e.kind, sum(e.count) AS count, e.detail, min(e.ts) AS ts, count(*) AS requests FROM ${EVENTS} AND e.kind != 'linked' AND ${KEY} = ?
+      GROUP BY e.kind, e.detail ORDER BY min(e.id)`).all(id) as { kind: ImprovementRun['steps'][number]['kind']; count: number; detail: string | null; ts: number; requests: number }[];
+    const cost = stepCost(this.store);
+    return { steps: steps.map(({ kind, count, detail, ts, requests }) => ({ kind, count, detail, ...(requests === 1 && cost({ kind, ts, detail })) })), links: this.links(id, SHOWN, trail), ...this.made(id, trail) };
+  }
+
+  /** How many links a run made, and how many of them can still be taken back with it. */
+  made(id: string, trail = new LinkTrail(this.store.db)) {
     const made = this.store.db.query(`SELECT e.id, e.ts, e.record_id, e.other_id, e.relationship_id, r.status = 'active' AND r.updated_at = r.created_at AS untouched
       FROM (SELECT * FROM ${EVENTS} AND e.kind = 'linked' AND ${KEY} = ?) e LEFT JOIN record_relationships r ON r.id = e.relationship_id`).all(id) as (EventRow & { untouched: number | null })[];
     // Only a link whose record was deleted or moved has to be followed.
     const undoable = made.filter((row) => [row.record_id, row.other_id].some((end) => !end || trail.moved(end)) ? this.current(row, trail).state === 'made' : row.untouched).length;
-    return { steps, links: this.links(id, SHOWN, trail), total: made.length, undoable };
+    return { total: made.length, undoable };
   }
 
   private events(run: string, limit = -1) {

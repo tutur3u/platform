@@ -86,3 +86,5 @@ export const DEFAULT_COLLECTIONS: {
 ];
 
 export const isDefaultCollection = (id: string) => DEFAULT_COLLECTIONS.some(item => item.id === id);
+/** Built-in datasets keep their fields and cannot be deleted. */
+export const isBuiltIn = ({ id, kind }: { id: string; kind: CollectionKind }) => kind !== 'dataset' || isDefaultCollection(id);

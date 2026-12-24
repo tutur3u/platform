@@ -40,7 +40,7 @@ const page = browserPage(async (url, init) => {
   if (path === '/api/settings') return Response.json(settings);
   if (path === '/api/mind/capture') return capture();
   if (path === '/api/chat-files') { if (offline) return no('offline'); const { name } = JSON.parse(String(init!.body)); return Response.json({ cut: false, existed: false, original: { id: `raw-${name}`, record: `rec-${name}`, title: name, name, collectionId: 'mind-library', bytes: 5, mime: 'text/plain', text: true, kind: 'text' } }); }
-  if (path === '/api/chat-files/goes') return Response.json({ ...(looks && { pictures: looks }), receivers: [{ label: /provider=(\w+)/.exec(String(url))?.[1] ?? 'none', place: 'cloud', uses: ['answer'] }], files: [{ picture: false, part: 'text' }], reads: false });
+  if (path === '/api/chat-files/goes') return Response.json({ ...(looks && { pictures: looks }), receivers: [{ label: /provider=(\w+)/.exec(String(url))?.[1] ?? 'none', place: 'cloud', uses: ['answer'] }], files: [{ picture: false, part: 'text', ...(looks && { native: { kind: 'pdf', goes: true } }) }], reads: false });
   if (path === '/api/records/delete') return Response.json({ deleted: 1, undo: [] });
   if (path === '/api/chat' && init?.method === 'POST') { chats[NEW] = chatOf(NEW, []); return Response.json(chats[NEW].thread); }
   if (path === '/api/chat') return Response.json(Object.values(chats).filter(({ turns }) => turns.length).map(({ thread }) => thread));
@@ -122,6 +122,33 @@ test('a question whose file could not be saved comes back into the box with it, 
   expect([o.bubble.bubbleDraft(), names(o)]).toEqual(['What about the elm tree?', ['elm.txt']]);
 }, 30_000);
 
+test('/new after a chat with a model of its own waits in the box, because the line above Send named that one', async () => {
+  const o = await open();
+  await o.earlier();
+  o.bubble.setBubbleFiles([file('elm.txt')]);
+  await eventually(() => { o.bubble.setBubbleDraft('/new What about the elm tree?'); return canSend(); });
+  await o.ask('/new What about the elm tree?');
+  await eventually(() => o.bubble.bubbleDraft() === 'What about the elm tree?');
+  await rest(200);
+  expect([sent, names(o), Boolean(chats[NEW])]).toEqual([[], ['elm.txt'], false]);
+  expect(await said()).toContain('Not sent yet');
+  // Now the header and the line name the one that answers.
+  await eventually(() => Boolean(named('Model: First, Cloud. Change')) && canSend());
+  fire(find('form'), 'submit');
+  await eventually(() => sent.length === 1);
+  expect(sent[0]).toMatchObject({ chat: NEW, model: 'first' });
+}, 30_000);
+
+test('/new after a chat with the same model as Ask is asked at once', async () => {
+  const o = await open();
+  settings = asks('other');
+  await o.client.invalidateQueries({ queryKey: ['settings'] });
+  await o.earlier();
+  await askWith(o, '/new What about the elm tree?', 'elm.txt');
+  await eventually(() => sent.length === 1);
+  expect(sent[0]).toMatchObject({ chat: NEW, question: 'What about the elm tree?', model: 'other' });
+}, 30_000);
+
 test('a file without a question comes back into the box when it could not be saved and another chat is open', async () => {
   const o = await open(); offline = true;
   const release = hold('/api/chat-files');
@@ -150,14 +177,14 @@ test('files that come back beside others all stay, and nothing is sent until the
   expect(note()).toContain('goes to anthropic');
 }, 30_000);
 
-test('what the row said about who looks at the pictures goes with the question', async () => {
+test('what the row said goes with the question: who looks at the pictures, and which files go themselves', async () => {
   const o = await open();
   for (const said of [{ provider: 'anthropic', model: 'first', place: 'cloud' }, undefined]) {
     looks = said;
     await askWith(o, `What is on it, ${said ? 'please' : 'then'}?`, 'elm.txt');
     const count = said ? 1 : 2;
     await eventually(() => sent.length === count);
-    expect(sent.at(-1)!.pictures).toEqual(said as never);
+    expect(sent.at(-1)!.pictures).toEqual((said && { ...said, whole: ['rec-elm.txt'], originals: { 'rec-elm.txt': 'raw-elm.txt' } }) as never);
     await eventually(() => Boolean(named('Check and send again')));
   }
 }, 30_000);

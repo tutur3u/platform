@@ -55,6 +55,14 @@ export function linksOf(store: Store, ids: ReadonlySet<string>) {
   return { links, records: linked.size, among, others };
 }
 
+/** The records with the most links to others, the most first. */
+export function mostLinked(store: Store, count: number) {
+  const live = liveRecords(store);
+  const links = new Map<string, number>();
+  for (const { a, b } of edges(store)) if (a !== b && live.get(a)?.counted && live.get(b)?.counted) for (const id of [a, b]) links.set(id, (links.get(id) ?? 0) + 1);
+  return [...links].sort(([a, x], [b, y]) => y - x || (a < b ? -1 : 1)).slice(0, count).map(([id]) => id);
+}
+
 /** How many links join each pair of collections, the most first. */
 export const flows = (store: Store) => whileUnchanged(store, 'flows', () => {
   const live = liveRecords(store);

@@ -3,6 +3,7 @@ const fs=require('node:fs')
 const {randomUUID}=require('node:crypto')
 const {join}=require('node:path')
 const {fetchUpdate,serveUpdate}=require('./release-feed.cjs')
+const {answered}=require('./leave.cjs')
 
 const FEED='https://github.com/tutur3u/platform/releases/download/lumen-latest/releases.json'
 const EVERY=6*60*60*1000
@@ -22,7 +23,7 @@ function install(win,root,origin,finish) {
   const file=join(root,'updates.json')
   let automatic=true
   try { automatic=JSON.parse(fs.readFileSync(file,'utf8')).automatic!==false } catch {}
-  let phase='idle',next=null,serving=null
+  let phase='idle',next=null,serving=null,waiting
   const folder=join(root,'update')
   const done=()=>{serving?.close();serving=null;fs.rmSync(folder,{recursive:true,force:true})}
   const status=()=>({version:app.getVersion(),automatic,phase,next})
@@ -91,7 +92,8 @@ function install(win,root,origin,finish) {
   })
   bind('install',()=>{
     if(phase!=='ready') return false
-    void finish(0,true)
+    // An answer that is being written is finished first, without a question.
+    waiting??=answered(win).then(done=>{if(done && phase==='ready') return finish(0,true)}).finally(()=>{waiting=undefined})
     return true
   })
   const soon=setTimeout(()=>{if(automatic) check()},10000)

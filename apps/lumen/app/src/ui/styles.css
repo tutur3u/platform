@@ -4,6 +4,7 @@
 @import 'sonner/dist/styles.css';
 
 /* The published UI package supplies primitive components and Tailwind tokens. */
+@import './motion.css';
 @import './sorbet/sorbet.css';
 @import './sorbet/sorbet-presets.css';
 @import './sorbet/floating-surface.css';
@@ -296,13 +297,6 @@ body:has(.selection-bar) [data-sonner-toaster][data-y-position='bottom'] {
   body:has(.selection-bar) [data-sonner-toaster][data-y-position='bottom'] {
     bottom: 9rem !important;
   }
-}
-
-html.reduce-motion, html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after {
-  animation-duration: 0.01ms !important;
-  animation-iteration-count: 1 !important;
-  transition-duration: 0.01ms !important;
-  scroll-behavior: auto !important;
 }
 
 /* One note, formatted as it is written. */

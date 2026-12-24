@@ -1,6 +1,7 @@
 import { PICTURE_TOKENS } from '../chat-files/told';
 import { type ContextRoom, estimateTokens, roomForNotes } from '../local-ai/context-room';
 import type { AskBudget } from './ask-context';
+import type { ModelPicture } from './types';
 import { type Conversation, NUMBERS } from './conversation';
 
 /** Tokens for Lumen's own instructions, and the person's for this model. */
@@ -14,14 +15,16 @@ const FRESH = 5_000;
 /** Numbers that are kept free for the next question. */
 const NUMBERS_LEFT = 250;
 
+type Sized = Pick<ModelPicture, 'tokens'>;
 /** What the pictures of this question take, at most half of the room. The last ones give way first, and the model is told about each. */
-function takenBy(pictures: Map<string, unknown> | undefined, space: number) {
-  while (pictures?.size && pictures.size * PICTURE_TOKENS > space / 2) pictures.delete([...pictures.keys()].at(-1)!);
-  return (pictures?.size ?? 0) * PICTURE_TOKENS;
+function takenBy(pictures: Map<string, Sized> | undefined, space: number) {
+  const size = () => [...pictures?.values() ?? []].reduce((sum, { tokens = PICTURE_TOKENS }) => sum + tokens, 0);
+  while (pictures?.size && size() > space / 2) pictures.delete([...pictures.keys()].at(-1)!);
+  return size();
 }
 
 /** The same for a model that gets every question with its own records: the oldest go first, once they take more than half. */
-export function fitPlain(talk: Conversation, room: ContextRoom | null | undefined, always: readonly string[], pictures?: Map<string, unknown>): { contextTokens?: number; budget?: AskBudget } {
+export function fitPlain(talk: Conversation, room: ContextRoom | null | undefined, always: readonly string[], pictures?: Map<string, Sized>): { contextTokens?: number; budget?: AskBudget } {
   if (!room) return {};
   const space = roomForNotes(room, always) - ASK_OVERHEAD;
   const taken = takenBy(pictures, space);
@@ -37,7 +40,7 @@ export function fitPlain(talk: Conversation, room: ContextRoom | null | undefine
  * Makes room for one more question. Shortening breaks what a provider or a local model keeps of the conversation, so it
  * happens rarely and then in one large step. Returns what new records may take, for a model that has a limit.
  */
-export function fitConversation(talk: Conversation, room: ContextRoom | null | undefined, always: readonly string[], pictures?: Map<string, unknown>): { contextTokens?: number; budget?: AskBudget } {
+export function fitConversation(talk: Conversation, room: ContextRoom | null | undefined, always: readonly string[], pictures?: Map<string, Sized>): { contextTokens?: number; budget?: AskBudget } {
   const crowded = talk.unknown || talk.altered || talk.numbers > NUMBERS - NUMBERS_LEFT;
   if (!room) {
     if (crowded || talk.chars > LONG.most) talk.shorten({ most: LONG.short, size: (text) => text.length });

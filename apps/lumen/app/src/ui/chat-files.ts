@@ -1,10 +1,13 @@
 import { useSyncExternalStore } from 'react';
 import { type QueryClient, queryOptions } from '@tanstack/react-query';
-import { type AddedOriginal, cleanName, FILE_LIMITS, type FileKind, type FileProblem, type Original, pictureMime, pictureProblem, typeOfFile } from '../chat-files/types';
+import type { OfficeFile } from '../chat-files/office-types';
+import { type AddedOriginal, cleanName, FILE_LIMITS, type FileKind, type FileProblem, type Original, type PicturesTold, pictureMime, pictureProblem, typeOfFile } from '../chat-files/types';
+import { mediaMime, mediaSeconds } from '../chat-files/media';
 import type { PageRef } from '../chat-page/types';
 import type { ChatScope, ChatTurn } from '../chat/types';
 import { LIBRARY } from '../mind/types';
 import { api, apiBlob, ApiError } from './api';
+import { tellOlder } from './read-again-api';
 import { fileBase64 } from './lib/import-files';
 
 /**
@@ -25,7 +28,11 @@ export interface ChatFile {
   pasted?: boolean;
   /** Letters in a text that waits. Of other files nobody knows before they are read. */
   chars?: number;
+  /** Of a recording or video that waits, as far as it says. */
+  seconds?: number;
   record?: string;
+  /** The original it was saved as. Only this one goes. */
+  original?: string;
 }
 export type AddProblem = { key: FileProblem | 'files.most'; name: string };
 
@@ -88,7 +95,8 @@ export async function readFiles(files: readonly File[], have: number): Promise<{
       const bytes = new Uint8Array(await file.arrayBuffer());
       const type = typeOfFile(name, bytes);
       if (typeof type === 'string') { problems.push({ key: type, name }); continue; }
-      found.push({ id: crypto.randomUUID(), name, kind: type.kind, bytes: file.size, file, ...(type.kind === 'text' && type.mime !== 'text/html' ? { chars: lettersIn(bytes) } : {}), ...(type.kind === 'picture' ? { thumb: await smallCopy(bytes), hash: await hashOf(bytes) } : {}) });
+      found.push({ id: crypto.randomUUID(), name, kind: type.kind, bytes: file.size, file, ...(type.kind === 'text' && type.mime !== 'text/html' ? { chars: lettersIn(bytes) } : {}), ...(type.kind === 'picture' ? { thumb: await smallCopy(bytes), hash: await hashOf(bytes) } : {}),
+        ...(type.kind === 'audio' || type.kind === 'video' ? { seconds: mediaSeconds(type.mime, bytes) } : {}) });
     } catch {
       // It went away, may not be read, or cannot be drawn.
       problems.push({ key: 'files.damaged', name });
@@ -114,6 +122,17 @@ export function pastedFiles(clipboard: Pick<DataTransfer, 'files' | 'getData'>, 
 /** A chat about chosen records cannot read a new file, and neither can one about datasets without Library. */
 export const takesFiles = (scope: ChatScope | undefined) => !scope || scope.kind === 'all' || (scope.kind === 'collections' && scope.ids.includes(LIBRARY));
 
+/** The same with the records that the files became once they were saved. */
+export const toldRecords = (told: PicturesTold | undefined, files: readonly ChatFile[] = []): PicturesTold | undefined => told && {
+  ...told, whole: [...new Set(files.flatMap(({ id, record }) => record && told.whole?.includes(id) ? [record] : []))],
+  ...originalsOf(told, files),
+};
+/** The very file of each record: the one that was saved here, or the one the row was about. */
+function originalsOf(told: PicturesTold, files: readonly ChatFile[]) {
+  const originals = Object.fromEntries(files.flatMap(({ record, original = record && told.originals?.[record] }) => record && original ? [[record, original]] : []));
+  return Object.keys(originals).length ? { originals } : {};
+}
+
 /** What the question is asked with once every file is saved. */
 export const filesPage = (files: readonly ChatFile[]): PageRef | undefined => files.length ? { kind: 'files', ids: files.map(({ record }) => record!) } : undefined;
 
@@ -125,8 +144,9 @@ export async function saveFiles(client: QueryClient, files: readonly ChatFile[],
       if (item.record || !item.file) continue;
       const result = await api<AddedOriginal>('/api/chat-files', { method: 'POST', signal, body: { name: item.name, data: await fileBase64(item.file), locale } });
       added.push(result);
+      if (result.older) tellOlder(result.original, result.final);
       client.setQueryData(originalQuery(result.original.record).queryKey, result.original);
-      Object.assign(item, { record: result.original.record, file: undefined });
+      Object.assign(item, { record: result.original.record, original: result.original.id, file: undefined });
     }
   } finally {
     if (added.length) for (const key of ['records', 'collections', 'titles', 'graph', 'mind', 'raw-list']) void client.invalidateQueries({ queryKey: [key] });
@@ -143,6 +163,18 @@ export const bytesOf = async (id: string) => new Uint8Array(await (await apiBlob
 /** Only the small copy stays in memory for the pictures of a long chat. */
 export const thumbQuery = (id: string) => queryOptions({ queryKey: ['chat-file', 'thumb', id], staleTime: Infinity, retry: false, queryFn: async () => smallCopy(await bytesOf(id)) });
 export const pictureQuery = (id: string) => queryOptions({ queryKey: ['chat-file', 'picture', id], staleTime: Infinity, gcTime: 30_000, retry: false, queryFn: async () => pictureUrl(await bytesOf(id)) });
+/** A sound or video for a player, by what its first bytes say it is. Whoever asks for it lets it go again. */
+export function mediaUrl(bytes: Uint8Array<ArrayBuffer>, name: string) {
+  const mime = mediaMime(/\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? '', bytes);
+  return mime && URL.createObjectURL(new Blob([bytes], { type: mime }));
+}
+/** What is drawn of a Word or Excel file: of an original in Library, of one in a connected folder, or of one that waits. Kept only while it is open. */
+export const officeQuery = (from: { id: string; name: string; file?: File; /** Where the service reads one that is not in Library. */ address?: string }) => queryOptions({
+  queryKey: ['chat-file', 'office', from.address ?? from.id], staleTime: Infinity, gcTime: 0, retry: false,
+  queryFn: async ({ signal }) => from.file
+    ? api<OfficeFile>('/api/chat-files/view', { method: 'POST', signal, body: { name: from.name, data: await fileBase64(from.file) } })
+    : api<OfficeFile>(from.address ?? `/api/chat-files/view/${encodeURIComponent(from.id)}`, { signal }),
+});
 /** The files a stored question was asked with, for writing it again. */
 export const filesOf = ({ page }: Pick<ChatTurn, 'page'>): ChatFile[] => page?.kind === 'files' ? page.records.map(({ id, title }) => ({ id, record: id, name: title })) : [];
 

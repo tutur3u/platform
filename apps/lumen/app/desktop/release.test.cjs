@@ -12,7 +12,8 @@ test('updates are checked, reported and installed only when ready and asked for 
   const sent=[],handlers=new Map(),finished=[]
   const win=new EventEmitter()
   win.isDestroyed=()=>false
-  const wc=win.webContents={mainFrame:{url:origin+'/'},isDestroyed:()=>false,send:(_key,v)=>sent.push(v),executeJavaScript:async()=>{}}
+  let writing=false
+  const wc=win.webContents={mainFrame:{url:origin+'/'},isDestroyed:()=>false,send:(_key,v)=>sent.push(v),executeJavaScript:async()=>writing?'answer':''}
   const updater=Object.assign(new EventEmitter(),{checks:0,setFeedURL(v){this.feed=v},checkForUpdates(){this.checks++}})
   let feed={currentRelease:'0.5.1'}
   const settled=()=>new Promise(setImmediate)
@@ -66,8 +67,15 @@ test('updates are checked, reported and installed only when ready and asked for 
   updater.emit('update-available')
   updater.emit('update-downloaded',{},'', '0.5.1')
   assert.equal(call('status').next,'0.5.1')
+  writing=true
   assert.equal(call('install'),true)
-  assert.deepEqual(finished,[[0,true]])
+  assert.equal(call('install'),true)
+  await settled()
+  assert.deepEqual(finished,[],'an answer that is being written is finished first')
+  writing=false
+  t.mock.timers.tick(1000)
+  await settled()
+  assert.deepEqual(finished,[[0,true]],'then it restarts once')
   assert.throws(()=>call('automatic','no'),/Invalid/)
   assert.equal(call('automatic',false).automatic,false)
   assert.deepEqual(JSON.parse(fs.readFileSync(join(root,'updates.json'),'utf8')),{automatic:false})

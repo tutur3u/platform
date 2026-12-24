@@ -14,6 +14,7 @@ import { useI18n } from '../i18n';
 import { ExportPreview, type JsonExport } from './export-preview';
 import { filesize } from './local-job-progress';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './single-line-select';
+import { UndoEnds } from './saved-plan';
 import { More, Setting } from './setting-parts';
 import { SettingsSection, showPart } from './settings-section';
 
@@ -103,17 +104,22 @@ export function RetentionSettings({ open: asked }: { open: boolean }) {
       </Setting>
       {settings.error && <p className="p-4 text-destructive text-sm md:px-5" role="alert">{errorMessage(settings.error)}</p>}
       <Dialog open={Boolean(plan)} onOpenChange={(open) => !open && setPlan(undefined)}>
-        <DialogContent>
+        <DialogContent data-asks="">
           <DialogTitle>{t('retention.confirm')}</DialogTitle>
           <DialogDescription>{plan && t('retention.preview', {
             n: plan.remove, bytes: filesize(plan.bytes, language),
             category: t(`retention.${plan.category}`),
             date: plan.cutoff ? dates.exact(plan.cutoff) : t('retention.forever'),
           })}</DialogDescription>
+          {plan?.marked && <div className="space-y-1 text-sm">
+            <p className="font-medium">{t('retention.marked', { n: plan.marked.length })}</p>
+            <ul className="max-h-32 list-disc overflow-y-auto pl-5 text-muted-foreground wrap-anywhere">{plan.marked.map((title, at) => <li key={at}>{title || t('chat.untitled')}</li>)}</ul>
+          </div>}
           {plan && <p className="text-muted-foreground text-sm">
             {t('retention.future', { amount: filesize((settings.data?.find((row) => row.category === plan.category)?.monthlyBytes ?? 0)
               * (plan.keep === 'forever' ? 12 : plan.keep / 30), language) })}
           </p>}
+          <UndoEnds count={plan?.undo} />
           <DialogFooter>
             <Button variant="outline" onClick={() => setPlan(undefined)}>{t('app.cancel')}</Button>
             {plan && plan.remove > 0 && <Button variant="outline" onClick={() => {

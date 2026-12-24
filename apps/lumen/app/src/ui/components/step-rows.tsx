@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { BadgeCheck, BookOpen, BookOpenCheck, Brain, Building2, ChevronRight, CircleCheck, CircleStop, CircleX, EyeOff, History, Hourglass, Link2, ListChecks, ListTodo, type LucideIcon,
+import { BadgeCheck, BookOpen, BookOpenCheck, BookOpenText, Brain, Building2, ChevronRight, CircleCheck, CircleStop, CircleX, EyeOff, History, Hourglass, Link2, ListChecks, ListTodo, type LucideIcon,
   MessageCircleQuestionMark, MessagesSquare, PencilLine, Search, SearchCheck, SearchX, UserRound } from '@tuturuuu/icons/lucide';
 import { type ReactNode, useEffect, useState } from 'react';
 import type { PlaceCount } from '../../chat/types';
@@ -15,7 +15,7 @@ import './step-rows.css';
 
 /** The picture of each step, and another one for when it is over, where there is one. */
 const ICONS: Record<StepIcon, readonly [LucideIcon, LucideIcon?]> = {
-  question: [MessageCircleQuestionMark], search: [Search, SearchCheck], read: [BookOpen, BookOpenCheck], plan: [ListTodo, ListChecks],
+  question: [MessageCircleQuestionMark], search: [Search, SearchCheck], read: [BookOpen, BookOpenCheck], open: [BookOpenText], plan: [ListTodo, ListChecks],
   wait: [Hourglass, CircleCheck], think: [Brain], write: [PencilLine], check: [BadgeCheck],
   words: [SearchX], links: [Link2], left: [EyeOff], facts: [EyeOff], belongs: [Building2], history: [History], shortened: [History],
   recall: [Brain], profile: [UserRound], memories: [Brain], chats: [MessagesSquare],
@@ -46,8 +46,8 @@ export function useStepWords({ provider, model }: Who) {
   const { t, language } = useI18n();
   const nameOf = useModelName();
   const count = new Intl.NumberFormat(language);
-  return ({ text, n }: Pick<StepRow, 'text' | 'n'>) =>
-    t(text, { n: count.format(n ?? 0), model: nameOf({ provider, model, place: isRuntime(provider) ? undefined : 'cloud' }) });
+  return ({ text, n, words }: Pick<StepRow, 'text' | 'n' | 'words'>) =>
+    t(text, { n: count.format(n ?? 0), words: words ?? '', model: nameOf({ provider, model, place: isRuntime(provider) ? undefined : 'cloud' }) });
 }
 
 /** How long the running step has taken so far. Where nothing moves, it counts whole seconds. */
@@ -78,13 +78,13 @@ function Places({ places }: { places: readonly PlaceCount[] }) {
 }
 
 /** The newest words of the thinking, on one line. The start runs out of view on the left. */
-function Tail({ text }: { text: string }) {
+export function Tail({ text }: { text: string }) {
   const words = plainLines(text.slice(-400)).join(' ').slice(-160).replace(/^\S*\s/, '').trim();
   return words ? <span className="step-tail" aria-hidden="true"><span>{words}</span></span> : null;
 }
 
-/** `thoughts` stands under the row of the thinking, folded away, and `latest` is its end while it grows. */
-export function StepRows({ rows, who, live, latest, thoughts }: { rows: readonly StepRow[]; who: Who; live?: boolean; latest?: string; thoughts?: ReactNode }) {
+/** `thoughts` stands under the row of the thinking, folded away. */
+export function StepRows({ rows, who, thoughts }: { rows: readonly StepRow[]; who: Who; thoughts?: ReactNode }) {
   const { t } = useI18n();
   const words = useStepWords(who);
   const time = useStepTime();
@@ -93,7 +93,6 @@ export function StepRows({ rows, who, live, latest, thoughts }: { rows: readonly
       <StepMark icon={row.icon} state={row.state} />
       <span className="step-text">{words(row)}{row.state === 'waiting' && <span className="sr-only"> · {t('step.notYet')}</span>}</span>
       {row.places && <span className="step-more"><Places places={row.places} /></span>}
-      {row.icon === 'think' && row.state === 'running' && latest && moves() && <Tail text={latest} />}
       <span className="step-time">
         {row.state === 'stopped' || row.state === 'failed' ? `${t(row.state === 'failed' ? 'step.failed' : 'step.stopped')}${row.ms === undefined ? '' : ` · ${time(row.ms)}`}`
           : row.since !== undefined ? <Ticking since={row.since} /> : (row.ms ?? 0) >= WORTH_SAYING ? time(row.ms!) : null}
@@ -101,7 +100,7 @@ export function StepRows({ rows, who, live, latest, thoughts }: { rows: readonly
     </>
   );
   return (
-    <ol className="step-rows" data-live={live || undefined}>
+    <ol className="step-rows">
       {rows.map((row, index) => (
         <li key={index} data-state={row.state} data-note={row.note}>
           {row.icon === 'think' && thoughts

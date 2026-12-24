@@ -13,6 +13,7 @@ import { useAttribution } from './attribution-text';
 import { startDraft } from './draft';
 import { Editor } from './editor';
 import { Markdown } from '../markdown';
+import { settles } from '../../lib/list-motion';
 import './entries.css';
 
 const SOURCES = { user: UserRound, mcp: Plug, unknown: Clock };
@@ -42,7 +43,7 @@ export function Entries({ library, kind, title, hint, retry }: {
         <Input type="search" value={query} placeholder={t('app.find')} aria-label={t(`studio.${kind}Search`)} autoComplete="off"
           className="h-9 pl-9" onChange={(event) => setQuery(event.target.value)} />
       </div>}
-      {shown.length ? <ul className="model-rows">
+      {shown.length ? <ul ref={settles} className="model-rows">
         {shown.map((item) => <Row key={item.id} item={item} actions={<>
           <IconButton label={t('studio.edit', { name: item.title })} icon={Pencil} onClick={() => edit(item)} />
           <IconButton label={t('studio.delete', { name: item.title })} icon={Trash2} disabled={pending}

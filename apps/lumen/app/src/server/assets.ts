@@ -1,6 +1,9 @@
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import tailwind from 'bun-plugin-tailwind';
 import { sampleAssets } from '../samples/assets';
+import { FRAME_HTML, PDF_FRAME } from '../ui/files/pdf-frame';
+import { PDF_WORKER } from '../ui/files/pdf-limits';
 import { bundledStyles } from './bundled-styles';
 
 export interface Assets {
@@ -91,9 +94,19 @@ export async function compileAssets(standalone = false, seen?: (files: string[])
     const type = types[name.split('.').at(-1)!];
     if (type) assets[`/assets/${name === 'main.js' ? 'app.js' : name === 'main.css' ? 'app.css' : name}`] = { body: name === 'main.css' ? new Blob([mathFonts(await output.text(), assets)]) : output, type };
   }
+  // In one piece, because the frame it runs in may load nothing, and as a plain script: Electron does not start a module out of the memory of a frame that has no address.
+  const pdf = await Bun.build({
+    entrypoints: [join(import.meta.dir, '..', 'ui', 'files', 'pdf-worker.ts')], target: 'browser', format: 'iife', minify: true,
+    define: { 'process.env.NODE_ENV': '"production"', 'import.meta.url': '""' }, banner: '"use strict";',
+  });
+  if (!pdf.success) throw new AggregateError(pdf.logs, 'The PDF reader failed to build');
+  assets[PDF_WORKER] = { body: pdf.outputs[0]!, type: types.js! };
+  assets[PDF_FRAME] = { body: FRAME_HTML, type: 'text/html; charset=utf-8' };
   assets['/assets/lumen.svg'] = {
     body: Bun.file(join(import.meta.dir, '..', 'ui', 'brand', 'lumen.svg')), type: 'image/svg+xml',
   };
+  const makers = join(import.meta.dir, '..', 'ui', 'brand', 'makers');
+  for (const name of readdirSync(makers)) if (name.endsWith('.svg')) assets[`/assets/maker-${name}`] = { body: Bun.file(join(makers, name)), type: 'image/svg+xml' };
   for (const name of ['light', 'dark', 'transparent', 'light-rounded', 'dark-rounded']) {
     assets[`/assets/tuturuuu-${name}.png`] = {
       body: Bun.file(join(import.meta.dir, '..', 'ui', 'brand', `${name}.png`)), type: 'image/png',

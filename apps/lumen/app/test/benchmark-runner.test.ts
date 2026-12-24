@@ -338,6 +338,10 @@ describe('what is published', () => {
     await finish();
     const state = readRun('sample-run', folder), result = JSON.parse(JSON.stringify(resultOf(state, set))) as ReturnType<typeof resultOf>;
     expect(changedSince(result, state)).toEqual([]);
+    expect([...result.marks!].reduce((sum, times) => sum + Number(times), 0)).toBe(result.right);
+    // The first results were published without them.
+    expect(changedSince({ ...result, marks: undefined }, state)).toEqual([]);
+    expect(changedSince({ ...result, marks: [...result.marks!].reverse().join('').replace('1', '0') }, state)).toEqual(['marks']);
     expect(changedSince({ ...result, right: result.right - 1, wrong: result.wrong + 1 }, state)).toEqual(['right', 'wrong']);
     expect(changedSince({ ...result, cost: { usd: 1, priceDate: '2026-12-23' }, model: { ...result.model, name: 'Another' } }, state).sort()).toEqual(['cost', 'model']);
     expect(changedSince({ ...result, record: `sha256:${'0'.repeat(64)}` }, state)).toEqual(['record']);

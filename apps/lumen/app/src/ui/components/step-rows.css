@@ -36,7 +36,6 @@
 .step-mark[data-state='failed'] { color: var(--destructive); }
 .step-rows li[data-state='running'] .step-text { color: var(--foreground); font-weight: 500; }
 .step-text { min-width: 0; overflow-wrap: anywhere; line-height: 1.4; }
-.step-rows[data-live] .step-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .step-rows li[data-note] { padding-inline-start: 1.75rem; }
 .step-more, .step-tail {
   flex: 1 1 0;
@@ -53,6 +52,11 @@
 }
 .step-tail > span { flex: none; min-width: 100%; padding-inline-start: 1rem; }
 .step-time { flex: none; margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+/* The one line of what happens now. */
+.step-now > summary { font-size: 0.8125rem; }
+.step-now-words { overflow: hidden; color: var(--foreground); font-weight: 500; text-overflow: ellipsis; }
+.step-now-time { flex: none; font-variant-numeric: tabular-nums; }
+.step-now .step-tail { flex: 1 1 0; }
 .step-fold summary { cursor: pointer; list-style: none; }
 .step-fold summary::-webkit-details-marker { display: none; }
 .step-fold summary:hover { color: var(--foreground); }
@@ -60,7 +64,7 @@
 .step-fold[open] > summary .chat-activity-arrow { transform: rotate(90deg); }
 
 @media (prefers-reduced-motion: no-preference) {
-  [data-chat-motion='on'] :is([data-live], .step-now) .step-mark { animation: step-in 220ms ease-out; }
+  [data-chat-motion='on'] .step-now .step-mark { animation: step-in var(--motion-base) var(--motion-in); }
   [data-chat-motion='on'] .step-mark[data-state='running']::before { animation: step-turn 0.9s linear infinite; }
   [data-chat-motion='on'] .step-mark[data-state='running'][data-icon='wait'] svg { animation: step-flip 2.4s ease-in-out infinite; }
   [data-chat-motion='on'] .step-mark[data-state='running']:is([data-icon='search'], [data-icon='question']) svg { animation: step-look 1.6s ease-in-out infinite; }

@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
 import { openApp } from '../src/app';
+import { build } from '../src/build-info';
 import { observedChat } from '../src/chat/types';
+import { AnswerRuns } from '../src/chat/runs';
 import { ChatStore } from '../src/chat/store';
 import { Eraser } from '../src/data/erase';
 import { RawStore } from '../src/data/raw-store';
@@ -12,7 +14,7 @@ import { ModelCatalog } from '../src/model-catalog/service';
 import { memoryKeychain, temporaryHome } from './helpers';
 import { changesSetup, say } from './chat-changes-setup';
 
-const send = (thread: string, chats: ChatStore, question: string, signal?: AbortSignal, locale?: string) => new Request(`http://localhost/api/chat/${thread}/send`, { method: 'POST', signal,
+const send = (thread: string, chats: ChatStore, question: string, locale?: string) => new Request(`http://localhost/api/chat/${thread}/send`, { method: 'POST',
   headers: { 'content-type': 'application/json' }, body: JSON.stringify({ question, typed: true, ...(locale && { locale }), provider: 'fixture', model: 'small', observed: observedChat(chats.detail(thread)) }) });
 
 test('sending a message starts the reading once its answer is stored; a stopped or failed answer changes nothing', async () => {
@@ -20,16 +22,18 @@ test('sending a message starts the reading once its answer is stored; a stopped 
   try {
     const [mai, thread] = [s.contact('Mai'), s.chat()];
     const reply = { changes: [say('field', 'Mai', 'Organisation', 'the harbour clinic')] };
-    const stop = new AbortController();
-    const stopped = { ask: async () => { stop.abort(); return { answer: 'Half', sources: [] }; } } as unknown as GenerationService;
+    const runs = new AnswerRuns(s.chats.erasures);
+    const stopped = { describe: () => undefined, ask: async () => { runs.stop(thread); return { answer: 'Half', sources: [] }; } } as unknown as GenerationService;
     s.replies.push(reply);
-    await (await dispatch(chatRoutes(s.chats, stopped, undefined, s.changes), send(thread, s.chats, 'Mai now works at the harbour clinic.', stop.signal)) as Response).text().catch(() => '');
-    const failed = { ask: async () => { throw new Error('gone'); } } as unknown as GenerationService;
-    await (await dispatch(chatRoutes(s.chats, failed, undefined, s.changes), send(thread, s.chats, 'Mai now works at the harbour clinic.')) as Response).text();
+    await (await dispatch(chatRoutes(s.chats, stopped, undefined, s.changes, undefined, runs), send(thread, s.chats, 'Mai now works at the harbour clinic.')) as Response).text().catch(() => '');
+    const failed = { describe: () => undefined, ask: async () => { throw new Error('gone'); } } as unknown as GenerationService;
+    await (await dispatch(chatRoutes(s.chats, failed, undefined, s.changes, undefined, runs), send(thread, s.chats, 'Mai now works at the harbour clinic.')) as Response).text();
+    // Nobody has seen how it failed, so it would be held on.
+    runs.close();
     await s.changes.idle();
     expect([s.requests.length, s.versions(mai).length]).toEqual([0, 1]);
 
-    const fine = { ask: async () => ({ answer: 'Good to know.', sources: [] }) } as unknown as GenerationService;
+    const fine = { describe: () => undefined, ask: async () => ({ answer: 'Good to know.', sources: [] }) } as unknown as GenerationService;
     const text = await (await dispatch(chatRoutes(s.chats, fine, undefined, s.changes), send(thread, s.chats, 'Mai now works at the harbour clinic.')) as Response).text();
     expect(text).toContain('"type":"done"');
     await s.changes.idle();
@@ -45,7 +49,7 @@ test('sending a message starts the reading once its answer is stored; a stopped 
 
     // What Ask was set to counts from the moment of sending, not from when the answer came.
     s.store.setSetting('default.ask.provider', 'fixture'); s.store.setSetting('default.ask.model', 'small');
-    const slow = { ask: async () => { s.store.setSetting('default.ask.provider', 'none'); return { answer: 'Good to know.', sources: [] }; } } as unknown as GenerationService;
+    const slow = { describe: () => undefined, ask: async () => { s.store.setSetting('default.ask.provider', 'none'); return { answer: 'Good to know.', sources: [] }; } } as unknown as GenerationService;
     await (await dispatch(chatRoutes(s.chats, slow, undefined, s.changes), send(thread, s.chats, 'Mai has the phone 0903 123 456.')) as Response).text();
     await s.changes.idle();
     expect(s.requests).toHaveLength(2);
@@ -56,11 +60,11 @@ test('02/01 is a question in English and the second of January when the app is i
   const s = changesSetup();
   try {
     s.store.createRecords('default-tasks', [{ title: 'Renew the van insurance' }]);
-    const fine = { ask: async () => ({ answer: 'Good.', sources: [] }) } as unknown as GenerationService;
+    const fine = { describe: () => undefined, ask: async () => ({ answer: 'Good.', sources: [] }) } as unknown as GenerationService;
     for (const [locale, after] of [['en', null], ['vi', '2027-01-02']] as const) {
       const thread = s.chat();
       s.replies.push({ changes: [say('field', 'Record1', 'Due date', '02/01/2027')] });
-      await (await dispatch(chatRoutes(s.chats, fine, undefined, s.changes), send(thread, s.chats, 'The due date of "Renew the van insurance" is 02/01/2027.', undefined, locale)) as Response).text();
+      await (await dispatch(chatRoutes(s.chats, fine, undefined, s.changes), send(thread, s.chats, 'The due date of "Renew the van insurance" is 02/01/2027.', locale)) as Response).text();
       await s.changes.idle();
       expect([locale, s.items(thread)[0]!.ops]).toMatchObject([locale, [{ fields: [{ key: 'due_date', after }] }]]);
     }
@@ -71,7 +75,7 @@ test('an error in the reading never breaks the answer', async () => {
   const s = changesSetup();
   try {
     const thread = s.chat();
-    const fine = { ask: async () => ({ answer: 'Good.', sources: [] }) } as unknown as GenerationService;
+    const fine = { describe: () => undefined, ask: async () => ({ answer: 'Good.', sources: [] }) } as unknown as GenerationService;
     s.replies.push(() => { throw new Error('broken'); });
     const text = await (await dispatch(chatRoutes(s.chats, fine, undefined, s.changes), send(thread, s.chats, 'Hoa works here')) as Response).text();
     await s.changes.idle();
@@ -85,8 +89,9 @@ test('the app offers the routes, and deleting a record for good takes its change
   const app = openApp(temp.home, { keychain: memoryKeychain(), logsPath: ':memory:' });
   try {
     const call = async (method: string, path: string, body?: object) => dispatch(app.routes, new Request(`http://localhost/api/chat-changes${path}`, { method, ...(body && { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) })) as Promise<any>;
-    expect(await call('GET', '/settings')).toEqual({ on: true });
-    expect(await call('PUT', '/settings', { on: false })).toEqual({ on: false });
+    // Small changes at once are on in a private build and off in every other.
+    expect(await call('GET', '/settings')).toEqual({ on: true, atOnce: build !== null });
+    expect(await call('PUT', '/settings', { on: false })).toEqual({ on: false, atOnce: build !== null });
     await call('PUT', '/settings', { on: true });
     const chats = new ChatStore(app.store, new UsageStore(app.store.db, new ModelCatalog(temp.home)));
     const thread = chats.create({}).id;

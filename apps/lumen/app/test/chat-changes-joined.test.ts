@@ -4,6 +4,7 @@ import { ChatStore } from '../src/chat/store';
 import type { ChangeItem } from '../src/chat-changes/types';
 import { ModelCatalog } from '../src/model-catalog/service';
 import { dispatch } from '../src/server/router';
+import { MEASURED } from '../src/plan-card/types';
 import { UsageStore } from '../src/usage/service';
 import { say } from './chat-changes-setup';
 import { closeAll, open, PROVIDERS, settled, wire, WIRE } from './fixtures/answer-wire';
@@ -44,8 +45,10 @@ async function ask(provider: string) {
   chats.append(chats.create({}).id, { question: 'Where does Mai work, at the harbour clinic?', answer: NEAR.recalled, ...before });
   const { id } = (await detail()).thread;
   chats.append(id, { question: NEAR.earlier, answer: NEAR.earlierAnswer, ...before });
+  // What the request cost counts for the day, and that is all that is new among the settings.
+  const settings = (name: string) => name === 'meta' ? " WHERE key <> 'setting.mind.spent'" : '';
   const tables = () => Object.fromEntries((app.db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND sql NOT LIKE 'CREATE VIRTUAL%'").all() as { name: string }[])
-    .map(({ name }) => [name, JSON.stringify(app.db.query(`SELECT * FROM "${name}"`).all())]));
+    .map(({ name }) => [name, JSON.stringify(app.db.query(`SELECT * FROM "${name}"${settings(name)}`).all())]));
   const stood = tables();
   const response = await call('POST', `/api/chat/${id}/send`, { question: `> ${QUOTE}\n\n${TYPED}`, typed: true, provider, model: WIRE[provider]!.model, page: { kind: 'record', id: page }, observed: observedChat(await detail()) }) as unknown as Response;
   expect(await response.text()).toContain('"type":"done"');
@@ -59,7 +62,8 @@ async function ask(provider: string) {
 describe('the request that looks for changes after an answer', () => {
   test.each(PROVIDERS)('asks the provider to keep nothing, like the question before it (%s)', async (provider) => {
     const { calls } = await ask(provider);
-    expect(calls.map(isReading)).toEqual([false, true]);
+    // The answer, the single change and, for a maker that was measured with them, the plan.
+    expect(calls.map(isReading)).toEqual(MEASURED.includes(provider) ? [false, true, true] : [false, true]);
     for (const body of calls) {
       if (SAVES.includes(provider)) expect(body.store).toBe(false);
       else expect(body).not.toHaveProperty('store');

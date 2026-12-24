@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openDatabase } from '../src/db/database';
-import { backUpDatabase, BACKUPS_KEPT, backupName, backupsPath, backupTime, listBackups, pruneUpgradeBackups, restoreUpgradeDatabase } from '../src/db/upgrade-backup';
+import { backUpDatabase, BACKUPS_KEPT, backupName, backupsPath, backupTime, hasTwin, listBackups, pruneUpgradeBackups, restoreUpgradeDatabase } from '../src/db/upgrade-backup';
 import { databasePath } from '../src/paths';
 import { temporaryHome } from './helpers';
 
@@ -33,6 +33,23 @@ test('backups with either name are listed by their time, and only the newest are
   pruneUpgradeBackups(data.home, listed[0]!.name);
   expect(listBackups(data.home)).toEqual(listed.slice(0, BACKUPS_KEPT));
   expect(readdirSync(backupsPath(data.home))).toContain('notes.txt');
+});
+
+// A colon in a name is not possible on Windows, so a folder there never holds both forms.
+test.skipIf(process.platform === 'win32')('of two equal backups the newer one goes, whichever form their names have', () => {
+  mkdirSync(backupsPath(data.home));
+  for (const [n, [first, second]] of [['darwin', 'win32'], ['win32', 'darwin'], ['win32', 'win32'], ['darwin', 'darwin']].entries()) {
+    const [older, newer] = [[first, 0], [second, 1]].map(([form, later]) => join(backupsPath(data.home), backupName(at + n * 10_000 + Number(later), String(form))));
+    writeFileSync(older!, `the same ${n}`);
+    writeFileSync(newer!, `the same ${n}`);
+    expect([first, second, hasTwin(older!), hasTwin(newer!)]).toEqual([first, second, false, true]);
+    writeFileSync(older!, `not same ${n}`);
+    expect(hasTwin(newer!)).toBe(false);
+  }
+  // Made in the same moment under both names, one of them stays.
+  const both = ['darwin', 'win32'].map((form) => join(backupsPath(data.home), backupName(at - 1000, form)));
+  for (const path of both) writeFileSync(path, 'twice');
+  expect(both.map(hasTwin).filter(Boolean)).toHaveLength(1);
 });
 
 test('a backup is made before an older data folder changes, and brings it back', () => {

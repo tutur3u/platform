@@ -1,0 +1,53 @@
+/* Under the running step: what is searched for, and how much each search found. */
+.search-rows {
+  display: grid;
+  max-width: 26rem;
+  margin: 0.125rem 0 0.375rem 0.5625rem;
+  padding: 0 0 0 0.6875rem;
+  border-inline-start: 1px solid var(--border);
+  list-style: none;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+/* Every step is above it already, with the same searches. */
+.step-now[open] + .search-rows { display: none; }
+.search-rows li {
+  display: flex;
+  gap: 0.375rem;
+  align-items: center;
+  min-width: 0;
+  min-height: 1.5rem;
+}
+.search-rows li[data-child] { padding-inline-start: 1.25rem; }
+.search-rows li[data-note] { align-items: flex-start; line-height: 1.4; }
+.search-rows li[data-note] .search-words { white-space: normal; }
+/* One turning circle is enough, and that is the one of the step above. */
+.search-rows .step-mark[data-state='running'] { color: inherit; }
+.search-rows .step-mark[data-state='running']::before { content: none; }
+.search-rows .step-mark svg { width: 0.8125rem; height: 0.8125rem; }
+.search-words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.search-rows li[data-state='done'] .search-words { color: var(--foreground); }
+.search-rows li[data-note] .search-words { color: inherit; }
+.search-found { flex: none; margin-inline-start: auto; padding-inline-start: 0.75rem; font-variant-numeric: tabular-nums; }
+.search-wait {
+  display: block;
+  width: 2.75rem;
+  height: 0.375rem;
+  border-radius: 999px;
+  background: var(--muted);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-chat-motion='on'] .search-rows li { animation: search-in var(--motion-base) var(--motion-in); }
+  [data-chat-motion='on'] .search-count { animation: search-count var(--motion-base) var(--motion-in); }
+  [data-chat-motion='on'] .search-rows .step-mark[data-state='running'] svg { animation: none; }
+  [data-chat-motion='on'] .search-wait { animation: search-wait 1.4s ease-in-out infinite; }
+}
+@keyframes search-in { from { opacity: 0; transform: translateY(0.25rem); } }
+@keyframes search-count { from { opacity: 0; } }
+@keyframes search-wait { 50% { opacity: 0.45; } }

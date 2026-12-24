@@ -44,5 +44,8 @@ export interface SampleLoaded { project: string; /** The zip in it, whose page s
 export interface SampleFile { path: string; size: number; read: boolean; record?: string; waiting?: true; left?: true }
 export interface SampleContents { files: SampleFile[]; project?: string }
 
+/** What saving came to. `saved` asks for the folder to be shown; the page never names a place on the disk. */
+export type SampleSaved = { cancelled: true } | { saved: string; path: string; finder: boolean };
+
 export const sampleType = (path: string) => SAMPLE_TYPES.find((type) => path.toLowerCase().endsWith(`.${type}`));
 export const isPicture = (type?: SampleType) => type === 'png' || type === 'jpg';

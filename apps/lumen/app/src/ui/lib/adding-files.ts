@@ -28,8 +28,8 @@ export const useAdding = () => useSyncExternalStore((listener) => { listeners.ad
 export const stopAdding = () => stop?.abort();
 
 const LOST = new Set(['offline', 'unauthorized', 'workspace_deleted']);
-/** Pictures, sound, video and files over the limit are not read, so they are only noted and never sent. */
-const unsendable = (file: File) => file.size > RAW_MAX_BYTES || ['image', 'media'].includes(kindOf(file.name));
+/** Files over the limit, and pictures, sound and video in a folder, are only noted and never sent. One that was dropped by itself is kept. */
+const unsendable = (file: File, path?: string) => file.size > RAW_MAX_BYTES || (path !== undefined && ['image', 'media'].includes(kindOf(file.name)));
 
 /** Adds the files of every group, in order. Another drop meanwhile goes on behind this one. */
 export async function addGroups(groups: Group[]): Promise<Added> {
@@ -54,7 +54,7 @@ export async function addGroups(groups: Group[]): Promise<Added> {
         const name = path ?? file!.name;
         change({ current: name });
         try {
-          const { cut } = file && !unsendable(file) ? await addFile(file, path) : await noteFile(name, file?.size ?? 0);
+          const { cut } = file && !unsendable(file, path) ? await addFile(file, path) : await noteFile(name, file?.size ?? 0);
           if (cut) result.cut.push(name);
           result.added += 1;
           change({ done: row.done + 1, added: row.added + 1 });

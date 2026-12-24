@@ -127,17 +127,16 @@ test('the large chat is the small window: same draft, same conversation, and an 
     await eventually(() => sent.length === 1);
     // Word for word what the small window sends: nothing says that the chat is large.
     expect(sent[0]).toMatchObject({ chat: A });
-    expect(sent[0]!.body).toEqual({ question: 'What is left?', typed: false, thinking: 'standard', provider: 'anthropic', model: 'fixture-large', chosen: expect.anything(), locale: 'en', observed: { scope: { kind: 'all' }, studio: [], latest: null } });
+    expect(sent[0]!.body).toEqual({ question: 'What is left?', typed: false, thinking: 'standard', provider: 'anthropic', model: 'fixture-large', chosen: expect.anything(), locale: 'en', opening: true, run: expect.any(String), observed: { scope: { kind: 'all' }, studio: [], latest: null } });
     expect(words()).not.toContain('What is left?');
     // What the earlier chat is limited to is in sight.
-    expect(element.querySelector('.chat-limits')!.textContent).toContain('Answers use the records in Plans and the records linked to them.');
+    expect(element.querySelector('.chat-limits')!.textContent).toContain('Answers use only the records in Plans.');
 
-    // The earlier chat goes on with its own model, whatever Ask is set to. Its question waits for the first answer.
+    // The earlier chat goes on with its own model, whatever Ask is set to. Its question goes to Lumen at once, which decides when it is its turn.
     await ask('And who helps?');
-    await rest(80);
+    await eventually(() => sent.length === 2);
     chats[A] = chatOf(A, [turn('t2', 'What is left?', 5)], { provider: 'anthropic', model: 'fixture-large' });
     sent[0]!.emit({ type: 'done', detail: chats[A] });
-    await eventually(() => sent.length === 2);
     expect(sent[1]).toMatchObject({ chat: OLD, body: { question: 'And who helps?', provider: 'ollama', model: 'small', observed: { scope: { kind: 'collections', ids: ['plans'] } } } });
     expect(words()).not.toContain('What is left?');
     chats[OLD] = { ...chats[OLD]!, turns: [...chats[OLD]!.turns, turn('t3', 'And who helps?', 6)] };

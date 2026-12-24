@@ -14,12 +14,12 @@ import type { Route } from './router';
 const agreed = z.strictObject({ seen: z.string().length(64) });
 
 /** The page of one folder or zip: what it shows, and taking the import back. `again` lets Autopilot look at the source. */
-export function importRoutes(store: Store, sources: Sources, review: ReviewService, again: () => void, questions?: () => QuestionMaker | undefined): Route[] {
+export function importRoutes(store: Store, sources: Sources, review: ReviewService, again: () => void, questions?: () => QuestionMaker | undefined, allowed: () => boolean = () => false): Route[] {
   return [
     { method: 'GET', path: '/api/mind/reading', handle: () => readingOf(store, sources) },
     { method: 'GET', path: '/api/mind/import', handle: () => ({ result: importResult(store, sources, review, questions?.()) }) },
     { method: 'POST', path: '/api/mind/import/close', optionalBody: true, bodyLimit: 256, handle: () => {
-      closeResult(store, Date.now());
+      closeResult(store, Date.now(), allowed());
       return { result: null };
     } },
     { method: 'GET', path: '/api/mind/unread', handle: () => ({ sources: unreadOf(store, sources) }) },
@@ -37,10 +37,10 @@ export function importRoutes(store: Store, sources: Sources, review: ReviewServi
       void sources.putBack(params.id!, again);
       return { ok: true };
     } },
-    { method: 'POST', path: '/api/mind/sources/:id/put-back/stop', optionalBody: true, bodyLimit: 256, handle: ({ params }) => {
+    ...['undo', 'put-back'].map((work): Route => ({ method: 'POST', path: `/api/mind/sources/:id/${work}/stop`, optionalBody: true, bodyLimit: 256, handle: ({ params }) => {
       sources.returning.stop(params.id!);
       return { ok: true };
-    } },
+    } })),
     { method: 'GET', path: '/api/mind/sources/:id/found', handle: ({ params, query }) => {
       const text = (key: string, most: number) => query.get(key)?.slice(0, most) || undefined;
       const given = query.get('state');

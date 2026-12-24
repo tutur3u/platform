@@ -1,4 +1,8 @@
+import { enPlanCard } from './en-plan-card';
+import { enSetup } from './en-setup';
 export const enChanges = {
+  ...enPlanCard,
+  ...enSetup,
   'chatChange.title': 'Changes to your records',
   'chatChange.saved': 'Saved',
   'chatChange.ask': 'Save this?',
@@ -61,8 +65,13 @@ export const enChanges = {
   'chatChange.note.profile': 'Open My profile',
   'chatChange.note.nothing': 'Nothing was changed in your records. Only a card with Save can do that. Say what you want to change.',
   'chatChange.note.claim': 'Nothing was saved from this message, whatever the answer says.',
+  'chatChange.note.limit': 'Not checked for changes because of the cost limit per day.',
+  'chatChange.note.limitOpen': 'Open the limit',
+  'chatChange.atOnce': 'Saved right away, as you wrote it.',
+  'chatChange.atOnceSetting': 'Do small changes at once, with Undo',
+  'chatChange.atOnceHint': 'One new entry, one clear value or one connection is saved without a press on Save. Only from words you typed or dictated in this message, and only when it is certain which record you mean. Everything else waits on a card. With models on this computer, everything waits on a card.',
   'chatChange.setting': 'Suggest changes from chats',
-  'chatChange.settingHint': 'When you state something in a message, Lumen offers to save it. Nothing is saved before you press Save. After each answer, your words, the names of your datasets and fields and the choices of those fields go to the model of the chat once more. This can cost money.',
+  'chatChange.settingHint': 'When you state something or ask for a change in a message, Lumen offers to save it. Nothing is saved before you press Save, except what the next setting allows. For this, Lumen asks the model of the chat again after each answer, with your words and the names and choices of your datasets and fields. If that model is in a cloud, the end of the answer before goes along too. When your message states something or asks for a change, your last messages, their answers and up to 40 records they are about also go along, so that one card can hold all steps. With OpenAI, Anthropic and Google, every message costs at least one more paid request: up to two for a question, up to four for a change. Other models are asked once at most. These requests count towards the cost limit per day in the Autopilot settings and stop when it is reached.',
   'error.chat_changes_off': 'Changes from chats are off. Turn them on in Settings, under Chat.',
   'error.chat_change_changed': 'This was changed again since, so nothing was undone. Open the record to edit it.',
 };

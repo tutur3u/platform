@@ -1,27 +1,33 @@
 import { ArrowUp, ArrowUpRight, Maximize2, MessagesSquare, Minimize2, Minus, PanelRight, PanelRightClose, Paperclip, Plus, RotateCcw, Sparkles, Square, X } from '@tuturuuu/icons/lucide';
-import { useRouterState } from '@tanstack/react-router';
+import { useNavigate } from '@tanstack/react-router';
 import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
 import { cn } from '@tuturuuu/utils/format';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { closeBubble, openSmall, setBubbleDraft, setBubbleFiles, useBubble, useQuestionBox } from '../bubble';
+import type { ChatTag } from '../../chat-tags/types';
+import { addToDraft, closeBubble, endAdding, openAdding, openSmall, setBubbleDraft, setBubbleFiles, setBubbleTags, useBubble, useQuestionBox } from '../bubble';
+import { showModel } from '../chat-actions';
 import { hasPointer, useKeyboardAfterLayers, writeHere } from '../chat-keyboard';
 import { type AddProblem, type ChatFile, isReading, takesFiles, useReading } from '../chat-files';
 import { useGraphFull } from '../graph-ask';
 import { useI18n } from '../i18n';
-import { enlarge, keepInside, useLargeChat, useSmallAfterMove } from '../large-chat';
-import { droppedFiles } from '../lib/import-files';
-import { useGoes } from '../lib/files-go';
+import { enlarge, keepInside, useLargeChat, usePlace, useSmallAfterMove } from '../large-chat';
+import { newChatKeys } from '../lib/new-chat';
+import { type Dropped, droppedItems } from '../lib/dropped-items';
+import { toldBy, useGoes } from '../lib/files-go';
 import { useWindowModel } from '../lib/window-model';
 import { useWindowSize } from '../lib/window-size';
 import { useSettingsNavigation } from '../settings-navigation';
-import { giveBack, setQuote, showChat, useKeptModel, useWindowChat, WINDOW, type WindowItem } from '../window-chat';
+import { giveBack, setQuote, showChat, useAddingScope, useKeptModel, useWindowChat, WINDOW, type WindowItem } from '../window-chat';
+import { AddingIntro } from './adding-chat';
+import { usePickSource, useTakeDropped } from './source-intake';
 import { ChatLimits, EarlierChats } from './chat-earlier';
 import { ChatInput } from './chat-input';
 import { ChatModel } from './chat-model';
 import { lift, useSmoothHeight } from './chat-motion';
 import { WindowHandles } from './chat-window-handles';
+import { AboutIntro, TagRow, useShownTags, useTagProblem } from './chat-tags';
 import { ChatWindowLog } from './chat-window-log';
 import { EmptyConversation } from './conversation-empty';
 import { TypingDots } from './conversation-pending';
@@ -30,9 +36,11 @@ import { ComposerContext } from './conversation-quote';
 import { excerpt, QUESTION_LIMIT, questionRoom, splitQuestion, tooMany, TURN_LIMIT } from './conversation-text';
 import { preloadMarkdown } from './markdown';
 import { FilesRow } from './files/chat-file';
+import { FolderQuestion } from './folder-question';
 import { ModelChoices } from './model-choices';
 import { PageChip, usePageInUse } from './page-chip';
 import { ReadingBar } from './reading-bar';
+import { shortcutText } from './shortcuts-section';
 import './chat.css';
 import './conversation.css';
 import './chat-window.css';
@@ -40,15 +48,16 @@ import './chat-large.css';
 
 /** The most a note takes; a question has a shorter limit of its own. */
 const MOST = 20_000;
-const TRIES = ['bubble.try1', 'bubble.try2', 'bubble.try3'] as const;
 /** From here on the earlier chats stand beside the large one. */
 const SIDE = 1024;
 
 /** One box on every page: questions are answered from everything Lumen knows, the rest is saved where it belongs. */
 export function CaptureBubble() {
   const { t } = useI18n();
-  const { open, draft, files: added, large, asked: times } = useBubble();
+  const { open, draft, files: added, tags, large, adding, asked: times } = useBubble();
   const [over, setOver] = useState(false);
+  /** Folders and zips that wait for a yes. */
+  const [held, setHeld] = useState<Dropped>();
   const [unseen, setUnseen] = useState(false);
   const [focused, setFocused] = useState(false);
   const [listed, setListed] = useState(false);
@@ -60,14 +69,34 @@ export function CaptureBubble() {
   const lister = useRef<HTMLButtonElement>(null);
   const id = useId();
   const settings = useSettingsNavigation();
+  const navigate = useNavigate();
+  const { pick: pickSource, busy: choosing, typing } = usePickSource();
+  const take = useTakeDropped();
+  // Without a chooser on this computer, Sources takes the path of a folder instead.
+  useEffect(() => { if (typing) void navigate({ to: '/explorer/sources' }); }, [typing, navigate]);
   const target = useWindowModel(useKeptModel());
   const { current } = target;
   const needsModel = current.state === 'none' || current.state === 'unavailable';
   const answers = current.state === 'ready' ? { provider: current.provider, model: current.model } : { model: '' };
-  const behind = usePageInUse();
+  const page = usePageInUse();
+  // What is added goes where the chat says, whatever page is behind it.
+  // The same with what was tagged: one question is about one thing.
+  const behind = adding || tags.length ? undefined : page;
   const chat = useWindowChat(current);
-  const { busy, items, detail, earlier, quote } = chat;
+  const { busy, items, detail, earlier, quote, session } = chat;
+  // A new title for this chat, asked for in any list, goes to the model that stands above it, or to none.
+  const above = target.model ? target.provider?.id : undefined;
+  useEffect(() => open && chat.thread && above ? showModel(chat.thread, { provider: above, model: target.model }) : undefined, [open, chat.thread, above, target.model]);
+  // An answer that comes while the window is closed is not read yet.
+  useEffect(() => { session?.setBehind(!open); return () => session?.setBehind(false); }, [session, open]);
+  // Closed before anything was sent, it is the usual window again.
+  useEffect(() => { if (!open && adding && !items.length) endAdding(); }, [open, adding, items.length]);
+  // It was asked beside the chat that was open then.
+  useEffect(() => { setHeld(undefined); }, [chat.visit]);
   const scope = detail?.thread.scope;
+  const shown = useShownTags(tags);
+  const willRead = useAddingScope(adding);
+  const problem = useTagProblem(shown, added.length, scope ?? willRead);
   const planTarget = useMemo(() => current.state === 'ready' && scope ? { provider: current.provider.id, model: current.model, scope } : undefined,
     [current.state === 'ready' ? `${current.provider.id}\n${current.model}` : '', scope]);
   // A map that fills the window keeps the chat in front of it.
@@ -94,7 +123,7 @@ export function CaptureBubble() {
   }, [list]);
   /** At once, so the box can have the keyboard right after. */
   const closeList = () => flushSync(() => setListed(false));
-  useSmallAfterMove(useRouterState({ select: ({ location: { pathname, search } }) => JSON.stringify([pathname, { ...search, settingsTab: undefined, settingsPart: undefined }]) }), large);
+  useSmallAfterMove(usePlace(), large);
 
   /** The keyboard goes where the next words are written, behind the ones already there. */
   const toInput = () => writeHere(input.current);
@@ -134,16 +163,16 @@ export function CaptureBubble() {
   const reply = (words: string) => { setQuote(excerpt(words, Math.max(1, QUESTION_LIMIT - 4 - draft.length))); input.current?.focus(); };
   const cancelReply = () => { setQuote(); input.current?.focus(); };
   /** A question goes back into the box with what it replied to and its files. */
-  const again = (question: string, sent?: ChatFile[]) => {
+  const again = (question: string, sent?: ChatFile[], about?: ChatTag[]) => {
     const { quote: replied, text } = splitQuestion(question);
     if (replied) setQuote(replied);
     setBubbleDraft([draft.trimEnd(), text].filter(Boolean).join('\n'));
-    if (sent) giveBack({ text: '', files: sent });
+    if (sent || about) giveBack({ text: '', files: sent, tags: about });
   };
   /** The question goes back into the box, so after choosing only sending is left. It is never sent by itself. */
   const chooseModel = (item: WindowItem) => {
     chat.discard(item);
-    again(item.text, item.files);
+    again(item.text, item.files, item.tags);
     settings.open('models', 'ask');
   };
   /** An earlier chat has to be in sight before anything is sent to it. */
@@ -153,26 +182,53 @@ export function CaptureBubble() {
   const blocked = Boolean(draft.trim()) && !takesFiles(earlier ? detail?.thread.scope : undefined);
   const reading = useReading(WINDOW);
   const goes = useGoes(added, answers.provider?.id, answers.model || undefined);
-  /** Words with files are always a question, and so is a reply. */
-  const room = quote || added.length ? questionRoom(quote) : MOST;
+  /** Words with files or a tag are always a question, and so is a reply. */
+  const room = quote || added.length || tags.length ? questionRoom(quote) : MOST;
+  /** Files without words are only saved, which the tags wait for. */
+  const tagged = !draft.trim() || (!problem && shown.every(({ state }) => state === 'ready'));
   const writeWith = (text: string, next: ChatFile[]) => { setBubbleDraft(text); setBubbleFiles(next); };
-  const sendable = ready && !tooMany(draft, room) && Boolean(draft.trim() || added.length) && !(added.length && blocked) && !reading && goes.ready;
+  const sendable = ready && !tooMany(draft, room) && Boolean(draft.trim() || added.length) && !(added.length && blocked) && !reading && goes.ready && tagged;
+  const tell = ({ key, name }: AddProblem) => { toast.error(t(key, { name })); };
+  const hold = (more: Dropped) => setHeld((now) => now ? { paths: [...now.paths, ...more.paths], groups: [...now.groups, ...more.groups] } : more);
   const attach = (list: File[] | Promise<File[]>) => {
-    void chat.attach(list, ({ key, name }: AddProblem) => toast.error(t(key, { name })));
+    void chat.attach(list, tell, hold);
     if (hasPointer()) input.current?.focus();
   };
   const pick = (next: string) => { showChat(next); closeList(); if (hasPointer()) input.current?.focus(); else section.current?.focus(); };
   const start = () => { chat.clear(); closeList(); if (hasPointer()) toInput(); else section.current?.focus(); };
+  /** The model is still reading, so what is written now belongs to the question. */
+  const adds = busy && !quote && !added.length && !tags.length && !reading && chat.takes(draft);
   const submit = () => {
     const text = draft.trim();
+    if (adds) {
+      if (chat.add(text)) setBubbleDraft('');
+      if (hasPointer()) input.current?.focus();
+      return;
+    }
     if (!sendable || isReading(WINDOW)) return;
     setBubbleDraft('');
     setBubbleFiles([]);
+    if (text) setBubbleTags([]);
     lift();
-    chat.submit(text, behind?.removed ? undefined : behind?.page, added, goes.goes?.pictures);
+    chat.submit(text, behind?.removed ? undefined : behind?.page, added, toldBy(goes.goes, added), { tags: text ? tags : [] });
     // The pressed button gives way to Stop.
     if (hasPointer()) input.current?.focus();
   };
+  /** `/new`: another chat, and with words behind it they are its first question. What waits beside them goes along. */
+  const startWith = (words: string) => {
+    // The new chat reads everything and can have another model than the header and the line above Send name. Then the person looks first.
+    const changed = !target.stays || Boolean(adding?.dataset) || Boolean(earlier && !scope) || Boolean(scope && scope.kind !== 'all');
+    const goesNow = Boolean(words) && !changed && !tooMany(words, questionRoom()) && !(added.length > 0 && tags.length > 0) && !reading && goes.ready && (!tags.length || tagged);
+    setBubbleDraft('');
+    if (goesNow) { setBubbleFiles([]); setBubbleTags([]); }
+    start();
+    if (goesNow) { lift(); chat.submit(words, behind?.removed ? undefined : behind?.page, added, toldBy(goes.goes, added), { tags, question: true }); }
+    else if (words) {
+      addToDraft(words);
+      if (changed) toast.info(t('command.check'));
+    }
+  };
+  const connect = (paths: string[]) => void take(Promise.resolve({ paths, groups: [] }), (_, sources) => chat.connected(sources));
   const drop = {
     onDragOver: (event: React.DragEvent) => { if (event.dataTransfer.types.includes('Files')) { event.preventDefault(); setOver(true); } },
     onDragLeave: () => setOver(false),
@@ -181,7 +237,8 @@ export function CaptureBubble() {
       event.preventDefault();
       event.stopPropagation();
       setOver(false);
-      attach(droppedFiles(event.dataTransfer));
+      void chat.drop(droppedItems(event.dataTransfer), connect, tell, hold);
+      if (hasPointer()) input.current?.focus();
     },
   };
 
@@ -226,7 +283,7 @@ export function CaptureBubble() {
         <h2 className={beside ? 'chat-large-title' : 'sr-only'} title={detail?.thread.title || undefined}>{large ? detail?.thread.title || t('bubble.new') : t('bubble.title')}</h2>
         {target.provider && target.providers.includes(target.provider) ? <ChatModel id={`${id}-model`} provider={target.provider} model={target.model} disabled={busy} onChoose={choose} />
           : <p className="mr-auto min-w-0 truncate pl-2 text-muted-foreground">{needsModel && t('bubble.noModel')}</p>}
-        {(items.length > 0 || earlier) && !beside && <Button {...tool} disabled={busy && !large} aria-label={t('bubble.new')} title={t('bubble.new')} onClick={start}><Plus aria-hidden="true" /></Button>}
+        {(items.length > 0 || earlier) && !beside && <Button {...tool} disabled={busy && !large} aria-label={t('bubble.new')} title={`${t('bubble.new')} (${shortcutText(newChatKeys().keys)})`} aria-keyshortcuts={newChatKeys().aria} onClick={start}><Plus aria-hidden="true" /></Button>}
         {large && asked && !phone && <Button {...tool} aria-label={t('bubble.full')} title={t('bubble.full')} onClick={toPage}><ArrowUpRight aria-hidden="true" /></Button>}
         {canDock && !large && <Button {...tool} aria-pressed={docked} aria-label={t('conversation.window.dock')} title={t(docked ? 'conversation.window.undock' : 'conversation.window.dock')}
           onClick={() => frame.resize({ docked: !docked })}>{docked ? <PanelRightClose aria-hidden="true" /> : <PanelRight aria-hidden="true" />}</Button>}
@@ -237,19 +294,19 @@ export function CaptureBubble() {
       {needsModel && <ModelChoices providers={target.providers} gone={current.state === 'unavailable' ? current.name : undefined} onSetup={() => settings.open('models', 'ask')}
         onChoose={(provider, model) => { void choose(provider, model); input.current?.focus(); }} />}
       <ChatWindowLog key={chat.visit ?? 0} chat={chat} large={Boolean(large)} needsModel={needsModel} onSetup={chooseModel}
-        onEdit={(text, files) => { again(text, files); input.current?.focus(); }} onReply={reply} onPick={pick} onDraft={(text) => write([draft.trimEnd(), text].filter(Boolean).join('\n'))} planTarget={planTarget}
+        onEdit={(text, files, about) => { again(text, files, about); input.current?.focus(); }} onReply={reply} onPick={pick} onDraft={(text) => write([draft.trimEnd(), text].filter(Boolean).join('\n'))} planTarget={planTarget}
         dropping={over && <p className="text-center font-medium">{t('bubble.drop')}</p>}
         empty={earlier && !detail ? <div className="justify-self-center" role={chat.error ? 'alert' : 'status'}>
           {chat.error ? <><p>{chat.error}</p><Button type="button" size="sm" variant="outline" className="mt-2" onClick={chat.reload}><RotateCcw aria-hidden="true" />{t('conversation.retry')}</Button></>
             : <><TypingDots /><span className="sr-only">{t('app.loading')}</span></>}
-        </div> : large ? <EmptyConversation scope={detail?.thread.scope ?? { kind: 'all' }} answers={answers} hasModel={!needsModel} onChoose={write} onAdd={() => files.current?.click()} onSetup={() => settings.open('models', 'ask')} /> : <div className="space-y-3">
-          <p className="text-muted-foreground">{t('bubble.intro')}</p>
-          <div className="flex flex-col items-start gap-1.5">{TRIES.map((key) => <button key={key} type="button" onClick={() => write(t(key))}
-            className="rounded-full border px-3 py-1.5 text-left hover:border-ring">{t(key)}</button>)}</div>
-        </div>} />
+        </div> : adding ? <AddingIntro dataset={adding.dataset} choosing={choosing} onFiles={() => files.current?.click()} onFolder={() => pickSource('folder', (_, sources) => chat.connected(sources))}
+          onEverything={() => openAdding()} /> : tags.length ? <AboutIntro shown={shown} blocked={Boolean(problem)} />
+          : <EmptyConversation scope={detail?.thread.scope ?? { kind: 'all' }} linked={detail?.thread.linked} answers={answers} oneLine={!large} onChoose={write} onAdd={() => files.current?.click()} />} />
       {full && <div role="alert" className="chat-limits"><p><span>{t('conversation.full')}</span></p><Button type="button" size="sm" variant="outline" onClick={start}>{t('bubble.new')}</Button></div>}
       <ChatLimits detail={earlier ? detail : undefined} answers={answers} />
+      {held && <FolderQuestion sources={held} onYes={() => { setHeld(undefined); void chat.takeIn(held, connect, tell); toInput(); }} onNo={() => { setHeld(undefined); toInput(); }} />}
       <ReadingBar compact />
+      <TagRow shown={shown} problem={problem} onNew={start} onRemove={(tag) => { setBubbleTags(tags.filter((item) => item !== tag)); input.current?.focus(); }} />
       {added.length || reading ? <FilesRow files={added} reading={reading} provider={answers.provider} model={answers.model || undefined} blocked={blocked} onRemove={(file) => { setBubbleFiles(added.filter((item) => item !== file)); input.current?.focus(); }}
         back={{ draft, room: added.length > 1 || quote ? questionRoom(quote) : MOST, write: (text, next) => { writeWith(text, next); input.current?.focus(); } }} />
         : <PageChip shown={behind} />}
@@ -257,7 +314,8 @@ export function CaptureBubble() {
         {quote && <ComposerContext label={t('conversation.replyingTo')} text={quote} clearLabel={t('conversation.cancelReply')} onClear={cancelReply} />}
         <Button type="button" size="icon" variant="ghost" className="size-9 shrink-0" aria-label={t('bubble.attach')} title={t('bubble.attach')} onClick={() => files.current?.click()}><Paperclip aria-hidden="true" /></Button>
         <input ref={files} type="file" multiple hidden onChange={(event) => { attach([...event.target.files ?? []]); event.target.value = ''; }} />
-        <ChatInput ref={input} formId={formId} value={draft} room={room} files={added} onWrite={writeWith} followUp={false} label={t('bubble.placeholder')} onChange={setBubbleDraft} onFiles={attach} onSend={submit} onEscape={quote ? cancelReply : undefined} />
+        <ChatInput ref={input} formId={formId} value={draft} room={room} files={added} onWrite={writeWith} followUp={false} label={t('bubble.placeholder')} onChange={setBubbleDraft} onFiles={attach} onSend={submit} onNew={startWith} onEscape={quote ? cancelReply : undefined} />
+        {adds && <Button key="add" type="submit" form={formId} size="icon" variant="secondary" className="size-9 shrink-0" aria-label={t('conversation.addMore')} title={t('conversation.addMore')}><ArrowUp aria-hidden="true" /></Button>}
         {chat.stoppable ? <Button key="stop" type="button" size="icon" className="chat-submit size-9 shrink-0" aria-label={stop} title={stop} onClick={() => { input.current?.focus(); chat.stop(); }}><Square aria-hidden="true" className="fill-current" /></Button>
           : <Button key="send" type="submit" form={formId} size="icon" className="chat-submit size-9 shrink-0" disabled={!sendable} aria-label={t('bubble.send')} title={t('bubble.send')}><ArrowUp aria-hidden="true" /></Button>}
       </div>

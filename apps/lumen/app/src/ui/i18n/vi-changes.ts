@@ -1,6 +1,10 @@
+import { viPlanCard } from './vi-plan-card';
+import { viSetup } from './vi-setup';
 import type { enChanges } from './en-changes';
 
 export const viChanges: Record<keyof typeof enChanges, string> = {
+  ...viPlanCard,
+  ...viSetup,
   'chatChange.title': 'Thay đổi trong bản ghi của bạn',
   'chatChange.saved': 'Đã lưu',
   'chatChange.ask': 'Lưu điều này?',
@@ -63,8 +67,13 @@ export const viChanges: Record<keyof typeof enChanges, string> = {
   'chatChange.note.profile': 'Mở Hồ sơ của tôi',
   'chatChange.note.nothing': 'Không có gì thay đổi trong bản ghi của bạn. Chỉ thẻ có nút Lưu mới làm được. Hãy nói điều bạn muốn thay đổi.',
   'chatChange.note.claim': 'Không có gì được lưu từ tin nhắn này, dù câu trả lời nói gì.',
+  'chatChange.note.limit': 'Chưa kiểm tra thay đổi vì giới hạn chi phí mỗi ngày.',
+  'chatChange.note.limitOpen': 'Mở giới hạn',
+  'chatChange.atOnce': 'Đã lưu ngay, đúng như bạn viết.',
+  'chatChange.atOnceSetting': 'Thực hiện ngay các thay đổi nhỏ, có thể hoàn tác',
+  'chatChange.atOnceHint': 'Một mục mới, một giá trị rõ ràng hoặc một liên kết được lưu mà không cần nhấn Lưu. Chỉ áp dụng cho lời bạn tự gõ hoặc đọc chính tả trong tin nhắn này, và chỉ khi chắc chắn bạn nói đến bản ghi nào. Mọi thay đổi khác chờ trên thẻ. Với mô hình trên máy này, mọi thay đổi đều chờ trên thẻ.',
   'chatChange.setting': 'Gợi ý thay đổi từ trò chuyện',
-  'chatChange.settingHint': 'Khi bạn khẳng định điều gì trong tin nhắn, Lumen đề nghị lưu lại. Không có gì được lưu trước khi bạn nhấn Lưu. Sau mỗi câu trả lời, lời của bạn, tên các bộ dữ liệu, tên các trường và các lựa chọn của trường được gửi thêm một lần tới mô hình của cuộc trò chuyện. Việc này có thể tốn phí.',
+  'chatChange.settingHint': 'Khi bạn khẳng định điều gì hoặc yêu cầu thay đổi trong tin nhắn, Lumen đề nghị lưu lại. Không có gì được lưu trước khi bạn nhấn Lưu, trừ những gì cài đặt tiếp theo cho phép. Để làm việc này, sau mỗi câu trả lời Lumen hỏi lại mô hình của cuộc trò chuyện, kèm lời của bạn, tên và các lựa chọn của bộ dữ liệu và trường. Nếu mô hình đó ở trên đám mây, phần cuối của câu trả lời trước cũng được gửi kèm. Khi tin nhắn của bạn khẳng định điều gì hoặc yêu cầu thay đổi, các tin nhắn gần nhất, câu trả lời và tối đa 40 bản ghi liên quan cũng được gửi kèm, để một thẻ chứa đủ các bước. Với OpenAI, Anthropic và Google, mỗi tin nhắn tốn thêm ít nhất một yêu cầu có tính phí: tối đa hai cho một câu hỏi, tối đa bốn cho một thay đổi. Các mô hình khác được hỏi nhiều nhất một lần. Những yêu cầu này được tính vào giới hạn chi phí mỗi ngày trong cài đặt Tự động và dừng khi đạt giới hạn.',
   'error.chat_changes_off': 'Thay đổi từ trò chuyện đang tắt. Bật lại trong Cài đặt, mục Chat.',
   'error.chat_change_changed': 'Mục này đã thay đổi thêm sau đó nên không có gì được hoàn tác. Hãy mở bản ghi để sửa.',
 };

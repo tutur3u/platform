@@ -23,7 +23,7 @@ test('while a reply is written in a chat of 300 messages, none of them is read o
   const client = new query.QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } } });
   client.setQueryData(['collections'], []);
   client.setQueryData(['meta'], { providers: [] });
-  const root = router.createRootRoute({ component: () => <ChatThreadView detail={detail} onRemoved={() => {}} /> });
+  const root = router.createRootRoute({ component: () => <ChatThreadView detail={detail} /> });
   const routes = router.createRouter({ routeTree: root, history: router.createMemoryHistory() });
   const element = page.document.getElementById('root')!;
   const app = createRoot(element as unknown as Element);

@@ -5,7 +5,9 @@ import { Check, CircleCheck, Cog, Import, ShieldCheck, Sparkles, TriangleAlert, 
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
+import { savedPlansQuery } from '../chat-changes-api';
+import { SavedPlanRow } from './saved-plan';
 import type { AuditCheckpoint, AuditEvent } from '../../audit/store';
 import { api } from '../api';
 import { downloadRows } from '../lib/csv-download';
@@ -18,8 +20,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 
 const ACTORS = { user: UserRound, model: Sparkles, import: Import, system: Cog };
 
-/** `source` is where the lines come from: this project, or the changes to all projects. */
-export function AuditView({ start, end, onData, source = '/api/audit' }: { start: number; end: number; onData: (data: unknown) => void; source?: string }) {
+/** `source` is where the lines come from: this project, or the changes to all projects. `days` chooses from `start` to `end`. */
+export function AuditView({ start, end, valid, days, onData, source = '/api/audit' }: {
+  start: number; end: number; valid: boolean; days: ReactNode; onData: (data: unknown) => void; source?: string;
+}) {
   const { t, errorMessage } = useI18n();
   const [text, setText] = useState('');
   const [q] = useDebouncedValue(text, { wait: 250 });
@@ -27,11 +31,14 @@ export function AuditView({ start, end, onData, source = '/api/audit' }: { start
   const [selected, setSelected] = useState<AuditEvent>();
   const [verified, setVerified] = useState<{ valid: boolean; id: number }>();
   const query = useQuery({
-    queryKey: ['audit', source, start, end, q, actor],
+    queryKey: ['audit', source, start, end, q, actor], enabled: valid,
     queryFn: () => api<{ events: AuditEvent[]; checkpoint: AuditCheckpoint | null }>(`${source}?${new URLSearchParams({
       start: String(start), end: String(end), q, ...(actor === 'all' ? {} : { actor }),
     })}`), placeholderData: (before) => before,
   });
+  // A change with several steps can be taken back here too, long after and without its chat.
+  const plans = useQuery({ ...savedPlansQuery, enabled: source === '/api/audit' && Boolean(query.data?.events.some(({ action }) => action === 'chat.change.saved')) });
+  const saved = new Map(plans.data?.map((plan) => [plan.id, plan]));
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -42,19 +49,21 @@ export function AuditView({ start, end, onData, source = '/api/audit' }: { start
             {(Object.keys(ACTORS) as (keyof typeof ACTORS)[]).map((item) => <SelectItem key={item} value={item}>{t(`history.actor.${item}`)}</SelectItem>)}
           </SelectContent>
         </Select>
+        {days}
         <Button size="sm" variant="outline" onClick={() => void api<{ valid: boolean; id: number }>(`${source}/verify`).then(setVerified)}>
           <ShieldCheck aria-hidden="true" />{t('insights.verify')}
         </Button>
         {verified && <Badge role="status" className="h-auto max-w-full whitespace-normal text-start" variant={verified.valid ? 'success' : 'error'}>{verified.valid ? <CircleCheck aria-hidden="true" /> : <TriangleAlert aria-hidden="true" />}{t(verified.valid ? 'insights.validChain' : 'insights.brokenChain', { id: verified.id })}</Badge>}
-        <div className="ml-auto"><ExportMenu items={[
+        <div className="sm:ml-auto"><ExportMenu items={[
           { label: 'JSON', disabled: !query.data, run: () => onData(query.data) },
           { label: 'CSV', disabled: !query.data?.events.length, run: () => downloadRows('lumen-audit.csv', query.data!.events) },
         ]} /></div>
       </div>
+      {!valid && <p role="alert" className="text-destructive text-sm">{t('insights.invalidRange')}</p>}
       {query.error && <p role="alert" className="text-destructive">{errorMessage(query.error)}</p>}
       {query.data?.checkpoint && <p className="text-muted-foreground text-xs">{t('insights.checkpoint', { id: query.data.checkpoint.id })}</p>}
       {query.data?.events.length === 0 && <p className="rounded-lg border p-4 text-muted-foreground text-sm">{t('insights.noEvents')}</p>}
-      <ul className="divide-y rounded-xl border bg-card">
+      {Boolean(query.data?.events.length) && <ul className="divide-y rounded-xl border bg-card">
         {query.data?.events.map((event) => {
           const Actor = ACTORS[event.actor];
           const done = event.outcome === 'accepted';
@@ -74,10 +83,11 @@ export function AuditView({ start, end, onData, source = '/api/audit' }: { start
                 <Badge variant={done ? 'secondary' : 'warning'}>{done ? <Check aria-hidden="true" /> : <TriangleAlert aria-hidden="true" />}{done ? t('insights.accepted') : event.outcome}</Badge>
               </span>
             </button>
+            {done && event.action === 'chat.change.saved' && saved.get(event.entity ?? '') && <SavedPlanRow plan={saved.get(event.entity!)!} />}
             {selected?.id === event.id && <VisualJson value={event} />}
           </li>;
         })}
-      </ul>
+      </ul>}
     </section>
   );
 }

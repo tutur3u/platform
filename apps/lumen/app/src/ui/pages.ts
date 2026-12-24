@@ -5,11 +5,11 @@
 export { ChatView } from './components/chat-view';
 export { CollectionPage } from './components/collection-page';
 export { GraphView } from './components/graph-view';
+export { NewHost } from './components/new-host';
 export { SettingsView } from './components/settings-view';
 export { BenchmarkView } from './routes/benchmark';
 export { CalendarView } from './routes/calendar';
 export { ActivityView } from './routes/explorer/activity';
-export { ImproveView } from './routes/explorer/improve';
 export { AllRecords } from './routes/explorer/all-records';
 export { ImportPage } from './routes/explorer/import-page';
 export { PackExplorer } from './components/samples/pack-explorer';

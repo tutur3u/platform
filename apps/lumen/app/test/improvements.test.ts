@@ -78,6 +78,18 @@ test('nothing changes for someone who changed nothing: no model reads, links wai
   expect(await call<ImproveSummary>('GET', '/api/improve')).toMatchObject({ waiting: { connect: 1, duplicate: 0, verify: 0, facts: 0 }, facts: [], factRecords: 0 });
 });
 
+test('what was added and not saved yet waits too, until it is answered', async () => {
+  const waiting = async () => (await call<ImproveSummary>('GET', '/api/improve')).waiting;
+  const { input: { id } } = await call<{ input: { id: string } }>('POST', '/api/data/raw', { source: 'text', name: 'Tides', value: 'High water at noon.', collectionId: 'default-notes' });
+  const inputs = (await waiting()).inputs;
+  const answer = (state: string) => app.db.query("INSERT INTO raw_reviews SELECT ?, ?, NULL, ?, '{}', '[]', '{}', 0, '', NULL, 0, 1").run(crypto.randomUUID(), id, state);
+  answer('review');
+  expect((await waiting()).inputs).toBe(1);
+  answer('discarded');
+  expect((await waiting()).inputs).toBe(0);
+  expect(inputs).toBe(0);
+});
+
 test('a run says which model read what, and which links it made from which records and why', async () => {
   const { run, of } = await linked();
   expect(run.id).toStartWith('run-');

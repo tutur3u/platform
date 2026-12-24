@@ -13,8 +13,9 @@ export const firstJob = (jobs: readonly WorkJob[]): WorkJob | undefined => ORDER
 export const percentDone = ({ done, total }: Pick<WorkJob, 'done' | 'total'>) =>
   total && done !== undefined ? done >= total ? 100 : Math.min(99, Math.max(0, Math.floor(100 * done / total))) : undefined;
 
-export type Sign = WorkState | 'done' | 'idle';
-/** What the sign shows. `ended`: work was over a moment ago. */
-export const signOf = (first: WorkJob | undefined, ended: boolean): Sign => first?.state ?? (ended ? 'done' : 'idle');
+export type Sign = WorkState | 'done' | 'current' | 'idle';
+/** What the sign shows. `ended`: work was over a moment ago. `current` only when nothing runs or waits and every file was read. */
+export const signOf = (first: WorkJob | undefined, ended: boolean, files: WorkFiles | undefined): Sign =>
+  first?.state ?? (ended ? 'done' : files?.unread === 0 ? 'current' : 'idle');
 
 export const allFiles = ({ read, unread }: WorkFiles) => read + unread;

@@ -31,11 +31,13 @@ export function PageUsed({ value, onOpen }: { value: Used; onOpen: (source: AskS
   </>;
   if (skipped) return <p className="chat-left-out chat-page-used"><ListFilter aria-hidden="true" /><span>{t(`page.skipped.${skipped}`)}</span></p>;
   if (kind === 'files') {
-    const long = records.filter(({ id }) => value.parts?.includes(id));
+    const whole = records.filter(({ id }) => value.whole?.includes(id));
+    const long = records.filter(({ id }) => value.parts?.includes(id) && !value.whole?.includes(id));
     const seen = records.filter(({ id }) => value.seen?.includes(id));
     return <p className="chat-left-out chat-page-used"><Paperclip aria-hidden="true" /><span>
       {read ? <>{t('files.used')} {names(records, deleted, false)}.</> : t('files.none')}
       {seen.length > 0 && <> {t('files.seen')} {names(seen, 0, false)}.</>}
+      {whole.length > 0 && <> {t('files.whole')} {names(whole, 0, false)}.</>}
       {long.length > 0 && <> {t('files.part')} {names(long, 0, false)}.</>}
       {LEFT.map((why) => left?.[why] ? ` ${t(`page.left.${why}`, { n: count(left[why]) })}` : '')}
     </span></p>;

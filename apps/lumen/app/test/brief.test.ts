@@ -301,7 +301,7 @@ describe('a summary from an older version', () => {
   const ready = () => {
     app.store.setSetting('default.ask.provider', 'google');
     app.store.setSetting('default.ask.model', 'gemini-test');
-    app.store.setSetting('mind.ai', 'true');
+    app.mind.configure({ ai: true });
     app.mind.start = () => {};
   };
   /** All records are read, so only the older summary asks for a pass. */
@@ -373,7 +373,7 @@ describe('a summary from an older version', () => {
     read();
     let searches = 0;
     const mind = app.mind as unknown as { aiAfter: number; finder: { backlog: () => unknown[]; background: () => unknown; once: () => Promise<never> } };
-    Object.assign(mind.finder, { backlog: () => Array(8).fill({}), background: () => ({ provider: 'google', model: 'gemini-test' }),
+    Object.assign(mind.finder, { backlog: () => Array(8).fill({}), background: () => ({ provider: 'google', model: 'gemini-test', place: 'cloud' }),
       once: async () => { searches += 1; throw new LumenError('generation_busy', 409); } });
     const passes = async (n: number) => { for (; n > 0; n--) { mind.aiAfter = 0; await app.mind.run(); } };
     answer = () => 'Sorry.';
@@ -424,15 +424,19 @@ describe('a summary from an older version', () => {
     expect((await home()).brief!.lead).toContain('Dr. Mai Lan Phan');
   });
 
-  test('keeps its place in the queue: records that wait are read first', async () => {
-    const ids = notes(...Array.from({ length: 30 }, (_, n) => `Note ${n}`));
+  test('is written from a selection, and what that leaves out is still read later', async () => {
+    const ids = notes(...Array.from({ length: 100 }, (_, n) => `Note ${n}`));
     ids.forEach((id, n) => app.db.query('UPDATE records SET updated_at = ? WHERE id = ?').run(1_000 + n, id));
     save({ form: undefined, text });
     app.store.setSetting('mind.ai.cursor', '1001');
     answer = reply;
     await pass();
-    expect(app.store.getSetting('mind.ai.cursor')).toBe('1025');
-    expect(app.mind.understanding.waiting()).toBe(4);
+    // The newest 80 are read. The place stays before the oldest that is not.
+    expect(app.store.getSetting('mind.ai.cursor')).toBe('1001');
+    expect(app.mind.understanding.waiting()).toBe(18);
+    await pass();
+    expect(app.store.getSetting('mind.ai.cursor')).toBe('1099');
+    expect(app.mind.understanding.waiting()).toBe(0);
   });
 
   test('in a workspace without records nothing is asked', async () => {

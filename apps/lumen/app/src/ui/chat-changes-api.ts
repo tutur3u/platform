@@ -1,18 +1,26 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import type { ChangeItem, DirectChange, ThreadChanges } from '../chat-changes/types';
+import type { PlanView, SavedPlan } from '../plan-card/types';
 import { api } from './api';
+import { useI18n } from './i18n';
 import { useInvalidateLinks } from './learning-api';
+import { putBack } from './lib/put-back';
 import { useInvalidate } from './queries';
 
 export type { ChangeItem, DirectChange, ThreadChanges };
 /** What a press says besides the card it is on: the record or day that was picked, or the older connection it is about. */
 export interface PressBody { choice?: string; connection?: { id: string; updatedAt: number } }
 const base = '/api/chat-changes';
+/** Only Undo puts something back, so only Undo asks about a hidden text. Save says why it was refused. */
+export const press = (t: ReturnType<typeof useI18n>['t'], action: string) => <T,>(path: string, body: unknown): Promise<T> =>
+  action === 'undo' ? putBack<T>(t, path, body) : api<T>(path, { method: 'POST', body });
 /** How often a message that is being read is looked at again. */
 const LOOK_MS = 1_500;
 
-export const chatChangesSettingsQuery = queryOptions({ queryKey: ['chat-changes', 'settings'], queryFn: () => api<{ on: boolean }>(`${base}/settings`) });
+/** Whether a chat offers changes, and whether small ones are saved without a press. */
+export interface ChangeSettings { on: boolean; atOnce: boolean }
+export const chatChangesSettingsQuery = queryOptions({ queryKey: ['chat-changes', 'settings'], queryFn: () => api<ChangeSettings>(`${base}/settings`) });
 
 /** One request for a whole chat, shared by its messages. It is asked again only while a message is being read. */
 export const chatChangesQuery = (threadId: string) => queryOptions({
@@ -24,7 +32,7 @@ export const chatChangesQuery = (threadId: string) => queryOptions({
 export function useSaveChatChanges() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (on: boolean) => api<{ on: boolean }>(`${base}/settings`, { method: 'PUT', body: { on } }),
+    mutationFn: (change: Partial<ChangeSettings>) => api<ChangeSettings>(`${base}/settings`, { method: 'PUT', body: change }),
     onSuccess: () => client.invalidateQueries({ queryKey: ['chat-changes'] }),
   });
 }
@@ -37,12 +45,45 @@ function useAfterChange(threadId: string) {
     if (changed.length) client.setQueryData<ThreadChanges>(chatChangesQuery(threadId).queryKey, (current) => current && {
       ...current, items: [...current.items.map((each) => changed.find(({ id }) => id === each.id) ?? each), ...changed.filter(({ id }) => !current.items.some((each) => each.id === id))],
     });
-    return Promise.all([client.invalidateQueries({ queryKey: chatChangesQuery(threadId).queryKey }), links(), records()]);
+    return Promise.all([client.invalidateQueries({ queryKey: chatChangesQuery(threadId).queryKey }), client.invalidateQueries({ queryKey: savedPlansQuery.queryKey }), links(), records()]);
   };
+}
+
+export type PlanAction = 'apply' | 'skip' | 'show' | 'undo';
+/** The buttons of a card with several steps. Save names the steps that were chosen. */
+function useActPlan(threadId: string, refetch: () => unknown) {
+  const { t } = useI18n();
+  const client = useQueryClient();
+  const after = useAfterChange(threadId);
+  return useMutation({
+    mutationFn: ({ plan: { id, updatedAt, setup }, action, steps }: { plan: PlanView; action: PlanAction; steps?: string[] }) =>
+      press(t, action)<PlanView>(`${base}/threads/${threadId}/plans/${id}/${action}`, { updatedAt, ...(steps && { steps }),
+        // What the card said about each dataset. Save writes only that.
+        ...(steps && setup && { seen: Object.fromEntries(Object.entries(setup.seen).filter(([step]) => steps.includes(step))) }) }),
+    onSuccess: (plan) => {
+      client.setQueryData<ThreadChanges>(chatChangesQuery(threadId).queryKey, (current) => current && { ...current, plans: current.plans.map((each) => each.id === plan.id ? plan : each) });
+      return after();
+    },
+    onError: () => void refetch(),
+  });
+}
+
+/** Changes of several steps that can be taken back, also when their chat is gone. */
+export const savedPlansQuery = queryOptions({ queryKey: ['chat-changes', 'saved'], queryFn: () => api<SavedPlan[]>(`${base}/saved`) });
+export function useUndoSaved() {
+  const { t } = useI18n();
+  const client = useQueryClient();
+  const [links, records] = [useInvalidateLinks(), useInvalidate()];
+  return useMutation({
+    mutationFn: (id: string) => putBack<SavedPlan[]>(t, `${base}/saved/${id}/undo`),
+    onSuccess: () => Promise.all([client.invalidateQueries({ queryKey: ['chat-changes'] }), client.invalidateQueries({ queryKey: ['audit'] }), links(), records()]),
+    onError: () => client.invalidateQueries({ queryKey: savedPlansQuery.queryKey }),
+  });
 }
 
 /** What a message could change or did change, and the buttons for it. `answeredAt` moves on with each new answer, which can bring something new. */
 export function useTurnChanges(threadId: string, turnIds: string[], answeredAt: number) {
+  const { t } = useI18n();
   const query = useQuery(chatChangesQuery(threadId));
   const after = useAfterChange(threadId);
   const { refetch, data, dataUpdatedAt } = query;
@@ -58,7 +99,7 @@ export function useTurnChanges(threadId: string, turnIds: string[], answeredAt: 
   });
   const act = useMutation({
     mutationFn: ({ item: { id, updatedAt }, action, body }: { item: ChangeItem; action: 'apply' | 'skip' | 'show' | 'undo' | 'end' | 'keep'; body?: PressBody }) =>
-      api<ChangeItem>(`${base}/threads/${threadId}/items/${id}/${action}`, { method: 'POST', body: { ...body, updatedAt } }),
+      press(t, action)<ChangeItem>(`${base}/threads/${threadId}/items/${id}/${action}`, { ...body, updatedAt }),
     onSuccess: (item) => after(item),
     // The card may show something that is no longer so.
     onError: () => void refetch(),
@@ -69,7 +110,7 @@ export function useTurnChanges(threadId: string, turnIds: string[], answeredAt: 
     onSuccess: (items) => after(...items),
     onError: () => void refetch(),
   });
-  return { items: data?.items.filter((item) => turnIds.includes(item.turnId)) ?? [], note: data?.notes[turnIds[0]!], act, all };
+  return { items: data?.items.filter((item) => turnIds.includes(item.turnId)) ?? [], plans: data?.plans.filter((plan) => turnIds.includes(plan.turnId)) ?? [], note: data?.notes[turnIds[0]!], act, all, plan: useActPlan(threadId, refetch) };
 }
 
 /**

@@ -100,7 +100,7 @@ function backgroundOn() {
   app!.store.createRecords('default-notes', Array.from({ length: 6 }, (_, i) => ({ title: `Note ${i}`, body: 'Text' })));
   app!.store.setSetting('default.ask.provider', 'openai');
   app!.store.setSetting('default.ask.model', 'gpt-test');
-  app!.store.setSetting('mind.ai', 'true');
+  app!.mind.configure({ ai: true });
 }
 const pass = (force = false) => app!.mind.run(force);
 const aiState = async () => (await call<MindStatus>('GET', '/api/mind/status')).ai;

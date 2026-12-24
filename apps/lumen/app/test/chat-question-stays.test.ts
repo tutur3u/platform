@@ -124,6 +124,8 @@ for (const what of ['changed', 'deleted', 'deleted for good'] as const) for (con
     profiles.save('me', { name: 'Robin', about: 'Allergic to walnuts.' });
     const { id } = profiles.organizations.create({ name: 'Fernlight Studio', goals: 'Win the pewter contract.' });
     const chat = at.open(scope === 'everything' ? { kind: 'all' } : { kind: 'collections', ids: [at.store.listCollections().find(({ name }) => name === 'Quarries')!.id] });
+    // Otherwise a chat about one dataset gets nothing of the profile at all.
+    if (scope === 'one dataset') at.chats.update(chat, { linked: true });
     const { turn } = await at.ask(chat, 'What is quarry 5?', 'Slate. Mind the walnuts.');
     await at.ask(chat, 'What is quarry 6?', 'Slate, for the pewter contract.');
     expect(turn.activity!.given!.records.map((item) => item.id)).not.toContain(ME);
@@ -205,6 +207,7 @@ for (const what of ['deleted', 'renamed', 'deleted for good'] as const) test(`an
   const made = at.store.createRecords(plans, names.map((_, n) => ({ title: `Lantern picnic ${n}` })), 'user');
   for (const [n, { id }] of made.entries()) at.links.create({ sourceId: id, targetId: trusts[n], label: '' });
   const chat = at.open({ kind: 'collections', ids: [plans] });
+  at.chats.update(chat, { linked: true });
   let picked = -1;
   const { turn } = await at.ask(chat, 'Whose are the lantern picnics?', (input) => {
     const said = JSON.stringify(input.messages);
@@ -362,6 +365,7 @@ test('at a fresh start a cited record from outside the chat does not come withou
   // Two datasets, as a chat about a single one sends nothing else with a question anyway.
   const docks = at.store.createCollection({ name: 'Docks', fields: [text('title', 'Title')] }).id;
   const chat = at.open({ kind: 'collections', ids: [boats, docks] });
+  at.chats.update(chat, { linked: true });
   const first = await at.ask(chat, 'Who made the red skiff?', cited('Copper guild', 'Nadia'));
   expect(first.turn.sources.map(({ id }) => id)).toEqual([nadia]);
   // A follow-up is searched for with the question before it, which must not be the one about the skiff. Neither may say "about", as that is the name of a field.

@@ -16,7 +16,8 @@ const FIELD = 'input:not([type="checkbox"], [type="radio"], [type="button"], [ty
 const TAKES_LETTERS = `${FIELD}, audio, video, [role="combobox"], [role="listbox"], [role="menu"], [role="tree"], [role="grid"], [role="application"], [role="slider"], [role="dialog"][data-state]`;
 
 const selected = () => Boolean(window.getSelection()?.toString());
-const elsewhere = () => selected() || speaking() || Boolean(document.querySelector(OPEN));
+export const layerOpen = () => Boolean(document.querySelector(OPEN));
+const elsewhere = () => selected() || speaking() || layerOpen();
 
 /** Behind the words that are there. The page and the conversation stay where they are. */
 export function writeHere(field: Field | null) {
@@ -54,6 +55,8 @@ export function afterLayers(then: () => void) {
     const small = gone.every((node) => node.matches(HANGING) || node.querySelector(HANGING));
     // The layer itself gives the keyboard back first.
     setTimeout(() => {
+      // After reading a record the conversation goes on where it was, with the keyboard on what opened the record.
+      if (gone.every((node) => node.matches('[data-record-over]')) && document.activeElement !== document.body) return;
       // From a menu in a message the arrow keys go on in the conversation. A letter goes to the box from there as well.
       if (small && document.activeElement?.closest('[data-chat-viewport]')) return;
       back();

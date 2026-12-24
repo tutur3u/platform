@@ -16,7 +16,7 @@ test('the box takes a long paste or drop as a file, keeps its words, undoes it, 
     now = { value, files };
     write = setValue;
     return <ChatInput ref={ref} formId="f" value={value} room={2_000} files={files} followUp={false} onChange={setValue}
-      onWrite={(text, next) => { setValue(text); setFiles(next); }} onFiles={() => {}} onSend={() => {}} />;
+      onWrite={(text, next) => { setValue(text); setFiles(next); }} onFiles={() => {}} onNew={() => {}} onSend={() => {}} />;
   }
   const element = page.document.getElementById('root')!;
   const app = createRoot(element as unknown as Element);

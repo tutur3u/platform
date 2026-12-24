@@ -89,7 +89,8 @@ export function organizationLens(store: Store, question: string, readable?: (id:
     return found;
   };
   /** Which organizations the words of a record name, wherever they stand. */
-  const spoken = (record: StoredRecord) => namedIn(Object.values(record.data).filter((value) => typeof value === 'string').join('\n'));
+  const wordsOf = (record: StoredRecord) => Object.values(record.data).filter((value) => typeof value === 'string').join('\n');
+  const spoken = (record: StoredRecord) => namedIn(wordsOf(record));
   /**
    * Whose a record is, unless `sent`, what is sent of it, names just those and no other one. Said again there under another of
    * its names, a small model took one organization for two. `mayName` can refuse more of them for this record, like `readable`.
@@ -100,7 +101,8 @@ export function organizationLens(store: Store, question: string, readable?: (id:
     const own = belongs.get(record.id) ?? '';
     let found = of(record);
     const open = (id: string) => (!readable || readable(id)) && mayName(id);
-    if (found.some(({ id }) => !open(id))) { const said = spoken(record); found = found.filter(({ id }) => open(id) || said.has(id)); }
+    if (found.some(({ id }) => !open(id))) { // A [[link]] is not what the record says itself: its title is taken out where the other one may not be named.
+      const said = namedIn(wordsOf(record).replace(/\[\[[^[\]\n]*\]\]/g, ' ')); found = found.filter(({ id }) => open(id) || said.has(id)); }
     if (found.length && sent) { const said = namedIn(sent); if (said.size === found.length && found.every(({ id }) => said.has(id))) return own; }
     for (const { id } of found) mentioned.add(id);
     return `${found.length ? ` (about ${found.map(({ name }) => JSON.stringify(name)).join(' and ')})` : ''}${own}`;

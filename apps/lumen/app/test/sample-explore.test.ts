@@ -5,6 +5,7 @@ import { Samples } from '../src/samples/catalog';
 import { SAMPLE_ASSETS, type SampleContents, type SampleList, type SampleLoaded } from '../src/samples/types';
 import { wordsOf } from '../src/samples/words';
 import { dispatch } from '../src/server/router';
+import type { Source } from '../src/mind/types';
 import type { TablePreview } from '../src/previews/table-types';
 import type { Directory } from '../src/workspaces/catalog';
 import { filesFor, openRows, treeOf } from '../src/ui/lib/file-tree';
@@ -66,6 +67,84 @@ test('once a pack has a project, its files lead to what was read there', async (
     expect(of('plans/bed.png')).toEqual({ path: 'plans/bed.png', size: PICTURE.length, read: false });
   } finally { s.close(); }
 });
+
+test('a project of an earlier version stays as it is when a newer one is listed', async () => {
+  const temporary = temporaryHome();
+  const start = (files: Record<string, string>) => {
+    const app = openApp(temporary.home, { keychain: memoryKeychain(), logsPath: ':memory:', samples: carries([samplePackOf(files)]) });
+    const request = <T>(path: string, body?: object, project?: string) => dispatch(app.routes, new Request(`http://localhost/api/${path}`, {
+      method: body ? 'POST' : 'GET', body: JSON.stringify(body), headers: { 'content-type': 'application/json', ...(project && { 'x-lumen-project': project }) },
+    })) as Promise<T>;
+    return { app, request };
+  };
+  const files = async ({ request }: ReturnType<typeof start>) => request<SampleContents>('samples/garden/files');
+  try {
+    const older = start(GARDEN);
+    const { project } = await older.request<SampleLoaded>('samples/garden/load', { locale: 'en' });
+    await older.request('mind/run', {}, project);
+    for (let tries = 0; tries < 400 && (await files(older)).files.some(({ waiting }) => waiting); tries++) await Bun.sleep(25);
+    // The folder counts as looked through a moment after its last file.
+    for (let tries = 0; tries < 400 && (await older.request<{ sources: Source[] }>('mind/sources', undefined, project)).sources[0]!.scannedAt === null; tries++) await Bun.sleep(25);
+    older.app.close();
+
+    const newer = start({ ...GARDEN, 'notes/tuesday.md': 'It rained.' });
+    try {
+      const now = await files(newer);
+      expect(now.project).toBe(project);
+      // Nothing waits, so no page asks for ever.
+      expect(now.files.find(({ path }) => path === 'notes/tuesday.md')).toEqual({ path: 'notes/tuesday.md', size: 10, read: true });
+      expect(now.files.filter(({ record }) => record)).toHaveLength(Object.keys(GARDEN).length);
+      expect(await newer.request<SampleLoaded>('samples/garden/load', { locale: 'en' })).toEqual({ project });
+    } finally { newer.app.close(); }
+  } finally { temporary.cleanup(); }
+});
+
+for (const [when, read, described] of [['once it was read', true, {}], ['while it was still being read', false, {}], ['from other files', true, { sha256: 'b'.repeat(64) }]] as const) {
+  test(`a project that was opened when Lumen still carried the files goes on without them: ${when}`, async () => {
+    const temporary = temporaryHome();
+    const { pack, data } = samplePackOf();
+    const asked: string[] = [];
+    const start = (packs: Parameters<typeof carries>[0]) => {
+      const app = openApp(temporary.home, { keychain: memoryKeychain(), logsPath: ':memory:', samples: carries(packs), fetch: async (input) => { asked.push(new Request(input).url); throw new Error('offline'); } });
+      const request = <T>(path: string, body?: object, project?: string) => dispatch(app.routes, new Request(`http://localhost/api/${path}`, {
+        method: body ? 'POST' : 'GET', body: JSON.stringify(body), headers: { 'content-type': 'application/json', ...(project && { 'x-lumen-project': project }) },
+      })) as Promise<T>;
+      const known = async (project: string) => {
+        const [source] = (await request<{ sources: Source[] }>('mind/sources', undefined, project)).sources;
+        return { source: source!, files: (await request<{ files: { path: string; state: string; recordId: string | null }[] }>(`mind/sources/${source!.id}/files`, undefined, project)).files };
+      };
+      const done = async (project: string) => {
+        await request('mind/run', {}, project);
+        for (let tries = 0; tries < 400; tries++) {
+          const { source, files } = await known(project);
+          if (source.scannedAt !== null && files.length && files.every(({ state }) => state === 'done')) return files;
+          await Bun.sleep(25);
+        }
+        throw new Error('not read');
+      };
+      return { app, request, done };
+    };
+    try {
+      const older = start([{ pack, data }]);
+      const { project } = await older.request<SampleLoaded>('samples/garden/load', { locale: 'en' });
+      const before = read ? await older.done(project) : undefined;
+      older.app.close();
+
+      const newer = start([{ pack: { ...pack, version: '4', ...described } }]);
+      try {
+        expect((await newer.request<SampleList>('samples')).packs).toMatchObject([{ id: 'garden', here: false, project }]);
+        expect(await newer.request<SampleLoaded>('samples/garden/load', { locale: 'vi' })).toEqual({ project });
+        const files = await newer.done(project);
+        if (before) expect(files).toEqual(before);
+        expect(files.map(({ path }) => path).sort()).toEqual(Object.keys(GARDEN).sort());
+        for (const { recordId } of files) expect((await newer.request<{ data: { title: string } }>(`records/${recordId}`, undefined, project)).data.title).toBeTruthy();
+        expect((await newer.request<{ records: unknown[] }>('find?q=watered', undefined, project)).records).not.toHaveLength(0);
+        // Its own files are enough: nothing was asked for, not even once.
+        expect(asked).toEqual([]);
+      } finally { newer.app.close(); }
+    } finally { temporary.cleanup(); }
+  });
+}
 
 test('a mail that Lumen does not read shows who wrote to whom, and other words stay as they are', () => {
   expect(wordsOf('a.EML', Buffer.from(MAIL))).toBe('From: Lý Mỹ Hạnh <hanh@hopthu.example>\nTo: Garden <board@garden.example>\nSubject: Bồn 4\n\nChào,\r\nBồn 4 khô.');

@@ -1,16 +1,17 @@
 import type { Database } from 'bun:sqlite';
-import { decayedScore } from '../data/lenses';
+import { decayedScore, LENS_PRESETS } from '../data/lenses';
 import { localDay } from '../guidance/facts';
 import type { Store } from '../db/store';
 import type { Logger } from '../logs/logger';
 import type { Fetch } from '../net/pinned-fetch';
 import type { UsageStore } from '../usage/service';
-import { budgetAmount, budgetCurrency, type Budget, type BudgetCurrency } from './budget';
+import { budgetAlert, budgetAmount, budgetCurrency, monthAhead, type Budget, type BudgetCurrency } from './budget';
 import { ExchangeRates } from './exchange-rates';
+import { isFree } from './free';
+import { usageHours } from './hours';
 import type { DatasetUsage, InsightDay, Insights, RelevanceChange, StorageUsage } from './types';
 
 const DAY = 86_400_000;
-const FREE = new Set(['ollama', 'lmstudio', 'builtin', 'sample']);
 const BYTES = (column: string) => `coalesce(sum(length(CAST(${column} AS BLOB))), 0)`;
 
 export class InsightsService {
@@ -55,17 +56,17 @@ export class InsightsService {
     const month = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
     const end = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);
     const totals = this.db.query(`
-      SELECT coalesce(sum(cost_nanos), 0) AS nanos, coalesce(sum(unpriced), 0) AS unpriced
+      SELECT coalesce(sum(cost_nanos), 0) AS nanos, coalesce(sum(unpriced), 0) AS unpriced, count(DISTINCT ts) AS days,
+        (SELECT min(ts) FROM usage_daily) AS first
       FROM usage_daily WHERE ts >= ? AND ts < ?
-    `).get(month, end) as { nanos: number; unpriced: number };
+    `).get(month, end) as { nanos: number; unpriced: number; days: number; first: number | null };
     const dollars = totals.nanos / 1_000_000_000;
-    const fraction = Math.max(DAY / (end - month), (now.getTime() - month) / (end - month));
-    const projection = dollars / fraction;
+    const { times, enough } = monthAhead({ start: month, end, now: now.getTime(), first: totals.first, days: totals.days });
     const uncounted = this.usage.uncounted(month, end);
-    const projected = budgetAmount((dollars + uncounted) / fraction, { currency, quote });
+    const inCurrency = (amount: number) => budgetAmount(amount, { currency, quote });
     return {
-      monthly, currency, spent: dollars, projection, quote, unpriced: totals.unpriced, uncounted, atLeast: this.usage.low(month, end),
-      alert: monthly !== null && projected !== null && projected >= monthly,
+      monthly, currency, spent: dollars, projection: dollars * times, enough, quote, unpriced: totals.unpriced, uncounted, atLeast: this.usage.low(month, end),
+      alert: budgetAlert(monthly, inCurrency(dollars + uncounted), inCurrency((dollars + uncounted) * times), enough),
     };
   }
 
@@ -106,12 +107,26 @@ export class InsightsService {
       SELECT i.id, i.title AS name, b.bytes AS size, i.collection_id AS dataset
       FROM raw_inputs i JOIN raw_blobs b ON i.hash = b.hash ORDER BY b.bytes DESC LIMIT 30
     `).all() as Insights['largest'];
-    const localRequests = usage.providers.reduce((sum, item) => sum + (FREE.has(item.name) ? item.requests : 0), 0);
+    const localRequests = usage.providers.reduce((sum, item) => sum + (isFree(item.name) ? item.requests : 0), 0);
     const datasets: DatasetUsage[] = this.store.listCollections().map(({ id, name }) => ({ id, name, ...this.storage(id) }));
     return {
-      usage, dailyUsage: this.usage.dailyTotals(start, end), storage, health, largest, datasets, trends, growth, budget, localRequests, cloudRequests: usage.total.requests - localRequests,
+      usage, dailyUsage: this.usage.dailyTotals(start, end), storage, health, largest, datasets, trends, growth, budget, localRequests, cloudRequests: usage.total.requests - localRequests, names: this.names(), ...(end - start < 25 * 3_600_000 ? { hours: usageHours(this.db, start, end, timezone) } : {}), modelProviders: this.modelProviders(start, end),
       relevance: this.relevance(start, end), diagnostics: this.logger.analytics(start, end),
     };
+  }
+
+  /** Where each model ran. Its name alone does not say whether it was on this computer. */
+  private modelProviders(start: number, end: number) {
+    const rows = this.db.query('SELECT DISTINCT model, provider FROM ai_usage WHERE ts >= ? AND ts <= ? ORDER BY provider').all(start, end) as { model: string; provider: string }[];
+    const found: Insights['modelProviders'] = {};
+    for (const { model, provider } of rows) (found[model] ??= []).push(provider);
+    return found;
+  }
+
+  /** Names for what usage keeps only as an id. */
+  private names(): Insights['names'] {
+    const lenses = this.db.query("SELECT id, json_extract(body, '$.name') AS name FROM data_lenses").all() as { id: string; name: string }[];
+    return { lenses: Object.fromEntries([...LENS_PRESETS, ...lenses].map(({ id, name }) => [id, name])) };
   }
 
   relevance(start: number, end: number, collectionId?: string) {

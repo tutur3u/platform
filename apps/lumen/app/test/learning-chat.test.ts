@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { ChatStore } from '../src/chat/store';
-import { observedChat } from '../src/chat/types';
+import { type ChatActivity, observedChat } from '../src/chat/types';
 import { openDatabase } from '../src/db/database';
 import { RelationshipStore } from '../src/db/relationships';
 import { Store } from '../src/db/store';
@@ -14,8 +14,10 @@ import { UsageStore } from '../src/usage/service';
 import { temporaryHome } from './helpers';
 
 const source = { provider: 'fixture', model: 'small' };
-const message = { ...source, question: 'Remember that I walk every morning.', answer: 'An answer.', sources: [] };
 const notes = 'default-notes';
+/** As Lumen keeps it: nothing but this dataset could be sent for the answer. */
+const activity: ChatActivity = { mode: 'standard', steps: [], given: { at: 1, edges: 0, named: [], start: null, records: [], within: [notes] } };
+const message = { ...source, question: 'Remember that I walk every morning.', answer: 'An answer.', sources: [], activity };
 const scope = { kind: 'collections', ids: [notes] };
 let temp: ReturnType<typeof temporaryHome>;
 let store: Store;
@@ -51,6 +53,7 @@ for (const mode of ['off', 'review', 'auto'] as const) {
   test(`send captures ${mode} on the server before awaiting the answer`, async () => {
     learning.saveSettings({ mode });
     const generation = {
+      describe: () => undefined,
       ask: async () => {
         learning.saveSettings({ mode: 'auto' });
         return { answer: message.answer, sources: [] };

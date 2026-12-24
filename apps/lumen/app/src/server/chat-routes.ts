@@ -1,21 +1,27 @@
 import { pageAgain } from '../chat-page/again';
 import { pageSchema } from '../chat-page/schema';
 import { trackActivity } from '../chat/activity';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { AuditInput } from '../audit/store';
-import { type ChatStore, scopeSchema } from '../chat/store';
+import { type ChatStore, onlyNamed, scopeSchema } from '../chat/store';
+import type { DayCount } from '../chat/new-title';
 import type { ChatChanges } from '../chat-changes/service';
-import type { ChatStreamEvent } from '../chat/types';
+import { AnswerRuns } from '../chat/runs';
 import { LumenError } from '../errors';
 import { generationErrorCode } from '../generate/ai-logging';
 import type { GenerationService } from '../generate/service';
+import { LOCALES } from '../generate/types';
 import { STUDIO_LIMITS } from '../studio/types';
+import { SWITCHES } from '../switches';
 import type { QuestionPictures } from '../chat-files/pictures';
+import { FILE_LIMITS } from '../chat-files/types';
 import type { Route } from './router';
 
 /** The chat as the page shows it: what it may read, its memories and skill, and its last message. */
 export const observedSchema = z.strictObject({
   scope: scopeSchema,
+  linked: z.boolean().optional(),
   studio: z.array(z.strictObject({ id: z.uuid(), updatedAt: z.int() })).max(STUDIO_LIMITS.recall + 1),
   latest: z.strictObject({ id: z.uuid(), createdAt: z.int() }).nullable(),
 });
@@ -31,17 +37,27 @@ const sendSchema = z.object({
   replace: z.string().uuid().optional(),
   /** The page behind the small window: ids and filter values. */
   page: pageSchema.optional(),
+  /** The page is what the person tagged for this question. It is not sent without it. `false`: asked again without what was tagged before. */
+  tagged: z.boolean().optional(),
   /** Who gets the pictures among the files, as it stood above Send. Not kept, so asking again never sends them by itself. */
-  pictures: z.strictObject({ provider: z.string().min(1).max(120), model: z.string().min(1).max(200), place: z.enum(['device', 'network', 'cloud']) }).optional(),
+  pictures: z.strictObject({ provider: z.string().min(1).max(120), model: z.string().min(1).max(200), place: z.enum(['device', 'network', 'cloud']), whole: z.array(z.string().min(1).max(100)).max(FILE_LIMITS.files).optional(),
+    originals: z.record(z.string().min(1).max(100), z.string().min(1).max(100)).refine((all) => Object.keys(all).length <= FILE_LIMITS.files).optional() }).optional(),
   /** Whether every word was typed. The card for a text that was pasted, dictated or filled in says so. */
   typed: z.boolean().optional(),
+  /** Whether the page shows a short first message while the answer is written. That is one more request. A question about tagged records has none: it goes with all of them or not at all, and that is only known once the answer is asked for. */
+  opening: z.boolean().optional(),
   observed: observedSchema,
+  /** Names this try, so that it can be stopped and watched again. */
+  run: z.uuid().optional(),
+  /** The record these words were saved as before. Kept only while the answer is written. */
+  record: z.string().min(1).max(160).optional(),
 });
+const runSchema = z.strictObject({ run: z.uuid().optional() });
 
-export function chatRoutes(store: ChatStore, generation: GenerationService, audit?: (event: AuditInput) => void, changes?: Pick<ChatChanges, 'sending' | 'answered'>, from?: Pick<QuestionPictures, 'load'>): Route[] {
-  const active = new Set<string>();
+export function chatRoutes(store: ChatStore, generation: GenerationService, audit?: (event: AuditInput) => void, changes?: Pick<ChatChanges, 'sending' | 'answered'>, from?: Pick<QuestionPictures, 'holds' | 'load'>,
+  runs = new AnswerRuns(store.erasures, store.exists), day?: DayCount): Route[] {
   const free = (id: string) => {
-    if (active.has(id)) throw new LumenError('generation_busy', 409);
+    if (runs.active(id)) throw new LumenError('generation_busy', 409);
   };
   return [
     { method: 'GET', path: '/api/chat', handle: ({ query }) => store.list(query.get('q') ?? '') },
@@ -61,7 +77,12 @@ export function chatRoutes(store: ChatStore, generation: GenerationService, audi
       method: 'GET', path: '/api/chat/:id/selection',
       handle: ({ params, query }) => store.selection(params.id!, query.get('revision')),
     },
-    { method: 'PATCH', path: '/api/chat/:id', handle: ({ params, body }) => { free(params.id!); return store.update(params.id!, body); } },
+    { method: 'PATCH', path: '/api/chat/:id', handle: ({ params, body }) => {
+      // Whether linked records go along can change at any time, like a name or a pin. A question on its way loses its yes by that, and never gets one.
+      const { linked: _, ...rest } = Object(body) as Record<string, unknown>;
+      if (!onlyNamed(rest)) free(params.id!);
+      return store.update(params.id!, body);
+    } },
     { method: 'PUT', path: '/api/chat/:id/turns/:turn/shown', bodyLimit: 512, handle: ({ params, body }) => store.show(params.id!, params.turn!, body) },
     {
       method: 'POST', path: '/api/chat/:id/copy', bodyLimit: 512,
@@ -71,66 +92,95 @@ export function chatRoutes(store: ChatStore, generation: GenerationService, audi
         return store.copy(params.id!, input.data);
       },
     },
+    {
+      method: 'POST', path: '/api/chat/:id/title', bodyLimit: 512,
+      handle: ({ params, body, signal }) => {
+        // The model the window shows: the chat goes to that one or to none.
+        const input = z.strictObject({ locale: z.enum(LOCALES), provider: z.string().max(120).nullable(), model: z.string().max(200).nullable() }).safeParse(body);
+        if (!input.success) throw new LumenError('invalid_request');
+        free(params.id!);
+        const { locale, ...shown } = input.data;
+        return store.newTitle(generation, params.id!, shown, locale, signal, day);
+      },
+    },
     // A late navigation cleanup must never delete a completed conversation.
-    { method: 'DELETE', path: '/api/chat/:id/draft', handle: ({ params }) => store.discardDraft(params.id!) },
-    { method: 'DELETE', path: '/api/chat/:id', handle: ({ params }) => { free(params.id!); return store.remove(params.id!); } },
+    { method: 'DELETE', path: '/api/chat/:id/draft', handle: ({ params }) => runs.holds(params.id!) ? { ok: true } : store.discardDraft(params.id!) },
+    { method: 'DELETE', path: '/api/chat/:id', handle: ({ params }) => { runs.drop(params.id!); return store.remove(params.id!); } },
+    // What Lumen is writing, and what ended while nobody looked. Neither asks a model.
+    { method: 'GET', path: '/api/answers', handle: () => runs.list() },
+    {
+      method: 'GET', path: '/api/chat/:id/answer',
+      handle: ({ params, query }) => {
+        const answer = runs.join(params.id!, query.get('run'), () => store.detail(params.id!));
+        if (!answer) throw new LumenError('not_found', 404);
+        return answer;
+      },
+    },
+    ...(['stop', 'seen'] as const).map((what): Route => ({
+      method: 'POST', path: `/api/chat/:id/${what}`, bodyLimit: 512,
+      handle: ({ params, body }) => {
+        const input = runSchema.safeParse(body);
+        if (!input.success) throw new LumenError('invalid_request');
+        if (what === 'stop') runs.stop(params.id!, input.data.run);
+        else runs.seen(params.id!);
+        return { ok: true };
+      },
+    })),
     {
       method: 'POST', path: '/api/chat/:id/send',
-      handle: ({ params, body, signal }) => {
+      // Not tied to the request: the page can be left, reloaded or closed, and the answer is still written and stored.
+      handle: ({ params, body }) => {
         const input = sendSchema.safeParse(body);
         if (!input.success) throw new LumenError('invalid_request');
         const id = params.id!;
         free(id);
-        const { turns, observed, erasures } = store.forSend(id, input.data.observed);
+        const { turns, observed, linked, erasures } = store.forSend(id, input.data.observed);
         const { replace, question, provider, model, chosen, locale, pictures: told } = input.data;
         const index = replace ? turns.findIndex((turn) => turn.id === replace) : turns.length;
         if (index < 0) throw new LumenError('chat_stale', 409);
         if (index >= 300) throw new LumenError('chat_limit', 409);
-        const { page, after } = pageAgain(input.data.page, question, turns[index]);
+        const { page, tagged, after } = pageAgain(input.data, question, turns[index]);
+        // Before anything of the question leaves.
+        if (told) from?.holds(page, told);
         const learningMode = store.learningMode();
-        const sent = changes?.sending(input.data.typed === true, chosen, locale === 'vi');
-        active.add(id);
-        const transport = new AbortController();
-        const runSignal = signal ? AbortSignal.any([signal, transport.signal]) : transport.signal;
-        const encoder = new TextEncoder();
-        const stream = new ReadableStream<Uint8Array>({
-          async start(controller) {
-            const send = (event: ChatStreamEvent | { type: 'error'; code: string }) => {
-              if (!runSignal.aborted) controller.enqueue(encoder.encode(JSON.stringify(event) + '\n'));
-            };
-            try {
-              const trace = trackActivity(input.data.thinking, (step) => send({ type: 'step', step }),
-                (text, kind) => send({ type: 'thinking', text, kind }), Date.now, (now) => send({ type: 'now', ...now }));
-              const result = await generation.ask({
-                trace,
-                provider, model, chosen, question, locale, turns: turns.slice(0, index), threadId: id,
-                observed, page, ...(told && from && { pictures: (asked, stop) => from.load(page, told, asked, stop) }),
-                onStart: () => send({ type: 'read' }),
-                onDelta: (text) => send({ type: 'delta', text }),
-              }, runSignal);
-              runSignal.throwIfAborted();
-              if (!result.answer.trim()) throw new LumenError('generation_empty', 502);
-              trace.activity.page = after(trace.activity.page);
-              trace.mark('citations', result.sources.length);
-              trace.mark('complete');
-              const detail = store.append(id, { question, provider, model, ...result, activity: trace.activity },
-                { observed, replace, erasures }, learningMode);
-              audit?.({ actor: 'model', action: 'chat.answer', entity: id, beforeRef: replace,
-                afterRef: detail.turns.at(-1)?.id, outcome: 'accepted' });
-              if (sent) changes?.answered(id, detail.turns.at(-1), sent, replace);
-              send({ type: 'done', detail });
-            } catch (error) {
-              const code = runSignal.aborted ? 'cancelled' : generationErrorCode(error);
-              audit?.({ actor: 'model', action: 'chat.answer', entity: id, beforeRef: replace, outcome: code });
-              send({ type: 'error', code });
-            } finally {
-              active.delete(id);
-              if (!transport.signal.aborted) controller.close();
-            }
-          },
-          cancel: () => transport.abort(),
+        const sent = changes?.sending(input.data.typed === true, chosen, locale === 'vi', linked);
+        return runs.start({
+          chat: id, run: input.data.run ?? randomUUID(), local: generation.describe(provider)?.local ?? false, question, provider, model, mode: input.data.thinking,
+          replace, latest: observed.latest, draft: !turns.length, record: input.data.record, untagged: input.data.tagged === false || undefined,
+          erasures, along: () => store.sentAlong(page, tagged),
+        }, async (signal, send) => {
+          try {
+            const before = store.afterWait(id, observed, erasures);
+            if (index !== (replace ? before.findIndex((turn) => turn.id === replace) : before.length)) throw new LumenError('chat_stale', 409);
+            const trace = trackActivity(input.data.thinking, (step) => send({ type: 'step', step }),
+              (text, kind) => send({ type: 'thinking', text, kind }), Date.now, (now) => send({ type: 'now', ...now }));
+            const result = await generation.ask({
+              trace,
+              provider, model, chosen, question, locale, turns: before.slice(0, index), threadId: id,
+              observed, linked, page, tagged, ...(told && from && { pictures: (asked, stop) => from.load(page, told, asked, stop) }),
+              onStart: () => send({ type: 'read' }),
+              onDelta: (text) => send({ type: 'delta', text }),
+              onAgain: () => send({ type: 'again' }),
+              ...(SWITCHES.opening && input.data.opening && !tagged && { onOpening: (text) => { trace.activity.opening = text; send({ type: 'opening', text }); } }),
+            }, signal);
+            signal.throwIfAborted();
+            if (!result.answer.trim()) throw new LumenError('generation_empty', 502);
+            trace.activity.page = after(trace.activity.page);
+            trace.mark('citations', result.sources.length);
+            trace.mark('complete');
+            signal.throwIfAborted();
+            const detail = store.append(id, { question, provider, model, ...result, activity: trace.activity },
+              { observed, replace, erasures }, learningMode);
+            audit?.({ actor: 'model', action: 'chat.answer', entity: id, beforeRef: replace,
+              afterRef: detail.turns.at(-1)?.id, outcome: 'accepted' });
+            if (sent) changes?.answered(id, detail.turns.at(-1), sent, replace);
+            return detail;
+          } catch (error) {
+            const code = signal.aborted ? 'cancelled' : generationErrorCode(error);
+            audit?.({ actor: 'model', action: 'chat.answer', entity: id, beforeRef: replace, outcome: code });
+            throw new LumenError(code, 502);
+          }
         });
-        return new Response(stream, { headers: { 'content-type': 'application/x-ndjson' } });
       },
     },
   ];

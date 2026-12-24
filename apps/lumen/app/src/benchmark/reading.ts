@@ -18,6 +18,10 @@ export const RIGHT_RESULT_WRONG_FORM: Readonly<Record<string, number>> = {
   '2026-12-23-claude-haiku-5-5-vi-45f6b1': 5,
   '2026-12-23-gemini-3-8-flash-en-7f9f62': 0,
   '2026-12-23-gemini-3-8-flash-vi-bbf57f': 1,
+  '2026-12-24-gpt-6-luna-en-492817': 0,
+  '2026-12-24-gpt-6-luna-vi-f64ab1': 0,
+  '2026-12-24-claude-haiku-5-5-en-261770': 1,
+  '2026-12-24-claude-haiku-5-5-vi-675b6b': 0,
 };
 
 /** How the wrong answers of a run divide. Undefined when nobody has sorted them, or there are none. */

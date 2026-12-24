@@ -22,6 +22,7 @@ import { buildRequest, formatOf, readReply, type Request } from './prompt';
 import {
   type Answer, type ConnectedList, type Draft, type FillField, fillFields, type FillKind, type FillOptions, type FillState, type Found, isModelField, isOwn, type MadeLink, type ModelField, NEVER_READ, type Organization, type Outcome, type Plan, type ProjectChoice, type Relationship, type Source, type Unlinked,
 } from './types';
+import { asWritten, checkReturn } from '../secrets/hidden';
 
 const ANSWERS_KEPT = 500;
 const SHOWN = 40;
@@ -436,7 +437,9 @@ export class ProfileFill {
     store.db.transaction(() => {
       const previous = this.previous(who);
       if (fields.some((field) => !previous[field])) throw new LumenError('profile_changed', 409);
-      const record = this.write(who, Object.fromEntries(fields.map((field) => [field, previous[field]!.before || (field === 'name' ? 'Me' : null)])));
+      const older = Object.fromEntries(fields.map((field) => [field, previous[field]!.before || (field === 'name' ? 'Me' : null)]));
+      checkReturn(older, Object.fromEntries(fields.map((field) => [field, this.current(who, field)])));
+      const record = asWritten(() => this.write(who, older));
       for (const field of fields) delete previous[field];
       this.keepPrevious(who, previous);
       mind.timeline.add({ kind: 'profile', recordId: record.id });

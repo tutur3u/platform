@@ -1,4 +1,5 @@
 import { viCloudIndex } from './vi-cloud-index';
+import { viNew } from './vi-new';
 import { viRecord } from './vi-record';
 import { viErase } from './vi-erase';
 import { viGuidance } from './vi-guidance';
@@ -30,7 +31,9 @@ import { viActivity } from './vi-activity';
 import { viLearning } from './vi-learning';
 import { viChanges } from './vi-changes';
 import { viConversation } from './vi-conversation';
+import { viQuestions } from './vi-questions';
 import { viReading } from './vi-reading';
+import { viAgain } from './vi-again';
 import { viFiles } from './vi-files';
 import { viPreview } from './vi-preview';
 import { viLiveTalk } from './vi-live-talk';
@@ -59,11 +62,11 @@ import { viModels } from './vi-models';
 import { viBenchmark } from './vi-benchmark';
 
 import type { MessageKey } from './en';
+import { viTransfer } from './vi-transfer';
+import { viLogs } from './vi-logs';
 
 export const vi: Record<MessageKey, string> = {
-  ...viAbout,
-  ...viGuide,
-  ...viStart,
+  ...viAbout, ...viGuide, ...viStart,
   ...viSamples,
   ...viPacks,
   'changes.title': 'Có gì mới',
@@ -102,8 +105,9 @@ export const vi: Record<MessageKey, string> = {
   ...viLearning,
   ...viChanges,
   ...viCloudIndex,
-  ...viConversation,
+  ...viConversation, ...viQuestions,
   ...viReading,
+  ...viAgain,
   ...viFiles,
   ...viPreview,
   ...viDictation,
@@ -116,6 +120,7 @@ export const vi: Record<MessageKey, string> = {
   ...viIdentity,
   ...viProfile,
   ...viValues,
+  ...viNew,
   ...viRecord,
   ...viErase,
   ...viGuidance,
@@ -378,6 +383,10 @@ export const vi: Record<MessageKey, string> = {
   'ask.scopeAll': 'Câu trả lời dựa trên các bản ghi trong {name} và các bản ghi được liên kết.',
   'ask.scopeAllProfile': 'Câu trả lời dựa trên các bản ghi trong {name}, các bản ghi được liên kết và Hồ sơ của tôi.',
   'ask.scopeBefore': 'Nếu bạn chọn một bộ dữ liệu, câu trả lời cũng dùng các bản ghi được liên kết ở những bộ dữ liệu khác.',
+  'ask.scopeOnly': 'Câu trả lời chỉ dựa trên các bản ghi trong {name}.',
+  'ask.scopeBeforeOnly': 'Nếu bạn chọn một bộ dữ liệu, câu trả lời chỉ dùng các bản ghi trong đó.',
+  'ask.includeLinked': 'Dùng thêm bản ghi được liên kết',
+  'ask.excludeLinked': 'Không dùng bản ghi được liên kết',
   'ask.scopeSent': 'Những gì được dùng sẽ được gửi đến {provider}, kể cả các bản ghi được liên kết.',
   'ask.linkedUsed': 'Dùng cả bản ghi được liên kết',
   'ask.linkedSent': 'Gửi cả bản ghi được liên kết',
@@ -494,59 +503,11 @@ export const vi: Record<MessageKey, string> = {
   'data.everythingHint': 'Một tệp JSON, không có khóa và các gợi ý đang chờ.',
   'data.imported': 'Đã nhập {records} trong {collections}',
   'data.latestBackup': '{when} · {size} · giữ {n} bản',
-  'transfer.title': 'Nhập bản xuất của Lumen',
-  'transfer.help': 'Chưa thêm gì cả. Các bản ghi bạn đang có không bị thay đổi.',
-  'transfer.new': '{records}, trong một bộ dữ liệu mới',
-  'transfer.here': 'Đã có sẵn',
-  'transfer.fields': 'Trường mới: {fields}',
-  'transfer.differs': 'Để riêng, không gộp vào {name}: trường “{field}” ở đó khác.',
-  'transfer.refused': 'Để riêng, không gộp vào {name}: có bản ghi không hợp lệ ở đó.',
-  'transfer.twin': 'Bạn đã có {name}. Lần nhập này sẽ tạo thêm một bộ dữ liệu nữa bên cạnh.',
-  'transfer.twinSame': 'Bạn đã có {name}, với {n} bản ghi trong số này. Lần nhập này sẽ tạo thêm một bộ dữ liệu nữa bên cạnh.',
-  'transfer.facts': 'Dữ kiện không được thêm, toàn bộ hoặc một phần: {n}. Các bản ghi này giữ dữ kiện đang có ở đây: {records}.',
-  'transfer.same': '{n} bản ghi giống với bản ghi bạn đang có.',
-  'transfer.sameOne': '1 bản ghi giống với bản ghi bạn đang có.',
-  'transfer.again': 'Vẫn thêm lại',
-  'transfer.againOne': 'Vẫn thêm lại',
-  'transfer.nothing': 'Tệp này không có bản ghi mới.',
-  'transfer.links': 'Liên kết trực tiếp có trong tệp nhưng không có ở đây, giữa các bản ghi bạn đang có: {n}. Chúng không được thêm vào.',
-  'transfer.unread': 'Lumen này chưa đọc được một phần của tệp nên bỏ qua phần đó: {parts}. Hãy cập nhật Lumen trước nếu muốn nhập cả phần này.',
-  'transfer.part.facts': 'thông tin',
-  'transfer.part.files': 'nội dung các tệp dài',
+  ...viTransfer,
   'data.collections': '{n} bộ dữ liệu',
   'data.collectionsOne': '1 bộ dữ liệu',
-  'data.noBackups': 'Chưa có. Một bản được tạo trước mỗi lần nâng cấp.',
-  'logs.title': 'Nhật ký',
-  'logs.allLevels': 'Mọi mức độ',
-  'logs.allSources': 'Mọi nguồn',
-  'logs.clear': 'Xóa',
-  'logs.clearTitle': 'Xóa toàn bộ nhật ký?',
-  'logs.clearBody': 'Mọi mục nhật ký trên máy này sẽ bị xóa.',
-  'logs.cleared': 'Đã xóa nhật ký',
-  'logs.copied': 'Đã sao chép {n} mục',
-  'logs.copyOne': 'Sao chép mục',
-  'logs.copyShown': 'Sao chép mục đang hiện',
-  'logs.empty': 'Không có mục nào với bộ lọc này.',
-  'logs.level': 'Mức',
-  'logs.level.debug': 'Gỡ lỗi trở lên',
-  'logs.level.info': 'Thông tin trở lên',
-  'logs.level.warn': 'Cảnh báo và lỗi',
-  'logs.level.error': 'Chỉ lỗi',
-  'logs.is.debug': 'Gỡ lỗi',
-  'logs.is.info': 'Thông tin',
-  'logs.is.warn': 'Cảnh báo',
-  'logs.is.error': 'Lỗi',
-  'logs.live': 'Trực tiếp',
-  'logs.search': 'Tìm trong nhật ký',
-  'logs.source': 'Nguồn',
-  'logs.source.ai': 'Gọi AI',
-  'logs.source.app': 'Ứng dụng',
-  'logs.source.generation': 'Tạo bản ghi',
-  'logs.source.import': 'Nhập',
-  'logs.source.migration': 'Chuyển đổi dữ liệu',
-  'logs.source.server': 'Máy chủ',
-  'logs.source.sync': 'Đồng bộ',
-  'logs.source.upgrade': 'Nâng cấp',
+  'data.noBackups': 'Chưa có. Lumen tạo một bản trước khi cập nhật nếu cách lưu dữ liệu thay đổi.',
+  ...viLogs,
   'settings.comfortable': 'Thoải mái',
   'settings.compact': 'Gọn',
   'settings.days': '{n} ngày',
@@ -582,6 +543,7 @@ export const vi: Record<MessageKey, string> = {
   'shortcuts.records': 'Trong bộ dữ liệu',
   'shortcuts.sidebar': 'Hiện hoặc ẩn thanh bên',
   'shortcuts.chat': 'Mở Trò chuyện',
+  'shortcuts.new': 'Tạo mới',
   'shortcuts.graphMove': 'Chuyển giữa các bản ghi',
   'shortcuts.graphOpen': 'Mở bản ghi',
   'shortcuts.graphView': 'Di chuyển khung nhìn',

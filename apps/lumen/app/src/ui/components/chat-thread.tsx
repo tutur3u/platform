@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { ArrowDown } from '@tuturuuu/icons/lucide';
+import { ArchiveRestore, ArrowDown } from '@tuturuuu/icons/lucide';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -8,19 +8,22 @@ import {
 import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
 import { type SetStateAction, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { type ChatDetail, type ChatObservation, type ChatThread, type ChatTurn, observedChat, type ThinkingMode } from '../../chat/types';
 import type { AskSource } from '../../generate/ask-context';
 import { askChoice } from '../../generate/chosen-model';
 import { api } from '../api';
+import { askForChat, showModel } from '../chat-actions';
 import { ThreadActivity } from './chat-activity';
 import { expectChat, useChatPageKeyboard } from '../chat-early';
 import { hasPointer, offerKeyboard } from '../chat-keyboard';
-import { changeDraft, chatQuery, composerDestination, deleteConversation, removalChannel, replaceDraft, type Destination, needsStudioReview, retainedStudio, useChatPrefill, useOpenChat } from '../chat-api';
+import { changeDraft, chatQuery, composerDestination, replaceDraft, type Destination, needsStudioReview, retainedStudio, useChatPrefill, useOpenChat } from '../chat-api';
 import { type ChatFile, filesOf, isReading, readFiles, takesFiles, useReading, whileReading } from '../chat-files';
-import { useGoes } from '../lib/files-go';
+import { toldBy, useGoes } from '../lib/files-go';
 import { useI18n } from '../i18n';
 import { chatLink } from '../lib/chat-kept';
 import { droppedFiles } from '../lib/import-files';
+import { sameTerms, startChatWith, started, startingWith } from '../lib/new-chat';
 import { opensMidway } from '../lib/same-place';
 import { addWritten } from '../lib/typed-text';
 import { followSettings, pickModel, stillTheModel, useChatPick, windowModel } from '../lib/window-model';
@@ -35,8 +38,10 @@ import { ChatComposer, type Draft } from './chat-composer';
 import { QuoteSelection } from './chat-quote';
 import { ChatScopePicker } from './chat-scope';
 import { ChatSource } from './chat-source';
+import type { CitedSource } from './source-card';
 import { useStartFrom } from './chat-origin';
-import { ChatThreadActions } from './chat-thread-actions';
+import { ChatMenu } from './chat-thread-actions';
+import { ChatTitle } from './chat-title';
 import { ChatUsage } from './chat-usage';
 import './chat.css';
 import './conversation.css';
@@ -48,11 +53,12 @@ import { ConversationLog } from './conversation-log';
 import { FailedTurn, type FailedMessage } from './conversation-pending';
 import { FOLD_HEIGHT, useConversationPreferences } from './conversation-preferences';
 import { useFollowEnd } from './conversation-scroll';
-import { chatSession, clearUnsent, type Submission, unsentFiles, unsentWords, useChatSession, useOutgoing } from './conversation-session';
+import { chatSession, type Submission, takeUnsent, unsentFiles, unsentWords, useChatSession, useOutgoing } from './conversation-session';
 import { appendText, composeQuestion, excerpt, QUESTION_LIMIT, questionRoom, splitQuestion, tooMany, TURN_LIMIT, wayBack } from './conversation-text';
 import { MessageMenu } from './message-menu';
 import { ModelChoices } from './model-choices';
 import { localStatusQuery } from './model-picker';
+import { NextQuestions } from './next-questions';
 import { PAGE_X } from './page';
 import { ReadingBar } from './reading-bar';
 
@@ -61,11 +67,13 @@ interface Request {
   question: string;
   replace?: string;
   files?: ChatFile[];
+  tags?: Submission['tags'];
+  untagged?: boolean;
   pictures?: Submission['pictures'];
   from: Submission['from'];
 }
 
-export function ChatThreadView({ detail, onRemoved }: { detail: ChatDetail; onRemoved: () => void }) {
+export function ChatThreadView({ detail }: { detail: ChatDetail }) {
   const { t, language, errorMessage } = useI18n();
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -77,7 +85,10 @@ export function ChatThreadView({ detail, onRemoved }: { detail: ChatDetail; onRe
   const { thread, turns } = detail;
   const [reviewedStudio, setReviewedStudio] = useState(detail.studio);
   const [reviewedScope, setReviewedScope] = useState(thread.scope);
-  const scopeChanged = JSON.stringify(reviewedScope) !== JSON.stringify(thread.scope);
+  // Leaving linked records out again needs no second look. Only what makes a chat read more does.
+  const [reviewedLinked, setReviewedLinked] = useState(Boolean(thread.linked));
+  useEffect(() => { if (!thread.linked) setReviewedLinked(false); }, [thread.linked]);
+  const scopeChanged = JSON.stringify(reviewedScope) !== JSON.stringify(thread.scope) || Boolean(thread.linked && !reviewedLinked);
   const studioChanged = needsStudioReview(reviewedStudio, detail.studio);
   useEffect(() => {
     setReviewedStudio((approved) => retainedStudio(approved, detail.studio));
@@ -92,6 +103,8 @@ export function ChatThreadView({ detail, onRemoved }: { detail: ChatDetail; onRe
   const kept = target.provider ? target : thread;
   const picked = useChatPick(thread.id);
   useEffect(() => { if (answered && !target.provider && thread.provider) setTarget({ provider: thread.provider, model: thread.model }); }, [answered, target, thread]);
+  // A new title goes to the model that stands here, or to none.
+  useEffect(() => answered ? showModel(thread.id, { provider: kept.provider, model: kept.model }) : undefined, [thread.id, answered, kept.provider, kept.model]);
   const choice = !answered ? picked : kept.provider ? { provider: kept.provider, model: kept.model ?? '' } : undefined;
   const wanted = windowModel(meta.data?.providers, defaults, choice);
   const localId = 'provider' in wanted && wanted.provider?.local ? wanted.provider.id : '';
@@ -108,10 +121,13 @@ export function ChatThreadView({ detail, onRemoved }: { detail: ChatDetail; onRe
     [available, provider, model, reviewedScope, scopeChanged]);
 
   const prefill = useChatPrefill(thread.id);
+  /** Only words go into this box, so what they were about has to be said. */
+  const sayAlone = () => { toast.info(t('about.editAlone'), { position: 'top-center' }); };
+  const wasTagged = (turnId?: string) => turns.some((turn) => turn.id === turnId && turn.activity?.page?.tagged);
   const [session, sessionState] =
     useChatSession(thread.id, prefill || (turns.length ? '' : unsentWords()), prefill || turns.length ? [] : unsentFiles());
   const { composer: { draft: storedDraft, failures }, waiting, freshTurnId } = sessionState;
-  useEffect(() => { if (!prefill && !turns.length) { clearUnsent(); takeSpoken(thread.id); } }, []);
+  useEffect(() => { if (!prefill && !turns.length) { if (takeUnsent(session)) sayAlone(); takeSpoken(thread.id); } }, []);
   const draft = storedDraft.editing && !turns.some((turn) => turn.id === storedDraft.editing)
     ? { ...storedDraft, editing: undefined } : storedDraft;
   const setDraft = (change: SetStateAction<Draft>) => session.compose((state) =>
@@ -123,8 +139,9 @@ export function ChatThreadView({ detail, onRemoved }: { detail: ChatDetail; onRe
   // It holds the question with its quote, which can repeat what was deleted for good. The words are still in the box, without it.
   useEffect(() => { setConfirming(undefined); }, [sessionState.erasures]);
   const [capture, setCapture] = useState<IntakeDraft>();
-  const [source, setSource] = useState<AskSource>();
+  const [source, setSource] = useState<CitedSource>();
   const [unseenReply, setUnseenReply] = useState(false);
+  const [naming, setNaming] = useState(false);
   const page = useRef<HTMLDivElement>(null);
   const compose = useRef<HTMLTextAreaElement>(null);
   useChatPageKeyboard(thread.id, compose, (words) => {
@@ -149,28 +166,14 @@ export function ChatThreadView({ detail, onRemoved }: { detail: ChatDetail; onRe
     onSuccess: (value, partial) => {
       if (answered) setTarget((current) => composerDestination(current, partial));
       if (partial.scope) setReviewedScope(partial.scope);
+      if (partial.scope || partial.linked !== undefined) setReviewedLinked(Boolean(value.linked));
       // Changing the scope revokes the selection on the server in the same transaction.
       const changed = JSON.stringify(detail.thread.scope) !== JSON.stringify(value.scope);
       setDetail({ ...detail, thread: value, studio: changed ? [] : detail.studio });
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
-  const remove = useMutation({
-    mutationFn: () => deleteConversation(thread.id),
-    onSuccess: async () => {
-      try {
-        const channel = new BroadcastChannel(removalChannel);
-        channel.postMessage(thread.id);
-        channel.close();
-      } catch {
-        // Other tabs also revalidate on focus when messaging is unavailable.
-      }
-      onRemoved();
-      await navigate({ to: '/chat', search: { empty: true }, replace: true });
-    },
-    onError: (error) => toast.error(errorMessage(error)),
-  });
-  const locked = busy || patch.isPending || remove.isPending;
+  const locked = busy || patch.isPending;
   const changeDestination = (next: { provider: string; model: string }) => {
     if (locked) return;
     // Switch immediately, including when a local server has no model yet.
@@ -201,6 +204,7 @@ export function ChatThreadView({ detail, onRemoved }: { detail: ChatDetail; onRe
     // Reading a file takes a while, and the person may be writing somewhere else by now.
     offerKeyboard(compose.current);
   };
+  const choose = (text: string) => { session.compose((state) => replaceDraft(state, { text })); focusComposer(); };
   const editQuestion = (question: string, editing?: string, files?: ChatFile[]) => {
     const { quote, text } = splitQuestion(question);
     session.compose((state) => replaceDraft(state, { text, quote, editing, files }));
@@ -209,7 +213,7 @@ export function ChatThreadView({ detail, onRemoved }: { detail: ChatDetail; onRe
 
   async function send(request: Request, confirmed?: ChatObservation) {
     const question = request.question.trim();
-    const { replace, from, files, pictures } = request;
+    const { replace, from, files, tags, untagged, pictures } = request;
     if (!question || !provider || !available || locked || session.busy) return;
     if (scopeChanged || studioChanged) {
       toast.error(t(scopeChanged ? 'studio.scopeChanged' : 'studio.selectionChanged'));
@@ -223,7 +227,7 @@ export function ChatThreadView({ detail, onRemoved }: { detail: ChatDetail; onRe
     if (from.kind === 'draft') { focusComposer(); lift(); }
     else keepFocus();
     const sent = session.send(client, {
-      question, replace, files, pictures, from, observed, thinking, provider: provider.id, model, locale: language, chosen: defaults && askChoice((key) => defaults[key]),
+      question, replace, files, tags, untagged, pictures, from, observed, thinking, provider: provider.id, model, locale: language, chosen: defaults && askChoice((key) => defaults[key]),
       // The model for Ask can be changed in another window, or while this waits for another chat.
       check: answered && kept.provider ? undefined : () => stillTheModel(client, { provider: provider.id, model }, thread.id),
     });
@@ -253,17 +257,22 @@ export function ChatThreadView({ detail, onRemoved }: { detail: ChatDetail; onRe
       setDraft((current) => ({ ...current, quote: excerpt(quote, Math.max(1, QUESTION_LIMIT - 4 - current.text.length)) }));
       focusComposer();
     },
-    edit: (turn: ChatTurn) => editQuestion(turn.question, turn.id, filesOf(turn)),
+    edit: (turn: ChatTurn) => { editQuestion(turn.question, turn.id, filesOf(turn)); if (wasTagged(turn.id)) sayAlone(); },
     // Files go out again only from the box, where the person reads who gets them.
     retry: (turn: ChatTurn) => filesOf(turn).length ? editQuestion(turn.question, turn.id, filesOf(turn)) : void send({ question: turn.question, replace: turn.id, from: { kind: 'turn' } }),
     save: (turn: ChatTurn) => setCapture({ text: turn.answer, chatOrigin: `chat:${thread.id}:${turn.id}` }),
     open: setSource,
     jump: scroll.jump,
-    startFrom: (turn: ChatTurn) => void startFrom(thread.id, turn, (next) => navigate({ to: '/chat', search: { thread: next } })).finally(expectChat()),
+    startFrom: (turn: ChatTurn, quote?: string) => void startFrom(thread.id, turn, (next) => {
+      if (quote) chatSession(next).compose((composer) => ({ ...composer, draft: { ...composer.draft, quote } }));
+      return navigate({ to: '/chat', search: { thread: next } });
+    }).finally(expectChat()),
+    includeLinked: () => { if (!locked) patch.mutate({ linked: true }); },
     draft: draftAndFocus,
   } satisfies TurnActions;
   const latest = useRef(handlers);
   latest.current = handlers;
+  const leftOut = thread.linked === false;
   const actions = useMemo(() => ({
     hold: () => latest.current.hold(),
     reply: (quote: string) => latest.current.reply(quote),
@@ -271,10 +280,11 @@ export function ChatThreadView({ detail, onRemoved }: { detail: ChatDetail; onRe
     retry: (turn: ChatTurn) => latest.current.retry(turn),
     save: (turn: ChatTurn) => latest.current.save(turn),
     open: (item: AskSource) => latest.current.open(item),
-    jump: (turnId: string, mine?: boolean) => latest.current.jump(turnId, mine),
-    startFrom: (turn: ChatTurn) => latest.current.startFrom(turn),
+    jump: (turnId: string, mine?: boolean, quote?: string) => latest.current.jump(turnId, mine, quote),
+    startFrom: (turn: ChatTurn, quote?: string) => latest.current.startFrom(turn, quote),
+    includeLinked: leftOut ? () => latest.current.includeLinked() : undefined,
     draft: (text: string) => latest.current.draft(text),
-  }) satisfies TurnActions, []);
+  }) satisfies TurnActions, [leftOut]);
 
   // A new reply stands in for the turns it will replace; they return if it fails.
   const replaced = active?.replace ? turns.findIndex((turn) => turn.id === active.replace) : -1;
@@ -285,7 +295,48 @@ export function ChatThreadView({ detail, onRemoved }: { detail: ChatDetail; onRe
     : freshTurnId && freshTurnId === latestTurn?.id ? t('conversation.readyWith', { text: excerpt(latestTurn.answer) }) : '',
     [active, waiting, freshTurnId, latestTurn, t]);
   const fits = !tooMany(draft.text, questionRoom(draft.quote));
+  const plainDraft = !draft.quote && !draft.editing && !draft.files?.length && !reading;
+  /** The model is still reading, so what is written now belongs to the question. */
+  const adds = busy && plainDraft && session.takes(draft.text);
+  const addMore = () => {
+    if (!session.add(draft.text)) return;
+    setDraft({ text: '' });
+    focusComposer();
+    scroll.toEnd();
+  };
   const full = turns.length >= TURN_LIMIT && !draft.editing && !busy;
+  useEffect(() => { if (draft.text) scroll.noticed(); }, [draft.text]);
+  const making = useRef(false);
+  /** `/new`: a chat of its own. What was written goes along, and this one keeps nothing of it. */
+  const startNew = async (words: string) => {
+    if (making.current) return;
+    making.current = true;
+    const { draft: before } = session.read().composer;
+    // Now, because leaving a chat without an answer takes its words along to the next one.
+    session.compose((state) => changeDraft(state, state.draft.editing ? { text: '' } : { ...state.draft, text: '', files: undefined }));
+    try {
+      await openChat(undefined, undefined, words, async (next) => {
+        chatSession(next, words, before.files);
+        if (words) startChatWith(next, { words, provider: provider?.id ?? '', model, scope: thread.scope });
+      });
+    } catch (error) {
+      session.compose((state) => replaceDraft(state, before));
+      toast.error(errorMessage(error));
+    } finally { making.current = false; }
+  };
+  // It sends its first question itself, once its model is known and nobody wrote on. On other terms the person looks first.
+  const unknown = current.state === 'loading' || Boolean(localId && local.isPending);
+  useEffect(() => {
+    const terms = startingWith(thread.id);
+    if (!terms || unknown) return;
+    started(thread.id);
+    // Said above, because the box is what it is about. Read as it is now: words typed while the chat was loading can have come in since this was drawn.
+    const { text, files } = session.read().composer.draft;
+    if (turns.length || !text.trim() || !available) return;
+    if (text !== terms.words) toast.info(t('command.wroteOn'), { position: 'top-center' });
+    else if (sameTerms(terms, { provider: provider?.id, model }) && fits && !files?.length) void send({ question: text, from: { kind: 'draft' } });
+    else toast.info(t('command.check'), { position: 'top-center' });
+  }, [thread.id, unknown]);
   // As in the sidebar: a new chat goes by its first question until its title is stored.
   const title = thread.title || active?.question || failures[0]?.question || t(turns.length ? 'chat.untitled' : 'chat.new');
   const unreachable = !defaults && chosen.error;
@@ -308,15 +359,18 @@ export function ChatThreadView({ detail, onRemoved }: { detail: ChatDetail; onRe
       data-chat-motion={preferences.animations ? 'on' : 'off'} data-chat-text={preferences.textSize}>
       <header data-page="" className={`@container flex shrink-0 items-center gap-1 border-b py-2 ${PAGE_X}`}>
         <div className="flex min-w-0 flex-1 flex-col items-start @lg:flex-row @lg:items-center @lg:gap-3">
-          <h2 className="max-w-full truncate font-semibold text-base tracking-tight @lg:flex-1" title={title}>{title}</h2>
+          <ChatTitle chat={thread} label={title} naming={naming} onNaming={setNaming} onDone={focusComposer} />
           <div className="-ml-2 max-w-full @lg:ml-0 @lg:max-w-[42%]">
-            <ChatScopePicker threadId={thread.id} answers={{ provider, model }} review={scopeChanged ? () => setReviewedScope(thread.scope) : undefined} disabled={locked} scope={thread.scope} change={(scope) => patch.mutate({ scope })} />
+            <ChatScopePicker threadId={thread.id} answers={{ provider, model }} review={scopeChanged ? () => { setReviewedScope(thread.scope); setReviewedLinked(Boolean(thread.linked)); } : undefined} disabled={locked} scope={thread.scope} linked={thread.linked} change={(scope) => patch.mutate({ scope })} onLinked={(linked) => patch.mutate({ linked })} />
           </div>
         </div>
         <div className="flex items-center text-muted-foreground">
           <ThreadActivity turns={turns} />
           {detail.usage.requests > 0 && <ChatUsage value={detail.usage} />}
-          <ChatThreadActions detail={detail} locked={locked} update={patch.mutate} remove={remove.mutate} />
+          {thread.archived && <Button type="button" variant="ghost" size="sm" className="px-2" disabled={locked} aria-label={t('chat.unarchive')} title={t('chat.archivedHint')} onClick={() => askForChat({ kind: 'archive', chat: thread })}>
+            <ArchiveRestore aria-hidden="true" /><span className="@max-lg:sr-only">{t('chat.unarchive')}</span>
+          </Button>}
+          <ChatMenu chat={thread} busy={locked} empty={!turns.length} onRename={() => flushSync(() => setNaming(true))} />
         </div>
       </header>
       <div className="chat-stage">
@@ -324,28 +378,36 @@ export function ChatThreadView({ detail, onRemoved }: { detail: ChatDetail; onRe
           <div className="chat-glide"><div className="chat-log">
             <ConversationLog turns={turns} until={replaced < 0 ? turns.length : replaced} open={!failures.length && !active}
               freshTurnId={freshTurnId} threadId={thread.id} actions={actions} foldAt={foldAt} trackViewed={preferences.viewedTimes}
-              canRetry={available} busy={busy} saving={patch.isPending || remove.isPending} planTarget={planTarget} />
+              canRetry={available} busy={busy} saving={patch.isPending} planTarget={planTarget} />
             {failures.map((message) => (
-              <FailedTurn key={message.id} message={message} foldAt={foldAt} onJump={backFrom(message.question)}
+              <FailedTurn key={message.id} message={message} foldAt={foldAt} buttons={2} onJump={backFrom(message.question)}
                 canRetry={available && !locked && (!message.replace || turns.some((turn) => turn.id === message.replace))}
-                onRetry={() => void send({ question: message.question, replace: message.replace, files: message.files, from: { kind: 'failed', id: message.id } })}
+                onRetry={() => void send({ question: message.question, replace: message.replace, files: message.files, tags: message.tags, untagged: message.untagged, from: { kind: 'failed', id: message.id } })}
                 onEdit={() => {
                   discard(message);
                   editQuestion(message.question, turns.some((turn) => turn.id === message.replace) ? message.replace : undefined, message.files);
+                  if (message.tags?.length || (!message.untagged && wasTagged(message.replace))) sayAlone();
                 }}
                 onDiscard={() => { keepFocus(); discard(message); }} />
             ))}
-            {active && <LiveTurn key={active.id} session={session} foldAt={foldAt} onJump={backFrom(active.question)} />}
+            {active && <LiveTurn key={active.id} session={session} foldAt={foldAt} buttons={2} onJump={backFrom(active.question)} />}
+            {latestTurn && !failures.length && !busy && !full && !draft.editing && <NextQuestions key={latestTurn.id} turn={latestTurn} scope={thread.scope} onChoose={choose} onShow={scroll.leave} />}
             {!turns.length && !failures.length && !busy && (
-              <EmptyConversation scope={thread.scope} answers={{ provider, model }} hasModel={providers.length > 0 || meta.isPending}
-                onChoose={(text) => { session.compose((state) => replaceDraft(state, { text })); focusComposer(); }}
-                onAdd={() => setCapture({})} onSetup={() => settings.open('models', 'ask')} />
+              <EmptyConversation scope={thread.scope} linked={thread.linked} answers={{ provider, model }} onChoose={choose} onAdd={() => setCapture({})}
+                onSetup={providers.length || meta.isPending ? undefined : () => settings.open('models', 'ask')} />
             )}
           </div></div>
         </div>
         <QuoteSelection onQuote={actions.reply} />
         <MessageMenu turns={turns} shown={turns.length > 0 || failures.length > 0 || busy} actions={actions} />
-        {scroll.away && (
+        {scroll.more ? (
+          <Button type="button" size="sm" variant="ghost" className="chat-more" onClick={(event) => {
+            scroll.glideToEnd();
+            // Pressed with the keyboard, it leads the keyboard there as well.
+            if (event.detail) keepFocus();
+            else page.current?.querySelector<HTMLElement>('[data-next-questions] button')?.focus({ preventScroll: true });
+          }}><ArrowDown aria-hidden="true" />{t('ask.data.below')}</Button>
+        ) : scroll.away && (
           <Button type="button" size="sm" variant="outline" className="chat-latest" onClick={() => { keepFocus(); scroll.glideToEnd(); }}>
             <ArrowDown aria-hidden="true" />{t(unseenReply ? 'conversation.newReply' : 'conversation.latest')}
           </Button>
@@ -354,6 +416,7 @@ export function ChatThreadView({ detail, onRemoved }: { detail: ChatDetail; onRe
       <div className="chat-dock">
         <p role="status" className="sr-only" data-chat-status="">{status}</p>
         <p role="status" className="sr-only">{arrived}</p>
+        <p role="status" className="sr-only">{scroll.more && t('ask.data.below')}</p>
         {needsModel && !busy && (providers.length > 0 || turns.length > 0) && <ModelChoices providers={providers} gone={current.state === 'unavailable' ? current.name : undefined}
           onChoose={(id, next) => { changeDestination({ provider: id, model: next }); focusComposer(); }} onSetup={() => settings.open('models', 'ask')} />}
         {waiting && <p className="px-2 py-1 text-muted-foreground text-sm">{t('conversation.waiting')}</p>}
@@ -377,8 +440,8 @@ export function ChatThreadView({ detail, onRemoved }: { detail: ChatDetail; onRe
           reading={reading}
           canSend={Boolean(available && draft.text.trim() && fits && !reading && goes.ready && !(draft.files?.length && !takesFiles(thread.scope)) && !patch.isPending && !scopeChanged && !studioChanged && !full)}
           provider={provider} model={model}
-          scope={thread.scope} onChange={setDraft} onFiles={(files) => void addFiles(files)} onAppend={appendToDraft} onStop={() => { keepFocus(); session.stop(); }}
-          onSend={() => { if (!full && fits && goes.ready && !isReading(thread.id)) void send({ question: composeQuestion(draft.text, draft.quote), replace: draft.editing, files: draft.files, pictures: goes.goes?.pictures, from: { kind: 'draft' } }); }}
+          scope={thread.scope} onChange={setDraft} onFiles={(files) => void addFiles(files)} onAppend={appendToDraft} onStop={() => { keepFocus(); session.stop(); }} onNew={(words) => void startNew(words)}
+          adds={adds} onSend={() => { if (adds) addMore(); else if (!full && fits && goes.ready && !isReading(thread.id)) void send({ question: composeQuestion(draft.text, draft.quote), replace: draft.editing, untagged: wasTagged(draft.editing), files: draft.files, pictures: toldBy(goes.goes, draft.files ?? []), from: { kind: 'draft' } }); }}
           onChoose={(next, name) => changeDestination({ provider: next, model: name })} />
       </div>
       <ChatSource source={source} close={() => setSource(undefined)} />

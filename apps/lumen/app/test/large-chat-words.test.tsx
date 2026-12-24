@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
 import type { ReactNode } from 'react';
 import type { ChatDetail, ChatTurn } from '../src/chat/types';
 import { browserPage, clearWindow, eventually, rest } from './browser-page';
@@ -46,6 +46,10 @@ const page = browserPage(async (url, init) => {
   return chats[id] ? Response.json(chats[id]) : Response.json({ error: 'not_found' }, { status: 404 });
 });
 const doc = page.document as unknown as Document;
+// The frame of a record looks for what can have the keyboard with it.
+const filter = Object.getOwnPropertyDescriptor(globalThis, 'NodeFilter');
+beforeAll(() => { Object.defineProperty(globalThis, 'NodeFilter', { value: { SHOW_ELEMENT: 1, FILTER_ACCEPT: 1, FILTER_SKIP: 3 }, configurable: true, writable: true }); });
+afterAll(() => { if (filter) Object.defineProperty(globalThis, 'NodeFilter', filter); else Reflect.deleteProperty(globalThis, 'NodeFilter'); });
 const root = () => doc.getElementById('root')!;
 const find = (query: string) => root().querySelector(query);
 const words = () => find('.chat-log')?.textContent ?? '';
@@ -58,6 +62,13 @@ const choose = (...names: string[]) => {
   const input = find('input[type="file"]')!;
   Object.defineProperty(input, 'files', { configurable: true, value: names.map((name) => new File(['x'], name)) });
   fire(input, 'change');
+};
+/** A zip becomes part of the data, so it asks first. */
+const addZips = async (...names: string[]) => {
+  choose(...names);
+  await eventually(() => Boolean(named('Add to data')));
+  expect(words()).not.toContain(names[0]!);
+  press(named('Add to data'));
 };
 
 let stop: (() => Promise<void>) | undefined;
@@ -262,7 +273,7 @@ test('a zip that fails says so after another chat was opened', async () => {
   const { toast } = await import('@tuturuuu/ui/sonner');
   const said = () => JSON.stringify(toast.getHistory());
   const release = hold('/api/mind/sources/upload');
-  choose('harbour-plan.zip', 'garden-plan.zip');
+  await addZips('harbour-plan.zip', 'garden-plan.zip');
   await eventually(() => words().includes('harbour-plan.zip'));
   await earlier();
   release();
@@ -272,7 +283,7 @@ test('a zip that fails says so after another chat was opened', async () => {
 
 test('the name of a zip that failed is no question', async () => {
   const { bubble, earlier } = await open();
-  choose('museum-plan.zip');
+  await addZips('museum-plan.zip');
   await eventually(() => words().includes('museum-plan.zip') && !find('.typing-dots'));
   await rest(80);
   await earlier();
@@ -343,6 +354,32 @@ test('Escape over a record makes the chat small and leaves the record, wherever 
   // Then the record closes as before.
   escape(doc.body);
   await eventually(() => closed === 1);
+});
+
+test('a source opens in front of the chat like records everywhere, and Escape closes it first', async () => {
+  let closed = 0;
+  await overRecord(() => { closed++; });
+  press(row(EARLIER));
+  await eventually(() => words().includes(`Answer to ${EARLIER}`));
+  const chat = find('.chat-large')!;
+  const cited = () => doc.querySelector('[data-record-over]');
+  await eventually(() => Boolean(find('.source-card') ?? find('.answer-used')));
+  // It stands below the answer, or in the list that the row opens.
+  if (!find('.source-card')) press(find('.answer-used'));
+  await eventually(() => Boolean(doc.querySelector('.source-card')));
+  press(doc.querySelector('.source-card'));
+  await eventually(() => Boolean(cited()?.textContent?.includes('Lantern plan')));
+  expect(cited()!.getAttribute('data-record-frame')).toBe('near');
+  for (const label of ['Window', 'Side panel']) expect([label, [...cited()!.querySelectorAll('button')].some((each) => each.getAttribute('aria-label') === label)]).toEqual([label, true]);
+  press([...cited()!.querySelectorAll('button')].find((each) => each.getAttribute('aria-label') === 'Window'));
+  await eventually(() => cited()?.getAttribute('data-record-frame') === 'dialog');
+  (await import('../src/ui/record-mode')).setRecordSize({ mode: 'near' });
+  expect(chat.closest('[inert]')).not.toBeNull();
+  escape(cited());
+  await eventually(() => !cited());
+  expect(find('.chat-large')).not.toBeNull();
+  expect(chat.closest('[inert]')).toBeNull();
+  expect(closed).toBe(0);
 });
 
 test('Escape in the search over a record clears the search first', async () => {

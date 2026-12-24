@@ -205,7 +205,7 @@ function Body({ page, onBody, onRich, onOpen }: { page: Sheet; onBody: (body: st
   const { body } = page.draft;
   const place = useMemo(() => ({ entry: page.record?.id, collection: notesId, depth: 0 }), [page.record?.id]);
   if (page.rich !== false) return (
-    <EntryContext value={place}><Suspense fallback={<p className="min-h-64 whitespace-pre-wrap break-words py-3">{body}</p>}>
+    <EntryContext value={place}><Suspense fallback={<p className="min-h-64 flex-1 whitespace-pre-wrap break-words py-3">{body}</p>}>
       <PageEditor value={body} label={t('notes.body')} focus={page.rich === true} onChange={onBody} onOpen={onOpen}
         tools={<Button type="button" size="icon" variant="ghost" className="size-8" aria-label={t('notes.markdown')} title={t('notes.markdown')} onClick={() => onRich(false)}><FileCode2 aria-hidden="true" className="size-4" /></Button>} />
     </Suspense></EntryContext>

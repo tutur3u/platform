@@ -27,8 +27,6 @@ export const viSamples = {
   'samples.badge': 'Mẫu',
   'samples.badgeHalf': 'Mẫu, chưa xong',
   'samples.ask': 'Hỏi thử',
-  'samples.lang.en': 'Bằng tiếng Anh',
-  'samples.lang.vi': 'Bằng tiếng Việt',
   'error.sample_missing': 'Không mở được bộ dữ liệu này. Hãy chọn bộ khác.',
   'error.sample_busy': 'Một bộ dữ liệu khác đang được chuẩn bị. Hãy thử lại sau giây lát.',
 } satisfies Record<keyof typeof enSamples, string>;

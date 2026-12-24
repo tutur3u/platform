@@ -17,6 +17,7 @@ import { dispatch } from '../src/server/router';
 import { settingValues } from '../src/settings';
 import { en } from '../src/ui/i18n/en';
 import { vi } from '../src/ui/i18n/vi';
+import { firstModel } from '../src/ui/lib/model-list';
 import { memoryKeychain, temporaryHome } from './helpers';
 
 const save = (store: ReturnType<typeof openApp>['store'], job: string, provider: string, model: string) => { store.setSetting(`default.${job}.provider`, provider); store.setSetting(`default.${job}.model`, model); };
@@ -57,6 +58,8 @@ describe('before a download', () => {
     const small = setup({ free: 150e9 });
     expect(await small.pull('lmstudio', 'deepseek/deepseek-v4-flash')).toBe('local_disk');
     expect(small.paths).not.toContain('/api/v1/models/download');
+    // The person is told the way that is left when Lumen looked at the wrong disk.
+    for (const texts of [en, vi]) for (const key of ['error.local_disk', 'models.needsDiskTip'] as const) expect(texts[key]).toMatch(/Ollama (?:or|hoặc) LM Studio/);
     expect(await small.pull('lmstudio', 'poolside/laguna-s-2.1')).toBe('done');
     expect(await setup({ free: 170e9 }).pull('lmstudio', 'deepseek/deepseek-v4-flash')).toBe('done');
   });
@@ -166,7 +169,17 @@ describe('the model Lumen leaves out', () => {
       return request.provider === 'google' ? { text: '{"summary":"Notes.","questions":[],"steps":[],"suggestions":[]}', model: 'gemini-test' } : usual(request, signal);
     };
     const [note] = app.store.createRecords('default-notes', [{ title: 'Harbour bridge', body: 'Opens in spring.' }, { title: 'Steel order', body: 'Beams for the harbour bridge.' }]);
-    for (let n = 0; n < 3; n += 1) await app.mind.run(true);
+    let refused = 0;
+    for (let n = 0; n < 4; n += 1) {
+      await app.mind.run(true);
+      const { usedToday, lastError } = app.mind.status().ai;
+      // A refusal is no request of the day, and the background goes on at its next pass, not an hour later.
+      expect(usedToday).toBe(asked.filter(({ provider }) => provider === 'google').length);
+      if (lastError !== 'local_model_left_out') continue;
+      refused += 1;
+      expect((app.mind as unknown as { aiAfter: number }).aiAfter - Date.now()).toBeLessThanOrEqual(60_000);
+    }
+    expect(refused).toBeGreaterThan(0);
     const send = (method: string, path: string, body?: object) => dispatch(app.routes, new Request(`http://lumen.test${path}`, { method, ...(body ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}) })) as Promise<any>;
     const guidance = `/api/records/${note!.id}/guidance`;
     await expect(send('POST', `${guidance}/generate`, { provider: 'google', model: 'gemini-test', locale: 'en' })).rejects.toMatchObject({ code: 'suggest_model_changed' });
@@ -174,6 +187,7 @@ describe('the model Lumen leaves out', () => {
     let ai: any;
     do { await Bun.sleep(5); ({ ai } = await send('GET', guidance)); } while (ai.working);
     expect(ai).toMatchObject({ error: 'local_model_left_out', result: null });
+    expect(app.mind.status().ai).toMatchObject({ usedToday: asked.filter(({ provider }) => provider === 'google').length, elsewhere: false });
     // Both jobs were tried, with their own model only. The cloud one wrote nothing but the picture it was allowed to.
     expect(asked.filter(({ provider }) => provider === 'ollama').length).toBeGreaterThanOrEqual(2);
     expect(asked.filter(({ provider, system }) => provider !== 'ollama' && !system.includes('picture of one person'))).toEqual([]);
@@ -181,8 +195,11 @@ describe('the model Lumen leaves out', () => {
     expect(local.filter((path) => /chat|generate|completions/.test(path))).toEqual([]);
   }, 20_000);
 
-  test('is known by other spellings, and no other model is meant', () => {
-    expect(['L\u00f3yal Puli', 'loyal-30b-puli', 'someone/LOYAL_PULI-gguf'].map((name) => isLeftOut(name))).toEqual([true, true, true]);
+  test('is known by other spellings, no other model is meant, and it is no choice, so one press also uses the first model', () => {
+    const names = ['L\u00f3yal Puli', 'loyal-30b-puli', 'someone/LOYAL_PULI-gguf', 'someone/loyal-oak-puli:7b'];
+    expect(names.map((name) => isLeftOut(name))).toEqual([true, true, true, true]);
+    const press = (model: string) => firstModel({ 'default.generate.provider': 'ollama', 'default.generate.model': model });
+    expect([...names, 'someone/oak:7b'].map(press)).toEqual([true, true, true, true, false]);
     expect(['loyal:7b', 'puli-7b', 'royal-puli'].map((name) => isLeftOut(name))).toEqual([false, false, false]);
   });
 });

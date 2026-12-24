@@ -6,6 +6,7 @@ import { endCloudChoice } from './embeddings/cloud-choice';
 import { cloudProvider } from './embeddings/cloud-models';
 import { GEMMA } from './embeddings/gemma-config';
 import { EMBEDDING_PROVIDERS } from './embeddings/config';
+import { OPENING_SETTING } from './generate/opening';
 import { LumenError } from './errors';
 import { NO_MODEL } from './local-ai/catalog';
 import { DEFAULT_RETENTION_DAYS } from './logs/logger';
@@ -30,6 +31,7 @@ const definitions = {
   'embeddings.provider': { initial: standalone ? 'off' : 'builtin', valid: (value: unknown) => (!standalone || value !== 'builtin') && EMBEDDING_PROVIDERS.some((item) => item === value) },
   'embeddings.model': { initial: '', valid: (value: unknown) => typeof value === 'string' && optionalName(value) },
   [PAGE_SETTING]: { initial: true, valid: boolean },
+  [OPENING_SETTING]: { initial: true, valid: boolean },
   'ui.density': { initial: 'comfortable', valid: (value: unknown) => value === 'comfortable' || value === 'compact' },
   'updates.channel': { initial: 'main', valid: (value: unknown) => value === 'main' },
   'updates.autoCheck': { initial: false, valid: boolean },

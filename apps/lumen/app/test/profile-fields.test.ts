@@ -326,9 +326,11 @@ describe('what comes back from an older version or from a deletion', () => {
     app.store.updateRecord(id, { ...get(id), relationship: 'other' });
     await change(choices((all) => all.filter((option) => option !== 'client')));
     app.db.query("UPDATE records SET data = json_set(data, '$.relationship', ?) WHERE id = ?").run(value, id);
-    expect(await outcome(() => call('PUT', `${PATH}/${id}`, { my_role: 'Adviser' }))).not.toBe('worked');
+    // The other fields can be saved before that too, and the value stays as it is.
+    expect(await outcome(() => call('PUT', `${PATH}/${id}`, { my_role: 'Adviser' }))).toBe('worked');
+    expect(get(id)).toMatchObject({ relationship: value, my_role: 'Adviser' });
     reopen();
-    expect(get(id)).toMatchObject({ relationship, ...more });
+    expect(get(id)).toMatchObject({ relationship, my_role: 'Adviser', ...more });
     expect(said().includes('client')).toBe(value === 'client');
     expect(said()).not.toContain('Sponsor');
     expect(await relations()).toEqual([['Harbor Trams', relationship]]);

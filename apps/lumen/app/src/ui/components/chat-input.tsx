@@ -2,11 +2,13 @@ import { FileText } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
 import { Textarea } from '@tuturuuu/ui/textarea';
-import { useLayoutEffect, useRef, type RefObject } from 'react';
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { type ChatFile, pastedFiles } from '../chat-files';
 import { useI18n } from '../i18n';
 import { becomesFile, filesFromText, PasteSteps } from '../lib/long-paste';
+import { newCommand } from '../lib/new-chat';
 import { followTyping } from '../lib/typed-text';
+import { CommandMenu, commandsFor } from './chat-commands';
 import { tooMany } from './conversation-text';
 
 function resize(input: HTMLTextAreaElement) {
@@ -14,7 +16,7 @@ function resize(input: HTMLTextAreaElement) {
   input.style.height = input.scrollHeight + 'px';
 }
 
-export function ChatInput({ ref, formId, value, room, files, followUp, label, onChange, onWrite, onFiles, onSend, onEscape }: {
+export function ChatInput({ ref, formId, value, room, files, followUp, label, onChange, onWrite, onFiles, onSend, onNew, onEscape }: {
   ref: RefObject<HTMLTextAreaElement | null>;
   formId: string;
   value: string;
@@ -31,6 +33,8 @@ export function ChatInput({ ref, formId, value, room, files, followUp, label, on
   /** Files in the clipboard, when they are meant and not its text. */
   onFiles?: (files: File[]) => void;
   onSend: () => void;
+  /** `/new`: a new chat, with these words as its first question when there are some. */
+  onNew: (words: string) => void;
   /** Leaves a reply or an edit; absent when there is neither. */
   onEscape?: () => void;
 }) {
@@ -39,6 +43,12 @@ export function ChatInput({ ref, formId, value, room, files, followUp, label, on
   const steps = useRef(new PasteSteps());
   /** Words of this field on their way to another place in it. */
   const moving = useRef(false);
+  /** Escape puts the menu away until the box is empty again. */
+  const [away, setAway] = useState(false);
+  const [chosen, setChosen] = useState(0);
+  const commands = away ? [] : commandsFor(value);
+  const marked = Math.min(chosen, commands.length - 1);
+  const run = () => { onNew(''); ref.current?.focus(); };
   const over = tooMany(value, room);
   /** The words in the box stay as they are, and a text is taken whole or not at all. */
   const toFile = (text: string, after = value) => {
@@ -76,13 +86,18 @@ export function ChatInput({ ref, formId, value, room, files, followUp, label, on
   return (
     <form id={formId} noValidate onSubmit={(event) => {
       event.preventDefault();
-      onSend();
+      const words = newCommand(value);
+      if (words === undefined) onSend();
+      else onNew(words);
     }}>
-      <Textarea ref={ref} value={value} rows={1} aria-invalid={over > 0 || undefined} aria-describedby={over ? `${formId}-over` : undefined} data-own-escape={onEscape ? '' : undefined} aria-label={label ?? t('chat.question')}
+      {commands.length > 0 && <CommandMenu id={`${formId}-commands`} commands={commands} marked={marked} onChoose={run} />}
+      <Textarea ref={ref} value={value} rows={1} aria-invalid={over > 0 || undefined} aria-describedby={over ? `${formId}-over` : undefined} data-own-escape={onEscape || commands.length ? '' : undefined}
+        aria-autocomplete="list" aria-controls={commands.length ? `${formId}-commands` : undefined} aria-activedescendant={commands.length ? `${formId}-commands-${marked}` : undefined} aria-label={label ?? t('chat.question')}
         className="max-h-[25dvh] min-h-10 resize-none overflow-y-auto border-0 bg-transparent px-3 py-2 text-base leading-6 shadow-none focus-visible:ring-0 md:text-base dark:bg-transparent"
         placeholder={label ?? t(followUp ? 'chat.followUp' : 'chat.question')}
         onChange={(event) => {
           followTyping(value, event.target.value, (event.nativeEvent as InputEvent).inputType);
+          if (!event.target.value) { setAway(false); setChosen(0); }
           onChange(event.target.value);
         }}
         onPaste={(event) => {
@@ -100,6 +115,17 @@ export function ChatInput({ ref, formId, value, room, files, followUp, label, on
         onCompositionStart={() => { composing.current = true; }}
         onCompositionEnd={() => { composing.current = false; }}
         onKeyDown={(event) => {
+          if (commands.length && !composing.current && !event.nativeEvent.isComposing && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey) {
+            const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+            if (step || ['Escape', 'Tab', 'Enter'].includes(event.key)) {
+              event.preventDefault();
+              if (step) setChosen((marked + step + commands.length) % commands.length);
+              else if (event.key === 'Escape') setAway(true);
+              else if (event.key === 'Tab') onChange(`${commands[marked]!.name} `);
+              else if (!event.repeat) run();
+              return;
+            }
+          }
           if (event.key === 'Escape' && onEscape && !composing.current && !event.nativeEvent.isComposing) {
             event.preventDefault();
             onEscape();

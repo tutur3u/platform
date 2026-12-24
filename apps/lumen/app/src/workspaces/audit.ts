@@ -8,7 +8,7 @@ import type { Preferences } from '../preferences';
 const ACTION = 'PATCH /api/preferences';
 /** Kept with the preferences, but only where someone was or what a page remembers, not something they chose. */
 const REMEMBERED = new Set(['lumen.lastChat', 'lumen.askChanged', 'lumen.chatReturn', 'lumen.chat.removed', 'lumen.conversation.viewed',
-  'lumen.guidanceFolded', 'lumen.populate.runs', 'lumen.bubble.size', 'lumen.builds.looked', 'lumen.builds.told', 'lumen.builds.waited', 'lumen.voice.micNoted']);
+  'lumen.guidanceFolded', 'lumen.questionOffer', 'lumen.homeQuestionsFolded', 'lumen.populate.runs', 'lumen.bubble.size', 'lumen.builds.looked', 'lumen.builds.told', 'lumen.builds.waited', 'lumen.voice.micNoted']);
 /** Every setting that is recorded by its name. A new one belongs here, or in the list above. */
 const CHOSEN = new Set(['lumen.betterModel', 'lumen.calendar.mode', 'lumen.classicPalette', 'lumen.conversation', 'lumen.design', 'lumen.embeddingOffer',
   'lumen.entryViews', 'lumen.experiments', 'lumen.explorerViews', 'lumen.graph.layout', 'lumen.graph.suggested', 'lumen.graph.views', 'lumen.hiddenTabs',

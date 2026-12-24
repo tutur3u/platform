@@ -120,7 +120,7 @@ test('it is found among thousands of newer turns, quickly', async () => {
         .run(`turn-${n}`, id, n % 20 + 1, `What about crate ${n}?`, `Crate ${n} is in the shed. ${'It was counted on Monday. '.repeat(20)}`, Date.now() + n);
     }
   })();
-  const { ms, result: found } = await quickest(() => olderChats(app.store, { question: 'Where is the spare lantern key?' }, 'none', recordAccess(app.store, { scope: { kind: 'all' }, links: true })));
+  const { ms, result: found } = await quickest(() => olderChats(app.store, { question: 'Where is the spare lantern key?' }, 'none', recordAccess(app.store, { scope: { kind: 'all' }, links: 'all' })));
   expect(ms).toBeLessThan(3_000);
   expect(found.chats).toEqual([{ chat, turn }]);
 });

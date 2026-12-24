@@ -1,0 +1,59 @@
+/* The commands of the question box stand right over it, in the window and on the Chat page. */
+.chat-window-write,
+.chat-composer {
+  position: relative;
+}
+
+.chat-commands {
+  position: absolute;
+  inset-inline: 0.375rem;
+  bottom: calc(100% + 0.25rem);
+  z-index: 5;
+  max-width: 28rem;
+  padding: 0.25rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  font-size: 0.875rem;
+  box-shadow: 0 8px 24px color-mix(in oklab, black 18%, transparent);
+}
+
+.chat-commands [role="option"] {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.75rem;
+  padding: 0.375rem 0.625rem;
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+.chat-commands svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  color: var(--muted-foreground);
+}
+
+.chat-commands-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-commands strong {
+  margin-inline-end: 0.375rem;
+  font-weight: 600;
+}
+
+.chat-commands small {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+.chat-commands kbd {
+  flex: none;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}

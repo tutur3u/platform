@@ -34,7 +34,7 @@ async function show(what: 'page' | 'window') {
   let told = () => {};
   const Page = () => {
     const now = useSyncExternalStore((notify) => { told = notify; return () => {}; }, () => detail);
-    return createElement(ChatThreadView, { key: now.thread.id, detail: now, onRemoved: () => {} });
+    return createElement(ChatThreadView, { key: now.thread.id, detail: now });
   };
   const routes = router.createRouter({ routeTree: router.createRootRoute({ component: what === 'page' ? Page : CaptureBubble }), history: router.createMemoryHistory() });
   const root = doc.getElementById('root')!;
@@ -155,6 +155,24 @@ test('after a dialog or a picker the cursor is in the box, but a menu in a messa
   expect(await close(menu, button)).toBe(false);
 });
 
+test('after a source is read the cursor is on what opened it, or in the box when that is gone', async () => {
+  const { draw, box, root, button } = await show('page');
+  draw();
+  await ready(root);
+  await eventually(() => keys.active === box());
+  const read = async (back: Element | null) => {
+    keys.active = null;
+    const layer = add('<div role="dialog" data-state="open" data-record-frame="dialog" data-record-over data-test-layer></div>');
+    await rest();
+    layer.remove();
+    keys.active = back;
+    await rest(60);
+    return keys.active;
+  };
+  expect(await read(button)).toBe(button);
+  expect(await read(null)).toBe(box());
+});
+
 test('the small window has the cursor each time it is asked for, and leaves it to the page after a dialog there', async () => {
   const { draw, box, root, button, bubble } = await show('window');
   draw();
@@ -174,4 +192,23 @@ test('the small window has the cursor each time it is asked for, and leaves it t
   await eventually(() => Boolean(box()));
   await rest(60);
   expect(keys.active).not.toBe(box());
+});
+
+test('F2 turns the name above the open chat into a field, unless something lies over the page', async () => {
+  const { draw, box, root } = await show('page');
+  draw();
+  await ready(root);
+  const field = () => root.querySelector('input[aria-label="Chat name"]');
+  let held = 0;
+  const press = (more = {}) => type('F2', box(), { preventDefault() { held++; }, ...more });
+  const layer = add('<div role="dialog" data-state="open" data-test-layer=""></div>');
+  press();
+  layer.remove();
+  press({ shiftKey: true });
+  await rest();
+  expect(field()).toBeNull();
+  press();
+  await eventually(() => Boolean(field()));
+  expect(held).toBe(1);
+  expect((field() as HTMLInputElement).value).toBe('Lantern workshop');
 });

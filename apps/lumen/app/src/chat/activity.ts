@@ -1,6 +1,6 @@
 import { liveText } from '../llm/live-text';
 import { redactStoredText } from '../secrets/redact';
-import type { ActivityNow, ActivityStep, ChatActivity, ThinkingKind, ThinkingMode } from './types';
+import type { ActivityNow, ActivityStep, ChatActivity, LookupStep, ThinkingKind, ThinkingMode } from './types';
 
 /** The most thinking kept with an answer. A model on this computer can write far more than anyone reads. */
 export const THINKING_LIMIT = 8_000;
@@ -8,12 +8,20 @@ export const THINKING_LIMIT = 8_000;
 /** Keep the execution record structured. Provider messages, prompts and tool arguments never enter it. */
 export function trackActivity(mode: ThinkingMode, publish: (step: ActivityStep) => void,
   think?: (text: string, kind: ThinkingKind) => void, now = Date.now, tell: (now: ActivityNow) => void = () => {}) {
-  const activity: ChatActivity = { mode, steps: [] };
+  const activity: ChatActivity = { mode, steps: [], bubbles: true };
   const started = now();
   function mark(kind: ActivityStep['kind'], count?: number, of?: number) {
     const step = { kind, elapsedMs: Math.max(0, now() - started), count, of };
     activity.steps.push(step);
     publish(step);
+  }
+  /** What was searched for goes to the page and not into the record. */
+  function lookup({ words, ...kept }: LookupStep, count?: number) {
+    const step: ActivityStep = { kind: 'search', elapsedMs: Math.max(0, now() - started), count, lookup: kept };
+    // It wrote the answer only after the last of them.
+    const writing = activity.steps.filter(({ kind }) => kind === 'answer').map((item) => ({ ...item, elapsedMs: step.elapsedMs }));
+    activity.steps = [...activity.steps.filter(({ kind }) => kind !== 'answer'), step, ...writing];
+    publish(words ? { ...step, lookup: { ...kept, words } } : step);
   }
   /** Where the records of an answer are. Said to the page only, as the record keeps the number of all. */
   function places(records: readonly { collectionId: string }[]) {
@@ -51,11 +59,13 @@ export function trackActivity(mode: ThinkingMode, publish: (step: ActivityStep) 
   }
   /** Visible words arrived, so the model stopped thinking about how to begin. */
   function answering() { word ??= now(); }
+  /** Those words only led to a lookup, so it goes on thinking. */
+  function again() { word = undefined; }
   /** The answer is complete. A word the limit cut in two is left out, because it could be part of a secret. */
   function answered() {
     if (!thought) return;
     if (thought.left) thought.live.end();
     if (activity.thinking) activity.thinking.ms = Math.max(0, (word ?? now()) - thought.began);
   }
-  return { activity, mark, tell, places, summary, thinking, answering, answered };
+  return { activity, mark, lookup, tell, places, summary, thinking, answering, again, answered };
 }

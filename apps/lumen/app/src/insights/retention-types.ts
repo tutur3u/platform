@@ -20,4 +20,8 @@ export interface RetentionPreview {
   keep: RetentionChoice;
   remove: number;
   bytes: number;
+  /** The names of those chats among them that somebody pinned, renamed or archived. */
+  marked?: string[];
+  /** Changes saved from chats that could not be taken back after it. */
+  undo?: number;
 }

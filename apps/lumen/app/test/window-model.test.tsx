@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from 'bun:test';
 import type { QueryClient } from '@tanstack/react-query';
+import { type AskChoice, stillChosen } from '../src/generate/chosen-model';
 import { isPreference } from '../src/preference-key';
 import { keptChoice, windowModel } from '../src/ui/lib/window-model';
 import { onPreferenceChange, writePreference } from '../src/ui/preferences';
@@ -19,6 +20,8 @@ const answered = async () => Response.json({ values });
 let settings: () => Promise<Response> = answered;
 let local = ollama('running', 'small');
 let out: { path: string; provider?: string; model?: string; chosen?: object }[] = [];
+/** The questions that Lumen passed on to a model. */
+let asked: { provider?: string; model?: string }[] = [];
 /** What Lumen says to a question. */
 let reply: () => Response = () => Response.json({ error: 'not_found' }, { status: 404 });
 
@@ -45,7 +48,7 @@ async function open() {
     import('react-dom/client'), import('@tanstack/react-query'), import('@tanstack/react-router'), import('../src/ui/components/capture-bubble'),
     import('../src/ui/i18n'), import('@tuturuuu/ui/tooltip'), import('../src/ui/bubble'),
   ]);
-  out = [];
+  out = []; asked = [];
   const client: QueryClient = new query.QueryClient({ defaultOptions: { queries: { retry: false } } });
   const routes = router.createRouter({ routeTree: router.createRootRoute({ component: CaptureBubble }), history: router.createMemoryHistory() });
   const element = page.document.getElementById('root')!;
@@ -74,18 +77,30 @@ async function open() {
     },
     refused: () => eventually(() => Boolean(find('[role="alert"]'))),
     saved: () => client.invalidateQueries({ queryKey: ['settings'] }),
-    /** Another chat is being answered, so the next question waits until this is called. */
+    /** Lumen is answering another chat, so the next question waits there until this is called. Then the choice is checked with its own rule. */
     async busy() {
+      const { chatSession } = await import('../src/ui/components/conversation-session');
       let free!: () => void;
       const gate = new Promise<void>((resolve) => { free = resolve; });
-      const { chatSession } = await import('../src/ui/components/conversation-session');
-      const other = chatSession(crypto.randomUUID()).send(client, {
-        question: 'Other?', provider: 'openai', model: 'x', thinking: 'standard', locale: 'en',
-        observed: { scope: { kind: 'all' }, studio: [], latest: null } as never, from: { kind: 'turn' },
-      }, { stream: (async () => { await gate; throw new Error('ended'); }) as never, pause: async () => {} });
+      const before = reply;
+      reply = () => {
+        const { chosen, provider, model } = out.findLast((item) => item.path.endsWith('/send'))!;
+        const say = (event: object) => new TextEncoder().encode(`${JSON.stringify(event)}\n`);
+        return new Response(new ReadableStream({ async start(controller) {
+          controller.enqueue(say({ type: 'waiting', waiting: true }));
+          await gate;
+          const now = () => ({ provider: values['default.ask.provider'], model: values['default.ask.model'] });
+          try {
+            stillChosen({ now, seen: chosen as AskChoice, none: 'suggest_no_model' }, { provider: provider!, model: model!, defaultModel: `${provider}-default` })();
+            asked.push({ provider, model });
+            controller.enqueue(say({ type: 'error', code: 'generation_failed' }));
+          } catch (error) { controller.enqueue(say({ type: 'error', code: (error as { code: string }).code })); }
+          controller.close();
+        } }));
+      };
       return {
         waiting: () => eventually(() => chatSession(id).read().waiting === true),
-        async free() { free(); await other; await rest(300); },
+        async free() { free(); await rest(300); reply = before; },
       };
     },
   };
@@ -206,7 +221,7 @@ test('Ask set to None takes back a model picked in the window, until one is pick
   await eventually(() => sends().length === 1);
   expect(sends()).toEqual([{ provider: 'openai', model: 'openai-default' }]);
   // Lumen goes on from this once it has the key.
-  expect(out.at(-1)!.chosen).toEqual({ provider: 'off', model: null, follows: true });
+  expect(out.find((item) => item.path.endsWith('/send'))!.chosen).toEqual({ provider: 'off', model: null, follows: true });
   expect(shared.filter((item) => item.startsWith('lumen.askChanged ')).length).toBe(1);
   expect(shared.join()).not.toContain('openai-default');
   onPreferenceChange(undefined);
@@ -312,7 +327,7 @@ test('a pick made after Ask was changed elsewhere counts, though the window had 
 }, 60_000);
 
 for (const [name, next, says] of [
-  ['None', ask('off'), 'No model is chosen any more'], ['another model', ask('openai', 'second'), 'Another model was chosen'], ['"Not chosen yet"', ask(), 'No model is chosen any more'],
+  ['None', ask('off'), 'Choose a model for questions'], ['another model', ask('openai', 'second'), 'The model was changed in the meantime'], ['"Not chosen yet"', ask(), 'Choose a model for questions'],
 ] as const) test(`${name} saved while the window's question waits: it is not sent, stays, and goes only when asked again`, async () => {
   values = ask('openai', 'first');
   const window = await open();
@@ -324,16 +339,17 @@ for (const [name, next, says] of [
   await other.free();
   await window.refused();
   await rest(300);
-  expect(sends()).toEqual([]);
+  expect(asked).toEqual([]);
   expect(window.text()).toContain('What is due this week?');
   expect(window.find('[role="alert"]')!.textContent).toContain(says);
   values = ask('openai', 'third');
   await window.saved();
   await eventually(() => window.head() === 'third');
-  expect(sends()).toEqual([]);
+  // Another choice sends nothing by itself.
+  expect(sends()).toEqual([{ provider: 'openai', model: 'first' }]);
   window.again();
-  await eventually(() => sends().length === 1);
-  expect(sends()).toEqual([{ provider: 'openai', model: 'third' }]);
+  await eventually(() => sends().length === 2);
+  expect(sends()[1]).toEqual({ provider: 'openai', model: 'third' });
 }, 60_000);
 
 test('None saved between two tries stops the window from trying again', async () => {

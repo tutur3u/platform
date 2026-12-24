@@ -34,10 +34,15 @@ export function useSamplePack() {
   return useQuery({ ...samplesQuery, enabled: Boolean(here) }).data?.packs.find(({ id }) => id === here?.sample);
 }
 
-/** Its questions, those in the language of the interface first. */
+/** The questions of the pack in this window, in the language of the interface where it has any. Empty outside of a sample project, and undefined until that is known. */
 export function useSampleQuestions(language: 'en' | 'vi') {
-  const questions = useSamplePack()?.questions ?? [];
-  return questions.toSorted((a, b) => Number(b.language === language) - Number(a.language === language));
+  const projects = useQuery(workspacesQuery);
+  const { here } = useSampleHere();
+  const packs = useQuery({ ...samplesQuery, enabled: Boolean(here) });
+  if (projects.isPending || (here && packs.isPending)) return undefined;
+  const questions = packs.data?.packs.find(({ id }) => id === here?.sample)?.questions ?? [];
+  const own = questions.filter((question) => question.language === language);
+  return own.length ? own : questions;
 }
 
 const WAIT = 2_500;
@@ -47,6 +52,19 @@ export const sampleFilesQuery = (id: string, wait = WAIT) => queryOptions({
   refetchInterval: ({ state }) => state.data?.files.some(({ waiting }) => waiting) ? wait : false,
 });
 export const sampleTable = (id: string, path: string) => address(id, 'table', path);
+
+const ABOUT = 'lumen-sample-about';
+/** The chat about a record begins in its own project, so the address of the other project takes the record along. */
+export function leaveAbout(project: string, record: string) {
+  try { sessionStorage.setItem(ABOUT, JSON.stringify([project, record])); } catch { /* Then the record opens without the chat. */ }
+}
+export function takeAbout(project: string): string | undefined {
+  try {
+    const [to, record] = JSON.parse(sessionStorage.getItem(ABOUT) ?? '[]') as unknown[];
+    sessionStorage.removeItem(ABOUT);
+    return to === project && typeof record === 'string' ? record : undefined;
+  } catch { return undefined; }
+}
 
 /** Lumen can find out while somebody looks at a file that the files are damaged or gone. The list is asked again then, and says so. */
 export function usePackGone(open: boolean) {

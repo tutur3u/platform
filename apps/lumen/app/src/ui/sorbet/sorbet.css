@@ -113,13 +113,13 @@
 
   /* Motion and touch metrics; sorbet-tokens.json is the shared contract. */
   --sorbet-duration-instant: 80ms;
-  --sorbet-duration-fast: 120ms;
-  --sorbet-duration-base: 180ms;
-  --sorbet-duration-slow: 280ms;
-  --sorbet-duration-sheet: 320ms;
-  --sorbet-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --sorbet-duration-fast: var(--motion-fast);
+  --sorbet-duration-base: var(--motion-base);
+  --sorbet-duration-slow: var(--motion-slow);
+  --sorbet-duration-sheet: var(--motion-slow);
+  --sorbet-ease-standard: var(--motion-in);
   --sorbet-ease-emphasized: cubic-bezier(0.3, 0, 0, 1);
-  --sorbet-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --sorbet-ease-exit: var(--motion-out);
   --sorbet-skeleton-pulse: 1400ms;
 
   --sorbet-touch-target: 44px;

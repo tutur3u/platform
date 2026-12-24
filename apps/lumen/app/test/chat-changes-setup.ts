@@ -10,7 +10,9 @@ import { RelationshipStore } from '../src/db/relationships';
 import { Store } from '../src/db/store';
 import { Facts } from '../src/facts/service';
 import { type ModelSetting, stillChosen } from '../src/generate/chosen-model';
+import type { Hold } from '../src/generate/counted';
 import { LearningService } from '../src/learning/service';
+import type { ChatPlans } from '../src/plan-card/service';
 import { ModelCatalog } from '../src/model-catalog/service';
 import { UsageStore } from '../src/usage/service';
 import { temporaryHome } from './helpers';
@@ -24,11 +26,15 @@ export function changesSetup() {
   const store = new Store(openDatabase(':memory:'));
   const chats = new ChatStore(store, new UsageStore(store.db, new ModelCatalog(temp.home)));
   const relationships = new RelationshipStore(store.db, store.links);
-  type Request = { system: string; prompt: string; provider: string; model: string; setting: ModelSetting; kept: () => void };
+  type Request = { system: string; prompt: string; provider: string; model: string; setting: ModelSetting; kept: () => void; hold?: Hold; format?: { name: string } };
   const requests: Request[] = [];
   const replies: Reply[] = [];
+  /** The request for datasets and fields is one of its own. Without a reply here, the message wants none. */
+  const setups = { requests: [] as Request[], replies: [] as object[] };
   /** What happens between asking and sending, such as a wait for the saved key. */
   const waiting: { work?: () => void } = {};
+  /** What one request can cost at most, and what it does cost. */
+  const costs = { most: 0.01 as number | null, real: 0.002 };
   /** Milliseconds that the service's clock is ahead. */
   const clock = { ahead: 0 };
   const generation = {
@@ -38,13 +44,20 @@ export function changesSetup() {
       // As in the real one: both are looked at right before the words leave.
       stillChosen(setting, { provider, model, defaultModel: 'small' })();
       kept();
+      request.hold?.(costs.most)(costs.real);
+      if (request.format?.name === 'chat_setup') {
+        setups.requests.push(request);
+        return { text: JSON.stringify(setups.replies.shift() ?? { asks: false, rest: false, steps: [] }), model: request.model, usage: undefined };
+      }
       requests.push(request);
       const reply = replies.shift() ?? {};
       const text = typeof reply === 'function' ? await reply() : typeof reply === 'string' ? reply : JSON.stringify({ message: 'request', agrees: false, changes: [], ...reply });
       return { text, model: request.model, usage: undefined };
     },
   };
-  const make = () => new ChatChanges(store, relationships, generation as never, undefined, () => Date.now() + clock.ahead, 1);
+  /** What the activity is told about changes that were saved without a press. */
+  const told: [string, string][] = [];
+  const make = (plans?: ChatPlans, isPrivate = false) => new ChatChanges(store, relationships, generation as never, undefined, () => Date.now() + clock.ahead, 1, plans, (action, id) => { told.push([action, id]); }, isPrivate);
   const changes = make();
   const places = store.createCollection({ name: 'Places', fields: [{ key: 'name', label: 'Name', type: 'text' }, { key: 'city', label: 'City', type: 'text' }] }).id;
   const contact = (name: string, data: object = {}) => store.createRecords('default-contacts', [{ name, ...data }])[0]!.id;
@@ -77,7 +90,7 @@ export function changesSetup() {
   const saved = async (thread: string, question: string, reply: Reply, body?: object) => { const turn = await send(thread, question, reply); act(thread, 'apply', body, items(thread).length - 1); return turn; };
   const versions = (id: string) => new HistoryStore(store).list(id).versions;
   const everything = () => JSON.stringify(['records', 'record_versions', 'record_relationships', 'facts', 'links'].map((table) => store.db.query(`SELECT * FROM ${table} ORDER BY rowid`).all()));
-  return { temp, store, chats, relationships, changes, make, requests, replies, waiting, clock, places, contact, place, chat, append, send, saved, items, act, press, pressAll, versions, everything,
+  return { temp, store, chats, relationships, changes, make, told, requests, replies, setups, waiting, costs, clock, places, contact, place, chat, append, send, saved, items, act, press, pressAll, versions, everything,
     data: (id: string) => store.getRecord(id).data, facts: new Facts(store), learning: new LearningService(store, relationships), timeline: new RecordTimelines(store),
     close: () => { changes.close(); store.db.close(); temp.cleanup(); } };
 }

@@ -1,5 +1,6 @@
 import { getHotkeyManager } from '@tanstack/react-hotkeys';
 import { type RefObject, useEffect, useLayoutEffect, useRef } from 'react';
+import { useRouterState } from '@tanstack/react-router';
 import { flushSync } from 'react-dom';
 import { strayLetter, writeHere } from './chat-keyboard';
 import { closeBubble, isLarge, type LargeFrom, questionBox, setLarge } from './bubble';
@@ -180,6 +181,9 @@ export function useLargeChat(section: RefObject<HTMLElement | null>, large: Larg
 
   return { leave, close, shrink, escape: () => { if (!latest.current.inside()) latest.current.leave(); } };
 }
+
+/** Which page is shown. Settings open over it. */
+export const usePlace = () => useRouterState({ select: ({ location: { pathname, search } }) => JSON.stringify([pathname, { ...search, settingsTab: undefined, settingsPart: undefined }]) });
 
 /** Leads somewhere else, so the page there is not covered. The chat stays open in its corner. */
 export function useSmallAfterMove(place: string, large: LargeFrom | undefined) {

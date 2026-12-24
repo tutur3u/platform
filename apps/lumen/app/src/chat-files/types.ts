@@ -1,4 +1,5 @@
 import { DOCX, OLD_OFFICE, PPTX, XLSX } from '../data/office-types';
+import { isMediaName, mediaMime } from './media';
 
 /** What one question takes, and what is drawn. Each limit is named when it is reached. */
 export const FILE_LIMITS = {
@@ -11,7 +12,7 @@ export const FILE_LIMITS = {
   side: 16_384,
 } as const;
 
-export type FileKind = 'picture' | 'pdf' | 'word' | 'sheet' | 'slides' | 'text';
+export type FileKind = 'picture' | 'pdf' | 'word' | 'sheet' | 'slides' | 'text' | 'audio' | 'video';
 export interface FileType { kind: FileKind; mime: string }
 
 /** The original of a record, as a preview needs it. */
@@ -34,7 +35,8 @@ export interface Original {
 }
 
 /** `existed`: the same file was in Library before, so taking this back must not delete it. */
-export interface AddedOriginal { original: Original; cut: boolean; existed: boolean }
+/** `older`: it was there already, and its text was read by an older version that got something else out of it. `final`: reading it again could not be undone, or only in part. */
+export interface AddedOriginal { original: Original; cut: boolean; existed: boolean; older?: true; final?: true }
 
 export type FileProblem = 'files.tooBig' | 'files.empty' | 'files.unknown' | 'files.old' | 'files.damaged' | 'files.pixels' | 'files.zip';
 
@@ -130,6 +132,9 @@ export function typeOfFile(name: string, bytes: Uint8Array): FileType | FileProb
   const picture = pictureMime(bytes);
   if (picture) return pictureProblem(bytes) ?? { kind: 'picture', mime: picture };
   if (PICTURES.has(extension)) return 'files.damaged';
+  const media = mediaMime(extension, bytes);
+  if (media) return { kind: media.startsWith('audio/') ? 'audio' : 'video', mime: media };
+  if (isMediaName(extension)) return 'files.damaged';
   if (is(bytes, 0, '%PDF-')) return { kind: 'pdf', mime: 'application/pdf' };
   if (extension === 'pdf') return 'files.damaged';
   if (extension === 'zip') return 'files.zip';
@@ -140,6 +145,12 @@ export function typeOfFile(name: string, bytes: Uint8Array): FileType | FileProb
   if (!text) return 'files.unknown';
   // A program under the name of a text.
   return bytes.subarray(0, 8_192).includes(0) ? 'files.damaged' : { kind: 'text', mime: text };
+}
+
+/** Whether a file of this name and size can be kept, before it is opened. Its first bytes still decide. */
+export function taken(name: string, size: number) {
+  const extension = extensionOf(name);
+  return size > 0 && size <= FILE_LIMITS.bytes && (extension === 'pdf' || PICTURES.has(extension) || Object.hasOwn(OFFICE, extension) || Object.hasOwn(TEXT, extension));
 }
 
 /** A name without folders, control characters or marks that turn the direction of the text around, which can hide an ending. */
@@ -155,14 +166,30 @@ export type Use = 'answer' | 'search' | 'reading';
 export interface Receiver { label: string; place: 'network' | 'cloud'; uses: Use[] }
 /** `text`: the words in the file. `saved`: a picture that is in Library already, with the text kept there. `name`: nothing but its name. */
 export type Part = 'text' | 'saved' | 'name';
-/** Which model looks at the pictures of a question, and where it runs. The browser sends back what the person read, and the server checks it. */
-export interface PicturesTo { provider: string; model: string; place: 'device' | 'network' | 'cloud' }
+/** What some models take as the file itself, besides pictures. */
+export const NATIVE = ['pdf', 'audio', 'video'] as const;
+export type Native = (typeof NATIVE)[number];
+/**
+ * Which model looks at the pictures of a question, what else it takes as the file itself, and where it runs. The browser
+ * sends back what the person read, and the server checks it.
+ */
+export interface PicturesTo { provider: string; model: string; place: 'device' | 'network' | 'cloud'; takes?: Native[] }
+/**
+ * What Send gives back of it. `whole`: the records of the files that the person was told go themselves. No other file does.
+ * `originals`: by record, the very file that was attached. If the record stands for another one by then, nothing is sent.
+ */
+export interface PicturesTold extends Omit<PicturesTo, 'takes'> { whole?: string[]; originals?: Record<string, string> }
 export interface Goes {
   /** Everybody outside this computer who gets it. Empty when it stays here. */
   receivers: Receiver[];
-  files: { picture: boolean; part: Part }[];
-  /** Absent when no picture is among them, or the model that answers cannot look at one. */
+  /** `native`: a file that some models take as it is, and whether the one that answers gets it so. */
+  files: { picture: boolean; part: Part; native?: { kind: Native; goes: boolean } }[];
+  /** A model with a saved key that would take the files this one cannot. */
+  other?: string;
+  /** Absent when nothing is among them that goes as the file itself, or the model that answers cannot look at a picture. */
   pictures?: PicturesTo;
+  /** By record, the original this was said about. */
+  originals?: Record<string, string>;
   /** Whether the words in a picture can be read on this computer. */
   reads: boolean;
 }

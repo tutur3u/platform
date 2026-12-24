@@ -134,7 +134,7 @@ test('with older chats on, what both chats have counts once, and a chat does not
   const at = await crew('cloud', true);
   const next = at.copy(at.chat, 1);
   at.chats.update(next, { title: 'Phone of Bram Oake' });
-  const find = (thread: string) => olderChats(at.store, { question: 'Which phone does Ines Vale have, and is she allergic to walnuts?' }, thread, recordAccess(at.store, { scope: { kind: 'all' }, links: true }));
+  const find = (thread: string) => olderChats(at.store, { question: 'Which phone does Ines Vale have, and is she allergic to walnuts?' }, thread, recordAccess(at.store, { scope: { kind: 'all' }, links: 'all' }));
   const first = at.chats.turns(at.chat).map(({ id }) => id);
   const found = find('none');
   expect(found.chats.length).toBeGreaterThan(0);

@@ -16,7 +16,7 @@ interface Old { id: string; version: number; made: number; gone: number; values:
 interface Row { id: string; version: number; made: number; gone: number; fields: string; data: string | null; facts: string }
 
 /** The days a text names in words, such as 3 May, in any year. */
-export const daysIn = (text: string, at: number) => periodsIn(text, at).flatMap(({ from, until }) => from && from === until ? [dayWord(from)] : []);
+export const daysIn = (text: string, at: number) => periodsIn(text, at, true).flatMap(({ from, until }) => from && from === until ? [dayWord(from)] : []);
 
 /** A value, and the long numbers in it. A day counts however it is written. */
 function valuesIn(text: string, title: boolean): Value[] {

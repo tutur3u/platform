@@ -2,14 +2,16 @@ import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useMemo } from 'react';
 import { csvTable } from '../../../previews/csv';
 import { useI18n } from '../../i18n';
+import { useLate } from '../../lib/late';
 import { tableQuery } from '../../previews-api';
 import { TableView } from './table-view';
 
 /** The tables of a file as the service reads them. */
-export function SavedTable({ address, name, words }: { address: string; name: string; /** Shown instead when they cannot be read. */ words: ReactNode }) {
+export function SavedTable({ address, name, words, finder }: { address: string; name: string; /** Its file can be shown in Finder. */ finder?: boolean; /** Shown instead when they cannot be read. */ words: ReactNode }) {
   const table = useQuery(tableQuery(address));
-  if (table.isPending) return <div className="file-stage" />;
-  return table.data ? <TableView table={table.data} name={name} /> : words;
+  const late = useLate(table.isPending);
+  if (table.isPending && !(late && words)) return <div className="file-stage" />;
+  return table.data ? <TableView table={table.data} name={name} finder={finder} /> : words;
 }
 
 /** A CSV file from a text that is here already. `cut`: more follows in the file itself. */

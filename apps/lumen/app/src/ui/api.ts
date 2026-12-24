@@ -89,21 +89,20 @@ export async function api<T>(
  */
 export async function apiStream<E extends { type: string }>(
   path: string,
-  options: { body: unknown; signal?: AbortSignal; onEvent: (event: E) => void; fetch?: typeof fetch }
+  options: { /** Absent to only watch what runs already. */ body?: unknown; signal?: AbortSignal; onEvent: (event: E) => void; fetch?: typeof fetch }
 ): Promise<void> {
   const done = requests.start();
   try { await readStream(path, options); } finally { done(); }
 }
 
 async function readStream<E extends { type: string }>(
-  path: string, options: { body: unknown; signal?: AbortSignal; onEvent: (event: E) => void; fetch?: typeof fetch }
+  path: string, options: { body?: unknown; signal?: AbortSignal; onEvent: (event: E) => void; fetch?: typeof fetch }
 ): Promise<void> {
   let response: Response;
   try {
     response = await (options.fetch ?? fetch)(path, {
-      method: 'POST',
+      ...(options.body === undefined ? { method: 'GET' } : { method: 'POST', body: JSON.stringify(options.body) }),
       headers: { ...projectHeaders, 'x-lumen-token': token, 'content-type': 'application/json' },
-      body: JSON.stringify(options.body),
       signal: options.signal,
     });
   } catch {

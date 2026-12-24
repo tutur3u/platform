@@ -1,16 +1,14 @@
-import { Loading } from './loading';
-import { useDebouncedValue } from '@tanstack/react-pacer';
 import { useQuery } from '@tanstack/react-query';
-import { Check, Plus, X } from '@tuturuuu/icons/lucide';
+import { Plus, X } from '@tuturuuu/icons/lucide';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@tuturuuu/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { relationIds } from '../../domain/fields';
 import { useI18n } from '../i18n';
 import { titlesQuery } from '../queries';
 import type { Field, RecordValue } from '../types';
+import { RecordSearch } from './record-search';
 
 /** Titles of a relation's target collection, by id, for chips. */
 export function useTitleMap(collectionId: string | undefined) {
@@ -33,12 +31,17 @@ export function RelationInput({
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState('');
-  const [search] = useDebouncedValue(typed, { wait: 150 });
   const ids = relationIds(value);
   const titles = useTitleMap(field.target);
-  const options = useQuery({ ...titlesQuery(search, field.target, 30), enabled: open && Boolean(field.target) });
   const set = (next: string[]) => onChange(next.length ? next.join(',') : null);
-  const toggle = (target: string) => set(ids.includes(target) ? ids.filter((item) => item !== target) : [...ids, target]);
+  // A record made here can be taken back later, from the message. What is chosen by then counts.
+  const now = useRef<{ ids: string[]; set: (next: string[]) => void }>(undefined);
+  useEffect(() => { now.current = { ids, set }; });
+  useEffect(() => () => { now.current = undefined; }, []);
+  const toggle = (target: string) => {
+    const chosen = now.current?.ids ?? ids;
+    set(chosen.includes(target) ? chosen.filter((item) => item !== target) : [...chosen, target]);
+  };
 
   return (
     <div className="flex flex-wrap items-center gap-1.5">
@@ -63,20 +66,8 @@ export function RelationInput({
           </Button>
         </PopoverTrigger>
         <PopoverContent className="w-72 p-0" align="start">
-          <Command label={t('links.search')} shouldFilter={false}>
-            <CommandInput placeholder={t('app.find')} value={typed} onValueChange={setTyped} />
-            <CommandList>
-              <CommandEmpty>{options.isLoading ? <Loading live={false} className="px-3" /> : t('links.none')}</CommandEmpty>
-              <CommandGroup>
-                {(options.data ?? []).map((item) => (
-                  <CommandItem key={item.id} value={item.id} onSelect={() => toggle(item.id)}>
-                    <Check className={ids.includes(item.id) ? 'opacity-100' : 'opacity-0'} />
-                    <span className="truncate">{item.title || t('records.untitled')}</span>
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            </CommandList>
-          </Command>
+          <RecordSearch label={t('links.search')} target={field.target} chosen={ids} typed={typed} onTyped={setTyped}
+            onPick={(item) => { toggle(item.id); setTyped(''); }} onUndone={(target) => { if (now.current?.ids.includes(target)) now.current.set(now.current.ids.filter((item) => item !== target)); }} />
         </PopoverContent>
       </Popover>
     </div>

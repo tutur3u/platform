@@ -38,6 +38,9 @@ function whisperModel() {
     .find((path) => path && existsSync(path));
 }
 
+/** Whether speech can become words with what is on this computer. */
+export const canHear = () => Boolean(Bun.which('ffmpeg') && Bun.which('whisper-cli') && whisperModel());
+
 async function localMedia(path: string, mime: string, signal: AbortSignal, locale: string) {
   if (mime.startsWith('image/')) {
     const tesseract = Bun.which('tesseract');

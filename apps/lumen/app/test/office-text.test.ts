@@ -1,5 +1,5 @@
-import { expect, test } from 'bun:test';
-import { DOCX } from '../src/data/document-parse';
+import { expect, spyOn, test } from 'bun:test';
+import { DOCX, parseDocument } from '../src/data/document-parse';
 import { extractDocument } from '../src/data/text-extract';
 import { row, says, wordFile } from './office-files';
 
@@ -29,4 +29,16 @@ test('words in every kind of shape are read once', async () => {
     <mc:Fallback><w:pict><v:${name} xmlns:v="urn:schemas-microsoft-com:vml"><v:textbox><w:txbxContent>${says(`In ${name}`)}</w:txbxContent></v:textbox></v:${name}></w:pict></mc:Fallback></mc:AlternateContent></w:r></w:p>`;
   const names = ['rect', 'roundrect', 'shape', 'oval', 'line', 'polyline', 'arc', 'curve'];
   expect((await text(names.map(shape).join(''))).split('\n').filter(Boolean)).toEqual(names.map((name) => `In ${name}`));
+}, 20_000);
+
+test('rules for HTML that a Word file brings along are not worked through', async () => {
+  const { default: rules } = await import('mammoth/lib/docx/style-map.js' as string) as { default: { readStyleMap: () => Promise<unknown> } };
+  let used = false;
+  // What mammoth finds in the file is handed over in any case. Only reading it takes long.
+  const read = spyOn(rules, 'readStyleMap').mockImplementation(() => Promise.resolve([{ toString: () => { used = true; return 'p => h1'; } }]));
+  try {
+    expect((await parseDocument(Buffer.from(wordFile(says('Hello'))), DOCX)).text).toBe('Hello\n\n');
+    expect(read).toHaveBeenCalled();
+    expect(used).toBe(false);
+  } finally { read.mockRestore(); }
 }, 20_000);

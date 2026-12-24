@@ -12,10 +12,10 @@ async function foot() {
   const [{ renderToStaticMarkup }, query, { AnswerFoot }, { I18nProvider }, { TooltipProvider }] = await Promise.all([
     import('react-dom/server'), import('@tanstack/react-query'), import('../src/ui/components/answer-foot'), import('../src/ui/i18n'), import('@tuturuuu/ui/tooltip'),
   ]);
-  return (more: Partial<ChatTurn>) => {
+  return (more: Partial<ChatTurn>, cards?: number) => {
     const none = () => {};
     const html = renderToStaticMarkup(<I18nProvider><query.QueryClientProvider client={new query.QueryClient()}><TooltipProvider>
-      <AnswerFoot turn={turn(more)} threadId="chat" compact={false} fresh={false} disabled={false} canRetry citation={() => undefined} onReply={none} onPlan={none}
+      <AnswerFoot turn={turn(more)} sources={more.sources ?? []} cards={cards} threadId="chat" compact={false} fresh={false} disabled={false} canRetry citation={() => undefined} onReply={none} onPlan={none}
         actions={{ hold: none, reply: none, edit: none, retry: none, save: none, open: none, jump: none, draft: none }} />
     </TooltipProvider></query.QueryClientProvider></I18nProvider>);
     return {
@@ -30,6 +30,11 @@ test('an answer ends in one quiet row, whatever it used', async () => {
   const sources = Array.from({ length: 20 }, (_, index) => ({ ...record(`${index}`, `Tree ${index}`), linked: false }));
   expect(show({ sources })).toEqual({ buttons: ['20 sources', 'Copy answer', 'Reply', 'More for this answer'], left: undefined });
   expect(show({ sources: sources.slice(0, 1) }).buttons[0]).toBe('1 source');
+  // What stands as a card above the row is not counted again, and nothing is said when that is all.
+  expect(show({ sources: sources.slice(0, 8) }, 3).buttons[0]).toBe('5 more sources');
+  expect(show({ sources: sources.slice(0, 3) }, 2).buttons[0]).toBe('1 more source');
+  expect(show({ sources: sources.slice(0, 3) }, 3).buttons).toEqual(['Copy answer', 'Reply', 'More for this answer']);
+  expect(show({ sources: sources.slice(0, 3), page: page({}) }, 3).buttons[0]).toBe('What was used');
   expect(show({}).buttons).toEqual(['Copy answer', 'Reply', 'More for this answer']);
   // The page alone, with nothing kept from it, needs no line of its own.
   expect(show({ page: page({}) })).toEqual({ buttons: ['What was used', 'Copy answer', 'Reply', 'More for this answer'], left: undefined });

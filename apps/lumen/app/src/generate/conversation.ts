@@ -64,11 +64,13 @@ export interface ConversationOptions {
   lens: OrganizationLens;
   /** The one dataset of the chat, whose name does not stand with each record then. */
   collectionId?: string;
-  links: boolean;
   /** Which turns no model may get, shared with the search in older chats. */
   quiet?: QuietTurns;
   /** Only the last questions and answers, as they were written. Their records do not come along: every question gets its own. */
   plain?: boolean;
+  /** For a lookup: the number of each record the model has, where new ones go on, and the version of those it has in full. */
+  numbers?: ReadonlyMap<string, number>;
+  whole?: ReadonlyMap<string, number>;
 }
 
 /**
@@ -81,7 +83,7 @@ export interface ConversationOptions {
  * one for outdated.
  */
 export function openConversation(store: Store, turns: readonly EarlierTurn[], options: ConversationOptions) {
-  const { lens, links, collectionId, plain = false } = options;
+  const { lens, collectionId, plain = false } = options;
   const versions = storedVersions(store);
   const quiet = options.quiet ?? quietTurns(store, () => options.access(new Map()));
   const all = turns.length;
@@ -94,8 +96,9 @@ export function openConversation(store: Store, turns: readonly EarlierTurn[], op
   const build = (next?: Given, periods: readonly Period[] = []) => {
     const access = options.access(sentThrough(turns, next?.records));
     const writer = recordWriter(store, { collectionId, lens });
-    const numbers = new Map<string, number>();
-    const numberOf = (id: string) => numbers.get(id) ?? numbers.set(id, numbers.size + 1).size;
+    const numbers = new Map(options.numbers);
+    let last = Math.max(0, ...numbers.values());
+    const numberOf = (id: string) => numbers.get(id) ?? numbers.set(id, ++last).get(id)!;
     const sources: (AskSource | undefined)[] = [];
     const present = new Map<string, Present>();
     /** Records that were changed since they were sent, and whether only a page brought them. */
@@ -304,6 +307,7 @@ export function openConversation(store: Store, turns: readonly EarlierTurn[], op
     numberOf: (id: string) => built.numbers.get(id),
     /** Whether the conversation has this record as it is now, with the part that is wanted. */
     holds(record: StoredRecord, hit?: Pick<Hit, 'start' | 'end'>, periods: readonly Period[] = [], changed = false, page = false) {
+      if (options.whole?.get(record.id) === versions.latest(record.id)) return true;
       const has = built.present.get(record.id);
       // The question itself may see the names that the page alone did not bring.
       if (has?.closed && !page) return false;
@@ -319,6 +323,8 @@ export function openConversation(store: Store, turns: readonly EarlierTurn[], op
     came: (id: string) => built.onlyPage(id),
     /** Whether no question has found this record so far: only a page brought it, or nothing at all did. */
     paged: (id: string) => Boolean(built.present.has(id) ? built.present.get(id)!.page : built.stale.get(id) ?? built.used.get(id) ?? built.unasked(id)),
+    /** The version of each record that is there in full, for lookups. */
+    get whole() { return new Map([...built.present].flatMap(([id, { version, parts, closed }]) => parts || closed ? [] : [[id, version] as const])); },
     /** Records that were changed since they were sent and are not there any more, as they are now. */
     changed: () => [...built.stale.keys()].filter((id) => !built.present.has(id)).map((id) => store.getRecord(id)),
     /** After it started over: what the last answers were about, the newest first. */

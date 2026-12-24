@@ -46,7 +46,7 @@ export function StillOpen({ source, outcome: { open }, files, onShow }: { source
   const lines: { key: string; name: string; n: number; way: ReactNode }[] = [
     ...(['waiting', 'failed'] as const).map((key) => ({ key, name: state(key), n: files[key] ?? 0, way: <button type="button" aria-label={`${t('auto.cutShow')}: ${state(key)}`} onClick={() => onShow({ state: key })}>{t('auto.cutShow')}</button> })),
     ...ASKED.map((key) => ({ key, name: t(`improve.${key}`), n: open[key], way: <Link to="/graph" search={{ view: 'links', review: key, source }} aria-label={`${t('turn.review')}: ${t(`improve.${key}`)}`}>{t('turn.review')}</Link> })),
-    { key: 'facts', name: t('improve.facts'), n: open.facts, way: <Link to="/explorer/improve" aria-label={`${t('turn.all')}: ${t('improve.facts')}`}>{t('turn.all')}</Link> },
+    { key: 'facts', name: t('improve.facts'), n: open.facts, way: <Link to="/explorer/activity" search={{ review: true }} aria-label={`${t('turn.all')}: ${t('improve.facts')}`}>{t('turn.all')}</Link> },
   ].filter(({ n }) => n > 0);
   return (
     <Card title={t('turn.open')} hint={lines.length ? t('turn.openHint') : undefined}>

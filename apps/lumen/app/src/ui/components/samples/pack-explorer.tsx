@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { ChevronLeft, ChevronRight, Download, ExternalLink, FileText, Film, Folder, FolderOpen, Image, List, Music, Sheet } from '@tuturuuu/icons/lucide';
+import { ChevronLeft, ChevronRight, Download, ExternalLink, FileText, Film, Folder, FolderOpen, Image, List, MessageSquarePlus, Music, Sheet } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@tuturuuu/ui/dialog';
 import { Input } from '@tuturuuu/ui/input';
@@ -12,14 +12,15 @@ import type { SampleFile, SampleList } from '../../../samples/types';
 import { useI18n } from '../../i18n';
 import { downloadBlob } from '../../lib/download';
 import { extensionOf, filesFor, foldersOf, openRows, treeOf, type TreeRow } from '../../lib/file-tree';
-import { sampleBytesQuery, sampleFilesQuery, usePackGone, useSampleHere } from '../../samples-api';
+import { leaveAbout, sampleBytesQuery, sampleFilesQuery, usePackGone, useSampleHere } from '../../samples-api';
+import { chatAbout } from '../../window-chat';
 import { ErrorState } from '../error-state';
-import { FileNote } from '../files/file-preview';
+import { FileNote, searchFirst } from '../files/file-preview';
 import { filesize } from '../local-job-progress';
 import { projectHref } from '../project-settings';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../single-line-select';
 import { DownloadFirst } from './pack-download';
-import { filmed, heard, nameOf, PackFile, pictured, searchFirst } from './pack-file';
+import { filmed, heard, nameOf, PackFile, pictured } from './pack-file';
 import './pack-explorer.css';
 
 type Pack = SampleList['packs'][number];
@@ -219,6 +220,11 @@ function Shown({ pack, project, file, at, all, step, back, leave }: {
     if (inProject) leave(() => void navigate({ to: '/c/$collectionId', params: { collectionId: LIBRARY }, search: { record } }));
     else window.location.assign(projectHref(project!, root, page));
   };
+  const chat = () => {
+    if (inProject) return leave(() => chatAbout({ type: 'record', id: record! }));
+    leaveAbout(project!, record!);
+    window.location.assign(projectHref(project!, root, page));
+  };
   const save = () => void client.fetchQuery(sampleBytesQuery(pack.id, path)).then((bytes) => downloadBlob(name, new Blob([bytes]))).catch((error) => toast.error(errorMessage(error)));
   const note = !file.read ? t('samples.pack.unread', { type: extensionOf(path).toUpperCase() }) : file.waiting ? t('samples.pack.waiting') : file.left ? t('samples.pack.left') : project ? '' : t('samples.pack.openFirst');
   return (
@@ -238,7 +244,10 @@ function Shown({ pack, project, file, at, all, step, back, leave }: {
       <div className="flex flex-wrap items-center gap-2">
         <p className="min-w-0 flex-1 basis-60 text-muted-foreground text-xs">{note}</p>
         <Button type="button" size="sm" variant="ghost" onClick={save}><Download aria-hidden="true" />{t('files.download')}</Button>
-        {project && record && <Button type="button" size="sm" onClick={openRecord}><ExternalLink aria-hidden="true" />{t('samples.pack.record')}</Button>}
+        {project && record && <>
+          <Button type="button" size="sm" variant="outline" onClick={openRecord}><ExternalLink aria-hidden="true" />{t('samples.pack.record')}</Button>
+          <Button type="button" size="sm" onClick={chat}><MessageSquarePlus aria-hidden="true" />{t('about.do')}</Button>
+        </>}
       </div>
     </>
   );

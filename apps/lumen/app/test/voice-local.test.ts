@@ -144,6 +144,16 @@ describe('getting a model', () => {
     expect((await app.call('POST', '/transcribe', CLIP)).body.error).toBe('voice_local_missing');
   });
 
+  test('tells how much of the engine has arrived, and that it is checked before it is used', async () => {
+    const app = await setup('echo'), told: { completed: number; total?: number; phase?: string }[] = [];
+    await app.speech.download(MODEL, { signal: new AbortController().signal, report: (progress) => { told.push(progress); } });
+    const checked = told.findIndex(({ phase }) => phase === 'verifying');
+    const engine = told.slice(0, checked);
+    expect(engine.every(({ phase, total }) => phase === 'preparing' && total === undefined)).toBe(true);
+    expect(engine[0]!.completed).toBe(0);
+    expect(engine.at(-1)!.completed).toBeGreaterThan(0);
+  });
+
   test('an engine with the wrong checksum is never unpacked', async () => {
     const app = await setup('echo');
     const bytes = new Uint8Array(await (await app.sources['https://github.com/engine']!()).arrayBuffer());

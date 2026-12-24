@@ -86,15 +86,15 @@ export class Profiles {
    * A bounded description for a model. The organization this project is about is described. The others are given by name,
    * the person's role and what they are working on, each apart, so a question about everything can cover them and nothing
    * said about one is taken for another. Contact details and keys are redacted like any stored text. With `only`, the
-   * organizations a question names, the rest are left out.
+   * organizations a question names, the rest are left out, and with `may` every record it refuses.
    */
   context(only?: ReadonlySet<string>) { return this.background(only).text; }
 
   /** The same with the records it was written from. */
-  background(only?: ReadonlySet<string>): { text: string; records: string[] } {
-    const me = this.record('me');
+  background(only?: ReadonlySet<string>, may: (id: string) => boolean = () => true): { text: string; records: string[] } {
+    const me = may(ME) ? this.record('me') : null;
     const here = this.organizations.here();
-    const wanted = ({ id }: { id: string }) => !only?.size || only.has(id);
+    const wanted = ({ id }: { id: string }) => (!only?.size || only.has(id)) && may(id);
     const current = here.current && wanted(here.current) ? here.current : null;
     const others = here.others.filter(wanted);
     const said = (fields: Field[], data: RecordData) => fields.slice(1).some(({ key }) => key !== 'status' && data[key]);

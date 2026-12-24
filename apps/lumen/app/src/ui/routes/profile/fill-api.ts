@@ -7,6 +7,7 @@ import { isModelField } from '../../../profile/types';
 import type { FinderModel } from '../../../review/types';
 import { ApiError, api } from '../../api';
 import { useI18n } from '../../i18n';
+import { putBack } from '../../lib/put-back';
 import { localProvidersQuery } from '../../local-ai-api';
 import { useMindChanged } from '../../mind-api';
 import { settingsQuery } from '../../settings-api';
@@ -28,7 +29,7 @@ export function useProfileFill({ organization, saved, current, replace }: { orga
   const path = organization ? `/api/profile/organizations/${organization}/fill` : '/api/profile/fill';
   const key = ['mind', 'fill', organization ?? 'me'];
   const byModel = (field: FillField) => isModelField(field, kind);
-  const { language, errorMessage } = useI18n();
+  const { t, language, errorMessage } = useI18n();
   const client = useQueryClient();
   const changed = useMindChanged();
   // Settings open over the page, so a model chosen there is asked for again here.
@@ -80,7 +81,7 @@ export function useProfileFill({ organization, saved, current, replace }: { orga
     },
   });
   const undo = useMutation({
-    mutationFn: async (fields: FillField[]) => { await saved(); return api<FillState>(`${path}/undo`, { method: 'POST', body: { fields } }); },
+    mutationFn: async (fields: FillField[]) => { await saved(); return putBack<FillState>(t, `${path}/undo`, { fields }); },
     onSuccess: async (state, fields) => { replace(fields); put(state); await changed(); }, onError,
   });
   const accept = useMutation({

@@ -6,14 +6,16 @@ import { TooltipProvider } from '@tuturuuu/ui/tooltip';
 import { createRoot } from 'react-dom/client';
 import { adoptToken, ApiError } from './api';
 import { followChatPage } from './chat-early';
-import { keepUnsent, unsentFiles, unsentWords } from './components/conversation-session';
-import { I18nProvider } from './i18n';
+import { keepUnsent, unsentAlone, unsentFiles, unsentWords } from './components/conversation-session';
+import { errorNow, I18nProvider, textNow } from './i18n';
 import { loadPages } from './lib/load-pages';
 import { elsewhere, justStarted } from './lib/start-page';
 import { router } from './router';
+import { followAnswers } from './running-answers';
 import { loadPreferences } from './saved-preferences';
 import { applyLook, currentLook, watchSystemTheme } from './theme';
 import { ThemedToaster } from './components/themed-toaster';
+import { startGrowing } from './lib/grow';
 import { startTabFocus } from './lib/tab-focus';
 import { addWritten } from './lib/typed-text';
 import { startTitleHints } from './lib/title-hints';
@@ -35,8 +37,9 @@ applyLook(currentLook());
 watchSystemTheme();
 startTitleHints();
 startTabFocus();
+startGrowing();
 // Words typed for a chat that never came wait in the next new one.
-followChatPage(router, (words) => keepUnsent(addWritten(unsentWords(), words), unsentFiles()));
+followChatPage(router, (words) => keepUnsent(addWritten(unsentWords(), words), unsentFiles(), unsentAlone()));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -48,6 +51,8 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+await followAnswers(queryClient, { words: textNow, error: errorNow, open: (thread) => void router.navigate({ to: '/chat', search: { thread } }) });
 
 const root = document.getElementById('root');
 if (root) {

@@ -1,7 +1,6 @@
 import type { enMany } from './en-many';
 
 export const viMany: Record<keyof typeof enMany, string> = {
-  'many.choose': 'Thêm thư mục hoặc tệp zip',
   'many.pick': 'Chọn thư mục và tệp zip để Lumen đọc. Giữ phím Command để chọn nhiều mục.',
   'many.pickDo': 'Thêm',
   'many.hint': 'Bạn có thể chọn nhiều thư mục và tệp zip cùng lúc.',
@@ -12,6 +11,14 @@ export const viMany: Record<keyof typeof enMany, string> = {
   'many.stop': 'Dừng thêm',
   'many.once': 'Trong trình duyệt, thư mục được thả vào chỉ được thêm một lần. Để Lumen luôn cập nhật theo thư mục, hãy chọn thư mục ở đây.',
   'many.first': 'Chỉ nhận 5.000 tệp đầu tiên của {name}. Bỏ lại: {n}.',
+  'many.ask': 'Thêm “{name}” vào dữ liệu của bạn?',
+  'many.askAll': 'Thêm {n} thư mục và tệp zip này vào dữ liệu của bạn?',
+  'many.askMore': 'và {n} mục khác',
+  'many.askConnect': 'Lumen đọc các tệp bên trong và luôn cập nhật khi có thay đổi.',
+  'many.askRead': 'Lumen đọc các tệp bên trong.',
+  'many.askCount': 'Số tệp: {n}.',
+  'many.askInstead': 'Nếu chỉ muốn hỏi về vài tệp, hãy chỉ thêm những tệp đó.',
+  'many.askYes': 'Thêm vào dữ liệu',
   'many.unread': 'Tệp không đọc được: {n}',
   'many.unreadShow': 'Xem tệp và lý do',
   'many.unreadHint': 'Xếp theo thư mục, mỗi tệp kèm lý do. Tệp gốc không thay đổi.',

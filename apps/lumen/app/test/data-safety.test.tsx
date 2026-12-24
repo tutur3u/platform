@@ -255,7 +255,7 @@ test('values that a field takes only in part, or that have no long text to go to
   expect(full.extra).toMatchObject({ phone: '0900', level: 'high' });
 });
 
-/** The cell of a record as it looks after a double-click. */
+/** The cell of a record as it looks once someone edits it. */
 function editing(record: StoredRecord, key: string) {
   const original = { document: globalThis.document, language: Object.getOwnPropertyDescriptor(navigator, 'language') };
   Object.defineProperty(navigator, 'language', { value: 'en', configurable: true });
@@ -263,10 +263,10 @@ function editing(record: StoredRecord, key: string) {
   try {
     const collection = app.store.getCollection(record.collectionId) as Collection;
     let opened = false;
-    // Called as a function so that the double-click can be made while rendering.
+    // Called as a function so that the key can be pressed while rendering.
     const Cell = () => {
       const cell = CellEditor({ collection, record, field: collection.fields.find((field) => field.key === key)!, primary: false, onOpen: () => {}, onSave: async () => true });
-      if (!opened) { opened = true; (cell.props as { onDoubleClick: () => void }).onDoubleClick(); }
+      if (!opened) { opened = true; (cell.props as { onKeyDown: (event: object) => void }).onKeyDown({ key: 'Enter', preventDefault: () => {} }); }
       return cell;
     };
     return renderToStaticMarkup(<I18nProvider><Cell /></I18nProvider>);

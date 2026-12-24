@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useI18n } from '../i18n';
 import { type Clock, type DateValue, dateAge, dateText, dayOf, momentOf, showDate } from '../lib/dates';
 import { useMinute, useRelativeTimes } from '../relative-times';
@@ -6,12 +7,13 @@ import { useMinute, useRelativeTimes } from '../relative-times';
 export function useDates() {
   const { language } = useI18n();
   const relative = useRelativeTimes();
-  useMinute();
-  return {
+  const minute = useMinute();
+  // The same words until the language, the setting or the minute changes, so a list can depend on them.
+  return useMemo(() => ({
     relative,
     exact: (value: DateValue, clock?: Clock) => showDate(value, language, clock),
     full: (value: DateValue, clock?: Clock) => dateText(value, language, { clock, relative }),
-  };
+  }), [language, relative, minute]);
 }
 
 /** A stored or recorded date: always the exact date, then how long ago it is unless that is turned off in Settings. */

@@ -11,7 +11,7 @@ const count = (value: unknown) => typeof value === 'number' && Number.isInteger(
 /** What the answer's details say about the page it was asked on. Names are read now, so one deleted since has none. */
 export function pageUsed(store: Store, note: PageNote | undefined): PageUsed | undefined {
   if (!note || !KINDS.includes(note.kind)) return undefined;
-  const { kind, narrowed, left, skipped, cut, erased, parts, seen, ...rest } = note;
+  const { kind, narrowed, left, skipped, cut, erased, parts, seen, whole, ...rest } = note;
   const asked = kind === 'calendar' ? pageSchema.safeParse(rest.asked).data : undefined;
   const named = (list: unknown) => idsOf(list).flatMap((id) => {
     const record = store.links.describe(id);
@@ -21,7 +21,7 @@ export function pageUsed(store: Store, note: PageNote | undefined): PageUsed | u
   const linkedDeleted = idsOf(rest.linked).length - linked.length + count(erased?.linked);
   return {
     kind, narrowed: narrowed === true, total: count(rest.total), records, deleted: idsOf(rest.records).length - records.length + count(erased?.records),
-    ...(cut === true ? { cut } : {}), ...(idsOf(parts).length ? { parts: idsOf(parts) } : {}), ...(idsOf(seen).length ? { seen: idsOf(seen) } : {}), ...(linked.length ? { linked } : {}), ...(linkedDeleted ? { linkedDeleted } : {}),
+    ...(cut === true ? { cut } : {}), ...(idsOf(parts).length ? { parts: idsOf(parts) } : {}), ...(idsOf(seen).length ? { seen: idsOf(seen) } : {}), ...(idsOf(whole).length ? { whole: idsOf(whole) } : {}), ...(linked.length ? { linked } : {}), ...(linkedDeleted ? { linkedDeleted } : {}),
     ...(asked?.kind === 'calendar' ? { period: { from: asked.from, to: asked.to } } : {}), ...(skipped === 'off' || skipped === 'lost' ? { skipped } : {}),
     ...(typeof rest.dataset === 'string' ? { dataset: rest.dataset } : {}),
     ...(left && typeof left === 'object' ? { left: { gone: count(left.gone), scope: count(left.scope), organization: count(left.organization) } } : {}),
@@ -53,15 +53,15 @@ export function pageWords(activity: string): string {
   }
 }
 
-/** The page as it was sent, without the records that go. Nothing is left of it when only they were on it. */
-function keep(stored: unknown, ids: readonly string[]): Pick<PageNote, 'asked'> {
+/** The page as it was sent, without the records that go. Nothing is left of it when only they were on it, or when all of it was tagged. */
+function keep(stored: unknown, ids: readonly string[], tagged?: boolean): Pick<PageNote, 'asked'> {
   const asked = pageSchema.safeParse(stored).data;
   if (!asked) return {};
   if (asked.kind === 'record') return ids.includes(asked.id) ? {} : { asked };
   if (asked.kind === 'dataset') return ids.some((id) => JSON.stringify(asked).includes(id)) ? {} : { asked };
   if (asked.kind === 'calendar') return { asked };
   const left = asked.ids.filter((id) => !ids.includes(id));
-  return left.length ? { asked: { ...asked, ids: left } } : {};
+  return left.length && !(tagged && left.length < asked.ids.length) ? { asked: { ...asked, ids: left } } : {};
 }
 
 /**
@@ -73,12 +73,12 @@ export function forgetPage(store: Store, ids: readonly string[]) {
     AND EXISTS (SELECT 1 FROM json_each(?) WHERE instr(activity, value))`).all(JSON.stringify(ids)) as { id: string; activity: string }[];
   for (const row of rows) {
     const activity = JSON.parse(row.activity) as { page: PageNote };
-    const { asked, linked, erased, parts, seen, ...rest } = activity.page;
+    const { asked, linked, erased, parts, seen, whole, ...rest } = activity.page;
     const stay = (list: unknown) => idsOf(list).filter((id) => !ids.includes(id));
     const went = { records: count(erased?.records) + idsOf(rest.records).length - stay(rest.records).length, linked: count(erased?.linked) + idsOf(linked).length - stay(linked).length };
     const page: PageNote = {
-      ...rest, records: stay(rest.records), ...(stay(linked).length ? { linked: stay(linked) } : {}), ...(stay(parts).length ? { parts: stay(parts) } : {}), ...(stay(seen).length ? { seen: stay(seen) } : {}),
-      ...(went.records || went.linked ? { erased: { ...(went.records ? { records: went.records } : {}), ...(went.linked ? { linked: went.linked } : {}) } } : {}), ...keep(asked, ids),
+      ...rest, records: stay(rest.records), ...(stay(linked).length ? { linked: stay(linked) } : {}), ...(stay(parts).length ? { parts: stay(parts) } : {}), ...(stay(seen).length ? { seen: stay(seen) } : {}), ...(stay(whole).length ? { whole: stay(whole) } : {}),
+      ...(went.records || went.linked ? { erased: { ...(went.records ? { records: went.records } : {}), ...(went.linked ? { linked: went.linked } : {}) } } : {}), ...keep(asked, ids, rest.tagged),
     };
     if (JSON.stringify(page) === JSON.stringify(activity.page)) continue;
     store.db.query('UPDATE chat_turns SET activity = ? WHERE id = ?').run(JSON.stringify({ ...activity, page }), row.id);

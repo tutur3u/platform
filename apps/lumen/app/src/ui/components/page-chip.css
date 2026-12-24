@@ -26,6 +26,10 @@
   font-size: 0.75rem;
 }
 
+.page-chip-still {
+  padding-inline-end: 0.5rem;
+}
+
 .page-chip svg {
   flex: none;
   width: 0.875rem;
@@ -100,4 +104,36 @@
   body:has(.selection-bar):not(:has([data-record-cover])) [data-chat-window] > button {
     bottom: 9rem;
   }
+}
+
+/* What was chosen for a question, with one line about what goes along. */
+.chat-tag-row {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.625rem;
+}
+
+.chat-tag-row ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.chat-tag-row p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+.chat-tag-row p[role='alert'] {
+  color: var(--foreground);
+}
+
+.page-chip[data-gone] {
+  color: var(--muted-foreground);
 }

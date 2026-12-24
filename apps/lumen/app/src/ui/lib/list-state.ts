@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useI18n } from '../i18n';
 import { useDates } from '../components/date-text';
@@ -15,21 +16,23 @@ export function useColumnWords() {
   const { t } = useI18n();
   const dates = useDates();
   const { month } = useShortDates();
-  const value = <Row>(column: Column<Row>, item: string) => item === '' ? t('ex.noValue')
-    : column.options?.find((option) => option.value.toLowerCase() === item.toLowerCase())?.label ?? column.name?.(item)
-      ?? (column.kind === 'date' ? dates.exact(item) : item);
-  return {
-    value,
-    group: <Row>(column: Column<Row>, key: string) => column.kind === 'date' && key ? month(key)
-      : column.kind === 'relation' && key ? key.split(',').map((id) => value(column, id)).join(', ') : value(column, key),
-    filter: <Row>(column: Column<Row>, { in: chosen, from, to, text }: ColumnFilter) => {
-      const side = (item: string) => value(column, item);
-      const parts = [
-        chosen?.length ? chosen.length > 2 ? t('ex.valuesMore', { first: value(column, chosen[0]!), n: chosen.length - 1 }) : chosen.map(side).join(', ') : '',
-        from && to ? `${side(from)} – ${side(to)}` : from ? t('ex.fromValue', { value: side(from) }) : to ? t('ex.toValue', { value: side(to) }) : '',
-        text ? `“${text}”` : '',
-      ];
-      return parts.filter(Boolean).join(' · ');
-    },
-  };
+  return useMemo(() => {
+    const value = <Row>(column: Column<Row>, item: string) => item === '' ? t('ex.noValue')
+      : column.options?.find((option) => option.value.toLowerCase() === item.toLowerCase())?.label ?? column.name?.(item)
+        ?? (column.kind === 'date' ? dates.exact(item) : item);
+    return {
+      value,
+      group: <Row>(column: Column<Row>, key: string) => column.kind === 'date' && key ? month(key)
+        : column.kind === 'relation' && key ? key.split(',').map((id) => value(column, id)).join(', ') : value(column, key),
+      filter: <Row>(column: Column<Row>, { in: chosen, from, to, text }: ColumnFilter) => {
+        const side = (item: string) => value(column, item);
+        const parts = [
+          chosen?.length ? chosen.length > 2 ? t('ex.valuesMore', { first: value(column, chosen[0]!), n: chosen.length - 1 }) : chosen.map(side).join(', ') : '',
+          from && to ? `${side(from)} – ${side(to)}` : from ? t('ex.fromValue', { value: side(from) }) : to ? t('ex.toValue', { value: side(to) }) : '',
+          text ? `“${text}”` : '',
+        ];
+        return parts.filter(Boolean).join(' · ');
+      },
+    };
+  }, [t, dates, month]);
 }

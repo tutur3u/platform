@@ -41,7 +41,7 @@ export function DatasetMenu({ here, collection, view }: { here: boolean; collect
   const current = showing ? collections?.find((item) => item.id === collection) : undefined;
   const link = cn('inline-flex min-w-0 items-center rounded-sm pb-2', ring);
   return (
-    <div className={cn(tabClass, here ? tabOn : tabOff)}>
+    <div data-mark="" className={cn(tabClass, here ? tabOn : tabOff)}>
       {current ? <Link activeOptions={exact} to="/c/$collectionId" params={{ collectionId: current.id }} search={{}} aria-current="page" title={collectionName(current)} className={link}>{t('ex.records')}</Link>
         : <Link activeOptions={exact} to="/explorer" search={{}} aria-current={here ? 'page' : undefined} className={link}>{t('ex.records')}</Link>}
       <Popover open={open} onOpenChange={setOpen}>

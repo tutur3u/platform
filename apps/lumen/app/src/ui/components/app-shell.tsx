@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, useNavigate, useRouterState } from '@tanstack/react-router';
 import { useHotkey } from '@tanstack/react-hotkeys';
-import { Menu } from '@tuturuuu/icons/lucide';
+import { Menu, Plus } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { Sheet, SheetContent, SheetTitle } from '@tuturuuu/ui/sheet';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
@@ -9,26 +9,34 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { openBubble } from '../bubble';
 import { useExperiments } from '../experiments';
 import { useMindSync } from '../mind-api';
+import { useOlderFile } from '../read-again-api';
 import { CaptureBubble } from './capture-bubble';
 import { useI18n } from '../i18n';
 import { collectionsQuery, metaQuery } from '../queries';
+import { chooseNew, useNew } from '../new-things';
 import { CommandPalette } from './command-palette';
 import { GuideProvider } from './guide-provider';
 import { KeyAccessNotice } from './key-access';
 import { UpdateNotice } from './settings-updates';
 import { useSettingsNavigation } from '../settings-navigation';
-import { ErrorState, SettingsBoundary } from './error-state';
+import { ErrorState, NewBoundary, SettingsBoundary } from './error-state';
 import { LumenLogo } from './lumen-logo';
 import { JobWatcher } from './model-job';
+import { NewMenu } from './new-menu';
 import { Sidebar } from './sidebar';
-import { ChatSidebar } from './chat-list';
-import { ShellSidebar } from './shell-sidebar';
+import { ChatSidebar, useCreateChat } from './chat-list';
+import { ChatDialogs } from './chat-thread-actions';
+import { ShellSidebar, switchSidebar } from './shell-sidebar';
 import { rowInteractive } from './sidebar-parts';
 import { WorkCircle } from './work-circle';
 import { SampleStrip, SampleWindow } from './samples/sample-strip';
+import { newChatKeys } from '../lib/new-chat';
+import { startChat } from '../window-chat';
 import { loadPages } from '../lib/load-pages';
-import { rememberReturn, toggleSidebar } from '../lib/sidebar-layout';
+import { rememberReturn } from '../lib/sidebar-layout';
+import { usePageMotion } from '../lib/page-motion';
 
+const NewHost = lazy(() => loadPages().then(({ NewHost }) => ({ default: NewHost })));
 const SettingsView = lazy(() => loadPages().then(({ SettingsView }) => ({ default: SettingsView })));
 
 export function AppShell() {
@@ -57,13 +65,27 @@ export function AppShell() {
     if (!inChat) rememberReturn(location.href);
   }, [inChat, location.href]);
 
+  const main = useRef<HTMLElement>(null);
+  usePageMotion(main);
   const experiments = useExperiments();
   useMindSync();
+  useOlderFile();
   useHotkey('Mod+Shift+L', () => experiments.has('chat') ? void navigate({ to: '/chat' }) : openBubble());
+  const create = useCreateChat();
+  // Over any other page it starts in the window, so what is open there stays in sight.
+  useHotkey(newChatKeys().hotkey, () => {
+    if (!inChat) startChat();
+    else if (!create.isPending) create.mutate();
+  });
   useHotkey('Mod+K', () => setPaletteOpen((open) => !open));
+  const making = useNew();
+  useHotkey('Mod+J', () => chooseNew(!making.choosing));
+  // Kept from its first use on, so what closes can finish closing.
+  const [newUsed, setNewUsed] = useState(false);
+  if (making.thing && !newUsed) setNewUsed(true);
   useHotkey('Mod+B', () => {
     // Under full screen nobody would see it change.
-    if (!document.querySelector('[data-sidebar-mode][inert], [inert] [data-sidebar-mode]')) toggleSidebar();
+    if (!document.querySelector('[data-sidebar-mode][inert], [inert] [data-sidebar-mode]')) switchSidebar();
   });
 
   const error = meta.error ?? collections.error;
@@ -123,18 +145,20 @@ export function AppShell() {
     <UpdateNotice />
     <KeyAccessNotice />
     <JobWatcher />
-    <div className="flex h-full min-h-0">
+    <div className="flex h-full min-h-0 overflow-x-clip">
       <ShellSidebar render={nav} peek={peek} onPeekChange={closePeek} />
       <Sheet open={menuOpen} onOpenChange={(open) => open ? setMenuOpen(true) : closeMenus()}>
         <SheetContent
           side="left"
           className="w-72 p-0"
           onCloseAutoFocus={(event) => {
-            if (!settings.tab && !paletteOpen && menuButton.current) {
+            if (!settings.tab && !paletteOpen && !making.choosing && menuButton.current) {
               event.preventDefault();
               menuButton.current.focus({ preventScroll: true });
             }
           }}
+          onInteractOutside={(event) => { if ((event.target as Element | null)?.closest?.('[data-sonner-toaster]')) event.preventDefault(); }}
+          onEscapeKeyDown={(event) => { if ((event.target as Element | null)?.closest?.('[data-own-escape]')) event.preventDefault(); }}
           onOpenAutoFocus={(event) => {
             const title = (event.currentTarget as HTMLElement).querySelector<HTMLElement>('[data-sidebar-title]');
             if (title) {
@@ -147,21 +171,25 @@ export function AppShell() {
           {menuOpen && nav(false)}
         </SheetContent>
       </Sheet>
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div data-shell-page="" className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center gap-2 border-b px-3 py-2 md:hidden">
           <Button ref={menuButton} variant="ghost" size="icon" aria-label={t('nav.menu')} onClick={() => setMenuOpen(true)}>
             <Menu />
           </Button>
           <LumenLogo /><span className="font-semibold">Lumen</span>
-          <WorkCircle side="bottom" className={`ml-auto flex size-9 items-center justify-center rounded-md ${rowInteractive}`} />
+          <div className="ml-auto flex items-center">
+            <WorkCircle side="bottom" className={`flex size-9 items-center justify-center rounded-md ${rowInteractive}`} />
+            <Button variant="ghost" size="icon" aria-label={t('new.title')} aria-haspopup="dialog" onClick={() => chooseNew()}><Plus /></Button>
+          </div>
         </header>
         <SampleStrip />
-        <main className="min-h-0 flex-1 overflow-auto">
+        <main ref={main} data-shell="" className="min-h-0 flex-1 overflow-auto">
           <Outlet />
         </main>
       </div>
       {/* In reach over an open record too, and beside a page in full screen: that is what a question is often about. */}
       {!inChat && <div className="contents" data-chat-window="" data-stays=""><CaptureBubble /></div>}
+      <ChatDialogs />
       <SampleWindow />
       <CommandPalette
         open={paletteOpen}
@@ -169,6 +197,8 @@ export function AppShell() {
         collections={collections.data}
         onSettings={settings.open}
       />
+      <NewMenu />
+      {newUsed && <NewBoundary><Suspense fallback={null}><NewHost /></Suspense></NewBoundary>}
       {settingsUsed && <SettingsBoundary><Suspense fallback={null}><SettingsView tab={settings.tab} part={settings.part} onTabChange={settings.open} onClose={settings.close} /></Suspense></SettingsBoundary>}
     </div>
     </GuideProvider>

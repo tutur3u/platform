@@ -205,4 +205,10 @@ describe('what the page writes', () => {
       if (page) { const editor = edit(page); expect(page.write(editor.state.doc) === text).toBe(true); editor.destroy(); }
     }
   }, 60_000);
+
+  test('an opening block that never closes, with many indented lines, is read at once', async () => {
+    const start = performance.now();
+    await openPage(`---\nname: x\n${'    word\n'.repeat(2_000)}`);
+    expect(performance.now() - start).toBeLessThan(5_000);
+  }, 20_000);
 });

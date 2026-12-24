@@ -2,7 +2,8 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openApp } from '../src/app';
-import type { DataQuestion, ImportResult } from '../src/mind/import-result';
+import type { ImportResult } from '../src/mind/import-result';
+import type { DataQuestion } from '../src/questions/types';
 import { dispatch } from '../src/server/router';
 import { memoryKeychain, temporaryHome } from './helpers';
 
@@ -55,11 +56,11 @@ test('connections and questions are those of these records', async () => {
   link(other[0]!, other[1]!);
   expect((await result())!.linked).toBe(before + 1);
   let asked: ReadonlySet<string> = new Set();
-  const questions: DataQuestion[] = Array.from({ length: 7 }, (_, n) => ({ id: String(n), text: `When does press ${n} run?`, from: [a!] }));
-  app.mind.questions = { about: (records) => { asked = records; return questions; }, make: async () => {} };
+  const questions: DataQuestion[] = Array.from({ length: 7 }, (_, n) => ({ id: String(n), text: `When does press ${n} run?`, from: [a!], files: true, names: ['Press'] }));
+  Object.assign(app.mind.questions, { about: (records: ReadonlySet<string>) => { asked = records; return questions; } });
   expect((await result())!.questions).toHaveLength(5);
   expect([...asked].sort()).toEqual([a!, b!].sort());
-  app.mind.questions = undefined;
+  Object.assign(app.mind.questions, { about: () => [] });
 });
 
 test('several files added by hand are an import too, one is not, and a closed card comes back only with the next import', async () => {

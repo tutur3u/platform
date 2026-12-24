@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { FileSpreadsheet, FileText, FileType, ImageIcon, Presentation, RotateCcw, TextQuote, X } from '@tuturuuu/icons/lucide';
+import { AudioLines, FileSpreadsheet, FileText, FileType, ImageIcon, Presentation, RotateCcw, TextQuote, Video, X } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useState } from 'react';
 import { type ChatFile, isGone, originalQuery, thumbQuery } from '../../chat-files';
 import { useI18n } from '../../i18n';
 import { LIMITS } from '../../../domain/fields';
-import { goesWords, useGoes } from '../../lib/files-go';
+import { goesDetails, goesWords, useGoes } from '../../lib/files-go';
 import { fitsBack, withText } from '../../lib/long-paste';
 import { LIBRARY } from '../../../mind/types';
 import type { ProviderInfo } from '../../types';
@@ -15,7 +15,7 @@ import { filesize } from '../local-job-progress';
 import { canShow, FilePreview } from './file-preview';
 import './files.css';
 
-const MARKS = { picture: ImageIcon, pdf: FileType, word: FileText, sheet: FileSpreadsheet, slides: Presentation, text: FileText };
+const MARKS = { picture: ImageIcon, pdf: FileType, word: FileText, sheet: FileSpreadsheet, slides: Presentation, text: FileText, audio: AudioLines, video: Video };
 
 /** What is known about a file, whether it waits here or was saved long ago. */
 function useFile(file: ChatFile) {
@@ -65,6 +65,7 @@ export function FilesRow({ files, reading, provider, model, blocked, onRemove, b
   const long = files.filter(({ file, chars = 0 }) => file && chars > LIMITS.longtext);
   const { goes, most, failed } = useGoes(files, provider?.id, model);
   if (!files.length && !reading) return null;
+  const details = !reading && !blocked && !most && goes && goesDetails(goes, t);
   return (
     <div className="chat-files" role="group" aria-label={t('files.here')}>
       {files.length > 0 && <ul className="chat-files-list">
@@ -72,6 +73,7 @@ export function FilesRow({ files, reading, provider, model, blocked, onRemove, b
       </ul>}
       {(blocked || most) && files.length > 0 ? <p role="alert" className="chat-files-note">{t(blocked ? 'files.scope' : 'files.tooMany')}</p>
         : <p role={failed ? 'alert' : undefined} className="chat-files-note">{reading ? t('files.wait') : goes ? goesWords(goes, t, language) : failed ? t('files.goesUnknown') : ''}</p>}
+      {details && <details className="chat-files-note"><summary>{t('files.goesDetails')}</summary>{details}</details>}
       {long.map((file) => <p key={file.id} className="chat-files-note">{t('files.reads', { name: file.name, n: LIMITS.longtext.toLocaleString(language), all: file.chars!.toLocaleString(language) })}</p>)}
       <FilePreview file={open} close={() => setOpen(undefined)} />
     </div>

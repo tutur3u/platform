@@ -6,6 +6,7 @@ import { inflateRawSync } from 'node:zlib';
 import { RAW_MAX_BYTES } from '../data/raw-types';
 import { LumenError } from '../errors';
 import { hiddenFile, skippedFolder } from './passed-over';
+import { secretName } from './secret-files';
 
 export const SOURCE_LIMITS = { files: 5_000, depth: 24, entries: 200_000, directoryBytes: 64 * 1024 * 1024 } as const;
 
@@ -26,11 +27,11 @@ const errno = (error: unknown) => (error as NodeJS.ErrnoException | null)?.code;
 const denied = (error: unknown) => errno(error) === 'EACCES' || errno(error) === 'EPERM';
 const away = (error?: unknown) => denied(error) ? new SourceAway('mind_no_access', 403) : new SourceAway('mind_missing', 404);
 
-/** What looking through a source came to, also what was passed over. It names folders, never a file that may hold a key. */
+/** What looking through a source came to, also what was passed over. */
 export interface Look {
   /** Folders looked through, the chosen one too. */
   folders: number;
-  /** Files Lumen would read, also those over the limit. */
+  /** Files it holds, also those over the limit and those that stay closed because of their name. */
   files: number;
   /** Files of those that are over the limit, so they are not read. */
   over: number;
@@ -43,25 +44,23 @@ export interface Look {
   /** Files a zip holds more than once under one name. Only the last of each is read. */
   twice: string[];
   hidden: number;
-  secret: number;
   links: number;
+  /** Something went away between being listed and being looked at, so this is not all there is. */
+  changing: boolean;
 }
-export const newLook = (): Look => ({ folders: 0, files: 0, over: 0, own: [], locked: [], deep: [], twice: [], hidden: 0, secret: 0, links: 0 });
+export const newLook = (): Look => ({ folders: 0, files: 0, over: 0, own: [], locked: [], deep: [], twice: [], hidden: 0, links: 0, changing: false });
 
-const PRIVATE_FILE = /(^|[._-])(id_(rsa|dsa|ecdsa|ed25519)|credentials?|secrets?|passwords?|service-account)([._-]|$)|\.(pem|key|p12|pfx|kdbx|keychain|env)$/i;
-
-/** Hidden folders, caches and files that usually hold keys are never opened. */
+/** Hidden folders, caches and files whose name says that they may hold passwords or keys. */
 export function skipped(path: string) {
   const parts = path.split(/[\\/]/);
   const name = parts.pop() ?? '';
-  return parts.some(skippedFolder) || hiddenFile(name) || PRIVATE_FILE.test(name);
+  return parts.some(skippedFolder) || hiddenFile(name) || secretName(name);
 }
 
-/** Notes a file that is passed over, and says whether it is. */
+/** Notes a hidden file, which is passed over, and says whether it is one. */
 function passed(name: string, look: Look) {
-  if (hiddenFile(name)) look.hidden += 1;
-  else if (PRIVATE_FILE.test(name)) look.secret += 1;
-  else return false;
+  if (!hiddenFile(name)) return false;
+  look.hidden += 1;
   return true;
 }
 
@@ -97,7 +96,7 @@ export async function walkFolder(root: string, signal: AbortSignal, look = newLo
     signal.throwIfAborted();
     // The root must be readable. A folder inside it that is not is passed over.
     const closed = (error: unknown) => {
-      if (errno(error) === 'ENOENT' && folder!.path !== root) return null;
+      if (errno(error) === 'ENOENT' && folder!.path !== root) { look.changing = true; return null; }
       if (folder!.path === root) throw away(error);
       const path = relative(root, folder!.path).split(sep).join('/');
       if (!look.locked.some((outer) => `${path}/`.startsWith(`${outer}/`))) look.locked.push(path);
@@ -124,7 +123,7 @@ export async function walkFolder(root: string, signal: AbortSignal, look = newLo
       if (!entry.isFile() || passed(entry.name, look)) continue;
       if (files.length >= SOURCE_LIMITS.files) { truncated = true; look.files += 1; look.over += 1; continue; }
       // A folder can be listed and still not let Lumen near what it holds.
-      const stats = await lstat(full).catch((error) => errno(error) === 'ENOENT' ? null : closed(error));
+      const stats = await lstat(full).catch((error) => { if (errno(error) !== 'ENOENT') return closed(error); look.changing = true; return null; });
       if (!stats?.isFile()) continue;
       look.files += 1;
       files.push({

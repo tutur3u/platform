@@ -97,8 +97,8 @@ function setup({ vision = true, loaded = 32_768, bytes = 15_690_000_000, says, a
   const fake = fakeStudio({ loaded, answer });
   const { home, cleanup: remove } = temporaryHome();
   const cloud: { url: string; body: any }[] = [];
-  // The list of cloud models as it was fetched before. It says which of them see.
-  writeFileSync(join(home, 'model-catalog.json'), JSON.stringify({ updatedAt: Date.now(), models: PRICED.map((model) => ({ ...model, capabilities: ['vision'] })) }));
+  // The list of cloud models as it was fetched before. It says which of them see, and which take a file as it is.
+  writeFileSync(join(home, 'model-catalog.json'), JSON.stringify({ updatedAt: Date.now(), models: PRICED.map((model) => ({ ...model, capabilities: ['vision', 'file-input'] })) }));
   /** The same server, which says of its model whether it sees. */
   const localFetch: typeof fake.fetcher = async (input, init) => {
     const response = await fake.fetcher(input, init);
@@ -211,7 +211,7 @@ test('a picture that is deleted for good while it is made smaller stops the ques
   const { app, fake, add, start, call } = setup();
   const record = await add('a.png', png(80, 60));
   const { id } = await start();
-  const from = { load: async () => {
+  const from = { holds: () => {}, load: async () => {
     const plan = await call<ErasePlan>(`/api/records/${record}/erase`);
     await call(`/api/records/${record}/erase`, 'POST', { token: plan.token, confirm: true });
     return new Map([[record, { mime: 'image/png' as const, data: png(8, 8) }]]);
@@ -260,12 +260,12 @@ test('each cloud gets the picture behind the words, in its own form', async () =
   for (const [provider, model, form] of [['openai', 'gpt-6-luna', 'input_image'], ['anthropic', 'claude-haiku-5-5', '"type":"image"'], ['google', 'gemini-3.8-flash', 'inlineData']] as const) {
     await app.secrets.set(provider, `test-key-${provider}-0000000000`);
     const { pictures, receivers } = await goes([`record:${record}`], provider, model);
-    expect(pictures).toEqual({ provider, model, place: 'cloud' });
+    expect(pictures).toEqual({ provider, model, place: 'cloud', ...(provider === 'openai' ? {} : { takes: provider === 'google' ? ['pdf', 'audio', 'video'] : ['pdf'] }) });
     expect(receivers).toMatchObject([{ place: 'cloud', uses: ['answer'] }]);
     app.store.setSetting('default.ask.provider', provider);
     app.store.setSetting('default.ask.model', model);
     cloud.length = 0;
-    await send((await start()).id, { provider, model, page: { kind: 'files', ids: [record] }, pictures });
+    await send((await start()).id, { provider, model, page: { kind: 'files', ids: [record] }, pictures: { provider, model, place: 'cloud' } });
     const asked = cloud.filter(({ body }) => body);
     expect(asked.length).toBeGreaterThan(0);
     const text = JSON.stringify(asked[0]!.body);
@@ -325,9 +325,9 @@ test('a question after a picture has the words of the chat and no picture, with 
   for (const [provider, model] of [['openai', 'gpt-6-luna'], ['anthropic', 'claude-haiku-5-5'], ['google', 'gemini-3.8-flash']] as const) {
     await app.secrets.set(provider, `test-key-${provider}-0000000000`);
     const { id } = await start();
-    const { pictures } = await goes([`record:${record}`], provider, model);
+    expect((await goes([`record:${record}`], provider, model)).pictures).toMatchObject({ provider, model, place: 'cloud' });
     cloud.length = 0;
-    const first = await send(id, { provider, model, page: { kind: 'files', ids: [record] }, pictures });
+    const first = await send(id, { provider, model, page: { kind: 'files', ids: [record] }, pictures: { provider, model, place: 'cloud' } });
     expect(first.said).toContain('"type":"done"');
     expect(first.turn!.page).toMatchObject({ seen: [record] });
     const asked = JSON.stringify(cloud);

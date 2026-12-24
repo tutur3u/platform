@@ -102,7 +102,7 @@ function leaveOutParts(reader: object) {
   };
 }
 
-/** The sheets of an Excel file with the values of their cells, and nothing that could fill the memory. */
+/** The sheets of an Excel file with the values of their cells, without what covers whole sheets and could fill the memory. Only for the process that reads documents: a small file can still keep it busy without end. */
 export async function openWorkbook(bytes: Buffer) {
   checkOfficeZip(bytes);
   const { Workbook } = await import('exceljs');

@@ -29,9 +29,9 @@ export function withStored(items: WindowItem[], turns: readonly ChatTurn[], { co
     result.splice(index, 0, { id: turn.id, text: turn.question, state: 'done', asked: true, turnId: turn.id });
   }
   const ids = new Set(result.map((item) => item.id));
-  // The record a question was before goes along, or its words could still be sent once that record is deleted for good. So do its files,
-  // or it would go out again without them and could be kept as a note.
-  const own = ({ record, files }: OutgoingMessage) => ({ record, ...(files?.length ? { files } : {}) });
+  // The record a question was before goes along, or its words could still be sent once that record is deleted for good. So do its files
+  // and what was tagged for it, or it would go out again without them and could be kept as a note. One that is asked without stays so.
+  const own = ({ record, files, tags, untagged }: OutgoingMessage) => ({ record, ...(files?.length ? { files } : {}), ...(tags?.length ? { tags: [...tags] } : {}), ...(untagged ? { untagged } : {}) });
   for (const message of composer.failures) {
     if (!ids.has(message.id)) result.push({ id: message.id, text: message.question, state: 'failed', asked: true, replace: message.replace, ...own(message) });
   }

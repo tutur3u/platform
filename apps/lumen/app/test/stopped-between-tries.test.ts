@@ -84,7 +84,7 @@ describe('a server that does not stream', () => {
   const cases = [['openai', () => refused({ param: 'stream', message: 'no' })], ['ollama', () => refused({ message: 'no' }, 405)]] as const;
 
   test.each(cases)('an answer from %s', async (provider, first) => {
-    for (const [change, tries, end] of [[() => {}, 2, ['done']], [erase, 1, ['reply_stopped']], [none('ask'), 1, ['reply_stopped', 'answer_turned_off']]] as [Change, number, string[]][]) {
+    for (const [change, tries, end] of [[() => {}, 2, ['done']], [erase, 1, ['answer_erased']], [none('ask'), 1, ['reply_stopped', 'answer_turned_off']]] as [Change, number, string[]][]) {
       const opened = await twice(provider, first, () => Response.json(WIRE[provider]!.whole('A willow')), change);
       const last = (await (await opened.send()).until()).at(-1)!;
       expect(end).toContain(last.type === 'error' ? last.code : last.type);

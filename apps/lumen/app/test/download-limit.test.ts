@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
+import { downloadVerified } from '../src/local-ai/download';
 import { type LocalJob, LocalJobs, type Progress } from '../src/local-ai/jobs';
 import { pullModel } from '../src/local-ai/model-pull';
 import { everyTick, Patience, SILENT_MS, STEP_MS, TICK_MS } from '../src/local-ai/patience';
@@ -69,6 +70,26 @@ describe('a download ends only when nothing arrives any more', () => {
     expect(await f.ended).toMatchObject({ state: 'failed', error: 'local_job_stalled' });
   });
 
+  test('it ends the same way when the source never answers', async () => {
+    const f = download();
+    await f.begin();
+    await f.pass(SILENT_MS - TICK_MS);
+    expect(f.state()).toBe('working');
+    await f.pass(TICK_MS);
+    expect(await f.ended).toMatchObject({ state: 'failed', error: 'local_job_stalled' });
+
+    // Lumen's own download, from a server that takes the request and says nothing.
+    const real = globalThis.fetch, ended = Promise.withResolvers<LocalJob>();
+    cleanup.push(() => { globalThis.fetch = real; });
+    globalThis.fetch = ((_: unknown, init: RequestInit) => new Promise((_, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason), { once: true }))) as unknown as typeof fetch;
+    let tick!: (ms: number) => void;
+    const jobs = new LocalJobs((_, state) => ended.resolve(state), (count) => { tick = count; return () => {}; });
+    cleanup.push(() => jobs.close());
+    jobs.start('builtin', async (job) => { await downloadVerified({ url: 'https://files.example/model', bytes: 1_000, digest: 'none' }, '/nowhere/model', new Set(['files.example']), job); return undefined; });
+    tick(SILENT_MS);
+    expect(await ended.promise).toEqual({ state: 'failed', error: 'local_job_stalled' });
+  });
+
   test('a pause in the middle is fine, and the time starts over after it', async () => {
     const f = download();
     await f.begin();
@@ -129,10 +150,18 @@ describe('the time without a sign of life', () => {
   test('unpacking after an installer, and a source that counts nothing, are not a stopped download', () => {
     expect(wait({ completed: 0 }, { completed: 1_000, total: 1_000 }).pass(STEP_MS - 1)).toBeUndefined();
     expect(wait({ completed: 0 }, { completed: 0, phase: 'downloading' }).pass(STEP_MS - 1)).toBeUndefined();
-    for (const phase of ['preparing', 'verifying', 'loading', 'timing', 'updating'] as const) {
+    for (const phase of ['verifying', 'loading', 'timing', 'updating'] as const) {
       expect(wait({ completed: 0, phase }).pass(STEP_MS - 1)).toBeUndefined();
       expect(wait({ completed: 0, phase }).pass(STEP_MS)).toBe('local_job_timeout');
     }
+  });
+  test('while preparing it waits for an answer, and what arrives counts there too', () => {
+    const patience = wait({ completed: 0, phase: 'preparing' });
+    for (const completed of [1, 2, 3]) {
+      expect(patience.pass(SILENT_MS - 1)).toBeUndefined();
+      patience.note({ completed, phase: 'preparing' });
+    }
+    expect(patience.pass(SILENT_MS)).toBe('local_job_stalled');
   });
   test('a night of sleep does not count', async () => {
     const seen: number[] = [];

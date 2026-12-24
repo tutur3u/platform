@@ -5,7 +5,7 @@ export const downloading = ({ phase, total }: Progress) => phase === 'downloadin
 
 /** A download ends when nothing new arrived for this long. */
 export const SILENT_MS = 5 * 60_000;
-/** Every other step, such as checking, unpacking or loading, tells no bytes and gets this long. */
+/** A step that works on what is here, such as checking, unpacking or loading, tells no bytes and gets this long. */
 export const STEP_MS = 45 * 60_000;
 /** How often the time is counted. */
 export const TICK_MS = 5_000;
@@ -27,7 +27,7 @@ export class Patience {
   note(progress: Progress) {
     const step = this.name(progress);
     // A number that goes down is a part fetched again. Only what arrives after it counts.
-    if (step !== this.step || (step === 'arriving' && progress.completed > this.bytes)) this.waited = 0;
+    if (step !== this.step || progress.completed > this.bytes) this.waited = 0;
     this.step = step;
     this.bytes = progress.completed;
   }
@@ -35,7 +35,8 @@ export class Patience {
   /** Adds time that went by, and says why the job ends when that was too much. */
   pass(ms: number): 'local_job_stalled' | 'local_job_timeout' | undefined {
     this.waited += ms;
-    if (this.step === 'arriving') return this.waited >= SILENT_MS ? 'local_job_stalled' : undefined;
+    // While preparing, it waits for the source to answer.
+    if (this.step === 'arriving' || this.step === 'preparing') return this.waited >= SILENT_MS ? 'local_job_stalled' : undefined;
     return this.waited >= STEP_MS ? 'local_job_timeout' : undefined;
   }
 }

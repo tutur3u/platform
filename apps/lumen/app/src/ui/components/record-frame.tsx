@@ -10,7 +10,9 @@ import { closeBubble } from '../bubble';
 import { isWriting } from '../graph-fullscreen';
 import { escapeLarge } from '../large-chat';
 import { useI18n } from '../i18n';
+import { growsBack } from '../lib/grow';
 import { holdPlace } from '../lib/hold-place';
+import { leavePicture, MOTION, mayMove } from '../lib/motion';
 import { clampWidth, nextMode, OPEN_MODES, type OpenMode } from '../lib/record-size';
 import { recordTrail } from '../lib/record-trail';
 import { setRecordFull, setRecordSize, useRecordFull, useRecordSize } from '../record-mode';
@@ -41,15 +43,26 @@ const PLACES: Record<OpenMode | 'full', string> = {
   pane: 'inset-y-0 right-(--chat-dock,0px) h-full border-l',
 };
 
+/** What can lie over a record. A picture of the record would cover it. */
+const OVER_RECORD = '.chat-window, [role="menu"], [role="listbox"], [role="alertdialog"], [data-slot="dialog-content"]';
+/** Changes how the record stands, and leaves a picture of it as it was. */
+const withPicture = (change: () => void) => document.querySelector(OVER_RECORD) ? change() : leavePicture('record', change);
+
 /** Where to return to when the record closes. Opening one record from another keeps the first place. */
 let opener: HTMLElement | undefined;
 
-/** Makes the page behind unreachable, except messages, which can hold an Undo, and the small chat window, which can ask about the record. */
-function useCover(on: boolean) {
+/** How many cover the page. A new record can be made over an open one. */
+let covers = 0;
+
+/**
+ * Makes the page behind unreachable, except messages, which can hold an Undo, and the small chat window, which can ask
+ * about the record. A record from that chat covers other records too, and the chat itself unless it stands beside it.
+ */
+function useCover(on: boolean, over: boolean, chat: boolean) {
   useEffect(() => {
     const root = document.getElementById('root');
     if (!on || !root) return;
-    const messages = '[data-sonner-toaster], section[aria-relevant], [data-chat-window]';
+    const messages = `[data-sonner-toaster], section[aria-relevant]${chat ? '' : ', [data-chat-window]'}`;
     const covered: Element[] = [];
     const cover = (parent: Element) => {
       for (const child of parent.children) {
@@ -60,18 +73,25 @@ function useCover(on: boolean) {
       }
     };
     cover(root);
-    document.documentElement.setAttribute('data-record-cover', '');
-    return () => { document.documentElement.removeAttribute('data-record-cover'); for (const child of covered) child.removeAttribute('inert'); };
-  }, [on]);
+    if (over) for (const other of document.querySelectorAll(`${FRAME}:not([data-record-over], [inert])`)) {
+      other.setAttribute('inert', '');
+      covered.push(other);
+    }
+    const page = document.documentElement;
+    covers += 1;
+    page.setAttribute('data-record-cover', '');
+    return () => { covers -= 1; if (!covers) page.removeAttribute('data-record-cover'); for (const child of covered) child.removeAttribute('inert'); };
+  }, [on, over, chat]);
 }
 
 /**
  * Holds one record near full screen, in a dialog or in a side pane, as chosen in Settings or in its header. All of
  * them are the same element in another place, so what is typed, read and focused stays when the place changes.
  * With `dock` on a wide screen the side pane sits beside the page, which stays in use.
+ * With `over` it was opened from a chat: it stands in front of that chat and of a record behind it, and closes first.
  */
-export function RecordFrame({ open = true, dock = false, onClose, onClosed, children }: {
-  open?: boolean; dock?: boolean; onClose: () => void; onClosed?: () => void; children: ReactNode;
+export function RecordFrame({ open = true, dock = false, over = false, onClose, onClosed, children }: {
+  open?: boolean; dock?: boolean; over?: boolean; onClose: () => void; onClosed?: (opener?: HTMLElement) => void; children: ReactNode;
 }) {
   const { t } = useI18n();
   const viewport = useViewport();
@@ -84,17 +104,51 @@ export function RecordFrame({ open = true, dock = false, onClose, onClosed, chil
   const beside = dock && mode === 'pane' && viewport >= DOCK;
   const docked = beside && !full;
   const width = clampWidth(dragged ?? kept, viewport, beside);
-  const close = () => { setRecordFull(false); onClose(); };
+  // A chat docked at the edge stays in use beside its record.
+  const at = useRef({ open: false, front: false, full: false });
+  if (open !== at.current.open) at.current = open ? { open, front: over && !document.querySelector('[data-chat-window] [data-docked]'), full: over && full } : { ...at.current, open };
+  const { front } = at.current;
+  const from = useRef<HTMLElement>(undefined);
+  // The record behind keeps the size it had.
+  const close = () => {
+    const shown = box.current?.closest<HTMLElement>(FRAME);
+    if (shown) growsBack(shown);
+    document.documentElement.removeAttribute('data-record-moves');
+    withPicture(() => { setRecordFull(at.current.full); onClose(); });
+  };
 
   const settle = useRef<() => void>(undefined);
+  /** Where it stood before it changes its place. */
+  const stood = useRef<DOMRect>(undefined);
   const change = (next: OpenMode, large = false) => {
-    settle.current = holdPlace(box.current?.querySelector<HTMLElement>('[data-record-scroll]'));
-    setRecordFull(large);
-    setRecordSize({ mode: next });
+    document.documentElement.setAttribute('data-record-moves', '');
+    withPicture(() => {
+      stood.current = box.current?.closest(FRAME)?.getBoundingClientRect();
+      settle.current = holdPlace(box.current?.querySelector<HTMLElement>('[data-record-scroll]'));
+      setRecordFull(large);
+      setRecordSize({ mode: next });
+    });
   };
-  useLayoutEffect(() => { settle.current?.(); settle.current = undefined; }, [place]);
+  const placed = useRef(place);
+  useLayoutEffect(() => {
+    settle.current?.();
+    settle.current = undefined;
+    const before = stood.current;
+    stood.current = undefined;
+    const shown = box.current?.closest<HTMLElement>(FRAME);
+    const same = placed.current === place;
+    placed.current = place;
+    if (same || !shown) return;
+    shown.setAttribute('data-moved', '');
+    if (!before || !mayMove()) return;
+    // From the middle of its last place, and about as large as it was there.
+    const now = shown.getBoundingClientRect();
+    const size = Math.min(1.1, Math.max(0.6, Math.min(before.width / now.width, before.height / now.height)));
+    const [x, y] = [before.left - now.left + (before.width - now.width) / 2, before.top - now.top + (before.height - now.height) / 2];
+    shown.animate([{ opacity: 0, transform: `translate(${x}px, ${y}px) scale(${size})` }, { opacity: 1, offset: 0.4 }, { opacity: 1, transform: 'none' }], { duration: MOTION.slow, easing: MOTION.in });
+  }, [place]);
 
-  useCover(open && !docked);
+  useCover(open && !docked, over, front);
   // The page beside the pane makes room for it, wherever the pane is in the document.
   useLayoutEffect(() => {
     if (!open || !beside) return;
@@ -118,17 +172,19 @@ export function RecordFrame({ open = true, dock = false, onClose, onClosed, chil
   };
   return (
     <>
-      {open && !docked && createPortal(<div data-slot="sheet-overlay" className="fixed inset-0 z-[47] bg-black/50" onClick={close} />, document.body)}
+      {open && !docked && createPortal(<div data-slot="sheet-overlay" data-record-veil="" className={cn('fixed inset-0 bg-black/50', front ? 'z-[49]' : 'z-[47]')} onClick={close} />, document.body)}
       {/* Never modal for the library, which would start everything over when that changes; useCover does its part. */}
       <Sheet modal={false} open={open} onOpenChange={(next) => !next && close()}>
-        <SheetContent side="right" data-record-frame={place} aria-modal={docked ? undefined : true} onKeyDown={keyboard}
-          className={cn('gap-0 p-0 outline-none sm:max-w-none [&>[data-slot=sheet-close]]:hidden [&>button:last-child]:hidden', PLACES[place], place === 'near' && 'sm:max-w-[100rem]', docked ? 'z-[46]' : 'z-[48]')}
+        <SheetContent side="right" data-record-frame={place} data-record-over={over ? '' : undefined} aria-modal={docked ? undefined : true} onKeyDown={keyboard}
+          className={cn('gap-0 p-0 outline-none sm:max-w-none [&>[data-slot=sheet-close]]:hidden [&>button:last-child]:hidden', PLACES[place], place === 'near' && 'sm:max-w-[100rem]', docked ? 'z-[46]' : front ? 'z-[49]' : 'z-[48]')}
           style={place === 'pane' ? { width } : undefined}
           onKeyDownCapture={(event) => {
             // Beside the page, Tab goes on to it instead of starting over.
             if (docked && event.key === 'Tab' && !isWriting(event.target)) event.stopPropagation();
           }}
           onClickCapture={(event) => {
+            // What opens from a chat does not follow on the record behind it.
+            if (over) return;
             const link = (event.target as Element).closest('a[href]')?.getAttribute('href');
             const id = link && new URLSearchParams(link.split('?')[1]).get('record');
             if (id) recordTrail.follow(id);
@@ -140,8 +196,8 @@ export function RecordFrame({ open = true, dock = false, onClose, onClosed, chil
             // So does the search inside a file.
             if (event.isComposing || target?.closest?.('[data-own-escape]') || (target instanceof HTMLInputElement && target.type === 'search' && target.value)) event.preventDefault();
             // The chat over the record closes before the record. A large one covers it, wherever the keyboard is.
-            else if (escapeLarge()) event.preventDefault();
-            else if (target?.closest?.('.chat-window')) {
+            else if (!front && escapeLarge()) event.preventDefault();
+            else if (!over && target?.closest?.('.chat-window')) {
               event.preventDefault();
               closeBubble();
               document.querySelector<HTMLElement>(FRAME)?.focus({ preventScroll: true });
@@ -149,6 +205,11 @@ export function RecordFrame({ open = true, dock = false, onClose, onClosed, chil
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
+            if (over) {
+              const back = from.current?.isConnected ? from.current : undefined;
+              if (onClosed) onClosed(back); else back?.focus({ preventScroll: true });
+              return;
+            }
             if (document.querySelector(FRAME)) return;
             if (onClosed) onClosed();
             else if (opener?.isConnected) opener.focus({ preventScroll: true });
@@ -158,8 +219,10 @@ export function RecordFrame({ open = true, dock = false, onClose, onClosed, chil
           // A focused header button would open its tooltip, which takes the first Escape.
           onOpenAutoFocus={(event) => {
             event.preventDefault();
-            const from = document.activeElement;
-            if (from instanceof HTMLElement && from !== document.body && !from.closest(FRAME)) opener = from;
+            const pressed = document.activeElement;
+            const found = pressed instanceof HTMLElement && pressed !== document.body && !pressed.closest(FRAME) ? pressed : undefined;
+            if (over) from.current = found;
+            else if (found) opener = found;
             (event.currentTarget as HTMLElement | null)?.focus();
           }}>
           {place === 'pane' && <ResizeHandle label={t('record.resize')} width={width} viewport={viewport} docked={beside}

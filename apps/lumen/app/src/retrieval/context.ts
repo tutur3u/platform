@@ -11,6 +11,9 @@ const ALL_CHARS = 12_000;
 const FEW = 8;
 /** Linked records that share no word with the question, for a question that only the link answers. */
 const LINKED_ONLY = 2;
+/** How many links of one record are looked at, and how many at most to find those that may be read. */
+const NEAR = 50;
+const EVERY = 100_000;
 /** Records that fit the question best and stay ahead of those that only changed in the time it asks about. */
 const BEST = 3;
 /** What a record takes besides its text, such as its number, its dataset and its title. */
@@ -19,8 +22,8 @@ const BESIDE = 150;
 export interface EvidenceOptions {
   /** The context length of the model, when it is known. */
   tokens?: number;
-  /** Also take records one link away. */
-  links?: boolean;
+  /** Also take records one link away: all of them, or those this lets through. */
+  links?: boolean | ((id: string) => boolean);
   /** Short records go in as they are, and others are added when few were found. */
   whole?: boolean;
   /** The person chose exactly these records, so every one takes part. */
@@ -112,7 +115,7 @@ export function evidenceFor(store: Store, records: StoredRecord[], question: str
     if ((whole || !hit) && lengthOf(record) <= each) continue;
     hits.set(record.id, passageOf(document(record), hit ?? { start: 0, end: 0, path: [], score: 0 }, each, closed ? each : undefined));
   }
-  const links = options.links ? linked(store, selected, document, question, vectors, size, hits) : new Map<string, string[]>();
+  const links = options.links ? linked(store, selected, document, question, vectors, size, hits, options.links === true ? undefined : options.links) : new Map<string, string[]>();
   const evidence = { selected, lead: lead.length, matched: new Set([...matches, ...named, ...(closed ? records : [])].map(({ id }) => id)), hits, links };
   const wide = evidenceSize(WIDE_TOKENS);
   let ranking: Hit[] | undefined;
@@ -133,7 +136,8 @@ export function evidenceFor(store: Store, records: StoredRecord[], question: str
       free -= grown;
     }
     // They come after everything else. A small model would lose the right record among them, so it never gets them.
-    const left = wide.records - selected.length;
+    // Those that only changed lately, or fill the room, take no place from a match.
+    const left = wide.records - found.length;
     const rest = left > 0 && free > size.each ? weaker().filter(({ id }) => !sent.has(id)) : [];
     for (const hit of mix(rest, left, item => available.get(item.id)!.collectionId)) {
       const record = available.get(hit.id)!;
@@ -156,11 +160,12 @@ function fits(records: readonly StoredRecord[], most: number) {
 
 /** The records one link away that say most about the question, each under the best record that leads to it. */
 function linked(store: Store, selected: readonly StoredRecord[], document: (record: StoredRecord) => ReturnType<typeof documentOf>,
-  question: string, vectors: string[], size: EvidenceSize, hits: Map<string, Hit>) {
+  question: string, vectors: string[], size: EvidenceSize, hits: Map<string, Hit>, allowed?: (id: string) => boolean) {
   const known = new Set(selected.map(record => record.id));
   const from = new Map<string, string>();
   for (const { id } of selected.slice(0, size.records)) {
-    for (const other of store.links.neighbours([id], 50)) if (!known.has(other) && !from.has(other)) from.set(other, id);
+    // Many that may not be read must not keep out the few that may.
+    for (const other of allowed ? store.links.neighbours([id], EVERY).filter(allowed).slice(0, NEAR) : store.links.neighbours([id], NEAR)) if (!known.has(other) && !from.has(other)) from.set(other, id);
   }
   const records = new Map([...from.keys()].map(id => [id, store.getRecord(id)]));
   const documents = [...records.values()].map(document);

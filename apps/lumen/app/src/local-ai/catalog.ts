@@ -140,6 +140,9 @@ export function isSafeLocalModelId(model: unknown): model is string {
   return typeof model === 'string' && LOCAL_MODEL_ID.test(model) && !model.includes('..') && !CLOUD_MODEL.test(model);
 }
 
+/** Whether Ollama runs a model of this name on its own servers. It does not say so when it is asked. */
+export const isCloudName = (model: string) => CLOUD_MODEL.test(model);
+
 /** Whether a configured base URL points to a loopback interface on this computer. */
 export function isLoopbackBaseURL(baseURL: string): boolean {
   try {

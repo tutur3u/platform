@@ -19,16 +19,8 @@ export type ReportUsage = (usage: TokenUsage & { inputTokenDetails?: { cacheRead
 export const generationErrorCode = (error: unknown) =>
   error instanceof LumenError ? error.code : 'generation_failed';
 
-export async function logAiCall<T>(
-  logger: Logger | undefined,
-  event: 'generate' | 'ask',
-  model: { provider: string; model: string },
-  prompt: (() => string) | undefined,
-  recordCount: (result?: T) => number,
-  call: (onUsage: ReportUsage) => Promise<T>,
-  onComplete?: (usage: TokenUsage, metrics: { durationMs: number; errorCode?: string }) => void
-): Promise<T> {
-  const started = performance.now();
+/** Adds up what one request reports, which can take several tries. A count that nobody gave stays unknown. */
+export function tokenCounter() {
   const usage: TokenUsage = {};
   const onUsage: ReportUsage = ({ inputTokenDetails: cached, ...counts }) => {
     const reported: TokenUsage = { ...counts, cacheReadTokens: counts.cacheReadTokens ?? cached?.cacheReadTokens, cacheWriteTokens: counts.cacheWriteTokens ?? cached?.cacheWriteTokens };
@@ -41,6 +33,20 @@ export async function logAiCall<T>(
       }
     }
   };
+  return { usage, onUsage };
+}
+
+export async function logAiCall<T>(
+  logger: Logger | undefined,
+  event: 'generate' | 'ask',
+  model: { provider: string; model: string },
+  prompt: (() => string) | undefined,
+  recordCount: (result?: T) => number,
+  call: (onUsage: ReportUsage) => Promise<T>,
+  onComplete?: (usage: TokenUsage, metrics: { durationMs: number; errorCode?: string }) => void
+): Promise<T> {
+  const started = performance.now();
+  const { usage, onUsage } = tokenCounter();
   let result: T | undefined;
   let errorCode: string | undefined;
   try {

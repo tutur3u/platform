@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { openApp } from '../src/app';
+import { ROOM } from '../src/review/context';
 import { dollars } from '../src/ui/components/budget-settings';
 import { shortcutKeys } from '../src/ui/components/shortcuts-section';
 import { en, type MessageKey } from '../src/ui/i18n/en';
@@ -28,8 +29,16 @@ describe('settings texts', () => {
     expect(en['auto.set.aiHint']).toMatch(/Sends .*default model.*cost money/);
     expect(vi['auto.set.aiHint']).toMatch(/Gửi .*mô hình mặc định.*tốn phí/);
     // Records that did not change go along with a summary written from scratch.
-    expect(en['auto.set.aiHint']).toMatch(/did not change.* 24 /);
-    expect(vi['auto.set.aiHint']).toMatch(/không thay đổi.* 24 /);
+    expect(en['auto.set.aiHint']).toMatch(new RegExp(`did not change.* ${ROOM.cloud.records} in all`));
+    expect(vi['auto.set.aiHint']).toMatch(new RegExp(`không thay đổi.* ${ROOM.cloud.records} bản ghi`));
+    // Questions about the records have a yes of their own, so their switch says all that is sent.
+    for (const [key, words] of [['en', [/on this computer, without a model/, /sends what it found to your default model/, /14,000 characters/, /old ones you never opened/, /names of people/, /profile .*organizations are left out/, /One request each time/, /cost money/]],
+      ['vi', [/trên máy này, không cần mô hình/, /gửi những gì tìm được tới mô hình mặc định/, /14\.000 ký tự/, /bản ghi cũ bạn chưa từng mở/, /tên người/, /Hồ sơ .*tổ chức .*không được gửi/, /một yêu cầu/, /tốn phí/]]] as const) {
+      const text = (key === 'en' ? en : vi)['auto.set.aiQuestionsHint'];
+      for (const word of words) expect(text).toMatch(word);
+    }
+    expect(en['models.jobHint.ask']).toMatch(/only if you turn that on/);
+    expect(vi['models.jobHint.ask']).toMatch(/nếu bạn bật thêm/);
     // The offer on Home stands beside a switch that starts both.
     expect(en['home.briefOff']).toMatch(/^Sends records .*connections.*limit/);
     expect(vi['home.briefOff']).toMatch(/^Gửi bản ghi .*liên kết.*giới hạn/);

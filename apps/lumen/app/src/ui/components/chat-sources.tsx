@@ -1,38 +1,49 @@
 import { EyeOff, Waypoints } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
 import { Fragment } from 'react';
 import type { ChatLeftOut, ChatTurn } from '../../chat/types';
 import type { AskSource } from '../../generate/ask-context';
 import { useI18n } from '../i18n';
-import { nameParts } from '../lib/short-name';
 import { useShareWords } from '../lib/share-words';
 import { useShowOnGraph } from '../lib/show-on-graph';
-import { CollectionIcon } from './collection-icon';
 import type { Citation } from './markdown';
+import { type CitedSource, SourceCard } from './source-card';
 
-/** Every record an answer cites, with the numbers used in its text. The words it relied on show on hover and focus. */
-export function SourceList({ sources, citation, mapped, onOpen, onLeave }: {
-  sources: AskSource[];
+/** The records an answer cites, with the numbers used in its text. The words it relied on show on hover and focus. */
+export function SourceList({ sources, from, citation, mapped, onOpen, onLeave }: {
+  sources: CitedSource[];
+  /** So many already stand as cards below the answer. */
+  from: number;
   citation: (index: number) => Citation | undefined;
   /** The map under the answer already leads to the graph. */
   mapped: boolean;
-  onOpen: (source: AskSource) => void;
+  onOpen: (source: CitedSource) => void;
   onLeave: () => void;
 }) {
   const { t } = useI18n();
   const showOnGraph = useShowOnGraph();
   return (
     <>
-      <ol aria-label={t('chat.sources')}>
-        {sources.map((source, index) => (
-          <li key={source.id}><SourceChip source={source} number={index + 1} item={citation(index + 1)} onOpen={onOpen} /></li>
+      {sources.length > from && <ol aria-label={t('chat.sources')}>
+        {sources.map((source, index) => index >= from && (
+          <li key={source.id}><SourceCard source={source} number={index + 1} item={citation(index + 1)} onOpen={onOpen} /></li>
         ))}
-      </ol>
+      </ol>}
       {!mapped && <Button type="button" size="sm" variant="ghost" className="justify-self-start font-normal text-xs" onClick={() => { onLeave(); void showOnGraph(sources); }}>
         <Waypoints aria-hidden="true" />{t('graph.showIn')}
       </Button>}
     </>
+  );
+}
+
+/** The first sources of an answer as cards right below it. The rest are in the list that its row opens. */
+export function SourceCards({ sources, citation, onOpen }: { sources: CitedSource[]; citation: (index: number) => Citation | undefined; onOpen: (source: CitedSource) => void }) {
+  const { t } = useI18n();
+  if (!sources.length) return null;
+  return (
+    <ul className="source-cards" aria-label={t('chat.sources')}>
+      {sources.map((source, index) => <li key={source.id}><SourceCard whole source={source} number={index + 1} item={citation(index + 1)} onOpen={onOpen} /></li>)}
+    </ul>
   );
 }
 
@@ -78,30 +89,5 @@ export function FactsLeftOut({ count }: { count: number }) {
       <EyeOff aria-hidden="true" />
       <span>{count === 1 ? t('chat.leftOutFact') : t('chat.leftOutFacts', { n: new Intl.NumberFormat(language).format(count) })}</span>
     </p>
-  );
-}
-
-/** Names often differ only at their end, so a long one is shortened in the middle. */
-function SourceName({ title }: { title: string }) {
-  const [start, end] = nameParts(title);
-  return end === undefined ? <span className="truncate">{title}</span>
-    : <span className="flex min-w-0"><span className="truncate">{start}</span><span className="shrink-0 whitespace-pre">{end}</span></span>;
-}
-
-function SourceChip({ source, number, item, onOpen }: { source: AskSource; number: number; item?: Citation; onOpen: (source: AskSource) => void }) {
-  const { t } = useI18n();
-  return (
-    <Tooltip delayDuration={180}>
-      <TooltipTrigger type="button" className="chat-source" aria-label={item?.label} onClick={() => onOpen(source)}
-        onFocus={(event) => {
-          // Focus handed back after a pointer closed the source should not open the preview again.
-          if (!event.currentTarget.matches(':focus-visible')) event.preventDefault();
-        }}>
-        <span className="chat-source-number">{number}</span>
-        <CollectionIcon collection={item?.collection} />
-        <SourceName title={source.title || t('records.untitled')} />
-      </TooltipTrigger>
-      {item?.preview && <TooltipContent side="right" className="chat-preview-surface" collisionPadding={12} sideOffset={6}>{item.preview}</TooltipContent>}
-    </Tooltip>
   );
 }

@@ -4,8 +4,8 @@ import { CircleCheck, FileText, FileX, Link2, X } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
 import { type ReactNode, useId, useState } from 'react';
-import type { DataQuestion, ImportResult, NotRead } from '../../../mind/import-result';
-import { openBubble } from '../../bubble';
+import type { ImportResult, NotRead } from '../../../mind/import-result';
+import { QuestionButtons } from '../../components/question-buttons';
 import { RecordLink } from '../../components/record-link';
 import { Small } from '../../components/record-guidance-row';
 import { useI18n } from '../../i18n';
@@ -13,8 +13,8 @@ import { closeImportResult, importResultQuery } from '../../import-api';
 import { counted } from '../../lib/counted';
 import { SOURCE } from '../../lib/explorer-query';
 import { collectionsQuery } from '../../queries';
-import { newWindowChat } from '../../window-chat';
 import { useWorkAgain } from '../../work-api';
+import { WhatComesNext } from './import-next';
 import { FINAL, ReadBar, useImportWords } from './import-parts';
 import { UnreadDialog } from './unread-files';
 
@@ -55,7 +55,8 @@ function Card({ result }: { result: ImportResult }) {
         <Found result={result} />
         {unread > 0 && <Unread notRead={notRead} />}
       </div>
-      {result.questions.length > 0 && <Questions questions={result.questions} />}
+      {result.read > 0 && <WhatComesNext over={result.over} />}
+      {result.questions.length > 0 && <Part title={t('result.questions')}><QuestionButtons questions={result.questions} /></Part>}
     </section>
   );
 }
@@ -104,17 +105,5 @@ function Unread({ notRead }: { notRead: NotRead[] }) {
         action={some > 0 && !FINAL.includes(reason) && <Button size="sm" variant="outline" className={SMALL} aria-label={`${t('work.retry')}: ${words}`} disabled={again.isPending} onClick={() => again.mutate(reason)}>{t('work.retry')}</Button>}>{words}</Row>;
     })}</ul>
     <UnreadDialog open={open} onOpenChange={setOpen} />
-  </Part>;
-}
-
-/** Each is written into the box of a new chat, where it can still be changed before it is sent. */
-function Questions({ questions }: { questions: DataQuestion[] }) {
-  const { t, number } = useImportWords();
-  return <Part title={t('result.questions')}>
-    <ul className="flex flex-wrap gap-2 pt-1">{questions.map(({ id, text, from }) => <li key={id} className="max-w-full">
-      <Button variant="outline" size="sm" className="h-auto max-w-full flex-col items-start gap-0 whitespace-normal py-1.5 text-left" onClick={() => { newWindowChat(); openBubble(`${text}\n`); }}>
-        <span className="[overflow-wrap:anywhere]">{text}</span>
-        {from.length > 0 && <span className="font-normal text-muted-foreground text-xs">{t(counted('result.from', from.length), { n: number(from.length) })}</span>}
-      </Button></li>)}</ul>
   </Part>;
 }

@@ -3,6 +3,7 @@ import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, Pie, PieChart, ResponsiveContainer, Symbols, type SymbolsProps, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import { useI18n } from '../../i18n';
+import { redraws } from '../../lib/chart-motion';
 import { dateLocale, showDate } from '../../lib/dates';
 import { chosen, MAX_BARS, type Row, rowsOf, slices } from '../../lib/entry/chart-data';
 import { unitName, withUnit } from '../../lib/entry/numbers';
@@ -29,7 +30,7 @@ export default function EntryChart({ table, view }: { table: ChartTable; view: E
   const unit = unitName(series[0]!.unit);
   const names = series.map((item) => item.name).join(', ');
   return (
-    <figure className="m-0 min-w-0 space-y-2" aria-label={t('entry.chartOf', { kind: t(`entry.view.${view.as}`), names, over: table.over || t('entry.view.table') })}>
+    <figure ref={redraws} className="m-0 min-w-0 space-y-2" aria-label={t('entry.chartOf', { kind: t(`entry.view.${view.as}`), names, over: table.over || t('entry.view.table') })}>
       <figcaption className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
         {view.as === 'pie' || series.length === 1 ? <span className="font-medium">{names}</span> : series.map((item, index) => (
           <span key={item.column} className="flex min-w-0 items-center gap-1.5">
@@ -77,7 +78,7 @@ function Plot({ table, rows, series, kind }: { table: ChartTable; rows: Row[]; s
     const thick = series.length === 1 ? 18 : 12;
     height = rows.length * (series.length * (thick + 2) + 12) + 28;
     chart = (
-      <BarChart data={rows} layout="vertical" accessibilityLayer margin={{ ...margin, right: 64 }} barGap={2}>
+      <BarChart key="flat" data={rows} layout="vertical" accessibilityLayer margin={{ ...margin, right: 64 }} barGap={2}>
         <CartesianGrid horizontal={false} stroke="var(--border)" />
         <XAxis type="number" tickFormatter={number} tick={TICK} tickLine={false} axisLine={false} tickCount={4} />
         <YAxis type="category" dataKey="at" width={Math.min(150, 20 + Math.min(longest, 20) * 6.5)} interval={0} tickFormatter={(at: number) => cut(label(at), 20)} tick={TICK} tickLine={false} axisLine={{ stroke: 'var(--border)' }} />
@@ -91,7 +92,7 @@ function Plot({ table, rows, series, kind }: { table: ChartTable; rows: Row[]; s
     );
   } else if (kind === 'bar') {
     chart = (
-      <BarChart data={rows} accessibilityLayer margin={margin} barGap={2}>
+      <BarChart key="upright" data={rows} accessibilityLayer margin={margin} barGap={2}>
         <CartesianGrid vertical={false} stroke="var(--border)" />{steps}{scale}{values}
         {series.map((item, index) => <Bar key={item.column} name={item.name} dataKey={`v${item.column}`} fill={color(index)} maxBarSize={24} radius={[4, 4, 0, 0]} isAnimationActive={false} />)}
       </BarChart>

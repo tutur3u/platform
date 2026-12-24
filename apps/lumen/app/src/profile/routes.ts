@@ -5,6 +5,7 @@ import type { Route, RouteRequest } from '../server/router';
 import { ORGANIZATION_FIELDS } from './organizations';
 import type { ProfileFill, Who } from './service';
 import { FILL_FIELDS, ORGANIZATION_FILL, RELATIONSHIPS } from './types';
+import { asWritten, returning } from '../secrets/hidden';
 
 const field = z.enum([...new Set([...FILL_FIELDS, ...ORGANIZATION_FILL])]);
 const fields = z.array(field).min(1).max(FILL_FIELDS.length + ORGANIZATION_FILL.length).transform((items) => [...new Set(items)]);
@@ -60,7 +61,7 @@ export function profileRoutes(fill: ProfileFill): Route[] {
     { method: 'GET', path: `${organizations}/:id/links`, handle: ({ params }) => fill.unlinkedTo(valid(id, params.id)) },
     { method: 'POST', path: `${organizations}/:id/links`, bodyLimit: 32_768, handle: ({ params, body }) => fill.linkTo(valid(id, params.id), valid(links, body).records) },
     { method: 'POST', path: `${organizations}/:id/links/undo`, bodyLimit: 32_768, handle: ({ params, body }) => fill.unlinkFrom(valid(id, params.id), valid(made, body).made) },
-    { method: 'PUT', path: `${organizations}/:id`, bodyLimit: 400_000, handle: ({ params, body }) => fill.saveOrganization(valid(id, params.id), valid(organization, body) as RecordData) },
+    { method: 'PUT', path: `${organizations}/:id`, bodyLimit: 400_000, handle: ({ params, body }) => asWritten(() => fill.saveOrganization(valid(id, params.id), valid(organization, body) as RecordData)) },
     { method: 'GET', path: `${organizations}/:id/connected`, handle: ({ params }) => fill.connectedTo(valid(id, params.id)) },
   ];
 }
@@ -76,6 +77,6 @@ function filling(fill: ProfileFill, path: string, who: (request: RouteRequest) =
     { method: 'DELETE', path, handle: (request) => { fill.cancel(who(request)); return fill.state(who(request)); } },
     { method: 'POST', path: `${path}/accept`, bodyLimit: 400_000, handle: (request) => { fill.accept(who(request), valid(accept, request.body).items); return fill.state(who(request)); } },
     { method: 'POST', path: `${path}/skip`, bodyLimit: 1_024, handle: (request) => { fill.skip(who(request), valid(only, request.body).fields); return fill.state(who(request)); } },
-    { method: 'POST', path: `${path}/undo`, bodyLimit: 1_024, handle: (request) => { fill.undo(who(request), valid(only, request.body).fields); return fill.state(who(request)); } },
+    { method: 'POST', path: `${path}/undo`, bodyLimit: 1_024, handle: (request) => { returning(request.query, () => fill.undo(who(request), valid(only, request.body).fields)); return fill.state(who(request)); } },
   ];
 }

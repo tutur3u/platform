@@ -19,6 +19,21 @@ export function leftOutNames(store: Store, ids: LeftOutIds | undefined): ChatLef
   return organizations.length ? { organizations, records: organizations.length === listOf(ids.organizations).length ? named(ids.records) : [] } : undefined;
 }
 
+/**
+ * How many records of each dataset outside of `within` are linked to these ones. It is for the person only. Just numbers are
+ * kept, so nothing has to be taken out when one of those records is deleted for good.
+ */
+export function linkedElsewhere(store: Store, within: readonly string[], ids: readonly string[]): Record<string, number> | undefined {
+  const rows = store.db.query(`WITH these AS (SELECT value AS id FROM json_each(?1)) SELECT r.collection_id AS dataset, count(*) AS n
+    FROM records r JOIN collections c ON c.id = r.collection_id AND c.deleted = 0
+    WHERE r.deleted = 0 AND r.collection_id NOT IN (SELECT value FROM json_each(?2)) AND r.id IN (
+      SELECT target_id FROM links WHERE source_id IN these AND target_id IS NOT NULL UNION SELECT source_id FROM links WHERE target_id IN these
+      UNION SELECT target_id FROM record_relationships WHERE status = 'active' AND source_id IN these
+      UNION SELECT source_id FROM record_relationships WHERE status = 'active' AND target_id IN these)
+    GROUP BY r.collection_id ORDER BY n DESC, dataset`).all(JSON.stringify(ids), JSON.stringify(within)) as { dataset: string; n: number }[];
+  return rows.length ? Object.fromEntries(rows.map(({ dataset, n }) => [dataset, n])) : undefined;
+}
+
 /** Part of deleting records for good: takes their ids out of what every answer left out. */
 export function forgetLeftOut(store: Store, ids: readonly string[]) {
   const rows = store.db.query(`SELECT id, activity FROM chat_turns WHERE json_valid(activity) AND json_type(activity, '$.leftOut') = 'object'

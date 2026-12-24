@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { api } from './api';
 import { useI18n } from './i18n';
 import { useInvalidateLinks } from './learning-api';
+import { counted } from './lib/counted';
 
 export const reviewUrl = (collection:string,key?:string) =>
   '/api/graph/review'+(key?'/'+key:'')+(collection?'?'+new URLSearchParams({collection}):'');
@@ -22,7 +23,7 @@ export function useGraphReview(collection:string,enabled:boolean) {
     mutationFn:({change,scope}:{change:Change;scope:string})=>api<Receipt>(reviewUrl(scope),{method:'POST',body:change}),
     onSuccess:({changed,undo},{scope})=>{
       setLast(undo && {change:undo,scope,n:changed});
-      toast.success(t('review.done',{n:changed}),{
+      toast.success(t(counted('review.done',changed),{n:changed}),{
         duration:8000,
         action:undo?{label:t('review.undo'),onClick:()=>change.mutate({change:undo,scope})}:undefined,
       });

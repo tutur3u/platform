@@ -28,7 +28,7 @@ beforeEach(() => {
   const set = (key: string, value: string) => app.store.setSetting(key, value);
   set('default.ask.provider', 'google');
   set('default.ask.model', 'gemini-test');
-  set('mind.ai', 'true');
+  app.mind.configure({ ai: true });
 });
 afterEach(() => { app.close(); data.cleanup(); });
 
@@ -243,11 +243,14 @@ test('with a yes of their own, only later messages are read, with learning on, a
   expect(asked).toEqual([]);
   app.store.setSetting('learning.mode', 'review');
   chat('two', 'off');
+  app.db.query("UPDATE chat_threads SET title = 'QUILLFEATHER pays' WHERE id = 'one'").run();
   reply = () => [{ says: 'changed', value: 'old mill', quote: MOVED }];
   await pass();
   expect(textsOf(asked[0]!.prompt)).toHaveLength(1);
   expect(asked[0]!.prompt).not.toContain('ANSWERED');
-  expect((await read(id)).suggestions[0]!.source).toMatchObject({ kind: 'chat', title: 'Plans' });
+  // Its name can be a model's, made from an answer or from records that must stay out.
+  expect(asked[0]!.prompt).not.toContain('QUILLFEATHER');
+  expect((await read(id)).suggestions[0]!.source).toMatchObject({ kind: 'chat', title: 'QUILLFEATHER pays' });
   // The suggestion came from the chat, so it goes with it.
   await call('DELETE', '/api/chat/one');
   expect((await read(id)).suggestions).toEqual([]);

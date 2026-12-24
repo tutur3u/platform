@@ -129,21 +129,23 @@ const markdownComponents: Components = {
     const { t } = useI18n();
     const DefaultTable = defaultTable;
     const table = <DefaultTable node={node} {...props} />;
-    if (!useContext(ArtifactContext) || !node) return table;
+    const answer = useContext(ArtifactContext);
+    if (!answer || !node) return table;
     const columns = inside(node as Node, 'th').map((cell) => words(cell).trim()).filter(Boolean);
     const rows = inside(node as Node, 'tr').length - 1;
-    return <ArtifactFrame id={`table-${startOf(node)}`} icon={Table2} title={columns.join(', ') || t('artifact.table')} note={t(rows === 1 ? 'artifact.row' : 'artifact.rows', { n: rows })}>{table}</ArtifactFrame>;
+    return <ArtifactFrame id={`table-${(answer.at ?? 0) + startOf(node)}`} icon={Table2} title={columns.join(', ') || t('artifact.table')} note={t(rows === 1 ? 'artifact.row' : 'artifact.rows', { n: rows })}>{table}</ArtifactFrame>;
   },
   pre: function MarkdownPre({ node, ...props }) {
     const { t } = useI18n();
-    const framed = useContext(ArtifactContext) !== null;
+    const answer = useContext(ArtifactContext);
+    const framed = answer !== null;
     const incomplete = useIsCodeFenceIncomplete();
     const code = node?.children.find((child) =>
       child.type === 'element' && child.tagName === 'code' && String(child.properties.className).includes('language-mermaid'));
     if (code?.type === 'element' && !incomplete) {
       const source = code.children.map((child) => child.type === 'text' ? child.value : '').join('');
       if (!framed) return <MermaidImage source={source} />;
-      return <ArtifactFrame id={`diagram-${startOf(node)}`} icon={Workflow} title={diagramTitle(source) ?? t('markdown.diagram')}>{(full) => <MermaidImage source={source} framed={full ? 'full' : 'inline'} />}</ArtifactFrame>;
+      return <ArtifactFrame id={`diagram-${(answer.at ?? 0) + startOf(node)}`} icon={Workflow} title={diagramTitle(source) ?? t('markdown.diagram')}>{(full) => <MermaidImage source={source} framed={full ? 'full' : 'inline'} />}</ArtifactFrame>;
     }
     const DefaultPre = defaultPre;
     return <DefaultPre node={node} {...props} />;

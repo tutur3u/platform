@@ -26,7 +26,7 @@ export interface Draft {
 }
 
 /** Where the next message is written, with the model that will answer it in a single picker. */
-export function ChatComposer({ reviewedStudio, onStudioReview, threadId, thinking, onThinking, ref, id, draft, followUp, busy, locked, canSend, reading, provider, model, scope, onChange, onFiles, onAppend, onSend, onStop, onChoose }: {
+export function ChatComposer({ reviewedStudio, onStudioReview, threadId, thinking, onThinking, ref, id, draft, followUp, busy, locked, canSend, reading, provider, model, scope, onChange, onFiles, onAppend, onSend, onNew, adds, onStop, onChoose }: {
   reviewedStudio: ChatDetail['studio'];
   onStudioReview: (studio: ChatDetail['studio']) => void;
   threadId: string;
@@ -50,6 +50,9 @@ export function ChatComposer({ reviewedStudio, onStudioReview, threadId, thinkin
   reading: boolean;
   onAppend: (text: string) => void;
   onSend: () => void;
+  onNew: (words: string) => void;
+  /** A reply is on its way, and what is in the box can still go with its question. */
+  adds: boolean;
   onStop: () => void;
   onChoose: (provider: string, model: string) => void;
 }) {
@@ -73,7 +76,7 @@ export function ChatComposer({ reviewedStudio, onStudioReview, threadId, thinkin
         onRemove={(file) => { onChange({ ...draft, files: files.filter((item) => item !== file) }); ref.current?.focus(); }}
         back={{ draft: draft.text, room, write: (text, next) => { write(text, next); ref.current?.focus(); } }} />
       <ChatInput ref={ref} formId={formId} value={draft.text} onFiles={onFiles} files={files} onWrite={write} room={room} followUp={followUp}
-        onChange={(text) => onChange({ ...draft, text })} onSend={onSend}
+        onChange={(text) => onChange({ ...draft, text })} onSend={onSend} onNew={onNew}
         onEscape={draft.quote ? cancelReply : draft.editing ? cancelEdit : undefined} />
       <div className="chat-composer-bar">
         <ChatModel id={id} provider={provider} model={model} disabled={locked} onChoose={onChoose} />
@@ -83,6 +86,7 @@ export function ChatComposer({ reviewedStudio, onStudioReview, threadId, thinkin
           <StudioPicker reviewed={reviewedStudio} onReview={onStudioReview} threadId={threadId} disabled={locked} />
           <ThinkingPicker value={thinking} onChange={onThinking} disabled={locked} />
           <VoiceControls threadId={threadId} review={needsReview} room={remainingForTranscript(draft.text, draft.quote)} disabled={locked} onText={onAppend} />
+          {adds && <Button key="add" size="icon" variant="secondary" className="size-8 shrink-0" type="submit" form={formId} aria-label={t('conversation.addMore')} title={t('conversation.addMore')}><ArrowUp aria-hidden="true" /></Button>}
           {busy
             ? <Button key="stop" size="icon" className="chat-submit size-8 shrink-0" type="button" aria-label={stopLabel} title={stopLabel} onClick={onStop}>
                 <Square aria-hidden="true" className="fill-current" />

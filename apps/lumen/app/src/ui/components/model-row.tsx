@@ -100,7 +100,7 @@ export function ModelRow({ title, mark, badges, facts, actions, manyFacts, job }
   return (
     <li>
       <div className={manyFacts ? 'model-row model-row-facts' : 'model-row'}>
-        <div className="model-row-name">{mark}<span className="min-w-0 font-medium [overflow-wrap:anywhere]">{title}</span>{badges}</div>
+        <div className="model-row-name"><span className="model-row-title">{mark}<span className="min-w-0 font-medium [overflow-wrap:anywhere]">{title}</span></span>{badges}</div>
         {facts}
         <div className="model-row-actions">{actions}</div>
         {job && <div className="model-row-job">{job}</div>}

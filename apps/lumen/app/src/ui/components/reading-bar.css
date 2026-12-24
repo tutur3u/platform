@@ -77,7 +77,8 @@
   background-color: color-mix(in oklab, var(--chat-mine-ink) 30%, transparent);
 }
 
-.chat-bubble[data-reading] {
+.chat-bubble[data-reading],
+.chat-parts[data-reading] {
   cursor: pointer;
 }
 

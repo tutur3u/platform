@@ -11,6 +11,7 @@ import { startInLine } from '../../../domain/value-lists';
 import type { RecordSummary } from '../../../mind/explorer';
 import { BY_HAND } from '../../../mind/types';
 import { api } from '../../api';
+import { RecordMenus, RowMenuButton } from '../../components/record-menu';
 import { ChoiceBadge } from '../../components/choice-badge';
 import { CollectionIcon } from '../../components/collection-icon';
 import { DataRelevance } from '../../components/data-relevance';
@@ -24,6 +25,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { VirtualTable } from '../../components/virtual-table';
 import { allRecordsQuery, matchesQuery } from '../../explorer-api';
 import { useI18n } from '../../i18n';
+import { counted } from '../../lib/counted';
 import { CHANGED, type Column, CREATED, DUE, filterRows, LINKED, matchesWords, SOURCE, sortRows, typedFirst } from '../../lib/explorer-query';
 import { useSearchPart } from '../../lib/list-state';
 import { useNarrow } from '../../lib/use-narrow';
@@ -127,7 +129,7 @@ export function AllRecords({ search }: { search: RecordsSearch }) {
     <ExplorerFrame tab="records" search={search} view={view} intake={!search.record} fill={fill}>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
           <SectionHead title={t('ex.allRecords')} detail={
-              <p aria-live="polite" className="text-muted-foreground text-sm">{query.isPending ? '\u00a0' : rows.length === records.length ? t('records.count', { n: records.length.toLocaleString(language) })
+              <p aria-live="polite" className="text-muted-foreground text-sm">{query.isPending ? '\u00a0' : rows.length === records.length ? t(counted('records.count', records.length), { n: records.length.toLocaleString(language) })
                 : t('ex.countOf', { n: rows.length.toLocaleString(language), total: records.length.toLocaleString(language) })}</p>}>
             <DropdownMenu>
               <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={t('records.more.actions')} title={t('records.more.actions')}><MoreHorizontal /></Button></DropdownMenuTrigger>
@@ -148,7 +150,7 @@ export function AllRecords({ search }: { search: RecordsSearch }) {
             </div>
           ) : <>
             <ListToolbar columns={columns} rows={found} search={search} onChange={(part) => update(part)} cards={cards} order={t('ex.lastChanged')} view={{ search: view }} input={input} />
-            {rows.length === 0 ? <NoMatch /> : cards ? (
+            <RecordMenus onOpen={open}>{rows.length === 0 ? <NoMatch /> : cards ? (
               <RecordCards fill={fill} rows={rows} groups={groups} onToggle={toggle} label={t('ex.allRecords')} activeId={search.record} selection={{ has: (id) => selection.has(id), set: select }} onOpen={(row) => open(row.id)} card={(row) => ({
                 id: row.id, title: row.title, text: row.text && startInLine(row.collectionId, byId.get(row.collectionId)?.fields.find(({ type }) => type === 'longtext')?.key ?? '', row.text, 220, { noHeadings: true }), synthetic: row.synthetic,
                 icon: <CollectionIcon collection={byId.get(row.collectionId)} className="size-4 text-muted-foreground" />,
@@ -165,7 +167,7 @@ export function AllRecords({ search }: { search: RecordsSearch }) {
                   const collection = byId.get(row.collectionId);
                   const cell = 'border-b px-3 py-1';
                   return (
-                    <tr key={row.id} data-row={search.record === row.id ? 'open' : selection.has(row.id) ? 'selected' : ''} className={height}>
+                    <tr key={row.id} data-record-row={row.id} data-row={search.record === row.id ? 'open' : selection.has(row.id) ? 'selected' : ''} className={cn(height, 'group')}>
                       <td className={cn(cell, 'list-pinned')}><Checkbox aria-label={t('ex.selectNamed', { name: row.title || t('records.untitled') })} checked={selection.has(row.id)} onCheckedChange={(on) => select(row.id, on === true)} /></td>
                       <td className={cn(cell, 'list-pinned list-pinned-title max-w-0')}>
                         <span className="flex min-w-0 items-center gap-2">
@@ -173,6 +175,7 @@ export function AllRecords({ search }: { search: RecordsSearch }) {
                           <button type="button" onClick={() => open(row.id)} title={row.title}
                             className="row-title min-w-0 truncate rounded-sm text-left font-medium hover:underline">{row.title || t('records.untitled')}</button>
                           {row.synthetic && <Badge variant="outline" className="shrink-0 text-muted-foreground">{t('populate.synthetic')}</Badge>}
+                          <RowMenuButton id={row.id} title={row.title} className="ml-auto" />
                         </span>
                       </td>
                       <td className={cell}><span className="block max-w-40 truncate text-muted-foreground" title={collection && collectionName(collection)}>{collection && collectionName(collection)}</span></td>
@@ -184,7 +187,7 @@ export function AllRecords({ search }: { search: RecordsSearch }) {
                   );
                 }}
               </VirtualTable>
-            )}
+            )}</RecordMenus>
           </>}
       </div>
       <AllSelection rows={selected} collections={collections} onClear={() => setSelection(new Set())} />

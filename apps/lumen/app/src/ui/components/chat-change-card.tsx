@@ -7,8 +7,10 @@ import type { ChatTurn } from '../../chat/types';
 import { ApiError } from '../api';
 import { type PressBody, useTurnChanges } from '../chat-changes-api';
 import { useI18n } from '../i18n';
+import { useSettingsNavigation } from '../settings-navigation';
 import { type ChangeWords, useChangeWords } from './chat-change-words';
 import { useDates } from './date-text';
+import { PlanCard, usePlanTitle } from './plan-card';
 import './chat-change-card.css';
 
 type Changes = ReturnType<typeof useTurnChanges>;
@@ -23,22 +25,24 @@ const FIRST = 6;
 export function ChatChanges({ turn, threadId, fresh }: { turn: Pick<ChatTurn, 'id' | 'createdAt' | 'priorReceipts'>; threadId: string; fresh: boolean }) {
   const { t } = useI18n();
   const earlier = turn.priorReceipts?.map(({ id }) => id) ?? [];
-  const { items, note, act, all } = useTurnChanges(threadId, [turn.id, ...earlier], turn.createdAt);
+  const { items, plans, note, act, all, plan } = useTurnChanges(threadId, [turn.id, ...earlier], turn.createdAt);
   const own = items.filter((item) => !earlier.includes(item.turnId));
   const before = items.filter((item) => earlier.includes(item.turnId));
   const words = useChangeWords();
+  const planTitle = usePlanTitle();
+  const cards = [...items, ...plans];
   const area = useRef<HTMLElement>(null);
   const pressed = useRef<string | null>(null);
-  const busy = act.isPending || all.isPending;
+  const busy = act.isPending || all.isPending || plan.isPending;
   const versions = useRef<Map<string, string>>(new Map());
   const moved = useRef(0);
-  const seen = items.map(({ id, status, updatedAt }) => `${id} ${status} ${updatedAt}`).join();
+  const seen = cards.map(({ id, status, updatedAt }) => `${id} ${status} ${updatedAt}`).join();
   // A card gets the focus itself, never one of its buttons: a second Enter must not press what came in the place of the first.
   const focusCard = (id: string | undefined) => (area.current?.querySelector<HTMLElement>(`[data-change-item="${id}"]`) ?? area.current)?.focus({ preventScroll: true });
   // Also when another window changed the card whose button has the focus.
   useLayoutEffect(() => {
     const before = versions.current;
-    versions.current = new Map(items.map(({ id, status, updatedAt }) => [id, `${status} ${updatedAt}`]));
+    versions.current = new Map(cards.map(({ id, status, updatedAt }) => [id, `${status} ${updatedAt}`]));
     moved.current = performance.now();
     const active = document.activeElement;
     if (!active || active === area.current || !area.current?.contains(active)) return;
@@ -55,26 +59,30 @@ export function ChatChanges({ turn, threadId, fresh }: { turn: Pick<ChatTurn, 'i
   const onlyMeant = (event: MouseEvent) => {
     if (event.detail > 1 || (event.detail === 1 && performance.now() - moved.current < SETTLE_MS)) { event.preventDefault(); event.stopPropagation(); }
   };
-  if (!items.length && !note) return fresh ? <p role="status" className="sr-only" /> : null;
+  if (!cards.length && !note) return fresh ? <p role="status" className="sr-only" /> : null;
   const shown: Shown = { words, busy, error: (item) => act.isError && act.variables.item.id === item.id ? act.error : null,
-    onAct: (item, action, body) => { all.reset(); pressed.current = item.id; act.mutate({ item, action, body }); } };
+    onAct: (item, action, body) => { all.reset(); plan.reset(); pressed.current = item.id; act.mutate({ item, action, body }); } };
   // What only needs a yes stands together. A question of its own keeps its own card.
   const plain = own.filter((item) => item.status === 'open' && !item.ask && !item.days && !item.stale);
   const together = plain.length > 1 ? plain : [];
   // The answer was written before the card, by a model that cannot save. Whatever it says about that, this line says how it is.
-  const offered = own.some((item) => item.status === 'open' && !item.stale);
-  const pressAll = (action: 'apply' | 'skip') => { act.reset(); pressed.current = together[0]!.id; all.mutate({ turnId: turn.id, action, items: together }); };
+  const ownPlans = plans.filter((each) => !earlier.includes(each.turnId));
+  const offered = own.some((item) => item.status === 'open' && !item.stale) || ownPlans.some(({ status }) => status === 'open');
+  const pressAll = (action: 'apply' | 'skip') => { act.reset(); plan.reset(); pressed.current = together[0]!.id; all.mutate({ turnId: turn.id, action, items: together }); };
+  const planCards = (entries: typeof plans) => entries.map((each) => <PlanCard key={each.id} plan={each} busy={busy} error={plan.isError && plan.variables.plan.id === each.id ? plan.error : null}
+    onAct={(action, steps) => { act.reset(); all.reset(); pressed.current = each.id; plan.mutate({ plan: each, action, steps }); }} />);
   const list = (entries: ChangeItem[]) => entries.length > 0 && <ul className="change-list">{entries.map((item) => <li key={item.id}><ChangeCard item={item} {...shown} /></li>)}</ul>;
   // Only what comes while the person is here is read out, never a whole chat that was opened.
-  const spoken = fresh ? own.filter(({ status }) => status === 'open' || status === 'accepted').map((item) => `${t(item.status === 'open' ? 'chatChange.ask' : 'chatChange.saved')} ${words.all(item)}`).join('. ') : '';
+  const spoken = fresh ? own.filter(({ status }) => status === 'open' || status === 'accepted').map((item) => `${t(item.status === 'open' ? 'chatChange.ask' : 'chatChange.saved')} ${words.all(item)}`).concat(ownPlans.filter(({ status }) => status === 'open' || status === 'accepted').map(planTitle)).join('. ') : '';
   return (
     <section ref={area} tabIndex={-1} onClickCapture={onlyMeant} aria-label={t('chatChange.title')} className="change-area" data-chat-changes="">
       <p role="status" className="sr-only">{spoken}</p>
       {offered && <p className="change-small">{t('chatChange.press')}</p>}
       {together.length > 0 && <Together items={together} {...shown} problem={all.isError ? all.error : null} onAll={pressAll} />}
+      {planCards(ownPlans)}
       {list(own.filter((item) => !together.includes(item)))}
       {note && !(offered && note === 'claim') && <Note note={note} />}
-      {before.length > 0 && <><p className="change-small">{t('chatChange.earlier')}</p>{list(before)}</>}
+      {before.length + plans.length - ownPlans.length > 0 && <><p className="change-small">{t('chatChange.earlier')}</p>{planCards(plans.filter((each) => !ownPlans.includes(each)))}{list(before)}</>}
     </section>
   );
 }
@@ -82,11 +90,13 @@ export function ChatChanges({ turn, threadId, fresh }: { turn: Pick<ChatTurn, 'i
 function Note({ note }: { note: ChangeNote }) {
   const { t } = useI18n();
   const navigate = useNavigate();
+  const settings = useSettingsNavigation();
   return (
     <p className="change-note" role="note">
       {note === 'self' ? <UserRound aria-hidden="true" /> : <CircleHelp aria-hidden="true" />}
       <span>{t(`chatChange.note.${note}`)}</span>
       {note === 'self' && <Button type="button" size="sm" variant="ghost" onClick={() => void navigate({ to: '/profile' })}>{t('chatChange.note.profile')}</Button>}
+      {note === 'limit' && <Button type="button" size="sm" variant="ghost" onClick={() => settings.open('autopilot')}>{t('chatChange.note.limitOpen')}</Button>}
     </p>
   );
 }
@@ -228,7 +238,7 @@ function ChangeCard({ item, words, busy, error, onAct }: { item: ChangeItem } & 
     const [first] = item.ops;
     return (
       <div className="change-card" data-state="saved" tabIndex={-1} data-change-item={item.id}>
-        <Row icon={<Check aria-hidden="true" />}><Lines item={item} words={words}>{item.same && <p className="change-small">{t('chatChange.same')}</p>}</Lines></Row>
+        <Row icon={<Check aria-hidden="true" />}><Lines item={item} words={words}>{item.same && <p className="change-small">{t('chatChange.same')}</p>}{item.atOnce && <p className="change-small">{t('chatChange.atOnce')}</p>}</Lines></Row>
         <div className="change-buttons">
           {open && <Button type="button" size="sm" variant="ghost" aria-label={t('chatChange.openLabel', { name: open.title || t('records.untitled') })}
             onClick={() => void navigate({ to: '/c/$collectionId', params: { collectionId: open.collectionId }, search: { record: open.id } })}>{t('chatChange.open')}</Button>}

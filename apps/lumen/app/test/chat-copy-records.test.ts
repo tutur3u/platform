@@ -195,7 +195,7 @@ test('many copies do not push other chats out of the older ones', async () => {
   const columns = Object.keys(row);
   const add = db.query(`INSERT INTO chat_turns (${columns.join()}) VALUES (${columns.map(() => '?').join()})`);
   db.transaction(() => { for (let n = 0; n < 5_100; n += 1) add.run(...columns.map((name) => name === 'id' ? `copy-${n}` : name === 'seq' ? n + 2 : name === 'activity' ? JSON.stringify({ mode: 'standard', steps: [], copied: { chat, turn: row.id } }) : row[name]!)); })();
-  const found = olderChats(store, { question: 'Where does the crimson windmill stand?' }, 'none', recordAccess(store, { scope: { kind: 'all' }, links: true }));
+  const found = olderChats(store, { question: 'Where does the crimson windmill stand?' }, 'none', recordAccess(store, { scope: { kind: 'all' }, links: 'all' }));
   expect(found.chats.map((item) => item.chat)).toEqual([old]);
 });
 

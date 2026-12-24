@@ -40,3 +40,13 @@ test('the start is noticed once, across split chunks, and the reply passes uncha
   expect(seen).toHaveLength(1);
   expect(seen[0]).toBeGreaterThanOrEqual(3);
 });
+
+test('words that only led to a lookup are not the first words of the answer', () => {
+  let now = 0;
+  const timer = timeAnswer(() => now);
+  now = 1_000; timer.start(); timer.word('Let me look.');
+  timer.again();
+  now = 4_000; timer.word('Found.');
+  now = 5_000;
+  expect(timer.done({})).toMatchObject({ startMs: 1_000, wordMs: 4_000, totalMs: 5_000 });
+});

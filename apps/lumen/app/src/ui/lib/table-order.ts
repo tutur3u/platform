@@ -1,15 +1,22 @@
-import type { NumberLook, TableCell, TableSheet } from '../../previews/table-types';
+import { cellPlain, type TableCell, type TableSheet } from '../../previews/table-types';
 import { normalized } from '../../domain/unicode';
 import { dateLocale, showDate } from './dates';
+import { numberWriter } from './sheet-format';
 
 const bare = (text: string) => normalized(text, 'NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase();
 
-/** How the cells of a sheet are written in one language. One formatter for each look, because making them is slow. */
-export function cellWriter(looks: readonly NumberLook[], language: string) {
-  const formats = looks.map(({ digits, grouped }) => new Intl.NumberFormat(language, { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: grouped }));
+/** How the cells of a sheet are written in one language. One formatter for each look, because making them is slow. `formula`: how one without a result is named. */
+export function cellWriter(looks: TableSheet['looks'], language: string, formula = (words: string) => words) {
+  const formats = looks.map((look) => {
+    if ('format' in look) return numberWriter(look.format, language);
+    const plain = new Intl.NumberFormat(language, { minimumFractionDigits: look.digits, maximumFractionDigits: look.digits, useGrouping: look.grouped });
+    return (value: number) => plain.format(value);
+  });
   const number = ([value, at]: Extract<TableCell, unknown[]>) => {
-    const { before, after } = looks[at]!;
-    return `${value < 0 ? '-' : ''}${before}${/\p{L}$/u.test(before) ? ' ' : ''}${formats[at]!.format(Math.abs(value))}${after && !/^[%‰°]/.test(after) ? ' ' : ''}${after}`;
+    const look = looks[at]!;
+    if ('format' in look) return formats[at]!(value);
+    const { before, after } = look;
+    return `${value < 0 ? '-' : ''}${before}${/\p{L}$/u.test(before) ? ' ' : ''}${formats[at]!(Math.abs(value))}${after && !/^[%‰°]/.test(after) ? ' ' : ''}${after}`;
   };
   const time = new Intl.DateTimeFormat(dateLocale(language), { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
   /** A file knows no time zone, so the clock shows what stands there. */
@@ -18,7 +25,7 @@ export function cellWriter(looks: readonly NumberLook[], language: string) {
     const moment = clock ? Date.parse(`${day}T${clock}Z`) : 0;
     return `${showDate(day, language)}${clock ? `, ${Number.isFinite(moment) ? time.format(moment) : clock}` : ''}`;
   };
-  return (cell: TableCell, dated: boolean) => typeof cell !== 'string' ? number(cell) : dated && cell ? date(cell) : cell;
+  return (cell: TableCell, dated: boolean) => Array.isArray(cell) ? number(cell) : typeof cell !== 'string' ? formula(cell.formula) : dated && cell ? date(cell) : cell;
 }
 
 /** The words of every row, kept as long as its sheet, so typing in the filter stays quick. */
@@ -27,7 +34,7 @@ function wordsOf(sheet: TableSheet, language: string, write: ReturnType<typeof c
   const known = kept.get(sheet);
   if (known?.language === language) return known;
   const texts = sheet.rows.map((row) => normalized(row.map((cell, column) => typeof cell === 'string' && sheet.columns[column]?.kind !== 'date' ? cell
-    : `${write(cell, true)} ${typeof cell === 'string' ? cell : cell[0]}`).join('\n').toLowerCase()));
+    : `${write(cell, true)} ${cellPlain(cell)}`).join('\n').toLowerCase()));
   const made = { language, texts, plain: [] };
   kept.set(sheet, made);
   return made;
@@ -55,9 +62,9 @@ export function arrange(sheet: TableSheet, words: string, order: Order | undefin
   return places.sort((left, right) => {
     const [a, b] = [cell(left), cell(right)];
     if (a === '' || b === '') return Number(a === '') - Number(b === '') || left - right;
-    const [first, second] = [typeof a === 'string', typeof b === 'string'];
+    const [first, second] = [!Array.isArray(a), !Array.isArray(b)];
     // Numbers come before words, as in Excel.
-    const by = !first && !second ? (a as [number, number])[0] - (b as [number, number])[0] : first !== second ? Number(first) - Number(second) : compare(a as string, b as string);
+    const by = !first && !second ? (a as [number, number])[0] - (b as [number, number])[0] : first !== second ? Number(first) - Number(second) : compare(cellPlain(a), cellPlain(b));
     return (order.down ? -by : by) || left - right;
   });
 }

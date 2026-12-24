@@ -1,8 +1,12 @@
 import { createHash } from 'node:crypto';
+import { givenOf } from '../chat/given';
+import { linkedOf } from '../chat/linked-choice';
+import { reachOf } from '../chat/scope-links';
 import type { ChatScope } from '../chat/types';
 import type { Store } from '../db/store';
 import { RECORD_ID } from '../domain/fields';
 import { LumenError } from '../errors';
+import { recordAccess } from '../generate/record-access';
 import { redactStoredText } from '../secrets/redact';
 import type { Plan } from './types';
 
@@ -26,6 +30,16 @@ function readTurn(store: Store, threadId: string, turnId: string) {
     WHERE c.id = ? AND t.id = ?`).get(turnId, threadId) as Turn | null;
   if (!row || !row.answer.trim()) throw stale();
   return { ...row, scope: JSON.parse(row.scope) as ChatScope };
+}
+
+/** Refuses to send an answer that can have words from datasets this chat is not about, as with the next question of the chat. */
+export function answerStays(store: Store, threadId: string, turnId: string) {
+  const row = store.db.query('SELECT c.activity, t.scope FROM chat_turns c JOIN chat_threads t ON t.id = c.thread_id WHERE c.id = ? AND t.id = ?').get(turnId, threadId) as { activity: string | null; scope: string } | null;
+  if (!row) throw stale();
+  const scope = JSON.parse(row.scope) as ChatScope;
+  let given: ReturnType<typeof givenOf>;
+  try { given = givenOf(JSON.parse(row.activity ?? 'null')); } catch { /* A damaged note says nothing, so the answer counts as one that had more. */ }
+  if (!recordAccess(store, { scope, links: reachOf(scope, linkedOf(store, threadId)) }).heldTo(given?.within)) throw new LumenError('plan_elsewhere', 409);
 }
 
 type Title = { id: string; collectionId: string; title: string; updatedAt: number };

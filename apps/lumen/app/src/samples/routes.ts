@@ -1,4 +1,5 @@
 import type { Database } from 'bun:sqlite';
+import { randomUUID } from 'node:crypto';
 import { LumenError } from '../errors';
 import type { Logger } from '../logs/logger';
 import type { FileState, Source } from '../mind/types';
@@ -8,23 +9,36 @@ import type { ProjectTrash } from '../workspaces/trash';
 import { tableKind } from '../previews/kinds';
 import type { TablePreview } from '../previews/table-types';
 import { readApart } from '../data/text-extract';
+import type { Picker } from '../mind/picker';
 import { type Samples, unreadIn } from './catalog';
 import type { Downloads } from './downloads';
+import { SWITCHES } from '../switches';
+import { savePacks, type SavedFolder, showSaved } from './save';
 import { markSample, type SampleMark, sampleProjects } from './projects';
-import type { SampleContents, SampleList, SampleLoaded, SamplePack } from './types';
+import type { SampleContents, SampleList, SampleLoaded, SamplePack, SampleSaved } from './types';
 
 const PART = 6 * 1024 * 1024;
 const UPLOAD = '/api/mind/sources/upload';
 /** The workspace that packs share, so they stand apart from a person's own projects. */
 const SPACE = { en: 'Sample collections', vi: 'Bộ dữ liệu mẫu' };
+const SAVING = {
+  en: { prompt: 'Choose where the new folder goes', unfinished: (name: string) => `${name} (not finished)` },
+  vi: { prompt: 'Chọn nơi đặt thư mục mới', unfinished: (name: string) => `${name} (chưa xong)` },
+};
+/** So many saved folders can still be shown. */
+const SHOWN = 20;
+/** Runs a program of the system and says how it ended. */
+export type Run = (command: string[]) => Promise<number>;
+const system: Run = (command) => Bun.spawn(command, { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' }).exited;
 
 /**
  * Packs become projects of their own through the routes that everything else uses: making a project, reading a zip and,
  * when that fails, deleting exactly the project that was just made. A project is marked before anything goes into it, so
  * one that was left halfway is known at the next start and can be continued or removed.
  */
-export function sampleRoutes({ samples, downloads, db, catalog, trash, logger, routes }: {
+export function sampleRoutes({ samples, downloads, db, catalog, trash, logger, routes, pick, home, run = system }: {
   samples: Samples; downloads: Downloads; db: Database; catalog: Catalog; trash: ProjectTrash; logger: Pick<Logger, 'log'>; routes: Route[];
+  pick: Picker; /** Lumen's own data. */ home: string; run?: Run;
 }): Route[] {
   const ask = async <T>(method: Route['method'], path: string, request: Partial<RouteRequest>) => {
     const route = routes.find((item) => item.method === method && item.path === path);
@@ -62,7 +76,7 @@ export function sampleRoutes({ samples, downloads, db, catalog, trash, logger, r
   /** The zip that got into the project before Lumen was closed. */
   const filled = async (project: string, { name }: SamplePack) => {
     const { sources } = await ask<{ sources: Source[] }>('GET', '/api/mind/sources', { project });
-    return sources.find((source) => source.kind === 'zip' && [`${name.en}.zip`, `${name.vi}.zip`].includes(source.name))?.id;
+    return sources.find((source) => source.kind === 'zip' && [`${name.en}.zip`, `${name.vi}.zip`].includes(source.name));
   };
   const takeBack = async (project: LocalProject) => {
     const { id } = project;
@@ -81,6 +95,8 @@ export function sampleRoutes({ samples, downloads, db, catalog, trash, logger, r
     return pack;
   };
   let busy: string | undefined;
+  let saving = false;
+  const saved = new Map<string, SavedFolder>();
   return [
     { method: 'GET', path: '/api/samples', handle: async (): Promise<SampleList> =>
       ({ packs: await Promise.all((await samples.list()).map(async (item) => {
@@ -110,12 +126,13 @@ export function sampleRoutes({ samples, downloads, db, catalog, trash, logger, r
       if (!there || there.unfinished) return { files };
       const project = there.project.id;
       const source = await filled(project, pack);
-      const known = new Map(source === undefined ? [] : (await ask<{ files: { path: string; state: FileState; recordId: string | null }[] }>('GET', '/api/mind/sources/:id/files', { project, params: { id: source } }))
+      const reading = source?.scannedAt === null && !source.paused;
+      const known = new Map(source === undefined ? [] : (await ask<{ files: { path: string; state: FileState; recordId: string | null }[] }>('GET', '/api/mind/sources/:id/files', { project, params: { id: source.id } }))
         .files.map((file) => [file.path, file]));
       return { project, files: files.map((file) => {
         const row = known.get(file.path);
-        // Without its zip in the project nothing of it is read any more.
-        if (!row) return source && file.read ? { ...file, waiting: true as const } : file;
+        // Without its zip in the project nothing of it is read any more, and a project of an earlier version has not every file.
+        if (!row) return reading && file.read ? { ...file, waiting: true as const } : file;
         return row.state === 'done' && row.recordId ? { ...file, record: row.recordId } : file.read ? { ...file, left: true as const } : file;
       }) };
     } },
@@ -143,7 +160,7 @@ export function sampleRoutes({ samples, downloads, db, catalog, trash, logger, r
         if (there && !there.unfinished) return { project: there.project.id };
         if (there && !body.again) {
           // Something of the person can be in it by now, so it stays when this fails.
-          const source = await filled(there.project.id, pack) ?? await fill(there.project.id, name, zip);
+          const source = (await filled(there.project.id, pack))?.id ?? await fill(there.project.id, name, zip);
           mark(there.project.id, { pack: pack.id });
           return { project: there.project.id, source };
         }
@@ -160,6 +177,38 @@ export function sampleRoutes({ samples, downloads, db, catalog, trash, logger, r
           throw error;
         }
       } finally { busy = undefined; }
+    } },
+    { method: 'GET', path: '/api/samples/:id/zip', handle: async ({ params }) =>
+      new Response(new Uint8Array((await samples.open(params.id!)).zip), { headers: { 'content-type': 'application/zip', 'content-disposition': 'attachment' } }) },
+    // The place comes from the window of the system alone. A request says which packs, never where to.
+    { method: 'POST', path: '/api/samples/save', bodyLimit: 128, handle: async ({ body }): Promise<SampleSaved> => {
+      if (!SWITCHES.packSave) throw new LumenError('not_found', 404);
+      if (body.locale !== 'en' && body.locale !== 'vi' || body.id !== undefined && typeof body.id !== 'string' || Object.keys(body).some((key) => key !== 'locale' && key !== 'id')) throw new LumenError('invalid_request');
+      if (saving) throw new LumenError('sample_saving', 409);
+      saving = true;
+      try {
+        const { locale, id } = body as { locale: 'en' | 'vi'; id?: string };
+        const ids = id === undefined ? (await samples.list()).map((pack) => pack.id) : [id];
+        if (!ids.length) throw new LumenError('sample_missing', 404);
+        const name = id === undefined ? SPACE[locale] : (await samples.find(id)).name[locale];
+        const chosen = await pick('place', SAVING[locale].prompt);
+        if (!chosen?.length) return { cancelled: true };
+        // A name with a line break in it would be read as two places.
+        if (chosen.length > 1) throw new LumenError('sample_save_failed', 500);
+        const packs = [];
+        for (const one of ids) { await need(one); const { pack, files } = await samples.open(one); packs.push({ name: pack.name[locale], files }); }
+        const folder = await savePacks({ chosen: chosen[0]!, name, unfinished: SAVING[locale].unfinished(name), packs, own: home });
+        const token = randomUUID();
+        saved.set(token, folder);
+        if (saved.size > SHOWN) saved.delete(saved.keys().next().value!);
+        return { saved: token, path: folder.path, finder: process.platform === 'darwin' };
+      } finally { saving = false; }
+    } },
+    { method: 'POST', path: '/api/samples/show', bodyLimit: 128, handle: async ({ body }) => {
+      const folder = typeof body.saved === 'string' ? saved.get(body.saved) : undefined;
+      if (!folder) throw new LumenError('sample_saved_moved', 404);
+      await showSaved(folder, run);
+      return { ok: true };
     } },
   ];
 }

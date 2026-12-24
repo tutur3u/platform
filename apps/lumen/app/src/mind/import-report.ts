@@ -5,8 +5,9 @@ import { LumenError } from '../errors';
 import { linksOf } from './connections';
 import { type FileKind, type ImportState, kindOf, NO_FOLDER } from './import-states';
 import type { ReadState } from './live-reads';
-import type { Undone } from './put-back';
+import type { CameBack, Undone } from './put-back';
 import { type ReadShare, shareOf } from './read-share';
+import { Allowed, SECRET, secretName } from './secret-files';
 import type { Sources } from './sources';
 import type { FileState, Source } from './types';
 
@@ -21,7 +22,7 @@ export interface ImportReport {
     complete: boolean;
     folders: number; files: number; over: number;
     own: Passed; locked: Passed; deep: Passed; twice: Passed;
-    hidden: number; secret: number; links: number;
+    hidden: number; links: number;
   } | null;
   current: string | null;
   perMinute: number | null;
@@ -30,6 +31,8 @@ export interface ImportReport {
   /** Files by what became of them. While `waiting` is known, all but `missing` add up to the files found, without those over the limit. */
   files: Record<FileState, number> & { cut: number; waiting: number | null };
   reasons: { state: 'skipped' | 'failed'; reason: string; n: number }[];
+  /** Files that became a record before, and stay closed now because of their name. */
+  closed: number;
   /** The first folders inside, those with the most files first, and '.' for files in none. */
   folders: { name: string; done: number; skipped: number; failed: number; waiting: number }[];
   /** Live records made from it. */
@@ -39,11 +42,19 @@ export interface ImportReport {
   latest: { path: string; record: LinkedRecord; topics: string }[];
   /** Set while its records are deleted together and can be put back. */
   undone: Undone | null;
+  cameBack: CameBack | null;
 }
 /** What was passed over: how many, and the first of them. */
 interface Passed { n: number; names: string[] }
 
-export interface ImportFile { path: string; state: FileState | 'waiting'; cut: boolean; /** How much of a long file was kept. */ share?: ReadShare; reason: string | null; record: LinkedRecord | null }
+export interface ImportFile { path: string; state: FileState | 'waiting'; cut: boolean; /** How much of a long file was kept. */ share?: ReadShare; reason: string | null; record: LinkedRecord | null;
+  /** Its name says it may hold passwords or keys: Lumen leaves it closed, or the person let Lumen read it. */
+  secret?: 'closed' | 'allowed';
+  /**
+   * Such a file without a record now, although Lumen may have opened it. `history`: its record was deleted and the text is
+   * still in the history. `erased`: that was deleted for good. `taken`: let in and taken back, and it never had a record.
+   */
+  left?: 'history' | 'erased' | 'taken' }
 export interface ImportFiles { files: ImportFile[]; total: number; /** Where the next page starts. */ next: string | null }
 
 /** The name of a source and its live records. */
@@ -100,11 +111,13 @@ export function importReport(store: Store, sources: Sources, id: string, now = D
     if (!entry) folders.set(name, entry = { name, done: 0, skipped: 0, failed: 0, waiting: 0 });
     return entry;
   };
+  const allowed = new Allowed(store, id);
+  let closed = 0;
   for (const row of rows) {
     files[row.state] += 1;
     if (row.state === 'missing') continue;
     folder(row.path)[row.state] += 1;
-    if (row.state === 'done') { if (shareOf(row.reason)) files.cut += 1; continue; }
+    if (row.state === 'done') { if (shareOf(row.reason)) files.cut += 1; if (allowed.held(row.path)) closed += 1; continue; }
     const reason = row.reason ?? 'data_file_invalid';
     const key = `${row.state} ${reason}`;
     const entry = reasons.get(key) ?? { state: row.state, reason, n: 0 };
@@ -123,12 +136,13 @@ export function importReport(store: Store, sources: Sources, id: string, now = D
     source: from, state, after: before ? sources.list().find((item) => item.id === before)?.name ?? null : null,
     look: look && {
       complete: live!.looked, folders: look.folders, files: look.files, over: look.over, own: passed(look.own), locked: passed(look.locked),
-      deep: passed(look.deep), twice: passed(look.twice), hidden: look.hidden, secret: look.secret, links: look.links,
+      deep: passed(look.deep), twice: passed(look.twice), hidden: look.hidden, links: look.links,
     },
     current: live?.current ?? null, perMinute: live?.perMinute(now) ?? null, readAt: live?.readAt ?? null, files,
     reasons: [...reasons.values()].sort((a, b) => a.state.localeCompare(b.state) || b.n - a.n || a.reason.localeCompare(b.reason)),
+    closed,
     folders: [...folders.values()].sort((a, b) => total(b) - total(a) || a.name.localeCompare(b.name)).slice(0, FOLDERS),
-    records: records.size, undone: sources.returning.state(id), connected: state === 'reading' ? null : connectedOf(store, records),
+    records: records.size, undone: sources.returning.state(id), cameBack: sources.returning.cameBack(id), connected: state === 'reading' ? null : connectedOf(store, records),
     latest: latest.flatMap(({ path, id: record, topics }) => {
       const described = store.links.describe(record);
       return described ? [{ path, record: described, topics: String(topics) }] : [];
@@ -143,6 +157,7 @@ export function importFiles(store: Store, sources: Sources, id: string, query: F
   source(sources, id);
   const { rows, waiting } = filesOf(store, sources, id);
   const words = plainText(query.q?.trim() ?? '');
+  const allowed = new Allowed(store, id);
   const all = [
     ...rows.map((row) => {
       const share = row.state === 'done' ? shareOf(row.reason) : null;
@@ -150,15 +165,21 @@ export function importFiles(store: Store, sources: Sources, id: string, query: F
     }),
     ...[...waiting].map((path) => ({ path, state: 'waiting' as const, cut: false, reason: null, record: null })),
   ].filter((file) => (!query.state || (query.state === 'cut' ? file.cut : file.state === query.state))
-    && (!query.reason || file.reason === query.reason) && (!query.folder || (file.state !== 'missing' && folderOf(file.path) === query.folder))
+    && (!query.reason || file.reason === query.reason || (query.reason === SECRET && file.state === 'done' && allowed.held(file.path))) && (!query.folder || (file.state !== 'missing' && folderOf(file.path) === query.folder))
     && (!query.kind || (file.state !== 'missing' && kindOf(file.path) === query.kind))
     && (!words || plainText(file.path).includes(words)))
     .sort((a, b) => (a.path < b.path ? -1 : 1));
   const { after } = query;
   const from = after === undefined ? 0 : all.findIndex((file) => file.path > after);
   const page = from < 0 ? [] : all.slice(from, from + PAGE);
+  const stored = store.db.query('SELECT 1 FROM records WHERE id = ?');
   return {
-    files: page.map((file) => ({ ...file, record: file.record ? store.links.describe(file.record) : null })),
+    files: page.map((file) => {
+      const record = file.record ? store.links.describe(file.record) : null;
+      if (!secretName(file.path) || file.state === 'missing') return { ...file, record };
+      const left = record ? undefined : file.record ? stored.get(file.record) ? 'history' as const : 'erased' as const : allowed.once(file.path) ? 'taken' as const : undefined;
+      return { ...file, record, secret: allowed.has(file.path) ? 'allowed' as const : 'closed' as const, ...(left && { left }) };
+    }),
     total: all.length, next: from >= 0 && from + PAGE < all.length ? page.at(-1)!.path : null,
   };
 }

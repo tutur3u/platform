@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ChatTurn } from '../../chat/types';
 import { useI18n } from '../i18n';
 import { copyText } from '../lib/clipboard';
+import { partOf } from './answer-bubbles';
 import type { TurnActions } from './chat-answer';
 import { selectedIn } from './chat-quote';
 import { excerpt, splitQuestion } from './conversation-text';
@@ -263,7 +264,11 @@ export function MessageMenu({ turns, shown, actions }: { turns: readonly ChatTur
             {stored && actions.reply && target.selected && <DropdownMenuItem onSelect={() => reply(excerpt(target.selected))}><TextQuote aria-hidden="true" />{t('message.quoteSelected')}</DropdownMenuItem>}
             {words && <DropdownMenuItem onSelect={() => copy(nowOf(target))}><Copy aria-hidden="true" />{t('conversation.copy')}</DropdownMenuItem>}
             {target.selected && <DropdownMenuItem onSelect={() => { if (nowOf(target)) copy(target.selected); }}><Copy aria-hidden="true" />{t('message.copySelected')}</DropdownMenuItem>}
-            {stored && actions.startFrom && <DropdownMenuItem onSelect={() => { next.current = () => { const turn = turnOf(target.bubble); if (turn) actions.startFrom!(turn); }; }}><MessageSquarePlus aria-hidden="true" />{t('message.startFrom')}</DropdownMenuItem>}
+            {stored && actions.startFrom && <DropdownMenuItem onSelect={() => { next.current = () => { 
+              const turn = turnOf(target.bubble);
+              // One bubble of several is what the next question is about.
+              if (turn) actions.startFrom!(turn, target.bubble.hasAttribute('data-part') ? excerpt(textOf(target.bubble)) : undefined);
+            }; }}><MessageSquarePlus aria-hidden="true" />{t('message.startFrom')}</DropdownMenuItem>}
             {target.files.map((file, index) => file.isConnected && (
               // It opens as if it had been pressed, once the menu has let go of the keyboard, which comes back to it afterwards.
               <DropdownMenuItem key={index} onSelect={() => { next.current = () => { file.focus({ preventScroll: true }); file.click(); }; }}><Eye aria-hidden="true" />{file.getAttribute('aria-label')}</DropdownMenuItem>
@@ -290,11 +295,13 @@ function focusMessage(bubble: HTMLElement, label: string, left: () => void) {
 /** What stands in the place of a message that was drawn anew. Only the latest question and answer ever are. */
 function instead(mark: Element | null, lost: HTMLElement) {
   const view = mark?.parentElement?.querySelector('[data-chat-viewport]');
-  return view ? bubblesOf(view).filter((bubble) => bubble.classList.contains(MINE) === lost.classList.contains(MINE)).at(-1) : undefined;
+  const last = view ? bubblesOf(view).filter((bubble) => bubble.classList.contains(MINE) === lost.classList.contains(MINE)).at(-1) : undefined;
+  const part = lost.getAttribute('data-part');
+  return (part !== null && last?.closest('.chat-parts')?.querySelector<HTMLElement>(`[data-part="${part}"]`)) || last;
 }
 
 const versionOf = ({ id, createdAt }: ChatTurn) => `${id} ${createdAt}`;
-const said = (turn: ChatTurn, bubble: Element) => bubble.classList.contains(MINE) ? splitQuestion(turn.question).text : turn.answer;
+const said = (turn: ChatTurn, bubble: Element) => bubble.classList.contains(MINE) ? splitQuestion(turn.question).text : partOf(turn.answer, bubble);
 const bubbleAt = (target: EventTarget | null) => target instanceof Element ? target.closest<HTMLElement>('.chat-bubble') : null;
 const filesOf = (bubble: Element) => [...bubble.closest('.chat-mine-stack')?.querySelectorAll<HTMLElement>(`${FILES} button`) ?? []];
 const bubblesOf = (view: Element) => [...view.querySelectorAll<HTMLElement>('.chat-bubble')].filter((bubble) => wordsIn(bubble));

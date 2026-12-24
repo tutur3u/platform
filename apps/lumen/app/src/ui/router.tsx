@@ -3,13 +3,14 @@ import type { ReactNode } from 'react';
 import { NotFoundPage } from './components/not-found';
 import { PageFailed } from './components/error-state';
 import { HomeView } from './routes/home';
-import { parseActivity, parseCollection, parseImport, parseImprove, parseRecords, parseSources, type SourcesSearch } from './routes/explorer/search';
+import { parseActivity, parseCollection, parseImport, parseRecords, parseSources, type SourcesSearch } from './routes/explorer/search';
 import { parseGraphSearch } from './lib/graph-search';
 import { loadPages as pages } from './lib/load-pages';
 import { openChatEntry } from './lib/chat-entry';
 import { AppShell } from './components/app-shell';
 import { BY_HAND } from '../mind/types';
 import { transactions } from './lib/ledger';
+import { pageLeaves } from './lib/page-motion';
 import { settingsPart, settingsPlace, type SettingsTab } from './settings-navigation';
 
 // Pages other than Home are in a second file, so Lumen opens without reading all of them first.
@@ -20,7 +21,6 @@ const AllRecords = lazyRouteComponent(pages, 'AllRecords');
 const SourcesView = lazyRouteComponent(pages, 'SourcesView');
 const ImportPage = lazyRouteComponent(pages, 'ImportPage');
 const ActivityView = lazyRouteComponent(pages, 'ActivityView');
-const ImproveView = lazyRouteComponent(pages, 'ImproveView');
 const CollectionPage = lazyRouteComponent(pages, 'CollectionPage');
 const GraphView = lazyRouteComponent(pages, 'GraphView');
 const ChatView = lazyRouteComponent(pages, 'ChatView');
@@ -87,11 +87,12 @@ const activityRoute = createRoute({
   component: waiting(function ActivityRoute() { return <ActivityView search={activityRoute.useSearch()} />; }, ActivityView),
 });
 
+/** Improve became the part of Activity that waits for an answer. */
 const improveRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/explorer/improve',
-  validateSearch: parseImprove,
-  component: waiting(function ImproveRoute() { return <ImproveView search={improveRoute.useSearch()} />; }, ImproveView),
+  validateSearch: parseActivity,
+  beforeLoad: ({ search }) => { throw redirect({ to: '/explorer/activity', search: { ...search, review: true }, replace: true }); },
 });
 
 export const collectionRoute = createRoute({
@@ -223,7 +224,10 @@ export const router = createRouter({
   defaultNotFoundComponent: NotFoundPage,
   // A page that fails keeps the navigation around it.
   defaultErrorComponent: PageFailed,
+  defaultViewTransition: { types: pageLeaves },
 });
+// Only the page before is a picture. The next one is live from its first frame.
+router.subscribe('onBeforeRouteMount', () => document.documentElement.removeAttribute('data-leaving'));
 
 declare module '@tanstack/react-router' {
   interface Register {

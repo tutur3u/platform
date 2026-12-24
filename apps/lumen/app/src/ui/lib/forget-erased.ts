@@ -32,6 +32,8 @@ export async function forgetErased(client: QueryClient, erased: Erased) {
   for (const id of erased.records) {
     recordDrafts.drop(id);
     recordDrafts.drop(`fact:${id}`);
+    // One that is still shown, or tagged for a question, would keep what was read until Lumen answers, and longer without an answer.
+    for (const query of client.getQueryCache().findAll({ queryKey: ['record', id] })) query.reset();
   }
   client.removeQueries({ type: 'inactive' });
   await client.invalidateQueries();

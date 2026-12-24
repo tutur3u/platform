@@ -173,13 +173,13 @@ test('an archived duplicate is left out', async () => {
 test('an archived one the request does not have is not spoken of', () => {
   const at = book();
   const [one, two] = [at.add({ name: 'Ilka Brandvold' }), at.add({ name: 'Ilka Brandvold', status: 'archived' })];
-  const look = duplicateLook(at.store, { question: 'merge them', found: [], about: [one] }, () => recordAccess(at.store, { scope: { kind: 'all' }, links: true }));
+  const look = duplicateLook(at.store, { question: 'merge them', found: [], about: [one] }, () => recordAccess(at.store, { scope: { kind: 'all' }, links: 'all' }));
   expect(look.bring.map(({ id }) => id)).not.toContain(two);
   const lines = look.lines((id) => id === one ? 1 : undefined);
   expect(lines).toContain(`[1]: ${NONE}`);
   expect(lines).not.toContain('is archived');
   // Asked about the archived one, the other is there or at least counted.
-  const back = duplicateLook(at.store, { question: 'merge them', found: [], about: [two] }, () => recordAccess(at.store, { scope: { kind: 'all' }, links: true }));
+  const back = duplicateLook(at.store, { question: 'merge them', found: [], about: [two] }, () => recordAccess(at.store, { scope: { kind: 'all' }, links: 'all' }));
   expect(back.bring.map(({ id }) => id)).toEqual([two, one]);
   expect(back.lines((id) => id === two ? 1 : 2)).toContain('[1] and [2] may be the same, but [1] is archived');
   expect(back.lines((id) => id === two ? 1 : undefined)).toContain('[1]: 1 more that may be the same is not shown.');
@@ -203,13 +203,13 @@ test('a chosen record, another dataset and an organization the question leaves o
   const one = at.add({ name: 'Ilka Brandvold', phone: '0700 555 131' });
   const two = at.add({ name: 'Ilka Brandvold', phone: '0700 555 131' });
   const three = at.add({ name: 'Ilka Brandvold', phone: '0700 555 131' }, at.attic);
-  const look = (scope: ChatScope, lens?: Parameters<typeof recordAccess>[2]) => duplicatesOf(at.store, [one], recordAccess(at.store, { scope, links: true }, lens))[0]?.found.map(({ id }) => id);
+  const look = (scope: ChatScope, lens?: Parameters<typeof recordAccess>[2]) => duplicatesOf(at.store, [one], recordAccess(at.store, { scope, links: 'all' }, lens))[0]?.found.map(({ id }) => id);
   expect(look({ kind: 'all' })).toEqual([two]);
   expect(look({ kind: 'records', ids: [one, three] })).toEqual([]);
   expect(look({ kind: 'collections', ids: [at.attic] })).toBeUndefined();
   expect(look({ kind: 'all' }, { named: new Set(), out: ({ id }) => id === two })).toEqual([]);
   // One that only came along because it is linked is not looked up, as its dataset is not part of the chat.
-  expect(duplicatesOf(at.store, [three], recordAccess(at.store, { scope: { kind: 'collections', ids: [at.people] }, links: true }, undefined, new Map([[three, new Set([one])]])))).toEqual([]);
+  expect(duplicatesOf(at.store, [three], recordAccess(at.store, { scope: { kind: 'collections', ids: [at.people] }, links: 'all' }, undefined, new Map([[three, new Set([one])]])))).toEqual([]);
 });
 
 test('the start of each request stays as it was, and the lines belong to their own question', async () => {
@@ -248,7 +248,7 @@ test('a duplicate that is deleted later takes the answer that spoke of it along'
 
 test('how names, addresses and numbers agree, however they are written', () => {
   const at = book();
-  const access = recordAccess(at.store, { scope: { kind: 'all' }, links: true });
+  const access = recordAccess(at.store, { scope: { kind: 'all' }, links: 'all' });
   const pair = (one: Record<string, string>, two: Record<string, string>) => {
     const [a, b] = [at.add(one), at.add(two)];
     const [found] = duplicatesOf(at.store, [a], access)[0]!.found.filter(({ id }) => id === b);
@@ -283,7 +283,7 @@ test('how names, addresses and numbers agree, however they are written', () => {
 
 test('a name many records share says nothing, orders in labels stay data, and the lines have a limit', () => {
   const at = book();
-  const access = recordAccess(at.store, { scope: { kind: 'all' }, links: true });
+  const access = recordAccess(at.store, { scope: { kind: 'all' }, links: 'all' });
   const [first] = Array.from({ length: 9 }, () => at.add({ name: 'Weekly meeting' }));
   const [look] = duplicatesOf(at.store, [first!], access);
   expect(look).toMatchObject({ common: 8, found: [] });
@@ -310,7 +310,7 @@ test('a name many records share says nothing, orders in labels stay data, and th
 
 test('what is written while the question is prepared counts, and a long text is no name', () => {
   const at = book();
-  const access = () => recordAccess(at.store, { scope: { kind: 'all' }, links: true });
+  const access = () => recordAccess(at.store, { scope: { kind: 'all' }, links: 'all' });
   const [one, two] = [at.add({ name: 'Ilka Brandvold' }), at.add({ name: 'Ilka Brandvold' })];
   const look = duplicateLook(at.store, { question: 'merge them', found: [], about: [one] }, access);
   expect(look.bring.map(({ id }) => id)).toEqual([one, two]);
@@ -341,7 +341,7 @@ test('both kinds of request say what cannot be done yet, and never to ask for wh
 
 test('a name is found among very many other names, quickly, and what was not read is said', async () => {
   const at = book();
-  const access = recordAccess(at.store, { scope: { kind: 'all' }, links: true });
+  const access = recordAccess(at.store, { scope: { kind: 'all' }, links: 'all' });
   const one = at.add({ name: 'Ilka Brandvold', other_names: 'Tove Halden' });
   const others = (n: number) => Array.from({ length: 40 }, (_, k) => `Nick${k} Harbour${n}`);
   at.store.createRecords(at.people, Array.from({ length: 1_000 }, (_, n) => ({ name: `Person ${n}`, other_names: others(n).join(', ') })), 'user');
@@ -364,7 +364,7 @@ test('a name is found among very many other names, quickly, and what was not rea
 
 test('a page of prose as other names does not make the look slow', async () => {
   const at = book();
-  const access = recordAccess(at.store, { scope: { kind: 'all' }, links: true });
+  const access = recordAccess(at.store, { scope: { kind: 'all' }, links: 'all' });
   const crew = at.store.createCollection({ name: 'Crew', fields: [{ key: 'name', label: 'Name', type: 'text' }, { key: 'other_names', label: 'Other names', type: 'longtext' }] }).id;
   const one = at.add({ name: 'Ilka Brandvold' }, crew);
   const words = Array.from({ length: 2_300 }, (_, n) => `winter${n % 26}`).join(' ');

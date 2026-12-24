@@ -3,20 +3,24 @@ import { FileText, Pencil } from '@tuturuuu/icons/lucide';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { useLocation } from '@tanstack/react-router';
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { RecordSource } from '../../data/record-timeline-types';
 import { api, ApiError } from '../api';
 import { historyQuery, timelineQuery } from '../data-api';
 import { useI18n } from '../i18n';
 import { dayOf } from '../lib/dates';
+import { meansEdit } from '../lib/click-edit';
 import { useShareWords } from '../lib/share-words';
-import { conflicts, recordDrafts, useRecordDraft } from '../lib/record-drafts';
+import { conflicts, type RecordDraft, recordDrafts, useRecordDraft } from '../lib/record-drafts';
 import { isAsOf } from '../lib/record-values';
 import { splitTags, tagField } from '../lib/records';
 import { withDone } from '../lib/task-done';
 import { fileNameOf } from '../lib/record-file';
+import { type OpenedAt, placeIn } from '../lib/source-place';
+import { useSaved } from '../lib/undo-edit';
 import { useInvalidate } from '../queries';
-import type { Collection, LinkedRecord, StoredRecord } from '../types';
+import type { Collection, LinkedRecord, RecordData, StoredRecord } from '../types';
 import { CollectionIcon } from './collection-icon';
 import { useLensName } from './data-lens';
 import { DateText, useDates } from './date-text';
@@ -25,7 +29,8 @@ import { Loading } from './loading';
 import { MineButton } from './mine-button';
 import { RawDetailDialog } from './raw-detail';
 import { RecordFacts } from './record-facts';
-import { IconButton, RecordFields, shownFields, useEditing } from './record-fields';
+import { OpenField } from './open-field';
+import { editButton, IconButton, isOpenField, RecordFields, shownFields, useEditing } from './record-fields';
 import { FrameButtons, FrameDescription, FrameTitle } from './record-frame';
 import { RecordGuidance } from './record-guidance';
 import { RelevanceChange } from './record-history';
@@ -33,34 +38,42 @@ import { RecordLinks } from './record-links';
 import { RecordTimeline, useAuthor } from './record-timeline';
 import { RelatedRecords } from './related-records';
 
-/** Saves what was typed over the newest version, so a change made elsewhere to another field stays. */
+/** Saves what was typed in these fields over the newest version, so a change made elsewhere to another field stays. */
 function useSaveDraft() {
-  const { t, errorMessage } = useI18n();
+  const { errorMessage } = useI18n();
   const invalidate = useInvalidate();
-  return async (record: StoredRecord) => {
-    const { values } = recordDrafts.get(record.id);
+  const saved = useSaved();
+  return async (record: StoredRecord, keys: string[]) => {
+    const only = ({ values, base }: RecordDraft): RecordDraft => {
+      const pick = (data: RecordData) => Object.fromEntries(Object.entries(data).filter(([key]) => keys.includes(key)));
+      return { values: pick(values), base: pick(base) };
+    };
+    const { values, base } = only(recordDrafts.get(record.id));
     const put = (current: StoredRecord) => api<StoredRecord>(`/api/records/${record.id}`, {
       method: 'PUT', body: { data: { ...current.data, ...withDone(record.collectionId, values) }, updatedAt: current.updatedAt },
     });
     try {
-      await put(record).catch(async (error) => {
+      const stored = await put(record).catch(async (error) => {
         if (!(error instanceof ApiError) || error.code !== 'record_changed') throw error;
         const newest = await api<StoredRecord>(`/api/records/${record.id}`);
         // Someone changed a field that is being edited: show both and let the person choose.
-        if (conflicts(recordDrafts.get(record.id), newest.data).length) throw error;
+        if (conflicts(only(recordDrafts.get(record.id)), newest.data).length) throw error;
         return put(newest);
       });
-      recordDrafts.drop(record.id, Object.keys(values), values);
-      toast.success(t('records.saved'));
+      // The new values are read first, so the old ones do not show in between.
+      await invalidate();
+      recordDrafts.drop(record.id, keys, values);
+      saved(stored, base);
       return true;
     } catch (error) {
       toast.error(errorMessage(error));
-      return false;
-    } finally {
       await invalidate();
+      return false;
     }
   };
 }
+
+const NOTHING: ReadonlySet<string> = new Set();
 
 /** As wide as the text and what stands beside it, together. */
 const WIDTH = 'max-w-[48rem] @4xl:max-w-[70.5rem] @6xl:max-w-[74.5rem]';
@@ -70,7 +83,9 @@ const INDENT = '@6xl:pl-[max(0px,calc((100cqw-77rem)/2))]';
 const FILE_WIDTH = 'max-w-none';
 
 /** One record in full, the same on Graph and in Data: a short summary, details, the text, connections, sources and timeline. */
-export function RecordView({ record, collection, onOpen, onTag, back, actions, notes, origin, suggestions, footer }: {
+export function RecordView({ record, collection, onOpen, onTag, back, actions, notes, origin, suggestions, footer, opened }: {
+  /** What of its file was cited, where the record opens without an address of its own. Otherwise the address says it. */
+  opened?: OpenedAt;
   record: StoredRecord; collection: Collection;
   onOpen: (target: LinkedRecord) => void;
   onTag?: (tag: string) => void;
@@ -90,7 +105,8 @@ export function RecordView({ record, collection, onOpen, onTag, back, actions, n
   const lensName = useLensName();
   const draft = useRecordDraft(record.id);
   const save = useSaveDraft();
-  const [saving, setSaving] = useState(false);
+  const [sending, setSending] = useState<ReadonlySet<string>>(NOTHING);
+  const saving = sending.size > 0;
   const { id, editing, change, stop } = useEditing();
   const versions = useQuery(historyQuery(record.id)).data?.versions ?? [];
   const timeline = useInfiniteQuery(timelineQuery(record.id));
@@ -123,11 +139,39 @@ export function RecordView({ record, collection, onOpen, onTag, back, actions, n
     if (value !== undefined && !(key in recordDrafts.get(record.id).values)) recordDrafts.type(record.id, key, value, record.data[key] ?? null);
     requestAnimationFrame(() => document.getElementById(`${id}-${key}`)?.focus());
   };
-  const submit = async () => {
-    if (saving || !typed.length) return;
-    setSaving(true);
-    if (await save(record)) stop();
-    setSaving(false);
+  /** A field that closed leaves the keyboard at its button, unless it went on elsewhere. */
+  const closed = (key: string) => requestAnimationFrame(() => {
+    const button = document.getElementById(editButton(id, key));
+    // The frame takes the keyboard when what had it is gone.
+    if (button && (!document.activeElement || document.activeElement.contains(button))) button.focus({ preventScroll: true });
+  });
+  const saves = useRef(Promise.resolve());
+  /** Saves these fields, or everything typed. One save after another, so none is lost. */
+  const submit = (keys?: string[]) => {
+    saves.current = saves.current.then(async () => {
+      const { values } = recordDrafts.get(record.id);
+      const due = (keys ?? Object.keys(values)).filter((key) => key in values);
+      const first = due[0] ?? [...editing][0];
+      if (due.length) {
+        setSending(new Set(due));
+        const done = await save(record, due);
+        setSending(NOTHING);
+        if (!done) return;
+      }
+      if (keys) for (const key of keys) change(key, false); else stop();
+      if (first) closed(first);
+    });
+  };
+  /** Leaves a field as it was. What was typed can be brought back. */
+  const leave = (key: string) => {
+    const { values, base } = recordDrafts.get(record.id);
+    recordDrafts.drop(record.id, [key]);
+    change(key, false);
+    closed(key);
+    if (key in values) toast(t('record.discarded'), { action: { label: t('app.undo'), onClick: () => {
+      const now = recordDrafts.get(record.id);
+      recordDrafts.put(record.id, { values: { ...now.values, [key]: values[key]! }, base: { ...now.base, [key]: base[key]! } });
+    } } });
   };
   const discard = () => {
     const kept = recordDrafts.get(record.id);
@@ -137,12 +181,17 @@ export function RecordView({ record, collection, onOpen, onTag, back, actions, n
   };
   const pages = timeline.data?.pages;
   const lens = versions[0]?.lens;
-  const fields = { collection, record, draft, editing, onEditing: change, versions, onSubmit: () => void submit() };
+  const fields = { collection, record, draft, editing, sending, onEditing: change, onBack: leave, onDone: (key: string) => submit([key]), versions, onSubmit: () => submit() };
+  const titleOpen = titleField && isOpenField(titleField, fields) && !sending.has(titleField.key);
   const file = fileNameOf(collection, record);
+  const addressed = useLocation({ select: ({ state }) => state.place });
+  // By its parts, as a new object with the same place would scroll the file back to it.
+  const { record: at, passage, line, typed: looked } = opened ?? addressed ?? {};
+  const place = useMemo(() => file && at ? placeIn(record, collection, { record: at, passage, line, typed: looked }) : undefined, [file, record, collection, at, passage, line, looked]);
   const text = shownFields('body', fields);
   const width = file ? FILE_WIDTH : WIDTH;
   const words = text.length > 0 && <RecordFields id={id} part="body" {...fields} />;
-  const body = file ? <RecordFile record={record.id} name={file} text={String(record.data.text ?? '')} writing={text.some((field) => editing.has(field.key) || field.key in draft.values)}>{words}</RecordFile> : words;
+  const body = file ? <RecordFile place={place} record={record.id} name={file} text={String(record.data.text ?? '')} writing={text.some((field) => editing.has(field.key) || field.key in draft.values)}>{words}</RecordFile> : words;
   const main = body && <div data-record-body="" className="min-w-0 @4xl:col-start-1 @4xl:row-span-2 @4xl:row-start-1">{body}</div>;
   const summary = (
     <Summary record={record} collection={collection} pages={pages}>
@@ -165,9 +214,20 @@ export function RecordView({ record, collection, onOpen, onTag, back, actions, n
           {actions}<FrameButtons />
         </div>
         <div className={`mx-auto flex items-start gap-1 ${width}`}>
-          <div className="min-w-0 flex-1"><FrameTitle>{title}</FrameTitle></div>
-          {titleField && !editing.has(titleField.key) && !(titleField.key in draft.values) && (
-            <IconButton label={t('record.edit', { field: fieldLabel(collection, titleField) })} onClick={() => write(titleField.key)}><Pencil aria-hidden="true" /></IconButton>
+          {titleField && titleOpen ? (
+            <form noValidate className="min-w-0 flex-1" onSubmit={(event) => { event.preventDefault(); submit([titleField.key]); }}>
+              <div className="sr-only"><FrameTitle>{title}</FrameTitle></div>
+              <OpenField id={`${id}-${titleField.key}`} name={fieldLabel(collection, titleField)} collection={collection} record={record} field={titleField} draft={draft}
+                onTyped={(value) => { change(titleField.key, true); recordDrafts.type(record.id, titleField.key, value, record.data[titleField.key] ?? null); }}
+                onBack={() => leave(titleField.key)} onDone={() => submit([titleField.key])} />
+            </form>
+          ) : (
+            <div className={`min-w-0 flex-1 ${titleField ? 'cursor-text' : ''}`} onClick={titleField ? (event) => { if (meansEdit(event)) write(titleField.key); } : undefined}>
+              <FrameTitle>{titleField && titleField.key in draft.values ? String(draft.values[titleField.key] ?? '') || t('records.untitled') : title}</FrameTitle>
+            </div>
+          )}
+          {titleField && !titleOpen && (
+            <IconButton id={editButton(id, titleField.key)} label={t('record.edit', { field: fieldLabel(collection, titleField) })} onClick={() => write(titleField.key)}><Pencil aria-hidden="true" /></IconButton>
           )}
         </div>
       </header>

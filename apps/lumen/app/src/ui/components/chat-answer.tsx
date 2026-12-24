@@ -4,11 +4,11 @@ import { Pencil, Reply } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import type { ChatTurn } from '../../chat/types';
-import type { AskSource } from '../../generate/ask-context';
 import { keepShown } from '../chat-api';
 import { filesOf } from '../chat-files';
 import { useI18n } from '../i18n';
 import { collectionsQuery } from '../queries';
+import { AnswerBubbles } from './answer-bubbles';
 import { AnswerFoot } from './answer-foot';
 import { AnswerGraph } from './answer-graph';
 import { type Artifacts, ArtifactContext } from './artifact-frame';
@@ -16,10 +16,12 @@ import { PlanActions, type PlanTarget } from './plan-actions';
 import { ChatChanges } from './chat-change-card';
 import { ChatIdentity } from './chat-identity';
 import { useTakingOver } from './chat-motion';
+import { ChatOpening } from './chat-opening';
 import { selectedIn } from './chat-quote';
 import { ChatRepeat } from './chat-repeat';
 import { LongMessage } from './conversation-long-message';
 import { ChatOrigin } from './chat-origin';
+import { AnswerApart, LinkedElsewhere } from './chat-elsewhere';
 import { DeliveryStatus } from './conversation-pending';
 import { MessageQuote } from './conversation-quote';
 import { RecordPreview } from './conversation-record';
@@ -30,6 +32,9 @@ import { LearningCards } from './learning-cards';
 import { Markdown } from './markdown';
 import { ReadAloudButton } from './read-aloud-button';
 import { ReplySteps } from './reply-progress';
+import { SourceCards } from './chat-sources';
+import type { CitedSource } from './source-card';
+import { saidWith } from '../lib/cited-spot';
 
 /** Stable across renders, so typing in the composer leaves the thread alone. */
 export interface TurnActions {
@@ -40,11 +45,13 @@ export interface TurnActions {
   edit: (turn: ChatTurn) => void;
   retry: (turn: ChatTurn) => void;
   save: (turn: ChatTurn) => void;
-  open: (source: AskSource) => void;
-  /** To the answer of a turn, or with `mine` to its question. */
-  jump: (turnId: string, mine?: boolean) => void;
-  /** A new chat with everything up to this message. */
-  startFrom?: (turn: ChatTurn) => void;
+  open: (source: CitedSource) => void;
+  /** To the answer of a turn, and there to the bubble with the quoted words, or with `mine` to its question. */
+  jump: (turnId: string, mine?: boolean, quote?: string) => void;
+  /** A new chat with everything up to this message. With `quote` the next question there is a reply to these words. */
+  startFrom?: (turn: ChatTurn, quote?: string) => void;
+  /** Uses linked records from other datasets from now on. Only there while the chat leaves them out. */
+  includeLinked?: () => void;
   draft: (text: string) => void;
   /** Keeps the question as a note instead of asking it. Only where both are possible. */
   saveQuestion?: (turn: ChatTurn) => void;
@@ -81,10 +88,14 @@ export const ChatAnswer = memo(function ChatAnswer({ turn, compact = false, plan
   const question = splitQuestion(turn.question);
   const files = useMemo(() => filesOf(turn), [turn]);
 
+  const sources = useMemo<CitedSource[]>(() => turn.sources.map((source, index) => ({ ...source, said: saidWith(turn.answer, index + 1) })), [turn.answer, turn.sources]);
+  // Every card reads its record, so only the answer that was the latest has them. It keeps them when the next one comes.
+  const [shown] = useState(last);
+  const cards = shown ? Math.min(compact ? 2 : 3, sources.length) : 0;
   const openCitation = useCallback((index: number) => {
-    const source = turn.sources[index - 1];
+    const source = sources[index - 1];
     if (source) actions.open(source);
-  }, [actions, turn.sources]);
+  }, [actions, sources]);
   const citation = useCallback((index: number) => {
     const source = turn.sources[index - 1];
     if (!source) return undefined;
@@ -111,12 +122,17 @@ export const ChatAnswer = memo(function ChatAnswer({ turn, compact = false, plan
     if (quote) actions.reply?.(quote);
   };
 
+  const words = (text: string, last: boolean) => (
+    <LongMessage limit={foldAt} initiallyOpen={fresh} end={last ? end : undefined} onToggle={actions.hold}>
+      <Markdown text={text} onCitation={openCitation} citation={citation} names={names} />
+    </LongMessage>
+  );
   return (
     <article ref={whole} className="chat-turn" data-chat-turn={turn.id} data-last={last || undefined} data-fresh={fresh || undefined}>
       {showTime && <p className="chat-time"><DateText value={turn.createdAt} clock="minutes" /></p>}
       <div className="chat-mine">
         <div className="chat-mine-stack">
-          {question.quote && <MessageQuote text={question.quote} onJump={quoted ? () => actions.jump(quoted, quotedMine) : undefined} />}
+          {question.quote && <MessageQuote text={question.quote} onJump={quoted ? () => actions.jump(quoted, quotedMine, question.quote) : undefined} />}
           {files.length > 0 && <SentFiles files={files} />}
           <div className="chat-bubble chat-bubble-mine" ref={own}>
             <LongMessage limit={foldAt} onToggle={actions.hold}><Markdown text={question.text} /></LongMessage>
@@ -137,21 +153,26 @@ export const ChatAnswer = memo(function ChatAnswer({ turn, compact = false, plan
       {last && <DeliveryStatus phase="read" />}
       <div className="chat-theirs">
         <ChatIdentity provider={turn.provider} model={turn.model} />
+        <ChatOpening text={turn.activity?.opening} />
         {turn.activity && <div className="chat-doing"><ReplySteps activity={turn.activity} who={turn} fresh={fresh} /></div>}
-        <div className="chat-bubble chat-bubble-theirs" ref={answer}>
-          <LongMessage limit={foldAt} initiallyOpen={fresh} end={end} onToggle={actions.hold}>
-            <ArtifactContext value={artifacts}><Markdown text={turn.answer} onCitation={openCitation} citation={citation} names={names} /></ArtifactContext>
-          </LongMessage>
-        </div>
+        <ArtifactContext value={artifacts}>
+          {/* Answers from before there were several bubbles keep their look. */}
+          {turn.activity?.bubbles ? <AnswerBubbles text={turn.answer} all={answer}>{words}</AnswerBubbles>
+            : <div className="chat-bubble chat-bubble-theirs" ref={answer}>{words(turn.answer, true)}</div>}
+        </ArtifactContext>
         {/* What an answer changed or offers stands above its row, so the row is always the end. */}
         <div className="chat-extra">
+          {cards > 0 && <SourceCards sources={sources.slice(0, cards)} citation={citation} onOpen={actions.open} />}
           <ChatChanges turn={turn} threadId={threadId} fresh={fresh} />
           <PlanActions key={turn.createdAt} target={planTarget} threadId={threadId} turn={turn} onReply={actions.draft} open={planning} setOpen={setPlanning} />
           <LearningCards turn={turn} threadId={threadId} onReply={actions.draft} fresh={looks} />
         </div>
         <div className="chat-foot">
           <ArtifactContext value={artifacts}><AnswerGraph turn={turn} threadId={threadId} onOpen={actions.open} /></ArtifactContext>
-          <AnswerFoot turn={turn} threadId={threadId} compact={compact} fresh={looks} disabled={disabled} canRetry={canRetry} viewedAt={viewedAt} citation={citation}
+          {/* One button for both lines. */}
+          {turn.activity?.apart && <AnswerApart disabled={disabled} onInclude={last && !turn.activity.elsewhere ? actions.includeLinked : undefined} />}
+          {turn.activity?.elsewhere && <LinkedElsewhere counts={turn.activity.elsewhere} disabled={disabled} onInclude={last ? actions.includeLinked : undefined} />}
+          <AnswerFoot turn={turn} sources={sources} cards={cards} threadId={threadId} compact={compact} fresh={looks} disabled={disabled} canRetry={canRetry} viewedAt={viewedAt} citation={citation}
             actions={actions} onReply={() => reply(answer.current, turn.answer)} onPlan={() => { actions.hold(); setPlanning(true); }} />
         </div>
       </div>

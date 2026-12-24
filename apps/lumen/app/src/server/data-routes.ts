@@ -21,6 +21,7 @@ import { fetchPublicDocument } from '../data/url-source';
 import { tableKind } from '../previews/kinds';
 import type { TablePreview } from '../previews/table-types';
 import type { Route } from './router';
+import { returning } from '../secrets/hidden';
 
 const modelChoice = z.object({
   provider: z.string().max(120).optional(), model: z.string().max(200).optional(),
@@ -150,7 +151,7 @@ export function dataRoutes(home: string, store: Store, generation: GenerationSer
         if (input.prepare && !result.duplicate && raw.detail(result.input.id).text?.trim()) {
           try {
             const draft = await processing.prepare(result.input.id, input, signal, setting);
-            if (input.review === false && input.source !== 'synthetic') processing.approve(draft.id);
+            if (input.review === false && input.source !== 'synthetic') processing.approve(draft.id, undefined, true);
           } catch (error) {
             return { ...reply(), processingError: error instanceof LumenError ? error.code : 'data_processing_failed' };
           }
@@ -194,7 +195,7 @@ export function dataRoutes(home: string, store: Store, generation: GenerationSer
     },
     { method: 'GET', path: '/api/records/:id/history/version/:version', handle: ({ params }) => ({ data: history.find(params.id!, integer(params.version ?? null) ?? -1).data }) },
     { method: 'GET', path: '/api/records/:id/history', handle: ({ params, query }) => history.list(params.id!, integer(query.get('before')) ?? undefined) },
-    { method: 'POST', path: '/api/records/:id/history/restore', handle: ({ params, body }) => history.restoreWithUndo(params.id!, integer(body.id) ?? -1, integer(body.expect) ?? undefined) },
+    { method: 'POST', path: '/api/records/:id/history/restore', handle: ({ params, query, body }) => returning(query, () => history.restoreWithUndo(params.id!, integer(body.id) ?? -1, integer(body.expect) ?? undefined)) },
     { method: 'GET', path: '/api/records/:id/timeline', handle: ({ params, query }) => timelines.read(params.id!, query.get('before')) },
     { method: 'GET', path: '/api/deleted-records', handle: ({ query }) => eraser.deleted(Math.min(integer(query.get('limit')) ?? 20, 1_000)) },
     { method: 'GET', path: '/api/records/:id/erase', handle: ({ params }) => eraser.plan(params.id!) },

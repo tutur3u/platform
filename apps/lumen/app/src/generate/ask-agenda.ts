@@ -3,6 +3,7 @@ import type { Collection, Store } from '../db/store';
 import type { Field, RecordData } from '../domain/fields';
 import { addDays } from '../domain/repeat-dates';
 import { repeatIn } from '../domain/repeat-records';
+import type { Period } from '../facts/when';
 import { finished, isStatus, RULES } from '../guidance/facts';
 import { comingUp } from '../guidance/repeats';
 import { openWork, workDays } from '../mind/open-work';
@@ -19,15 +20,20 @@ import { choiceWords, dayWords } from './in-words';
 import type { Locale } from './types';
 
 /** The most lines of each part, the most text in all, and the most records read from one dataset. */
-const MOST = { overdue: 4, week: 5, next: 5, later: 4, running: 4, latest: 5, open: 3, chars: 2_600, title: 80, read: 200 } as const;
+const MOST = { asked: 10, overdue: 4, week: 5, next: 5, later: 4, running: 4, latest: 5, open: 3, chars: 2_600, title: 80, read: 200 } as const;
 const HEADINGS = {
   // A small model that had to compare days put the 30th into the week that ends on the 27th. So the list says it.
   overdue: 'Overdue', week: 'Today and the rest of this week', next: `After this week, in the next ${RULES.soon} days`, later: 'After that', running: 'Going on now', latest: 'Latest dated record of each dataset', open: 'Open, without a date',
 } as const;
-type Part = keyof typeof HEADINGS;
+type Part = keyof typeof HEADINGS | 'asked';
+/** The days a question about due dates names, as far as Lumen read them. */
+export type Due = Pick<Period, 'from' | 'until'>;
+const dueWords = ({ from, until }: Due, language: Locale) => !from ? `Due before ${dayWords(addDays(until!, 1), language)}`
+  : !until ? `Due on ${dayWords(from, language)} or later` : from === until ? `Due on ${dayWords(from, language)}` : `Due from ${dayWords(from, language)} to ${dayWords(until, language)}`;
 interface Item { id: string; title: string; collectionId: string; about: string; rank: number }
 
 const INTRO = 'Found by date, not by the words of the question. If the question is about now, plans or priorities, start with what is overdue and what comes next here. For any other question, leave this list out:';
+const ASKED = 'Found by date, by Lumen. The first part is what the question asks for by its due date, and nothing in the other parts belongs to it:';
 const relative = { en: new Intl.RelativeTimeFormat('en', { numeric: 'auto' }), vi: new Intl.RelativeTimeFormat('vi', { numeric: 'auto' }) } satisfies Record<Locale, Intl.RelativeTimeFormat>;
 /** The day a file was changed. It says how old the text is, never that something happens on that day. */
 const fileDay = (collectionId: string, field: Pick<Field, 'key'>) => collectionId === LIBRARY && field.key === 'modified';
@@ -40,7 +46,7 @@ export interface AskScope { collections: readonly Pick<Collection, 'id'>[]; ids?
  * What is late, close, going on and new, by the dates and states of the records alone. It goes along with every
  * question, so that no list of words has to decide which questions are about time. The model decides that.
  */
-function readAgenda(store: Store, scope: AskScope, now: number, language: Locale, lens?: OrganizationLens) {
+function readAgenda(store: Store, scope: AskScope, now: number, language: Locale, lens?: OrganizationLens, due?: Due) {
   const { today, until } = workDays(now);
   const allowed = new Set(scope.collections.map(({ id }) => id));
   // An organization has a state and dates, but it is not work.
@@ -53,14 +59,19 @@ function readAgenda(store: Store, scope: AskScope, now: number, language: Locale
   const say = (day: string) => dayWords(day, language);
   const away = (day: string) => relative[language].format(daysApart(today, day), 'day');
   const on = (day: string) => `${say(day)}, ${away(day)}`;
-  const parts: Record<Part, Item[]> = { overdue: [], week: [], next: [], later: [], running: [], latest: [], open: [] };
+  const parts: Record<Part, Item[]> = { asked: [], overdue: [], week: [], next: [], later: [], running: [], latest: [], open: [] };
 
+  // A name the person gave. On one line, so that it can't look like a line of this list.
+  const stateWords = (value: string) => choiceWords(value, language).replace(/\s+/g, ' ').trim().slice(0, 40);
   const sunday = addDays(monday(today), 6);
   const ahead = (day: string) => day <= sunday ? 'week' : day <= until ? 'next' : 'later';
 
-  for (const { id, collectionId, title, date, high } of openWork(store).filter(readable)) {
-    const item = { id, title, collectionId, about: `due ${on(date)}${high ? ', high priority' : ''}` };
-    if (date < today) parts.overdue.push({ ...item, rank: -daysApart(date, today) - (high ? 0 : 100_000) });
+  // Beside each other, so that a task that has begun is not said to be "to do" like the one above it.
+  for (const { id, collectionId, title, date, high, state } of openWork(store).filter(readable)) {
+    const item = { id, title, collectionId, about: `due ${on(date)}${high ? ', high priority' : ''}${state ? `, status ${JSON.stringify(stateWords(state))}` : ''}` };
+    // What a question asks for by its due date is found here: a small model named the 29th as well for "before the 28th".
+    if (due && (!due.from || date >= due.from) && (!due.until || date <= due.until)) parts.asked.push({ ...item, rank: -daysApart('1970-01-01', date) });
+    else if (date < today) parts.overdue.push({ ...item, rank: -daysApart(date, today) - (high ? 0 : 100_000) });
     else parts[ahead(date)].push({ ...item, rank: -daysApart(today, date) });
   }
   // Of what is late, the important comes first and then the most recent. Old leftovers are rarely what matters.
@@ -109,7 +120,7 @@ function readAgenda(store: Store, scope: AskScope, now: number, language: Locale
     for (const row of read(collection, `${due ? `coalesce(${sql(due)}, '') = ''` : '1'} AND ${sql(state)} IS NOT NULL ORDER BY updated_at DESC`, [])) {
       if (finished(fields, row.data)) continue;
       const value = String(row.data[state.key]);
-      parts.open.push({ ...item(row), about: choiceWords(value, language).slice(0, 40), rank: Number(STARTED.has(knownChoice(value) ?? '')) + Number(row.data.priority === 'high') });
+      parts.open.push({ ...item(row), about: stateWords(value), rank: Number(STARTED.has(knownChoice(value) ?? '')) + Number(row.data.priority === 'high') });
     }
   }
   return parts;
@@ -119,20 +130,24 @@ function readAgenda(store: Store, scope: AskScope, now: number, language: Locale
  * The agenda for one question, inside `most` of whatever `size` counts. `size` is what it takes, and `lines` goes
  * after the records, with the numbers they have in the conversation, so all can be cited.
  */
-export function agendaFor(store: Store, scope: AskScope, now: number, { most, size }: AskBudget, language: Locale, lens?: OrganizationLens) {
-  const parts = readAgenda(store, scope, now, language, lens);
-  const names = Object.keys(HEADINGS) as Part[];
+export function agendaFor(store: Store, scope: AskScope, now: number, { most, size }: AskBudget, language: Locale, lens?: OrganizationLens, due?: Due) {
+  const parts = readAgenda(store, scope, now, language, lens, due);
+  const names: Part[] = ['asked', ...Object.keys(HEADINGS) as (keyof typeof HEADINGS)[]];
   for (const name of names) parts[name].sort((a, b) => b.rank - a.rank);
   const collections = new Map(store.listCollections().map(({ id, name }) => [id, name]));
   // Only what is late is read in full, so only that has a total. The words are those the instructions trust for totals.
-  const heading = (name: Part) => `${HEADINGS[name]}${name === 'overdue' && parts.overdue.length > MOST.overdue ? ` (Counted by Lumen: ${parts.overdue.length})` : ''}:`;
+  const counted = (name: Part) => ` (Counted by Lumen: ${parts[name].length})`;
+  const heading = (name: Part) => name === 'asked' ? `${dueWords(due!, language)}, not finished${kept.get(name)!.length < parts.asked.length ? counted(name) : ''}:`
+    : `${HEADINGS[name]}${name === 'overdue' && parts.overdue.length > MOST.overdue ? counted(name) : ''}:`;
   const kept = new Map<Part, { source: LinkedRecord; text: (above: boolean) => string }[]>(names.map((name) => [name, []]));
   const shown = new Set<string>();
-  let used = size(INTRO) + 1;
-  let chars = INTRO.length + 1;
-  // The parts take turns, so that a small window still holds some of each.
-  for (let turn = 0; turn < Math.max(...names.map((name) => MOST[name])); turn += 1) {
-    for (const name of names) {
+  const intro = parts.asked.length ? ASKED : INTRO;
+  let used = size(intro) + 1;
+  let chars = intro.length + 1;
+  // The parts take turns, so that a small window still holds some of each. What was asked for goes before all of them.
+  const turns = Math.max(...names.map((name) => MOST[name]));
+  for (const group of [['asked'], names.slice(1)] as Part[][]) for (let turn = 0; turn < turns; turn += 1) {
+    for (const name of group) {
       const item = turn < MOST[name] ? parts[name][turn] : undefined;
       const source = item && !shown.has(item.id) ? store.links.describe(item.id) : null;
       if (!item || !source) continue;
@@ -150,17 +165,20 @@ export function agendaFor(store: Store, scope: AskScope, now: number, { most, si
   }
   return {
     size: shown.size ? used : 0,
+    /** Whether it holds what the question asks for by its due date. */
+    answers: kept.get('asked')!.length > 0,
     /** Whether something is about to happen or going on, so the records are not all old. */
-    current: Boolean((['week', 'next', 'later', 'running'] as const).some((name) => kept.get(name)!.length)),
+    current: Boolean((['asked', 'week', 'next', 'later', 'running'] as const).some((name) => kept.get(name)!.length)),
     /** Its records, each of which needs a number. */
     ids: [...shown],
     /** The lines, for the records that may be read. `above` tells whether a record stands above with its text. */
     lines(numberOf: (id: string) => number | undefined, above: (id: string) => boolean) {
       if (!shown.size) return [];
-      return [INTRO, ...names.flatMap((name) => {
+      const written = names.flatMap((name) => {
         const items = kept.get(name)!.flatMap(({ source, text }) => { const number = numberOf(source.id); return number ? [`[${number}] ${text(above(source.id))}`] : []; });
-        return items.length ? [heading(name), ...items] : [];
-      })];
+        return items.length ? [{ name, lines: [heading(name), ...items] }] : [];
+      });
+      return written.length ? [written[0]!.name === 'asked' ? intro : INTRO, ...written.flatMap(({ lines }) => lines)] : [];
     },
   };
 }

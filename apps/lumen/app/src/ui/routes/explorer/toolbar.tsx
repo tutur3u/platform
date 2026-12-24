@@ -13,6 +13,7 @@ import { type Column, groupColumns, type ListSearch } from '../../lib/explorer-q
 import { useColumnWords } from '../../lib/list-state';
 import { type SavedView, sameView, saveView, useSavedViews, VIEW_LIMIT, VIEW_NAME } from '../../lib/saved-views';
 import { FilterMenu } from './filter-menu';
+import { settles } from '../../lib/list-motion';
 
 export interface Chip { key: string; label: string; clear: () => void }
 
@@ -106,7 +107,7 @@ export function ListToolbar<Row>({ columns, rows, search, onChange, cards, total
         </div>
       </div>
       {active.length > 0 && (
-        <ul aria-label={t('ex.activeFilters')} className="flex flex-wrap items-center gap-1.5">
+        <ul ref={settles} aria-label={t('ex.activeFilters')} className="flex flex-wrap items-center gap-1.5">
           {active.map(({ key, label, clear }) => (
             <li key={key} className="flex min-w-0 max-w-full items-center rounded-md bg-secondary pl-2 text-secondary-foreground text-xs">
               <span className="min-w-0 truncate" title={label}>{label}</span>

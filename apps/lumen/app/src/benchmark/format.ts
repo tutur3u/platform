@@ -55,6 +55,11 @@ export interface BenchmarkResult {
   wrong: number;
   /** No usable answer: nothing came back, or it took too long. */
   failed: number;
+  /**
+   * One digit a question, how often it was answered right, in the order of the questions' ids. That order is the
+   * same for every model, so two models can be compared question by question. No question can be read from it.
+   */
+  marks?: string;
   /** The middle value over all answers. */
   firstWordSeconds: number | null;
   /** The middle value over a few longer writing tasks, as the answers are too short to time. */

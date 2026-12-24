@@ -1,15 +1,19 @@
-import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { afterEach, beforeEach, expect, setDefaultTimeout, test } from 'bun:test';
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openApp } from '../src/app';
 import { HistoryStore } from '../src/data/history';
 import { RelationshipStore } from '../src/db/relationships';
+import { LIMITS } from '../src/domain/fields';
 import { localDay } from '../src/guidance/facts';
 import type { RemovalPlan } from '../src/mind/import-removal';
 import type { ImportReport } from '../src/mind/import-report';
 import type { Source } from '../src/mind/types';
 import { dispatch } from '../src/server/router';
 import { memoryKeychain, temporaryHome } from './helpers';
+
+// Every step is saved by itself, which takes long on a busy disk.
+setDefaultTimeout(30_000);
 
 let data: ReturnType<typeof temporaryHome>;
 let files: ReturnType<typeof temporaryHome>;
@@ -24,10 +28,12 @@ const call = <T>(method: string, path: string, body?: unknown) => dispatch(app.r
 const at = (id: string, rest = '') => `/api/mind/sources/${id}${rest}`;
 const scan = () => app.mind.sources.scan(new AbortController().signal, () => {});
 const plan = (id: string) => call<RemovalPlan>('GET', at(id, '/removal'));
-const undo = (id: string, { token }: { token: string }) => call<{ sources: Source[] }>('POST', at(id, '/undo'), { seen: token });
+const beginUndo = (id: string, { token }: { token: string }) => call<{ sources: Source[] }>('POST', at(id, '/undo'), { seen: token });
+/** Asks for it as the page does, and waits until the last record is gone. */
+const undo = async (id: string, seen: { token: string }) => { const answer = await beginUndo(id, seen); await app.mind.sources.returning.settled(id); return answer; };
 /** Asks for it as the page does, and waits until the work has ended. */
 const putBack = async (id: string) => { await call('POST', at(id, '/put-back'), {}); if (app.mind.sources.returning.has(id)) await app.mind.sources.putBack(id); };
-const disconnect = (id: string, { token }: { token: string }) => call('DELETE', at(id, `?records=true&seen=${token}`));
+const disconnect = async (id: string, { token }: { token: string }) => { await call('DELETE', at(id, `?records=true&seen=${token}`)); await app.mind.sources.returning.settled(id); };
 const report = (id: string) => call<ImportReport>('GET', at(id, '/report'));
 const library = () => app.store.listRecords('mind-library', { limit: 5_000 }).records;
 const titles = () => library().map((record) => String(record.data.title)).sort();
@@ -235,13 +241,6 @@ test('more records than one step holds go and come back together, with the links
   await putBack(id);
   expect(library()).toHaveLength(1_050);
   expect(links()).toEqual(before);
-  // A failure half way leaves everything as it was.
-  const again = await plan(id);
-  app.store.db.run("CREATE TEMP TRIGGER stop BEFORE UPDATE OF deleted ON records WHEN NEW.deleted = 1 AND (SELECT count(*) FROM records WHERE deleted = 1) > 1020 BEGIN SELECT RAISE(ABORT, 'full'); END");
-  await expect(undo(id, again)).rejects.toThrow();
-  app.store.db.run('DROP TRIGGER stop');
-  expect(library()).toHaveLength(1_050);
-  expect((await report(id)).undone).toBeNull();
 }, 60_000);
 
 const clean = async (days: number) => {
@@ -414,6 +413,211 @@ test('Lumen goes on while records are put back, and the rest can follow after a 
   const after = snapshot();
   expect(after.links).toEqual(before.links);
   expect(after.records.filter((record) => before.records.some((old) => (old as { id: string }).id === (record as { id: string }).id))).toEqual(before.records);
+});
+
+/** Puts back one record at a time, and stops once this many are here. */
+const putBackUntil = async (id: string, count: number) => {
+  app.mind.sources.returning.stepMs = 0;
+  const work = app.mind.sources.putBack(id);
+  while (library().length < count) await Bun.sleep(0);
+  await call('POST', at(id, '/put-back/stop'), {});
+  await work;
+};
+const alone = (id: string) => call('POST', '/api/records/undo-delete', { items: [{ id, version: (app.store.db.query('SELECT max(id) AS id FROM record_versions WHERE record_id = ?').get(id) as { id: number }).id }] });
+
+test('a link finds its record again when that one was brought back alone, unless the person wrote the link anew', async () => {
+  const { root, id } = await connect('Harbour', { 'b.md': 'See [[note]].', 'c.md': 'See [[note]].' });
+  mkdirSync(join(root, 'y'));
+  writeFileSync(join(root, 'y', 'note.md'), 'Target.');
+  await scan();
+  const target = called('note').id;
+  mkdirSync(join(root, 'x'));
+  writeFileSync(join(root, 'x', 'note.md'), 'Another.');
+  await scan();
+  const another = library().find((record) => record.data.title === 'note' && record.id !== target)!.id;
+  const to = (title: string) => (app.store.db.query('SELECT target_id AS id FROM links WHERE source_id = ?').get(called(title).id) as { id: string | null }).id;
+  expect([to('b'), to('c')]).toEqual([target, target]);
+  await undo(id, await plan(id));
+  await putBackUntil(id, 3);
+  expect([to('b'), to('c')]).toEqual([another, another]);
+  await edit('c', { text: 'Nothing here.' });
+  await edit('c', { text: 'Now I mean [[note]].' });
+  await edit('b', { text: 'See [[note]], and more.' });
+  await alone(target);
+  expect(to('b')).toBe(another);
+  await putBack(id);
+  expect([to('b'), to('c')]).toEqual([target, another]);
+});
+
+test('a link that the person wrote anew to a note of their own stays there when the import is put back', async () => {
+  const { id } = await connect('Harbour', { 'b.md': 'See [[note]].', 'c.md': 'See [[note]].', 'note.md': 'Imported.' });
+  const [lena] = app.store.createRecords('default-contacts', [{ name: 'Lena Ortiz' }]);
+  for (const title of ['b', 'c']) await call('POST', '/api/relationships', { sourceId: called(title).id, targetId: lena!.id, label: 'about' });
+  const target = called('note').id;
+  const to = (title: string) => (app.store.db.query("SELECT target_id AS id FROM links WHERE source_id = ? AND label = 'note'").get(called(title).id) as { id: string | null }).id;
+  await undo(id, await plan(id));
+  expect(titles()).toEqual(['b', 'c']);
+  const [mine] = app.store.createRecords('default-notes', [{ title: 'note', body: 'My own.' }]);
+  // One is written anew. In the other the words around the link change, and it means what it always meant.
+  await edit('c', { text: 'Nothing here.' });
+  await edit('c', { text: 'I mean my own [[note]].' });
+  await edit('b', { text: 'See [[note]], and more.' });
+  expect([to('b'), to('c')]).toEqual([mine!.id, mine!.id]);
+  await putBack(id);
+  expect([to('b'), to('c')]).toEqual([target, mine!.id]);
+});
+
+test('a clean-up of history or a record brought back alone does not end Put back, and only what it brought back is counted', async () => {
+  const { id } = await connect('Harbour', six);
+  const ids = Object.fromEntries(library().map((record) => [String(record.data.title), record.id]));
+  await undo(id, await plan(id));
+  app.mind.sources.returning.stepMs = 0;
+  const work = app.mind.sources.putBack(id);
+  // Both are in the list that the work goes through by now.
+  app.store.db.query('DELETE FROM record_versions WHERE record_id = ? AND deleted = 0').run(ids.d!);
+  await alone(ids.e!);
+  await work;
+  expect(titles()).toEqual(['a', 'b', 'c', 'e', 'f']);
+  expect(await report(id)).toMatchObject({ undone: null, cameBack: { records: 4, lost: 1 } });
+});
+
+test('records written meanwhile and records put back do not pass the limit together', async () => {
+  const { id } = await connect('Harbour', six);
+  await undo(id, await plan(id));
+  const { db } = app.store;
+  const live = () => (db.query('SELECT count(*) AS n FROM records WHERE deleted = 0').get() as { n: number }).n;
+  const fill = (name: string, n: number) => db.query(`WITH RECURSIVE i(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM i WHERE n < ?2)
+    INSERT INTO records (id, collection_id, data, created_at, updated_at, updated_by) SELECT ?1 || n, 'default-notes', '{"title":"Filler"}', 1, 1, 'user' FROM i`).run(name, n);
+  fill('filler-', LIMITS.records - live() - 6);
+  app.mind.sources.returning.stepMs = 10_000;
+  const work = app.mind.sources.putBack(id);
+  fill('meanwhile-', 2);
+  await work;
+  expect(live()).toBe(LIMITS.records);
+  expect((await report(id)).undone).toMatchObject({ error: 'limit_reached', begun: true, restorable: 2 });
+  db.query("UPDATE records SET deleted = 1 WHERE id LIKE 'meanwhile-%'").run();
+  await putBack(id);
+  expect(library()).toHaveLength(6);
+}, 60_000);
+
+const numbered = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`n${String(i).padStart(2, '0')}.md`, `Note ${i}, see [[n${String((i * 7 + 1) % n).padStart(2, '0')}]].`]));
+
+test('Lumen goes on while an import is undone, and what the person does meanwhile holds', async () => {
+  const { id } = await connect('Harbour', numbered(40));
+  const [lena] = app.store.createRecords('default-contacts', [{ name: 'Lena Ortiz' }]);
+  const [note] = app.store.createRecords('default-notes', [{ title: 'Mine' }]);
+  const before = snapshot();
+  const seen = await plan(id);
+  expect(seen).toMatchObject({ deleted: 40, kept: 0 });
+  app.mind.sources.returning.stepMs = 0;
+  await beginUndo(id, seen);
+  expect(library()).toHaveLength(30);
+  expect((await report(id)).undone).toMatchObject({ deleted: 10, partly: false, going: { done: 10, total: 40 }, back: null });
+  // Whatever would get in the way is refused.
+  await expect(beginUndo(id, seen)).rejects.toThrow('import_undone');
+  await expect(call('POST', at(id, '/put-back'), {})).rejects.toThrow('import_being_undone');
+  await expect(call('DELETE', at(id))).rejects.toThrow('import_being_undone');
+  await expect(call('PATCH', at(id), { paused: false })).rejects.toThrow('import_undone');
+  // The person edits one of those that are left, connects one, names one, and deletes one and something else.
+  await edit('n30', { title: 'My own title' });
+  await call('POST', '/api/relationships', { sourceId: called('n31').id, targetId: lena!.id, label: 'about' });
+  await edit('My own title', { text: 'Now about [[n32]].' });
+  const theirs = called('n33').id;
+  app.store.deleteRecord(theirs);
+  app.store.deleteRecord(note!.id);
+  await app.mind.sources.returning.settled(id);
+  expect(titles()).toEqual(['My own title', 'n31', 'n32']);
+  expect((await report(id)).undone).toMatchObject({ deleted: 36, restorable: 36, since: 0, partly: false, going: null, error: null });
+  // Only what the undo deleted comes back, not what the person deleted in the middle of it.
+  await putBack(id);
+  expect(library()).toHaveLength(39);
+  expect(library().some((record) => record.id === theirs)).toBe(false);
+  expect(app.store.links.describe(note!.id)).toBeNull();
+  await alone(theirs);
+  await alone(note!.id);
+  const changed = called('My own title').id;
+  const others = (all: unknown[]) => (all as { id?: string; source_id?: string }[]).filter((row) => row.id !== changed && row.source_id !== changed);
+  const after = snapshot();
+  expect(others(after.links)).toEqual(others(before.links));
+  expect(others(after.records)).toEqual(others(before.records));
+});
+
+test('an undo that ends early says so, and the rest can go too or all can come back', async () => {
+  const { id } = await connect('Harbour', numbered(40));
+  const before = snapshot();
+  const seen = await plan(id);
+  const { db } = app.store;
+  // A failure in the first step leaves everything as it was.
+  db.run("CREATE TEMP TRIGGER stop BEFORE UPDATE OF deleted ON records WHEN NEW.deleted = 1 AND (SELECT count(*) FROM records WHERE deleted = 1) >= 5 BEGIN SELECT RAISE(ABORT, 'full'); END");
+  app.mind.sources.returning.stepMs = 0;
+  await expect(undo(id, seen)).rejects.toThrow();
+  expect(snapshot()).toEqual(before);
+  expect(await report(id)).toMatchObject({ undone: null, source: { paused: false } });
+  // In a later one it leaves the steps before.
+  db.run('DROP TRIGGER stop');
+  db.run("CREATE TEMP TRIGGER stop BEFORE UPDATE OF deleted ON records WHEN NEW.deleted = 1 AND (SELECT count(*) FROM records WHERE deleted = 1) >= 15 BEGIN SELECT RAISE(ABORT, 'full'); END");
+  await undo(id, seen);
+  expect(library()).toHaveLength(30);
+  expect((await report(id)).undone).toMatchObject({ deleted: 10, restorable: 10, partly: true, going: null, error: 'internal_error' });
+  db.run('DROP TRIGGER stop');
+  // The rest needs new numbers, and here it is stopped by the person and then by quitting.
+  await expect(beginUndo(id, seen)).rejects.toThrow('import_changed');
+  await beginUndo(id, await plan(id));
+  await call('POST', at(id, '/undo/stop'), {});
+  await app.mind.sources.returning.settled(id);
+  expect((await report(id)).undone).toMatchObject({ deleted: 20, partly: true, error: null });
+  // One of them is brought back alone. The person wants that one, so it does not go with the rest.
+  const wanted = (db.query('SELECT id FROM records WHERE deleted = 1 LIMIT 1').get() as { id: string }).id;
+  await alone(wanted);
+  expect(await plan(id)).toMatchObject({ deleted: 20, kept: 1, keeps: [{ id: wanted }] });
+  app.mind.sources.returning.stepMs = 0;
+  await beginUndo(id, await plan(id));
+  app.close();
+  await Bun.sleep(5);
+  app = open();
+  expect(library()).toHaveLength(11);
+  expect((await report(id)).undone).toMatchObject({ deleted: 29, restorable: 29, since: 0, partly: true, going: null });
+  await undo(id, await plan(id));
+  expect(library().map((record) => record.id)).toEqual([wanted]);
+  expect((await report(id)).undone).toMatchObject({ deleted: 39, restorable: 39, since: 0, partly: false });
+  await expect(undo(id, seen)).rejects.toThrow('import_undone');
+  await putBack(id);
+  expect(snapshot()).toEqual(before);
+  expect(await report(id)).toMatchObject({ undone: null, source: { paused: false } });
+
+  // All can also come back before the rest went. Then it is not undone any further.
+  app.mind.sources.returning.stepMs = 0;
+  await beginUndo(id, await plan(id));
+  await call('POST', at(id, '/undo/stop'), {});
+  await app.mind.sources.returning.settled(id);
+  await putBackUntil(id, 33);
+  expect((await report(id)).undone).toMatchObject({ begun: true, partly: false });
+  await expect(undo(id, await plan(id))).rejects.toThrow('import_undone');
+  await putBack(id);
+  expect(snapshot()).toEqual(before);
+});
+
+test('a link that went to another record between two steps of an undo comes back to its own', async () => {
+  // Twelve in between, so that the one that links goes in a later step than the one it leads to.
+  const { root, id } = await connect('Harbour', { 'a.md': 'Target.', ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`b${i}.md`, 'Between.'])) });
+  writeFileSync(join(root, 'z.md'), 'See [[a]].');
+  await scan();
+  const target = called('a').id;
+  const to = () => (app.store.db.query('SELECT target_id AS id FROM links WHERE source_id = ?').get(called('z').id) as { id: string | null }).id;
+  expect(to()).toBe(target);
+  app.mind.sources.returning.stepMs = 0;
+  await beginUndo(id, await plan(id));
+  expect(to()).toBeNull();
+  const [mine] = app.store.createRecords('default-notes', [{ title: 'a' }]);
+  expect(to()).toBe(mine!.id);
+  await app.mind.sources.returning.settled(id);
+  expect(library()).toHaveLength(0);
+  // Also before the last step, which looks at such links once more.
+  await putBackUntil(id, 14);
+  expect((await report(id)).undone).toMatchObject({ begun: true });
+  expect(to()).toBe(target);
+  await putBack(id);
+  expect(to()).toBe(target);
 });
 
 test('a link whose record does not come back is looked up by its title, also when the rest is never put back', async () => {

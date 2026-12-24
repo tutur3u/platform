@@ -1,11 +1,13 @@
-import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useEffect, useRef, useState } from 'react';
 import { GEMMA } from '../embeddings/gemma-config';
 import type { WorkDetails } from '../work/details';
-import { WAITS, type Work, type WorkAction, type WorkJob } from '../work/types';
+import { THINK, WAITS, type Work, type WorkAction, type WorkJob } from '../work/types';
 import { api, ApiError } from './api';
 import { useI18n } from './i18n';
+import { importReportQuery } from './import-api';
+import { goneThrough } from './lib/import-path';
 import { modelTitle } from './lib/local-model-list';
 import { actOnOwn, useOwnWork } from './lib/own-work';
 import { allFiles, firstJob, percentDone, signOf } from './lib/work-view';
@@ -28,11 +30,24 @@ export const workDetailsQuery = queryOptions({ queryKey: ['mind', 'work', 'detai
 const ENGINES: Record<string, string> = { builtin: GEMMA.name, ollama: 'Ollama', lmstudio: 'LM Studio' };
 const NONE: WorkJob[] = [];
 
+/** While the page of an import is open, everything on screen counts its files as that page does. Both are asked for in turn, so on their own they would be a few files apart. */
+function useSameCount(jobs: WorkJob[]) {
+  const cache = useQueryClient().getQueryCache();
+  const asked = jobs.flatMap(({ id, kind, total }) => kind === 'read' && total !== undefined ? importReportQuery(id.slice('read:'.length)) : []);
+  // Only looks at what the page asked for, and asks for nothing itself.
+  const found = useQueries({ queries: asked.map((query) => ({ ...query, enabled: false, refetchInterval: false as const })) });
+  const shown = new Map<string, Pick<WorkJob, 'done' | 'total'>>(asked.flatMap(({ queryKey }, index) => {
+    const files = cache.find({ queryKey })?.isActive() ? found[index]?.data?.files : undefined;
+    return files ? [[`read:${queryKey[2]}`, { done: goneThrough(files), total: goneThrough(files) + (files.waiting ?? 0) }] as const] : [];
+  }));
+  return shown.size ? jobs.map((job) => ({ ...job, ...shown.get(job.id) })) : jobs;
+}
+
 /** Everything that takes time now, what stands for it, and how the files are. */
 export function useWork() {
   const data = useQuery(workQuery).data;
   const own = useOwnWork();
-  const jobs = own.length ? [...own, ...data?.jobs ?? NONE] : data?.jobs ?? NONE;
+  const jobs = useSameCount(own.length ? [...own, ...data?.jobs ?? NONE] : data?.jobs ?? NONE);
   const first = firstJob(jobs);
   const working = first?.state === 'working';
   const before = useRef(false);
@@ -45,16 +60,18 @@ export function useWork() {
     const timer = setTimeout(() => setEnded(false), DONE_MS);
     return () => clearTimeout(timer);
   }, [working]);
-  return { known: data !== undefined, jobs, first, files: data?.files, sign: signOf(first, ended) };
+  return { known: data !== undefined, jobs, first, files: data?.files, sign: signOf(first, ended, data?.files) };
 }
 
 export function useWorkAction() {
   const client = useQueryClient();
-  const { errorMessage } = useI18n();
+  const { errorMessage, t } = useI18n();
   return useMutation({
     mutationFn: async ({ id, action }: { id: string; action: WorkAction }) => {
       if (!actOnOwn(id, action)) client.setQueryData(workQuery.queryKey, await api<Work>('/api/work', { method: 'POST', body: { id, action } }));
     },
+    // This one stops more than the job it was pressed for.
+    onSuccess: (_, { id, action }) => { if (id === THINK && action === 'stop') toast(t('work.stopped')); },
     onError: (error) => toast.error(errorMessage(error)),
     onSettled: () => client.invalidateQueries({ queryKey: ['mind'] }),
   });
@@ -85,7 +102,7 @@ export function useWorkWords() {
     return named && job.kind !== 'mind' ? t(`work.named.${job.kind === 'read' || job.kind === 'add' || job.kind === 'model' || job.kind === 'speech' ? job.kind : 'other'}`, { name: named }) : t(`work.kind.${job.kind}`);
   };
   /** Why it waits or cannot go on. */
-  const why = ({ why: code }: WorkJob) => {
+  const why = ({ why: code }: Pick<WorkJob, 'why'>) => {
     const wait = WAITS.find((item) => item === code);
     return wait ? t(`work.why.${wait}`) : code ? errorMessage(new ApiError(code)) : t('work.state.waiting');
   };

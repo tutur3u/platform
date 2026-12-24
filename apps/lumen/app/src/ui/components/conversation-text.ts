@@ -38,6 +38,12 @@ export function splitQuestion(question: string): { quote?: string; text: string 
 /** Selected words have gaps and lines where the stored text has a source number or a list, so only the letters count. */
 const letters = (text: string) => text.replace(/\s+/g, '');
 
+/** Whether these are the words the quote was taken from. The number of a source can stand between two sentences on the page, so the first one is enough. */
+export function holdsQuote(shown: string, quote: string) {
+  const [first = ''] = quote.replace(/…$/, '').split(/[.!?](?=\s|$)/);
+  return letters(shown).includes(letters(first).slice(0, 60));
+}
+
 /** The latest earlier message that holds the quoted words, an answer or a question of one's own, so the quote can lead back to it. */
 export function quotedTurn(turns: readonly { id: string; question: string; answer: string }[], before: number, quote: string): { id: string; mine: boolean } | undefined {
   const words = letters(quote.replace(/…$/, ''));
@@ -55,10 +61,10 @@ export function quotedTurn(turns: readonly { id: string; question: string; answe
 }
 
 /** The way from a question that has no answer yet back to what it quotes, when that is among the messages shown. */
-export function wayBack(turns: readonly { id: string; question: string; answer: string }[], question: string, jump: (turnId: string, mine?: boolean) => void) {
+export function wayBack(turns: readonly { id: string; question: string; answer: string }[], question: string, jump: (turnId: string, mine?: boolean, quote?: string) => void) {
   const { quote } = splitQuestion(question);
   const found = quote && quotedTurn(turns, turns.length, quote);
-  return found ? () => jump(found.id, found.mine) : undefined;
+  return found ? () => jump(found.id, found.mine, quote) : undefined;
 }
 
 /** Leave room for the reply quote and the space between the draft and transcript. */

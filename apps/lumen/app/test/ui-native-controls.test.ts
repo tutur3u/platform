@@ -13,6 +13,7 @@ const ALLOWED: Record<string, [count: number, why: string]> = {
   'components/capture-bubble.tsx': [1, 'A hidden file chooser behind our button.'],
   'components/chat-composer.tsx': [1, 'A hidden file chooser behind our button.'],
   'components/entry/block-form.tsx': [1, 'A hidden file chooser behind our button.'],
+  'components/files/keep-original.tsx': [1, 'A hidden file chooser behind our button.'],
   'components/import-dialog.tsx': [1, 'A hidden file chooser behind our button.'],
   'components/settings-data.tsx': [1, 'A hidden file chooser behind our button.'],
   'components/source-intake.tsx': [1, 'A hidden file chooser behind our button.'],

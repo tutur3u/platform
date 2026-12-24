@@ -1,5 +1,8 @@
 import { trackActivity } from '../chat/activity';
 import type { Given, Recalled } from '../chat/given';
+import { linkedOf } from '../chat/linked-choice';
+import { withoutOutside } from '../chat/outside-titles';
+import { reachOf } from '../chat/scope-links';
 import type { ChatObservation } from '../chat/types';
 import { recordFor } from '../chat-page/check';
 import type { PageNote, PageRef } from '../chat-page/types';
@@ -100,25 +103,34 @@ export class RecordReader {
   }
 
   /** What a chat question would find. With `page`, also what the person has in front of them. */
-  search({ threadId, observed, question, locale }: Asked, signal: AbortSignal, page?: PageRef) {
+  async search({ threadId, observed, question, heard, locale }: Asked, signal: AbortSignal, page?: PageRef) {
     const lead = studioContext(this.store, threadId, { locale, tokens: SMALL_CONTEXT });
-    return this.read({ question, threadId, observed, locale, page }, signal, lead);
+    const found = await this.read({ question, threadId, observed, locale, page }, signal, lead);
+    // The question has the words Gemini searches for as well. Only those of the person let the title of a record outside stay.
+    const within = found.given?.within;
+    return within ? { ...found, text: withoutOutside(this.store, within, heard)(found.text) } : found;
   }
 
   /** One record in full with what is linked to it. Checked again now, as time has passed since the talk was given it. */
-  open({ observed, heard, locale }: Asked, id: string, signal: AbortSignal) {
+  open({ threadId, observed: { scope }, heard, locale }: Asked, id: string, signal: AbortSignal): Promise<Found> {
     const lens = organizationLens(this.store, heard, undefined, false, heard);
-    const record = recordFor(this.store, id, { scope: observed.scope, lens });
+    const record = recordFor(this.store, id, { scope, lens });
     if (typeof record === 'string') throw new LumenError('not_found', 404);
     // Links can lead out of the chosen datasets, or to an organization the question leaves out.
-    const links = observed.scope.kind === 'all' && !lens.named.size;
-    return this.read({ question: heard || 'What does this record say?', recordIds: [id], expandLinks: links, locale }, signal);
+    const links = scope.kind === 'all' && !lens.named.size;
+    const found = this.read({ question: heard || 'What does this record say?', recordIds: [id], expandLinks: links, locale }, signal);
+    if (scope.kind !== 'collections' || reachOf(scope, linkedOf(this.store, threadId)) !== 'inside') return found;
+    // No link is followed here, so only the text itself can have the title of a record outside.
+    const clean = withoutOutside(this.store, scope.ids, heard);
+    return found.then(({ given, text, ...rest }) => ({ ...rest, text: clean(text), ...(given ? { given: { ...given, within: scope.ids } } : {}) }));
   }
 
   /** Late, today and coming up, from the list that goes along with every chat question. */
-  due({ observed: { scope }, heard, locale }: Asked): Found {
+  due({ threadId, observed: { scope }, heard, locale }: Asked): Found {
     const collections = this.collections(scope);
-    const lens = organizationLens(this.store, scope.kind === 'all' ? heard : '', undefined, false, heard);
+    const reach = reachOf(scope, linkedOf(this.store, threadId));
+    // Whose a task is can be a record from outside of what the chat is limited to.
+    const lens = organizationLens(this.store, scope.kind === 'all' ? heard : '', reach === 'all' ? undefined : (id) => typeof recordFor(this.store, id, { scope }) === 'object', false, heard);
     const now = this.now();
     const agenda = agendaFor(this.store, { collections, ids: scope.kind === 'records' ? scope.ids : undefined }, now,
       { most: RESULT.chars, size: (line) => line.length }, locale, lens);
@@ -131,8 +143,9 @@ export class RecordReader {
     const { newest } = this.store.db.query("SELECT coalesce(max(created_at), 0) AS newest FROM record_relationships WHERE status = 'active'").get() as { newest: number };
     // Organizations that are only named with a task. An answer can say their name.
     const about = lens.mentioned();
-    return { text: safeText([todayWords(now, locale), ...lines].join('\n')), records, ...(about.length ? { recalled: { about } } : {}),
-      given: { at: now, edges: newest, records: [], named: [...numbers.keys()], start: null } };
+    const clean = reach === 'inside' ? withoutOutside(this.store, collections.map(({ id }) => id), heard) : (text: string) => text;
+    return { text: safeText(clean([todayWords(now, locale), ...lines].join('\n'))), records, ...(about.length ? { recalled: { about } } : {}),
+      given: { at: now, edges: newest, records: [], named: [...numbers.keys()], start: null, ...(reach === 'inside' ? { within: collections.map(({ id }) => id) } : {}) } };
   }
 
   /** Names and sizes of the datasets this chat may use. */

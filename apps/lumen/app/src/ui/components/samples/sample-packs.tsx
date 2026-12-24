@@ -9,11 +9,13 @@ import { api, ApiError } from '../../api';
 import { useI18n } from '../../i18n';
 import { sampleFilesQuery, samplesQuery, useSampleHere } from '../../samples-api';
 import { ErrorState } from '../error-state';
+import { searchFirst } from '../files/file-preview';
 import { filesize } from '../local-job-progress';
 import { projectHref } from '../project-settings';
 import { DownloadAll, DownloadButton, DownloadState } from './pack-download';
 import { PackExplorer } from './pack-explorer';
-import { filmed, nameOf, pictured, searchFirst } from './pack-file';
+import { filmed, nameOf, pictured } from './pack-file';
+import { SaveButton, SaveResult, useSavePacks } from './save-pack';
 
 type Pack = SampleList['packs'][number];
 const total = (pack: Pack) => Object.values(pack.files).reduce((sum, n) => sum + n, 0);
@@ -44,12 +46,18 @@ export function SamplePacks({ open, onOpenChange }: { open: boolean; onOpenChang
               : packs.data && <>
                 <ul className="grid gap-3 sm:grid-cols-2">{packs.data.packs.map((item) => <li key={item.id}><PackCard pack={item} onChoose={() => setChosen(item.id)} /></li>)}</ul>
                 <DownloadAll packs={packs.data.packs} />
+                <SaveAll packs={packs.data.packs} />
               </>}
           </>}
         </div>
       </DialogContent>
     </Dialog>
   );
+}
+
+function SaveAll({ packs }: { packs: Pack[] }) {
+  const save = useSavePacks(packs, true);
+  return <div className="space-y-2"><SaveButton save={save} all className="-ml-2" /><SaveResult save={save} /></div>;
 }
 
 function PackCard({ pack, onChoose }: { pack: Pack; onChoose: () => void }) {
@@ -129,6 +137,7 @@ function PackDetail({ pack, back, leave }: { pack: Pack; back: () => void; leave
   /** The files in front of this window, from one of them or from the first. */
   const [looking, setLooking] = useState<{ open: boolean; start?: string }>({ open: false });
   const there = pack.project && !pack.unfinished;
+  const save = useSavePacks([pack]);
   return (
     <>
       <div className="space-y-2 pr-8">
@@ -140,7 +149,9 @@ function PackDetail({ pack, back, leave }: { pack: Pack; back: () => void; leave
         <TryPack pack={pack}>
           <Button type="button" variant="outline" className="max-sm:w-full" onClick={() => setLooking({ open: true })}><FolderTree aria-hidden="true" />{t('samples.pack.look')}</Button>
           <DownloadButton pack={pack} />
+          <SaveButton save={save} className="max-sm:w-full" />
         </TryPack>
+        <SaveResult save={save} />
         <p className="text-muted-foreground text-sm">{t(there ? 'samples.thereHint' : pack.unfinished ? 'samples.halfHint' : 'samples.loadHint')}</p>
       </div>
       <p role="note" className="flex items-start gap-2 rounded-lg bg-muted p-3 text-sm"><Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />{pack.notice?.[language] ?? t('samples.madeUp')}</p>

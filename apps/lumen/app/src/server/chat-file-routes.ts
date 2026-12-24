@@ -7,7 +7,7 @@ import type { Route } from './router';
 
 const file = z.strictObject({ name: z.string().min(1).max(1_000), data: z.string().regex(/^[A-Za-z0-9+/]*={0,2}$/), locale: z.string().max(10).optional() });
 
-/** Files in a chat: saving one, who gets what of it, and the original behind a record. */
+/** Files in a chat: saving one, who gets what of it, what a preview draws, and the original behind a record. */
 export function chatFileRoutes(files: ChatFiles, goes: FileGoes, saved: () => void): Route[] {
   return [
     {
@@ -26,6 +26,16 @@ export function chatFileRoutes(files: ChatFiles, goes: FileGoes, saved: () => vo
         const [provider, names] = [query.get('provider'), query.getAll('file')];
         if (names.length > FILE_LIMITS.files || names.some((name) => name.length > 200)) throw new LumenError('invalid_request');
         return goes.of(provider ? { provider, model: query.get('model') ?? '' } : null, names);
+      },
+    },
+    { method: 'GET', path: '/api/chat-files/view/:id', handle: ({ params, signal }) => files.view(params.id!, signal) },
+    {
+      // A file that waits for its question. It is read and forgotten.
+      method: 'POST', path: '/api/chat-files/view', bodyLimit: Math.ceil(FILE_LIMITS.bytes * 4 / 3) + 8_192,
+      handle: ({ body, signal }) => {
+        const input = file.safeParse(body);
+        if (!input.success) throw new LumenError('data_invalid');
+        return files.look(input.data.name, Buffer.from(input.data.data, 'base64'), signal);
       },
     },
     { method: 'GET', path: '/api/chat-files/record/:id', handle: ({ params }) => ({ original: files.original(params.id!) }) },

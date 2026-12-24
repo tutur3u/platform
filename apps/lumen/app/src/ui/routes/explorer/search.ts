@@ -1,5 +1,5 @@
 import type { InputStatus } from '../../../data/raw-types';
-import { EVENTS, type EventKind } from '../../../mind/types';
+import { type EventGroup, groupOf, isEventGroup } from '../../../mind/event-groups';
 import { FILE_KINDS, type FileKind, IMPORT_STATES, type ImportState } from '../../../mind/import-states';
 import { type ListSearch, parseList } from '../../lib/explorer-query';
 
@@ -54,8 +54,9 @@ export const parseImport = (search: Raw): ImportSearch => ({
   kind: FILE_KINDS.find((kind) => kind === search.kind), q: text(search.q),
 });
 
-export interface ActivitySearch extends FrameSearch { kind?: EventKind }
-export const parseActivity = (search: Raw): ActivitySearch => ({ ...parseFrame(search), kind: EVENTS.find((kind) => kind === search.kind) });
-
-export type ImproveSearch = FrameSearch;
-export const parseImprove = (search: Raw): ImproveSearch => parseFrame(search);
+export interface ActivitySearch extends FrameSearch {
+  show?: EventGroup;
+  /** Starts at what waits for an answer. */
+  review?: boolean;
+}
+export const parseActivity = (search: Raw): ActivitySearch => ({ ...parseFrame(search), show: isEventGroup(search.show) ? search.show : groupOf(search.kind), review: search.review === true || undefined });

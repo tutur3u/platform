@@ -11,6 +11,7 @@ import type { Collection, StoredRecord } from '../types';
 import { RelationChips } from './relation-input';
 import { DateText } from './date-text';
 import { CellEditor } from './cell-editor';
+import { RowMenuButton } from './record-menu';
 import { type ListGroup, VirtualTable } from './virtual-table';
 
 const features = tableFeatures({ rowSelectionFeature });
@@ -155,6 +156,7 @@ export function RecordTable(props: RecordTableProps) {
         return row && (
           <tr
             key={row.id}
+            data-record-row={row.id}
             data-state={row.getIsSelected() ? 'selected' : undefined}
             data-row={activeId === row.id ? 'open' : highlighted.has(row.id) ? 'new' : row.getIsSelected() ? 'selected' : ''}
             aria-selected={row.getIsSelected()}
@@ -163,12 +165,13 @@ export function RecordTable(props: RecordTableProps) {
             {row.getAllCells().map((cell) => (
               <td key={cell.id} className={cn('max-w-[16rem] 2xl:max-w-[28rem] border-b px-3 py-1 align-middle',
                 (cell.column.id === 'select' || cell.column.id === primary) && 'list-pinned', cell.column.id === primary && 'list-pinned-title max-sm:max-w-[10rem]', cell.column.id === primary && INDENT[Math.min(props.depths?.get(row.id) ?? 0, INDENT.length - 1)])}>
-                {row.original.synthetic && cell.column.id === primary ? (
+                {cell.column.id === primary ? (
                   <div className="flex min-w-0 items-center gap-2">
-                    <table.FlexRender cell={cell} />
-                    <Badge variant="outline" className="shrink-0 px-1.5 py-0 text-muted-foreground text-xs">
+                    <div className="min-w-0 flex-1"><table.FlexRender cell={cell} /></div>
+                    {row.original.synthetic && <Badge variant="outline" className="shrink-0 px-1.5 py-0 text-muted-foreground text-xs">
                       {t('populate.synthetic')}
-                    </Badge>
+                    </Badge>}
+                    <RowMenuButton id={row.id} title={String(row.original.data[primary] ?? '')} />
                   </div>
                 ) : <table.FlexRender cell={cell} />}
               </td>

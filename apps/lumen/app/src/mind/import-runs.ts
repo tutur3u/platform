@@ -1,6 +1,7 @@
 import type { Store } from '../db/store';
 import { source } from './import-report';
 import type { Sources } from './sources';
+import { MOVED } from './types';
 
 /** One look through a source that found something new, as counted then. */
 export interface ImportRun {
@@ -9,6 +10,8 @@ export interface ImportRun {
   /** When it ended. When it began is not kept. */
   at: number;
   added: number; updated: number;
+  /** Only moved or renamed: they kept their records. */
+  moved: number;
   /** Of those added and updated, the ones kept only in part. */
   cut: number;
   skipped: number; failed: number; missing: number;
@@ -19,7 +22,7 @@ export interface ImportRun {
 export interface ImportRuns { runs: ImportRun[]; more: boolean }
 
 /** In the order a run writes them, each at most once. */
-const KINDS = ['missing', 'added', 'updated', 'cut', 'skipped', 'failed', 'error'] as const;
+const KINDS = ['missing', 'added', 'updated', 'moved', 'cut', 'skipped', 'failed', 'error'] as const;
 type Kind = (typeof KINDS)[number];
 const RUNS = 50;
 /** A run writes everything at its end, so its entries lie closer together than this. */
@@ -34,14 +37,15 @@ export function importRuns(store: Store, sources: Sources, id: string): ImportRu
   const runs: ImportRun[] = [];
   let last: { ts: number; order: number } | undefined;
   // Newest first, so within a run the order goes down.
-  for (const row of rows) {
-    const order = KINDS.indexOf(row.kind);
+  for (const { kind: written, ...row } of rows) {
+    const kind = written === 'updated' && row.detail === MOVED ? 'moved' : written;
+    const order = KINDS.indexOf(kind);
     if (!last || order >= last.order || Math.abs(last.ts - row.ts) > TOGETHER) {
-      runs.push({ id: row.id, at: row.ts, added: 0, updated: 0, cut: 0, skipped: 0, failed: 0, missing: 0, error: null });
+      runs.push({ id: row.id, at: row.ts, added: 0, updated: 0, moved: 0, cut: 0, skipped: 0, failed: 0, missing: 0, error: null });
     }
     const run = runs.at(-1)!;
-    if (row.kind === 'error') run.error = row.detail ?? 'data_file_invalid';
-    else run[row.kind] = row.count;
+    if (kind === 'error') run.error = row.detail ?? 'data_file_invalid';
+    else run[kind] = row.count;
     last = { ts: row.ts, order };
   }
   return { runs: runs.slice(0, RUNS), more: runs.length > RUNS };

@@ -95,9 +95,10 @@ export function buildRequest(input: { kind: FillKind; field: ModelField; evidenc
   let used = estimateTokens(`${system}${head}${lines.join('')}`) + 40;
   const sources: Source[] = [];
   for (const { source, dataset, text } of evidence) {
-    const title = own(source.title, 120);
+    // Lumen doesn't know whether the person or a model named a chat, so its name is only shown and never sent as their words.
+    const title = source.kind === 'chat' ? '' : own(source.title, 120);
     if (!title && !text) continue;
-    const entry = JSON.stringify({ n: sources.length + 1, from: own(dataset, 60), title, date: typeof source.date === 'number' ? localDay(source.date) : source.date, ...(text && { text }) });
+    const entry = JSON.stringify({ n: sources.length + 1, from: own(dataset, 60), ...(source.kind !== 'chat' && { title }), date: typeof source.date === 'number' ? localDay(source.date) : source.date, ...(text && { text }) });
     const size = estimateTokens(entry) + 1;
     if (used + size > SIZE.request) break;
     used += size;
@@ -112,7 +113,7 @@ export function buildRequest(input: { kind: FillKind; field: ModelField; evidenc
 const itemSchema = z.object({ text: z.string(), based_on: z.array(z.number().int().min(0)).min(1).max(40) });
 const replySchema = z.object({ items: z.array(z.unknown()) });
 /** An address or markup, which no field needs and which could make a later answer send something somewhere. */
-const UNSAFE = /[a-z][a-z0-9+.-]{1,20}:\/\/|\[\[|\bwww\.|\b(?:javascript|mailto):|\bdata:[a-z]+\/|\]\s*\(|!\[|<\/?[a-z!]|[^\s@]+@[^\s@]+\.[a-z]{2,}|`/i;
+const UNSAFE = /\[\s*redacted\s*\]|[a-z][a-z0-9+.-]{1,20}:\/\/|\[\[|\bwww\.|\b(?:javascript|mailto):|\bdata:[a-z]+\/|\]\s*\(|!\[|<\/?[a-z!]|[^\s@]+@[^\s@]+\.[a-z]{2,}|`/i;
 
 /**
  * What of a reply holds up: each item says something, has no address or markup, and rests on records the model was

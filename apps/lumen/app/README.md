@@ -112,7 +112,7 @@ steps are in [Going back to an earlier version](#going-back-to-an-earlier-versio
 
 ## Use it
 
-- **Add** creates a record by hand; double-click a cell (or press Enter or F2) to
+- **Add** creates a record by hand; click a cell (or press Enter or F2) to
   edit it in place, and click a record's title to open it in the side panel.
 - **Generate** fills a dataset with [your own AI key](#generate-with-your-own-ai-key)
   or a [model on this computer](#use-a-model-on-this-computer). With **Review
@@ -124,8 +124,9 @@ steps are in [Going back to an earlier version](#going-back-to-an-earlier-versio
 - Select rows to copy, export, tag, convert or delete them together. Tags are
   clickable everywhere and filter the dataset.
 - Tasks show open, overdue and done; tick them off in the table.
-- **Ask** uses the selected records and follows their direct links, including
-  links to other datasets. By default, with no selection, it starts with the most
+- **Ask** uses the records of the datasets you choose, and only those. Records
+  they link to in other datasets stay out until you include them in that chat.
+  A chat about everything follows links anywhere. By default, with no selection, it starts with the most
   relevant indexed records in the dataset when [local embeddings](#local-embeddings)
   are available, or the newest records otherwise. Citations open the records used.
 - **Settings → Retrieval** switches Ask between Classic, Keywords, Outline
@@ -151,7 +152,8 @@ steps are in [Going back to an earlier version](#going-back-to-an-earlier-versio
   files are read slide by slide.
 - **Chat** takes pictures and files you paste or drop, and says who gets them
   before you send. When you say that something changed, it can offer a card with
-  the exact change. Nothing is saved until you press **Save**, and you can undo it.
+  the exact change. Nothing is saved until you press **Save**, unless you turn on
+  small changes at once, and you can undo it.
 - On a Mac, the speaker button reads a message aloud with a voice of your Mac.
 - **Graph** (in the sidebar, or <kbd>⌘K</kbd>) draws records as points and their
   links as lines, coloured by dataset. Drag to move, scroll to zoom, filter by
@@ -228,6 +230,24 @@ Then press **Generate** and choose the provider. You can type any other model it
 offers. The provider bills you for each generation. An AI Studio key starts with
 `ttr_ai_`; creating one needs the `manage_ai_keys` permission and approval from
 the Tuturuuu platform.
+
+### Files that go to a model as they are
+
+Claude models from Anthropic can take a PDF itself, and Gemini models from
+Google a PDF, a recording or a video. The line above **Send** says which files
+go themselves, and to whom. Everything in such a file goes: pictures, hidden
+text, and what is saved with it, such as a place or a date. Lumen blanks nothing
+inside it. An answer can take several requests. Each one sends the file again,
+up to 4 times in all, or 5 with Google, and the provider charges for it each time. Lumen lets the files of one
+question take up to about 460,000 tokens for each request. That is its own
+estimate, not what the provider bills. Usage shows the cost after the answer.
+
+Every provider keeps requests by its own rules, for a time that it sets itself.
+With an unpaid Google key, Google can use what you send to improve its products,
+and people may read it. Do not send private files with such a key.
+
+The pages of a PDF are drawn in the desktop app and in browsers based on
+Chrome, which keep the reader apart from the page. Other browsers show the text.
 
 ### Several keys per provider
 
@@ -526,6 +546,9 @@ your sources or its memories and skill, review it before sending. Removing
 a selection takes effect immediately. Deleting a chat leaves the list open
 until you choose or start another conversation.
 
+With a cloud model, the quick first reply in a chat is one more small paid request
+for your question. It is made from the question alone, without your records.
+
 **Settings → Usage** sets a monthly spending alert in one of 12 currencies.
 Usage is recorded in USD. Saving a non-USD budget lets Lumen request the
 [public USD table](https://www.exchangerate-api.com/docs/free) without sending
@@ -666,11 +689,18 @@ are enabled with `LUMEN_DOCUMENTATION_ENABLED=1` once the Wiki route is reachabl
 - **Settings → Memory** controls automatic learning. It starts off. Review mode proposes facts and connections from your messages. Automatic mode can save clear matches from new turns. Inspect the cards, edit or skip proposals and undo accepted changes. Model extraction is a separate opt-in. So is **Compare my chat messages too** in the settings for background work, which sends new messages to your default model to find changes to your facts. Saved records are independent of the conversation. Remove them separately before deleting the chat if you want to forget them.
 - **Thinking** requests a provider summary where supported. **Research** makes two model calls, first to prepare an evidence checklist and then to answer. Expand the steps above an answer or open chat activity to see timing, context counts and citations. Viewed means that the end of the answer was visible in this browser.
 - In the command-line version of Lumen, which opens in your browser, **Settings → Chat** configures Gemini Live 1 and Gemini Transcribe 1. The Mac app does not have them yet. Both use the active Google key. A live conversation sends microphone audio. It has no access to your Lumen records unless you turn on **Let Gemini look things up**, which starts off in each project and needs a key on a paid plan. Gemini can then search and open the records the chat may use, and records linked to them. It cannot change anything. Each record it gets stands on the screen, the talk is saved in the chat as text without its sound, and the talk ends when a record it has read is deleted. The cost on the screen is an estimate from Google's list prices. **Natural conversation (English)** uses Gemini Live Duplex 1: Gemini listens while it speaks, and Google charges for every minute the talk is open. Lumen first asks you to confirm that people near you know Gemini can hear them. Dictation sends a recording to Google after confirmation. Review the transcript before inserting it in a message. Provider charges may apply.
+- **Settings → Chat → Quick first reply** starts on. A short first line then comes within seconds of a question. With a cloud model it is one more small paid request for each question, which gets the question and no records. It counts toward the cost limit per day (US$1 unless you change it), and there is none once that limit is reached or when Lumen knows no price for the model while there is a limit.
 - **Settings → Models** lists saved keys together with their providers. Each provider still uses its own selected key.
 
-Updating adds SQLite columns and tables. Keep the automatic pre-migration backup. An earlier version needs the database from that backup and cannot open the upgraded database directly.
+An update from 0.5.2 or earlier adds SQLite columns and tables. Lumen makes a backup before it does, so keep that backup. An earlier version needs the database from it and cannot open the upgraded database directly.
+
+An update from 0.6.0 or later does not change how your data is stored, so **Lumen makes no backup by itself then**. If you may want to go back, choose **Back up now** under **Settings → Data** before you update, in every project. That copy leaves out the files you added. For a copy of everything, quit Lumen, stop every `lumen` command that is still running, and copy the whole data folder to another place. Step 3 below says where it is.
 
 ### Going back to an earlier version
+
+Before you go back to an earlier version, finish or put back every undo and every disconnect of an import that is not done.
+
+#### From 0.6 to 0.5.2 or earlier
 
 Version 0.5.2 and earlier cannot open data that 0.6.0 has updated, so you put the backup from before the update back by hand. What you changed since the update is lost, and records you deleted for good since then come back.
 
@@ -682,17 +712,19 @@ Version 0.5.2 and earlier cannot open data that 0.6.0 has updated, so you put th
 6. Every other project is a folder inside `projects`, with its own `lumen.db` and `backups`. Do steps 4 and 5 there too. A project you have not opened since the update has no such backup and needs nothing.
 7. Install the earlier version and open it. In **Settings → About**, turn off **Update automatically**, or it updates again.
 
-An earlier version with the same database format does open it. Lumen now keeps what the model thought with its answer, and a version from before that does not know about it: when you delete a record for good there, thinking that quotes the record stays in the database. So clear the kept thinking before you go back. Make a backup in Settings, stop Lumen, then run the command below on your own database. The answers stay.
+#### From one 0.6 version to an earlier one
+
+Version 0.6.0 and later open the same data, so nothing has to be put back. But this version keeps some things that earlier ones do not know about: what the model thought, the short first message of an answer, cards with a plan that you have not saved, the questions Lumen suggests about your data, and a big picture that is still being written. Each can quote a record. When you delete a record for good in an earlier version, they stay in the database. So clear them before you go back. Your answers and records stay, and so do the plans you saved. Lumen suggests new questions when you update again. Make a copy of the whole data folder, stop Lumen, then run the command below on your own database.
 
 - Set up from this repository: `~/.lumen/lumen.db`, as written below.
 - The installed Mac app: `"$HOME/Library/Application Support/Lumen/data/lumen.db"`, with the quotes.
 - With `LUMEN_HOME` set: `lumen.db` in that folder.
 
 ```sh
-sqlite3 ~/.lumen/lumen.db "PRAGMA secure_delete = ON; UPDATE chat_turns SET activity = json_remove(activity, '$.thinking') WHERE json_valid(activity); PRAGMA wal_checkpoint(TRUNCATE);"
+sqlite3 ~/.lumen/lumen.db "PRAGMA secure_delete = ON; UPDATE chat_turns SET activity = json_remove(activity, '$.thinking', '$.opening') WHERE json_valid(activity); DELETE FROM learning_items WHERE key LIKE 'plan:%' AND status IN ('open', 'skipped'); DELETE FROM meta WHERE key IN ('setting.mind.questions', 'setting.mind.ai.reading'); PRAGMA wal_checkpoint(TRUNCATE);"
 ```
 
-Each other project has its own database at `projects/<id>/lumen.db` in the same folder; run it for each of them too. Backups still hold the thinking.
+Each other project has its own database at `projects/<id>/lumen.db` in the same folder; run it for each of them too. Backups and the copy you made still hold all of it.
 
 ## Workspaces and Studio in 0.3.0
 

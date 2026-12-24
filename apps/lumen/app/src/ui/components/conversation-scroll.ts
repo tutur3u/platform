@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { glide } from './chat-motion';
 import { scrollBehavior } from './conversation-preferences';
+import { holdsQuote } from './conversation-text';
 
 const AT_END = 24;
 const AWAY = 160;
@@ -18,6 +19,19 @@ export function followsAfter(following: boolean, { top, before, distance, taller
   // Moving down far from the end is the glide to it, or a reader who had already left.
   return distance < AT_END || following;
 }
+
+/**
+ * The end of a thread is the end of its last message. `below` is the height of what came in under that without moving
+ * it, and `left` is all that can still be scrolled. Going there makes it a part of the thread, and so does leaving the end.
+ */
+export function placeAfter(following: boolean, { top, before, left, below, taller = false }: { top: number; before: number; left: number; below: number; taller?: boolean }) {
+  if (below && left - below < -1) return { following: left < AT_END, apart: false };
+  const follows = followsAfter(following, { top, before, distance: left - below, taller });
+  return { following: follows, apart: follows && below > 0 };
+}
+
+/** Whether what came in under the end needs a word, because it is out of sight. */
+export const isHidden = (left: number, below: number) => below > 0 && left > AT_END;
 
 /**
  * Keeps the thread at its end while the reader is there, and still while they are not. Replies,
@@ -38,14 +52,27 @@ export function useFollowEnd(hasMessages: boolean, midway = false, live = false)
   const lastHeight = useRef(0);
   /** How far the messages stood above the top of the screen. The small window also grows upwards, which moves them without a scroll. */
   const lastPlace = useRef(0);
+  /** What came in below the last message. While it stands `apart`, the end of the thread is above it. */
+  const late = useRef<HTMLElement>(undefined);
+  const apart = useRef(false);
   const [away, setAway] = useState(false);
+  /** Something is there that nobody has seen yet. */
+  const [more, setMore] = useState(false);
 
-  const distance = (viewport: HTMLDivElement) => viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop;
+  const height = () => {
+    const last = late.current?.isConnected ? late.current : undefined;
+    const before = last?.previousElementSibling as HTMLElement | null | undefined;
+    return last && before ? last.offsetTop + last.offsetHeight - before.offsetTop - before.offsetHeight : 0;
+  };
+  const below = () => apart.current ? height() : 0;
+  const left = (viewport: HTMLDivElement) => viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop;
+  /** Only messages count: somebody who reads the last one is not away. */
+  const isAway = (viewport: HTMLDivElement) => follows.current && !atEnd.current && left(viewport) - height() > AWAY;
   const place = (viewport: HTMLDivElement) => viewport.scrollTop - viewport.getBoundingClientRect().top;
   const follow = () => {
     const viewport = view.current;
     if (!viewport) return;
-    viewport.scrollTop = viewport.scrollHeight;
+    viewport.scrollTop = viewport.scrollHeight - viewport.clientHeight - below();
     followedTop.current = lastTop.current = viewport.scrollTop;
     const before = lastPlace.current;
     lastPlace.current = place(viewport);
@@ -58,7 +85,8 @@ export function useFollowEnd(hasMessages: boolean, midway = false, live = false)
     if (!viewport?.firstElementChild) return;
     const observer = new ResizeObserver(() => {
       if (atEnd.current && follows.current) follow();
-      setAway(follows.current && !atEnd.current && distance(viewport) > AWAY);
+      setAway(isAway(viewport));
+      setMore((now) => now && isHidden(left(viewport), below()));
     });
     observer.observe(viewport);
     observer.observe(viewport.firstElementChild);
@@ -69,35 +97,55 @@ export function useFollowEnd(hasMessages: boolean, midway = false, live = false)
     view,
     atEnd,
     away,
+    more,
     onScroll: () => {
       const viewport = view.current;
       if (!viewport) return;
       // A reply can grow after a programmatic scroll and before its event arrives.
       const followed = viewport.scrollTop === followedTop.current;
       followedTop.current = null;
-      if (!followed) atEnd.current = followsAfter(atEnd.current, { top: viewport.scrollTop, before: lastTop.current, distance: distance(viewport), taller: viewport.clientHeight > lastHeight.current });
+      if (!followed) {
+        const now = placeAfter(atEnd.current, { top: viewport.scrollTop, before: lastTop.current, left: left(viewport), below: below(), taller: viewport.clientHeight > lastHeight.current });
+        atEnd.current = now.following;
+        apart.current = now.apart;
+        if (viewport.scrollTop !== lastTop.current) setMore(false);
+      }
       lastTop.current = viewport.scrollTop;
       lastPlace.current = place(viewport);
       lastHeight.current = viewport.clientHeight;
-      setAway(follows.current && !atEnd.current && distance(viewport) > AWAY);
+      setAway(isAway(viewport));
     },
     /** Follows again at once; the sender's own message always comes into view. */
     toEnd: () => {
       atEnd.current = true;
+      apart.current = false;
       setAway(false);
+      setMore(false);
       follow();
     },
     glideToEnd: () => {
       const viewport = view.current;
       atEnd.current = true;
+      apart.current = false;
       setAway(false);
+      setMore(false);
       viewport?.scrollTo({ top: viewport.scrollHeight, behavior: scrollBehavior() });
     },
-    hold: () => { atEnd.current = false; },
-    /** Leads to an answer, or with `mine` to the question above it. */
-    jump: (turnId: string, mine = false) => {
+    hold: () => { atEnd.current = false; apart.current = false; },
+    /** The person writes, so nothing needs to be pointed out any more. */
+    noticed: () => setMore(false),
+    /** Something came in after the last message. Whoever is at the end stays exactly where they are. A chat that has only just opened shows it at once. */
+    leave: (element: HTMLElement) => {
+      const viewport = view.current;
+      late.current = element;
+      apart.current = atEnd.current && lastHeight.current > 0;
+      if (viewport) setMore(isHidden(left(viewport), below()));
+    },
+    /** Leads to an answer, there to the bubble the quote is from, or with `mine` to the question above it. */
+    jump: (turnId: string, mine = false, quote?: string) => {
       const turn = view.current?.querySelector<HTMLElement>(`[data-chat-turn="${CSS.escape(turnId)}"]`);
-      const bubble = turn?.querySelector<HTMLElement>(mine ? '.chat-bubble-mine' : '.chat-bubble-theirs');
+      const all = [...turn?.querySelectorAll<HTMLElement>(mine ? '.chat-bubble-mine' : '.chat-bubble-theirs') ?? []];
+      const bubble = all.length > 1 && quote ? all.find((each) => holdsQuote(each.textContent ?? '', quote)) ?? all[0] : all[0];
       if (!bubble) return;
       atEnd.current = false;
       bubble.scrollIntoView({ block: 'center', behavior: scrollBehavior() });

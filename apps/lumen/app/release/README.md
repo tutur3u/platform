@@ -5,9 +5,12 @@ It compiles the executables and the Mac app without credentials. A second job
 signs the Mac app, sends it to Apple for notarization and verifies the result.
 Each version is published in this repository as its own `lumen-vX.Y.Z` release. The
 small [lumen-latest](https://github.com/tutur3u/platform/releases/tag/lumen-latest)
-release names the newest version for installers and installed copies, and holds the
-disk image that the download page links to. Lumen never
+release names the newest version for installers and installed copies. Lumen never
 reads `releases/latest`, which belongs to the other products in this repository.
+
+The same files go to `https://tuturuuu.com/lumen/download/X.Y.Z/`. The download page
+links to `https://tuturuuu.com/lumen/download/latest/`, which gives out the version
+that `latest.json` there names. Both places belong to every release.
 
 | File | For |
 | --- | --- |
@@ -27,6 +30,12 @@ repository root, naming the commit it was built from:
 ```sh
 node scripts/lumen-release/publish.mjs path/to/lumen-release COMMIT
 ```
+
+Then copy it to our own storage. `scripts/lumen-packs/downloads.upload.mjs` takes the
+published files with their signature, checks them, reads every stored file back and
+writes `latest.json` last. If this step is forgotten, the download page keeps giving
+out the version before, without an error. At the end, check that `latest.json` and
+`lumen-latest` name the same version, and that both give out the same disk image.
 
 Publishing signs the checksums with the release key named by `LUMEN_RELEASE_KEY`.
 Keep that key off GitHub: installed copies refuse an update without its signature,

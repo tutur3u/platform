@@ -3,20 +3,22 @@ import { useNavigate } from '@tanstack/react-router';
 import { toast } from '@tuturuuu/ui/sonner';
 import { type ReactNode, useCallback, useState } from 'react';
 import type { ConvertUndo } from '../../../data/convert';
-import { api } from '../../api';
+import { api, ApiError } from '../../api';
 import { ConvertDialog } from '../../components/convert-dialog';
 import { GenerateDialog, type GenerateMode, type GenerateResult } from '../../components/generate-dialog';
 import { useI18n } from '../../i18n';
 import { downloadRecords } from '../../lib/download';
 import { recordDrafts } from '../../lib/record-drafts';
 import { type Changes, changesOf, saveChanges } from '../../lib/save-changes';
+import { useSaved } from '../../lib/undo-edit';
 import { useRecordActions } from '../../lib/use-record-actions';
 import { usd } from '../../model-catalog-api';
+import { openNew, useNew } from '../../new-things';
 import { metaQuery, useCreateRecords, useInvalidate } from '../../queries';
 import type { Collection, RecordData, StoredRecord } from '../../types';
 import { RecordPlace } from './record-place';
 
-type Dialog = { name: 'none' } | { name: 'new-record' } | { name: 'generate'; mode: GenerateMode } | { name: 'convert'; records: StoredRecord[] };
+type Dialog = { name: 'none' } | { name: 'generate'; mode: GenerateMode } | { name: 'convert'; records: StoredRecord[] };
 
 /** Everything that can be done with the records of one collection: open, add, save, generate, rewrite, convert, delete. */
 export function useRecordWork({ collection, collections, recent, record, order, onOpen, onLinked, onTag, onConverted }: {
@@ -55,17 +57,22 @@ export function useRecordWork({ collection, collections, recent, record, order, 
     setTimeout(() => setHighlighted(new Set()), 8_000);
   }, []);
   const actions = useRecordActions(collection, highlight);
+  const { thing: making } = useNew();
+  const add = () => openNew({ kind: 'record', collection: collection.id, onCreated: (created) => { highlight([created]); onOpen(created.id); } });
   const close = () => setDialog({ name: 'none' });
   const generate = (examples?: StoredRecord[]) => setDialog({ name: 'generate', mode: { kind: 'create', ...(examples ? { examples } : {}) } });
 
+  const saved = useSaved();
   /** Saves some fields. What cannot be saved waits as unsaved text in the record, where both versions are shown. */
   const save = useCallback(async (item: StoredRecord, edit: Changes, model?: string) => {
     try {
-      await saveChanges(item.id, edit, model);
+      const stored = await saveChanges(item.id, edit, model);
       await invalidate();
-      toast.success(t('records.saved'), { duration: 1_500 });
+      saved(stored, edit.base);
       return true;
     } catch (error) {
+      // Kept as unsaved text, what a model wrote would count as typed. The suggestion itself stays open.
+      if (error instanceof ApiError && error.code === 'text_hidden') { toast.error(errorMessage(error)); return false; }
       const kept = recordDrafts.get(item.id);
       recordDrafts.put(item.id, { values: { ...kept.values, ...edit.changes }, base: { ...edit.base, ...kept.base } });
       toast.error(errorMessage(error), {
@@ -75,7 +82,7 @@ export function useRecordWork({ collection, collections, recent, record, order, 
       await invalidate();
       return false;
     }
-  }, [invalidate, t, errorMessage, collection, onOpen]);
+  }, [invalidate, t, errorMessage, collection, onOpen, saved]);
 
   const unconvert = async (undo: ConvertUndo) => {
     try {
@@ -130,28 +137,17 @@ export function useRecordWork({ collection, collections, recent, record, order, 
     }
   };
 
-  const adding = dialog.name === 'new-record';
   const position = record ? order.indexOf(record.id) : -1;
   const view = (
     <>
       <RecordPlace
         collection={collection}
-        record={adding ? undefined : record}
-        open={adding || Boolean(record)}
-        onOpenChange={(open) => {
-          if (open) return;
-          if (adding) close();
-          if (record) onOpen(undefined);
-        }}
+        record={record}
+        onClose={() => onOpen(undefined)}
         previous={position > 0 ? order[position - 1] : undefined}
         next={position >= 0 && position < order.length - 1 ? order[position + 1] : undefined}
         onNavigate={onOpen}
         onLinked={onLinked}
-        onCreated={(created) => {
-          close();
-          highlight([created]);
-          onOpen(created.id);
-        }}
         onTag={onTag}
         actions={{
           moreLikeThis: (item) => generate([item]),
@@ -175,5 +171,5 @@ export function useRecordWork({ collection, collections, recent, record, order, 
         }} />}
     </>
   );
-  return { busy: dialog.name !== 'none', highlighted, highlight, add: () => setDialog({ name: 'new-record' }), generate, convert: (records) => setDialog({ name: 'convert', records }), save, actions, view };
+  return { busy: dialog.name !== 'none' || Boolean(making), highlighted, highlight, add, generate, convert: (records) => setDialog({ name: 'convert', records }), save, actions, view };
 }

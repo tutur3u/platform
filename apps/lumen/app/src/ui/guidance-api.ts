@@ -6,6 +6,7 @@ import { api } from './api';
 import { useOpenChat } from './chat-api';
 import { useDates } from './components/date-text';
 import { useI18n } from './i18n';
+import { putBack } from './lib/put-back';
 import { useEffect, useState } from 'react';
 import { useMindChanged } from './mind-api';
 
@@ -52,7 +53,7 @@ export function useGuidance(id: string) {
   const here = generate.variables?.to === id && !generate.variables.auto;
   const failed = (error: unknown) => { toast.error(errorMessage(error)); };
   const undo = useMutation({
-    mutationFn: (body: Undo) => api(`${path(id)}/undo`, { method: 'POST', body }),
+    mutationFn: (body: Undo) => putBack(t, `${path(id)}/undo`, body),
     onSuccess: () => toast.success(t('mind.undone')),
     onMutate, onError: failed, onSettled: changed,
   });
@@ -92,7 +93,7 @@ export function useRepeatDay() {
   const changed = useMindChanged();
   const failed = (error: unknown) => { toast.error(errorMessage(error)); };
   const undo = useMutation({
-    mutationFn: ({ id, body }: { id: string; body: Undo }) => api(`${path(id)}/undo`, { method: 'POST', body }),
+    mutationFn: ({ id, body }: { id: string; body: Undo }) => putBack(t, `${path(id)}/undo`, body),
     onSuccess: () => toast.success(t('mind.undone')), onError: failed, onSettled: changed,
   });
   return useMutation({

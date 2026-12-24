@@ -144,9 +144,12 @@ test('OpenAI thinks and is asked again without anything saved there: the chat it
   for (let count = 0; count < 2; count += 1) expect((await (await send('summary')).until()).at(-1)?.type).toBe('done');
   const { turns } = await detail();
   expect(turns.map(({ answer, activity }) => [answer, activity?.summary])).toEqual(Array(2).fill(['A willow', 'Looked at the trees']));
-  expect(calls.map(({ body }) => body.store)).toEqual([false, false]);
-  const again = JSON.stringify(calls[1]!.body);
+  // Each question is also read for changes, by requests that are not streamed. Nothing of those is kept either.
+  expect(calls.filter(({ body }) => body.store !== false)).toEqual([]);
+  const answers = calls.filter(({ body }) => body.stream);
+  expect(answers).toHaveLength(2);
+  const again = JSON.stringify(answers[1]!.body);
   expect(again).toContain('A willow');
   // Nothing in it points to something OpenAI would have to have kept.
-  expect(again).not.toMatch(/rs_1|resp_1|sealed-thought|item_reference|previous_response_id/);
+  for (const { body } of calls) expect(JSON.stringify(body)).not.toMatch(/rs_1|resp_1|sealed-thought|item_reference|previous_response_id/);
 });

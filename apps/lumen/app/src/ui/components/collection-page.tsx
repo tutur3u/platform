@@ -8,6 +8,7 @@ import { Button } from '@tuturuuu/ui/button';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { toast } from '@tuturuuu/ui/sonner';
 import { Tabs, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
+import { slides } from '../lib/sliding-mark';
 import { useId, useMemo, useRef, useState } from 'react';
 import { relationIds } from '../../domain/fields';
 import { startInLine } from '../../domain/value-lists';
@@ -16,6 +17,7 @@ import { inTree } from '../../profile/tree';
 import { api } from '../api';
 import { useOpenChat } from '../chat-api';
 import { useI18n } from '../i18n';
+import { counted } from '../lib/counted';
 import { downloadRecords, downloadText } from '../lib/download';
 import { filterRows, sortRows } from '../lib/explorer-query';
 import { GRAPH_MOST, graphFocus } from '../lib/graph-focus';
@@ -52,6 +54,7 @@ import { ImportDialog } from './import-dialog';
 import { Loading } from './loading';
 import { MissingRecord } from './not-found';
 import { FoundNames, FoundWindow } from './organization-find';
+import { RecordMenus } from './record-menu';
 import { RecordTable } from './record-table';
 import { MissingCollection } from '../routes/explorer/missing-collection';
 import { RelationChips } from './relation-input';
@@ -170,7 +173,7 @@ function CollectionView({ collection, collections, search }: { collection: Colle
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
           <CollectionHeader
             collection={collection}
-            count={shown.length === total || partial ? t('records.count', { n: total.toLocaleString(language) }) : t('ex.countOf', { n: shown.length.toLocaleString(language), total: collection.count.toLocaleString(language) })}
+            count={shown.length === total || partial ? t(counted('records.count', total), { n: total.toLocaleString(language) }) : t('ex.countOf', { n: shown.length.toLocaleString(language), total: collection.count.toLocaleString(language) })}
             onGenerate={() => work.generate()}
             onAdd={work.add}
             onImport={() => setDialog('import')}
@@ -187,7 +190,7 @@ function CollectionView({ collection, collections, search }: { collection: Colle
               view={{ collection: collection.id, search: view }} input={searchInput}>
               {tasks && (
                 <Tabs value={status ?? 'all'} onValueChange={(value) => update({ status: value === 'all' ? undefined : value as 'open' })} className="max-sm:order-last max-sm:w-full">
-                  <TabsList className="h-9 max-sm:w-full">
+                  <TabsList ref={slides} className="h-9 max-sm:w-full">
                     <TabsTrigger value="all">{t('tasks.all')}</TabsTrigger>
                     <TabsTrigger value="open">{t('tasks.open')}</TabsTrigger>
                     <TabsTrigger value="overdue">{t('tasks.overdue')}</TabsTrigger>
@@ -222,14 +225,14 @@ function CollectionView({ collection, collections, search }: { collection: Colle
                 onBy={(by) => update({ group: by === 'month' ? 'date' : undefined })} onAdd={work.add} onOpen={(record) => openId(record.id)} />
             ) : shown.length === 0 ? filtered ? <NoMatch /> : (
               <EmptyRecords collection={collection} filtered={false} onGenerate={() => work.generate()} onAdd={work.add} onImport={() => setDialog('import')} />
-            ) : cards ? (
+            ) : <RecordMenus onOpen={openId}>{cards ? (
               <RecordCards fill={fill} rows={shown} groups={groups} onToggle={toggle} label={name} card={(record) => ({ ...card(record), depth: depths.get(record.id) })} onOpen={(record) => openId(record.id)} activeId={open?.id} highlighted={work.highlighted}
                 selection={{ has: (id) => selection[id] === true, set: (id, on) => setSelection(({ [id]: _, ...rest }) => on ? { ...rest, [id]: true } : rest) }} />
             ) : (
               <RecordTable fill={fill} collection={collection} label={name} records={shown} depths={depths} groups={groups} onToggleGroup={toggle} sort={sort} onSort={(next) => update({ sort: next })}
                 selection={selection} onSelectionChange={setSelection} highlighted={work.highlighted} activeId={open?.id}
                 onOpen={(record) => openId(record.id)} onSave={work.save} onTag={(next) => update({ tag: next })} />
-            )}
+            )}</RecordMenus>}
           {partial && !whole && shown.length > 0 && (
             <Button variant="ghost" size="sm" className="shrink-0 self-center" onClick={() => setLimit(limit + RECORD_PAGE)}>{t('ex.shownOf', { n: all.length.toLocaleString(language), total: total.toLocaleString(language) })}</Button>
           )}

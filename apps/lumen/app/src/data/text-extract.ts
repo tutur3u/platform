@@ -62,7 +62,7 @@ export async function extractDocument(bytes: Buffer, mime: string, signal?: Abor
   return readApart<TextResult>(bytes, mime, signal, limits);
 }
 
-/** What that process says about one file: `what` is a type of document, `picture:<side>` for a small copy, or `table:csv` and `table:xlsx`. */
+/** What that process says about one file: `what` is a type of document, `picture:<side>` for a small copy, `table:csv` and `table:xlsx`, `view:word` for a preview, or `pdf-facts`. */
 export async function readApart<T extends object>(bytes: Buffer, what: string, signal?: AbortSignal, limits = READ_LIMITS): Promise<T> {
   await turn(signal);
   try {

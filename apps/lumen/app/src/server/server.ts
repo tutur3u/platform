@@ -1,20 +1,32 @@
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { LumenError } from '../errors';
 import type { Logger } from '../logs/logger';
 import { redactStoredText, registerSecret } from '../secrets/redact';
 import type { Assets } from './assets';
+import { SWITCHES } from '../switches';
+import { FRAME_CODE, PDF_FRAME } from '../ui/files/pdf-frame';
+import { PDF_WORKER } from '../ui/files/pdf-limits';
 import { DEFAULT_BODY_LIMIT, dispatch, type Route } from './router';
 
 export const TOKEN_HEADER = 'x-lumen-token';
 
 const SECURITY_HEADERS = {
   'Content-Security-Policy':
-    "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; media-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self' data:; media-src blob:; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'no-referrer',
   'Cross-Origin-Resource-Policy': 'same-origin',
   'Cache-Control': 'no-store',
+};
+
+/**
+ * The frame whose worker reads PDFs gets files from anywhere. It belongs to no address, runs one script and the worker that
+ * script makes, and reaches nothing, not even Lumen. Only Lumen's own page may show it.
+ */
+const PDF_FRAME_HEADERS = {
+  ...SECURITY_HEADERS, 'X-Frame-Options': 'SAMEORIGIN',
+  'Content-Security-Policy': `sandbox allow-scripts; default-src 'none'; script-src 'sha256-${createHash('sha256').update(FRAME_CODE).digest('base64')}'; worker-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`,
 };
 
 function json(value: unknown, status = 200) {
@@ -73,10 +85,10 @@ export function startServer({ port, token, routes, assets, logger, rootProjectId
         const start = request.method === 'GET' && pathname === '/' ? startPath?.() : undefined;
         if (start) return new Response(null, { status: 302, headers: { ...SECURITY_HEADERS, Location: start + new URL(request.url).search } });
         const shell = /^\/project\/[0-9a-f-]{36}$/.test(pathname) ? '/' : pathname;
-        const asset = request.method === 'GET' ? assets[shell] : undefined;
+        const asset = request.method === 'GET' && (SWITCHES.pdfPages || shell !== PDF_FRAME && shell !== PDF_WORKER) ? assets[shell] : undefined;
         if (!asset) return json({ error: 'not_found' }, 404);
         return new Response(asset.body, {
-          headers: { ...SECURITY_HEADERS, 'Content-Type': asset.type },
+          headers: { ...(shell === PDF_FRAME ? PDF_FRAME_HEADERS : SECURITY_HEADERS), 'Content-Type': asset.type },
         });
       }
 

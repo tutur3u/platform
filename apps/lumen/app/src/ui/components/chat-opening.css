@@ -1,0 +1,62 @@
+.chat-opening,
+.chat-opening-place { grid-area: opening; }
+
+/* Out of the way until there is something to say, but there for a screen reader. */
+.chat-opening-place:empty { position: absolute; }
+
+.chat-opening {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-end-start-radius: 0.375rem;
+  background: var(--card);
+  color: var(--card-foreground);
+  font-size: var(--chat-text);
+  line-height: var(--chat-line);
+  overflow-wrap: anywhere;
+}
+
+/* Only a reply with a first message has its row, so no other one gets a gap. */
+.chat-theirs:has(.chat-opening) {
+  grid-template:
+    'avatar name' auto
+    'opening opening' auto
+    'activity activity' auto
+    'bubble bubble' auto
+    'extra extra' auto
+    'foot foot' auto / 1.5rem minmax(0, 1fr);
+}
+
+@media (min-width: 768px) {
+  .chat-theirs:has(.chat-opening) {
+    grid-template:
+      '. name' auto
+      '. opening' auto
+      '. activity' auto
+      'avatar bubble' auto
+      '. extra' auto
+      '. foot' auto / 1.75rem minmax(0, 1fr);
+  }
+}
+
+/* The window reads as text across its width, like its answers. */
+.chat-window .chat-theirs:has(.chat-opening) {
+  grid-template:
+    'avatar name' auto
+    'opening opening' auto
+    'activity activity' auto
+    'bubble bubble' auto
+    'extra extra' auto
+    'foot foot' auto / 1.25rem minmax(0, 1fr);
+}
+
+.chat-window .chat-opening {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chat-surface[data-chat-motion='on'] .chat-opening-place > .chat-opening {
+    animation: chat-arrive var(--sorbet-duration-base) var(--sorbet-ease-emphasized) both;
+  }
+}

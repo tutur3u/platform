@@ -30,7 +30,7 @@ export function JobRing({ percent }: { percent?: number }) {
   return percent === undefined ? <LoaderCircle aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" /> : (
     <svg viewBox="0 0 16 16" aria-hidden="true" className="-rotate-90 size-4 shrink-0 fill-none stroke-2">
       <circle cx="8" cy="8" r="6.5" className="stroke-current opacity-25" />
-      <circle cx="8" cy="8" r="6.5" pathLength={100} strokeDasharray={`${percent} 100`} strokeLinecap="round" className="stroke-current" />
+      <circle cx="8" cy="8" r="6.5" pathLength={100} strokeDasharray={`${percent} 100`} strokeLinecap="round" className="stroke-current transition-[stroke-dasharray] duration-(--motion-slow)" />
     </svg>
   );
 }
@@ -59,8 +59,8 @@ export function JobBar({ name, provider, progress, title, onCancel, cancelling }
 }) {
   const { t } = useI18n();
   const { percent, phase, size, left } = useProgressWords()(progress);
-  // LM Studio goes on by itself once it has started a download.
-  const stop = t(provider === 'lmstudio' && percent !== undefined ? 'local.stopWaiting' : 'app.cancel');
+  // LM Studio goes on by itself once it has started a download, also when it does not say how far it is.
+  const stop = t(provider === 'lmstudio' && progress.phase === 'downloading' ? 'local.stopWaiting' : 'app.cancel');
   return (
     <div className="model-job-bar" role="group" aria-label={`${name} · ${t('local.progress')}`}>
       <div className="min-w-0 flex-1 space-y-1.5">

@@ -32,7 +32,7 @@ async function show(detail: ChatDetail, providers: object[] = []) {
   client.setQueryData(['collections'], []);
   client.setQueryData(['meta'], { providers });
   if (providers.length) client.setQueryData(['settings'], { values: {} });
-  const root = router.createRootRoute({ component: () => <ChatThreadView detail={detail} onRemoved={() => {}} /> });
+  const root = router.createRootRoute({ component: () => <ChatThreadView detail={detail} /> });
   const routes = router.createRouter({ routeTree: root, history: router.createMemoryHistory() });
   // Each chat gets a place of its own, so one test leaves nothing for the next.
   const element = page.document.body.appendChild(page.document.createElement('div'));

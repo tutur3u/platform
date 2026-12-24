@@ -10,13 +10,14 @@ import { RecordLink } from '../../components/record-link';
 import { importFilesQuery } from '../../import-api';
 import { useShareWords } from '../../lib/share-words';
 import { FINAL, useImportWords } from './import-parts';
+import { SecretFile } from './import-secret';
 import type { ImportSearch } from './search';
 
 const PAUSE = 250;
 
 /** Every file, or those behind one number, with the record each became or the reason it did not. */
-export function ImportFileList({ report, search, onChange, onRetry, busy }: {
-  report: ImportReport; search: ImportSearch; onChange: (part: Partial<ImportSearch>) => void; onRetry: (path: string) => void; busy: boolean;
+export function ImportFileList({ report, search, onChange, onRetry, onAllow, busy }: {
+  report: ImportReport; search: ImportSearch; onChange: (part: Partial<ImportSearch>) => void; onRetry: (path: string) => void; onAllow: (path: string, allowed: boolean) => void; busy: boolean;
 }) {
   const { t, number, state, why, errorMessage } = useImportWords();
   const share = useShareWords();
@@ -51,7 +52,8 @@ export function ImportFileList({ report, search, onChange, onRetry, busy }: {
               <div className="min-w-0 flex-1 space-y-0.5">
                 <p className="flex min-w-0 items-baseline gap-2" title={file.path}><span className="truncate font-medium">{name}</span>{slash > 0 && <span className="min-w-0 shrink-[2] truncate text-muted-foreground text-xs">{file.path.slice(0, slash)}</span>}</p>
                 {file.record ? <RecordLink record={file.record} className="min-h-6 text-xs" /> : file.state === 'done' && <p className="text-muted-foreground text-xs">{t('read.recordGone')}</p>}
-                {(failed || file.cut) && <p className="text-muted-foreground text-xs">{file.share ? `${state('cut')}: ${share(file.share)}` : why(file.reason ?? '')}</p>}
+                {(file.cut || (failed && file.reason !== 'mind_secret')) && <p className="text-muted-foreground text-xs">{file.share ? `${state('cut')}: ${share(file.share)}` : why(file.reason ?? '')}</p>}
+                <SecretFile file={file} name={name} busy={busy} onAllow={onAllow} />
               </div>
               {file.state !== 'done' && <span className="shrink-0 text-muted-foreground text-xs">{state(file.state)}</span>}
               {failed && !FINAL.includes(file.reason ?? '') && <Button size="sm" variant="ghost" className="size-8 shrink-0 p-0" disabled={busy} title={t('auto.retry')} aria-label={t('read.retryFile', { name })} onClick={() => onRetry(file.path)}><RotateCw aria-hidden="true" /></Button>}
@@ -66,7 +68,7 @@ export function ImportFileList({ report, search, onChange, onRetry, busy }: {
 
 function Chip({ label, onRemove }: { label: string; onRemove: () => void }) {
   const { t } = useImportWords();
-  return <span className="inline-flex h-8 min-w-0 max-w-full items-center gap-1 rounded-md bg-secondary pl-2.5 text-sm"><span className="truncate">{label}</span>
+  return <span className="inline-flex h-8 min-w-0 max-w-full items-center gap-1 rounded-md bg-secondary pl-2.5 text-sm"><span className="truncate" title={label}>{label}</span>
     <Button size="sm" variant="ghost" className="size-8 shrink-0 p-0" aria-label={t('read.clear', { name: label })} onClick={onRemove}><X aria-hidden="true" /></Button></span>;
 }
 

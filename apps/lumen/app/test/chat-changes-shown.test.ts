@@ -338,7 +338,7 @@ test('the activity log says what a press did, card by card, and that records cha
   const temp = temporaryHome();
   const app = openApp(temp.home, { keychain: memoryKeychain(), logsPath: ':memory:' });
   try {
-    const routes = withAudit(chatChangesRoutes(s.changes, (event) => app.audit.append(event)), app.audit, { log: () => {} }, () => undefined);
+    const routes = withAudit(chatChangesRoutes(s.changes, null as never, (event) => app.audit.append(event)), app.audit, { log: () => {} }, () => undefined);
     const call = async (path: string, body: object) => dispatch(routes, new Request(`http://localhost/api/chat-changes/threads/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })) as Promise<ChangeItem>;
     const press = (item: ChangeItem, action: string, body: object = {}) => call(`${item.threadId}/items/${item.id}/${action}`, { ...body, updatedAt: item.updatedAt });
     const lines: [string, string | null | undefined, string][] = [];

@@ -46,3 +46,13 @@ test('a download that cannot work here says why and has no button', async () => 
   expect(find(old, 'Muse Glimmer 1.5 30B')).not.toMatch(/Download/);
   expect(find(current, 'Muse Glimmer 1.5 30B')).toMatch(/Download/);
 }, 60_000);
+
+test('LM Studio goes on by itself, so its download is only no longer waited for, also without a byte count', async () => {
+  const [{ renderToStaticMarkup }, { I18nProvider }, { JobBar }] = await Promise.all([import('react-dom/server'), import('../src/ui/i18n'), import('../src/ui/components/model-job')]);
+  const stop = (provider: 'ollama' | 'lmstudio', progress: Parameters<typeof JobBar>[0]['progress']) =>
+    renderToStaticMarkup(<I18nProvider><JobBar name="Model" provider={provider} progress={progress} onCancel={() => {}} cancelling={false} /></I18nProvider>).match(/>([^<>]+)<\/button>/)?.[1];
+  expect(stop('lmstudio', { completed: 5, total: 10, phase: 'downloading' })).toBe('Stop waiting');
+  expect(stop('lmstudio', { completed: 0, phase: 'downloading' })).toBe('Stop waiting');
+  for (const phase of ['preparing', 'loading'] as const) expect(stop('lmstudio', { completed: 0, phase })).toBe('Cancel');
+  expect(stop('ollama', { completed: 0, phase: 'downloading' })).toBe('Cancel');
+});

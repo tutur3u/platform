@@ -454,6 +454,11 @@ class Gate {
       return;
     }
     const [sourceId, targetId] = [a.ids[0]!, b.ids[0]!];
+    // "Mai has the same phone number as Linh" is about a value that both have, not about how they belong together.
+    const [one, two] = [sourceId, targetId].map((id) => this.context.record(id).collectionId);
+    const [start, end] = [placeOf(sentence.text, from.said), placeOf(sentence.text, to.said)];
+    const middle = start < end ? sentence.text.slice(start + from.said.length, end) : sentence.text.slice(end + to.said.length, start);
+    if (!command && one === two && this.context.collections.get(one!)!.fields.slice(1).some((field) => fieldNames(field).some((name) => says(middle, name)))) return;
     if (sourceId === targetId || this.found.some((item) => item.ops.some((op) => op.op === 'link' && [op.sourceId, op.targetId].sort().join() === [sourceId, targetId].sort().join()))) return;
     if (this.context.linked(sourceId, targetId, label)) { this.there = true; return; }
     if ([sourceId, targetId].some((id) => this.context.elsewhere(this.context.record(id)))) reasons.push('elsewhere');

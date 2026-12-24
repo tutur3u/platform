@@ -24,14 +24,16 @@ test('the first answer of Windows may take 30 seconds, and later ones 8', () => 
 });
 
 test('without an answer the process stays unidentified, and Lumen stops', () => {
-  const { limits, lookup } = windows(null, null, '', JSON.stringify(found), null);
+  const { limits, lookup } = windows(null, null, '', JSON.stringify(found), null, JSON.stringify(found));
   expect(() => lookup(42)).toThrow('Could not inspect the Windows process.');
   // A failure is no answer, so the next try has as much time as the first. "No such process" is one.
   expect(() => lookup(42)).toThrow('Could not inspect the Windows process.');
   expect(lookup(42)).toBeNull();
   expect(lookup(42)).toEqual(found);
   expect(() => lookup(42)).toThrow('Could not inspect the Windows process.');
-  expect(limits).toEqual([30_000, 30_000, 30_000, 8_000, 8_000]);
+  // Windows answered once, so a later failure does not bring the long wait back.
+  expect(lookup(42)).toEqual(found);
+  expect(limits).toEqual([30_000, 30_000, 30_000, 8_000, 8_000, 8_000]);
 });
 
 test('a damaged answer is an error, and an impossible number is never asked about', () => {

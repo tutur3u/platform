@@ -21,6 +21,7 @@ import { KeyAddDialog } from './key-add-dialog';
 import { KeychainTrouble, keepKeysIn } from './keychain-trouble';
 import { SettingsSection } from './settings-section';
 import { KeySlotRow } from './key-slot-row';
+import { settles } from '../lib/list-motion';
 import '../keys.css';
 
 /** One provider's named keys, one of them in use. Where they are kept is said only when it is not the keychain. */
@@ -66,7 +67,7 @@ export function KeysSection({ provider, name }: { provider: string; name: string
         </p>
       )}
       {data?.slots === 'ok' && (rows.length ? (
-        <ul className="keys-slots" aria-label={t('keys.savedList')}>
+        <ul ref={settles} className="keys-slots" aria-label={t('keys.savedList')}>
           {rows.map(({ provider: owner, slot }) => (
             <li key={slot.id}>
               <KeySlotRow provider={owner} slot={slot} />

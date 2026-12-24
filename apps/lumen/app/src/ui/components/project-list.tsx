@@ -8,6 +8,7 @@ import { type DragEvent, type ReactNode, useLayoutEffect, useRef, useState } fro
 import type { Directory, LocalProject, Workspace } from '../../workspaces/catalog';
 import { api } from '../api';
 import { useI18n } from '../i18n';
+import { settles } from '../lib/list-motion';
 import { beside, type Move, moved, placeOf, step } from '../lib/project-order';
 import { DateText } from './date-text';
 import type { Target } from './project-delete';
@@ -180,7 +181,7 @@ export function ProjectList({ list, shown, href, onRename, onAdd, onDelete }: {
         const going = goes(all.filter((item) => item.workspaceId === ws.id));
         return (
           <div key={ws.id} data-moves="" className={look(ws.id)} {...target(ws.id, (event) => isSpace(dragged) ? half(event) : 'inside')}>
-            <SettingsSection id={`workspace-${ws.id}`} title={ws.name} lead={(whole || ws.icon || ws.color) && <span className="flex items-center gap-1">{grip(ws.id, ws.name)}<WorkspaceIcon workspace={ws} className="mr-1 size-4" /></span>} action={<span className="flex items-center gap-1">
+            <SettingsSection list={settles} id={`workspace-${ws.id}`} title={ws.name} lead={(whole || ws.icon || ws.color) && <span className="flex items-center gap-1">{grip(ws.id, ws.name)}<WorkspaceIcon workspace={ws} className="mr-1 size-4" /></span>} action={<span className="flex items-center gap-1">
               <Button size="sm" variant="outline" onClick={() => onAdd(ws.id)}><FolderPlus aria-hidden="true" />{t('spaces.project')}</Button>
               {actions(ws.id, ws.name, going, <DropdownMenuItem onSelect={() => setLooking(ws.id)}><Palette aria-hidden="true" />{t('spaces.look')}</DropdownMenuItem>)}
             </span>}>

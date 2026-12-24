@@ -38,9 +38,9 @@ export function phrases(text: string) {
   return found;
 }
 
-/** Up to `limit` topics a text repeats, phrases before the single words inside them. */
-export function topics(text: string, limit = 5) {
-  const ranked = [...phrases(text.slice(0, 20_000)).values()].filter((item) => item.count > 1)
+/** Up to `limit` topics a text repeats, phrases before the single words inside them, and none that `skip` names. */
+export function topics(text: string, limit = 5, skip?: (label: string) => boolean) {
+  const ranked = [...phrases(text.slice(0, 20_000)).values()].filter((item) => item.count > 1 && !skip?.(item.label))
     .sort((a, b) => b.count * (b.label.includes(' ') ? 2 : 1) - a.count * (a.label.includes(' ') ? 2 : 1) || a.label.localeCompare(b.label));
   const kept: string[] = [];
   for (const { label } of ranked) {

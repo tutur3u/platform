@@ -18,7 +18,7 @@ export function ReadAloudButton({ id, text, compact = false, mine = false }: { i
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!reading) return;
-    const bubble = button.current?.closest('.chat-turn')?.querySelector<HTMLElement>(mine ? '.chat-bubble-mine' : '.chat-bubble-theirs');
+    const bubble = button.current?.closest('.chat-turn')?.querySelector<HTMLElement>(mine ? '.chat-bubble-mine' : '.chat-parts, .chat-bubble-theirs');
     return bubble ? followWords(bubble) : undefined;
   }, [reading, mine]);
   if (!can) return null;

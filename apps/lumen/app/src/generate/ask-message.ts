@@ -34,6 +34,8 @@ export interface QuestionParts {
   empty: (numberOf: (id: string) => number | undefined) => { above: string; after: string };
   /** For a model that gets every question with its own records: all rules at the start, and whether some records come in parts. */
   plain?: { excerpts: boolean };
+  /** The model may look things up itself. */
+  lookups?: boolean;
 }
 
 /**
@@ -46,6 +48,8 @@ export function askMessages(store: Store, sent: ReturnType<Conversation['write']
   numberOf: (id: string) => number | undefined;
   /** How many records have facts that are not there. */
   missing: number;
+  /** The records of this question by themselves, what Lumen says about them, and the number of every record. */
+  records: string; notes: string; numbers: ReadonlyMap<string, number>;
 } {
   const { question, locale, now, today, agenda, lens, collections, chosen, renewed } = parts;
   const numberOf = (id: string) => sent.numbers.get(id);
@@ -66,7 +70,7 @@ export function askMessages(store: Store, sent: ReturnType<Conversation['write']
   const about = used.length ? `\nThe answer above used ${used.slice(0, NAMED).join(', ')}${used.length > NAMED ? ' and others' : ''}. If the question does not say what it is about, it is about what that answer was about, not about all records.` : '';
   const when = agenda.current ? today : today + ageLine(store, askRecords(store, sources.map(({ id }) => id)), now, sent.languages.at(-1) ?? locale);
   const evidence = [...texts, near].join('\n');
-  const rest = { sources: sent.sources, evidence, when, numberOf: shown, missing: sent.missing };
+  const rest = { sources: sent.sources, evidence, when, numberOf: shown, missing: sent.missing, records: sent.records, notes: sent.notes, numbers: sent.numbers };
   if (parts.plain) {
     const content = `${background}${sent.records || 'Records:\n'}${near}
 ${page}${when}
@@ -85,5 +89,5 @@ ${countLine(collections, chosen, sources)}${sent.notes}${duplicates}${empty.abov
 Question: ${question}${empty.after}
 
 ${lastLines(locale)}${lens.last()}`;
-  return { system: fixedRules(locale), messages: [...sent.messages, { role: 'user', content }], heads: [...sent.heads, head.length], ...rest };
+  return { system: fixedRules(locale, parts.lookups), messages: [...sent.messages, { role: 'user', content }], heads: [...sent.heads, head.length], ...rest };
 }

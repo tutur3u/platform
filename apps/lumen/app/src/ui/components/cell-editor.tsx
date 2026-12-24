@@ -13,18 +13,18 @@ import { useDates } from './date-text';
 import { FieldValue, useValueText } from './field-value';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './single-line-select';
+import { ChoiceInput } from './choice-input';
+import { RelationCell } from './relation-cell';
 import { holdLeaving } from '../lib/record-drafts';
+import { caretToEnd, meansEdit } from '../lib/click-edit';
 import type { Changes } from '../lib/save-changes';
 import type { Collection, Field, StoredRecord } from '../types';
 
-const NONE = '__none__';
-
 /**
  * One table cell. A yes/no value toggles in place; any other value is edited in place
- * on double-click or Enter, saved on Enter or leaving the cell, and dropped on Escape.
+ * on a click or Enter, saved on Enter or leaving the cell, and dropped on Escape.
  * In a text of several lines, Shift+Enter starts a new one.
- * The first field opens the record.
+ * The first field opens the record, and is edited on double-click.
  */
 export function CellEditor({
   collection,
@@ -44,7 +44,7 @@ export function CellEditor({
   /** The new value of this field, and the one it had when editing began. */
   onSave: (changes: Changes) => Promise<boolean>;
 }) {
-  const { t, fieldLabel, optionLabel } = useI18n();
+  const { t, fieldLabel } = useI18n();
   const valueText = useValueText();
   const dates = useDates();
   const value = record.data[field.key] ?? null;
@@ -81,6 +81,7 @@ export function CellEditor({
       autoFocus: true,
       'aria-label': label,
       className: 'h-8',
+      onFocus: (event: React.FocusEvent<HTMLElement>) => caretToEnd(event.target),
       onBlur: () => void commit(),
       onKeyDown: (event: React.KeyboardEvent) => {
         if (event.key === 'Enter' && !event.nativeEvent.isComposing && !(event.shiftKey && event.currentTarget instanceof HTMLTextAreaElement)) {
@@ -92,22 +93,13 @@ export function CellEditor({
         }
       },
     };
-    if (field.type === 'choice') {
-      return (
-        <Select defaultOpen value={draft} onValueChange={(next) => void commit(next === NONE ? '' : next)} onOpenChange={(open) => !open && setDraft(null)}>
-          <SelectTrigger autoFocus aria-label={label} className="h-8 min-w-32"><SelectValue placeholder={t('input.choice')} /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value={NONE}>{t('input.choice')}</SelectItem>
-            {field.options?.filter(Boolean).map((option) => <SelectItem key={option} value={option}>{optionLabel(collection, option)}</SelectItem>)}
-          </SelectContent>
-        </Select>
-      );
-    }
+    if (field.type === 'relation') return <RelationCell field={field} label={label} value={draft} onDone={(next) => void commit(next ?? '')} />;
+    if (field.type === 'choice') return <ChoiceInput compact start collection={collection} field={field} value={draft} onChange={(next) => void commit(next ?? '')} onDone={() => setDraft(null)} />;
     if (field.type === 'text' && isBirthday(collection, field)) {
       return <BirthdayInput compact autoFocus label={label} value={draft} onChange={setDraft} onBlur={common.onBlur} onKeyDown={common.onKeyDown} />;
     }
     if (isRepeat(collection, field)) return <RepeatInput compact autoFocus label={label} value={draft} onChange={setDraft} onBlur={common.onBlur} onKeyDown={common.onKeyDown} />;
-    if (field.type === 'date') return <DateInput {...common} className="h-8" value={draft} onChange={setDraft} />;
+    if (field.type === 'date') return <DateInput autoFocus aria-label={label} onBlur={common.onBlur} onKeyDown={common.onKeyDown} className="h-8" value={draft} onChange={setDraft} />;
     // A single-line field takes every line break out of its text.
     if (field.type === 'longtext' || String(value ?? '').includes('\n')) {
       return <Textarea {...common} rows={4} className="max-h-60 min-h-20 min-w-48" value={draft} placeholder={t('input.longtext')} onChange={(event) => setDraft(event.target.value)} />;
@@ -125,9 +117,7 @@ export function CellEditor({
 
   const text = primary ? String(value ?? '') : field.type === 'longtext' ? startInLine(collection.id, field.key, String(value ?? ''), 300, { noHeadings: true, day: (day) => dates.exact(day) }) : valueText(collection, field, value);
   const list = primary || (field.type !== 'longtext' && field.type !== 'text') ? null : valueList(collection.id, field.key, value);
-  // Relations are picked in the side panel, not typed as ids.
   const startEditing = () => {
-    if (field.type === 'relation') return onOpen();
     began.current = value;
     setDraft(value === null ? '' : String(value));
   };
@@ -157,7 +147,7 @@ export function CellEditor({
       aria-label={t('records.editCell', { field: label })}
       className={`${list ? 'overflow-hidden' : 'line-clamp-1'} min-h-6 cursor-text leading-6 rounded-sm text-foreground/90 ${field.type === 'longtext' ? '' : '[&_time]:whitespace-nowrap'}`}
       title={text}
-      onDoubleClick={startEditing}
+      onClick={(event) => { if (meansEdit(event)) startEditing(); }}
       onKeyDown={(event) => {
         if (event.key === 'Enter' || event.key === 'F2') {
           event.preventDefault();

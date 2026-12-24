@@ -15,7 +15,7 @@ const FITS = { fits: [CircleCheck, 'good'], tight: [CircleAlert, 'warning'], too
 export function Details({ file, entry, machine, onSetUp }: { file: BenchmarkFile; entry: BenchmarkEntry; machine?: Pick<Machine, 'memoryBytes' | 'usableBytes'>; onSetUp: () => void }) {
   const { t } = useI18n();
   const figures = useFigures();
-  const { result, earlier } = entry, { model, engine, settings, skill, cost } = result;
+  const { result, earlier, levels } = entry, { model, engine, settings, skill, cost } = result;
   const kinds = wrongKinds(result), fit = model.open ? fitsComputer(result, machine) : undefined, [FitIcon, tone] = fit ? FITS[fit] : [];
   const text = (value: string | null) => value ?? t('bench.d.unknown');
   const chosen = <T,>(value: T | null, show: (value: T) => string) => value === null ? t('bench.d.default') : show(value);
@@ -53,14 +53,14 @@ export function Details({ file, entry, machine, onSetUp }: { file: BenchmarkFile
           <dt className="text-muted-foreground">{label}</dt><dd className="[overflow-wrap:anywhere]">{value}</dd>
         </div>)}
       </dl>
-      {earlier.length > 0 && <section className="space-y-1">
-        <h3 className="font-medium">{t('bench.d.earlier')}</h3>
-        <ul className="space-y-1">{earlier.map((run) => <li key={run.id}>
-          <DateText value={run.date} relative={false} />{' · '}{t('bench.d.earlierRow', { right: run.right, total: run.cases * run.runs })}
+      {([['bench.d.levels', levels], ['bench.d.earlier', earlier]] as const).map(([title, runs]) => runs.length > 0 && <section key={title} className="space-y-1">
+        <h3 className="font-medium">{t(title)}</h3>
+        <ul className="space-y-1">{runs.map((run) => <li key={run.id}>
+          {runs === levels && `${figures.reasoning(run)} · `}<DateText value={run.date} relative={false} />{' · '}{t('bench.d.earlierRow', { right: run.right, total: run.cases * run.runs })}
           {withdrawn(file, run.id) && ` · ${t('bench.d.withdrawn')}`}
           <Corrections file={file} result={run} />
         </li>)}</ul>
-      </section>}
+      </section>)}
     </div>
   );
 }

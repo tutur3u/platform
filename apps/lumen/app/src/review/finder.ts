@@ -1,6 +1,7 @@
 import type { RelationshipStore } from '../db/relationships';
 import type { Store } from '../db/store';
 import { LumenError } from '../errors';
+import type { Counted } from '../generate/counted';
 import type { GenerationService } from '../generate/service';
 import { thinks } from '../llm/reply-room';
 import { same } from '../models/alternative';
@@ -20,7 +21,7 @@ const BUSY_MS = 2_000;
 const BUSY_TRIES = 90;
 
 /** Failures from before anything was sent, so they cost nothing and count for no limit. */
-export const UNSENT: ReadonlySet<string> = new Set(['generation_busy', 'suggest_no_model', 'suggest_model_changed', 'record_erased', 'local_model_elsewhere']);
+export const UNSENT: ReadonlySet<string> = new Set(['generation_busy', 'suggest_no_model', 'suggest_model_changed', 'record_erased', 'local_model_elsewhere', 'local_model_left_out']);
 
 type Services = {
   store: Store; relationships: RelationshipStore; generation: GenerationService;
@@ -155,7 +156,7 @@ export class ConnectionFinder {
       Object.assign(progress, { requests: progress.request + expected, request: progress.request + 1, reading: batch.fresh.length, requestAt: this.now() });
       const charged = (cost: number | null) => { if (cost === null) progress.unpriced += 1; else progress.costUsd += cost; };
       try {
-        const saved = await this.queued(() => this.ask(model, still, batch, signal, only, true, true, moreRoom, charged));
+        const saved = await this.queued(() => this.ask(model, still, batch, signal, only, true, true, moreRoom, { charged }));
         failures = 0;
         before = null;
         progress.found += saved.found;
@@ -184,8 +185,8 @@ export class ConnectionFinder {
     return this.waiting(readRecords(this.services.store)).filter((record) => (this.tries.get(record.id + record.hash) ?? 0) < ATTEMPTS);
   }
 
-  /** One background request. The caller has checked consent and the daily limit, and says whether the person asked for it now. Null when nothing waits. */
-  async once(signal: AbortSignal, asks = false, charged?: (costUsd: number | null, about: number | null) => void, within?: () => void) {
+  /** One background request. The caller has checked consent and the daily limit, and says whether the person asked for it now. Those in `first` are read before others. Null when nothing waits. */
+  async once(signal: AbortSignal, asks = false, counted?: Counted, within?: () => void, first?: ReadonlySet<string>) {
     const model = this.background();
     const backlog = this.backlog();
     if (!model || !backlog.length) return null;
@@ -198,9 +199,9 @@ export class ConnectionFinder {
     };
     const snapshot = readRecords(this.services.store);
     const count = (record: Source) => this.tries.get(record.id + record.hash) ?? 0;
-    const batch = await this.batch(backlog.sort((a, b) => count(a) - count(b)).map((record) => record.id), snapshot, this.room(model, this.share));
+    const batch = await this.batch(backlog.sort((a, b) => Number(first?.has(b.id) ?? false) - Number(first?.has(a.id) ?? false) || count(a) - count(b)).map((record) => record.id), snapshot, this.room(model, this.share));
     try {
-      const saved = await this.queued(() => this.ask(model, still, batch, signal, undefined, false, asks, false, charged));
+      const saved = await this.queued(() => this.ask(model, still, batch, signal, undefined, false, asks, false, counted));
       this.share = Math.min(1, this.share * 2);
       return { records: batch.fresh.length, found: saved.found, model: model.model };
     } catch (error) {
@@ -288,7 +289,7 @@ export class ConnectionFinder {
     return [...checks.values()];
   }
 
-  private async ask(model: FinderModel, still: () => void, batch: Reading, signal: AbortSignal, only: readonly string[] | undefined, wait: boolean, asks: boolean, moreRoom = false, charged?: (costUsd: number | null, about: number | null) => void) {
+  private async ask(model: FinderModel, still: () => void, batch: Reading, signal: AbortSignal, only: readonly string[] | undefined, wait: boolean, asks: boolean, moreRoom = false, counted?: Counted) {
     const { store, relationships, generation } = this.services;
     signal.throwIfAborted();
     // A reason may quote any record in the request, so nothing is asked or kept once one of them may be gone for good.
@@ -304,7 +305,7 @@ export class ConnectionFinder {
         try {
           still();
           // Gives way to a question the user is asking, so a long run never blocks the chat.
-          return await generation.workspaceText({ provider: model.provider, model: model.model, operation: 'process', background: true, asks, system, prompt, format: FORMAT, effort: 'low', moreRoom, charged, still: () => { still(); if (stale()) throw new LumenError('generation_busy', 409); } }, signal);
+          return await generation.workspaceText({ provider: model.provider, model: model.model, operation: 'process', background: true, asks, system, prompt, format: FORMAT, effort: 'low', moreRoom, ...counted, still: () => { still(); if (stale()) throw new LumenError('generation_busy', 409); } }, signal);
         } catch (error) {
           signal.throwIfAborted();
           // A record was deleted for good between two tries. As after one deleted during a request, these records wait for the next run.

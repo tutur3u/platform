@@ -8,6 +8,7 @@ import { Label } from '@tuturuuu/ui/label';
 import { Progress } from '@tuturuuu/ui/progress';
 import { toast } from '@tuturuuu/ui/sonner';
 import { Tabs, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
+import { slides } from '../lib/sliding-mark';
 import { Textarea } from '@tuturuuu/ui/textarea';
 import { useEffect, useId, useRef, useState } from 'react';
 import { RAW_MAX_BYTES, type RawInput } from '../../data/raw-types';
@@ -26,7 +27,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 
 const MODES = ['text', 'file', 'media', 'url', 'synthetic'] as const;
 type Mode = (typeof MODES)[number];
-export interface IntakeDraft { files?: File[]; text?: string; chatOrigin?: string }
+export interface IntakeDraft { files?: File[]; text?: string; chatOrigin?: string; mode?: Mode }
 
 export function AddData({ draft, collection, close, onReview }: {
   draft?: IntakeDraft; collection?: string; close: () => void; onReview: (id: string) => void;
@@ -51,7 +52,7 @@ function AddForm({ draft, collection, close, onReview }: {
   const collections = useQuery(collectionsQuery);
   const [collectionId, setCollection] = useState(collection ?? collections.data?.[0]?.id ?? '');
   const lens = useQuery({ ...collectionLensQuery(collectionId), enabled: Boolean(collectionId) });
-  const [mode, setMode] = useState<Mode>(draft.files?.length ? 'file' : 'text');
+  const [mode, setMode] = useState<Mode>(draft.mode ?? (draft.files?.length ? 'file' : 'text'));
   const [text, setText] = useState(draft.text ?? '');
   const [files, setFiles] = useState(draft.files ?? []);
   const [split, setSplit] = useState(false);
@@ -131,7 +132,7 @@ function AddForm({ draft, collection, close, onReview }: {
             <SelectContent>{collections.data?.map((item) => <SelectItem key={item.id} value={item.id}>{collectionName(item)}</SelectItem>)}</SelectContent>
           </Select>
           <Tabs value={mode} onValueChange={(value) => { setMode(value as Mode); if (value === 'synthetic') setChoice({ ...choice, provider: '', model: '' }); else if (!choice.provider) setChoice({ ...choice, provider: 'sample' }); }}>
-            <TabsList className="max-w-full overflow-auto">
+            <TabsList ref={slides} className="max-w-full overflow-auto">
               {MODES.map((item) => <TabsTrigger key={item} value={item} disabled={Boolean(progress)}>{t(`data.kind.${item}`)}</TabsTrigger>)}
             </TabsList>
           </Tabs>

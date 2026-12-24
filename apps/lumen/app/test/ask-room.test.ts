@@ -1,7 +1,10 @@
 import { afterEach, expect, test } from 'bun:test';
 import { talk } from './talk';
 import { sendsAll } from '../src/generate/widest';
+import { evidenceFor } from '../src/retrieval/context';
+import { WIDE_TOKENS } from '../src/retrieval/pick';
 import { Facts } from '../src/facts/service';
+import { QUESTIONS } from '../src/questions/behind';
 
 const cleanup: (() => void)[] = [];
 afterEach(() => { while (cleanup.length) cleanup.pop()!(); });
@@ -114,4 +117,30 @@ test('a wider request with a cut list of connections is not taken', () => {
   expect(sendsAll(given(['a']), given(['a', 'b'], 200))).toBe(false);
   expect(sendsAll(given(['a'], 200), given(['a', 'b'], 200))).toBe(false);
   expect(sendsAll(given(['a'], 200), given(['a', 'b']))).toBe(true);
+});
+
+test('the room to spare takes no place from the records behind a question that Lumen offered', async () => {
+  const { ask, open, app: { store } } = harbour();
+  const from = store.createRecords('default-notes', Array.from({ length: 14 }, (_, n) => ({ title: `Tide table ${n}`, body: 'High water comes at noon.' }))).map(({ id }) => id);
+  store.db.query('UPDATE records SET updated_at = 1 WHERE id IN (SELECT value FROM json_each(?))').run(JSON.stringify(from));
+  expect(titles((await ask(open(), question)).last, 'Tide table')).toBeLessThan(14);
+  store.setSetting(QUESTIONS, JSON.stringify({ items: [{ text: question, from, role: 'gap' }] }));
+  const small = (await ask(open(), question, 'Yes.', { provider: 'local' })).last;
+  const wide = (await ask(open(), question)).last;
+  const named = (text: string) => new Set(text.match(/(?:Tide table|Watch book|Recipe) \d+/g));
+  expect([titles(small, 'Tide table'), titles(wide, 'Tide table')]).toEqual([14, 14]);
+  expect([...named(small)].filter((title) => !named(wide).has(title))).toEqual([]);
+  expect(wide.length).toBeGreaterThan(small.length + 1_000);
+});
+
+test('records that only changed lately take no place from a weaker match', () => {
+  const { app: { store } } = talk(cleanup);
+  const files = store.createCollection({ name: 'Files', fields }).id;
+  const add = (records: { title: string; body: string }[]) => store.createRecords(files, records, 'import');
+  const best = add([{ title: 'Minutes', body: 'The copper lantern on the north quay failed on Tuesday because its battery was flat.' }]);
+  const weaker = add(Array.from({ length: 12 }, (_, n) => ({ title: `Watch book ${n}`, body: `Tuesday, round ${n}. The quay was wet. A battery was carried in.` })));
+  const changed = add(Array.from({ length: 26 }, (_, n) => ({ title: `Recipe ${n}`, body: `Soup ${n}.` })));
+  const wide = evidenceFor(store, [...best, ...weaker, ...changed], question, 'hybrid', [], { tokens: WIDE_TOKENS, first: changed }).widen(37_500);
+  const sent = new Set(wide.selected.map(({ id }) => id));
+  expect([...best, ...changed, ...weaker].filter(({ id }) => !sent.has(id))).toEqual([]);
 });

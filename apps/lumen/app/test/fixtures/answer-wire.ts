@@ -64,13 +64,22 @@ export const PROVIDERS = Object.keys(WIRE);
 /** A model on this computer answers in the same format as the last of them. */
 WIRE.ollama = { ...WIRE['tuturuuu-ai']!, model: 'small:latest', host: 'localhost:11434' };
 /** Invented prices for these models, so that no test needs the list that may come with Lumen. */
-export const PRICED: CatalogModel[] = [['openai', 'gpt-6-luna'], ['anthropic', 'claude-haiku-5-5'], ['google', 'gemini-3.8-flash'], ['google', 'gemini-3.5-flash-lite'], ['google', 'gemini-4-neon']]
-  .map(([provider, model], index) => ({
-    id: `${provider}/${model}`, provider: provider as CatalogModel['provider'], model: model!, name: model!, context: 1_000_000, capabilities: [],
-    input: `0.00000${index + 2}`, output: `0.0000${index + 2}`, cacheRead: `0.0000002`, ...(provider === 'google' ? {} : { cacheWrite: `0.0000${index + 3}` }),
-  }));
+const priced = (models: string[][]): CatalogModel[] => models.map(([provider, model], index) => ({
+  id: `${provider}/${model}`, provider: provider as CatalogModel['provider'], model: model!, name: model!, context: 1_000_000, capabilities: [],
+  input: `0.00000${index + 2}`, output: `0.0000${index + 2}`, cacheRead: `0.0000002`, ...(provider === 'google' ? {} : { cacheWrite: `0.0000${index + 3}` }),
+}));
+export const PRICED = priced([['openai', 'gpt-6-luna'], ['anthropic', 'claude-haiku-5-5'], ['google', 'gemini-3.8-flash'], ['google', 'gemini-3.5-flash-lite'], ['google', 'gemini-4-neon']]);
+/** The list of cloud models as it was fetched before. A public copy of Lumen comes without one, and it says what each model takes. */
+export const knowModels = (home: string, capabilities: string[], models?: string[][]) =>
+  writeFileSync(join(home, 'model-catalog.json'), JSON.stringify({ updatedAt: Date.now(), models: (models ? priced(models) : PRICED).map((model) => ({ ...model, name: model.name[0]!.toUpperCase() + model.name.slice(1), capabilities })) }));
 const encoder = new TextEncoder();
 const sse = (event: unknown) => encoder.encode(`data: ${JSON.stringify(event)}\n\n`);
+
+/** A request as the provider gets it: every setting is in one of these. */
+export interface SentRequest { method: string; url: string; headers: [string, string][]; body: string }
+export const sentAs = (input: Parameters<Fetch>[0], init: NonNullable<Parameters<Fetch>[1]>): SentRequest => ({
+  method: init.method ?? 'GET', url: String(input instanceof Request ? input.url : input), headers: [...new Headers(init.headers)], body: String(init.body),
+});
 
 /** A pretend provider whose reply the test writes piece by piece. It stays open until the test ends it. */
 export function wire(provider: string) {
@@ -91,11 +100,11 @@ export function wire(provider: string) {
 
 export async function open(provider: string, reply: (init: RequestInit, call: number) => Response | Promise<Response>, server: (fetcher: Fetch) => Fetch = withoutOllamaChat) {
   const temporary = temporaryHome();
-  const calls: { body: Record<string, unknown>; url: string; signal: AbortSignal }[] = [];
+  const calls: { body: Record<string, unknown>; url: string; signal: AbortSignal; sent: SentRequest }[] = [];
   const fetcher: Fetch = async (input, init = {}) => {
     const url = new URL(String(input instanceof Request ? input.url : input));
     if (url.host !== WIRE[provider]!.host) throw new TypeError('no other network');
-    calls.push({ body: JSON.parse(String(init.body)), url: String(url), signal: init.signal! });
+    calls.push({ body: JSON.parse(String(init.body)), url: String(url), signal: init.signal!, sent: sentAs(input, init) });
     return reply(init, calls.length);
   };
   writeFileSync(join(temporary.home, 'model-catalog.json'), JSON.stringify({ updatedAt: Date.now(), models: PRICED }));
@@ -111,10 +120,10 @@ export async function open(provider: string, reply: (init: RequestInit, call: nu
   const thread = await request('/api/chat', { scope: { kind: 'all' } }) as { id: string };
   const detail = async () => await request(`/api/chat/${thread.id}`) as ChatDetail;
   const { scope } = (await detail()).thread;
-  const send = async (thinking = 'standard') => {
+  const send = async (thinking = 'standard', more: Record<string, unknown> = {}) => {
     const last = (await detail()).turns.at(-1);
     const response = await request(`/api/chat/${thread.id}/send`, { question: 'Which tree?', provider, model: WIRE[provider]!.model, thinking,
-      observed: { scope, studio: [], latest: last ? { id: last.id, createdAt: last.createdAt } : null } }) as Response;
+      observed: { scope, studio: [], latest: last ? { id: last.id, createdAt: last.createdAt } : null }, ...more }) as Response;
     const reader = response.body!.getReader();
     const events: Event[] = [];
     const decoder = new TextDecoder();
@@ -130,7 +139,7 @@ export async function open(provider: string, reply: (init: RequestInit, call: nu
       }
       return events;
     };
-    return { until, stop: () => reader.cancel(), said: () => events.flatMap((event) => event.type === 'delta' ? [event.text] : []).join('') };
+    return { until, /** The page is closed. The answer goes on. */ leave: () => reader.cancel(), stop: async () => { await request(`/api/chat/${thread.id}/stop`, {}); await reader.cancel(); }, said: () => events.flatMap((event) => event.type === 'delta' ? [event.text] : []).join('') };
   };
   const usage = () => app.db.query('SELECT input_tokens AS input, output_tokens AS output, error_code AS error FROM ai_usage').all();
   /** Everything a person, a log or a backup could read. */
@@ -139,7 +148,7 @@ export async function open(provider: string, reply: (init: RequestInit, call: nu
       .map(({ name }) => { try { return JSON.stringify(app.db.query(`SELECT * FROM "${name}"`).all()); } catch { return ''; } }),
     JSON.stringify(app.logger.list({ limit: 100 })),
   ].join('\n');
-  return { app, key, calls, send, detail, usage, stored };
+  return { app, id: thread.id, key, calls, send, request, detail, usage, stored };
 }
 
 export const settled = async (done: () => boolean) => { for (let turn = 0; turn < 200 && !done(); turn += 1) await Bun.sleep(5); };

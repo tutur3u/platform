@@ -1,15 +1,17 @@
-const {app,BrowserWindow,session,Menu,shell,autoUpdater,dialog,ipcMain,screen} = require('electron')
+const {app,BrowserWindow,session,Menu,shell,autoUpdater,dialog,ipcMain,systemPreferences,screen,powerMonitor} = require('electron')
 const fs = require('node:fs')
 const {join} = require('node:path')
 const {launch,privateDir,stablePort} = require('./service.cjs')
 const {allowed,exported,external,switched} = require('./policy.cjs')
 const {memoryOf} = require('./memory.cjs')
 const {guard} = require('./microphone.cjs')
-const {mayLeave,askOnLeave} = require('./leave.cjs')
+const {mayLeave,hurry,askOnLeave} = require('./leave.cjs')
 const {windowState} = require('./window.cjs')
 
 // Before any window, page or helper process exists.
 if (app.isPackaged && switched(process.argv)) process.exit(1)
+// macOS would ask whether to reopen the windows of a copy that was ended. Lumen restores its window itself.
+if (process.platform==='darwin') systemPreferences.registerDefaults({ApplePersistenceIgnoreState:true})
 process.umask(0o077)
 app.setName('Lumen')
 // A signed app cannot write inside its own bundle.
@@ -18,7 +20,7 @@ const root = privateDir(release ? join(app.getPath('appData'),'Lumen') : join(__
 app.setPath('userData',privateDir(join(root,'electron')))
 app.setPath('sessionData',privateDir(join(root,'cache')))
 app.commandLine.appendSwitch('disable-background-networking')
-let service,win,place,updates,closing=false,failed=false,shown=false,asking=false,loaded=false
+let service,win,place,updates,closing=false,failed=false,shown=false,asking=false,loaded=false,off=0
 // A copy that updates use is not for working in. It only opens the installed app.
 const astray=release && require('./release.cjs').astray?.()
 // Someone asked for Lumen while it could not open yet.
@@ -35,7 +37,8 @@ async function finish(status,update=false,sure=false) {
   if (sure) return stop(status,update)
   if (closing || asking) return
   asking=true
-  try {if (shown && !await mayLeave(win,dialog,vietnamese())) return}
+  // A shutdown that was called off counts no longer after ten minutes.
+  try {if (shown && !await mayLeave(win,dialog,vietnamese(),{update:Boolean(update),off:Date.now()-off<600000})) return}
   finally {asking=false}
   await stop(status,update,!update)
 }
@@ -137,6 +140,7 @@ async function boot() {
   ipcMain.handle('lumen:memory',event=>memoryOf({app,wc,event,trusted:url=>allowed(url,origin)}))
   updates=require(release?'./release.cjs':'./native.cjs').install(win,root,origin,finish)
   askOnLeave(win,dialog,vietnamese)
+  powerMonitor.on('shutdown',()=>{off=Date.now();hurry()})
   wc.setWindowOpenHandler(({url:target})=>{
     if(external(target)) void shell.openExternal(target).catch(()=>{})
     return {action:'deny'}

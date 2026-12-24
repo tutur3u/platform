@@ -83,7 +83,7 @@ export class UsageStore {
 
   /** What one request comes to at the ordinary prices, for a limit. Null without a price or a count. */
   ordinary(provider: string, model: string, tokens: Pick<UsageCharge, 'inputTokens' | 'outputTokens'>) {
-    return estimate(this.rate(provider, model), { ...tokens, totalTokens: null, costUsd: null });
+    return FREE.has(provider) ? 0 : estimate(this.rate(provider, model), { ...tokens, totalTokens: null, costUsd: null });
   }
 
   /**

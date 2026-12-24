@@ -1,0 +1,26 @@
+import type { enAgain } from './en-again';
+
+export const viAgain: Record<keyof typeof enAgain, string> = {
+  'again.some': 'Số tệp do phiên bản Lumen cũ đọc: {n}. Ngày hoặc chữ trong đó có thể sai hoặc thiếu.',
+  'again.wrong': 'Số bảng tính có ngày sai mà Lumen không đọc lại được: {n}. Lumen không giữ bản gốc của chúng.',
+  'again.do': 'Đọc lại',
+  'again.show': 'Xem các tệp',
+  'again.hide': 'Ẩn các tệp',
+  'again.hint': 'Chỉ thay phần chữ lấy từ tệp. Mọi thứ khác giữ nguyên.',
+  'again.canUndo': 'Bạn có thể hoàn tác.',
+  'again.final': 'Không hoàn tác được đầy đủ: {n}. Phần chữ của các tệp này dài hơn mức một bản ghi chứa được.',
+  'again.finalOne': 'Không hoàn tác được đầy đủ, vì phần chữ của tệp dài hơn mức một bản ghi chứa được.',
+  'again.paused': 'Chưa kiểm tra vì nguồn đang tạm dừng: {n}.',
+  'again.edited': 'Các tệp này giữ nguyên, vì bạn đã sửa phần chữ:',
+  'again.away': 'Lumen không có bản gốc của các tệp này, hoặc không mở được. Hãy thêm lại tệp, rồi xóa bản ghi cũ:',
+  'again.more': 'Và {n} tệp nữa',
+  'again.going': 'Đã đọc lại: {n} trên {all}',
+  'again.done': 'Số tệp đã đọc lại: {n}',
+  'again.left': 'Giữ nguyên: {n}.',
+  'again.failed': 'Không lưu được nên vẫn giữ nội dung cũ: {n}.',
+  'again.back': 'Số phần chữ cũ đã đưa trở lại: {n}',
+  'again.lost': 'Không hoàn tác được, vì đã thay đổi sau đó: {n}',
+  'again.chat': 'Phiên bản Lumen cũ đã đọc “{name}”. Ngày hoặc chữ trong đó có thể sai hoặc thiếu.',
+  'error.again_paused': 'Tự động đang tạm dừng nên không có gì được đọc.',
+  'error.again_busy': 'Lumen đang đọc lại các tệp. Hãy đợi một lát.',
+};

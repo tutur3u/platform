@@ -1,14 +1,18 @@
 import { ArrowUpRight, Layers, Plus, SlidersHorizontal } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
+import { toast } from '@tuturuuu/ui/sonner';
 import { useDebouncedValue } from '@tanstack/react-pacer';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { ChatDetail } from '../../chat/types';
+import { chooseLinked } from '../chat-api';
 import { useI18n } from '../i18n';
+import { newChatKeys } from '../lib/new-chat';
 import { mindStatusQuery } from '../mind-api';
 import { type Answers, useLinkedText } from '../lib/scope-text';
 import { collectionsQuery } from '../queries';
+import { shortcutText } from './shortcuts-section';
 import { ThreadList } from './chat-list';
 
 /** The earlier chats beside the large one, as in the sidebar of the Chat page. One opens in place of the chat that is shown. */
@@ -22,7 +26,7 @@ export function EarlierChats({ id, thread, onPick, onNew, onFull }: {
   const [query] = useDebouncedValue(search, { wait: 200 });
   return (
     <nav id={id} className="chat-large-side" aria-label={t('large.earlier')}>
-      <Button type="button" variant="outline" size="sm" className="justify-start" onClick={onNew}><Plus aria-hidden="true" />{t('bubble.new')}</Button>
+      <Button type="button" variant="outline" size="sm" className="justify-start" aria-label={t('bubble.new')} aria-keyshortcuts={newChatKeys().aria} onClick={onNew}><Plus aria-hidden="true" />{t('bubble.new')}<kbd className="ml-auto font-mono font-normal text-muted-foreground text-xs">{shortcutText(newChatKeys().keys)}</kbd></Button>
       {onFull && <Button type="button" variant="outline" size="sm" className="justify-start" onClick={onFull}><ArrowUpRight aria-hidden="true" />{t('bubble.full')}</Button>}
       <Input type="search" value={search} placeholder={t('chat.search')} aria-label={t('chat.search')} className="h-8 shrink-0" data-own-escape={search ? '' : undefined}
         onChange={(event) => setSearch(event.target.value)}
@@ -36,12 +40,14 @@ export function EarlierChats({ id, thread, onPick, onNew, onFull }: {
   );
 }
 
-/** What an earlier chat is limited to, and what was chosen for it. Both are changed on the Chat page. */
+/** What an earlier chat is limited to, and what was chosen for it. Both are changed on the Chat page. Linked records can be left out here, too. */
 export function ChatLimits({ detail, answers }: { detail?: ChatDetail; answers: Answers }) {
-  const { t, collectionName } = useI18n();
+  const { t, collectionName, errorMessage } = useI18n();
   const collections = useQuery(collectionsQuery).data;
   const profile = useQuery(mindStatusQuery).data?.profileGoesAlong;
-  const linked = useLinkedText(detail?.thread.scope ?? { kind: 'all' }, answers);
+  const linked = useLinkedText(detail?.thread ?? { scope: { kind: 'all' } }, answers);
+  const client = useQueryClient();
+  const leaveOut = useMutation({ mutationFn: () => chooseLinked(client, detail!.thread.id, false), onError: (error) => toast.error(errorMessage(error)) });
   if (!detail) return null;
   const { thread: { scope }, studio } = detail;
   const names = scope.kind === 'collections' ? scope.ids.map((id) => {
@@ -55,6 +61,7 @@ export function ChatLimits({ detail, answers }: { detail?: ChatDetail; answers: 
   return (
     <div className="chat-limits">
       {reads && <p title={reads}><Layers aria-hidden="true" /><span>{reads}</span></p>}
+      {detail.thread.linked && <Button type="button" size="sm" variant="outline" disabled={leaveOut.isPending} onClick={() => leaveOut.mutate()}>{t('ask.excludeLinked')}</Button>}
       {chosen && <p title={chosen}><SlidersHorizontal aria-hidden="true" /><span>{chosen}</span></p>}
     </div>
   );

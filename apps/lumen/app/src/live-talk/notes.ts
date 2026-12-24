@@ -5,8 +5,11 @@ import type { Found } from './reader';
 
 const unique = <T>(items: readonly T[], key: (item: T) => string) => [...new Map(items.map((item) => [key(item), item])).values()];
 
-/** Several lookups of one answer as one note, so that deleting any of their records for good reaches the answer. */
-export function mergeGiven(notes: readonly Given[], first: Pick<Given, 'at' | 'edges'>, turns: readonly { id: string }[]): Given {
+/**
+ * Several lookups of one answer as one note, so that deleting any of their records for good reaches the answer. `held` are the
+ * datasets of a limited chat, for an answer without any lookup.
+ */
+export function mergeGiven(notes: readonly Given[], first: Pick<Given, 'at' | 'edges'>, turns: readonly { id: string }[], held?: string[]): Given {
   const records = new Map<string, GivenRecord[]>();
   for (const record of notes.flatMap((note) => note.records)) {
     const kept = records.get(record.id) ?? [];
@@ -18,12 +21,14 @@ export function mergeGiven(notes: readonly Given[], first: Pick<Given, 'at' | 'e
   }
   // A talk brings nothing of the earlier messages along. The next typed question starts from the last few of them.
   const told = turns[0]?.id;
+  // Only when every lookup was held to some datasets.
+  const within = !notes.length ? held : notes.every((note) => note.within) ? [...new Set(notes.flatMap((note) => note.within!))] : undefined;
   const kept = turns.at(-5)?.id ?? told;
   return {
     at: Math.min(first.at, ...notes.map(({ at }) => at)), edges: Math.max(first.edges, ...notes.map(({ edges }) => edges)),
     ...(notes.at(-1)?.language ? { language: notes.at(-1)!.language } : {}),
     records: [...records.values()].flat(), named: [...new Set(notes.flatMap(({ named }) => named))].filter((id) => !records.has(id)),
-    start: null, ...(kept ? { kept } : {}), ...(told && told !== kept ? { told } : {}),
+    start: null, ...(within ? { within } : {}), ...(kept ? { kept } : {}), ...(told && told !== kept ? { told } : {}),
   };
 }
 

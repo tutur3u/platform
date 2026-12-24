@@ -26,8 +26,9 @@ afterEach(() => { while (cleanup.length) cleanup.pop()!(); });
 /** A pretend Ollama with vectors of another size, so a mix would show. */
 function ollama() {
   const model = { on: true, texts: [] as string[], requests: 0, during: undefined as (() => unknown) | undefined };
-  const fetch: Fetch = async (_url, init) => {
+  const fetch: Fetch = async (url, init) => {
     if (!model.on) throw new Error('connection refused');
+    if (String(url).endsWith('/api/show')) return Response.json({ capabilities: ['embedding'] });
     const { input } = JSON.parse(String(init?.body)) as { input: string[] };
     model.texts.push(...input);
     model.requests += 1;

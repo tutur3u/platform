@@ -24,6 +24,7 @@ import { asEdited, sameData } from './snapshot';
 
 export function Editor({
   data,
+  name,
   tasks,
   busy,
   close,
@@ -34,6 +35,8 @@ export function Editor({
   remove,
 }: {
   data: RecordData;
+  /** What was typed for a new one before its form opened. */
+  name?: string;
   tasks: StoredRecord[];
   busy: boolean;
   close: () => void;
@@ -45,7 +48,7 @@ export function Editor({
   remove: () => void;
 }) {
   const { t } = useI18n();
-  const [title, setTitle] = useState(String(data.title ?? ''));
+  const [title, setTitle] = useState(name ?? String(data.title ?? ''));
   const [details, setDetails] = useState(String(data.details ?? ''));
   const [start, setStart] = useState(String(data.start_date));
   const [end, setEnd] = useState(String(data.end_date));
@@ -92,7 +95,7 @@ export function Editor({
         else setAsked(true);
       }}
     >
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+      <DialogContent data-asks="" className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             {id ? t('cal.edit') : t('cal.new')}

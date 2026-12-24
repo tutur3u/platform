@@ -6,7 +6,8 @@ import type { ImportResult } from '../mind/import-result';
 import type { ImportRuns } from '../mind/import-runs';
 import { api } from './api';
 
-const LIVE = 1_500;
+/** As often as the list of running work, so both show the same number. */
+const LIVE = 1_000;
 const CALM = 5_000;
 
 /** Everything about one folder or zip. Asked for often while something in it still changes. */
@@ -14,7 +15,7 @@ export const importReportQuery = (id: string) => queryOptions({
   queryKey: ['mind', 'import', id],
   queryFn: () => api<ImportReport>(`/api/mind/sources/${encodeURIComponent(id)}/report`),
   refetchInterval: ({ state: { data, error } }) => error && !data ? false
-    : data?.undone?.back ? LIVE : data && data.state !== 'stopped' && (data.state !== 'idle' || (data.source.scannedAt === null && !data.source.paused)) ? LIVE : CALM,
+    : data?.undone?.back || data?.undone?.going ? LIVE : data && data.state !== 'stopped' && (data.state !== 'idle' || (data.source.scannedAt === null && !data.source.paused)) ? LIVE : CALM,
   retry: false,
 });
 

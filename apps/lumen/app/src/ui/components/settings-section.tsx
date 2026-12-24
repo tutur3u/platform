@@ -1,10 +1,10 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 
 /** Moves to one part of a settings page once what is above it has its final height. */
 export const showPart = (id?: string) => { if (id) document.getElementById(id)?.scrollIntoView({ block: 'start' }); };
 
 /** A titled group of settings rows on one raised Sorbet surface. */
-export function SettingsSection({ id, title, description, children, action, lead }: { id?: string; action?: ReactNode; /** Stands before the title. */ lead?: ReactNode; title: string; description?: string; children: ReactNode }) {
+export function SettingsSection({ id, title, description, children, action, lead, list }: { /** A ref for the box around the rows, as `settles`. */ list?: Ref<HTMLDivElement>; id?: string; action?: ReactNode; /** Stands before the title. */ lead?: ReactNode; title: string; description?: string; children: ReactNode }) {
   return (
     <section id={id} aria-labelledby={id ? `${id}-title` : undefined} className="settings-section">
       <div className="settings-section-heading flex items-end justify-between gap-4">
@@ -15,7 +15,7 @@ export function SettingsSection({ id, title, description, children, action, lead
         </div>
         {action && <div className="shrink-0">{action}</div>}
       </div>
-      <div data-slot="settings-card" className="divide-y rounded-xl border bg-card [&>form]:divide-y">{children}</div>
+      <div ref={list} data-slot="settings-card" className="divide-y rounded-xl border bg-card [&>form]:divide-y">{children}</div>
     </section>
   );
 }

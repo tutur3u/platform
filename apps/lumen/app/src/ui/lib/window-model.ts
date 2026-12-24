@@ -179,11 +179,14 @@ export function useWindowModel(kept?: WindowChoice) {
   const localId = before.state === 'ready' && before.provider.local ? before.provider.id : '';
   const local = useQuery({ ...localStatusQuery(localId), enabled: Boolean(localId) }).data;
   const current = windowModel(all, values, picked, local);
+  /** Whether a new chat would be answered by the same one. An earlier chat can have a model of its own. */
+  const next = kept ? windowModel(all, values, chosen) : current;
+  const stays = current.state === 'ready' && next.state === 'ready' && current.provider.id === next.provider.id && current.model === next.model;
   const providers = all?.filter((item) => item.canAnswer && (item.ready || item.local)) ?? [];
   const provider = 'provider' in current ? current.provider : undefined;
   const choose = (id: string, model: string) => pickModel(client, id, model);
   return {
-    current, providers, provider,
+    current, stays, providers, provider,
     model: current.state === 'ready' ? current.model : current.state === 'unavailable' && provider ? current.name : '',
     choose,
   };

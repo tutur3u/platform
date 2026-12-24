@@ -30,9 +30,10 @@ export class WorkBoard {
 
   jobs(): WorkJob[] { return this.sources.flatMap((source) => this.of(source)); }
 
-  /** A job can end or change while the click is on its way. Then nothing happens, and the list says how things are. */
+  /** A job can end or change while the click is on its way. Then nothing happens but what `always` holds, and the list says how things are. */
   act(id: string, action: WorkAction) {
     for (const source of this.sources) {
+      if (source.always?.(id, action)) return void source.act?.(id, action);
       const job = this.of(source).find((item) => item.id === id);
       if (!job) continue;
       if (action === 'close' && job.can?.includes('close')) this.closed.add(keyOf(job));

@@ -65,7 +65,7 @@ export function ProjectSettings() {
         </DialogContent>
       </Dialog>
       <Dialog open={Boolean(target)} onOpenChange={(open) => { if (!open) setTarget(undefined); }}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent data-asks="" className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{target && t('spaces.deleteTitle', { name: target.name })}</DialogTitle>
             <DialogDescription className="sr-only">{t('spaces.deleteStops')}</DialogDescription>

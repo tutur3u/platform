@@ -1,5 +1,6 @@
 import type { LinkedRecord } from '../db/links';
 import type { Field, RecordData, RecordValue } from '../domain/fields';
+import type { PlanView } from '../plan-card/types';
 
 /** The setting that lets a chat change records. On unless it says false. */
 export const CHANGES_SETTING = 'chat.changes';
@@ -64,6 +65,8 @@ export interface ChangeResult {
   made: MadeOp[];
   /** Everything was as said already, so nothing was written. */
   same?: true;
+  /** Nobody pressed Save. Lumen saved it because it was small and certain. */
+  atOnce?: true;
   /** Older connections the person ended from the card. */
   ended?: { id: string; updatedAt: number }[];
   /** For the record's history and for deleting for good, which look for these ids. */
@@ -96,6 +99,8 @@ export interface ChangeItem {
   /** The record to open. */
   open: LinkedRecord | null;
   same: boolean;
+  /** It was saved without a press. */
+  atOnce?: true;
   /** Saving it finishes a task that repeats, which then goes on to its next day. */
   repeats: boolean;
   /** A record or field it needs is gone, has another name now or is no longer part of this chat, so it cannot be saved. */
@@ -115,12 +120,16 @@ export type ChangeNote =
   | 'nothing'
   /** A yes while a card waits above. Only its button saves it. */
   | 'waiting'
+  /** It seems to be about a change, and the cost limit of the day kept Lumen from looking for it: it is reached, or nobody knows what the model costs. */
+  | 'limit'
   /** The answer says that it changed something. It did not. */
   | 'claim';
 
 export interface ThreadChanges {
   on: boolean;
   items: ChangeItem[];
+  /** Plans of several steps. */
+  plans: PlanView[];
   notes: Record<string, ChangeNote>;
   /** Messages that are still being read. */
   reading: string[];

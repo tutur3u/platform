@@ -25,8 +25,6 @@ export const enSamples = {
   'samples.badge': 'Sample',
   'samples.badgeHalf': 'Sample, not finished',
   'samples.ask': 'Try asking',
-  'samples.lang.en': 'In English',
-  'samples.lang.vi': 'In Vietnamese',
   'error.sample_missing': 'This collection cannot be opened. Choose another one.',
   'error.sample_busy': 'Another collection is being set up. Try again in a moment.',
 } as const;

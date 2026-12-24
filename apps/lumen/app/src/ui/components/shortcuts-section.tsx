@@ -2,6 +2,7 @@ import { Keyboard, MessageCircle, Rows3, Waypoints } from '@tuturuuu/icons/lucid
 import { Fragment } from 'react';
 import { useI18n } from '../i18n';
 import type { MessageKey } from '../i18n/en';
+import { newChatKeys } from '../lib/new-chat';
 import type { SettingIcon } from './setting-parts';
 import { SettingsSection } from './settings-section';
 import { isMac } from './sidebar-parts';
@@ -9,11 +10,11 @@ import { isMac } from './sidebar-parts';
 /** `Mod` is Command on a Mac and Control elsewhere. A slash with spaces stands between two ways to do the same. */
 const GROUPS: { title: MessageKey; icon: SettingIcon; keys: [string, MessageKey][] }[] = [
   { title: 'shortcuts.everywhere', icon: Keyboard, keys: [
-    ['Mod K', 'shortcuts.palette'], ['Mod B', 'shortcuts.sidebar'], ['Mod ⇧ L', 'shortcuts.chat'],
+    ['Mod K', 'shortcuts.palette'], ['Mod J', 'shortcuts.new'], ['Mod B', 'shortcuts.sidebar'], ['Mod ⇧ L', 'shortcuts.chat'], [newChatKeys().keys, 'chat.new'],
     ['Mod ↵', 'record.saveKey'], ['[[', 'shortcuts.link'], ['Esc', 'shortcuts.close'],
   ] },
   { title: 'chat.title', icon: MessageCircle, keys: [
-    ['↑ / ↓', 'message.move'], ['Enter', 'message.open'], ['Mod C', 'message.copyKey'],
+    ['↑ / ↓', 'message.move'], ['Enter', 'message.open'], ['Mod C', 'message.copyKey'], ['/', 'command.list'],
   ] },
   { title: 'shortcuts.records', icon: Rows3, keys: [
     ['/', 'shortcuts.search'], ['N', 'shortcuts.add'], ['G', 'shortcuts.generate'], ['J / K', 'shortcuts.move'],
@@ -30,6 +31,9 @@ const NAMES: Record<string, string> = { '⇧': 'Shift', '↵': 'Enter' };
 /** The keys of a shortcut as this computer names them, one list for each way to press it. */
 export const shortcutKeys = (keys: string, mac: boolean) => keys.split(' / ').map((way) =>
   way.split(' ').map((key) => key === 'Mod' ? mac ? '⌘' : 'Ctrl' : mac ? key : NAMES[key] ?? key));
+
+/** The first way in one word, for a tooltip or the end of a menu row. */
+export const shortcutText = (keys: string) => shortcutKeys(keys, isMac())[0]!.join(isMac() ? '' : ' ');
 
 /** The only list of keyboard shortcuts. */
 export function ShortcutsSection() {

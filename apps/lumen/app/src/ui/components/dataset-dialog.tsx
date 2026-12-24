@@ -9,11 +9,11 @@ import { Label } from '@tuturuuu/ui/label';
 import { IconPicker } from './icon-picker';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './single-line-select';
 import { toast } from '@tuturuuu/ui/sonner';
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import { FIELD_TYPES } from '../../domain/field-types';
 import { api } from '../api';
 import { useI18n } from '../i18n';
-import { fieldKey } from '../lib/field-keys';
+import { fieldKey } from '../../domain/field-keys';
 import { defaultIconName } from '../lib/dataset-icons';
 import { collectionsQuery } from '../queries';
 import type { Collection, Field, FieldType } from '../types';
@@ -47,6 +47,7 @@ export function DatasetDialog({
   onOpenChange,
   collection,
   template,
+  name,
   onCreated,
 }: {
   open: boolean;
@@ -54,19 +55,23 @@ export function DatasetDialog({
   /** The dataset to edit; a new one is created without it. */
   collection?: Collection;
   template?: DatasetTemplate;
+  /** What a new one is called to begin with. */
+  name?: string;
   onCreated?: (id: string) => void;
 }) {
+  const typed = useRef(false);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-        {open && <DatasetForm collection={collection} template={template} onDone={() => onOpenChange(false)} onCreated={onCreated} />}
+    <Dialog open={open} onOpenChange={(next) => { typed.current = false; onOpenChange(next); }}>
+      {/* A click beside the window by accident keeps what was typed. */}
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl" onInput={() => { typed.current = true; }} onInteractOutside={(event) => { if (typed.current) event.preventDefault(); }}>
+        {open && <DatasetForm collection={collection} template={template} name={name} onDone={() => { typed.current = false; onOpenChange(false); }} onCreated={onCreated} />}
       </DialogContent>
     </Dialog>
   );
 }
 
-function DatasetForm({ collection, template, onDone, onCreated }: {
-  collection?: Collection; template?: DatasetTemplate; onDone: () => void; onCreated?: (id: string) => void;
+function DatasetForm({ collection, template, name, onDone, onCreated }: {
+  collection?: Collection; template?: DatasetTemplate; name?: string; onDone: () => void; onCreated?: (id: string) => void;
 }) {
   const { t, errorMessage, collectionName } = useI18n();
   const collections = useQuery(collectionsQuery);
@@ -77,7 +82,7 @@ function DatasetForm({ collection, template, onDone, onCreated }: {
 
   const form = useForm({
     defaultValues: {
-      name: source?.name ?? '',
+      name: source?.name ?? name ?? '',
       icon: collection?.icon ?? null as string | null,
       fields: source ? source.fields.map((field) => ({ ...toDraft(field), key: collection ? field.key : undefined })) : [{ label: '', type: 'text', options: '', target: '' } as DraftField],
     },

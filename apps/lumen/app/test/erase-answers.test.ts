@@ -80,6 +80,18 @@ test('thinking kept with an answer goes when nothing else quotes the record, and
   expect(turns[1]!.activity).not.toHaveProperty('thinking');
 });
 
+test('the first message above an answer goes with the record, as it can repeat its words', async () => {
+  const { app, chats, research, stored, erase } = start();
+  const [record] = app.store.createRecords('default-notes', [{ title: 'Private plan', body: `The ${WORD} costs 40.` }]);
+  const chat = chats.create({ scope: { kind: 'all' } }).id;
+  await research(chat, 'standard');
+  app.db.query("UPDATE chat_turns SET activity = json_set(activity, '$.opening', ?)").run(`I will look at the ${WORD}.`);
+  expect(chats.turns(chat)[0]!.activity?.opening).toContain(WORD);
+  expect((await erase(record!.id)).plan.thoughts).toBe(1);
+  expect(stored()).not.toContain(WORD);
+  expect(chats.turns(chat)[0]).toMatchObject({ answer: 'It is open.' });
+});
+
 test('research plans from before the record stay', async () => {
   const { app, chats, research, erase } = start();
   app.store.createRecords('default-notes', [{ title: 'Garden', body: 'Roses' }]);

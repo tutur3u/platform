@@ -49,7 +49,7 @@ export function SettingsView({ tab, part, onTabChange, onClose }: {
       {tab === 'appearance' && <AppearanceSettings />}
       {tab === 'profile' && <ProfileView />}
       {tab === 'projects' && <ProjectSettings />}
-      {tab === 'insights' && <InsightsView part={part} selected={insightTab(part) ?? 'usage'} change={(next) => onTabChange('insights', next)} />}
+      {tab === 'insights' && <InsightsView part={part} selected={insightTab(part) ?? 'usage'} change={(next) => onTabChange('insights', next)} openLogs={() => onTabChange('logs')} openRetention={() => onTabChange('data', 'retention')} />}
       {tab === 'logs' && <HistoryView part={part} change={(next) => onTabChange('logs', next)} />}
       {tab === 'guide' && <GuideView part={part} />}
       {tab === 'about' && <AboutView part={part} />}

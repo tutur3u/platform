@@ -8,7 +8,7 @@ import { Button } from '@tuturuuu/ui/button';
 import { DateInput } from '../../components/date-input';
 import { Input } from '@tuturuuu/ui/input';
 import { toast } from '@tuturuuu/ui/sonner';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { EmptyState } from '../../components/empty-state';
 import { ErrorState } from '../../components/error-state';
 import { Gradually } from '../../components/gradually';
@@ -25,6 +25,7 @@ import { listPage, usePageContext } from '../../page-context';
 import { linksQuery, RECORD_PAGE, recordsQuery, useCreateRecords, useUpdateRecord } from '../../queries';
 import type { RecordData, StoredRecord } from '../../types';
 import { compare, due, localDay, move, priorities, priority, stage, stages, type Stage } from './model';
+import { settles } from '../../lib/list-motion';
 
 const collection = 'default-tasks';
 const dragType = 'application/x-lumen-task';
@@ -37,8 +38,10 @@ function Events({ id }: { id: string }) {
   return events?.length ? <p className="text-muted-foreground text-sm">{t('task.events')} · {events.map(link => link.record.title).join(', ')}</p> : null;
 }
 
-function Editor({ record, busy, save, cancel }: {
+function Editor({ record, busy, hint, save, cancel }: {
   record?: StoredRecord;
+  /** Stands under the fields until something else has to be said there, so nothing below moves. */
+  hint?: ReactNode;
   busy: boolean;
   /** What was changed, and the task it was changed from. */
   save: (data: RecordData, before?: StoredRecord) => Promise<boolean>;
@@ -85,7 +88,7 @@ function Editor({ record, busy, save, cancel }: {
     {(record || pending) && <RepeatFold value={repeat} day={date || undefined} onChange={setRepeat} />}
     <Button type="submit" disabled={busy || !title.trim()}>{record ? t('app.save') : t('task.add')}</Button>
     {(cancel || pending) && <Button type="button" variant="ghost" disabled={busy} onClick={cancel ?? clearDraft}>{t('app.cancel')}</Button>}
-    {!record && pending && <p role="status">{t('task.finish')}</p>}
+    {!record && pending ? <p role="status" className="mt-2 w-full">{t('task.finish')}</p> : hint}
   </form>;
 }
 
@@ -213,8 +216,8 @@ export function TasksView() {
       {total > 0 && <ViewSwitch label={t('daily.view')} value={board ? 'board' : 'list'} disabled={!!editing} onChange={(view) => setBoard(view === 'board')}
         options={[{ value: 'board', label: t('task.board') }, { value: 'list', label: t('task.list') }]} />}
     </header>
-    <Editor busy={busy || !!editing} save={data => persist(move(data, 'todo'))} />
-    {editing ? <p className="text-muted-foreground">{t('task.finish')}</p> : records.length > 0 && <p className="text-muted-foreground max-sm:hidden">{t('task.hint')}</p>}
+    <Editor busy={busy || !!editing} save={data => persist(move(data, 'todo'))}
+      hint={editing ? <p className="mt-2 w-full text-muted-foreground">{t('task.finish')}</p> : records.length > 0 && <p className="mt-2 w-full text-muted-foreground max-sm:hidden">{t('task.hint')}</p>} />
     <p role="status" className="sr-only">{notice}</p>
     {error && <p role="alert" className="text-destructive">{error}</p>}
     {records.length < total && <div className="flex items-center gap-2">{t('task.shown', { n: records.length, total })}
@@ -240,7 +243,7 @@ export function TasksView() {
             if (record) change(record, s);
           }}>
           <h2 className="mb-3 font-semibold">{t(`choice.${s}`)} <span className="text-muted-foreground tabular-nums">{rows.length}</span></h2>
-          {rows.length ? <ul className="space-y-2"><Gradually>{rows.map(card)}</Gradually></ul> : <p className="rounded-lg border border-dashed p-4 text-center text-muted-foreground">{t('task.noneHere')}</p>}
+          {rows.length ? <ul ref={settles} className="space-y-2"><Gradually>{rows.map(card)}</Gradually></ul> : <p className="rounded-lg border border-dashed p-4 text-center text-muted-foreground">{t('task.noneHere')}</p>}
         </section>;
       })}
     </div>}

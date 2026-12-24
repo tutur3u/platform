@@ -1,4 +1,5 @@
 import { enCloudIndex } from './en-cloud-index';
+import { enNew } from './en-new';
 import { enRecord } from './en-record';
 import { enErase } from './en-erase';
 import { enGuidance } from './en-guidance';
@@ -30,7 +31,9 @@ import { enActivity } from './en-activity';
 import { enLearning } from './en-learning';
 import { enChanges } from './en-changes';
 import { enConversation } from './en-conversation';
+import { enQuestions } from './en-questions';
 import { enReading } from './en-reading';
+import { enAgain } from './en-again';
 import { enFiles } from './en-files';
 import { enPreview } from './en-preview';
 import { enLiveTalk } from './en-live-talk';
@@ -57,11 +60,11 @@ import { enKeys } from './en-keys';
 import { enIcons } from './en-icons';
 import { enModels } from './en-models';
 import { enBenchmark } from './en-benchmark';
+import { enTransfer } from './en-transfer';
+import { enLogs } from './en-logs';
 
 export const en = {
-  ...enAbout,
-  ...enGuide,
-  ...enStart,
+  ...enAbout, ...enGuide, ...enStart,
   ...enSamples,
   ...enPacks,
   'changes.title': 'What’s new',
@@ -100,8 +103,9 @@ export const en = {
   ...enLearning,
   ...enChanges,
   ...enCloudIndex,
-  ...enConversation,
+  ...enConversation, ...enQuestions,
   ...enReading,
+  ...enAgain,
   ...enFiles,
   ...enPreview,
   ...enDictation,
@@ -114,6 +118,7 @@ export const en = {
   ...enIdentity,
   ...enProfile,
   ...enValues,
+  ...enNew,
   ...enRecord,
   ...enErase,
   ...enGuidance,
@@ -376,6 +381,10 @@ export const en = {
   'ask.scopeAll': 'Answers use the records in {name} and the records linked to them.',
   'ask.scopeAllProfile': 'Answers use the records in {name}, the records linked to them and My profile.',
   'ask.scopeBefore': 'If you choose a dataset, answers also use linked records in other datasets.',
+  'ask.scopeOnly': 'Answers use only the records in {name}.',
+  'ask.scopeBeforeOnly': 'If you choose a dataset, answers use only its records.',
+  'ask.includeLinked': 'Include linked records',
+  'ask.excludeLinked': 'Leave out linked records',
   'ask.scopeSent': 'What is used goes to {provider}, linked records too.',
   'ask.linkedUsed': 'Linked records are used too',
   'ask.linkedSent': 'Linked records are sent too',
@@ -492,59 +501,11 @@ export const en = {
   'data.everythingHint': 'One JSON file, without your keys and open suggestions.',
   'data.imported': 'Imported {records} in {collections}',
   'data.latestBackup': '{when} · {size} · {n} kept',
-  'data.noBackups': 'None yet. One is made before every upgrade.',
-  'transfer.title': 'Import a Lumen export',
-  'transfer.help': 'Nothing is added yet. Records you already have are not changed.',
-  'transfer.new': '{records}, in a new dataset',
-  'transfer.here': 'Already here',
-  'transfer.fields': 'New fields: {fields}',
-  'transfer.differs': 'Stays apart from {name}: the field “{field}” is different there.',
-  'transfer.refused': 'Stays apart from {name}: it holds records that would not be valid there.',
-  'transfer.twin': 'You already have {name}. This makes another dataset next to it.',
-  'transfer.twinSame': 'You already have {name}, with {n} of these records. This makes another dataset next to it.',
-  'transfer.facts': 'Facts left out, whole or in part: {n}. These records keep the facts they have here: {records}.',
-  'transfer.same': '{n} records look the same as ones you already have.',
-  'transfer.sameOne': '1 record looks the same as one you already have.',
-  'transfer.again': 'Add them again',
-  'transfer.againOne': 'Add it again',
-  'transfer.nothing': 'There are no new records in this file.',
-  'transfer.links': 'Direct links in this file that are not here, between records you already have: {n}. They are not added.',
-  'transfer.unread': 'This Lumen cannot read a part of the file, so it is left out: {parts}. Update Lumen first to import it too.',
-  'transfer.part.facts': 'facts',
-  'transfer.part.files': 'texts of long files',
+  'data.noBackups': 'None yet. Lumen makes one before an update that changes how your data is stored.',
+  ...enTransfer,
   'data.collections': '{n} datasets',
   'data.collectionsOne': '1 dataset',
-  'logs.title': 'Logs',
-  'logs.allLevels': 'All levels',
-  'logs.allSources': 'All sources',
-  'logs.clear': 'Clear',
-  'logs.clearTitle': 'Clear all logs?',
-  'logs.clearBody': 'Every log entry on this computer is deleted.',
-  'logs.cleared': 'Logs cleared',
-  'logs.copied': 'Copied {n} entries',
-  'logs.copyOne': 'Copy entry',
-  'logs.copyShown': 'Copy shown',
-  'logs.empty': 'Nothing logged with these filters.',
-  'logs.level': 'Level',
-  'logs.level.debug': 'Debug and up',
-  'logs.level.info': 'Info and up',
-  'logs.level.warn': 'Warnings and errors',
-  'logs.level.error': 'Errors only',
-  'logs.is.debug': 'Debug',
-  'logs.is.info': 'Info',
-  'logs.is.warn': 'Warning',
-  'logs.is.error': 'Error',
-  'logs.live': 'Live',
-  'logs.search': 'Search logs',
-  'logs.source': 'Source',
-  'logs.source.ai': 'AI calls',
-  'logs.source.app': 'App',
-  'logs.source.generation': 'Generation',
-  'logs.source.import': 'Import',
-  'logs.source.migration': 'Migrations',
-  'logs.source.server': 'Server',
-  'logs.source.sync': 'Sync',
-  'logs.source.upgrade': 'Upgrades',
+  ...enLogs,
   'settings.comfortable': 'Comfortable',
   'settings.compact': 'Compact',
   'settings.days': '{n} days',
@@ -580,6 +541,7 @@ export const en = {
   'shortcuts.records': 'In a dataset',
   'shortcuts.sidebar': 'Show or hide the sidebar',
   'shortcuts.chat': 'Open Chat',
+  'shortcuts.new': 'Add something new',
   'shortcuts.graphMove': 'Move between records',
   'shortcuts.graphOpen': 'Open the record',
   'shortcuts.graphView': 'Move the view',

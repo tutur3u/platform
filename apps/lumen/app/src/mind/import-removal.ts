@@ -1,13 +1,14 @@
 import { createHash } from 'node:crypto';
 import { basename, extname } from 'node:path';
 import { HistoryStore } from '../data/history';
-import type { LinkedRecord, LinkSpan } from '../db/links';
+import type { LinkedRecord, Span } from '../db/links';
 import type { Store } from '../db/store';
 import { LIMITS, type RecordData } from '../domain/fields';
 import { localDay } from '../guidance/facts';
 import { redactStoredText } from '../secrets/redact';
 import { linksOf } from './connections';
-import { topics } from './terms';
+import { foundIn, namesOf } from './file-topics';
+import { broughtBack } from './undo-note';
 
 /** What deleting the records of a source would do, counted now. */
 export interface RemovalPlan {
@@ -38,7 +39,7 @@ const FILE = 'r.id, f.path, f.text_hash AS textHash, f.mtime, s.name AS source, 
 const MADE = "(v.actor = 'import' AND v.kind != 'baseline' AND v.base_version IS NULL AND v.fields IS NOT NULL)";
 
 /** Whether every field still holds what reading this file writes. Then it is the same as untouched, whatever happened before. */
-function asRead(data: RecordData, file: FileOf) {
+function asRead(data: RecordData, file: FileOf, people: ReadonlySet<string>) {
   const { title, text, topics: about, source, path, modified, ...others } = data;
   const words = String(text ?? '');
   const same = (value: unknown, written: string) => String(value ?? '').trim() === written.trim();
@@ -46,13 +47,13 @@ function asRead(data: RecordData, file: FileOf) {
     && Object.values(others).every((value) => value === null || value === '' || value === false)
     // The text as it was read may have ended in a space that the record never had.
     && ['', ' ', '\n', '\n\n'].some((end) => hash(words + end) === file.textHash)
-    && same(about, topics(words).join(', '));
+    && foundIn(about, words, file.path, people);
 }
 
 /** Whether a person, or an app or model for them, changed this record after its file was read. What cannot be proven is theirs. */
-function edited(versions: readonly Version[], file: FileOf) {
+function edited(versions: readonly Version[], file: FileOf, people: ReadonlySet<string>) {
   if (file.reason === 'mind_edited') return true;
-  const untouched = () => asRead(JSON.parse(versions.findLast((version) => !version.deleted)?.data ?? '{}') as RecordData, file);
+  const untouched = () => asRead(JSON.parse(versions.findLast((version) => !version.deleted)?.data ?? '{}') as RecordData, file, people);
   let before: RecordData | undefined;
   for (const version of versions) {
     if (version.deleted) continue;
@@ -79,8 +80,9 @@ function editedOf(store: Store, files: readonly FileOf[]) {
       FROM record_versions WHERE record_id IN (SELECT value FROM json_each(?1)) GROUP BY record_id) g
     JOIN record_versions v ON v.id = g.first WHERE NOT g.other AND ${MADE}`)
     .all(JSON.stringify(files.map((file) => file.id))) as { id: string }[]).map((row) => row.id));
+  const people = namesOf(store)();
   const versions = store.db.query(`SELECT id, data, deleted, actor, ${MADE} AS made, fields IS NULL AND base_version IS NULL AS bare FROM record_versions v WHERE record_id = ? ORDER BY id`);
-  return new Set(files.filter((file) => file.reason === 'mind_edited' || (!plain.has(file.id) && edited(versions.all(file.id) as Version[], file))).map((file) => file.id));
+  return new Set(files.filter((file) => file.reason === 'mind_edited' || (!plain.has(file.id) && edited(versions.all(file.id) as Version[], file, people))).map((file) => file.id));
 }
 
 /**
@@ -108,12 +110,14 @@ function named(store: Store, ids: string) {
   return rows.filter((row) => theirs.has(row.id)).map((row) => row.target);
 }
 
-/** Every live record of a source, as one that goes or one that stays. */
-function sorted(store: Store, id: string) {
+/** Every live record of a source, or each of `only`, as one that goes or one that stays. */
+export function sorted(store: Store, id: string, only?: readonly string[]) {
   const files = store.db.query(`SELECT ${FILE} JOIN collections c ON c.id = r.collection_id
-    WHERE f.source_id = ? AND r.deleted = 0 AND c.deleted = 0 GROUP BY r.id ORDER BY f.path`).all(id) as FileOf[];
-  const ids = JSON.stringify(files.map((file) => file.id));
-  const kept = new Set([...touched(store, ids), ...named(store, ids), ...editedOf(store, files)]);
+    WHERE f.source_id = ? AND r.deleted = 0 AND c.deleted = 0 ${only ? 'AND f.record_id IN (SELECT value FROM json_each(?))' : ''} GROUP BY r.id ORDER BY f.path`)
+    .all(id, ...(only ? [JSON.stringify(only)] : [])) as FileOf[];
+  const all = files.map((file) => file.id);
+  const ids = JSON.stringify(all);
+  const kept = new Set([...touched(store, ids), ...named(store, ids), ...editedOf(store, files), ...broughtBack(store, id, all)]);
   return { goes: files.filter((file) => !kept.has(file.id)).map((file) => file.id), stays: files.filter((file) => kept.has(file.id)).map((file) => file.id) };
 }
 
@@ -129,7 +133,7 @@ export function planRemoval(store: Store, id: string, reading: boolean): Removal
 }
 
 /** Deletes them the way a person deletes records, so each can also be brought back by itself. Says which entries of the histories that wrote. */
-export function deleteAll(store: Store, ids: readonly string[]): { versions: number[]; links: LinkSpan } {
+export function deleteAll(store: Store, ids: readonly string[]): { versions: number[]; links: Span } {
   const history = new HistoryStore(store);
   const before = store.links.lastVersion();
   const versions: number[] = [];

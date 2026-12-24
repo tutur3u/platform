@@ -3,8 +3,8 @@ import { preferenceKey, readPreference, writePreference } from '../preferences';
 
 const KEY = 'lumen.conversation';
 
-/** Where a long message folds, in pixels; `full` never folds. */
-export const FOLD_HEIGHT = { compact: 240, comfortable: 440, full: undefined } as const;
+/** Where a long message folds, in pixels: `comfortable` at about a screen, so an answer that can be read at once stays open. `full` never folds. */
+export const FOLD_HEIGHT = { compact: 240, comfortable: 880, full: undefined } as const;
 export type LongReplies = keyof typeof FOLD_HEIGHT;
 export const TEXT_SIZES = ['default', 'large'] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];

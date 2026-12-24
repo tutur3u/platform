@@ -16,11 +16,13 @@ import { SourceIntake, useAddFiles } from '../../components/source-intake';
 import { explorerSummaryQuery } from '../../explorer-api';
 import { useI18n } from '../../i18n';
 import { SOURCE } from '../../lib/explorer-query';
+import { settles } from '../../lib/list-motion';
 import { useSearchPart } from '../../lib/list-state';
 import { sourcesQuery, useMindAction } from '../../mind-api';
 import { DisconnectSource } from './disconnect-source';
 import { ExplorerFrame } from './frame';
 import { ImportResultCard } from './import-result';
+import { ReadAgainLine } from './read-again';
 import { SectionHead } from './section-head';
 import type { SourcesSearch } from './search';
 import { Dot, FileStates } from './status';
@@ -44,16 +46,18 @@ export function SourcesView({ search }: { search: SourcesSearch }) {
     <ExplorerFrame tab="sources" collection={search.collection} search={search} intake={!search.input}>
       <div className="space-y-8">
       <ImportResultCard />
+      <ReadAgainLine />
       <section aria-label={t('ex.connected')} className="space-y-3">
         <SectionHead title={t('ex.connected')} />
-        {!query.error && <SourceIntake compact={!query.data || connected.length > 0} />}
+        {query.data && <SourceIntake compact={connected.length > 0} dataset={search.collection} />}
         <UnreadFiles />
         <SampleOffer />
-        {query.error ? <ErrorState error={query.error} onRetry={() => void query.refetch()} /> : !query.data ? <Skeleton className="h-44 w-full rounded-lg" /> : connected.length === 0
+        {query.error ? <ErrorState error={query.error} onRetry={() => void query.refetch()} /> : !query.data ? <Skeleton className="h-64 w-full rounded-lg" /> : connected.length === 0
           ? <p className="text-muted-foreground text-sm">{t('auto.emptyHint')}</p>
-          : <ul className="space-y-3">{connected.map((source) => <SourceCard key={source.id} source={source} records={summary?.sources[source.id]?.records} lastAt={summary?.sources[source.id]?.lastAt} />)}</ul>}
+          : <ul ref={settles} className="space-y-3">{connected.map((source) => <SourceCard key={source.id} source={source} records={summary?.sources[source.id]?.records} lastAt={summary?.sources[source.id]?.lastAt} />)}</ul>}
       </section>
-      <section ref={hand} aria-labelledby="explorer-by-hand" className="scroll-mt-4 space-y-3">
+      {/* How tall the part above is shows with its answer. Until then nothing stands below it that would have to move. */}
+      {(query.data || query.error) && <section ref={hand} aria-labelledby="explorer-by-hand" className="scroll-mt-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
             <h2 id="explorer-by-hand" className="font-semibold text-lg">{t('ex.byHand')}</h2>
@@ -61,9 +65,9 @@ export function SourcesView({ search }: { search: SourcesSearch }) {
           </div>
           {Boolean(summary?.byHand) && <SeeRecords id={BY_HAND} n={summary!.byHand} />}
         </div>
-        {uploads.length > 0 && <ul className="space-y-3">{uploads.map((source) => <SourceCard key={source.id} source={source} />)}</ul>}
+        {uploads.length > 0 && <ul ref={settles} className="space-y-3">{uploads.map((source) => <SourceCard key={source.id} source={source} />)}</ul>}
         <RawDataView others={!ready || uploads.length > 0 || summary!.byHand > 0} collection={search.collection} state={search.state} onCollection={(collection) => update({ collection })} onState={(state) => update({ state })} onOpen={(input) => update({ input }, true)} />
-      </section>
+      </section>}
       </div>
       <RawDetailDialog id={search.input} close={() => update({ input: undefined })} />
     </ExplorerFrame>
@@ -110,7 +114,7 @@ function SourceCard({ source, records, lastAt }: { source: Source; records?: num
         {Boolean(records) && <SeeRecords id={source.id} n={records!} />}
       </div>
       <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
-        {!upload && <Fact name={t('ex.lastRun')}>{source.scannedAt ? <DateText value={source.scannedAt} clock="minutes" /> : t('auto.unchecked')}{source.paused && ` · ${t(source.undone ? 'undo.state' : 'auto.phase.paused')}`}</Fact>}
+        {!upload && <Fact name={t('ex.lastRun')}>{source.scannedAt ? <DateText value={source.scannedAt} clock="minutes" /> : t('auto.unchecked')}{source.paused && ` · ${t(source.leaving ? 'undo.leaving' : source.undone ? 'undo.state' : 'auto.phase.paused')}`}</Fact>}
         {lastAt && <Fact name={t('ex.lastChange')}><DateText value={lastAt} clock="minutes" /></Fact>}
       </dl>
       {(source.error || failed + skipped + missing + source.cut > 0) && (

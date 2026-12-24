@@ -73,10 +73,10 @@ test('a restart asks one question, and going back leaves nothing behind for the 
   const root=fs.mkdtempSync(join(tmpdir(),'desktop-restart-'))
   const origin='http://127.0.0.1:50100'
   const win=new EventEmitter()
-  let losing=false,answer=0,relaunches=0
+  let losing=false,writing=false,answer=0,relaunches=0
   win.isDestroyed=()=>false
   win.setTitle=()=>{}
-  win.webContents={mainFrame:{url:origin+'/'},isDestroyed:()=>false,send(){},executeJavaScript:async()=>losing}
+  win.webContents={mainFrame:{url:origin+'/'},isDestroyed:()=>false,send(){},executeJavaScript:async code=>code.includes('lumenAnswering')?writing?'answer':'':losing?'text':''}
   const handlers=new Map(),asked=[],finished=[]
   const fake={app:{setName(){},getLocale:()=>'en',relaunch(){relaunches++}},ipcMain:{handle:(key,handler)=>handlers.set(key,handler)},
     Menu:{setApplicationMenu(){},buildFromTemplate:menu=>menu},Notification:class {static isSupported(){return false}},
@@ -92,10 +92,12 @@ test('a restart asks one question, and going back leaves nothing behind for the 
     losing=text
     assert.equal(await restart(),false)
   }
-  assert.deepEqual([asked,relaunches,finished],[['Restart this build?','Some text is not saved yet.'],0,[]])
+  writing=true
+  assert.equal(await restart(),false)
+  assert.deepEqual([asked,relaunches,finished],[['Restart this build?','Some text is not saved yet.','Some text is not saved yet, and Lumen is still writing an answer.'],0,[]])
   answer=1
   assert.equal(await restart(),true)
-  assert.deepEqual([asked.length,relaunches,finished],[3,1,[[0,false,true]]])
+  assert.deepEqual([asked.length,relaunches,finished],[4,1,[[0,false,true]]])
 })
 
 test('workshop requests receive fresh deadlines and respect service cancellation', async t=>{

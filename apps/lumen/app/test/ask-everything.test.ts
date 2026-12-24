@@ -142,5 +142,6 @@ test('a question gets the passages of long notes that answer it, not 40,000 char
   app.store.createRecords(old.collectionId, Array.from({ length: 12 }, (_, n) => ({ body: long(n, n === 7 ? 'The spare fuse of the Harbour lamp is in drawer 12.' : 'All fine.') })), 'import');
   const prompt = await ask('Where is the spare fuse of the Harbour lamp?');
   expect(prompt).toContain('drawer 12');
-  expect(prompt.length).toBeLessThan(25_500);
+  // Two of the rules for large models came later than the first limit, which was 25,500.
+  expect(prompt.length).toBeLessThan(26_000);
 });

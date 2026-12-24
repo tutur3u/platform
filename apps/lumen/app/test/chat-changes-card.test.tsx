@@ -14,7 +14,7 @@ const base: ChangeItem = {
   ops: [{ op: 'set', recordId: 'mai', fields: [{ key: 'organisation', before: 'Old Clinic', after: 'Harbour Clinic' }] }, { op: 'link', sourceId: 'mai', targetId: 'clinic', label: 'works at' }],
 };
 const WORKPLACE = 'Mai, Organisation: Harbour Clinic also connected with Harbour Clinic as "works at"';
-let state: ThreadChanges = { on: true, items: [], notes: {}, reading: [] };
+let state: ThreadChanges = { on: true, plans: [], items: [], notes: {}, reading: [] };
 const calls: { path: string; body: unknown }[] = [];
 let failure = '';
 const page = browserPage(async (url, init) => {
@@ -82,11 +82,11 @@ async function show(language: 'en' | 'vi' = 'en', fresh = true, known?: { data: 
   const app = createRoot(element as unknown as Element);
   app.render(<I18nProvider><query.QueryClientProvider client={client}><router.RouterProvider router={routes as never} /></query.QueryClientProvider></I18nProvider>);
   const button = (name: string) => [...element.querySelectorAll('button')].find((each) => (each.getAttribute('aria-label') ?? each.textContent) === name);
-  return { element, button, again: () => client.invalidateQueries({ queryKey: ['chat-changes'] }), text: () => element.querySelector('.change-area')?.textContent ?? '', close: async () => { app.unmount(); await rest(); client.clear(); } };
+  return { element, button, search: () => routes.state.location.search as object, again: () => client.invalidateQueries({ queryKey: ['chat-changes'] }), text: () => element.querySelector('.change-area')?.textContent ?? '', close: async () => { app.unmount(); await rest(); client.clear(); } };
 }
 
 test('a saved change says what it was and is, once, with Open and Undo', async () => {
-  state = { on: true, items: [base], notes: {}, reading: [] };
+  state = { on: true, plans: [], items: [base], notes: {}, reading: [] };
   const view = await show();
   try {
     await eventually(() => view.text().includes('Harbour Clinic'));
@@ -101,8 +101,20 @@ test('a saved change says what it was and is, once, with Open and Undo', async (
   } finally { await view.close(); }
 }, 60_000);
 
+test('a change that was saved without a press says so, in both languages, and one that was pressed does not', async () => {
+  for (const [language, line] of [['en', 'Saved right away, as you wrote it.'], ['vi', 'Đã lưu ngay, đúng như bạn viết.']] as const) for (const atOnce of [true, false]) {
+    state = { on: true, plans: [], items: [{ ...base, ...(atOnce && { atOnce }) }], notes: {}, reading: [] };
+    const view = await show(language);
+    try {
+      await eventually(() => view.text().includes('Harbour Clinic'));
+      expect(view.text().includes(line)).toBe(atOnce);
+      expect(view.element.querySelectorAll('.change-area button').length).toBeGreaterThan(1);
+    } finally { await view.close(); }
+  }
+}, 60_000);
+
 test('an undo that is refused says why and leaves the change as saved', async () => {
-  state = { on: true, items: [base], notes: {}, reading: [] };
+  state = { on: true, plans: [], items: [base], notes: {}, reading: [] };
   failure = 'chat_change_changed';
   const view = await show();
   try {
@@ -115,7 +127,7 @@ test('an undo that is refused says why and leaves the change as saved', async ()
 }, 60_000);
 
 test('a card shows the change, what to look at and Save, and is never worded as done', async () => {
-  state = { on: true, reading: [], notes: {}, items: [{ ...base, status: 'open', reason: 'unsure', ops: [{ op: 'create', collectionId: tasks.id, data: { title: 'Call the dentist', due_date: '2026-12-25' } }], records: {}, open: null }] };
+  state = { on: true, plans: [], reading: [], notes: {}, items: [{ ...base, status: 'open', reason: 'unsure', ops: [{ op: 'create', collectionId: tasks.id, data: { title: 'Call the dentist', due_date: '2026-12-25' } }], records: {}, open: null }] };
   const view = await show();
   try {
     await eventually(() => view.text().includes('dentist'));
@@ -132,7 +144,7 @@ test('a card shows the change, what to look at and Save, and is never worded as 
 
 test('two people of one name are told apart with what each says now, and the pick is sent', async () => {
   const other = { ...mai, id: 'other', title: 'Mai Le' };
-  state = { on: true, reading: [], notes: {}, items: [{ ...base, status: 'open', ask: { name: 'Mai', options: ['mai', 'other'], before: { mai: { phone: null }, other: { phone: '0999 888 777' } } }, records: { mai, other, clinic }, hints: { mai: 'City Lab', other: '' },
+  state = { on: true, plans: [], reading: [], notes: {}, items: [{ ...base, status: 'open', ask: { name: 'Mai', options: ['mai', 'other'], before: { mai: { phone: null }, other: { phone: '0999 888 777' } } }, records: { mai, other, clinic }, hints: { mai: 'City Lab', other: '' },
     ops: [{ op: 'set', recordId: '?', fields: [{ key: 'phone', before: null, after: '0903 123 456' }] }] }] };
   const view = await show('vi');
   try {
@@ -148,7 +160,7 @@ test('two people of one name are told apart with what each says now, and the pic
 
 test('several changes stand in one card, each with its own Save, and one press saves the rest', async () => {
   const open = (id: string, after: string, extra: Partial<ChangeItem> = {}): ChangeItem => ({ ...base, id, status: 'open', ops: [{ op: 'set', recordId: 'mai', fields: [{ key: 'phone', before: '0999', after }] }], ...extra });
-  state = { on: true, reading: [], notes: {}, items: [open('one', '0901'), open('two', '0902', { reason: 'unsure' }), open('three', '0903'), open('four', '0904', { stale: true })] };
+  state = { on: true, plans: [], reading: [], notes: {}, items: [open('one', '0901'), open('two', '0902', { reason: 'unsure' }), open('three', '0903'), open('four', '0904', { stale: true })] };
   const view = await show();
   try {
     await eventually(() => view.text().includes('Save these 3 changes?'));
@@ -176,7 +188,7 @@ test('several changes stand in one card, each with its own Save, and one press s
 
 test('a day that can be two has one button for each, written out, and no Save of its own', async () => {
   const option = (start: string, end: string) => [{ key: 'start_date', before: '2027-01-08', after: start }, { key: 'end_date', before: '2027-01-10', after: end }];
-  state = { on: true, reading: [], notes: {}, items: [{ ...base, id: 'two', status: 'open', ops: [{ op: 'set', recordId: 'mai', fields: [{ key: 'phone', before: '0999', after: '0901' }] }] }, { ...base, status: 'open', records: { fair: { id: 'fair', collectionId: events.id, title: 'Winter fair' } }, fields: { [events.id]: events.fields },
+  state = { on: true, plans: [], reading: [], notes: {}, items: [{ ...base, id: 'two', status: 'open', ops: [{ op: 'set', recordId: 'mai', fields: [{ key: 'phone', before: '0999', after: '0901' }] }] }, { ...base, status: 'open', records: { fair: { id: 'fair', collectionId: events.id, title: 'Winter fair' } }, fields: { [events.id]: events.fields },
     ops: [{ op: 'set', recordId: 'fair', fields: [{ key: 'start_date', before: '2027-01-08', after: null }] }], days: { said: '02/03/2027', options: [option('2027-02-03', '2027-02-05'), option('2027-03-02', '2027-03-04')] } }] };
   const view = await show();
   try {
@@ -198,7 +210,7 @@ test('a card that waits says that the answer above saves nothing, once and only 
   const line = 'The answer above cannot save anything, whatever it says.';
   const open = (id: string, extra: Partial<ChangeItem> = {}): ChangeItem => ({ ...base, id, status: 'open', ops: [{ op: 'set', recordId: 'mai', fields: [{ key: 'phone', before: '0999', after: id }] }], ...extra });
   for (const [items, times, claim] of [[[open('one'), open('two')], 1, false], [[open('one', { stale: true })], 0, true], [[base], 0, false], [[], 0, true]] as const) {
-    state = { on: true, reading: [], notes: claim || items.length > 1 ? { turn: 'claim' } : {}, items: [...items] };
+    state = { on: true, plans: [], reading: [], notes: claim || items.length > 1 ? { turn: 'claim' } : {}, items: [...items] };
     const view = await show();
     try {
       await eventually(() => Boolean(view.element.querySelector('[data-chat-changes]')) && (items.length > 0 || view.text().includes('whatever the answer says')));
@@ -211,7 +223,7 @@ test('a card that waits says that the answer above saves nothing, once and only 
 
 test('the former employer, notes and an earlier version of the message each have their line', async () => {
   const old = { id: 'link', updatedAt: 1, label: 'works at', record: { id: 'old', collectionId: 'places', title: 'Old Clinic' }, ended: false };
-  state = { on: true, reading: [], notes: { turn: 'claim' }, items: [{ ...base, old: [old] }, { ...base, id: 'two', turnId: 'earlier' }, { ...base, id: 'three', turnId: 'elsewhere' }] };
+  state = { on: true, plans: [], reading: [], notes: { turn: 'claim' }, items: [{ ...base, old: [old] }, { ...base, id: 'two', turnId: 'earlier' }, { ...base, id: 'three', turnId: 'elsewhere' }] };
   const view = await show('en', false);
   try {
     await eventually(() => view.text().includes('still connected'));
@@ -227,16 +239,29 @@ test('the former employer, notes and an earlier version of the message each have
   } finally { await view.close(); }
 }, 60_000);
 
+test('a message that the cost limit kept from being checked has one line, with the way to the limit', async () => {
+  for (const [language, line, open] of [['en', 'Not checked for changes because of the cost limit per day.', 'Open the limit'], ['vi', 'Chưa kiểm tra thay đổi vì giới hạn chi phí mỗi ngày.', 'Mở giới hạn']] as const) {
+    state = { on: true, plans: [], reading: [], notes: { turn: 'limit' }, items: [] };
+    const view = await show(language);
+    try {
+      await eventually(() => view.text().includes(line));
+      view.button(open)!.click();
+      await eventually(() => 'settingsTab' in view.search());
+      expect(view.search()).toEqual({ settingsTab: 'autopilot' });
+    } finally { await view.close(); }
+  }
+}, 60_000);
+
 test('the card of a new answer comes although the chat was read a moment before', async () => {
-  state = { on: true, items: [base], notes: {}, reading: [] };
+  state = { on: true, plans: [], items: [base], notes: {}, reading: [] };
   const now = Date.now();
-  const view = await show('en', true, { data: { on: true, items: [], notes: {}, reading: [] }, at: now - 2000, answered: now - 1000 });
+  const view = await show('en', true, { data: { on: true, plans: [], items: [], notes: {}, reading: [] }, at: now - 2000, answered: now - 1000 });
   try { await eventually(() => view.text().includes('Harbour Clinic')); } finally { await view.close(); }
 }, 60_000);
 
 test('a card that another window changed is not saved by a second Enter, and a refused press says why', async () => {
   const add: ChangeItem = { ...base, status: 'open', records: {}, open: null, ops: [{ op: 'create', collectionId: contacts.id, data: { name: 'Hoa', phone: '0903 123 456' } }] };
-  state = { on: true, reading: [], notes: {}, items: [add] };
+  state = { on: true, plans: [], reading: [], notes: {}, items: [add] };
   const view = await show();
   const count = calls.length;
   try {
@@ -259,7 +284,7 @@ test('a card that another window changed is not saved by a second Enter, and a r
 
 test('a card that another window changes takes the focus from its own button and leaves it on every other one', async () => {
   const open = (id: string, after: string): ChangeItem => ({ ...base, id, status: 'open', ops: [{ op: 'set', recordId: 'mai', fields: [{ key: 'phone', before: '0999', after }] }] });
-  state = { on: true, reading: [], notes: {}, items: [open('one', '0901'), open('two', '0902')] };
+  state = { on: true, plans: [], reading: [], notes: {}, items: [open('one', '0901'), open('two', '0902')] };
   const view = await show();
   const holds = () => page.document.activeElement?.closest('[data-change-item]')?.getAttribute('data-change-item');
   try {
@@ -278,7 +303,7 @@ test('a card that another window changes takes the focus from its own button and
 
 test('the second click of a double click and one that comes while the cards move press nothing', async () => {
   const open = (id: string, after: string): ChangeItem => ({ ...base, id, status: 'open', ops: [{ op: 'set', recordId: 'mai', fields: [{ key: 'phone', before: '0999', after }] }] });
-  state = { on: true, reading: [], notes: {}, items: [open('one', '0901'), open('two', '0902'), open('three', '0903')] };
+  state = { on: true, plans: [], reading: [], notes: {}, items: [open('one', '0901'), open('two', '0902'), open('three', '0903')] };
   const view = await show();
   const click = (name: string, detail: number) => { const event = new page.window.Event('click', { bubbles: true, cancelable: true }); Object.assign(event, { detail }); view.button(name)!.dispatchEvent(event as unknown as Event); };
   const count = calls.length;
@@ -301,7 +326,7 @@ test('the second click of a double click and one that comes while the cards move
 
 test('everything that Save writes is on the card: yes and no, the connection to a workplace and the next day of a repeating task', async () => {
   const members = { ...contacts, id: 'members', fields: [{ key: 'name', label: 'Name', type: 'text' as const }, { key: 'newsletter', label: 'Newsletter', type: 'boolean' as const }, { key: 'paid', label: 'Paid', type: 'boolean' as const }] };
-  state = { on: true, reading: [], notes: {}, items: [
+  state = { on: true, plans: [], reading: [], notes: {}, items: [
     { ...base, id: 'one', status: 'open', fields: { members: members.fields }, records: {}, open: null, ops: [{ op: 'create', collectionId: 'members', data: { name: 'Desk', newsletter: true, paid: false } }] },
     { ...base, id: 'two', status: 'open', records: { clinic: { ...clinic, title: 'Harbour Clinic' } }, open: null, ops: [{ op: 'create', collectionId: contacts.id, data: { name: 'Hoa', organisation: 'Harbour Clinic' } }, { op: 'link', sourceId: '?', targetId: 'clinic', label: 'works at' }] },
     { ...base, id: 'three', status: 'open', repeats: true, records: { task: { id: 'task', collectionId: tasks.id, title: 'Water plants' } }, ops: [{ op: 'set', recordId: 'task', fields: [{ key: 'done', before: false, after: true }] }] },
@@ -323,7 +348,7 @@ test('people of one name are never two buttons with the same words, and everybod
   const item: ChangeItem = { ...base, status: 'open', ask: { name: 'Lan', options: ids, before: {}, more: 3, others: ['other', 'gone'] }, records: Object.fromEntries([...lan, ...others].map((each) => [each.id, each])),
     // The first says something of its own. The last two were added in the same moment.
     hints: { lan0: 'City Lab' }, added: Object.fromEntries(ids.map((id, index) => [id, 1_766_000_000_000 + Math.min(index, 6) * 90_000])), ops: [{ op: 'set', recordId: '?', fields: [{ key: 'phone', before: null, after: '0903 123 456' }] }] };
-  state = { on: true, reading: [], notes: {}, items: [item] };
+  state = { on: true, plans: [], reading: [], notes: {}, items: [item] };
   const view = await show();
   try {
     await eventually(() => view.text().includes('Which Lan do you mean?'));

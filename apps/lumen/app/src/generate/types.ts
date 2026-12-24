@@ -1,8 +1,11 @@
+import type { JSONValue } from 'ai';
 import type { ThinkingKind } from '../chat/types';
 import type { Field, RecordData } from '../domain/fields';
+import { LumenError } from '../errors';
 import type { ContextRoom } from '../local-ai/context-room';
+import type { LookupTool } from '../lookups/types';
 import type { KeyUse } from '../secrets/key-reads';
-import type { ReportUsage } from './ai-logging';
+import type { ReportUsage, TokenUsage } from './ai-logging';
 
 /** The most characters of records sent with a question, unless the model has its own limit. */
 export const ASK_CHARS = 40_000;
@@ -23,6 +26,8 @@ export interface GenerateInput {
   signal: AbortSignal;
   /** Called right before sending, after any wait. It stops the request by throwing. */
   still?: () => void;
+  /** Called when the request found no connection, so that nothing left after all. Not once an earlier try of it had left. */
+  unsent?: () => void;
   onUsage?: ReportUsage;
   /** What day it is, for a request such as "tasks for next week". */
   today?: string;
@@ -33,8 +38,13 @@ export interface GenerateInput {
 /** A named JSON schema. The instructions still describe it, for models that never see the schema. */
 export interface ReplyFormat { name: string; schema: Record<string, unknown> }
 
-/** A small copy of a picture, without anything a camera wrote into it. */
-export interface ModelPicture { mime: 'image/jpeg' | 'image/png'; data: Uint8Array }
+/** A small copy of a picture, without anything a camera wrote into it, or a PDF as it is. `tokens`: about what it takes of the model's window, when that is known. */
+export interface ModelPicture { mime: 'image/jpeg' | 'image/png' | 'application/pdf' | `audio/${string}` | `video/${string}`; data: Uint8Array; tokens?: number }
+
+/** The maker turned down a request that held a file, before a word of an answer. It is not sent again with the file. */
+export class FileRefused extends LumenError {
+  constructor(status: number) { super('provider_rejected', 502, `HTTP ${status}`); }
+}
 
 /** A conversation for a plain text answer. */
 export interface TextInput {
@@ -49,8 +59,18 @@ export interface TextInput {
   signal: AbortSignal;
   /** Called right before sending, after any wait. It stops the request by throwing. */
   still?: () => void;
+  /** Called when the request found no connection, so that nothing left after all. Not once an earlier try of it had left. */
+  unsent?: () => void;
   onUsage?: ReportUsage;
   onDelta?: (text: string) => void;
+  /** What the model may look up before it answers. `call` gives an answer to every call, also to a wrong one, and throws only to stop. */
+  lookups?: { tools: readonly LookupTool[]; /** Requests that may ask for lookups. One more follows, which has to answer. */ rounds: number; call(name: string, input: unknown): Promise<JSONValue>;
+    /** What `system` says about them, for a model that refuses them and is asked once more without. */
+    rules?: string;
+    /** After each request that left, also one that failed: what it used. Prices can rise with the size of a request, so each is counted by itself. */
+    onRequest?(used: TokenUsage, metrics: { durationMs: number; errorCode?: string }): void };
+  /** The words so far were not the answer: a lookup comes first. */
+  onAgain?: () => void;
   /** The model produced its first token, visible or not. */
   onStart?: () => void;
   onSummary?: (text: string, reasoningTokens?: number) => void;
@@ -61,6 +81,8 @@ export interface TextInput {
   moreRoom?: boolean;
   /** Little thinking is enough. A local server follows the person's own setting instead. */
   effort?: 'low';
+  /** A person waits for it, so also a model whose thinking costs little is asked for less of it. */
+  quick?: boolean;
   /** A program reads the reply, so half of it is a failure. */
   whole?: boolean;
   /** The JSON the reply must be. A local server holds the model to it, where a small one could lose the format. */

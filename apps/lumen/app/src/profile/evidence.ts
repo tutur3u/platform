@@ -5,6 +5,7 @@ import { REPEAT } from '../domain/repeat';
 import { finished } from '../guidance/facts';
 import { dayOf } from '../ui/lib/dates';
 import { CONTACTS } from '../mind/types';
+import { isOffered } from '../questions/behind';
 import { excerpt, line } from '../review/records';
 import { connected, linkedByHand, recordDate } from './connected';
 import { reaches, withoutContactDetails } from './contact-details';
@@ -192,12 +193,12 @@ function memories({ store, field, options, now, organization }: Input): Evidence
     { source: { key: `memory:${id}`, kind: 'memory', title, date: at }, dataset: 'saved memory', text: readText(body, READ.text, organization?.names) }));
 }
 
-/** What the person asked, one entry per chat, and only with their permission. Answers, chats about chosen records and what was copied from another chat stay out. */
+/** What the person asked, one entry per chat, and only with their permission. Answers, chats about chosen records, questions that Lumen offered and what was copied from another chat stay out. */
 function chats({ store, field, options, now, organization }: Input): Evidence[] {
   if (!options.chats) return [];
   const left = new Set(options.sources);
   const rows = store.db.query(`SELECT t.id, t.title, max(c.created_at) AS at, json_group_array(c.question) AS questions FROM chat_turns c JOIN chat_threads t ON t.id = c.thread_id
-    WHERE c.receipt_for IS NULL AND c.question != '' AND NOT ${isCopy('c')} AND json_extract(t.scope, '$.kind') = 'all' AND c.created_at >= ?
+    WHERE c.receipt_for IS NULL AND c.question != '' AND NOT ${isCopy('c')} AND NOT ${isOffered('c')} AND json_extract(t.scope, '$.kind') = 'all' AND c.created_at >= ?
     GROUP BY t.id ORDER BY at DESC LIMIT 60`).all(field === 'focus' ? now - READ.recent * DAY : 0) as { id: string; title: string; at: number; questions: string }[];
   return rows.filter(({ id }) => !left.has(`chat:${id}`)).flatMap(({ id, title, at, questions }) => {
     // Of a chat about several things, only what names the organization is about it.

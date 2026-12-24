@@ -26,6 +26,7 @@ import { Fact, Facts, IconButton } from './icon-fact';
 import { Loading } from './loading';
 import { SettingsSection } from './settings-section';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './single-line-menu';
+import { settles } from '../lib/list-motion';
 
 /** Shorter lists are read faster than searched. */
 const FEW = 8;
@@ -71,13 +72,13 @@ export function DatasetsSettings() {
           {add}
           <Button size="sm" variant="outline" onClick={() => guide.setup(true)}><Shapes aria-hidden="true" />{t('datasets.example')}</Button>
         </div>
-      </div> : shown.length ? <ul className="model-rows">{shown.map(row)}</ul>
+      </div> : shown.length ? <ul ref={settles} className="model-rows">{shown.map(row)}</ul>
         : <p role="status" className="p-4 text-center text-muted-foreground text-sm md:px-5">{t('studio.noMatch')}</p>}
     </SettingsSection>
     <SettingsSection id="datasets-built-in" title={t('datasets.builtIn')} description={t('datasets.builtInHint')} action={
       mine.length > 0 && <Button size="sm" variant="outline" onClick={() => guide.setup(true)}><Shapes aria-hidden="true" />{t('datasets.example')}</Button>
     }>
-      <ul className="model-rows">{collections.data.filter((item) => !own(item)).map(row)}</ul>
+      <ul ref={settles} className="model-rows">{collections.data.filter((item) => !own(item)).map(row)}</ul>
     </SettingsSection>
     {editing && <DatasetDialog collection={editing} open onOpenChange={(open) => { if (!open) setEditing(undefined); }} />}
     <DatasetDialog open={creating} onOpenChange={setCreating} />

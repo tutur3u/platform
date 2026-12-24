@@ -1,6 +1,8 @@
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, setSystemTime, test } from 'bun:test';
 import { openApp } from '../src/app';
 import { databasePath } from '../src/paths';
+import { Eraser } from '../src/data/erase';
+import { RawStore } from '../src/data/raw-store';
 import { openDatabase } from '../src/db/database';
 import { Store } from '../src/db/store';
 import { EmbeddingService } from '../src/embeddings/service';
@@ -26,11 +28,13 @@ const work = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, re
   signal.addEventListener('abort', stop, { once: true });
 });
 
-/** A pretend Ollama. `sent` has the records of every request, finished or not. */
-function server(reply: Reply = vectors) {
+/** A pretend Ollama. `sent` has the records of every request, finished or not, and `shown` where it was asked about the model. */
+function server(reply: Reply = vectors, show = () => Response.json({ capabilities: ['embedding'] })) {
   const sent: string[][] = [];
-  const pretend = { sent, reply };
-  const fetch: Fetch = async (_url, init) => {
+  const shown: string[] = [];
+  const pretend = { sent, shown, reply, show };
+  const fetch: Fetch = async (url, init) => {
+    if (String(url).endsWith('/api/show')) { shown.push(String(url)); return pretend.show(); }
     const { input } = JSON.parse(String(init?.body)) as { input: string[] };
     sent.push(input);
     return pretend.reply(input, init!.signal!);
@@ -260,4 +264,138 @@ test('a question says which search ran and how much was ready', async () => {
   setSettings(store, { 'embeddings.provider': 'off' });
   expect(await ask()).toMatchObject({ used: 'words', reason: 'embeddings_off' });
   expect(seen).toHaveLength(5);
+});
+
+/** A name in Ollama can stand for a model on its servers. Only Ollama itself knows. */
+const away = () => Response.json({ remote_host: 'https://ollama.com:443', remote_model: 'large-embed' });
+
+test('a model that Ollama passes on to another computer gets no record, by itself or when a person asks for it', async () => {
+  const model = server(vectors, away);
+  const { service, add } = fresh(model);
+  add(3);
+  await expect(service.index(null)).rejects.toMatchObject({ code: 'embeddings_passed_on' });
+  service.start();
+  const status = await until(service, ({ retryAt }) => retryAt !== undefined);
+  expect(status).toMatchObject({ state: 'unavailable', reason: 'embeddings_passed_on', ready: 0, total: 3 });
+  expect(model.shown.length).toBeGreaterThan(1);
+  expect(model.sent).toEqual([]);
+  // The name stands for a model on this computer again.
+  model.show = () => Response.json({ capabilities: ['embedding'] });
+  await until(service, complete(3));
+});
+
+test('a name that Ollama keeps for its own servers gets nothing, also when an index was made with it before', async () => {
+  for (const name of ['large-embed:cloud', 'large-embed-cloud']) {
+    const model = server();
+    const { service, store, add } = fresh(model);
+    const [first] = add(3);
+    await service.index(null);
+    store.db.query('UPDATE embeddings SET model = ?').run(name);
+    setSettings(store, { 'embeddings.model': name });
+    store.updateRecord(first!.id, { title: 'Edited since' });
+    const [sent, shown] = [model.sent.length, model.shown.length];
+    await expect(service.index(null)).rejects.toMatchObject({ code: 'embeddings_passed_on' });
+    service.start();
+    const searches: QuestionSearch[] = [];
+    await service.rankQuestion('Where is it?', NOTE, 5, undefined, undefined, undefined, (search) => searches.push(search));
+    expect(searches).toEqual([{ used: 'words', ready: 2, total: 3, reason: 'embeddings_passed_on' }]);
+    await Bun.sleep(100);
+    expect(service.status()).toMatchObject({ state: 'unavailable', reason: 'embeddings_passed_on', ready: 2, total: 3 });
+    // Ollama would pass on the question about the model too.
+    expect([model.sent.length, model.shown.length]).toEqual([sent, shown]);
+  }
+});
+
+test('what changes while Ollama is asked where the model runs still counts', async () => {
+  for (const change of ['deleted for good', 'off', 'another address'] as const) for (const asks of ['a person', 'the background', 'a question'] as const) {
+    if (change === 'deleted for good' && asks === 'a question') continue;
+    const model = server();
+    const { home, service, store, add } = fresh(model);
+    const [first] = add(2);
+    if (asks === 'a question') await service.index(null);
+    model.sent.length = 0;
+    let done = false;
+    model.show = () => {
+      if (!done) {
+        done = true;
+        if (change === 'off') setSettings(store, { 'embeddings.provider': 'off' });
+        else if (change === 'another address') store.setSetting('local.ollama.baseURL', 'http://127.0.0.1:32512/v1');
+        else {
+          const eraser = new Eraser(home, store, new RawStore(home, store));
+          eraser.erase(first!.id, { token: eraser.plan(first!.id).token, chats: [], backup: false });
+        }
+      }
+      return Response.json({ capabilities: ['embedding'] });
+    };
+    if (asks === 'the background') {
+      service.start();
+      if (change === 'off') await until(service, ({ state }) => state === 'off' && done);
+      else await until(service, complete(change === 'another address' ? 2 : 1));
+    } else if (asks === 'a person') await service.index(null).catch(() => {});
+    else {
+      const searches: QuestionSearch[] = [];
+      await service.rankQuestion('Where is it?', NOTE, 5, undefined, undefined, undefined, (search) => searches.push(search));
+      expect(searches).toMatchObject([{ used: 'words', reason: change === 'off' ? 'embeddings_off' : 'embeddings_not_ready' }]);
+    }
+    expect(done).toBe(true);
+    const sent = JSON.stringify(model.sent);
+    if (change === 'deleted for good') expect([change, asks, sent.includes('Record 0')]).toEqual([change, asks, false]);
+    // The background goes on by itself at the new address.
+    else if (!(change === 'another address' && asks === 'the background')) expect([change, asks, sent]).toEqual([change, asks, '[]']);
+  }
+});
+
+test('Settings says why questions use words only until the model has answered again', async () => {
+  const model = server();
+  const { service, add } = fresh(model);
+  add(3);
+  await service.index(null);
+  model.show = away;
+  const ask = () => service.rankQuestion('Where is it?', NOTE, 5);
+  cleanup.push(() => setSystemTime());
+  await ask();
+  setSystemTime(Date.now() + 60_000);
+  expect(service.status()).toMatchObject({ state: 'unavailable', reason: 'embeddings_passed_on', ready: 3, total: 3 });
+  model.show = () => Response.json({ capabilities: ['embedding'] });
+  expect(await ask()).toHaveLength(3);
+  expect(service.status()).toMatchObject({ state: 'ready', ready: 3, total: 3 });
+});
+
+test('it gets no question either when its name went to such a model after the index was made', async () => {
+  const model = server();
+  const { service, add } = fresh(model);
+  add(3);
+  await service.index(null);
+  const before = model.sent.length;
+  model.show = away;
+  const searches: QuestionSearch[] = [];
+  expect(await service.rankQuestion('Where is it?', NOTE, 5, undefined, undefined, undefined, (search) => searches.push(search))).toEqual([]);
+  expect(searches).toMatchObject([{ used: 'words', reason: 'embeddings_passed_on' }]);
+  expect(model.sent).toHaveLength(before);
+});
+
+test('Ollama is asked at the address that gets the records, and without an answer nothing is sent', async () => {
+  const model = server(vectors, () => new Response('', { status: 503 }));
+  const { service, add, store } = fresh(model);
+  store.setSetting('local.ollama.baseURL', 'http://127.0.0.1:32512/prefix/v1');
+  add(1);
+  await expect(service.index(null)).rejects.toMatchObject({ code: 'embeddings_unavailable' });
+  expect(model.shown).toEqual(['http://127.0.0.1:32512/prefix/api/show']);
+  expect(model.sent).toEqual([]);
+});
+
+test('only a clear answer about the model lets records go', async () => {
+  const odd = [...[302, 400, 401, 403, 405, 429].map((status) => () => new Response('{}', { status })), () => new Response('Hello'), () => new Response(''), () => Response.json([])];
+  for (const show of odd) {
+    const model = server(vectors, show);
+    const { service, add } = fresh(model);
+    add(1);
+    await expect(service.index(null)).rejects.toMatchObject({ code: 'embeddings_unavailable' });
+    expect(model.sent).toEqual([]);
+  }
+  // It does not know the model or the question, and says so to the records as well.
+  const model = server(vectors, () => new Response('', { status: 404 }));
+  const { service, add } = fresh(model);
+  add(1);
+  expect(await service.index(null)).toMatchObject({ indexed: 1 });
 });

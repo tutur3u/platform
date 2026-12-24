@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { FolderPlus, FileArchive, Upload } from '@tuturuuu/icons/lucide';
+import { FolderPlus, MessageSquarePlus, MoreHorizontal, Upload } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { Progress } from '@tuturuuu/ui/progress';
 import { toast } from '@tuturuuu/ui/sonner';
@@ -11,15 +11,21 @@ import { api, ApiError } from '../api';
 import { useI18n } from '../i18n';
 import { type Added, addGroups, stopAdding, useAdding } from '../lib/adding-files';
 import { type Dropped, droppedItems } from '../lib/dropped-items';
+import type { Source } from '../../mind/types';
 import { sourcesQuery, useMindAction, useMindChanged } from '../mind-api';
+import { addWithChat } from '../window-chat';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './single-line-menu';
 
 /** Named one by one up to here. */
 const FEW = 3;
 /** As many places as one request takes. */
 const AT_ONCE = 50;
 
+type Opened = (added: string[], /** The same ones, with their names. */ sources: Source[]) => void;
+const newOnes = ({ added, sources = [] }: Connected) => sources.filter(({ id }) => added.includes(id));
+
 /** What became of folders and zips that were chosen together. */
-interface Connected { cancelled?: boolean; added: string[]; refused: { name: string; reason: string }[]; already: number }
+interface Connected { cancelled?: boolean; sources?: Source[]; added: string[]; refused: { name: string; reason: string }[]; already: number }
 
 /** Says which of several could not be connected and why, and which were there before. */
 function useSayConnected() {
@@ -41,9 +47,9 @@ export function usePickSource() {
   return {
     busy: action.isPending, typing, setTyping, together,
     /** Folders, and zips too where one window can offer both. */
-    pick: (kind: 'folder' | 'zip', connected?: (added: string[]) => void) => action.mutate({ path: 'sources/pick', body: together
+    pick: (kind: 'folder' | 'zip', connected?: Opened) => action.mutate({ path: 'sources/pick', body: together
       ? { kind: 'any', prompt: t('many.pick'), button: t('many.pickDo') } : { kind, prompt: t(kind === 'folder' ? 'auto.pickFolder' : 'auto.pickZip') } }, {
-      onSuccess: (reply) => { const result = reply as Connected; if (result.cancelled) return; say(result); if (result.added.length || result.already) connected?.(result.added); },
+      onSuccess: (reply) => { const result = reply as Connected; if (result.cancelled) return; say(result); if (result.added.length || result.already) connected?.(result.added, newOnes(result)); },
       onError: (error) => { if (error instanceof ApiError && error.code === 'mind_no_picker') setTyping(true); },
     }),
   };
@@ -82,7 +88,7 @@ export function useTakeDropped() {
   const connected = useSayConnected();
   const said = useSayAdded();
   const changed = useMindChanged();
-  return async (dropped: Promise<Dropped>, opened?: (added: string[]) => void) => {
+  return async (dropped: Promise<Dropped>, opened?: Opened) => {
     try {
       const { paths, groups } = await dropped;
       for (const { name = t('many.files'), over, files } of groups) {
@@ -91,15 +97,17 @@ export function useTakeDropped() {
       }
       if (paths.length) {
         const result: Connected = { added: [], refused: [], already: 0 };
+        const sources: Source[] = [];
         for (let at = 0; at < paths.length; at += AT_ONCE) {
           const reply = await api<Connected>('/api/mind/sources', { method: 'POST', body: { paths: paths.slice(at, at + AT_ONCE) } });
           result.added.push(...reply.added);
+          sources.push(...newOnes(reply));
           result.refused.push(...reply.refused);
           result.already += reply.already;
         }
         connected(result);
         void changed();
-        opened?.(result.added);
+        opened?.(result.added, sources);
       }
       if (groups.length) said(await addGroups(groups));
     } catch (error) {
@@ -130,7 +138,7 @@ function AddingFolders() {
 }
 
 /** Every way to give Lumen something to read, in one box, or in one line once there are sources. */
-export function SourceIntake({ compact = false }: { compact?: boolean }) {
+export function SourceIntake({ compact = false, dataset }: { compact?: boolean; /** The one that is chosen on this page. */ dataset?: string }) {
   const { t } = useI18n();
   const { pick, busy, typing, setTyping, together } = usePickSource();
   const say = useSayConnected();
@@ -138,6 +146,8 @@ export function SourceIntake({ compact = false }: { compact?: boolean }) {
   const take = useTakeDropped();
   const action = useMindAction();
   const input = useRef<HTMLInputElement>(null);
+  /** The field for paths comes once its menu is gone, so it keeps the keyboard. */
+  const asked = useRef(false);
   const [over, setOver] = useState(false);
   const [paths, setPaths] = useState('');
   const navigate = useNavigate();
@@ -157,10 +167,15 @@ export function SourceIntake({ compact = false }: { compact?: boolean }) {
           {!compact && <p className="text-muted-foreground text-sm">{t('auto.dropHint')}</p>}
         </div>
         <div className={cn('flex flex-wrap gap-2', !compact && 'justify-center')}>
-          <Button size="sm" variant={compact ? 'outline' : 'default'} disabled={busy} onClick={() => pick('folder', open)}><FolderPlus aria-hidden="true" />{t(together ? 'many.choose' : 'auto.addFolder')}</Button>
-          {!together && <Button size="sm" variant="outline" disabled={busy} onClick={() => pick('zip', open)}><FileArchive aria-hidden="true" />{t('auto.addZip')}</Button>}
-          <Button size="sm" variant="outline" disabled={add.isPending} onClick={() => input.current?.click()}>{t('bubble.attach')}</Button>
-          <Button size="sm" variant="ghost" aria-expanded={typing} onClick={() => setTyping(!typing)}>{t('auto.paths')}</Button>
+          <Button size="sm" variant={compact ? 'outline' : 'default'} disabled={add.isPending} onClick={() => input.current?.click()}><Upload aria-hidden="true" />{t('bubble.attach')}</Button>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => pick('folder', open)}><FolderPlus aria-hidden="true" />{t('auto.addFolder')}</Button>
+          <Button size="sm" variant="outline" onClick={() => addWithChat(dataset)}><MessageSquarePlus aria-hidden="true" />{t('adding.do')}</Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="size-8" aria-label={t('adding.more')} title={t('adding.more')}><MoreHorizontal aria-hidden="true" /></Button></DropdownMenuTrigger>
+            <DropdownMenuContent align="end" onCloseAutoFocus={(event) => { if (!asked.current) return; asked.current = false; event.preventDefault(); setTyping(true); }}>
+              <DropdownMenuItem onSelect={() => { asked.current = true; }}>{t('auto.paths')}</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
         <input ref={input} type="file" multiple hidden onChange={(event) => { add.mutate([...event.target.files ?? []]); event.target.value = ''; }} />
       </div>
@@ -170,8 +185,11 @@ export function SourceIntake({ compact = false }: { compact?: boolean }) {
           event.preventDefault();
           action.mutate({ path: 'sources', body: { paths: list } }, { onSuccess: (reply) => { setPaths(''); setTyping(false); say(reply as Connected); open((reply as Connected).added); } });
         }}>
-          <Textarea aria-label={t('auto.paths')} value={paths} rows={3} placeholder={t('auto.pathsHint')} onChange={(event) => setPaths(event.target.value)} />
-          <Button size="sm" type="submit" disabled={!list.length || action.isPending}>{t('auto.connect')}</Button>
+          <Textarea autoFocus aria-label={t('auto.paths')} value={paths} rows={3} placeholder={t('auto.pathsHint')} onChange={(event) => setPaths(event.target.value)} />
+          <div className="flex gap-2">
+            <Button size="sm" type="submit" disabled={!list.length || action.isPending}>{t('auto.connect')}</Button>
+            <Button size="sm" type="button" variant="outline" onClick={() => setTyping(false)}>{t('app.cancel')}</Button>
+          </div>
         </form>
       )}
     </div>

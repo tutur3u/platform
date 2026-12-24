@@ -4,10 +4,11 @@ import type { LocalJobs } from '../local-ai/jobs';
 import type { Autopilot } from '../mind/autopilot';
 import type { MindStatus } from '../mind/types';
 import { minutesLeft } from '../ui/lib/find-run';
-import type { WorkJob, WorkSource, WorkState } from './types';
+import { THINK, type WorkJob, type WorkSource, type WorkState } from './types';
 
 const READ = 'read:';
-const PHASES = { connecting: 'connect', understanding: 'summary', comparing: 'compare' } as const;
+const TASKS = { links: 'connect', brief: 'summary', facts: 'compare', questions: 'questions' } as const;
+const PHASES = { connecting: 'connect', understanding: 'summary', comparing: 'compare', asking: 'questions' } as const;
 
 /** Reading folders and zips: one job for each that is not done. */
 export function readingWork(mind: Autopilot, now: () => number = Date.now): WorkSource {
@@ -24,7 +25,8 @@ export function readingWork(mind: Autopilot, now: () => number = Date.now): Work
       if (!left && scannedAt !== null) return error && error !== 'mind_truncated' && !stands ? [{ ...job, state: 'attention', why: error, can: ['retry'] }] : [];
       const total = live?.looked ? live.look.files - live.look.over : undefined;
       const known = { unit: 'files' as const, ...(total !== undefined && { done: total - left, total }) };
-      if (stands) return [{ ...job, ...known, state: 'paused', can: ['resume'] }];
+      // While everything is paused, one folder cannot go on alone, and its button must not start all the other work.
+      if (stands) return [{ ...job, ...known, state: 'paused', can: all() ? ['resume'] : [] }];
       if (live?.state === 'looking' && !live.looked) return [{ ...job, state: 'working', unit: 'files', done: live.look.files, can: ['pause'] }];
       if (live?.state === 'reading') {
         const speed = live.perMinute(now());
@@ -36,7 +38,6 @@ export function readingWork(mind: Autopilot, now: () => number = Date.now): Work
       const id = job.slice(READ.length);
       if (action === 'retry') { void mind.run(true); return; }
       sources.pause(id, action === 'pause');
-      if (action === 'resume' && !all()) mind.configure({ running: true });
       mind.soon();
     },
   };
@@ -45,7 +46,7 @@ export function readingWork(mind: Autopilot, now: () => number = Date.now): Work
 /** Why a model does not go on with new records by itself, when there are some. */
 function heldUp({ ai, settings }: MindStatus) {
   if (!settings.ai || !settings.running) return null;
-  if (ai.state === 'needs_model' || ai.state === 'needs_key') return ai.state;
+  if (ai.state === 'needs_model' || ai.state === 'ask' || ai.state === 'needs_key') return ai.state;
   return ai.state === 'waiting' ? 'limit' : null;
 }
 
@@ -62,20 +63,30 @@ export function mindWork(mind: Autopilot, now: () => number = Date.now): WorkSou
           ...(minutes !== null && { secondsLeft: Math.max(1, minutes * 60) }), model: model.model, ...(model.place === 'cloud' && { costUsd: progress.costUsd, unpriced: progress.unpriced }), can: ['stop'] });
       } else if (last?.error) jobs.push({ id: 'connect', kind: 'connect', state: 'attention', why: last.error, model: last.model.model });
       const status = mind.status();
-      const { phase, model, since } = mind.doing;
+      const { phase, model, since, done, total } = mind.doing;
+      const { next, progress: read } = mind.after;
+      const kind = next ? TASKS[next] : 'summary';
+      const amount = total ? { done, total } : phase === 'connecting' ? read : null;
       // Without a model it is over at once: links the person lets Lumen make.
-      if (model && phase in PHASES) jobs.push({ id: 'think', kind: PHASES[phase as keyof typeof PHASES], state: 'working', model, startedAt: since, can: ['stop'] });
+      if (model && phase in PHASES) jobs.push({ id: THINK, kind: PHASES[phase as keyof typeof PHASES], state: 'working', model, startedAt: since,
+        ...(amount && { ...amount, unit: 'records' as const }), can: ['stop'] });
       else if (!status.settings.running) jobs.push({ id: 'mind', kind: 'mind', state: 'paused', can: ['resume'] });
       else if (mind.waitsForModel()) {
         const why = heldUp(status);
-        if (why) jobs.push({ id: 'think', kind: 'summary', state: 'waiting', why });
-        else if (status.settings.ai && status.ai.lastError) jobs.push({ id: 'think', kind: 'summary', state: 'attention', why: status.ai.lastError, can: ['retry'] });
+        // The limit ends by itself tomorrow. A key, a model or a yes needs the person.
+        if (why) jobs.push({ id: THINK, kind, state: why === 'limit' ? 'waiting' : 'attention', why, can: ['stop'] });
+        else if (status.settings.ai && status.ai.lastError) jobs.push({ id: THINK, kind, state: 'attention', why: status.ai.lastError, can: ['retry', 'stop'] });
+        // Between two requests after an import, so the sign does not say it is done in the middle.
+        else if (next) jobs.push({ id: THINK, kind, ...(mind.rests ? { state: 'waiting', why: 'soon' } : { state: 'working' }), can: ['stop'] });
       }
       return jobs;
     },
+    // Between two requests there can be no job for a moment, and the line of a failed one can be put away. The card of the import offers both then too.
+    always: (id, action) => id === THINK && (action === 'stop' || (action === 'retry' && mind.settings().ai && mind.settings().running)),
     act: (id, action) => {
       if (id === 'connect') mind.finder.cancel();
-      else if (action === 'stop') mind.rest();
+      // Only this survives a restart: nothing is sent again until the person starts it.
+      else if (action === 'stop') mind.configure({ ai: false });
       else if (action === 'resume') mind.configure({ running: true });
       else if (action === 'retry') void mind.run(true);
     },
@@ -83,7 +94,7 @@ export function mindWork(mind: Autopilot, now: () => number = Date.now): WorkSou
 }
 
 /** Search by meaning is an extra. Until a person sets it up there is nothing to wait for, and nothing is wrong. */
-const SETUP = ['embeddings_download_required', 'embeddings_model_required', 'embeddings_consent_required', 'embeddings_builtin_unavailable', 'embeddings_elsewhere'];
+const SETUP = ['embeddings_download_required', 'embeddings_model_required', 'embeddings_consent_required', 'embeddings_builtin_unavailable', 'embeddings_elsewhere', 'embeddings_passed_on'];
 
 /** The search by meaning, and an index for another model that is made beside it. */
 export function indexWork(embeddings: EmbeddingService): WorkSource {

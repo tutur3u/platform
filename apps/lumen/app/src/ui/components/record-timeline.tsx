@@ -7,10 +7,10 @@ import { useId, useState } from 'react';
 import type { Author, FieldChange, LinkEntry, RecordTimeline as Timeline, TimelineEntry, VersionEntry } from '../../data/record-timeline-types';
 import { type Field, relationIds } from '../../domain/fields';
 import { plainText } from '../../domain/plain-text';
-import { api } from '../api';
 import { versionQuery } from '../data-api';
 import { useI18n } from '../i18n';
-import { incomingLabel } from '../lib/link-words';
+import { useIncomingLabel } from '../learning-api';
+import { putBack } from '../lib/put-back';
 import { isEmpty } from '../lib/record-values';
 import { useInvalidate } from '../queries';
 import type { Collection, LinkedRecord, RecordValue, StoredRecord } from '../types';
@@ -51,7 +51,7 @@ export function RecordTimeline({ record, collection, pages, more, onOpen, onSour
   const name = (key: string) => { const field = fields.get(key); return field ? fieldLabel(collection, field) : key; };
   const restore = useMutation({
     mutationFn: (body: { id: number; expect: number | null; undo?: boolean }) =>
-      api<StoredRecord & { undo: { id: number; expect: number } | null }>(`/api/records/${record.id}/history/restore`, { method: 'POST', body: { id: body.id, expect: body.expect } }),
+      putBack<StoredRecord & { undo: { id: number; expect: number } | null }>(t, `/api/records/${record.id}/history/restore`, { id: body.id, expect: body.expect }),
     onSuccess: ({ undo }, { undo: undone }) => {
       if (undone) toast.success(t('timeline.restoreUndone'));
       else toast.success(t('timeline.restoreDone'), undo ? { duration: 10_000, action: { label: t('app.undo'), onClick: () => restore.mutate({ ...undo, undo: true }) } } : undefined);
@@ -102,6 +102,7 @@ function Byline({ entry }: { entry: TimelineEntry }) {
 
 function LinkChange({ entry, name, onOpen }: { entry: LinkEntry; name: (key: string) => string; onOpen: (target: LinkedRecord) => void }) {
   const { t } = useI18n();
+  const incomingLabel = useIncomingLabel();
   const { other, incoming, added, baseline } = entry;
   const key = baseline ? incoming ? 'timeline.linkedFromBefore' : 'timeline.linkedBefore'
     : added ? incoming ? 'timeline.linkedFrom' : 'timeline.linked' : incoming ? 'timeline.unlinkedFrom' : 'timeline.unlinked';

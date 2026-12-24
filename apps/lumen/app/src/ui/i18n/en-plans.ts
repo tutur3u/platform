@@ -31,5 +31,6 @@ export const enPlans = {
   'error.plan_ambiguous': 'A record with this name already exists. Choose another name.',
   'error.plan_limit': 'You can ask for three suggestions for each message. Send a new message to ask again.',
   'error.plan_scope': 'This chat uses too many records. Choose fewer datasets or records above the messages.',
+  'error.plan_elsewhere': 'This answer may contain something from other datasets, so it was not sent. Use your message instead, or include linked records in this chat.',
   'error.plan_message': 'Choose a message of up to 12,000 characters.',
 } as const;

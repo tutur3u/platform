@@ -25,6 +25,31 @@
   text-align: start;
 }
 
+.answer-elsewhere {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  width: 100%;
+  padding: 0.25rem;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.answer-elsewhere > span {
+  flex: 0 1 auto;
+  min-width: 0;
+  /* Room for the icon, so a long line breaks beside it and not below. */
+  max-width: calc(100% - 1.25rem);
+}
+
+.answer-elsewhere > svg {
+  flex: none;
+  width: 0.875rem;
+  height: 1.125rem;
+}
+
 .answer-left:hover {
   color: var(--foreground);
 }
@@ -55,21 +80,6 @@
   min-width: 0;
 }
 
-.answer-used-list .chat-source {
-  width: 100%;
-  max-width: none;
-  height: 2.25rem;
-  border-color: transparent;
-  border-radius: 0.5rem;
-  background: transparent;
-  font-size: 0.8125rem;
-}
-
-.answer-used-list .chat-source:hover,
-.answer-used-list .chat-source[data-state$='open'] {
-  background: var(--accent);
-}
-
 /* Names stand under each other, whether their number has one digit or two. */
 .answer-used-list .chat-source-number {
   min-width: 1.5rem;
@@ -78,5 +88,5 @@
 @media (pointer: coarse) {
   .answer-used { height: 2.5rem; }
   .answer-left { padding-block: 0.625rem; }
-  .answer-used-list .chat-source { height: 2.75rem; }
+  .answer-elsewhere button { min-height: 2.75rem; }
 }

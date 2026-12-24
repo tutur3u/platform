@@ -15,6 +15,7 @@ import { canLink, localDay, readFacts, TASKS } from './facts';
 import { fewInsights, insightHome, readInsights } from './insights';
 import { type Answer, GuidanceMemory } from './memory';
 import type { Apply, Guidance, Undo } from './types';
+import { asWritten } from '../secrets/hidden';
 
 const EVENTS = 'default-events';
 
@@ -182,7 +183,7 @@ export class GuidanceService {
     const { store } = this;
     const record = store.getRecord(like);
     if (record.collectionId !== EVENTS) return store.createRecords(TASKS, [{ title, status: 'todo', repeat }])[0]!;
-    return store.createRecords(EVENTS, [{ ...record.data, title, repeat }])[0]!;
+    return asWritten(() => store.createRecords(EVENTS, [{ ...record.data, title, repeat }])[0]!);
   }
 
   /** Takes an accepted action back, unless what it made was changed since. */

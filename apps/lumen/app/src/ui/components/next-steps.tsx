@@ -12,6 +12,7 @@ import { BirthdayText } from './birthday';
 import { DateText, useDates } from './date-text';
 import { RecordLink } from './record-link';
 import { SetDate, Small } from './record-guidance-row';
+import { settles } from '../lib/list-motion';
 
 const ICONS = {
   profile: UserRound, source: FolderInput, overdue: AlarmClock, soon: CalendarClock, repeat: Repeat, birthday: Cake, goal: Target, links: Link2,
@@ -42,7 +43,7 @@ export function NextSteps({ steps }: { steps: NextStep[] }) {
   const act = (step: NextStep) => step.kind === 'unlinked' ? void navigate({ to: '/graph', search: { view: 'links' } }) : open(step);
   if (!steps.length) return <p className="grid min-h-24 place-content-center text-muted-foreground text-sm">{t('home.stepsDone')}</p>;
   return (
-    <ul className="-my-2.5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,max(27rem,30%)),1fr))] gap-x-8 overflow-hidden">
+    <ul ref={settles} className="-my-2.5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,max(27rem,30%)),1fr))] gap-x-8 overflow-hidden">
       {steps.map((step) => {
         const { kind, fact, record } = step;
         const Icon = ICONS[kind];

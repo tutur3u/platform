@@ -1,4 +1,6 @@
 import type { BenchmarkCorrection, BenchmarkFile, BenchmarkResult, BenchmarkTestSet } from './format';
+import { marksOf } from './marks';
+import { clearlyApart } from './paired';
 import file from './results.json';
 
 /** The runs shipped with this version of Lumen. A test checks the file, so nothing checks it again here. */
@@ -27,12 +29,36 @@ export interface BenchmarkEntry {
   corrections: BenchmarkCorrection[];
   /** Runs of the same setup it replaced, newest first, withdrawn ones too. */
   earlier: BenchmarkResult[];
+  /** The same model with other levels of reasoning, from the least to the most. They take no part in the comparison. */
+  levels: BenchmarkResult[];
 }
 
-export interface BenchmarkGroup {
-  /** Every score here reaches into the range of the best one, so the order says little. */
-  tied: boolean;
+/** Models that ran with the same kind of setting, best first. Two lists are never ranked against each other. */
+export interface BenchmarkList {
+  /** Whether these models reasoned before they answered. One that was left to decide for itself counts as reasoning. */
+  reasoned: boolean;
   entries: BenchmarkEntry[];
+  /** How many at the top are too close to call: down to the last one that is not clearly apart from the best. 0 when the best stands alone. */
+  close: number;
+}
+
+const LEVELS = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+const levelOf = ({ settings }: BenchmarkResult) => LEVELS.indexOf(settings.reasoning ?? '');
+/** How far a level is from medium, the lower one first of two as far. One without a known name comes last. */
+const fromMedium = (level: number) => level < 0 ? Infinity : Math.abs(level - 2) + (level > 2 ? 0.5 : 0);
+
+/**
+ * Each model that reasons counts with one level, so that nobody can choose the better score: medium where there
+ * is a run with it, otherwise the nearest one. The scores are never looked at.
+ */
+function oneLevel(entries: readonly BenchmarkEntry[]): BenchmarkEntry[] {
+  // Without the settings, as a model may get more room for its answers or its context at a higher level.
+  const modelOf = ({ result: { model, engine, computer, skill } }: BenchmarkEntry) => JSON.stringify([model.id, model.compression, model.open, engine.name, computer && [computer.kind, computer.chip, computer.memoryGb], skill?.name ?? null]);
+  const far = ({ result }: BenchmarkEntry) => fromMedium(levelOf(result));
+  return entries.flatMap((entry) => {
+    const same = entries.filter((other) => modelOf(other) === modelOf(entry)), least = Math.min(...same.map(far));
+    return far(entry) > least ? [] : [{ ...entry, levels: same.filter((other) => far(other) > least).map(({ result }) => result).sort((a, b) => levelOf(a) - levelOf(b)) }];
+  });
 }
 
 const newest = (a: { date: string; id: string }, b: { date: string; id: string }) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id);
@@ -44,29 +70,35 @@ export const newestTestSet = (file: BenchmarkFile): BenchmarkTestSet | undefined
     .sort((a, b) => newest({ ...a, id: a.version }, { ...b, id: b.version }))[0];
 
 /**
- * The newest run of each setup, best first, in groups. Only runs of one test set and one language can be
- * compared. A group holds everything whose range meets the range of the group's best score, highest score first.
+ * The newest run of each setup, best first, apart for those that reasoned, with one level each, and those that did
+ * not. Only runs of one test set and one language can be compared.
  */
-export function compareResults(file: BenchmarkFile, { testSet, language, skill }: { testSet: string; language: BenchmarkResult['language']; skill?: boolean }): BenchmarkGroup[] {
+export function compareResults(file: BenchmarkFile, { testSet, language, skill, only }: {
+  testSet: string; language: BenchmarkResult['language']; skill?: boolean; /** Which ones to show. The others still count as compared, so a choice never changes what is clear. */ only?: (result: BenchmarkResult) => boolean;
+}): BenchmarkList[] {
   const setups = new Map<string, BenchmarkResult[]>();
   for (const item of [...file.results].sort(newest)) {
     if (item.testSet !== testSet || item.language !== language || (skill !== undefined && Boolean(item.skill) !== skill)) continue;
     const key = setupKey(item);
     setups.set(key, [...setups.get(key) ?? [], item]);
   }
-  const left = [...setups.values()].flatMap((runs): BenchmarkEntry[] => {
+  const found = [...setups.values()].flatMap((runs): BenchmarkEntry[] => {
     const result = runs.find((item) => !withdrawn(file, item.id));
-    return result ? [{ result, range: scoreRange(result), corrections: correctionsOf(file, result.id), earlier: runs.filter((item) => item !== result) }] : [];
-  }).sort((a, b) => b.range.share - a.range.share || a.result.model.name.localeCompare(b.result.model.name) || a.result.id.localeCompare(b.result.id));
-  const groups: BenchmarkGroup[] = [];
-  while (left.length) {
-    const best = left[0]!;
-    const entries = left.filter((item) => item.range.high >= best.range.low);
-    for (const item of entries) left.splice(left.indexOf(item), 1);
-    groups.push({ tied: entries.length > 1, entries });
-  }
-  return groups;
+    return result ? [{ result, range: scoreRange(result), corrections: correctionsOf(file, result.id), earlier: runs.filter((item) => item !== result), levels: [] }] : [];
+  });
+  const every = [...found.filter(({ result }) => result.settings.reasoning === 'off'), ...oneLevel(found.filter(({ result }) => result.settings.reasoning !== 'off'))].sort((a, b) => b.range.share - a.range.share || a.result.model.name.localeCompare(b.result.model.name) || a.result.id.localeCompare(b.result.id));
+  return [false, true].flatMap((reasoned): BenchmarkList[] => {
+    const all = every.filter(({ result }) => (result.settings.reasoning !== 'off') === reasoned), entries = all.filter(({ result }) => !only || only(result));
+    if (!entries.length) return [];
+    const apart = clearlyApart(all.map(({ result }) => ({ id: result.id, marks: marksOf(result) }))), best = entries.filter(({ range }) => range.share === entries[0]!.range.share);
+    const last = entries.findLastIndex(({ result }) => best.some((top) => !apart(top.result.id, result.id)));
+    return [{ reasoned, entries, close: last > 0 ? last + 1 : 0 }];
+  });
 }
+
+/** Where each result stands in its list. The same score has the same place. */
+export const placesOf = (lists: readonly BenchmarkList[]): ReadonlyMap<string, { place: number; close: boolean }> => new Map(lists.flatMap(({ entries, close }) =>
+  entries.map(({ result, range }, at) => [result.id, { place: entries.findIndex((other) => other.range.share === range.share) + 1, close: at < close }] as const)));
 
 export interface MeasuredModel {
   date: string;

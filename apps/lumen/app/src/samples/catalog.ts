@@ -13,7 +13,7 @@ export type SampleFiles = () => Promise<Record<string, { body: string | Blob } |
 
 const missing = () => new LumenError('sample_missing', 404);
 /** A path that stays inside its zip, whoever unpacks it. */
-const inside = (path: string) => !/^[/~]|^[a-z]:|[\p{Cc}\\]/iu.test(path) && path.split('/').every((part) => part !== '' && part !== '.' && part !== '..');
+export const inside = (path: string) => !/^[/~]|^[a-z]:|[\p{Cc}\\]/iu.test(path) && path.split('/').every((part) => part !== '' && part !== '.' && part !== '..');
 
 /** How a file of a pack is read, by the same rule as any file that is added. Undefined for one that Lumen does not read. */
 export function readAs(path: string) {

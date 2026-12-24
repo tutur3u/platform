@@ -11,13 +11,16 @@ import { evidenceSize, passageOf } from '../retrieval/pick';
 import { prepare } from '../retrieval/rank';
 import type { Hit } from '../retrieval/types';
 import { type Limits, recordFor, type Refusal } from './check';
+import type { ModelPicture } from '../generate/types';
+import { nativeKind } from '../chat-files/native';
 import { filesLine, heldOf, type Told } from '../chat-files/told';
+import type { Native } from '../chat-files/types';
 import { withoutSecrets } from './note';
 import { calendarRows, pageRows } from './rows';
-import { PAGE_SETTING, PAGE_TEXT, type PageNote, type PageRef } from './types';
+import { PAGE_LINKED, PAGE_SETTING, PAGE_TEXT, type PageNote, type PageRef } from './types';
 
 /** How many records of a page go along: what was picked, what a filter leaves, a whole dataset, and what is linked to the one open. */
-const MOST = { picked: 40, narrowed: 20, dataset: 8, linked: 6, neighbours: 50, ranked: 1_000 } as const;
+const MOST = { picked: 40, narrowed: 20, dataset: 8, linked: PAGE_LINKED, neighbours: 50, ranked: 1_000 } as const;
 /** The page takes at most this share of the room for records, so there is always place for what the question finds. */
 const SHARE = 1 / 2;
 /** The most of one record that is open, and the least worth sending of one among many. In characters. */
@@ -31,6 +34,26 @@ const VALUE = 60;
 
 const idsOf = (records: readonly StoredRecord[]) => records.map(({ id }) => id);
 export const usesPage = (store: Store, page: PageRef) => page.kind === 'files' || store.getSetting(PAGE_SETTING) !== 'false';
+
+const REFUSED = { gone: 'chat_tag_gone', scope: 'chat_tag_scope', organization: 'chat_tag_organization' } as const;
+/**
+ * A question about records that the person tagged goes with all of them or not at all. Checks at once, and again whenever
+ * what it returns is called: with the numbers of a request also whether each of them is really in it.
+ */
+export function tagsGoAlong(store: Store, { page, tagged }: { page?: PageRef; tagged?: boolean }, scope: Limits['scope']) {
+  const check = (numberOf?: (id: string) => number | undefined, lens?: Limits['lens']) => {
+    if (!tagged) return;
+    if (page?.kind !== 'record' && page?.kind !== 'selected') throw new LumenError('invalid_request');
+    if (!usesPage(store, page)) throw new LumenError('chat_tag_off', 409);
+    for (const id of page.kind === 'record' ? [page.id] : page.ids) {
+      const found = recordFor(store, id, { scope, lens });
+      if (typeof found === 'string') throw new LumenError(REFUSED[found], 409);
+      if (numberOf && numberOf(id) === undefined) throw new LumenError('chat_tag_room', 409);
+    }
+  };
+  check();
+  return check;
+}
 
 const quoted = (text: string) => JSON.stringify(text.length > VALUE ? `${text.slice(0, VALUE)}…` : text);
 
@@ -113,14 +136,24 @@ export function pageContext(store: Store, page: PageRef | undefined, question: s
   let parts: string[] = [];
   /** Files whose picture goes along, in the order of their numbers. */
   let seen: string[] = [];
+  /** Files that go along as they are. */
+  let whole: string[] = [];
+  const kinds = new Map<string, Native>();
   const dataset = () => page.kind === 'dataset' && page.dataset !== undefined ? store.getCollection(page.dataset) : undefined;
   /** What a list is narrowed to, in its own words. They were typed by someone, so they are quoted. */
   const filters = () => {
     if (page.kind !== 'dataset') return '';
     const fields = new Map(dataset()?.fields.map(({ key, label }) => [key, label]));
+    // The value of a linked field is another record. One the chat may not read is not pointed to, not even by its id.
+    const links = new Set(dataset()?.fields.flatMap(({ key, type }) => type === 'relation' ? [key] : []));
+    const { scope } = limits;
+    // The list of all records can be narrowed to datasets, and those of a limited chat are the only ones it hears of.
+    const datasets = !dataset() && scope?.kind === 'collections' ? new Set(scope.ids) : undefined;
+    const hidden = (key: string, any?: readonly string[]) => (links.has(key) && any?.some((id) => id && recordFor(store, id, { scope }) === 'scope'))
+      || (datasets && key === 'collection' && any?.some((id) => id && !datasets.has(id)));
     const said = [
       ...(page.q ? [`search ${quoted(page.q)}`] : []), ...(page.tag ? [`tag ${quoted(page.tag)}`] : []), ...(page.status ? [`status ${page.status}`] : []),
-      ...Object.entries(page.f ?? {}).map(([key, { in: any, from, to, text }]) => `${quoted(fields.get(key) ?? key)}${any ? ` is ${any.slice(0, 3).map((value) => value ? quoted(value) : 'empty').join(' or ')}` : ''}${
+      ...Object.entries(page.f ?? {}).map(([key, { in: any, from, to, text }]) => hidden(key, any) ? 'a filter that is not named here' : `${quoted(fields.get(key) ?? key)}${any ? ` is ${any.slice(0, 3).map((value) => value ? quoted(value) : 'empty').join(' or ')}` : ''}${
         text ? ` has ${quoted(text)}` : ''}${from ? ` from ${quoted(from)}` : ''}${to ? ` to ${quoted(to)}` : ''}`),
     ];
     return said.length ? `, showing only: ${said.slice(0, 4).join('; ')}` : '';
@@ -147,7 +180,7 @@ export function pageContext(store: Store, page: PageRef | undefined, question: s
   };
 
   const filesAt = (numberOf: (id: string) => number | undefined, held = (record: StoredRecord) => parts.includes(record.id) ? 'start' as const : heldOf(store, record)): Told[] =>
-    page.kind !== 'files' ? [] : found.records.flatMap((record) => { const number = numberOf(record.id); return number === undefined ? [] : [{ number, held: held(record), ...(seen.includes(record.id) ? { seen: true } : {}) }]; });
+    page.kind !== 'files' ? [] : found.records.flatMap((record) => { const number = numberOf(record.id); return number === undefined ? [] : [{ number, held: held(record), ...(seen.includes(record.id) ? { seen: true } : {}), ...(whole.includes(record.id) ? { whole: kinds.get(record.id)! } : {}) }]; });
 
   /** Records that the question alone would not have sent. */
   let brought = new Set<string>();
@@ -200,10 +233,14 @@ export function pageContext(store: Store, page: PageRef | undefined, question: s
         lead: evidence.lead && evidence.lead + chosen.length,
       };
     },
-    /** Which of these pictures go along: only those of files that were read and checked for this question. Call it after `first`. */
-    shows(pictures: ReadonlyMap<string, unknown>, numberOf: (id: string) => number | undefined) {
+    /** Which of these pictures and files go along: only those of files that were read and checked for this question. Call it after `first`. */
+    shows(pictures: ReadonlyMap<string, Pick<ModelPicture, 'mime'>>, numberOf: (id: string) => number | undefined) {
       const read = page.kind === 'files' ? idsOf(found.records).filter((id) => pictures.has(id) && numberOf(id) !== undefined) : [];
-      return seen = read.sort((a, b) => numberOf(a)! - numberOf(b)!);
+      read.sort((a, b) => numberOf(a)! - numberOf(b)!);
+      const picture = (id: string) => pictures.get(id)!.mime.startsWith('image/');
+      [seen, whole] = [read.filter(picture), read.filter((id) => !picture(id))];
+      for (const id of whole) kinds.set(id, nativeKind(pictures.get(id)!.mime)!);
+      return [...seen, ...whole];
     },
     lines(numberOf: (id: string) => number | undefined) {
       const at = (ids: readonly string[]) => ids.flatMap((id) => numberOf(id) ?? []);
@@ -219,7 +256,7 @@ export function pageContext(store: Store, page: PageRef | undefined, question: s
       return {
         kind: page.kind, ...(page.kind === 'dataset' && page.dataset !== undefined ? { dataset: page.dataset } : {}), ...(narrowed ? { narrowed } : {}),
         ...(page.kind === 'dataset' && page.cut ? { cut: true } : {}),
-        records: [...sent(found.all), ...also.map(([id]) => id)], ...(linked.length ? { linked } : {}), ...(sent(parts).length ? { parts: sent(parts) } : {}), ...(seen.length ? { seen } : {}), total: found.total, asked: withoutSecrets(page),
+        records: [...sent(found.all), ...also.map(([id]) => id)], ...(linked.length ? { linked } : {}), ...(sent(parts).length ? { parts: sent(parts) } : {}), ...(seen.length ? { seen } : {}), ...(whole.length ? { whole } : {}), total: found.total, asked: withoutSecrets(page),
         ...(Object.keys(left).length ? { left } : {}),
       };
     },

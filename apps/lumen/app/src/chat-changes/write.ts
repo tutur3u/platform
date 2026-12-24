@@ -156,7 +156,7 @@ export class ChangeWriter {
     const { collectionId } = this.store.getRecord(recordId);
     const { fields } = this.store.getCollection(collectionId);
     try {
-      const written = desktopRecord(collectionId, fields, data, previous);
+      const written = desktopRecord(collectionId, fields, data, previous, now);
       this.store.links.checkRelations(fields, data, now);
       return written;
     } catch (error) {

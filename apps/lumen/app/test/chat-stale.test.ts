@@ -24,7 +24,7 @@ let thread: string;
 let calls: TextInput[];
 let prepare: () => void;
 let rank: () => void;
-let duringCall: (input: TextInput) => void;
+let duringCall: (input: TextInput) => void | Promise<void>;
 let routes: ReturnType<typeof chatRoutes>;
 let preparations: number;
 
@@ -48,7 +48,7 @@ beforeEach(() => {
       prepare();
       return async (input) => {
         calls.push(input);
-        duringCall(input);
+        await duringCall(input);
         return 'Generated';
       };
     },
@@ -320,4 +320,23 @@ test('scope review distinguishes same-titled records and omits deleted content',
   store.deleteRecord(b!.id);
   expect(await titles()).toEqual([{ id: b!.id, title: null, collectionId: null }]);
   expect(calls).toHaveLength(0);
+});
+
+test('a new name or a pin leaves the chat in its place, and can come while an answer is written', async () => {
+  const change = (body: object) => dispatch(routes, new Request(`http://localhost/api/chat/${thread}`,
+    { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }));
+  chats.append(thread, reply);
+  store.db.query('UPDATE chat_threads SET updated_at = 5 WHERE id = ?').run(thread);
+  chats.update(thread, { title: 'Harbour' });
+  expect(chats.update(thread, { pinned: true })).toMatchObject({ title: 'Harbour', pinned: true, updatedAt: 5 });
+  expect(chats.update(thread, { model: 'large' }).updatedAt).toBeGreaterThan(5);
+
+  let refused: unknown;
+  duringCall = async () => {
+    await change({ title: 'Old harbour', pinned: false });
+    refused = await change({ title: 'No', scope: { kind: 'all' } }).catch((error) => error.code);
+  };
+  expect(await send(observe())).toMatchObject({ type: 'done' });
+  expect(refused).toBe('generation_busy');
+  expect(chats.get(thread)).toMatchObject({ title: 'Old harbour', pinned: false, scope });
 });

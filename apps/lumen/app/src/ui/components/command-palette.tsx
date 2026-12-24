@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import {
-  ChartColumn, Download, FileJson, FlaskConical, Folder, FolderInput, Gauge, History, ListFilter, MessageSquare, MessageSquareText, Moon, Plus, Sparkles, Sun, Upload,
+  Archive, ChartColumn, Download, FileJson, FlaskConical, Folder, FolderInput, Gauge, History, ListFilter, MessageSquare, MessageSquarePlus, MessageSquareText, Moon, Plus, Sparkles, Sun, Upload,
 } from '@tuturuuu/icons/lucide';
 import { toast } from '@tuturuuu/ui/sonner';
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from '@tuturuuu/ui/command';
@@ -12,6 +12,7 @@ import { openBubble } from '../bubble';
 import { useExperiments } from '../experiments';
 import { findQuery } from '../explorer-api';
 import { useI18n } from '../i18n';
+import { newChatKeys } from '../lib/new-chat';
 import { useSamePage } from '../lib/same-page';
 import { transactions } from '../lib/ledger';
 import { matchGroups, type Searchable } from '../lib/search-groups';
@@ -21,10 +22,14 @@ import { applyTheme, chooseLook, resolvedTheme } from '../theme';
 import type { Collection } from '../types';
 import { requestAction, type UiAction } from '../ui-events';
 import { CollectionIcon } from './collection-icon';
+import { shortcutText } from './shortcuts-section';
+import { startChat } from '../window-chat';
+import { useCreateChat } from './chat-list';
 import { samplesQuery } from '../samples-api';
 import { openSamples } from '../samples-open';
 import { projectHref, workspacesQuery } from './project-settings';
 import { useModelPages } from './model-pages';
+import { useNewChoices } from './new-menu';
 import { LookDot } from './look-picture';
 import { TAB_ICONS } from './settings-shell';
 import { SIDEBAR_LINKS } from './sidebar';
@@ -118,8 +123,10 @@ function useGroups({ open, onOpenChange, collections, onSettings }: Props, found
   const { t, collectionName } = useI18n();
   const experiments = useExperiments();
   const modelPages = useModelPages();
+  const { choices } = useNewChoices();
   const navigate = useNavigate();
   const page = useSamePage();
+  const create = useCreateChat();
   const { workspaces = [], current, root } = useQuery(workspacesQuery).data ?? {};
   const byId = new Map(collections.map((item) => [item.id, item]));
   const dark = resolvedTheme() === 'dark';
@@ -133,7 +140,7 @@ function useGroups({ open, onOpenChange, collections, onSettings }: Props, found
     return {
       id: `record-${record.id}`, label: record.title || t('records.untitled'), text: record.text, rank: record.rank,
       icon: <CollectionIcon collection={collection} />, hint: collection && collectionName(collection),
-      run: run(() => void navigate({ to: '/c/$collectionId', params: { collectionId: record.collectionId }, search: { record: record.id } })),
+      run: run(() => void navigate({ to: '/c/$collectionId', params: { collectionId: record.collectionId }, search: { record: record.id }, state: { place: typed.trim().length > 2 ? { record: record.id, typed } : undefined } })),
     };
   });
   if (found?.more) records.push({
@@ -144,7 +151,7 @@ function useGroups({ open, onOpenChange, collections, onSettings }: Props, found
   return [
     { id: 'records', heading: t('palette.records'), typed: true, items: records },
     { id: 'chats', heading: t('palette.chats'), typed: true, items: (found?.chats ?? []).map((chat) => ({
-      id: `chat-${chat.id}`, label: chat.title || t('chat.title'), text: chat.text, rank: chat.rank, icon: <MessageSquare />,
+      id: `chat-${chat.id}`, label: chat.title || t('chat.title'), text: [chat.archived && t('chat.archivedMark'), chat.text].filter(Boolean).join(' · '), rank: chat.rank, icon: chat.archived ? <Archive /> : <MessageSquare />,
       run: run(() => void navigate({ to: '/chat', search: { thread: chat.id } })),
     })) },
     { id: 'actions', heading: t('palette.actions'), items: location.hash.startsWith('#/c/') ? [
@@ -155,6 +162,7 @@ function useGroups({ open, onOpenChange, collections, onSettings }: Props, found
       action('export-csv', t('records.exportCsv'), <Download />),
       action('export-json', t('records.exportJson'), <FileJson />),
     ] : [] },
+    { id: 'new', heading: t('new.title'), typed: true, items: choices.map(({ id, label, icon, hint, start }) => ({ id: `new-${id}`, label, icon, hint, words: id === 'data' ? `${t('new.words')} ${t('data.add')}` : t('new.words'), run: run(() => start()) })) },
     { id: 'pages', heading: t('palette.pages'), items: [
       ...SIDEBAR_LINKS.filter((link) => !('experiment' in link) || link.experiment === 'chat' || experiments.has(link.experiment)).map(({ to, icon: Icon, label }): Item => ({
         id: `page-${to}`, label: t(label), icon: <Icon />, words: to.slice(1), keys: to === '/chat' ? '⇧L' : undefined,
@@ -163,7 +171,7 @@ function useGroups({ open, onOpenChange, collections, onSettings }: Props, found
       { id: 'page-/benchmark', label: t('bench.title'), icon: <Gauge />, words: t('bench.keywords'), run: run(() => void navigate({ to: '/benchmark' })) },
       { id: 'page-totals', label: t('fin.page'), icon: <ChartColumn />, words: t('fin.keywords'), run: run(() => void navigate({ to: '/c/$collectionId', params: { collectionId: transactions }, search: { as: 'totals' } })) },
       { id: 'page-sources', label: t('auto.sources'), icon: <FolderInput />, words: 'sources', run: run(() => void navigate({ to: '/explorer/sources' })) },
-      { id: 'page-activity', label: t('ex.activity'), icon: <History />, words: 'activity', run: run(() => void navigate({ to: '/explorer/activity' })) },
+      { id: 'page-activity', label: t('ex.activity'), icon: <History />, words: `activity ${t('act.keywords')}`, run: run(() => void navigate({ to: '/explorer/activity' })) },
     ] },
     { id: 'datasets', heading: t('nav.collections'), items: collections.map((collection) => ({
       id: `dataset-${collection.id}`, label: collectionName(collection), words: collection.name, icon: <CollectionIcon collection={collection} />, hint: collection.count,
@@ -181,7 +189,7 @@ function useGroups({ open, onOpenChange, collections, onSettings }: Props, found
       id: `settings-models-${source.part}`, label: source.label, icon: source.mark(), words: `${t('nav.settings')} ${source.words}`, run: run(() => onSettings('models', source.part)),
     })) },
     { id: 'commands', heading: t('palette.commands'), items: [
-      { id: 'add-data', label: t('data.add'), icon: <Upload />, run: run(() => void navigate({ to: '/explorer', search: { add: true } })) },
+      { id: 'new-chat', label: t('chat.new'), icon: <MessageSquarePlus />, words: '/new', keys: shortcutText(newChatKeys().keys), run: run(() => location.hash.startsWith('#/chat') ? create.mutate() : startChat()) },
       ...(samples ? [{ id: 'samples', label: t('samples.choose'), icon: <FlaskConical />, words: t('samples.words'), run: run(openSamples) }] : []),
       { id: 'theme', label: t(dark ? 'palette.light' : 'palette.dark'), icon: dark ? <Sun /> : <Moon />, run: run(() => applyTheme(dark ? 'light' : 'dark')) },
       ...allLooks().map((look): Item => {

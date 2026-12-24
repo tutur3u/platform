@@ -62,10 +62,13 @@ class Lost {
  * since, a turn stays only if everything in it can come from somewhere else: from what a record that may be read says now,
  * or from the person, who said it first. An answer that used an older one goes when that one is gone
  * or was written anew, and one that used a memory or looked at a picture when that is gone. What a connection between two records was called counts
- * like a value, once the person took it away or gave it another name.
+ * like a value, once the person took it away or gave it another name, or once one of the two is outside of what the chat is limited to.
  *
  * An answer about a record goes also when it gives a value that this record has lost, whoever else still has it: that Ansel
  * works at a place is not true any more because the place is still there. A short answer can leave that to the question.
+ *
+ * In a chat that is held to its datasets, an answer that was written with more than those in front of the model stays out
+ * whatever it says, see `heldTo`.
  *
  * The question stays when only its answer goes, as the next one can refer to it. It goes too when it gives a lost value or
  * the name of something that is gone, although the person may have typed it, or when the turn was marked after deleting for good.
@@ -86,7 +89,10 @@ function reader(store: Store, turns: readonly EarlierTurn[], access: RecordAcces
   /** Nothing is left to compare with, as after a record was deleted for good. */
   let unknown = false;
   const old = oldValues(store, turns);
+  /** Records an answer was written with that are still there, but outside of what the chat is limited to now. */
+  const outside = new Set<string>();
   const memory = store.db.query('SELECT 1 FROM studio_entries WHERE id = ?');
+  const datasetOf = store.db.query('SELECT collection_id AS id FROM records WHERE id = ?');
   const lose = (id: string) => { if (!lost.has(id)) { lost.add(id); gone.add(texts.ever(id), texts.names(id)); } };
   const linked = (record: StoredRecord, data: RecordData) => versions.relations(record.collectionId).flatMap(({ key }) => relationIds(data[key]));
   /** What a record said since a version and does not say now. What it still says is explained by itself. */
@@ -183,13 +189,18 @@ function reader(store: Store, turns: readonly EarlierTurn[], access: RecordAcces
     const recalled = turn.activity?.recalled;
     const sent = new Map(given?.records.map(({ id, version }) => [id, version]));
     const about = new Set(idsOf(recalled?.about));
+    /** Whether the request could not name this record at all, as links were not followed out of the datasets it was limited to. */
+    const unnamed = (id: string) => { const dataset = given?.within && datasetOf.get(id) as { id: string } | null; return Boolean(dataset && !idsOf(given.within).includes(dataset.id)); };
     for (const id of new Set([...sent.keys(), ...given?.named ?? [], ...turn.sources.map((source) => source.id), ...idsOf(recalled?.records), ...about])) {
-      // The lines about the user go along with every chat, whatever that is about.
-      const record = access.read(id) ?? (about.has(id) ? access.own(id) : null);
+      const record = access.read(id);
       if (!record) {
+        // The lines about the user tell of records the chat may not read. What they say now explains the answer, and nothing else of those records does.
+        const told = Boolean(recalled?.profile) && about.has(id) && access.background().records.includes(id);
+        if (told && !changed.has('background')) { changed.add('background'); waiting.push(access.background().text); }
         // Deleted for good by a version of Lumen that did not know of this list.
         if (!access.present(id) && !versions.exists(id)) unknown = true;
         lose(id);
+        if (!told && !access.present(id) && store.links.describe(id)) outside.add(id);
         continue;
       }
       const version = sent.get(id) ?? versions.at(id, at);
@@ -199,18 +210,24 @@ function reader(store: Store, turns: readonly EarlierTurn[], access: RecordAcces
       if (!known.has(id)) { known.add(id); waiting.push(record); }
       // The name of a linked record stands in the record that links to it.
       for (const other of linked(record, record.data)) {
+        if (access.within(record) && unnamed(other)) continue;
         if ((access.within(record) && access.named(other, false, true)) || access.present(other)) renamed(other, at);
         else lose(other);
       }
     }
     for (const { label } of versions.parted(sent, at)) if (!changed.has(`${label} label`)) { changed.add(`${label} label`); gone.add([label]); }
+    // A later record can be connected with an earlier one, so all of them are looked at again.
+    if (outside.size) for (const { source, target, label } of versions.called([...known, ...outside])) {
+      if (!outside.has(source) && !outside.has(target)) waiting.push(label);
+      else if (!changed.has(`${label} outside`)) { changed.add(`${label} outside`); gone.add([label]); }
+    }
     const held = old(turn);
     for (const { id, version } of held) { const record = access.read(id); if (record) outgrown(record, version); else lose(id); }
     if (unknown || turn.activity?.unread === true || access.elsewhere(turn.question)) return 'all';
-    // What was seen in a picture stands in no record, like what a memory said.
-    const forgotten = idsOf(recalled?.saved).some((id) => memory.get(id) === null) || idsOf(turn.activity?.page?.seen).some((id) => !access.read(id));
+    // What was seen in a picture, or in a file that went as it is, stands in no record, like what a memory said.
+    const forgotten = idsOf(recalled?.saved).some((id) => memory.get(id) === null) || [...idsOf(turn.activity?.page?.seen), ...idsOf(turn.activity?.page?.whole)].some((id) => !access.read(id));
     const asksOld = superseded(turn, at, 'question');
-    const out = asksOld || forgotten || held.length > 0 || turn.activity?.unread === 'answer' || turn.sources.some(({ id }) => !access.read(id))
+    const out = asksOld || !access.heldTo(given?.within) || forgotten || held.length > 0 || turn.activity?.unread === 'answer' || turn.sources.some(({ id }) => !access.read(id))
       || access.elsewhere(turn.answer)
       // It can repeat what an older chat said, which goes by the same rules.
       || (Array.isArray(recalled?.chats) && recalled.chats.some(({ chat, turn: id }) => older(chat, id, at)))

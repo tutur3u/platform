@@ -1,7 +1,9 @@
-import { queryOptions, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { RecordRelationship, Relationship } from '../db/relationships';
+import type { UsedType } from '../db/relationship-types';
 import type { LearningItem, LearningMode, LearningSettings } from '../learning/service';
 import { api } from './api';
+import { incomingLabel } from './lib/link-words';
 
 export type { LearningItem, LearningMode, LearningSettings, RecordRelationship, Relationship };
 
@@ -19,6 +21,14 @@ export const relationshipsQuery = (recordId: string) =>
     queryKey: ['relationships', recordId],
     queryFn: () => api<{ relationships: RecordRelationship[] }>(`/api/records/${recordId}/relationships`),
   });
+
+/** Every kind of connection in use, with how it reads from the other end when somebody said so. */
+export const relationshipTypesQuery = queryOptions({ queryKey: ['relationships', 'types'], queryFn: () => api<{ types: UsedType[] }>('/api/relationships/types').then(({ types }) => types) });
+/** Reads a link from the record it points to, in the person's own words first. */
+export function useIncomingLabel() {
+  const types = useQuery(relationshipTypesQuery).data;
+  return (label: string) => incomingLabel(label, types);
+}
 
 export const relationshipEdgesQuery = (collectionId?: string) =>
   queryOptions({

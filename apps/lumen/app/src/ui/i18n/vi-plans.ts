@@ -33,5 +33,6 @@ export const viPlans: Record<keyof typeof enPlans, string> = {
   'error.plan_ambiguous': 'Đã có bản ghi mang tên này. Hãy chọn tên khác.',
   'error.plan_limit': 'Mỗi tin nhắn chỉ được yêu cầu ba gợi ý. Hãy gửi tin nhắn mới để yêu cầu tiếp.',
   'error.plan_scope': 'Cuộc trò chuyện này dùng quá nhiều bản ghi. Hãy chọn ít bộ dữ liệu hoặc bản ghi hơn ở phía trên tin nhắn.',
+  'error.plan_elsewhere': 'Câu trả lời này có thể có nội dung từ bộ dữ liệu khác nên không được gửi đi. Hãy dùng tin nhắn của bạn, hoặc dùng thêm bản ghi được liên kết trong cuộc trò chuyện này.',
   'error.plan_message': 'Hãy chọn tin nhắn dài tối đa 12.000 ký tự.',
 };

@@ -5,10 +5,15 @@ import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@tuturuuu/ui/dialog';
 import { Tabs, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
+import { slides } from '../lib/sliding-mark';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useState } from 'react';
+import { DOCX } from '../../data/office-types';
 import type { RawDetail as Detail, Review } from '../../data/raw-types';
+import type { FileKind } from '../../chat-files/types';
+import { tableKind, wordsKind } from '../../previews/kinds';
 import { listField } from '../../domain/value-lists';
+import { hiddenDraft, replaced } from '../../secrets/hidden';
 import { api, apiBlob } from '../api';
 import { unlessGone } from '../chat-files';
 import { rawQuery } from '../data-api';
@@ -18,7 +23,7 @@ import type { RecordData, StoredRecord } from '../types';
 import { useLensName } from './data-lens';
 import { FieldInput } from './field-input';
 import { LineageCompare } from './lineage-compare';
-import { SavedPicture } from './files/file-preview';
+import { SavedFile, searchFirst } from './files/file-preview';
 import { filesize } from './local-job-progress';
 import { ProcessingControls, type ProcessingChoice } from './processing-controls';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './single-line-select';
@@ -26,6 +31,17 @@ import { UsageCharge } from './usage-charge';
 
 /** What a browser draws without running anything in it. */
 const PICTURES = /^image\/(png|jpeg|gif|webp)$/;
+/** The file is drawn above its text when it looks different from it. */
+function kindOf({ mime, title, error }: Detail['input']): FileKind | undefined {
+  if (PICTURES.test(mime)) return 'picture';
+  if (mime.startsWith('audio/')) return 'audio';
+  if (mime.startsWith('video/')) return 'video';
+  if (error === 'data_file_heavy') return undefined;
+  if (mime === 'application/pdf') return 'pdf';
+  if (mime === DOCX) return 'word';
+  if (tableKind(title, mime) === 'xlsx') return 'sheet';
+  return ['table', 'markdown', 'mail', 'slides'].includes(wordsKind(title, mime) ?? '') ? 'text' : undefined;
+}
 
 export function RawDetailDialog({ id, close, recordId }: { id?: string; close: () => void; recordId?: string }) {
   const { t, errorMessage } = useI18n();
@@ -33,7 +49,7 @@ export function RawDetailDialog({ id, close, recordId }: { id?: string; close: (
   const detail = unlessGone(raw);
   return (
     <Dialog open={Boolean(id)} onOpenChange={(open) => !open && close()}>
-      <DialogContent className="flex max-h-[90dvh] flex-col sm:max-w-5xl">
+      <DialogContent className="flex max-h-[90dvh] flex-col sm:max-w-5xl" onEscapeKeyDown={searchFirst}>
         <DialogTitle className="shrink-0 truncate pr-6">{detail?.input.title || t('data.rawInput')}</DialogTitle>
         <DialogDescription>{detail?.input.origin || detail?.input.mime}</DialogDescription>
         {detail && <RawDetails key={detail.input.id} raw={detail} recordId={recordId} />}
@@ -49,6 +65,7 @@ function RawDetails({ raw, recordId }: { raw: Detail; recordId?: string }) {
   const invalidate = useInvalidate();
   const lensName = useLensName();
   const { input, reviews } = raw;
+  const kind = kindOf(input);
   const collection = useQuery(collectionsQuery).data?.find((item) => item.id === input.collectionId);
   const [layout, setLayout] = useState<'raw' | 'processed' | 'compare'>(reviews.length ? 'compare' : 'raw');
   const [selection, setSelection] = useState('');
@@ -80,6 +97,9 @@ function RawDetails({ raw, recordId }: { raw: Detail; recordId?: string }) {
     onSuccess: refresh,
   });
   const error = process.error ?? action.error ?? extract.error;
+  const draft = review?.state === 'review' ? editing ?? review.data : undefined;
+  // What Accept would put the words in place of.
+  const over = draft && review?.recordId && collection ? replaced(draft, existing.data?.data ?? {}).flatMap((key) => collection.fields.find((field) => field.key === key) ?? []) : [];
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
@@ -98,7 +118,7 @@ function RawDetails({ raw, recordId }: { raw: Detail; recordId?: string }) {
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Tabs value={layout} onValueChange={(value) => setLayout(value as typeof layout)}>
-          <TabsList>
+          <TabsList ref={slides}>
             <TabsTrigger value="raw">{t('data.raw')}</TabsTrigger>
             <TabsTrigger value="processed">{t('data.processed')}</TabsTrigger>
             <TabsTrigger value="compare">{t('data.compare')}</TabsTrigger>
@@ -116,7 +136,7 @@ function RawDetails({ raw, recordId }: { raw: Detail; recordId?: string }) {
         </div>}
       </div>
       <div className="min-h-0 flex-1 space-y-3 overflow-auto pr-1">
-        {layout !== 'processed' && PICTURES.test(input.mime) && <div className="files-original"><SavedPicture id={input.id} title={input.title} /></div>}
+        {layout !== 'processed' && kind && <div className="files-original"><SavedFile original={{ ...input, name: input.title, record: recordId ?? '', kind, text: Boolean(raw.text) }} alone /></div>}
         <LineageCompare raw={raw} review={review} collection={collection} previous={existing.data?.data} layout={layout} />
         {editing && collection && <div className="grid gap-2 rounded-lg border p-3 sm:grid-cols-2">
           {collection.fields.map((field, i) => {
@@ -129,6 +149,8 @@ function RawDetails({ raw, recordId }: { raw: Detail; recordId?: string }) {
           })}
         </div>}
         {raw.text && <ProcessingControls choice={choice} change={setChoice} textLength={raw.text.length} disabled={process.isPending} />}
+        {collection && over.length > 0 ? <p role="status" className="text-sm">{t('data.hiddenOver', { fields: over.map((field) => fieldLabel(collection, field)).join(', ') })}</p>
+          : draft && review?.model && hiddenDraft(draft, raw.text ?? '') && <p role="status" className="text-sm">{t('data.hiddenDraft')}</p>}
         {error && <p role="alert" className="text-destructive text-sm">{errorMessage(error)}</p>}
         {input.kind === 'media' && (!raw.text || input.mime.startsWith('image/')) && (
           <div className="flex flex-wrap gap-2">

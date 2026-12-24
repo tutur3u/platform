@@ -197,8 +197,9 @@ export class LocalSpeech {
 
   private async installEngine(job: JobContext, work: string) {
     const archive = join(work, 'engine.tar.gz');
-    const quiet: JobContext = { signal: job.signal, report: () => job.report({ completed: 0, phase: 'preparing' }) };
+    const quiet: JobContext = { signal: job.signal, report: ({ completed }) => job.report({ completed, phase: 'preparing' }) };
     await (this.options.download ?? downloadVerified)(this.engine.artifact, archive, HOSTS, quiet);
+    job.report({ completed: 0, phase: 'verifying' });
     const files = join(work, 'files');
     await mkdir(files);
     const names = Object.keys(this.engine.files);

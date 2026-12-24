@@ -3,35 +3,56 @@ import type { Store } from '../db/store';
 import type { EmbeddingService } from '../embeddings/service';
 import { LumenError } from '../errors';
 import { CHATS_SINCE, FactReader } from '../facts/suggest';
+import type { Counted } from '../generate/counted';
+import type { DailyLimit } from '../generate/opening';
 import type { GenerationService } from '../generate/service';
 import type { Logger } from '../logs/logger';
-import { savedModel, watchModel } from '../models/saved';
+import { addressOf, savedModel, watchModel } from '../models/saved';
+import { DataQuestions } from '../questions/service';
 import { ConnectionFinder, UNSENT } from '../review/finder';
 import type { FinderModel } from '../review/types';
 import { stoppedByKey } from '../secrets/store-errors';
 import type { ReviewService } from '../review/service';
 import type { Place } from '../review/types';
-import { savedBrief } from './brief';
+import { AfterImport, type Task } from './after-import';
 import { Timeline } from './events';
 import { IdentityService } from './identity';
 import { beginImports, type QuestionMaker } from './import-result';
 import { Improvements, newRun, searchRun } from './improvements';
 import { homeNumbers, nextSteps, overview, totals, understanding } from './overview';
 import { Profiles } from './profile';
+import { sameTerms, termsOf } from './readers';
 import { RECALL_SETTING, recall, recalls } from './recall';
 import { Sources } from './sources';
 import { Spending } from './spending';
-import { AUTONOMY, type Identity, type MindSettings, type MindStatus, type Phase } from './types';
-import { Understanding } from './understand';
+import { AUTONOMY, type Identity, type MindSettings, type MindStatus, type Phase, type SeenTerms } from './types';
+import { AI_BATCH, AI_GAP_MS, Understanding } from './understand';
 
 const PASS_MS = 60_000;
 const SOON_MS = 1_500;
-const AI_GAP_MS = 20 * 60_000;
+/** How long an answer waits for the one file the person let in. */
+const ANSWER_MS = 2_000;
 const AI_RETRY_MS = 60 * 60_000;
-/** Changed records worth another model request. Fewer wait for company. */
-const AI_BATCH = 4;
 const LAST_ASK = 'mind.ai.last';
+/** The provider and place of every model the last yes was given for, but for those on this computer. */
+const TOLD = 'mind.told';
+/** The same for the yes to questions, which stands by itself: it was never part of the one above. */
+const TOLD_QUESTIONS = 'mind.told.questions';
 
+/** One request and how it counts for the day. */
+export interface RequestCount {
+  readonly counted: Counted;
+  readonly sent: boolean;
+  /** It ended without a reply that can be used, so it counts even when nobody saw it leave. */
+  failed(): void;
+  /** It was stopped before it was sent. One that had left this computer all the same, such as in a try before, stays counted. */
+  unsent(): void;
+  /** An event tells of it now. That one counts for the day it is written on, this request for the day it left. */
+  told(): void;
+}
+
+/** How a yes is kept. */
+const entry = (store: Store, { provider, place }: Pick<FinderModel, 'provider' | 'place'>) => JSON.stringify([provider, place, addressOf(store, provider)]);
 const named = ({ provider, model }: { provider: string; model: string }) => `${provider}/${model}`;
 
 const dayOf = (time: number) => {
@@ -53,9 +74,14 @@ export class Autopilot {
   readonly facts: FactReader;
   readonly identity: IdentityService;
   readonly improvements: Improvements;
-  /** Finds questions the imported records can answer. Not every Lumen has it. */
-  questions?: QuestionMaker;
-  private readonly spending: Spending;
+  /** Finds what stands out in the records and makes questions of it. */
+  readonly asking: DataQuestions;
+  /** What an import needs of it. It only looks on this computer. */
+  questions: QuestionMaker;
+  readonly after: AfterImport;
+  /** The next request of what follows an import comes right away. */
+  private hurry = false;
+  readonly spending: Spending;
   private checking?: ReturnType<typeof setTimeout>;
   private timer?: ReturnType<typeof setTimeout>;
   private pass?: { stop: AbortController; done: Promise<void> };
@@ -79,15 +105,20 @@ export class Autopilot {
     this.improvements = new Improvements(store, relationships, this.timeline, review);
     this.spending = new Spending(store, () => dayOf(this.now()));
     this.sources = new Sources(store, home, this.timeline, now);
+    this.after = new AfterImport(store, this.sources);
     this.profiles = new Profiles(store);
     this.understanding = new Understanding(store, generation, now);
     this.facts = new FactReader(store, generation, now);
+    this.asking = new DataQuestions(store, generation, now);
+    this.questions = { about: (records) => this.asking.about(records), make: async (records, signal) => { await this.asking.refresh(this.locale, signal, records); } };
     this.identity = new IdentityService(store, relationships, () => this.locale, now);
     this.finder = new ConnectionFinder({
       store, relationships, generation, now, locale: () => this.locale,
       meaning: embeddings && ((id, limit) => embeddings.near(id, limit)),
       saved: (startedAt) => this.settle(searchRun(startedAt)),
     });
+    // A yes from before it was kept with its models was for those that read now.
+    if (this.settings().ai && store.getSetting(TOLD) === null) this.agreeToReaders();
   }
 
   settings(): MindSettings {
@@ -98,12 +129,15 @@ export class Autopilot {
       recall: recalls(this.store),
       ai: read('mind.ai') === 'true',
       aiChats: Boolean(read(CHATS_SINCE)),
+      aiQuestions: this.toldQuestions(),
       aiDaily: Number(read('mind.aiDaily') ?? 10),
       aiDailyUsd: this.spending.limit(),
     };
   }
 
-  configure(values: Partial<MindSettings> & { locale?: 'en' | 'vi' }) {
+  /** `seen` comes with a yes: nothing starts when any of it is not true any more. */
+  configure(values: Partial<MindSettings> & { locale?: 'en' | 'vi'; seen?: SeenTerms }) {
+    if (values.seen && !sameTerms(values.seen, termsOf(this.models(), this.settings()))) throw new LumenError('mind_terms_changed', 409);
     const set = (key: string, value: unknown) => { if (value !== undefined) this.store.setSetting(key, String(value)); };
     const before = this.settings();
     set('mind.running', values.running);
@@ -116,17 +150,25 @@ export class Autopilot {
     set('mind.aiDaily', values.aiDaily);
     if (values.aiDailyUsd !== undefined) this.spending.setLimit(values.aiDailyUsd);
     set('mind.locale', values.locale);
-    if (values.running === false || values.ai === false || values.aiChats === false) this.pass?.stop.abort();
+    if (values.ai) this.agreeToReaders();
+    else if (values.ai === false) this.store.setSetting(TOLD, null);
+    // A new yes to background work for another provider or place does not bring along an old one to questions.
+    if (values.aiQuestions === false || values.ai === false || (values.ai && !this.toldQuestions())) { this.store.setSetting(TOLD_QUESTIONS, null); this.asking.unword(); }
+    if (values.aiQuestions && values.ai !== false) this.agreeToQuestions();
+    if (values.running === false || values.ai === false || values.aiChats === false || values.aiQuestions === false) this.pass?.stop.abort();
     if (values.running === false || values.ai === false) {
       this.allowed.abort();
       this.allowed = new AbortController();
     }
-    if (values.ai || values.running || values.autonomy) {
+    if (values.ai || values.running || values.autonomy || values.aiQuestions) {
       this.seen = '';
       this.aiAfter = 0;
       this.aiError = null;
       // Switching it on, or resuming, is the person's own wish for another try.
-      if (values.ai || values.running) this.understanding.tried(false);
+      if (values.ai || values.running) {
+        this.understanding.tried(false);
+        this.understanding.noWait();
+      }
       this.soon();
     }
     return this.settings();
@@ -136,14 +178,10 @@ export class Autopilot {
   get doing() { return this.work; }
 
   /** Whether enough is new for a model to look at, if one may. */
-  waitsForModel() { return this.settings().ai && this.summaryDue(false); }
+  waitsForModel() { return this.settings().ai && (this.after.next !== null || this.summaryDue(false)); }
 
-  /** Ends what a model does now. It is not begun again right away, and nothing it had finished is lost. */
-  rest() {
-    if (!this.work.model) return;
-    this.pass?.stop.abort();
-    this.aiAfter = this.now() + AI_GAP_MS;
-  }
+  /** Whether models wait a while before the next request. */
+  get rests() { return this.now() < this.aiAfter; }
 
   /** For work a model does by itself outside a pass. It ends when background AI is turned off or paused, also when it is on again after it. */
   get whileAllowed() { return this.allowed.signal; }
@@ -209,10 +247,37 @@ export class Autopilot {
     }).finally(() => {
       this.pass = undefined;
       this.work = { phase: 'idle', current: null, done: 0, total: 0 };
-      this.schedule(PASS_MS);
+      this.schedule(this.hurry ? SOON_MS : PASS_MS);
+      this.hurry = false;
     });
     this.pass = { stop, done };
     return done;
+  }
+
+  /** Lets Lumen read one file in spite of its name, or takes that back. It is read now, and no other file is because of it. */
+  async allow(id: string, path: string, allowed: boolean) {
+    const answer = this.sources.allow(id, path, allowed);
+    // A long file or a pass that is under way does not keep the page waiting.
+    if (allowed) await Promise.race([this.readOne(id, path), Bun.sleep(ANSWER_MS)]);
+    return answer;
+  }
+
+  /** In the place of a pass, so nothing else reads the same file. Passes go on as they were planned. */
+  private async readOne(id: string, path: string) {
+    while (this.pass) await this.pass.done;
+    if (this.closed) return;
+    const next = this.nextPassAt;
+    clearTimeout(this.timer);
+    const stop = new AbortController();
+    this.work = { phase: 'reading', current: null, done: 0, total: 1 };
+    const work = this.sources.readOne(id, path, stop.signal);
+    const done = work.catch(() => {}).finally(() => {
+      this.pass = undefined;
+      this.work = { phase: 'idle', current: null, done: 0, total: 0 };
+      this.schedule(Math.max(0, (next ?? this.now() + PASS_MS) - this.now()));
+    });
+    this.pass = { stop, done };
+    await work.catch((error) => { if (!stop.signal.aborted) throw error; });
   }
 
   private version() {
@@ -226,8 +291,14 @@ export class Autopilot {
     const started = performance.now();
     const run = newRun();
     this.work = { phase: 'reading', current: null, done: 0, total: 0 };
+    this.after.before();
     const { read, cut } = await this.sources.scan(signal, (current, done, total) => { this.work = { phase: 'reading', current, done, total }; });
     signal.throwIfAborted();
+    // An import is worth asking now. A model that failed a while ago keeps its rest.
+    if (this.after.after() && !this.aiError) this.aiAfter = 0;
+    // The person waits for these, and they need no model.
+    await this.lookForQuestions(signal);
+    this.look();
     await this.think(signal, force, run);
     signal.throwIfAborted();
     let linked = 0;
@@ -245,6 +316,7 @@ export class Autopilot {
       }
       this.seen = this.version();
     }
+    await this.follow(signal);
     this.remember();
     this.last = { at: this.now(), ms: Math.round(performance.now() - started), read, cut, linked };
   }
@@ -279,20 +351,77 @@ export class Autopilot {
       + Number(this.store.getSetting(`mind.failed.${dayOf(this.now())}`) ?? 0);
   }
 
-  /** A request that failed after it was sent can still have cost money, so it counts. */
-  failed() {
-    const key = `mind.failed.${dayOf(this.now())}`;
-    this.store.setSetting(key, String(Number(this.store.getSetting(key) ?? 0) + 1));
+  /** Requests of a day that no event tells of: sent and not answered yet, cut off, or failed. Below zero when an event of this day tells of one that left the day before. */
+  private unanswered(by: number, day = dayOf(this.now())) {
+    const key = `mind.failed.${day}`;
+    const n = Number(this.store.getSetting(key) ?? 0) + by;
+    this.store.setSetting(key, n ? String(n) : null);
   }
 
-  /** For `charged` of every request that counts for the day, also one that failed. */
+  /**
+   * Counts one request for the day right before it leaves, so that one which is cut off, or never ends because Lumen was
+   * closed, counts as well. Only `cost` ones count for the cost limit. A reply is told by an event, which counts from then on.
+   */
+  counting({ place, cost = true, sending, back }: { place: Place; cost?: boolean; /** With each request that leaves. */ sending?: () => void; /** One that had left counts for nothing after all. */ back?: () => void }): RequestCount {
+    let day: string | null = null;
+    let held = false;
+    let offline = false;
+    const sent = () => {
+      offline = false;
+      if (day !== null) return;
+      day = dayOf(this.now());
+      this.unanswered(1, day);
+      sending?.();
+    };
+    const forget = () => {
+      if (day === null) return;
+      this.unanswered(-1, day);
+      day = null;
+      back?.();
+    };
+    return {
+      counted: {
+        hold: (most) => this.store.db.transaction(() => {
+          held = true;
+          sent();
+          return cost ? this.spending.hold(most) : () => {};
+        })(),
+        charged: (_cost, about) => {
+          if (held) return;
+          sent();
+          if (cost) this.spent(null, about);
+        },
+        unsent: () => {
+          forget();
+          offline = true;
+        },
+      },
+      get sent() { return day !== null; },
+      failed: () => { if (!offline) sent(); },
+      unsent: () => { if (place === 'device') forget(); },
+      told: () => {
+        if (day !== null) this.unanswered(-1);
+        day = null;
+      },
+    };
+  }
+
+  /** Today's cost limit for the first messages in chats: they count for it, and are no requests of the background. */
+  readonly daily: DailyLimit = { allows: (most) => this.spending.allows(most), hold: (most) => this.spending.hold(most) };
+
+  /** Counts a cost for today's limit that is already known. */
   readonly spent = (_cost: number | null, about: number | null) => this.spending.add(about);
 
+  /** Whether the requests of today are used up, by the limit as it is now: it can change while one runs. */
+  spentAll() { return this.usedToday() >= this.settings().aiDaily; }
+
   /** Whether today's cost limit keeps the background from asking this model. One on this computer or in the local network goes on. */
-  overCost({ place }: { place: Place }) { return place === 'cloud' && this.spending.reached(); }
+  overCost({ place }: { place: Place }) { return place === 'cloud' && this.spending.full(); }
 
   /** The model for questions. Without one nothing runs in the background, whatever was kept for connections. */
   private asked() { return savedModel(this.store, this.generation, 'ask'); }
+
+  private models() { return { links: this.finder.background(), other: this.asked() }; }
 
   /** The models that may read records in the background: none once that is off or no model answers questions. A pause ends by itself, so they count then too. */
   readers(): FinderModel[] {
@@ -301,80 +430,184 @@ export class Autopilot {
     return [asked, links].flatMap((model) => model ?? []);
   }
 
-  /** Whether the big picture is to be written: enough has changed, there is none yet, or an older version wrote it. */
-  private summaryDue(force: boolean) {
-    const waiting = this.understanding.waiting();
-    return (waiting > 0 && (force || waiting >= AI_BATCH || !savedBrief(this.store))) || this.understanding.again(force);
+  /** Only when the person presses something that says who reads. The new yes takes the place of the one before. */
+  private agreeToReaders() {
+    this.store.setSetting(TOLD, JSON.stringify([...new Set(this.readers().filter(({ place }) => place !== 'device').map((model) => entry(this.store, model)))]));
   }
+
+  /** Whether the yes covers a model: it holds for the provider and the place it was given for, and for a server of the person's own only at the address it had then. On this computer nothing leaves. */
+  mayRead(model: Pick<FinderModel, 'provider' | 'place'>) {
+    if (model.place === 'device') return true;
+    return this.told(TOLD, model);
+  }
+
+  private told(yes: string, model: Pick<FinderModel, 'provider' | 'place'>) {
+    try { return (JSON.parse(this.store.getSetting(yes) ?? '[]') as string[]).includes(entry(this.store, model)); } catch { return false; }
+  }
+
+  /** Kept also for a model on this computer, so that another one which is chosen later does not count as agreed to. */
+  private agreeToQuestions() {
+    const model = this.asked();
+    if (model && this.settings().ai && this.mayRead(model)) this.store.setSetting(TOLD_QUESTIONS, JSON.stringify([entry(this.store, model)]));
+  }
+
+  private toldQuestions() {
+    if (this.store.getSetting(TOLD_QUESTIONS) === null) return false;
+    const model = this.asked();
+    return model !== null && this.told(TOLD_QUESTIONS, model);
+  }
+
+  /** Whether a model may word questions: that needs the yes to background work and the one to questions. */
+  mayWord(model: Pick<FinderModel, 'provider' | 'place'>) { return this.settings().ai && this.mayRead(model) && this.told(TOLD_QUESTIONS, model); }
+
+  /** Whether there are findings that the chosen model may word and has not. */
+  private wordable() {
+    const model = this.asked();
+    return model !== null && this.mayWord(model) && this.asking.waits(this.locale);
+  }
+
+  /** Whether the big picture is to be written. */
+  private summaryDue(force: boolean) { return this.understanding.due(force); }
+  /** Whether it need not wait for the rest of the other work: it was taken away, and no request failed. */
+  private get missing() { return this.aiError === null && this.understanding.missing; }
 
   /** The background work a model could do now, the kind that did not run last first. */
   private due(force: boolean) {
-    const due: ('brief' | 'links' | 'facts')[] = [];
-    if (this.summaryDue(force)) due.push('brief');
+    const due: Task[] = [];
+    if (this.summaryDue(force) && (force || this.now() >= this.understanding.nextAt())) due.push('brief');
     if (this.finder.backlog().length >= (force ? 1 : AI_BATCH)) due.push('links');
     // Few texts are about a fact, so one is enough.
     if (this.facts.waiting()) due.push('facts');
+    if (this.wordable()) due.push('questions');
+    return this.inTurn(due);
+  }
+
+  private inTurn(due: Task[]) {
     const last = this.store.getSetting(LAST_ASK);
-    const order = ['brief', 'links', 'facts'];
-    const turn = (task: string) => (order.indexOf(task) - order.indexOf(last ?? 'facts') + 2) % 3;
+    const order = ['brief', 'links', 'facts', 'questions'];
+    const turn = (task: string) => (order.indexOf(task) - order.indexOf(last ?? 'questions') + 3) % 4;
     return due.sort((a, b) => turn(a) - turn(b));
   }
 
+  /** What a model has still to do for the records of the last import, also when it is less than would be worth a request otherwise. */
+  private look() {
+    const { after } = this;
+    const records = after.records();
+    after.tasks = [];
+    after.progress = null;
+    if (!records?.size || !after.left || !this.settings().ai || !this.asked()) return records;
+    const waiting = this.finder.backlog().filter(({ id }) => records.has(id)).length;
+    after.progress = { done: records.size - waiting, total: records.size };
+    after.tasks = this.inTurn([...(this.understanding.waiting() && !this.understanding.quiet ? ['brief' as const] : []), ...(waiting ? ['links' as const] : []), ...(this.facts.waiting() ? ['facts' as const] : []), ...(this.wordable() ? ['questions' as const] : [])]);
+    return records;
+  }
+
+  /** At the end of a pass: the next request, or, when a model has done all it can or may not do anything, the questions these records can answer. */
+  private async follow(signal: AbortSignal) {
+    const records = this.look();
+    if (!records) return;
+    const { after } = this;
+    if (after.next) return;
+    if (!after.asked && records.size) {
+      try { await this.questions.make(records, signal); } catch (error) {
+        signal.throwIfAborted();
+        this.logger?.log('warn', 'app', 'autopilot', 'Could not find questions about an import', { code: error instanceof LumenError ? error.code : 'internal_error' });
+      }
+    }
+    after.questioned();
+    // Without a yes it waits: the person may still give one from the card.
+    if (this.settings().ai && this.asked()) after.end();
+  }
+
   private async think(signal: AbortSignal, force: boolean, run: string) {
-    const { ai, aiDaily } = this.settings();
-    if (!ai || !this.asked() || (!force && this.now() < this.aiAfter)) return;
-    for (const task of this.due(force)) {
+    const rests = !force && this.now() < this.aiAfter;
+    if (!this.settings().ai || !this.asked() || (rests && !this.missing)) return;
+    const { after } = this;
+    const first = after.records() ?? undefined;
+    // While models rest, only a picture that was taken away is written, at its usual pace.
+    const following = !rests && after.tasks.length > 0;
+    const tasks = rests ? this.due(false).filter((task) => task === 'brief') : this.inTurn([...new Set([...after.tasks, ...this.due(force)])]);
+    for (const task of tasks) {
+      signal.throwIfAborted();
+      // Everything that goes out in such a pass is one of the few that may follow at once, also what was due anyway.
+      if (following && !after.left) return;
       // Every request counts, so all kinds of work share one daily limit.
-      if (this.usedToday() >= aiDaily) return;
+      if (this.spentAll()) return;
       // Read again for each: the first request takes long enough to choose None or another model.
       const target = task === 'links' ? this.finder.background() : this.asked();
       if (!target) return;
-      if (this.overCost(target)) continue;
+      const mayGo = () => this.mayRead(target) && (task !== 'questions' || this.mayWord(target));
+      if (!mayGo() || this.overCost(target)) continue;
       // Asked again right before sending: another request may have reached the limit while this one waited.
       const watched = watchModel(this.store, this.generation, target, 'ask');
-      const within = () => { if (this.overCost(target)) throw new LumenError('generation_busy', 409); };
+      const request = this.counting({ place: target.place, sending: () => { if (following) after.used(); }, back: () => { if (following) after.back(); } });
+      const within = () => { if (!mayGo() || !request.sent && (this.spentAll() || this.overCost(target))) throw new LumenError('generation_busy', 409); };
+      /** What the timeline tells is counted there. Both are saved or neither is. */
+      const answered = (event: Parameters<Timeline['add']>[0], also?: (id: number) => void) => this.store.db.transaction(() => { const id = this.timeline.add(event); also?.(id); request.told(); })();
       const still = () => { watched(); within(); };
       // Only a pass the person starts may make the system ask for the saved key.
       if (!force && this.generation.waitsForKey(target.provider)) continue;
       this.store.setSetting(LAST_ASK, task);
       const tried = !this.understanding.again(false);
-      this.work = { phase: ({ brief: 'understanding', links: 'connecting', facts: 'comparing' } as const)[task], current: null, done: 0, total: 0, model: target.model, since: this.now() };
+      this.work = { phase: ({ brief: 'understanding', links: 'connecting', facts: 'comparing', questions: 'asking' } as const)[task], current: null, ...(task === 'brief' ? this.understanding.progress() : { done: 0, total: 0 }), model: target.model, since: this.now() };
       try {
         if (task === 'brief') {
           this.understanding.tried(true);
-          const brief = await this.understanding.run(target.provider, target.model, this.locale, signal, force, still, this.spent);
-          if (brief) this.timeline.add({ kind: 'understood', sourceId: run, count: brief.records, detail: brief.model });
+          const brief = await this.understanding.run(target.provider, target.model, this.locale, signal, force, still, request);
+          if (brief) answered({ kind: 'understood', sourceId: run, count: brief.records, detail: brief.model }, (event) => this.understanding.told(event));
         } else if (task === 'facts') {
-          const read = await this.facts.run(target.provider, target.model, signal, force, still, this.spent);
-          if (read) this.timeline.add({ kind: 'compared', sourceId: run, count: read.texts, detail: read.model });
+          const read = await this.facts.run(target.provider, target.model, signal, force, still, request.counted);
+          if (read) answered({ kind: 'compared', sourceId: run, count: read.texts, detail: read.model });
+        } else if (task === 'questions') {
+          const records = await this.asking.word({ model: target, still, counted: request.counted, asks: force }, this.locale, signal);
+          if (records !== null) answered({ kind: 'advised', sourceId: run, ...(records && { count: records }), detail: target.model });
         } else {
-          const read = await this.finder.once(signal, force, this.spent, within);
-          if (read) this.timeline.add({ kind: 'suggested', sourceId: run, count: read.records, detail: read.model });
+          const read = await this.finder.once(signal, force, request.counted, within, first);
+          if (read) answered({ kind: 'suggested', sourceId: run, count: read.records, detail: read.model });
         }
         this.aiError = null;
         this.elsewhere.delete(named(target));
-        this.aiAfter = this.now() + (this.due(false).length ? PASS_MS : AI_GAP_MS);
+        this.look();
+        this.hurry = after.next !== null;
+        this.aiAfter = this.now() + (this.hurry ? 0 : this.due(false).length ? PASS_MS : AI_GAP_MS);
       } catch (error) {
+        // Closing keeps the count: nothing can be written any more.
+        if (signal.aborted && !this.closed) request.unsent();
         signal.throwIfAborted();
         const code = error instanceof LumenError ? error.code : 'generation_failed';
-        // This one does not pass by itself, so the status says it.
-        if (code === 'local_model_elsewhere') {
-          this.aiError = code;
-          this.elsewhere.add(named(target));
-        }
+        // These do not pass by themselves, so the status says it.
+        if (code === 'local_model_elsewhere' || code === 'local_model_left_out') this.aiError = code;
+        if (code === 'local_model_elsewhere') this.elsewhere.add(named(target));
         // Nothing was sent: the model was busy or changed, or the saved key was not there to use. The status says so.
         if (UNSENT.has(code) || stoppedByKey(code)) {
           // Only the summary's own try is taken back, and only when none had failed before it.
-          if (task === 'brief') this.understanding.tried(tried);
+          if (task === 'brief') {
+            this.understanding.tried(tried);
+            this.understanding.notSent();
+          }
+          request.unsent();
           this.aiAfter = this.now() + PASS_MS;
           return;
         }
-        this.failed();
+        request.failed();
+        if (task === 'questions') this.asking.failed(this.locale);
+        if (task === 'brief' && !request.sent) {
+          this.understanding.tried(tried);
+          this.understanding.notSent();
+        }
         this.aiError = code;
         this.aiAfter = this.now() + AI_RETRY_MS;
         this.timeline.add({ kind: 'error', sourceId: run, detail: code });
         return;
       }
+    }
+  }
+
+  /** Looks on this computer for what stands out, when a record changed. Without questions everything else goes on, so what fails here is only noted. */
+  private async lookForQuestions(signal: AbortSignal) {
+    try { await this.asking.refresh(this.locale, signal, this.after.records() ?? undefined); } catch (error) {
+      signal.throwIfAborted();
+      this.logger?.log('error', 'app', 'questions', 'Could not look for questions', { code: error instanceof LumenError ? error.code : error instanceof Error ? error.name : 'internal_error' });
     }
   }
 
@@ -404,9 +637,10 @@ export class Autopilot {
       lastPass: this.last, nextPassAt: settings.running ? this.nextPassAt : null, settings, erased: this.store.erased,
       // The same call as when a question about chosen records is sent, so the page cannot say anything else.
       profileGoesAlong: recall(this.store, { question: '', everything: false }).used?.profile === true,
-      ai: { summaryAt: this.summaryDue(false) ? Math.max(this.nextPassAt ?? 0, this.aiAfter) : null, usedToday, limit: settings.aiDaily, lastError: this.aiError, elsewhere: asked !== null && this.elsewhere.has(named(asked)), provider,
-        spent: usd, unpriced, costReached, models: { links: this.finder.background(), other: asked },
-        state: !settings.ai ? 'off' : !provider ? 'needs_model' : usedToday >= settings.aiDaily || (costReached && asked?.place === 'cloud') ? 'waiting'
+      ai: { summaryAt: this.summaryDue(false) ? Math.max(this.nextPassAt ?? 0, this.missing ? 0 : this.aiAfter, this.after.tasks.includes('brief') ? 0 : this.understanding.nextAt()) : null, usedToday, limit: settings.aiDaily, lastError: this.aiError, elsewhere: asked !== null && this.elsewhere.has(named(asked)), provider,
+        spent: usd, unpriced, costReached, models: this.models(),
+        priced: asked !== null && (this.generation.usage?.ordinary(asked.provider, asked.model, { inputTokens: 1, outputTokens: 1 }) ?? null) !== null,
+        state: !settings.ai ? 'off' : !asked || !provider ? 'needs_model' : !this.mayRead(asked) ? 'ask' : usedToday >= settings.aiDaily || (costReached && asked?.place === 'cloud') ? 'waiting'
           : this.generation.waitsForKey(provider) ? 'needs_key' : 'ready' },
     };
   }

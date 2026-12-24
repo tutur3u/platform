@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Compass, MessageSquare, Waypoints } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
+import { slides } from '../../lib/sliding-mark';
 import { useState } from 'react';
 import type { FillKind } from '../../../profile/types';
 import { IdentityPanel } from '../../components/identity-panel';
@@ -36,7 +37,7 @@ export function ProfileView() {
         <p className="max-w-2xl text-muted-foreground">{t('profile2.lead')}</p>
       </header>
       <Tabs value={kind} onValueChange={(value) => setKind(value as FillKind)}>
-        <TabsList><TabsTrigger value="me">{t('profile2.me')}</TabsTrigger><TabsTrigger value="organization">{t('org.tab')}</TabsTrigger></TabsList>
+        <TabsList ref={slides}><TabsTrigger value="me">{t('profile2.me')}</TabsTrigger><TabsTrigger value="organization">{t('org.tab')}</TabsTrigger></TabsList>
       </Tabs>
       {kind === 'organization' ? <OrganizationsView>{effect}</OrganizationsView> : <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         {profile.error ? <p role="alert">{errorMessage(profile.error)}</p> : !profile.data ? <Loading /> : <MyProfileForm data={profile.data.me} />}

@@ -21,7 +21,7 @@ export interface GivenRecord {
   changes?: number;
   /** The question named a time, so its facts say what held then. */
   dated?: true;
-  /** Only the page behind the window brought it. It then names no linked record from outside the datasets of the chat. */
+  /** Only the page behind the window or a lookup of the model brought it. It then names no linked record from outside the datasets of the chat. */
   page?: true;
 }
 
@@ -33,6 +33,8 @@ export interface Given {
   edges: number;
   /** How many connections had room. Left out for all of them. */
   connections?: number;
+  /** The only datasets whose records could be sent or named. Left out when links were followed out of them, and in older notes. */
+  within?: string[];
   /** The language of the few words Lumen adds to facts, which is that of the question. */
   language?: 'en' | 'vi';
   records: GivenRecord[];

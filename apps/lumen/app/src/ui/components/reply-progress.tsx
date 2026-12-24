@@ -3,8 +3,10 @@ import { useEffect, useRef, useState } from 'react';
 import type { ChatActivity, ChatThinking } from '../../chat/types';
 import { plainLines } from '../../domain/plain-text';
 import { useI18n } from '../i18n';
-import { finishedRows, headline, type LiveMessage, liveRows } from '../lib/step-rows';
-import { Fold, StepMark, StepRows, Ticking, useStepTime, useStepWords, type Who } from './step-rows';
+import { finishedRows, headline, type LiveMessage, liveRows, searchRows } from '../lib/step-rows';
+import { moves } from './chat-motion';
+import { SearchRows } from './search-rows';
+import { Fold, StepMark, StepRows, Tail, Ticking, useStepTime, useStepWords, type Who } from './step-rows';
 import './chat-activity.css';
 
 /** Whether the steps were open while the answer was written. The stored answer then shows them open as well. */
@@ -35,21 +37,24 @@ export function ReplySteps({ activity, who, fresh = false }: { activity: ChatAct
   );
 }
 
-/** What is happening now, one row for each step. They fold into one line once words arrive, where the finished answer has its line too. */
+/** What is happening now, in one line that opens to every step. Until words arrive, what is searched for stands below it. */
 export function LiveSteps({ message, writing }: { message: LiveMessage & Who; writing: boolean }) {
   const { thinking, progress } = message;
   useEffect(() => { leftOpen = false; }, []);
   const words = useStepWords(message);
   const rows = liveRows(message);
-  const thoughts = thinking && <ThinkingText thinking={thinking} follow />;
   const now = rows.find(({ state }) => state === 'running');
   if (!now) return null;
-  if (!writing) return <StepRows rows={rows} who={message} live latest={thinking?.text} thoughts={thoughts} />;
   return (
-    <Fold key="writing" className="chat-activity step-now" onOpen={(open) => { leftOpen = open; }}
-      head={<><StepMark icon={now.icon} state="running" /><span className="truncate">{words(now)}{progress && now.since !== undefined && <> · <Ticking since={now.since} /></>}</span></>}>
-      <StepRows rows={rows} who={message} thoughts={thoughts} />
-    </Fold>
+    <>
+      <Fold className="chat-activity step-now" onOpen={(open) => { leftOpen = open; }}
+        head={<><StepMark icon={now.icon} state="running" /><span className="step-now-words">{words(now)}</span>
+          {progress && now.since !== undefined && <span className="step-now-time"> · <Ticking since={now.since} /></span>}
+          {now.icon === 'think' && thinking?.text && moves() && <Tail text={thinking.text} />}</>}>
+        <StepRows rows={rows} who={message} thoughts={thinking && <ThinkingText thinking={thinking} follow />} />
+      </Fold>
+      {!writing && <SearchRows rows={searchRows(message)} />}
+    </>
   );
 }
 

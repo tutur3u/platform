@@ -93,5 +93,8 @@ test('by itself a record is read only when the key of the model for suggestions 
   await app.secrets.get('anthropic');
   expect(await read(id)).toMatchObject({ model: other, auto: false });
   await save({ 'default.ask.provider': other.provider, 'default.ask.model': other.model });
+  // The yes was for another service, so this one needs its own.
+  expect((await read(id)).auto).toBe(false);
+  await call('PUT', '/api/mind/settings', { ai: true });
   expect((await read(id)).auto).toBe(true);
 });

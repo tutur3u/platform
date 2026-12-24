@@ -5,6 +5,8 @@ import type { Filters } from '../ui/lib/explorer-query';
 export const PAGE_SETTING = 'chat.page';
 /** The most ids one page can send. */
 export const PAGE_IDS = 200;
+/** The most records that go along because they are linked to the one a question is about. */
+export const PAGE_LINKED = 6;
 /** The longest text of a filter, and the longest id. */
 export const PAGE_TEXT = 200;
 export const PAGE_ID = 160;
@@ -51,6 +53,8 @@ export interface PageNote {
   parts?: string[];
   /** Files of which the model got the picture itself. */
   seen?: string[];
+  /** Files the model got as they are, such as a PDF with its pictures. */
+  whole?: string[];
   /** How many of both were deleted for good since. Nothing else of those is kept. */
   erased?: { records?: number; linked?: number };
   /** Records the page held. */
@@ -62,6 +66,8 @@ export interface PageNote {
    * filtered by are the person's own like those of the question, and they stay and go with the chat in the same way.
    */
   asked?: PageRef;
+  /** The page is what the person tagged for the question, which is not asked again without it. */
+  tagged?: true;
   /** The answer was written again without the page: the setting is off, or what the page was is no longer known. */
   skipped?: 'off' | 'lost';
 }

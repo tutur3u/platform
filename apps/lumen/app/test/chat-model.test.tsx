@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { openApp } from '../src/app';
 import type { ChatDetail, ChatThread } from '../src/chat/types';
+import { type AskChoice, stillChosen } from '../src/generate/chosen-model';
 import { type Keychain, SecretStore } from '../src/secrets/store';
 import type { ChatFile } from '../src/ui/chat-files';
 import { dispatch } from '../src/server/router';
@@ -13,7 +14,11 @@ const meta = { providers: [source('openai'), source('ollama', true)] };
 const ask = (provider: string | null = null, model: string | null = null) => ({ 'default.ask.provider': provider, 'default.ask.model': model });
 let values = ask();
 let local = { state: 'offline', models: [] as { id: string }[] };
+/** What was asked of the model that names a chat. */
+let titled: unknown;
 let sent: { provider: string; model: string; question: string; chosen?: object; pictures?: object }[] = [];
+/** The questions that Lumen passed on to a model. */
+let asked: { provider: string; model: string }[] = [];
 /** What the row above Send says of who looks at pictures. */
 let looks: object | undefined;
 /** What Lumen says to a question. */
@@ -29,6 +34,7 @@ const page = browserPage(async (url, init) => {
   if (path.startsWith('/api/chat-files/goes?')) return Response.json({ receivers: [], files: [{ picture: true, part: 'name' }], reads: false, ...(looks && { pictures: looks }) });
   if (path === '/api/collections') return Response.json([]);
   if (path === '/api/local-providers/ollama') return Response.json({ id: 'ollama', label: 'Ollama', baseURL: 'http://127.0.0.1:11434', ...local });
+  if (path.endsWith('/title')) titled = JSON.parse(String(init!.body));
   if (path.endsWith('/send')) {
     sent.push(JSON.parse(String(init!.body)));
     if (reply) return reply();
@@ -39,18 +45,26 @@ const chat = (id: string, provider: string | null = null, model: string | null =
 const posted = () => sent.map(({ provider, model }) => ({ provider, model }));
 
 let close: (() => Promise<void>) | undefined;
-afterEach(async () => { await close?.(); close = undefined; reply = choices = looks = undefined; });
+/** What a chat keeps in this window, also once it is closed. Other tests run in the same one. */
+const used = new Set<string>();
+afterEach(async () => {
+  await close?.(); close = undefined; reply = choices = looks = undefined;
+  const { chatSession } = await import('../src/ui/components/conversation-session');
+  for (const id of used) chatSession(id).drop();
+  used.clear();
+});
 
 async function open(thread: ChatThread, answered = Boolean(thread.provider)) {
-  const [{ createRoot }, query, router, { ChatThreadView }, { chatSession }, { I18nProvider }, { TooltipProvider }] = await Promise.all([
+  const [{ createRoot }, query, router, { ChatThreadView }, { ChatDialogs }, { chatSession }, { I18nProvider }, { TooltipProvider }] = await Promise.all([
     import('react-dom/client'), import('@tanstack/react-query'), import('@tanstack/react-router'), import('../src/ui/components/chat-thread'),
-    import('../src/ui/components/conversation-session'), import('../src/ui/i18n'), import('@tuturuuu/ui/tooltip'),
+    import('../src/ui/components/chat-thread-actions'), import('../src/ui/components/conversation-session'), import('../src/ui/i18n'), import('@tuturuuu/ui/tooltip'),
   ]);
-  sent = [];
+  sent = []; asked = [];
+  used.add(thread.id);
   const turns: ChatDetail['turns'] = answered ? [{ id: `${thread.id}-1`, question: 'Before?', answer: 'Yes.', provider: thread.provider!, model: thread.model!, sources: [], createdAt: 1 }] : [];
   const detail: ChatDetail = { studio: [], usage: { requests: 0 } as ChatDetail['usage'], thread, turns };
   const client = new query.QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } } });
-  const routes = router.createRouter({ routeTree: router.createRootRoute({ component: () => <ChatThreadView detail={detail} onRemoved={() => {}} /> }), history: router.createMemoryHistory() });
+  const routes = router.createRouter({ routeTree: router.createRootRoute({ component: () => <><ChatThreadView detail={detail} /><ChatDialogs /></> }), history: router.createMemoryHistory() });
   const element = page.document.getElementById('root')!;
   const app = createRoot(element as unknown as Element);
   app.render(<I18nProvider><query.QueryClientProvider client={client}><TooltipProvider><router.RouterProvider router={routes as never} /></TooltipProvider></query.QueryClientProvider></I18nProvider>);
@@ -65,15 +79,27 @@ async function open(thread: ChatThread, answered = Boolean(thread.provider)) {
     pick: (model: string) => press(element.querySelector(`[data-model-choice="${model}"]`)),
     press: (text: string) => press([...element.querySelectorAll('button')].filter((item) => (item.getAttribute('aria-label') ?? item.textContent) === text).at(-1)),
     failed: () => session().read().composer.failures.map((item) => item.question),
-    /** Another chat is being answered, so the next question waits until this is called. */
+    /** Lumen is answering another chat, so the next question waits there until this is called. Then the choice is checked with its own rule. */
     busy() {
       let free!: () => void;
       const gate = new Promise<void>((resolve) => { free = resolve; });
-      const other = chatSession(crypto.randomUUID()).send(client, {
-        question: 'Other?', provider: 'openai', model: 'x', thinking: 'standard', locale: 'en',
-        observed: { scope: { kind: 'all' }, studio: [], latest: null } as never, from: { kind: 'turn' },
-      }, { stream: (async () => { await gate; throw new Error('ended'); }) as never, pause: async () => {} });
-      return async () => { free(); await other; await rest(300); };
+      reply = () => {
+        const { chosen, provider, model } = sent.at(-1)!;
+        const say = (event: object) => new TextEncoder().encode(`${JSON.stringify(event)}\n`);
+        return new Response(new ReadableStream({ async start(controller) {
+          controller.enqueue(say({ type: 'waiting', waiting: true }));
+          await gate;
+          const now = () => ({ provider: values['default.ask.provider'], model: values['default.ask.model'] });
+          try {
+            stillChosen({ now, seen: chosen as AskChoice, none: 'suggest_no_model' }, { provider, model, defaultModel: `${provider}-default` })();
+            asked.push({ provider, model });
+            controller.enqueue(say({ type: 'waiting', waiting: false }));
+            controller.enqueue(say({ type: 'done', detail: { ...detail, turns: [...turns, { id: `${thread.id}-2`, question: 'What is due?', answer: 'On Friday.', provider, model, sources: [], createdAt: 2 }] } }));
+          } catch (error) { controller.enqueue(say({ type: 'error', code: (error as { code: string }).code })); }
+          controller.close();
+        } }));
+      };
+      return async () => { free(); await rest(300); reply = undefined; };
     },
     text: () => element.textContent ?? '',
     model: () => element.querySelector('.chat-model > button[title*=" · "]')?.getAttribute('title')?.split(' · ')[1] ?? '',
@@ -117,6 +143,18 @@ test('an old chat keeps its model, whatever Ask is set to', async () => {
   expect(posted()).toEqual([{ provider: 'ollama', model: 'small' }]);
   // Lumen compares this with Ask right before sending, after any wait.
   expect(sent[0]!.chosen).toEqual({ provider: 'openai', model: 'cloud-model' });
+}, 60_000);
+
+test('a new title is asked of the model above the composer, also from a list that knows another one', async () => {
+  values = ask('openai', 'cloud-model');
+  local = { state: 'running', models: [{ id: 'small' }] };
+  const { askForChat } = await import('../src/ui/chat-actions');
+  const view = await open(chat('titled', 'ollama', 'small'));
+  await eventually(() => view.model() === 'small');
+  // Another window picked it. This one keeps what it shows.
+  askForChat({ kind: 'title', chat: chat('titled', 'openai', 'cloud-model') });
+  await eventually(() => Boolean(titled));
+  expect(titled).toEqual({ locale: 'en', provider: 'ollama', model: 'small' });
 }, 60_000);
 
 test.each([
@@ -187,6 +225,10 @@ test('a reply that ended halfway is not called no reply', async () => {
   expect(view.text()).not.toContain('Sent, but no reply');
 }, 60_000);
 
+const kind = (body: object) => {
+  const text = JSON.stringify(body);
+  return text.includes('Name what has to be looked up for it') ? 'first message' : text.includes('You read one message that a person') ? 'changes' : 'answer';
+};
 for (const [name, next, title] of [['None', ask('off'), 'Not sent'], ['another model', ask('openai', 'second'), 'Not sent'], ['the same model', ask('openai', 'first'), undefined]] as const) {
   test(`${name} chosen while the key for a streamed question is still being read: ${title ? 'nothing goes out, and the chat says so' : 'it goes out'}`, async () => {
     // Lumen itself behind the page, with a stand-in keychain that waits for an answer.
@@ -214,6 +256,8 @@ for (const [name, next, title] of [['None', ask('off'), 'Not sent'], ['another m
     const call = (method: string, path: string, body: object) => dispatch(app.routes, new Request(`http://lumen.test${path}`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }));
     try {
       app.store.createRecords('default-notes', [{ title: 'Willow', body: 'Due on Friday' }]);
+      // Nobody knows the price of an invented model, and with a limit it would get no first message.
+      app.mind.configure({ aiDailyUsd: null });
       values = ask('openai', 'first');
       await call('PUT', '/api/settings', { values });
       const { id } = await call('POST', '/api/chat', { scope: { kind: 'all' } }) as ChatThread;
@@ -226,7 +270,8 @@ for (const [name, next, title] of [['None', ask('off'), 'Not sent'], ['another m
       await call('PUT', '/api/settings', { values });
       allow();
       await eventually(() => !view.session().busy);
-      expect(asked.map(({ stream }) => stream)).toEqual(title ? [] : [true]);
+      // The short first message goes out beside the answer, and neither does once the model changed. After an answer the message can be read for changes, sooner or later.
+      expect(asked.map(kind).filter((each) => title || each !== 'changes').sort()).toEqual(title ? [] : ['answer', 'first message']);
       expect(view.failed()).toEqual(title ? ['What is due?'] : []);
       if (title) await eventually(() => view.text().includes(title));
       expect(view.text()).not.toContain('Sent, but no reply');
@@ -239,7 +284,7 @@ for (const [name, next, title] of [['None', ask('off'), 'Not sent'], ['another m
 }
 
 const later = [
-  ['None', ask('off'), 'No model is chosen any more'], ['another model', ask('openai', 'second'), 'Another model was chosen'], ['"Not chosen yet"', ask(), 'No model is chosen any more'],
+  ['None', ask('off'), 'Choose a model for questions'], ['another model', ask('openai', 'second'), 'The model was changed in the meantime'], ['"Not chosen yet"', ask(), 'Choose a model for questions'],
 ] as const;
 
 for (const [name, next, says] of later) test(`${name} saved while a new chat's question waits: it is not sent, and stays`, async () => {
@@ -252,15 +297,16 @@ for (const [name, next, says] of later) test(`${name} saved while a new chat's q
   values = next;
   await free();
   await eventually(() => view.failed().length === 1);
-  expect(sent).toEqual([]);
+  expect(asked).toEqual([]);
   expect(view.text()).toContain('What is due?');
+  expect(view.text()).toContain('Not sent');
   await eventually(() => view.text().includes(says));
   // Another choice sends nothing by itself.
   values = ask('openai', 'third');
   await view.saved();
   await eventually(() => view.model() === 'third');
   await rest(300);
-  expect(sent).toEqual([]);
+  expect(sent).toHaveLength(1);
   expect(view.failed()).toEqual(['What is due?']);
 }, 60_000);
 
@@ -287,7 +333,7 @@ test('Try again and an edited question are checked after their wait too', async 
   values = ask('openai', 'second');
   await free();
   await eventually(() => view.failed().length === 1 && view.model() === 'second');
-  expect(posted()).toEqual([{ provider: 'openai', model: 'first' }]);
+  expect(asked).toEqual([]);
   // Edited: the words move to the message box and go from there.
   view.press('Edit');
   await eventually(() => view.failed().length === 0);
@@ -298,20 +344,21 @@ test('Try again and an edited question are checked after their wait too', async 
   values = ask('off');
   await free();
   await eventually(() => view.failed().length === 1);
-  expect(posted()).toEqual([{ provider: 'openai', model: 'first' }]);
+  expect(asked).toEqual([]);
 }, 60_000);
 
-test('a chat with answers keeps its model through a wait, whatever is saved for Ask', async () => {
+test('a chat with answers keeps its model through a wait, when Ask moves to another one', async () => {
   values = ask('openai', 'first');
   const view = await open(chat('old-wait', 'openai', 'mine'));
   await eventually(() => view.model() === 'mine');
   const free = view.busy();
   await view.submit();
   await eventually(() => view.session().read().waiting === true);
-  values = ask('off');
+  values = ask('openai', 'second');
   await free();
-  await eventually(() => sent.length === 1);
-  expect(posted()).toEqual([{ provider: 'openai', model: 'mine' }]);
+  await eventually(() => asked.length === 1);
+  expect(asked).toEqual([{ provider: 'openai', model: 'mine' }]);
+  expect(sent).toHaveLength(1);
 }, 60_000);
 
 for (const [name, next] of later) test(`${name} saved after a model was picked for a new chat drops that pick`, async () => {
@@ -368,7 +415,8 @@ test('what the row said about who looks at the pictures goes with the question',
     await eventually(() => view.model() === 'sees');
     await view.submit([{ id: 'a', name: 'elm.png', kind: 'picture', record: 'rec-elm' }]);
     expect(sent).toHaveLength(1);
-    expect(sent[0]!.pictures).toEqual(said as never);
+    // With the files that go themselves. A picture is none of them.
+    expect(sent[0]!.pictures).toEqual((said && { ...said, whole: [] }) as never);
     await close?.();
   }
 });

@@ -53,7 +53,7 @@ async function bundleUI() {
   const files = await programFiles();
   const ui = await compileAssets(true, (seen) => files.push(...seen));
   ui['/assets/licences.txt'] = { body: notices(version, files, join(source, 'ui/styles.css')), type: 'text/plain; charset=utf-8' };
-  for (const path of ['/', '/assets/app.js', '/assets/app.css', '/assets/worker.js', '/assets/lumen.svg']) {
+  for (const path of ['/', '/assets/app.js', '/assets/app.css', '/assets/worker.js', '/assets/pdf-worker.js', '/assets/pdf-frame.html', '/assets/lumen.svg']) {
     if (!ui[path]) throw new Error('Missing UI asset: ' + path);
   }
   const imports: string[] = [];

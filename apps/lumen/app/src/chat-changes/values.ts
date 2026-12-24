@@ -66,6 +66,8 @@ const [YES, NO] = ['yes|true|on|active|enabled|có|đúng|bật', 'no|false|off|
 /** A yes or no counts only as what the sentence ends with: "is off", "is paid", "đã xong". */
 const ends = (text: string, words: string) => new RegExp(`(?:(?<![\\p{L}\\p{N}])(?:is|are|as|to|now|already|là|đã|đang|được|sang|thành)|[:=])\\s+(?:now\\s+|already\\s+|đã\\s+)?(?:${words})(?:\\s+(?:now|already|again|today|rồi))?\\s*[.!;,]*$`, 'iu').test(text);
 export const meansYes = (field: Field, value: string) => new RegExp(`^(?:${YES})$`, 'iu').test(value) || fieldNames(field).includes(lower(value));
+/** What a whole value says that stands where a yes or no belongs. Undefined when it says neither. */
+export const yesOrNo = (text: string): boolean | undefined => new RegExp(`^(?:${YES}|done|xong|x|1)$`, 'iu').test(text) ? true : new RegExp(`^(?:${NO}|không|chưa|0)$`, 'iu').test(text) ? false : undefined;
 export function readYes(field: Field, value: string, sentence: string): boolean | null {
   const [labels, text] = [fieldNames(field), lower(sentence)];
   const named = labels.some((label) => says(text, label));

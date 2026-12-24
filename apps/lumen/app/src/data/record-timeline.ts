@@ -149,7 +149,7 @@ export class RecordTimelines {
   /** The message a version came from, while its chat is still there. */
   private message(version: RecordVersion): VersionEntry['chat'] {
     const rows = this.db.query(`SELECT i.thread_id AS threadId, coalesce(c.receipt_for, c.id) AS turnId, i.result FROM learning_items i JOIN chat_turns c ON c.id = i.turn_id
-      WHERE i.kind = 'marker' AND i.key LIKE 'change:%' AND instr(i.result, ?)`).all(JSON.stringify(version.recordId)) as { threadId: string; turnId: string; result: string }[];
+      WHERE i.kind = 'marker' AND (i.key LIKE 'change:%' OR i.key LIKE 'plan:%') AND instr(i.result, ?)`).all(JSON.stringify(version.recordId)) as { threadId: string; turnId: string; result: string }[];
     const row = rows.find(({ result }) => (JSON.parse(result) as ChangeResult).made.some((op) => op.op !== 'link' && op.version === version.id));
     return row ? { threadId: row.threadId, turnId: row.turnId } : null;
   }

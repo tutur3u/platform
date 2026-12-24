@@ -22,6 +22,13 @@ export const chatQuery = (id: string) => queryOptions({
   queryFn: ({ signal }) => api<ChatDetail>(`/api/chat/${id}`, { signal }),
 });
 
+/** Whether what a limited chat's records link to in other datasets goes along, from the next question on. */
+export async function chooseLinked(client: QueryClient, thread: string, linked: boolean) {
+  const value = await api<ChatThread>(`/api/chat/${thread}`, { method: 'PATCH', body: { linked } });
+  client.setQueryData(chatQuery(thread).queryKey, (cached) => cached && { ...cached, thread: value });
+  void client.invalidateQueries({ queryKey: ['chats'] });
+}
+
 /** Remembers what somebody opened or closed in an answer. If it can't be stored, it stays as it is until the chat is opened again. */
 export function keepShown(client: QueryClient, thread: string, turn: string, item: string, open: boolean) {
   client.setQueryData(chatQuery(thread).queryKey, (detail) => detail && { ...detail,

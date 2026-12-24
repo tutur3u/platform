@@ -4,6 +4,7 @@ import { Dialog, DialogClose, DialogContent, DialogTitle } from '@tuturuuu/ui/di
 import { Input } from '@tuturuuu/ui/input';
 import { type KeyboardEvent, type ReactNode, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
+import { slides } from '../lib/sliding-mark';
 import { matchesSearch } from '../lib/settings-search';
 import { JobMark } from './model-job';
 import { type ModelPage, useModelPages } from './model-pages';
@@ -121,7 +122,7 @@ export function SettingsShell({ tab, part, onTabChange, onClose, children }: {
               />
             </div>
           </div>
-          <nav aria-label={t('settings.title')} className="settings-shell-groups">
+          <nav aria-label={t('settings.title')} className="settings-shell-groups" ref={slides}>
             {groups.map((item) => (
               <div key={item.id} role="group" aria-labelledby={`${searchId}-${item.id}`} className="settings-shell-group">
                 <p id={`${searchId}-${item.id}`} className="settings-shell-group-label">{item.label}</p>
@@ -178,7 +179,7 @@ export function SettingsShell({ tab, part, onTabChange, onClose, children }: {
           {tab && (
             <div key={address} className="settings-shell-scroll">
               <div data-page="" className="settings-shell-page">
-                <h2 tabIndex={-1} id={`${searchId}-title`} className="settings-shell-title">{title}</h2>
+                <h2 tabIndex={-1} id={`${searchId}-title`} className={tab === 'insights' ? 'sr-only' : 'settings-shell-title'}>{title}</h2>
                 {children}
               </div>
             </div>

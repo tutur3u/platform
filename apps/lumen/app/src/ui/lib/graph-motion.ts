@@ -2,11 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { Camera } from './graph-camera';
 import type { GraphLayout } from './graph-layout';
+import { isStill } from './motion';
 
 const LONG = 460;
-
-/** Whether the system or Lumen's own setting asks for no movement. */
-export const isStill = () => document.documentElement.classList.contains('reduce-motion') || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const ease = (at: number) => at < 0.5 ? 4 * at ** 3 : 1 - (2 - 2 * at) ** 3 / 2;
 const same = (a: Camera, b: Camera) => Math.abs(a.x - b.x) * a.scale < 0.01 && Math.abs(a.y - b.y) * a.scale < 0.01 && Math.abs(a.scale / b.scale - 1) < 1e-4;

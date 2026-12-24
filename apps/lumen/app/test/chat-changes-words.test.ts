@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { followTyping, wasTyped } from '../src/ui/lib/typed-text';
+import { followSpeech, followTyping, wasTyped } from '../src/ui/lib/typed-text';
 import { otherWay, readDay } from '../src/chat-changes/days';
 import { parseReading, READER_FORMAT, readerPrompt } from '../src/chat-changes/reader';
 import { claimsChange, endsOffering, forPronoun, holdOf, ownWords } from '../src/chat-changes/words';
@@ -66,6 +66,16 @@ test('only a text that came from the keyboard counts as typed', () => {
   // A suggestion or an earlier message that was put in the field was not typed here.
   followTyping('Prefilled 7', 'Prefilled 7 more', 'insertText');
   expect([wasTyped('Prefilled 7'), wasTyped('Prefilled 7 more'), wasTyped('')]).toEqual([false, false, false]);
+});
+
+test('dictated words that stand in the field before they are sent count as typed, but not behind a pasted text', () => {
+  followSpeech('', 'Spoken 8');
+  followSpeech('Spoken 8', 'Spoken 8 and 9');
+  followTyping('Spoken 8 and 9', 'Spoken 8 and 9.', 'insertText');
+  expect(wasTyped('Spoken 8 and 9.')).toBe(true);
+  followTyping('', 'Pasted 10', 'insertFromPaste');
+  followSpeech('Pasted 10', 'Pasted 10 spoken');
+  expect(wasTyped('Pasted 10 spoken')).toBe(false);
 });
 
 test('days are read in both languages, and an unclear one is not', () => {

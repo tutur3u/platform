@@ -1,15 +1,20 @@
 import { Check, CheckCheck, CircleAlert, Clock, Pencil, RotateCcw, X } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
-import { stoppedBeforeSending } from '../../generate/chosen-model';
+import { heldBack } from '../../generate/chosen-model';
 import { ApiError } from '../api';
 import type { ChatFile } from '../chat-files';
 import { useI18n } from '../i18n';
+import { useCanRead } from '../read-aloud-api';
 import type { ActivityStep, ChatThinking, ThinkingMode } from '../../chat/types';
+import type { ChatTag } from '../../chat-tags/types';
 import type { Progress } from '../lib/step-rows';
+import { AnswerBubbles } from './answer-bubbles';
 import { LiveStats } from './answer-stats';
 import { ArtifactContext } from './artifact-frame';
 import { ChatIdentity } from './chat-identity';
+import { SentTags } from './chat-tags';
 import { useArrival, useGrowing } from './chat-motion';
+import { LiveOpening } from './chat-opening';
 import { LongMessage } from './conversation-long-message';
 import { isRuntime, LoadAnyway } from './load-anyway';
 import { MessageQuote } from './conversation-quote';
@@ -27,6 +32,10 @@ export interface OutgoingMessage {
   /** The turn this question rewrites; that turn and later ones are stored until the new reply is. */
   replace?: string;
   files?: ChatFile[];
+  /** What the person tagged for it. Trying again sends it along again. */
+  tags?: readonly ChatTag[];
+  /** It is asked without what its question was about before. */
+  untagged?: boolean;
   provider: string;
   model: string;
   mode?: ThinkingMode;
@@ -36,6 +45,8 @@ export interface OutgoingMessage {
   /** What the model returned of its thinking so far; `until` is when the first word of the answer came. */
   thinking?: Pick<ChatThinking, 'text' | 'kind'> & { since: number; until?: number };
   phase: 'sending' | 'sent' | 'read';
+  /** The first message of the reply, above its answer. */
+  opening?: string;
   text: string;
   /** The stored turn that takes this message's place once the thread shows it. */
   replyId?: string;
@@ -44,11 +55,12 @@ export interface OutgoingMessage {
 export interface FailedMessage extends OutgoingMessage {
   /** Absent when the reader stopped the reply. */
   error?: unknown;
+  /** Holds only the person's own words, so it may stay when a record is deleted for good. */
+  clean?: boolean;
 }
 
 /** Lumen accepted the question and then held it back: its key or its model could not be used any more. A research plan may have gone out before. */
-const heldBack = ({ error, steps }: FailedMessage) => error instanceof ApiError && !steps?.some(({ kind }) => kind === 'outline')
-  && (stoppedBeforeSending(error.code) || ['chat_model_none', 'chat_model_changed', 'chat_model_gone'].includes(error.code));
+const wasHeldBack = ({ error, steps }: FailedMessage) => error instanceof ApiError && !steps?.some(({ kind }) => kind === 'outline') && heldBack(error.code);
 
 /** Numbers in an unfinished reply have no stored sources to lead to yet. */
 const noCitation = () => undefined;
@@ -83,36 +95,59 @@ export function QuestionBubble({ question, files = [], foldAt, onJump }: { quest
   );
 }
 
-/** The message being answered: its bubble, then typing dots until words arrive. */
-export function PendingTurn({ message, foldAt, onJump }: { message: OutgoingMessage; foldAt?: number; onJump?: () => void }) {
+/** The room for the buttons of a question. It has them once its answer is stored, and until then nothing else may stand there, or all below would move. */
+function ButtonRoom({ buttons }: { buttons: number }) {
+  const reads = useCanRead();
+  return (
+    <>
+      <div className="chat-edit" aria-hidden="true">{Array.from({ length: buttons }, (_, index) => <span key={index} className="size-8" />)}</div>
+      {reads && <span className="chat-edit size-8" aria-hidden="true" />}
+    </>
+  );
+}
+
+/** The message being answered: its bubble, then typing dots until words arrive. While it waits for its turn it shows no step, as nothing is done yet. */
+export function PendingTurn({ message, waiting = false, foldAt, buttons, onJump }: {
+  message: OutgoingMessage;
+  waiting?: boolean;
+  foldAt?: number;
+  /** How many stand beside the question once it is answered, without the one that reads it aloud. */
+  buttons: number;
+  onJump?: () => void;
+}) {
   const mine = useArrival(message.id);
-  const bubble = useGrowing(Boolean(message.text), `${message.phase} ${Boolean(message.text)}`);
+  const bubble = useGrowing(Boolean(message.text), `${message.phase} ${Boolean(message.text)} ${message.steps?.filter(({ lookup }) => lookup).length ?? 0} ${message.opening ?? ''}`);
   return (
     <div className="chat-turn chat-turn-pending">
       <div className="chat-mine" ref={mine}>
         <QuestionBubble question={message.question} files={message.files} foldAt={foldAt} onJump={onJump} />
+        <ButtonRoom buttons={buttons} />
       </div>
       <DeliveryStatus phase={message.phase} />
       <SpokenStep message={message} />
-      <div className="chat-theirs" aria-busy="true">
+      {!waiting && <div className="chat-theirs" aria-busy="true">
         <ChatIdentity provider={message.provider} model={message.model} />
+        <LiveOpening text={message.opening} />
         <div className="chat-doing">
           <LiveSteps message={message} writing={Boolean(message.text)} />
         </div>
-        <div className="chat-bubble chat-bubble-theirs" ref={bubble} data-typing={!message.text || undefined}>
-          {message.text && <ArtifactContext value={WRITING}><Markdown text={message.text} streaming citation={noCitation} /></ArtifactContext>}
-          <TypingDots />
-        </div>
+        <ArtifactContext value={WRITING}>
+          <AnswerBubbles text={message.text} writing first={bubble} typing={!message.text} dots={<TypingDots />}>
+            {(text) => text && <Markdown text={text} streaming citation={noCitation} />}
+          </AnswerBubbles>
+        </ArtifactContext>
         {message.text && <LiveStats text={message.text} />}
-      </div>
+      </div>}
     </div>
   );
 }
 
 /** A question without a stored reply. It stays until it is retried, edited or discarded. */
-export function FailedTurn({ message, foldAt, canRetry, onRetry, onEdit, onDiscard, onJump }: {
+export function FailedTurn({ message, foldAt, buttons, canRetry, onRetry, onEdit, onDiscard, onJump }: {
   message: FailedMessage;
   foldAt?: number;
+  /** As beside the question while it was on its way. */
+  buttons: number;
   canRetry: boolean;
   onRetry: () => void;
   onEdit: () => void;
@@ -126,13 +161,16 @@ export function FailedTurn({ message, foldAt, canRetry, onRetry, onEdit, onDisca
   const files = Boolean(message.files?.length);
   return (
     <div className="chat-turn" data-chat-failed="">
-      <div className="chat-mine"><QuestionBubble question={message.question} files={message.files} foldAt={foldAt} onJump={onJump} /></div>
+      <div className="chat-mine"><QuestionBubble question={message.question} files={message.files} foldAt={foldAt} onJump={onJump} /><ButtonRoom buttons={buttons} /></div>
+      {message.tags?.length ? <SentTags tags={message.tags} /> : null}
       {message.text && (
         <div className="chat-theirs">
           <ChatIdentity provider={message.provider} model={message.model} />
-          <div className="chat-bubble chat-bubble-theirs chat-bubble-partial">
-            <LongMessage limit={foldAt}><ArtifactContext value={UNSTORED}><Markdown text={message.text} citation={noCitation} /></ArtifactContext></LongMessage>
-          </div>
+          <ArtifactContext value={UNSTORED}>
+            <AnswerBubbles text={message.text} className=" chat-bubble-partial">
+              {(text) => <LongMessage limit={foldAt}><Markdown text={text} citation={noCitation} /></LongMessage>}
+            </AnswerBubbles>
+          </ArtifactContext>
           <p className="chat-foot chat-foot-note">{t('conversation.partial')}</p>
         </div>
       )}
@@ -141,7 +179,7 @@ export function FailedTurn({ message, foldAt, canRetry, onRetry, onEdit, onDisca
         <div role={stopped ? 'status' : 'alert'}>
           <p className="chat-failure-title">
             <CircleAlert aria-hidden="true" />
-            {t(stopped ? 'conversation.stopped' : message.phase === 'sending' || heldBack(message) ? 'conversation.notSent' : message.text ? 'conversation.stopped' : 'conversation.noReply')}
+            {t(stopped ? 'conversation.stopped' : message.phase === 'sending' || wasHeldBack(message) ? 'conversation.notSent' : message.text ? 'conversation.stopped' : 'conversation.noReply')}
           </p>
           {!stopped && <p className="chat-failure-reason">{errorMessage(message.error)}</p>}
           {message.error instanceof ApiError && message.error.code === 'local_guard' && isRuntime(message.provider) && (
@@ -150,7 +188,7 @@ export function FailedTurn({ message, foldAt, canRetry, onRetry, onEdit, onDisca
         </div>
         <div className="flex items-center gap-1">
           {files ? <SendFilesAgain onClick={onEdit} /> : <>
-            <Button type="button" size="sm" variant="secondary" disabled={!canRetry} onClick={onRetry}><RotateCcw aria-hidden="true" />{t('conversation.retry')}</Button>
+            <Button type="button" size="sm" variant="secondary" disabled={!canRetry} onClick={onRetry}><RotateCcw aria-hidden="true" />{t(message.error instanceof ApiError && message.error.code === 'answer_erased' ? 'find.askAgain' : 'conversation.retry')}</Button>
             <Button type="button" size="sm" variant="ghost" onClick={onEdit}><Pencil aria-hidden="true" />{t('conversation.editMessage')}</Button>
           </>}
           <Button type="button" size="icon" variant="ghost" className="size-8" aria-label={t('conversation.discard')} title={t('conversation.discard')} onClick={onDiscard}><X aria-hidden="true" /></Button>

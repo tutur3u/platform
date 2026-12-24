@@ -45,10 +45,15 @@ export interface MindSettings {
   ai: boolean;
   /** Whether it may read the person's chat messages as well, for suggested updates of facts. Off until turned on. */
   aiChats: boolean;
+  /** Whether it may also get lines from any record in which something stands out, to word questions about them. Off until turned on, for one provider and place. */
+  aiQuestions: boolean;
   aiDaily: number;
   /** What background requests to cloud models may cost in a day, in US dollars. Null for no limit. */
   aiDailyUsd: number | null;
 }
+
+/** What a person saw beside the button that lets a model read in the background. */
+export type SeenTerms = Pick<MindSettings, 'aiChats' | 'aiDaily' | 'aiDailyUsd'> & { readers: Pick<FinderModel, 'provider' | 'model' | 'place'>[] };
 
 export type SourceKind = 'folder' | 'zip' | 'upload';
 export type FileState = 'done' | 'skipped' | 'failed' | 'missing';
@@ -61,6 +66,8 @@ export interface Source {
   paused: boolean;
   /** Its records were deleted together. It stays paused until they are put back. */
   undone: boolean;
+  /** Its records are being deleted, or began to be, because it is disconnected. */
+  leaving: boolean;
   createdAt: number;
   scannedAt: number | null;
   error: string | null;
@@ -71,6 +78,8 @@ export interface Source {
 
 export const EVENTS = ['added', 'updated', 'cut', 'missing', 'skipped', 'failed', 'linked', 'unlinked', 'captured', 'source', 'removed', 'profile', 'understood', 'suggested', 'advised', 'compared', 'error'] as const;
 export type EventKind = (typeof EVENTS)[number];
+/** The detail of an 'updated' event about files that were only moved or renamed. No kind of its own: an older Lumen would not know it. */
+export const MOVED = 'moved';
 
 export interface MindEvent {
   id: number;
@@ -86,9 +95,15 @@ export interface MindEvent {
   /** Whether the link this event made is still there to undo. */
   undoable: boolean;
   detail: string | null;
+  /** What the request of a model step cost, null when its price is not known. Left out where nothing kept tells which request it was. */
+  costUsd?: number | null;
+  /** The run whose links this entry stands for, how many it made, and how many can be taken back with it. Only where links come run by run. */
+  links?: { run: string; total: number; undoable: number };
+  /** Why the summary was written, and the requests it took. Not known for older ones. */
+  summary?: SummaryRow;
 }
 
-export type Phase = 'idle' | 'reading' | 'connecting' | 'understanding' | 'comparing' | 'paused';
+export type Phase = 'idle' | 'reading' | 'connecting' | 'understanding' | 'comparing' | 'asking' | 'paused';
 
 export interface MindStatus {
   phase: Phase;
@@ -99,7 +114,7 @@ export interface MindStatus {
   lastPass: { at: number; ms: number; read: number; cut: number; linked: number } | null;
   nextPassAt: number | null;
   /** `summaryAt` is when the next summary may come, or null when nothing asks for one. */
-  ai: { summaryAt: number | null; usedToday: number; limit: number; state: 'off' | 'ready' | 'needs_model' | 'needs_key' | 'waiting'; lastError: string | null;
+  ai: { summaryAt: number | null; usedToday: number; limit: number; /** ask: the model is from another provider, or runs elsewhere, than the one the person said yes to. */ state: 'off' | 'ready' | 'needs_model' | 'ask' | 'needs_key' | 'waiting'; lastError: string | null;
     /** Ollama passed the model for summaries on to another computer when it was last asked, so nothing is sent and no summary comes. */
     elsewhere: boolean;
     /** Today's cost in US dollars, and how many of today's requests have no known cost. */
@@ -108,6 +123,8 @@ export interface MindStatus {
     costReached: boolean;
     /** The models that read in the background: one for connections, one for everything else. Mostly the same one. */
     models: { links: FinderModel | null; other: FinderModel | null };
+    /** Whether the price of the model for everything else is known. Without one no amount can limit it. */
+    priced: boolean;
     /** The provider the background would ask, whose saved key was not read yet in this run while `state` is `needs_key`. */
     provider: string | null };
   settings: MindSettings;
@@ -139,7 +156,7 @@ export interface ImprovementRun {
   ended: number;
   last: number;
   /** What a model read, by model, and what went wrong, by code. */
-  steps: { kind: 'suggested' | 'compared' | 'understood' | 'error'; count: number; detail: string | null }[];
+  steps: { kind: 'suggested' | 'compared' | 'understood' | 'error'; count: number; detail: string | null; /** As in Activity, for a step of one request. */ costUsd?: number | null }[];
   /** The first of them. `total` counts all. */
   links: ImprovedLink[];
   total: number;
@@ -147,9 +164,9 @@ export interface ImprovementRun {
   undoable: number;
 }
 
-/** What waits for the person's answer. */
+/** Everything that waits for the person's answer. `inputs` were added and not saved yet. */
 export interface ImproveSummary {
-  waiting: Record<'connect' | 'duplicate' | 'verify' | 'facts', number>;
+  waiting: Record<'inputs' | 'connect' | 'duplicate' | 'verify' | 'facts', number>;
   /** The first records with something new about a fact, of `factRecords`. */
   facts: { record: LinkedRecord; count: number }[];
   factRecords: number;
@@ -182,6 +199,13 @@ export interface Brief {
   gone?: string;
   /** Questions the person put away, so that they are not asked again. */
   away?: string[];
+}
+
+/** What is known of a rewrite of the summary beside its entry. */
+export interface SummaryRow {
+  why: 'deleted' | 'forgotten' | 'first' | 'form' | 'asked' | 'changed' | 'read';
+  /** The requests it took, the newest first, when there were several. */
+  steps?: { ts: number; count: number; costUsd?: number | null }[];
 }
 
 /** A summary as Home shows it. */

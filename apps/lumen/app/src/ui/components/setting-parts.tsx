@@ -2,6 +2,7 @@ import { ChevronRight, Download } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import type { ReactNode } from 'react';
 import { useI18n } from '../i18n';
+import { slides } from '../lib/sliding-mark';
 import { SettingsRow } from './settings-section';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './single-line-menu';
 import './setting-parts.css';
@@ -29,7 +30,7 @@ export function IconChoices<Value extends string>({ label, value, choices, disab
   label: string; value: Value; choices: readonly { value: Value; label: string; icon: SettingIcon }[]; disabled?: boolean; onChange: (value: Value) => void;
 }) {
   return (
-    <div role="group" aria-label={label} data-segments="" className="flex w-fit max-w-full flex-wrap bg-muted">
+    <div ref={slides} role="group" aria-label={label} data-segments="" className="flex w-fit max-w-full flex-wrap bg-muted">
       {choices.map(({ value: item, label: name, icon: Mark }) => (
         <Button key={item} type="button" size="sm" variant={item === value ? 'outline' : 'ghost'} aria-pressed={item === value} disabled={disabled}
           onClick={() => { if (item !== value) onChange(item); }}><Mark aria-hidden="true" />{name}</Button>

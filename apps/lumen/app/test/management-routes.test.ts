@@ -75,7 +75,7 @@ test('settings have typed defaults and accept only validated partial writes', as
       'default.suggest.provider': null, 'default.suggest.model': null, 'default.connect.provider': null, 'default.connect.model': null,
       'embeddings.provider': 'builtin', 'embeddings.model': 'embeddinggemma-2-q8_0',
       'retrieval.method': 'classic',
-      'chat.page': true, 'ui.density': 'comfortable', 'updates.channel': 'main', 'updates.autoCheck': false,
+      'chat.page': true, 'chat.opening': true, 'ui.density': 'comfortable', 'updates.channel': 'main', 'updates.autoCheck': false,
       'logs.retentionDays': 14, 'logs.verbose': false, 'privacy.telemetry': false,
     },
   });
@@ -85,7 +85,7 @@ test('settings have typed defaults and accept only validated partial writes', as
     'default.suggest.provider': 'google', 'default.suggest.model': 'suggester', 'default.connect.provider': 'lmstudio', 'default.connect.model': 'connector',
     'embeddings.provider': 'ollama', 'embeddings.model': 'embedding-test',
     'retrieval.method': 'hybrid',
-    'chat.page': false, 'ui.density': 'compact', 'updates.channel': 'main', 'updates.autoCheck': true,
+    'chat.page': false, 'chat.opening': false, 'ui.density': 'compact', 'updates.channel': 'main', 'updates.autoCheck': true,
     'logs.retentionDays': 365, 'logs.verbose': true, 'privacy.telemetry': false,
   };
   expect((await json('/api/settings', 'PUT', { values })).values).toEqual(values);
@@ -97,7 +97,7 @@ test('settings have typed defaults and accept only validated partial writes', as
     ['default.ask.model', 'x'.repeat(201)], ['default.ask.model', canaryKey()], ['default.ask.provider', 1],
     ['embeddings.provider', 'openai'], ['embeddings.model', canaryKey()],
     ['retrieval.method', 'remote'], ['retrieval.method', null], ['retrieval.method', false],
-    ['chat.page', 'false'], ['chat.page', null], ['ui.density', 'dense'], ['updates.channel', 'beta'], ['updates.autoCheck', 'true'],
+    ['chat.page', 'false'], ['chat.page', null], ['chat.opening', 'false'], ['ui.density', 'dense'], ['updates.channel', 'beta'], ['updates.autoCheck', 'true'],
     ['logs.retentionDays', 0], ['logs.retentionDays', 366], ['logs.retentionDays', 1.5],
     ['logs.retentionDays', '2'], ['logs.verbose', 1], ['privacy.telemetry', null],
   ] as const) {

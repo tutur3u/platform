@@ -2,10 +2,9 @@ import { parseTags } from '../db/links';
 import type { Store } from '../db/store';
 import { recordsWith } from '../db/word-filter';
 import { LumenError } from '../errors';
-import type { ReviewService } from '../review/service';
 import { connectedIds } from './connections';
 import { openWork } from './open-work';
-import { BY_HAND } from './types';
+import { BY_HAND, MOVED } from './types';
 
 /** One record in the list of every collection: enough to find, sort and group it, without its whole text. */
 export interface RecordSummary {
@@ -33,8 +32,6 @@ export interface ExplorerSummary {
   sources: Record<string, { records: number; lastAt: number | null }>;
   /** Records made from what was added by hand. */
   byHand: number;
-  /** What waits for the person: inputs to review and suggested connections. */
-  waiting: { inputs: number; links: number };
 }
 
 export interface RecordSource {
@@ -99,7 +96,7 @@ export function recordSummaries(store: Store): RecordSummary[] {
 /** Records with the words anywhere in their values, as the search inside one collection does, and whether the accents are as typed. */
 export const matchingRecords = (store: Store, words: string) => recordsWith(store.db, words.slice(0, 200));
 
-export function explorerSummary(store: Store, review: ReviewService): ExplorerSummary {
+export function explorerSummary(store: Store): ExplorerSummary {
   const live = new Set((store.db.query('SELECT r.id FROM records r JOIN collections c ON c.id = r.collection_id WHERE r.deleted = 0 AND c.deleted = 0').all() as { id: string }[]).map(({ id }) => id));
   const sources: ExplorerSummary['sources'] = {};
   let byHand = 0;
@@ -108,11 +105,9 @@ export function explorerSummary(store: Store, review: ReviewService): ExplorerSu
     if (source === BY_HAND) byHand += 1;
     else (sources[source] ??= { records: 0, lastAt: null }).records += 1;
   }
-  const last = store.db.query("SELECT source_id AS id, max(ts) AS at FROM mind_events WHERE kind IN ('added', 'updated') AND source_id IS NOT NULL GROUP BY source_id").all() as { id: string; at: number }[];
+  const last = store.db.query("SELECT source_id AS id, max(ts) AS at FROM mind_events WHERE kind IN ('added', 'updated') AND detail IS NOT ? AND source_id IS NOT NULL GROUP BY source_id").all(MOVED) as { id: string; at: number }[];
   for (const { id, at } of last) (sources[id] ??= { records: 0, lastAt: null }).lastAt = at;
-  const inputs = (store.db.query(`SELECT count(*) AS n FROM raw_inputs i WHERE 'review' =
-    (SELECT state FROM raw_reviews WHERE raw_id = i.id ORDER BY rowid DESC LIMIT 1)`).get() as { n: number }).n;
-  return { sources, byHand, waiting: { inputs, links: review.report().items.filter((item) => item.kind === 'connect').length } };
+  return { sources, byHand };
 }
 
 /** Where a record came from, or null for one written in Lumen. */

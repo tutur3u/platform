@@ -111,7 +111,7 @@ export function VoiceChat({ threadId, review, kept, room, disabled, onText, onHo
     const read = () => setNotice(undefined);
     if (notice === 'records') return <RecordsNotice onDone={read} />;
     if (notice === 'nearby') return <NearbyNotice onAgreed={() => choose(true)} onDone={read} />;
-    const hint = on && chat ? <>{t('talk.lookOn')} {scopeLine(chat.thread.scope)}</> : t('talk.lookOff');
+    const hint = on && chat ? <>{t('talk.lookOn')} {scopeLine(chat.thread)}</> : t('talk.lookOff');
     return (
       <VoiceConsent terms={[t(on ? 'talk.sends' : 'voice.liveSends'), t(natural ? 'talk.naturalCost' : on ? 'talk.listCost' : 'voice.liveCost'), ...(natural ? [t('talk.naturalHears')] : []), ...(on ? [t('talk.notice.saved')] : []), t('voice.training')]} onLeave={leave}
         before={<>

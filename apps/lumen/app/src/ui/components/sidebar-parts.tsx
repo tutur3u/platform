@@ -6,7 +6,7 @@ import { useSidebarLayout } from '../lib/sidebar-layout';
 /**
  * Every sidebar row shares one grid: a 2rem icon slot, then the label. The logo, nav icons, chat
  * threads and footer rows sit in the same slot, so their centres and label edges line up, and the
- * collapsed rail keeps only the slot.
+ * collapsed rail keeps only the slot. `data-side` says how a part comes and goes: see sidebar-motion.ts.
  */
 export const rowGrid = 'grid h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm';
 export const rowColumns = (compact: boolean) => (compact ? 'grid-cols-[2rem]' : 'grid-cols-[2rem_minmax(0,1fr)]');
@@ -24,9 +24,9 @@ export function SidebarHeader({ compact, mark, title, actions }: { compact: bool
       className={`grid h-9 w-full shrink-0 items-center gap-2 px-2 max-md:pr-12 ${actions && !compact ? 'grid-cols-[2rem_minmax(0,1fr)_auto]' : rowColumns(compact)}`}
       data-sidebar-header=""
     >
-      <span className="flex size-8 items-center justify-center justify-self-center" data-sidebar-slot="">{mark}</span>
-      {!compact && <span className="min-w-0 truncate font-semibold text-lg tracking-tight" data-sidebar-label="">{title}</span>}
-      {!compact && actions && <span className="flex items-center gap-0.5">{actions}</span>}
+      <span className="flex size-8 items-center justify-center justify-self-center" data-sidebar-slot="" data-side="mark">{mark}</span>
+      {!compact && <span className="min-w-0 truncate font-semibold text-lg tracking-tight" data-sidebar-label="" data-side="text">{title}</span>}
+      {!compact && actions && <span className="flex items-center gap-0.5" data-side="spot">{actions}</span>}
     </div>
   );
 }
@@ -64,8 +64,8 @@ export function SidebarAction({ compact, label, shortcut, children, ...props }: 
         {children}
         {!compact && (
           <span className="flex min-w-0 items-center justify-between gap-2">
-            <span className="truncate">{label}</span>
-            {shortcut && <kbd className="font-mono text-muted-foreground text-xs">{shortcut}</kbd>}
+            <span className="truncate" data-side="text">{label}</span>
+            {shortcut && <kbd data-side="late" className="font-mono text-muted-foreground text-xs">{shortcut}</kbd>}
           </span>
         )}
       </button>

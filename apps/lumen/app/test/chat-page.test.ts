@@ -36,13 +36,18 @@ function workspace({ loaded = 32_768, others = 60 } = {}) {
     const response = await dispatch(chatRoutes(chats, app.generation), request('POST', `/api/chat/${id}/send`, { provider: 'lmstudio', model: MODEL, observed: observedChat(chats.detail(id)), ...body })) as Response;
     return { id, text: await response.text() };
   };
-  const send = (page: unknown, question = 'What is this about?', scope: ChatScope = { kind: 'all' }) => post(chats.create({ scope }).id, { question, page });
+  /** With `linked`, the chat includes what its records link to in other datasets. */
+  const send = (page: unknown, question = 'What is this about?', scope: ChatScope = { kind: 'all' }, linked?: boolean) => {
+    const { id } = chats.create({ scope });
+    if (linked !== undefined) chats.update(id, { linked });
+    return post(id, { question, page });
+  };
   const read = ({ id, text }: { id: string; text: string }) => {
     expect(text).toContain('"type":"done"');
     const sent = String(fake.state.chats.at(-1)!.messages.at(-1).content);
     return { id, sent, line: sent.split('\n').find((line) => line.startsWith('This question was asked')), first: /^\[1\].*$/m.exec(sent)?.[0] ?? '', used: chats.turns(id)[0]!.page };
   };
-  const ask = async (page: PageRef | undefined, question?: string, scope?: ChatScope) => read(await send(page, question, scope));
+  const ask = async (page: PageRef | undefined, question?: string, scope?: ChatScope, linked?: boolean) => read(await send(page, question, scope, linked));
   /** The way the Chat page does it: the question once more, and no word about a page. */
   const again = async (id: string, question = chats.turns(id)[0]!.question) => read(await post(id, { question, replace: chats.turns(id)[0]!.id }));
   const stored = () => JSON.stringify(app.db.query('SELECT activity FROM chat_turns').all());
@@ -50,7 +55,7 @@ function workspace({ loaded = 32_768, others = 60 } = {}) {
     const plan = await dispatch(app.routes, request('GET', `/api/records/${id}/erase`)) as ErasePlan;
     await dispatch(app.routes, request('POST', `/api/records/${id}/erase`, { token: plan.token, confirm: true }));
   };
-  return { app, store, fake, chats, send, ask, again, stored, erase, people: people.id, plans: plans.id, lantern, kiln, maple, birch, made };
+  return { app, store, fake, chats, post, send, ask, again, stored, erase, people: people.id, plans: plans.id, lantern, kiln, maple, birch, made };
 }
 
 test('a question about "this" gets the open record first and what is linked to it, and the details keep ids only', async () => {
@@ -154,9 +159,13 @@ test('a chat about chosen records or datasets does not get wider by its page', a
   const chosen = await ask({ kind: 'record', id: lantern }, 'What is this about?', { kind: 'records', ids: [kiln] });
   expect(chosen.sent).not.toMatch(/lantern|Maple/i);
   expect(chosen.used).toMatchObject({ records: [], left: { scope: 1 } });
-  const crew = await ask({ kind: 'record', id: lantern }, 'What is this about?', { kind: 'collections', ids: [people] });
-  // What the question itself finds may follow a link out of the chosen datasets. The page adds nothing to that.
-  expect(crew.sent).toBe((await ask(undefined, 'What is this about?', { kind: 'collections', ids: [people] })).sent);
+  const closed = await ask({ kind: 'record', id: lantern }, 'What is this about?', { kind: 'collections', ids: [people] });
+  expect(closed.sent).toBe((await ask(undefined, 'What is this about?', { kind: 'collections', ids: [people] })).sent);
+  expect(closed.sent).not.toMatch(/lantern/i);
+  expect(closed.used).toMatchObject({ records: [], left: { scope: 1 } });
+  const crew = await ask({ kind: 'record', id: lantern }, 'What is this about?', { kind: 'collections', ids: [people] }, true);
+  // What the question itself finds may follow a link out of the chosen datasets, as the person included those. The page adds nothing to that.
+  expect(crew.sent).toBe((await ask(undefined, 'What is this about?', { kind: 'collections', ids: [people] }, true)).sent);
   // It did so here, so the details name the record and do not say that it was left out.
   expect(crew.sent).toContain('Paper lanterns for the river evening');
   expect(crew.used!.records.map(({ id }) => id)).toEqual([lantern]);
@@ -332,16 +341,18 @@ test('in a chat about some datasets the page brings no name of a linked record f
   const { ask, plans, people, lantern } = workspace();
   const scope: ChatScope = { kind: 'collections', ids: [plans] };
   const question = 'What stands in crate number 3?';
-  expect((await ask(undefined, question, scope)).sent).not.toMatch(/Maple|Birch/);
-  for (const page of [{ kind: 'record', id: lantern }, { kind: 'dataset', dataset: plans, f: { state: { in: ['open'] } } }] as PageRef[]) {
-    const { sent, used } = await ask(page, question, scope);
+  for (const linked of [false, true]) expect((await ask(undefined, question, scope, linked)).sent).not.toMatch(/Maple|Birch/);
+  // Not even where the person included linked records: those are for what the question finds.
+  for (const linked of [false, true]) for (const page of [{ kind: 'record', id: lantern }, { kind: 'dataset', dataset: plans, f: { state: { in: ['open'] } } }] as PageRef[]) {
+    const { sent, used } = await ask(page, question, scope, linked);
     expect(sent).toContain('Paper lanterns for the river evening');
     expect(sent).not.toMatch(/Maple|Birch|Glazing/);
     expect(used!.linked).toBeUndefined();
   }
   // With both datasets in the chat the names are part of it, and what the question finds itself is as it was without a page.
   expect((await ask({ kind: 'record', id: lantern }, question, { kind: 'collections', ids: [plans, people] })).sent).toContain('Maple Oduya');
-  const [without, own] = [await ask(undefined, 'Who helps at the Lantern workshop?', scope), await ask({ kind: 'record', id: lantern }, 'Who helps at the Lantern workshop?', scope)];
+  expect((await ask({ kind: 'record', id: lantern }, 'Who helps at the Lantern workshop?', scope)).sent).not.toMatch(/Maple|Birch|Glazing|Wiring/);
+  const [without, own] = [await ask(undefined, 'Who helps at the Lantern workshop?', scope, true), await ask({ kind: 'record', id: lantern }, 'Who helps at the Lantern workshop?', scope, true)];
   expect(own.sent.includes('Maple Oduya')).toBe(without.sent.includes('Maple Oduya'));
   expect(without.sent).toContain('Maple Oduya');
 });
@@ -350,11 +361,14 @@ test('nor with little room, when the question had found the open record but no p
   for (const others of [12, 16]) {
     const { ask, plans, lantern } = workspace({ loaded: 4_096, others });
     const [question, scope]: [string, ChatScope] = ['What stands in the hall?', { kind: 'collections', ids: [plans] }];
-    expect((await ask(undefined, question, scope)).sent).not.toMatch(/river evening|Maple|Birch/);
-    const { sent } = await ask({ kind: 'record', id: lantern }, question, scope);
-    expect(sent).toContain('Paper lanterns for the river evening');
-    // Neither the name in the field, nor the record it links to.
-    expect(sent).not.toMatch(/Maple|Birch|Glazing|Wiring/);
+    // Without the linked records there is more room, so the open record can have a place of its own then.
+    expect((await ask(undefined, question, scope, true)).sent).not.toMatch(/river evening|Maple|Birch/);
+    for (const linked of [false, true]) {
+      const { sent } = await ask({ kind: 'record', id: lantern }, question, scope, linked);
+      expect(sent).toContain('Paper lanterns for the river evening');
+      // Neither the name in the field, nor the record it links to.
+      expect(sent).not.toMatch(/Maple|Birch|Glazing|Wiring/);
+    }
   }
 });
 
@@ -416,10 +430,10 @@ test('records linked to the open one that only the page brought are in the detai
 test('a record from outside the chat that the question reached by a link was read, and the details say so', async () => {
   const { app, ask, again, chats, plans, people, maple, birch, lantern, kiln } = workspace();
   const [question, scope]: [string, ChatScope] = ['Who helps at the Lantern workshop?', { kind: 'collections', ids: [plans] }];
-  expect((await ask(undefined, question, scope)).sent).toContain('Glazing');
+  expect((await ask(undefined, question, scope, true)).sent).toContain('Glazing');
   const ids = (used: Awaited<ReturnType<typeof ask>>['used']) => used!.records.map(({ id }) => id).sort();
   for (const [page, read] of [[{ kind: 'record', id: maple }, [maple]], [{ kind: 'selected', ids: [maple, lantern] }, [lantern, maple]], [{ kind: 'dataset', dataset: people }, [maple, birch]]] as [PageRef, string[]][]) {
-    const { sent, used } = await ask(page, question, scope);
+    const { sent, used } = await ask(page, question, scope, true);
     expect(sent).toContain('Glazing');
     expect(ids(used)).toEqual([...read].sort());
     expect(used!.left).toBeUndefined();
@@ -430,7 +444,12 @@ test('a record from outside the chat that the question reached by a link was rea
   expect(part.used!.left!.scope).toBe(3 - part.used!.records.length);
   // A chat that was limited after its question was asked, and the question tried again.
   const { id } = await ask({ kind: 'record', id: maple }, question);
-  await dispatch(chatRoutes(chats, app.generation), new Request(`http://localhost/api/chat/${id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ scope }) }));
+  const change = (body: object) => dispatch(chatRoutes(chats, app.generation), new Request(`http://localhost/api/chat/${id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }));
+  await change({ scope });
+  const shut = await again(id);
+  expect(shut.sent).not.toContain('Glazing');
+  expect(shut.used).toMatchObject({ records: [], left: { scope: 1 } });
+  await change({ linked: true });
   const later = await again(id);
   expect(later.sent).toContain('Glazing');
   expect(ids(later.used)).toEqual([maple]);
@@ -516,4 +535,86 @@ test('other words are a new question, and a question without a page stays withou
   expect((await send({ question: 'And this one?', page: { kind: 'record', id: kiln } })).used).toMatchObject({ records: [{ id: kiln }] });
   // The page was taken out before asking.
   expect((await again((await ask(undefined)).id)).used).toBeUndefined();
+});
+
+test('a question about a tagged record goes with it or not at all', async () => {
+  const { app, store, fake, chats, post, lantern, kiln, plans, people } = workspace();
+  const ask = async (page: object, scope: ChatScope = { kind: 'all' }, more: object = {}) => {
+    const [id, before] = [chats.create({ scope }).id, fake.state.chats.length];
+    const { text } = await post(id, { question: 'What is this about?', page, tagged: true, ...more });
+    return { code: /"type":"error","code":"(\w+)"/.exec(text)?.[1], sent: fake.state.chats.length - before, turns: chats.turns(id).length };
+  };
+  const record = { kind: 'record', id: lantern };
+  expect(await ask(record)).toEqual({ code: undefined, sent: 1, turns: 1 });
+  expect(String(fake.state.chats.at(-1)!.messages.at(-1).content)).toContain('Paper lanterns for the river evening');
+  const both = { kind: 'selected', ids: [lantern, kiln] };
+  expect(await ask(both, { kind: 'collections', ids: [plans] })).toEqual({ code: undefined, sent: 1, turns: 1 });
+  const refused = (code: string) => ({ code, sent: 0, turns: 0 });
+  expect(await ask(record, { kind: 'collections', ids: [people] })).toEqual(refused('chat_tag_scope'));
+  // Without the mark it is the page behind the window, which a question can do without.
+  expect(await ask(record, { kind: 'collections', ids: [people] }, { tagged: undefined })).toEqual({ code: undefined, sent: 1, turns: 1 });
+  store.setSetting('chat.page', 'false');
+  expect(await ask(record)).toEqual(refused('chat_tag_off'));
+  store.setSetting('chat.page', 'true');
+  // One of several is enough.
+  store.deleteRecord(kiln);
+  expect(await ask(both)).toEqual(refused('chat_tag_gone'));
+  expect(await ask({ kind: 'calendar', from: '2026-05-01', to: '2026-05-07' })).toEqual(refused('invalid_request'));
+  expect(app.db.query('SELECT count(*) AS n FROM chat_turns').get()).toEqual({ n: 3 });
+});
+
+test('trying a question about a tagged record again needs that record as well', async () => {
+  const { app, store, fake, chats, post, stored, erase, lantern, kiln } = workspace();
+  const first = async (page: object) => {
+    const { id } = chats.create({ scope: { kind: 'all' } });
+    expect((await post(id, { question: 'What is this about?', page, tagged: true })).text).toContain('"type":"done"');
+    return id;
+  };
+  /** Only the words and the answer they replace, as from an answer of any window. */
+  const again = async (id: string, more: object = {}) => {
+    const [turn, before] = [chats.turns(id)[0]!, fake.state.chats.length];
+    const code = await post(id, { question: turn.question, replace: turn.id, ...more }).then(({ text }) => /"type":"error","code":"(\w+)"/.exec(text)?.[1], (error) => error.code as string);
+    return { code, sent: fake.state.chats.length - before, kept: chats.turns(id)[0]!.createdAt === turn.createdAt };
+  };
+  const refused = (code: string) => ({ code, sent: 0, kept: true });
+  const [one, both] = [await first({ kind: 'record', id: lantern }), await first({ kind: 'selected', ids: [lantern, kiln] })];
+  expect(chats.turns(one)[0]!.activity!.page).toMatchObject({ tagged: true });
+  store.setSetting('chat.page', 'false');
+  expect(await again(one)).toEqual(refused('chat_tag_off'));
+  store.setSetting('chat.page', 'true');
+  // The mark stays, however often it is asked.
+  for (let n = 0; n < 2; n++) expect(await again(one)).toMatchObject({ code: undefined, sent: 1 });
+  expect(String(fake.state.chats.at(-1)!.messages.at(-1).content)).toContain('with record [1] open');
+  store.deleteRecord(kiln);
+  expect(await again(both)).toEqual(refused('chat_tag_gone'));
+  // Deleted for good: one of two is missing, and nothing says which.
+  await erase(kiln);
+  expect(stored()).not.toContain(kiln);
+  expect(await again(both)).toEqual(refused('chat_tag_gone'));
+  // The person was told that these words go alone.
+  expect(await again(both, { tagged: false })).toMatchObject({ code: undefined, sent: 1 });
+  expect(String(fake.state.chats.at(-1)!.messages.at(-1).content)).not.toContain('This question was asked with');
+  expect(chats.turns(both)[0]!.activity!.page).toBeUndefined();
+  store.deleteRecord(lantern);
+  expect(await again(one)).toEqual(refused('chat_tag_gone'));
+  // Other words are a new question.
+  expect(await again(one, { question: 'What else is there?' })).toMatchObject({ code: undefined, sent: 1 });
+  expect(app.db.query('SELECT count(*) AS n FROM chat_turns').get()).toEqual({ n: 2 });
+});
+
+test('a tagged record that goes while its question is prepared stops the question', async () => {
+  const { store, app, fake, chats, lantern } = workspace();
+  const { tagsGoAlong } = await import('../src/chat-page/context');
+  const page = { kind: 'record' as const, id: lantern };
+  const along = tagsGoAlong(store, { page, tagged: true }, { kind: 'all' });
+  expect(() => along(() => 1)).not.toThrow();
+  expect(() => along(() => undefined)).toThrow('chat_tag_room');
+  expect(() => along(() => 1, { out: () => true })).toThrow('chat_tag_organization');
+  const { id } = chats.create({ scope: { kind: 'all' } });
+  const before = fake.state.chats.length;
+  // The last look is right before it leaves.
+  const trace = { mark: (step: string) => { if (step === 'answer') store.deleteRecord(lantern); }, tell() {}, places() {}, activity: { mode: 'standard' } };
+  const asked = app.generation.ask({ trace: trace as never, provider: 'lmstudio', model: MODEL, question: 'What is this about?', threadId: id, observed: observedChat(chats.detail(id)), page, tagged: true });
+  await expect(asked).rejects.toThrow('chat_tag_gone');
+  expect(fake.state.chats.length).toBe(before);
 });

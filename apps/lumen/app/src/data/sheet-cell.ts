@@ -1,15 +1,10 @@
 import type { Cell } from 'exceljs';
+import { momentOf } from '../chat-files/number-format';
 
 /** What exceljs keeps of a cell. `said`: a result that is a text, a yes or no, or an error. `raw`: a number as the file has it. */
 interface Kept { raw?: number; type: number; formula?: string; shareType?: string; sharedFormula?: string; result?: unknown; text?: unknown; value?: unknown; said?: unknown }
 interface Reader { model: Kept; t?: string; parseClose(name: string): boolean }
 const [LINK, FORMULA] = [5, 6];
-const DAY = 86_400_000;
-const unquoted = (format: string) => format.replace(/"[^"]*"|\\.|[_*]./g, '');
-/** What says how a number is written, without words, colors and conditions. */
-const letters = (format: string) => unquoted(format).replace(/\[[^\]]*\]/g, '');
-const lasting = (format: string) => /\[(?:h+|m+|s+)\]/i.test(unquoted(format));
-const dated = (format: string) => lasting(format) || /[ymdhs]/i.test(letters(format));
 
 /**
  * exceljs does not tell an empty result from none, and makes a date of any result in a cell that is written as one.
@@ -52,40 +47,28 @@ export async function keepResults() {
   };
 }
 
-/** A day, a time or a length of time in one fixed form. A file has only a number of days for it, and knows no time zone. */
+const DAY = 86_400_000;
+/** A day, a time or a length of time in one fixed form. */
 function dayWords(days: number, format: string, from1904: boolean) {
-  const own = unquoted(format);
-  const digits = Math.min(3, /s\]?\.(0+)/i.exec(own)?.[1]?.length ?? 0);
-  // Days are stored as fractions, so a full second can be a hair less.
-  const unit = 10 ** (3 - digits);
-  const time = Math.round(Math.abs(days) * DAY / unit) * unit;
-  const clock = (ms: number) => {
-    const parts = [ms / 3_600_000, ms / 60_000 % 60, ...(/s/i.test(own) ? [ms / 1_000 % 60] : [])].map((part) => String(Math.floor(part)).padStart(2, '0'));
-    return `${parts.join(':')}${digits ? `.${String(ms % 1_000).padStart(3, '0').slice(0, digits)}` : ''}`;
-  };
-  if (lasting(format)) return `${days < 0 ? '-' : ''}${clock(time)}`;
-  const bare = letters(format).replace(/AM\/PM|A\/P/gi, '');
-  const timed = /[hs]/i.test(bare);
-  // Beside hours and seconds an "m" is a minute.
-  const shown = [];
-  if (/[ymd]/i.test(bare.replace(/h+[^a-z]*m+|m+[^a-z]*s+/gi, ''))) {
-    // The first of March 1900 is day 61: Excel counts a 29 February that never was.
-    const whole = Math.floor(timed ? time / DAY : days) + (from1904 || days >= 60 ? 0 : 1);
-    const day = new Date(Date.UTC(from1904 ? 1904 : 1899, from1904 ? 0 : 11, from1904 ? 1 : 30) + whole * DAY);
-    // Excel shows no day for a number like this either.
-    if (days < 0 || !from1904 && days < 1 || Number.isNaN(day.getTime())) return String(days);
-    shown.push(day.toISOString().split('T')[0]);
-  }
-  if (timed) shown.push(clock(time % DAY));
-  return days < 0 ? String(days) : shown.join(' ');
+  const found = momentOf(days, format, from1904);
+  if (!found) return String(days);
+  const { ms, clock: { lasting, day, time, seconds, digits } } = found;
+  // Days before 1970 are counted backwards from there, and their hours are not.
+  const of = lasting ? ms : ((ms % DAY) + DAY) % DAY;
+  const parts = [of / 3_600_000, of / 60_000 % 60, ...(seconds ? [of / 1_000 % 60] : [])].map(Math.floor);
+  const clock = `${parts.map((part) => String(part).padStart(2, '0')).join(':')}${digits ? `.${String(of % 1_000).padStart(3, '0').slice(0, digits)}` : ''}`;
+  if (lasting) return `${days < 0 ? '-' : ''}${clock}`;
+  return [...(/[ymd]/i.test(day) ? [new Date(ms).toISOString().split('T')[0]] : []), ...(time ? [clock] : [])].join(' ');
 }
+
+/** The number of a cell as the file has it. Undefined for everything else. */
+export const cellNumber = (cell: Cell) => { const { raw, said } = cell.model as unknown as Kept; return said === undefined ? raw : undefined; };
 
 /** What stands in a cell. Some programs leave it to Excel to work a formula out: then it is the formula, and never a guess. */
 export function cellContent(cell: Cell): { value: unknown } | { formula: string } {
   const kept = cell.model as unknown as Kept;
-  // exceljs takes the "m" of "0 km" for a month.
-  const plain = kept.raw !== undefined && !dated(cell.numFmt ?? '') ? kept.raw : undefined;
-  const value = kept.said ?? plain ?? (kept.type === FORMULA ? kept.result : kept.type === LINK ? kept.text : cell.value);
+  // exceljs makes a date of a number when its format has an "m", as in "0 km".
+  const value = kept.said ?? kept.raw ?? (kept.type === FORMULA ? kept.result : kept.type === LINK ? kept.text : cell.value);
   const worked = kept.type === FORMULA || kept.type === LINK && (kept.formula ?? kept.shareType ?? kept.sharedFormula) !== undefined;
   if (!worked || value !== undefined && value !== null) return { value };
   // A formula can be written down once for many cells. One that then points out of the sheet has no words.
@@ -101,16 +84,19 @@ function words(value: unknown): string {
 
 /** A cell as a text to search and to send. */
 export function cellWords(cell: Cell): string {
-  const [found, { raw }] = [cellContent(cell), cell.model as unknown as Kept];
+  const [found, raw] = [cellContent(cell), cellNumber(cell)];
   // The mark stays, however long the formula is.
   if ('formula' in found) return `${found.formula && `=${found.formula.slice(0, 3_900)} `}[not calculated]`;
-  return raw !== undefined && dated(cell.numFmt ?? '') ? dayWords(raw, cell.numFmt, cell.worksheet.workbook.properties.date1904) : words(found.value);
+  return raw === undefined ? words(found.value) : dayWords(raw, cell.numFmt ?? '', cell.worksheet.workbook.properties.date1904);
 }
 
-/** A cell for a table: a number with the way it is written, and everything else as words. */
-export function cellShown(cell: Cell): string | { number: number; format: string } {
-  const format = cell.numFmt ?? '';
-  const found = cellContent(cell);
-  if ('formula' in found || dated(format) || typeof found.value !== 'number') return cellWords(cell);
-  return { number: found.value, format };
+/** A cell for a table: a number with the way it is written, a formula without a result, and everything else as words. */
+export function cellShown(cell: Cell): string | { number: number; format: string } | { formula: string } {
+  const [found, raw, format] = [cellContent(cell), cellNumber(cell), cell.numFmt ?? ''];
+  if ('formula' in found) return { formula: `=${found.formula}` };
+  if (raw === undefined) return typeof found.value === 'boolean' ? String(found.value).toUpperCase() : words(found.value);
+  const when = momentOf(raw, format, cell.worksheet.workbook.properties.date1904);
+  if (when) return cellWords(cell);
+  // Excel takes no longer format, and a part of one can mean something else. Null: Excel has no day for this number.
+  return { number: raw, format: when === null || format === 'General' || format.length > 255 ? '' : format };
 }

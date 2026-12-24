@@ -1,3 +1,4 @@
+import { archivedChats } from '../chat/archived';
 import type { Store } from '../db/store';
 import { isBirthday } from '../domain/birthday';
 import { plainText } from '../domain/plain-text';
@@ -8,9 +9,10 @@ import { around, cut, type Query, rank, readQuery } from './match';
 
 /** `rank` says how well it matches, lowest first. `text` is plain and holds the match when the name does not. */
 export interface Found { id: string; title: string; text?: string; rank: number }
+export interface FoundChat extends Found { archived?: boolean }
 export interface FoundRecord extends Found { collectionId: string }
 /** `more` is true when other records match too. */
-export interface FindResult { records: FoundRecord[]; more: boolean; chats: Found[] }
+export interface FindResult { records: FoundRecord[]; more: boolean; chats: FoundChat[] }
 
 const RECORDS = 12;
 const CHATS = 5;
@@ -51,7 +53,8 @@ function line(texts: string[], query: Query, named: boolean) {
 
 const NAMED = 4;
 
-function matchChats(store: Store, query: Query): Found[] {
+function matchChats(store: Store, query: Query): FoundChat[] {
+  const archived = archivedChats(store);
   const rows = store.db.query(`
     SELECT t.id, t.title, t.updated_at AS updatedAt, group_concat(c.question, char(10)) AS asked
     FROM chat_threads t LEFT JOIN chat_turns c ON c.thread_id = t.id AND c.receipt_for IS NULL
@@ -60,7 +63,7 @@ function matchChats(store: Store, query: Query): Found[] {
   return best(rows.flatMap((row) => {
     const at = rank(query, row.title, row.asked ?? '');
     return at === undefined ? [] : [{ ...row, rank: at }];
-  })).slice(0, CHATS).map(({ id, title, asked, rank: at }) => ({ id, title: plainText(title), rank: at, ...(at < NAMED ? {} : line([plainText(asked ?? '')], query, false)) }));
+  })).slice(0, CHATS).map(({ id, title, asked, updatedAt, rank: at }) => ({ id, ...(archived.get(id) === updatedAt && { archived: true }), title: plainText(title), rank: at, ...(at < NAMED ? {} : line([plainText(asked ?? '')], query, false)) }));
 }
 
 /** Records and chats that hold the words typed, without case or accents. */

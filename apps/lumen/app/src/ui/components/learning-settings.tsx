@@ -16,6 +16,7 @@ import { IconChoices, More, Setting } from './setting-parts';
 import { SettingsSection } from './settings-section';
 import './studio/entries.css';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './single-line-select';
+import { settles } from '../lib/list-motion';
 
 const MODES: LearningMode[] = ['off', 'review', 'auto'];
 const MODE_ICONS = { off: CircleOff, review: MessageCircleQuestion, auto: ListChecks };
@@ -91,7 +92,7 @@ export function LearningReview() {
       {review.isError ? <div role="alert" className="flex flex-wrap items-center gap-2 p-4 text-sm md:px-5">
         {errorMessage(review.error)}
         <Button type="button" size="sm" variant="outline" onClick={() => void review.refetch()}>{t('app.retry')}</Button>
-      </div> : review.isPending ? <Loading className="p-4 md:px-5" /> : !waiting.length ? <p className="p-4 text-muted-foreground text-sm md:px-5">{t('learning.settings.reviewEmpty')}</p> : <ul className="model-rows">
+      </div> : review.isPending ? <Loading className="p-4 md:px-5" /> : !waiting.length ? <p className="p-4 text-muted-foreground text-sm md:px-5">{t('learning.settings.reviewEmpty')}</p> : <ul ref={settles} className="model-rows">
         {waiting.map((item) => (
           <li key={item.id} className="model-row review-row">
             <div className="flex min-w-0 items-start gap-2 text-sm">

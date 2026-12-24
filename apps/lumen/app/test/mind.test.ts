@@ -204,7 +204,7 @@ test('the profile is a record, shapes next steps and joins chats only while reca
 });
 
 test('memories are found by an unrestricted chat only, once recall is on', async () => {
-  const asked = (question: string, everything = true) => ({ question, everything, threadId: 'thread', access: recordAccess(app.store, { scope: { kind: 'all' }, links: true }) });
+  const asked = (question: string, everything = true) => ({ question, everything, threadId: 'thread', access: recordAccess(app.store, { scope: { kind: 'all' }, links: 'all' }) });
   await call('POST', '/api/mind/capture', { text: 'remember that the pottery kiln needs repair' });
   expect(recall(app.store, asked('pottery kiln status')).text).toBe('');
   await call('PUT', '/api/mind/settings', { recall: true });

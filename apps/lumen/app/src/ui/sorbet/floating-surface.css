@@ -120,7 +120,7 @@
   border-width: 1px;
   font-size: var(--text-sm, 0.875rem);
   line-height: var(--text-sm--line-height, 1.25rem);
-  /* Sorbet tokens exist only in Sorbet; classic uses the fallbacks. */
+  /* Both designs have these tokens (classic.css); the fallbacks are for a page without them. */
   box-shadow: var(
     --sorbet-shadow-lg,
     var(

@@ -55,7 +55,7 @@ test('Send waits while a dropped file is read, and until the row can say who get
     const bytes = new TextEncoder().encode('Words').buffer;
     const held = new Promise<ArrayBuffer>((resolve) => { read = () => resolve(bytes as ArrayBuffer); });
     slow.arrayBuffer = () => held;
-    const drop = Object.assign(new page.Event('drop', { bubbles: true, cancelable: true }), { dataTransfer: { types: ['Files'], files: [slow], items: [] } });
+    const drop = Object.assign(new page.Event('drop', { bubbles: true, cancelable: true }), { dataTransfer: { types: ['Files'], files: [slow], items: [{ kind: 'file', type: 'text/plain', getAsFile: () => slow }] } });
     element.querySelector('.chat-window')!.dispatchEvent(drop as never);
     await eventually(() => row() === 'Send works once all files are read.');
     expect(button().disabled).toBe(true);

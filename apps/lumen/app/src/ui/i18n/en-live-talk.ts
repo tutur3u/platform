@@ -6,6 +6,7 @@ export const enLiveTalk = {
   'talk.lookEnded': 'Off. Nothing more is looked up. What Gemini has read stays in this talk until you end it.',
   'talk.scope.all': 'This chat may use all records.',
   'talk.scope.collections': 'This chat may use the datasets you chose: {n}.',
+  'talk.scope.linked': 'This chat may use the datasets you chose: {n}. Linked records from other datasets are used too.',
   'talk.scope.records': 'This chat may use the records you chose: {n}.',
   'talk.notice': 'Before Gemini reads your records',
   'talk.notice.sent': 'What it looks up goes to Google: the text of records that fit, records linked to them, and their dates. So do the memories and the skill you chose for this chat.',

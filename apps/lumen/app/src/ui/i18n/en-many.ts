@@ -1,6 +1,5 @@
 /** Several folders and zips at once: choosing them, how far each is, and what could not be read. */
 export const enMany = {
-  'many.choose': 'Add folders or zips',
   'many.pick': 'Choose folders and zip files for Lumen to read. Hold Command to choose several.',
   'many.pickDo': 'Add',
   'many.hint': 'You can choose several folders and zips at once.',
@@ -11,6 +10,14 @@ export const enMany = {
   'many.stop': 'Stop adding',
   'many.once': 'In a browser, a dropped folder is added once. To keep up with it, choose it here instead.',
   'many.first': 'Only the first 5,000 files of {name} were taken. Left out: {n}.',
+  'many.ask': 'Add “{name}” to your data?',
+  'many.askAll': 'Add these {n} folders and zips to your data?',
+  'many.askMore': 'and {n} more',
+  'many.askConnect': 'Lumen reads the files in it and keeps up with changes.',
+  'many.askRead': 'Lumen reads the files in it.',
+  'many.askCount': 'Files: {n}.',
+  'many.askInstead': 'To ask about a few files, add only those.',
+  'many.askYes': 'Add to data',
   'many.unread': 'Files that could not be read: {n}',
   'many.unreadShow': 'See files and reasons',
   'many.unreadHint': 'By folder, each with its reason. The files themselves are unchanged.',

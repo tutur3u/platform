@@ -284,6 +284,190 @@
       },
       "notes": null,
       "record": "sha256:f3b639a357556efe03029c112c7869e94fc39e5f9ffcec73ff646f287c9f5188"
+    },
+    {
+      "id": "2026-12-24-gpt-6-luna-en-492817",
+      "date": "2026-12-24",
+      "model": {
+        "name": "GPT-6 Luna",
+        "id": "gpt-6-luna",
+        "version": null,
+        "maker": "OpenAI",
+        "open": false,
+        "compression": null
+      },
+      "engine": {
+        "name": "OpenAI API",
+        "version": null
+      },
+      "settings": {
+        "contextTokens": null,
+        "maxOutputTokens": 16384,
+        "reasoning": "medium",
+        "temperature": null
+      },
+      "computer": null,
+      "lumenVersion": "0.6.0",
+      "promptVersion": "p1",
+      "skill": null,
+      "language": "en",
+      "testSet": "2026-12",
+      "cases": 40,
+      "runs": 1,
+      "right": 40,
+      "wrong": 0,
+      "failed": 0,
+      "marks": "1111111111111111111111111111111111111111",
+      "firstWordSeconds": 0.49,
+      "tokensPerSecond": 149.3,
+      "memory": {
+        "loadBytes": null,
+        "peakBytes": null
+      },
+      "cost": {
+        "usd": 0.00107,
+        "priceDate": "2026-12-23"
+      },
+      "notes": null,
+      "record": "sha256:de78824ff183d45e65ea842234ac802dd6a8f5026e6fea4053f21743d0a3e3e2"
+    },
+    {
+      "id": "2026-12-24-gpt-6-luna-vi-f64ab1",
+      "date": "2026-12-24",
+      "model": {
+        "name": "GPT-6 Luna",
+        "id": "gpt-6-luna",
+        "version": null,
+        "maker": "OpenAI",
+        "open": false,
+        "compression": null
+      },
+      "engine": {
+        "name": "OpenAI API",
+        "version": null
+      },
+      "settings": {
+        "contextTokens": null,
+        "maxOutputTokens": 16384,
+        "reasoning": "medium",
+        "temperature": null
+      },
+      "computer": null,
+      "lumenVersion": "0.6.0",
+      "promptVersion": "p1",
+      "skill": null,
+      "language": "vi",
+      "testSet": "2026-12",
+      "cases": 40,
+      "runs": 1,
+      "right": 40,
+      "wrong": 0,
+      "failed": 0,
+      "marks": "1111111111111111111111111111111111111111",
+      "firstWordSeconds": 0.43,
+      "tokensPerSecond": 168,
+      "memory": {
+        "loadBytes": null,
+        "peakBytes": null
+      },
+      "cost": {
+        "usd": 0.001203,
+        "priceDate": "2026-12-23"
+      },
+      "notes": null,
+      "record": "sha256:6bf9bbe0022f7b04ea029d733d64ccdc3665b2a9ab650585edde03bed5256599"
+    },
+    {
+      "id": "2026-12-24-claude-haiku-5-5-en-261770",
+      "date": "2026-12-24",
+      "model": {
+        "name": "Claude Haiku 5.5",
+        "id": "claude-haiku-5-5",
+        "version": null,
+        "maker": "Anthropic",
+        "open": false,
+        "compression": null
+      },
+      "engine": {
+        "name": "Anthropic API",
+        "version": null
+      },
+      "settings": {
+        "contextTokens": null,
+        "maxOutputTokens": 16384,
+        "reasoning": "medium",
+        "temperature": null
+      },
+      "computer": null,
+      "lumenVersion": "0.6.0",
+      "promptVersion": "p1",
+      "skill": null,
+      "language": "en",
+      "testSet": "2026-12",
+      "cases": 40,
+      "runs": 1,
+      "right": 39,
+      "wrong": 1,
+      "failed": 0,
+      "marks": "1111111111111111111111111111110111111111",
+      "firstWordSeconds": 0.86,
+      "tokensPerSecond": 281.6,
+      "memory": {
+        "loadBytes": null,
+        "peakBytes": null
+      },
+      "cost": {
+        "usd": 0.001651,
+        "priceDate": "2026-12-23"
+      },
+      "notes": null,
+      "record": "sha256:1caf84bda6edba137dc2cec36092f9e162b409789864577701f861fdefc1ae2a"
+    },
+    {
+      "id": "2026-12-24-claude-haiku-5-5-vi-675b6b",
+      "date": "2026-12-24",
+      "model": {
+        "name": "Claude Haiku 5.5",
+        "id": "claude-haiku-5-5",
+        "version": null,
+        "maker": "Anthropic",
+        "open": false,
+        "compression": null
+      },
+      "engine": {
+        "name": "Anthropic API",
+        "version": null
+      },
+      "settings": {
+        "contextTokens": null,
+        "maxOutputTokens": 16384,
+        "reasoning": "medium",
+        "temperature": null
+      },
+      "computer": null,
+      "lumenVersion": "0.6.0",
+      "promptVersion": "p1",
+      "skill": null,
+      "language": "vi",
+      "testSet": "2026-12",
+      "cases": 40,
+      "runs": 1,
+      "right": 39,
+      "wrong": 1,
+      "failed": 0,
+      "marks": "1111111011111111111111111111111111111111",
+      "firstWordSeconds": 0.83,
+      "tokensPerSecond": 178.7,
+      "memory": {
+        "loadBytes": null,
+        "peakBytes": null
+      },
+      "cost": {
+        "usd": 0.002219,
+        "priceDate": "2026-12-23"
+      },
+      "notes": null,
+      "record": "sha256:cbce5b6ec0f6128c00201a8fe6413830065217812437a02aa1a10d095b45da35"
     }
   ],
   "corrections": []

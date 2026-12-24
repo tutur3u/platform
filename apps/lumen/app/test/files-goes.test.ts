@@ -28,7 +28,7 @@ function setup(settings: Record<string, string> = {}, reads = false, sees = fals
   const goes = (files: string[], provider = 'lmstudio', model = MODEL) => call<Goes>(`/api/chat-files/goes?${new URLSearchParams([['provider', provider], ['model', model], ...files.map((file) => ['file', file])])}`);
   /** The same on a computer with or without a program that reads pictures. */
   const of = (files: string[]) => new FileGoes({ store: app.store, raw: new RawStore(home, app.store), generation: app.generation, embeddings: { readers: () => [] }, mind: { readers: () => [] }, reads: () => reads,
-    pictures: { to: async (provider, model) => sees ? { provider, model, place: 'cloud' } : undefined } })
+    pictures: { to: async (provider, model) => sees ? { provider, model, place: 'cloud' } : undefined, listed: () => undefined } })
     .of({ provider: 'anthropic', model: 'any' }, files);
   const add = (name: string, bytes: Uint8Array) => call<AddedOriginal>('/api/chat-files', 'POST', { name, data: Buffer.from(bytes).toString('base64'), locale: 'en' });
   return { app, set, call, goes, of, add };
@@ -76,7 +76,8 @@ test('a local program on another computer, or one that passes the work to its cl
   expect((await goes(['document'], 'ollama', 'gpt-oss:120b-cloud')).receivers).toMatchObject([{ place: 'cloud', uses: ['answer'] }]);
   expect((await goes(['document'], 'nobody', 'x')).receivers).toEqual([{ label: 'nobody', place: 'cloud', uses: ['answer'] }]);
   set({ 'local.lmstudio.baseURL': 'http://127.0.0.1:1234/v1', 'embeddings.provider': 'ollama', 'embeddings.model': 'embed:cloud' });
-  expect((await goes(['document'])).receivers).toMatchObject([{ place: 'cloud', uses: ['search'] }]);
+  // Search sends nothing to a model that Ollama runs on its own servers.
+  expect((await goes(['document'])).receivers).toEqual([]);
 });
 
 test('a picture that is in Library with text is never said to send only its name', async () => {

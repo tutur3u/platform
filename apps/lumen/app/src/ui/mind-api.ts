@@ -1,10 +1,13 @@
 import { type QueryClient, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useEffect, useRef } from 'react';
+import type { ChatScope } from '../chat/types';
 import type { RecordData } from '../domain/fields';
-import type { Captured, EventKind, MindEvent, MindSettings, MindStatus, Overview, ProfileKind, Source } from '../mind/types';
+import type { EventGroup } from '../mind/event-groups';
+import type { Captured, EventKind, MindEvent, MindSettings, MindStatus, Overview, ProfileKind, SeenTerms, Source } from '../mind/types';
+import type { DataQuestion } from '../questions/types';
 import { api, ApiError } from './api';
-import { useI18n } from './i18n';
+import { type Language, useI18n } from './i18n';
 import { forgetErased, heardErasure } from './lib/forget-erased';
 import { fileBase64 } from './lib/import-files';
 import { useInvalidate } from './queries';
@@ -31,8 +34,31 @@ export const profileQuery = queryOptions({
   queryKey: ['mind', 'profile'],
   queryFn: () => api<Record<ProfileKind, RecordData> & { complete: number }>('/api/mind/profile'),
 });
-export const timelinePage = (options: { kind?: string; before?: number; limit?: number }) => {
-  const query = new URLSearchParams();
+/** Questions made from what is in these datasets, or in all of them. */
+export const dataQuestionsQuery = (language: Language, collections?: string[]) => queryOptions({
+  queryKey: ['mind', 'questions', language, collections],
+  queryFn: () => api<DataQuestion[]>(`/api/mind/questions?${new URLSearchParams({ locale: language, ...(collections && { collections: collections.join(',') }) })}`),
+});
+/** Questions that go on from one answer, about the records it rests on. They are asked for anew when the chat gets other datasets. */
+export const nextQuestionsQuery = (language: Language, turn: string, scope: ChatScope) => queryOptions({
+  queryKey: ['mind', 'questions', 'after', language, turn, scope],
+  queryFn: () => api<DataQuestion[]>(`/api/mind/questions?${new URLSearchParams({ locale: language, turn })}`),
+});
+/** Takes a question away. It can be brought back for a moment. */
+export function useRemoveQuestion() {
+  const client = useQueryClient();
+  const { t, errorMessage } = useI18n();
+  const send = useMutation({
+    mutationFn: ({ id, back }: { id: string; back?: boolean }) => api('/api/mind/questions', { method: 'POST', body: back ? { restore: id } : { remove: id } }),
+    onSuccess: (_, { id, back }) => { if (!back) toast(t('ask.data.removed'), { duration: 10_000, action: { label: t('app.undo'), onClick: () => send.mutate({ id, back: true }) } }); },
+    onSettled: () => client.invalidateQueries({ queryKey: ['mind'] }),
+    onError: (error) => toast.error(errorMessage(error)),
+  });
+  return send;
+}
+export const timelinePage = (options: { show?: EventGroup; before?: number; limit?: number }) => {
+  // What is shown as one row comes together, also when that makes the page longer.
+  const query = new URLSearchParams({ whole: '1' });
   for (const [key, value] of Object.entries(options)) if (value) query.set(key, String(value));
   return api<{ events: MindEvent[]; activity: { day: string; kind: EventKind; count: number }[] }>(`/api/mind/timeline?${query}`);
 };
@@ -75,7 +101,7 @@ export function useMindSettings() {
   const client = useQueryClient();
   const { errorMessage } = useI18n();
   return useMutation({
-    mutationFn: (settings: Partial<MindSettings>) => api('/api/mind/settings', { method: 'PUT', body: settings }),
+    mutationFn: (settings: Partial<MindSettings> & { seen?: SeenTerms }) => api('/api/mind/settings', { method: 'PUT', body: settings }),
     onSettled: () => client.invalidateQueries({ queryKey: ['mind'] }),
     onError: (error) => toast.error(errorMessage(error)),
   });
@@ -116,7 +142,7 @@ export async function captureHeard(client: QueryClient, text: string, as?: Exclu
 const CHUNK = 6 * 1024 * 1024;
 export const isZip = (file: File) => /\.zip$/i.test(file.name);
 
-export interface AddedFile { record?: { id: string; collectionId: string; title: string }; cut?: boolean }
+export interface AddedFile { record?: { id: string; collectionId: string; title: string }; cut?: boolean; /** The zip, as a source of its own. */ source?: string }
 
 /** Says that a file was dropped which Lumen cannot read, so it stands in the list of those with its reason. */
 export const noteFile = (path: string, size: number) =>
@@ -124,13 +150,15 @@ export const noteFile = (path: string, size: number) =>
 
 /** Sends one file. A zip becomes a source that is read in the background; anything else becomes a record now. `folder` is its place in a dropped folder. */
 export async function addFile(file: File, folder?: string): Promise<AddedFile> {
-  if (folder || !isZip(file)) return api<AddedFile>('/api/mind/files', { method: 'POST', body: { name: file.name, data: await fileBase64(file), folder } });
+  if (folder || !isZip(file)) return api<AddedFile>('/api/mind/files', { method: 'POST', body: { name: file.name, data: await fileBase64(file), folder, locale: globalThis.document?.documentElement.lang || undefined } });
   let id: string | undefined;
+  let source: string | undefined;
   for (let offset = 0; offset < Math.max(1, file.size); offset += CHUNK) {
     const part = new File([file.slice(offset, offset + CHUNK)], file.name);
-    const reply = await api<{ id: string }>('/api/mind/sources/upload', { method: 'POST',
+    const reply = await api<{ id: string; sources?: Source[] }>('/api/mind/sources/upload', { method: 'POST',
       body: { id, name: file.name, offset, data: await fileBase64(part), last: offset + CHUNK >= file.size } });
     id = reply.id;
+    source = reply.sources?.find(({ path }) => path.endsWith(`${reply.id}.zip`))?.id;
   }
-  return {};
+  return { source };
 }

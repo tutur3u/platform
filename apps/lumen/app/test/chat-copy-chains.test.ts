@@ -1,4 +1,4 @@
-// Chains of copies, in every order of deleting them. Written by the reviewer of "New chat from here". All invented.
+// Chains of copies, in every order of deleting them. For "New chat from here". All invented.
 import { afterEach, expect, test } from 'bun:test';
 import { answerRepeats, repeatAnswers } from '../src/chat/repeat-answers';
 import type { ErasePlan } from '../src/data/erase-types';
@@ -77,7 +77,7 @@ test('of a message and its copies the first one is taken, in whatever order they
   const at = talk(cleanup); const { db, store } = at.app;
   const first = at.open(); await at.ask(first, 'Where does the crimson windmill stand?', 'The crimson windmill stands in Oakhurst.');
   for (let n = 0; n < 6; n += 1) copyAt(at, first);
-  const find = () => olderChats(store, { question: 'Where does the crimson windmill stand?' }, 'none', recordAccess(store, { scope: { kind: 'all' }, links: true })).chats.map((c) => c.chat);
+  const find = () => olderChats(store, { question: 'Where does the crimson windmill stand?' }, 'none', recordAccess(store, { scope: { kind: 'all' }, links: 'all' })).chats.map((c) => c.chat);
   expect(find()).toEqual([first]);
   // Stored last.
   db.query('UPDATE chat_turns SET rowid = (SELECT max(rowid) + 1 FROM chat_turns) WHERE thread_id = ?').run(first);

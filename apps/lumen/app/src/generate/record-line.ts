@@ -38,6 +38,9 @@ export interface RecordExtras {
 /** Whether a linked record may be named, or with `name` only named, as an organization that this one is part of. */
 export type Readable = (id: string, name?: boolean) => boolean;
 
+/** What Lumen itself calls the parts of a record that is sent as an excerpt. */
+const OWN = ['title', 'section', 'excerpt'];
+
 const missing = (count: number, name: string) => count > 0 ? ` (${count} more ${name} not shown)` : '';
 /** What stands behind a record: a list, and how many of it are missing. */
 export const listed = (name: string, items: readonly object[], total: number) =>
@@ -80,6 +83,12 @@ export function recordWriter(store: Store, options: { collectionId?: string; len
     return found;
   };
 
+  /** A linked field that was taken out of its dataset leaves its value behind: a bare id, which may be of a record this question may not name. */
+  const withoutIds = (record: StoredRecord, data: StoredRecord['data'], readable: Readable) => {
+    const known = new Set(collectionOf(record.collectionId).fields.map(({ key }) => key));
+    return Object.fromEntries(Object.entries(data).filter(([key, value]) => known.has(key) || !relationIds(value).some((id) => store.links.describe(id) && !readable(id))));
+  };
+
   const shares = new Map<string, ReadShare | null>();
   /** A model that does not know that a file goes on would say what is not in it. */
   const partOf = (id: string) => {
@@ -88,11 +97,15 @@ export function recordWriter(store: Store, options: { collectionId?: string; len
     return share ? ` (only the beginning of a long file: the first ${share.read}${share.total ? ` of ${share.total}` : ''} characters. Say so when the answer can depend on the rest)` : '';
   };
 
-  /** What a field is called for a model. Organizations have names of their own, which the rules about them use. */
-  const namesOf = (id: string, language: Locale) => {
+  /**
+   * What the fields of a record are called for a model. Organizations have names of their own, which the rules about them use.
+   * A record keeps the values of fields that were removed, and no name takes the place of one, or of a part of an excerpt.
+   */
+  const namesOf = ({ collectionId: id, data }: StoredRecord, language: Locale, excerpt: boolean) => {
     if (id === ORGANIZATIONS) return new Map<string, string>();
     const collection = collectionOf(id);
-    return collection.names[language] ??= fieldNames(collection, language);
+    const removed = Object.keys(data).filter((key) => !collection.fields.some((field) => field.key === key));
+    return removed.length || excerpt ? fieldNames(collection, language, excerpt ? [...OWN, ...removed] : removed) : collection.names[language] ??= fieldNames(collection, language);
   };
 
   /**
@@ -104,9 +117,9 @@ export function recordWriter(store: Store, options: { collectionId?: string; len
     const name = JSON.stringify(collectionOf(record.collectionId).name);
     const label = linked ? ` (linked from [${from}], collection ${name})` : collectionId ? '' : ` (collection ${name})`;
     const origin = datesOf(record, Boolean(hit), language) + (record.synthetic ? ' (synthetic sample, exclude from factual analysis)' : '') + partOf(record.id);
-    const names = namesOf(record.collectionId, language);
+    const names = namesOf(record, language, Boolean(hit));
     const said = (data: object) => dataWords(collectionOf(record.collectionId), names, data, language);
-    const evidence = { ...(hit ? { title: title.slice(0, 200), section: hit.path, excerpt: hit.excerpt } : said({ ...(record.collectionId === ORGANIZATIONS && lens ? lens.plainly(record) : record.data), ...linkedNames(record, readable) })),
+    const evidence = { ...(hit ? { title: title.slice(0, 200), section: hit.path, excerpt: hit.excerpt } : said({ ...(record.collectionId === ORGANIZATIONS && lens ? lens.plainly(record) : withoutIds(record, record.data, readable)), ...linkedNames(record, readable) })),
       ...(hit && said(linkedNames(record, readable))) };
     const sent = Object.values(evidence).filter((value) => typeof value === 'string').join('\n');
     const mark = lens?.about(record, sent, mayName) ?? '';

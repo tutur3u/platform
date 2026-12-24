@@ -35,7 +35,7 @@ export function WorkList({ close }: { close: () => void }) {
     </header>
     <div className="min-h-0 space-y-4 overflow-y-auto px-4 py-3">
       <Part title={t('work.now')}>
-        {listed.length ? <ul className="space-y-3">{listed.map((job) => <Job key={job.id} job={job} />)}</ul>
+        {listed.length ? <ul className="space-y-3">{listed.map((job) => <Job key={job.id} job={job} close={close} />)}</ul>
           : <p className="text-muted-foreground">{running === false ? t('auto.phase.paused') : quiet(files)}</p>}
       </Part>
       {Boolean(details?.problems.length) && <Part title={`${t('work.failed')}: ${number(files?.unread ?? 0)}`} action={<Button asChild size="sm" variant="ghost" className="-mr-2 h-7 px-2"><Link to="/explorer/sources" onClick={close}>{t('work.failedAll')}</Link></Button>}>
@@ -61,7 +61,7 @@ function Part({ title, action, children }: { title: string; action?: ReactNode; 
 
 const BUTTONS = { pause: Pause, resume: Play, stop: Square } as const;
 
-function Job({ job }: { job: WorkJob }) {
+function Job({ job, close }: { job: WorkJob; close: () => void }) {
   const { t, title, detail } = useWorkWords();
   const act = useWorkAction();
   const percent = percentDone(job);
@@ -73,7 +73,7 @@ function Job({ job }: { job: WorkJob }) {
     <div className="min-w-0 flex-1 space-y-1">
       <div className="flex items-start gap-1">
         <div className="min-w-0 flex-1">
-          <p className="font-medium [overflow-wrap:anywhere]">{name}</p>
+          <p className="font-medium [overflow-wrap:anywhere]">{job.kind === 'read' ? <Link to="/explorer/sources/$sourceId" params={{ sourceId: job.id.slice('read:'.length) }} className="rounded-sm underline-offset-2 hover:underline" onClick={close}>{name}</Link> : name}</p>
           <p className={cn('tabular-nums', job.state === 'attention' ? 'text-destructive' : 'text-muted-foreground')}>{detail(job)}</p>
         </div>
         {(['pause', 'resume', 'stop'] as const).filter(has).map((action) => {
@@ -139,5 +139,5 @@ function Done({ item, close }: { item: Ended; close: () => void }) {
   const row = '-mx-2 flex items-start gap-2.5 rounded-md px-2 py-1 hover:bg-accent';
   if (kind === 'read') return <Link to="/explorer/sources/$sourceId" params={{ sourceId: source! }} className={row} onClick={close}>{inside}</Link>;
   if (kind === 'connect') return <Link to="/graph" search={{ view: 'links', review: 'connect' }} className={row} onClick={close}>{inside}</Link>;
-  return kind === 'summary' ? <Link to="/home" className={row} onClick={close}>{inside}</Link> : <Link to="/explorer/improve" className={row} onClick={close}>{inside}</Link>;
+  return kind === 'summary' ? <Link to="/home" className={row} onClick={close}>{inside}</Link> : <Link to="/explorer/activity" search={{ review: true }} className={row} onClick={close}>{inside}</Link>;
 }

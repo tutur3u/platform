@@ -16,7 +16,7 @@ import { CloudChoice, endCloudChoice } from './cloud-choice';
 import { CLOUD_EMBEDDINGS, cloudCost } from './cloud-models';
 import { candidateText, type CandidateRow, EmbeddingIndex, type PendingEmbedding } from './index';
 import { IndexKeeper, type Job } from './keeper';
-import { embed, type EmbeddingConfig, QUESTION_MS, RECORDS_MS } from './provider';
+import { embed, type EmbeddingConfig, passedOn, QUESTION_MS, RECORDS_MS } from './provider';
 import type { CloudOffer, IndexStatus, QuestionSearch } from './types';
 
 type IndexConfig = EmbeddingConfig | CloudConfig | { provider: 'builtin'; model: string; endpoint: string };
@@ -28,6 +28,7 @@ const BATCH_CHARS = 64_000;
 const KEEP_CHARS = 24_000;
 const INDEX_TIMEOUT_MS = 45_000;
 const FAILURE_BACKOFF_MS = 30_000;
+const PASSED_ON = 'embeddings_passed_on';
 const KEY_LOOK_MS = 5_000;
 /**
  * The lowest score worth showing, by meaning and by shared words. On two sets of invented records, at least 9 in 10
@@ -110,10 +111,11 @@ export class EmbeddingService {
 
   /**
    * Records go to a model on this computer without a click, because choosing it asked for that. One on another computer
-   * or in Ollama's cloud waits until a person has started the index with it once. A provider on the internet has no
+   * waits until a person has started the index with it once, and one in Ollama's cloud gets nothing. A provider on the internet has no
    * config at all before a person confirmed it.
    */
   private unattended(config: IndexConfig) {
+    if (passedOn(config)) return false;
     return config.provider === 'builtin' || isCloud(config) || (isLoopbackBaseURL(config.baseURL) && isSafeLocalModelId(config.model)) || this.indexData.used(config);
   }
 
@@ -237,7 +239,7 @@ export class EmbeddingService {
 
   /** The models that get the text of records: the index in use, and the one being built beside it. */
   readers(): { provider: string; model: string }[] {
-    return [this.config(), this.nextConfig()].flatMap((config) => config ? [{ provider: config.provider, model: config.model }] : []);
+    return [this.config(), this.nextConfig()].flatMap((config) => config && !passedOn(config) ? [{ provider: config.provider, model: config.model }] : []);
   }
 
   /** Puts the next index in use once every record has joined it. */
@@ -253,7 +255,8 @@ export class EmbeddingService {
 
   private error(config: IndexConfig) {
     const failure = this.failures.get(configKey(config));
-    return failure && failure.retryAt > Date.now() ? failure.code : undefined;
+    // Where the model runs does not change by waiting, so this one stays until the model has answered again.
+    return failure && (failure.code === PASSED_ON || failure.retryAt > Date.now()) ? failure.code : undefined;
   }
 
   status(): IndexStatus {
@@ -270,6 +273,7 @@ export class EmbeddingService {
     const status = { ...settings, ready, total };
     if (settings.provider === 'off') return { ...status, state: 'off' };
     if (!config) return { ...status, state: 'unavailable', reason: missing(settings.provider) };
+    if (passedOn(config)) return { ...status, state: 'unavailable', reason: PASSED_ON };
     const key = configKey(config);
     if (this.busy === key) return { ...status, state: 'indexing' };
     const pause = ready < total ? keeper.pause(key) : undefined;
@@ -291,6 +295,7 @@ export class EmbeddingService {
     const config = next ?? this.config(settings);
     const keeper = next ? this.builder : this.keeper;
     if (!config) throw new LumenError(missing(settings.provider));
+    if (passedOn(config)) throw new LumenError(PASSED_ON, 409);
     if (collectionId !== null) this.store.getCollection(collectionId);
     const key = this.busy = configKey(config);
     // Off, another model or another address may be saved while a request runs. Then no other one follows.
@@ -438,6 +443,7 @@ export class EmbeddingService {
     const { indexed: ready, total } = this.indexData.counts(config, collectionId);
     const words = (reason: string) => { searched?.({ used: 'words', ready, total, reason }); return []; };
     if (!config) return words(settings.provider === 'off' ? 'embeddings_off' : missing(settings.provider));
+    if (passedOn(config)) return words(PASSED_ON);
     if (!ready) return words('embeddings_not_ready');
     if (this.missed?.key === configKey(config) && this.missed.retryAt > Date.now()) return words(this.missed.code);
     this.questions += 1;
@@ -455,6 +461,8 @@ export class EmbeddingService {
       if (signal?.aborted) throw error;
       // Nothing is wrong with the search then, so the next question uses it again.
       still?.();
+      // Search was switched off or is set up differently since. The next question goes by that.
+      if (!isCloud(config) && !this.agreed(config)) return words(this.settings().provider === 'off' ? 'embeddings_off' : 'embeddings_not_ready');
       const code = error instanceof LumenError ? error.code : 'embeddings_unavailable';
       this.missed = { key: configKey(config), code, retryAt: Date.now() + FAILURE_BACKOFF_MS };
       missed?.();
@@ -475,6 +483,7 @@ export class EmbeddingService {
     let ended = false;
     let givenUp = false;
     const tell = (code: string | null) => this.report(config, input.length, Math.round(performance.now() - started), code, tokens, threadId, datasetId);
+    const still = () => { try { kept?.(); } catch (error) { givenUp = true; throw error; } };
     const used = (count: number) => {
       tokens = count;
       if (isCloud(config) && !ended) this.underway.add(tell);
@@ -484,9 +493,13 @@ export class EmbeddingService {
         ? await this.builtin!.embed(input, purpose, signal, used)
         : isCloud(config) ? await embedCloud(config, input, purpose, this.access, () => {
           if (!this.agreed(config)) throw new LumenError('embeddings_consent_required', 409);
-          try { kept?.(); } catch (error) { givenUp = true; throw error; }
+          still();
         }, signal, used, limitMs ?? RECORDS_MS, asks ? 'person' : 'background')
-        : await embed(config, /embeddinggemma-2/i.test(config.model) ? input.map((text) => gemmaInput(text, purpose)) : input, this.fetcher, signal, used, limitMs);
+        : await embed(config, /embeddinggemma-2/i.test(config.model) ? input.map((text) => gemmaInput(text, purpose)) : input, this.fetcher, signal, used, limitMs, () => {
+          // Off, another model or another address was saved while Ollama was asked where the model runs.
+          if (!this.agreed(config)) { givenUp = true; throw new LumenError('embeddings_waiting', 409); }
+          still();
+        });
       this.failures.delete(configKey(config));
       if (this.missed?.key === configKey(config)) this.missed = undefined;
       if (purpose === 'query') this.keeper.resume();

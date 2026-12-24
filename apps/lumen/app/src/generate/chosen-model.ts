@@ -23,8 +23,11 @@ export function modelSetting(store: { getSetting: (key: string) => string | null
   return { now, seen: now(), none: task === 'ask' ? 'suggest_no_model' : 'generate_no_model' };
 }
 
-/** Whether a request ended before anything left: its key or its model could not be used, or a record it holds is gone. */
-export const stoppedBeforeSending = (code: string) => stoppedByKey(code) || ['suggest_no_model', 'generate_no_model', 'suggest_model_changed', 'record_erased', 'local_model_elsewhere'].includes(code);
+/** Whether a request ended before anything left: its key or its model could not be used, the cost limit of the day has no room for it, or a record it needs is gone or can't go along. */
+export const stoppedBeforeSending = (code: string) => stoppedByKey(code) || code.startsWith('chat_tag_') || ['suggest_no_model', 'generate_no_model', 'suggest_model_changed', 'daily_cost_reached', 'record_erased', 'local_model_elsewhere', 'local_model_left_out'].includes(code);
+
+/** The same for a chat, where the page can refuse too. The words for all of these say that nothing was sent. */
+export const heldBack = (code: string) => stoppedBeforeSending(code) || ['chat_model_none', 'chat_model_changed', 'chat_model_gone'].includes(code);
 
 const off = ({ provider }: AskChoice) => !provider || provider === NO_MODEL;
 /** Whether the setting was turned off since the job began. */

@@ -12,6 +12,9 @@ tr[data-row='selected'] {
 tr[data-row='new'] {
   --row-shade: color-mix(in oklab, var(--primary) 5%, transparent);
 }
+tr[data-row='found'] {
+  --row-shade: color-mix(in oklab, #facc15 30%, transparent);
+}
 tr[data-row='open'] {
   --row-shade: var(--accent);
 }

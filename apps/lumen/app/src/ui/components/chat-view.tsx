@@ -16,7 +16,7 @@ import { ChatThreadView } from './chat-thread';
 import { ConversationHero } from './conversation-empty';
 import { TypingDots } from './conversation-pending';
 import { useConversationPreferences } from './conversation-preferences';
-import { heldSession, keepUnsent, keepUnsentFiles } from './conversation-session';
+import { forgetUnread, heldSession, keepUnsent, keepUnsentFiles } from './conversation-session';
 import { preloadMarkdown } from './markdown';
 
 /** The open thread; the thread list lives in the shell's sidebar while Chat is open. */
@@ -46,7 +46,7 @@ function Conversation({ thread, draftLink }: { thread?: string; draftLink: boole
         const session = heldSession(thread);
         // Lumen is still writing here; the chat stays until its reply is seen.
         if (session?.busy) return;
-        keepUnsent(session?.words() ?? '', session?.files());
+        keepUnsent(session?.words() ?? '', session?.files(), session?.tagged);
         session?.drop();
         carrySpoken(thread);
         leaveDraft(thread);
@@ -63,12 +63,13 @@ function Conversation({ thread, draftLink }: { thread?: string; draftLink: boole
   const erased = useQuery(mindStatusQuery).data?.erased.chats.includes(thread ?? '');
   const client = useQueryClient();
   const missing = detail.error instanceof ApiError && detail.error.code === 'not_found';
-  const forget = useCallback((id: string, own?: boolean) => {
+  const forget = useCallback((id: string) => {
     const session = heldSession(id);
     // Another window deleted the chat. Its words are shown below, and files that wait here go to the next new chat.
-    if (id === thread && !own) keepUnsentFiles(session?.files().filter(({ record }) => !record) ?? []);
+    if (id === thread) keepUnsentFiles(session?.files().filter(({ record }) => !record) ?? []);
     if (id === thread) setRecovery({ text: [session?.words(), spokenWords(id)].filter(Boolean).join('\n\n') });
     session?.drop();
+    forgetUnread([id]);
     forgetSpoken(id, (words) => { if (id === thread) setRecovery((now) => now && { text: [now.text, words].filter(Boolean).join('\n\n') }); });
     // A removal is final even if this tab cannot reach the server to refetch.
     client.removeQueries({ queryKey: chatQuery(id).queryKey });
@@ -117,7 +118,7 @@ function Conversation({ thread, draftLink }: { thread?: string; draftLink: boole
   const start = <Button disabled={create.isPending} onClick={() => create.mutate()}><Plus aria-hidden="true" />{t('chat.new')}</Button>;
   return (
     <div id="guide-chat" className="relative flex h-full min-h-0 flex-col overflow-clip">
-      {current ? <ChatThreadView detail={current} onRemoved={() => forget(current.thread.id, true)} />
+      {current ? <ChatThreadView detail={current} />
         : <div className="chat-surface grid min-h-0 flex-1 content-center overflow-y-auto p-5" data-chat-motion={animations ? 'on' : 'off'}>
           {detail.error
             ? <div role="alert" className="chat-hero"><h2>{errorMessage(detail.error)}</h2>
@@ -128,7 +129,7 @@ function Conversation({ thread, draftLink }: { thread?: string; draftLink: boole
               </div>
             : thread
               ? <p role="status" className="justify-self-center"><TypingDots /><span className="sr-only">{t('app.loading')}</span></p>
-              : <ConversationHero title={t('conversation.startTitle')} body={t('conversation.emptyBody')}>{start}</ConversationHero>}
+              : <ConversationHero title={t('conversation.startTitle')}>{start}</ConversationHero>}
         </div>}
     </div>
   );

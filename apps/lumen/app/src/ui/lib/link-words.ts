@@ -20,10 +20,13 @@ const OTHER_WAY = new Map<string, string>();
 // The first pair that names a wording wins, so each has one opposite.
 for (const [from, to] of PAIRS) for (const [a, b] of [[from, to], [to, from]] as const) if (!OTHER_WAY.has(a)) OTHER_WAY.set(a, b);
 
-/** How a link reads from the record it points to. An unknown wording keeps its words behind an arrow, so it cannot be read backwards. */
-export function incomingLabel(label: string) {
+/** How a link reads from the record it points to. `own`: kinds the person gave words for both ends. An unknown wording keeps its words behind an arrow, so it cannot be read backwards. */
+export function incomingLabel(label: string, own: readonly { label: string; reverse?: string }[] = []) {
   const words = label.trim().replace(/\s+/g, ' ');
   if (!words) return '';
-  const known = words.toLocaleLowerCase().normalize('NFC');
+  const fold = (text = '') => text.toLocaleLowerCase().normalize('NFC');
+  const known = fold(words);
+  const said = own.find((each) => each.reverse && fold(each.label) === known)?.reverse ?? own.find((each) => fold(each.reverse) === known)?.label;
+  if (said) return said;
   return OTHER_WAY.get(known) ?? OTHER_WAY.get(known.replace(/^(?:is|are|was|were|là) /, '')) ?? `← ${words}`;
 }

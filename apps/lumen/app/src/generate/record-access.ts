@@ -1,16 +1,19 @@
 import { recordFor } from '../chat-page/check';
-import { givenOf } from '../chat/given';
+import { givenOf, idsOf } from '../chat/given';
+import type { Reach } from '../chat/scope-links';
 import type { ChatScope, ChatTurn } from '../chat/types';
 import type { Store, StoredRecord } from '../db/store';
 import { plain } from '../mind/names';
+import { Profiles } from '../mind/profile';
+import { recalls } from '../mind/recall';
 import type { OrganizationLens } from '../profile/lens';
 import { namedIn, namesOf, Organizations } from '../profile/organizations';
 import { isOwn } from '../profile/types';
 
 export interface AccessScope {
   scope: ChatScope;
-  /** Whether a record outside of it may be read when it was sent for its link to one inside. */
-  links: boolean;
+  /** How far links are followed. Only with `all` may a record outside be read, when it was sent for its link to one inside. */
+  links: Reach;
 }
 
 /** For each record that was sent only because of a link: the records whose link that was. */
@@ -39,7 +42,9 @@ export function recordAccess(store: Store, { scope, links }: AccessScope, lens?:
   const inside = (id: string, collectionId: string) => !all || all.has(scope.kind === 'records' ? id : collectionId);
   const connected = (id: string, other: string) => store.links.neighbours([other], 200).includes(id) || store.links.neighbours([id], 200).includes(other);
   /** One outside the scope that was sent for a link, which is still there, from a record inside that may be read itself. Another link does not count. */
-  const reached = (id: string) => links && [...through.get(id) ?? []].some((other) => typeof recordFor(store, other, { scope, lens }) === 'object' && connected(id, other));
+  const reached = (id: string) => links === 'all' && [...through.get(id) ?? []].some((other) => typeof recordFor(store, other, { scope, lens }) === 'object' && connected(id, other));
+  const held = links === 'inside' && scope.kind === 'collections';
+  let background: ReturnType<Profiles['background']> | undefined;
   const known = new Map<string, StoredRecord | null>();
   /** The record as it is now, unless it was deleted or is out of scope. */
   const present = (id: string) => {
@@ -67,23 +72,32 @@ export function recordAccess(store: Store, { scope, links }: AccessScope, lens?:
       return typeof found === 'object' && inside(id, found.collectionId);
     },
     /**
-     * Whether the linked fields of a record inside the scope may give the name of this one. A name there is part of that
-     * record, also when it leads out of the scope. With `closed` it is not: such a record came along without being asked for.
+     * Whether the linked fields of a record inside the scope may give the name of this one. Only where links are followed out of
+     * the scope may it be one from there, and then not with `closed`: such a record came along without being asked for.
      */
     named(id: string, closed = false, name = false) {
       const found = recordFor(store, id, name ? {} : { lens });
-      return typeof found === 'object' && links && (!closed || inside(id, found.collectionId));
+      return typeof found === 'object' && links !== 'none' && ((links === 'all' && !closed) || inside(id, found.collectionId));
     },
     /** The record, when this question may read it. */
     read(id: string) {
       const record = present(id);
       return record && !lens?.out(record) ? record : null;
     },
-    /** A record that tells about the user, whatever the chat is about. */
-    own(id: string) {
-      const found = recordFor(store, id, { lens });
-      return typeof found === 'object' ? found : null;
-    },
+    /**
+     * The lines about the user that go along with this question. They come with every chat, whatever it is about, but a chat that
+     * is held to its datasets gets only what stands in those.
+     */
+    background: () => background ??= recalls(store) ? new Profiles(store).background(lens?.named, (id) => {
+      const found = held && recordFor(store, id, {});
+      return !held || (typeof found === 'object' && inside(id, found.collectionId));
+    }) : { text: '', records: [] },
+    /**
+     * Whether an answer may go along, by the only datasets that could be sent when it was written. In a chat that is held to its
+     * datasets, one written with more in front of the model can have a name, a number or any other word from there, and nothing
+     * can tell them all. Notes from before this was kept do not say it, so those answers stay out too.
+     */
+    heldTo: (within: unknown) => !held || (idsOf(within).length > 0 && idsOf(within).every((id) => all!.has(id))),
     /** Whether a text names an organization of the person that the question leaves out. A client or a partner is not left out. */
     elsewhere: (text: string) => others.size > 0 && [...namedIn(text, everyone)].some((id) => others.has(id)),
   };

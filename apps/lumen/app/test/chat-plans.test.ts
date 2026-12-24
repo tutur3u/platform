@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { ChatStore } from '../src/chat/store';
-import { type ChatScope, observedChat } from '../src/chat/types';
+import { type ChatActivity, type ChatScope, observedChat } from '../src/chat/types';
 import { openDatabase } from '../src/db/database';
 import { RelationshipStore } from '../src/db/relationships';
 import { Store } from '../src/db/store';
@@ -62,7 +62,9 @@ afterEach(() => {
 
 function fixture(scope: ChatScope = { kind: 'collections', ids: [notes, tasks] }, answer = 'Schedule launch. Book venue with Sam.') {
   const thread = chat.create({ scope });
-  const message = { ...source, question: 'Private question', answer, sources: [] };
+  // As Lumen keeps it: in a chat about datasets, nothing but those could be sent for the answer.
+  const activity: ChatActivity = { mode: 'standard', steps: [], given: { at: 1, edges: 0, named: [], start: null, records: [], within: scope.kind === 'collections' ? scope.ids : undefined } };
+  const message = { ...source, question: 'Private question', answer, sources: [], activity };
   const turn = chat.append(thread.id, message).turns[0]!;
   const request = { ...source, turnRevision: turn.createdAt, source: 'answer', locale: 'en', scope, previous: null };
   const generate = (body: unknown = request, signal?: AbortSignal) => plans.generate(thread.id, turn.id, body, signal);

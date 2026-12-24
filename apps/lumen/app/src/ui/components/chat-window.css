@@ -63,6 +63,32 @@
   padding: 0.875rem;
 }
 
+/* A new chat is the page's, small enough for the lowest window. */
+.chat-window .chat-hero {
+  gap: 0.5rem;
+}
+
+.chat-window .chat-hero h2 {
+  font-size: 1.125rem;
+}
+
+.chat-window .chat-asks {
+  min-height: 6.75rem;
+  margin-block-start: 0;
+}
+
+.chat-window .chat-asks li > button:first-child {
+  height: 2.25rem;
+  padding-inline: 2rem;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+}
+
+.chat-window .chat-asks .chat-ask-remove {
+  inset-block-start: 0.25rem;
+  inset-inline-end: 0.125rem;
+}
+
 /* The page puts the mark beside the bubble on a wide screen. The window is always narrow. */
 .chat-window .chat-theirs {
   grid-template:
@@ -84,8 +110,8 @@
   padding-inline-start: 0;
 }
 
-/* Answers read as text across the whole width; only questions keep a bubble. */
-.chat-window .chat-bubble-theirs {
+/* Older answers read as text across the whole width. New ones come in bubbles. */
+.chat-window .chat-theirs > .chat-bubble-theirs {
   width: 100%;
   max-width: 100%;
   padding: 0;
@@ -93,6 +119,10 @@
   border-radius: 0;
   background: transparent;
   box-shadow: none;
+}
+
+.chat-window .chat-parts > .chat-bubble-theirs {
+  max-width: 100%;
 }
 
 .chat-window-write {

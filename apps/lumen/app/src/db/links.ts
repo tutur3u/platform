@@ -22,6 +22,9 @@ const toLinkedRecord = (row: TitleRow): LinkedRecord => ({
   id: row.id, collectionId: row.collection_id, title: String(row.title ?? ''),
 });
 
+/** The most connections that lead to one record, the newest first. */
+export const INCOMING = 200;
+
 export interface RecordLinks {
   outgoing: { field: string; label: string; kind: 'relation' | 'wikilink'; record: LinkedRecord | null }[];
   incoming: { field: string; kind: 'relation' | 'wikilink'; record: LinkedRecord }[];
@@ -49,14 +52,21 @@ export function parseTags(text: string): string[] {
   return [...seen.values()].slice(0, 20);
 }
 
-/** Entries in the history of links that one transaction wrote. */
-export interface LinkSpan { from: number; to: number }
+/**
+ * Entries in a history that one piece of work wrote, from the first to the last. When others wrote in between, `parts` names
+ * those that belong to the work.
+ */
+export interface Span { from: number; to: number; parts?: [from: number, to: number][] }
+export const within = ({ from, to, parts }: Span, id: number) => id >= from && id <= to && (!parts || parts.some(([first, last]) => id >= first && id <= last));
 
 interface LinkRow {
   field: string;
   label: string;
   target_id: string | null;
 }
+
+/** A link that led to a record, by the entry that ended it. */
+interface TakenLink { id: number; source_id: string; field: string; label: string; target_id: string }
 
 /**
  * Links between records, kept as an index of record data: relation field values and
@@ -218,36 +228,72 @@ export class LinkIndex {
     return (this.db.query('SELECT coalesce(max(id), 0) AS id FROM link_versions').get() as { id: number }).id;
   }
 
-  /** Where the [[links]] of a record led before entries `from` to `to` took them away. */
-  ledFrom(id: string, { from, to }: LinkSpan): ReadonlyMap<string, string> {
-    const rows = this.db.query('SELECT field, label, target_id FROM link_versions WHERE source_id = ? AND active = 0 AND label != target_id AND id BETWEEN ? AND ?')
-      .all(id, from, to) as { field: string; label: string; target_id: string }[];
-    return new Map(rows.map((row) => [linkKey(row.field, row.label), row.target_id]));
+  /**
+   * Of these entries, those the span took away, and for each link only the first: when others wrote in between, it may have
+   * been given to another record and taken from that one too.
+   */
+  private taken(rows: readonly TakenLink[], span: Span) {
+    const own = rows.filter((row) => within(span, row.id));
+    if (!span.parts) return own;
+    const all = this.db.query('SELECT id FROM link_versions WHERE source_id = ? AND field = ? AND label = ? AND active = 0 AND id BETWEEN ? AND ? ORDER BY id');
+    return own.filter((row) => (all.all(row.source_id, row.field, row.label, span.from, span.to) as { id: number }[]).find(({ id }) => within(span, id))?.id === row.id);
   }
 
-  /** Links from and to these records that entries `from` to `to` took away lead there again, where the text or field still says so. */
-  leadBack(ids: readonly string[], { from, to }: LinkSpan) {
-    const rows = this.db.query(`
-      SELECT source_id, field, label, target_id FROM link_versions WHERE target_id IN (SELECT value FROM json_each(?1)) AND active = 0 AND id BETWEEN ?2 AND ?3
-      UNION SELECT source_id, field, label, target_id FROM link_versions WHERE source_id IN (SELECT value FROM json_each(?1)) AND active = 0 AND id BETWEEN ?2 AND ?3`)
-      .all(JSON.stringify(ids), from, to) as { source_id: string; field: string; label: string; target_id: string }[];
-    const point = this.db.query('UPDATE links SET target_id = ?1 WHERE source_id = ?2 AND field = ?3 AND label = ?4 AND target_id IS NOT ?1');
+  /** Where the [[links]] of a record led before the entries of `span` took them away. */
+  ledFrom(id: string, span: Span): ReadonlyMap<string, string> {
+    const rows = this.db.query('SELECT id, source_id, field, label, target_id FROM link_versions WHERE source_id = ? AND active = 0 AND label != target_id AND id BETWEEN ? AND ?')
+      .all(id, span.from, span.to) as TakenLink[];
+    return new Map(this.taken(rows, span).map((row) => [linkKey(row.field, row.label), row.target_id]));
+  }
+
+  /** Whether somebody took this [[link]] out of its text and wrote it again after version `since`. Then it leads where they meant. */
+  private anew({ source_id, field, label }: TakenLink, since: number) {
+    const written = this.db.query('SELECT json_extract(data, ?) AS text FROM record_versions WHERE record_id = ? AND id > ? AND deleted = 0').all(`$.${field}`, source_id, since) as { text: unknown }[];
+    return written.some(({ text }) => !parseWikilinks(String(text ?? '')).some((other) => sameText(other, label)));
+  }
+
+  /**
+   * Links from and to these records that the entries of `span` took away lead there again, where the text or field still says
+   * so. A [[link]] that somebody wrote anew after version `since` stays where it is.
+   */
+  leadBack(ids: readonly string[], span: Span, since: number) {
+    const rows = this.taken(this.db.query(`
+      SELECT id, source_id, field, label, target_id FROM link_versions WHERE target_id IN (SELECT value FROM json_each(?1)) AND active = 0 AND id BETWEEN ?2 AND ?3
+      UNION SELECT id, source_id, field, label, target_id FROM link_versions WHERE source_id IN (SELECT value FROM json_each(?1)) AND active = 0 AND id BETWEEN ?2 AND ?3`)
+      .all(JSON.stringify(ids), span.from, span.to) as TakenLink[], span);
+    const elsewhere = this.db.query('SELECT 1 FROM links WHERE source_id = ? AND field = ? AND label = ? AND target_id IS NOT ?');
+    const point = this.db.query('UPDATE links SET target_id = ? WHERE source_id = ? AND field = ? AND label = ?');
     const data = this.db.query('SELECT json_extract(data, ?) AS value FROM records WHERE id = ?');
     const insert = this.db.query('INSERT OR IGNORE INTO links (source_id, field, label, target_id, created_at) VALUES (?, ?, ?, ?, ?)');
     for (const row of rows) {
       if (!this.alive(row.source_id) || !this.alive(row.target_id)) continue;
-      if (row.label !== row.target_id) point.run(row.target_id, row.source_id, row.field, row.label);
-      else if (relationIds((data.get(`$.${row.field}`, row.source_id) as { value: RecordData[string] }).value).includes(row.target_id)) insert.run(row.source_id, row.field, row.label, row.target_id, this.now());
+      if (row.label !== row.target_id) {
+        if (elsewhere.get(row.source_id, row.field, row.label, row.target_id) && !this.anew(row, since)) point.run(row.target_id, row.source_id, row.field, row.label);
+      } else if (relationIds((data.get(`$.${row.field}`, row.source_id) as { value: RecordData[string] }).value).includes(row.target_id)) insert.run(row.source_id, row.field, row.label, row.target_id, this.now());
     }
   }
 
+  /**
+   * [[Links]] to these records that the entries of `span` took away, and that went to another record of the same title while
+   * theirs was away, lead back. One that somebody took out of its text and wrote again after version `since` stays where it is.
+   */
+  leadStrays(targets: readonly string[], span: Span, since: number) {
+    const rows = this.taken(this.db.query(`
+      SELECT v.id, v.source_id, v.field, v.label, v.target_id FROM link_versions v
+      JOIN links l ON l.source_id = v.source_id AND l.field = v.field AND l.label = v.label AND l.target_id IS NOT v.target_id
+      WHERE v.target_id IN (SELECT value FROM json_each(?1)) AND v.label != v.target_id AND v.active = 0 AND v.id BETWEEN ?2 AND ?3`)
+      .all(JSON.stringify(targets), span.from, span.to) as TakenLink[], span);
+    const point = this.db.query('UPDATE links SET target_id = ? WHERE source_id = ? AND field = ? AND label = ?');
+    for (const row of rows) if (this.alive(row.target_id) && !this.anew(row, since)) point.run(row.target_id, row.source_id, row.field, row.label);
+  }
+
   /** [[Links]] of these records that waited for a record which does not come back are looked up by title, as in any other text. */
-  stopWaiting(ids: readonly string[], { from, to }: LinkSpan) {
-    const rows = this.db.query(`
-      SELECT DISTINCT l.source_id, l.field, l.label, r.collection_id FROM links l JOIN records r ON r.id = l.source_id AND r.deleted = 0
+  stopWaiting(ids: readonly string[], span: Span) {
+    const rows = (this.db.query(`
+      SELECT v.id, l.source_id, l.field, l.label, r.collection_id FROM links l JOIN records r ON r.id = l.source_id AND r.deleted = 0
       JOIN link_versions v ON v.source_id = l.source_id AND v.field = l.field AND v.label = l.label AND v.active = 0 AND v.id BETWEEN ?2 AND ?3
       WHERE l.target_id IS NULL AND l.source_id IN (SELECT value FROM json_each(?1))`)
-      .all(JSON.stringify(ids), from, to) as { source_id: string; field: string; label: string; collection_id: string }[];
+      .all(JSON.stringify(ids), span.from, span.to) as { id: number; source_id: string; field: string; label: string; collection_id: string }[]).filter((row) => within(span, row.id));
     const point = this.db.query('UPDATE links SET target_id = ? WHERE source_id = ? AND field = ? AND label = ?');
     this.adding(() => {
       for (const row of rows) {
@@ -322,7 +368,7 @@ export class LinkIndex {
         `SELECT l.field, l.label, r.id, r.collection_id, ${TITLE} AS title
          FROM links l JOIN records r ON r.id = l.source_id AND r.deleted = 0
          JOIN collections c ON c.id = r.collection_id
-         WHERE l.target_id = ? ORDER BY r.updated_at DESC LIMIT 200`
+         WHERE l.target_id = ? ORDER BY r.updated_at DESC LIMIT ${INCOMING}`
       )
       .all(id) as { field: string; label: string; id: string; collection_id: string; title: unknown }[];
     return {

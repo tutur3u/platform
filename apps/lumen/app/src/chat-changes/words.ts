@@ -65,6 +65,8 @@ const TAKEN_BACK = /^(?:no|nope|wait|sorry|actually|scratch|just kidding|kidding
 const QUOTED = [/```[\s\S]*?(?:```|$)/g, /`[^`\n]*`/g, /^[ \t]*>[^\n]*(?:\n|$)/gm, /"[^"]*(?:"|$)/g, /„[^“”]*(?:[“”]|$)/g, /‚[^‘’\n]*(?:[‘’]|$)/g, /“[^”]*(?:”|$)/g, /«[^»]*(?:»|$)/g, /»[^«]*(?:«|$)/g,
   /[「『《〈][^」』》〉]*(?:[」』》〉]|$)/g, /(?<![\p{L}\p{N}])['‘](?=\S)[^\n]*['’](?![\p{L}\p{N}])/gu, /\bhttps?:\/\/\S+/gi];
 
+export const withoutQuotes = (text: string, keep: (quote: string) => boolean = () => false) => QUOTED.reduce((rest, pattern) => rest.replace(pattern, (match) => keep(match) ? match : match.endsWith('\n') ? '\n' : ' … '), text);
+
 export interface Sentence {
   text: string;
   hold: Hold;
@@ -92,7 +94,7 @@ export function ownWords(message: string, typed: boolean, isTitle: (text: string
       const title = parts.slice(0, 4).find((part) => part !== undefined)!.trim();
       return isTitle(title) ? sign(title) : quote;
     });
-  for (const pattern of QUOTED) text = text.replace(pattern, (match) => match.endsWith('\n') ? '\n' : ' … ');
+  text = withoutQuotes(text);
   // Several lines after one that ends with a colon are most likely a text from somewhere else.
   const lines = text.split('\n');
   const head = lines.findIndex((line, index) => /[:：]\s*$/.test(line) && lines.slice(index + 1).some((next) => next.trim()));
@@ -140,6 +142,9 @@ const [ASKS, NEW] = [any(`${ADD}|need|want|cần`), any('new|note|mới')];
 /** Asks for a new entry. "New" alone does not, because an email can be new as well: then it has to say what is. */
 export const asksFor = (text: string, dataset: Dataset) => ASKS.test(lower(text)) || (NEW.test(lower(text)) && datasetNames(dataset).some((name) => says(text, name)));
 const LEAD = '^(?:(?:hi|ok|okay|also|so|and|now|vậy|giờ),?\\s+)?(?:(?:please|(?:can|could) you(?: please)?|hãy|giúp (?:tôi|mình)),?\\s+)?';
+/** Asks in the form of a question to have something done: "Can you add a task", "Bạn sửa số của Mai được không". */
+const TO_DO = new RegExp(`${LEAD}(?:bạn (?:có thể )?)?(?:${ADD}|change|update|correct|rename|connect|link|mark|sửa|đổi|cập nhật|kết nối|liên kết|đánh dấu)(?![\\p{L}\\p{N}])`, 'iu');
+export const asksToDo = (text: string) => TO_DO.test(lower(text));
 /** Nothing but "Please," or "Ok,". */
 export const isLead = (text: string) => new RegExp(`${LEAD}$`, 'iu').test(text);
 const SMALL = '(?:\\s+(?:an?|the|this|these|another|new|to|my|our|in|into|on|it|me|us|list|một|cái|giúp|cho|tôi|mình|vào|mới|này|danh sách))*';

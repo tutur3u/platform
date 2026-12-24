@@ -1,28 +1,36 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import type { LinkedYes } from '../chat/linked-choice';
 import type { ChatScope, ChatTurn } from '../chat/types';
-import type { LinkedRecord } from '../db/links';
 import type { RelationshipStore } from '../db/relationships';
-import type { Collection, Store } from '../db/store';
+import type { Store } from '../db/store';
 import { localToday } from '../domain/repeat-records';
 import { type Field, RECORD_ID, type RecordValue, relationIds, sameValue } from '../domain/fields';
 import { LumenError } from '../errors';
 import { type AskChoice, type ModelSetting, modelSetting, noneErased } from '../generate/chosen-model';
 import type { GenerationService } from '../generate/service';
+import type { ReplyFormat } from '../generate/types';
 import type { Logger } from '../logs/logger';
-import { LIBRARY, PROFILES } from '../mind/types';
+import { build } from '../build-info';
+import { namesIn } from '../plan-card/context';
+import type { ChatPlans } from '../plan-card/service';
+import { WANTS_FORMAT } from '../plan-card/wants';
 import { organizationLens } from '../profile/lens';
 import { redactStoredText } from '../secrets/redact';
+import { AT_ONCE_SETTING, atOnce } from './at-once';
+import { type DailyCost, DailyCostReached } from './daily-cost';
 import { isDay } from './days';
 import { type GateContext, judge } from './gate';
 import { Names } from './names';
-import { fillable, parseReading, READER_FORMAT, readerPrompt } from './reader';
+import { fillable, parseReading, READER_FORMAT, readerPrompt, type Reading } from './reader';
 import { withdrawSame } from './receipts';
+import { changeable, existing, opens, type Readable, readableIn } from './records';
 import {
   ASKED, type ChangeDone, type ChangeItem, type ChangeNote, type ChangeOp, type ChangePayload, type ChangeResult, CHANGES_SETTING, type ChangeStatus,
   forOne, type OldConnection, type TellDone, type ThreadChanges,
 } from './types';
-import { claimsChange, datasetNames, endsOffering, fieldNames, isWorksAt, lower, type Sentence, ownWords, says } from './words';
+import { scopeOf, type Turn, turnOf } from './turns';
+import { asksToDo, claimsChange, datasetNames, endsOffering, fieldNames, isRework, isWorksAt, lower, type Sentence, ownWords, says } from './words';
 import { ChangeWriter, receipt } from './write';
 
 /** A message is read soon after its answer or not at all: later, it may no longer be true. */
@@ -37,14 +45,17 @@ const SHORT = 160;
  * Where the receipts are: rows that every version of Lumen skips, so that an older one shows nothing it has no words for.
  */
 const OURS = "kind = 'marker' AND key LIKE 'change:%'";
+/** The same with a plan of several steps, which has a key of its own. */
+const ANY = "kind = 'marker' AND (key LIKE 'change:%' OR key LIKE 'plan:%')";
 const NOTE = 'change:note';
 const CLAIM = 'change:claim';
+/** Under a key of the plans, which an earlier version of Lumen has no line for and so skips. */
+const LIMIT = 'plan:limit';
 /** A card that a button in an answer opened. */
 const PRESSED = 'change:ref:';
 
 type Row = { id: string; thread_id: string; turn_id: string; key: string; payload: string; status: ChangeStatus | 'read'; result: string | null; created_at: number; updated_at: number };
 type Mark = { note: ChangeNote };
-type Turn = { id: string; question: string; answer: string; provider: string; model: string; seq: number; createdAt: number; scope: ChatScope; archived: boolean };
 
 const directSchema = z.strictObject({
   ref: z.uuid(),
@@ -64,25 +75,23 @@ export interface Sent {
   typed: boolean;
   /** The app was in Vietnamese then, where a day comes before its month. */
   dayFirst: boolean;
+  /** The chat's yes to linked records. Without it, the one it has when a plan is worked out. */
+  linked?: LinkedYes;
+  /** When it was sent. "Tomorrow" counts from here, also when it is read after midnight. */
+  at: number;
+  /** The newest version of any record then. What came later is somebody's own change. */
+  version: number;
   /** What Ask was set to. Turning it off since then stops the reading too. */
   setting: ModelSetting;
   kept: () => void;
 }
-/** The records and datasets a chat may use. */
-interface Readable {
-  describe: (id: string) => LinkedRecord | null;
-  has: (id: string) => boolean;
-  /** Every one of them, however many there are, because one that is left out could be the one that was meant. */
-  all: () => LinkedRecord[];
-  datasets: Set<string>;
-}
-
 /**
  * Changes to records that come from a chat. Only the words a person typed in the message that was just sent can cause
  * one: never an answer, a record, a file, a page or an earlier message. The chat's own model reads them, the gate
- * compares its proposals with the sentence, and what it lets through becomes a card. Nothing is written until somebody
- * presses Save on that card: no answer, no "yes" in the chat and no setting does it. This service writes it then, checks
- * everything again before that, and keeps the receipt.
+ * compares its proposals with the sentence, and what it lets through becomes a card. It is written when somebody presses
+ * Save on that card: no answer and no "yes" in the chat does it. Only where "Do small changes at once" is on, one small
+ * change that is certain is saved without a press (at-once.ts). This service writes it, checks everything again before
+ * that, and keeps the receipt.
  */
 export class ChatChanges {
   private readonly writer: ChangeWriter;
@@ -92,20 +101,27 @@ export class ChatChanges {
   /** One message after the other, so that a later statement always wins. */
   private queue: Promise<unknown> = Promise.resolve();
   private readonly stop = new AbortController();
+  /** The cost limit of the day, for models in a cloud. */
+  daily?: DailyCost;
 
   constructor(private readonly store: Store, private readonly relationships: RelationshipStore,
     private readonly generation: Pick<GenerationService, 'workspaceText'>, private readonly logger?: Pick<Logger, 'log'>,
-    private readonly now: () => number = Date.now, private readonly waitMs = 3_000) {
+    private readonly now: () => number = Date.now, private readonly waitMs = 3_000, private readonly plans?: ChatPlans,
+    private readonly tell?: TellDone, private readonly isPrivate = build !== null) {
     this.writer = new ChangeWriter(store, relationships);
   }
   private get db() { return this.store.db; }
 
   get on() { return this.store.getSetting(CHANGES_SETTING) !== 'false'; }
-  settings() { return { on: this.on }; }
+  /** Off in a release unless it is chosen. */
+  get atOnce() { const chosen = this.store.getSetting(AT_ONCE_SETTING); return chosen === null || chosen === undefined ? this.isPrivate : chosen === 'true'; }
+  settings() { return { on: this.on, atOnce: this.atOnce }; }
   saveSettings(body: unknown) {
-    const input = z.strictObject({ on: z.boolean() }).safeParse(body);
-    if (!input.success) throw new LumenError('invalid_request');
-    this.store.setSetting(CHANGES_SETTING, input.data.on ? null : 'false');
+    const input = z.strictObject({ on: z.boolean().optional(), atOnce: z.boolean().optional() }).safeParse(body);
+    if (!input.success || (input.data.on === undefined && input.data.atOnce === undefined)) throw new LumenError('invalid_request');
+    const { on, atOnce: small } = input.data;
+    if (on !== undefined) this.store.setSetting(CHANGES_SETTING, on ? null : 'false');
+    if (small !== undefined) this.store.setSetting(AT_ONCE_SETTING, String(small));
     return this.settings();
   }
 
@@ -113,10 +129,11 @@ export class ChatChanges {
   /** For tests and for closing: everything that was sent has been read. */
   idle() { return this.queue; }
 
-  /** Called when a message is sent. `chosen` is what the window showed for Ask then. */
-  sending(typed: boolean, chosen?: AskChoice, dayFirst = false): Sent {
+  /** Called when a message is sent. `chosen` is what the window showed for Ask then, and `linked` the chat's yes to linked records. */
+  sending(typed: boolean, chosen?: AskChoice, dayFirst = false, linked?: LinkedYes): Sent {
     const setting = modelSetting(this.store, 'ask');
-    return { typed, dayFirst, setting: { ...setting, seen: chosen ?? setting.seen }, kept: noneErased(this.store) };
+    const { version } = this.db.query('SELECT coalesce(max(id), 0) AS version FROM record_versions').get() as { version: number };
+    return { typed, dayFirst, linked, at: this.now(), version, setting: { ...setting, seen: chosen ?? setting.seen }, kept: noneErased(this.store) };
   }
 
   /**
@@ -128,9 +145,10 @@ export class ChatChanges {
     try {
       this.claims(threadId, turn.id);
       if (turn.id === replaced || this.seen.has(turn.id) || this.known(turn.id)) return;
-      const { sentences } = this.message(this.turn(threadId, turn.id), sent.typed);
+      const stored = this.turn(threadId, turn.id);
+      const { sentences } = this.message(stored, sent.typed);
       this.seen.add(turn.id);
-      if (!this.on || !this.worthReading(threadId, sentences)) return;
+      if (!this.on || !(this.worthReading(threadId, sentences) || this.plans?.able(stored))) return;
       this.reading.add(turn.id);
       this.queue = this.queue.then(() => this.read(threadId, turn.id, sent)).catch((error: unknown) => this.unread(error))
         .finally(() => { this.reading.delete(turn.id); });
@@ -147,8 +165,9 @@ export class ChatChanges {
     const items = rows.filter(({ key }) => key !== NOTE && key !== CLAIM).map((row) => this.view(row, readable));
     // One line for a message, and what was said about it goes first.
     for (const { key, turn_id, payload } of rows) if (key === NOTE) notes[turn_id] = (JSON.parse(payload) as Mark).note;
+    for (const { turn } of this.db.query('SELECT turn_id AS turn FROM learning_items WHERE thread_id = ? AND key = ?').all(threadId, LIMIT) as { turn: string }[]) notes[turn] ??= 'limit';
     for (const { key, turn_id } of rows) if (key === CLAIM && !notes[turn_id] && !this.didSave(turn_id)) notes[turn_id] = 'claim';
-    return { on: this.on, items, notes, reading: [...this.reading].filter((id) => this.inThread(threadId, id)) };
+    return { on: this.on, items, plans: this.plans?.thread(threadId) ?? [], notes, reading: [...this.reading].filter((id) => this.inThread(threadId, id)) };
   }
 
   /** What a button on a card does. It counts only for the card as it was on screen: one that changed since is shown again first. */
@@ -228,19 +247,88 @@ export class ChatChanges {
     const turn = this.turn(threadId, turnId);
     const { sentences } = this.message(turn, sent.typed);
     const text = sentences.map((sentence) => sentence.text).join(' ');
-    const reply = await this.ask(threadId, turn, sent, () => readerPrompt(text, this.concerned(text, this.readable(turn.scope))));
-    const reading = parseReading(reply);
-    if (!reading) throw new LumenError('invalid_output', 502);
-    this.db.transaction(() => {
+    let reading: Reading | null = null;
+    // What the cost limit kept from being looked for. Whether it was a change at all is known from a reply, or guessed from the words.
+    let stopped: 'change' | 'unknown' | undefined;
+    let plan: Awaited<ReturnType<ChatChanges['planned']>>;
+    try {
+      if (this.worthReading(threadId, sentences)) reading = parseReading(await this.ask(threadId, turn, sent, () => readerPrompt(text, this.concerned(text, this.readable(turn.scope))), READER_FORMAT));
+      plan = await this.planned(threadId, turn, sent, reading);
+    } catch (error) {
+      if (!(error instanceof DailyCostReached)) throw error;
+      stopped = 'unknown';
+    }
+    if (plan === 'change' || plan === 'unknown') { stopped = plan; plan = undefined; }
+    if (!reading && plan === undefined && !stopped) throw new LumenError('invalid_output', 502);
+    const works = typeof plan === 'function' ? plan : undefined;
+    const saved = this.db.transaction((): string | undefined => {
       if (this.now() - turn.createdAt > WINDOW_MS || this.known(turnId)) return;
       this.asSent(threadId, turn);
-      const { changes, self, there } = judge(reading, this.context(turn, sent));
-      changes.forEach((change, index) => this.insert(turn, `change:n:${index}`, change));
+      // A message gives a plan or single cards, never both.
+      const kept = works?.();
+      if (kept === 'made') return;
+      // "None" is also said of a single connection that the plan does not see.
+      const { changes, self, there } = reading && (!kept || kept === 'single' || kept === 'same' || reading.changes.length > 1) ? judge(reading, this.context(turn, sent)) : { changes: [], self: false, there: false };
+      const ids = changes.map((change, index) => this.insert(turn, `change:n:${index}`, change));
       withdrawSame(this.db, turnId, changes.flatMap(({ ops }) => ops));
-      if (changes.length) return;
-      const note = self ? 'self' : there ? 'there' : reading.agrees ? this.agreed(threadId, turn, sentences, text) : undefined;
-      if (note) this.setNote(threadId, turnId, note);
+      if (changes.length) return kept === 'same' && this.atOnce && reading && changes.length === 1 && this.small(changes[0]!, turn, sent, reading) ? this.saveAtOnce(threadId, ids[0]!) : undefined;
+      const agreed = reading?.agrees ? this.agreed(threadId, turn, sentences, text) : undefined;
+      const missed = stopped === 'change' || (stopped === 'unknown' && (agreed !== undefined || (!reading && (this.aboutChange(threadId, sentences) || this.agreed(threadId, turn, sentences, text) === 'nothing'))));
+      const note = self ? 'self' : there ? 'there' : missed && agreed !== 'waiting' ? 'limit' : agreed ?? (kept === 'refused' ? 'nothing' : undefined);
+      if (note === 'limit') this.mark(threadId, turnId, LIMIT, { note });
+      else if (note) this.setNote(threadId, turnId, note);
     }).immediate();
+    if (saved) this.tell?.('chat.change.saved', saved);
+  }
+
+  private small(change: ChangePayload, turn: Turn, sent: Sent, reading: Reading) {
+    const collections = this.collections();
+    const { sentences } = this.message(turn, sent.typed);
+    const field = (id: string, key: string) => collections.get(id)?.fields.find((each) => each.key === key);
+    const [records, titles] = [change.ops.flatMap((op) => op.op === 'set' ? [op.recordId] : op.op === 'link' ? [op.sourceId, op.targetId] : []), (id: string) => this.store.links.describe(id)?.title ?? []];
+    if (this.movedSince(change, records, sent)) return false;
+    const parts = change.ops.flatMap((op) => op.op === 'link' ? [] : op.op === 'create' ? Object.keys(op.data).flatMap((key) => field(op.collectionId, key) ?? []) : op.fields.flatMap(({ key }) => field(this.store.getRecord(op.recordId).collectionId, key) ?? []));
+    const datasets = change.ops.flatMap((op) => op.op === 'link' ? [] : [op.op === 'create' ? op.collectionId : this.store.getRecord(op.recordId).collectionId]);
+    return atOnce(change, { message: turn.question, typed: sent.typed, sentences, reading, record: (id) => this.store.getRecord(id), field, title: (id) => collections.get(id)?.fields[0]?.key,
+      titled: (value) => new Names(this.readable(turn.scope).all(), collections).find(value).ids.length > 0, names: namesIn(this.store, records, collections.values()),
+      called: [...records.flatMap(titles), ...parts.flatMap(fieldNames), ...datasets.flatMap((id) => collections.has(id) ? datasetNames(collections.get(id)!) : [])] });
+  }
+  /** Somebody changed the record or the connection after the message was sent. What they wrote is newer, so the change waits. */
+  private movedSince({ ops }: ChangePayload, records: string[], { at, version }: Sent) {
+    if (this.db.query('SELECT 1 FROM record_versions WHERE id > ? AND record_id IN (SELECT value FROM json_each(?)) LIMIT 1').get(version, JSON.stringify(records))) return true;
+    return ops.some((op) => op.op === 'link' && this.db.query('SELECT 1 FROM record_relationships WHERE updated_at >= ?1 AND ((source_id = ?2 AND target_id = ?3) OR (source_id = ?3 AND target_id = ?2)) LIMIT 1').get(at, op.sourceId, op.targetId));
+  }
+  /** The same way as a press on Save, with every check of it. Whatever is wrong, the card simply waits. */
+  private saveAtOnce(threadId: string, id: string): string | undefined {
+    try {
+      return this.db.transaction(() => {
+        const row = this.row(threadId, id);
+        if (this.apply(row) !== 'chat.change.saved') return undefined;
+        const result = { ...JSON.parse(this.row(threadId, id).result!) as ChangeResult, atOnce: true as const };
+        this.save(row, 'accepted', result);
+        // Nobody pressed anything, so Undo is in the activity as well, also when the chat is gone.
+        this.plans?.receipts.save(id, { threadId, turnId: row.turn_id, steps: 1, made: result.made, ended: [] });
+        return id;
+      })();
+    } catch (error) { this.unread(error); return undefined; }
+  }
+
+  /** A cloud model may work out a plan. Undefined when there is none to try. A word when the cost limit of the day ended it: whether the message is known to want a change. */
+  private async planned(threadId: string, turn: Turn, sent: Sent, reading: Reading | null) {
+    if (!this.plans?.able(turn)) return undefined;
+    const { changes } = reading ? judge(reading, this.context(turn, sent)) : { changes: [] };
+    const single = reading?.changes.length === 1 ? changes[0] ?? null : null;
+    let last: ReplyFormat | undefined;
+    try {
+      return await this.plans.propose(turn, sent, reading, single, (prompt, format, still) => { last = format; return this.ask(threadId, turn, sent, () => prompt, format, still); }, changes.length === 1 ? changes[0] : null);
+    } catch (error) {
+      // Past the short question it is known that something is wanted, but for a bare yes, which can be meant for anything.
+      if (error instanceof DailyCostReached) return reading?.message === 'request' || reading?.changes.length || (last !== WANTS_FORMAT && !reading?.agrees) ? 'change' : 'unknown';
+      if (!reading) throw error;
+      // What was read for single cards still counts.
+      this.unread(error);
+      return undefined;
+    }
   }
 
   /** The message can have been replaced or deleted, the chat limited or the switch turned off since it was sent. */
@@ -251,14 +339,15 @@ export class ChatChanges {
   }
 
   /** The chat's own model, in the background. It gives way to a question and then tries again. */
-  private async ask(threadId: string, turn: Turn, sent: Sent, prompt: () => { system: string; prompt: string }) {
+  private async ask(threadId: string, turn: Turn, sent: Sent, prompt: () => { system: string; prompt: string }, format: ReplyFormat, still?: () => void) {
     // Runs again right before the words leave, because another message or the saved key can take minutes.
-    const kept = () => { sent.kept(); this.asSent(threadId, turn); };
+    const kept = () => { sent.kept(); this.asSent(threadId, turn); still?.(); };
     for (let left = TRIES; ; left -= 1) {
       try {
         kept();
-        const { text } = await this.generation.workspaceText({ provider: turn.provider, model: turn.model, ...prompt(), setting: sent.setting, kept, format: READER_FORMAT,
-          threadId, operation: 'process', effort: 'low', background: true, asks: true }, this.stop.signal);
+        this.daily?.check(turn.provider, turn.model);
+        const { text } = await this.generation.workspaceText({ provider: turn.provider, model: turn.model, ...prompt(), setting: sent.setting, kept, format,
+          threadId, operation: 'process', effort: 'low', background: true, asks: true, hold: this.daily?.hold(turn.provider, turn.model) }, this.stop.signal);
         return text;
       } catch (error) {
         if (!(error instanceof LumenError) || error.code !== 'generation_busy' || left <= 1 || this.now() - turn.createdAt > WINDOW_MS) throw error;
@@ -279,7 +368,7 @@ export class ChatChanges {
     if (!previous) return undefined;
     const offers = endsOffering(previous.answer);
     if (!offers && /[?？]\s*$/.test(previous.answer)) return undefined;
-    if (this.db.query(`SELECT 1 FROM learning_items WHERE turn_id = ? AND ${OURS} AND status = 'open' LIMIT 1`).get(previous.id)) return 'waiting';
+    if (this.db.query(`SELECT 1 FROM learning_items WHERE turn_id = ? AND ${ANY} AND status = 'open' LIMIT 1`).get(previous.id)) return 'waiting';
     return offers ? 'nothing' : undefined;
   }
 
@@ -352,6 +441,7 @@ export class ChatChanges {
     }
     this.writer.undo(result.made);
     this.save(row, 'undone', { ...result, ended: undefined });
+    if (this.plans?.receipts.find(row.id)) this.plans.receipts.undone(row.id);
   }
 
   /** Ends an older connection that the change speaks against, such as the one to a former employer, or brings it back. */
@@ -394,7 +484,15 @@ export class ChatChanges {
     const statements = sentences.filter(({ text: words, hold }) => hold !== 'question' || [...collections.values()].some((collection) => datasetNames(collection).slice(1).some((name) => says(words, name))));
     if (!statements.length) return false;
     if (text.length <= SHORT) return true;
-    const said = statements.map((sentence) => sentence.text).join(' ');
+    return this.pointsAt(threadId, statements, collections);
+  }
+  /** Guessed from the words, for one line in the chat and nothing else: the message states something about a record or asks to have it changed. */
+  private aboutChange(threadId: string, sentences: Sentence[]) {
+    const told = sentences.filter(({ text, hold }) => !isRework(text) && (hold !== 'question' || asksToDo(text)));
+    return told.length > 0 && this.pointsAt(threadId, told, this.collections());
+  }
+  private pointsAt(threadId: string, sentences: Sentence[], collections: ReturnType<ChatChanges['collections']>) {
+    const said = sentences.map((sentence) => sentence.text).join(' ');
     if (/[@\d]/.test(said)) return true;
     if ([...collections.values()].some((collection) => [...datasetNames(collection), ...fillable(collection).flatMap(fieldNames)].some((name) => says(said, name)))) return true;
     // A name in the middle of a sentence, whether Lumen has it already or not.
@@ -414,48 +512,32 @@ export class ChatChanges {
     return [...new Set([...named, ...called, ...always])].flatMap((id) => collections.get(id) ?? []);
   }
 
-  private context(turn: Turn, { typed, dayFirst }: Pick<Sent, 'typed' | 'dayFirst'>): GateContext {
+  private context(turn: Turn, { typed, dayFirst, at }: Pick<Sent, 'typed' | 'dayFirst' | 'at'>): GateContext {
     const readable = this.readable(turn.scope);
     const collections = this.collections();
     const { sentences, named } = this.message(turn, typed);
     const lens = organizationLens(this.store, sentences.map((sentence) => sentence.text).join(' '), turn.scope.kind === 'records' ? readable.has : undefined);
     return {
-      sentences, named, collections, dayFirst, today: localToday(new Date(this.now())), names: new Names(readable.all(), collections),
+      sentences, named, collections, dayFirst, today: localToday(new Date(at)), names: new Names(readable.all(), collections),
       record: (id) => this.store.getRecord(id), describe: readable.describe, elsewhere: (record) => lens.out(record),
-      open: (id) => turn.scope.kind === 'all' || (turn.scope.kind === 'collections' && turn.scope.ids.includes(id)),
+      open: (id) => opens(turn.scope, id),
       existing: (collectionId, title) => this.existing(collectionId, title),
       fitting: (id, fields) => this.writer.fitting(id, fields),
       linked: (a, b, label) => this.relationships.forRecord(a).some((link) => link.record.id === b && (!label || lower(link.label) === label)),
     };
   }
-  private existing(collectionId: string, title: string) {
-    return this.store.links.titlesInOrder(collectionId).filter((record) => lower(record.title) === lower(title) && this.store.getRecord(record.id).data.done !== true).map(({ id }) => id);
-  }
+  private existing(collectionId: string, title: string) { return existing(this.store, collectionId, title); }
 
   private message(turn: Turn, typed: boolean) {
     let titles: Set<string> | undefined;
     return ownWords(turn.question, typed, (title) => (titles ??= new Set(this.readable(turn.scope).all().map((record) => lower(record.title)))).has(lower(title)));
   }
-  /** Files that were read in and the person's own page are not changed from a chat. */
-  private collections(only?: ReadonlySet<string>) {
-    return new Map(this.store.listCollections().filter(({ id }) => id !== LIBRARY && id !== PROFILES && (!only || only.has(id))).map((collection) => [collection.id, collection]));
-  }
-  /** The records this chat may read, the same ones that its answers can use. */
-  private readable(scope: ChatScope): Readable {
-    const { links } = this.store;
-    const ids = scope.kind === 'all' ? null : new Set(scope.ids);
-    const describe = (id: string) => {
-      const record = links.describe(id);
-      return record && record.collectionId !== LIBRARY && record.collectionId !== PROFILES && (!ids || ids.has(scope.kind === 'records' ? id : record.collectionId)) ? record : null;
-    };
-    const chosen = scope.kind === 'records' ? scope.ids.flatMap((id) => describe(id) ?? []) : null;
-    const datasets = new Set(chosen ? chosen.map(({ collectionId }) => collectionId) : this.collections(ids ?? undefined).keys());
-    return { describe, has: (id) => describe(id) !== null, datasets, all: () => chosen ?? [...datasets].flatMap((id) => links.titlesInOrder(id)) };
-  }
+  private collections(only?: ReadonlySet<string>) { return changeable(this.store, only); }
+  private readable(scope: ChatScope): Readable { return readableIn(this.store, scope); }
 
   /** Whether a message was read before, also by another window or an earlier start. */
   private known(turnId: string) {
-    return Boolean(this.db.query("SELECT 1 FROM learning_items WHERE turn_id = ? AND kind = 'marker' AND (key LIKE 'change:n:%' OR key = ?) LIMIT 1").get(turnId, NOTE));
+    return Boolean(this.db.query("SELECT 1 FROM learning_items WHERE turn_id = ? AND kind = 'marker' AND (key LIKE 'change:n:%' OR key LIKE 'plan:%' OR key = ?) LIMIT 1").get(turnId, NOTE));
   }
   private setNote(threadId: string, turnId: string, note: ChangeNote) { this.mark(threadId, turnId, NOTE, { note }); }
   private mark(threadId: string, turnId: string, key: string, mark: Mark) {
@@ -470,7 +552,7 @@ export class ChatChanges {
   }
   /** Whether something was saved from this message, by a card or by what Lumen connects on its own when that is turned on. */
   private didSave(turnId: string) {
-    return Boolean(this.db.query(`SELECT 1 FROM learning_items WHERE turn_id = ? AND ((${OURS} AND result IS NOT NULL) OR (kind != 'marker' AND status IN ('auto', 'accepted'))) LIMIT 1`).get(turnId));
+    return Boolean(this.db.query(`SELECT 1 FROM learning_items WHERE turn_id = ? AND ((${ANY} AND result IS NOT NULL) OR (kind != 'marker' AND status IN ('auto', 'accepted'))) LIMIT 1`).get(turnId));
   }
 
   private insert(turn: Turn, key: string, payload: ChangePayload) {
@@ -491,17 +573,8 @@ export class ChatChanges {
   }
   private inThread(threadId: string, turnId: string) { return Boolean(this.db.query('SELECT 1 FROM chat_turns WHERE id = ? AND thread_id = ?').get(turnId, threadId)); }
   private threadOf(turnId: string) { return (this.db.query('SELECT thread_id AS id FROM chat_turns WHERE id = ?').get(turnId) as { id: string }).id; }
-  private scope(threadId: string): ChatScope {
-    const row = this.db.query('SELECT scope FROM chat_threads WHERE id = ?').get(threadId) as { scope: string } | null;
-    return row ? JSON.parse(row.scope) as ChatScope : { kind: 'all' };
-  }
-  private turn(threadId: string, turnId: string): Turn {
-    const row = this.db.query(`SELECT c.id, c.question, c.answer, c.provider, c.model, c.seq, c.created_at AS createdAt, c.receipt_for, t.scope
-      FROM chat_turns c JOIN chat_threads t ON t.id = c.thread_id WHERE c.id = ? AND t.id = ?`).get(turnId, threadId) as (Omit<Turn, 'scope' | 'archived'> & { scope: string; receipt_for: string | null }) | null;
-    if (!row) throw new LumenError('not_found', 404);
-    const { receipt_for, scope, ...turn } = row;
-    return { ...turn, scope: JSON.parse(scope) as ChatScope, archived: receipt_for !== null };
-  }
+  private scope(threadId: string) { return scopeOf(this.store, threadId); }
+  private turn(threadId: string, turnId: string) { return turnOf(this.store, threadId, turnId); }
 
   private one(threadId: string, id: string) { return this.view(this.row(threadId, id), this.readable(this.scope(threadId))); }
   private view(row: Row, readable: Readable): ChangeItem {
@@ -549,7 +622,7 @@ export class ChatChanges {
       records, hints: Object.fromEntries(picks.map((record) => [record.id, hint(record)])), added: Object.fromEntries(picks.map(({ id, createdAt }) => [id, createdAt])), fields: Object.fromEntries(datasets.flatMap((id) => live.has(id) ? [[id, fieldsOf(id)]] : [])),
       repeats: !saved && ops.some((op) => op.op === 'set' && op.fields.some(({ key, after }) => (key === 'done' && after === true) || (key === 'status' && after === 'done'))
         && (op.recordId === ASKED ? ask?.options ?? [] : [op.recordId]).some((id) => records[id] && this.store.getRecord(id).data.repeat)),
-      open: (target && target !== ASKED && records[target]) || null, same: result?.same === true, old: saved ? this.old(payload, result) : [], updatedAt: row.updated_at,
+      open: (target && target !== ASKED && records[target]) || null, same: result?.same === true, ...(result?.atOnce && { atOnce: true as const }), old: saved ? this.old(payload, result) : [], updatedAt: row.updated_at,
       stale: waits && (!whole || Boolean(set && set.recordId !== ASKED && refused(set.recordId)) || this.renamed(ops) || needed(ops).some((id) => !readable.has(id)) || Boolean(ask && !ask.options.some(readable.has))),
     };
   }

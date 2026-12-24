@@ -1,11 +1,12 @@
 import { FlaskConical, FolderTree, Trash2 } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@tuturuuu/ui/dialog';
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useI18n } from '../../i18n';
 import { loadPages } from '../../lib/load-pages';
-import { useSampleHere, useSamplePack } from '../../samples-api';
+import { takeAbout, useSampleHere, useSamplePack } from '../../samples-api';
 import { useSamplesOpen } from '../../samples-open';
+import { chatAbout } from '../../window-chat';
 import { DeleteProject } from '../project-delete';
 import { projectHref } from '../project-settings';
 
@@ -27,6 +28,12 @@ export function SampleStrip() {
   const [leaving, setLeaving] = useState(false);
   /** Drawn from its first use on. */
   const [files, setFiles] = useState<boolean>();
+  const project = here?.id;
+  useEffect(() => {
+    // Somebody asked for it in another project, where this chat could not begin.
+    const record = project && takeAbout(project);
+    if (record) chatAbout({ type: 'record', id: record });
+  }, [project]);
   if (!here) return null;
   return (
     <div role="note" className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-0.5 border-b bg-muted px-4 py-1 text-sm">
@@ -39,7 +46,7 @@ export function SampleStrip() {
       </span>
       {pack && files !== undefined && <Suspense fallback={null}><PackExplorer pack={pack} open={files} onClose={() => setFiles(false)} /></Suspense>}
       <Dialog open={leaving} onOpenChange={setLeaving}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent data-asks="" className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{t('spaces.deleteTitle', { name: here.name })}</DialogTitle>
             <DialogDescription className="sr-only">{t('spaces.deleteStops')}</DialogDescription>

@@ -34,6 +34,11 @@
   overscroll-behavior: contain;
 }
 
+/* The small window grows with its answer until it has to scroll. The room for the scrollbar is there before, or every line would wrap anew. */
+.chat-window .chat-viewport {
+  scrollbar-gutter: stable;
+}
+
 /* What glides in starts below its place. Cut off here, it adds nothing to the height that can be scrolled. */
 .chat-glide {
   display: flex;
@@ -159,6 +164,20 @@
   background: var(--card);
   color: var(--card-foreground);
   box-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 5%, transparent);
+}
+
+/* Several bubbles of one answer, as close as messages sent one after another. Only the last one points to who wrote them. */
+.chat-parts {
+  display: flex;
+  flex-direction: column;
+  grid-area: bubble;
+  align-items: flex-start;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.chat-parts > .chat-bubble-theirs:not(:last-child) {
+  border-end-start-radius: var(--chat-corner);
 }
 
 .chat-bubble-partial {
@@ -474,6 +493,7 @@
   .chat-actions [data-slot='button'],
   .chat-actions [data-slot='dropdown-menu-trigger'],
   .chat-edit [data-slot='button'],
+  .chat-edit > span,
   .chat-composer-actions button {
     min-width: 2.5rem;
     height: 2.5rem;
@@ -486,9 +506,29 @@
 /* Beside a narrow bubble the tools would take its room. */
 @media (max-width: 639px) {
   .chat-mine {
+    position: relative;
     flex-direction: column;
     align-items: flex-end;
     gap: 0;
+  }
+}
+
+/* With a mouse they need no room there either: they come over the line below, and nothing moves. */
+@media (max-width: 639px) and (hover: hover) {
+  .chat-mine > .chat-edit {
+    position: absolute;
+    z-index: 1;
+    inset-block-start: 100%;
+    inset-inline-end: 2rem;
+    background: var(--background);
+  }
+
+  .chat-window .chat-mine > .chat-edit {
+    background: var(--popover);
+  }
+
+  .chat-mine > .chat-edit:last-child {
+    inset-inline-end: 0;
   }
 }
 

@@ -41,6 +41,7 @@ export const enReview = {
   "review.none": "Nothing to review here",
   "review.undo": "Undo",
   "review.done": "Updated {n} items",
+  "review.doneOne": "Updated 1 item",
   "review.more": "Show more",
   "review.exit": "Back to the list",
   "review.askPair": "Compare these two records. Does what they say support a connection {label}? Cite each record, point out contradictions or missing evidence, and suggest a correction. Do not assume the link is right.",

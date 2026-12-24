@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { checkBenchmark, checkHistory, InvalidBenchmark, privateText } from '../src/benchmark/check';
 import type { BenchmarkFile, BenchmarkResult } from '../src/benchmark/format';
-import { compareResults, measuredModel, newestTestSet, scoreRange } from '../src/benchmark/published';
+import { marksOf } from '../src/benchmark/marks';
+import { chanceOf, clearlyApart } from '../src/benchmark/paired';
+import { compareResults, measuredModel, newestTestSet, PUBLISHED, scoreRange } from '../src/benchmark/published';
 import shipped from '../src/benchmark/results.json';
 import { canaryKey } from './helpers';
-import { closedResult, sampleFile, sampleResult } from './benchmark-sample';
+import { closedResult, marksFor, sampleFile, sampleResult } from './benchmark-sample';
 
 const now = Date.parse('2026-12-22T12:00:00Z');
 const problems = (input: unknown, names?: string[]) => {
@@ -66,6 +68,8 @@ describe('the checker', () => {
     expect(refused({ right: 35 })).toEqual(['results.0']);
     expect(refused({ record: 'sha256:short' })).toEqual(['results.0.record']);
     expect(refused({ cases: 2, right: 2, wrong: 0, failed: 0 })).toEqual(['results.0.cases']);
+    expect(refused({ marks: marksFor(34) })).toEqual([]);
+    for (const marks of [marksFor(33), marksFor(34).slice(1), '2'.repeat(17).padEnd(40, '0')]) expect(refused({ marks })).toEqual(['results.0.marks']);
     expect(refused({ testSet: 'other' })).toEqual(['results.0.testSet']);
     expect(refused({ date: '2026-12-25' })).toEqual(['results.0.date']);
     expect(refused({ date: '2026-02-30' })).toContain('results.0.date');
@@ -96,9 +100,9 @@ describe('the checker', () => {
 describe('comparing', () => {
   const options = { testSet: 'sample-1', language: 'en' } as const;
   const scored = (id: string, right: number, changes: Partial<BenchmarkResult> = {}) => sampleResult({
-    id, right, wrong: 40 - right, failed: 0, model: { ...sampleResult().model, id: `sample/${id}`, name: id }, ...changes,
+    id, right, wrong: 40 - right, failed: 0, marks: marksFor(right), model: { ...sampleResult().model, id: `sample/${id}`, name: id }, ...changes,
   });
-  const names = (file: BenchmarkFile) => compareResults(file, options).map((group) => group.entries.map((item) => item.result.id));
+  const names = (file: BenchmarkFile) => compareResults(file, options).map((list) => list.entries.map((item) => item.result.id));
 
   test('the range holds the score and narrows with more cases, not with more runs', () => {
     const range = scoreRange({ right: 34, cases: 40, runs: 1 });
@@ -111,10 +115,70 @@ describe('comparing', () => {
     expect(scoreRange({ right: 340, cases: 400, runs: 1 }).low).toBeGreaterThan(range.low);
   });
 
-  test('scores inside the range are a tie, highest first; a clear difference is not', () => {
-    const file = sampleFile([scored('b', 34), scored('a', 33), scored('c', 12)]);
-    expect(names(file)).toEqual([['b', 'a'], ['c']]);
-    expect(compareResults(file, options).map((group) => group.tied)).toEqual([true, false]);
+  test('counts only the questions two models did not do equally well on', () => {
+    expect(chanceOf(marksFor(40), marksFor(34))).toBe(0.03125);
+    expect(chanceOf(marksFor(35), marksFor(40))).toBe(0.0625);
+    expect(chanceOf(marksFor(34), marksFor(34))).toBe(1);
+    // The same totals, but right on different questions: 6 for one and 5 for the other.
+    expect(chanceOf('1'.repeat(29) + '11111100000', '1'.repeat(29) + '00000011111')).toBe(1);
+    expect(chanceOf('1111111111000', '0000000000110')).toBeCloseTo(0.03857, 5);
+    // Asked several times: gaps of 3, 3 and 1 can only be that far apart if all three go one way.
+    expect(chanceOf('331', '000')).toBe(0.25);
+    expect(() => chanceOf('11', '1')).toThrow();
+  });
+
+  test('with more models compared, a difference has to be larger to be clear', () => {
+    const model = (id: string, right: number) => ({ id, marks: marksFor(right) });
+    expect(clearlyApart([model('a', 40), model('b', 34)])('b', 'a')).toBe(true);
+    const three = clearlyApart([model('a', 40), model('b', 35), model('c', 34)]);
+    expect([three('a', 'b'), three('a', 'c'), three('b', 'c')]).toEqual([false, false, false]);
+    // 40 against 24 is clear, and then only two pairs are left to count.
+    const wide = clearlyApart([model('a', 40), model('b', 38), model('c', 24)]);
+    expect([wide('a', 'b'), wide('a', 'c'), wide('b', 'c')]).toEqual([false, true, true]);
+    expect(clearlyApart([model('a', 40), { id: 'b', marks: undefined }])('a', 'b')).toBe(false);
+  });
+
+  test('the band reaches down to the last model not clearly apart from the best, and a choice changes nothing about that', () => {
+    const file = sampleFile([scored('b', 34), scored('a', 40), scored('c', 12), scored('d', 35)]);
+    expect(compareResults(file, options).map(({ entries, close }) => [entries.map(({ result }) => result.id), close])).toEqual([[['a', 'd', 'b', 'c'], 3]]);
+    // Two alone would be apart. They were compared with two more, also when those are not shown.
+    expect(compareResults(sampleFile([scored('b', 34), scored('a', 40)]), options)[0]!.close).toBe(0);
+    expect(compareResults(file, { ...options, only: ({ id }) => id === 'a' || id === 'b' })[0]!.close).toBe(2);
+  });
+
+  test('models that reasoned are a list of their own, also those left to decide', () => {
+    const settings = sampleResult().settings;
+    const lists = compareResults(sampleFile([scored('a', 34), scored('b', 40, { settings: { ...settings, reasoning: 'low' } }), scored('c', 39, { settings: { ...settings, reasoning: null } })]), options);
+    expect(lists.map(({ reasoned, entries }) => [reasoned, entries.map(({ result }) => result.id)])).toEqual([[false, ['a']], [true, ['b', 'c']]]);
+  });
+
+  test('a model that reasons counts with one level, medium or the nearest, whatever its scores', () => {
+    const at = (reasoning: string | null, right: number, changes: Partial<BenchmarkResult> = {}) => scored(`${reasoning}`, right, {
+      model: { ...sampleResult().model, id: 'sample/thinker', name: 'Sample Thinker' }, settings: { ...sampleResult().settings, reasoning, maxOutputTokens: reasoning === 'low' ? 2_048 : 16_384 }, ...changes });
+    const chosen = (...runs: BenchmarkResult[]) => compareResults(sampleFile(runs), options).flatMap(({ entries }) => entries.map(({ result, levels }) => [result.id, ...levels.map(({ id }) => id)]));
+    // The better score of low changes nothing, nor does its later day.
+    expect(chosen(at('medium', 30), at('low', 40, { date: '2026-12-21' }), at('high', 38))).toEqual([['medium', 'low', 'high']]);
+    expect(chosen(at('high', 40), at('low', 30))).toEqual([['low', 'high']]);
+    expect(chosen(at('minimal', 30), at('high', 40))).toEqual([['high', 'minimal']]);
+    expect(chosen(at(null, 40), at('max', 30))).toEqual([['max', 'null']]);
+    expect(chosen(at('low', 40))).toEqual([['low']]);
+    // Without reasoning is another list, not another level.
+    expect(chosen(at('off', 30), at('low', 40), at('medium', 35))).toEqual([['off'], ['medium', 'low']]);
+    // A level that is not ranked is not compared either: three models would be too many for 40 against 34 to be clear.
+    expect(compareResults(sampleFile([at('medium', 40), at('low', 35), scored('other', 34, { settings: { ...sampleResult().settings, reasoning: 'medium' } })]), options)[0]).toMatchObject({ close: 0, entries: [{}, {}] });
+    // A withdrawn run counts for nothing, and the next nearest takes its place.
+    const file = sampleFile([at('medium', 30), at('low', 40)]);
+    file.corrections.push({ result: 'medium', date: '2026-12-22', text: 'The wrong model was loaded.', withdrawn: true });
+    expect(compareResults(file, options)[0]!.entries[0]).toMatchObject({ result: { id: 'low' }, levels: [] });
+  });
+
+  test('every published run can be compared question by question', () => {
+    for (const { id, cases, runs, right, marks } of PUBLISHED.results) {
+      const digits = [...marksOf({ id, marks }) ?? ''].map(Number);
+      expect(digits).toHaveLength(cases);
+      expect(digits.every((times) => times <= runs)).toBe(true);
+      expect(digits.reduce((sum, times) => sum + times, 0)).toBe(right);
+    }
   });
 
   test('the newest run stands for a setup, older ones stay, and a withdrawn one is not used', () => {

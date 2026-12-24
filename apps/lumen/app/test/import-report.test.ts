@@ -54,22 +54,22 @@ test('every file and folder is counted once, also those that are passed over', a
   await scan();
   const seen = await report(id);
   expect(seen.look).toMatchObject({
-    complete: true, folders: 1 + 3 + 24, files: 7, over: 0, hidden: 1, secret: 1, links: 0,
+    complete: true, folders: 1 + 3 + 24, files: 8, over: 0, hidden: 1, links: 0,
     own: { n: 2, names: ['.git', 'node_modules'] }, locked: { n: 0 }, deep: { n: 1 },
   });
-  expect(seen.files).toEqual({ done: 3, skipped: 3, failed: 1, missing: 0, cut: 0, waiting: 0 });
+  expect(seen.files).toEqual({ done: 3, skipped: 4, failed: 1, missing: 0, cut: 0, waiting: 0 });
   expect(seen.files.done + seen.files.skipped + seen.files.failed).toBe(seen.look!.files);
   expect(seen.records).toBe(3);
   expect(Object.fromEntries(seen.reasons.map((item) => [item.reason, item.state]))).toEqual({
-    data_file_invalid: 'failed', data_empty_text: 'skipped', data_file_format: 'skipped', data_media_needs_setup: 'skipped',
+    data_file_invalid: 'failed', data_empty_text: 'skipped', data_file_format: 'skipped', data_media_needs_setup: 'skipped', mind_secret: 'skipped',
   });
   expect(seen.folders).toEqual([
-    { name: '.', done: 1, skipped: 3, failed: 1, waiting: 0 }, { name: 'work', done: 2, skipped: 0, failed: 0, waiting: 0 },
+    { name: '.', done: 1, skipped: 4, failed: 1, waiting: 0 }, { name: 'work', done: 2, skipped: 0, failed: 0, waiting: 0 },
   ]);
   expect(seen.state).toBe('idle');
   expect(seen.latest).toHaveLength(3);
-  // A file that usually holds a key is a number only: its name is nowhere.
-  expect(JSON.stringify([seen, await found(id)])).not.toContain('server.pem');
+  // A file that usually holds a key is only listed by name, so the person can let Lumen read it.
+  expect((await found(id, { reason: 'mind_secret' })).files).toEqual([{ path: 'server.pem', state: 'skipped', cut: false, reason: 'mind_secret', record: null, secret: 'closed' }]);
   // After a new start Lumen has not looked yet, and says so instead of guessing.
   app.close(); app = open();
   expect(await report(id)).toMatchObject({ look: null, readAt: null, files: { done: 3, waiting: null } });
@@ -175,7 +175,7 @@ test('a zip is counted like a folder', async () => {
   expect((await call<{ added: string[] }>('POST', '/api/mind/sources', { paths: [path] })).added).toEqual([]);
   await scan();
   expect(await report(added[0]!)).toMatchObject({
-    look: { complete: true, folders: 2, files: 2, hidden: 1, secret: 1, own: { n: 2 } }, files: { done: 2, waiting: 0 }, records: 2,
+    look: { complete: true, folders: 2, files: 3, hidden: 1, own: { n: 2 } }, files: { done: 2, skipped: 1, waiting: 0 }, records: 2,
   });
 });
 

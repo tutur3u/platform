@@ -4,6 +4,8 @@ import { factsForAsk } from '../src/facts/ask';
 import { changedRecords, changesForAsk } from '../src/facts/changes';
 import { asksChanges, heldIn, periodsIn } from '../src/facts/when';
 import { askContext, askRecords } from '../src/generate/ask-context';
+import { dayWord } from '../src/chat/quotes';
+import { daysIn } from '../src/generate/old-values';
 import { memoryKeychain, temporaryHome } from './helpers';
 
 // A Tuesday.
@@ -46,6 +48,106 @@ describe('dates in a question', () => {
     ['Sẽ tổ chức ở đâu vào tháng 3?', '2027-03-01..2027-03-31'],
   ])('%s', (question, period) => { expect(read(question)).toEqual([period]); });
 
+  // A wrong list of what is due is worse than none: the model has today's date and the dates of the records.
+  test.each([
+    'What is due before the end of this week?', 'Which invoices are due before the end of December?', 'What is due after the start of January?', 'What is due by the start of January?', 'What is due by the beginning of January?',
+    'What is due before the beginning of January?', 'What is due by the middle of January?', 'What is due before mid January?', 'What is due by early January?', 'What is due after late January?', 'What is due from the end of December?',
+    'What is due from today to mid January?', 'What is due between the end of December and 5 January?',
+    'Việc nào có hạn trước cuối tháng này?', 'Hóa đơn nào đến hạn trước cuối tuần này?', 'Việc nào có hạn sau đầu tháng 1?', 'Việc nào có hạn đến đầu tháng 1?', 'Việc nào có hạn trước giữa tháng 1?', 'Việc nào có hạn giữa tháng 1?', 'Việc nào có hạn từ hồi cuối tháng 11?',
+  ])('no dates when a word before the date moves the day: %s', (question) => { expect(read(question)).toEqual([]); });
+
+  test.each(['What is due before the end of this week?', 'What tasks are due before the end of December?', 'Việc nào đến hạn trước cuối tháng này?', 'What is due before the end of 2027?', 'việc đến hạn giữa tháng 1'])(
+    'asked on Christmas Eve, no dates: %s', (question) => { expect(periodsIn(question, new Date(2026, 11, 24, 10).getTime())).toEqual([]); });
+
+  test.each([
+    ['Where did the family stay at the end of May and the start of June 2026?'], ['Cuối tháng 5 và đầu tháng 6 năm 2026 gia đình ở đâu?'], ['Where did the family stay before the end of June 2026?'],
+  ])('a question about the past keeps its dates: %s', (question) => { expect(read(question).length).toBeGreaterThan(0); });
+
+  test('every date of an earlier answer is still found', () => {
+    expect(daysIn('The rent is due before the end of January. The key was handed over on 5 December 2026.', NOW)).toEqual([dayWord('2026-12-05')]);
+  });
+
+  test.each([
+    ['Which invoices are due next week?', '2026-12-28..2027-01-03'], ['How many tasks are due next week?', '2026-12-28..2027-01-03'], ['Is anything due tomorrow?', '2026-12-23..2026-12-23'], ['What is due for Anna before 28 December?', '..2026-12-27'],
+    ['What is due by the end of this week?', '..2026-12-27'], ['What is due after the end of this month?', '2027-01-01..'], ['What is due before the start of January?', '..2026-12-31'], ['What is due from the start of January?', '2027-01-01..'],
+    ['Hóa đơn nào đến hạn tuần sau?', '2026-12-28..2027-01-03'], ['Có bao nhiêu việc đến hạn ngày mai?', '2026-12-23..2026-12-23'], ['Việc nào có hạn đến cuối tháng này?', '..2026-12-31'], ['Việc nào có hạn trước đầu tháng 1?', '..2026-12-31'],
+    ['Việc nào có hạn từ đầu tháng 1?', '2027-01-01..'], ['Việc nào có hạn giữa tháng 1 và tháng 3?', '2027-01-01..2027-03-31'],
+  ])('what is due keeps its dates: %s', (question, period) => { expect(read(question)).toEqual([period]); });
+
+  // Asked on 22 December. Last year's day would be 360 days away.
+  test.each([
+    ['Which tasks are due before 28 December?', '..2026-12-27'],
+    ['Which tasks are due by January 5?', '..2027-01-05'],
+    ['What is due in January?', '2027-01-01..2027-01-31'],
+    ['What is due before 28 November?', '..2026-11-27'],
+    ['Who is free on 28 December?', '2026-12-28..2026-12-28'],
+    ['Việc nào có hạn trước ngày 28 tháng 12?', '..2026-12-27'],
+    ['Ngày 28 tháng 12 có gì?', '2026-12-28..2026-12-28'],
+    ['Hạn chót trong tháng 1 là gì?', '2027-01-01..2027-01-31'],
+    ['Where was I on 28 December?', '2025-12-28..2025-12-28'],
+    ['What changed since 28 December?', '2025-12-28..2026-12-22'],
+    ['What is new since 28 December?', '2025-12-28..2026-12-22'],
+    ['Who led it in January?', '2026-01-01..2026-01-31'],
+  ])('without a year, the closest day: %s', (question, period) => { expect(read(question)).toEqual([period]); });
+
+  // Tuesday 22 December: "Friday" is the 25th for what is to come and the 18th for what has been.
+  test.each([
+    ['Which tasks are due before Friday?', '..2026-12-24'],
+    ['What is due by Friday?', '..2026-12-25'],
+    ['What is due Friday?', '2026-12-25..2026-12-25'],
+    ['What is due by Tuesday?', '..2026-12-22'],
+    ['What is due before Tuesday?', '..2026-12-28'],
+    ['What is due on Friday next week?', '2027-01-01..2027-01-01'],
+    ['What is due this Friday?', '2026-12-25..2026-12-25'],
+    ["What's on Friday?", '2026-12-25..2026-12-25'],
+    ['Who is free on Friday?', '2026-12-25..2026-12-25'],
+    ['What changed on Friday?', '2026-12-18..2026-12-18'],
+    ['Did they call on Friday?', '2026-12-18..2026-12-18'],
+    ['Việc nào có hạn trước thứ sáu?', '..2026-12-24'],
+    ['Việc nào có hạn vào thứ 6 tuần sau?', '2027-01-01..2027-01-01'],
+    ['Thứ sáu này có gì?', '2026-12-25..2026-12-25'],
+    ['Có gì thay đổi từ thứ sáu?', '2026-12-18..2026-12-22'],
+  ])('a day of the week: %s', (question, period) => { expect(read(question)).toEqual([period]); });
+
+  test.each([
+    ['What is due between 25 and 28 December?', '2026-12-25..2026-12-28'],
+    ['What is due from 25 to 28 December?', '2026-12-25..2026-12-28'],
+    ['What is due December 25-28?', '2026-12-25..2026-12-28'],
+    ['What is due from 28 December to 5 January?', '2026-12-28..2027-01-05'],
+    ['What is due from December 28 to January 5?', '2026-12-28..2027-01-05'],
+    ['Việc nào có hạn từ ngày 25 đến ngày 28 tháng 12?', '2026-12-25..2026-12-28'],
+    ['Việc nào có hạn từ ngày 28 tháng 12 đến ngày 5 tháng 1?', '2026-12-28..2027-01-05'],
+    ['What is due from December 5 to 8 January?', '2026-12-05..2027-01-08'],
+    ['Việc nào có hạn từ ngày 5 tháng 1 đến ngày 8 tháng 2?', '2027-01-05..2027-02-08'],
+    ['Việc nào có hạn trước 28 tháng 12?', '..2026-12-27'],
+    ['Việc nào có hạn trước 28/12?', '..2026-12-27'],
+    ['What is due after 20 December?', '2026-12-21..'],
+    ['What is due from today?', '2026-12-22..'],
+    ['What is due after 28 December?', '2026-12-29..'],
+  ])('a stretch of days: %s', (question, period) => { expect(read(question)).toEqual([period]); });
+
+  test.each([
+    ['What is in the plan for last 28 December?', '2025-12-28..2025-12-28'],
+    ['What is new since last 28 December?', '2025-12-28..2026-12-22'],
+    ['Who is on duty next 5 December?', '2027-12-05..2027-12-05'],
+    ['Ngày 28 tháng 12 vừa rồi có gì?', '2025-12-28..2025-12-28'],
+    ['Có gì vào ngày 5 tháng 12 sắp tới?', '2027-12-05..2027-12-05'],
+  ])('last and next: %s', (question, period) => { expect(read(question)).toEqual([period]); });
+
+  test.each([
+    ['2026-12-28', 'What is due on 28 December?', '2026-12-28..2026-12-28'],
+    ['2026-12-28', 'What is due before 28 December?', '..2026-12-27'],
+    ['2026-12-28', 'Where was I last 28 December?', '2025-12-28..2025-12-28'],
+    ['2026-12-31', 'What is due by 1 January?', '..2027-01-01'],
+    ['2027-01-02', 'What is due before 28 December?', '..2026-12-27'],
+    ['2027-01-02', 'What did I do on 28 December?', '2026-12-28..2026-12-28'],
+    ['2027-01-02', 'What is due before 5 January?', '..2027-01-04'],
+    ['2028-02-20', 'What is due by 29 February?', '..2028-02-29'],
+    ['2028-03-05', 'Việc nào có hạn trước ngày 29 tháng 2?', '..2028-02-28'],
+  ])('asked on %s: %s', (today, question, period) => {
+    expect(periodsIn(question, new Date(`${today}T10:00:00`).getTime()).map(({ from, until }) => `${from ?? ''}..${until ?? ''}`)).toEqual([period]);
+  });
+
   test('two dates can be compared', () => {
     expect(read('Was the venue in October or in November different?')).toEqual(['2026-10-01..2026-10-31', '2026-11-01..2026-11-30']);
   });
@@ -55,7 +157,7 @@ describe('dates in a question', () => {
     expect(periodsIn('in November 2026', NOW)[0]).toMatchObject({ assumed: false });
   });
 
-  test.each(['May I see the plan?', 'Where is the opening?', 'Is the budget 2000 euros?', 'The march to the harbour', 'Venue on 04/05/2026', 'Venue on 31 February 2026',
+  test.each(['May I see the plan?', 'Where is the opening?', 'Is the budget 2000 euros?', 'The march to the harbour', 'Venue on 04/05/2026', 'Venue on 31 February 2026', 'What is due before 29 February?', 'Việc nào có hạn trước ngày 29 tháng 2?', 'Dùng đến 1/2 ngân sách',
     'Lần thứ hai họp ở đâu?', 'Who is the second host?', 'Version 2.1 and room 12'])('no date is made up from "%s"', (question) => { expect(read(question)).toEqual([]); });
 
   test('asks about changes', () => {

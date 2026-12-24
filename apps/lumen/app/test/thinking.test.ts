@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { THINKING_LIMIT, trackActivity } from '../src/chat/activity';
 import type { ThinkingKind } from '../src/chat/types';
+import { CHANGES_SETTING } from '../src/chat-changes/types';
 import { summaryOptions } from '../src/llm/generator';
 import { quickAnswer } from '../src/llm/reply-room';
 import { saveModelSettings } from '../src/local-ai/model-settings';
@@ -207,7 +208,9 @@ test('a cloud model shows only the summary its provider returns, and only when t
 describe('how much a model is asked to think', () => {
   const wish = ({ generationConfig, reasoning, output_config }: any) => generationConfig?.thinkingConfig ?? reasoning ?? output_config;
   test.each([['google', { thinkingLevel: 'low' }], ['openai', { effort: 'low' }], ['anthropic', { effort: 'low' }], ['tuturuuu-ai', undefined]])('is little in Standard and its own measure in Thinking and Research (%s)', async (provider, little) => {
-    const { calls, send } = await open(provider, () => Response.json(WIRE[provider]!.whole('Yes')));
+    const { app, calls, send } = await open(provider, () => Response.json(WIRE[provider]!.whole('Yes')));
+    // Only answers count here. Asking whether a message wants a change is a request of its own.
+    app.store.setSetting(CHANGES_SETTING, 'false');
     await (await send('standard')).until();
     await (await send('summary')).until();
     await (await send('research')).until();

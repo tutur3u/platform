@@ -4,13 +4,17 @@ import { archiveResponse } from '../data/archive';
 import { unnamedFiles } from '../data/named-files';
 import { archiveJson } from '../data/research-export';
 import type { AuditStore } from '../audit/store';
+import { archivedChats, forgetArchived } from '../chat/archived';
 import { passOnChats } from '../chat/kin';
+import { forgetLinked } from '../chat/linked-choice';
 import { forgetRepeatAnswers } from '../chat/repeat-answers';
 import type { RawStore } from '../data/raw-store';
 import type { Store } from '../db/store';
 import { LumenError } from '../errors';
 import { forgetChatFacts } from '../facts/sources';
 import type { Logger } from '../logs/logger';
+import { PlanReceipts } from '../plan-card/receipts';
+import { redactStoredText } from '../secrets/redact';
 import { RETENTION_CATEGORIES, type RetentionCategory, type RetentionChoice, type RetentionPreview } from './retention-types';
 
 const DAY = 86_400_000;
@@ -23,6 +27,9 @@ const DEFAULTS: Record<RetentionCategory, RetentionChoice> = {
   logs: 90, usage: 'forever', analytics: 'forever', audit: 'forever', versions: 'forever',
   snapshots: 'forever', chat: 'forever', media: 'forever',
 };
+const ids = (rows: { id: string }[]) => rows.map(({ id }) => id).join(' ');
+/** A chat no answer is being written in. */
+const IDLE = 'id NOT IN (SELECT value FROM json_each(?))';
 const TABLES = {
   usage: { table: 'ai_usage', date: 'ts', bytes: 'length(model) + length(provider) + 72' },
   analytics: { table: 'insight_daily', date: 'ts', bytes: '104' },
@@ -39,13 +46,14 @@ const TABLES = {
 };
 
 type Stat = { count: number; bytes: number; last: string | number | null };
-type Plan = RetentionPreview & { last: Stat['last']; expires: number };
+type Plan = RetentionPreview & { last: Stat['last']; expires: number; /** The ids of the chats in `marked`. */ named: string; /** The ids of all chats in `remove`. */ counted: string };
 
 export class RetentionService {
   private readonly plans = new Map<string, Plan>();
   private readonly db;
 
-  constructor(private readonly store: Store, private readonly logger: Logger, private readonly audit: AuditStore, private readonly raw: RawStore) {
+  /** `answering` names the chats an answer is being written in. They stay, however old: the answer makes them new. */
+  constructor(private readonly store: Store, private readonly logger: Logger, private readonly audit: AuditStore, private readonly raw: RawStore, private readonly answering: () => string[] = () => []) {
     this.db = store.db;
   }
 
@@ -83,8 +91,11 @@ export class RetentionService {
     const token = randomUUID();
     for (const [key, plan] of this.plans) if (plan.expires < now) this.plans.delete(key);
     if (this.plans.size >= 50) this.plans.delete(this.plans.keys().next().value!);
-    const plan = { token, cutoff, category, keep, remove: candidates.count, bytes: candidates.bytes };
-    this.plans.set(token, { ...plan, last: candidates.last, expires: now + PLAN_TTL });
+    const marked = category === 'chat' && cutoff !== null ? this.markedChats(cutoff) : [];
+    // Undo of a saved plan reads the older versions.
+    const undo = category === 'versions' && cutoff !== null ? new PlanReceipts(this.store).ending(`${TABLES.versions.date} < ?1 AND ${TABLES.versions.protect}`, cutoff) : 0;
+    const plan = { token, cutoff, category, keep, remove: candidates.count, bytes: candidates.bytes, ...(marked.length > 0 && { marked: marked.map(({ title }) => title) }), ...(undo && { undo }) };
+    this.plans.set(token, { ...plan, last: candidates.last, named: ids(marked), counted: category === 'chat' && cutoff !== null ? this.oldChats(cutoff) : '', expires: now + PLAN_TTL });
     return plan;
   }
 
@@ -95,7 +106,7 @@ export class RetentionService {
   }
 
   export(token: string) {
-    const { cutoff, category } = this.get(token);
+    const { cutoff, category, counted } = this.get(token);
     if (cutoff === null) return { category, cutoff, records: [] };
     if (category === 'logs') return { category, cutoff, records: Array.from(this.logger.entries()).filter((row) => row.ts < cutoff) };
     if (category === 'audit') return {
@@ -107,10 +118,12 @@ export class RetentionService {
       usage: this.db.query('SELECT * FROM usage_daily WHERE ts < ?').all(cutoff),
     };
     if (category === 'chat') {
+      // The copy holds exactly the chats that were counted, which are the ones that go.
+      if (this.oldChats(cutoff) !== counted) throw new LumenError('retention_changed', 409);
       const rows = this.db.query(`
         SELECT t.*, (SELECT json_group_array(json_object('question', x.question, 'answer', x.answer, 'reference', x.sources))
           FROM chat_turns x WHERE x.thread_id = t.id ORDER BY x.seq) AS messages
-        FROM chat_threads t WHERE t.updated_at < ?`).all(cutoff);
+        FROM chat_threads t WHERE t.updated_at < ? AND ${IDLE}`).all(cutoff, JSON.stringify(this.answering()));
       return { category, cutoff, records: rows };
     }
     const table = TABLES[category];
@@ -141,14 +154,32 @@ export class RetentionService {
     return old.filter((item) => unused.has(item.id));
   }
 
+  /** Which chats a clean-up would delete now. While an answer ends in one and begins in another, their number stays the same. */
+  private oldChats(cutoff: number) {
+    return ids(this.db.query(`SELECT id FROM chat_threads WHERE updated_at < ? AND ${IDLE} ORDER BY id`).all(cutoff, JSON.stringify(this.answering())) as { id: string }[]);
+  }
+
+  /** A pin, a name or a place in the archive shows that a chat matters to somebody, and is no use that would make it recent. Without a name a chat is called by its first question. */
+  private markedChats(cutoff: number) {
+    const old = this.db.query(`SELECT t.id, t.title, t.pinned, t.updated_at AS at, (SELECT question FROM chat_turns c WHERE c.thread_id = t.id AND c.receipt_for IS NULL ORDER BY c.seq LIMIT 1) AS question
+      FROM chat_threads t WHERE t.updated_at < ? AND ${IDLE} ORDER BY t.updated_at DESC, t.id`).all(cutoff, JSON.stringify(this.answering())) as { id: string; title: string; pinned: number; at: number; question: string | null }[];
+    const archived = archivedChats(this.store);
+    return old.filter(({ id, title, pinned, at, question }) => {
+      const first = redactStoredText((question ?? '').slice(0, 72)).trim();
+      // A chat started from another one has a number behind its name.
+      return pinned || archived.get(id) === at || (title && title.trim() !== first && title.replace(/ \(\d{1,3}\)$/, '').trim() !== first);
+    });
+  }
+
   confirm(token: string) {
     if (this.store.getSetting('retention.everything') === 'true') throw new LumenError('retention_changed', 409);
     const plan = this.get(token);
-    const { cutoff, category, keep, remove, last } = plan;
+    const { cutoff, category, keep, remove, last, named, counted } = plan;
     let removed = 0;
     if (cutoff !== null) {
       const latest = this.stats(category, cutoff, false);
-      if (latest.count !== remove || latest.last !== last) throw new LumenError('retention_changed', 409);
+      // One that was pinned, renamed or archived since was not named.
+      if (latest.count !== remove || latest.last !== last || (category === 'chat' && (this.oldChats(cutoff) !== counted || ids(this.markedChats(cutoff)) !== named))) throw new LumenError('retention_changed', 409);
       removed = this.remove(category, cutoff);
     }
     this.store.setSetting(`retention.${category}`, String(keep));
@@ -181,9 +212,10 @@ export class RetentionService {
       return { count: snapshots.count + usage.count, bytes: snapshots.bytes + usage.bytes, last: `${snapshots.last}:${usage.last}` };
     }
     const config = TABLES[category];
-    const protect = !includeProtected && 'protect' in config ? ` AND ${config.protect}` : '';
+    const idle = !includeProtected && category === 'chat';
+    const protect = idle ? ` AND ${IDLE}` : !includeProtected && 'protect' in config ? ` AND ${config.protect}` : '';
     return this.db.query(`SELECT count(*) AS count, coalesce(sum(${config.bytes}), 0) AS bytes, max(rowid) AS last
-      FROM ${config.table} WHERE ${config.date} < ?${protect}`).get(cutoff) as Stat;
+      FROM ${config.table} WHERE ${config.date} < ?${protect}`).get(cutoff, ...(idle ? [JSON.stringify(this.answering())] : [])) as Stat;
   }
 
   private remove(category: RetentionCategory, cutoff: number) {
@@ -210,12 +242,12 @@ export class RetentionService {
     if (category === 'chat') {
       // The same as when one chat is deleted by hand: what was quoted from it goes along.
       return this.db.transaction(() => {
-        const old = this.db.query('SELECT id FROM chat_threads WHERE updated_at < ?').all(cutoff) as { id: string }[];
-        for (const { id } of old) forgetChatFacts(this.db, id);
+        const old = this.db.query(`SELECT id FROM chat_threads WHERE updated_at < ? AND ${IDLE}`).all(cutoff, JSON.stringify(this.answering())) as { id: string }[];
         const settle = passOnChats(this.db, old.map(({ id }) => id));
-        const { changes } = this.db.query('DELETE FROM chat_threads WHERE updated_at < ?').run(cutoff);
+        for (const { id } of old) forgetChatFacts(this.db, id);
+        const { changes } = this.db.query('DELETE FROM chat_threads WHERE id IN (SELECT value FROM json_each(?))').run(JSON.stringify(old.map(({ id }) => id)));
         settle();
-        if (old.length) forgetRepeatAnswers(this.store);
+        if (old.length) { forgetRepeatAnswers(this.store); forgetArchived(this.store); forgetLinked(this.store); }
         return changes;
       }).immediate();
     }

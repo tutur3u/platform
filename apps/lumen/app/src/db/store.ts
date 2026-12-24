@@ -8,8 +8,9 @@ import type { VersionContext } from '../data/history-types';
 import { BIRTHDAY, birthdayField } from '../domain/birthday';
 import { REPEAT, REPEATS } from '../domain/repeat';
 import { type Field, fieldsSchema, LIMITS, type RecordData, sameValue } from '../domain/fields';
-import { type CollectionKind, DEFAULT_COLLECTIONS, isDefaultCollection } from '../domain/templates';
+import { type CollectionKind, DEFAULT_COLLECTIONS, isBuiltIn, isDefaultCollection } from '../domain/templates';
 import { LumenError } from '../errors';
+import { checkHidden, checkReturn } from '../secrets/hidden';
 import { redactStoredText } from '../secrets/redact';
 import { LinkIndex } from './links';
 import { checkChoices } from './organization-fields';
@@ -314,7 +315,7 @@ export class Store {
    */
   updateFields(id: string, input: unknown): Collection {
     const current = this.getCollection(id);
-    if (current.kind !== 'dataset' || isDefaultCollection(id)) {
+    if (isBuiltIn(current)) {
       throw new LumenError('cannot_edit_default', 400, 'Built-in collections keep their fields');
     }
     const fields = fieldsSchema.safeParse(input);
@@ -345,10 +346,25 @@ export class Store {
     this.reindex(id);
   }
 
+  /** Takes a field or choices out of a built-in collection again that a person added. What Lumen brings itself always stays. */
+  narrowBuiltIn(id: string, input: Field[]) {
+    const current = this.getCollection(id);
+    const fields = fieldsSchema.parse(input);
+    const own = DEFAULT_COLLECTIONS.find((item) => item.id === id)?.fields;
+    const fewer = fields.every((field) => { const now = current.fields.find(({ key }) => key === field.key); return now?.type === field.type && (field.options ?? []).every((option) => now.options?.includes(option)); });
+    const kept = own?.every((field) => { const next = fields.find(({ key }) => key === field.key); return next?.type === field.type && (field.options ?? []).every((option) => next.options?.includes(option)); });
+    if (!fewer || !kept) throw new LumenError('invalid_fields');
+    this.db.transaction(() => {
+      this.db.query('UPDATE collections SET fields = ?, updated_at = ?, updated_by = ? WHERE id = ?').run(JSON.stringify(fields), this.after(current.updatedAt), this.deviceId, id);
+      followSchema(this.db, id, fields, this.now());
+    })();
+    this.reindex(id);
+  }
+
   /** Deletion leaves an empty tombstone so that it can be synced. */
   deleteCollection(id: string) {
     const current = this.getCollection(id);
-    if (current.kind !== 'dataset' || isDefaultCollection(id)) {
+    if (isBuiltIn(current)) {
       throw new LumenError('cannot_delete_default', 400, 'Built-in collections cannot be deleted');
     }
     const time = this.after(current.updatedAt);
@@ -365,6 +381,15 @@ export class Store {
         .query('UPDATE collections SET deleted = 1, updated_at = ?, updated_by = ? WHERE id = ?')
         .run(time, this.deviceId, id);
     })();
+  }
+
+  /** Brings a deleted dataset back, still without its records, which their history restores. */
+  returnCollection(id: string): Collection {
+    const row = this.db.query('SELECT updated_at FROM collections WHERE id = ? AND deleted = 1').get(id) as { updated_at: number } | null;
+    if (!row) throw new LumenError('not_found', 404);
+    if (this.listCollections().length >= LIMITS.collections) throw new LumenError('limit_reached', 400, 'Too many collections');
+    this.db.query('UPDATE collections SET deleted = 0, updated_at = ?, updated_by = ? WHERE id = ?').run(this.after(row.updated_at), this.deviceId, id);
+    return this.getCollection(id);
   }
 
   listRecords(
@@ -407,7 +432,10 @@ export class Store {
     }
     // `before` holds links that a record had already. One that is gone since does not stop the record, as when it is edited.
     for (const [index, data] of parsed.entries()) parsed[index] = settleParent(this.db, { collectionId, data }, collection.fields, !options.before);
-    for (const [index, data] of parsed.entries()) this.links.checkRelations(collection.fields, data, options.before?.[index]);
+    for (const [index, data] of parsed.entries()) {
+      checkHidden(data, options.before?.[index]);
+      this.links.checkRelations(collection.fields, data, options.before?.[index]);
+    }
     const synthetic = options.synthetic ? parsed.map(() => true) : undefined;
     const ids = this.insertRecords(collectionId, parsed, actor, { model, synthetic });
     return ids.map((id) => this.getRecord(id));
@@ -449,7 +477,8 @@ export class Store {
   updateRecord(id: string, input: unknown, model?: string, actor: VersionContext['actor'] = model ? 'model' : 'user'): StoredRecord {
     const current = this.getRecord(id);
     const { fields } = this.getCollection(current.collectionId);
-    const data = settleParent(this.db, { id, collectionId: current.collectionId, data: desktopRecord(current.collectionId, fields, input, current.data) }, fields, true, current.data);
+    const data = settleParent(this.db, { id, collectionId: current.collectionId, data: desktopRecord(current.collectionId, fields, input, current.data, current.data) }, fields, true, current.data);
+    checkHidden(data, current.data);
     this.links.checkRelations(fields, data, current.data);
     withRecordScore(this, { id, collectionId: current.collectionId, fields, data, before: current.data, actor, model }, this.db.transaction(() => {
       this.db
@@ -490,6 +519,7 @@ export class Store {
     const collection = this.getCollection(current.collection_id);
     this.db.transaction(() => {
       const data = settleParent(this.db, { id, collectionId: collection.id, data: before }, collection.fields, false);
+      if (!current.deleted) checkReturn(data, JSON.parse(current.data) as RecordData);
       this.db.query('UPDATE records SET data = ?, deleted = 0, updated_at = ?, updated_by = ? WHERE id = ?')
         .run(JSON.stringify(data), this.after(current.updated_at), this.deviceId, id);
       this.links.index({ id, collectionId: collection.id, data }, collection.fields);

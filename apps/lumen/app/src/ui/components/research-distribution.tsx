@@ -14,7 +14,7 @@ export function shareFormatter(language: string) {
 
 export function ShareBar({ count, total, comparison = false }: { count: number; total: number; comparison?: boolean }) {
   return (
-    <svg width="100%" height="5" aria-hidden="true" className="block overflow-hidden rounded-full bg-foreground/10">
+    <svg data-share="" width="100%" height="5" aria-hidden="true" className="block overflow-hidden rounded-full bg-foreground/10">
       <rect width={`${total ? 100 * count / total : 0}%`} height="5" rx="2.5"
         fill={comparison ? 'var(--chart-4)' : 'var(--chart-1)'} />
     </svg>

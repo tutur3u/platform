@@ -1,4 +1,5 @@
-import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import './sidebar-motion.css';
 import { useI18n } from '../i18n';
 import { isMac } from './sidebar-parts';
@@ -14,6 +15,8 @@ import {
   useSidebarLayout,
   toggleSidebar,
 } from '../lib/sidebar-layout';
+import { leavePicture, mayMove, somethingOver } from '../lib/motion';
+import { SidebarMotion, type SidebarPlace } from '../lib/sidebar-motion';
 
 // The project list is portaled outside the frame. Keep its pointer and focus transitions inside the peek.
 function inFloating(target: EventTarget | null) {
@@ -22,6 +25,24 @@ function inFloating(target: EventTarget | null) {
 
 const OPEN_DELAY = 75;
 const CLOSE_DELAY = 175;
+/** Leaving while it still opens. */
+const TURN_DELAY = 40;
+
+/** The one sidebar on screen. */
+let shown: SidebarMotion | undefined;
+
+const pageOf = (frame: Element | null | undefined) => frame?.parentElement?.querySelector<HTMLElement>(':scope > [data-shell-page]') ?? null;
+
+/**
+ * Between the full sidebar and the rail. The page takes its new width once, not on every frame: it slides to its new
+ * place while a picture of how it was fades out over it.
+ */
+export function switchSidebar() {
+  const page = pageOf(document.querySelector('[data-sidebar-mode]'));
+  // What is fixed to the window inside the page would travel with it, and the picture would lie over what is open.
+  if (!page || page.querySelector('.selection-bar') || somethingOver()) return toggleSidebar();
+  leavePicture('page', toggleSidebar, (group) => shown?.follow(group));
+}
 
 /**
  * The desktop sidebar frame shared by every page: a resizable panel, an icon rail when collapsed,
@@ -46,6 +67,38 @@ export function ShellSidebar({
   const frame = useRef<HTMLElement>(null);
   const rail = mode !== 'expanded';
   const open = rail && peek;
+  const wide = !rail || open;
+  const slot = rail ? SIDEBAR_RAIL : width;
+
+  // While the sidebar opens or closes, the rail and the panel are both there, and what changes its place fades from one to the other.
+  const panel = useRef<HTMLDivElement>(null);
+  const icons = useRef<HTMLDivElement>(null);
+  const [moving, setMoving] = useState(false);
+  const [was, setWas] = useState(wide);
+  if (was !== wide) {
+    setWas(wide);
+    setMoving(mayMove());
+  }
+  const [motion] = useState(() => new SidebarMotion(SIDEBAR_RAIL, () => flushSync(() => setMoving(false))));
+  const place = useRef<SidebarPlace & { rail: boolean }>({ open: wide, width, slot, rail });
+  useLayoutEffect(() => {
+    const before = place.current;
+    const now = { open: wide, width, slot, rail };
+    place.current = now;
+    // A new width alone follows the pointer or the keys at once.
+    if (before.open === wide && before.rail === rail) return;
+    if (!mayMove() || !panel.current || (before.open !== wide && !icons.current)) {
+      motion.stop();
+      setMoving(false);
+      return;
+    }
+    const page = pageOf(frame.current);
+    motion.go({ panel: panel.current, rail: icons.current, page: page?.querySelector('.selection-bar') ? null : page }, before, now);
+  }, [wide, rail, width, slot, motion]);
+  useEffect(() => {
+    shown = motion;
+    return () => { motion.stop(); shown = undefined; };
+  }, [motion]);
 
   // The rail keeps its layout slot. The full panel is clipped over the page,
   // so labels never wrap and the page never reflows while peeking.
@@ -86,7 +139,7 @@ export function ShellSidebar({
     if (!open || !focusPeek.current) return;
     focusPeek.current = false;
     // Keyboard focus that opened the panel moves into it; the rail underneath is inert.
-    const peekPanel = frame.current?.querySelector('[data-sidebar-peek]');
+    const peekPanel = panel.current;
     if (peekPanel?.contains(document.activeElement)) return;
     const controls = [...(peekPanel?.querySelectorAll<HTMLElement>('a[href], button:enabled, input:enabled') ?? [])];
     const opener = focusOrigin.current;
@@ -130,17 +183,18 @@ export function ShellSidebar({
     <aside
       ref={frame}
       // Its own layer, so that no part of it, the edge included, lies over full screen (45) or a dialog (50).
-      className={`relative z-40 hidden shrink-0 border-sidebar-border border-r bg-sidebar md:block ${dragging ? '' : 'motion-safe:transition-[width] motion-safe:duration-200'}`}
-      style={{ width: rail ? SIDEBAR_RAIL : width }}
+      className="relative z-40 hidden shrink-0 border-sidebar-border border-r bg-sidebar md:block"
+      style={{ width: slot }}
       data-sidebar-mode={mode}
+      data-moving={moving || undefined}
       onPointerEnter={hover ? (event) => {
         if (event.pointerType === 'touch') return;
         clearTimeout(timer.current);
-        if (!open) schedule(true, OPEN_DELAY);
+        if (!open) schedule(true, motion.moving ? 0 : OPEN_DELAY);
       } : undefined}
       onPointerLeave={hover ? (event) => {
         clearTimeout(timer.current);
-        if (open && !inFloating(event.relatedTarget)) schedule(false, CLOSE_DELAY);
+        if (open && !inFloating(event.relatedTarget)) schedule(false, motion.moving ? TURN_DELAY : CLOSE_DELAY);
       } : undefined}
       onFocus={
         hover
@@ -184,24 +238,15 @@ export function ShellSidebar({
         }, 0);
       }}
     >
-      {rail ? (
-        <div data-sidebar-rail="" className="h-full" inert={open ? true : undefined}>
+      {(rail || moving) && (
+        <div ref={icons} data-sidebar-rail="" className="absolute inset-y-0 left-0 z-20" style={{ width: SIDEBAR_RAIL - 1 }} inert={wide ? true : undefined}>
           {render(true)}
         </div>
-      ) : (
-        <div className="h-full overflow-clip">{render(false)}</div>
       )}
-      {(hover || open) && (
-        <div
-          data-sidebar-peek=""
-          data-open={open}
-          inert={!open}
-          aria-hidden={!open}
-          data-dragging={dragging || undefined}
-          className="absolute inset-y-0 left-0 z-40 overflow-clip border-sidebar-border border-r bg-sidebar"
-          style={{ width: open ? width : SIDEBAR_RAIL }}
-        >
-          <div className="h-full" style={{ width: width - 1 }}>{render(false)}</div>
+      {(wide || hover || moving) && (
+        <div ref={panel} data-sidebar-panel="" data-open={wide} data-over={rail || undefined}
+          className="absolute inset-y-0 left-0 z-10 overflow-clip border-sidebar-border border-r bg-sidebar" style={{ width }}>
+          <div className="h-full" style={{ width: width - 1 }} inert={!wide} aria-hidden={!wide || undefined}>{render(false)}</div>
         </div>
       )}
       {(!hover || open) && (
@@ -225,7 +270,7 @@ export function ShellSidebar({
           onPointerCancel={endResize}
           onLostPointerCapture={endResize}
           onKeyDown={keyResize}
-          onDoubleClick={toggleSidebar}
+          onDoubleClick={switchSidebar}
         >
           <span
             className={`mx-auto block h-full w-0.5 transition-colors group-hover:bg-ring group-focus-visible:bg-ring ${dragging ? 'bg-ring' : 'bg-transparent'}`}

@@ -40,6 +40,7 @@ for (const what of ['renamed', 'deleted', 'taken out of the field, then renamed'
   const crew = store.createRecords(people, names.map((name) => ({ name })), 'user').map(({ id }) => id);
   const made = store.createRecords(plans, crew.map((id, n) => ({ title: `Workshop ${n}`, crew: id })), 'user').map(({ id }) => id);
   const chat = at.open({ kind: 'collections', ids: [plans] });
+  at.chats.update(chat, { linked: true });
   let picked = -1;
   const { turn } = await at.ask(chat, 'Which workshops are there?', (input) => {
     const said = JSON.stringify(input.messages);
@@ -97,7 +98,7 @@ async function day() {
   const chat = at.open();
   await at.ask(chat, 'When is the operation?', 'On 3 May.');
   const lens = organizationLens(at.app.store, '');
-  const access = (through?: Parameters<typeof recordAccess>[3]) => recordAccess(at.app.store, { scope: { kind: 'all' }, links: true }, lens, through);
+  const access = (through?: Parameters<typeof recordAccess>[3]) => recordAccess(at.app.store, { scope: { kind: 'all' }, links: 'all' }, lens, through);
   return { ...at, store: at.app.store, chat, ines: ines!, lens, access };
 }
 
@@ -120,7 +121,7 @@ test('the short form of a long chat has the fixed line too, and what is worked o
   expect(quiet.of(turns, at.access())).toEqual(['answer']);
   // Seven questions: the first two are only told in short.
   const long = Array.from({ length: 7 }, (_, n) => ({ ...turns[0]!, id: `turn-${n}` }));
-  const said = openConversation(at.store, long, { lens: at.lens, links: true, access: at.access, quiet });
+  const said = openConversation(at.store, long, { lens: at.lens, access: at.access, quiet });
   said.shorten({ most: 100_000, size: (line) => line.length });
   const [short] = said.texts.filter((line) => line.includes('Earlier in this conversation, in short.'));
   expect(short!.split(`"answer":"${LEFT_OUT}"`)).toHaveLength(3);

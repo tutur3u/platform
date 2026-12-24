@@ -117,21 +117,27 @@ export function relationIds(value: RecordValue | undefined): string[] {
   return typeof value === 'string' && value ? value.split(',') : [];
 }
 
+/** Whether a stored value does not fit its field, as after another type or other choices for the field. */
+export function misfit(field: Field, value: RecordValue | undefined): boolean {
+  if (value === null || value === undefined || value === '') return false;
+  try { parseValue(field, value); return false; } catch { return true; }
+}
+
 /**
  * Validates untrusted input (user or model) against a collection's fields.
  * Unknown keys are dropped. The first field names the record and is required.
  */
-export function parseRecord(fields: Field[], input: unknown): RecordData {
+export function parseRecord(fields: Field[], input: unknown, stored?: RecordData): RecordData {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) {
     throw new LumenError('invalid_record', 400, 'expected an object');
   }
   const source = input as Record<string, unknown>;
   const data: RecordData = {};
   for (const field of fields) {
-    data[field.key] = parseValue(
-      field,
-      Object.hasOwn(source, field.key) ? source[field.key] : null
-    );
+    const raw = Object.hasOwn(source, field.key) ? source[field.key] : null;
+    const before = stored?.[field.key];
+    // A value that does not fit its field any more must not stop the others from being saved. It stays until somebody changes it.
+    data[field.key] = before !== undefined && before === raw && misfit(field, before) ? before : parseValue(field, raw);
   }
   const title = fields[0];
   if (title && title.type !== 'boolean' && data[title.key] === null) {

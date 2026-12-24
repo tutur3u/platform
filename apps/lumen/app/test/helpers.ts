@@ -61,5 +61,5 @@ export const keychainAccount = (home: string, name: string) =>
 /** A server at Ollama's address that has only the OpenAI-style chat, as a gateway does. */
 export const withoutOllamaChat = (fetcher: Fetch): Fetch => async (input, init) => {
   const { pathname } = new URL(input instanceof Request ? input.url : input);
-  return ['/api/show', '/api/ps', '/api/chat'].includes(pathname) ? new Response('404 page not found', { status: 404 }) : fetcher(input, init);
+  return ['/api/show', '/api/ps', '/api/chat'].some((path) => pathname.endsWith(path)) ? new Response('404 page not found', { status: 404 }) : fetcher(input, init);
 };

@@ -39,6 +39,7 @@ export function csvTable(source: string, { cut = false, limits = TABLE_LIMITS }:
   const mark = separatorOf(text.slice(0, 64_000));
   const rows: string[][] = [];
   const at: number[] = [];
+  const long: [number, number][] = [];
   let [row, line, total, letters, cells, widest] = [[] as string[], 0, 0, 0, 0, 0];
   let position = 0;
   const end = () => {
@@ -50,7 +51,9 @@ export function csvTable(source: string, { cut = false, limits = TABLE_LIMITS }:
       const size = kept.reduce((sum, value) => sum + value.length, 0);
       // One more than the rows, for the names.
       if (rows.length <= limits.rows && cells + kept.length <= limits.cells && letters + size <= limits.letters && rows.length === total - 1) {
-        rows.push(kept); at.push(line); cells += kept.length; letters += size;
+        rows.push(kept); at.push(line);
+        for (const column of kept.keys()) if (row[column]!.length > limits.cell) long.push([line, column]);
+        cells += kept.length; letters += size;
       }
     }
     row = [];
@@ -89,5 +92,5 @@ export function csvTable(source: string, { cut = false, limits = TABLE_LIMITS }:
   const width = Math.min(widest, limits.columns);
   // Every row gets as many cells as the widest one, so one long row makes all of them count.
   rows.length = at.length = Math.min(rows.length, Math.floor(limits.cells / Math.max(1, width)));
-  return shapeText('', header.slice(0, width), rows.map((cellsOf) => cellsOf.slice(0, width)), at, { above: [], total: total - Number(named), moreColumns: widest - width }, mark === ';');
+  return shapeText('', header.slice(0, width), rows.map((cellsOf) => cellsOf.slice(0, width)), at, { above: [], total: total - Number(named), moreColumns: widest - width, ...(long.length ? { cut: long } : {}) }, mark === ';');
 }

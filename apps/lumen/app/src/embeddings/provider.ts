@@ -1,5 +1,7 @@
 import { LumenError } from '../errors';
 import { localFetch } from '../llm/local-fetch';
+import { isCloudName } from '../local-ai/catalog';
+import { checkRunsHere } from '../local-ai/ollama-context';
 import type { Fetch } from '../net/pinned-fetch';
 import { MAX_DIMENSIONS, parseVector } from './vectors';
 
@@ -44,8 +46,9 @@ export async function responseJson(response: Response, limit: number, signal: Ab
   }
 }
 
-export const embed = (config: EmbeddingConfig, input: string[], fetcher?: Fetch, signal?: AbortSignal, reportTokens?: (tokens: number) => void, limitMs = RECORDS_MS) =>
-  limited(signal, limitMs, 'embeddings_unavailable', (stop) => requestVectors(config, input, fetcher, stop, reportTokens));
+/** `still` is asked right before `input` leaves, and throws once it is not to be sent any more. */
+export const embed = (config: EmbeddingConfig, input: string[], fetcher?: Fetch, signal?: AbortSignal, reportTokens?: (tokens: number) => void, limitMs = RECORDS_MS, still?: () => void) =>
+  limited(signal, limitMs, 'embeddings_unavailable', (stop) => requestVectors(config, input, fetcher, stop, reportTokens, still));
 
 /** Ends in time even when the request does not listen, and turns an unknown failure into `code`. */
 export async function limited<T>(signal: AbortSignal | undefined, limitMs: number, code: string, run: (stop: AbortSignal) => Promise<T>) {
@@ -69,7 +72,25 @@ export async function limited<T>(signal: AbortSignal | undefined, limitMs: numbe
   }
 }
 
-async function requestVectors(config: EmbeddingConfig, input: string[], fetcher: Fetch | undefined, signal: AbortSignal, reportTokens?: (tokens: number) => void) {
+/** Whether the name alone says that Ollama passes the texts on. */
+export const passedOn = ({ provider, model }: { provider: string; model: string }) => provider === 'ollama' && isCloudName(model);
+
+/** Any other name says nothing about where a model runs: Ollama can pass on the texts for any of them. */
+async function staysHere({ provider, model, baseURL }: EmbeddingConfig, fetcher: Fetch | undefined, signal: AbortSignal) {
+  if (provider !== 'ollama') return;
+  if (passedOn({ provider, model })) throw new LumenError('embeddings_passed_on', 409);
+  try {
+    if (!await checkRunsHere(baseURL, model, signal, fetcher, baseURL)) throw new LumenError('embeddings_unavailable', 502);
+  } catch (error) {
+    if (!(error instanceof LumenError)) throw error;
+    throw error.code === 'local_model_elsewhere' ? new LumenError('embeddings_passed_on', 409) : new LumenError('embeddings_unavailable', 502);
+  }
+  signal.throwIfAborted();
+}
+
+async function requestVectors(config: EmbeddingConfig, input: string[], fetcher: Fetch | undefined, signal: AbortSignal, reportTokens?: (tokens: number) => void, still?: () => void) {
+  await staysHere(config, fetcher, signal);
+  still?.();
   const response = await localFetch(config.baseURL, fetcher)(config.endpoint, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },

@@ -94,6 +94,10 @@ test('several lookups become one note that names every record once', () => {
     records: [{ id: 'a', version: 2 }, { id: 'b', version: 2 }, { id: 'c', version: 1, part: [0, 5, 0], from: 'a' }, { id: 'c', version: 1, part: [5, 9, 0] }],
   });
   expect(mergeGiven([], { at: 7, edges: 4 }, [])).toEqual({ at: 7, edges: 4, records: [], named: [], start: null });
+  // An answer without a lookup had only what the chat is limited to. With lookups, all of them must have been.
+  expect(mergeGiven([], { at: 7, edges: 4 }, [], ['p']).within).toEqual(['p']);
+  expect(mergeGiven([note({ within: ['p'] }), note({})], { at: 7, edges: 4 }, [], ['p']).within).toBeUndefined();
+  expect(mergeGiven([note({ within: ['p'] }), note({ within: ['q'] })], { at: 7, edges: 4 }, []).within).toEqual(['p', 'q']);
   expect(mergeRecalled([undefined])).toBeUndefined();
   expect(mergeRecalled([{ saved: ['m'], memories: 1 }, { profile: true, chats: [{ chat: 'x', turn: 'y' }] }, { chats: [{ chat: 'x', turn: 'y' }], records: ['r'], saved: ['m', 'n'], memories: 2 }]))
     .toEqual({ profile: true, memories: 2, chats: [{ chat: 'x', turn: 'y' }], records: ['r'], saved: ['m', 'n'] });

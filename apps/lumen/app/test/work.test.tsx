@@ -63,8 +63,14 @@ test('one folder can be paused and goes on where it was, and so can everything',
   expect(stopped).toMatchObject([{ id: `read:${id}`, state: 'paused', done: 4, total: 5, can: ['resume'] }]);
   app.mind.configure({ running: false });
   expect((await work()).jobs.map(({ kind, state }) => [kind, state])).toEqual([['read', 'paused'], ['mind', 'paused']]);
+  // The button of one folder never switches everything on: that can cost money, and it does not say so.
+  expect((await work()).jobs[0]!.can).toEqual([]);
   await act(`read:${id}`, 'resume');
+  expect(app.mind.settings().running).toBe(false);
+  await act('mind', 'resume');
   expect(app.mind.settings().running).toBe(true);
+  expect((await work()).jobs).toMatchObject([{ id: `read:${id}`, state: 'paused', can: ['resume'] }]);
+  await act(`read:${id}`, 'resume');
   expect((await work()).jobs.map(({ state }) => state)).not.toContain('paused');
   await app.mind.sources.scan(new AbortController().signal, () => {});
   expect(await work()).toEqual({ jobs: [], files: { read: 5, unread: 1 } });
@@ -99,7 +105,7 @@ test('a job that is over when the click arrives changes nothing, and an unknown 
 test('work that a model could do says why it waits, and nothing is said while the person did not ask for it', async () => {
   expect((await work()).jobs).toEqual([]);
   app.mind.configure({ ai: true });
-  expect((await work()).jobs).toMatchObject([{ kind: 'summary', state: 'waiting', why: 'needs_model' }]);
+  expect((await work()).jobs).toMatchObject([{ kind: 'summary', state: 'attention', why: 'needs_model' }]);
   app.mind.configure({ ai: false });
   expect((await work()).jobs).toEqual([]);
 });
@@ -144,7 +150,9 @@ test('the sign stands for what goes on first, then for what needs the person', (
   expect(firstJob([paused, bad])).toBe(bad);
   expect(firstJob([])).toBeUndefined();
   expect([percentDone(read), percentDone(turning), percentDone({ done: 999, total: 1_000 }), percentDone({ done: 5, total: 5 })]).toEqual([75, undefined, 99, 100]);
-  expect([signOf(read, true), signOf(undefined, true), signOf(undefined, false)]).toEqual(['working', 'done', 'idle']);
+  expect([signOf(read, true, undefined), signOf(undefined, true, undefined), signOf(undefined, false, undefined)]).toEqual(['working', 'done', 'idle']);
+  // The green check: only when it is known that every file was read and nothing is left to do.
+  expect([signOf(undefined, false, { read: 3, unread: 0 }), signOf(undefined, false, { read: 3, unread: 1 }), signOf(read, false, { read: 3, unread: 0 })]).toEqual(['current', 'idle', 'working']);
 });
 
 test('the words say how far it is, and never "Up to date" while a file was not read', () => {
