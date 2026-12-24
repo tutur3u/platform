@@ -57,6 +57,13 @@ const SERVICE = 'com.tutur3u.lumen';
 /** The app gives a stopping engine a little less. */
 const GONE_SECONDS = 7;
 const MINUTES = 6;
+/** What the app can say in Lumen's place. */
+const TITLES = [
+  'Lumen stopped unexpectedly',
+  'Lumen could not start',
+  'Opening Lumen',
+  'Only samples for now',
+];
 const LIMITS = { encoding: 'utf8', killSignal: 'SIGKILL', timeout: 90_000 };
 
 /** What a command says stays out of the log, also when it fails. */
@@ -101,6 +108,10 @@ const processesOf = (start) =>
 /** The engine and the program that watches it are the same file. */
 const nobodyOfLumen = () => processesOf(engineFile).length === 0;
 const engines = () => processesOf(`${engineFile} start --port `);
+const guardians = () => {
+  const running = engines().map(({ pid }) => pid);
+  return processesOf(engineFile).filter(({ pid }) => !running.includes(pid));
+};
 const program = join(app, 'Contents/MacOS', PRODUCT);
 /** The app itself, not its helpers, which have other names. */
 const appProcess = () => processesOf(program)[0]?.pid ?? null;
@@ -161,6 +172,16 @@ class Started {
     const session = await until(60, sessionNow);
     if (!session) throw new Error('The engine does not answer');
     return session;
+  }
+  /** Ends the engine from outside; the app has to say exactly this. */
+  async says(name, guardian, title) {
+    process.kill(guardian, 'SIGKILL');
+    check(`${name} 1`, Boolean(await until(GONE_SECONDS, nobodyOfLumen)));
+    const isSaid = this.shows(`^${title}$`);
+    const seen = isSaid ? '' : TITLES.find((one) => this.shows(one, 0));
+    check(`${name} 2`, isSaid, seen ?? 'no title');
+    check(`${name} 3`, this.press('^Try again$'));
+    return this.engine();
   }
   async quit() {
     process.kill(this.pid, 'SIGTERM');
@@ -300,13 +321,17 @@ async function secondUse(list) {
   if (started.isRunning) await started.quit();
 
   started = await Started.open();
-  session = await started.lumen();
-  process.kill(session.guardian, 'SIGKILL');
-  check('stop 1', Boolean(await until(GONE_SECONDS, nobodyOfLumen)));
-  check('stop 2', started.shows('^Lumen stopped unexpectedly$'));
-  check('stop 3', started.press('^Try again$'));
-  session = await started.engine();
+  // The engine is there before its page. Whoever ends it then hears that Lumen
+  // could not start.
+  if (!started.menu('Go', 'Lumen')) throw new Error('Lumen is not in the menu');
+  const early = await until(30, () => guardians()[0]?.pid);
+  if (!early) throw new Error('The engine did not start');
+  session = await started.says('early', early, TITLES[1]);
   check('record 3', await hasRecord(session, list));
+  // Words of Lumen's own page: it is open.
+  check('stop 0', started.shows('^(Explorer|Datasets|Open menu)$', 30));
+  session = await started.says('stop', session.guardian, TITLES[0]);
+  check('record 4', await hasRecord(session, list));
   process.kill(started.pid, 'SIGKILL');
   check('stop 4', Boolean(await until(GONE_SECONDS, nobodyOfLumen)));
   await until(5, () => !started.isRunning);
