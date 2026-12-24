@@ -17,6 +17,14 @@ type SolutionFaq = {
   question: string;
 };
 
+type SolutionStory = {
+  author: string;
+  icon?: ReactNode;
+  quote: string;
+  role: string;
+  metrics: SolutionMetric[];
+};
+
 export type SolutionPageConfig = {
   badge: string;
   benefits: SolutionCardItem[];
@@ -29,13 +37,7 @@ export type SolutionPageConfig = {
   features: SolutionCardItem[];
   featuresTitle: string;
   primaryBenefit: SolutionCardItem;
-  story: {
-    author: string;
-    icon?: ReactNode;
-    quote: string;
-    role: string;
-    metrics: SolutionMetric[];
-  };
+  story?: SolutionStory;
   coreFeaturesTitle?: string;
   title: string;
   trust: SolutionCardItem;
@@ -159,6 +161,40 @@ function FaqList({ faqs }: Readonly<{ faqs: SolutionFaq[] }>) {
   );
 }
 
+function SuccessStory({ story }: Readonly<{ story: SolutionStory }>) {
+  return (
+    <section className="mb-24">
+      <SolutionCard className="overflow-hidden">
+        <div className="grid md:grid-cols-2">
+          <div className="p-8">
+            <div className="mb-4 text-primary">
+              {story.icon ?? <Star className="h-8 w-8" />}
+            </div>
+            <h2 className="mb-4 font-bold text-2xl">Success Story</h2>
+            <p className="mb-4 text-muted-foreground">{story.quote}</p>
+            <p className="font-semibold">{story.author}</p>
+            <p className="text-muted-foreground text-sm">{story.role}</p>
+          </div>
+          <div className="flex items-center justify-center bg-primary/5 p-8">
+            <div className="grid gap-4 text-center">
+              {story.metrics.map((metric) => (
+                <div key={metric.label}>
+                  <div className="mb-2 font-bold text-3xl text-primary">
+                    {metric.value}
+                  </div>
+                  <div className="text-muted-foreground text-sm">
+                    {metric.label}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </SolutionCard>
+    </section>
+  );
+}
+
 export function SolutionPage({
   config,
 }: Readonly<{ config: SolutionPageConfig }>) {
@@ -242,37 +278,7 @@ export function SolutionPage({
         </div>
       </section>
 
-      <section className="mb-24">
-        <SolutionCard className="overflow-hidden">
-          <div className="grid md:grid-cols-2">
-            <div className="p-8">
-              <div className="mb-4 text-primary">
-                {config.story.icon ?? <Star className="h-8 w-8" />}
-              </div>
-              <h2 className="mb-4 font-bold text-2xl">Success Story</h2>
-              <p className="mb-4 text-muted-foreground">{config.story.quote}</p>
-              <p className="font-semibold">{config.story.author}</p>
-              <p className="text-muted-foreground text-sm">
-                {config.story.role}
-              </p>
-            </div>
-            <div className="flex items-center justify-center bg-primary/5 p-8">
-              <div className="grid gap-4 text-center">
-                {config.story.metrics.map((metric) => (
-                  <div key={metric.label}>
-                    <div className="mb-2 font-bold text-3xl text-primary">
-                      {metric.value}
-                    </div>
-                    <div className="text-muted-foreground text-sm">
-                      {metric.label}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </SolutionCard>
-      </section>
+      {config.story && <SuccessStory story={config.story} />}
 
       <section>
         <SectionTitle>Frequently Asked Questions</SectionTitle>

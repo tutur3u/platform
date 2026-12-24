@@ -14,7 +14,6 @@ import {
   ShieldCheck,
   Smartphone,
   Stethoscope,
-  Users,
 } from '@tuturuuu/icons/lucide';
 import {
   SolutionPage,
@@ -119,18 +118,6 @@ const config: SolutionPageConfig = {
       icon: <Activity className="h-8 w-8" />,
     },
   ],
-  story: {
-    icon: <Users className="h-8 w-8" />,
-    quote:
-      '"The system has revolutionized how we operate. We\'ve seen significant improvements in efficiency and patient satisfaction."',
-    author: '- Dr. Sarah Johnson',
-    role: 'Chief Pharmacist, HealthCare Pharmacy',
-    metrics: [
-      { value: '40%', label: 'Time Saved' },
-      { value: '99.9%', label: 'Accuracy Rate' },
-      { value: '50%', label: 'Reduced Errors' },
-    ],
-  },
   faqs: [
     {
       question: 'Can it integrate with existing healthcare systems?',
