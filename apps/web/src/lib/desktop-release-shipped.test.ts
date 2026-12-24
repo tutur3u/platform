@@ -21,6 +21,7 @@ vi.mock('@/data/desktop-release-status.json', async () => {
 
 import shipped from '@/data/desktop-release-status.json';
 import { parseReleaseStatus } from './app-release-status';
+import type { DesktopRelease } from './desktop-downloads';
 import {
   getDesktopRelease,
   getSavedDesktopRelease,
@@ -31,6 +32,7 @@ import {
   api,
   BROKEN,
   base,
+  NEWER,
   platforms,
   release,
   stubFetch,
@@ -38,8 +40,13 @@ import {
 } from './desktop-release-test-fixtures';
 
 const HOUR = 60 * 60 * 1000;
+const LATER = 'desktop-v0.27.60-1000042';
 const shippedOnly = ['linux', 'windows'];
 const all = ['linux', 'macos', 'windows'];
+const tags = (value: DesktopRelease | null) =>
+  Object.fromEntries(
+    (value?.downloads ?? []).map(({ platform, tag }) => [platform, tag])
+  );
 
 beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -68,12 +75,81 @@ describe('the desktop packages that ship with the website', () => {
     expect(platforms(await getSavedDesktopRelease())).toEqual(shippedOnly);
   });
 
-  it('give way to a copy that was saved later', async () => {
-    stubFetch({ [`${api}?per_page=100`]: [release(BROKEN, ['linux'])] });
+  it('stay out where a complete saved copy leaves a platform out', async () => {
+    stubFetch({ [`${api}?per_page=100`]: [release(NEWER, ['linux'])] });
     await getDesktopRelease();
     stubFetch({});
-    expect(platforms(await getDesktopRelease())).toEqual(['linux']);
-    expect(platforms(await getSavedDesktopRelease())).toEqual(['linux']);
+    for (const read of [getSavedDesktopRelease, getDesktopRelease])
+      expect(tags(await read())).toEqual({ linux: NEWER });
+  });
+
+  it('stay out when it is known that nothing is offered', async () => {
+    stubFetch({ [`${api}?per_page=100`]: [] });
+    await getDesktopRelease();
+    stubFetch({});
+    for (const read of [getSavedDesktopRelease, getDesktopRelease])
+      expect(await read()).toBeNull();
+  });
+
+  it('stay out after a full status left a platform out', async () => {
+    const { desktopRelease } = parseReleaseStatus('desktop', {
+      ...shipped,
+      desktopRelease: release(NEWER, ['linux']),
+      desktopReleases: [],
+    })!;
+    // The feed names a later release that cannot be read, so sources failed.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url === `${base}.atom`
+          ? new Response(
+              `<feed><entry><link rel="alternate" href="${base}/tag/${LATER}"/></entry></feed>`
+            )
+          : new Response(null, { status: 503 })
+      )
+    );
+    const read = ['0.27.59', 1000041, desktopRelease, true, true] as const;
+    expect(tags(await getDesktopRelease(...read))).toEqual({ linux: NEWER });
+    // The next visitor's status cannot be read.
+    stubFetch({});
+    for (const next of [getSavedDesktopRelease, getDesktopRelease])
+      expect(tags(await next())).toEqual({ linux: NEWER });
+  });
+
+  it('fill the platforms that an incomplete saved copy lacks', async () => {
+    const { desktopRelease } = parseReleaseStatus('desktop', {
+      ...shipped,
+      desktopRelease: release(NEWER, ['linux']),
+      desktopReleases: undefined,
+    })!;
+    const both = { linux: NEWER, windows: BROKEN };
+    const read = ['0.27.59', 1000041, desktopRelease] as const;
+    expect(tags(await getDesktopRelease(...read))).toEqual(both);
+    // The saved copy itself holds only what the status named.
+    const saved = await readCachedDesktopRelease();
+    expect(saved?.incomplete).toBe(true);
+    expect(tags(saved!.release)).toEqual({ linux: NEWER });
+    for (const next of [getSavedDesktopRelease, getDesktopRelease])
+      expect(tags(await next())).toEqual(both);
+  });
+
+  it('remain when the saved copy expires during an outage', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(50_000);
+    stubFetch({ [`${api}?per_page=100`]: [release(NEWER, ['linux'])] });
+    await getDesktopRelease();
+    // The saved copy is still valid when it is read, and expired at the end.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.includes('/expanded_assets/'))
+          now.mockReturnValue(50_000 + HOUR);
+        return new Response(null, { status: 503 });
+      })
+    );
+    expect(tags(await getDesktopRelease())).toEqual({
+      linux: BROKEN,
+      windows: BROKEN,
+    });
   });
 
   it('are not used when GitHub answers', async () => {
@@ -85,7 +161,9 @@ describe('the desktop packages that ship with the website', () => {
     const read = ['0.27.59', 1000041, undefined, true, true] as const;
     expect(await getDesktopRelease(...read)).toBeNull();
     expect(await getSavedDesktopRelease(...read)).toBeNull();
-    // A list that is not full still decides about macOS.
+  });
+
+  it('fill a gap in a status that does not list every platform', async () => {
     const partial = ['0.27.59', 1000041, undefined, false, true] as const;
     expect(platforms(await getDesktopRelease(...partial))).toEqual(shippedOnly);
     expect(platforms(await getSavedDesktopRelease(...partial))).toEqual(

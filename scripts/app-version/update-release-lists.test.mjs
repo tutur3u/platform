@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
+  isDesktopStatus,
   lumenReleases,
   newsPoints,
   RELEASES_URL,
@@ -174,6 +175,30 @@ test('never goes back to an older desktop build', async () => {
   files['desktop-release-status.json'].build = status.build + 1;
   const { updated } = await update({ [STATUS_URL]: status }, files);
   assert.deepEqual(updated, []);
+});
+
+test('keeps the committed copy when a Windows or Linux package is gone', async () => {
+  const without = (extension) => {
+    const next = structuredClone(status);
+    const keep = ({ name }) => !name.endsWith(extension);
+    const releases = [next.desktopRelease, ...next.desktopReleases];
+    for (const release of releases)
+      release.assets = release.assets.filter(keep);
+    // The current release keeps a package, so the status itself stays valid.
+    next.desktopReleases = next.desktopReleases.filter(
+      ({ assets }) => assets.length
+    );
+    return next;
+  };
+  for (const extension of ['.exe', '.deb']) {
+    const files = committed();
+    files['desktop-release-status.json'] = structuredClone(status);
+    const next = without(extension);
+    assert.ok(isDesktopStatus(next));
+    const { updated } = await update({ [STATUS_URL]: next }, files);
+    assert.deepEqual(updated, []);
+    assert.deepEqual(files['desktop-release-status.json'], status);
+  }
 });
 
 test('changes the Lumen notes only when asked to', async () => {

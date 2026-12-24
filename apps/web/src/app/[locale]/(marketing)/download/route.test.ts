@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { getLaunchableApp } from '@tuturuuu/utils/launchable-apps';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APP_PUBLIC_PATHS } from '@/constants/public_paths';
 import { DESKTOP_PACKAGES, parseDesktopRelease } from '@/lib/desktop-downloads';
 import { refinePlatform } from '@/lib/download-platform';
@@ -393,15 +393,44 @@ describe('when release data does not arrive in time', () => {
     data.saved.mockResolvedValue(await data.desktop());
   };
 
+  /** Opens the page and proves that it is complete after exactly this wait. */
+  const openAfter = async (
+    milliseconds: number,
+    platform: Platform,
+    locale: 'en' | 'vi' = 'en'
+  ) => {
+    let complete = false;
+    const page = open(locale, platform).then((result) => {
+      complete = true;
+      return result;
+    });
+    await vi.advanceTimersByTimeAsync(milliseconds - 1);
+    expect(complete).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    return page;
+  };
+  const withoutMac = async () => {
+    const full = await data.desktop();
+    const downloads = full.downloads.filter(
+      ({ platform }: { platform: string }) => platform !== 'macos'
+    );
+    return { full, partial: { ...full, downloads } };
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it.each(['en', 'vi'] as const)(
-    'answers in %s within a second and a half from the saved packages',
+    'answers in %s after 1.2 seconds from the saved packages',
     async (locale) => {
       await saved();
       for (const read of [data.status, data.mobile, data.desktop])
         read.mockReturnValue(never);
-      const started = performance.now();
-      const { hrefs, document } = await open(locale);
-      expect(performance.now() - started).toBeLessThan(1500);
+      const { hrefs, document } = await openAfter(1200, 'macos', locale);
       expect(hrefs('main a')).toEqual(
         expect.arrayContaining([
           packageUrl('macos'),
@@ -413,6 +442,45 @@ describe('when release data does not arrive in time', () => {
       expect(data.background).toHaveBeenCalledOnce();
     }
   );
+
+  it('waits longer only for a Mac visitor without a macOS package', async () => {
+    const { partial } = await withoutMac();
+    data.saved.mockResolvedValue(partial);
+    for (const read of [data.status, data.mobile, data.desktop])
+      read.mockReturnValue(never);
+    for (const [platform, wait] of [
+      ['windows', 1200],
+      ['web', 1200],
+      ['macos', 4000],
+    ] as const) {
+      const { hrefs } = await openAfter(wait, platform);
+      expect(hrefs('main a')).toContain(packageUrl('windows'));
+      expect(hrefs('main a')).not.toContain(packageUrl('macos'));
+    }
+  });
+
+  it('shows a Mac visitor the macOS package once the status names it', async () => {
+    const { full, partial } = await withoutMac();
+    data.saved.mockImplementation(async (version?: string) =>
+      version ? full : partial
+    );
+    const desktop = { version: '0.27.59', build: 1000041, note: null };
+    data.status.mockReturnValue(
+      new Promise((resolve) => {
+        setTimeout(() => resolve({ ios: null, android: null, desktop }), 2000);
+      })
+    );
+    for (const read of [data.mobile, data.desktop]) read.mockReturnValue(never);
+    const { hrefs } = await openAfter(2000, 'macos');
+    expect(hrefs('main a')).toContain(packageUrl('macos'));
+  });
+
+  it('uses the saved packages when the lookup fails', async () => {
+    await saved();
+    data.desktop.mockRejectedValue(new Error('unavailable'));
+    const { hrefs } = await open('en');
+    expect(hrefs('main a')).toContain(packageUrl('windows'));
+  });
 
   it('gives the saved packages the status it did read', async () => {
     await saved();
@@ -430,7 +498,7 @@ describe('when release data does not arrive in time', () => {
       },
     });
     data.desktop.mockReturnValue(never);
-    await open('en');
+    await openAfter(1200, 'macos');
     expect(data.saved).toHaveBeenLastCalledWith(
       '0.27.59',
       1000041,

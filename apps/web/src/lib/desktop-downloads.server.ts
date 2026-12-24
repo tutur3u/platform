@@ -290,19 +290,44 @@ function restoreRule(
 const statusTagOf = (version?: string, build?: number) =>
   version && build ? `desktop-v${version}-${build}` : null;
 
+// Adds the shipped packages of platforms that a release does not offer. They
+// never replace a package from another source.
+function addShipped(
+  release: DesktopRelease | null,
+  shipped: DesktopDownload[]
+): DesktopRelease | null {
+  const missing = shipped.filter(
+    ({ platform }) =>
+      !release?.downloads.some((item) => item.platform === platform)
+  );
+  return missing.length
+    ? merge(release, withDownloads(readShippedDesktopRelease(), missing))
+    : release;
+}
+
 // Saves what the page offers. During an outage, packages saved earlier fill
 // the gaps, except those that may no longer be offered. The combined result is
 // saved until the earlier expiry, so a longer outage offers the same packages
-// and never extends one. Without a saved copy, the copy that ships with this
-// version fills the gaps. It is never saved, so it cannot replace a newer one.
+// and never extends one.
+// The copy that ships with this version fills a gap only while nothing better
+// is known. A platform that a full status or a complete saved copy leaves out
+// may have been withdrawn, so it stays out. The shipped copy is never saved.
 async function keepDesktopRelease(
   fresh: DesktopRelease | null,
   degraded: boolean,
+  listed: boolean,
   listings: Listings,
   mayRestore: (download: DesktopDownload) => boolean
 ): Promise<DesktopReleaseLookup> {
   const cached = degraded ? await readCachedDesktopRelease() : null;
-  if (cached) {
+  const incomplete = degraded && !listed && (cached?.incomplete ?? true);
+  const shipped =
+    degraded && !listed
+      ? await listings.existing(
+          readShippedDesktopRelease()?.downloads.filter(mayRestore) ?? []
+        )
+      : [];
+  if (cached?.release) {
     const { expiresAt } = cached;
     const saved = await listings.existing(
       cached.release.downloads.filter(mayRestore)
@@ -311,26 +336,24 @@ async function keepDesktopRelease(
       ? merge(fresh, { ...cached.release, downloads: saved })
       : fresh;
     if (release?.downloads.some((item) => saved.includes(item))) {
-      if (!samePackages(release, cached.release))
-        await cacheDesktopRelease(release, expiresAt);
-      return { release, expiresAt, fresh };
+      if (
+        !samePackages(release, cached.release) ||
+        incomplete !== cached.incomplete
+      )
+        await cacheDesktopRelease(release, incomplete, expiresAt);
+      return {
+        release: incomplete ? addShipped(release, shipped) : release,
+        expiresAt,
+        fresh: addShipped(fresh, shipped),
+      };
     }
   }
-  if (degraded && !cached) {
-    const shipped = readShippedDesktopRelease();
-    const downloads = await listings.existing(
-      shipped?.downloads.filter(mayRestore) ?? []
-    );
-    const release = withDownloads(shipped, downloads);
-    if (release) {
-      if (fresh) await cacheDesktopRelease(fresh);
-      return { release: merge(fresh, release) };
-    }
-  }
-  if (fresh) await cacheDesktopRelease(fresh);
-  // Nothing is offered, so an entry saved earlier must not outlive it.
-  else await clearCachedDesktopRelease();
-  return { release: fresh };
+  if (fresh) await cacheDesktopRelease(fresh, incomplete);
+  // Nothing is offered, so an entry saved earlier must not outlive it. When
+  // that is certain, it is saved too, or the shipped copy would return.
+  else if (incomplete) await clearCachedDesktopRelease();
+  else await cacheDesktopRelease(null, false, cached?.expiresAt);
+  return { release: incomplete ? addShipped(fresh, shipped) : fresh };
 }
 
 async function lookupDesktopRelease(
@@ -353,7 +376,13 @@ async function lookupDesktopRelease(
       listedThrough,
       listings
     );
-    return keepDesktopRelease(release, degraded, listings, mayRestore);
+    return keepDesktopRelease(
+      release,
+      degraded,
+      listedThrough !== null,
+      listings,
+      mayRestore
+    );
   }
   const catalog = await readReleaseCatalog();
   const recent = await findExistingRelease(catalog, listings);
@@ -398,6 +427,7 @@ async function lookupDesktopRelease(
   return keepDesktopRelease(
     release,
     !Array.isArray(catalog),
+    false,
     listings,
     mayRestore
   );
@@ -430,8 +460,9 @@ const CACHE_READ_MS = 200;
 
 /**
  * The packages to offer when GitHub does not answer in time: those the status
- * lists, then those saved earlier or shipped with this version. It asks
- * nothing of GitHub and applies the same rules as an outage.
+ * lists, then those saved earlier, then, for platforms nothing is known about,
+ * those shipped with this version. It asks nothing of GitHub and applies the
+ * same rules as an outage.
  */
 export async function getSavedDesktopRelease(
   version?: string,
@@ -448,16 +479,23 @@ export async function getSavedDesktopRelease(
     }),
   ]);
   clearTimeout(timer);
-  const saved = cached?.release ?? readShippedDesktopRelease();
+  const saved = cached?.release ?? null;
   const mayRestore = restoreRule(
     statusTagOf(version, build),
     complete,
     macosListed
   );
+  const release = merge(
+    manifest ?? null,
+    withDownloads(saved, saved?.downloads.filter(mayRestore) ?? [])
+  );
+  const listed = complete && statusTagOf(version, build) !== null;
   return withholdDesktopDownloads(
-    merge(
-      manifest ?? null,
-      withDownloads(saved, saved?.downloads.filter(mayRestore) ?? [])
-    )
+    !listed && (cached?.incomplete ?? true)
+      ? addShipped(
+          release,
+          readShippedDesktopRelease()?.downloads.filter(mayRestore) ?? []
+        )
+      : release
   );
 }
