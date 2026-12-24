@@ -84,6 +84,8 @@ export function createLumen(host: LumenHost): Lumen {
   let shown: LumenView | null = null;
   let engine: Engine | null = null;
   let opening: Promise<void> | null = null;
+  /** Lumen's own page is loading, so the page of the app is over. */
+  let arriving = false;
   let closing: Promise<void> | null = null;
   /** An engine that is stopping, or what samples leave in memory. */
   let ending: Promise<unknown> = Promise.resolve();
@@ -116,6 +118,7 @@ export function createLumen(host: LumenHost): Lumen {
   };
 
   const become = (next: LumenState, why: Failure | null = null) => {
+    arriving = false;
     state = next;
     error = why;
     if (next !== 'open') {
@@ -212,6 +215,7 @@ export function createLumen(host: LumenHost): Lumen {
     const late = passing ? null : await refusal();
     if (engine !== mine) return;
     if (late) return fail(late);
+    arriving = true;
     const isThere = await page.showLumen(session);
     if (engine !== mine) return;
     if (!isThere) return fail('page');
@@ -285,7 +289,7 @@ export function createLumen(host: LumenHost): Lumen {
     setColour(next) {
       colour = next;
       shown?.view.setBackgroundColor(next);
-      if (state === 'starting' || state === 'failed')
+      if ((state === 'starting' && !arriving) || state === 'failed')
         shown?.showMessage(messagePage(host.language, error, colour));
     },
   };

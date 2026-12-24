@@ -550,3 +550,29 @@ test('no website page gets a word of Lumen', () => {
       name
     );
 });
+
+test(
+  'another colour does not stop a page that is loading',
+  noWindows,
+  async (t) => {
+    const { lumen } = aHost(t);
+    const opened = lumen.open();
+    while (!lumen.view) await null;
+    const contents = contentsOf();
+    const load = contents.loadURL.bind(contents);
+    let count = 0;
+    contents.loadURL = (url) => {
+      const loaded = load(url);
+      if (url.includes('#token=')) {
+        count += 1;
+        lumen.setColour('#123456');
+      }
+      return loaded;
+    };
+    await opened;
+    await soon();
+    assert.equal(count, 1);
+    assert.equal(lumen.state, 'open');
+    assert.equal(new URL(contents.url).protocol, 'http:');
+  }
+);
