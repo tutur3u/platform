@@ -30,11 +30,13 @@ async function parts(path: string, bytes: Buffer) {
 }
 
 const readable = (bytes: Buffer) => bytes.toString('utf8');
+/** What stands between the tags of a slide. */
+const between = (xml: string) => [...xml.matchAll(/>([^<]*)/g)].map(([, text]) => text).join('');
 /** The words of a mail or of slides without their form, so nothing in them goes unseen while Lumen does not read them. */
 async function words(path: string, bytes: Buffer) {
   if (sampleType(path) === 'pptx') {
     const slides = listZip(bytes).files.filter((part) => /^ppt\/(slides|notesSlides)\/[^/]+\.xml$/.test(part.path));
-    return (await Promise.all(slides.map(async (part) => readable(await part.read()).replace(/<\/a:p>/g, '\n').replace(/<[^>]+>/g, '')))).join('\n');
+    return (await Promise.all(slides.map(async (part) => between(readable(await part.read()).replace(/<\/a:p>/g, '\n'))))).join('\n');
   }
   const mail = readable(bytes);
   const packed = [...mail.matchAll(/^content-transfer-encoding:\s*base64[^]*?\r?\n\r?\n([a-z\d+/=\r\n]+)/gim)].map(([, body]) => readable(Buffer.from(body!, 'base64')));

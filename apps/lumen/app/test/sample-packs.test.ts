@@ -137,7 +137,7 @@ test('a pack becomes a project of its own, read like any zip, and deleting it ta
     expect(files).toMatchObject({ done: 4, failed: 0, skipped: 0 });
     // Neither the questions nor anything else about the pack is among what can be searched there.
     const saved = readdirSync(join(s.home, 'projects', project), { recursive: true }).map(String);
-    expect(saved.filter((name) => /manifest|\.json$/.test(name))).toEqual([]);
+    expect(saved.filter((name) => name.includes('manifest') || name.endsWith('.json'))).toEqual([]);
     const found = await s.request<{ total: number }>(`collections/default-notes/records`);
     expect(found.total).toBe(1);
 
