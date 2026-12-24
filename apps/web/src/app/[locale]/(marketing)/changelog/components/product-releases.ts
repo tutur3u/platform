@@ -19,7 +19,11 @@ export interface ProductReleaseList {
   lumen: (Release & { notes: { en: string[]; vi: string[] } })[];
 }
 
+/** The apps a visitor can choose, as `?app=` names them. */
+export type ReleaseApp = 'tuturuuu' | 'lumen';
+
 export interface ProductRelease extends Release {
+  app: ReleaseApp;
   product: 'desktop' | 'lumen';
   /** Empty when nobody has written notes for customers. */
   notes: string[];
@@ -33,13 +37,21 @@ export function getProductReleases(
   const language = locale === 'vi' ? 'vi' : 'en';
   return [
     ...lumen.map(({ notes, version, publishedAt }) => ({
+      app: 'lumen' as const,
       product: 'lumen' as const,
       version,
       publishedAt,
       notes: notes[language],
     })),
     ...(desktop
-      ? [{ ...desktop, product: 'desktop' as const, notes: [] }]
+      ? [
+          {
+            ...desktop,
+            app: 'tuturuuu' as const,
+            product: 'desktop' as const,
+            notes: [],
+          },
+        ]
       : []),
   ].sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
 }

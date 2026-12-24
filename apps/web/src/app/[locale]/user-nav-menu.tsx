@@ -1,6 +1,6 @@
 'use client';
 
-import { Terminal } from '@tuturuuu/icons/lucide-static';
+import { History, Terminal } from '@tuturuuu/icons/lucide-static';
 import type { WorkspaceUser } from '@tuturuuu/types/primitives/WorkspaceUser';
 import { SatelliteAccountSwitcherMenu } from '@tuturuuu/ui/custom/satellite-account-switcher-menu';
 import { SatelliteUserMenu } from '@tuturuuu/ui/custom/satellite-user-menu';
@@ -110,7 +110,17 @@ export function UserNavMenu({
               }
             : undefined
         }
-        appItems={appItems}
+        appItems={
+          <>
+            {appItems}
+            <DropdownMenuItem asChild>
+              <a className="cursor-pointer" href="/changelog">
+                <History className="h-4 w-4 text-dynamic-purple" />
+                <span>{t('common.changelog')}</span>
+              </a>
+            </DropdownMenuItem>
+          </>
+        }
         languageItems={
           <>
             <LanguageWrapper

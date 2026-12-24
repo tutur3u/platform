@@ -4219,6 +4219,7 @@
     "version": "Phiên bản"
   },
   "changelog-page": {
+    "all_apps": "Tất cả ứng dụng",
     "back_to_changelog": "Quay lại nhật ký thay đổi",
     "badge": "Cập Nhật Nền Tảng",
     "browse_releases": "Xem phiên bản mới",
@@ -4241,6 +4242,7 @@
     "feedback_action": "Bắt đầu thảo luận",
     "feedback_description": "Chúng tôi rất mong nhận được phản hồi từ bạn. Hãy tạo một issue hoặc bắt đầu thảo luận trên GitHub.",
     "feedback_title": "Bạn có góp ý hoặc đề xuất?",
+    "filter_label": "Xem cập nhật theo từng ứng dụng",
     "hero_description": "Cập nhật những tính năng, cải tiến và thay đổi mới nhất để nâng cao hiệu suất làm việc của bạn.",
     "hero_title": "Có Gì Mới Tại",
     "latest_release": "Bản phát hành mới nhất",

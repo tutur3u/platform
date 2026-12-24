@@ -5,6 +5,7 @@ import { SectionEyebrow } from '@/components/landing/shared/section-shell';
 import { ActionLink } from '@/components/marketing/action-link';
 import { PageHero } from '@/components/marketing/page-hero';
 import { createLocalizedMarketingMetadata } from '@/lib/seo/marketing-metadata';
+import { AppFilter } from './components/app-filter';
 import {
   type CategoryLabels,
   type ChangelogEntry,
@@ -34,12 +35,31 @@ export const generateMetadata = createLocalizedMarketingMetadata({
  * The written entries come from the infrastructure CMS. The versions come from
  * a list that ships with the website, so no visit calls GitHub. A part without
  * content is left out, because an empty box tells a visitor nothing.
+ *
+ * `?app=lumen` shows one app. Written updates are about Tuturuuu, so they
+ * belong to `?app=tuturuuu`. An app without a release shows everything.
  */
-export default async function ChangelogPage() {
+export default async function ChangelogPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ app?: string | string[] }>;
+}) {
   const t = await getTranslations('changelog-page');
   const locale = await getLocale();
-  const entries = await getChangelogs();
-  const releases = getProductReleases(locale);
+  const allReleases = getProductReleases(locale);
+  const { app: wanted } = await searchParams;
+  const active = allReleases.find(({ app }) => app === wanted)?.app ?? null;
+  const entries = active === 'lumen' ? [] : await getChangelogs();
+  const releases = allReleases.filter(
+    ({ app }) => active === null || app === active
+  );
+  const filters = [
+    { id: null, name: t('all_apps') },
+    { id: 'tuturuuu' as const, name: 'Tuturuuu' },
+    { id: 'lumen' as const, name: t('lumen_name') },
+  ].filter(
+    ({ id }) => id === null || allReleases.some(({ app }) => app === id)
+  );
 
   const categoryLabels: CategoryLabels = Object.fromEntries(
     categoryKeys.map((key) => [key, t(`categories.${key}`)])
@@ -92,6 +112,10 @@ export default async function ChangelogPage() {
         highlight="Tuturuuu"
         title={t('hero_title')}
       />
+
+      {filters.length > 2 ? (
+        <AppFilter active={active} apps={filters} label={t('filter_label')} />
+      ) : null}
 
       {latest ? (
         <LatestRelease
