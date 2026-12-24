@@ -18,6 +18,7 @@ import test from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import {
+  type EngineOptions,
   ownPort,
   type Session,
   startEngine,
@@ -40,6 +41,16 @@ const withReal = {
 const pidIn = (folder: string): number =>
   JSON.parse(readFileSync(join(folder, 'data/lumen.pid'), 'utf8')).pid;
 
+/** A test that fails must end its engine too, or the run would not finish. */
+async function anEngine(
+  t: test.TestContext,
+  options: Omit<EngineOptions, 'keychain'>
+) {
+  const engine = await startEngine({ ...options, keychain: false });
+  t.after(() => engine.stop());
+  return engine;
+}
+
 async function ask(
   { origin, secret }: Session,
   path: string,
@@ -55,10 +66,9 @@ async function ask(
 
 test('stopping ends the engine and what it started', noWindows, async (t) => {
   const folder = aFolder(t);
-  const engine = await startEngine({
+  const engine = await anEngine(t, {
     folder,
     program: aProgram(t),
-    keychain: false,
   });
   const { value } = await ask(await engine.ready, 'meta');
   const pid = pidIn(folder);
@@ -81,7 +91,7 @@ const aStubbornProgram = (t: test.TestContext) =>
 test('an engine that will not stop is ended by force', noWindows, async (t) => {
   const folder = aFolder(t);
   const program = aStubbornProgram(t);
-  const engine = await startEngine({ folder, program, keychain: false });
+  const engine = await anEngine(t, { folder, program });
   await engine.ready;
   const pid = pidIn(folder);
   const before = Date.now();
@@ -132,10 +142,9 @@ test('a stuck engine goes too when the app is killed', noWindows, (t) =>
 
 test('the app hears when the engine crashes', noWindows, async (t) => {
   const folder = aFolder(t);
-  const engine = await startEngine({
+  const engine = await anEngine(t, {
     folder,
     program: aProgram(t),
-    keychain: false,
   });
   await engine.ready;
   process.kill(pidIn(folder), 'SIGKILL');
@@ -162,18 +171,16 @@ test('an engine that cannot start is an error', noWindows, async (t) => {
       /another folder/,
     ],
   ] as const) {
-    const engine = await startEngine({
+    const engine = await anEngine(t, {
       folder: aFolder(t),
       program: aProgram(t, code),
-      keychain: false,
     });
     await assert.rejects(engine.ready, { message: why });
     await engine.gone;
   }
-  const missing = await startEngine({
+  const missing = await anEngine(t, {
     folder: aFolder(t),
     program: join(aFolder(t), 'lumen'),
-    keychain: false,
   });
   await assert.rejects(missing.ready);
 });
@@ -209,10 +216,9 @@ test(
   'the first program does not make the engine run files',
   noWindows,
   async (t) => {
-    const engine = await startEngine({
+    const engine = await anEngine(t, {
       folder: aFolder(t),
       program: aProgram(t),
-      keychain: false,
     });
     const { value } = await ask(await engine.ready, 'meta');
     assert.equal(value.env.BUN_BE_BUN, undefined);
@@ -230,7 +236,7 @@ test('samples come with the app, once', noWindows, async (t) => {
     writeFileSync(join(samples, file), 'made up');
   const there = join(folder, 'data/sample-packs');
   const run = async () => {
-    const engine = await startEngine({ folder, program, keychain: false });
+    const engine = await anEngine(t, { folder, program });
     await engine.ready;
     await engine.stop();
   };
@@ -267,7 +273,7 @@ test(
       createHash('sha256').update(readFileSync(program)).digest('hex');
     const before = digest();
     const folder = aFolder(t);
-    const start = () => startEngine({ folder, program, keychain: false });
+    const start = () => anEngine(t, { folder, program });
 
     const first = await start();
     const session = await first.ready;
@@ -372,7 +378,7 @@ test(
   async (t) => {
     const program = REAL_ENGINE ?? '';
     const folder = aFolder(t);
-    const first = await startEngine({ folder, program, keychain: false });
+    const first = await anEngine(t, { folder, program });
     await first.ready;
     const left = pidIn(folder);
     process.kill(parentOf(left), 'SIGKILL');
@@ -381,10 +387,9 @@ test(
 
     // Also while the engine is starting and has written no note yet.
     const early = aFolder(t);
-    const second = await startEngine({
+    const second = await anEngine(t, {
       folder: early,
       program,
-      keychain: false,
     });
     const started = () => {
       const { stdout } = spawnSync(
@@ -422,7 +427,7 @@ test(
     app.kill('SIGKILL');
     await once(app, 'exit');
     assert.ok(isRunning(left));
-    const second = await startEngine({ folder, program, keychain: false });
+    const second = await anEngine(t, { folder, program });
     await second.ready;
     assert.equal(isRunning(left), false);
     assert.notEqual(pidIn(folder), left);
@@ -436,7 +441,7 @@ test(
   async (t) => {
     const folder = aFolder(t);
     const program = REAL_ENGINE ?? '';
-    const engine = await startEngine({ folder, program, keychain: false });
+    const engine = await anEngine(t, { folder, program });
     await engine.ready;
     const pid = pidIn(folder);
     const parent = parentOf(pid);
