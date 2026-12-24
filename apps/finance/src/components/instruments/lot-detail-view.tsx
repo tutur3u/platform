@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, Ellipsis, LoaderCircle, X } from '@tuturuuu/icons';
+import { ArrowLeft, Ellipsis, X } from '@tuturuuu/icons';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import { Card } from '@tuturuuu/ui/card';
@@ -10,6 +10,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@tuturuuu/ui/dropdown-menu';
+import { LoadingRegion, Skeleton } from '@tuturuuu/ui/skeleton';
 import { cn } from '@tuturuuu/utils/format';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { FactRow } from './fact-row';
@@ -210,13 +211,12 @@ export function LotDetailView({
       {isHeld && (
         <div className="space-y-3 px-4 pb-5 sm:px-5">
           {figures === 'loading' ? (
-            <p
-              role="status"
-              className="flex items-center gap-2 text-muted-foreground text-sm"
-            >
-              <LoaderCircle className="size-4 animate-spin" />
-              {t('states.figures_loading')}
-            </p>
+            <LoadingRegion srLabel={t('states.figures_loading')}>
+              <div className="grid grid-cols-2 gap-4">
+                <Skeleton className="h-11 w-full" />
+                <Skeleton className="h-11 w-full" />
+              </div>
+            </LoadingRegion>
           ) : figures === 'failed' ? (
             <p className="text-sm">{t('states.figures_failed_title')}</p>
           ) : !breakdown && !lot.is_redacted ? (
