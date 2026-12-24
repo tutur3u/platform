@@ -1,7 +1,8 @@
 -- get_or_create_external_calendar connects a provider calendar to a workspace.
 -- Its arguments name no calendar account, so creating a connection needs
 -- manage_calendar. Members still get the id of a calendar that is already
--- connected. Signature, return type and rights stay as they are. search_path
+-- connected. The connection stores the calendar's name, which its table
+-- requires. Signature, return type and rights stay as they are. search_path
 -- names pg_catalog first, which Postgres searches first anyway.
 
 set lock_timeout = '5s';
@@ -74,6 +75,7 @@ begin
       ws_id,
       workspace_calendar_id,
       calendar_id,
+      calendar_name,
       provider,
       is_enabled,
       created_at
@@ -82,6 +84,7 @@ begin
       p_ws_id,
       v_calendar_id,
       p_calendar_id,
+      p_calendar_name,
       p_provider::text,
       true,
       now()

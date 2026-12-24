@@ -128,11 +128,14 @@ select lives_ok(
 reset role;
 
 select results_eq(
-  $$select wc.name::text, cc.calendar_id::text, cc.provider::text, cc.is_enabled
+  $$select wc.name::text, cc.calendar_name::text, cc.calendar_id::text,
+      cc.provider::text, cc.is_enabled
     from public.calendar_connections cc
     join private.workspace_calendars wc on wc.id = cc.workspace_calendar_id
     where cc.ws_id = '00000000-0000-4000-8000-000000008851'$$,
-  $$values ('Team'::text, 'team@example.test'::text, 'google'::text, true)$$,
+  $$values (
+      'Team'::text, 'Team'::text, 'team@example.test'::text, 'google'::text, true
+    )$$,
   'the call creates one calendar with its connection'
 );
 
