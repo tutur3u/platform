@@ -479,18 +479,23 @@ async function keepsWebsitesAway(window) {
   }
 }
 
-await app.whenReady();
-let code = 1;
-try {
-  assert.ok(existsSync(engine), 'LUMEN_ENGINE names no program');
-  const window = new BaseWindow({ width: 1200, height: 800, show: false });
-  window.showInactive();
-  await showsLumen(window);
-  await keepsWebsitesAway(window);
-  say('ALL PASSED');
-  code = 0;
-} catch (error) {
-  say(`FAIL ${error?.stack ?? error}`);
+async function all() {
+  let code = 1;
+  try {
+    assert.ok(existsSync(engine), 'LUMEN_ENGINE names no program');
+    const window = new BaseWindow({ width: 1200, height: 800, show: false });
+    window.showInactive();
+    await showsLumen(window);
+    await keepsWebsitesAway(window);
+    say('ALL PASSED');
+    code = 0;
+  } catch (error) {
+    say(`FAIL ${error?.stack ?? error}`);
+  }
+  rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  app.exit(code);
 }
-rmSync(root, { recursive: true, force: true, maxRetries: 5 });
-app.exit(code);
+
+// Electron is ready only after this file has ended, so nothing may wait here.
+say('waiting for Electron');
+app.whenReady().then(all);
