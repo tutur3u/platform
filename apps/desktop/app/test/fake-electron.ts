@@ -405,7 +405,7 @@ export const own = Object.assign(new EventEmitter(), {
 export const session = {
   fromPartition: (name: string) => (name === own.name ? own : website),
 };
-const website = {
+export const website = Object.assign(new EventEmitter(), {
   cookies,
   webRequest: {
     onBeforeRequest(request: typeof started.request) {
@@ -420,7 +420,7 @@ const website = {
   setPermissionCheckHandler() {},
   setPermissionRequestHandler() {},
   setDevicePermissionHandler() {},
-};
+});
 export const autoUpdater = Object.assign(new EventEmitter(), {
   setFeedURL() {},
   checkForUpdates() {},

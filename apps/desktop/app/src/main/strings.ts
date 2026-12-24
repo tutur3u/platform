@@ -35,6 +35,9 @@ const en = {
   updateTitle: 'A new version is ready',
   updateBody:
     'Tuturuuu couldn’t install it by itself. Download it from our website and replace this app with it. Your data stays.',
+  notSavedTitle: 'The file wasn’t saved',
+  notSavedBody:
+    'Download it again. If that doesn’t help, check the free space on the disk. Nothing has changed in the place you chose.',
   later: 'Later',
   download: 'Download',
 };
@@ -78,6 +81,9 @@ const vi: Strings = {
   updateTitle: 'Đã có phiên bản mới',
   updateBody:
     'Tuturuuu chưa thể tự cài đặt phiên bản này. Hãy tải về từ trang web của chúng tôi và thay thế ứng dụng này. Dữ liệu của bạn vẫn được giữ nguyên.',
+  notSavedTitle: 'Tệp chưa được lưu',
+  notSavedBody:
+    'Hãy tải lại tệp. Nếu vẫn không được, hãy kiểm tra dung lượng trống của ổ đĩa. Không có gì thay đổi ở nơi bạn đã chọn.',
   later: 'Để sau',
   download: 'Tải về',
 };

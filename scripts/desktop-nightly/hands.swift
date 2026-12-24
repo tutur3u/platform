@@ -3,6 +3,7 @@
 // hands trusted | hands type TEXT | hands key CODE | hands asks SERVICE
 // hands PID wait SECONDS PATTERN | hands PID press PATTERN
 // hands PID click PATTERN [left] | hands PID menu NAME...
+// hands PID close
 import AppKit
 import ApplicationServices
 import Security
@@ -115,6 +116,13 @@ case "click" where words.count >= 3:
   let at = CGPoint(x: words.last == "left" ? p.x + 16 : p.x + s.width / 2, y: p.y + s.height / 2)
   send(CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: at, mouseButton: .left), CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: at, mouseButton: .left))
   end("clicked \(name)", 0)
+case "close" where words.count == 2:
+  let windows = (value(app, "AXWindows") as? [AXUIElement]) ?? []
+  guard let button = windows.compactMap({ value($0, "AXCloseButton") }).first else { end("no window", 1) }
+  let close = button as! AXUIElement
+  let isOn = (value(close, "AXEnabled") as? Bool) ?? true
+  let isPressed = AXUIElementPerformAction(close, "AXPress" as CFString) == .success
+  end("\(isPressed ? "pressed" : "cannot be pressed"), \(isOn ? "on" : "off")", isPressed ? 0 : 1)
 case "menu" where words.count >= 3:
   let until = Date().addingTimeInterval(10)
   var found = item(app, words.dropFirst(2))

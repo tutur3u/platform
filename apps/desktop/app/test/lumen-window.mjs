@@ -19,7 +19,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { app, BaseWindow, session, WebContentsView } from 'electron';
+import { app, BaseWindow, dialog, session, WebContentsView } from 'electron';
 import { keepOffLocalNetwork } from '../dist/main/local-network.js';
 import { ownPort, startEngine } from '../dist/main/lumen/engine.js';
 import { createLumen } from '../dist/main/lumen/lumen.js';
@@ -435,20 +435,15 @@ async function showsLumen(window) {
   await goesOnOffline(contents);
 
   const file = join(root, 'export.txt');
-  const saved = new Promise((resolve) =>
-    contents.session.on('will-download', (event, item) => {
-      if (event.defaultPrevented) return resolve('stopped');
-      item.setSavePath(file);
-      item.once('done', (_event, state) => resolve(state));
-    })
-  );
+  // The person chooses this place.
+  dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
   await ask(`(() => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['made up']));
     a.download = 'export.txt';
     a.click();
   })()`);
-  assert.equal(await saved, 'completed');
+  await until(() => existsSync(file), 'the export');
   assert.equal(readFileSync(file, 'utf8'), 'made up');
   await ask('void window.open("https://example.com/")');
   await until(() => links.length === 1, 'the link');

@@ -5,6 +5,7 @@ import {
   type WebContents,
   WebContentsView,
 } from 'electron';
+import { saveDownload } from '../downloads.ts';
 import type { Session } from './engine.ts';
 import { LOOK_STYLE, takeLook } from './look.ts';
 import { LUMEN_STYLE } from './text.ts';
@@ -91,7 +92,8 @@ function ownSession(partition: string): BrowserSession {
     )
   );
   lumen.on('will-download', (event, item) => {
-    if (!isMadeHere(item.getURL())) event.preventDefault();
+    if (isMadeHere(item.getURL())) saveDownload(event, item);
+    else event.preventDefault();
   });
   lumen.webRequest.onBeforeRequest(({ url, method, resourceType }, answer) => {
     answerTo(url, method, resourceType).then(answer, () =>

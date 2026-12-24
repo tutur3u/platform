@@ -1,18 +1,11 @@
 import { existsSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
-import {
-  app,
-  clipboard,
-  dialog,
-  shell,
-  View,
-  type WebContentsView,
-} from 'electron';
-import { isoDate } from '../../page/dates.ts';
+import { app, clipboard, shell, View, type WebContentsView } from 'electron';
 import { Boxes } from './boxes.ts';
 import { createCalls, type Screen } from './calls.ts';
 import type { Action, DeskOptions, Shown } from './desk-options.ts';
 import { type ExportKind, exportAs, saveExport } from './export.ts';
+import { askForCopy, askForPlace } from './file-windows.ts';
 import {
   BadFile,
   type Choices,
@@ -230,11 +223,7 @@ export class Desk {
     const { mac, notes, window } = this.#options;
     const store = await this.#store();
     if (!store) return this.#noStore(t.exportNothing);
-    const { filePath } = await dialog.showSaveDialog(window, {
-      defaultPath: `Tuturuuu ${isoDate(new Date())}.${kind}`,
-      message: t.exportHint,
-      filters: [{ name: 'Tuturuuu', extensions: [kind] }],
-    });
+    const filePath = await askForPlace(window, kind, t.exportHint);
     if (!filePath) return;
     try {
       const text = kind === 'jsonl' ? mac.exportText() : exportAs[kind](store);
@@ -257,11 +246,7 @@ export class Desk {
   async importCopy(): Promise<void> {
     if (!(await this.#settled()) || (await this.#isClosed())) return;
     const { is } = await this.#options.mac.situation();
-    const { filePaths } = await dialog.showOpenDialog(this.#options.window, {
-      properties: ['openFile'],
-      filters: [{ name: 'Tuturuuu', extensions: ['jsonl'] }],
-    });
-    const [path] = filePaths;
+    const path = await askForCopy(this.#options.window);
     if (!path) return;
     try {
       // Beside a planner that can't open, the copy gets one of its own.

@@ -163,6 +163,8 @@ class Started {
   press = (pattern) => this.#use('press', pattern);
   click = (pattern) => this.#use('click', pattern, 'left');
   menu = (...names) => this.#use('menu', ...names);
+  /** The red button of the window, and whether macOS lets anybody press it. */
+  close = () => said(hands, String(this.pid), 'close').trim();
   /** Whether the app holds the planner's database open. */
   get isOpen() {
     const files = said('lsof', '-a', '-p', String(this.pid), '-Fn');
@@ -352,13 +354,13 @@ async function first() {
   await sleep(1000);
   picture('export');
   run(hands, 'key', RETURN);
-  const exported = () =>
+  const allExported = () =>
     ['', 'Desktop', 'Documents', 'Downloads']
       .map((name) => join(homedir(), name))
       .filter(existsSync)
       .flatMap((path) => readdirSync(path).map((name) => join(path, name)))
-      .find((path) => /\/Tuturuuu [\d-]+\.jsonl$/u.test(path));
-  const file = await until(8, exported);
+      .filter((path) => /\/Tuturuuu [^/]+\.jsonl$/u.test(path));
+  const file = await until(8, () => allExported()[0]);
   check('export 1', Boolean(file) && readFileSync(file, 'utf8').includes(TASK));
   started.press('^OK$');
   await started.quit();
@@ -369,6 +371,33 @@ async function first() {
   check('export 2', started.shows('Anyone who opens this file can read it'));
   picture('early');
   run(hands, 'key', ESCAPE);
+  await started.quit();
+
+  // A file is written only after "Save", also with an older one in its place.
+  if (file) writeFileSync(file, 'older');
+  started = await Started.open();
+  check('export 3', started.shows(`^${TASK}$`));
+  started.menu('File', 'Export a copy…');
+  check('export 4', started.shows('Anyone who opens this file can read it'));
+  await sleep(1000);
+  await started.quit();
+  check('export 5', allExported().join() === file);
+  check('export 6', Boolean(file) && readFileSync(file, 'utf8') === 'older');
+  started = await Started.open();
+  check('export 7', started.shows(`^${TASK}$`));
+  started.menu('File', 'Export a copy…');
+  check('export 8', started.shows('Anyone who opens this file can read it'));
+  const answer = started.close();
+  await sleep(2000);
+  // If macOS doesn't let anybody close it now, that's no PASS, only a note.
+  const isOpen = started.shows(`^${TASK}$`, 1);
+  note(
+    'export, the red button',
+    `${answer}, ${isOpen ? 'NOT TRIED' : 'closed'}`
+  );
+  const isSame =
+    allExported().join() === file && readFileSync(file, 'utf8') === 'older';
+  if (!isOpen || !isSame) check('export 9', isSame);
   await started.quit();
 
   await withArgument();

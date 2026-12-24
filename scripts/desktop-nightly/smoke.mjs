@@ -26,6 +26,7 @@ const ORIGIN = 'https://tuturuuu.com';
 const MESSAGE_URL = 'tuturuuu-app://this-mac/message';
 const COOKIE = 'desktop_smoke';
 const compiled = join(output, 'compiled');
+const download = `smoke-${randomUUID()}.txt`;
 
 async function within(seconds, what, probe) {
   const end = Date.now() + seconds * 1000;
@@ -165,30 +166,41 @@ const storedValue = async (send) =>
     (cookie) => cookie.name === COOKIE
   )?.value;
 
-/** macOS checks a downloaded file on opening only if it carries this mark. */
+const userData =
+  extra.find((word) => word.startsWith('--user-data-dir='))?.slice(16) ??
+  join(homedir(), 'Library/Application Support', DATA_NAME);
+/** The app keeps a download here until the person has pressed "Save". */
+const unsaved = join(userData, 'Unsaved downloads');
+const heldDownloads = async () =>
+  (await readdir(unsaved)).map((name) => join(unsaved, name, 'download'));
+
+/**
+ * macOS checks a downloaded file on opening only if it carries this mark.
+ */
 async function assertQuarantined(send) {
-  const folder = join(output, 'downloads');
-  await mkdir(folder);
-  // The page's own session. The Browser command would set the default one.
-  const answer = await send('Page.setDownloadBehavior', {
-    behavior: 'allow',
-    downloadPath: folder,
-  });
-  if (answer.error) throw new Error(`No downloads: ${answer.error.message}`);
   await send('Runtime.evaluate', {
     expression: `Object.assign(document.createElement('a'), {
-      download: 'smoke.txt',
+      download: '${download}',
       href: URL.createObjectURL(new Blob(['smoke'])),
     }).click()`,
     userGesture: true,
   });
-  await within(20, 'a download carries the quarantine mark', () =>
-    execFileSync(
-      'xattr',
-      ['-p', 'com.apple.quarantine', join(folder, 'smoke.txt')],
-      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }
-    ).trim()
-  );
+  await within(20, 'a download carries the quarantine mark', async () => {
+    const [held] = await heldDownloads();
+    return execFileSync('xattr', ['-p', 'com.apple.quarantine', held], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  });
+}
+
+/** A file is written only after "Save", and nobody pressed it. */
+async function assertNothingSaved() {
+  for (const place of ['', 'Desktop', 'Documents', 'Downloads'])
+    if (existsSync(join(homedir(), place, download)))
+      throw new Error(`Written without "Save": ${place}`);
+  if ((await heldDownloads()).length) throw new Error('A download is left');
+  console.log('PASS a download is written only after "Save"');
 }
 
 /** A call that listens for devices nearby makes macOS ask the person. */
@@ -281,6 +293,7 @@ await session(
   { NODE_COMPILE_CACHE: compiled }
 );
 assertNoCompiledCode();
+await assertNothingSaved();
 await assertDataPlaces();
 console.log('PASS the data keeps its folder and its keychain entry');
 await session('keeps the session after a restart', assertStored);

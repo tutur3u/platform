@@ -23,6 +23,7 @@ import {
   UPDATE_INTERVAL_MS,
 } from './config.ts';
 import { protocolUrlFromArgv, resolveOpenLink } from './deep-link.ts';
+import { clearDownloads, saveDownload } from './downloads.ts';
 import { keepOffLocalNetwork, neverListenForDevices } from './local-network.ts';
 import { createLumen, type Lumen } from './lumen/lumen.ts';
 import { menuTemplate } from './menu.ts';
@@ -205,6 +206,8 @@ function start(): void {
     isWanted: (contents) => appWindow?.isWanted(contents) ?? false,
     inFront: async (contents) => (await appWindow?.inFront(contents)) ?? false,
   });
+  clearDownloads();
+  webSession.on('will-download', saveDownload);
 
   const { thisMac, notes } = (planner ??= openPlanner());
   if (lumen === undefined) lumen = prepareLumen();
