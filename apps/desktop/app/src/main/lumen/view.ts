@@ -6,6 +6,7 @@ import {
   WebContentsView,
 } from 'electron';
 import type { Session } from './engine.ts';
+import { LOOK_STYLE, takeLook } from './look.ts';
 import { LUMEN_STYLE } from './text.ts';
 
 /** Lumen's own. The website's pages run in another session. */
@@ -158,6 +159,8 @@ export function createLumenView(options: {
   maySend = options.maySend;
   isPassing = options.passing;
   let inLumen = false;
+  /** Counts what was asked to show, so that only the last one does. */
+  let turn = 0;
   contents.on('destroyed', () => {
     if (own !== contents) return;
     own = null;
@@ -184,7 +187,8 @@ export function createLumenView(options: {
     if (!inLumen || options.leaves()) event.preventDefault();
   });
   contents.on('dom-ready', () => {
-    if (inLumen) contents.insertCSS(LUMEN_STYLE).catch(() => {});
+    if (inLumen)
+      contents.insertCSS(`${LUMEN_STYLE}\n${LOOK_STYLE}`).catch(() => {});
   });
   contents.on('render-process-gone', () => {
     if (inLumen) options.lost();
@@ -198,13 +202,20 @@ export function createLumenView(options: {
     view,
     passing: options.passing,
     showMessage(url) {
+      turn += 1;
       inLumen = false;
       origin = null;
       message = url;
       // The error would name the address, so nobody gets it.
       void contents.loadURL(url).catch(() => {});
     },
-    async showLumen({ origin: at, secret }) {
+    async showLumen(engine) {
+      const { origin: at, secret } = engine;
+      turn += 1;
+      const mine = turn;
+      await takeLook(engine);
+      // Lumen was closed in the meantime, or a page of the app says why not.
+      if (mine !== turn || contents.isDestroyed()) return false;
       origin = at;
       inLumen = true;
       try {
