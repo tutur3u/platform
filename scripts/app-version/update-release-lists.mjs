@@ -6,7 +6,8 @@
 // A web build refreshes the desktop release before it bundles. A source that
 // cannot be read leaves its committed copy in place, so GitHub never stops a
 // build. Lumen's notes are text for customers, so they change only when someone
-// runs this with --lumen and the commit is reviewed.
+// runs this with --lumen and the commit is reviewed. That adds releases newer
+// than the listed ones; what is already listed was reviewed and stays as it is.
 //   node scripts/app-version/update-release-lists.mjs [--lumen]
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -167,9 +168,15 @@ export async function updateReleaseLists({
   });
   if (withLumen)
     await attempt('Lumen', async () => {
-      const lumen = lumenReleases(await readJson(RELEASES_URL, fetchImpl));
-      if (!lumen.length) throw new Error('No release has notes');
-      products.lumen = lumen;
+      const newest = Math.max(
+        0,
+        ...products.lumen.map(({ publishedAt }) => Date.parse(publishedAt))
+      );
+      const added = lumenReleases(
+        await readJson(RELEASES_URL, fetchImpl)
+      ).filter(({ publishedAt }) => Date.parse(publishedAt) > newest);
+      if (!added.length) throw new Error('No newer release has notes');
+      products.lumen = [...added, ...products.lumen].slice(0, MAX_LUMEN);
     });
   if (updated.length) write('product-releases.json', products);
   return updated;
