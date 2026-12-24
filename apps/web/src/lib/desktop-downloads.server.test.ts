@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
+// These tests cover GitHub and the saved copy; the copy that ships with the
+// website is covered in desktop-release-shipped.test.ts.
+vi.mock('./desktop-release-shipped', () => ({
+  readShippedDesktopRelease: () => null,
+}));
 vi.mock('next/cache', () => ({ cacheLife: vi.fn() }));
 // The catalog rules are tested with no platform held; the hold itself is
 // covered in desktop-download-holds.test.ts.

@@ -1,0 +1,167 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import {
+  lumenReleases,
+  newsPoints,
+  RELEASES_URL,
+  STATUS_URL,
+  updateReleaseLists,
+} from './update-release-lists.mjs';
+
+const status = JSON.parse(
+  readFileSync(
+    new URL(
+      '../../apps/web/src/data/desktop-release-status.json',
+      import.meta.url
+    ),
+    'utf8'
+  )
+);
+const notes = (
+  version,
+  extra = ''
+) => `Lumen for Mac. Get it from https://example.invalid
+
+**New in ${version}**
+- Point ${version}.
+${extra}
+**Coming from an older version?** Read this first.
+- An upgrade step.
+
+**Good to know**
+- A remark.
+
+---
+
+**Mới trong ${version}**
+- Điểm ${version}.
+
+**Nên biết**
+- Một ghi chú.`;
+const lumen = (version, day, patch = {}) => ({
+  tag_name: `lumen-v${version}`,
+  draft: false,
+  prerelease: false,
+  published_at: `2026-12-${day}T00:00:00Z`,
+  body: notes(version),
+  ...patch,
+});
+
+const committed = () => ({
+  'desktop-release-status.json': { build: 1 },
+  'product-releases.json': {
+    desktop: { version: '0.0.1', publishedAt: '2026-12-01T00:00:00Z' },
+    lumen: [{ version: '0.0.1' }],
+  },
+});
+async function update(answers, files = committed(), withLumen = true) {
+  const updated = await updateReleaseLists({
+    withLumen,
+    fetchImpl: async (url, { headers }) => {
+      assert.ok(headers['User-Agent']);
+      const answer = answers[url];
+      if (answer instanceof Error) throw answer;
+      return answer === undefined
+        ? new Response(null, { status: 403 })
+        : Response.json(answer);
+    },
+    read: (name) => structuredClone(files[name]),
+    write: (name, value) => {
+      files[name] = value;
+    },
+  });
+  return { updated, files };
+}
+
+test('lists only the news of a release, in both languages', () => {
+  assert.deepEqual(newsPoints(notes('1.2.0'), 'en'), ['Point 1.2.0.']);
+  assert.deepEqual(newsPoints(notes('1.2.0'), 'vi'), ['Điểm 1.2.0.']);
+  assert.deepEqual(newsPoints(null, 'en'), []);
+});
+
+test('leaves out points with links, code, issue numbers or commits', () => {
+  const technical = [
+    '- See https://example.invalid/x',
+    '- Use `flag`',
+    '- Fixes #123',
+    '- From 2973086f89',
+    '- **scope:** commit title',
+  ].join('\n');
+  assert.deepEqual(newsPoints(notes('1.2.0', technical), 'en'), [
+    'Point 1.2.0.',
+  ]);
+});
+
+test('lists published Lumen releases once, newest first', () => {
+  const repeated = `${notes('1.1.0')}\n**New in 1.0.0**\n- Point 1.0.0.`;
+  const releases = lumenReleases([
+    lumen('1.1.0', 12, { body: repeated }),
+    lumen('1.0.0', 11),
+    lumen('1.2.0', 13, { draft: true }),
+    lumen('1.3.0', 14, { prerelease: true }),
+    lumen('1.4.0', 15, { body: '**New in 1.4.0**\n- English only.' }),
+    lumen('1.5.0', 16, { tag_name: 'lumen-latest' }),
+    lumen('1.6.0', 17, { tag_name: 'platform-v0.73.0' }),
+  ]);
+  assert.deepEqual(
+    releases.map(({ version, notes: { en } }) => [version, en]),
+    [
+      ['1.1.0', ['Point 1.1.0.']],
+      ['1.0.0', ['Point 1.0.0.']],
+    ]
+  );
+});
+
+test('refreshes both lists', async () => {
+  const { updated, files } = await update({
+    [STATUS_URL]: status,
+    [RELEASES_URL]: [lumen('1.0.0', 11)],
+  });
+  assert.deepEqual(updated, ['desktop', 'Lumen']);
+  assert.deepEqual(files['desktop-release-status.json'], status);
+  assert.equal(files['product-releases.json'].desktop.version, status.version);
+  assert.equal(files['product-releases.json'].lumen[0].version, '1.0.0');
+});
+
+test('keeps the committed lists when a source fails or is empty', async () => {
+  for (const answers of [
+    {},
+    { [STATUS_URL]: new Error('timeout'), [RELEASES_URL]: new Error('no') },
+    { [STATUS_URL]: {}, [RELEASES_URL]: [] },
+    { [STATUS_URL]: { ...status, desktopReleases: null }, [RELEASES_URL]: {} },
+  ]) {
+    const { updated, files } = await update(answers);
+    assert.deepEqual(updated, []);
+    assert.deepEqual(files, committed());
+  }
+});
+
+test('refreshes one list when only the other source fails', async () => {
+  const { updated, files } = await update({ [STATUS_URL]: status });
+  assert.deepEqual(updated, ['desktop']);
+  assert.deepEqual(
+    files['product-releases.json'].lumen,
+    committed()['product-releases.json'].lumen
+  );
+});
+
+test('never goes back to an older desktop build', async () => {
+  const files = committed();
+  files['desktop-release-status.json'].build = status.build + 1;
+  const { updated } = await update({ [STATUS_URL]: status }, files);
+  assert.deepEqual(updated, []);
+});
+
+test('changes the Lumen notes only when asked to', async () => {
+  const { updated, files } = await update(
+    { [STATUS_URL]: status, [RELEASES_URL]: [lumen('1.0.0', 11)] },
+    committed(),
+    false
+  );
+  assert.deepEqual(updated, ['desktop']);
+  assert.deepEqual(
+    files['product-releases.json'].lumen,
+    committed()['product-releases.json'].lumen
+  );
+});

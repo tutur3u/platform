@@ -21,6 +21,7 @@ import {
   clearCachedDesktopRelease,
   readCachedDesktopRelease,
 } from './desktop-release-cache.server';
+import { readShippedDesktopRelease } from './desktop-release-shipped';
 
 const RELEASES_API = `https://api.github.com/repos/${DESKTOP_REPOSITORY}/releases`;
 const USER_AGENT = 'Tuturuuu-Desktop-Downloads';
@@ -268,10 +269,32 @@ const samePackages = (first: DesktopRelease, second: DesktopRelease) =>
     )
   );
 
+// A saved package carries the proof it was saved with. The notes in the status
+// are newer, so they alone decide about macOS up to the status tag.
+function restoreRule(
+  statusTag: string | null,
+  complete: boolean,
+  macosListed: boolean
+) {
+  const listedThrough = complete ? statusTag : null;
+  return ({ platform, tag }: DesktopDownload) =>
+    canAdd(tag, listedThrough) &&
+    !(
+      macosListed &&
+      platform === 'macos' &&
+      statusTag &&
+      compareDesktopReleaseTags(tag, statusTag) <= 0
+    );
+}
+
+const statusTagOf = (version?: string, build?: number) =>
+  version && build ? `desktop-v${version}-${build}` : null;
+
 // Saves what the page offers. During an outage, packages saved earlier fill
 // the gaps, except those that may no longer be offered. The combined result is
 // saved until the earlier expiry, so a longer outage offers the same packages
-// and never extends one.
+// and never extends one. Without a saved copy, the copy that ships with this
+// version fills the gaps. It is never saved, so it cannot replace a newer one.
 async function keepDesktopRelease(
   fresh: DesktopRelease | null,
   degraded: boolean,
@@ -293,6 +316,17 @@ async function keepDesktopRelease(
       return { release, expiresAt, fresh };
     }
   }
+  if (degraded && !cached) {
+    const shipped = readShippedDesktopRelease();
+    const downloads = await listings.existing(
+      shipped?.downloads.filter(mayRestore) ?? []
+    );
+    const release = withDownloads(shipped, downloads);
+    if (release) {
+      if (fresh) await cacheDesktopRelease(fresh);
+      return { release: merge(fresh, release) };
+    }
+  }
   if (fresh) await cacheDesktopRelease(fresh);
   // Nothing is offered, so an entry saved earlier must not outlive it.
   else await clearCachedDesktopRelease();
@@ -309,18 +343,9 @@ async function lookupDesktopRelease(
   'use cache';
   // Partial releases and upstream failures both retain the five-minute cadence.
   cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
-  const statusTag = version && build ? `desktop-v${version}-${build}` : null;
+  const statusTag = statusTagOf(version, build);
   const listedThrough = complete ? statusTag : null;
-  // A saved package carries the proof it was saved with. The notes in the
-  // status are newer, so they alone decide about macOS up to its tag.
-  const mayRestore = ({ platform, tag }: DesktopDownload) =>
-    canAdd(tag, listedThrough) &&
-    !(
-      macosListed &&
-      platform === 'macos' &&
-      statusTag &&
-      compareDesktopReleaseTags(tag, statusTag) <= 0
-    );
+  const mayRestore = restoreRule(statusTag, complete, macosListed);
   const listings = releaseListings();
   if (manifest || listedThrough) {
     const { release, degraded } = await refreshDesktopManifest(
@@ -398,5 +423,41 @@ export async function getDesktopRelease(
     expiresAt !== undefined && expiresAt <= Date.now()
       ? (fresh ?? null)
       : release
+  );
+}
+
+const CACHE_READ_MS = 200;
+
+/**
+ * The packages to offer when GitHub does not answer in time: those the status
+ * lists, then those saved earlier or shipped with this version. It asks
+ * nothing of GitHub and applies the same rules as an outage.
+ */
+export async function getSavedDesktopRelease(
+  version?: string,
+  build?: number,
+  manifest?: DesktopRelease,
+  complete = false,
+  macosListed = false
+): Promise<DesktopRelease | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const cached = await Promise.race([
+    readCachedDesktopRelease(),
+    new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), CACHE_READ_MS);
+    }),
+  ]);
+  clearTimeout(timer);
+  const saved = cached?.release ?? readShippedDesktopRelease();
+  const mayRestore = restoreRule(
+    statusTagOf(version, build),
+    complete,
+    macosListed
+  );
+  return withholdDesktopDownloads(
+    merge(
+      manifest ?? null,
+      withDownloads(saved, saved?.downloads.filter(mayRestore) ?? [])
+    )
   );
 }

@@ -1,0 +1,45 @@
+import shipped from '@/data/product-releases.json';
+
+/**
+ * The product releases a visitor can install, for the changelog.
+ *
+ * The list ships with the website (see
+ * scripts/app-version/update-release-lists.mjs), so a visit never waits for
+ * GitHub. Only apps that people download are listed. Package releases stay on
+ * GitHub, because their notes are commit titles.
+ */
+
+interface Release {
+  version: string;
+  publishedAt: string;
+}
+
+export interface ProductReleaseList {
+  desktop: Release | null;
+  lumen: (Release & { notes: { en: string[]; vi: string[] } })[];
+}
+
+export interface ProductRelease extends Release {
+  product: 'desktop' | 'lumen';
+  /** Empty when nobody has written notes for customers. */
+  notes: string[];
+}
+
+/** Every listed release in the visitor's language, newest first. */
+export function getProductReleases(
+  locale: string,
+  { desktop, lumen }: ProductReleaseList = shipped
+): ProductRelease[] {
+  const language = locale === 'vi' ? 'vi' : 'en';
+  return [
+    ...lumen.map(({ notes, version, publishedAt }) => ({
+      product: 'lumen' as const,
+      version,
+      publishedAt,
+      notes: notes[language],
+    })),
+    ...(desktop
+      ? [{ ...desktop, product: 'desktop' as const, notes: [] }]
+      : []),
+  ].sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+}

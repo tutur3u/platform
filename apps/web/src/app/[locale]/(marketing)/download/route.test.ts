@@ -19,6 +19,11 @@ const data = vi.hoisted(() => ({
   status: vi.fn(),
   mobile: vi.fn(),
   desktop: vi.fn(),
+  saved: vi.fn(),
+  background: vi.fn(),
+}));
+vi.mock('@opennextjs/cloudflare/cloudflare-context', () => ({
+  getCloudflareContext: () => ({ ctx: { waitUntil: data.background } }),
 }));
 vi.mock('@/lib/app-release-status.server', () => ({
   getBetaReleaseStatuses: data.status,
@@ -28,6 +33,7 @@ vi.mock('@/lib/mobile-store-listings.server', () => ({
 }));
 vi.mock('@/lib/desktop-downloads.server', () => ({
   getDesktopRelease: data.desktop,
+  getSavedDesktopRelease: data.saved,
 }));
 
 import { GET } from './route';
@@ -379,6 +385,68 @@ describe('platform choice', () => {
       ).not.toBeNull();
     }
   );
+});
+
+describe('when release data does not arrive in time', () => {
+  const never = new Promise<never>(() => undefined);
+  const saved = async () => {
+    data.saved.mockResolvedValue(await data.desktop());
+  };
+
+  it.each(['en', 'vi'] as const)(
+    'answers in %s within a second and a half from the saved packages',
+    async (locale) => {
+      await saved();
+      for (const read of [data.status, data.mobile, data.desktop])
+        read.mockReturnValue(never);
+      const started = performance.now();
+      const { hrefs, document } = await open(locale);
+      expect(performance.now() - started).toBeLessThan(1500);
+      expect(hrefs('main a')).toEqual(
+        expect.arrayContaining([
+          packageUrl('macos'),
+          packageUrl('windows'),
+          packageUrl('linux'),
+        ])
+      );
+      expect(document.querySelector('footer')).not.toBeNull();
+      expect(data.background).toHaveBeenCalledOnce();
+    }
+  );
+
+  it('gives the saved packages the status it did read', async () => {
+    await saved();
+    const desktopRelease = await data.saved();
+    data.status.mockResolvedValue({
+      ios: null,
+      android: null,
+      desktop: {
+        version: '0.27.59',
+        build: 1000041,
+        note: null,
+        desktopRelease,
+        desktopComplete: true,
+        macosListed: true,
+      },
+    });
+    data.desktop.mockReturnValue(never);
+    await open('en');
+    expect(data.saved).toHaveBeenLastCalledWith(
+      '0.27.59',
+      1000041,
+      desktopRelease,
+      true,
+      true
+    );
+  });
+
+  it('does not use them when the answer is that nothing is offered', async () => {
+    await saved();
+    data.desktop.mockResolvedValue(null);
+    const { hrefs } = await open('en');
+    expect(hrefs('main a').join()).not.toContain('/download/desktop-v');
+    expect(data.saved).not.toHaveBeenCalled();
+  });
 });
 
 it('serves only its two languages at a public path', async () => {

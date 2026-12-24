@@ -4,7 +4,6 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { SectionEyebrow } from '@/components/landing/shared/section-shell';
 import { ActionLink } from '@/components/marketing/action-link';
 import { PageHero } from '@/components/marketing/page-hero';
-import { StatStrip } from '@/components/marketing/stat-strip';
 import { createLocalizedMarketingMetadata } from '@/lib/seo/marketing-metadata';
 import {
   type CategoryLabels,
@@ -14,26 +13,14 @@ import {
 } from './components/changelog-data';
 import {
   type ChangelogCopy,
-  ChangelogEmpty,
   LatestRelease,
   ReleaseTimeline,
 } from './components/changelog-sections';
+import { getProductReleases } from './components/product-releases';
 import {
-  type ChangeType,
-  changeTypes,
-  getReleaseFeed,
-} from './components/github-releases';
-import type { ReleaseFeedLabels } from './components/release-feed';
-import type { ReleaseFilterLabels } from './components/release-filters';
-import {
-  packageFacets,
-  parseQuery,
-  type RawSearchParams,
-  type ReleaseSort,
-  SORTS,
-  typeFacets,
-} from './components/release-query';
-import { ReleasesSection } from './components/releases-section';
+  type ProductReleasesCopy,
+  ProductReleasesSection,
+} from './components/product-releases-section';
 
 export const generateMetadata = createLocalizedMarketingMetadata({
   namespace: 'marketingSeo.changelog',
@@ -41,40 +28,22 @@ export const generateMetadata = createLocalizedMarketingMetadata({
 });
 
 /**
- * The changelog: curated product updates, then the full platform release feed.
+ * The changelog: written product updates, then the newest versions of the apps
+ * people install.
  *
- * Two sources, deliberately kept apart rather than merged. The curated entries
- * are authored in the infrastructure CMS and are the human account of what
- * shipped. The release feed is read from GitHub, where Release Please cuts one
- * release per package per train — hundreds of entries that would bury the
- * editorial ones if they shared a list, but which are exactly what you want
- * when the question is "when did that fix land in `tasks`".
- *
- * The GitHub response is cached for an hour and filtered on the server, so a
- * visitor costs no GitHub quota and receives one page of results.
+ * The written entries come from the infrastructure CMS. The versions come from
+ * a list that ships with the website, so no visit calls GitHub. A part without
+ * content is left out, because an empty box tells a visitor nothing.
  */
-export default async function ChangelogPage({
-  searchParams,
-}: {
-  searchParams: Promise<RawSearchParams>;
-}) {
+export default async function ChangelogPage() {
   const t = await getTranslations('changelog-page');
   const locale = await getLocale();
-  const params = await searchParams;
-  const query = parseQuery(params);
-
-  const [entries, feed] = await Promise.all([
-    getChangelogs(),
-    getReleaseFeed(),
-  ]);
+  const entries = await getChangelogs();
+  const releases = getProductReleases(locale);
 
   const categoryLabels: CategoryLabels = Object.fromEntries(
     categoryKeys.map((key) => [key, t(`categories.${key}`)])
   );
-
-  const typeLabels = Object.fromEntries(
-    changeTypes.map((type) => [type, t(`type_${type}`)])
-  ) as Record<ChangeType, string>;
 
   const copy: ChangelogCopy = {
     categoryLabels,
@@ -87,57 +56,17 @@ export default async function ChangelogPage({
   const [latest, ...earlier] = entries;
   const earlierMonths = groupByMonth(earlier, locale);
 
-  const facets = typeFacets(feed.releases);
-  const countFor = (type: ChangeType) =>
-    facets.find((facet) => facet.value === type)?.count ?? 0;
-
-  const stats = [
-    {
-      value: String(feed.releases.length),
-      label: t('stat_releases'),
-      tone: 'purple' as const,
-    },
-    {
-      value: String(packageFacets(feed.releases).length),
-      label: t('stat_packages'),
-      tone: 'blue' as const,
-    },
-    {
-      value: String(countFor('features')),
-      label: t('stat_features'),
-      tone: 'green' as const,
-    },
-    {
-      value: String(countFor('fixes')),
-      label: t('stat_fixes'),
-      tone: 'orange' as const,
-    },
-  ];
-
-  const filterLabels: ReleaseFilterLabels = {
-    allPackages: t('all_packages'),
-    packageLabel: t('package_label'),
-    reset: t('reset_filters'),
-    searchLabel: t('search_label'),
-    searchPlaceholder: t('search_placeholder'),
-    sortLabel: t('sort_label'),
-    sortOptions: Object.fromEntries(
-      SORTS.map((sort) => [sort, t(`sort_${sort}`)])
-    ) as Record<ReleaseSort, string>,
-    typeLabels,
-    typesLabel: t('types_label'),
-  };
-
-  const feedLabels: ReleaseFeedLabels = {
-    changes: t('changes'),
+  const releasesCopy: ProductReleasesCopy = {
+    description: t('releases_description'),
+    download: t('download'),
+    eyebrow: t('releases_eyebrow'),
     locale,
     more: (count: number) => t('more_changes', { count }),
-    noResults: t('no_results'),
-    noResultsDescription: t('no_results_description'),
-    typeLabels,
-    unavailable: t('releases_unavailable'),
-    unavailableDescription: t('releases_unavailable_description'),
-    viewOnGithub: t('view_on_github'),
+    products: {
+      desktop: { name: t('desktop_name'), summary: t('desktop_summary') },
+      lumen: { name: t('lumen_name') },
+    },
+    title: t('releases_title'),
   };
 
   return (
@@ -146,16 +75,14 @@ export default async function ChangelogPage({
         accent="purple"
         actions={
           <>
-            <ActionLink href="#releases">
-              {t('browse_releases')}
-              <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
-            </ActionLink>
-            <ActionLink
-              external
-              href="https://github.com/tutur3u/platform/releases"
-              variant="ghost"
-            >
-              {t('cta_button')}
+            {releases.length > 0 ? (
+              <ActionLink href="#releases">
+                {t('browse_releases')}
+                <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
+              </ActionLink>
+            ) : null}
+            <ActionLink href="/download" variant="ghost">
+              {t('download_apps')}
             </ActionLink>
           </>
         }
@@ -164,11 +91,7 @@ export default async function ChangelogPage({
         eyebrowIcon={Megaphone}
         highlight="Tuturuuu"
         title={t('hero_title')}
-      >
-        {feed.ok && feed.releases.length > 0 ? (
-          <StatStrip stats={stats} />
-        ) : null}
-      </PageHero>
+      />
 
       {latest ? (
         <LatestRelease
@@ -184,29 +107,7 @@ export default async function ChangelogPage({
         groups={earlierMonths}
       />
 
-      {entries.length === 0 ? (
-        <ChangelogEmpty
-          description={t('no_updates_description')}
-          title={t('no_updates')}
-        />
-      ) : null}
-
-      <ReleasesSection
-        eyebrow={t('releases_eyebrow')}
-        feed={feed}
-        feedLabels={feedLabels}
-        filterLabels={filterLabels}
-        paginationLabels={{
-          next: t('pagination_next'),
-          pageOf: ({ page, total }) => t('pagination_page', { page, total }),
-          previous: t('pagination_previous'),
-        }}
-        query={query}
-        resultsLabel={(count: number) => t('results_count', { count })}
-        subtitle={t('releases_description')}
-        title={t('releases_title')}
-        truncatedNote={feed.truncated ? t('truncated_note') : null}
-      />
+      <ProductReleasesSection copy={releasesCopy} releases={releases} />
 
       <section className="relative px-4 pb-24 sm:px-6 lg:px-8">
         <div className="relative mx-auto w-full max-w-6xl overflow-hidden rounded-3xl border border-foreground/10 bg-gradient-to-b from-foreground/[0.045] to-transparent px-6 py-14 text-center sm:px-10">

@@ -1,15 +1,23 @@
+import { getCloudflareContext } from '@opennextjs/cloudflare/cloudflare-context';
 import { connection } from 'next/server';
 import {
   type BetaReleaseStatuses,
   knownStatus,
 } from '@/lib/app-release-status';
 import { getBetaReleaseStatuses } from '@/lib/app-release-status.server';
-import { getDesktopRelease } from '@/lib/desktop-downloads.server';
+import {
+  getDesktopRelease,
+  getSavedDesktopRelease,
+} from '@/lib/desktop-downloads.server';
 import {
   detectDesktopArchitecture,
   detectPlatform,
 } from '@/lib/download-platform';
-import { getMobileStoreListings } from '@/lib/mobile-store-listings.server';
+import { resolveMobileChannels } from '@/lib/mobile-store-listings';
+import {
+  getMobileStoreListings,
+  type MobileStoreListings,
+} from '@/lib/mobile-store-listings.server';
 import { buildDownloadOptions } from './build-download-options';
 import { downloadCopy } from './copy';
 import { frame } from './document';
@@ -26,30 +34,73 @@ async function settle<T>(read: Promise<T>, fallback: T) {
   }
 }
 
-async function readReleases() {
-  const [mobile, betaStatus] = await Promise.all([
-    settle(getMobileStoreListings(), {
-      ios: { store: null, betaUrl: null },
-      android: { store: null, betaUrl: null },
-    }),
-    settle<BetaReleaseStatuses>(getBetaReleaseStatuses(), {
-      ios: 'unknown',
-      android: 'unknown',
-      desktop: 'unknown',
-    }),
-  ]);
+type Releases = {
+  mobile: MobileStoreListings;
+  betaStatus: BetaReleaseStatuses;
+};
+
+const desktopArguments = ({ betaStatus }: Releases) => {
   const status = knownStatus(betaStatus.desktop);
-  const desktop = await settle(
-    getDesktopRelease(
-      status?.version,
-      status?.build,
-      status?.desktopRelease,
-      status?.desktopComplete,
-      status?.macosListed
-    ),
-    null
-  );
-  return { mobile, betaStatus, desktop };
+  return [
+    status?.version,
+    status?.build,
+    status?.desktopRelease,
+    status?.desktopComplete,
+    status?.macosListed,
+  ] as const;
+};
+
+// How long the page waits for release data. After that it shows what it has,
+// and the reads go on for the next visitors.
+const WAIT_MS = 1200;
+
+/** Keeps the Worker alive for a read the response does not wait for. */
+function finishInBackground(task: Promise<unknown>) {
+  try {
+    getCloudflareContext().ctx.waitUntil(task);
+  } catch {
+    // Outside a Worker, the server process outlives the request.
+  }
+}
+
+async function readReleases() {
+  // Holds each answer as it arrives.
+  const known: Releases = {
+    mobile: {
+      ios: resolveMobileChannels('ios', {}),
+      android: resolveMobileChannels('android', {}),
+    },
+    betaStatus: { ios: 'unknown', android: 'unknown', desktop: 'unknown' },
+  };
+  const reads = (async () => {
+    await Promise.all([
+      settle(getMobileStoreListings(), known.mobile).then((mobile) => {
+        known.mobile = mobile;
+      }),
+      settle(getBetaReleaseStatuses(), known.betaStatus).then((betaStatus) => {
+        known.betaStatus = betaStatus;
+      }),
+    ]);
+    return {
+      desktop: await settle(
+        getDesktopRelease(...desktopArguments(known)),
+        null
+      ),
+    };
+  })();
+  finishInBackground(reads);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), WAIT_MS);
+  });
+  const answer = await Promise.race([reads, late]);
+  clearTimeout(timer);
+  // One set of answers for the whole page, whatever arrives from here on.
+  const now = { ...known };
+  const desktop = answer
+    ? answer.desktop
+    : await settle(getSavedDesktopRelease(...desktopArguments(now)), null);
+  return { ...now, desktop };
 }
 
 // Chromium leaves the processor out of its user agent. Asking for it lets

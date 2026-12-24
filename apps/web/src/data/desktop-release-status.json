@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "platform": "desktop",
+  "channel": "beta",
+  "store": "github-release",
+  "version": "0.27.59",
+  "build": 1000041,
+  "label": "0.27.59 (build 1000041)",
+  "sha": "2973086f8915dd519a3bb0fcf822e107bbcd7719",
+  "publishedAt": "2026-12-15T22:26:15.464Z",
+  "desktopRelease": {
+    "tag_name": "desktop-v0.27.59-1000041",
+    "draft": false,
+    "prerelease": true,
+    "html_url": "https://github.com/tutur3u/platform/releases/tag/desktop-v0.27.59-1000041",
+    "body": "<!-- tuturuuu-desktop-macos-installed {\"tag\":\"desktop-v0.27.59-1000041\",\"sha256\":\"abfd2c210ed1e2663515eeb184ecc78e38f3e443bed894612ad3e7d6d2c28063\"} -->",
+    "assets": [
+      {
+        "name": "Tuturuuu-macos-universal.dmg",
+        "state": "uploaded",
+        "browser_download_url": "https://github.com/tutur3u/platform/releases/download/desktop-v0.27.59-1000041/Tuturuuu-macos-universal.dmg",
+        "size": 95909911,
+        "digest": "sha256:abfd2c210ed1e2663515eeb184ecc78e38f3e443bed894612ad3e7d6d2c28063"
+      }
+    ]
+  },
+  "desktopReleases": [
+    {
+      "tag_name": "desktop-v0.27.58-1000040",
+      "draft": false,
+      "prerelease": true,
+      "html_url": "https://github.com/tutur3u/platform/releases/tag/desktop-v0.27.58-1000040",
+      "body": "",
+      "assets": [
+        {
+          "name": "Tuturuuu-linux-x64.deb",
+          "state": "uploaded",
+          "browser_download_url": "https://github.com/tutur3u/platform/releases/download/desktop-v0.27.58-1000040/Tuturuuu-linux-x64.deb",
+          "size": 56865522,
+          "digest": "sha256:67c2707b164bf55bc0454a76c8e0301c8eef5f66c87ce51b789c4e4e73a27567"
+        },
+        {
+          "name": "Tuturuuu-macos-universal.dmg",
+          "state": "uploaded",
+          "browser_download_url": "https://github.com/tutur3u/platform/releases/download/desktop-v0.27.58-1000040/Tuturuuu-macos-universal.dmg",
+          "size": 95523443,
+          "digest": "sha256:77c7155f6cb846e6d13c4ecab6c5976c01bb593dfaf12bc146c6418fe4c3dc7a"
+        }
+      ]
+    },
+    {
+      "tag_name": "desktop-v0.27.58-1000039",
+      "draft": false,
+      "prerelease": true,
+      "html_url": "https://github.com/tutur3u/platform/releases/tag/desktop-v0.27.58-1000039",
+      "body": "- Windows packages are UNSIGNED for now.",
+      "assets": [
+        {
+          "name": "Tuturuuu-linux-x64.deb",
+          "state": "uploaded",
+          "browser_download_url": "https://github.com/tutur3u/platform/releases/download/desktop-v0.27.58-1000039/Tuturuuu-linux-x64.deb",
+          "size": 56863484,
+          "digest": "sha256:34519f3cb1eb662a84ccbd40448206733ba31bde251fe12fdc91396715168f02"
+        },
+        {
+          "name": "Tuturuuu-macos-universal.dmg",
+          "state": "uploaded",
+          "browser_download_url": "https://github.com/tutur3u/platform/releases/download/desktop-v0.27.58-1000039/Tuturuuu-macos-universal.dmg",
+          "size": 94861993,
+          "digest": "sha256:6113f6c3aa0abf4457a1299244d8aa9333d04e35b34843dab5dd722741faea97"
+        },
+        {
+          "name": "Tuturuuu-windows-x64-setup.exe",
+          "state": "uploaded",
+          "browser_download_url": "https://github.com/tutur3u/platform/releases/download/desktop-v0.27.58-1000039/Tuturuuu-windows-x64-setup.exe",
+          "size": 29345364,
+          "digest": "sha256:48a194aaa81eb27bc0f03e69f844ecd3d20e874761058ea6782ac88b35ac2d5f"
+        }
+      ]
+    }
+  ]
+}

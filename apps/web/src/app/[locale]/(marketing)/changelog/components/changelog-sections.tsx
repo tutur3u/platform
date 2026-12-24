@@ -1,4 +1,4 @@
-import { ArrowRight, Megaphone } from '@tuturuuu/icons/lucide';
+import { ArrowRight } from '@tuturuuu/icons/lucide';
 import { cn } from '@tuturuuu/utils/format';
 import { SectionEyebrow } from '@/components/landing/shared/section-shell';
 import { CategoryChip, CoverArt, VersionPlate } from './changelog-chrome';
@@ -247,31 +247,5 @@ function TimelineRow({
         </a>
       </div>
     </article>
-  );
-}
-
-export function ChangelogEmpty({
-  description,
-  title,
-}: {
-  description: string;
-  title: string;
-}) {
-  return (
-    <section className="relative px-4 py-20 sm:px-6 lg:px-8">
-      <div className="relative mx-auto w-full max-w-2xl overflow-hidden rounded-3xl border border-foreground/10 bg-gradient-to-b from-foreground/[0.045] to-transparent px-6 py-16 text-center">
-        <span
-          aria-hidden
-          className="pointer-events-none absolute inset-x-16 top-0 h-px bg-gradient-to-r from-transparent via-foreground/20 to-transparent"
-        />
-        <Megaphone className="mx-auto h-8 w-8 text-foreground/25" />
-        <h2 className="mt-6 font-display font-semibold text-2xl tracking-[-0.02em]">
-          {title}
-        </h2>
-        <p className="mx-auto mt-3 max-w-md text-balance text-foreground/50 leading-relaxed">
-          {description}
-        </p>
-      </div>
-    </section>
   );
 }

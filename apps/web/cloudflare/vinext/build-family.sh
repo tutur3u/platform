@@ -66,6 +66,10 @@ export NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS
 echo "Active app mounts: $NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS"
 
 cd "$repo_dir"
+# The desktop release that ships with /download and /changelog. If it cannot be
+# refreshed, its committed copy stays.
+node scripts/app-version/update-release-lists.mjs ||
+  echo "The desktop release was not refreshed; building with the committed copy." >&2
 npm pkg set "overrides.react=$react_version" "overrides.react-dom=$react_version"
 bun add -d "react@$react_version" "react-dom@$react_version"
 (cd "$app_dir" && bun add -d "react-server-dom-webpack@$react_version")

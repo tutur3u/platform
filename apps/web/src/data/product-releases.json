@@ -1,0 +1,44 @@
+{
+  "desktop": {
+    "version": "0.27.59",
+    "publishedAt": "2026-12-15T22:26:15.464Z"
+  },
+  "lumen": [
+    {
+      "version": "0.6.2",
+      "publishedAt": "2026-12-23T23:20:59Z",
+      "notes": {
+        "en": [
+          "With a model from OpenAI, Anthropic or Google, the first question of a chat reads more of your matching records."
+        ],
+        "vi": [
+          "Với mô hình của OpenAI, Anthropic hoặc Google, câu hỏi đầu tiên của cuộc trò chuyện đọc nhiều bản ghi phù hợp hơn."
+        ]
+      }
+    },
+    {
+      "version": "0.6.1",
+      "publishedAt": "2026-12-23T21:30:50Z",
+      "notes": {
+        "en": [
+          "Add several folders and zip files at once. Each has a page that shows what was found, read and left out, and why. You can undo a whole import.",
+          "CSV and Excel files open as tables you can filter and sort. PowerPoint files are read too.",
+          "The question box on Home opens a large chat. Paste or drop pictures and files into it; a line says who gets them before you send.",
+          "You can type while a chat still opens. The words land in its question box.",
+          "Say what changed, and the chat offers a card with the exact change. Nothing is saved until you press Save, and you can undo it.",
+          "On a Mac, the speaker button reads a message aloud with a voice of your Mac.",
+          "In each project, cloud models that work in the background stop at about $1 a day. You can change or remove this limit."
+        ],
+        "vi": [
+          "Thêm nhiều thư mục và tệp zip cùng lúc. Mỗi mục có một trang cho biết đã tìm thấy gì, đọc gì, bỏ qua gì và vì sao. Bạn có thể hoàn tác cả lần nhập.",
+          "Tệp CSV và Excel mở thành bảng có thể lọc và sắp xếp. Tệp PowerPoint cũng được đọc.",
+          "Ô câu hỏi ở Trang chủ mở khung trò chuyện lớn. Bạn có thể dán hoặc thả ảnh và tệp vào đó; một dòng chữ cho biết ai sẽ nhận trước khi bạn gửi.",
+          "Bạn có thể gõ ngay khi cuộc trò chuyện còn đang mở. Chữ sẽ vào đúng ô câu hỏi.",
+          "Nói điều đã thay đổi, cuộc trò chuyện sẽ đưa ra một thẻ ghi rõ thay đổi đó. Chỉ khi bạn bấm Lưu thì mới lưu, và bạn có thể hoàn tác.",
+          "Trên máy Mac, nút loa đọc tin nhắn thành tiếng bằng giọng đọc của máy.",
+          "Trong mỗi dự án, mô hình đám mây chạy nền sẽ dừng khi hết khoảng 1 USD mỗi ngày. Bạn có thể đổi hoặc bỏ giới hạn này."
+        ]
+      }
+    }
+  ]
+}
