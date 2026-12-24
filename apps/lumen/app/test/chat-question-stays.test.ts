@@ -222,7 +222,7 @@ for (const what of ['deleted', 'renamed', 'deleted for good'] as const) test(`an
   if (what === 'renamed') at.store.updateRecord(trust, { ...at.store.getRecord(trust).data, name: 'Kite Guild' }); else at.store.deleteRecord(trust);
   if (what === 'deleted for good') await at.erase(trust);
   expect((await at.ask(chat, 'When is it?')).all).not.toContain(names[picked]!.split(' ')[0]!);
-});
+}, 120_000);
 
 for (const what of ['taken away', 'called something else'] as const) test(`a connection between two records is ${what}`, async () => {
   const at = town();

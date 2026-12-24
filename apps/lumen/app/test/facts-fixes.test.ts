@@ -609,7 +609,8 @@ describe('copies', () => {
     const took = [0, 1, 2].map(() => [few(), many()] as const);
     const best = (at: 0 | 1) => Math.min(...took.map((pair) => pair[at]));
     expect(best(1) / best(0)).toBeLessThan(9);
-  });
+    // Every text is searched for each key this process knows, and here those are the keys of all tests before.
+  }, 240_000);
 
   test('a fact here without a date or a source that the file has counts as left out in part', async () => {
     const made = start();

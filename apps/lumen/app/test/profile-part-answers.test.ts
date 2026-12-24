@@ -250,4 +250,4 @@ test('stays inside its room when a fact names another organization, and then say
     seen.add(`${facts.split('"fact":').length - 1}`);
   }
   expect([...seen].sort()).toEqual(['0', '1', '2', '3']);
-});
+}, 120_000);

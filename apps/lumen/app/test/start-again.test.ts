@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { openApp } from '../src/app';
 import { checkout, readInstance, withUpgradeLock } from '../src/cli-instance';
 import { memoryKeychain, temporaryHome } from './helpers';
-import { cli, end, until } from './start-helpers';
+import { cli, end, START, until } from './start-helpers';
 
 const unix = test.skipIf(process.platform === 'win32');
 
@@ -14,18 +14,18 @@ unix('quitting while Lumen starts does not block every later start', async () =>
   try {
     const first = cli(home);
     const lock = join(home, 'lumen.instance.lock');
-    expect(await until(() => existsSync(lock), 20_000)).toBe(true);
+    expect(await until(() => existsSync(lock), START)).toBe(true);
     // What desktop/guardian.cjs sends when the person quits.
     first.kill('SIGTERM');
     await first.exited;
     const second = cli(home);
     try {
-      const started = await until(() => { try { return second.exitCode !== null || readInstance(home)?.pid === second.pid; } catch { return false; } }, 20_000)
+      const started = await until(() => { try { return second.exitCode !== null || readInstance(home)?.pid === second.pid; } catch { return false; } }, START)
         && second.exitCode === null;
       expect(started).toBe(true);
     } finally { await end(second); }
   } finally { cleanup(); }
-}, 60_000);
+}, 3 * START);
 
 unix('a process number that now belongs to the system does not block the start', async () => {
   const { home, cleanup } = temporaryHome();
@@ -38,12 +38,12 @@ unix('a process number that now belongs to the system does not block the start',
     writeFileSync(join(home, 'lumen.pid'), JSON.stringify({ pid: system, port: 50_123, open: false, startedAt: '2026-12-01T00:00:00.000Z' }), { mode: 0o600 });
     const child = cli(home);
     try {
-      const started = await until(() => { try { return child.exitCode !== null || readInstance(home)?.pid === child.pid; } catch { return false; } }, 20_000)
+      const started = await until(() => { try { return child.exitCode !== null || readInstance(home)?.pid === child.pid; } catch { return false; } }, START)
         && child.exitCode === null;
       expect(started).toBe(true);
     } finally { await end(child); }
   } finally { cleanup(); }
-}, 60_000);
+}, 2 * START);
 
 unix('stopping an update does not block every later update', async () => {
   const { home, cleanup } = temporaryHome();

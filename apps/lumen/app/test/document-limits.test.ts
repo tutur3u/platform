@@ -12,7 +12,7 @@ import { tokenPath } from '../src/paths';
 import { memoryKeychain, temporaryHome } from './helpers';
 import { workbook } from './office-files';
 import { type OwnProcess, recorded, signalOwn } from './own-processes';
-import { cli, end, until } from './start-helpers';
+import { cli, end, START, until } from './start-helpers';
 
 const unix = test.skipIf(process.platform === 'win32');
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -54,7 +54,7 @@ unix('a spreadsheet in a connected folder does not stop Lumen from answering, at
       for (let start = 1; start <= starts; start += 1) {
         const child = cli(home);
         try {
-          const ready = await until(() => { try { return child.exitCode !== null || readInstance(home)?.pid === child.pid; } catch { return false; } }, 20_000) && child.exitCode === null;
+          const ready = await until(() => { try { return child.exitCode !== null || readInstance(home)?.pid === child.pid; } catch { return false; } }, START) && child.exitCode === null;
           // The first look at connected folders comes 1.5 seconds after the data is opened.
           if (ready) await Bun.sleep(3_000);
           const answered = ready && await fetch(`http://127.0.0.1:${readInstance(home)!.port}/`, { signal: AbortSignal.timeout(3_000) }).then((response) => response.ok, () => false);
@@ -71,7 +71,7 @@ unix('a spreadsheet in a connected folder does not stop Lumen from answering, at
   // The same workbook with a small rule: Lumen starts and answers.
   expect(await answers('A1:A9', 1)).toEqual([true]);
   expect(await answers('A1:Z1048576', 2)).toEqual([true, true]);
-}, 120_000);
+}, 4 * START);
 
 test('names and rules over whole sheets are left out, and the cells are still read', async () => {
   const names = '<definedNames><definedName name="all">Costs!$A$1:$XFD$1048576</definedName></definedNames>';
@@ -122,7 +122,7 @@ unix.each(['SIGTERM', 'SIGKILL'] as const)('a file still being read does not out
   let pid = 0;
   let own: OwnProcess | undefined;
   try {
-    expect(await until(() => instance()?.pid === child.pid, 30_000)).toBe(true);
+    expect(await until(() => instance()?.pid === child.pid, START)).toBe(true);
     void fetch(`http://127.0.0.1:${instance()!.port}/api/mind/files`, {
       method: 'POST', headers: { 'x-lumen-token': readFileSync(tokenPath(home), 'utf8').trim(), 'content-type': 'application/json' },
       body: JSON.stringify({ name: 'tides.xlsx', data: endless().toString('base64') }),
@@ -140,7 +140,7 @@ unix.each(['SIGTERM', 'SIGKILL'] as const)('a file still being read does not out
     if (own) signalOwn(own, 'SIGKILL');
     cleanup();
   }
-}, 90_000);
+}, 2 * START);
 
 test('PDF, Word and web files that are not what they say are refused, and give nothing of Lumen away', async () => {
   for (const type of ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', XLSX]) {

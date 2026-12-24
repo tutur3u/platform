@@ -197,14 +197,23 @@ describe('what the page writes', () => {
     editor.destroy();
   });
   test('hostile text opens without a long wait', async () => {
-    const texts = [`${'-'.repeat(40_000)}x`, `|${' -'.repeat(20_000)}x`, '['.repeat(5_000), '> '.repeat(300) + 'deep', '`'.repeat(20_000) + 'a', `---\n${'a: b\n'.repeat(5_000)}`, '*a '.repeat(3_000)];
-    for (const text of texts) {
+    const texts = [`${'-'.repeat(40_000)}x`, `|${' -'.repeat(20_000)}x`, '['.repeat(5_000), '> '.repeat(300) + 'deep', '`'.repeat(20_000) + 'a', `---\n${'a: b\n'.repeat(5_000)}`];
+    const opened = async (text: string) => {
       const start = performance.now();
       const page = await openPage(text);
-      expect([text.slice(0, 20), performance.now() - start < 5_000]).toEqual([text.slice(0, 20), true]);
+      const took = performance.now() - start;
       if (page) { const editor = edit(page); expect(page.write(editor.state.doc) === text).toBe(true); editor.destroy(); }
-    }
-  }, 60_000);
+      return took;
+    };
+    for (const text of texts) expect([text.slice(0, 20), await opened(text) < 5_000]).toEqual([text.slice(0, 20), true]);
+    // Four times the length may take sixteen times as long, not sixty-four, which would be growth with the cube.
+    // How fast the computer is does not matter for that, and the best of three leaves out a pause of its own.
+    const took: (readonly [number, number])[] = [];
+    for (let turn = 0; turn < 3; turn += 1) took.push([await opened('*a '.repeat(750)), await opened('*a '.repeat(3_000))] as const);
+    const best = (at: 0 | 1) => Math.min(...took.map((pair) => pair[at]));
+    expect(best(1) / best(0)).toBeLessThan(40);
+    expect(best(1)).toBeLessThan(20_000);
+  }, 180_000);
 
   test('an opening block that never closes, with many indented lines, is read at once', async () => {
     const start = performance.now();

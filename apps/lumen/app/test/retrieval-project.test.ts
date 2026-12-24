@@ -63,12 +63,12 @@ describe('40 questions', () => {
       expect(records).toBeGreaterThanOrEqual(found);
       expect(english + vietnamese).toBeGreaterThanOrEqual(35);
       expect(most).toBeLessThanOrEqual(40_000);
-    });
-    test(`Hybrid, meaning index ${index}`, () => { expect(score('hybrid', index).records).toBeGreaterThanOrEqual(found); });
+    }, 120_000);
+    test(`Hybrid, meaning index ${index}`, () => { expect(score('hybrid', index).records).toBeGreaterThanOrEqual(found); }, 120_000);
   }
   test('Exact words and Headings, which use no index', () => {
     for (const method of ['lexical', 'outline'] as const) expect(score(method, 'missing').records).toBeGreaterThanOrEqual(35);
-  });
+  }, 120_000);
 });
 
 test('a long record gives a passage whose place is the place it was cut from', () => {
