@@ -92,6 +92,21 @@ describe.each(['en', 'vi'] as const)('changelog in %s', (locale) => {
     expect(html).not.toContain('github.com/tutur3u/platform/releases');
   });
 
+  it('links to the full notes of Lumen from 0.6.5 on', async () => {
+    state.list.lumen = ['0.10.0', '0.6.5', '0.6.2', '0.6.1'].map((version) => ({
+      ...lumen,
+      version,
+    }));
+    const { html, copy } = await open(locale);
+    expect(html.split(`>${copy.full_notes}<`)).toHaveLength(3);
+    expect(
+      html.match(/github\.com\/tutur3u\/platform\/releases[^"]*/gu)
+    ).toEqual([
+      'github.com/tutur3u/platform/releases/tag/lumen-v0.10.0',
+      'github.com/tutur3u/platform/releases/tag/lumen-v0.6.5',
+    ]);
+  });
+
   it('puts written updates above the versions', async () => {
     state.answer = { data: [entry], error: null };
     const { html, copy } = await open(locale);

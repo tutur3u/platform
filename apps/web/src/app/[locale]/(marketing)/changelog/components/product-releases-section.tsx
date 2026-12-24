@@ -15,6 +15,7 @@ export interface ProductReleasesCopy {
   description: string;
   download: string;
   eyebrow: string;
+  fullNotes: string;
   locale: string;
   more: (count: number) => string;
   /** The summary stands in for a release without notes. */
@@ -116,14 +117,25 @@ function ReleaseCard({
           </details>
         ) : null}
 
-        <a
-          className="group mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-full font-medium text-dynamic-purple text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          href={downloads[release.product]}
-        >
-          {copy.download}
-          <span className="sr-only">{name}</span>
-          <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
-        </a>
+        <div className="mt-3 flex flex-wrap items-center gap-x-6">
+          <a
+            className="group inline-flex min-h-11 items-center gap-1.5 rounded-full font-medium text-dynamic-purple text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            href={downloads[release.product]}
+          >
+            {copy.download}
+            <span className="sr-only">{name}</span>
+            <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
+          </a>
+          {release.notesUrl ? (
+            <a
+              aria-label={`${copy.fullNotes}: ${name} ${release.version}`}
+              className="inline-flex min-h-11 items-center rounded-full font-medium text-foreground/60 text-sm transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              href={release.notesUrl}
+            >
+              {copy.fullNotes}
+            </a>
+          ) : null}
+        </div>
       </div>
     </article>
   );
