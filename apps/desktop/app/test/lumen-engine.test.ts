@@ -68,15 +68,19 @@ test('stopping ends the engine and what it started', noWindows, async (t) => {
   assert.ok(await until(() => !isRunning(value.helper)));
 });
 
-test('an engine that will not stop is ended by force', noWindows, async (t) => {
-  const folder = aFolder(t);
-  const program = aProgram(
+/** Its engine does not end when it is asked to. */
+const aStubbornProgram = (t: test.TestContext) =>
+  aProgram(
     t,
     readFileSync(join(dirname(aProgram(t)), 'stand-in.cjs'), 'utf8').replace(
       'process.env.STUBBORN',
       'true'
     )
   );
+
+test('an engine that will not stop is ended by force', noWindows, async (t) => {
+  const folder = aFolder(t);
+  const program = aStubbornProgram(t);
   const engine = await startEngine({ folder, program, keychain: false });
   await engine.ready;
   const pid = pidIn(folder);
@@ -122,6 +126,10 @@ test('the engine goes when the app is killed', noWindows, (t) =>
   killTheApp(t, aProgram(t))
 );
 
+test('a stuck engine goes too when the app is killed', noWindows, (t) =>
+  killTheApp(t, aStubbornProgram(t))
+);
+
 test('the app hears when the engine crashes', noWindows, async (t) => {
   const folder = aFolder(t);
   const engine = await startEngine({
@@ -135,21 +143,31 @@ test('the app hears when the engine crashes', noWindows, async (t) => {
 });
 
 test('an engine that cannot start is an error', noWindows, async (t) => {
-  for (const code of [
-    'process.exit(3);',
+  const answering = (answer: string) => `
+    const { writeFileSync } = require('node:fs');
+    const home = process.env.LUMEN_HOME, port = Number(process.argv[4]);
+    const isKnown = (q) => q.headers['x-lumen-token'] === 'a'.repeat(43);
+    require('node:http').createServer((q, r) => { ${answer} }).listen(port, '127.0.0.1', () => {
+      writeFileSync(home + '/session-token', 'a'.repeat(43));
+      writeFileSync(home + '/lumen.pid', JSON.stringify({ pid: process.pid, port, open: false }));
+    });`;
+  for (const [code, why] of [
+    ['process.exit(3);', /./],
     // It answers everybody, so it is not Lumen or not safe.
-    `require('node:http').createServer((q, r) => r.end('{}')).listen(Number(process.argv[4]), '127.0.0.1', () => {
-      const { writeFileSync } = require('node:fs');
-      writeFileSync(process.env.LUMEN_HOME + '/session-token', 'a'.repeat(43));
-      writeFileSync(process.env.LUMEN_HOME + '/lumen.pid', JSON.stringify({ pid: process.pid, port: Number(process.argv[4]), open: false }));
-    });`,
-  ]) {
+    [answering('r.end(JSON.stringify({ dataDir: home }));'), /without its/],
+    [
+      answering(
+        "r.statusCode = isKnown(q) ? 200 : 401; r.end(JSON.stringify({ dataDir: '/' }));"
+      ),
+      /another folder/,
+    ],
+  ] as const) {
     const engine = await startEngine({
       folder: aFolder(t),
       program: aProgram(t, code),
       keychain: false,
     });
-    await assert.rejects(engine.ready);
+    await assert.rejects(engine.ready, { message: why });
     await engine.gone;
   }
   const missing = await startEngine({
