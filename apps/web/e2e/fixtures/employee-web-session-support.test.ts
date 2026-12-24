@@ -323,6 +323,9 @@ test('real build-boundary pipes retain only compiler classification and actual f
 });
 
 test('proxy close on the actual Bun runtime is a separate finite control', async () => {
+  // The control imports its support file from the repository root, whatever
+  // directory the test run starts in.
+  const root = fileURLToPath(new URL('../../../..', import.meta.url));
   const result = await runOwnedSessionProcess(
     'bun',
     [
@@ -351,7 +354,7 @@ try {
   process.exitCode=1;
 }`,
     ],
-    { cwd: process.cwd(), timeoutMs: 5000, env: process.env }
+    { cwd: root, timeoutMs: 5000, env: process.env }
   );
   const Control = z.strictObject({
     phase: z.enum([
