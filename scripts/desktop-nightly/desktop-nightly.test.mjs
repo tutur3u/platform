@@ -641,6 +641,17 @@ test('only a chosen commit on main is released, by hand and read-only', () => {
     assert.match(condition, /github\.ref == 'refs\/heads\/main'/u);
     assert.match(condition, /github\.sha == inputs\.expected_sha/u);
   }
+  assert.match(on, /^ {8}options: \[macos-latest, macos-15\]$/mu);
+  // Whatever name a run is started with, the credentials go to these two only.
+  assert.ok(
+    sign.includes(
+      `contains(fromJSON('["macos-latest","macos-15"]'), inputs.mac)\n`
+    )
+  );
+  assert.deepEqual(
+    workflow.match(/^ {4}runs-on: .+$/gmu),
+    Array(3).fill('    runs-on: ${{ inputs.mac }}')
+  );
   assert.equal(workflow.match(/permissions:/gu).length, 1);
   assert.match(workflow, /^permissions:\n {2}contents: read\n\n/mu);
   assert.equal(

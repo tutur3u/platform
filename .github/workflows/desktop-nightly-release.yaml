@@ -10,6 +10,12 @@ on:
         description: Full SHA of the commit on main to release
         required: true
         type: string
+      mac:
+        description: Kind of Mac for all three jobs, if the usual ones are busy
+        required: true
+        default: macos-latest
+        type: choice
+        options: [macos-latest, macos-15]
 
 permissions:
   contents: read
@@ -22,7 +28,7 @@ jobs:
   build:
     name: Build without credentials
     if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha
-    runs-on: macos-latest
+    runs-on: ${{ inputs.mac }}
     timeout-minutes: 30
     outputs:
       sha256: ${{ steps.bundle.outputs.sha256 }}
@@ -78,9 +84,9 @@ jobs:
   sign:
     name: Sign and notarize the Mac app
     needs: build
-    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha && needs.build.result == 'success'
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha && needs.build.result == 'success' && contains(fromJSON('["macos-latest","macos-15"]'), inputs.mac)
     environment: desktop-beta
-    runs-on: macos-latest
+    runs-on: ${{ inputs.mac }}
     timeout-minutes: 45
     # Runs only repository scripts: no package install and no dependency code.
     steps:
@@ -118,7 +124,7 @@ jobs:
     name: Start the signed app
     needs: sign
     if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha && needs.sign.result == 'success'
-    runs-on: macos-latest
+    runs-on: ${{ inputs.mac }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
