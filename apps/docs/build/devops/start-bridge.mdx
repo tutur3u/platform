@@ -199,6 +199,15 @@ model as `satisfies Record<PagePattern, Loader>` so a new page fails
 type-check until it is handled. `*.bridge.gen.ts` files are excluded from
 Oxc.
 
+`"clientMessages": { "out": "src/i18n/client-messages.bridge.gen.ts" }` also
+lists the message groups the app's browser code uses. Pass
+the list to the shared `Providers` as `clientMessageGroups`, or
+`pickClientMessages(await getMessages(), clientMessageGroups)` to your own
+`NextIntlClientProvider`, so a page carries those groups, not every text.
+`check` fails when the browser needs a group that is not listed, when a text
+used in browser code is missing in any `messages/*.json`, and when a file calls
+`useTranslations` with a computed name that is not listed under `computed`.
+
 ## basePath contract
 
 One compiled artifact serves an app at its subdomain root and mounted at

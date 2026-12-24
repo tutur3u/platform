@@ -7,6 +7,12 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
+import {
+  type ClientMessagesConfig,
+  listedClientMessages,
+  renderClientMessages,
+  scanClientMessages,
+} from './client-messages';
 import { planRegistries, type RegistryConfig } from './registry';
 
 export const CONFIG_FILE = 'start-bridge.routes.json';
@@ -36,7 +42,9 @@ export function runRegistries(appRoot: string, mode: 'generate' | 'check') {
   const configPath = join(appRoot, CONFIG_FILE);
   const configSource = readIfPresent(configPath);
   if (configSource === null) return [`${appRoot}: missing ${CONFIG_FILE}`];
-  const config = JSON.parse(configSource) as RegistryConfig;
+  const { clientMessages, ...config } = JSON.parse(
+    configSource
+  ) as RegistryConfig & { clientMessages?: ClientMessagesConfig };
   const errors: string[] = [];
   let files: string[] = [];
   if (config.appDir !== null) {
@@ -65,6 +73,32 @@ export function runRegistries(appRoot: string, mode: 'generate' | 'check') {
         `${output.path}: stale; run start-bridge-routes generate ${appRoot}`
       );
   }
+  if (clientMessages)
+    errors.push(...runClientMessages(appRoot, clientMessages, mode));
+  return errors;
+}
+
+/**
+ * The check fails only for a group the browser needs and the list lacks, so
+ * a shared package that stops using one doesn't turn every app red.
+ */
+function runClientMessages(
+  appRoot: string,
+  config: ClientMessagesConfig,
+  mode: 'generate' | 'check'
+) {
+  const { groups, errors } = scanClientMessages(resolve(appRoot), config);
+  const path = join(appRoot, config.out);
+  if (mode === 'generate') {
+    if (!errors.length) writeFileSync(path, renderClientMessages(groups));
+    return errors;
+  }
+  const listed = listedClientMessages(readIfPresent(path) ?? '');
+  const missing = groups.filter((group) => !listed.has(group));
+  if (missing.length)
+    errors.push(
+      `${config.out}: the browser needs ${missing.join(', ')}; run start-bridge-routes generate ${appRoot}`
+    );
   return errors;
 }
 
