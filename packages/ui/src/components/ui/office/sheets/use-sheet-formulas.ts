@@ -4,7 +4,7 @@ import type { SheetInputCell } from '@tuturuuu/office-sheets-core/formula';
 import { FORMULA_LIMITS } from '@tuturuuu/office-sheets-core/formula-policy';
 import { formatAddress, parseAddress } from '@tuturuuu/office-sheets-core/grid';
 import { useEffect, useRef, useState } from 'react';
-import { sourceToFileValue } from './sheets-file-model';
+import { cellNumber } from './cell-number';
 import { isFormulaSource, type SheetsWorksheet } from './workbook-model';
 import type { SheetsCellDisplay, SheetsEvaluator } from './workbook-types';
 
@@ -33,17 +33,12 @@ async function calculateCellDisplays(
       ([address, source]) => {
         const cell = parseAddress(address);
         if (!cell) return [];
-        const value = sourceToFileValue(source, literals?.[address] === true);
-        if (value.kind === 'formula') {
-          return [{ ...cell, kind: 'formula', source: value.formula }];
+        const literal = literals?.[address] === true;
+        if (!literal && isFormulaSource(source)) {
+          return [{ ...cell, kind: 'formula', source }];
         }
-        return [
-          {
-            ...cell,
-            kind: 'value',
-            value: value.kind === 'string' ? value.text : value.value,
-          },
-        ];
+        const number = literal ? null : cellNumber(source);
+        return [{ ...cell, kind: 'value', value: number ?? source }];
       }
     ),
   }));
