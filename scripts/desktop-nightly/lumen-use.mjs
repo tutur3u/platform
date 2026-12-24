@@ -25,7 +25,7 @@ export async function call({ origin, secret }, method, path, body) {
   return { status: response.status, value };
 }
 /** Short enough for a public log, and never something a person wrote. */
-const codeOf = ({ status, value }) =>
+export const codeOf = ({ status, value }) =>
   typeof value?.error === 'string' ? `${status} ${value.error}` : `${status}`;
 
 /** The first says which list, for the look after a restart. */
