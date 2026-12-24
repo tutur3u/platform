@@ -1,7 +1,8 @@
 -- get_or_create_external_calendar connects a provider calendar to a workspace.
 -- Its arguments name no calendar account, so creating a connection needs
 -- manage_calendar. Members still get the id of a calendar that is already
--- connected. The signature, return type, search_path and grants are unchanged.
+-- connected. Signature, return type and rights stay as they are. search_path
+-- names pg_catalog first, which Postgres searches first anyway.
 
 set lock_timeout = '5s';
 set statement_timeout = '30s';
@@ -16,7 +17,7 @@ create or replace function public.get_or_create_external_calendar(
 returns uuid
 language plpgsql
 security definer
-set search_path = public, private, pg_temp
+set search_path = pg_catalog, public, private, pg_temp
 as $$
 declare
   v_calendar_id uuid;
@@ -91,13 +92,13 @@ begin
 end;
 $$;
 
-revoke execute on function public.get_or_create_external_calendar(
+revoke all on function public.get_or_create_external_calendar(
   uuid,
   text,
   text,
   text,
   public.calendar_provider
-) from public, anon;
+) from public, anon, authenticated;
 -- tuturuuu: reviewed(function-grant): public.get_or_create_external_calendar(uuid,text,text,text,calendar_provider) review=calendar-connect-permission
 grant execute on function public.get_or_create_external_calendar(
   uuid,

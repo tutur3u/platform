@@ -1,6 +1,7 @@
 -- Reverses apps/database/supabase/migrations/20261223060620_connect_external_calendar_with_permission.sql.
 -- Restores the function as
--- 20260601032251_fix_private_workspace_calendar_helpers.sql defined it. It
+-- 20260601032251_fix_private_workspace_calendar_helpers.sql defined it, with
+-- pg_catalog named first in search_path, where Postgres searches it anyway. It
 -- changes no rows, and no app calls the function.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
@@ -16,7 +17,7 @@ create or replace function public.get_or_create_external_calendar(
 returns uuid
 language plpgsql
 security definer
-set search_path = public, private, pg_temp
+set search_path = pg_catalog, public, private, pg_temp
 as $$
 declare
   v_calendar_id uuid;
@@ -82,13 +83,13 @@ begin
 end;
 $$;
 
-revoke execute on function public.get_or_create_external_calendar(
+revoke all on function public.get_or_create_external_calendar(
   uuid,
   text,
   text,
   text,
   public.calendar_provider
-) from public, anon;
+) from public, anon, authenticated;
 -- tuturuuu: reviewed(function-grant): public.get_or_create_external_calendar(uuid,text,text,text,calendar_provider) review=calendar-connect-permission
 grant execute on function public.get_or_create_external_calendar(
   uuid,
