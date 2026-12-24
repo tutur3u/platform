@@ -55,7 +55,7 @@ const AGE_SHA256 =
   '4df1e454ac5385da12332df159e74c1c834cd59aac80dc084d0dcac3a9ce4876';
 /** Everything that the details may hold, besides the notes. */
 const PICTURES = [
-  ...['fresh', 'task', 'date-1', 'date-2', 'refused', 'copy'],
+  ...['welcome', 'fresh', 'task', 'date-1', 'date-2', 'refused', 'copy'],
   ...['move-2', 'move-5'],
   ...['fail-1', 'fail-2', 'fail-3'],
 ];
@@ -272,9 +272,13 @@ async function first() {
 
   const names = await lookups(async () => {
     const started = await Started.open();
-    check('start 1', started.shows('^Nothing planned today'));
+    // On a new Mac the app asks first how to start.
+    check('start 1', started.shows('^Use without an account$'));
+    picture('welcome');
+    started.press('^Start on this Mac$');
+    check('start 2', started.shows('^Nothing planned today'));
     picture('fresh');
-    check('start 2', !existsSync(join(data, 'places')));
+    check('start 3', !existsSync(join(data, 'places')));
     await sleep(8000);
     await started.quit();
   });
