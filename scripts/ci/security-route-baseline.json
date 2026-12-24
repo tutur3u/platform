@@ -965,7 +965,7 @@
   },
   {
     "file": "apps/cms/src/app/api/v1/commerce/insights/route.ts",
-    "digest": "d3957958d4d10e50b199ba548a815dab5faa45f49b5f488a93545a8aeef2acba"
+    "digest": "d00797854a61f996c02961c537930d3d209783e3193b62c41a08c28e5a08add5"
   },
   {
     "file": "apps/cms/src/app/api/v1/commerce/overview/route.ts",
@@ -977,7 +977,7 @@
   },
   {
     "file": "apps/cms/src/app/api/v1/commerce/storefront/route.ts",
-    "digest": "8c51b6a9f163442ea6657132dbfd0429995047fdb579e04834acec903494c702"
+    "digest": "8c9d8e1d5bef970a5393965208080c6b96fa0e180558e2f1b6a7181f374339d4"
   },
   {
     "file": "apps/cms/src/app/api/v1/workspaces/[wsId]/ai/credits/route.ts",
