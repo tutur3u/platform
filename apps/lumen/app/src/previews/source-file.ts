@@ -30,8 +30,8 @@ const pointAt = async (path: string) => {
 function told(error: unknown): LumenError {
   if (error instanceof LumenError) return error;
   if (errno(error) === 'EACCES' || errno(error) === 'EPERM') return new LumenError('mind_no_access', 403);
-  // ELOOP: a link was put where the file was.
-  return ['ENOENT', 'ENOTDIR', 'ELOOP', 'ENXIO'].includes(errno(error) ?? '') ? gone() : new LumenError('data_file_invalid');
+  // ELOOP: a link was put where the file was. EISDIR, ENXIO and EOPNOTSUPP: a folder, a pipe or a socket was.
+  return ['ENOENT', 'ENOTDIR', 'ELOOP', 'ENXIO', 'EISDIR', 'EOPNOTSUPP', 'ENOTSUP'].includes(errno(error) ?? '') ? gone() : new LumenError('data_file_invalid');
 }
 
 /** A place inside a source as reading it noted it down: no way up or out, and nothing that reading passes over. */
@@ -50,8 +50,7 @@ async function fromFolder(root: string, path: string, home: string, take: boolea
     if (!(await lstat(at)).isDirectory()) throw gone();
   }
   const full = join(at, parts.at(-1)!);
-  if (!(await lstat(full)).isFile()) throw gone();
-  // Not waiting: a pipe put in its place would never answer.
+  // Opened first and looked at afterwards, so nothing can be exchanged in between. Not waiting: a pipe in its place would never answer.
   const file = await open(full, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
   try {
     const stats = await file.stat();
@@ -59,8 +58,8 @@ async function fromFolder(root: string, path: string, home: string, take: boolea
     // A folder on the way can be exchanged for a link between the look and the opening.
     const [top, real] = [await realpath(root), await realpath(full)];
     const way = relative(top, real);
-    const now = await lstat(real);
-    if (!way || way === '..' || way.startsWith(`..${sep}`) || isAbsolute(way) || now.dev !== stats.dev || now.ino !== stats.ino) throw gone();
+    const [here, now] = [await lstat(full), await lstat(real)];
+    if (!here.isFile() || here.dev !== stats.dev || here.ino !== stats.ino || !way || way === '..' || way.startsWith(`..${sep}`) || isAbsolute(way) || now.dev !== stats.dev || now.ino !== stats.ino) throw gone();
     if (stats.size > RAW_MAX_BYTES) throw new LumenError('data_size', 413);
     const found = { size: stats.size, mtime: Math.trunc(stats.mtimeMs), real };
     if (!take) return found;
@@ -79,10 +78,16 @@ async function fromFolder(root: string, path: string, home: string, take: boolea
 }
 
 async function fromZip(root: string, path: string): Promise<Found> {
-  if (!(await lstat(root)).isFile()) throw gone();
   // Its reader holds everything else up while it reads, so the drive has to answer here first.
   const drive = await open(root, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
-  try { await drive.read(Buffer.alloc(1), 0, 1, 0); } finally { await drive.close(); }
+  try {
+    const stats = await drive.stat();
+    if (!stats.isFile()) throw gone();
+    // Not every system refuses a link when it opens one.
+    const here = await lstat(root);
+    if (!here.isFile() || here.dev !== stats.dev || here.ino !== stats.ino) throw gone();
+    await drive.read(Buffer.alloc(1), 0, 1, 0);
+  } finally { await drive.close(); }
   const file = listZip(root).files.find((item) => item.path === path);
   if (!file) throw gone();
   return { size: file.size, mtime: file.mtime, bytes: await file.read() };

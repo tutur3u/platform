@@ -65,7 +65,11 @@ async function connect(stderr: ReadableStream<Uint8Array>, link: string, look: L
   const waiting = new Map<number, (result: Record<string, any>) => void>();
   socket.onmessage = ({ data }) => {
     const message = JSON.parse(String(data)) as { id?: number; method?: string; result?: Record<string, any>; params?: Record<string, any> };
-    if (message.id) { waiting.get(message.id)?.(message.result ?? {}); waiting.delete(message.id); }
+    if (message.id) {
+      const done = waiting.get(message.id);
+      waiting.delete(message.id);
+      if (typeof done === 'function') done(message.result ?? {});
+    }
     else if (message.method === 'Runtime.exceptionThrown') check('no errors on the page', false, message.params?.exceptionDetails?.exception?.description?.slice(0, 300));
   };
   const send = (method: string, params: object = {}) => new Promise<Record<string, any>>((done) => { waiting.set(++last, done); socket.send(JSON.stringify({ id: last, method, params })); });

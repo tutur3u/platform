@@ -60,7 +60,7 @@ test('everything the earlier rule held back is still held back', () => {
   const words = ['id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519', 'credential', 'credentials', 'secret', 'secrets', 'password', 'passwords', 'service-account'];
   const around = ['%', '%.txt', 'my_%.txt', 'my-%.txt', 'my.%.txt', '%_old.txt', '%-2.txt', '%.prod.json', 'The %.txt'];
   // With a space in front the earlier rule did not hold a name back, and for "secret" that stays so.
-  const names = words.flatMap((word) => around.filter((shape) => shape !== 'The %.txt' || !word.startsWith('secret')).map((shape) => shape.replace('%', word)));
+  const names = words.flatMap((word) => around.filter((shape) => shape !== 'The %.txt' || !word.startsWith('secret')).map((shape) => shape.replaceAll('%', word)));
   for (const name of [...names, ...['pem', 'key', 'p12', 'pfx', 'kdbx', 'keychain', 'env'].map((type) => `any name.${type}`)].flatMap((name) => [name, name.toUpperCase()])) expect([name, secretName(name)]).toEqual([name, true]);
 });
 

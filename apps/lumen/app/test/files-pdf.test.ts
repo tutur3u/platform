@@ -496,7 +496,7 @@ test('the frame that reads PDFs belongs to nobody and reaches nothing, and every
   const rules = async (path: string) => (await headers(path)).get('content-security-policy')!;
   const frame = await rules(PDF_FRAME);
   expect(frame).toMatch(/^sandbox allow-scripts; default-src 'none'; script-src 'sha256-[A-Za-z0-9+/]{43}='; worker-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'$/);
-  expect(frame).toContain(new Bun.CryptoHasher('sha256').update(FRAME_HTML.match(/<script>(.*)<\/script>/)![1]!).digest('base64'));
+  expect(frame).toContain(new Bun.CryptoHasher('sha256').update(FRAME_HTML.slice(FRAME_HTML.indexOf('<script>') + '<script>'.length, FRAME_HTML.lastIndexOf('</script>'))).digest('base64'));
   expect((await headers(PDF_FRAME)).get('x-frame-options')).toBe('SAMEORIGIN');
   const page = await rules('/');
   expect(page).toContain("connect-src 'self'; img-src 'self' data:;");
