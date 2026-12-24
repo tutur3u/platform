@@ -76,8 +76,8 @@ describe('the encrypted file', () => {
   test('gives back what went in, for the owner only, and shows nothing of it', () => {
     const path = written();
     expect(read(path)).toEqual({ whole: true, text: texts });
-    expect(statSync(path).mode & 0o777).toBe(0o600);
     const raw = readFileSync(path);
+    expect(statSync(path).mode & 0o777).toBe(0o600);
     for (const text of texts) expect(raw.includes(text)).toBe(false);
     expect(raw.includes(key)).toBe(false);
     expect(() => new SealedWriter(path, key, id)).toThrow();
@@ -150,9 +150,8 @@ describe('the key', () => {
     expect([...kept.keys()]).toEqual([expect.stringContaining(`${RECORDINGS_SERVICE} `)]);
     expect(made[0]).toHaveLength(32);
     // Never in a file.
-    for (const name of readdirSync(home, { recursive: true }) as string[]) {
-      const file = join(home, name);
-      if (statSync(file).isFile()) expect(readFileSync(file).includes([...kept.values()][0]!)).toBe(false);
+    for (const entry of readdirSync(home, { recursive: true, withFileTypes: true })) {
+      if (entry.isFile()) expect(readFileSync(join(entry.parentPath, entry.name)).includes([...kept.values()][0]!)).toBe(false);
     }
   });
 

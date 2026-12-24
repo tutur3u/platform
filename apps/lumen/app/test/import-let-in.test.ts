@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { chmodSync, copyFileSync, mkdirSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { openApp } from '../src/app';
 import { disk } from '../src/mind/file-mark';
@@ -179,17 +179,16 @@ test('where a disk gives no certain number, any change of the file asks again', 
   await scan();
   expect(await row(id, 'token.txt')).toEqual(['done', 'allowed', false, 'token']);
   const place = join(root, 'token.txt');
-  const { atime, mtime } = statSync(place);
   opened.length = 0;
   // The same length and another time, then the other way round.
   writeFileSync(place, 'Let on.');
-  utimesSync(place, atime, new Date(mtime.getTime() + 5_000));
+  const later = new Date(Date.now() + 5_000);
+  utimesSync(place, later, later);
   await scan();
   expect((await row(id, 'token.txt'))?.[1]).toBe('closed');
   await allow(id, 'token.txt');
-  const now = statSync(place);
   writeFileSync(place, 'Let in no more.');
-  utimesSync(place, now.atime, now.mtime);
+  utimesSync(place, later, later);
   await scan();
   expect((await row(id, 'token.txt'))?.[1]).toBe('closed');
   // Nor does the yes go along to another name.

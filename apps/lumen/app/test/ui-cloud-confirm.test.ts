@@ -109,9 +109,18 @@ describe.skipIf(!existsSync(CHROME))('choosing a model in the cloud opens the qu
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount });
   };
   const click = async (what: string, heldMs = 0) => {
-    // The list opens with a short movement, so its place is read once it stands still.
+    // The list opens with a short movement, so its place is read once it stands still and nothing else lies there.
     await Bun.sleep(400);
-    await clickAt(await middle(what), heldMs);
+    for (const end = Date.now() + 15_000; ;) {
+      const at = await middle(what);
+      await Bun.sleep(100);
+      const now = await middle(what);
+      const there = await run<string>(`(() => { const [what, found] = [${what}, document.elementFromPoint(${now[0]}, ${now[1]})]; return what.contains(found) ? '' : found?.outerHTML.slice(0, 200) ?? 'nothing'; })()`);
+      if (at[0] === now[0] && at[1] === now[1] && !there) return clickAt(now, heldMs);
+      // What loads above it later can push it out of the window. A person scrolls to it as well.
+      if (there === 'nothing') await run(`${what}.scrollIntoView({ block: 'center' })`);
+      if (Date.now() > end) throw new Error(`Cannot be clicked: ${what} went from ${at} to ${now}, and there lies ${there || 'the right thing'}`);
+    }
   };
   /** The question, opened with the mouse. */
   const ask = async () => {

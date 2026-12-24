@@ -15,6 +15,8 @@ test('words that a browser shows stay as they are, however the page is written',
   for (const page of [
     `${before}<!-- a --!>${behind}`, `${before}<![CDATA[ x <p>${behind}`, `${before}<!-->${behind}`, `${before}<!--->${behind}`, `${before}<!x>${behind}`, `${before}<? x >${behind}`, `${before}<svg/>${behind}`, `${before}<p don't>${behind}`,
     `<html><head></head><body>${before}</body></html>${behind}`, `<html><head></head><body>${before}</body>${behind}</html>`, `<html><body>${before}</body></html>\r\n<html><body>${behind}</body></html>`,
+    // More than a name in the end of a page.
+    ...['</body x="<b">', "</html title='<'>", '</BODY\n>', '</html/>'].map((end) => `<html><head></head><body>${before}${end}${behind}`),
     // Words outside of the body, and things that end at the end of the page.
     `<html>${before}<body>${behind}</body></html>`, `<html>Hello<body>${behind}</body></html>`, `<!DOCTYPE html>Hello<html><body>${behind}</body></html>`, `<html><head></head>Hello<body>${behind}</body></html>`,
     `<html><head><title>t</title>${before}<style>p{}</style></head><body>${behind}</body></html>`, `<html><head><meta charset="utf-8">Hello</head><body>${behind}</body></html>`, `<html><head></head><body>${before}</body><head>${behind}</head></html>`, `${before}<?a </body>${behind}`, `${before}<!a </html>${behind}`,
@@ -25,6 +27,8 @@ test('words that a browser shows stay as they are, however the page is written',
     ...['iframe', 'noembed', 'noframes'].map((kind) => `${before}<${kind}><b><body style="display:none"></b></${kind}>${behind}`), `<b></b><body background="dark.png" text="#ffffff">${before}${behind}`,
     `${before}<img alt="Home > Shop" width="1" height="1">${behind}`,
   ]) expect([page, await read(page)]).toEqual([page, { lines: seen, notes: page.includes('Shop') ? ['hidden'] : [] }]);
+  // Two tags that run into one another: every word stays, and Lumen says that the page is oddly built.
+  expect(await read(`<html><head></head><body>${before}</body <b>${behind}`)).toEqual({ lines: seen, notes: ['built'] });
 }, 60_000);
 
 test('a page with something that never ends keeps the words behind it, marked and with a note', async () => {

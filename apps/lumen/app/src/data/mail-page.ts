@@ -5,9 +5,9 @@ const INSIDE = /^(?:script|style|title|textarea|iframe|object|svg|template|noemb
 
 /**
  * A page with what the parser reads in another way than a browser does, written so that both agree. A remark can end in `--!>`,
- * `<![CDATA[` is one that ends at the next `>`, and what stands behind the end of a page still belongs to it. Its `>` stays, as that can end something else.
+ * `<![CDATA[` is one that ends at the next `>`, and what stands behind the end of a page still belongs to it, whatever else is written in that end.
  */
-export const asBrowsers = (page: string) => page.replaceAll('--!>', '-->').replaceAll('<![CDATA[', '<!CDATA[').replace(/<\/(?:body|html)(?:[\s/][^<>]*)?>/gi, '</x-end>');
+export const asBrowsers = (page: string) => page.replace(/(--)!(>)/g, '$1$2').replaceAll('<![CDATA[', '<!CDATA[').replace(/<\/(?:body|html)(?=[\s/>])/gi, '</x-end');
 
 /** Whether a quoted value took a part of the page along, because an earlier quote was left open: it holds the end of one tag and the start of another, or goes on where none can. */
 function swallows(value: string, behind = '>') {

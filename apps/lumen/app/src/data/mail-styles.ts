@@ -143,7 +143,7 @@ export function sheetsOf(css: string): Sheets {
   // What follows the last bracket is no rule, and looking through it for another one would take long.
   for (const [, text, sign] of all.slice(0, Math.max(all.lastIndexOf('{'), all.lastIndexOf('}')) + 1).matchAll(/([^{}]*)([{}])/g)) {
     if (sign === '{') {
-      const head = text!.slice(text!.lastIndexOf(';') + 1).replace(/<!--|-->/g, '').trim();
+      const head = text!.slice(text!.lastIndexOf(';') + 1).replace(/<!--|--!?>/g, ' ').trim();
       names = head.startsWith('@') ? undefined : head;
       const own = /^@(?:font-face|[a-z-]{0,9}keyframes|page)/i.test(head) ? 2 : /^@media\b.{0,300}(?:width|height|prefers|orientation|resolution|ratio|print)/is.test(head) ? 1 : 0;
       inside.push(Math.max(own, inside.at(-1) ?? 0));

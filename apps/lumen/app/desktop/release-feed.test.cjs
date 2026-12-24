@@ -23,8 +23,8 @@ function places(ours={},github={}) {
     [folder+'SHA256SUMS.sig']:signed('0.6.0',sumsOf(bytes)),[folder+'Lumen-macos-arm64.zip']:bytes})
   const named=(folder,changes)=>Object.fromEntries(Object.entries(changes).map(([name,value])=>
     [/^(latest\.json|lumen-latest\/.*)$/.test(name)?name:folder+name,value]))
-  const files={[OURS]:{...at(['latest.json',{version:'0.6.0'}],'0.6.0/',ourZip),...named('0.6.0/',ours)},
-    [GITHUB]:{...at(['lumen-latest/releases.json',{currentRelease:'0.6.0'}],'lumen-v0.6.0/',zip),...named('lumen-v0.6.0/',github)}}
+  const files={[OURS]:new Map(Object.entries({...at(['latest.json',{version:'0.6.0'}],'0.6.0/',ourZip),...named('0.6.0/',ours)})),
+    [GITHUB]:new Map(Object.entries({...at(['lumen-latest/releases.json',{currentRelease:'0.6.0'}],'lumen-v0.6.0/',zip),...named('lumen-v0.6.0/',github)}))}
   const asked=[]
   return {asked,from:()=>[...new Set(asked.map(([place])=>place))],async fetch(url,init) {
     const base=[OURS,GITHUB].find(place=>url.startsWith(place))
@@ -33,7 +33,7 @@ function places(ours={},github={}) {
     if(base===OURS) assert.deepEqual([init.redirect,init.credentials],['error','omit'])
     assert.equal(init.headers,undefined)
     assert.equal(init.cache,'no-store')
-    const answer=files[base][url.slice(base.length)]
+    const answer=files[base].get(url.slice(base.length))
     if(typeof answer==='function') return answer(init.signal)
     return answer===undefined?new Response(null,{status:404}):new Response(answer)
   }}
