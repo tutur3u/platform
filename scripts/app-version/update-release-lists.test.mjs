@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
+  addLumenReleases,
   isDesktopStatus,
   lumenReleases,
   newsPoints,
@@ -172,6 +173,34 @@ test('adds newer Lumen releases and keeps the listed ones as they are', async ()
   assert.deepEqual(files, again);
 });
 
+test('lists a Lumen release once and names those it does not add', (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const entry = (version, day) => ({
+    version,
+    publishedAt: `2026-12-${day}T00:00:00Z`,
+    notes: { en: ['Reviewed.'], vi: ['Đã duyệt.'] },
+  });
+  const listed = [entry('1.2.0', 13), entry('1.1.0', 12)];
+  const catalog = [
+    lumen('1.4.0', 16),
+    lumen('1.3.0', 15, { body: '**New in 1.3.0**\n- English only.' }),
+    // Published again after it was listed.
+    lumen('1.1.0', 14),
+    lumen('1.2.0', 13),
+    lumen('1.0.0', 11),
+  ];
+  const [added, ...rest] = addLumenReleases(listed, catalog);
+  assert.equal(added.version, '1.4.0');
+  assert.deepEqual(rest, listed);
+  assert.deepEqual(
+    warn.mock.calls.map(({ arguments: [message] }) => message),
+    [
+      'Not added: Lumen 1.0.0, it is older than the newest listed release',
+      'Not added: Lumen 1.3.0, its notes lack points in English or Vietnamese',
+    ]
+  );
+});
+
 test('keeps the committed lists when a source fails or is empty', async () => {
   for (const answers of [
     {},
@@ -201,9 +230,43 @@ test('never goes back to an older desktop build', async () => {
   assert.deepEqual(updated, []);
 });
 
+// Not the committed copy, which may lack a package that was withdrawn.
+const exampleRelease = (tag, names) => ({
+  tag_name: tag,
+  draft: false,
+  prerelease: true,
+  html_url: `https://github.com/tutur3u/platform/releases/tag/${tag}`,
+  body: '',
+  assets: names.map((name) => ({
+    name,
+    state: 'uploaded',
+    browser_download_url: `https://github.com/tutur3u/platform/releases/download/${tag}/${name}`,
+    size: 1,
+    digest: `sha256:${'a'.repeat(64)}`,
+  })),
+});
+const example = {
+  schema: 1,
+  platform: 'desktop',
+  channel: 'beta',
+  store: 'github-release',
+  version: '1.0.0',
+  build: 9,
+  publishedAt: '2026-12-01T00:00:00Z',
+  desktopRelease: exampleRelease('desktop-v1.0.0-9', [
+    'Tuturuuu-macos-universal.dmg',
+  ]),
+  desktopReleases: [
+    exampleRelease('desktop-v1.0.0-8', [
+      'Tuturuuu-windows-x64-setup.exe',
+      'Tuturuuu-linux-x64.deb',
+    ]),
+  ],
+};
+
 test('keeps the committed copy when a Windows or Linux package is gone', async () => {
   const without = (extension) => {
-    const next = structuredClone(status);
+    const next = structuredClone(example);
     const keep = ({ name }) => !name.endsWith(extension);
     const releases = [next.desktopRelease, ...next.desktopReleases];
     for (const release of releases)
@@ -216,12 +279,12 @@ test('keeps the committed copy when a Windows or Linux package is gone', async (
   };
   for (const extension of ['.exe', '.deb']) {
     const files = committed();
-    files['desktop-release-status.json'] = structuredClone(status);
+    files['desktop-release-status.json'] = structuredClone(example);
     const next = without(extension);
     assert.ok(isDesktopStatus(next));
     const { updated } = await update({ [STATUS_URL]: next }, files);
     assert.deepEqual(updated, []);
-    assert.deepEqual(files['desktop-release-status.json'], status);
+    assert.deepEqual(files['desktop-release-status.json'], example);
   }
 });
 

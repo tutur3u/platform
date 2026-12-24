@@ -92,17 +92,33 @@ when the new status lacks a Windows or Linux package it holds. A build never
 changes the Lumen entries. After a Lumen release, run the script with `--lumen`,
 read the English and Vietnamese points, and commit the result. The script only
 adds releases newer than the listed ones; entries already listed stay as they
-are, so correct those by hand. Only the points under "New in X.Y.Z" or "New
-since X.Y.Z", and "Mới trong X.Y.Z" or "Mới từ sau X.Y.Z", of the Lumen release
-notes are listed; every other heading stays on GitHub.
+are, so correct those by hand. It names each published release it did not add,
+and why. The list holds ten releases, so the oldest leaves when an eleventh is
+added. Only the points under "New in X.Y.Z" or "New since X.Y.Z", and "Mới trong
+X.Y.Z" or "Mới từ sau X.Y.Z", of the Lumen release notes are listed; every other
+heading stays on GitHub.
 
-To withdraw a Windows or Linux package, first take it out of the release and the
-published status. Then remove its entry from the `assets` list of each release
-in `apps/web/src/data/desktop-release-status.json` that names it, and an earlier
-release as a whole when no package is left in it. Commit the file and release
-the website. Without this step, builds keep the committed copy, and `/download`
-can still offer the package when neither the status nor a saved copy can be
-read.
+To withdraw a Windows or Linux package:
+
+1. Delete the package from its GitHub release.
+2. Delete `desktop.json` from the `app-release-status` release, and
+   `desktop-<build>.json` from its `app-release-status-desktop-<shard>` release.
+   While `desktop.json` exists, publishing the status of the same build again
+   keeps the old one, because a status never drops a Windows or Linux package.
+3. Publish the status of that build again: rerun the job "Report desktop beta
+   channel status" of its `desktop-beta.yaml` run. Continue only when the new
+   `desktop.json` no longer names the package. Until then `/download` can offer
+   it, and the next build writes the old status over step 4.
+4. In `apps/web/src/data/desktop-release-status.json`, remove the package from
+   the `assets` list of each release that names it, and an earlier release as a
+   whole when no package is left in it. If this leaves Windows or Linux without
+   any package, also change the test "ships a copy with Windows and Linux
+   packages" in `apps/web/src/lib/desktop-release-shipped.test.ts`.
+5. Commit the file and release the website. Without this, builds keep the
+   committed copy, and `/download` can still offer the package when neither the
+   status nor a saved copy can be read.
+
+See also [Desktop beta distribution](/build/devops/desktop-beta-distribution).
 
 Before `vp build`, `build-family.sh` runs `cloudflare/vinext/service-worker.ts`.
 The Next.js route `src/app/serwist/[path]/route.ts` bundles `src/app/sw.ts`

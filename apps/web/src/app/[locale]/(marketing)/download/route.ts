@@ -90,8 +90,16 @@ async function readReleases(onMac: boolean) {
     },
     betaStatus: { ios: 'unknown', android: 'unknown', desktop: 'unknown' },
   };
-  const savedDesktop = () =>
-    settle(getSavedDesktopRelease(...desktopArguments(known)), () => null);
+  // The packages are chosen by the status the page shows with them, also when
+  // a newer one arrives during the read.
+  const fromSaved = async () => {
+    const seen = { ...known };
+    const desktop = await settle(
+      getSavedDesktopRelease(...desktopArguments(seen)),
+      () => null
+    );
+    return { ...seen, desktop };
+  };
   const status = settle(getBetaReleaseStatuses(), () => known.betaStatus).then(
     (betaStatus) => {
       known.betaStatus = betaStatus;
@@ -104,28 +112,24 @@ async function readReleases(onMac: boolean) {
       }),
       status,
     ]);
-    return {
-      desktop: await settle(
-        getDesktopRelease(...desktopArguments(known)),
-        savedDesktop
-      ),
-    };
+    const desktop = await settle(
+      getDesktopRelease(...desktopArguments(known)),
+      async () => (await fromSaved()).desktop
+    );
+    return { ...known, desktop };
   })();
   finishInBackground(reads);
-  let answer = await within(reads, WAIT_MS);
-  if (!answer) {
-    answer = { desktop: await savedDesktop() };
-    if (onMac && !offersMac(answer.desktop)) {
-      // The status alone can name the macOS package, before the lookup ends.
-      const mac = status.then(async () => {
-        const desktop = await savedDesktop();
-        return offersMac(desktop) ? { desktop } : reads;
-      });
-      answer = (await within(mac, MAC_WAIT_MS - WAIT_MS)) ?? answer;
-    }
-  }
-  // One set of answers for the whole page, whatever arrives from here on.
-  return { ...known, ...answer };
+  // Each return is one set of answers for the whole page.
+  const answer = await within(reads, WAIT_MS);
+  if (answer) return answer;
+  const early = await fromSaved();
+  if (!onMac || offersMac(early.desktop)) return early;
+  // The status alone can name the macOS package, before the lookup ends.
+  const mac = status.then(async () => {
+    const saved = await fromSaved();
+    return offersMac(saved.desktop) ? saved : reads;
+  });
+  return (await within(mac, MAC_WAIT_MS - WAIT_MS)) ?? fromSaved();
 }
 
 // Chromium leaves the processor out of its user agent. Asking for it lets
