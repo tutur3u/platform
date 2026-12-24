@@ -24,10 +24,12 @@ const MAX_LUMEN = 10;
 // Only these parts of the release notes say what a version brings. Any other
 // heading, such as upgrade steps or remarks, stays on GitHub.
 const NEWS = {
-  en: /^\*\*New in \d+\.\d+\.\d+\*\*$/u,
-  vi: /^\*\*Mới trong \d+\.\d+\.\d+\*\*$/u,
+  en: /^\*\*New (?:in|since) \d+\.\d+\.\d+\*\*$/u,
+  vi: /^\*\*Mới (?:trong|từ sau) \d+\.\d+\.\d+\*\*$/u,
 };
 // Links, code, markup, issue numbers and commit ids are not product news.
+// A bold name inside a point is: it gets quotation marks. A bold scope is not.
+const BOLD_NAME = /\*\*([^*:]+)\*\*/gu;
 const TECHNICAL =
   /https?:|www\.|[`<>[\]*]|#\d|\b(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b/u;
 
@@ -42,7 +44,7 @@ export function newsPoints(body, locale) {
       news = NEWS[locale].test(text);
       continue;
     }
-    const point = text.slice(2).trim();
+    const point = text.slice(2).trim().replace(BOLD_NAME, '“$1”');
     if (news && point && point.length <= 400 && !TECHNICAL.test(point))
       points.push(point);
   }

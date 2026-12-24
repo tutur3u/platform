@@ -80,6 +80,7 @@ export default async function ChangelogPage({
     description: t('releases_description'),
     download: t('download'),
     eyebrow: t('releases_eyebrow'),
+    fullNotes: t('full_notes'),
     locale,
     more: (count: number) => t('more_changes', { count }),
     products: {

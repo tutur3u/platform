@@ -27,6 +27,19 @@ export interface ProductRelease extends Release {
   product: 'desktop' | 'lumen';
   /** Empty when nobody has written notes for customers. */
   notes: string[];
+  /** Where people read how to update and go back, if we link to it. */
+  notesUrl?: string;
+}
+
+/** The first Lumen version whose full notes the changelog links to. */
+const FIRST_LINKED_NOTES = '0.6.5';
+
+function lumenNotesUrl(version: string) {
+  const linked =
+    version.localeCompare(FIRST_LINKED_NOTES, 'en', { numeric: true }) >= 0;
+  return linked
+    ? `https://github.com/tutur3u/platform/releases/tag/lumen-v${version}`
+    : undefined;
 }
 
 /** Every listed release in the visitor's language, newest first. */
@@ -42,6 +55,7 @@ export function getProductReleases(
       version,
       publishedAt,
       notes: notes[language],
+      notesUrl: lumenNotesUrl(version),
     })),
     ...(desktop
       ? [

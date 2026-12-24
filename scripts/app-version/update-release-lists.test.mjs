@@ -80,6 +80,29 @@ test('lists only the news of a release, in both languages', () => {
   assert.deepEqual(newsPoints(null, 'en'), []);
 });
 
+test('keeps a point that names something in bold', () => {
+  const body = notes('1.2.0', '- Choose **This Mac** for a project.');
+  assert.deepEqual(newsPoints(body, 'en'), [
+    'Point 1.2.0.',
+    'Choose “This Mac” for a project.',
+  ]);
+});
+
+test('reads what is new since an earlier version', () => {
+  const body = [
+    '**New since 1.0.0**',
+    '- A point.',
+    '**Also new since 0.9.0** (not published)',
+    '- An older point.',
+    '**Mới từ sau 1.0.0**',
+    '- Một điểm.',
+    '**Cũng mới kể từ 0.9.0** (không phát hành)',
+    '- Một điểm cũ.',
+  ].join('\n');
+  assert.deepEqual(newsPoints(body, 'en'), ['A point.']);
+  assert.deepEqual(newsPoints(body, 'vi'), ['Một điểm.']);
+});
+
 test('leaves out points with links, code, issue numbers or commits', () => {
   const technical = [
     '- See https://example.invalid/x',
