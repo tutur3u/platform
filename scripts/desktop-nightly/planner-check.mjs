@@ -348,7 +348,7 @@ async function first() {
   check('export 0', started.shows(`^${TASK}$`));
   started.menu('File', 'Export a copy…');
   // The words in the window that asks where to save.
-  started.shows('^Anyone who opens this file can read it', 6);
+  started.shows('Anyone who opens this file can read it', 6);
   await sleep(1000);
   picture('export');
   run(hands, 'key', RETURN);
@@ -363,15 +363,12 @@ async function first() {
   started.press('^OK$');
   await started.quit();
 
-  // 0.1.7 may call the planner empty here, while it is still opening. This only
-  // writes down what it says; the version that waits gets a check instead.
+  // Right after the start, while the planner may still be opening.
   started = await Started.open();
   started.menu('File', 'Export a copy…');
-  const isCalledEmpty = started.shows('^There is nothing to export yet$', 4);
+  check('export 2', started.shows('Anyone who opens this file can read it'));
   picture('early');
-  note('early export', isCalledEmpty ? 'called empty' : 'not called empty');
-  if (isCalledEmpty) started.press('^OK$');
-  else run(hands, 'key', ESCAPE);
+  run(hands, 'key', ESCAPE);
   await started.quit();
 
   await withArgument();
@@ -530,12 +527,14 @@ async function changedCopy() {
   const copy = copyOf('copy');
   writeFileSync(join(copy, 'Contents/Resources/more.txt'), 'more');
   run('codesign', '--force', '--deep', '--sign', '-', copy);
-  const before = checksum();
 
   // It may still be there from an earlier question.
   works('sudo', 'killall', 'SecurityAgent');
   const isQuiet = await until(5, () => !asking());
   check('copy 1', isQuiet && (await has(TASK)) && !asking());
+  // An app that was killed leaves two files of the database behind. The proper
+  // start above has put them away; a proper start alone changes nothing.
+  const before = checksum();
 
   const started = await Started.openAt(copy);
   const isAsked = Boolean(await until(15, asking));
@@ -585,6 +584,8 @@ async function second() {
   // A planner is in use here already when the old one comes back.
   newKeychain('new');
   const started = await Started.open();
+  // Nothing is here, so somebody has to choose how to start.
+  check('choice 1', started.press('^Start on this Mac$'));
   check('move 4', await add(started, NEW_TASK));
   await started.quit();
   const own = join(folder, 'own');

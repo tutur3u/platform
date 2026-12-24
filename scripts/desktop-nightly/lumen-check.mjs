@@ -356,9 +356,9 @@ async function unusualStarts() {
     ['order 4', [], { NODE_ENV: 'production' }],
   ]) {
     const started = await Started.run(args, env);
-    // A folder of its own is a first start, so somebody has to choose again.
+    // A new folder, but nobody is asked how to start: the planner is closed.
     if (name === 'order 3')
-      check('choice 2', started.press('^Start on this Mac$'));
+      check('choice 2', started.shows('planner stays closed$'));
     const isSaid =
       started.menu('Go', 'Lumen') &&
       started.shows('^Only samples for now$', 20);
