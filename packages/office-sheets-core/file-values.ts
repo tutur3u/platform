@@ -11,7 +11,12 @@ import {
  */
 export type SheetFileValue =
   | { readonly kind: 'string'; readonly text: string }
-  | { readonly kind: 'number'; readonly value: number }
+  | {
+      readonly kind: 'number';
+      readonly value: number;
+      /** Places shown after the point, for a number written with zeros at the end, such as 12.50. */
+      readonly decimals?: number;
+    }
   | { readonly kind: 'boolean'; readonly value: boolean }
   | { readonly kind: 'formula'; readonly formula: string };
 
@@ -28,6 +33,25 @@ export interface SheetFileSheet {
 
 export interface SheetFileWorkbook {
   readonly sheets: readonly SheetFileSheet[];
+}
+
+const MAX_SHOWN_DECIMALS = 14;
+
+/** The number written with `decimals` places, or null when that would change its value. */
+export function fixedNumberText(
+  value: number,
+  decimals: number
+): string | null {
+  if (
+    !Number.isInteger(decimals) ||
+    decimals < 1 ||
+    decimals > MAX_SHOWN_DECIMALS ||
+    Math.abs(value) >= 1e21
+  ) {
+    return null;
+  }
+  const text = value.toFixed(decimals);
+  return Number(text) === value ? text : null;
 }
 
 const SHEET_NAME = /^[^:\\/?*[\]]{1,31}$/;
@@ -141,7 +165,17 @@ function normalizeValue(
       if (typeof value.value !== 'number' || !Number.isFinite(value.value)) {
         throw new SheetFileError('value', 'number must be finite');
       }
-      return { kind: 'number', value: value.value };
+      if (value.decimals === undefined) {
+        return { kind: 'number', value: value.value };
+      }
+      if (fixedNumberText(value.value, value.decimals) === null) {
+        throw new SheetFileError('value', 'decimals do not fit the number');
+      }
+      return {
+        kind: 'number',
+        value: value.value,
+        decimals: value.decimals,
+      };
     case 'boolean':
       if (typeof value.value !== 'boolean') {
         throw new SheetFileError('value', 'boolean is invalid');

@@ -1,10 +1,12 @@
-import type {
-  SheetFileCell,
-  SheetFileSheet,
-  SheetFileValue,
-  SheetFileWorkbook,
+import {
+  fixedNumberText,
+  type SheetFileCell,
+  type SheetFileSheet,
+  type SheetFileValue,
+  type SheetFileWorkbook,
 } from '@tuturuuu/office-sheets-core/file-csv';
 import { formatAddress, parseAddress } from '@tuturuuu/office-sheets-core/grid';
+import { cellNumber } from './cell-number';
 import {
   createWorksheet,
   DEFAULT_WORKSHEET_BOUNDS,
@@ -31,6 +33,15 @@ function sourceNumber(source: string): number | null {
   return Number.isFinite(value) && String(value) === source ? value : null;
 }
 
+/** A number typed with zeros at the end, such as 12.50, with the places it shows. */
+function paddedNumber(source: string): SheetFileValue | null {
+  const value = cellNumber(source);
+  const decimals = source.split('.')[1]?.length ?? 0;
+  return value !== null && fixedNumberText(value, decimals) === source
+    ? { kind: 'number', value, decimals }
+    : null;
+}
+
 export function sourceToFileValue(
   source: string,
   literal: boolean
@@ -39,9 +50,10 @@ export function sourceToFileValue(
     return { kind: 'formula', formula: source };
   }
   const number = literal ? null : sourceNumber(source);
-  return number === null
-    ? { kind: 'string', text: source }
-    : { kind: 'number', value: number };
+  if (number !== null) return { kind: 'number', value: number };
+  return (
+    (literal ? null : paddedNumber(source)) ?? { kind: 'string', text: source }
+  );
 }
 
 export function fileValueToSource(value: SheetFileValue): {
@@ -53,8 +65,15 @@ export function fileValueToSource(value: SheetFileValue): {
       return { source: value.formula, literal: false };
     case 'string':
       return { source: value.text, literal: isFormulaSource(value.text) };
-    case 'number':
-      return { source: String(value.value), literal: false };
+    case 'number': {
+      const shown = fixedNumberText(value.value, value.decimals ?? 0);
+      // Formulas must count the cell as the number in the file.
+      const counted = shown !== null && cellNumber(shown) === value.value;
+      return {
+        source: counted ? shown : String(value.value),
+        literal: false,
+      };
+    }
     case 'boolean':
       return { source: value.value ? 'TRUE' : 'FALSE', literal: false };
     default:

@@ -42,6 +42,11 @@ The importer rejects unsupported workbook features and archives that exceed
 its limits before it adds any worksheets. **Export CSV** saves the active
 worksheet. **Export XLSX** saves the workbook.
 
+A number typed with zeros at the end, such as `12.50`, is a number in the XLSX
+file with a format that shows the same places, so other spreadsheet apps include
+it in totals. Import restores those places when the format does not round the
+value. Codes such as `007`, phone numbers, and numbers with a comma stay text.
+
 ## Ask Mira
 
 Editors can use **Ask Mira** in Slides to turn an outline into Markdown or

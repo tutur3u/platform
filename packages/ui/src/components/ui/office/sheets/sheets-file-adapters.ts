@@ -47,7 +47,8 @@ export async function loadCsvParser(): Promise<CsvFieldParser> {
 /** SheetJS cell shapes this writer emits. */
 export type SheetJsCell =
   | { readonly t: 's'; readonly v: string }
-  | { readonly t: 'n'; readonly v: number }
+  /** `z` is the number format. */
+  | { readonly t: 'n'; readonly v: number; readonly z?: string }
   | { readonly t: 'b'; readonly v: boolean }
   /** Formula with no cached value; `f` has no leading `=`. */
   | { readonly t: 'z'; readonly f: string };
@@ -92,7 +93,9 @@ function sheetJsCell(
     case 'string':
       return { t: 's', v: value.text };
     case 'number':
-      return { t: 'n', v: value.value };
+      return value.decimals === undefined
+        ? { t: 'n', v: value.value }
+        : { t: 'n', v: value.value, z: `0.${'0'.repeat(value.decimals)}` };
     case 'boolean':
       return { t: 'b', v: value.value };
     case 'formula':

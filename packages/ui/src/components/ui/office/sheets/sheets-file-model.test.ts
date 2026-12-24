@@ -86,9 +86,20 @@ describe('typed file conversion', () => {
       kind: 'number',
       value: -3.5,
     });
+    expect(sourceToFileValue('1.50', false)).toEqual({
+      kind: 'number',
+      value: 1.5,
+      decimals: 2,
+    });
+    expect(sourceToFileValue('1.50', true)).toEqual({
+      kind: 'string',
+      text: '1.50',
+    });
     for (const text of [
       '007',
-      '1.50',
+      '-0.00',
+      '12,50',
+      '1.500.000',
       '1e3',
       '-0',
       ' 1',

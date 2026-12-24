@@ -169,6 +169,22 @@ export function* children(
   }
 }
 
+/** Child elements with one name. Others are skipped, for parts that only give hints. */
+export function* childrenNamed(
+  parent: XmlElement,
+  name: string
+): Generator<XmlElement> {
+  for (let node = parent.firstChild; node; node = node.nextSibling) {
+    if (
+      isElement(node) &&
+      node.localName === name &&
+      node.namespaceURI === parent.namespaceURI
+    ) {
+      yield node;
+    }
+  }
+}
+
 export function attribute(
   element: XmlElement,
   name: string,
