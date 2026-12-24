@@ -25,14 +25,23 @@ export function Reauthenticate({ loginPath }: { loginPath: string }) {
     mutationFn: async () => {
       const { data, error } = await client.auth.mfa.listFactors();
       if (error) throw error;
-      const factor = data.totp.find((f) => f.status === 'verified');
-      if (!factor) throw new Error('MFA required');
-      const result = await client.auth.mfa.challengeAndVerify({
-        factorId: factor.id,
-        code,
-      });
-      if (result.error) throw result.error;
-      await verified();
+      const factors = data.totp.filter((f) => f.status === 'verified');
+      let failure: unknown = new Error('MFA required');
+      // The code can come from any of the account's authenticators.
+      for (const factor of factors) {
+        try {
+          const { error } = await client.auth.mfa.challengeAndVerify({
+            factorId: factor.id,
+            code,
+          });
+          if (error) throw error;
+        } catch (error) {
+          failure = error;
+          continue;
+        }
+        return await verified();
+      }
+      throw failure;
     },
   });
   return (
