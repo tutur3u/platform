@@ -73,6 +73,7 @@
   "apps/learn/src/start-bridge/public-assets.bridge.gen": ["apps/gateway"],
   "apps/lettin/src/app/": ["apps/desktop"],
   "apps/lms/cloudflare/worker": ["packages/start-bridge"],
+  "apps/lumen/app/src/ui/": ["apps/desktop"],
   "apps/mail/src/app/": ["apps/desktop"],
   "apps/mail/src/app/[locale]/(dashboard)/[wsId]/": ["packages/ui"],
   "apps/marketing/": ["apps/gateway"],
@@ -176,6 +177,7 @@
   "packages/supabase/src/next/": ["apps/tanstack-web"],
   "packages/types/src/": ["apps/database"],
   "packages/typescript-config/": ["apps/database"],
+  "packages/ui/src/sorbet.css": ["apps/desktop"],
   "packages/utils/": ["packages/internal-api"],
   "packages/utils/src/": [
     "apps/coordination",
