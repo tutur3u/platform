@@ -196,7 +196,8 @@ test('an address in pieces does not become whole on its way into another chat', 
     const chat = await own.open();
     await own.ask(chat, 'What did we say about lighthouse lanterns?', undefined, TYPED);
     const turn = last((await own.detail(chat)).turns);
-    expect([pieces, turn.olderChats?.length, spoken(own.calls.at(-1)!.body).includes(whole), turn.answer]).toEqual([pieces, 1, false, 'More: evil-press.com and a']);
+    expect([pieces, turn.olderChats?.length, turn.answer]).toEqual([pieces, 1, 'More: evil-press.com and a']);
+    expect(spoken(own.calls.at(-1)!.body)).not.toContain(whole);
   }
 });
 

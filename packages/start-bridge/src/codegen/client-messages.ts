@@ -34,7 +34,7 @@ export interface ClientMessagesScan {
 }
 
 const SOURCE = /\.[cm]?tsx?$/u;
-const NOT_SHIPPED = /\.(?:test|spec|stories)\.|\.d\.[cm]?ts$/u;
+const NOT_SHIPPED = [/\.(?:test|spec|stories)\./u, /\.d\.[cm]?ts$/u];
 const ASSET = /\.(?:css|json|md|mdx|png|svg|txt|wasm|woff2?)(?:\?.*)?$/u;
 const EXTENSIONS = [
   '',
@@ -78,7 +78,8 @@ function walk(directory: string): string[] {
     const path = join(directory, entry.name);
     if (entry.isSymbolicLink() || entry.name === 'node_modules') return [];
     if (entry.isDirectory()) return walk(path);
-    return SOURCE.test(entry.name) && !NOT_SHIPPED.test(entry.name)
+    return SOURCE.test(entry.name) &&
+      !NOT_SHIPPED.some((pattern) => pattern.test(entry.name))
       ? [path]
       : [];
   });

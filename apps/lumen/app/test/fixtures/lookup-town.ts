@@ -60,7 +60,7 @@ export async function town(provider: string, replies: Reply[], options: Options 
     return reply(calls.at(-1)!, numberOf, calls.length);
   };
   writeFileSync(join(temporary.home, 'model-catalog.json'), JSON.stringify({ updatedAt: Date.now(), models: PRICED.map((model) => ({ ...model, ...options.model, capabilities: [...(options.tools === false ? [] : ['tool-use']), 'vision', 'file-input'] })) }));
-  const app = openApp(temporary.home, { platform: options.platform ?? 'darwin', keychain: memoryKeychain(), fetch: fetcher, localFetch: async (input) => { options.heard?.('request', new URL(String(input instanceof Request ? input.url : input)).host); throw new TypeError('refused'); }, logsPath: ':memory:', resolve: async (host) => { options.heard?.('name', host); return host.endsWith('-press.com') ? [{ address: '93.184.215.14', family: 4 }] : []; }, ...(options.asShipped ? {} : { lookUp: PROVIDERS }) });
+  const app = openApp(temporary.home, { platform: options.platform ?? 'darwin', keychain: memoryKeychain(), fetch: fetcher, localFetch: async (input) => { options.heard?.('request', new URL(String(input instanceof Request ? input.url : input)).host); throw new TypeError('refused'); }, logsPath: ':memory:', resolve: async (host) => { options.heard?.('name', host); return /^[\w.-]+-press\.com$/.test(host) ? [{ address: '93.184.215.14', family: 4 }] : []; }, ...(options.asShipped ? {} : { lookUp: PROVIDERS }) });
   cleanup.push(temporary.cleanup, app.close);
   await app.secrets.set(provider, options.key ?? canaryKey());
   const { store } = app;

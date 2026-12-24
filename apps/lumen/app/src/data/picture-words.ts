@@ -85,8 +85,8 @@ export const withLeft = (text: string, pages: readonly number[], locale?: string
   pages.length && text.trim() ? `(${NOTES[languageOf(locale)].left(ranges(pages))})\n\n${text}` : text;
 
 /** Every word that was read from a picture comes through here, so a key in it is left out wherever the text goes. */
-function told(note: string, lines: string[], language: Language) {
-  return `(${note}${lines.some((line) => line.includes(UNSURE)) ? ` ${NOTES[language].unsure()}` : ''})\n${redactStoredText(lines.join('\n'))}`;
+function told(note: string, lines: string[], language: Language, more = '') {
+  return `(${note}${lines.some((line) => line.includes(UNSURE)) ? ` ${NOTES[language].unsure()}` : ''})\n${more}${redactStoredText(lines.join('\n'))}`;
 }
 const languageOf = (locale?: string): Language => locale === 'vi' ? 'vi' : 'en';
 
@@ -109,7 +109,7 @@ export async function pictureWords(bytes: Uint8Array, locale?: string, signal?: 
     lines = layOut(page.lines);
   }
   if (!lines.length && !whole) throw new LumenError('data_file_invalid');
-  return lines.length ? `${told(NOTES[language].picture(), lines, language)}`.replace('\n', whole ? '\n' : `\n(${NOTES[language].part()})\n`).slice(0, RAW_MAX_TEXT) : '';
+  return lines.length ? told(NOTES[language].picture(), lines, language, whole ? '' : `(${NOTES[language].part()})\n`).slice(0, RAW_MAX_TEXT) : '';
 }
 
 const whyEnded = (ended: 'time' | 'memory' | undefined) => ended === 'time' ? LATE : ended ? 'data_file_heavy' : 'data_media_extract_failed';

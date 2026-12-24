@@ -35,6 +35,14 @@ test('keys, passwords and private keys are found in code', () => {
   for (const [language, line] of lines) expect([line, holdsKey(`first()\n${line}\nlast()`, language)]).toEqual([line, true]);
 });
 
+test('an address with which anyone can write into a chat is found wherever it stands', () => {
+  const slack = `hooks.${'slack'}.com/services/T0LAMP7/B0LAMP7/${fill(24)}`;
+  const ways = [slack, ...['discord.com', 'discordapp.com', 'ptb.discord.com'].map((site) => `${site}/api/webhooks/${'5550142'.repeat(2)}/${fill(40)}`)];
+  for (const way of ways) for (const line of [`https://${way}`, way, `const to = 'https://${way}';`, `# Lamps\n\nWrite to <https://${way}?wait=true> first.`]) expect([line, holdsKey(line, 'TypeScript'), holdsAnyKey(line)]).toEqual([line, true, true]);
+  for (const line of ['https://hooks.slack.com/services', 'https://slack.com/services/T0LAMP7', 'https://discord.com/channels/55501425550142/55501425550142', 'https://discord.com/api/webhooks/lamps'])
+    expect([line, holdsKey(line, 'TypeScript')]).toEqual([line, false]);
+});
+
 /** With a number in it, as a value needs beside a name that can mean something else. */
 const LAMP = `har${'bour'}7Lamp`;
 

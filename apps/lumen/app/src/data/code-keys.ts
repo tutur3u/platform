@@ -11,7 +11,7 @@ const SHAPES = [
   /\bgh[pousr]_[A-Za-z0-9]{30}/, /\bgithub_pat_[A-Za-z0-9_]{30}/, /\bglpat-[\w-]{20}/, /\bATATT3x[\w-]{20}/,
   /\b[sr]k_(?:live|test)_[A-Za-z0-9]{10}/, /\bwhsec_[A-Za-z0-9+/]{20}/, /\bsq0(?:atp|csp)-[\w-]{20}/, /\bshp(?:at|ca|pa|ss)_[a-fA-F0-9]{30}/,
   /\bAIza[\w-]{30}/, /\bya29\.[\w-]{20}/, /\bGOCSPX-[\w-]{20}/,
-  /\bxox[abeoprs]-[\w-]{10}/, /\bhooks\.slack\.com\/services\/T\w{5,20}\/B\w{5,20}\/\w{10}/, /\bdiscord(?:app)?\.com\/api\/webhooks\/\d{10,25}\/[\w-]{20}/, /\b\d{8,10}:AA[\w-]{30}/,
+  /\bxox[abeoprs]-[\w-]{10}/, /\bhooks\.slack\.\w{2,3}\/services\/T\w{5,20}\/B\w{5,20}\/\w{10}/, /\bdiscord(?:app)?\.\w{2,3}\/api\/webhooks\/\d{10,25}\/[\w-]{20}/, /\b\d{8,10}:AA[\w-]{30}/,
   /\bnpm_[A-Za-z0-9]{30}/, /\bpypi-[\w-]{40}/, /\bhf_[A-Za-z0-9]{30}/, /\bdo[opr]_v1_[a-f0-9]{40}/, /\bsb(?:p_[a-f0-9]{30}|_secret_[\w-]{20})/,
   /\bSG\.[\w-]{16,40}\.[\w-]{16}/, /\bSK[0-9a-f]{32}\b/, /\b(?:lin_api|ntn|ttr|dop|glsa|dckr_pat)_[A-Za-z0-9_-]{20}/,
   // A private key once more in base64, as files for Kubernetes hold it. A certificate begins alike and is none.

@@ -9,6 +9,7 @@ import {
   readFileSync,
   realpathSync,
   renameSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs';
 import { rm } from 'node:fs/promises';
@@ -76,7 +77,12 @@ function freePort(wanted: number): Promise<number> {
  */
 export async function ownPort(folder: string): Promise<number> {
   const file = join(folder, 'port');
-  const saved = existsSync(file) ? Number(readFileSync(file, 'utf8')) : 0;
+  let saved = 0;
+  try {
+    saved = Number(readFileSync(file, 'utf8'));
+  } catch {
+    // The first start.
+  }
   const isUsable =
     Number.isInteger(saved) && saved >= 49_152 && saved <= 65_535;
   if (isUsable && (await freePort(saved))) return saved;
@@ -85,7 +91,11 @@ export async function ownPort(folder: string): Promise<number> {
       49_152 + Math.floor(Math.random() * (65_536 - 49_152))
     );
     if (!port) continue;
-    writeFileSync(file, String(port), { mode: 0o600 });
+    // Written beside it first, so it is there as a whole or not at all.
+    const next = `${file}.new`;
+    rmSync(next, { force: true });
+    writeFileSync(next, String(port), { mode: 0o600, flag: 'wx' });
+    renameSync(next, file);
     return port;
   }
   throw new Error('No free port');
@@ -98,8 +108,12 @@ const OF_THE_PERSON = [
   ...['XDG_CONFIG_HOME', 'XDG_DATA_HOME'],
 ];
 /** These change what a program does, or belong to somebody else's account. */
-const LEFT_OUT =
-  /^(?:NODE|ELECTRON|BUN|LUMEN)_|_(?:KEY|TOKEN|SECRET|PASSWORD)$/i;
+const LEFT_OUT = [
+  /^(?:NODE|ELECTRON|BUN|LUMEN)_/i,
+  /_(?:KEY|TOKEN|SECRET|PASSWORD)$/i,
+];
+export const isLeftOut = (name: string): boolean =>
+  LEFT_OUT.some((pattern) => pattern.test(name));
 
 export function surroundings(
   { folder, keychain }: Pick<EngineOptions, 'folder' | 'keychain'>,
@@ -111,7 +125,7 @@ export function surroundings(
     // PowerShell needs half a minute when some of the usual names are missing.
     // Windows doesn't tell PATH from Path, but this list would.
     for (const [name, value] of Object.entries(given))
-      if (value && !LEFT_OUT.test(name)) env[name.toUpperCase()] = value;
+      if (value && !isLeftOut(name)) env[name.toUpperCase()] = value;
     env.SYSTEMROOT ??= 'C:\\Windows';
     env.TEMP = temporary;
     env.TMP = temporary;

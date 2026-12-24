@@ -99,7 +99,8 @@ test('a page of an answer that found many is opened again by its number, without
     await own.ask(chat, 'Open that page once more. What is its title?', undefined, TYPED);
     expect(own.sent.map(({ body }) => body.query ?? body.url)).toEqual(['lighthouse lanterns', 'https://four-press.com/a', 'https://four-press.com/a']);
     const told = spoken(own.calls[3]!.body);
-    expect([told.includes('without a search: W4 (four-press.com).'), told.includes('two-press.com'), told.includes('Title two'), told.includes('one of an earlier answer of this chat')]).toEqual([true, false, false, true]);
+    expect([told.includes('without a search: W4 (four-press.com).'), told.includes('Title two'), told.includes('one of an earlier answer of this chat')]).toEqual([true, false, true]);
+    expect(told).not.toContain('two-press.com');
     expect(last((await own.detail(chat)).turns).answer).toBe('It is called Title four [W4].');
   }
 });

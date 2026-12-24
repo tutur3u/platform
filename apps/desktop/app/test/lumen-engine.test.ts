@@ -9,6 +9,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { get } from 'node:http';
@@ -19,6 +20,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import {
   type EngineOptions,
+  isLeftOut,
   ownPort,
   type Session,
   startEngine,
@@ -212,6 +214,20 @@ test('the engine gets our folder and nothing it need not know', () => {
   }
 });
 
+test('names that change a program or open an account are left out', () => {
+  for (const name of [
+    ...['NODE_OPTIONS', 'ELECTRON_RUN_AS_NODE', 'BUN_BE_BUN', 'LUMEN_HOME'],
+    ...['node_options', 'Lumen_Home', 'OPENAI_API_KEY', 'GITHUB_TOKEN'],
+    ...['CLIENT_SECRET', 'DB_PASSWORD', 'api_key'],
+  ])
+    assert.equal(isLeftOut(name), true, name);
+  for (const name of [
+    ...['PATH', 'SystemRoot', 'ProgramFiles(x86)', 'PSModulePath', 'TEMP'],
+    ...['MY_NODE_OPTIONS', 'BUNDLE', 'KEY', 'API_KEY_FILE', 'TOKEN_NAME'],
+  ])
+    assert.equal(isLeftOut(name), false, name);
+});
+
 test(
   'the first program does not make the engine run files',
   noWindows,
@@ -262,6 +278,19 @@ test('the port stays, unless another program has it', async (t) => {
   // A port that somebody wrote there is not taken as it is.
   writeFileSync(join(folder, 'port'), '4747');
   assert.notEqual(await ownPort(folder), 4747);
+  assert.equal(existsSync(join(folder, 'port.new')), false);
+});
+
+test('the port is written into its own file only', noWindows, async (t) => {
+  const folder = aFolder(t);
+  const elsewhere = join(aFolder(t), 'made-up.txt');
+  writeFileSync(elsewhere, 'made up');
+  for (const name of ['port', 'port.new'])
+    symlinkSync(elsewhere, join(folder, name));
+  const port = await ownPort(folder);
+  assert.equal(readFileSync(elsewhere, 'utf8'), 'made up');
+  assert.equal(await ownPort(folder), port);
+  assert.equal(statSync(join(folder, 'port')).mode & 0o777, 0o600);
 });
 
 test(

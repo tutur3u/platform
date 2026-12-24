@@ -53,7 +53,8 @@ function strangers(text: string, known: (address: string) => boolean, siteOf: (a
   /** The address of a definition can stand far from its words, so none is kept. */
   const visit = (node: Nodes, around: Parents | undefined) => {
     const [from, to] = placeOf(node);
-    const html = node.type === 'html' && node.value.replace(PLAIN_TAG, '').includes('<');
+    // Each plain tag has exactly one "<". Any more of them belong to something else.
+    const html = node.type === 'html' && node.value.split('<').length - 1 > (node.value.match(PLAIN_TAG)?.length ?? 0);
     if (html || node.type === 'definition' || node.type === 'image' || (node.type === 'link' && !known(node.url) && !mail(node))) {
       if (from === undefined || to === undefined) {
         // Found only after reading, so it has no place of its own.

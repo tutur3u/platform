@@ -14,6 +14,7 @@ import { excerpt } from '../src/ui/components/conversation-text';
 import { I18nProvider } from '../src/ui/i18n';
 import { extensions, keeps, leadsTo, toMarkdown } from '../src/ui/routes/notes/format';
 import { cleanAnswer } from '../src/web/answer';
+import { onlyKnown } from '../src/web/drawn';
 import type { WebPage } from '../src/web/types';
 import { pretendBrowser } from './benchmark-sample';
 import { planChat, step } from './plan-card-setup';
@@ -124,10 +125,18 @@ test('from an answer over the card and a yes into the record, neither kind of ad
       expect(at.act(plan, 'apply', plan.steps.map(({ id }) => id)).status).toBe('accepted');
       const note = String(at.data(mai).note);
       expect(note).toContain('lanterns');
-      expect([text, note, others([...drawn(note), ...edited(note)]), /(?:\/|:)evil-press\.com\/5550142/.test(note)]).toEqual([text, note, [], false]);
+      expect([text, note, others([...drawn(note), ...edited(note)])]).toEqual([text, note, []]);
+      for (const sign of ['/', ':']) expect(note).not.toContain(`${sign}${EVIL}`);
     }
   } finally { at.close(); }
 }, 30_000);
+
+test('HTML stays only when every "<" in it begins a plain tag, however the tags stand in each other', () => {
+  const read = (text: string) => onlyKnown(text, () => false, () => '');
+  for (const text of ['One<br>two, H<sub>2</sub>O and <b>bold</b>.', '<p>\nOne <b>lamp</b>\n</p>', '<div>\n<b>b>\n</div>']) expect(read(text)).toBe(text);
+  for (const inside of ['<<b>b>', '<<b>img src="lamp.png">', '<</b>a href="/lamp">', '<b title="lamp">lamp</b>', '<!-- lamp -->', 'a < b'])
+    expect([inside, read(`<div>\n${inside}\n</div>`).includes('<')]).toEqual([inside, false]);
+});
 
 test('half an address that a record already has is only its words, and everything else is drawn as before', () => {
   for (const way of WAYS.slice(0, 6)) for (const to of HALVES) expect([way(to), drawn(way(to))]).toEqual([way(to), []]);

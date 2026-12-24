@@ -50,8 +50,9 @@ async function attach({ webSocketDebuggerUrl }) {
   let last = 0;
   socket.addEventListener('message', ({ data }) => {
     const { id, result, error } = JSON.parse(data);
-    waiting.get(id)?.(result ?? { error });
+    const done = waiting.get(id);
     waiting.delete(id);
+    if (typeof done === 'function') done(result ?? { error });
   });
   return (method, params = {}) =>
     new Promise((done) => {
