@@ -75,7 +75,8 @@ function showWindow(initialUrl?: string): void {
     // The planner is only for the Mac so far.
     firstStart: new FirstStart(
       join(app.getPath('userData'), 'started'),
-      process.platform === 'darwin'
+      process.platform === 'darwin',
+      lumenFolder()
     ),
     use: new AppUse(join(app.getPath('userData'), 'app-use.json')),
     ...(initialUrl && { initialUrl }),
@@ -92,6 +93,9 @@ const LUMEN_LIMIT_MS = 7_000;
 /** The first button goes back, also with Return and Escape. */
 const STAY = { type: 'question', defaultId: 0, cancelId: 0 } as const;
 
+/** This app's own, never that of a separate Lumen. */
+const lumenFolder = () => join(app.getPath('userData'), 'Lumen');
+
 /** Whether this app has Lumen. Nothing starts before somebody opens it. */
 function prepareLumen(): Lumen | null {
   const { isPackaged } = app;
@@ -103,7 +107,7 @@ function prepareLumen(): Lumen | null {
   const engine = join(folder, program);
   if (!existsSync(engine)) return null;
   const made = createLumen({
-    folder: join(app.getPath('userData'), 'Lumen'),
+    folder: lumenFolder(),
     engine,
     language: languageOf(app.getLocale()),
     keychain: isPackaged,

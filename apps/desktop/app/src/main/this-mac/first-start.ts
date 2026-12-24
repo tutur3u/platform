@@ -7,10 +7,17 @@ export class FirstStart {
   readonly hasPlanner: boolean;
   #isDone: boolean;
 
-  constructor(path: string, hasPlanner: boolean) {
+  constructor(
+    path: string,
+    hasPlanner: boolean,
+    /** Lumen's folder of this app. Older versions noted no start with Lumen. */
+    lumenFolder?: string
+  ) {
     this.#path = path;
     this.hasPlanner = hasPlanner;
-    this.#isDone = existsSync(path);
+    this.#isDone =
+      existsSync(path) ||
+      (lumenFolder !== undefined && existsSync(lumenFolder));
   }
 
   get isDone(): boolean {

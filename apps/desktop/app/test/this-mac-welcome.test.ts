@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import type { Lumen } from '../src/main/lumen/lumen.ts';
@@ -24,10 +24,14 @@ async function firstOpen(
     begun?: boolean;
     link?: string | null;
     done?: boolean;
+    usedLumen?: boolean;
   } = {}
 ) {
   const { person = null, planner = true, lumen = true, begun = false } = more;
-  const path = join(temporary(t), 'started');
+  const folder = temporary(t);
+  const path = join(folder, 'started');
+  const lumenFolder = join(folder, 'Lumen');
+  if (more.usedLumen) mkdirSync(lumenFolder);
   if (more.done) new FirstStart(path, planner).done();
   const mac = await aMac(t);
   if (begun) {
@@ -53,7 +57,7 @@ async function firstOpen(
     person,
     mac,
     lumen ? (fake as unknown as Lumen) : null,
-    new FirstStart(path, planner)
+    new FirstStart(path, planner, lumenFolder)
   );
   const message = () => window.own().find(({ url }) => url === PAGE);
   /** The page of the app; '' while the screens are in front. */
@@ -101,6 +105,18 @@ test('the first page asks how to start, and only once', async (t) => {
   assert.equal(new FirstStart(path, true).isDone, true);
   press('platform');
   assert.equal(await shown(), '');
+});
+
+test('somebody who has used Lumen here is not asked again', async (t) => {
+  const { app, barAt, path, shown, web } = await firstOpen(t, {
+    usedLumen: true,
+  });
+  assert.equal(await shown(), '');
+  assert.equal(app.desk().screen, 'home');
+  assert.notEqual(barAt(), null);
+  assert.equal(web().length, 0);
+  // An older version left no note of it.
+  assert.equal(existsSync(path), false);
 });
 
 test('the first page leads to the sign-in', async (t) => {
