@@ -16,7 +16,7 @@ test('the planner is checked by hand, read-only and without credentials', async 
   );
   assert.doesNotMatch(check, /secrets\.|vars\.|environment:/u);
   const machines = check.match(/^ {4}runs-on: .+$/gmu);
-  assert.deepEqual(machines, Array(2).fill('    runs-on: macos-latest'));
+  assert.deepEqual(machines, Array(3).fill('    runs-on: macos-latest'));
   const conditions = [...check.matchAll(/^ {4}if: (.+)$/gmu)];
   assert.equal(conditions.length, machines.length);
   for (const [, condition] of conditions) {
@@ -32,13 +32,14 @@ test('the planner is checked by hand, read-only and without credentials', async 
   );
   for (const [, reference] of check.matchAll(/uses: (\S+)/gu))
     assert.match(reference, /^actions\/[\w-]+@[0-9a-f]{40}$/u);
-  assert.equal(check.match(/package-manager-cache: false$/gmu).length, 2);
+  assert.equal(check.match(/package-manager-cache: false$/gmu).length, 3);
   assert.doesNotMatch(check, /actions\/cache|cache: (?!false)/u);
-  // Two locked files with details and the made-up planner, for one day.
+  // Two locked files with details, the made-up planner, and what the check
+  // without a network shows, for one day.
   const kept = check.split('actions/upload-artifact@').slice(1);
   assert.deepEqual(
-    kept.map((step) => step.match(/desktop-nightly-planner\/(\S+)/u)[1]),
-    ['locked/details.tar.age', 'moved/', 'locked/details.tar.age']
+    kept.map((step) => step.match(/path: .+?\}\}\/[^/]+\/(\S+)/u)[1]),
+    ['locked/details.tar.age', 'moved/', 'locked/details.tar.age', 'shown/']
   );
   for (const step of kept) assert.match(step, /^ +retention-days: 1$/mu);
   // The log is public: names of checks and whether there are details.
@@ -50,6 +51,28 @@ test('the planner is checked by hand, read-only and without credentials', async 
   ]);
   assert.doesNotMatch(script, /inherit|process\.std(?:out|err)/u);
   // Without this, Node prints what a failed command said.
+  for (const [call] of script.matchAll(/execFileSync\([^;]+;/gu))
+    assert.match(call, /\.\.\.LIMITS,[^;]*stdio: 'pipe'/u);
+  assert.equal(script.match(/\bspawn\(/gu).length, 1);
+  assert.match(script, /\bspawn\(command, args, options\)\.on\('error', /u);
+});
+
+test('the check without a network gives it back, and says no more than names', async () => {
+  const script = await read('scripts/desktop-nightly/offline-check.mjs');
+  // The way back is waiting before anything is cut.
+  const back = script.indexOf('sleep ${OFF_SECONDS}; pfctl -d');
+  const cut = script.indexOf("'pfctl', '-e'");
+  assert.ok(back > 0 && back < cut);
+  const [, off] = script.match(/^const OFF_SECONDS = (\d+);$/mu);
+  const [, most] = script.match(/^const MINUTES = (\d+);$/mu);
+  assert.ok(Number(off) < 300 && Number(off) < Number(most) * 60);
+  // Everything is refused, not only what we thought of.
+  assert.match(script, /'set skip on lo0\\nblock return log all\\n'/u);
+  assert.match(script, /RUNNER_ENVIRONMENT !== 'github-hosted'/u);
+  assert.deepEqual(script.match(/console\.[^;]+;/gu), [
+    "console.log(`${passed ? 'PASS' : 'FAIL'} ${name}${more}`);",
+  ]);
+  assert.doesNotMatch(script, /inherit|process\.std(?:out|err)/u);
   for (const [call] of script.matchAll(/execFileSync\([^;]+;/gu))
     assert.match(call, /\.\.\.LIMITS,[^;]*stdio: 'pipe'/u);
   assert.equal(script.match(/\bspawn\(/gu).length, 1);

@@ -3,7 +3,8 @@ run-name: Check the planner of Tuturuuu (Nightly) from ${{ inputs.expected_sha }
 
 # Uses the signed app of a finished release run on two Macs, with made-up
 # entries: once as a new person would, and once with a planner moved to
-# another Mac. It changes and publishes nothing.
+# another Mac. A third one starts the app for the first time with its network
+# off, without an account. It changes and publishes nothing.
 on:
   workflow_dispatch:
     inputs:
@@ -96,5 +97,38 @@ jobs:
         with:
           name: desktop-nightly-planner-second
           path: ${{ runner.temp }}/desktop-nightly-planner/locked/details.tar.age
+          if-no-files-found: ignore
+          retention-days: 1
+
+  offline:
+    name: Start without a network and an account
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-nightly-${{ inputs.expected_sha }}
+          path: ${{ runner.temp }}/desktop-nightly-release
+          run-id: ${{ inputs.release_run }}
+          github-token: ${{ github.token }}
+      - name: Check the signed app
+        run: node scripts/desktop-nightly/verify.mjs "$RUNNER_TEMP/desktop-nightly-release" "$RUNNER_TEMP/desktop-nightly"
+      # It switches the network back on by itself, also if the check hangs.
+      - name: Use the app without a network
+        run: node scripts/desktop-nightly/offline-check.mjs "$RUNNER_TEMP/desktop-nightly/image/Tuturuuu (Nightly).app" "$RUNNER_TEMP/desktop-nightly-offline"
+      # Pictures of made-up entries and the names of computers.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: desktop-nightly-offline
+          path: ${{ runner.temp }}/desktop-nightly-offline/shown/
           if-no-files-found: ignore
           retention-days: 1
