@@ -1,8 +1,9 @@
 // Assembles an unsigned Lumen.app from a verified Electron runtime and the
 // compiled Lumen executable. Signing happens elsewhere, without this code.
+// Works on a Mac and on Linux, and makes the same files on both.
 import { execFileSync } from 'node:child_process';
 import {
-  copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync,
+  chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync,
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { turnOffDeveloperSwitches } from './fuses.mjs';
@@ -14,14 +15,21 @@ if (existsSync(output)) throw new Error('The output already exists');
 const desktop = resolve(import.meta.dirname, '../desktop');
 const { version } = JSON.parse(readFileSync(resolve(desktop, '../package.json'), 'utf8'));
 const electron = JSON.parse(readFileSync(join(desktop, 'package.json'), 'utf8')).devDependencies.electron;
-const run = (command, args, options) => execFileSync(command, args, { encoding: 'utf8', ...options });
-const plist = (path) => JSON.parse(run('/usr/bin/plutil', ['-convert', 'json', '-o', '-', path]));
+const python = (code, file, input) => execFileSync('/usr/bin/python3', ['-I', '-c', code, file], { encoding: 'utf8', input });
+const plist = (path) => JSON.parse(python("import json, plistlib, sys; print(json.dumps(plistlib.load(open(sys.argv[1], 'rb'))))", path));
+/** Copies a folder with its links and modes. */
+const copy = (from, to) => execFileSync('cp', ['-RPp', from, to], { stdio: ['ignore', 'inherit', 'inherit'] });
+/** Whether a program is for Apple silicon and nothing else. */
+const forAppleSilicon = (file) => {
+  const start = readFileSync(file).subarray(0, 8);
+  return start.length === 8 && start.readUInt32LE(0) === 0xfeedfacf && start.readUInt32LE(4) === 0x0100000c;
+};
 
 if (plist(join(runtime, 'Contents/Info.plist')).CFBundleShortVersionString !== electron) {
   throw new Error('Unexpected Electron version');
 }
 for (const file of [join(runtime, 'Contents/MacOS/Electron'), binary]) {
-  if (run('/usr/bin/lipo', ['-archs', file]).trim() !== 'arm64') throw new Error('Unexpected architecture');
+  if (!forAppleSilicon(file)) throw new Error('Unexpected architecture');
 }
 
 // Electron's download has both files beside Electron.app. They have to come with every copy.
@@ -30,7 +38,7 @@ for (const file of Object.keys(licences)) {
   if (!existsSync(join(dirname(runtime), file))) throw new Error(`${file} is missing beside ${runtime}`);
 }
 
-run('/usr/bin/ditto', [runtime, output]);
+copy(runtime, output);
 const contents = join(output, 'Contents');
 const resources = join(contents, 'Resources');
 const app = join(resources, 'app');
@@ -46,7 +54,8 @@ for (const file of [
   'lumen-icon.png', 'leave.cjs', 'main.cjs', 'memory.cjs', 'microphone.cjs', 'notice.cjs', 'policy.cjs', 'preload.cjs', 'release-feed.cjs', 'release-key.json', 'release.cjs', 'service.cjs',
   'window.cjs', 'workshop.cjs',
 ]) copyFileSync(join(desktop, file), join(app, file));
-run('/usr/bin/ditto', [binary, join(app, 'lumen-darwin-arm64')]);
+copyFileSync(binary, join(app, 'lumen-darwin-arm64'));
+chmodSync(join(app, 'lumen-darwin-arm64'), 0o755);
 writeFileSync(join(app, 'package.json'), JSON.stringify({ name: 'lumen', productName: 'Lumen', version, main: 'main.cjs' }));
 
 const path = join(contents, 'Info.plist');
@@ -70,5 +79,5 @@ Object.assign(info, {
   NSAppTransportSecurity: { NSAllowsLocalNetworking: true },
   NSHumanReadableCopyright: 'Tuturuuu',
 });
-run('/usr/bin/plutil', ['-convert', 'xml1', '-o', path, '-'], { input: JSON.stringify(info) });
+python("import json, plistlib, sys; plistlib.dump(json.load(sys.stdin), open(sys.argv[1], 'wb'))", path, JSON.stringify(info));
 console.log(`Assembled Lumen ${version} for macOS ${info.LSMinimumSystemVersion} or later`);

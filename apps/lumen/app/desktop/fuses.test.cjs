@@ -33,7 +33,7 @@ test('an app that is put together has them off',t=>{
   fs.writeFileSync(join(from,framework,'Electron Framework'),wire('101100011'))
   for(const name of ['LICENSE','LICENSES.chromium.html']) fs.writeFileSync(join(dir,name),name)
   const {devDependencies}=require('./package.json')
-  execFileSync('/usr/bin/plutil',['-convert','xml1','-o',join(from,'Info.plist'),'-'],{input:JSON.stringify({CFBundleShortVersionString:devDependencies.electron,LSMinimumSystemVersion:'12.0'})})
+  fs.writeFileSync(join(from,'Info.plist'),`<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>${devDependencies.electron}</string><key>LSMinimumSystemVersion</key><string>12.0</string></dict></plist>`)
   execFileSync(process.execPath,[join(__dirname,'../release/package-mac.mjs'),join(dir,'Electron.app'),binary,to],{stdio:'pipe'})
   assert.equal(fs.readFileSync(join(to,'Contents',framework,'Electron Framework'),'utf8'),wire('000000011'))
 })

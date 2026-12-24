@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { testDesktop } from './desktop-tests.mjs';
 import { makeReceipt } from './own-build.mjs';
+import { collect } from './own-mac.mjs';
 import { checkRuntimes, placeRuntimes } from './runtimes.mjs';
 import { acceptStandalone, reportStandalone } from './standalone.mjs';
 import { checkStart, headOfMain, requestRelease } from './start.mjs';
@@ -13,6 +14,8 @@ const commands = {
   // On our own Mac: build and test one commit, then start its release.
   receipt: [1, (file) => makeReceipt(file)],
   release: [1, (file) => requestRelease(file, headOfMain())],
+  // Once our own Mac has signed: put the files of the release together.
+  collect: [3, (signed, programs, output) => collect(signed, programs, output)],
   // In the workflow.
   start: [
     0,

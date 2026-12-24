@@ -82,6 +82,7 @@
   "lms-cloudflare.yaml": ["path-filters"],
   "lumen-linux-release.yaml": ["always"],
   "lumen-release.yaml": ["always"],
+  "lumen-unsigned-build.yaml": ["always"],
   "mail-calendar-tasks-builds.yaml": ["path-filters"],
   "mail-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "mail-e2e-report-only.yaml": ["always"],

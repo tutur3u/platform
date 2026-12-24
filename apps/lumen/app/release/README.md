@@ -45,6 +45,9 @@ node scripts/lumen-release/publish.mjs path/to/lumen-release COMMIT RUN
 It refuses a run that is not green, lacks a job or belongs to another commit, and files
 that this run did not make.
 
+Two other workflows need less of GitHub's Macs. `scripts/lumen-release/LINUX-RELEASE.md`
+and `scripts/lumen-release/OWN-MAC.md` say how to release with them.
+
 Then copy it to our own storage. `scripts/lumen-packs/downloads.upload.mjs` takes the
 published files with their signature, checks them, reads every stored file back and
 writes `latest.json` last. If this step is forgotten, the download page keeps giving
