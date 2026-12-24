@@ -20,7 +20,10 @@ import {
   TOOL_TRANSACTION_SELECT,
 } from './hidden-amounts';
 import { hasTransactionCategoryAccess, hasWalletAccess } from './scope-helpers';
-import { checkTransactionChange } from './transaction-access';
+import {
+  checkCategorySwitch,
+  checkTransactionChange,
+} from './transaction-access';
 
 const createWalletArgsSchema = z.object({
   name: z.string().trim().min(1),
@@ -273,6 +276,8 @@ export async function executeDeleteWallet(
     // The tool itself requires manage_finance.
     canManageFinance: true,
     db: ctx.supabase,
+    // A wallet with transactions is deleted in Finance.
+    onlyEmpty: true,
     sbAdmin: await resolveToolAdminClient(ctx),
     walletId,
     wsId: getWorkspaceContextWorkspaceId(ctx),
@@ -489,13 +494,7 @@ export async function executeDeleteTransaction(
     console.error('Failed to delete transaction', result.error);
     return { error: paymentDeleteFailure(result.error).message };
   }
-  const otherSides = change.transactionIds.filter((id) => id !== transactionId);
-  return {
-    success: true,
-    message: otherSides.length
-      ? `Transfer deleted from both wallets: transaction ${transactionId} and its other side ${otherSides.join(', ')}`
-      : `Transaction ${transactionId} deleted`,
-  };
+  return { success: true, message: `Transaction ${transactionId} deleted` };
 }
 
 export async function executeListTransactionCategories(
@@ -555,6 +554,15 @@ export async function executeUpdateTransactionCategory(
 
   if (Object.keys(updates).length === 0) {
     return { success: true, message: 'No fields to update' };
+  }
+
+  if (updates.is_expense !== undefined) {
+    const refusal = await checkCategorySwitch(
+      ctx,
+      categoryId,
+      updates.is_expense
+    );
+    if (refusal) return refusal;
   }
 
   const { error } = await ctx.supabase

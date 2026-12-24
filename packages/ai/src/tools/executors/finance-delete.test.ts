@@ -84,8 +84,20 @@ describe('delete_wallet', () => {
     expect(deleted).toEqual([]);
   });
 
-  it('deletes a wallet without transfers', async () => {
-    const { ctx, deleted } = setup();
+  it('keeps a wallet with a transaction the caller cannot see', async () => {
+    const { ctx, deleted } = setup({
+      wallet_transactions: [{ id: 'hidden', wallet_id: 'cash' }],
+    });
+    await expect(run(ctx)).resolves.toEqual({
+      error: expect.stringContaining('in Finance'),
+    });
+    expect(deleted).toEqual([]);
+  });
+
+  it('deletes an empty wallet', async () => {
+    const { ctx, deleted } = setup({
+      wallet_transactions: [{ id: 'other', wallet_id: 'bank' }],
+    });
     await expect(run(ctx)).resolves.toMatchObject({ success: true });
     expect(deleted).toEqual(['workspace_wallets:cash']);
   });
@@ -116,9 +128,8 @@ describe('delete_transaction', () => {
     expect(deleted).toEqual([]);
   });
 
-  it('refuses a transfer whose other side pays an invoice', async () => {
+  it('refuses a transfer the caller cannot see', async () => {
     const { ctx, deletedByService: deleted } = setup({
-      finance_invoices: [{ id: 'i', transaction_id: 'other-side' }],
       workspace_wallet_transfers: [
         { from_transaction_id: 'other-side', to_transaction_id: 'pay' },
       ],
@@ -128,7 +139,7 @@ describe('delete_transaction', () => {
       ],
     });
     await expect(run(ctx)).resolves.toEqual({
-      error: expect.stringContaining('belongs to an invoice'),
+      error: expect.stringContaining('in Finance'),
     });
     expect(deleted).toEqual([]);
   });
@@ -151,26 +162,11 @@ describe('delete_transaction', () => {
     expect(deleted).toEqual(['wallet_transactions:pay']);
   });
 
-  it('names both sides of a deleted transfer', async () => {
-    const { ctx } = setup({
-      workspace_wallet_transfers: [
-        { from_transaction_id: 'other-side', to_transaction_id: 'pay' },
-      ],
-      wallet_transactions: [
-        ...owned().wallet_transactions,
-        { id: 'other-side', invoice_id: null, wallet_id: 'cash' },
-      ],
-    });
-    await expect(run(ctx)).resolves.toEqual({
-      message: expect.stringMatching(/both wallets.*pay.*other-side/),
-      success: true,
-    });
-  });
-
-  it('tells the assistant what a delete removes', () => {
+  it('tells the assistant what it leaves to Finance', () => {
     const { description } = financeToolDefinitions.delete_transaction;
-    expect(description).toContain('other wallet');
-    expect(description).toContain('debt or loan');
     expect(description).toContain('before you call it');
+    expect(description).toContain('transfer');
+    expect(description).toContain('debt or loan');
+    expect(description).toContain('Finance');
   });
 });

@@ -1,12 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MiraToolContext } from '../mira-tools';
-import { executeDeleteTransaction, executeUpdateTransaction } from './finance';
+import {
+  executeDeleteTransaction,
+  executeUpdateTransaction,
+  executeUpdateTransactionCategory,
+} from './finance';
 
 type Row = Record<string, unknown>;
 
 const WS = 'workspace-1';
 let rows: Record<string, Row[]>;
 let writes: string[];
+let unreadable: string | undefined;
 const authorizeWorkspaceTools = vi.fn(async () => false);
 
 function query(table: string) {
@@ -28,8 +33,12 @@ function query(table: string) {
       );
       return q;
     },
-    maybeSingle: async () => ({ data: found[0] ?? null, error: null }),
+    maybeSingle: async () =>
+      table === unreadable
+        ? { data: null, error: { message: 'connection lost' } }
+        : { data: found[0] ?? null, error: null },
     limit: () => q,
+    order: () => q,
     not: (key: string) => {
       found = found.filter((row) => (row[key] ?? null) !== null);
       return q;
@@ -45,7 +54,11 @@ function query(table: string) {
   };
   Object.defineProperty(q, 'then', {
     value: (resolve: (value: unknown) => unknown) =>
-      Promise.resolve({ data: found, error: null }).then(resolve),
+      Promise.resolve(
+        table === unreadable
+          ? { data: null, error: { message: 'connection lost' } }
+          : { data: found, error: null }
+      ).then(resolve),
   });
   return q;
 }
@@ -66,16 +79,23 @@ const remove = (transactionId = 'out') =>
 const edit = (transactionId = 'out') =>
   executeUpdateTransaction({ amount: 5, transactionId }, ctx);
 
+const editCategory = (args: Row) =>
+  executeUpdateTransactionCategory({ categoryId: 'food', ...args }, ctx);
+
+const pointsToFinance = { error: expect.stringContaining('in Finance') };
+
 beforeEach(() => {
   writes = [];
+  unreadable = undefined;
   // Without the database function, the rows are deleted directly.
   rpc.mockReset().mockResolvedValue({ error: { code: 'PGRST202' } });
   authorizeWorkspaceTools.mockReset().mockResolvedValue(false);
   rows = {
+    transaction_categories: [{ id: 'food', is_expense: true, ws_id: WS }],
     wallet_transactions: [
       { id: 'out', wallet_id: 'cash' },
       { id: 'in', wallet_id: 'bank' },
-      { id: 'third', wallet_id: 'cash' },
+      { category_id: 'food', id: 'third', wallet_id: 'cash' },
     ],
     workspace_wallet_transfers: [
       { from_transaction_id: 'out', to_transaction_id: 'in' },
@@ -88,10 +108,15 @@ beforeEach(() => {
 });
 
 describe('assistant transaction deletes', () => {
-  it('deletes an ordinary transaction and a plain transfer', async () => {
+  it('deletes an ordinary transaction', async () => {
     await expect(remove('third')).resolves.toMatchObject({ success: true });
-    await expect(remove()).resolves.toMatchObject({ success: true });
-    expect(writes).toHaveLength(2);
+    expect(writes).toEqual(['delete wallet_transactions']);
+  });
+
+  it.each(['out', 'in'])('leaves a transfer to Finance from %s', async (id) => {
+    await expect(remove(id)).resolves.toEqual(pointsToFinance);
+    expect(rpc).not.toHaveBeenCalled();
+    expect(writes).toEqual([]);
   });
 
   it('keeps a transfer that is linked to another transfer', async () => {
@@ -126,18 +151,20 @@ describe('assistant transaction deletes', () => {
     ]);
 
     authorizeWorkspaceTools.mockResolvedValue(true);
-    await expect(remove()).resolves.toMatchObject({ success: true });
+    await expect(remove()).resolves.toEqual(pointsToFinance);
+    rows.workspace_wallet_transfers = [];
+    await expect(remove('in')).resolves.toMatchObject({ success: true });
   });
 });
 
 describe('assistant deletes in the database', () => {
-  it('names both sides of a transfer and the wallets that were checked', async () => {
+  it('names the transaction and the wallet that were checked', async () => {
     rpc.mockResolvedValue({ error: null });
-    await expect(remove()).resolves.toMatchObject({ success: true });
+    await expect(remove('third')).resolves.toMatchObject({ success: true });
     expect(rpc).toHaveBeenCalledWith('delete_wallet_transactions_checked', {
       p_allow_confidential: false,
-      p_transaction_ids: ['out', 'in'],
-      p_wallet_ids: ['cash', 'bank'],
+      p_transaction_ids: ['third'],
+      p_wallet_ids: ['cash'],
       p_ws_id: WS,
     });
     expect(writes).toEqual([]);
@@ -145,16 +172,28 @@ describe('assistant deletes in the database', () => {
 
   it('deletes nothing when the transaction changed after the checks', async () => {
     rpc.mockResolvedValue({ error: { message: 'TRANSACTIONS_CHANGED' } });
-    await expect(remove()).resolves.toHaveProperty('error');
+    await expect(remove('third')).resolves.toHaveProperty('error');
     expect(writes).toEqual([]);
   });
 });
 
 describe('assistant transaction edits', () => {
-  it('edits an ordinary transaction and a plain transfer', async () => {
+  it('edits an ordinary transaction', async () => {
     await expect(edit('third')).resolves.toMatchObject({ success: true });
-    await expect(edit()).resolves.toMatchObject({ success: true });
-    expect(writes).toHaveLength(2);
+    expect(writes).toEqual(['update wallet_transactions']);
+  });
+
+  it.each([
+    { amount: 5 },
+    { walletId: 'bank' },
+    { categoryId: 'food' },
+    { description: 'May' },
+  ])('leaves a transfer to Finance for %o', async (args) => {
+    for (const transactionId of ['out', 'in'])
+      await expect(
+        executeUpdateTransaction({ transactionId, ...args }, ctx)
+      ).resolves.toEqual(pointsToFinance);
+    expect(writes).toEqual([]);
   });
 
   it('keeps an invoice payment in its currency', async () => {
@@ -200,6 +239,72 @@ describe('assistant transaction edits', () => {
     ];
     await expect(edit()).resolves.toEqual({
       error: 'Insufficient permissions to update confidential transactions',
+    });
+    expect(writes).toEqual([]);
+  });
+});
+
+describe('payments of a debt or loan', () => {
+  const pay = (transaction_id: string) => {
+    rows.workspace_debt_loan_transactions = [
+      { 'debt.ws_id': WS, id: 'link', transaction_id },
+    ];
+  };
+
+  it.each([remove, edit])('stay as they are (%o)', async (run) => {
+    pay('third');
+    await expect(run('third')).resolves.toEqual(pointsToFinance);
+    expect(writes).toEqual([]);
+
+    pay('another');
+    await expect(run('third')).resolves.toMatchObject({ success: true });
+  });
+
+  it.each([remove, edit])('have to be readable (%o)', async (run) => {
+    unreadable = 'workspace_debt_loan_transactions';
+    await expect(run('third')).resolves.toEqual({
+      error: expect.stringContaining('nothing was changed'),
+    });
+    expect(writes).toEqual([]);
+  });
+
+  it('keep the kind of their category', async () => {
+    pay('third');
+    await expect(editCategory({ isExpense: false })).resolves.toEqual(
+      pointsToFinance
+    );
+    await expect(
+      editCategory({ isExpense: false, name: 'Meals' })
+    ).resolves.toEqual(pointsToFinance);
+    expect(writes).toEqual([]);
+
+    await expect(
+      editCategory({ isExpense: true, name: 'Meals' })
+    ).resolves.toMatchObject({ success: true });
+    await expect(editCategory({ name: 'Meals' })).resolves.toMatchObject({
+      success: true,
+    });
+    expect(writes).toHaveLength(2);
+  });
+
+  it('do not stop another category from switching', async () => {
+    pay('out');
+    await expect(editCategory({ isExpense: false })).resolves.toMatchObject({
+      success: true,
+    });
+    expect(writes).toEqual(['update transaction_categories']);
+  });
+
+  it.each([
+    'transaction_categories',
+    'workspace_debt_loan_transactions',
+    'wallet_transactions',
+  ])('stop a category switch when %s cannot be read', async (table) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    pay('third');
+    unreadable = table;
+    await expect(editCategory({ isExpense: false })).resolves.toEqual({
+      error: expect.stringContaining('nothing was changed'),
     });
     expect(writes).toEqual([]);
   });

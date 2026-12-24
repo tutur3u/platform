@@ -57,7 +57,7 @@ export const financeToolDefinitions = {
 
   delete_wallet: tool({
     description:
-      'Delete a wallet with its own transactions, budgets, recurring transactions, interest settings, credit card settings, checkpoints, SePay link and role access. Refused when the wallet has transfers with another wallet, invoices, invoice payments, debt or loan payments, or SePay events.',
+      'Delete a wallet without transactions, with its budgets, recurring transactions, interest settings, credit card settings, checkpoints, SePay link and role access. Refused when the wallet has transactions, invoices or SePay events: point the person to Finance.',
     inputSchema: z.object({
       walletId: z.guid().describe('Wallet UUID'),
     }),
@@ -94,7 +94,8 @@ export const financeToolDefinitions = {
   }),
 
   update_transaction: tool({
-    description: 'Update a transaction.',
+    description:
+      'Update a transaction. Refused for a transfer and for the payment of a debt or loan: point the person to Finance.',
     inputSchema: z.object({
       transactionId: z.guid().describe('Transaction UUID'),
       amount: z.number().optional().describe('New amount'),
@@ -106,7 +107,7 @@ export const financeToolDefinitions = {
 
   delete_transaction: tool({
     description:
-      'Delete a transaction. If it is one side of a transfer, the other side is deleted from the other wallet too. If either side pays a debt or loan, that payment is removed from the debt or loan. Tell the person this and get their agreement before you call it. Refused when either side belongs to an invoice.',
+      'Delete a transaction. Tell the person which one and get their agreement before you call it. Refused for a transfer, for the payment of a debt or loan and for the payment of an invoice: point the person to Finance.',
     inputSchema: z.object({
       transactionId: z.guid().describe('Transaction UUID'),
     }),
@@ -129,7 +130,8 @@ export const financeToolDefinitions = {
   }),
 
   update_transaction_category: tool({
-    description: 'Update a transaction category.',
+    description:
+      'Update a transaction category. Switching it between income and expense is refused when one of its transactions pays a debt or loan: point the person to Finance.',
     inputSchema: z.object({
       categoryId: z.guid().describe('Category UUID'),
       name: z.string().optional().describe('New name'),

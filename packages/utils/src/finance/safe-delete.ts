@@ -3,6 +3,7 @@ import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 export type FinanceDeleteFailure = {
   code:
     | 'TRANSACTION_CATEGORY_IN_USE'
+    | 'WALLET_HAS_TRANSACTIONS'
     | 'WALLET_HAS_TRANSFERS'
     | 'WALLET_HAS_INVOICES'
     | 'WALLET_HAS_DEBT_PAYMENTS'
@@ -38,6 +39,13 @@ const CATEGORY_IN_USE: FinanceDeleteFailure = {
   code: 'TRANSACTION_CATEGORY_IN_USE',
   message:
     "This category is still in use, so it can't be deleted. Move its transactions and budgets to another category first. A category used by an invoice can't be deleted. Some records may be in wallets you can't see.",
+  status: 409,
+};
+
+const WALLET_HAS_TRANSACTIONS: FinanceDeleteFailure = {
+  code: 'WALLET_HAS_TRANSACTIONS',
+  message:
+    'This wallet has transactions, so nothing was deleted. Open the wallet in Finance to delete it with its transactions.',
   status: 409,
 };
 
@@ -199,11 +207,15 @@ export async function deleteUnusedTransactionCategory({
 
 const DEBT_LINK_PAGE = 100;
 
-/** True when a transaction of the wallet pays a debt or loan. */
-async function hasDebtPayments(
+/**
+ * True when a transaction of the wallet or category pays a debt or loan. Throws
+ * when that cannot be read.
+ */
+export async function hasDebtPayments(
   sbAdmin: TypedSupabaseClient,
   wsId: string,
-  walletId: string
+  column: 'category_id' | 'wallet_id',
+  value: string
 ): Promise<boolean> {
   // The links and the transactions are in different schemas, which one query
   // cannot join.
@@ -228,7 +240,7 @@ async function hasDebtPayments(
       sbAdmin
         .from('wallet_transactions')
         .select('id')
-        .eq('wallet_id', walletId)
+        .eq(column, value)
         .in(
           'id',
           data.map((link) => link.transaction_id)
@@ -248,17 +260,20 @@ async function hasDebtPayments(
  * invoice and its payment, even in another wallet. Refuses as well when the
  * wallet has a debt or loan payment, or a SePay event: a debt would show less
  * paid, and the record of the bank transfer would be lost. Only a caller with
- * `canManageFinance` learns which of these two it was. Returns null on success,
- * and also when the workspace has no such wallet.
+ * `canManageFinance` learns which of these two it was. With `onlyEmpty`, a
+ * wallet with any transaction stays. Returns null on success, and also when the
+ * workspace has no such wallet.
  */
 export async function deleteUnlinkedWallet({
   canManageFinance,
   db,
+  onlyEmpty = false,
   sbAdmin,
   walletId,
   wsId,
 }: DeleteInput & {
   canManageFinance: boolean;
+  onlyEmpty?: boolean;
   walletId: string;
 }): Promise<FinanceDeleteFailure | null> {
   const visible = (refusal: FinanceDeleteFailure) =>
@@ -322,7 +337,7 @@ export async function deleteUnlinkedWallet({
     ]);
     if (hasInvoices) return WALLET_HAS_INVOICES;
 
-    if (await hasDebtPayments(sbAdmin, wsId, walletId))
+    if (await hasDebtPayments(sbAdmin, wsId, 'wallet_id', walletId))
       return visible(WALLET_HAS_DEBT_PAYMENTS);
 
     const hasSepayEvents = await anyRow([
@@ -333,6 +348,17 @@ export async function deleteUnlinkedWallet({
         .limit(1),
     ]);
     if (hasSepayEvents) return visible(WALLET_HAS_SEPAY_EVENTS);
+
+    if (onlyEmpty) {
+      const hasTransactions = await anyRow([
+        sbAdmin
+          .from('wallet_transactions')
+          .select('id')
+          .eq('wallet_id', walletId)
+          .limit(1),
+      ]);
+      if (hasTransactions) return WALLET_HAS_TRANSACTIONS;
+    }
   } catch (error) {
     console.error('Failed to check wallet links', error);
     return checkFailed('wallet');

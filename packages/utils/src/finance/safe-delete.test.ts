@@ -332,6 +332,27 @@ describe('deleteUnlinkedWallet', () => {
     expect(deleted).toEqual(['workspace_wallets:cash']);
   });
 
+  it.each([
+    ['its own transaction', 'cash', 'WALLET_HAS_TRANSACTIONS', []],
+    ['another transaction', 'bank', undefined, ['workspace_wallets:cash']],
+  ])('with onlyEmpty and %s', async (_name, wallet_id, code, expected) => {
+    const { client, deleted } = createDeleteClient({
+      wallet_transactions: [{ id: 'secret-row', wallet_id }],
+      workspace_wallets: [wallet],
+    });
+    const result = await deleteUnlinkedWallet({
+      canManageFinance: true,
+      db: client,
+      onlyEmpty: true,
+      sbAdmin: client,
+      walletId: 'cash',
+      wsId: 'ws',
+    });
+    expect(result?.code).toBe(code);
+    expect(JSON.stringify(result)).not.toContain('secret-row');
+    expect(deleted).toEqual(expected);
+  });
+
   it('says nothing about a wallet of another workspace', async () => {
     const { deleted, result } = await run(
       [transferBetween('cash', 'bank')],
