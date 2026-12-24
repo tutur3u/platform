@@ -65,7 +65,11 @@ describe('a status that lists every platform', () => {
     expect(
       vi.mocked(fetch).mock.calls.filter(([url]) => url !== `${base}.atom`)
     ).toEqual([]);
-    expect(await readCachedDesktopRelease()).toBeNull();
+    // The saved copy records that nothing is offered.
+    expect(await readCachedDesktopRelease()).toMatchObject({
+      incomplete: false,
+      release: null,
+    });
   });
 
   it('does not let a broken list entry bring it back', async () => {

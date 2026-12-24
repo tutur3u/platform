@@ -87,11 +87,21 @@ refreshes the desktop release in two files in `apps/web/src/data`:
 `desktop-release-status.json`, from which `/download` offers Windows and Linux
 packages when GitHub answers slowly or not at all, and `product-releases.json`,
 which `/changelog` shows. The committed copy stays when GitHub cannot be read,
-so GitHub never stops a build. A build never changes the Lumen entries. After a
-Lumen release, run the script with `--lumen`, read the English and Vietnamese
-points, and commit the result. Only the points under "New in X.Y.Z" or "New
-since X.Y.Z", and "Mới trong X.Y.Z" or "Mới từ sau X.Y.Z", of the Lumen release
-notes are listed; every other heading stays on GitHub.
+so GitHub never stops a build. It also stays, with a warning in the build log,
+when the new status lacks a Windows or Linux package it holds. A build never
+changes the Lumen entries. After a Lumen release, run the script with `--lumen`,
+read the English and Vietnamese points, and commit the result. Only the points
+under "New in X.Y.Z" or "New since X.Y.Z", and "Mới trong X.Y.Z" or "Mới từ sau
+X.Y.Z", of the Lumen release notes are listed; every other heading stays on
+GitHub.
+
+To withdraw a Windows or Linux package, first take it out of the release and the
+published status. Then remove its entry from the `assets` list of each release
+in `apps/web/src/data/desktop-release-status.json` that names it, and an earlier
+release as a whole when no package is left in it. Commit the file and release
+the website. Without this step, builds keep the committed copy, and `/download`
+can still offer the package when neither the status nor a saved copy can be
+read.
 
 Before `vp build`, `build-family.sh` runs `cloudflare/vinext/service-worker.ts`.
 The Next.js route `src/app/serwist/[path]/route.ts` bundles `src/app/sw.ts`

@@ -5,6 +5,7 @@ import {
   knownStatus,
 } from '@/lib/app-release-status';
 import { getBetaReleaseStatuses } from '@/lib/app-release-status.server';
+import type { DesktopRelease } from '@/lib/desktop-downloads';
 import {
   getDesktopRelease,
   getSavedDesktopRelease,
@@ -25,12 +26,12 @@ import { downloadMain } from './sections';
 
 // A source that cannot be read leaves its rows without a download. The page
 // has started streaming by then, so a failure must not end the document.
-async function settle<T>(read: Promise<T>, fallback: T) {
+async function settle<T>(read: Promise<T>, fallback: () => T | Promise<T>) {
   try {
     return await read;
   } catch (error) {
     console.error('Download page release data could not be read', error);
-    return fallback;
+    return fallback();
   }
 }
 
@@ -53,6 +54,23 @@ const desktopArguments = ({ betaStatus }: Releases) => {
 // How long the page waits for release data. After that it shows what it has,
 // and the reads go on for the next visitors.
 const WAIT_MS = 1200;
+// The copy that ships with the website has no macOS package, so a Mac visitor
+// without one waits up to this long in total.
+const MAC_WAIT_MS = 4000;
+
+/** The answer of a task, or null when it takes longer. */
+async function within<T>(task: Promise<T>, milliseconds: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), milliseconds);
+  });
+  const answer = await Promise.race([task, late]);
+  clearTimeout(timer);
+  return answer;
+}
+
+const offersMac = (release: DesktopRelease | null) =>
+  release?.downloads.some(({ platform }) => platform === 'macos') ?? false;
 
 /** Keeps the Worker alive for a read the response does not wait for. */
 function finishInBackground(task: Promise<unknown>) {
@@ -63,7 +81,7 @@ function finishInBackground(task: Promise<unknown>) {
   }
 }
 
-async function readReleases() {
+async function readReleases(onMac: boolean) {
   // Holds each answer as it arrives.
   const known: Releases = {
     mobile: {
@@ -72,35 +90,42 @@ async function readReleases() {
     },
     betaStatus: { ios: 'unknown', android: 'unknown', desktop: 'unknown' },
   };
+  const savedDesktop = () =>
+    settle(getSavedDesktopRelease(...desktopArguments(known)), () => null);
+  const status = settle(getBetaReleaseStatuses(), () => known.betaStatus).then(
+    (betaStatus) => {
+      known.betaStatus = betaStatus;
+    }
+  );
   const reads = (async () => {
     await Promise.all([
-      settle(getMobileStoreListings(), known.mobile).then((mobile) => {
+      settle(getMobileStoreListings(), () => known.mobile).then((mobile) => {
         known.mobile = mobile;
       }),
-      settle(getBetaReleaseStatuses(), known.betaStatus).then((betaStatus) => {
-        known.betaStatus = betaStatus;
-      }),
+      status,
     ]);
     return {
       desktop: await settle(
         getDesktopRelease(...desktopArguments(known)),
-        null
+        savedDesktop
       ),
     };
   })();
   finishInBackground(reads);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), WAIT_MS);
-  });
-  const answer = await Promise.race([reads, late]);
-  clearTimeout(timer);
+  let answer = await within(reads, WAIT_MS);
+  if (!answer) {
+    answer = { desktop: await savedDesktop() };
+    if (onMac && !offersMac(answer.desktop)) {
+      // The status alone can name the macOS package, before the lookup ends.
+      const mac = status.then(async () => {
+        const desktop = await savedDesktop();
+        return offersMac(desktop) ? { desktop } : reads;
+      });
+      answer = (await within(mac, MAC_WAIT_MS - WAIT_MS)) ?? answer;
+    }
+  }
   // One set of answers for the whole page, whatever arrives from here on.
-  const now = { ...known };
-  const desktop = answer
-    ? answer.desktop
-    : await settle(getSavedDesktopRelease(...desktopArguments(now)), null);
-  return { ...now, desktop };
+  return { ...known, ...answer };
 }
 
 // Chromium leaves the processor out of its user agent. Asking for it lets
@@ -118,10 +143,12 @@ export async function GET(
 
   await connection();
   const userAgent = request.headers.get('user-agent');
-  const body = readReleases().then(({ mobile, betaStatus, desktop }) =>
+  const detected = detectPlatform(userAgent);
+  const releases = readReleases(detected === 'macos');
+  const body = releases.then(({ mobile, betaStatus, desktop }) =>
     downloadMain({
       locale,
-      detected: detectPlatform(userAgent),
+      detected,
       architecture: detectDesktopArchitecture(
         userAgent,
         request.headers.get('sec-ch-ua-arch'),

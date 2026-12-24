@@ -461,7 +461,7 @@ describe('GitHub desktop release lookup', () => {
     expect(cache.put).toHaveBeenCalledTimes(3);
   });
 
-  it('clears a cached release when its public tag is confirmed missing', async () => {
+  it('drops a cached release when its public tag is confirmed missing', async () => {
     const cache = stubEdgeCache();
     stubFetch({ [`${api}?per_page=100`]: [release(tag, ['macos'])] });
     expect((await getDesktopRelease())?.tag).toBe(tag);
@@ -469,7 +469,8 @@ describe('GitHub desktop release lookup', () => {
       [`${base}/expanded_assets/${tag}`]: new Response(null, { status: 404 }),
     });
     expect(await getDesktopRelease('0.27.29', 1000002)).toBeNull();
-    expect(cache.delete).toHaveBeenCalledTimes(1);
+    const saved = cache.put.mock.calls.at(-1)![1];
+    expect((await saved.clone().json()).release).toBeNull();
     expect(await getDesktopRelease()).toBeNull();
   });
 

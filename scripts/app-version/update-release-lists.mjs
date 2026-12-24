@@ -101,6 +101,16 @@ export function isDesktopStatus(status) {
   );
 }
 
+// The Windows and Linux packages of a status. The page never offers macOS from
+// the committed copy.
+const shippedPackages = ({ desktopRelease, desktopReleases }) =>
+  new Set(
+    [desktopRelease, ...(desktopReleases ?? [])]
+      .flatMap((release) => release?.assets ?? [])
+      .map(({ name }) => name)
+      .filter((name) => !name.endsWith('.dmg'))
+  );
+
 async function readJson(url, fetchImpl) {
   const response = await fetchImpl(url, {
     // GitHub's API refuses requests without a User-Agent.
@@ -143,6 +153,12 @@ export async function updateReleaseLists({
     const status = await readJson(STATUS_URL, fetchImpl);
     if (!isDesktopStatus(status)) throw new Error('The status is invalid');
     if (status.build < committed.build) throw new Error('The status is older');
+    const offered = shippedPackages(status);
+    const lost = [...shippedPackages(committed)].filter(
+      (name) => !offered.has(name)
+    );
+    // To withdraw a package on purpose, change the committed copy by hand.
+    if (lost.length) throw new Error(`The status lacks ${lost.join(', ')}`);
     write('desktop-release-status.json', status);
     products.desktop = {
       version: status.version,
