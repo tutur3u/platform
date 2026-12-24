@@ -172,6 +172,7 @@ jobs:
         env:
           LUMEN_VERSION: ${{ needs.build.outputs.version }}
           LUMEN_BUNDLE_SHA256: ${{ steps.bundle.outputs.sha256 }}
+          LUMEN_STANDALONE_SUMS: ${{ needs.build.outputs.sums }}
           MACOS_DEVELOPER_ID_PROFILE_B64: ${{ secrets.MACOS_DEVELOPER_ID_PROFILE_B64 }}
           MACOS_CERTIFICATE_P12_B64: ${{ secrets.MACOS_CERTIFICATE_P12_B64 }}
           MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
@@ -187,4 +188,11 @@ jobs:
           path: ${{ runner.temp }}/lumen-release/
           if-no-files-found: error
           compression-level: 0
+          retention-days: 14
+      # GitHub keeps the digest of this one file, which publishing compares.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/lumen-release/SHA256SUMS
+          if-no-files-found: error
+          archive: false
           retention-days: 14

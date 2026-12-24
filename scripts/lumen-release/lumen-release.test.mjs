@@ -17,7 +17,8 @@ import {
   validIdentities,
   withMacosSigning,
 } from '../desktop-deployment/developer-id-fixture.mjs';
-import { publish, signature } from './publish.mjs';
+import { CHECKS } from './main-checks.mjs';
+import { checkRun, JOBS, publish, signature } from './publish.mjs';
 import {
   digest,
   POINTER_FILES,
@@ -186,6 +187,7 @@ async function releaseFixture(use, version = '0.6.0') {
       JSON.stringify(updateFeed(version, '2026-12-22T00:00:00.000Z'))
     );
     await writeChecksums(directory);
+    made = `sha256:${await digest(join(directory, 'SHA256SUMS'))}`;
     await use(directory);
   } finally {
     await rm(directory, { recursive: true });
@@ -198,8 +200,23 @@ const trusted = pair.publicKey
   .export({ type: 'spki', format: 'der' })
   .toString('base64');
 const other = 'b'.repeat(40);
+const RUN = '51';
+const [MAC, LINUX] = Object.keys(JOBS);
+const greenRun = {
+  path: MAC,
+  event: 'workflow_dispatch',
+  head_branch: 'main',
+  head_sha: commit,
+  status: 'completed',
+  conclusion: 'success',
+};
+/** What GitHub says about the checksums of the newest fixture. */
+let made;
+const [greenJobs, greenLinuxJobs] = [MAC, LINUX].map((path) =>
+  JOBS[path].map((name) => ({ name, conclusion: 'success' }))
+);
 /** GitHub's release API, which can fail any one request. */
-function repository(tagged = {}) {
+function repository(tagged = {}, run = greenRun, files = undefined) {
   let ids = 0;
   const releases = new Map();
   const refs = new Map(Object.entries(tagged));
@@ -235,6 +252,11 @@ function repository(tagged = {}) {
     state.calls.push(call);
     if (state.fail(call))
       throw Object.assign(new Error('lost'), { stderr: 'HTTP 502' });
+    if (url.endsWith(`/actions/runs/${RUN}`)) return JSON.stringify(run);
+    if (url.includes(`/actions/runs/${RUN}/jobs?`))
+      return JSON.stringify({ total_count: greenJobs.length, jobs: greenJobs });
+    if (url.endsWith(`/actions/runs/${RUN}/artifacts?name=SHA256SUMS`))
+      return JSON.stringify({ artifacts: [{ digest: files ?? made }] });
     if (url.endsWith('/git/matching-refs/tags/lumen-'))
       return [...refs]
         .filter(([name]) => name.startsWith('lumen-'))
@@ -286,7 +308,7 @@ test('a version is complete before anyone sees it, and never becomes the reposit
   await releaseFixture(async (directory) => {
     const store = repository({ 'desktop-v9.0.0': other });
     assert.equal(
-      await publish(directory, commit, { key, trusted, gh: store.gh }),
+      await publish(directory, commit, RUN, { key, trusted, gh: store.gh }),
       'lumen-v0.6.0'
     );
     const release = store.named('lumen-v0.6.0');
@@ -316,17 +338,17 @@ test('a version is complete before anyone sees it, and never becomes the reposit
 test('a failure at any request is finished by running it again', async () => {
   await releaseFixture(async (directory) => {
     const whole = repository({ 'lumen-v0.5.0': other });
-    await publish(directory, commit, { key, trusted, gh: whole.gh });
+    await publish(directory, commit, RUN, { key, trusted, gh: whole.gh });
     for (let stop = 0; stop < whole.calls.length; stop++) {
       const store = repository({ 'lumen-v0.5.0': other });
       store.fail = () => store.calls.length === stop + 1;
       await assert.rejects(
-        publish(directory, commit, { key, trusted, gh: store.gh }),
+        publish(directory, commit, RUN, { key, trusted, gh: store.gh }),
         /lost/u
       );
       store.fail = () => false;
       const drafts = [...store.releases.values()].filter(({ draft }) => draft);
-      await publish(directory, commit, { key, trusted, gh: store.gh });
+      await publish(directory, commit, RUN, { key, trusted, gh: store.gh });
       assert.deepEqual(
         names(store.named('lumen-v0.6.0')),
         ['SHA256SUMS', 'SHA256SUMS.sig', ...RELEASE_FILES].sort()
@@ -350,7 +372,7 @@ test('an older version, another commit, unclear releases and other files are ref
     await releaseFixture(async (directory) => {
       const store = repository(tagged);
       await assert.rejects(
-        publish(directory, commit, { key, trusted, gh: store.gh }),
+        publish(directory, commit, RUN, { key, trusted, gh: store.gh }),
         reason
       );
       assert.equal(writes(store), 0);
@@ -360,7 +382,7 @@ test('an older version, another commit, unclear releases and other files are ref
       const store = repository({ [tag]: commit });
       store.releases.clear();
       await assert.rejects(
-        publish(directory, commit, { key, trusted, gh: store.gh }),
+        publish(directory, commit, RUN, { key, trusted, gh: store.gh }),
         /gone/u
       );
       assert.equal(writes(store), 0);
@@ -372,7 +394,7 @@ test('an older version, another commit, unclear releases and other files are ref
       return reply.replace('"state":"uploaded"', '"state":"starter"');
     };
     await assert.rejects(
-      publish(directory, commit, { key, trusted, gh }),
+      publish(directory, commit, RUN, { key, trusted, gh }),
       /not stored/u
     );
     assert.equal(store.named('lumen-v0.6.0'), undefined);
@@ -380,12 +402,12 @@ test('an older version, another commit, unclear releases and other files are ref
   await releaseFixture(async (directory) => {
     const { calls, gh } = repository();
     await assert.rejects(
-      publish(directory, 'main', { key, trusted, gh }),
+      publish(directory, 'main', RUN, { key, trusted, gh }),
       /full commit/u
     );
     await writeFile(join(directory, 'install.sh'), 'changed');
     await assert.rejects(
-      publish(directory, commit, { key, trusted, gh }),
+      publish(directory, commit, RUN, { key, trusted, gh }),
       /differ/u
     );
     await rm(join(directory, 'SHA256SUMS'));
@@ -395,11 +417,93 @@ test('an older version, another commit, unclear releases and other files are ref
     );
     await writeChecksums(directory);
     await assert.rejects(
-      publish(directory, commit, { key, trusted, gh }),
+      publish(directory, commit, RUN, { key, trusted, gh }),
       /does not name/u
     );
     assert.equal(calls.length, 0);
   });
+});
+
+test('only the files of a whole and green release run of this commit are published', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'lumen-run-'));
+  t.after(() => rm(directory, { recursive: true }));
+  const file = join(directory, 'SHA256SUMS');
+  await writeFile(file, 'sums');
+  const stored = [{ digest: `sha256:${await digest(file)}` }];
+  const check = (
+    run = {},
+    listed = greenJobs,
+    { count = listed.length, artifacts = stored } = {}
+  ) =>
+    checkRun(
+      async (url) => {
+        if (url.includes('/artifacts?')) return JSON.stringify({ artifacts });
+        return JSON.stringify(
+          url.includes('/jobs?')
+            ? { total_count: count, jobs: listed }
+            : { ...greenRun, ...run }
+        );
+      },
+      RUN,
+      commit,
+      directory
+    );
+  await check();
+  // Only the way through our own Mac has no job that waits for the checks of main.
+  await check({ path: LINUX }, greenLinuxJobs);
+  await assert.rejects(
+    check({}, greenLinuxJobs),
+    /: Wait for the checks of main$/u
+  );
+  for (const run of [
+    { path: '.github/workflows/desktop-beta.yaml' },
+    { event: 'push' },
+    { head_branch: 'topic' },
+    { head_sha: other },
+  ])
+    await assert.rejects(check(run), /no release of this commit/u);
+  for (const run of [
+    { status: 'in_progress', conclusion: null },
+    { conclusion: 'failure' },
+    { conclusion: 'cancelled' },
+  ])
+    await assert.rejects(check(run), /is not green/u);
+  for (const [at, { name }] of greenJobs.entries()) {
+    for (const conclusion of ['skipped', 'cancelled', 'failure', null])
+      await assert.rejects(
+        check({}, greenJobs.with(at, { name, conclusion })),
+        /did not finish every job/u
+      );
+    await assert.rejects(
+      check({}, greenJobs.toSpliced(at, 1)),
+      /did not finish every job/u
+    );
+  }
+  await assert.rejects(check({}, greenJobs, { count: 101 }), /every job/u);
+  for (const artifacts of [
+    [],
+    [...stored, ...stored],
+    [{ digest: `sha256:${'0'.repeat(64)}` }],
+    [{}],
+  ])
+    await assert.rejects(
+      check({}, greenJobs, { artifacts }),
+      /made other files/u
+    );
+  for (const id of [undefined, '', '5 1', '../5'])
+    await assert.rejects(checkRun(null, id, commit), /number of the release/u);
+
+  for (const [store, reason] of [
+    [repository({}, { ...greenRun, conclusion: 'failure' }), /is not green/u],
+    [repository({}, greenRun, 'sha256:other'), /made other files/u],
+  ])
+    await releaseFixture(async (folder) => {
+      await assert.rejects(
+        publish(folder, commit, RUN, { key, trusted, gh: store.gh }),
+        reason
+      );
+      assert.equal(writes(store), 0);
+    });
 });
 
 test('the signature covers one version and needs the key that installed copies trust', async () => {
@@ -417,7 +521,7 @@ test('the signature covers one version and needs the key that installed copies t
     assert.ok(!valid(`lumen 0.7.0\n${sums}`));
     const { calls, gh } = repository();
     await assert.rejects(
-      publish(directory, commit, { key, gh }),
+      publish(directory, commit, RUN, { key, gh }),
       /do not trust/u
     );
     assert.equal(calls.length, 0);
@@ -428,19 +532,35 @@ const workflow = await readFile(
   new URL('../../.github/workflows/lumen-release.yaml', import.meta.url),
   'utf8'
 );
-const [build, sign] = workflow.split('\n  build:\n')[1].split('\n  sign:\n');
+const jobs = Object.fromEntries(
+  workflow
+    .split('\njobs:\n')[1]
+    .split(/^ {2}(?=\w+:$)/mu)
+    .filter(Boolean)
+    .map((job) => [job.slice(0, job.indexOf(':')), job])
+);
+const { build, sign } = jobs;
 
 test('only a chosen commit on main is released, by hand', () => {
   const on = workflow.split('\non:\n')[1].split('\npermissions:')[0];
   assert.deepEqual(on.match(/^ {2}\w+/gmu), ['  workflow_dispatch']);
-  for (const job of [build, sign]) {
+  assert.deepEqual(Object.keys(jobs), ['build', 'test', 'checks', 'sign']);
+  for (const [name, job] of Object.entries(jobs)) {
     const condition = job.match(/^ {4}if: (.+)$/mu)[1];
     assert.match(condition, /github\.ref == 'refs\/heads\/main'/u);
     assert.match(condition, /github\.repository == 'tutur3u\/platform'/u);
+    assert.doesNotMatch(condition, /\|\||always\(\)|!/u);
+    if (name !== 'sign')
+      assert.match(condition, /github\.sha == inputs\.expected_sha/u);
   }
-  assert.match(build, /github\.sha == inputs\.expected_sha/u);
   assert.match(workflow, /^permissions:\n {2}contents: read\n\n/mu);
-  assert.doesNotMatch(workflow, /: write/u);
+  // One job without credentials may also read how the checks of main ended.
+  assert.equal(workflow.match(/permissions:/gu).length, 2);
+  assert.match(
+    jobs.checks,
+    /^ {4}permissions:\n {6}actions: read\n {6}contents: read\n {4}steps:$/mu
+  );
+  assert.doesNotMatch(workflow, /: write|continue-on-error/u);
   assert.equal(
     workflow.split('persist-credentials: false').length,
     workflow.split('actions/checkout@').length
@@ -451,18 +571,21 @@ test('every checkout takes the commit of the run, from this repository', () => {
   const checkouts = workflow
     .split('\n      - ')
     .filter((step) => step.includes('actions/checkout@'));
-  assert.equal(checkouts.length, 2);
+  assert.equal(checkouts.length, 4);
   for (const step of checkouts) {
     const [, given] = step.split('\n        with:\n');
     assert.deepEqual(
       given.match(/^ {10}[\w-]+(?=:)/gmu).map((name) => name.trim()),
-      ['persist-credentials']
+      ['persist-credentials', 'sparse-checkout']
     );
   }
 });
 
 test('credentials reach one step of a job that runs no dependency code', () => {
-  assert.doesNotMatch(build, /secrets\.|vars\.|environment:/u);
+  for (const job of [build, jobs.test, jobs.checks])
+    assert.doesNotMatch(job, /secrets|vars\.|environment:/u);
+  assert.equal(workflow.match(/github\.token/gu).length, 1);
+  assert.match(jobs.checks, /GITHUB_TOKEN: \$\{\{ github\.token \}\}/u);
   assert.match(sign, /^ {4}environment: desktop-beta$/mu);
   const steps = sign.split('\n      - ');
   const privileged = steps.filter((step) => /secrets\./u.test(step));
@@ -476,4 +599,99 @@ test('credentials reach one step of a job that runs no dependency code', () => {
   ]);
   for (const [, reference] of workflow.matchAll(/uses: (\S+)/gu))
     assert.match(reference, /^actions\/[\w-]+@[0-9a-f]{40}$/u);
+});
+
+test('signing waits for the build, every test and the checks of main', async () => {
+  const needed = ['build', 'test', 'checks'];
+  assert.deepEqual(
+    sign.match(/^ {4}needs: \[(.+)\]$/mu)[1].split(', '),
+    needed
+  );
+  const [, condition] = sign.match(/^ {4}if: (.+)$/mu);
+  const signs = (results) => {
+    const needs = {};
+    for (const name of needed)
+      needs[name] = { result: results[name] ?? 'success' };
+    const github = { repository: 'tutur3u/platform', ref: 'refs/heads/main' };
+    github.event_name = 'workflow_dispatch';
+    return condition.split(' && ').every((part) => {
+      const [, path, value] = /^([\w.]+) == '([^']+)'$/u.exec(part);
+      const given = path
+        .split('.')
+        .reduce((found, name) => found[name], { github, needs });
+      return given === value;
+    });
+  };
+  assert.ok(signs({}));
+  for (const name of needed)
+    for (const result of ['failure', 'cancelled', 'skipped'])
+      assert.ok(!signs({ [name]: result }), `${name} ${result}`);
+  assert.match(
+    jobs.checks,
+    /\n {8}run: node scripts\/lumen-release\/main-checks\.mjs\n/u
+  );
+  for (const job of [build, jobs.test, jobs.checks])
+    assert.doesNotMatch(job, /^ {4}needs:/mu);
+  // The names that publishing asks for are the ones of the jobs.
+  const names = Object.values(jobs).flatMap((job) => {
+    const name = job.match(/^ {4}name: (.+)$/mu)[1];
+    const parts = job.match(/^ {8}part: \[(.+)\]$/mu)?.[1].split(', ');
+    return (
+      parts?.map((part) => name.replace('${{ matrix.part }}', part)) ?? name
+    );
+  });
+  assert.deepEqual(names.toSorted(), JOBS[MAC].toSorted());
+  for (const path of CHECKS)
+    await readFile(new URL(`../../${path}`, import.meta.url));
+  // Publishing compares the digest of this one file, stored as it is.
+  assert.match(
+    sign,
+    / {10}path: \$\{\{ runner\.temp \}\}\/lumen-release\/SHA256SUMS\n {10}if-no-files-found: error\n {10}archive: false\n/u
+  );
+  // The programs and the app that are signed are the ones of the build job.
+  for (const name of ['sha256', 'sums'])
+    assert.match(
+      build,
+      new RegExp(
+        `^ {6}${name}: \\$\\{\\{ steps\\.\\w+\\.outputs\\.${name} \\}\\}$`,
+        'mu'
+      )
+    );
+  assert.match(
+    sign,
+    /LUMEN_BUNDLE_SHA256: \$\{\{ needs\.build\.outputs\.sha256 \}\}/u
+  );
+  assert.match(
+    sign,
+    /LUMEN_STANDALONE_SUMS: \$\{\{ needs\.build\.outputs\.sums \}\}/u
+  );
+});
+
+test('four Macs run every type check and test, and the build tries the finished app', async () => {
+  const { scripts } = JSON.parse(
+    await readFile(
+      new URL('../../apps/lumen/app/package.json', import.meta.url),
+      'utf8'
+    )
+  );
+  assert.equal(scripts.verify, 'bun run typecheck && bun run test');
+  assert.match(jobs.test, /^ {8}part: \[1, 2, 3, 4\]$/mu);
+  assert.doesNotMatch(jobs.test, /exclude:/u);
+  for (const job of [build, jobs.test])
+    assert.match(job, /^ {4}runs-on: \$\{\{ inputs\.runner \}\}$/mu);
+  assert.ok(
+    jobs.test.endsWith(
+      [
+        '          bun install --frozen-lockfile --ignore-scripts',
+        '          if [ "$PART" = 1 ]; then',
+        '            bun run typecheck',
+        '          fi',
+        '          node "$GITHUB_WORKSPACE/scripts/lumen-release/linux-release.mjs" test "$PART"',
+        '',
+        '',
+      ].join('\n')
+    )
+  );
+  assert.match(build, /python3 -I release\/smoke\.py /u);
+  assert.match(build, /node --test desktop\/test\.cjs /u);
 });

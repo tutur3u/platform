@@ -21,9 +21,57 @@ const PINNED = new URL(
   '../../apps/lumen/app/desktop/release-key.json',
   import.meta.url
 );
+const SHARED = [
+  'Build without credentials',
+  ...[1, 2, 3, 4].map((part) => `Test without credentials (${part} of 4)`),
+  'Sign and notarize the Mac app',
+];
+/** The two ways to release, and the jobs that a run of each has to have. */
+export const JOBS = {
+  '.github/workflows/lumen-release.yaml': [
+    ...SHARED,
+    'Wait for the checks of main',
+  ],
+  '.github/workflows/lumen-linux-release.yaml': SHARED,
+};
 const run = promisify(execFile);
 const github = async (...args) =>
   (await run('gh', ['api', ...args], { maxBuffer: 1 << 24 })).stdout;
+
+/** Refuses a run that is not a complete and green release of this commit from main, or made other files. */
+export async function checkRun(gh, id, commit, directory) {
+  if (!/^\d+$/u.test(id ?? ''))
+    throw new Error('Pass the number of the release run');
+  const run = JSON.parse(await gh(`${API}/actions/runs/${id}`));
+  if (
+    !Object.hasOwn(JOBS, run.path) ||
+    run.event !== 'workflow_dispatch' ||
+    run.head_branch !== 'main' ||
+    run.head_sha !== commit
+  )
+    throw new Error(`Run ${id} is no release of this commit`);
+  if (run.status !== 'completed' || run.conclusion !== 'success')
+    throw new Error(`Run ${id} is not green: ${run.conclusion ?? run.status}`);
+  const { total_count, jobs } = JSON.parse(
+    await gh(`${API}/actions/runs/${id}/jobs?filter=latest&per_page=100`)
+  );
+  // A run is also green when a job was passed over, so each one is looked at.
+  const missing = JOBS[run.path].filter(
+    (name) => !jobs.some((job) => job.name === name)
+  );
+  const other = jobs.filter(({ conclusion }) => conclusion !== 'success');
+  if (total_count !== jobs.length || missing.length || other.length)
+    throw new Error(
+      `Run ${id} did not finish every job: ${[...missing, ...other.map(({ name }) => name)].join(', ')}`
+    );
+  // The run stored SHA256SUMS as it is, so GitHub's digest is the one of the file.
+  const { artifacts } = JSON.parse(
+    await gh(`${API}/actions/runs/${id}/artifacts?name=SHA256SUMS`)
+  );
+  const sums = await digest(join(directory, 'SHA256SUMS'));
+  if (artifacts.length !== 1 || artifacts[0].digest !== `sha256:${sums}`)
+    throw new Error(`Run ${id} made other files`);
+}
 
 /** Signs the checksums for this version, after checking that installed copies trust the key. */
 export async function signature(directory, version, privateKey, trusted) {
@@ -132,7 +180,7 @@ async function replace(gh, pointer, file) {
 }
 
 /**
- * Publishes one verified version, then points lumen-latest at it. The version
+ * Publishes one verified version of a green run, then points lumen-latest at it. The version
  * stays a draft until every file is stored, and neither release ever becomes
  * the latest release of this repository. Running it again after an interruption
  * finishes the same version. Each run changes only releases it found by an
@@ -141,11 +189,13 @@ async function replace(gh, pointer, file) {
 export async function publish(
   directory,
   commit,
+  release,
   { key, trusted, gh = github }
 ) {
   if (!/^[0-9a-f]{40}$/u.test(commit)) throw new Error('Pass the full commit');
   const version = await readRelease(directory);
   const signed = await signature(directory, version, key, trusted);
+  await checkRun(gh, release, commit, directory);
   const extra = await mkdtemp(join(tmpdir(), 'lumen-signature-'));
   try {
     const file = join(extra, 'SHA256SUMS.sig');
@@ -224,7 +274,12 @@ if (
   import.meta.url === pathToFileURL(resolve(process.argv[1])).href
 )
   console.log(
-    `Published ${await publish(process.argv[2], process.argv[3], {
-      key: await readFile(process.env.LUMEN_RELEASE_KEY, 'utf8'),
-    })}`
+    `Published ${await publish(
+      process.argv[2],
+      process.argv[3],
+      process.argv[4],
+      {
+        key: await readFile(process.env.LUMEN_RELEASE_KEY, 'utf8'),
+      }
+    )}`
   );

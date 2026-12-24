@@ -14,10 +14,12 @@ import { unpackMacosBundle } from '../desktop-deployment/macos-bundle.mjs';
 import { withMacosSigning } from '../desktop-deployment/sign-macos.mjs';
 import {
   DISK_IMAGE,
+  digest,
   UPDATE,
   updateFeed,
   writeChecksums,
 } from './release-files.mjs';
+import { MAC_PROGRAM, readStandalone } from './standalone.mjs';
 
 const temp = process.env.RUNNER_TEMP;
 const version = process.env.LUMEN_VERSION;
@@ -43,6 +45,14 @@ if (
 const output = join(temp, 'lumen-release');
 await mkdir(output);
 const standalone = join(temp, 'lumen-unsigned-standalone');
+const { sums } = await readStandalone(standalone);
+if (sums !== process.env.LUMEN_STANDALONE_SUMS)
+  throw new Error('The programs differ from the build job');
+if (
+  (await digest(join(packaged, MAC_PROGRAM))) !==
+  (await digest(join(standalone, MAC_PROGRAM)))
+)
+  throw new Error('The app holds another program');
 for (const name of await readdir(standalone))
   // The signed app's own executable and new checksums replace these two.
   if (name !== 'lumen-darwin-arm64' && name !== 'SHA256SUMS')

@@ -1,8 +1,9 @@
 name: Release Lumen
 run-name: Release Lumen from ${{ inputs.expected_sha }}
 
-# Builds and signs one version of Lumen. The verified files are kept as an
-# artifact. scripts/lumen-release/publish.mjs publishes them as a separate step.
+# Builds and signs one version of Lumen. The tests run beside the build, and signing
+# waits for all of them. scripts/lumen-release/publish.mjs publishes the files as a
+# separate step, and only when every job of the run is green.
 on:
   workflow_dispatch:
     inputs:
@@ -31,9 +32,10 @@ jobs:
     name: Build without credentials
     if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 40
+    timeout-minutes: 15
     outputs:
       sha256: ${{ steps.bundle.outputs.sha256 }}
+      sums: ${{ steps.programs.outputs.sums }}
       version: ${{ steps.bundle.outputs.version }}
     defaults:
       run:
@@ -42,9 +44,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          sparse-checkout: |
+            apps/lumen
+            scripts
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
+          package-manager-cache: false
       - name: Fetch the pinned Bun and Electron
         working-directory: ${{ runner.temp }}
         run: |
@@ -61,19 +67,17 @@ jobs:
           mkdir electron
           ditto -x -k electron.zip electron
           echo "$RUNNER_TEMP/bun-darwin-aarch64" >> "$GITHUB_PATH"
-      - name: Install, check and test
+      - name: Compile the executables
+        id: programs
         run: |
           set -euo pipefail
           test "$(bun --version)" = 1.4.4
           bun install --frozen-lockfile --ignore-scripts
-          bun run verify
-      - name: Compile the executables
-        run: |
-          set -euo pipefail
           bun release/build.ts
           version=$(node -p "require('./package.json').version")
           mv "dist/v$version" "$RUNNER_TEMP/lumen-unsigned-standalone"
           (cd "$RUNNER_TEMP/lumen-unsigned-standalone" && shasum -a 256 -c SHA256SUMS)
+          echo "sums=$(shasum -a 256 "$RUNNER_TEMP/lumen-unsigned-standalone/SHA256SUMS" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           python3 -I release/smoke.py "$RUNNER_TEMP/lumen-unsigned-standalone/lumen-darwin-arm64" "$version"
       - name: Assemble and test the Mac app
         run: |
@@ -100,10 +104,78 @@ jobs:
           compression-level: 1
           retention-days: 3
 
+  test:
+    name: Test without credentials (${{ matrix.part }} of 4)
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 45
+    strategy:
+      # Every red test of a version is worth knowing, not only the first.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    defaults:
+      run:
+        working-directory: apps/lumen/app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            apps/lumen
+            scripts
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Fetch the pinned Bun
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          curl -qfsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 300 -o bun.zip \
+            https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-darwin-aarch64.zip
+          echo 'c240d7f0ccb90c263a849fcdb09b7ee62630d921348ed6aafda86b9d577bc510  bun.zip' | shasum -a 256 -c -
+          unzip -q bun.zip
+          echo "$RUNNER_TEMP/bun-darwin-aarch64" >> "$GITHUB_PATH"
+      - name: Install, check and test
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          set -euo pipefail
+          test "$(bun --version)" = 1.4.4
+          bun install --frozen-lockfile --ignore-scripts
+          if [ "$PART" = 1 ]; then
+            bun run typecheck
+          fi
+          node "$GITHUB_WORKSPACE/scripts/lumen-release/linux-release.mjs" test "$PART"
+
+  checks:
+    name: Wait for the checks of main
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha
+    runs-on: ubuntu-latest
+    # The script itself stops waiting after 80 minutes and says for what.
+    timeout-minutes: 90
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/lumen-release
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Tests, types, style, security and code scan of this commit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/lumen-release/main-checks.mjs
+
   sign:
     name: Sign and notarize the Mac app
-    needs: build
-    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.build.result == 'success'
+    needs: [build, test, checks]
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.build.result == 'success' && needs.test.result == 'success' && needs.checks.result == 'success'
     environment: desktop-beta
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 45
@@ -112,9 +184,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          sparse-checkout: |
+            apps/lumen/app/desktop
+            apps/lumen/app/release
+            scripts
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
+          package-manager-cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: lumen-unsigned-macos
@@ -127,6 +204,7 @@ jobs:
         env:
           LUMEN_VERSION: ${{ needs.build.outputs.version }}
           LUMEN_BUNDLE_SHA256: ${{ needs.build.outputs.sha256 }}
+          LUMEN_STANDALONE_SUMS: ${{ needs.build.outputs.sums }}
           MACOS_DEVELOPER_ID_PROFILE_B64: ${{ secrets.MACOS_DEVELOPER_ID_PROFILE_B64 }}
           MACOS_CERTIFICATE_P12_B64: ${{ secrets.MACOS_CERTIFICATE_P12_B64 }}
           MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
@@ -142,4 +220,11 @@ jobs:
           path: ${{ runner.temp }}/lumen-release/
           if-no-files-found: error
           compression-level: 0
+          retention-days: 14
+      # GitHub keeps the digest of this one file, which publishing compares.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/lumen-release/SHA256SUMS
+          if-no-files-found: error
+          archive: false
           retention-days: 14

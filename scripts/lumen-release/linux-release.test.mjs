@@ -182,7 +182,7 @@ test('each check gets what it compares', () => {
   assert.match(step(jobs.sign, 'package-mac.mjs'), /^ {8}id: bundle$/mu);
   assert.match(
     step(jobs.sign, 'sign.mjs'),
-    /LUMEN_BUNDLE_SHA256: \$\{\{ steps\.bundle\.outputs\.sha256 \}\}/u
+    /LUMEN_BUNDLE_SHA256: \$\{\{ steps\.bundle\.outputs\.sha256 \}\}\n {10}LUMEN_STANDALONE_SUMS: \$\{\{ needs\.build\.outputs\.sums \}\}\n/u
   );
   assert.match(jobs.test, /^ {10}PART: \$\{\{ matrix\.part \}\}$/mu);
 });

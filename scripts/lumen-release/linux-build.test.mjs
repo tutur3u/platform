@@ -19,7 +19,7 @@ import { CHECKS, parseReceipt } from './receipt.mjs';
 import { checkRuntimes, placeRuntimes, runtimeFile } from './runtimes.mjs';
 import { MAC_PROGRAM, STANDALONE_FILES } from './standalone.mjs';
 import { requestRelease } from './start.mjs';
-import { ALLOWED_SKIPS, countTests } from './suite.mjs';
+import { ALLOWED_SKIPS, countTests, testPart } from './suite.mjs';
 
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 const pins = JSON.parse(
@@ -308,7 +308,10 @@ test('a test may be left out only when it is listed, and as often as it is liste
 
 test('a part fails with its tests and says how many were left out', async (t) => {
   const summary = join(await folder(t), 'summary');
-  const [known] = ALLOWED_SKIPS.linux;
+  const [system, [known]] =
+    process.platform === 'darwin'
+      ? ['a Mac', ALLOWED_SKIPS.mac]
+      : ['Linux', ALLOWED_SKIPS.linux];
   const part = (text, { number = '2', code = 0 } = {}) =>
     command(t, ['test', number], {
       env: { GITHUB_STEP_SUMMARY: summary, TEXT: text },
@@ -317,12 +320,27 @@ test('a part fails with its tests and says how many were left out', async (t) =>
   const done = await part(report([known]));
   passes(done);
   assert.match(done.stdout, /^test --shard=2\/4 --timeout 60000 \.\/test$/mu);
-  assert.match(done.stdout, /Part 2 of 4: 5 passed, 1 left out on Linux/u);
+  assert.ok(
+    done.stdout.includes(`Part 2 of 4: 5 passed, 1 left out on ${system}`)
+  );
   assert.ok((await readFile(summary, 'utf8')).includes(`- ${known}\n`));
   fails(await part(report([known]), { code: 1 }), /Tests failed/u);
   fails(await part(report(['a new one'])), /without being listed: a new one/u);
   for (const number of ['0', '5', '2/4'])
     fails(await part(report([]), { number }), /Pass the part/u);
+});
+
+test('a Mac may leave out only its own list, which is shorter', async (t) => {
+  const bin = await folder(t);
+  await writeFile(join(bin, 'bun'), '#!/bin/sh\nprintf %s "$TEXT"\n', {
+    mode: 0o755,
+  });
+  const only = ALLOWED_SKIPS.linux.find(
+    (name) => !ALLOWED_SKIPS.mac.includes(name)
+  );
+  const env = { PATH: bin, TEXT: report([only]) };
+  await testPart('1', env, 'linux');
+  await assert.rejects(testPart('1', env, 'darwin'), /without being listed/u);
 });
 
 test('what Linux leaves out runs on our own Mac, apart from tests that need more than the source', () => {

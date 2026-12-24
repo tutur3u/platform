@@ -54,16 +54,20 @@ export async function runSuite(bun, args, { cwd, env, allowed }) {
   return countTests(output, allowed);
 }
 
-/** One of the four parts on Linux. Its count goes into the summary of the run. */
-export async function testPart(part, env) {
+/** One of the four parts, on Linux or a Mac. Its count goes into the summary of the run. */
+export async function testPart(part, env, platform = process.platform) {
   if (!/^[1-4]$/u.test(part)) throw new Error('Pass the part, 1 to 4');
+  const [system, allowed] =
+    platform === 'darwin'
+      ? ['a Mac', ALLOWED_SKIPS.mac]
+      : ['Linux', ALLOWED_SKIPS.linux];
   const [test, ...rest] = SUITE;
   const { passed, skipped } = await runSuite(
     'bun',
     [test, `--shard=${part}/4`, ...rest],
-    { env, allowed: ALLOWED_SKIPS.linux }
+    { env, allowed }
   );
-  const text = `Part ${part} of 4: ${passed} passed, ${skipped.length} left out on Linux\n`;
+  const text = `Part ${part} of 4: ${passed} passed, ${skipped.length} left out on ${system}\n`;
   process.stdout.write(text);
   if (env.GITHUB_STEP_SUMMARY)
     await appendFile(
