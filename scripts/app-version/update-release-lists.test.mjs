@@ -53,7 +53,7 @@ const committed = () => ({
   'desktop-release-status.json': { build: 1 },
   'product-releases.json': {
     desktop: { version: '0.0.1', publishedAt: '2026-12-01T00:00:00Z' },
-    lumen: [{ version: '0.0.1' }],
+    lumen: [{ version: '0.0.1', publishedAt: '2026-12-01T00:00:00Z' }],
   },
 });
 async function update(answers, files = committed(), withLumen = true) {
@@ -146,6 +146,30 @@ test('refreshes both lists', async () => {
   assert.deepEqual(files['desktop-release-status.json'], status);
   assert.equal(files['product-releases.json'].desktop.version, status.version);
   assert.equal(files['product-releases.json'].lumen[0].version, '1.0.0');
+});
+
+test('adds newer Lumen releases and keeps the listed ones as they are', async () => {
+  const files = committed();
+  const listed = [
+    {
+      version: '1.1.0',
+      publishedAt: '2026-12-12T00:00:00Z',
+      notes: { en: ['Reworded.', 'Added.'], vi: ['Viết lại.', 'Thêm.'] },
+    },
+  ];
+  files['product-releases.json'].lumen = structuredClone(listed);
+  const catalog = [lumen('1.2.0', 13), lumen('1.1.0', 12), lumen('1.0.0', 11)];
+  const { updated } = await update({ [RELEASES_URL]: catalog }, files);
+  assert.deepEqual(updated, ['Lumen']);
+  const [added, ...rest] = files['product-releases.json'].lumen;
+  assert.equal(added.version, '1.2.0');
+  assert.deepEqual(added.notes.en, ['Point 1.2.0.']);
+  assert.deepEqual(rest, listed);
+
+  const again = structuredClone(files);
+  const second = await update({ [RELEASES_URL]: catalog }, files);
+  assert.deepEqual(second.updated, []);
+  assert.deepEqual(files, again);
 });
 
 test('keeps the committed lists when a source fails or is empty', async () => {
