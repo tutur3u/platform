@@ -80,11 +80,10 @@ jobs:
           (cd "$RUNNER_TEMP/lumen-unsigned-standalone" && shasum -a 256 -c SHA256SUMS)
           echo "sums=$(shasum -a 256 "$RUNNER_TEMP/lumen-unsigned-standalone/SHA256SUMS" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           python3 -I release/smoke.py "$RUNNER_TEMP/lumen-unsigned-standalone/lumen-darwin-arm64" "$version"
-      - name: Assemble and test the Mac app
+      - name: Assemble the Mac app
         run: |
           set -euo pipefail
           cp "$RUNNER_TEMP/lumen-unsigned-standalone/lumen-darwin-arm64" desktop/
-          node --test desktop/test.cjs desktop/native.test.cjs desktop/release.test.cjs desktop/release-feed.test.cjs
           node release/package-mac.mjs "$RUNNER_TEMP/electron/Electron.app" desktop/lumen-darwin-arm64 "$RUNNER_TEMP/Lumen.app"
       - name: Pack the unsigned Mac app
         id: bundle
@@ -106,7 +105,10 @@ jobs:
           retention-days: 3
       # After the upload, so that no test can change what will be signed.
       - name: Run the tests that need a Mac
-        run: node "$GITHUB_WORKSPACE/scripts/lumen-release/linux-release.mjs" mac
+        run: |
+          set -euo pipefail
+          node "$GITHUB_WORKSPACE/scripts/lumen-release/linux-release.mjs" desktop
+          node "$GITHUB_WORKSPACE/scripts/lumen-release/linux-release.mjs" mac
 
   test:
     name: Test without credentials (${{ matrix.part }} of 4)

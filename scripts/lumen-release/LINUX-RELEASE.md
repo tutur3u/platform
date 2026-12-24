@@ -34,3 +34,7 @@ the run for three days, also after `main` has moved on.
 A test that Linux or our own Mac leaves out has to be in `skipped-tests.json`. For a new
 test that needs a Mac, add its name under `linux` and its file to `mac-tests.json`. The run
 says in its summary which tests were left out.
+
+The tests in `apps/lumen/app/desktop` are found by their names. One that starts the Mac
+program also has to be under `desktop` in `mac-tests.json`, because Linux cannot run it.
+A test that is skipped there, or a file without tests, stops the release.

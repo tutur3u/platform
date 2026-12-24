@@ -120,7 +120,7 @@ jobs:
           bun install --frozen-lockfile --ignore-scripts
           if [ "$PART" = 1 ]; then
             bun run typecheck
-            node --test desktop/native.test.cjs desktop/release.test.cjs desktop/release-feed.test.cjs
+            node "$GITHUB_WORKSPACE/scripts/lumen-release/linux-release.mjs" desktop
           fi
           node "$GITHUB_WORKSPACE/scripts/lumen-release/linux-release.mjs" test "$PART"
 

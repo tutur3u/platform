@@ -8,7 +8,10 @@ export const SUITE = ['test', '--timeout', '60000', './test'];
 export const ALLOWED_SKIPS = JSON.parse(
   await readFile(new URL('skipped-tests.json', import.meta.url), 'utf8')
 );
-/** The files that run on a Mac when Linux runs the whole suite, and what they leave out there. */
+/**
+ * The files that run on a Mac when Linux runs the whole suite, and what they leave out there.
+ * `desktop` names the ones beside the Mac app's own code that start its program.
+ */
 export const MAC_TESTS = JSON.parse(
   await readFile(new URL('mac-tests.json', import.meta.url), 'utf8')
 );
@@ -59,7 +62,7 @@ export async function runSuite(bun, args, { cwd, env, allowed }) {
 }
 
 /** Says what ran and what did not, also in the summary of the run. */
-async function tell(what, system, { passed, skipped }, env) {
+export async function tell(what, system, { passed, skipped }, env) {
   const text = `${what}: ${passed} passed, ${skipped.length} left out on ${system}\n`;
   process.stdout.write(text);
   if (env.GITHUB_STEP_SUMMARY)

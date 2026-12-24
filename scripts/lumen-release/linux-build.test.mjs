@@ -14,6 +14,7 @@ import {
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { desktopTests } from './desktop-tests.mjs';
 import { makeReceipt } from './own-build.mjs';
 import { CHECKS, parseReceipt } from './receipt.mjs';
 import { checkRuntimes, placeRuntimes, runtimeFile } from './runtimes.mjs';
@@ -394,14 +395,78 @@ test('what Linux leaves out runs on our own Mac, apart from tests that need more
   assert.equal(both.length, 5);
 });
 
+test('every desktop test runs by itself, on Linux without those that start the Mac program', async (t) => {
+  const app = await folder(t);
+  await mkdir(join(app, 'desktop'));
+  const names = [...MAC_TESTS.desktop, 'a.test.cjs', 'z.test.cjs'];
+  for (const name of [...names, 'main.cjs', 'latest.cjs', 'a.test.cjs.map'])
+    await writeFile(join(app, 'desktop', name), '');
+  const paths = (list) =>
+    list.toSorted().map((name) => join(app, 'desktop', name));
+  assert.deepEqual(await desktopTests(app, 'darwin'), paths(names));
+  assert.deepEqual(
+    await desktopTests(app, 'linux'),
+    paths(['a.test.cjs', 'z.test.cjs'])
+  );
+});
+
+test('a desktop test that fails or is left out stops the release, and so does a file without tests', async (t) => {
+  const good = "test('one', () => {});";
+  const inside = (options, text = '') =>
+    `test('outer', async (t) => { await t.test('inner', ${options}() => {${text}}); });`;
+  // Not `test.cjs`, which Linux leaves out.
+  const cases = [
+    [{ 'a.test.cjs': good, 'b.test.cjs': `${good} ${inside('')}` }],
+    [
+      { 'a.test.cjs': good, 'b.test.cjs': '' },
+      /no test passed in b\.test\.cjs/u,
+    ],
+    [
+      {
+        'b.test.cjs': `${good} test('two', () => { throw new Error('no'); });`,
+      },
+      /failed: two/u,
+    ],
+    [
+      { 'b.test.cjs': `${good} ${inside('', 'throw new Error();')}` },
+      /failed: inner/u,
+    ],
+    [{ 'b.test.cjs': `${good} test.skip('two', () => {});` }, /left out: two/u],
+    [{ 'b.test.cjs': `${good} test.todo('two', () => {});` }, /left out: two/u],
+    [{ 'b.test.cjs': inside('{ skip: true }, ') }, /left out: inner/u],
+    [
+      { 'b.test.cjs': `${good} test('two', (t) => t.skip('later'));` },
+      /left out: two/u,
+    ],
+    [
+      { 'b.test.cjs': "test.describe('none', () => {});" },
+      /no test passed in b\.test\.cjs/u,
+    ],
+    [{ 'b.test.cjs': `${good} process.exitCode = 3;` }, /failed: /u],
+    [{ 'main.cjs': '' }, /There are no desktop tests/u],
+  ];
+  for (const [files, reason] of cases) {
+    const app = await folder(t);
+    await mkdir(join(app, 'desktop'));
+    for (const [name, text] of Object.entries(files))
+      await writeFile(
+        join(app, 'desktop', name),
+        `const { test } = require('node:test');\n${text}\n`
+      );
+    const done = await command(t, ['desktop'], { cwd: app });
+    if (reason) fails(done, reason);
+    else passes(done);
+    const all = /^Desktop tests: 4 passed, 0 left out on /mu.test(done.stdout);
+    assert.equal(all, reason === undefined);
+  }
+});
+
 /** A checkout and stand-ins for everything that the build on our own Mac starts. */
 async function ownMac(t, { change = {}, dirty = '' } = {}) {
   const root = await folder(t);
   const app = join(root, 'apps/lumen/app');
   await mkdir(join(app, 'desktop'), { recursive: true });
   await writeFile(join(app, 'package.json'), '{"version":"0.6.2"}');
-  for (const name of ['test.cjs', 'a.test.cjs', 'main.cjs'])
-    await writeFile(join(app, 'desktop', name), '');
   const done = [];
   const options = {
     root,
@@ -431,7 +496,7 @@ async function ownMac(t, { change = {}, dirty = '' } = {}) {
       assert.equal(env.PATH.split(delimiter)[1], dirname(process.execPath));
       if (line === 'bun release/build.ts')
         done.sums = programs(join(app, 'dist/v0.6.2'));
-      if (line.includes('--test'))
+      if (line === DESKTOP)
         assert.equal(
           readFileSync(join(app, 'desktop', MAC_PROGRAM), 'utf8'),
           MAC_PROGRAM
@@ -449,7 +514,7 @@ async function ownMac(t, { change = {}, dirty = '' } = {}) {
   const file = join(root, 'receipt.json');
   return { app, done, file, make: () => makeReceipt(file, options) };
 }
-const DESKTOP = 'node --test desktop/a.test.cjs desktop/test.cjs';
+const DESKTOP = `node ${join(import.meta.dirname, 'linux-release.mjs')} desktop`;
 
 test('our own Mac writes a receipt after every step has passed', async (t) => {
   const { done, file, make } = await ownMac(t);

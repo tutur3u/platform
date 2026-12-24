@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { testDesktop } from './desktop-tests.mjs';
 import { makeReceipt } from './own-build.mjs';
 import { checkRuntimes, placeRuntimes } from './runtimes.mjs';
 import { acceptStandalone, reportStandalone } from './standalone.mjs';
@@ -26,6 +27,7 @@ const commands = {
   place: [2, (cache, temp) => placeRuntimes(cache, temp, execFileSync)],
   check: [2, (cache, app) => checkRuntimes(cache, app)],
   test: [1, (part) => testPart(part, env)],
+  desktop: [0, () => testDesktop(process.cwd(), env)],
   // In the release on Macs, for what its tests on Linux leave out.
   mac: [0, () => testMac(env)],
   report: [

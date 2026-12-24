@@ -21,5 +21,11 @@
     "source-file.test.ts",
     "start-again.test.ts"
   ],
-  "leftOut": ["the real engine turns a clip into text, offline"]
+  "leftOut": ["the real engine turns a clip into text, offline"],
+  "desktop": [
+    "engine.test.cjs",
+    "fuses.test.cjs",
+    "start-folder.test.cjs",
+    "test.cjs"
+  ]
 }

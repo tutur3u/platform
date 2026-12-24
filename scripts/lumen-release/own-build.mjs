@@ -4,7 +4,6 @@ import {
   copyFile,
   mkdir,
   mkdtemp,
-  readdir,
   readFile,
   rm,
   writeFile,
@@ -74,10 +73,11 @@ export async function makeReceipt(
     const program = join(built, MAC_PROGRAM);
     step('/usr/bin/python3', '-I', 'release/smoke.py', program, version);
     await copyFile(program, join(app, 'desktop', MAC_PROGRAM));
-    const desktop = (await readdir(join(app, 'desktop')))
-      .filter((name) => /^(?:.+\.)?test\.cjs$/u.test(name))
-      .map((name) => join('desktop', name));
-    step(process.execPath, '--test', ...desktop.sort());
+    step(
+      process.execPath,
+      join(import.meta.dirname, 'linux-release.mjs'),
+      'desktop'
+    );
     if ((await readStandalone(built)).sums !== sums)
       throw new Error('The programs changed during the tests');
     if (git('rev-parse', 'HEAD').trim() !== commit || git(...status) !== '')

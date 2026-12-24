@@ -123,7 +123,7 @@ test('every job runs exactly its commands, and none can be passed over', () => {
       'bun install --frozen-lockfile --ignore-scripts',
       'if [ "$PART" = 1 ]; then',
       '  bun run typecheck',
-      '  node --test desktop/native.test.cjs desktop/release.test.cjs desktop/release-feed.test.cjs',
+      `  ${RUN_FROM_ELSEWHERE} desktop`,
       'fi',
       `${RUN_FROM_ELSEWHERE} test "$PART"`
     ),
@@ -229,16 +229,10 @@ test('the four parts are the whole of the types and tests', async () => {
   assert.match(jobs.test, /^ {8}part: \[1, 2, 3, 4\]$/mu);
   assert.doesNotMatch(jobs.test, /exclude:|fail-fast/u);
   assert.deepEqual(SUITE, scripts.test.split(' ').slice(1));
-  // The release on Macs also runs desktop/test.cjs, which starts the Mac
-  // program. Our own Mac runs it with all the others before it writes a receipt.
-  assert.deepEqual(
-    mac
-      .match(/node --test (.+)/u)[1]
-      .split(' ')
-      .sort(),
-    [
-      'desktop/test.cjs',
-      ...jobs.test.match(/node --test (.+)/u)[1].split(' '),
-    ].sort()
-  );
+  // Both releases find the desktop tests by themselves. Those that start the
+  // Mac program run on our own Mac before it writes a receipt.
+  for (const text of [workflow, mac]) {
+    assert.equal(text.split(`${RUN_FROM_ELSEWHERE} desktop\n`).length, 2);
+    assert.doesNotMatch(text, /node --test/u);
+  }
 });
