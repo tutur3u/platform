@@ -13,7 +13,7 @@ import {
   UPDATE_FEED_URL,
   UPDATE_RELEASES_URL,
 } from '../src/main/config.ts';
-import { menuTemplate } from '../src/main/menu.ts';
+import { type MenuActions, menuTemplate } from '../src/main/menu.ts';
 import {
   offlinePageUrl,
   retryTarget,
@@ -54,18 +54,21 @@ test('websites see the same browser name as before the app was renamed', () => {
 
 test('the Go menu opens each app of the bar and each history action', () => {
   const calls: string[] = [];
-  const template = menuTemplate(stringsFor('en'), messageText('en'), {
+  const actions: MenuActions = {
     withDesk: () => calls.push('planner'),
     hasLumen: true,
+    isChoosing: false,
     reminds: { get: () => true, set: () => {} },
     open: (app) => calls.push(app),
     back: () => calls.push('back'),
     forward: () => calls.push('forward'),
     reload: () => calls.push('reload'),
-  });
-  const items = template.flatMap(({ submenu }) =>
-    Array.isArray(submenu) ? submenu : []
-  );
+  };
+  const itemsOf = (given: MenuActions) =>
+    menuTemplate(stringsFor('en'), messageText('en'), given).flatMap(
+      ({ submenu }) => (Array.isArray(submenu) ? submenu : [])
+    );
+  const items = itemsOf(actions);
   for (const item of items)
     (item.click as unknown as (item: object) => void)?.({ checked: true });
   assert.deepEqual(calls, [
@@ -80,6 +83,13 @@ test('the Go menu opens each app of the bar and each history action', () => {
   ]);
   const accelerators = items.flatMap(({ accelerator }) => accelerator ?? []);
   assert.equal(new Set(accelerators).size, accelerators.length);
+
+  // While somebody chooses how to start, only the look of the page can change.
+  assert.ok(items.every(({ enabled }) => enabled !== false));
+  const open = itemsOf({ ...actions, isChoosing: true })
+    .filter(({ enabled, role, type }) => enabled !== false && !role && !type)
+    .map(({ label }) => label);
+  assert.deepEqual(open, ['Reload']);
 });
 
 test('only a failed main-frame load shows the offline page', () => {

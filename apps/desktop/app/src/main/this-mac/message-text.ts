@@ -59,13 +59,9 @@ const en = {
     withoutText:
       'Tasks and calendar, kept only on this Mac. You can sign in later.',
     start: 'Start on this Mac',
-    stays:
-      'Your tasks and calendar stay on this Mac and are not moved to your account. Export a copy now and then, in case you lose this Mac.',
     lumen: 'Research lab Lumen (preview)',
     lumenText:
-      'Ask papers and see the sources, with an AI model you choose. You can sign in later.',
-    lumenStays:
-      'Files stay on your computer. If you choose a cloud AI model, it receives the text it reads.',
+      'Ask papers and see the sources, with an AI model you choose. A cloud AI model receives the text it reads. You can sign in later.',
     openLumen: 'Open Lumen',
   },
 
@@ -179,6 +175,7 @@ const en = {
   signInStays:
     '*What is on this Mac stays on this Mac after you sign in.* Your tasks and events are not sent to your account.',
   signInOther: 'Tuturuuu',
+  signInGoOn: 'Continue to sign-in',
 
   importTitle: 'Check before importing',
   importNothing: 'Everything in this file is already here',
@@ -219,7 +216,7 @@ const en = {
   fullRoom: 'Room for',
 
   exportHint:
-    'Anyone who opens this file can read it. Desktop and Documents may be copied to iCloud.',
+    'Export a copy now and then, in case you lose this Mac. Anyone who opens this file can read it. Desktop and Documents may be copied to iCloud.',
   exportNothing: 'There is nothing to export yet',
   trashNothing: 'The trash is empty',
   cannotOpen: 'Tuturuuu cannot open your planner now',
@@ -305,13 +302,9 @@ const vi: MessageText = {
     withoutText:
       'Công việc và lịch, chỉ lưu trên máy này. Bạn có thể đăng nhập sau.',
     start: 'Bắt đầu trên máy này',
-    stays:
-      'Công việc và lịch của bạn ở lại trên máy này và không chuyển vào tài khoản. Thỉnh thoảng hãy xuất một bản sao, phòng khi mất máy.',
     lumen: 'Phòng nghiên cứu Lumen (bản xem trước)',
     lumenText:
-      'Đặt câu hỏi với tài liệu và xem nguồn, bằng mô hình AI bạn chọn. Bạn có thể đăng nhập sau.',
-    lumenStays:
-      'Tệp nằm trên máy tính của bạn. Nếu bạn chọn mô hình AI đám mây, mô hình đó sẽ nhận phần văn bản mà nó đọc.',
+      'Đặt câu hỏi với tài liệu và xem nguồn, bằng mô hình AI bạn chọn. Mô hình AI đám mây sẽ nhận phần văn bản mà nó đọc. Bạn có thể đăng nhập sau.',
     openLumen: 'Mở Lumen',
   },
 
@@ -426,6 +419,7 @@ const vi: MessageText = {
   signInStays:
     '*Dữ liệu trên máy Mac này vẫn ở lại trên máy sau khi bạn đăng nhập.* Công việc và sự kiện của bạn không được gửi vào tài khoản.',
   signInOther: 'Tuturuuu',
+  signInGoOn: 'Tiếp tục đăng nhập',
 
   importTitle: 'Kiểm tra trước khi nhập',
   importNothing: 'Mọi thứ trong tệp này đã có ở đây',
@@ -464,7 +458,7 @@ const vi: MessageText = {
   fullRoom: 'Chứa tối đa',
 
   exportHint:
-    'Ai mở tệp này cũng đọc được. Màn hình nền và Tài liệu có thể được chép lên iCloud.',
+    'Thỉnh thoảng hãy xuất một bản sao, phòng khi mất máy. Ai mở tệp này cũng đọc được. Màn hình nền và Tài liệu có thể được chép lên iCloud.',
   exportNothing: 'Chưa có gì để xuất',
   trashNothing: 'Thùng rác trống',
   cannotOpen: 'Tuturuuu hiện không mở được sổ kế hoạch của bạn',

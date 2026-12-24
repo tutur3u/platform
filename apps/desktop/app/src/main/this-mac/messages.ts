@@ -41,6 +41,27 @@ export function message(
   return `<div class="app"><main class="stop"><article><span class="mark${plain ? ' plain' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-${icon}"></use></svg></span><h1>${escaped(title)}</h1>${texts.map((text) => `<p>${marked(text)}</p>`).join('')}${middle}<div class="buttons">${buttons.map((one) => button(one)).join('')}</div></article></main></div>`;
 }
 
+/** Before a sign-in: what the app is good for, and that nothing here moves. */
+export const signInPage = (
+  t: MessageText,
+  app: string,
+  about: string | undefined,
+  mayCancel: boolean
+): string =>
+  message(
+    'lock',
+    t.signInTitle(app || t.signInOther),
+    [...(about ? [about] : []), t.signInStays],
+    '',
+    mayCancel
+      ? [
+          ['sign-in', t.signInGoOn, 'main'],
+          ['cancel', t.cancel],
+        ]
+      : [['sign-in', t.signIn, 'main']],
+    true
+  );
+
 type Line = { above: string; strong: string; below?: string; end: string };
 const lines = (title: string, rows: Line[], first = '') =>
   rows.length === 0 && !first

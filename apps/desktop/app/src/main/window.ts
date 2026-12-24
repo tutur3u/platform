@@ -1,7 +1,6 @@
 import {
   app,
   BaseWindow,
-  dialog,
   ImageView,
   type NativeImage,
   nativeTheme,
@@ -19,6 +18,7 @@ import {
 } from './app-bar.ts';
 import { mayLoadAhead, placeOf } from './app-place.ts';
 import type { AppWindow, AppWindowOptions } from './app-window.ts';
+import { BarSlide, placesFor } from './bar-slide.ts';
 import { createBarView } from './bar-view.ts';
 import { openInSystemBrowser, ownColour, spareMemory } from './computer.ts';
 import {
@@ -28,6 +28,7 @@ import {
   START_URL,
 } from './config.ts';
 import { KeptApps, type Picture } from './kept-apps.ts';
+import { askToLeave, CLOSE_LIMIT_MS, suggestEmail } from './questions.ts';
 import { watchSignIn } from './sign-in-watch.ts';
 import { languageOf } from './strings.ts';
 import { Desk } from './this-mac/desk.ts';
@@ -40,9 +41,6 @@ import {
 } from './url-policy.ts';
 import { type PageEvents, WebPage } from './web-page.ts';
 
-/** A page that never answers must not keep the window open. */
-const CLOSE_LIMIT_MS = 3_000;
-
 export function createAppWindow({
   locale,
   text,
@@ -52,6 +50,7 @@ export function createAppWindow({
   notes,
   firstStart,
   lumen,
+  choosing,
   initialUrl,
 }: AppWindowOptions): AppWindow {
   let colour = nativeTheme.shouldUseDarkColors ? '#1d1a22' : '#ffffff';
@@ -69,6 +68,8 @@ export function createAppWindow({
   let atDesk = false;
   /** They are, until the web page the person asked for has drawn. */
   let leaving = false;
+  /** They come over a web page, which keeps its place until then. */
+  let arriving = false;
   /** Lumen covers whatever is in front, which stays as it is behind it. */
   let atLumen = false;
   /** Its view, while the window holds it. */
@@ -90,11 +91,12 @@ export function createAppWindow({
 
   /** Fills the window; pages behind keep the size, so they return in place. */
   const layOut = () => {
-    const { width, height } = window.getContentBounds();
-    const area = { x: BAR_WIDTH, y: 0, width: width - BAR_WIDTH, height };
-    bar.view.setBounds({ x: 0, y: 0, width: BAR_WIDTH, height });
-    desk.setBounds(area);
-    for (const page of pages) page.view.setBounds(area);
+    const size = window.getContentBounds();
+    const { bar: beside, page: area } = placesFor(size, slide.share);
+    bar.view.setBounds(beside);
+    desk.setBounds(arriving ? placesFor(size, atStart() ? 0 : 1).page : area);
+    for (const page of pages)
+      page.view.setBounds(placesFor(size, slide.share || 1).page);
     lumenView?.setBounds(area);
     picture?.setBounds(area);
   };
@@ -204,13 +206,22 @@ export function createAppWindow({
     return desk.screen === 'home' ? 'platform' : desk.screen;
   };
 
+  /** The first page is all there is, until the person has chosen. */
+  const atStart = () =>
+    signedIn === null
+      ? !firstStart.isDone
+      : desk.isFirst && (atDesk || !front) && !leaving && !atLumen;
+  const placeBar = () => slide.update(atStart(), signedIn === false, arriving);
+
   /** `opening` is marked at once; its page follows when it has drawn. */
-  const showBar = (opening?: string) =>
+  const showBar = (opening?: string) => {
     bar.update(
       opening ?? marked(),
       atDesk || atLumen ? ownColour() : colour,
       signedIn !== false
     );
+    placeBar();
+  };
 
   /** Brings the screens of this Mac to the front. */
   const toDesk = () => {
@@ -222,9 +233,14 @@ export function createAppWindow({
       placeLumen();
     } else {
       atDesk = true;
+      arriving = front !== null;
+      layOut();
       window.contentView.addChildView(desk.view, 0);
       void desk.drawn().then(() => {
-        if (!atDesk || leaving || window.isDestroyed()) return;
+        if (window.isDestroyed()) return;
+        arriving = false;
+        placeBar();
+        if (!atDesk || leaving) return;
         window.contentView.addChildView(desk.view);
         removePicture();
         placeLumen();
@@ -248,6 +264,7 @@ export function createAppWindow({
   /** Lumen needs no account, and starts with the first click. */
   const toLumen = () => {
     if (!lumen) return;
+    if (desk.isFirst) return openSignedOut('platform');
     atLumen = true;
     void lumen.open();
     lumen.setColour(ownColour());
@@ -298,7 +315,7 @@ export function createAppWindow({
   };
 
   const openSignedOut = (app: BarItem) => {
-    if (app === 'user') return startSignIn();
+    if (app === 'user') return atDesk ? desk.signIn() : undefined;
     const screen = isBarApp(app) ? OWN_SCREENS[app] : 'home';
     if (screen) desk.show(screen);
     else if (isBarApp(app))
@@ -346,6 +363,7 @@ export function createAppWindow({
     },
   });
   window.contentView.addChildView(bar.view);
+  const slide = new BarSlide(window, bar.view, choosing, () => layOut());
   const desk = new Desk({
     mac: thisMac,
     notes,
@@ -355,25 +373,11 @@ export function createAppWindow({
     window,
     isSignedIn: () => signedIn !== false,
     signIn: startSignIn,
+    hasBegun: () => active() !== null,
     openLumen: lumen && toLumen,
     changed: () => showBar(),
   });
   window.contentView.addChildView(desk.view, 0);
-
-  /** The reload clears the pressed button, so the email field works again. */
-  const suggestEmail = (page: WebPage) =>
-    void dialog
-      .showMessageBox(window, {
-        type: 'info',
-        message: text.browserSignInTitle,
-        detail: text.browserSignInBody,
-      })
-      .then(
-        () => {
-          if (pages.has(page)) page.refresh();
-        },
-        () => {}
-      );
 
   /** A link of our website to Lumen. In an app without it, it is a page. */
   const opensLumen = (page: WebPage, url: string): boolean => {
@@ -382,16 +386,6 @@ export function createAppWindow({
     return true;
   };
 
-  const confirmLeaving = () =>
-    dialog.showMessageBoxSync(window, {
-      type: 'warning',
-      message: text.unsavedTitle,
-      detail: text.unsavedBody,
-      buttons: [text.stay, text.leave],
-      defaultId: 0,
-      cancelId: 0,
-    }) === 1;
-
   /** Runs a decision; true when the navigation may continue in the window. */
   const apply = (page: WebPage, decision: NavigationDecision): boolean => {
     if (decision.action === 'allow') return true;
@@ -399,7 +393,7 @@ export function createAppWindow({
     if (apps.isWanted(page) && !atLumen) {
       if (decision.action === 'external') openInSystemBrowser(decision.url);
       else if (decision.action === 'oauth' && !BROWSER_SIGN_IN_READY)
-        suggestEmail(page);
+        suggestEmail(window, text, () => pages.has(page) && page.refresh());
       else if (decision.action === 'oauth') {
         pendingLogin.start(decision.handoff.completionUrl);
         openInSystemBrowser(decision.handoff.browserUrl);
@@ -422,7 +416,7 @@ export function createAppWindow({
       if (opensLumen(page, url)) return false;
       if (!apply(page, decideNavigation(url)) || apps.navigate(page, url))
         return false;
-      return !ask || confirmLeaving();
+      return !ask || askToLeave(window, text);
     },
     mayRedirect(page, url) {
       if (apply(page, decideNavigation(url))) return true;
@@ -463,7 +457,7 @@ export function createAppWindow({
         // A page closed to make room stays open while it holds unsaved text.
         if (!apps.mustClose(page)) return false;
         raise(page);
-        const leave = confirmLeaving();
+        const leave = askToLeave(window, text);
         const next = active();
         if (!leave) stay(page);
         else if (next) bringToFront(next);
@@ -479,7 +473,7 @@ export function createAppWindow({
         clearTimeout(closing);
         raise(page);
       }
-      const leave = confirmLeaving();
+      const leave = askToLeave(window, text);
       if (!leave) showBar();
       if (closing && !leave) stay(page);
       else if (closing) closing = setTimeout(closePages, CLOSE_LIMIT_MS);
@@ -561,6 +555,7 @@ export function createAppWindow({
       const isFirst = signedIn === null;
       // A sign-in that can't be read is still somebody's.
       signedIn = next !== null;
+      if (next && !firstStart.isDone) firstStart.done();
       if (next === null && previous) {
         apps.clear();
         toDesk();
@@ -588,7 +583,7 @@ export function createAppWindow({
   /** Lumen asks before the web pages do, and stops only with the window. */
   const saveOwn = async () => {
     asking = true;
-    const saved = (await desk.save()) || confirmLeaving();
+    const saved = (await desk.save()) || askToLeave(window, text);
     // A fault in Lumen must not keep the window open for ever.
     ownSaved = saved && (!lumen || (await lumen.mayClose().catch(() => true)));
     asking = false;
@@ -630,6 +625,7 @@ export function createAppWindow({
     apps.stop();
     cookies.removeListener('changed', onCookie);
     app.removeListener('before-quit', onQuit);
+    slide.stop();
     nativeTheme.removeListener('updated', onTheme);
     bar.close();
     desk.close();
@@ -638,6 +634,7 @@ export function createAppWindow({
     if (quitting) app.quit();
   });
 
+  placeBar();
   layOut();
   /** Nobody sees a web page while the app's own screens are in front. */
   const isWanted = (page: WebPage) =>
@@ -676,8 +673,10 @@ export function createAppWindow({
       }
       const page = active();
       if (!atDesk) {
-        if (!page?.back()) apps.back();
-      } else if (page) toWeb(null, barAppAt(page.url()) ?? undefined);
+        if (!page?.back() && !apps.back() && desk.isFirst)
+          openSignedOut('platform');
+      } else if (page && !atStart())
+        toWeb(null, barAppAt(page.url()) ?? undefined);
     },
     forward: () => {
       if (!atDesk && !atLumen) active()?.forward();

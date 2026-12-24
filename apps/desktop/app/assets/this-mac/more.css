@@ -98,13 +98,8 @@
   font-size: 16px;
   line-height: 24px;
 }
-.welcome p,
-.welcome small {
+.welcome p {
   color: var(--mute);
-}
-.welcome small {
-  font-size: 13px;
-  line-height: 18px;
 }
 .ways p {
   margin-bottom: 8px;

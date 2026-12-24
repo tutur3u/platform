@@ -1,5 +1,5 @@
 import { totalmem } from 'node:os';
-import { app, nativeTheme, shell } from 'electron';
+import { app, nativeTheme, shell, systemPreferences } from 'electron';
 
 /** All open apps together may use this share of the computer's memory. */
 const MEMORY_SHARE = 1 / 6;
@@ -21,3 +21,11 @@ export function openInSystemBrowser(url: string): void {
 /** The background of the app's own screens. */
 export const ownColour = () =>
   nativeTheme.shouldUseDarkColors ? '#18151c' : '#fffbfa';
+
+/** The background of the first page, which is another one. */
+export const firstColour = () =>
+  nativeTheme.shouldUseDarkColors ? '#1d1a22' : '#fff1ee';
+
+/** Somebody has asked the system for less motion. */
+export const wantsLessMotion = (): boolean =>
+  systemPreferences.getAnimationSettings().prefersReducedMotion;

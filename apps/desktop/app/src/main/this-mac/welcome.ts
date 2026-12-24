@@ -38,7 +38,6 @@ export function welcome(
     : lumen
       ? card(t.without, preview, t.lumenText, button(['lumen', t.openLumen]))
       : '';
-  const stays = planner ? t.stays : lumen ? t.lumenStays : '';
   return `<div class="app"><main class="welcome">${MARK}<h1>${escaped(t.title)}</h1><p>${escaped(without ? t.choose : t.onlySignIn)}</p><div class="ways">${card(
     signIn,
     [
@@ -47,5 +46,5 @@ export function welcome(
     ],
     t.account,
     button(['sign-in', signIn, 'main'])
-  )}${without}</div>${stays ? `<small>${escaped(stays)}</small>` : ''}</main></div>`;
+  )}${without}</div></main></div>`;
 }

@@ -17,6 +17,8 @@ export const seen = {
   file: null as string | null,
   copied: '',
   folder: '',
+  /** The system is asked for less motion. */
+  lessMotion: false,
 };
 
 class FakeIpc extends EventEmitter {
@@ -346,7 +348,10 @@ export const app = Object.assign(new EventEmitter(), {
 });
 /** No update is there. */
 export const net = { fetch: async () => ({ ok: false }) };
-export const systemPreferences = { askForMediaAccess: async () => true };
+export const systemPreferences = {
+  askForMediaAccess: async () => true,
+  getAnimationSettings: () => ({ prefersReducedMotion: seen.lessMotion }),
+};
 
 const cookies = Object.assign(new EventEmitter(), {
   value: '',

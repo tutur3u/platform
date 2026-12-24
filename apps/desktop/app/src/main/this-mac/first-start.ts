@@ -17,6 +17,7 @@ export class FirstStart {
     return this.#isDone;
   }
 
+  /** The person has chosen, or has signed in, which is a choice too. */
   done(): void {
     this.#isDone = true;
     try {

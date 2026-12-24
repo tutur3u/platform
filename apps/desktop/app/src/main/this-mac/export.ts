@@ -3,7 +3,13 @@ import { closeSync, openSync, readSync, rmSync } from 'node:fs';
 import { StringDecoder } from 'node:string_decoder';
 import type { Db } from './database.ts';
 import { writeWhole } from './disk.ts';
-import { COLUMNS, type Event, type Kind, type Task } from './store.ts';
+import {
+  COLUMNS,
+  type Event,
+  type Kind,
+  type Store,
+  type Task,
+} from './store.ts';
 
 export const EXPORT_KIND = 'tuturuuu-this-mac';
 export const EXPORT_VERSION = 1;
@@ -13,6 +19,21 @@ const TABLES = [
   ['task', 'tasks'],
   ['event', 'events'],
 ] as const;
+
+/** `jsonl` can come back; the others are for other programs. */
+export type ExportKind = 'jsonl' | keyof typeof exportAs;
+export const exportAs = {
+  ics: (store: Store) => calendarText(store.all('event')),
+  csv(store: Store) {
+    const names = new Map(store.lists().map(({ id, name }) => [id, name]));
+    const listName = (list: string) => names.get(list) ?? '';
+    return tableText(
+      store
+        .all('task')
+        .map((task) => ({ ...task, listName: listName(task.list) }))
+    );
+  },
+};
 
 /** One line of the file for one row. Only what `import.ts` knows how to read. */
 function line(kind: Kind, row: Record<string, unknown>, ids?: string[]) {

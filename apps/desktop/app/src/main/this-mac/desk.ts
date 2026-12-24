@@ -9,9 +9,10 @@ import {
   type WebContentsView,
 } from 'electron';
 import { isoDate } from '../../page/dates.ts';
+import { Boxes } from './boxes.ts';
 import { createCalls, type Screen } from './calls.ts';
 import type { Action, DeskOptions, Shown } from './desk-options.ts';
-import { calendarText, saveExport, tableText } from './export.ts';
+import { type ExportKind, exportAs, saveExport } from './export.ts';
 import {
   BadFile,
   type Choices,
@@ -28,6 +29,7 @@ import {
   message,
   planners,
   type Said,
+  signInPage,
 } from './messages.ts';
 import type { Earlier } from './place.ts';
 import { NotAllDeleted, type OtherPlace } from './places.ts';
@@ -47,6 +49,7 @@ export class Desk {
   readonly view = new View();
   readonly #options: DeskOptions;
   readonly #t: MessageText;
+  readonly #boxes: Boxes;
   readonly #page: OwnPage;
   #message: MessagePage | null = null;
   #screen: Screen = 'home';
@@ -57,12 +60,19 @@ export class Desk {
   #front: WebContentsView;
   /** The server app that needs a sign-in, for the mark in the bar. */
   #wanted: string | null = null;
+  /** Where a link leads that came before the person could choose. */
+  #address: string | undefined;
+  /** Nothing has begun on this Mac. Null until the app has looked. */
+  #isEmpty: boolean | null = null;
+  /** Nobody has seen a page yet that another one could cover. */
+  #isNew = true;
   #busy = false;
   #closed = false;
 
   constructor(options: DeskOptions) {
     this.#options = options;
     this.#t = messageText(options.language);
+    this.#boxes = new Boxes(options.window, this.#t);
     const { mac, notes, isSignedIn } = options;
     const call = createCalls(mac, {
       state: () => ({
@@ -74,7 +84,7 @@ export class Desk {
         this.#screen = screen;
         options.changed();
       },
-      signIn: () => options.signIn(),
+      signIn: () => this.signIn(),
       restart: () => this.#restart(),
       copyText: (text) => clipboard.writeText(text),
       closeNote: () => {
@@ -89,6 +99,12 @@ export class Desk {
 
   get screen(): Screen {
     return this.#screen;
+  }
+  /** Nobody has chosen how to start, so the first page is all there is. */
+  get isFirst(): boolean {
+    const { firstStart, isSignedIn, mac } = this.#options;
+    if (isSignedIn() || firstStart.isDone) return false;
+    return !firstStart.hasPlanner || (this.#isEmpty ?? !existsSync(mac.root));
   }
   /** The server app of the page that asks for a sign-in. */
   get wanted(): string | null {
@@ -129,21 +145,36 @@ export class Desk {
     this.#screen = screen;
     this.#asked = null;
     this.#wanted = null;
+    this.#address = undefined;
     void this.refresh();
   }
 
   /** The person signed in or out, or the planner is another one. */
   async refresh(): Promise<void> {
-    this.#options.changed();
+    const { mac, firstStart, isSignedIn, changed } = this.#options;
+    changed();
     // At once; whether the planner can open takes a moment to find out.
-    const { mac } = this.#options;
-    if (!mac.isKnown && !this.#asked && !this.#shown) this.#page.changed();
+    const early = !mac.isKnown && !this.#shown;
+    const first = early && this.isFirst ? this.#welcome() : null;
+    if (first) this.#put(first);
+    else if (early && !this.#asked) this.#page.changed();
     const situation = await mac.situation();
     if (this.#closed) return;
+    const holds = mac.store !== null || mac.others().length > 0;
+    this.#isEmpty = situation.is === 'ready' && !holds;
+    if (mac.store && !firstStart.isDone) firstStart.done();
+    // Without a planner, there is no other page for somebody signed out.
+    const isWelcome = !firstStart.hasPlanner && !isSignedIn();
     const shown =
-      this.#asked ??
-      (this.#isFirst(situation) ? this.#welcome() : null) ??
-      this.#forSituation(situation);
+      (this.isFirst ? this.#welcome() : this.#asked) ??
+      (isWelcome ? this.#welcome() : this.#forSituation(situation));
+    if (first && shown?.body === first.body) this.#shown = shown;
+    else this.#put(shown);
+    changed();
+  }
+
+  /** A page of the app in front, or with null the screens. */
+  #put(shown: Shown | null): void {
     this.#shown = shown;
     if (shown) {
       this.#message ??= createMessageView(
@@ -154,6 +185,7 @@ export class Desk {
       this.#message.show(shown.body);
     } else this.#page.changed();
     this.#raise(shown && this.#message ? this.#message.view : this.#page.view);
+    this.#isNew = false;
   }
 
   /** Everything typed is in the store. False if that did not work. */
@@ -163,25 +195,36 @@ export class Desk {
 
   /** Instead of a server app, for someone who is signed out. */
   askToSignIn(appName: string | null, title: string, address?: string): void {
-    const t = this.#t;
-    const about = appName ? t.signInFor[appName] : undefined;
     this.#wanted = appName;
+    this.#address = address;
+    this.#askForSignIn(title, appName ? this.#t.signInFor[appName] : undefined);
+  }
+
+  /** Somebody with something on this Mac reads first that it stays here. */
+  signIn(): void {
+    const { mac, signIn, hasBegun } = this.#options;
+    const entries = mac.store?.used().entries ?? 0;
+    if (hasBegun() || (entries === 0 && mac.others().length === 0))
+      return signIn();
+    this.#wanted = 'user';
+    this.#address = undefined;
+    this.#askForSignIn('', undefined, true);
+  }
+
+  #askForSignIn(title: string, about?: string, mayCancel = false): void {
+    const address = this.#address;
     this.#ask({
-      body: message(
-        'lock',
-        t.signInTitle(title || t.signInOther),
-        [...(about ? [about] : []), t.signInStays],
-        '',
-        [['sign-in', t.signIn, 'main']],
-        true
-      ),
-      actions: { 'sign-in': () => this.#options.signIn(address) },
+      body: signInPage(this.#t, title, about, mayCancel),
+      actions: {
+        'sign-in': () => this.#options.signIn(address),
+        cancel: () => this.#back(),
+      },
     });
   }
 
   // The menu. Each of these starts with what is typed being saved.
 
-  async exportCopy(kind: 'jsonl' | 'ics' | 'csv' = 'jsonl'): Promise<void> {
+  async exportCopy(kind: ExportKind = 'jsonl'): Promise<void> {
     const t = this.#t;
     if (!(await this.#settled())) return;
     const { mac, notes, window } = this.#options;
@@ -194,29 +237,18 @@ export class Desk {
     });
     if (!filePath) return;
     try {
-      const names = new Map(store.lists().map(({ id, name }) => [id, name]));
-      const text = {
-        jsonl: () => mac.exportText(),
-        ics: () => calendarText(store.all('event')),
-        csv: () =>
-          tableText(
-            store.all('task').map((task) => ({
-              ...task,
-              listName: names.get(task.list) ?? '',
-            }))
-          ),
-      }[kind]();
+      const text = kind === 'jsonl' ? mac.exportText() : exportAs[kind](store);
       // Only reading it as an import does shows that it can come back.
       saveExport(filePath, text, kind === 'jsonl' ? readExport : undefined);
     } catch (error) {
       const isBad = error instanceof BadFile;
       const why = isBad ? t.exportBadText : t.exportFailedText;
-      return this.#tell(t.exportFailed, why, 'error');
+      return this.#boxes.tell(t.exportFailed, why, 'error');
     }
     const name = basename(filePath);
     if (kind === 'jsonl') notes.exported();
     this.#page.changed();
-    await this.#tell(
+    await this.#boxes.tell(
       t.exported,
       kind === 'jsonl' ? t.exportedText(name) : t.exportedOther(name)
     );
@@ -267,7 +299,7 @@ export class Desk {
     if (!(await this.#settled())) return;
     const { store } = this.#options.mac;
     if (!store) return this.#noStore(t.trashNothing);
-    if (!(await this.#sure(t.trashTitle, t.trashText, t.delete))) return;
+    if (!(await this.#boxes.sure(t.trashTitle, t.trashText, t.delete))) return;
     await this.#try(() => store.emptyTrash());
     this.#page.changed();
   }
@@ -275,9 +307,10 @@ export class Desk {
   async deleteAll(): Promise<void> {
     const t = this.#t;
     if (await this.#isClosed()) return;
-    if (!(await this.#sure(t.deleteTitle, t.deleteText, t.delete))) return;
+    if (!(await this.#boxes.sure(t.deleteTitle, t.deleteText, t.delete)))
+      return;
     const all = [t.deleteAgain, t.deleteAgainText, t.deleteAll] as const;
-    if (!(await this.#sure(...all))) return;
+    if (!(await this.#boxes.sure(...all))) return;
     await this.#try(() => this.#options.mac.deleteAll());
     this.show('home');
   }
@@ -292,11 +325,18 @@ export class Desk {
     const before = this.#front;
     const hadFocus = before.webContents?.isFocused();
     this.#front = view;
-    this.view.addChildView(view);
+    // Behind the other one until it has drawn, so that nothing flashes.
+    this.view.addChildView(view, 0);
     const { width, height } = this.view.getBounds();
     view.setBounds({ x: 0, y: 0, width, height });
     view.setVisible(true);
-    before.setVisible(false);
+    const cover = () => {
+      if (this.#front !== view || this.#closed) return;
+      this.view.addChildView(view);
+      before.setVisible(false);
+    };
+    if (this.#isNew) cover();
+    else void drawn(view).then(cover);
     if (hadFocus) this.focus();
   }
 
@@ -326,28 +366,21 @@ export class Desk {
     }
   }
 
-  /** Nobody is signed in, and nothing has begun here yet. */
-  #isFirst(found: Situation): boolean {
-    const { firstStart, isSignedIn, mac } = this.#options;
-    if (isSignedIn()) return false;
-    // Without a planner, there is no other page for somebody signed out.
-    if (!firstStart.hasPlanner) return true;
-    const isEmpty =
-      found.is === 'ready' && !mac.store && mac.others().length === 0;
-    return isEmpty && !firstStart.isDone && this.#screen === 'home';
-  }
   #welcome(): Shown {
     const { firstStart, openLumen, signIn } = this.#options;
     const planner = firstStart.hasPlanner;
     return {
       body: welcome(this.#t, { planner, lumen: openLumen !== null }),
       actions: {
-        'sign-in': () => signIn(),
+        'sign-in': () => signIn(this.#address),
         start: () => {
           firstStart.done();
           this.show('home');
         },
-        lumen: () => openLumen?.(),
+        lumen: () => {
+          firstStart.done();
+          openLumen?.();
+        },
       },
     };
   }
@@ -596,7 +629,7 @@ export class Desk {
         : error instanceof StoreFull
           ? importBad['too-large']
           : importError;
-    await this.#tell(importFailed, why, 'error');
+    await this.#boxes.tell(importFailed, why, 'error');
   }
 
   #help(title: string, texts: string[], restarts = false): void {
@@ -626,17 +659,7 @@ export class Desk {
   }
 
   async #settled(): Promise<boolean> {
-    if (await this.save()) return true;
-    const t = this.#t;
-    const answer = dialog.showMessageBoxSync(this.#options.window, {
-      type: 'warning',
-      message: t.unsavedTitle,
-      detail: t.unsavedText,
-      buttons: [t.cancel, t.goOn],
-      defaultId: 0,
-      cancelId: 0,
-    });
-    return answer === 1;
+    return (await this.save()) || this.#boxes.goOnUnsaved();
   }
 
   /** In a run that may not open the planner, nothing of it can be changed. */
@@ -655,8 +678,8 @@ export class Desk {
   async #failed(error: unknown): Promise<void> {
     const t = this.#t;
     await (error instanceof NotAllDeleted
-      ? this.#tell(t.leftTitle, t.leftText)
-      : this.#tell(t.failedTitle, t.failedText, 'error'));
+      ? this.#boxes.tell(t.leftTitle, t.leftText)
+      : this.#boxes.tell(t.failedTitle, t.failedText, 'error'));
   }
 
   /** Nothing is written yet, or it can't be opened. That is not the same. */
@@ -664,31 +687,7 @@ export class Desk {
     const t = this.#t;
     const { is } = await this.#options.mac.situation();
     await (is === 'ready'
-      ? this.#tell(nothing)
-      : this.#tell(t.cannotOpen, t.cannotOpenText));
-  }
-
-  async #tell(
-    title: string,
-    detail = '',
-    type: 'info' | 'error' = 'info'
-  ): Promise<void> {
-    await dialog.showMessageBox(this.#options.window, {
-      type,
-      message: title,
-      detail,
-    });
-  }
-
-  async #sure(title: string, detail: string, yes: string): Promise<boolean> {
-    const { response } = await dialog.showMessageBox(this.#options.window, {
-      type: 'warning',
-      message: title,
-      detail,
-      buttons: [this.#t.cancel, yes],
-      defaultId: 0,
-      cancelId: 0,
-    });
-    return response === 1;
+      ? this.#boxes.tell(nothing)
+      : this.#boxes.tell(t.cannotOpen, t.cannotOpenText));
   }
 }

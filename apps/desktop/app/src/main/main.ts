@@ -47,6 +47,9 @@ let appWindow: AppWindow | null = null;
 let planner: { thisMac: ThisMac; notes: Notes } | null = null;
 /** Undefined until the first window. It outlives a window, never the app. */
 let lumen: Lumen | null | undefined;
+/** Nobody has chosen how to start. It stays so while no window is open. */
+let isChoosing = false;
+let showMenu = () => {};
 /** A link that launched the app, held until the window can open it. */
 let launchUrl: string | null = null;
 
@@ -65,6 +68,10 @@ function showWindow(initialUrl?: string): void {
     locale: app.getLocale(),
     text: stringsFor(app.getLocale()),
     pendingLogin,
+    choosing(is) {
+      isChoosing = is;
+      showMenu();
+    },
     // The planner is only for the Mac so far.
     firstStart: new FirstStart(
       join(app.getPath('userData'), 'started'),
@@ -197,7 +204,7 @@ function start(): void {
 
   const { thisMac, notes } = (planner ??= openPlanner());
   if (lumen === undefined) lumen = prepareLumen();
-  const showMenu = () =>
+  showMenu = () =>
     Menu.setApplicationMenu(
       Menu.buildFromTemplate(
         menuTemplate(text, messageText(languageOf(app.getLocale())), {
@@ -216,6 +223,7 @@ function start(): void {
             },
           },
           hasLumen: lumen !== null,
+          isChoosing,
           back: () => appWindow?.back(),
           forward: () => appWindow?.forward(),
           reload: () => appWindow?.reload(),

@@ -62,6 +62,8 @@ export async function openWindow(
     copyFailed() {},
   });
   await signIn(person);
+  /** What the menu heard about the first page. */
+  const choices: boolean[] = [];
   const app = createAppWindow({
     locale: 'en',
     text,
@@ -71,6 +73,7 @@ export async function openWindow(
     notes: new Notes(thisMac, Date.now),
     firstStart,
     lumen,
+    choosing: (is) => choices.push(is),
     ...(start && { initialUrl: start }),
   });
   t.after(() => {
@@ -110,7 +113,18 @@ export async function openWindow(
       signedIn: boolean;
       waiting: boolean;
     };
-  return { app, bar, front, mac, marked, own, page, press, text, thisMac, web };
+  /** The bar as the person sees it: its place, or null without it. */
+  const barAt = () => {
+    const isBarView = (view: unknown) =>
+      view instanceof WebContentsView && view.webContents === bar;
+    const view = app.window.contentView.children.find(isBarView);
+    const found = view as unknown as WebContentsView | undefined;
+    return found?.shown ? found.bounds.x : null;
+  };
+  return {
+    ...{ app, bar, barAt, choices, front, mac, marked, own },
+    ...{ page, press, text, thisMac, web },
+  };
 }
 
 /** Lets a load that has started arrive. */

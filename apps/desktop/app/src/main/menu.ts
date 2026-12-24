@@ -10,6 +10,8 @@ export type MenuActions = {
   /** Does something with the planner, whose screens come to the front. */
   withDesk(run: (desk: Desk) => Promise<void>): void;
   hasLumen: boolean;
+  /** Nobody has chosen how to start, so nothing leads past the first page. */
+  isChoosing: boolean;
   reminds: { get(): boolean; set(on: boolean): void };
   back(): void;
   forward(): void;
@@ -19,11 +21,12 @@ export type MenuActions = {
 /** Everything a page may not do: files, other planners and deleting. */
 function fileMenu(
   t: MessageText,
-  { withDesk, reminds }: MenuActions,
+  { withDesk, reminds, isChoosing }: MenuActions,
   isMac: boolean
 ): MenuItemConstructorOptions {
   const item = (label: string, run: (desk: Desk) => Promise<void>) => ({
     label: `${label}…`,
+    enabled: !isChoosing,
     click: () => withDesk(run),
   });
   return {
@@ -32,6 +35,7 @@ function fileMenu(
       item(t.exportCopy, (desk) => desk.exportCopy()),
       {
         label: t.exportOther,
+        enabled: !isChoosing,
         submenu: [
           item(t.exportEvents, (desk) => desk.exportCopy('ics')),
           item(t.exportTasks, (desk) => desk.exportCopy('csv')),
@@ -41,6 +45,7 @@ function fileMenu(
       {
         label: t.remind,
         type: 'checkbox',
+        enabled: !isChoosing,
         checked: reminds.get(),
         click: ({ checked }) => reminds.set(checked),
       },
@@ -63,6 +68,7 @@ export function menuTemplate(
   actions: MenuActions,
   isMac = process.platform === 'darwin'
 ): MenuItemConstructorOptions[] {
+  const enabled = !actions.isChoosing;
   return [
     // Only macOS has a menu for the app itself.
     ...(isMac ? [{ label: PRODUCT_NAME, role: 'appMenu' as const }] : []),
@@ -89,21 +95,30 @@ export function menuTemplate(
       submenu: [
         {
           label: text.back,
+          enabled,
           accelerator: 'CmdOrCtrl+[',
           click: () => actions.back(),
         },
         {
           label: text.forward,
+          enabled,
           accelerator: 'CmdOrCtrl+]',
           click: () => actions.forward(),
         },
         { type: 'separator' },
-        { label: t.thisMac, click: () => actions.open('mac') },
+        { label: t.thisMac, enabled, click: () => actions.open('mac') },
         ...(actions.hasLumen
-          ? [{ label: text.lumen, click: () => actions.open('lumen') }]
+          ? [
+              {
+                label: text.lumen,
+                enabled,
+                click: () => actions.open('lumen'),
+              },
+            ]
           : []),
         ...BAR_APPS.map((app, index) => ({
           label: text[app],
+          enabled,
           ...(index < 9 && { accelerator: `CmdOrCtrl+${index + 1}` }),
           click: () => actions.open(app),
         })),

@@ -18,6 +18,8 @@ export type DeskOptions = {
   isSignedIn(): boolean;
   /** Only ever after a click. Without an address: to the start page. */
   signIn(address?: string): void;
+  /** A sign-in page waits as it was left. */
+  hasBegun(): boolean;
   /** Null in an app without Lumen. */
   openLumen: (() => void) | null;
   /** Another screen shows, so the bar marks another item. */

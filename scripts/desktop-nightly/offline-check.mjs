@@ -249,7 +249,9 @@ async function secondUse({ list, file }) {
 
   const from = refused.length;
   started.go('This Mac');
-  check('sign-in 1', started.press('^Sign in$'));
+  // Something is saved here, so the app first says that it stays here.
+  const asked = started.press('^Sign in$');
+  check('sign-in 1', asked && started.press('^Continue to sign-in$'));
   check('sign-in 2', started.shows('can’t be reached', 30));
   picture('6-sign-in');
   // This shows that the names above would have been seen.

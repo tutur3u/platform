@@ -243,6 +243,8 @@ const isAsking = () => said('pgrep', '-x', 'SecurityAgent').trim() !== '';
 
 async function firstUse() {
   const started = await Started.open();
+  // Until somebody has chosen how to start, no menu leads anywhere.
+  check('choice 1', started.press('^Start on this Mac$'));
   const session = await started.lumen();
   check('start 1', true);
   check('start 2', started.shows('^(Explorer|Datasets|Open menu)$', 30));
@@ -354,6 +356,9 @@ async function unusualStarts() {
     ['order 4', [], { NODE_ENV: 'production' }],
   ]) {
     const started = await Started.run(args, env);
+    // A folder of its own is a first start, so somebody has to choose again.
+    if (name === 'order 3')
+      check('choice 2', started.press('^Start on this Mac$'));
     const isSaid =
       started.menu('Go', 'Lumen') &&
       started.shows('^Only samples for now$', 20);

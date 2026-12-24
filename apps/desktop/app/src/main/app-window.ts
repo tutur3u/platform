@@ -37,6 +37,8 @@ export type AppWindowOptions = {
   firstStart: FirstStart;
   /** Null in an app without it. */
   lumen: Lumen | null;
+  /** Only the first page is there now, or no longer. */
+  choosing(isChoosing: boolean): void;
   /** A link that opened the app. */
   initialUrl?: string;
 };
