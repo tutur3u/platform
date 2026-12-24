@@ -1,4 +1,4 @@
-import { FIRST_PARTY_HOSTS } from './config.ts';
+import { FIRST_PARTY_HOSTS, LAB_URL } from './config.ts';
 import { type OAuthHandoff, prepareOAuthHandoff } from './oauth.ts';
 
 const EXTERNAL_PROTOCOLS = new Set(['https:', 'http:', 'mailto:', 'tel:']);
@@ -42,6 +42,13 @@ export function isFirstPartyUrl(raw: string): boolean {
     url.password === '' &&
     FIRST_PARTY_HOSTS.has(url.hostname)
   );
+}
+
+/** What follows the address is never looked at, so a link can't carry orders. */
+export function isLabLink(raw: string): boolean {
+  if (!isFirstPartyUrl(raw)) return false;
+  const { origin, pathname } = new URL(raw);
+  return `${origin}${pathname}` === LAB_URL;
 }
 
 /** Decides where a top-level navigation or a new-window request belongs. */

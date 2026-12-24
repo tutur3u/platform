@@ -332,6 +332,7 @@ export const app = Object.assign(new EventEmitter(), {
     started.userData = path;
   },
   getPath: () => '/dev/null',
+  getAppPath: () => '/dev/null/app.asar',
   getLocale: () => 'en',
   enableSandbox() {},
   requestSingleInstanceLock: () => true,

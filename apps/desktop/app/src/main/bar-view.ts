@@ -22,6 +22,7 @@ export type BarView = {
 export function createBarView(options: {
   text: Strings;
   locale: string;
+  hasLumen: boolean;
   open(item: BarItem): void;
   /** Null when the pointer leaves. */
   hover(app: BarApp | null): void;
@@ -65,7 +66,7 @@ export function createBarView(options: {
   };
   contents.on('dom-ready', send);
   void contents
-    .loadURL(barPageUrl(options.text, options.locale))
+    .loadURL(barPageUrl(options.text, options.locale, options.hasLumen))
     .catch(() => {});
 
   return {

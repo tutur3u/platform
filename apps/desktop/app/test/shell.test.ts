@@ -56,6 +56,7 @@ test('the Go menu opens each app of the bar and each history action', () => {
   const calls: string[] = [];
   const template = menuTemplate(stringsFor('en'), messageText('en'), {
     withDesk: () => calls.push('planner'),
+    hasLumen: true,
     reminds: { get: () => true, set: () => {} },
     open: (app) => calls.push(app),
     back: () => calls.push('back'),
@@ -74,6 +75,7 @@ test('the Go menu opens each app of the bar and each history action', () => {
     'back',
     'forward',
     'mac',
+    'lumen',
     ...BAR_APPS,
   ]);
   const accelerators = items.flatMap(({ accelerator }) => accelerator ?? []);

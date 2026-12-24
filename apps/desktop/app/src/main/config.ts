@@ -46,6 +46,8 @@ export const FIRST_PARTY_HOSTS: ReadonlySet<string> = new Set([
 export const OAUTH_START_URL =
   'https://nzamlzqfdwaaxdefwraj.supabase.co/auth/v1/authorize';
 export const OAUTH_CALLBACK_URL = `${APP_ORIGIN}/api/auth/callback`;
+/** A link to exactly this address opens Lumen in an app that has it. */
+export const LAB_URL = `${APP_ORIGIN}/desktop/lab`;
 export const LOGIN_URL = `${APP_ORIGIN}/login`;
 /** The web app sends signed-out people from here to sign-in and back. */
 export const START_URL = `${APP_ORIGIN}/personal`;

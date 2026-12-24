@@ -35,11 +35,16 @@ test('the bar names apps from the list and nothing else', () => {
 test('the bar page runs no script and asks for nothing', () => {
   for (const locale of ['en', 'vi']) {
     const text = stringsFor(locale);
-    const page = decodeURIComponent(barPageUrl(text, locale));
+    const page = decodeURIComponent(barPageUrl(text, locale, false));
     assert.match(page, /default-src 'none'/);
     assert.doesNotMatch(page, /<script|https?:|url\(/i);
     for (const app of BAR_APPS)
       assert.ok(page.includes(`data-app="${app}"`) && page.includes(text[app]));
+    // Only an app with Lumen inside has its button.
+    assert.doesNotMatch(page, /data-app="lumen"/);
+    const withLumen = decodeURIComponent(barPageUrl(text, locale, true));
+    assert.match(withLumen, /data-app="lumen"/);
+    assert.doesNotMatch(withLumen, /<script|https?:|url\(/i);
   }
 });
 
@@ -49,7 +54,7 @@ test('a page is told about the bar only while the bar is beside it', () => {
     'https://meet.tuturuuu.com/',
     'https://tuturuuu.com/calendar/personal',
   ])
-    assert.equal(drawnBeside(url), 'apps', url);
+    assert.equal(drawnBeside(url, false), 'apps', url);
   for (const url of [
     'https://tuturuuu.com/login',
     'https://tuturuuu.com/finance/verify-token',
@@ -58,7 +63,11 @@ test('a page is told about the bar only while the bar is beside it', () => {
     'data:text/html,offline',
     '',
   ])
-    assert.equal(drawnBeside(url), '', url);
+    assert.equal(drawnBeside(url, false), '', url);
+  // Our own pages may offer Lumen, also where the bar has nothing to mark.
+  assert.equal(drawnBeside('https://tuturuuu.com/personal', true), 'apps lab');
+  assert.equal(drawnBeside('https://tuturuuu.com/login', true), 'lab');
+  assert.equal(drawnBeside('https://evil.example/personal', true), '');
 });
 
 test('the bar hides on sign-in pages and stays readable on any colour', () => {

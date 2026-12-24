@@ -50,6 +50,7 @@ export class WebPage implements AppPage {
   readonly #events: PageEvents;
   readonly #bringToFront: (page: WebPage) => void;
   readonly #locale: string;
+  readonly #hasLumen: boolean;
   /** The link under the pointer or the keyboard focus. */
   #hoveredUrl = '';
   /** The app moves the page: reload, history, menu. No link was clicked. */
@@ -69,11 +70,13 @@ export class WebPage implements AppPage {
 
   constructor(options: {
     locale: string;
+    hasLumen: boolean;
     colour: string;
     events: PageEvents;
     bringToFront(page: WebPage): void;
   }) {
     this.#locale = options.locale;
+    this.#hasLumen = options.hasLumen;
     this.#events = options.events;
     this.#bringToFront = options.bringToFront;
     this.view = new WebContentsView({
@@ -291,7 +294,7 @@ export class WebPage implements AppPage {
     });
     contents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
       if (!isMainFrame) return;
-      contents.send('page:beside', drawnBeside(url));
+      contents.send('page:beside', drawnBeside(url, this.#hasLumen));
       this.#moved(url, false);
     });
     contents.on(
@@ -318,7 +321,8 @@ export class WebPage implements AppPage {
     });
     // Asked before the page paints, so its first picture is right already.
     contents.ipc.on('page:beside', (event, url: unknown) => {
-      event.returnValue = typeof url === 'string' ? drawnBeside(url) : '';
+      event.returnValue =
+        typeof url === 'string' ? drawnBeside(url, this.#hasLumen) : '';
     });
     contents.ipc.on('page:answering', () => {
       if (this.#closing) contents.close({ waitForBeforeUnload: true });

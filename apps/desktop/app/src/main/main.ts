@@ -1,5 +1,14 @@
-import { join } from 'node:path';
-import { app, autoUpdater, Menu, safeStorage, session } from 'electron';
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import {
+  app,
+  autoUpdater,
+  dialog,
+  Menu,
+  safeStorage,
+  session,
+  shell,
+} from 'electron';
 import { AppUse } from './app-use.ts';
 import {
   browserName,
@@ -12,6 +21,7 @@ import {
 } from './config.ts';
 import { protocolUrlFromArgv, resolveOpenLink } from './deep-link.ts';
 import { keepOffLocalNetwork, neverListenForDevices } from './local-network.ts';
+import { createLumen, type Lumen } from './lumen/lumen.ts';
 import { menuTemplate } from './menu.ts';
 import { PendingLogin } from './oauth.ts';
 import { hardenSession } from './session.ts';
@@ -23,12 +33,15 @@ import { Places } from './this-mac/places.ts';
 import { ThisMac } from './this-mac/this-mac.ts';
 import { registerOwnScheme } from './this-mac/view.ts';
 import { createUpdater } from './updater.ts';
+import { decideNavigation } from './url-policy.ts';
 import { type AppWindow, createAppWindow } from './window.ts';
 
 const pendingLogin = new PendingLogin();
 let appWindow: AppWindow | null = null;
 /** The planner stays open while the app runs, with a window or without. */
 let planner: { thisMac: ThisMac; notes: Notes } | null = null;
+/** Undefined until the first window. It outlives a window, never the app. */
+let lumen: Lumen | null | undefined;
 /** A link that launched the app, held until the window can open it. */
 let launchUrl: string | null = null;
 
@@ -40,8 +53,10 @@ function showWindow(initialUrl?: string): void {
     return;
   }
   planner ??= openPlanner();
+  if (lumen === undefined) lumen = prepareLumen();
   appWindow = createAppWindow({
     ...planner,
+    lumen,
     locale: app.getLocale(),
     text: stringsFor(app.getLocale()),
     pendingLogin,
@@ -50,7 +65,74 @@ function showWindow(initialUrl?: string): void {
   });
   appWindow.window.on('closed', () => {
     appWindow = null;
+    void lumen?.close();
   });
+}
+
+/** Longer than Lumen may take, so a fault in it can't keep the app open. */
+const LUMEN_LIMIT_MS = 7_000;
+
+/** The first button goes back, also with Return and Escape. */
+const STAY = { type: 'question', defaultId: 0, cancelId: 0 } as const;
+
+/** Whether this app has Lumen. Nothing starts before somebody opens it. */
+function prepareLumen(): Lumen | null {
+  const { isPackaged } = app;
+  // Beside the archive, or in the folder the packager takes it from.
+  const folder = isPackaged
+    ? join(dirname(app.getAppPath()), 'lumen')
+    : join(app.getAppPath(), 'engine');
+  const program = process.platform === 'win32' ? 'lumen.exe' : 'lumen';
+  const engine = join(folder, program);
+  if (!existsSync(engine)) return null;
+  const made = createLumen({
+    folder: join(app.getPath('userData'), 'Lumen'),
+    engine,
+    language: languageOf(app.getLocale()),
+    keychain: isPackaged,
+    refused: async () =>
+      isPackaged
+        ? refusal({
+            isPackaged,
+            execPath: process.execPath,
+            pid: process.pid,
+            platform: process.platform,
+            env: process.env,
+          })
+        : null,
+    // Without a window nobody can answer, so the first button counts.
+    async ask(question) {
+      if (!appWindow) return 0;
+      const box = { ...STAY, ...question };
+      return (await dialog.showMessageBox(appWindow.window, box)).response;
+    },
+    askNow: (question) =>
+      appWindow
+        ? dialog.showMessageBoxSync(appWindow.window, { ...STAY, ...question })
+        : 0,
+    openLink(url) {
+      const decision = decideNavigation(url);
+      // Our own pages too: Lumen's links leave the app.
+      if (decision.action === 'external' || decision.action === 'allow')
+        shell.openExternal(decision.url).catch(() => {
+          console.warn('[lumen] The system browser could not open a link');
+        });
+    },
+    changed: () => appWindow?.lumenChanged(),
+  });
+  let gone = false;
+  app.on('will-quit', (event) => {
+    if (gone) return;
+    event.preventDefault();
+    const late = new Promise((resolve) => setTimeout(resolve, LUMEN_LIMIT_MS));
+    void Promise.race([made.close(), late])
+      .catch(() => {})
+      .then(() => {
+        gone = true;
+        app.quit();
+      });
+  });
+  return made;
 }
 
 /** Opens nothing yet. It looks at the disk when somebody asks for it. */
@@ -102,6 +184,7 @@ function start(): void {
   });
 
   const { thisMac, notes } = (planner ??= openPlanner());
+  if (lumen === undefined) lumen = prepareLumen();
   const showMenu = () =>
     Menu.setApplicationMenu(
       Menu.buildFromTemplate(
@@ -120,6 +203,7 @@ function start(): void {
               notes.reminds = on;
             },
           },
+          hasLumen: lumen !== null,
           back: () => appWindow?.back(),
           forward: () => appWindow?.forward(),
           reload: () => appWindow?.reload(),

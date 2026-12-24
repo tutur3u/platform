@@ -9,6 +9,7 @@ import {
   session,
   shell,
   type WebContents,
+  type WebContentsView,
 } from 'electron';
 import {
   BAR_WIDTH,
@@ -28,6 +29,7 @@ import {
   START_URL,
 } from './config.ts';
 import { KeptApps, type Picture } from './kept-apps.ts';
+import type { Lumen } from './lumen/lumen.ts';
 import type { PendingLogin } from './oauth.ts';
 import { watchSignIn } from './sign-in-watch.ts';
 import { languageOf, type Strings } from './strings.ts';
@@ -38,6 +40,7 @@ import {
   blockCode,
   decideNavigation,
   decideWindowOpen,
+  isLabLink,
   type NavigationDecision,
 } from './url-policy.ts';
 import { type PageEvents, WebPage } from './web-page.ts';
@@ -48,6 +51,8 @@ export type AppWindow = {
   openApp(app: BarItem): void;
   /** The screens of this Mac; the menu brings them to the front first. */
   desk(): Desk;
+  /** Lumen has another state, or another view. */
+  lumenChanged(): void;
   reload(): void;
   back(): void;
   forward(): void;
@@ -87,6 +92,7 @@ export function createAppWindow({
   use,
   thisMac,
   notes,
+  lumen,
   initialUrl,
 }: {
   locale: string;
@@ -96,6 +102,8 @@ export function createAppWindow({
   use: AppUse;
   thisMac: ThisMac;
   notes: Notes;
+  /** Null in an app without it. */
+  lumen: Lumen | null;
   /** A link that opened the app. */
   initialUrl?: string;
 }): AppWindow {
@@ -114,8 +122,13 @@ export function createAppWindow({
   let atDesk = false;
   /** They are, until the web page the person asked for has drawn. */
   let leaving = false;
-  /** What was typed in them is saved, or may be lost. */
-  let deskSaved = false;
+  /** Lumen covers whatever is in front, which stays as it is behind it. */
+  let atLumen = false;
+  /** Its view, while the window holds it. */
+  let lumenView: WebContentsView | null = null;
+  /** What was typed in the app's own screens is saved, or may be lost. */
+  let ownSaved = false;
+  let asking = false;
   const pages = new Set<WebPage>();
   /** The page on top. It follows `apps.active` once that page has drawn. */
   let front: WebPage | null = null;
@@ -135,6 +148,7 @@ export function createAppWindow({
     bar.view.setBounds({ x: 0, y: 0, width: BAR_WIDTH, height });
     desk.setBounds(area);
     for (const page of pages) page.view.setBounds(area);
+    lumenView?.setBounds(area);
     picture?.setBounds(area);
   };
 
@@ -150,9 +164,10 @@ export function createAppWindow({
       // The chosen app covers it once it is in front.
       if (!picture || front !== active()) return;
       removePicture();
-      if (!atDesk) front?.show();
+      if (!atDesk && !atLumen) front?.show();
       return;
     }
+    if (atLumen) return;
     const image = last as NativeImage;
     const { width, height } = image.getSize();
     const area = window.getContentBounds();
@@ -169,7 +184,9 @@ export function createAppWindow({
   };
 
   const showTitle = () =>
-    window.setTitle((!atDesk && front?.contents.getTitle()) || PRODUCT_NAME);
+    window.setTitle(
+      (!atDesk && !atLumen && front?.contents.getTitle()) || PRODUCT_NAME
+    );
 
   const answerTurns = (page: WebPage, inFront: boolean) => {
     for (const answer of turns.get(page) ?? []) answer(inFront);
@@ -185,8 +202,21 @@ export function createAppWindow({
     window.setBackgroundColor(colour);
   };
 
+  /** On top while the person is there. Else the window lets go of it. */
+  const placeLumen = () => {
+    const view = atLumen ? (lumen?.view ?? null) : null;
+    if (lumenView && lumenView !== view)
+      window.contentView.removeChildView(lumenView);
+    lumenView = view;
+    if (!view) return;
+    window.contentView.addChildView(view);
+    layOut();
+  };
+
   const bringToFront = (page: WebPage) => {
     if (page !== active() || window.isDestroyed()) return;
+    // Nobody sees it, so it must not believe so. `leaveLumen` asks again.
+    if (atLumen) return page.hide();
     if (atDesk) {
       if (!leaving) return window.contentView.addChildView(desk.view);
       // The screens of this Mac stay until there is something to see.
@@ -203,6 +233,7 @@ export function createAppWindow({
     window.contentView.addChildView(page.view);
     takeColour(page);
     removePicture();
+    placeLumen();
     for (const other of pages) if (other !== page) other.hide();
     const place = placeOf(page.url());
     if (isBarApp(place?.app)) use.opened(place.app, apps.workspace);
@@ -216,6 +247,7 @@ export function createAppWindow({
 
   /** The item of the bar for what is in front now. */
   const marked = (): string | null => {
+    if (atLumen) return 'lumen';
     if (!atDesk) {
       const app = barAppAt(front?.url() ?? '');
       return app ?? (signedIn === false ? 'user' : null);
@@ -229,7 +261,7 @@ export function createAppWindow({
   const showBar = (opening?: string) =>
     bar.update(
       opening ?? marked(),
-      atDesk ? ownColour() : colour,
+      atDesk || atLumen ? ownColour() : colour,
       signedIn !== false
     );
 
@@ -238,20 +270,67 @@ export function createAppWindow({
     leaving = false;
     bar.setWaiting(false);
     apps.leave();
-    if (atDesk) removePicture();
-    else {
+    if (atDesk) {
+      removePicture();
+      placeLumen();
+    } else {
       atDesk = true;
       window.contentView.addChildView(desk.view, 0);
       void desk.drawn().then(() => {
         if (!atDesk || leaving || window.isDestroyed()) return;
         window.contentView.addChildView(desk.view);
         removePicture();
+        placeLumen();
         for (const page of pages) page.hide();
-        if (window.isFocused()) desk.focus();
+        if (window.isFocused() && !atLumen) desk.focus();
       });
     }
     showTitle();
     showBar();
+  };
+
+  /** Shows the page the person was on, once it has something to show. */
+  const resume = () => {
+    const next = active();
+    if (apps.isWaiting || !next) return;
+    void next.drawn().then(() => {
+      if (pages.has(next)) next.show();
+    });
+  };
+
+  /** Lumen needs no account, and starts with the first click. */
+  const toLumen = () => {
+    if (!lumen) return;
+    atLumen = true;
+    void lumen.open();
+    lumen.setColour(ownColour());
+    lumenChanged();
+    removePicture();
+    // A page that is still arriving is hidden by `bringToFront`.
+    for (const page of pages) page.hide();
+    if (window.isFocused()) lumen.focus();
+    showTitle();
+    showBar();
+  };
+
+  const lumenChanged = () => {
+    if (!atLumen || window.isDestroyed()) return;
+    const before = lumenView;
+    placeLumen();
+    if (lumenView !== before && window.isFocused()) lumen?.focus();
+    bar.setWaiting(lumen?.state === 'starting');
+  };
+
+  /** Back to what was in front. It covers Lumen once it has drawn. */
+  const leaveLumen = () => {
+    if (!atLumen) return;
+    atLumen = false;
+    bar.setWaiting(leaving || apps.isWaiting);
+    if (atDesk) {
+      placeLumen();
+      if (window.isFocused()) desk.focus();
+    }
+    if (!atDesk || leaving) resume();
   };
 
   /** Leaves the screens of this Mac, for the last web page or for another. */
@@ -261,11 +340,7 @@ export function createAppWindow({
     showBar(opening);
     if (url !== null) apps.open(url);
     // Another page comes by itself, once it has drawn.
-    const next = active();
-    if (apps.isWaiting || !next) return;
-    void next.drawn().then(() => {
-      if (pages.has(next)) next.show();
-    });
+    resume();
   };
 
   /** Only after a click: until then nothing is loaded from the website. */
@@ -285,7 +360,9 @@ export function createAppWindow({
   };
 
   const openApp = (app: BarItem) => {
+    if (app === 'lumen') return toLumen();
     if (signedIn === null) return;
+    leaveLumen();
     if (app === 'mac' && signedIn) {
       // Again from the start only if it is showing already.
       if (atDesk && !leaving) desk.show('home');
@@ -314,6 +391,7 @@ export function createAppWindow({
   const bar = createBarView({
     text,
     locale,
+    hasLumen: lumen !== null,
     open: openApp,
     hover(app) {
       const page = active();
@@ -348,6 +426,13 @@ export function createAppWindow({
         () => {}
       );
 
+  /** A link of our website to Lumen. In an app without it, it is a page. */
+  const opensLumen = (page: WebPage, url: string): boolean => {
+    if (!lumen || !isLabLink(url)) return false;
+    if (isWanted(page)) toLumen();
+    return true;
+  };
+
   const confirmLeaving = () =>
     dialog.showMessageBoxSync(window, {
       type: 'warning',
@@ -362,7 +447,7 @@ export function createAppWindow({
   const apply = (page: WebPage, decision: NavigationDecision): boolean => {
     if (decision.action === 'allow') return true;
     // Nobody asked for what a page in the background wants to open.
-    if (apps.isWanted(page)) {
+    if (apps.isWanted(page) && !atLumen) {
       if (decision.action === 'external') openInSystemBrowser(decision.url);
       else if (decision.action === 'oauth' && !BROWSER_SIGN_IN_READY)
         suggestEmailCode(page);
@@ -385,6 +470,7 @@ export function createAppWindow({
     mayNavigate(page, url) {
       const ask = page.askBeforeLeaving;
       page.askBeforeLeaving = false;
+      if (opensLumen(page, url)) return false;
       if (!apply(page, decideNavigation(url)) || apps.navigate(page, url))
         return false;
       return !ask || confirmLeaving();
@@ -396,6 +482,7 @@ export function createAppWindow({
       return false;
     },
     popup(page, url, referrerUrl) {
+      if (opensLumen(page, url)) return;
       const decision = decideWindowOpen({
         url,
         referrerUrl,
@@ -431,6 +518,7 @@ export function createAppWindow({
         const next = active();
         if (!leave) stay(page);
         else if (next) bringToFront(next);
+        placeLumen();
         return leave;
       }
       // Another app opens beside this page. mayNavigate asks if that was wrong.
@@ -474,8 +562,9 @@ export function createAppWindow({
   const stay = (page: WebPage) => {
     closing = null;
     quitting = false;
-    deskSaved = false;
+    ownSaved = false;
     atDesk = false;
+    atLumen = false;
     leaving = false;
     apps.stayOn(page);
     bringToFront(page);
@@ -492,7 +581,13 @@ export function createAppWindow({
     mayLoadAhead: (place) =>
       mayLoadAhead(place, use.visited(place.app, place.workspace)),
     createPage() {
-      const page = new WebPage({ locale, colour, events, bringToFront });
+      const page = new WebPage({
+        locale,
+        hasLumen: lumen !== null,
+        colour,
+        events,
+        bringToFront,
+      });
       pages.add(page);
       // Behind the front page, but in the window: hidden pages do not draw.
       window.contentView.addChildView(page.view, 0);
@@ -501,7 +596,7 @@ export function createAppWindow({
     },
     onWaiting(waiting) {
       front?.setWaiting(waiting);
-      bar.setWaiting(waiting);
+      if (!atLumen) bar.setWaiting(waiting);
     },
     onPicture: showPicture,
   });
@@ -541,22 +636,34 @@ export function createAppWindow({
     toDesk();
   };
 
+  /** Lumen asks before the web pages do, and stops only with the window. */
+  const saveOwn = async () => {
+    asking = true;
+    const saved = (await desk.save()) || confirmLeaving();
+    // A fault in Lumen must not keep the window open for ever.
+    ownSaved = saved && (!lumen || (await lumen.mayClose().catch(() => true)));
+    asking = false;
+    if (window.isDestroyed()) return;
+    if (ownSaved) window.close();
+    else quitting = false;
+  };
+
   window.on('resize', layOut);
-  window.on('focus', () => (atDesk ? desk.focus() : front?.contents.focus()));
+  window.on('focus', () => {
+    if (atLumen) lumen?.focus();
+    else if (atDesk) desk.focus();
+    else front?.contents.focus();
+  });
   const onTheme = () => {
     desk.setColour(ownColour());
+    lumen?.setColour(ownColour());
     showBar();
   };
   nativeTheme.on('updated', onTheme);
   window.on('close', (event) => {
-    if (!deskSaved) {
+    if (!ownSaved) {
       event.preventDefault();
-      void desk.save().then((saved) => {
-        if (window.isDestroyed()) return;
-        deskSaved = saved || confirmLeaving();
-        if (deskSaved) window.close();
-        else quitting = false;
-      });
+      if (!asking) void saveOwn();
       return;
     }
     if (pages.size === 0) return;
@@ -583,12 +690,13 @@ export function createAppWindow({
   });
 
   layOut();
-  /** Nobody sees a web page while the screens of this Mac are in front. */
+  /** Nobody sees a web page while the app's own screens are in front. */
   const isWanted = (page: WebPage) =>
-    apps.isWanted(page) && (!atDesk || leaving);
+    apps.isWanted(page) && !atLumen && (!atDesk || leaving);
   return {
     window,
     open(url) {
+      leaveLumen();
       if (signedIn === null) initialUrl = url;
       // Someone who is signing in may be on the way back from the browser.
       else if (!signedIn && atDesk) askToSignIn(url);
@@ -600,18 +708,30 @@ export function createAppWindow({
     },
     openApp,
     desk() {
-      if (signedIn !== null) toDesk();
+      if (signedIn !== null) {
+        leaveLumen();
+        toDesk();
+      }
       return desk;
     },
-    reload: () => (atDesk ? void desk.refresh() : active()?.refresh()),
+    lumenChanged,
+    reload() {
+      if (atLumen) return;
+      if (atDesk) void desk.refresh();
+      else active()?.refresh();
+    },
     back() {
+      if (atLumen) {
+        leaveLumen();
+        return showBar();
+      }
       const page = active();
       if (!atDesk) {
         if (!page?.back()) apps.back();
       } else if (page) toWeb(null, barAppAt(page.url()) ?? undefined);
     },
     forward: () => {
-      if (!atDesk) active()?.forward();
+      if (!atDesk && !atLumen) active()?.forward();
     },
     isWanted(contents) {
       const page = pageOf(contents);

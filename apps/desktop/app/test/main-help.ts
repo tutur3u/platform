@@ -26,7 +26,8 @@ registerHooks({
       return { url: fake, format: 'module-typescript', shortCircuit: true };
     if (specifier === 'node:child_process')
       return {
-        url: 'data:text/javascript,export const execFile = answerForMac',
+        // Lumen's engine never starts here, so its two calls may be empty.
+        url: 'data:text/javascript,export const execFile = answerForMac; export const spawn = null; export const spawnSync = null',
         format: 'module',
         shortCircuit: true,
       };

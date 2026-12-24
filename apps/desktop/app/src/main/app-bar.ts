@@ -2,6 +2,7 @@ import { placeOf } from './app-place.ts';
 import { APP_ORIGIN } from './config.ts';
 import type { Screen } from './this-mac/calls.ts';
 import { languageOf, type Strings } from './strings.ts';
+import { isFirstPartyUrl } from './url-policy.ts';
 
 export const BAR_WIDTH = 72;
 
@@ -35,15 +36,18 @@ export function isBarApp(value: unknown): value is BarApp {
   return typeof value === 'string' && Object.hasOwn(ICONS, value);
 }
 
-/** The app's own items: This Mac for a signed-in person, and the sign-in. */
+/** The app's own items: Lumen, This Mac for a signed-in person, the sign-in. */
 const OWN_ICONS = {
+  lumen:
+    '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5M9 18h6M10 22h4"/>',
   mac: '<rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 20h20"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
 } as const;
 export type BarItem = BarApp | keyof typeof OWN_ICONS;
 
 export const isBarItem = (value: unknown): value is BarItem =>
-  value === 'mac' || value === 'user' || isBarApp(value);
+  (typeof value === 'string' && Object.hasOwn(OWN_ICONS, value)) ||
+  isBarApp(value);
 
 /** Signed out, these three show what is on this Mac. */
 export const OWN_SCREENS: Partial<Record<BarApp, Screen>> = {
@@ -74,20 +78,32 @@ export function barAppAt(url: string): string | null {
  * What the app draws beside this page, as a list with spaces between. The web
  * apps read it to leave out what would show twice. It is about looks only.
  */
-export function drawnBeside(url: string): string {
-  return barAppAt(url) ? 'apps' : '';
+export function drawnBeside(url: string, hasLumen: boolean): string {
+  const words = [];
+  if (barAppAt(url)) words.push('apps');
+  // Not drawn beside it: the page may offer Lumen, because it can open here.
+  if (hasLumen && isFirstPartyUrl(url)) words.push('lab');
+  return words.join(' ');
 }
 
 /** A page without any script or request; its preload answers the clicks. */
-export function barPageUrl(text: Strings, locale: string): string {
+export function barPageUrl(
+  text: Strings,
+  locale: string,
+  hasLumen: boolean
+): string {
   const button = (item: BarItem, name: string, kind = '') =>
     `<button type="button" data-app="${item}" class="${kind}"><svg viewBox="0 0 24 24" aria-hidden="true">${{ ...ICONS, ...OWN_ICONS }[item]}</svg><span>${name}</span></button>`;
   const buttons = [
     button('mac', text.mac, 'in'),
     '<hr class="in">',
-    ...BAR_APPS.map((app) =>
-      button(app, text[app], app === 'apps' ? 'low' : '')
-    ),
+    ...BAR_APPS.map((app) => {
+      const own = button(app, text[app], app === 'apps' ? 'low' : '');
+      // Last of those that need no account.
+      return app === 'calendar' && hasLumen
+        ? own + button('lumen', text.lumen)
+        : own;
+    }),
     button('user', text.signIn, 'out'),
   ].join('');
   const html = `<!doctype html>

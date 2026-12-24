@@ -3,6 +3,7 @@ import { registerHooks } from 'node:module';
 import type test from 'node:test';
 import { AppUse } from '../src/main/app-use.ts';
 import { SESSION_PARTITION } from '../src/main/config.ts';
+import type { Lumen } from '../src/main/lumen/lumen.ts';
 import { PendingLogin } from '../src/main/oauth.ts';
 import { stringsFor } from '../src/main/strings.ts';
 import type { Refusal } from '../src/main/this-mac/gate.ts';
@@ -38,7 +39,8 @@ export async function openWindow(
   start: string | null = at('/personal'),
   use = new AppUse('/dev/null/app-use.json'),
   person: string | null = 'anna',
-  mac?: Opened
+  mac?: Opened,
+  lumen: Lumen | null = null
 ) {
   seen.contents.length = 0;
   seen.questions = 0;
@@ -64,6 +66,7 @@ export async function openWindow(
     use,
     thisMac,
     notes: new Notes(thisMac, Date.now),
+    lumen,
     ...(start && { initialUrl: start }),
   });
   t.after(() => {

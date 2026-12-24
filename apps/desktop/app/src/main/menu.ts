@@ -9,6 +9,7 @@ export type MenuActions = {
   open(app: BarItem): void;
   /** Does something with the planner, whose screens come to the front. */
   withDesk(run: (desk: Desk) => Promise<void>): void;
+  hasLumen: boolean;
   reminds: { get(): boolean; set(on: boolean): void };
   back(): void;
   forward(): void;
@@ -18,7 +19,8 @@ export type MenuActions = {
 /** Everything a page may not do: files, other planners and deleting. */
 function fileMenu(
   t: MessageText,
-  { withDesk, reminds }: MenuActions
+  { withDesk, reminds }: MenuActions,
+  isMac: boolean
 ): MenuItemConstructorOptions {
   const item = (label: string, run: (desk: Desk) => Promise<void>) => ({
     label: `${label}…`,
@@ -48,6 +50,9 @@ function fileMenu(
       { type: 'separator' },
       item(t.emptyTrash, (desk) => desk.emptyTrash()),
       item(t.deleteAll, (desk) => desk.deleteAll()),
+      ...(isMac
+        ? []
+        : [{ type: 'separator' as const }, { role: 'quit' as const }]),
     ],
   };
 }
@@ -55,11 +60,13 @@ function fileMenu(
 export function menuTemplate(
   text: Strings,
   t: MessageText,
-  actions: MenuActions
+  actions: MenuActions,
+  isMac = process.platform === 'darwin'
 ): MenuItemConstructorOptions[] {
   return [
-    { label: PRODUCT_NAME, role: 'appMenu' },
-    fileMenu(t, actions),
+    // Only macOS has a menu for the app itself.
+    ...(isMac ? [{ label: PRODUCT_NAME, role: 'appMenu' as const }] : []),
+    fileMenu(t, actions, isMac),
     { role: 'editMenu' },
     {
       label: text.view,
@@ -92,6 +99,9 @@ export function menuTemplate(
         },
         { type: 'separator' },
         { label: t.thisMac, click: () => actions.open('mac') },
+        ...(actions.hasLumen
+          ? [{ label: text.lumen, click: () => actions.open('lumen') }]
+          : []),
         ...BAR_APPS.map((app, index) => ({
           label: text[app],
           ...(index < 9 && { accelerator: `CmdOrCtrl+${index + 1}` }),
