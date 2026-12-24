@@ -1,0 +1,382 @@
+// Usage: lumen-check.mjs APP NEW_FOLDER, on a hosted Mac only.
+// Uses Lumen in the signed app as a person does. Every entry is made up. The
+// log is public: it gets the short name of each check, PASS or FAIL, and for
+// some a number or a fixed word. NEW_FOLDER keeps nothing worth uploading.
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { DATA_NAME, PRODUCT } from './app-info.mjs';
+import {
+  addRecord,
+  answersFromIt,
+  call,
+  hasRecord,
+  keyPlace,
+  readKey,
+  refusesOthers,
+  saveKey,
+} from './lumen-use.mjs';
+
+// Only the two variables together stand for a hosted machine.
+if (
+  process.env.GITHUB_ACTIONS !== 'true' ||
+  process.env.RUNNER_ENVIRONMENT !== 'github-hosted' ||
+  process.platform !== 'darwin'
+)
+  throw new Error('This check changes the login keychain: hosted Macs only');
+const [app, folder] = process.argv.slice(2).map((path) => resolve(path));
+if (!folder) throw new Error('An app and a folder are needed');
+process.umask(0o077);
+
+const lumen = join(
+  homedir(),
+  'Library/Application Support',
+  DATA_NAME,
+  'Lumen'
+);
+const data = join(lumen, 'data');
+const engineFile = join(app, 'Contents/Resources/lumen/lumen');
+const hands = join(folder, 'hands');
+const closer = join(folder, 'closer');
+const elsewhere = join(folder, 'elsewhere');
+/** Of a keychain and a key that are made up for this run. */
+const PASSWORD = 'made-up';
+const KEY = `sk-made-up-${randomUUID()}`;
+/** Under this name the engine keeps keys. */
+const SERVICE = 'com.tutur3u.lumen';
+/** The app gives a stopping engine a little less. */
+const GONE_SECONDS = 7;
+const MINUTES = 6;
+const LIMITS = { encoding: 'utf8', killSignal: 'SIGKILL', timeout: 90_000 };
+
+/** What a command says stays out of the log, also when it fails. */
+const run = (command, ...args) =>
+  execFileSync(command, args, { ...LIMITS, stdio: 'pipe' });
+const works = (command, ...args) =>
+  spawnSync(command, args, { ...LIMITS, stdio: 'ignore' }).status === 0;
+/** For commands that also end with an error when they find nothing. */
+function said(command, ...args) {
+  const { error, stdout } = spawnSync(command, args, LIMITS);
+  if (error) throw error;
+  return stdout;
+}
+
+let failed = 0;
+let last = 'the start';
+/** The word is a number or a fixed code, never a path or an entry. */
+function check(name, passed, word = '') {
+  const more = /^[\w ,.-]{1,60}$/u.test(word) ? ` (${word})` : '';
+  console.log(`${passed ? 'PASS' : 'FAIL'} ${name}${more}`);
+  last = name;
+  if (!passed) failed += 1;
+}
+
+async function until(seconds, probe) {
+  const end = Date.now() + seconds * 1000;
+  do {
+    const value = await probe();
+    if (value) return value;
+    await sleep(200);
+  } while (Date.now() < end);
+  return null;
+}
+
+/** Processes by the start of their line: the program's path, then arguments. */
+const processesOf = (start) =>
+  run('/bin/ps', '-axww', '-o', 'pid=,ppid=,args=')
+    .split('\n')
+    .map((line) => line.trim().match(/^(\d+) +(\d+) (.*)$/u))
+    .filter((parts) => parts?.[3].startsWith(start))
+    .map(([, pid, parent]) => ({ pid: Number(pid), parent: Number(parent) }));
+/** The engine and the program that watches it are the same file. */
+const nobodyOfLumen = () => processesOf(engineFile).length === 0;
+const engines = () => processesOf(`${engineFile} start --port `);
+const program = join(app, 'Contents/MacOS', PRODUCT);
+/** The app itself, not its helpers, which have other names. */
+const appProcess = () => processesOf(program)[0]?.pid ?? null;
+
+/** Where one process waits for connections. */
+const waitsAt = (pid) =>
+  said('lsof', '-nP', '-a', '-p', `${pid}`, '-iTCP', '-sTCP:LISTEN', '-Fn')
+    .split('\n')
+    .filter((line) => line.startsWith('n'));
+
+/** One start of the app, without the variables of this test. */
+class Started {
+  constructor(pid) {
+    this.pid = pid;
+  }
+  static async find() {
+    const pid = await until(15, appProcess);
+    if (!pid) throw new Error('The app did not start');
+    return new Started(pid);
+  }
+  static open() {
+    const { HOME, PATH, TMPDIR, USER } = process.env;
+    execFileSync('open', ['-a', app], {
+      ...LIMITS,
+      env: { HOME, PATH, TMPDIR, USER },
+      stdio: 'pipe',
+    });
+    return Started.find();
+  }
+  /** Straight from its file, with arguments or a variable. */
+  static run(args, env = {}) {
+    const { HOME, PATH, TMPDIR, USER } = process.env;
+    spawn(program, args, {
+      detached: true,
+      env: { HOME, PATH, TMPDIR, USER, ...env },
+      // The last two are the ones that a debugger's pipe would use.
+      stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'],
+    })
+      .on('error', () => {})
+      .unref();
+    return Started.find();
+  }
+  #use = (...args) => works(hands, String(this.pid), ...args);
+  shows = (pattern, seconds = 10) =>
+    this.#use('wait', String(seconds), pattern);
+  press = (pattern) => this.#use('press', pattern);
+  menu = (...names) => this.#use('menu', ...names);
+  closeWindow = () => works(closer, String(this.pid));
+  get isRunning() {
+    return appProcess() === this.pid;
+  }
+  /** Chooses Lumen in the menu and waits for its engine. */
+  async lumen() {
+    if (!this.menu('Go', 'Lumen')) throw new Error('Lumen is not in the menu');
+    return this.engine();
+  }
+  async engine() {
+    const session = await until(60, sessionNow);
+    if (!session) throw new Error('The engine does not answer');
+    return session;
+  }
+  async quit() {
+    process.kill(this.pid, 'SIGTERM');
+    if (await until(15, () => !this.isRunning)) return;
+    process.kill(this.pid, 'SIGKILL');
+    throw new Error('The app did not quit');
+  }
+}
+
+/** What the running engine wrote into its folder, once it answers. */
+async function sessionNow() {
+  try {
+    const { pid, port, open } = JSON.parse(
+      readFileSync(join(data, 'lumen.pid'), 'utf8')
+    );
+    const engine = engines().find((one) => one.pid === pid);
+    if (!engine || open !== false) return null;
+    const secret = readFileSync(join(data, 'session-token'), 'utf8').trim();
+    const session = {
+      origin: `http://127.0.0.1:${port}`,
+      secret,
+      pid,
+      guardian: engine.parent,
+    };
+    return (await call(session, 'GET', 'meta')).status === 200 ? session : null;
+  } catch {
+    return null;
+  }
+}
+
+const filesIn = (root) =>
+  readdirSync(root, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name));
+const isWritten = (text, root) =>
+  filesIn(root).some((path) => {
+    const bytes = readFileSync(path);
+    return bytes.includes(text) || bytes.includes(Buffer.from(text, 'utf16le'));
+  });
+/** One checksum over the names and bytes of everything that Lumen keeps. */
+function checksum() {
+  const hash = createHash('sha256');
+  for (const file of filesIn(lumen).sort())
+    hash.update(`${file}\0`).update(readFileSync(file));
+  return hash.digest('hex');
+}
+
+/** The first keychain in the list is where the engine saves a key. */
+function newKeychain() {
+  const path = join(homedir(), 'Library/Keychains/lumen-check.keychain-db');
+  run('security', 'create-keychain', '-p', PASSWORD, path);
+  run('security', 'unlock-keychain', '-p', PASSWORD, path);
+  run('security', 'set-keychain-settings', path);
+  run('security', 'list-keychains', '-d', 'user', '-s', path);
+  run('security', 'default-keychain', '-d', 'user', '-s', path);
+}
+/** The part of macOS that asks the person. Nobody answers here. */
+const isAsking = () => said('pgrep', '-x', 'SecurityAgent').trim() !== '';
+
+async function firstUse() {
+  const started = await Started.open();
+  const session = await started.lumen();
+  check('start 1', true);
+  check('start 2', started.shows('^(Explorer|Datasets|Open menu)$', 30));
+  check('place 1', (statSync(data).mode & 0o077) === 0);
+  check('place 2', !existsSync(join(homedir(), '.lumen')));
+  check('others 1', await refusesOthers(session));
+  const own = [`n127.0.0.1:${new URL(session.origin).port}`];
+  check('others 2', waitsAt(session.pid).join() === own.join());
+  for (const [number, method, path] of [
+    [1, 'GET', 'update/status'],
+    [2, 'POST', 'update/run'],
+  ]) {
+    const body = method === 'POST' ? {} : undefined;
+    const { status } = await call(session, method, path, body);
+    check(`version ${number}`, status === 404, `${status}`);
+  }
+
+  const { list, code } = await addRecord(session);
+  check('record 1', list !== null, code);
+  const answer = await answersFromIt(session);
+  check('answer 1', answer.passed, answer.code);
+
+  const saved = await saveKey(session, KEY);
+  check('key 1', saved === '200', saved);
+  const place = await keyPlace(session);
+  check('key 2', place === 'keychain', place ?? 'none');
+  check('key 3', !isAsking());
+  await started.quit();
+  check('quit 1', Boolean(await until(GONE_SECONDS, nobodyOfLumen)));
+  check('key 4', !isWritten(KEY, lumen));
+  // Another program asks for it, and gets one of the numbers for "not you".
+  const refusal = run(hands, 'asks', SERVICE).trim();
+  check('key 5', ['-25308', '-25293'].includes(refusal), refusal);
+  return list;
+}
+
+async function secondUse(list) {
+  let started = await Started.open();
+  let session = await started.lumen();
+  check('record 2', await hasRecord(session, list));
+  // The engine has it in memory only after reading it from the keychain.
+  const read = await readKey(session);
+  check('key 6', read === '200', read);
+  check('key 7', !isAsking());
+
+  // Whether they go on or end does not matter. A new port would.
+  check('signal 1', waitsAt(started.pid).length === 0);
+  for (const [number, target] of [
+    [2, 'guardian'],
+    [3, 'pid'],
+    [4, 'app'],
+  ]) {
+    session = await until(3, sessionNow);
+    if (!session) {
+      started.press('^Try again$');
+      session = await started.engine();
+    }
+    const pid = target === 'app' ? started.pid : session[target];
+    process.kill(pid, 'SIGUSR1');
+    await sleep(1500);
+    const own = `n127.0.0.1:${new URL(session.origin).port}`;
+    const isQuiet = waitsAt(pid).every(
+      (port) => target === 'pid' && port === own
+    );
+    const goesOn = works('kill', '-0', `${pid}`);
+    check(`signal ${number}`, isQuiet, goesOn ? 'goes on' : 'ended');
+  }
+  if (started.isRunning) await started.quit();
+  check('quit 2', Boolean(await until(GONE_SECONDS, nobodyOfLumen)));
+
+  started = await Started.open();
+  await started.lumen();
+  check('window 1', started.closeWindow());
+  check('window 2', Boolean(await until(GONE_SECONDS, nobodyOfLumen)));
+  check('window 3', started.isRunning);
+  if (started.isRunning) await started.quit();
+
+  started = await Started.open();
+  session = await started.lumen();
+  process.kill(session.guardian, 'SIGKILL');
+  check('stop 1', Boolean(await until(GONE_SECONDS, nobodyOfLumen)));
+  check('stop 2', started.shows('^Lumen stopped unexpectedly$'));
+  check('stop 3', started.press('^Try again$'));
+  session = await started.engine();
+  check('record 3', await hasRecord(session, list));
+  process.kill(started.pid, 'SIGKILL');
+  check('stop 4', Boolean(await until(GONE_SECONDS, nobodyOfLumen)));
+  await until(5, () => !started.isRunning);
+}
+
+/** Started in such a way, Lumen offers samples only and starts nothing. */
+async function unusualStarts() {
+  const before = checksum();
+  for (const [name, args, env] of [
+    ['order 1', ['--remote-debugging-port=9222']],
+    ['order 2', ['--remote-debugging-pipe']],
+    ['order 3', [`--user-data-dir=${elsewhere}`]],
+    ['order 4', [], { NODE_ENV: 'production' }],
+  ]) {
+    const started = await Started.run(args, env);
+    const isSaid =
+      started.menu('Go', 'Lumen') &&
+      started.shows('^Only samples for now$', 20);
+    // This shows that `waitsAt` sees a debugger, for the checks of a signal.
+    if (name === 'order 1')
+      check('signal 5', waitsAt(started.pid).join() === 'n127.0.0.1:9222');
+    await sleep(1500);
+    check(name, isSaid && nobodyOfLumen());
+    await started.quit();
+  }
+  check('order 5', checksum() === before);
+  const isHere = (name) => existsSync(join(elsewhere, 'Lumen', name));
+  check('order 6', !isHere('data') && !isHere('samples-only'));
+}
+
+/** Presses the red button of the first window. */
+const CLOSER = `
+import ApplicationServices
+let app = AXUIElementCreateApplication(pid_t(CommandLine.arguments[1])!)
+var windows: CFTypeRef?
+AXUIElementCopyAttributeValue(app, "AXWindows" as CFString, &windows)
+guard let window = (windows as? [AXUIElement])?.first else { exit(1) }
+var button: CFTypeRef?
+AXUIElementCopyAttributeValue(window, "AXCloseButton" as CFString, &button)
+guard let button else { exit(1) }
+exit(AXUIElementPerformAction(button as! AXUIElement, "AXPress" as CFString) == .success ? 0 : 1)
+`;
+
+async function main() {
+  mkdirSync(folder);
+  const source = join(import.meta.dirname, 'hands.swift');
+  run('swiftc', '-O', source, '-o', hands);
+  writeFileSync(`${closer}.swift`, CLOSER);
+  run('swiftc', '-O', `${closer}.swift`, '-o', closer);
+  if (!works(hands, 'trusted')) throw new Error('This Mac lets nobody press');
+  if (existsSync(data)) throw new Error('There is a Lumen on this Mac');
+  // It may still be there from an earlier question.
+  works('sudo', 'killall', 'SecurityAgent');
+  newKeychain();
+  await secondUse(await firstUse());
+  await unusualStarts();
+  check('app 1', works('codesign', '--verify', '--deep', '--strict', app));
+}
+
+// An error names commands, files and what they said. The log gets its line.
+const stopped = new Promise((_, reject) => {
+  process.on('uncaughtException', reject);
+  setTimeout(reject, MINUTES * 60_000, new Error('This took too long'));
+});
+const begun = Date.now();
+await Promise.race([main(), stopped]).then(
+  () => check('end', true, `${Math.round((Date.now() - begun) / 1000)} s`),
+  (error) => {
+    const line = /lumen-check\.mjs:(\d+)/u.exec(error?.stack ?? '')?.[1];
+    check('end', false, `after ${last}, line ${line ?? 'unknown'}`);
+  }
+);
+process.exit(failed ? 1 : 0);

@@ -1,0 +1,148 @@
+// Uses Lumen through its engine, as its page does. Every entry is made up. A
+// session is what the running engine wrote into Lumen's folder:
+// { origin, secret }. No answer in here holds the secret or a key.
+import { createServer } from 'node:http';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+const RECORD = 'Rice in stock: 12 kilos';
+const ANSWER = 'We have 12 kilos of rice.';
+const MODEL = { provider: 'ollama', model: 'made-up:1b' };
+
+export async function call({ origin, secret }, method, path, body) {
+  const response = await fetch(`${origin}/api/${path}`, {
+    method,
+    headers: { 'x-lumen-token': secret, 'content-type': 'application/json' },
+    body: body && JSON.stringify(body),
+    signal: AbortSignal.timeout(30_000),
+  });
+  const said = await response.text();
+  let value = null;
+  try {
+    value = JSON.parse(said);
+  } catch {
+    // Some answers are empty.
+  }
+  return { status: response.status, value };
+}
+/** Short enough for a public log, and never something a person wrote. */
+const codeOf = ({ status, value }) =>
+  typeof value?.error === 'string' ? `${status} ${value.error}` : `${status}`;
+
+/** The first says which list, for the look after a restart. */
+export async function addRecord(session) {
+  const made = await call(session, 'POST', 'collections', {
+    name: 'Stock',
+    fields: [{ key: 'title', label: 'Title', type: 'text' }],
+  });
+  const list = made.value?.id;
+  if (!list) return { list: null, code: codeOf(made) };
+  const added = await call(session, 'POST', `collections/${list}/records`, {
+    data: { title: RECORD },
+  });
+  return { list: added.value?.id ? list : null, code: codeOf(added) };
+}
+export async function hasRecord(session, list) {
+  const { value } = await call(session, 'GET', `collections/${list}/records`);
+  return (
+    value?.records?.length === 1 && value.records[0].data?.title === RECORD
+  );
+}
+
+/** Stands in for Ollama on this Mac. It always says the same. */
+async function aModel() {
+  const heard = [];
+  const answers = {
+    '/api/tags': {
+      models: [{ name: MODEL.model, size: 1_000, digest: 'a'.repeat(64) }],
+    },
+    '/api/version': { version: '0.14.0' },
+    '/api/ps': { models: [] },
+    '/api/show': {
+      capabilities: ['completion'],
+      model_info: {
+        'general.architecture': 'llama',
+        'llama.context_length': 32_768,
+      },
+    },
+  };
+  const server = createServer(async (request, response) => {
+    let body = '';
+    for await (const part of request) body += part;
+    if (answers[request.url])
+      return response.end(JSON.stringify(answers[request.url]));
+    if (request.url !== '/api/chat') return response.writeHead(404).end('{}');
+    heard.push(body);
+    const message = { role: 'assistant', content: ANSWER };
+    const last = { done: true, done_reason: 'stop', eval_count: 8 };
+    if (JSON.parse(body).stream !== true)
+      return response.end(JSON.stringify({ message, ...last }));
+    response.write(`${JSON.stringify({ message, done: false })}\n`);
+    response.end(`${JSON.stringify({ message: { content: '' }, ...last })}\n`);
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return { heard, server, at: `http://127.0.0.1:${server.address().port}` };
+}
+
+/** Asks about the record. The model has to hear of it, and we of its answer. */
+export async function answersFromIt(session) {
+  const model = await aModel();
+  try {
+    await call(session, 'PUT', 'local-providers/ollama', {
+      baseURL: `${model.at}/v1`,
+    });
+    const { value: made } = await call(session, 'POST', 'chat', MODEL);
+    const { value: chat } = await call(session, 'GET', `chat/${made?.id}`);
+    const { thread, studio } = chat ?? {};
+    const sent = await call(session, 'POST', `chat/${made?.id}/send`, {
+      question: 'How much rice is in stock?',
+      ...MODEL,
+      observed: {
+        scope: thread?.scope,
+        ...(thread?.linked !== undefined && { linked: thread.linked }),
+        studio,
+        latest: null,
+      },
+    });
+    const code = codeOf(sent);
+    for (let tries = 0; sent.status < 300 && tries < 100; tries += 1) {
+      const { value } = await call(session, 'GET', `chat/${made.id}`);
+      if (JSON.stringify(value?.turns?.at(-1) ?? '').includes(ANSWER))
+        return { passed: model.heard.some((it) => it.includes(RECORD)), code };
+      await sleep(200);
+    }
+    return { passed: false, code };
+  } finally {
+    model.server.closeAllConnections();
+    model.server.close();
+  }
+}
+
+/** Whoever has no secret, or comes from a page or a name elsewhere. */
+export async function refusesOthers({ origin, secret }) {
+  const statuses = [];
+  for (const headers of [
+    {},
+    { 'x-lumen-token': 'b'.repeat(43) },
+    { 'x-lumen-token': secret, origin: 'https://tuturuuu.com' },
+  ])
+    statuses.push((await fetch(`${origin}/api/meta`, { headers })).status);
+  return statuses.join() === '401,401,403';
+}
+
+export const saveKey = async (session, value) =>
+  codeOf(
+    await call(session, 'POST', 'keys/openai/slots', {
+      label: 'Made up',
+      value,
+    })
+  );
+/** The engine reads the saved key from where it is kept, and says only that. */
+export const readKey = async (session) =>
+  codeOf(await call(session, 'POST', 'keys/openai/allow', {}));
+export async function keyPlace(session) {
+  const { value } = await call(session, 'GET', 'keys');
+  const { active, slots } =
+    value?.providers?.find(({ name }) => name === 'openai') ?? {};
+  const isSet = slots?.some(({ id, set }) => id === active && set === true);
+  return isSet ? value.store : null;
+}
