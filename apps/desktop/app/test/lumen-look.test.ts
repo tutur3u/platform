@@ -35,7 +35,9 @@ const STAY: [RegExp, string][] = [
 /** Pictures of a look, looks that nobody can choose here, and the old one. */
 const NOT_HERE = /-preview|data-sorbet-preset|data-ui=['"]classic|^html$/;
 const isColour = (value: string) =>
-  /#[\da-f]{3,8}\b|\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch)a?\((?!from)/i.test(value);
+  /#[\da-f]{3,8}\b|\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch)a?\((?!from)/i.test(
+    value
+  );
 
 const lumenRules = readdirSync(LUMEN, { recursive: true, encoding: 'utf8' })
   .filter((name) => name.endsWith('.css'))
@@ -65,7 +67,7 @@ test('every colour of Lumen comes from the shared design or has a reason', () =>
 
 function luminance(values: Values, name: string): number {
   let value = values.get(name) ?? light.get(name) ?? '';
-  for (let at = /^var\((--[\w-]+)\)$/.exec(value); at; ) {
+  for (let at = /^var\((--[\w-]+)\)$/.exec(value); at;) {
     value = values.get(at[1] ?? '') ?? light.get(at[1] ?? '') ?? '';
     at = /^var\((--[\w-]+)\)$/.exec(value);
   }
@@ -126,7 +128,8 @@ async function anEngine(t: test.TestContext, answer?: RequestListener) {
     const { method, url, headers } = request;
     asked.push({ method, url, body });
     if (answer) return answer(request, response);
-    if (headers['x-lumen-token'] !== SECRET) return response.writeHead(401).end();
+    if (headers['x-lumen-token'] !== SECRET)
+      return response.writeHead(401).end();
     if (method === 'PATCH') Object.assign(saved, JSON.parse(body));
     response.end(JSON.stringify(method === 'PATCH' ? {} : saved));
   });
@@ -160,7 +163,11 @@ test('without an answer Lumen still opens, and soon', async (t) => {
   const refuses = await anEngine(t);
   const secret = 'b'.repeat(43);
   assert.equal(await takeLook({ origin: refuses.origin, secret }), false);
-  assert.equal(refuses.asked.length, 1, 'a refusal is not followed by a change');
+  assert.equal(
+    refuses.asked.length,
+    1,
+    'a refusal is not followed by a change'
+  );
 
   const nonsense = await anEngine(t, (_request, response) => {
     response.end('not a setting');

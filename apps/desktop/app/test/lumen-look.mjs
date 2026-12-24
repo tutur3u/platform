@@ -39,15 +39,17 @@ const BEFORE = {
 };
 const NAMES = ['Gạo tẻ Điện Biên', 'Nước mắm Phú Quốc', 'Chè Thái Nguyên'];
 
-const asking = ({ origin, secret }) => async (method, path, body) => {
-  const answer = await fetch(`${origin}/api/${path}`, {
-    method,
-    headers: { 'x-lumen-token': secret, 'content-type': 'application/json' },
-    body: body && JSON.stringify(body),
-  });
-  assert.ok(answer.ok, `${method} ${path}: ${answer.status}`);
-  return answer.json();
-};
+const asking =
+  ({ origin, secret }) =>
+  async (method, path, body) => {
+    const answer = await fetch(`${origin}/api/${path}`, {
+      method,
+      headers: { 'x-lumen-token': secret, 'content-type': 'application/json' },
+      body: body && JSON.stringify(body),
+    });
+    assert.ok(answer.ok, `${method} ${path}: ${answer.status}`);
+    return answer.json();
+  };
 
 /** As a person left it who used an earlier version of the app. */
 async function anEarlierLumen(folder) {
@@ -195,7 +197,11 @@ async function looksNative(window) {
     for (const mode of ['dark', 'light']) {
       await ask('window.stayed = true');
       nativeTheme.themeSource = mode;
-      await until(async () => (await seen()).dark === (mode === 'dark'), mode, 2_000);
+      await until(
+        async () => (await seen()).dark === (mode === 'dark'),
+        mode,
+        2_000
+      );
       await isNative(mode === 'dark');
       assert.equal(await ask('window.stayed'), true, 'the page started again');
       for (const [name, hash] of Object.entries(PAGES)) {
@@ -235,7 +241,10 @@ async function looksNative(window) {
     say('PASS light and dark follow at once, without a new start');
 
     await ask("location.hash = '#/home?settingsTab=appearance'; 0");
-    await until(() => ask('Boolean(document.querySelector(".look-display"))'), 'the appearance');
+    await until(
+      () => ask('Boolean(document.querySelector(".look-display"))'),
+      'the appearance'
+    );
     const choices = await ask(`(() => {
       const isShown = (one) => Boolean(one?.checkVisibility());
       const [theme, size] = document.querySelector('.look-display').children;
@@ -250,14 +259,16 @@ async function looksNative(window) {
     });
     await sleep(500);
     assert.equal(
-      await ask(`document.getAnimations().filter((one) => one.playState === 'running' && one.effect.getTiming().iterations === Infinity).length`),
+      await ask(
+        `document.getAnimations().filter((one) => one.playState === 'running' && one.effect.getTiming().iterations === Infinity).length`
+      ),
       0
     );
     contents.debugger.detach();
     say('PASS nothing keeps moving with "Reduce motion"');
 
-    const { collections = [] } = await call('GET', 'collections').then((said) =>
-      Array.isArray(said) ? { collections: said } : said
+    const { collections = [] } = await call('GET', 'collections').then(
+      (said) => (Array.isArray(said) ? { collections: said } : said)
     );
     const mine = collections.find(({ name }) => name === 'Kho hàng');
     assert.ok(mine, 'the collection is gone');
