@@ -114,12 +114,13 @@ test('protected runner admission rejects all self-hosted routes', async () => {
 
 test('the Lumen release chooses only from a fixed list of hosted Macs', async () => {
   const file = 'lumen-release.yaml';
-  const ids = ['build', 'test', 'sign'];
+  const ids = ['build', 'sign'];
   const { runner } = workflows[file].on.workflow_dispatch.inputs;
   assert.deepEqual(runner.options, ['macos-latest', 'macos-15']);
   assert.equal(runner.default, 'macos-latest');
   for (const id of ids)
     assert.equal(workflows[file].jobs[id]['runs-on'], '${{ inputs.runner }}');
+  assert.equal(workflows[file].jobs.test['runs-on'], 'ubuntu-latest');
   for (const change of [
     (inputs) => inputs.runner.options.push('tuturuuu-protected'),
     (inputs) => inputs.runner.options.push('macos-14'),

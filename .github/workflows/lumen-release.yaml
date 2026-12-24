@@ -1,9 +1,10 @@
 name: Release Lumen
 run-name: Release Lumen from ${{ inputs.expected_sha }}
 
-# Builds and signs one version of Lumen. The tests run beside the build, and signing
-# waits for all of them. scripts/lumen-release/publish.mjs publishes the files as a
-# separate step, and only when every job of the run is green.
+# Builds and signs one version of Lumen. The tests run on Linux beside the build, and
+# the build runs the few that need a Mac. Signing waits for all of them.
+# scripts/lumen-release/publish.mjs publishes the files as a separate step, and only
+# when every job of the run is green.
 on:
   workflow_dispatch:
     inputs:
@@ -32,7 +33,7 @@ jobs:
     name: Build without credentials
     if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     outputs:
       sha256: ${{ steps.bundle.outputs.sha256 }}
       sums: ${{ steps.programs.outputs.sums }}
@@ -103,11 +104,35 @@ jobs:
           if-no-files-found: error
           compression-level: 1
           retention-days: 3
+      # After the upload, so that no test can change what will be signed.
+      - name: Run the tests that need a Mac
+        run: |
+          set -euo pipefail
+          linux_leaves_out=(
+            ./test/benchmark-dry-run.test.tsx
+            ./test/desktop.test.ts
+            ./test/import-many.test.ts
+            ./test/local-runtime-routes.test.ts
+            ./test/mac-runtime-start.test.ts
+            ./test/ui-cloud-confirm.test.ts
+            ./test/voice-local.test.ts
+            ./test/voice-read.test.ts
+          )
+          # Processes, links and pipes are not the same on both systems.
+          on_both_systems=(
+            ./test/cli-instance.test.ts
+            ./test/source-file.test.ts
+            ./test/start-again.test.ts
+          )
+          bun test --timeout 60000 "${linux_leaves_out[@]}" "${on_both_systems[@]}" \
+            2>&1 | tee "$RUNNER_TEMP/mac-tests.log"
+          # Only the test with the real speech engine is left out on a Mac.
+          grep -Ex ' *1 skip' "$RUNNER_TEMP/mac-tests.log"
 
   test:
     name: Test without credentials (${{ matrix.part }} of 4)
     if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha
-    runs-on: ${{ inputs.runner }}
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       # Every red test of a version is worth knowing, not only the first.
@@ -133,10 +158,10 @@ jobs:
         run: |
           set -euo pipefail
           curl -qfsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 300 -o bun.zip \
-            https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-darwin-aarch64.zip
-          echo 'c240d7f0ccb90c263a849fcdb09b7ee62630d921348ed6aafda86b9d577bc510  bun.zip' | shasum -a 256 -c -
+            https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-linux-x64.zip
+          echo 'bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c  bun.zip' | sha256sum -c -
           unzip -q bun.zip
-          echo "$RUNNER_TEMP/bun-darwin-aarch64" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/bun-linux-x64" >> "$GITHUB_PATH"
       - name: Install, check and test
         env:
           PART: ${{ matrix.part }}

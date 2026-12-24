@@ -3,6 +3,7 @@ import { generateKeyPairSync, verify } from 'node:crypto';
 import {
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   rm,
   symlink,
@@ -26,6 +27,7 @@ import {
   updateFeed,
   writeChecksums,
 } from './release-files.mjs';
+import { ALLOWED_SKIPS } from './suite.mjs';
 
 const identifier = 'com.tuturuuu.lumen';
 const entitlements = join(import.meta.dirname, 'entitlements.plist');
@@ -667,7 +669,7 @@ test('signing waits for the build, every test and the checks of main', async () 
   );
 });
 
-test('four Macs run every type check and test, and the build tries the finished app', async () => {
+test('Linux runs every type check and test, and the build tries the finished app', async () => {
   const { scripts } = JSON.parse(
     await readFile(
       new URL('../../apps/lumen/app/package.json', import.meta.url),
@@ -677,8 +679,22 @@ test('four Macs run every type check and test, and the build tries the finished 
   assert.equal(scripts.verify, 'bun run typecheck && bun run test');
   assert.match(jobs.test, /^ {8}part: \[1, 2, 3, 4\]$/mu);
   assert.doesNotMatch(jobs.test, /exclude:/u);
-  for (const job of [build, jobs.test])
+  assert.match(jobs.test, /^ {4}runs-on: ubuntu-latest$/mu);
+  for (const job of [build, sign])
     assert.match(job, /^ {4}runs-on: \$\{\{ inputs\.runner \}\}$/mu);
+  // Bun is fetched and checked as in the release that is built on Linux.
+  const linux = await readFile(
+    new URL(
+      '../../.github/workflows/lumen-linux-release.yaml',
+      import.meta.url
+    ),
+    'utf8'
+  );
+  const fetch = jobs.test
+    .split('\n      - ')
+    .find((step) => step.startsWith('name: Fetch the pinned Bun\n'));
+  assert.match(fetch, /bun-linux-x64\.zip/u);
+  assert.ok(linux.split('\n  test:\n')[1].includes(`\n      - ${fetch}\n`));
   assert.ok(
     jobs.test.endsWith(
       [
@@ -694,4 +710,67 @@ test('four Macs run every type check and test, and the build tries the finished 
   );
   assert.match(build, /python3 -I release\/smoke\.py /u);
   assert.match(build, /node --test desktop\/test\.cjs /u);
+});
+
+/** The files that run on a Mac although Linux leaves nothing out in them. */
+const ON_BOTH_SYSTEMS = [
+  'cli-instance.test.ts',
+  'source-file.test.ts',
+  'start-again.test.ts',
+];
+
+test('the build runs every test that Linux leaves out and a Mac does not', async () => {
+  const steps = build.split('\n      - ');
+  const step = steps.at(-1).trimEnd();
+  // Nothing is uploaded after tests have run, so they cannot change it.
+  assert.ok(steps.at(-2).startsWith('uses: actions/upload-artifact@'));
+  assert.doesNotMatch(step, /\n {8}if:/u);
+  const folder = new URL('../../apps/lumen/app/test/', import.meta.url);
+  const tests = new Map();
+  for (const name of await readdir(folder, { recursive: true }))
+    if (/\.test\.tsx?$/u.test(name))
+      tests.set(name, await readFile(new URL(name, folder), 'utf8'));
+  /** The files that have a test or a group of this name. */
+  const having = (name) =>
+    [...tests.keys()].filter((file) =>
+      tests.get(file).includes(`'${name.split(' > ')[0]}'`)
+    );
+  const needed = [...ALLOWED_SKIPS.linux];
+  for (const name of ALLOWED_SKIPS.mac) {
+    assert.ok(needed.includes(name), name);
+    needed.splice(needed.indexOf(name), 1);
+  }
+  const leftOut = new Set(
+    needed.map((name) => {
+      assert.equal(having(name).length, 1, name);
+      return having(name)[0];
+    })
+  );
+  const files = [...leftOut].sort();
+  for (const name of ON_BOTH_SYSTEMS) {
+    assert.ok(tests.has(name), name);
+    assert.ok(!leftOut.has(name), name);
+  }
+  // A Mac without Chrome, say, would leave out more than the listed ones.
+  const skipped = ALLOWED_SKIPS.mac.filter((name) =>
+    having(name).some((file) => [...files, ...ON_BOTH_SYSTEMS].includes(file))
+  );
+  assert.equal(
+    step.slice(step.indexOf('        run: |\n')),
+    [
+      '        run: |',
+      '          set -euo pipefail',
+      '          linux_leaves_out=(',
+      ...files.map((name) => `            ./test/${name}`),
+      '          )',
+      '          # Processes, links and pipes are not the same on both systems.',
+      '          on_both_systems=(',
+      ...ON_BOTH_SYSTEMS.map((name) => `            ./test/${name}`),
+      '          )',
+      '          bun test --timeout 60000 "${linux_leaves_out[@]}" "${on_both_systems[@]}" \\',
+      '            2>&1 | tee "$RUNNER_TEMP/mac-tests.log"',
+      '          # Only the test with the real speech engine is left out on a Mac.',
+      `          grep -Ex ' *${skipped.length} skip' "$RUNNER_TEMP/mac-tests.log"`,
+    ].join('\n')
+  );
 });

@@ -48,9 +48,10 @@ test('a path that leads out of the folder is refused, and nothing is left', asyn
 });
 
 test('a link put in the way is not followed', async () => {
-  const [root, elsewhere] = [place(), place()];
+  const [root, elsewhere, aside] = [place(), place(), place()];
   const folder = join(root, 'Garden (not finished)');
-  const swap = file('notes/b.txt', 'y', { read: async () => { rmSync(join(folder, 'notes'), { recursive: true }); symlinkSync(elsewhere, join(folder, 'notes')); return Buffer.from('y'); } });
+  // Moved and not deleted, because some drives give the number of a deleted folder to the next thing that is made.
+  const swap = file('notes/b.txt', 'y', { read: async () => { renameSync(join(folder, 'notes'), join(aside, 'notes')); symlinkSync(elsewhere, join(folder, 'notes')); return Buffer.from('y'); } });
   await expect(save(root, [file('notes/a.txt', 'x'), swap])).rejects.toThrow('sample_save_failed');
   expect(all(elsewhere)).toEqual([]);
   // The link is not from here, so it stays.
