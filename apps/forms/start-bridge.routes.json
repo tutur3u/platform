@@ -8,6 +8,12 @@
   "pages": {
     "out": "src/start-bridge/page-registry.bridge.gen.ts"
   },
+  "clientMessages": {
+    "out": "src/i18n/client-messages.bridge.gen.ts",
+    "computed": {
+      "apps/forms/src/features/landing/feature-grid.tsx": ["forms"]
+    }
+  },
   "stripSegments": {
     "[locale]": {
       "locale": "en"

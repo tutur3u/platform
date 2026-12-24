@@ -8,9 +8,9 @@ import { cn } from '@tuturuuu/utils/format';
 import { resolveRootLocale } from '@tuturuuu/utils/i18n-root-locale';
 import type { Metadata } from 'next';
 import { locale as getRootLocale } from 'next/root-params';
-import { NextIntlClientProvider } from 'next-intl';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { type ReactNode, Suspense } from 'react';
+import { FormsIntlProvider } from '@/components/forms-intl-provider';
 import { FormsQueryProvider } from '@/components/forms-query-provider';
 import { FormsThemeProvider } from '@/components/forms-theme-provider';
 import { BASE_URL } from '@/constants/common';
@@ -66,7 +66,7 @@ export default async function RootLayout({ children }: Props) {
         )}
       >
         <Suspense fallback={null}>
-          <NextIntlClientProvider>
+          <FormsIntlProvider>
             {/* The form studio drives its active tab/page through `useQueryState`,
                 which throws without a framework adapter mounted above it. */}
             <NuqsAdapter>
@@ -79,7 +79,7 @@ export default async function RootLayout({ children }: Props) {
                 </FormsQueryProvider>
               </FormsThemeProvider>
             </NuqsAdapter>
-          </NextIntlClientProvider>
+          </FormsIntlProvider>
         </Suspense>
         <TailwindIndicator />
         <ProductionIndicator />
