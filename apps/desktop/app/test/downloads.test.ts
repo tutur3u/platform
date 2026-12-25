@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import fs, {
+import {
   existsSync,
   mkdirSync,
   readdirSync,
@@ -7,11 +7,10 @@ import fs, {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { allGone, FakeDownload } from './download-help.ts';
+import { allGone, anotherDisk, FakeDownload } from './download-help.ts';
 import { app, BaseWindow, dialog, seen } from './fake-electron.ts';
 import { temporary } from './this-mac-help.ts';
 import './window-help.ts';
@@ -168,21 +167,6 @@ test('a download that loses its connection ends, unless it goes on by itself', a
   assert.equal(readFileSync(path, 'utf8'), 'new');
   assert.equal(told().length, 2);
 });
-
-/** Another disk refuses to take a file by a new name only. */
-function anotherDisk(t: test.TestContext) {
-  const rename = fs.renameSync;
-  const moves = t.mock.method(fs, 'renameSync', (from: string, to: string) => {
-    if (from.endsWith('.partial')) return rename(from, to);
-    throw Object.assign(new Error('Another disk'), { code: 'EXDEV' });
-  });
-  syncBuiltinESMExports();
-  t.after(() => {
-    moves.mock.restore();
-    syncBuiltinESMExports();
-  });
-  return moves.mock;
-}
 
 test(
   'another disk gets the whole file under its name at the end',

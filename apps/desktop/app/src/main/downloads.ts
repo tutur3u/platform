@@ -1,9 +1,7 @@
-import { execFile } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
-import { mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 import { app, BaseWindow, type DownloadItem, dialog } from 'electron';
+import { type Place, placeAt, putFile } from './put-file.ts';
 import { whileHere } from './still-here.ts';
 import { stringsFor } from './strings.ts';
 
@@ -63,19 +61,42 @@ async function keep(
   held: string,
   ended: Promise<boolean>
 ): Promise<void> {
-  const defaultPath = join(app.getPath('downloads'), item.getFilename());
-  const ask = () => dialog.showSaveDialog(window, { defaultPath });
-  const none = { canceled: true, filePath: '' };
+  const { otherFileThere } = stringsFor(app.getLocale());
   let hasChosen = false;
+  /** `message` says why it asks again. */
+  const ask = async (
+    defaultPath: string,
+    message?: string
+  ): Promise<Place | null> => {
+    const { canceled, filePath } = await dialog.showSaveDialog(
+      window,
+      message ? { defaultPath, message } : { defaultPath }
+    );
+    // At once: only what lies there now may be replaced.
+    return canceled || !filePath ? null : placeAt(filePath);
+  };
   // The place has to count until all of the download is there.
-  const choose = async () => {
-    const { canceled, filePath } = await whileHere(window, ask, none);
-    hasChosen = !canceled && Boolean(filePath);
-    return hasChosen && (await ended) ? filePath : null;
+  const choose = async (defaultPath: string, message?: string) => {
+    const place = await whileHere(
+      window,
+      () => ask(defaultPath, message),
+      null
+    );
+    hasChosen ||= place !== null;
+    return place && (await ended) ? place : null;
   };
   try {
-    const path = await whileHere(window, choose, null);
-    if (path) return await moveTo(held, path);
+    let path = join(app.getPath('downloads'), item.getFilename());
+    let message: string | undefined;
+    for (;;) {
+      const now = () => choose(path, message);
+      const place = await whileHere(window, now, null);
+      if (!place) break;
+      if (await putFile(held, place)) return;
+      if (window.isDestroyed()) break;
+      path = place.path;
+      message = otherFileThere;
+    }
   } catch (error) {
     if (hasChosen) tellNotSaved(window);
     throw error;
@@ -96,25 +117,4 @@ function tellNotSaved(window: BaseWindow): void {
       detail: notSavedBody,
     })
     .catch(() => {});
-}
-
-/** Moves the file, because Node's copy would lose the mark of a download. */
-async function moveTo(held: string, path: string): Promise<void> {
-  try {
-    return renameSync(held, path);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EXDEV') throw error;
-  }
-  // Another disk. The older file stays until the new one is whole.
-  const partial = `${path}.${randomUUID()}.partial`;
-  const run = promisify(execFile);
-  try {
-    // Some disks keep no rights or times. Only the content has to be the same.
-    await run('/bin/cp', ['-p', held, partial]).catch(() =>
-      run('/usr/bin/cmp', ['-s', held, partial])
-    );
-    renameSync(partial, path);
-  } finally {
-    rmSync(partial, { force: true });
-  }
 }

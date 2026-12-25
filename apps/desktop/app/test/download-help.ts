@@ -1,6 +1,8 @@
 import { EventEmitter } from 'node:events';
-import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import fs, { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
+import type { TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { DownloadItem } from 'electron';
 
@@ -57,4 +59,32 @@ export async function allGone(folder: string): Promise<void> {
     await sleep(5);
   }
   throw new Error('A private folder stayed');
+}
+
+/** The app's code sees the stand-ins of `t.mock` for built-in modules too. */
+export function standIn(t: TestContext): void {
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+}
+
+/** Another disk takes a file only as a copy, which then gets its name there. */
+export function anotherDisk(t: TestContext) {
+  const { linkSync, renameSync } = fs;
+  const refuse = (from: string) => {
+    if (!from.endsWith('.partial'))
+      throw Object.assign(new Error('Another disk'), { code: 'EXDEV' });
+  };
+  t.mock.method(fs, 'linkSync', (from: string, to: string) => {
+    refuse(from);
+    linkSync(from, to);
+  });
+  const moves = t.mock.method(fs, 'renameSync', (from: string, to: string) => {
+    refuse(from);
+    renameSync(from, to);
+  });
+  standIn(t);
+  return moves.mock;
 }
