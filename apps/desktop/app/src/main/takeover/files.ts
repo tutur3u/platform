@@ -12,6 +12,7 @@ import {
   statfsSync,
   statSync,
 } from 'node:fs';
+import { uptime } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { flush } from '../this-mac/disk.ts';
 
@@ -150,6 +151,25 @@ const alive = (pid: number): boolean => {
   }
 };
 
+/** When a process began, to the second. NaN: nobody can say. */
+function beginOf(pid: number): number {
+  const { stdout } = spawnSync(
+    '/bin/ps',
+    ['-ww', '-o', 'lstart=', '-p', String(pid)],
+    { encoding: 'utf8', env: { LC_ALL: 'C', TZ: 'UTC' }, timeout: 5_000 }
+  );
+  return Date.parse(`${stdout?.trim()} UTC`);
+}
+
+/**
+ * Whether a lock is older than the last restart of the computer and its number
+ * has gone to a later process. Lumen judges its own locks by the same rule.
+ */
+export function isLeftBehind(pid: number, since: number): boolean {
+  const restarted = Date.now() - uptime() * 1_000;
+  return restarted > since + 60_000 && beginOf(pid) > since;
+}
+
 /**
  * Whether the process that wrote this note still runs. After a restart of the
  * computer its number can belong to another one, which began at another time.
@@ -157,11 +177,6 @@ const alive = (pid: number): boolean => {
 export function isRunning(pid: number, startedAt?: unknown): boolean {
   if (!alive(pid)) return false;
   if (typeof startedAt !== 'string') return true;
-  const { stdout } = spawnSync(
-    '/bin/ps',
-    ['-ww', '-o', 'lstart=', '-p', String(pid)],
-    { encoding: 'utf8', env: { LC_ALL: 'C', TZ: 'UTC' }, timeout: 5_000 }
-  );
-  const began = Date.parse(`${stdout?.trim()} UTC`);
+  const began = beginOf(pid);
   return Number.isNaN(began) || began === Date.parse(startedAt);
 }

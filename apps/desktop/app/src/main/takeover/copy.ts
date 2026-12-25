@@ -23,6 +23,7 @@ import {
   flushAll,
   isFile,
   isFolder,
+  isLeftBehind,
   isRunning,
   missingSpace,
   traces,
@@ -42,6 +43,8 @@ export type CopyFailure =
   | 'damaged'
   | 'unusual'
   | 'cancelled'
+  /** An engine of this app still has its folder. */
+  | 'busy'
   | 'failed';
 
 export class CopyError extends Error {
@@ -164,10 +167,12 @@ export function isInUse(home: string): boolean {
       return (error as NodeJS.ErrnoException).code !== 'ENOENT';
     }
     try {
-      const { pid, startedAt } = JSON.parse(text) as Record<string, unknown>;
+      const note = JSON.parse(text) as Record<string, unknown>;
+      const { pid, startedAt, at: since } = note;
       if (typeof pid !== 'number' || !Number.isSafeInteger(pid) || pid < 2)
         return true;
-      return isRunning(pid, startedAt);
+      if (!isRunning(pid, startedAt)) return false;
+      return !(typeof since === 'number' && isLeftBehind(pid, since));
     } catch {
       return true;
     }

@@ -47,7 +47,10 @@ export type TakeoverHost = {
   waitMs?: number;
 };
 
-/** `placed`: the copy has its place, but nobody has seen it open yet. */
+/**
+ * `placed`: the copy has its place, but nobody has seen it open yet. Lumen is
+ * never shown on data with this note, because `recover` takes such data away.
+ */
 type Note = Made & {
   state: 'placed' | 'opened';
   id: string;
@@ -56,6 +59,8 @@ type Note = Made & {
 const NOTE = 'takeover.json';
 const UNFINISHED = /^data\.new-[0-9a-f-]{36}$/;
 const ID = /^[0-9a-f-]{36}$/;
+/** An engine that was ended with the app needs a moment to be gone. */
+const GONE_WITHIN_MS = 5_000;
 const DATABASE = ['lumen.db', 'lumen.db-wal'];
 
 /**
@@ -97,6 +102,8 @@ export class Takeover {
     this.#isAsking = true;
     try {
       this.recover();
+      // Lumen's page says what is wrong, and offers another try.
+      if (this.#isUnsettled) return isAskedFor;
       const why = !findLumen(home)
         ? noLumen(language)
         : this.#isFree()
@@ -123,9 +130,9 @@ export class Takeover {
   }
 
   /**
-   * Takes back a copy that has never opened, and what an interrupted one left.
-   * No engine may run on the folder. A folder without this copy's own mark is
-   * never touched.
+   * Sets a copy aside that has never opened, and removes what an interrupted one
+   * left. While an engine has the folder, nothing happens and the note stays. A
+   * folder without this copy's own mark is never touched.
    */
   recover(): void {
     const { folder } = this.#host;
@@ -136,11 +143,9 @@ export class Takeover {
     const note = this.#note();
     if (note?.state !== 'placed' || isInUse(this.#data)) return;
     if (markIn(this.#data) === note.id) {
-      // It leaves its place as a whole first, so half of it is never opened.
-      const gone = this.#unfinished();
-      renameSync(this.#data, gone);
+      // Nobody has worked with it. It is kept all the same, in case that is wrong.
+      renameSync(this.#data, join(folder, `data.aside-${note.id}`));
       flush(folder);
-      remove(gone);
     }
     const before = this.#before(note.id);
     if (!isThere(this.#data) && isThere(before)) {
@@ -160,7 +165,7 @@ export class Takeover {
     copying: () => void
   ): Promise<CopyFailure | null> {
     const { home, language, ask } = this.#host;
-    this.recover();
+    if (!(await this.#settled())) return 'busy';
     const isWanted = this.#isWanted;
     this.#isWanted = false;
     const from = findLumen(home);
@@ -199,15 +204,38 @@ export class Takeover {
     }
   }
 
-  /** The engine has opened the copy. Throws if that can't be noted. */
+  /**
+   * The engine has opened the data that is here, and Lumen is shown next. Throws
+   * if that can't be noted. The note on the disk counts, whoever wrote it: from
+   * now on the person adds to this data.
+   */
   opened(): Question | null {
     const copied = this.#placed;
-    if (!copied) return null;
-    const { id, records, at } = copied;
+    const note = this.#note();
+    const made = copied ?? (note?.state === 'placed' ? note : null);
+    if (!made) return null;
+    const { id, records, at, handover } = made;
     this.#write({ state: 'opened', id, records, at });
     this.#placed = null;
-    if (copied.handover) this.#answer(copied.handover, copied);
-    return summary(this.#host.language, copied);
+    if (handover) this.#answer(handover, made);
+    return copied && summary(this.#host.language, copied);
+  }
+
+  /** A copy has its place, but nobody has seen it open. */
+  get #isUnsettled(): boolean {
+    return this.#note()?.state === 'placed';
+  }
+
+  /** False: an engine still has a copy that nobody has seen open. */
+  async #settled(): Promise<boolean> {
+    const { waitMs = GONE_WITHIN_MS } = this.#host;
+    const until = Date.now() + Math.min(waitMs, GONE_WITHIN_MS);
+    for (;;) {
+      this.recover();
+      if (!this.#isUnsettled) return true;
+      if (Date.now() >= until) return false;
+      await sleep(250);
+    }
   }
 
   #answer(id: string, made: Made | null): void {

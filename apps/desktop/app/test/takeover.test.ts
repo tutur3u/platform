@@ -9,8 +9,10 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { uptime } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import Database from 'better-sqlite3-multiple-ciphers';
 import { findHandover, findLumen } from '../src/main/takeover/find.ts';
 import {
   aDatabase,
@@ -27,6 +29,10 @@ import {
 const onAMac = { skip: process.platform !== 'darwin' };
 const count = 'SELECT count(*) FROM records';
 const answerIn = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
+/** Copies that never opened are kept beside the data. */
+const isAside = (name: string) => name.startsWith('data.aside-');
+const besidesAside = (folder: string) =>
+  readdirSync(folder).filter((name) => !isAside(name));
 
 test('the person is asked, and then has the data here', onAMac, async (t) => {
   const home = aHome(t);
@@ -159,7 +165,8 @@ test('a Lumen that nobody has used here makes room, and comes back if the copy d
   assert.equal(valueIn(join(folder, 'data'), count), 3);
   takeover.recover();
   assert.equal(readFileSync(join(folder, 'data/preferences.json'), 'utf8'), 'mine');
-  assert.deepEqual(readdirSync(folder), ['data']);
+  assert.deepEqual(besidesAside(folder), ['data']);
+  assert.equal(readdirSync(folder).filter(isAside).length, 1);
   // The second try works.
   assert.equal(await run(), null);
   takeover.opened();
@@ -177,7 +184,7 @@ test('a stop at any moment leaves no half data in use', onAMac, async (t) => {
   const again = async () => {
     const next = aTakeover(home);
     next.takeover.recover();
-    assert.deepEqual(readdirSync(folder), []);
+    assert.deepEqual(besidesAside(folder), []);
     assert.equal(await next.run(), null);
     next.takeover.opened();
     assert.equal(valueIn(data, count), 3);
@@ -198,6 +205,73 @@ test('a stop at any moment leaves no half data in use', onAMac, async (t) => {
   assert.ok(existsSync(data));
   await again();
   assert.deepEqual(pictureOf(from), before);
+});
+
+test('Lumen stays closed while an engine has a copy that never opened', onAMac, async (t) => {
+  const home = aHome(t);
+  aLumen(home);
+  const { run, folder } = aTakeover(home);
+  assert.equal(await run(), null);
+  // The app was ended here and is open again, and the engine still runs.
+  const pid = join(folder, 'data/lumen.pid');
+  writeFileSync(pid, JSON.stringify({ pid: process.pid }));
+  const before = readdirSync(folder);
+  const early = aTakeover(home);
+  assert.equal(await early.run(), 'busy');
+  assert.equal(early.orders.length, 0);
+  assert.deepEqual(readdirSync(folder), before);
+  assert.equal(valueIn(join(folder, 'data'), count), 3);
+  // Asked for in the menu, Lumen's page says so.
+  assert.equal(await early.takeover.offer(true), true);
+  assert.equal(early.asked.length, 0);
+
+  // It ends while the next try waits for it.
+  setTimeout(() => rmSync(pid), 400);
+  const next = aTakeover(home, {}, 5_000);
+  assert.equal(await next.run(), null);
+  assert.equal(next.orders.length, 1);
+  assert.equal(next.takeover.isPlaced, true);
+  assert.equal(valueIn(join(folder, 'data'), count), 3);
+});
+
+test('a lock from before a restart keeps nobody out', onAMac, async (t) => {
+  const home = aHome(t);
+  aLumen(home);
+  const { run, folder } = aTakeover(home);
+  assert.equal(await run(), null);
+  const lock = join(folder, 'data/lumen.instance.lock');
+  const leave = (at: number) =>
+    writeFileSync(lock, JSON.stringify({ pid: process.pid, at, nonce: 'a' }));
+  // This program runs, and may have the folder since a moment ago.
+  leave(Date.now());
+  assert.equal(await aTakeover(home).run(), 'busy');
+  // Its number was another program's before the computer started again.
+  leave(Date.now() - uptime() * 1_000 - 120_000);
+  const next = aTakeover(home);
+  assert.equal(await next.run(), null);
+  assert.equal(next.takeover.isPlaced, true);
+  assert.equal(readdirSync(folder).filter(isAside).length, 1);
+});
+
+test('what the person adds after an opening is never taken away', onAMac, async (t) => {
+  const home = aHome(t);
+  aLumen(home);
+  const { run, folder } = aTakeover(home);
+  assert.equal(await run(), null);
+  const data = join(folder, 'data');
+  // Another start of the app opens it, and knows only the note on the disk.
+  assert.equal(answerIn(join(folder, 'takeover.json')).state, 'placed');
+  aTakeover(home).takeover.opened();
+  assert.equal(answerIn(join(folder, 'takeover.json')).state, 'opened');
+  const db = new Database(join(data, 'lumen.db'));
+  db.prepare("INSERT INTO records VALUES ('new', 'Mine', 0)").run();
+  db.close();
+  const next = aTakeover(home);
+  next.takeover.recover();
+  assert.equal(await next.run(), null);
+  assert.equal(next.orders.length, 0);
+  assert.equal(valueIn(data, count), 4);
+  assert.equal(readdirSync(folder).some(isAside), false);
 });
 
 test('data without the mark of the copy is never cleared away', onAMac, async (t) => {

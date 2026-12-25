@@ -62,6 +62,10 @@ const en: Text = {
       body: `${NOTHING} The folder holds a link to another place. You can go on in Lumen.`,
     },
     cancelled: { title: 'You cancelled the copy', body: NOTHING },
+    busy: {
+      title: 'Lumen in Tuturuuu is still closing',
+      body: 'Wait a moment, then try again. If you still see this, restart your Mac. Your data in Lumen is as it was.',
+    },
     failed: {
       title: 'The copy didn’t work',
       body: `${NOTHING} You can try again, or go on in Lumen.`,
@@ -153,6 +157,10 @@ const vi: Text = {
       body: `${KHONG} Trong thư mục có liên kết tới nơi khác. Bạn có thể dùng tiếp trong Lumen.`,
     },
     cancelled: { title: 'Bạn đã hủy việc sao chép', body: KHONG },
+    busy: {
+      title: 'Lumen trong Tuturuuu vẫn đang đóng',
+      body: 'Hãy đợi một lát rồi thử lại. Nếu vẫn thấy thông báo này, hãy khởi động lại máy Mac. Dữ liệu của bạn trong Lumen vẫn như cũ.',
+    },
     failed: {
       title: 'Không sao chép được',
       body: `${KHONG} Bạn có thể thử lại hoặc dùng tiếp trong Lumen.`,
