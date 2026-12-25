@@ -27,7 +27,7 @@ import {
   markIn,
 } from './copy.ts';
 import { isUnused } from './databases.ts';
-import { isFile } from './files.ts';
+import { at, isFile } from './files.ts';
 import { answerLumen, findHandover, findLumen, type Made } from './find.ts';
 import { already, hasOwn, late, noLumen, offer, summary } from './text.ts';
 import type { Answer, CopyOrder } from './worker.ts';
@@ -72,6 +72,28 @@ const KEYS = ['secrets.json', 'key-slots.json'];
 const hasKeysOrSounds = (folder: string) =>
   KEYS.some((name) => isThere(join(folder, name))) ||
   namesIn(join(folder, 'voice')).some((name) => /\.(?:kept|sound)$/.test(name));
+
+const sizeIn = (folder: string, name: string) =>
+  at(join(folder, name))?.size ?? 0;
+const hasDatabase = (folder: string) =>
+  isFile(join(folder, 'lumen.db')) && sizeIn(folder, 'lumen.db') > 0;
+/**
+ * What this app and the engine put into a folder before it has a database. The
+ * session token comes after it, so a token alone says that there was one.
+ */
+const BEFORE_IT = [
+  /^\.|^(?:sample-packs|lumen\.pid|desktop\.lock)$/,
+  /^lumen\.(?:db-(?:shm|journal)|instance\.lock(?:\.clear(?:-journal)?)?)$/,
+  /^logs\.db(?:-(?:wal|shm|journal))?$/,
+];
+/** Anything else in a folder without a database says that it had one. */
+const hasLostDatabase = (folder: string) =>
+  !hasDatabase(folder) &&
+  namesIn(folder).some(
+    (name) =>
+      !BEFORE_IT.some((one) => one.test(name)) &&
+      !(DATABASE.includes(name) && sizeIn(folder, name) === 0)
+  );
 
 /**
  * Brings the data of the separate Lumen into this app: as a copy, only if this
@@ -341,17 +363,16 @@ export class Takeover {
       const parts = namesIn(projects).map((name) => join(projects, name));
       const folders = [this.#data, ...parts];
       if (folders.some(hasKeysOrSounds)) return false;
+      if (folders.some(hasLostDatabase)) return false;
       mkdirSync(look, { mode: 0o700 });
-      return folders
-        .filter((folder) => isFile(join(folder, 'lumen.db')))
-        .every((folder, number) => {
-          const place = join(look, String(number));
-          mkdirSync(place, { mode: 0o700 });
-          for (const name of DATABASE)
-            if (isThere(join(folder, name)))
-              copyFileSync(join(folder, name), join(place, name));
-          return isUnused(join(place, 'lumen.db'));
-        });
+      return folders.filter(hasDatabase).every((folder, number) => {
+        const place = join(look, String(number));
+        mkdirSync(place, { mode: 0o700 });
+        for (const name of DATABASE)
+          if (isThere(join(folder, name)))
+            copyFileSync(join(folder, name), join(place, name));
+        return isUnused(join(place, 'lumen.db'));
+      });
     } catch {
       return false;
     } finally {

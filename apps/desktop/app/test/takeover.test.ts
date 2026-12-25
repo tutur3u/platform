@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import {
   chmodSync,
   existsSync,
@@ -13,6 +15,7 @@ import {
 import { uptime } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3-multiple-ciphers';
 import { findHandover, findLumen } from '../src/main/takeover/find.ts';
 import {
@@ -184,6 +187,11 @@ test(
       mkdirSync(join(data, path, '..'), { recursive: true });
       writeFileSync(join(data, path), 'x');
     };
+    /** Its database is gone, and something else is still there. */
+    const lost = (path: string) => (data: string) => {
+      rmSync(join(data, 'lumen.db'));
+      file(path)(data);
+    };
     const memory = 'CREATE TABLE studio_entries (id TEXT);';
     const adds: Record<string, (data: string) => void> = {
       memory: table(`${memory} INSERT INTO studio_entries VALUES ('one')`),
@@ -200,6 +208,9 @@ test(
       key: file('key-slots.json'),
       dictation: file('voice/one.kept'),
       recording: file(`projects/${ID}/voice/one.sound`),
+      'files without their database': lost('raw/one'),
+      'last saves without their database': lost('lumen.db-wal'),
+      'a project without its database': file(`projects/${ID}/raw/one`),
     };
     for (const [name, add] of Object.entries(adds)) {
       const home = aHome(t);
@@ -218,7 +229,7 @@ test(
     // What Lumen puts into every new folder by itself does not.
     const home = aHome(t);
     aLumen(home);
-    const { run, folder, takeover } = aTakeover(home);
+    const { run, folder, takeover, orders } = aTakeover(home);
     aDatabase(join(folder, 'data'), { records: [] }).close();
     table(`${memory} ${lists} ${log}
     INSERT INTO collections VALUES ('default-tasks', 0);
@@ -231,6 +242,42 @@ test(
       ('user', 'DELETE /api/chat/:id/draft');`)(join(folder, 'data'));
     assert.equal(await run(), null);
     assert.equal(takeover.isPlaced, true);
+    assert.equal(orders.length, 1);
+  }
+);
+
+test(
+  'a first start that ended before its database leaves room',
+  onAMac,
+  async (t) => {
+    const started = () => {
+      const home = aHome(t);
+      aLumen(home);
+      const all = aTakeover(home);
+      const data = join(all.folder, 'data');
+      mkdirSync(join(data, 'sample-packs'), { recursive: true });
+      writeFileSync(join(data, `sample-packs/${'a'.repeat(64)}.zip`), 'zip');
+      for (const name of ['lumen.db', 'lumen.db-wal', 'logs.db'])
+        writeFileSync(join(data, name), '');
+      // Its process is gone.
+      const lock = { pid: 2 ** 30, at: Date.now(), alone: true };
+      writeFileSync(join(data, 'lumen.instance.lock'), JSON.stringify(lock));
+      return { ...all, data };
+    };
+    const first = started();
+    assert.equal(await first.run(), null);
+    assert.equal(first.takeover.isPlaced, true);
+    // Lumen writes the token only once it has a database.
+    for (const name of ['session-token', 'something-new']) {
+      const { run, takeover, asked, orders, data } = started();
+      writeFileSync(join(data, name), 'x');
+      const before = pictureOf(data);
+      assert.equal(await run(), null, name);
+      assert.equal(await takeover.offer(true), false, name);
+      assert.match(asked[0]?.detail ?? '', /already have data/, name);
+      assert.equal(orders.length, 0, name);
+      assert.deepEqual(pictureOf(data), before, name);
+    }
   }
 );
 
@@ -296,6 +343,82 @@ test('a stop at any moment leaves no half data in use', onAMac, async (t) => {
   await again();
   assert.deepEqual(pictureOf(from), before);
 });
+
+/** Moves the data in a process of its own, which is stopped at one step. */
+async function stopped(home: string, kind: 'kill' | 'full', step: number) {
+  const program = fileURLToPath(new URL('./takeover-stop.ts', import.meta.url));
+  const child = spawn(process.execPath, [program, home, kind, `${step}`], {
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  let said = '';
+  child.stdout.on('data', (part) => {
+    said += part;
+  });
+  const [code, signal] = await once(child, 'close');
+  if (kind === 'kill' && signal === 'SIGKILL') return null;
+  assert.equal(code, 0, `${kind} ${step}`);
+  return JSON.parse(said) as {
+    /** How many steps there were until the end. */
+    steps: number;
+    why: string | null;
+    asked: number;
+  };
+}
+
+for (const kind of ['kill', 'full'] as const)
+  test(
+    `Lumen never starts empty without a word after a stop at any step (${kind})`,
+    onAMac,
+    async (t) => {
+      let isBetween = false;
+      const stopAt = async (step: number): Promise<boolean> => {
+        const what = `${kind} ${step}`;
+        const home = aHome(t);
+        const from = aLumen(home);
+        const { folder, takeover, asked, answer, run } = aTakeover(home);
+        const data = join(folder, 'data');
+        // This app's Lumen was opened once, and nobody has used it.
+        aDatabase(data, { records: [] }).close();
+        writeFileSync(join(data, 'preferences.json'), 'mine');
+        const before = pictureOf(from);
+        const end = await stopped(home, kind, step);
+        const isWhole = end !== null && end.steps < step;
+        isBetween ||=
+          !existsSync(data) &&
+          readdirSync(folder).some((name) => name.startsWith('data.before-'));
+        assert.deepEqual(pictureOf(from), before, what);
+        if (isWhole) assert.equal(end.why, null, what);
+        // The person hears why, or was not asked yet.
+        else if (end) assert.ok(end.why || end.asked !== 1, what);
+
+        // An ordinary start. The copy is there, or the person is asked again.
+        answer.button = 0;
+        assert.equal(await run(), null, what);
+        if (asked.length === 0) {
+          assert.equal(valueIn(data, count), 3, what);
+          return isWhole;
+        }
+        assert.equal(isWhole, false, what);
+        assert.deepEqual(asked[0]?.buttons, ['Not now', 'Copy'], what);
+        const own = readFileSync(join(data, 'preferences.json'), 'utf8');
+        assert.equal(own, 'mine', what);
+        answer.button = 1;
+        assert.equal(await takeover.offer(true), true, what);
+        assert.equal(await run(), null, what);
+        takeover.opened();
+        assert.equal(valueIn(data, count), 3, what);
+        assert.deepEqual(pictureOf(from), before, what);
+        return false;
+      };
+      for (let step = 1, isEnd = false; !isEnd; step += 4) {
+        assert.ok(step < 1_000, 'The move has no end');
+        const four = [step, step + 1, step + 2, step + 3];
+        isEnd = (await Promise.all(four.map(stopAt))).some(Boolean);
+      }
+      // Also when the earlier data had made room, and the copy had no place yet.
+      assert.equal(isBetween, true);
+    }
+  );
 
 test(
   'Lumen stays closed while an engine has a copy that never opened',
