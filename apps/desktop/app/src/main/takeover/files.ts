@@ -17,8 +17,7 @@ import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { flush } from '../this-mac/disk.ts';
 
 /** What lies at a path itself, never what a link there leads to. */
-export const at = (path: string) =>
-  lstatSync(path, { throwIfNoEntry: false });
+export const at = (path: string) => lstatSync(path, { throwIfNoEntry: false });
 
 export const isFolder = (path: string) => at(path)?.isDirectory() === true;
 export const isFile = (path: string) => at(path)?.isFile() === true;
@@ -80,8 +79,7 @@ const APFS = 0x1a;
 
 /** Whether files copied from one of these to the other take no space. */
 const sharesSpace = (from: string, to: string) =>
-  statfsSync(to).type === APFS &&
-  statSync(from).dev === statSync(to).dev;
+  statfsSync(to).type === APFS && statSync(from).dev === statSync(to).dev;
 
 /** How many bytes are missing. Zero or less: there is room. */
 export function missingSpace(

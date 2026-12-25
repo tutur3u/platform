@@ -86,7 +86,11 @@ export function aLumen(home: string, format = 23): string {
   db.close();
   const second = join(data, 'projects', PROJECT);
   // No setting means that Autopilot runs.
-  aDatabase(second, { format, records: ['Tide table'], running: false }).close();
+  aDatabase(second, {
+    format,
+    records: ['Tide table'],
+    running: false,
+  }).close();
 
   const put = (path: string, text: string) => {
     mkdirSync(join(data, path, '..'), { recursive: true });

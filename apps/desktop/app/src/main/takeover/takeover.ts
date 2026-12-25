@@ -393,7 +393,8 @@ export class Takeover {
   #place(copied: Copied, handover?: string): void {
     const { folder } = this.#host;
     const made = namesIn(folder).find(
-      (name) => UNFINISHED.test(name) && markIn(join(folder, name)) === copied.id
+      (name) =>
+        UNFINISHED.test(name) && markIn(join(folder, name)) === copied.id
     );
     if (!made) throw new CopyError('failed');
     const { id, records, at } = copied;

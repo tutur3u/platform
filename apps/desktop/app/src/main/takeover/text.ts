@@ -9,7 +9,13 @@ type Text = {
   copying: Words;
   cancel: string;
   failures: Record<CopyFailure, Words>;
-  offer: { title: string; what: string; quit: string; plain: string; later: string };
+  offer: {
+    title: string;
+    what: string;
+    quit: string;
+    plain: string;
+    later: string;
+  };
   later: string;
   copy: string;
   hasOwn: Words;
@@ -120,7 +126,8 @@ const en: Text = {
   }),
 };
 
-const KHONG = 'Chưa có gì được sao chép, và dữ liệu của bạn trong Lumen vẫn như cũ.';
+const KHONG =
+  'Chưa có gì được sao chép, và dữ liệu của bạn trong Lumen vẫn như cũ.';
 const vi: Text = {
   copying: {
     title: 'Đang sao chép dữ liệu từ Lumen…',
@@ -217,8 +224,7 @@ const vi: Text = {
   }),
 };
 
-const n = (count: number, language: Language) =>
-  count.toLocaleString(language);
+const n = (count: number, language: Language) => count.toLocaleString(language);
 const textOf = (language: Language) => (language === 'vi' ? vi : en);
 
 /** What the page says while the copy is made. */

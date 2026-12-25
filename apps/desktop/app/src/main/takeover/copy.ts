@@ -245,7 +245,9 @@ export function copyLumen(options: CopyOptions): Copied {
     const list = listing(from);
     const size = (path: string) => at(path)?.size ?? 0;
     const databases = list.parts
-      .flatMap((part) => BESIDE.map((end) => join(from, part, `lumen.db${end}`)))
+      .flatMap((part) =>
+        BESIDE.map((end) => join(from, part, `lumen.db${end}`))
+      )
       .reduce((sum, path) => sum + size(path), 0);
     const files = list.files.reduce((sum, item) => sum + item.size, 0);
     const missing = missingSpace({ from, to: near, files, databases }, free);
@@ -341,7 +343,8 @@ export function failureOf(error: unknown): CopyError {
   const { code } = (error ?? {}) as { code?: unknown };
   const name = typeof code === 'string' ? code : '';
   if (name === 'too-old' || name === 'too-new') return new CopyError(name);
-  if (/^(?:ENOSPC|EDQUOT|SQLITE_FULL)$/.test(name)) return new CopyError('full');
+  if (/^(?:ENOSPC|EDQUOT|SQLITE_FULL)$/.test(name))
+    return new CopyError('full');
   if (/^SQLITE_(?:CORRUPT|NOTADB)/.test(name)) return new CopyError('damaged');
   if (name === 'ENOENT') return new CopyError('changed');
   return new CopyError('failed');

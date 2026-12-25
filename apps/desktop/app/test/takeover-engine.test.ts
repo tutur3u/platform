@@ -188,7 +188,9 @@ async function look(session: Session, { lists }: Made) {
     }
   }
   const chats = JSON.stringify(await answerOf(session, 'chat'));
-  for (const id of new Set(chats.match(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g))) {
+  for (const id of new Set(
+    chats.match(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g)
+  )) {
     const chat = await answerOf(session, `chat/${id}`).catch(() => null);
     if (!chat) continue;
     for (const { question, answer } of chat.turns)
@@ -198,47 +200,56 @@ async function look(session: Session, { lists }: Made) {
 }
 
 for (const program of OLD_ENGINES)
-  test(`real engine: data of Lumen opens here, and there again (${basename(dirname(program))})`, withReal, async (t) => {
-    const home = aHome(t);
-    const old = join(home, 'Library/Application Support/Lumen');
-    const made = await useOld(old, program, fill);
-    const first = await useOld(old, program, (session) => look(session, made));
-    // Nothing of the test itself is missing from the comparison.
-    const said = JSON.stringify(first);
-    for (const word of ['Bếp ăn', 'Gọi cho Mai', 'Ghi chú.txt', QUESTION])
-      assert.ok(said.includes(word), word);
-    const before = pictureOf(join(old, 'data'));
+  test(
+    `real engine: data of Lumen opens here, and there again (${basename(dirname(program))})`,
+    withReal,
+    async (t) => {
+      const home = aHome(t);
+      const old = join(home, 'Library/Application Support/Lumen');
+      const made = await useOld(old, program, fill);
+      const first = await useOld(old, program, (session) =>
+        look(session, made)
+      );
+      // Nothing of the test itself is missing from the comparison.
+      const said = JSON.stringify(first);
+      for (const word of ['Bếp ăn', 'Gọi cho Mai', 'Ghi chú.txt', QUESTION])
+        assert.ok(said.includes(word), word);
+      const before = pictureOf(join(old, 'data'));
 
-    const { takeover, run, folder } = aTakeover(home);
-    // This app's Lumen was opened once, and nothing was put into it.
-    await useHere(folder, async () => {});
-    assert.equal(isUnused(join(folder, 'data/lumen.db')), true);
+      const { takeover, run, folder } = aTakeover(home);
+      // This app's Lumen was opened once, and nothing was put into it.
+      await useHere(folder, async () => {});
+      assert.equal(isUnused(join(folder, 'data/lumen.db')), true);
 
-    // A disk that is full leaves everything as it was.
-    const full = aTakeover(home, { free: 0 });
-    assert.equal(await full.run(), 'full');
-    assert.deepEqual(pictureOf(join(old, 'data')), before);
+      // A disk that is full leaves everything as it was.
+      const full = aTakeover(home, { free: 0 });
+      assert.equal(await full.run(), 'full');
+      assert.deepEqual(pictureOf(join(old, 'data')), before);
 
-    assert.equal(await run(), null);
-    const here = await useHere(folder, (session) => look(session, made));
-    assert.deepEqual(here, first);
-    const told = takeover.opened()?.detail ?? '';
-    assert.match(told, /projects 2, records \d+/);
-    // A version may keep something under a name that the copy doesn't know yet.
-    assert.doesNotMatch(told, /doesn’t know|missing/);
-    const paused = "SELECT value FROM meta WHERE key = 'setting.mind.running'";
-    const project = join('projects', made.lists[1]?.project ?? '');
-    for (const part of ['', project])
-      assert.equal(valueIn(join(folder, 'data', part), paused), 'false');
-    assert.deepEqual(pictureOf(join(old, 'data')), before);
+      assert.equal(await run(), null);
+      const here = await useHere(folder, (session) => look(session, made));
+      assert.deepEqual(here, first);
+      const told = takeover.opened()?.detail ?? '';
+      assert.match(told, /projects 2, records \d+/);
+      // A version may keep something under a name that the copy doesn't know yet.
+      assert.doesNotMatch(told, /doesn’t know|missing/);
+      const paused =
+        "SELECT value FROM meta WHERE key = 'setting.mind.running'";
+      const project = join('projects', made.lists[1]?.project ?? '');
+      for (const part of ['', project])
+        assert.equal(valueIn(join(folder, 'data', part), paused), 'false');
+      assert.deepEqual(pictureOf(join(old, 'data')), before);
 
-    // The way back: what is new here is not there, and the rest is.
-    await useHere(folder, (session) =>
-      ask(session, `collections/${made.lists[0]?.id}/records`, {
-        body: { data: { title: 'Only here' } },
-      })
-    );
-    assert.deepEqual(pictureOf(join(old, 'data')), before);
-    const there = await useOld(old, program, (session) => look(session, made));
-    assert.deepEqual(there, first);
-  });
+      // The way back: what is new here is not there, and the rest is.
+      await useHere(folder, (session) =>
+        ask(session, `collections/${made.lists[0]?.id}/records`, {
+          body: { data: { title: 'Only here' } },
+        })
+      );
+      assert.deepEqual(pictureOf(join(old, 'data')), before);
+      const there = await useOld(old, program, (session) =>
+        look(session, made)
+      );
+      assert.deepEqual(there, first);
+    }
+  );

@@ -21,7 +21,10 @@ import {
   copyLumen,
   isInUse,
 } from '../src/main/takeover/copy.ts';
-import { NEWEST_FORMAT, OLDEST_FORMAT } from '../src/main/takeover/databases.ts';
+import {
+  NEWEST_FORMAT,
+  OLDEST_FORMAT,
+} from '../src/main/takeover/databases.ts';
 import { missingSpace } from '../src/main/takeover/files.ts';
 import {
   aHome,
@@ -70,7 +73,10 @@ test('a copy holds everything of the person', onAMac, (t) => {
     originals: 0,
     unknown: 1,
   });
-  assert.equal(valueIn(to, "SELECT data FROM records WHERE id = 'r1'"), 'Call Mai');
+  assert.equal(
+    valueIn(to, "SELECT data FROM records WHERE id = 'r1'"),
+    'Call Mai'
+  );
   assert.equal(
     readFileSync(join(to, 'raw', sha('An original')), 'utf8'),
     'An original'
@@ -82,43 +88,54 @@ test('a copy holds everything of the person', onAMac, (t) => {
   assert.equal(path('elsewhere'), '/Volumes/Papers');
 });
 
-test('Autopilot waits in every project, and keys and recordings stay', onAMac, (t) => {
-  const { to, copy } = aCopy(t);
-  copy();
-  const running = "SELECT value FROM meta WHERE key = 'setting.mind.running'";
-  assert.equal(valueIn(to, running), 'false');
-  assert.equal(valueIn(join(to, 'projects', PROJECT), running), 'false');
-  assert.deepEqual(readdirSync(to).sort(), [
-    'copied.json',
-    'lumen.db',
-    'preferences.json',
-    'projects',
-    'raw',
-    'uploads',
-    'voice',
-  ]);
-  assert.deepEqual(readdirSync(join(to, 'voice')), ['kept.json']);
-  assert.deepEqual(
-    JSON.parse(readFileSync(join(to, 'voice/kept.json'), 'utf8')),
-    { days: 30, items: [] }
-  );
-});
-
-test('what Lumen had not folded into its database yet comes along', onAMac, (t) => {
-  const { from, to, copy } = aCopy(t);
-  // As after a power cut: the last record is only in the log beside it.
-  const open = new Database(join(from, 'lumen.db'));
-  open.pragma('wal_autocheckpoint = 0');
-  open.prepare("INSERT INTO records VALUES ('late', 'Late', 0)").run();
-  const { size } = statOf(join(from, 'lumen.db-wal'));
-  assert.ok(size > 0);
-  try {
-    assert.equal(copy().records, 4);
-  } finally {
-    open.close();
+test(
+  'Autopilot waits in every project, and keys and recordings stay',
+  onAMac,
+  (t) => {
+    const { to, copy } = aCopy(t);
+    copy();
+    const running = "SELECT value FROM meta WHERE key = 'setting.mind.running'";
+    assert.equal(valueIn(to, running), 'false');
+    assert.equal(valueIn(join(to, 'projects', PROJECT), running), 'false');
+    assert.deepEqual(readdirSync(to).sort(), [
+      'copied.json',
+      'lumen.db',
+      'preferences.json',
+      'projects',
+      'raw',
+      'uploads',
+      'voice',
+    ]);
+    assert.deepEqual(readdirSync(join(to, 'voice')), ['kept.json']);
+    assert.deepEqual(
+      JSON.parse(readFileSync(join(to, 'voice/kept.json'), 'utf8')),
+      { days: 30, items: [] }
+    );
   }
-  assert.equal(valueIn(to, "SELECT data FROM records WHERE id = 'late'"), 'Late');
-});
+);
+
+test(
+  'what Lumen had not folded into its database yet comes along',
+  onAMac,
+  (t) => {
+    const { from, to, copy } = aCopy(t);
+    // As after a power cut: the last record is only in the log beside it.
+    const open = new Database(join(from, 'lumen.db'));
+    open.pragma('wal_autocheckpoint = 0');
+    open.prepare("INSERT INTO records VALUES ('late', 'Late', 0)").run();
+    const { size } = statOf(join(from, 'lumen.db-wal'));
+    assert.ok(size > 0);
+    try {
+      assert.equal(copy().records, 4);
+    } finally {
+      open.close();
+    }
+    assert.equal(
+      valueIn(to, "SELECT data FROM records WHERE id = 'late'"),
+      'Late'
+    );
+  }
+);
 const statOf = (path: string) => ({ size: readFileSync(path).length });
 
 test('data of another format is refused', onAMac, (t) => {
@@ -154,7 +171,10 @@ test('on another disk every file needs its space', onAMac, (t) => {
 
 test('a change in Lumen during the copy is noticed', onAMac, (t) => {
   for (const [step, change] of [
-    ['files', (from: string) => appendFileSync(join(from, 'lumen.db-wal'), 'x')],
+    [
+      'files',
+      (from: string) => appendFileSync(join(from, 'lumen.db-wal'), 'x'),
+    ],
     ['databases', (from: string) => writeFileSync(join(from, 'new'), '')],
     ['checked', (from: string) => rmSync(join(from, 'preferences.json'))],
   ] as const) {
@@ -229,14 +249,21 @@ test('no link leads the copy out of the folder', onAMac, (t) => {
   fails('unusual');
 });
 
-test('originals and projects that were gone before are counted', onAMac, (t) => {
-  const { from, copy } = aCopy(t);
-  writeFileSync(join(from, 'raw', sha('An original')), 'changed');
-  utimesSync(join(from, 'raw', sha('An original')), 1, 1);
-  rmSync(join(from, 'projects', PROJECT), { recursive: true });
-  const { lost, originals, projects } = copy();
-  assert.deepEqual({ lost, originals, projects }, { lost: 1, originals: 1, projects: 1 });
-});
+test(
+  'originals and projects that were gone before are counted',
+  onAMac,
+  (t) => {
+    const { from, copy } = aCopy(t);
+    writeFileSync(join(from, 'raw', sha('An original')), 'changed');
+    utimesSync(join(from, 'raw', sha('An original')), 1, 1);
+    rmSync(join(from, 'projects', PROJECT), { recursive: true });
+    const { lost, originals, projects } = copy();
+    assert.deepEqual(
+      { lost, originals, projects },
+      { lost: 1, originals: 1, projects: 1 }
+    );
+  }
+);
 
 test('nothing is written over what is there', onAMac, (t) => {
   const { to, copy } = aCopy(t);
