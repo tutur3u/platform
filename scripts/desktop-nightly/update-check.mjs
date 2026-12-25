@@ -283,6 +283,11 @@ async function installOld(name) {
 
 /** Everything here is there again after the update, or it was lost. */
 async function fill(started) {
+  // macOS can read the first page only a while after the start.
+  const since = Date.now();
+  const isThere = started.shows('^Start on this Mac$', 60);
+  const seconds = ((Date.now() - since) / 1000).toFixed(1);
+  check('start readable', isThere, `${seconds} s`);
   check('start 1', started.press('^Start on this Mac$'));
   check('start 2', started.shows('^Nothing planned today', 20));
   check('task 1', await started.tasks());
