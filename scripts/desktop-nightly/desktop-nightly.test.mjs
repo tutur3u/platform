@@ -588,8 +588,13 @@ test('older previews are never led to this app', async () => {
   assert.match(FEED_URL, place);
   assert.match(feed.releases[0].updateTo.url, place);
   const smoke = await read('scripts/desktop-nightly/smoke.mjs');
-  assert.match(smoke, /desktop-preview-latest\/releases\.json/u);
-  assert.match(smoke, /^ {2}await assertNothingForOlder\(\);$/mu);
+  for (const name of ['desktop-nightly-latest', 'desktop-preview-latest'])
+    assert.ok(smoke.includes(`/releases/download/${name}/releases.json'`));
+  // Before the first start and after the last one.
+  assert.equal(
+    smoke.match(/^ {2}await assertNothingForOlder\(\);$/gmu).length,
+    2
+  );
 });
 
 test('the app can read which version the feed names', () => {

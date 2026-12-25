@@ -7,7 +7,7 @@
 // third start show that this test's argument alone is enough for that. Only the
 // first start also names a folder for compiled code, which must not appear.
 // The data of older previews lies beside the app's own and must stay as it is,
-// and the address where they look for updates must offer them nothing.
+// and the addresses where they look for updates must offer them nothing.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -257,8 +257,11 @@ function assertNoCompiledCode() {
 const support = join(homedir(), 'Library/Application Support');
 /** Previews had these folders. The first one had this app's bundle ID as well. */
 const OLDER = ['Tuturuuu Desktop Nightly', 'Tuturuuu Nightly'];
-const OLDER_FEED =
-  'https://github.com/tutur3u/platform/releases/download/desktop-preview-latest/releases.json';
+/** In the same order, where they look for updates. */
+const OLDER_FEEDS = [
+  'https://github.com/tutur3u/platform/releases/download/desktop-nightly-latest/releases.json',
+  'https://github.com/tutur3u/platform/releases/download/desktop-preview-latest/releases.json',
+];
 
 /** Invented files. A folder that is already there stops the test. */
 async function makeOlderData() {
@@ -290,9 +293,11 @@ async function olderData() {
 
 /** An update offered there would replace a preview without a word. */
 async function assertNothingForOlder() {
-  await within(60, 'nothing lies where older previews look for updates', () =>
-    fetch(OLDER_FEED).then(({ status }) => status === 404)
-  );
+  for (const address of OLDER_FEEDS)
+    await within(60, `nothing lies at ${address}`, async () => {
+      const { status } = await fetch(address, { cache: 'no-store' });
+      return status === 404;
+    });
   console.log('PASS older previews find no update');
 }
 
@@ -313,7 +318,10 @@ async function assertDataPlaces() {
 
 const value = randomUUID();
 await mkdir(output);
-if (!extra.length) await makeOlderData();
+if (!extra.length) {
+  await assertNothingForOlder();
+  await makeOlderData();
+}
 const older = extra.length ? '' : await olderData();
 await session(
   'starts without a website, shows the sign-in page and quits',

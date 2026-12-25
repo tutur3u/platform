@@ -159,6 +159,13 @@ for (const [status, options] of [
     'invalid-feed',
     {
       feedUrl:
+        'https://github.com/tutur3u/platform/releases/download/desktop-nightly-latest/releases.json',
+    },
+  ],
+  [
+    'invalid-feed',
+    {
+      feedUrl:
         'https://github.com/tutur3u/platform/releases/download/desktop-preview-latest/releases.json',
     },
   ],
