@@ -90,7 +90,7 @@ const en: Text = {
     },
     unread: {
       title: 'Lumen’s folder in Tuturuuu can’t be read',
-      body: 'Nothing was opened, copied or changed. Either your Mac account may not read the folder “Lumen/data”, inside Tuturuuu’s own data folder, or its database is damaged. Check that your account may read the folder and everything in it. Then try again.',
+      body: 'Nothing was opened, copied or changed. Either your Mac account isn’t allowed to read the folder “Lumen/data”, inside Tuturuuu’s own data folder, or its database is damaged. Check that your account can read the folder and everything in it. Then try again.',
     },
     failed: {
       title: 'The copy didn’t work',
