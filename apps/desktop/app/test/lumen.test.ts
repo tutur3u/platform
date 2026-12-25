@@ -14,7 +14,7 @@ import type { LumenHost, Question } from '../src/main/lumen/lumen.ts';
 import { createBring } from '../src/main/takeover/bring.ts';
 import type { Takeover } from '../src/main/takeover/takeover.ts';
 import { type FakeContents, own, seen, session } from './fake-electron.ts';
-import { aFolder, aProgram, isRunning } from './lumen-help.ts';
+import { aFolder, aProgram, isRunning, until } from './lumen-help.ts';
 import { aHome, aLumen, aNote, aTakeover, valueIn } from './takeover-help.ts';
 
 const fake = new URL('./fake-electron.ts', import.meta.url).href;
@@ -959,6 +959,41 @@ test(
       valueIn(join(folder, 'data'), 'SELECT count(*) FROM records'),
       3
     );
+  }
+);
+
+test(
+  'Lumen that is opened during the check keeps its question',
+  onAMac,
+  async (t) => {
+    const home = aHome(t);
+    aLumen(home);
+    const { takeover, folder, asked, answer } = aTakeover(home);
+    const { lumen } = aHost(t, { takeover, folder });
+    let say = (_button: number) => {};
+    answer.button = new Promise<number>((resolve) => (say = resolve));
+    const opened: Promise<void>[] = [];
+    let shown = 0;
+    const bring = createBring({
+      lumen,
+      takeover,
+      async refused() {
+        opened.push(lumen.open());
+        assert.ok(await until(() => asked.length === 1));
+        return null;
+      },
+      chosen: () => {},
+      show: () => (shown += 1),
+    });
+    await bring('menu');
+    assert.equal(lumen.state, 'starting');
+    assert.equal(answer.signal?.aborted, false);
+    say(0);
+    await Promise.all(opened);
+    assert.equal(asked.length, 1);
+    assert.equal(shown, 0);
+    // It was not closed: this is what it says after "Not now".
+    assert.equal(lumen.error, 'apart');
   }
 );
 

@@ -19,6 +19,8 @@ export type BringHost = {
 export function createBring(host: BringHost) {
   const { lumen, takeover } = host;
   let isBringing = false;
+  /** Lumen asks by itself while it starts. */
+  const isStarting = () => lumen.state === 'starting';
 
   /** False: the person wants to stay in Lumen. */
   const close = async (): Promise<boolean> => {
@@ -28,7 +30,7 @@ export function createBring(host: BringHost) {
   };
 
   return async (from: 'click' | 'start' | 'menu'): Promise<void> => {
-    if (isBringing || lumen.state === 'starting') return;
+    if (isBringing || isStarting()) return;
     const { isExpected } = takeover;
     if (!isExpected && from === 'click') return;
     isBringing = true;
@@ -43,6 +45,8 @@ export function createBring(host: BringHost) {
         if (from === 'menu' || isNews) host.show();
         return;
       }
+      // It may have been opened during that check, with its question on the screen.
+      if (isStarting()) return;
       if (!(await close())) return;
       const isWanted = isExpected || (await takeover.offer(from === 'menu'));
       if (isWanted) {
