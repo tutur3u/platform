@@ -7,6 +7,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import {
   isFamilyUnavailableError,
+  isOwnFamilyError,
   isPortalDisabledError,
   type ParentPortalFamily,
   verifyParentPortalFamily,
@@ -53,7 +54,9 @@ export function FamilyRow({
           ? t('portal_disabled')
           : isFamilyUnavailableError(error)
             ? t('family_unavailable')
-            : t('action_failed')
+            : isOwnFamilyError(error)
+              ? t('own_family')
+              : t('action_failed')
       ),
   });
 

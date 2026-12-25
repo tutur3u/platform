@@ -44,7 +44,9 @@ the access gate, and server endpoints enforce workspace partner scoping and
 permissions (`view_invoices` is also required to preview or publish invoices).
 Staff verify each guardian's accepted link before previewing and explicitly
 publishing selected items; revoking a family or withdrawing an item stops
-parent visibility immediately.
+parent visibility immediately. Staff cannot verify, comment for or publish to a
+family they belong to; the page says so and asks for a colleague instead
+(refusal code `own_family`).
 
 ### Class records in a monthly report
 

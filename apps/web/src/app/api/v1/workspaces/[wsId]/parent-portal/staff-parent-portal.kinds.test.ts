@@ -529,3 +529,41 @@ describe('staff parent portal comments', () => {
     );
   });
 });
+
+describe('staff parent portal own family', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    allow(...base, reports);
+  });
+
+  const refuse = (message?: string) =>
+    deps.rpc.mockResolvedValue({
+      data: null,
+      error: { code: '42501', message },
+    });
+  const item = { kind: 'report', id: sourceId, digest };
+
+  it('tells staff when the family they act on is their own', async () => {
+    refuse('parent_portal_self_verification');
+    const verified = await call(
+      { type: 'verify' },
+      JSON.stringify({ linkId: familyId })
+    );
+    refuse('parent_portal_self_publication');
+    const published = await call(publish, JSON.stringify({ items: [item] }));
+    for (const res of [verified, published]) {
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({
+        error: 'own_family',
+        code: 'own_family',
+      });
+    }
+  });
+
+  it('keeps any other database refusal generic', async () => {
+    refuse('permission denied for table synthetic');
+    const res = await call(publish, JSON.stringify({ items: [item] }));
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: 'forbidden' });
+  });
+});

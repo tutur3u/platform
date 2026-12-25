@@ -218,6 +218,12 @@ export function reply(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: noStore });
 }
 
+// Staff cannot verify, comment for or publish to a family they are a guardian of.
+const ownFamilyRefusals = new Set([
+  'parent_portal_self_verification',
+  'parent_portal_self_publication',
+]);
+
 export function fail(error: RpcError) {
   switch (error?.code) {
     case 'P0002':
@@ -227,6 +233,9 @@ export function fail(error: RpcError) {
     case '23505':
       return reply({ error: 'already_verified' }, 409);
     case '42501':
+      if (ownFamilyRefusals.has(error.message ?? '')) {
+        return reply({ error: 'own_family', code: 'own_family' }, 403);
+      }
       return reply({ error: 'forbidden' }, 403);
     case '22023':
       return reply({ error: 'invalid_request' }, 400);

@@ -4010,6 +4010,7 @@
     "no_items": "Nothing can be shared with this family yet.",
     "no_search_results": "No family matches that search.",
     "open": "Open",
+    "own_family": "You belong to this family, so you can't do this yourself. Ask a colleague to do it.",
     "page_status": "Page {page} of {pages} · {total} total",
     "pagination": "Pages",
     "personal_description": "The parent portal is only available in a team workspace.",

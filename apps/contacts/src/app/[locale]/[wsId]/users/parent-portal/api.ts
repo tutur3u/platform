@@ -431,6 +431,11 @@ export function isFamilyUnavailableError(error: unknown) {
   return errorInfo(error).code === 'family_unavailable';
 }
 
+/** The staff member is a guardian here, so a colleague has to do this. */
+export function isOwnFamilyError(error: unknown) {
+  return errorInfo(error).code === 'own_family';
+}
+
 /** The verified family or release is no longer active (404). */
 export function isNotFoundError(error: unknown) {
   return errorInfo(error).status === 404;

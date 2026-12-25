@@ -15,6 +15,7 @@ import {
   isFamilyUnavailableError,
   isGuardianLimitError,
   isNotFoundError,
+  isOwnFamilyError,
   isPortalDisabledError,
   isStalePreviewError,
   listParentPortalFamilies,
@@ -308,7 +309,9 @@ function FamilyPreview({
               ? t('family_unavailable')
               : isNotFoundError(error)
                 ? t('item_not_found')
-                : t('action_failed')
+                : isOwnFamilyError(error)
+                  ? t('own_family')
+                  : t('action_failed')
       );
     },
   });

@@ -112,6 +112,27 @@ describe('exam comment', () => {
     expect(onSaved).not.toHaveBeenCalled();
   });
 
+  it('says a colleague must comment for or share with an own family', async () => {
+    mocks.toastError.mockReset();
+    mocks.json.mockRejectedValue({ status: 403, code: 'own_family' });
+    show({ release_state: 'published', feedback: 'Well done.' });
+    fireEvent.click(screen.getByRole('button', { name: /comment\.share_for/ }));
+    await waitFor(() =>
+      expect(mocks.toastError.mock.calls).toEqual([['own_family']])
+    );
+    cleanup();
+    show();
+    fireEvent.click(screen.getByRole('button', { name: /comment\.add_for/ }));
+    fireEvent.change(box(), { target: { value: 'Draft' } });
+    fireEvent.click(save());
+    await waitFor(() =>
+      expect(mocks.toastError.mock.calls).toEqual([
+        ['own_family'],
+        ['own_family'],
+      ])
+    );
+  });
+
   it('is only read by staff who cannot change scores', () => {
     show({ feedback: 'Well done.' }, false);
     expect(screen.getByText('Well done.')).toBeTruthy();

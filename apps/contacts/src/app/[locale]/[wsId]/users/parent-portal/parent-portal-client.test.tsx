@@ -394,6 +394,32 @@ describe('ParentPortalClient paging, eligibility and capacity', () => {
     );
   });
 
+  it.each([
+    ['verify', { verification_id: null, verified_at: null }],
+    ['publish', {}],
+  ])('says a colleague must %s an own family', async (step, change) => {
+    mocks.json.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (init?.method === 'POST') throw { status: 403, code: 'own_family' };
+      if (path.startsWith(previewPath)) return { items: [previewItem()] };
+      return {
+        families: [familyRow(change)],
+        page: { limit: 50, offset: 0, total: 1 },
+      };
+    });
+    renderClient();
+    if (step === 'verify') {
+      fireEvent.click(await screen.findByRole('button', { name: 'verify' }));
+    } else {
+      fireEvent.click(await screen.findByRole('button', { name: 'open' }));
+      fireEvent.click(await screen.findByRole('checkbox'));
+      fireEvent.click(await readyToPublish(1));
+    }
+    await waitFor(() =>
+      expect(mocks.toastError).toHaveBeenCalledWith('own_family')
+    );
+    expect(mocks.toastError).not.toHaveBeenCalledWith('action_failed');
+  });
+
   it('explains a refused publish that would exceed the guardian cap', async () => {
     mocks.json.mockImplementation(async (path: string) => {
       if (path.endsWith('/publish')) {

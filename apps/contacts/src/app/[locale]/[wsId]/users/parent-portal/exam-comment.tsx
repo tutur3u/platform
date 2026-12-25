@@ -8,6 +8,7 @@ import { useTranslations } from 'next-intl';
 import { type FormEvent, useState } from 'react';
 import {
   EXAM_COMMENT_LIMIT,
+  isOwnFamilyError,
   isStalePreviewError,
   type ParentPortalPreviewItem,
   saveParentPortalComment,
@@ -100,7 +101,13 @@ function ShareButtons({
     },
     onError: async (error) => {
       toast.error(
-        t(isStalePreviewError(error) ? 'preview_stale' : 'action_failed')
+        t(
+          isStalePreviewError(error)
+            ? 'preview_stale'
+            : isOwnFamilyError(error)
+              ? 'own_family'
+              : 'action_failed'
+        )
       );
       await onSaved();
     },
@@ -163,8 +170,8 @@ function CommentForm({
       onClose();
     },
     // The draft stays open for another try.
-    onError: () => {
-      toast.error(t('comment.failed'));
+    onError: (error) => {
+      toast.error(t(isOwnFamilyError(error) ? 'own_family' : 'comment.failed'));
     },
   });
   const submit = (event: FormEvent<HTMLFormElement>) => {

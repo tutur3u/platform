@@ -4010,6 +4010,7 @@
     "no_items": "Chưa có mục nào có thể chia sẻ với gia đình này.",
     "no_search_results": "Không có gia đình nào khớp với tìm kiếm.",
     "open": "Mở",
+    "own_family": "Đây là gia đình của bạn nên bạn không thể tự thực hiện. Hãy nhờ một nhân viên khác.",
     "page_status": "Trang {page}/{pages} · {total} mục",
     "pagination": "Phân trang",
     "personal_description": "Cổng phụ huynh chỉ có trong không gian làm việc nhóm.",
