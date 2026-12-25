@@ -14,6 +14,7 @@ export type NewDesktopLimit =
   | 'lumen_data'
   | 'lumen_keep'
   | 'lumen_link'
+  | 'lumen_models'
   | 'lumen_samples'
   | 'lumen_servers'
   | 'lumen_tar'
@@ -98,6 +99,7 @@ export const NEW_DESKTOP: Readonly<
       'lumen_link',
       'lumen_keep',
       'lumen_copy',
+      'lumen_models',
       'lumen_cloud',
     ],
     solvedIn: {
@@ -106,6 +108,7 @@ export const NEW_DESKTOP: Readonly<
     },
     since: {
       lumen_copy: LUMEN_COPY_SINCE,
+      lumen_models: LUMEN_COPY_SINCE,
       lumen_servers: LUMEN_SERVERS_SINCE,
     },
   },

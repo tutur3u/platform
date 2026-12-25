@@ -373,6 +373,9 @@ export function buildDownloadOptions(
         ...(item.limits.includes('lumen_copy')
           ? [t('new_desktop.lumen_copy')]
           : []),
+        ...(item.limits.includes('lumen_models')
+          ? [t('new_desktop.lumen_models')]
+          : []),
         ...(item.limits.includes('lumen_cloud')
           ? [t('new_desktop.lumen_cloud')]
           : []),

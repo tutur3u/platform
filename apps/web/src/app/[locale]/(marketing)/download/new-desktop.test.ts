@@ -244,6 +244,7 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
         copy.new_desktop.replaces,
         copy.new_desktop.replaces_older,
         copy.new_desktop.lumen_copy,
+        copy.new_desktop.lumen_models,
         copy.new_desktop.sign_in_or_intel,
         copy.new_desktop.lumen_data,
         copy.new_desktop.lumen_link,
@@ -425,6 +426,7 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
         'replaces_older',
         'lumen_data',
         'lumen_copy',
+        'lumen_models',
         'lumen_cloud',
       ],
     ],
@@ -468,6 +470,7 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
           'lumen_link',
           'lumen_keep',
           'lumen_copy',
+          'lumen_models',
           'lumen_cloud',
           'password_store',
         ] as const
