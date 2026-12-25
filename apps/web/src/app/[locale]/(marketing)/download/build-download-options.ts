@@ -211,16 +211,16 @@ export function buildDownloadOptions(
     // An earlier option without details has no package to offer.
     const keep = action &&
       details && { ...action, label: t('download_earlier') };
+    // The hint for users of the separate Lumen app stands in the details only.
+    const known = item.limits.filter((limit) => limit !== 'separate_lumen');
     const limits = [
-      ...item.limits.map(limitText),
+      ...known.map(limitText),
       // Both Mac apps have the same file name. Safari and Firefox don't say
       // that a Mac has an Intel processor.
       ...(onMac
         ? [
             t('new_desktop.replaces'),
-            keep
-              ? t('new_desktop.intel_earlier', { details: t('details') })
-              : t('new_desktop.intel'),
+            keep ? t('new_desktop.intel_earlier') : t('new_desktop.intel'),
           ]
         : []),
     ];
@@ -246,7 +246,12 @@ export function buildDownloadOptions(
         note: onMac
           ? t('new_desktop.mac_installation', { app: item.app })
           : t(`${platform}.installation`),
-        limits,
+        limits: [
+          ...limits,
+          ...(item.limits.includes('separate_lumen')
+            ? [limitText('separate_lumen')]
+            : []),
+        ],
         links: [],
         sha256: item.sha256,
       },

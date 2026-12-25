@@ -27,7 +27,7 @@ const mac: NewDesktopPackage = {
   size: 200 * 1024 * 1024,
   sha256: 'b'.repeat(64),
   minimumOs: '13',
-  limits: ['sign_in'],
+  limits: ['sign_in', 'lumen_data', 'separate_lumen'],
 };
 const packages: Record<System, NewDesktopPackage> = {
   macos: mac,
@@ -177,6 +177,8 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
         copy.new_desktop.limits.sign_in,
         copy.new_desktop.replaces,
         copy.new_desktop.keep_earlier,
+        copy.new_desktop.previous,
+        copy.new_desktop.limits.lumen_data,
         copy.new_desktop.intel,
         copy.earlier_app.replace('{platform}', copy.macos.name),
         copy.download_earlier,
@@ -205,13 +207,14 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
       '200 MB',
       copy.new_desktop.limits.sign_in,
       copy.new_desktop.replaces,
-      copy.new_desktop.intel_earlier.replace('{details}', copy.details),
+      copy.new_desktop.intel_earlier,
+      copy.new_desktop.limits.lumen_data,
     ]) {
       expect(lead).toContain(text);
       expect(details.includes(text)).toBe(text !== mac.url);
     }
-    // Said only for an app that takes over the data of Lumen.
-    expect(html).not.toContain(copy.new_desktop.limits.lumen_data);
+    expect(lead).not.toContain(copy.new_desktop.limits.separate_lumen);
+    expect(details).toContain(copy.new_desktop.limits.separate_lumen);
     expect(html).toContain(mac.sha256);
   });
 
@@ -223,10 +226,12 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
         html.indexOf('<div class="dl-art"')
       );
     const html = lead(page(unnamedMac, locale));
+    expect(html).toContain(copy.new_desktop.previous);
     expect(html).toContain(copy.new_desktop.keep_earlier);
     expect(html).toContain(earlierUrl('macos'));
     apps = { ...apps, macos: { ...mac, limits: [] } };
     const signedIn = lead(page(unnamedMac, locale));
+    expect(signedIn).not.toContain(copy.new_desktop.previous);
     expect(signedIn).not.toContain(copy.new_desktop.keep_earlier);
     expect(signedIn).not.toContain(earlierUrl('macos'));
   });

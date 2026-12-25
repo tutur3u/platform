@@ -70,11 +70,11 @@ const before = (t: Text, tag: 'h2' | 'p', limits: readonly string[] = []) =>
 function pick(t: Text, { platform, ...option }: DownloadOption) {
   if (!option.action) return '';
   const keep = option.keepEarlier
-    ? `<p>${esc(option.keepEarlier.text)}</p><div class="dl-links">${anchor(t, option.keepEarlier.action, 'link')}</div>`
+    ? `<h2 class="dl-limits">${t('new_desktop.previous')}</h2><p>${esc(option.keepEarlier.text)}</p><div class="dl-links">${anchor(t, option.keepEarlier.action, 'link')}</div>`
     : '';
   return `<div class="pick" data-platform="${platform}">
       ${anchor(t, option.action, 'btn big pop', confetti())}
-      <p>${esc(option.missing?.note ?? option.requirements)}</p>${keep}${before(t, 'h2', option.limits)}
+      <p>${esc(option.missing?.note ?? option.requirements)}</p>${before(t, 'h2', option.limits)}${keep}
     </div>`;
 }
 

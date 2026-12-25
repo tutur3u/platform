@@ -7636,7 +7636,7 @@
     "description": "Apps for your phone, tablet, and computer.",
     "details": "Versions, checksums and install help",
     "download": "Download",
-    "download_earlier": "Download the earlier app",
+    "download_earlier": "Download the previous version",
     "download_for": "Download for {platform}",
     "download_paused": "Download paused",
     "download_paused_note": "The {platform} app has an install problem, so its download is paused. Use Tuturuuu in your browser in the meantime.",
@@ -7644,7 +7644,7 @@
     "download_unknown_note": "We couldn't load the latest {platform} release. Try again in a few minutes, or use Tuturuuu in your browser.",
     "download_unproven": "Not available right now",
     "download_unproven_note": "We only offer {platform} builds that pass an install check, and none is available right now. Use Tuturuuu in your browser in the meantime.",
-    "earlier_app": "Earlier Tuturuuu app for {platform}",
+    "earlier_app": "Previous Tuturuuu version for {platform}",
     "get_app": "Get the app",
     "get_beta": "Get the beta",
     "groups": {
@@ -7683,15 +7683,17 @@
     "new_desktop": {
       "apple_silicon": "Apple silicon, macOS {version} or later",
       "intel": "This app doesn’t run on Macs with an Intel processor. Use Tuturuuu in your browser there.",
-      "intel_earlier": "This app doesn’t run on Macs with an Intel processor. The earlier app for them is under “{details}”.",
-      "keep_earlier": "If you use the earlier app with your account, keep it for now.",
+      "intel_earlier": "This app doesn’t run on Macs with an Intel processor. The previous version does.",
+      "keep_earlier": "Need to sign in? Use the previous version for now, and don’t install this one.",
       "limits": {
-        "lumen_data": "Your Lumen data is not encrypted in Tuturuuu, just as in Lumen today. Anyone who can open the files of your Mac account can read it.",
-        "sign_in": "You can use it without an account. Signing in with email and password is still being tested. Google and other browser sign-ins don’t work yet."
+        "lumen_data": "What you keep in Lumen here isn’t encrypted. Anyone who can open the files of your Mac account can read it.",
+        "separate_lumen": "If you have data in the separate Lumen app, keep using that app.",
+        "sign_in": "You can use it without an account. Sign-in and team data aren’t fully there yet: signing in with email and password is still being tested, and Google and other browser sign-ins don’t work yet."
       },
       "limits_title": "Before you install",
-      "mac_installation": "Open the .dmg and drag {app} into Applications. The app updates itself.",
-      "replaces": "If the earlier Tuturuuu app is in your Applications folder, this one takes its place."
+      "mac_installation": "Open the .dmg and drag {app} into Applications.",
+      "previous": "Previous version, with sign-in",
+      "replaces": "Both apps are named Tuturuuu. If the previous version is in your Applications folder, this one takes its place. Nothing moves over from the previous version, or from the separate Lumen app."
     },
     "opens_new_tab": "(opens in a new tab)",
     "platforms": "All platforms",

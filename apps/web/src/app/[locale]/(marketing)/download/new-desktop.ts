@@ -3,8 +3,8 @@ import type { DesktopPlatform } from '@/lib/desktop-downloads';
 /** What people should know first. Each one has its own sentence. */
 export type NewDesktopLimit =
   | 'sign_in'
-  // Only for an app that takes over the data of Lumen.
   | 'lumen_data'
+  | 'separate_lumen'
   | 'unsigned';
 
 export type NewDesktopPackage = {
@@ -37,7 +37,7 @@ export type NewDesktops = Readonly<
 export const NEW_DESKTOP: Omit<NewDesktops, 'macos'> & {
   readonly macos: NewDesktopPackage | NewestPackage | null;
 } = {
-  macos: { newest: true, limits: ['sign_in'] },
+  macos: { newest: true, limits: ['sign_in', 'lumen_data', 'separate_lumen'] },
   windows: null,
   linux: null,
 };

@@ -7636,7 +7636,7 @@
     "description": "Ứng dụng cho điện thoại, máy tính bảng và máy tính.",
     "details": "Phiên bản, mã kiểm tra, cách cài đặt",
     "download": "Tải xuống",
-    "download_earlier": "Tải ứng dụng trước đây",
+    "download_earlier": "Tải phiên bản trước",
     "download_for": "Tải cho {platform}",
     "download_paused": "Tạm dừng tải xuống",
     "download_paused_note": "Ứng dụng {platform} đang gặp lỗi cài đặt nên tạm dừng tải xuống. Trong thời gian này, hãy dùng Tuturuuu trên trình duyệt.",
@@ -7644,7 +7644,7 @@
     "download_unknown_note": "Không thể tải thông tin bản {platform} mới nhất. Hãy thử lại sau vài phút hoặc dùng Tuturuuu trên trình duyệt.",
     "download_unproven": "Hiện chưa có bản tải xuống",
     "download_unproven_note": "Chúng tôi chỉ cung cấp bản {platform} đã qua kiểm tra cài đặt và hiện chưa có bản nào. Trong thời gian này, hãy dùng Tuturuuu trên trình duyệt.",
-    "earlier_app": "Ứng dụng Tuturuuu trước đây cho {platform}",
+    "earlier_app": "Phiên bản Tuturuuu trước cho {platform}",
     "get_app": "Tải ứng dụng",
     "get_beta": "Nhận bản beta",
     "groups": {
@@ -7683,15 +7683,17 @@
     "new_desktop": {
       "apple_silicon": "Apple silicon, macOS {version} trở lên",
       "intel": "Ứng dụng này không chạy trên máy Mac dùng bộ xử lý Intel. Trên máy đó, hãy dùng Tuturuuu trên trình duyệt.",
-      "intel_earlier": "Ứng dụng này không chạy trên máy Mac dùng bộ xử lý Intel. Ứng dụng trước đây cho máy đó nằm trong mục “{details}”.",
-      "keep_earlier": "Nếu bạn đang dùng ứng dụng trước đây với tài khoản của mình, hiện tại hãy giữ lại ứng dụng đó.",
+      "intel_earlier": "Ứng dụng này không chạy trên máy Mac dùng bộ xử lý Intel. Máy đó vẫn dùng được phiên bản trước.",
+      "keep_earlier": "Cần đăng nhập? Hiện tại hãy dùng phiên bản trước và chưa cài ứng dụng này.",
       "limits": {
-        "lumen_data": "Dữ liệu Lumen của bạn không được mã hóa trong Tuturuuu, giống như trong Lumen hiện nay. Ai mở được các tệp trong tài khoản Mac của bạn đều có thể đọc dữ liệu này.",
-        "sign_in": "Bạn có thể dùng mà không cần tài khoản. Đăng nhập bằng email và mật khẩu vẫn đang được thử nghiệm. Đăng nhập bằng Google hoặc qua trình duyệt chưa dùng được."
+        "lumen_data": "Những gì bạn lưu trong Lumen tại đây không được mã hóa. Ai mở được các tệp trong tài khoản Mac của bạn đều có thể đọc.",
+        "separate_lumen": "Nếu bạn có dữ liệu trong ứng dụng Lumen riêng, hãy tiếp tục dùng ứng dụng đó.",
+        "sign_in": "Bạn có thể dùng mà không cần tài khoản. Đăng nhập và dữ liệu nhóm chưa hoàn chỉnh: đăng nhập bằng email và mật khẩu vẫn đang được thử nghiệm, còn đăng nhập bằng Google hoặc qua trình duyệt chưa dùng được."
       },
       "limits_title": "Trước khi cài đặt",
-      "mac_installation": "Mở tệp .dmg rồi kéo {app} vào thư mục Ứng dụng. Ứng dụng tự cập nhật.",
-      "replaces": "Nếu ứng dụng Tuturuuu trước đây đang nằm trong thư mục Ứng dụng, ứng dụng này sẽ thay thế nó."
+      "mac_installation": "Mở tệp .dmg rồi kéo {app} vào thư mục Ứng dụng.",
+      "previous": "Phiên bản trước, có đăng nhập",
+      "replaces": "Cả hai ứng dụng đều tên là Tuturuuu. Nếu phiên bản trước đang nằm trong thư mục Ứng dụng, ứng dụng này sẽ thay thế nó. Dữ liệu từ phiên bản trước và từ ứng dụng Lumen riêng không được chuyển sang."
     },
     "opens_new_tab": "(mở trong thẻ mới)",
     "platforms": "Tất cả nền tảng",
