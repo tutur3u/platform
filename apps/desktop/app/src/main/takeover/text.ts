@@ -124,7 +124,7 @@ const en: Text = {
     body: `Nothing was copied or changed. Lumen’s folder in Tuturuuu still holds other files. To find it, press Shift-Command-G in the Finder and enter “${DATA}”. The database is the file “lumen.db” in it.`,
     back: [
       'Leave Lumen in Tuturuuu closed while you change anything there. If you still have that very file, put it back, leave “lumen.db-wal” and “lumen.db-shm” where they are, and open Lumen in Tuturuuu again.',
-      'To use an older copy, for example from the folder “backups” in there, first move “lumen.db-wal” and “lumen.db-shm” out of “Lumen/data” if they are there. Don’t delete them, they can hold the last saves. Then put a copy of the older file into “Lumen/data”, name it “lumen.db”, and open Lumen in Tuturuuu again.',
+      'To use an older copy, for example from the folder “backups” in there, first copy the whole folder “Lumen/data” to another place. If you deleted a project before the older copy was made, Lumen can erase it for good, even if you restored it later. Then move “lumen.db-wal” and “lumen.db-shm” out of “Lumen/data” if they are there. Don’t delete them, they can hold the last saves. Put a copy of the older file into “Lumen/data”, name it “lumen.db”, and open Lumen in Tuturuuu again.',
     ],
     anew: 'If you begin anew, Lumen opens empty here, with a new database. The other files stay in the folder. Lumen won’t say again that the old database is missing.',
     stay: 'Leave it closed',
@@ -238,7 +238,7 @@ const vi: Text = {
     body: `Chưa có gì được sao chép hay thay đổi. Thư mục của Lumen trong Tuturuuu vẫn còn các tệp khác. Để tìm thư mục đó, hãy nhấn Shift-Command-G trong Finder rồi nhập “${DATA}”. Cơ sở dữ liệu là tệp “lumen.db” trong đó.`,
     back: [
       'Hãy để Lumen trong Tuturuuu đóng trong khi bạn thay đổi bất cứ thứ gì ở đó. Nếu vẫn còn đúng tệp đó, hãy đưa tệp về chỗ cũ, để nguyên “lumen.db-wal” và “lumen.db-shm”, rồi mở lại Lumen trong Tuturuuu.',
-      'Nếu muốn dùng một bản cũ hơn, chẳng hạn trong thư mục “backups” ở đó, trước hết hãy chuyển “lumen.db-wal” và “lumen.db-shm” ra khỏi “Lumen/data” nếu có. Đừng xóa chúng, vì chúng có thể chứa những lần lưu cuối. Sau đó hãy đặt một bản sao của tệp cũ hơn vào “Lumen/data”, đổi tên thành “lumen.db”, rồi mở lại Lumen trong Tuturuuu.',
+      'Nếu muốn dùng một bản cũ hơn, chẳng hạn trong thư mục “backups” ở đó, trước hết hãy sao chép cả thư mục “Lumen/data” sang nơi khác. Nếu bạn đã xóa một dự án trước khi bản cũ hơn được tạo, Lumen có thể xóa vĩnh viễn dự án đó, kể cả khi sau này bạn đã khôi phục dự án. Tiếp theo, hãy chuyển “lumen.db-wal” và “lumen.db-shm” ra khỏi “Lumen/data” nếu có. Đừng xóa chúng, vì chúng có thể chứa những lần lưu cuối. Sau đó hãy đặt một bản sao của tệp cũ hơn vào “Lumen/data”, đổi tên thành “lumen.db”, rồi mở lại Lumen trong Tuturuuu.',
     ],
     anew: 'Nếu bắt đầu lại từ đầu, Lumen sẽ mở ra trống ở đây, với cơ sở dữ liệu mới. Các tệp khác vẫn nằm trong thư mục. Lumen sẽ không nhắc lại rằng cơ sở dữ liệu cũ bị thiếu.',
     stay: 'Để Lumen đóng',
