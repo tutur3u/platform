@@ -62,7 +62,13 @@ async function useOld<T>(
   const engine = spawn(program, ['start', '--port', `${port}`, '--no-open'], {
     cwd: '/',
     detached: true,
-    env: surroundings({ folder, keychain: false }),
+    // Said here too: only a guardian could tell the engine in another way.
+    env: {
+      ...surroundings({ folder, keychain: false }),
+      PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
+      LUMEN_HOME: data,
+      LUMEN_KEYCHAIN: 'off',
+    },
     stdio: 'ignore',
   });
   const gone = once(engine, 'exit');
