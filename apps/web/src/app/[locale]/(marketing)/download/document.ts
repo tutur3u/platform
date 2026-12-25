@@ -17,7 +17,6 @@ import { tourStyles } from '@/components/landing/flagship/tour-styles';
 import { siteConfig } from '@/constants/configs';
 import { downloadCopy, messages } from './copy';
 import { downloadDestinations } from './header';
-import { syncsEverywhere } from './new-desktop';
 import { copyScript, inline } from './script';
 import { downloadStyles } from './styles';
 
@@ -35,7 +34,7 @@ function head(locale: Locale) {
       locale,
       pathname: '/download',
       title: t('title'),
-      description: t(syncsEverywhere() ? 'description' : 'intro_plain'),
+      description: t('description'),
     });
   const [image] = openGraph.images;
   const { googleBot } = robots ?? {};

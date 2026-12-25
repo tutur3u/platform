@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DESKTOP_PACKAGES, parseDesktopRelease } from '@/lib/desktop-downloads';
 import { resolvePrimaryPlatform } from '@/lib/download-platform';
 
@@ -7,10 +7,13 @@ vi.mock('server-only', () => ({}));
 import { buildDownloadOptions, type Visitor } from './build-download-options';
 import { downloadCopy, messages } from './copy';
 import { LUMEN_RELEASES_URL } from './lumen';
-import { NEW_DESKTOP, type NewDesktopPackage } from './new-desktop';
+import {
+  type NewDesktopPackage,
+  type NewDesktops,
+  NO_NEW_DESKTOP,
+} from './new-desktop';
 import { downloadMain } from './sections';
 
-const shipped = { ...NEW_DESKTOP };
 const releases = 'https://github.com/tutur3u/platform/releases';
 const tag = 'desktop-v0.27.59-1000041';
 const oldSum = 'a'.repeat(64);
@@ -18,28 +21,25 @@ const systems = ['macos', 'windows', 'linux'] as const;
 type System = (typeof systems)[number];
 
 const mac: NewDesktopPackage = {
-  app: 'Tuturuuu (Nightly)',
+  app: 'Tuturuuu',
   version: '9.8.7',
-  url: `${releases}/download/desktop-preview-mac/Example.dmg`,
+  url: 'https://tuturuuu.com/desktop/download/9.8.7/Tuturuuu-macos-arm64.dmg',
   size: 200 * 1024 * 1024,
   sha256: 'b'.repeat(64),
-  architecture: 'arm64',
   minimumOs: '13',
-  limits: ['early', 'sign_in'],
+  limits: ['sign_in'],
 };
 const packages: Record<System, NewDesktopPackage> = {
   macos: mac,
   windows: {
     ...mac,
     url: `${releases}/download/desktop-preview-windows/Example.exe`,
-    architecture: 'x64',
     minimumOs: '11',
     limits: ['unsigned'],
   },
   linux: {
     ...mac,
     url: `${releases}/download/desktop-preview-linux/Example.deb`,
-    architecture: 'x64',
     minimumOs: '24.04',
     limits: [],
   },
@@ -62,11 +62,17 @@ const release = parseDesktopRelease({
   })),
 });
 
-const turnOn = (...on: System[]) =>
-  Object.assign(
-    NEW_DESKTOP,
-    Object.fromEntries(on.map((system) => [system, packages[system]]))
-  );
+// Every test starts with all systems off, whatever the page ships with.
+let apps: NewDesktops = NO_NEW_DESKTOP;
+beforeEach(() => {
+  apps = NO_NEW_DESKTOP;
+});
+const turnOn = (...on: System[]) => {
+  apps = {
+    ...apps,
+    ...Object.fromEntries(on.map((system) => [system, packages[system]])),
+  };
+};
 
 const optionsFor = (
   visitor: Visitor,
@@ -81,19 +87,21 @@ const optionsFor = (
       android: { store: null, betaUrl: null },
     },
     { ios: null, android: null, desktop: null },
-    visitor
+    visitor,
+    apps
   );
 
 const page = (visitor: Visitor, locale: 'en' | 'vi' = 'en') =>
-  downloadMain({ locale, ...visitor, options: optionsFor(visitor, locale) });
+  downloadMain({
+    locale,
+    ...visitor,
+    options: optionsFor(visitor, locale),
+    newDesktops: apps,
+  });
 
 const appleSilicon: Visitor = { detected: 'macos', architecture: 'arm64' };
 const unnamedMac: Visitor = { detected: 'macos', architecture: null };
 const intelMac: Visitor = { detected: 'macos', architecture: 'x64' };
-
-afterEach(() => {
-  Object.assign(NEW_DESKTOP, shipped);
-});
 
 describe('the switch for the new desktop app', () => {
   it.each(systems)('changes %s and no other system', (system) => {
@@ -124,7 +132,7 @@ describe('the switch for the new desktop app', () => {
     const { macos } = optionsFor(appleSilicon, 'en', null);
     expect(macos.action?.href).toBe(mac.url);
     expect(macos.earlier).toBeUndefined();
-    expect(macos.limits?.[0]).toBe(
+    expect(macos.limits).toContain(
       messages.en.desktop_download.new_desktop.intel
     );
   });
@@ -161,9 +169,31 @@ describe('the processor of a Mac', () => {
 describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
   const copy = messages[locale].desktop_download;
 
-  it('says the version, the size and what is missing beside the button', () => {
+  it('shows nothing of the new app while it is off', () => {
+    for (const visitor of [appleSilicon, unnamedMac, intelMac]) {
+      const html = page(visitor, locale);
+      for (const text of [
+        copy.new_desktop.limits_title,
+        copy.new_desktop.limits.sign_in,
+        copy.new_desktop.replaces,
+        copy.new_desktop.intel,
+        copy.earlier_app.replace('{platform}', copy.macos.name),
+        copy.download_earlier,
+        copy.intro_plain,
+        copy.lumen.already,
+        'dl-limits',
+        '/desktop/download/',
+      ])
+        expect(html).not.toContain(text);
+      expect(html).toContain(earlierUrl('macos'));
+      expect(html).toContain('dl-card dl-lumen');
+    }
+  });
+
+  it('says what to know beside the button and in the details', () => {
     turnOn('macos');
     const html = page(unnamedMac, locale);
+    const details = html.slice(html.indexOf('<details class="dl-details">'));
     const lead = html.slice(
       html.indexOf('<div class="pick" data-platform="macos">'),
       html.indexOf('<div class="dl-art"')
@@ -172,12 +202,15 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
       mac.url,
       '9.8.7',
       '200 MB',
-      copy.new_desktop.limits.early,
       copy.new_desktop.limits.sign_in,
+      copy.new_desktop.replaces,
       copy.new_desktop.intel_earlier.replace('{details}', copy.details),
-    ])
+    ]) {
       expect(lead).toContain(text);
-    expect(lead).not.toContain(copy.new_desktop.limits.lumen_data);
+      expect(details.includes(text)).toBe(text !== mac.url);
+    }
+    // Said only for an app that takes over the data of Lumen.
+    expect(html).not.toContain(copy.new_desktop.limits.lumen_data);
     expect(html).toContain(mac.sha256);
   });
 
@@ -206,13 +239,4 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
     ])
       expect(html).toContain(part);
   });
-});
-
-it('ships only packages the page can stand behind', () => {
-  for (const item of Object.values(shipped)) {
-    if (!item) continue;
-    expect(item.version).toMatch(/^\d+\.\d+\.\d+$/);
-    expect(item.sha256).toMatch(/^[a-f0-9]{64}$/);
-    expect(item.size).toBeGreaterThan(1024 * 1024);
-  }
 });

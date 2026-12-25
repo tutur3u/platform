@@ -21,7 +21,7 @@ import type {
   DownloadOption,
 } from './download-option';
 import { LUMEN_MAC_URL, LUMEN_RELEASES_URL, lumenMark } from './lumen';
-import { NEW_DESKTOP, syncsEverywhere } from './new-desktop';
+import { type NewDesktops, syncsEverywhere } from './new-desktop';
 import { qrCode } from './qr';
 import { inline, refineScript } from './script';
 
@@ -36,6 +36,7 @@ export type DownloadView = {
   detected: DownloadPlatform;
   architecture: DesktopArchitecture;
   options: Options;
+  newDesktops: NewDesktops;
 };
 
 type Text = (key: Parameters<DownloadCopy>[0]) => string;
@@ -59,15 +60,18 @@ function anchor(
   return `<a class="${className}" href="${esc(href)}"${target}>${esc(label)}${extra}${note}</a>`;
 }
 
+/** What to know before installing. */
+const before = (t: Text, tag: 'h2' | 'p', limits: readonly string[] = []) =>
+  limits.length
+    ? `<${tag} class="dl-limits">${t('new_desktop.limits_title')}</${tag}><ul class="dl-limits">${limits.map((limit) => `<li>${esc(limit)}</li>`).join('')}</ul>`
+    : '';
+
 /** The main button for one platform. */
 function pick(t: Text, { platform, ...option }: DownloadOption) {
   if (!option.action) return '';
-  const limits = option.limits?.length
-    ? `<h2 class="dl-limits">${t('new_desktop.limits_title')}</h2><ul class="dl-limits">${option.limits.map((limit) => `<li>${esc(limit)}</li>`).join('')}</ul>`
-    : '';
   return `<div class="pick" data-platform="${platform}">
       ${anchor(t, option.action, 'btn big pop', confetti())}
-      <p>${esc(option.missing?.note ?? option.requirements)}</p>${limits}
+      <p>${esc(option.missing?.note ?? option.requirements)}</p>${before(t, 'h2', option.limits)}
     </div>`;
 }
 
@@ -96,6 +100,7 @@ function facts(
   const version = (item: DownloadDetails) =>
     esc([item.version, item.size].filter(Boolean).join(' · '));
   const notes = new Set(known.flatMap(({ note }) => note ?? []));
+  const limits = known.flatMap(({ limits }) => limits ?? []);
   const links = new Map(
     known.flatMap(({ links }) => links).map((link) => [link.href, link])
   );
@@ -109,7 +114,7 @@ function facts(
         }`
     )
     .join('')}
-    ${Array.from(notes, (note) => `<p>${esc(note)}</p>`).join('')}
+    ${Array.from(notes, (note) => `<p>${esc(note)}</p>`).join('')}${before(t, 'p', limits)}
     <div class="dl-links">${Array.from(links.values(), (link) => anchor(t, link, 'link')).join('')}</div></li>`;
 }
 
@@ -206,6 +211,7 @@ export function downloadMain({
   detected,
   architecture,
   options,
+  newDesktops,
 }: DownloadView) {
   const translate = downloadCopy(locale);
   const t: Text = (key) => esc(translate(key));
@@ -230,13 +236,13 @@ export function downloadMain({
 
   return `<main id="main" tabindex="-1" data-detected="${detected}" data-primary="${primary(detected)}" data-device="${device}" data-refine="${esc(JSON.stringify(refined))}">${inline(refineScript)}
   <section class="hero"><div class="wrap dl-top">
-    <div><h1>${t('title')}</h1><p class="lead">${t(syncsEverywhere() ? 'intro' : 'intro_plain')}</p>
+    <div><h1>${t('title')}</h1><p class="lead">${t(syncsEverywhere(newDesktops) ? 'intro' : 'intro_plain')}</p>
       ${Array.from(picks, (platform) => pick(t, options[platform])).join('')}</div>
     ${picture(locale)}
   </div></section>
   ${platforms(t, locale, options)}
   ${
-    NEW_DESKTOP.macos
+    newDesktops.macos
       ? `<div class="wrap dl-last">${cli(t)}${lumenLink(t, locale)}</div>`
       : `<div class="wrap dl-pair dl-last">${lumen(t, locale)}${cli(t)}</div>`
   }

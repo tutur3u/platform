@@ -10,6 +10,7 @@ import { refinePlatform } from '@/lib/download-platform';
 import { useNavigation } from '../../shared/navigation-config';
 import { messages } from './copy';
 import { LUMEN_MAC_URL } from './lumen';
+import { NO_NEW_DESKTOP } from './new-desktop';
 import { refineScript } from './script';
 
 vi.mock('server-only', () => ({}));
@@ -21,6 +22,7 @@ const data = vi.hoisted(() => ({
   desktop: vi.fn(),
   saved: vi.fn(),
   background: vi.fn(),
+  apps: vi.fn(),
 }));
 vi.mock('@opennextjs/cloudflare/cloudflare-context', () => ({
   getCloudflareContext: () => ({ ctx: { waitUntil: data.background } }),
@@ -31,6 +33,7 @@ vi.mock('@/lib/app-release-status.server', () => ({
 vi.mock('@/lib/mobile-store-listings.server', () => ({
   getMobileStoreListings: data.mobile,
 }));
+vi.mock('./new-desktop.server', () => ({ getNewDesktops: data.apps }));
 vi.mock('@/lib/desktop-downloads.server', () => ({
   getDesktopRelease: data.desktop,
   getSavedDesktopRelease: data.saved,
@@ -60,6 +63,7 @@ const play = 'https://play.google.com/apps/testing/com.tuturuuu.app.mobile';
 
 function publish(release = tag) {
   const build = { version: '0.27.63', build: 1000045, note: null };
+  data.apps.mockResolvedValue(NO_NEW_DESKTOP);
   data.status.mockResolvedValue({ ios: build, android: build, desktop: null });
   data.mobile.mockResolvedValue({
     ios: { store: null, betaUrl: testflight },
@@ -528,6 +532,33 @@ describe('when release data does not arrive in time', () => {
     const { html, hrefs } = await openAfter(1350, 'windows');
     expect(hrefs('main a')).toContain(packageUrl('windows'));
     expect(html).not.toContain(status.ios.version);
+  });
+
+  it('does not keep a Mac visitor waiting once the new app is known', async () => {
+    const { partial } = await withoutMac();
+    const url =
+      'https://tuturuuu.com/desktop/download/9.8.7/Tuturuuu-macos-arm64.dmg';
+    data.saved.mockResolvedValue(partial);
+    data.apps.mockResolvedValue({
+      ...NO_NEW_DESKTOP,
+      macos: {
+        app: 'Tuturuuu',
+        version: '9.8.7',
+        url,
+        size: 1024 * 1024,
+        sha256,
+        minimumOs: '13',
+        limits: ['sign_in'],
+      },
+    });
+    for (const read of [data.status, data.mobile, data.desktop])
+      read.mockReturnValue(never);
+    const { document } = await openAfter(1200, 'macos');
+    expect(
+      document
+        .querySelector('.pick[data-platform=macos] a')
+        ?.getAttribute('href')
+    ).toBe(url);
   });
 
   it('uses the saved packages when the lookup fails', async () => {

@@ -7633,7 +7633,7 @@
       "tool": "Cài đặt bằng"
     },
     "coming_soon": "Sắp ra mắt",
-    "description": "Ứng dụng beta cho điện thoại, máy tính bảng và máy tính. Không gian làm việc luôn được đồng bộ ở mọi nơi.",
+    "description": "Ứng dụng cho điện thoại, máy tính bảng và máy tính.",
     "details": "Phiên bản, mã kiểm tra, cách cài đặt",
     "download": "Tải xuống",
     "download_earlier": "Tải ứng dụng trước đây",
@@ -7652,7 +7652,7 @@
       "mobile": "Điện thoại và máy tính bảng"
     },
     "intro": "Ứng dụng beta cho điện thoại, máy tính bảng và máy tính, luôn đồng bộ với nhau.",
-    "intro_plain": "Ứng dụng beta cho điện thoại, máy tính bảng và máy tính.",
+    "intro_plain": "Ứng dụng cho điện thoại, máy tính bảng và máy tính.",
     "ios": {
       "name": "iPhone và iPad",
       "requirements": "iOS hoặc iPadOS 15 trở lên"
@@ -7685,14 +7685,12 @@
       "intel": "Ứng dụng này không chạy trên máy Mac dùng bộ xử lý Intel. Trên máy đó, hãy dùng Tuturuuu trên trình duyệt.",
       "intel_earlier": "Ứng dụng này không chạy trên máy Mac dùng bộ xử lý Intel. Ứng dụng trước đây cho máy đó nằm trong mục “{details}”.",
       "limits": {
-        "early": "Đây là phiên bản sớm. Hãy giữ một bản sao của các tệp bạn thêm vào.",
-        "lumen_data": "Dữ liệu trong ứng dụng Lumen riêng vẫn ở đó và chưa thể chuyển sang.",
-        "not_encrypted": "Dữ liệu của Lumen trên máy tính của bạn chưa được mã hóa.",
-        "sign_in": "Ứng dụng chưa hỗ trợ đăng nhập. Bạn vẫn dùng được Lumen mà không cần tài khoản.",
-        "updates": "Ứng dụng chưa báo khi có phiên bản mới. Vui lòng xem tại trang này."
+        "lumen_data": "Dữ liệu Lumen của bạn không được mã hóa trong Tuturuuu, giống như trong Lumen hiện nay. Ai mở được các tệp trong tài khoản Mac của bạn đều có thể đọc dữ liệu này.",
+        "sign_in": "Bạn không cần tài khoản. Ứng dụng chưa hỗ trợ đăng nhập."
       },
       "limits_title": "Trước khi cài đặt",
-      "mac_installation": "Mở tệp .dmg rồi kéo {app} vào thư mục Ứng dụng. Ứng dụng được cài bên cạnh các ứng dụng Tuturuuu khác và Lumen, và giữ dữ liệu của riêng mình."
+      "mac_installation": "Mở tệp .dmg rồi kéo {app} vào thư mục Ứng dụng. Ứng dụng tự cập nhật.",
+      "replaces": "Nếu ứng dụng Tuturuuu trước đây đang nằm trong thư mục Ứng dụng, ứng dụng này sẽ thay thế nó."
     },
     "opens_new_tab": "(mở trong thẻ mới)",
     "platforms": "Tất cả nền tảng",

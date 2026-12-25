@@ -33,6 +33,8 @@ main{--pad:clamp(26px,10px + 2.5vw,46px)}
 ${shown}{display:block}
 .pick p{margin-top:12px;font-size:16px;max-width:30em}
 .pick h2.dl-limits{margin-top:18px;font-size:16px;font-weight:800;letter-spacing:0;line-height:1.4}
+.dl-details p.dl-limits{margin-bottom:0;font-weight:700}
+.dl-details ul.dl-limits{margin:0 0 8px;padding-left:20px;list-style:disc}
 .pick ul.dl-limits{display:grid;gap:4px;margin:4px 0 0;padding-left:20px;max-width:32em;font-size:16px;line-height:1.45;list-style:disc}
 /* the picture */
 .dl-art{--t:clamp(30px,3.7vw,52px);--h:clamp(400px,31vw,440px);--in:clamp(24px,2.5vw,36px);padding-top:clamp(26px,4vw,56px)}

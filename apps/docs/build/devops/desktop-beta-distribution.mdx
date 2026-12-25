@@ -37,12 +37,25 @@ platform rules and available and missing card states are covered by
 ### Switching a system to the new desktop app
 
 `NEW_DESKTOP` in `apps/web/src/app/[locale]/(marketing)/download/new-desktop.ts`
-holds one value per system. `null` keeps the download described above. A package
-makes the app in `apps/desktop/app` the main download there. Copy its version, size
-and SHA-256 from the published release, and list every limit that still applies to
-that version. The earlier package stays linked in the details, because
-`verify-download-page.mjs` and existing users need it. The Mac package also turns
-the Lumen card into a small link; `#lumen` and `#lumen-title` keep working.
+holds one value per system. `null` keeps the download described above. Any other
+value makes the app in `apps/desktop/app` the main download there and lists what
+people should know before installing it. List every limit that applies to the
+public version.
+
+- `newest: true`, for the Mac only, reads
+  `https://tuturuuu.com/desktop/download/latest.json`. The page changes a few
+  minutes after that file names a version, without a website release. It goes back
+  when the file says `{"version":null}`. While the file cannot be read, the last
+  answer stays for up to an hour. An unexpected name, processor, file name, size
+  or checksum counts as a failed read.
+- A package holds fixed values. Copy its version, size and SHA-256 from the
+  published release.
+
+The Mac package is for Apple silicon, the Windows and Linux packages for x64.
+The earlier package stays linked in the details, because `verify-download-page.mjs`
+and existing users need it. Both Mac apps are named `Tuturuuu.app`, so the new one
+replaces the earlier one in Applications. The Mac package also turns the Lumen
+card into a small link; `#lumen` and `#lumen-title` keep working.
 
 ## Release workflow
 

@@ -7633,7 +7633,7 @@
       "tool": "Install with"
     },
     "coming_soon": "Coming soon",
-    "description": "Beta apps for your phone, tablet, and computer. Your workspace stays in sync everywhere.",
+    "description": "Apps for your phone, tablet, and computer.",
     "details": "Versions, checksums and install help",
     "download": "Download",
     "download_earlier": "Download the earlier app",
@@ -7652,7 +7652,7 @@
       "mobile": "Phone and tablet"
     },
     "intro": "Beta apps for your phone, tablet and computer, always in sync.",
-    "intro_plain": "Beta apps for your phone, tablet and computer.",
+    "intro_plain": "Apps for your phone, tablet and computer.",
     "ios": {
       "name": "iPhone and iPad",
       "requirements": "iOS or iPadOS 15 or later"
@@ -7685,14 +7685,12 @@
       "intel": "This app doesn’t run on Macs with an Intel processor. Use Tuturuuu in your browser there.",
       "intel_earlier": "This app doesn’t run on Macs with an Intel processor. The earlier app for them is under “{details}”.",
       "limits": {
-        "early": "This is an early version. Keep a copy of files you add.",
-        "lumen_data": "Data from the separate Lumen app stays there and can’t be brought over yet.",
-        "not_encrypted": "Lumen’s data is not encrypted on your computer yet.",
-        "sign_in": "Sign-in isn’t ready yet. Lumen works without an account.",
-        "updates": "The app doesn’t tell you about new versions yet. Please look for them here."
+        "lumen_data": "Your Lumen data is not encrypted in Tuturuuu, just as in Lumen today. Anyone who can open the files of your Mac account can read it.",
+        "sign_in": "You don’t need an account. Sign-in isn’t ready yet."
       },
       "limits_title": "Before you install",
-      "mac_installation": "Open the .dmg and drag {app} into Applications. It installs beside other Tuturuuu apps and Lumen, and keeps its own data."
+      "mac_installation": "Open the .dmg and drag {app} into Applications. The app updates itself.",
+      "replaces": "If the earlier Tuturuuu app is in your Applications folder, this one takes its place."
     },
     "opens_new_tab": "(opens in a new tab)",
     "platforms": "All platforms",

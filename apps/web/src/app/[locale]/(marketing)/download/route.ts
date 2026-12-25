@@ -22,6 +22,8 @@ import {
 import { buildDownloadOptions } from './build-download-options';
 import { downloadCopy } from './copy';
 import { frame } from './document';
+import { type NewDesktops, NO_NEW_DESKTOP } from './new-desktop';
+import { getNewDesktops } from './new-desktop.server';
 import { downloadMain } from './sections';
 
 // A source that cannot be read leaves its rows without a download. The page
@@ -38,6 +40,7 @@ async function settle<T>(read: Promise<T>, fallback: () => T | Promise<T>) {
 type Releases = {
   mobile: MobileStoreListings;
   betaStatus: BetaReleaseStatuses;
+  newDesktops: NewDesktops;
 };
 
 const desktopArguments = ({ betaStatus }: Releases) => {
@@ -89,6 +92,7 @@ async function readReleases(onMac: boolean) {
       android: resolveMobileChannels('android', {}),
     },
     betaStatus: { ios: 'unknown', android: 'unknown', desktop: 'unknown' },
+    newDesktops: NO_NEW_DESKTOP,
   };
   // The packages are chosen by the status the page shows with them, also when
   // a newer one arrives during the read.
@@ -111,6 +115,9 @@ async function readReleases(onMac: boolean) {
         known.mobile = mobile;
       }),
       status,
+      settle(getNewDesktops(), () => known.newDesktops).then((apps) => {
+        known.newDesktops = apps;
+      }),
     ]);
     const desktop = await settle(
       getDesktopRelease(...desktopArguments(known)),
@@ -123,7 +130,8 @@ async function readReleases(onMac: boolean) {
   const answer = await within(reads, WAIT_MS);
   if (answer) return answer;
   const early = await fromSaved();
-  if (!onMac || offersMac(early.desktop)) return early;
+  if (!onMac || early.newDesktops.macos || offersMac(early.desktop))
+    return early;
   // The status alone can name the macOS package, before the lookup ends.
   const mac = status.then(async () => {
     const saved = await fromSaved();
@@ -154,7 +162,7 @@ export async function GET(
     request.headers.get('sec-ch-ua-bitness')
   );
   const releases = readReleases(detected === 'macos');
-  const body = releases.then(({ mobile, betaStatus, desktop }) =>
+  const body = releases.then(({ mobile, betaStatus, newDesktops, desktop }) =>
     downloadMain({
       locale,
       detected,
@@ -164,8 +172,10 @@ export async function GET(
         desktop,
         mobile,
         betaStatus,
-        { detected, architecture }
+        { detected, architecture },
+        newDesktops
       ),
+      newDesktops,
     })
   );
 

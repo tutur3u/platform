@@ -16,6 +16,7 @@ export type DownloadDetails = {
   version: string;
   size?: string;
   note?: string;
+  limits?: string[];
   links: DownloadAction[];
   sha256?: string;
 };
@@ -30,7 +31,7 @@ export type DownloadOption = {
   // Why there is no download, in the list and beside the main button.
   missing?: { label: string; note: string };
   details?: DownloadDetails;
-  // What an early app cannot do yet, beside the main button.
+  // What to know before installing, beside the main button.
   limits?: string[];
   // The app this one replaces. It stays in the details.
   earlier?: { name: string; details: DownloadDetails };
