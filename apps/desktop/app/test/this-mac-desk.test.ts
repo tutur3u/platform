@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {
   chmodSync,
   existsSync,
+  mkdirSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -53,12 +54,15 @@ async function atDesk(t: test.TestContext, mac?: Opened) {
       .map(({ name }) => name)
       .sort();
   const boxes = () => seen.boxes.splice(0).map(({ message }) => message);
+  /** How often the screens loaded since the last look. Then nothing is open. */
+  const loads = () => own()[0]?.seenAtLoad.splice(0).length;
   return {
     ...opened,
     add,
     boxes,
     buttons,
     desk: app.desk(),
+    loads,
     names,
     press,
     shown,
@@ -267,7 +271,7 @@ test('another planner and an earlier copy open from their lists', async (t) => {
 });
 
 test('no entry stays open once another planner or copy is in use', async (t) => {
-  const { add, desk, mac, own, press, thisMac } = await atDesk(t);
+  const { add, desk, loads, mac, own, press, thisMac } = await atDesk(t);
   await add('Monday');
   await thisMac.startNew();
   await add('Second');
@@ -275,8 +279,6 @@ test('no entry stays open once another planner or copy is in use', async (t) => 
   await add('Tuesday');
   const [screens] = own();
   assert.ok(screens);
-  /** A page that loads again has nothing open and nothing to save. */
-  const loads = () => screens.seenAtLoad.splice(0).length;
   loads();
 
   await desk.goBack();
@@ -333,7 +335,7 @@ test('each state of the disk has its page, and nothing changes by itself', async
     assert.deepEqual(snapshot(mac.root), before, name);
   }
 
-  const { add, names, press, title } = await atDesk(t, mac);
+  const { add, loads, names, press, title } = await atDesk(t, mac);
   await press('old-key');
   assert.equal(await title(), 'Get the old key back');
   await press('files');
@@ -343,7 +345,9 @@ test('each state of the disk has its page, and nothing changes by itself', async
   seen.restarts = 0;
   await press('restart');
   assert.equal(seen.restarts, 1);
+  loads();
   await press('new');
+  assert.equal(loads(), 1);
   assert.equal(await title(), '');
   await add('Fresh start');
   assert.deepEqual(names(), ['Fresh start']);
@@ -425,7 +429,7 @@ async function aDamagedMac(t: test.TestContext) {
 
 test('an import that fails leaves the page and the planner from before', async (t) => {
   const { mac, opened, place } = await aDamagedMac(t);
-  const { boxes, buttons, desk, names, press, title } = opened;
+  const { boxes, buttons, desk, loads, names, press, title } = opened;
   assert.equal(await title(), 'Your planner is damaged');
   assert.deepEqual(await buttons(), ['new', 'import', 'time-machine']);
   await press('import');
@@ -447,7 +451,9 @@ test('an import that fails leaves the page and the planner from before', async (
   mac.chain.allow();
   await desk.importCopy();
   await tick();
+  loads();
   await press('import');
+  assert.equal(loads(), 1);
   assert.deepEqual(boxes(), []);
   assert.equal(await title(), '');
   assert.deepEqual(names(), ['From the file']);
@@ -529,7 +535,7 @@ test('the help for Time Machine stays open and can start the app again', async (
 });
 
 test('a deletion that stops halfway says so and goes on later', async (t) => {
-  const { add, boxes, desk, mac, title } = await atDesk(t);
+  const { add, boxes, desk, loads, mac, title } = await atDesk(t);
   await add('Rice');
   const places = join(mac.root, 'places');
   chmodSync(places, 0o500);
@@ -538,10 +544,12 @@ test('a deletion that stops halfway says so and goes on later', async (t) => {
       if (existsSync(join(root, 'places')))
         chmodSync(join(root, 'places'), 0o700);
   });
+  loads();
   seen.button = 1;
   await desk.deleteAll();
   await tick();
   assert.deepEqual(boxes().slice(2), ['Not everything is deleted yet']);
+  assert.equal(loads(), 1);
   // The files that are left keep nobody from starting anew.
   assert.equal(await title(), '');
   assert.equal(existsSync(mac.root), false);
@@ -551,5 +559,36 @@ test('a deletion that stops halfway says so and goes on later', async (t) => {
   chmodSync(join(`${mac.root}.deleting`, 'places'), 0o700);
   await desk.deleteAll();
   assert.equal(existsSync(`${mac.root}.deleting`), false);
+  assert.equal(existsSync(mac.root), false);
+});
+
+test('a deletion that fails leaves the planner and what is open in it', async (t) => {
+  const { add, boxes, desk, loads, mac, names, own } = await atDesk(t);
+  await add('Rice');
+  // What an earlier deletion left is in the way, and can't be removed.
+  const left = join(`${mac.root}.deleting`, 'left');
+  mkdirSync(left, { recursive: true });
+  writeFileSync(join(left, 'file'), '');
+  chmodSync(left, 0o500);
+  t.after(() => existsSync(left) && chmodSync(left, 0o700));
+  const [screens] = own();
+  assert.ok(screens);
+  screens.told.length = 0;
+  loads();
+  seen.button = 1;
+  await desk.deleteAll();
+  await tick();
+  assert.deepEqual(boxes().slice(2), ['That did not work']);
+  assert.equal(loads(), 0);
+  // The page asks again, and can still save into the same planner.
+  assert.ok(screens.told.includes('this-mac:change'));
+  assert.deepEqual(names(), ['Rice']);
+  await add('Salt');
+  assert.deepEqual(names(), ['Rice', 'Salt']);
+
+  chmodSync(left, 0o700);
+  await desk.deleteAll();
+  await tick();
+  assert.equal(loads(), 1);
   assert.equal(existsSync(mac.root), false);
 });

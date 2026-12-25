@@ -297,6 +297,8 @@ export class Desk {
     const all = [t.deleteAgain, t.deleteAgainText, t.deleteAll] as const;
     if (!(await this.#boxes.sure(...all))) return;
     await this.#try(() => this.#options.mac.deleteAll());
+    // It failed. The planner is still there, and so is what is open in it.
+    if (existsSync(this.#options.mac.root)) return this.refresh();
     this.#startAnew();
   }
 
