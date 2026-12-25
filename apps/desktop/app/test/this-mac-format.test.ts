@@ -4,7 +4,14 @@ import { copyFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { examine, openDatabase } from '../src/main/this-mac/database.ts';
+import {
+  type Db,
+  examine,
+  FORMAT,
+  memoryDatabase,
+  meta,
+  openDatabase,
+} from '../src/main/this-mac/database.ts';
 import { exportText } from '../src/main/this-mac/export.ts';
 import { importFile, readExport } from '../src/main/this-mac/import.ts';
 import { aMac, temporary } from './this-mac-help.ts';
@@ -39,6 +46,23 @@ test('a planner of format 1 still opens, with everything in it', (t) => {
       .sort(),
     before.tasks.map(({ fields }) => fields.name).sort()
   );
+});
+
+test('a new planner is made exactly as the example was', (t) => {
+  const path = join(temporary(t), 'mac.db');
+  copyFileSync(example('mac.db'), path);
+  const old = openDatabase(path, key);
+  t.after(() => old.close());
+  const fresh = memoryDatabase();
+  t.after(() => fresh.close());
+  const made = (db: Db) =>
+    db
+      .prepare('SELECT type, name, sql FROM sqlite_schema ORDER BY type, name')
+      .all();
+  // Another form needs a higher format, a way from this one and a review.
+  assert.equal(FORMAT, 1);
+  assert.equal(meta(old, 'format'), '1');
+  assert.deepEqual(made(fresh), made(old));
 });
 
 test('an export of format 1 still comes back whole', async (t) => {

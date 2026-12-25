@@ -19,6 +19,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import Database from 'better-sqlite3-multiple-ciphers';
 import {
   DATABASE_MISSING,
   type EngineOptions,
@@ -585,6 +586,22 @@ test(
     );
     assert.equal(status, 200, JSON.stringify(value));
     await again.stop();
+  }
+);
+
+test(
+  'real engine: its data has the format that was reviewed',
+  withReal,
+  async (t) => {
+    const folder = aFolder(t);
+    const engine = await anEngine(t, { folder, program: REAL_ENGINE ?? '' });
+    await engine.ready;
+    await engine.stop();
+    const db = new Database(join(folder, 'data/lumen.db'), { readonly: true });
+    t.after(() => db.close());
+    // An app with an older engine can't open a higher one. So a change needs a
+    // review of the way there and back before this number follows it.
+    assert.equal(db.pragma('user_version', { simple: true }), 23);
   }
 );
 
