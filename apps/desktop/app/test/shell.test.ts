@@ -62,6 +62,13 @@ test('About names the channel and Lumen, whose version is the one packed', () =>
   assert.equal(about('en', 'Tuturuuu (Nightly)', false), 'Channel: Nightly');
 });
 
+test('the Lumen packed notices when its database is lost', () => {
+  const { version } = readJson('../packaging/engine.json');
+  // An older one begins empty without a word, and the app can't tell.
+  const order = version.localeCompare('0.7.1', 'en', { numeric: true });
+  assert.ok(order >= 0, `Lumen ${version} is older than 0.7.1`);
+});
+
 test('the Go menu opens each app, also those not in the bar, and each history action', () => {
   const calls: string[] = [];
   const actions: MenuActions = {
