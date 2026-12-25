@@ -3,6 +3,8 @@ import type { Question } from './lumen.ts';
 export type Language = 'en' | 'vi';
 /** Why Lumen is not showing. Fixed codes: no path, link or text of a person. */
 export type Failure =
+  /** Not a fault: the person's data is still in the separate Lumen app. */
+  | 'apart'
   | 'refused'
   | 'unprotected'
   | 'not-started'
@@ -18,6 +20,7 @@ type Text = {
   failures: Record<Failure, Words>;
   again: string;
   samples: string;
+  empty: string;
   typed: Words;
   working: Words;
   both: Words;
@@ -31,6 +34,10 @@ const en: Text = {
     body: 'Lumen is now part of Tuturuuu. The first time can take a minute.',
   },
   failures: {
+    apart: {
+      title: 'Your data from the Lumen app isn’t here yet',
+      body: 'This Mac also has the separate Lumen app with your data. We’re preparing an update of Tuturuuu that can copy it here, but only while Lumen in Tuturuuu is still empty. Until then, please keep using the Lumen app. If you start here now, your data stays safe in the Lumen app, but the two can’t be joined later.',
+    },
     refused: {
       title: 'Only samples for now',
       body: 'Tuturuuu was started in an unusual way that could let another program read along. So Lumen shows made-up samples only, which it loads from the internet, and everything in it is deleted when you close it. To use your own files, quit Tuturuuu and open it as you normally do. If this page comes back, move Tuturuuu to the Applications folder and open it there from the Finder.',
@@ -54,6 +61,7 @@ const en: Text = {
   },
   again: 'Try again',
   samples: 'Open samples',
+  empty: 'Start empty anyway',
   typed: {
     title: 'Some text in Lumen is not saved yet.',
     body: 'Leaving now loses it.',
@@ -76,6 +84,10 @@ const vi: Text = {
     body: 'Lumen giờ là một phần của Tuturuuu. Lần đầu có thể mất một phút.',
   },
   failures: {
+    apart: {
+      title: 'Dữ liệu của bạn trong ứng dụng Lumen chưa có ở đây',
+      body: 'Máy Mac này còn có ứng dụng Lumen riêng chứa dữ liệu của bạn. Chúng tôi đang chuẩn bị một bản cập nhật Tuturuuu có thể sao chép dữ liệu đó sang đây, nhưng chỉ khi Lumen trong Tuturuuu còn trống. Từ giờ đến lúc đó, hãy tiếp tục dùng ứng dụng Lumen. Nếu bạn bắt đầu ở đây ngay bây giờ, dữ liệu của bạn vẫn an toàn trong ứng dụng Lumen, nhưng sau này không thể gộp hai bên lại.',
+    },
     refused: {
       title: 'Hiện chỉ có dữ liệu mẫu',
       body: 'Tuturuuu được khởi động theo cách khác thường, có thể để chương trình khác đọc được dữ liệu. Vì vậy Lumen chỉ mở dữ liệu mẫu, được tải từ internet, và xóa mọi thứ trong đó khi bạn đóng Lumen. Để dùng tệp của mình, hãy thoát Tuturuuu rồi mở lại như bình thường. Nếu trang này lại xuất hiện, hãy chuyển Tuturuuu vào thư mục Ứng dụng rồi mở từ đó trong Finder.',
@@ -99,6 +111,7 @@ const vi: Text = {
   },
   again: 'Thử lại',
   samples: 'Mở dữ liệu mẫu',
+  empty: 'Vẫn bắt đầu với Lumen trống',
   typed: {
     title: 'Có nội dung trong Lumen chưa được lưu.',
     body: 'Rời đi bây giờ sẽ làm mất nội dung đó.',
@@ -154,7 +167,8 @@ export function messagePage(
 ): string {
   const text = textOf(language);
   const { title, body } = failure ? text.failures[failure] : text.starting;
-  const label = isSamplesOnly(failure) ? text.samples : text.again;
+  const other = failure === 'apart' ? text.empty : text.again;
+  const label = isSamplesOnly(failure) ? text.samples : other;
   const button = failure ? `<button>${label}</button>` : '';
   const page = /^#[0-9a-f]{6}$/i.test(colour) ? colour : '#ffffff';
   const html = `<!doctype html>

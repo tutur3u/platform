@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
   app,
@@ -96,6 +97,8 @@ const STAY = { type: 'question', defaultId: 0, cancelId: 0 } as const;
 
 /** This app's own, never that of a separate Lumen. */
 const lumenFolder = () => join(app.getPath('userData'), 'Lumen');
+/** Where the separate Lumen app keeps its data. It is never opened here. */
+const LUMEN_APART = 'Library/Application Support/Lumen/data/lumen.db';
 
 /** Whether this app has Lumen. Nothing starts before somebody opens it. */
 function prepareLumen(): Lumen | null {
@@ -122,6 +125,8 @@ function prepareLumen(): Lumen | null {
             env: process.env,
           })
         : null,
+    hasDataApart: () =>
+      process.platform === 'darwin' && existsSync(join(homedir(), LUMEN_APART)),
     // Without a window nobody can answer, so the first button counts.
     async ask(question) {
       if (!appWindow) return 0;

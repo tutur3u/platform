@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { WebContentsView } from 'electron';
 import { type Engine, startEngine, throwAway } from './engine.ts';
@@ -24,6 +25,8 @@ export type LumenHost = {
   keychain: boolean;
   /** Null if Lumen may keep data. Any other answer leaves only samples. */
   refused(): Promise<string | null>;
+  /** Whether the separate Lumen app has data on this computer. */
+  hasDataApart?(): boolean;
   /** Opens a link in the person's browser. The window checks the address. */
   openLink(url: string): void;
   /** Shows a question over the window. The answer is the button's number. */
@@ -93,6 +96,12 @@ export function createLumen(host: LumenHost): Lumen {
   let check: { at: number; answer: Promise<string | null> } | null = null;
   /** Inside Lumen's folder, so nothing of it is ever anywhere else. */
   const passingFolder = join(host.folder, 'samples-only');
+  /** The person has read that the data of the separate Lumen stays there. */
+  let mayStartEmpty = false;
+  const isApart = () =>
+    !mayStartEmpty &&
+    !existsSync(join(host.folder, 'data', 'lumen.db')) &&
+    host.hasDataApart?.() === true;
 
   /** Why Lumen may keep no data now. Null only after a clear yes. */
   const reason = async (age = -1): Promise<string | null> => {
@@ -176,7 +185,10 @@ export function createLumen(host: LumenHost): Lumen {
           return passing || !asked || host.askNow(asked) === 1;
         },
         openLink: host.openLink,
-        again: () => void begin(isSamplesOnly(error)),
+        again() {
+          if (error === 'apart') mayStartEmpty = true;
+          void begin(isSamplesOnly(error));
+        },
         lost: () => fail('page'),
       });
     }
@@ -189,6 +201,7 @@ export function createLumen(host: LumenHost): Lumen {
     const refused = passing ? null : await refusal();
     if (state !== 'starting') return;
     if (refused) return become('failed', refused);
+    if (!passing && isApart()) return become('failed', 'apart');
     let mine: Engine;
     try {
       // Left behind if the app was killed. Own files don't have to wait for it.

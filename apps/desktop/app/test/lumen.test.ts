@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { registerHooks } from 'node:module';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -129,6 +135,43 @@ test('without a clear yes there is no engine, and the page says why', async (t) 
     assert.match(url, says);
     assert.match(url, /made-up samples only/);
   }
+});
+
+test(
+  'data in the separate Lumen app is named before an empty start here',
+  noWindows,
+  async (t) => {
+    const { lumen, folder } = aHost(t, { hasDataApart: () => true });
+    await lumen.open();
+    assert.equal(lumen.state, 'failed');
+    assert.equal(lumen.error, 'apart');
+    // Whoever leaves now has started nothing and is told again next time.
+    assert.equal(existsSync(folder), false);
+    await soon();
+    const url = decodeURIComponent(contentsOf().url);
+    assert.match(url, /can’t be joined later/);
+    assert.match(url, /<button>Start empty anyway<\/button>/);
+    again();
+    await becomes(lumen, 'open');
+    assert.ok(isRunning(pidIn(folder)));
+    await lumen.close();
+    await lumen.open();
+    assert.equal(lumen.state, 'open');
+  }
+);
+
+test('nobody is told so with data here, or before the other refusals', async (t) => {
+  const here = aHost(t, { hasDataApart: () => true });
+  mkdirSync(join(here.folder, 'data'), { recursive: true });
+  writeFileSync(join(here.folder, 'data/lumen.db'), '');
+  await here.lumen.open();
+  assert.notEqual(here.lumen.error, 'apart');
+  await here.lumen.close();
+
+  const refused = async () => 'arguments';
+  const { lumen } = aHost(t, { hasDataApart: () => true, refused });
+  await lumen.open();
+  assert.equal(lumen.error, 'refused');
 });
 
 test(
