@@ -26,6 +26,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { DATA_NAME, PRODUCT } from './app-info.mjs';
 import { call } from './lumen-use.mjs';
 import { ANSWERS, lineOf, pressUntilAnswered } from './press-again.mjs';
+import { diskLine, watchCopy } from './watch-copy.mjs';
 
 // Only the two variables together stand for a hosted machine.
 if (
@@ -94,6 +95,11 @@ export function check(name, passed, word = '') {
   if (!passed) failed += 1;
 }
 
+/** A line of fixed words and numbers, made in watch-copy.mjs. */
+function say(line) {
+  console.log(line);
+}
+
 export async function until(seconds, probe, pause = 200) {
   const end = Date.now() + seconds * 1000;
   do {
@@ -148,6 +154,53 @@ export class Started {
       stdio: 'ignore',
       timeout: (seconds + 30) * 1000,
     }).status === 0;
+  /** The same look as `shows`, but beside others: text, "" for none, or null. */
+  #looks = (pattern, seconds) =>
+    new Promise((resolve) => {
+      const words = [`${this.pid}`, 'wait', `${seconds}`, pattern];
+      const look = spawn(hands, words, {
+        killSignal: 'SIGKILL',
+        stdio: ['ignore', 'pipe', 'ignore'],
+        timeout: (seconds + 30) * 1000,
+      });
+      let text = '';
+      look.stdout.setEncoding('utf8').on('data', (more) => {
+        text += more;
+      });
+      look.once('error', () => resolve(null));
+      look.once('close', (code) =>
+        resolve(code === 0 ? text.trim() : code === 1 ? '' : null)
+      );
+    });
+  /** Waits as `shows(SAYS.done, 300)` does, and says what is there meanwhile. */
+  copyEnds(earlier) {
+    const { question } = SAYS;
+    const known = ANSWERS.map((one) => new RegExp(one, 'u'));
+    const isQuestion = (one) => one.test('Copy your data from Lumen?');
+    const others = ANSWERS.filter((_, n) => !isQuestion(known[n])).join('|');
+    const numberOf = (text) => known.findIndex((one) => one.test(text)) + 1;
+    return watchCopy({
+      isDone: async () => Boolean(await this.#looks(SAYS.done, 300)),
+      windows: async () => {
+        const looks = [this.#looks(question, 1), this.#looks(others, 1)];
+        const [asked, other] = await Promise.all(looks);
+        return [asked && true, other && numberOf(other)];
+      },
+      hasHalf: () => halves().length > 0,
+      hasPlace: () => existsSync(join(data, 'copied.json')),
+      state: () =>
+        existsSync(note)
+          ? JSON.parse(readFileSync(note, 'utf8')).state
+          : 'none',
+      isCopying: () => copiers().length > 0,
+      isEngine: () => processesOf(`${engineFile} start --port `).length > 0,
+      isAsking,
+      freeBytes,
+      isUnchanged: () => tracesOf(theirs) === earlier,
+      say,
+      sleep,
+    });
+  }
   press = (pattern) => this.#use('press', pattern);
   menu = (...names) => this.#use('menu', ...names);
   /** Chooses "Copy data from Lumen…" until the app answers with `pattern`. */
@@ -323,9 +376,19 @@ export async function stopUnseen(name, started, isOpening, button) {
   return next;
 }
 
+/** Right before the app looks for space again. */
+export const sayDisk = () =>
+  say(
+    diskLine({
+      type: () => statfsSync(ours).type,
+      isSame: () => statSync(theirs).dev === statSync(ours).dev,
+      freeBytes,
+    })
+  );
+
 /** Waits for the whole copy and compares it with Lumen's own data. */
-export async function finishes(name, started) {
-  const isSaid = started.shows(SAYS.done, 300);
+export async function finishes(name, started, earlier = tracesOf(theirs)) {
+  const isSaid = await started.copyEnds(earlier);
   check(`${name} 1`, isSaid);
   if (!isSaid) throw new Error('The copy did not finish');
   const before = tracesOf(theirs);

@@ -73,6 +73,7 @@ import {
   readsKey,
   result,
   run,
+  sayDisk,
   sayFields,
   SAYS,
   SERVICE,
@@ -357,7 +358,7 @@ async function alone() {
   started = await Started.open();
   check('unused 4', started.asksToCopy('unused 4', SAYS.question));
   check('unused 5', started.agrees());
-  await finishes('copy', started);
+  await finishes('copy', started, before);
   check('copy 10', tracesOf(theirs) === before);
   const earlier = readdirSync(ours).filter((n) => n.startsWith('data.before-'));
   check('copy 11', earlier.length === 1);
@@ -440,8 +441,9 @@ async function full() {
   // With enough space the same page leads to the whole copy.
   begins('room', 600);
   check('room 0', Boolean(await until(30, () => freeBytes() > 1_000_000_000)));
+  sayDisk();
   check('stop 0', started.press('^Try again$') && started.agrees());
-  await finishes('room', started);
+  await finishes('room', started, before);
   check('room 10', tracesOf(theirs) === before);
   const session = await until(30, () => sessionIn(data));
   if (!session) throw new Error('The engine does not answer');

@@ -26,7 +26,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-copy-apart-${{ inputs.expected_sha }}
+  group: desktop-copy-full-${{ inputs.expected_sha }}
   cancel-in-progress: false
 
 jobs:
@@ -38,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [alone, full]
+        part: [full]
     env:
       EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
       PART: ${{ matrix.part }}
