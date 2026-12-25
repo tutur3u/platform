@@ -15,7 +15,7 @@ import { createBring } from '../src/main/takeover/bring.ts';
 import type { Takeover } from '../src/main/takeover/takeover.ts';
 import { type FakeContents, own, seen, session } from './fake-electron.ts';
 import { aFolder, aProgram, isRunning } from './lumen-help.ts';
-import { aHome, aLumen, aTakeover, valueIn } from './takeover-help.ts';
+import { aHome, aLumen, aNote, aTakeover, valueIn } from './takeover-help.ts';
 
 const fake = new URL('./fake-electron.ts', import.meta.url).href;
 registerHooks({
@@ -957,6 +957,51 @@ test(
       valueIn(join(folder, 'data'), 'SELECT count(*) FROM records'),
       3
     );
+  }
+);
+
+test(
+  'a click in Lumen leaves samples open while this app keeps no data',
+  onAMac,
+  async (t) => {
+    for (const why of ['arguments', 'signature']) {
+      const home = aHome(t);
+      aLumen(home);
+      const { takeover, folder, asked } = aTakeover(home);
+      const { lumen, checks } = aHost(t, { takeover, folder });
+      checks.why = why;
+      let chosen = 0;
+      const shown: Promise<void>[] = [];
+      const bring = createBring({
+        lumen,
+        takeover,
+        refused: async () => checks.why,
+        chosen: () => (chosen += 1),
+        show: () => shown.push(lumen.open()),
+      });
+      const result = aNote(home);
+      assert.equal(takeover.isExpected, true);
+      await bring('click');
+      await Promise.all(shown);
+      assert.equal(lumen.error, 'refused');
+      await soon();
+      again();
+      await becomes(lumen, 'open');
+      const contents = contentsOf();
+
+      await bring('click');
+      await bring('click');
+      assert.equal(lumen.state, 'open');
+      assert.equal(contentsOf(), contents);
+      assert.equal(contents.destroyed, false);
+      assert.equal(shown.length, 1);
+      assert.equal(chosen, 0);
+      assert.equal(asked.length, 0);
+      // The click counts at the next ordinary start.
+      assert.equal(existsSync(result), false);
+      assert.equal(takeover.isExpected, true);
+      await lumen.close();
+    }
   }
 );
 

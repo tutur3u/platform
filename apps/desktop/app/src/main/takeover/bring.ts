@@ -35,9 +35,12 @@ export function createBring(host: BringHost) {
     try {
       // A page that says why Lumen is not open has to come back as well.
       const wasThere = lumen.state === 'open' || lumen.state === 'failed';
-      // Lumen's own page says what is wrong, but only to somebody who asked.
-      if (!isExpected && (await host.refused()) !== null) {
-        if (from === 'menu') host.show();
+      // Lumen's own page says what is wrong, but only to somebody who asked. A
+      // click in Lumen stays open for the next start, so it says that only once,
+      // and never closes the samples that are open instead.
+      if ((await host.refused()) !== null) {
+        const isNews = isExpected && lumen.state === 'closed';
+        if (from === 'menu' || isNews) host.show();
         return;
       }
       if (!(await close())) return;
