@@ -857,6 +857,7 @@ test(
     // Lumen itself goes by other names, and would begin anew without a word.
     writeFileSync(join(data, 'logs.db'), 'x');
     const { lumen } = aHost(t, { takeover, folder });
+    noChoices(t);
     answer.button = 0;
     await lumen.open();
     assert.equal(lumen.state, 'failed');
@@ -879,6 +880,7 @@ test(
     assert.equal(lumen.state, 'open');
     assert.equal(asked.length, 3);
     assert.equal(readFileSync(join(data, 'logs.db'), 'utf8'), 'x');
+    assert.deepEqual(choices.asked, []);
   }
 );
 
@@ -970,6 +972,7 @@ test(
       const { takeover, folder, asked } = aTakeover(home);
       const { lumen, checks } = aHost(t, { takeover, folder });
       checks.why = why;
+      noChoices(t);
       let chosen = 0;
       const shown: Promise<void>[] = [];
       const bring = createBring({
@@ -1000,6 +1003,7 @@ test(
       // The click counts at the next ordinary start.
       assert.equal(existsSync(result), false);
       assert.equal(takeover.isExpected, true);
+      assert.deepEqual(choices.asked, []);
       await lumen.close();
     }
   }
