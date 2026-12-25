@@ -26,6 +26,11 @@ const POLL_MS = 100;
 const ANSWER_LIMIT_MS = 30_000;
 /** The guardian ends the engine by force after 2.5 seconds. */
 const STOP_LIMIT_MS = 4_500;
+/**
+ * What the engine ends with when a folder that was used has lost its database.
+ * Lumen 0.7.1 is the first to say it; an older one begins with an empty one.
+ */
+export const DATABASE_MISSING = 74;
 
 export type Session = {
   origin: string;
@@ -36,8 +41,8 @@ export type Session = {
 export type Engine = {
   /** Resolves once the engine answers. Rejects if it ends before. */
   ready: Promise<Session>;
-  /** Resolves when the engine is gone, whatever the reason. */
-  gone: Promise<void>;
+  /** The code it ended with, whatever the reason. Null if there is none. */
+  gone: Promise<number | null>;
   /** Ends the engine and everything it started, and a passing folder too. */
   stop(): Promise<void>;
 };
@@ -314,9 +319,9 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   });
   guardian.stdin.on('error', () => {});
   const ended = new AbortController();
-  const gone = new Promise<void>((resolve) => {
-    guardian.once('error', () => resolve());
-    guardian.once('exit', () => resolve());
+  const gone = new Promise<number | null>((resolve) => {
+    guardian.once('error', () => resolve(null));
+    guardian.once('exit', (code) => resolve(code));
   });
   void gone.then(() => {
     ended.abort();

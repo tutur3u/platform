@@ -14,6 +14,8 @@ const [engine, port, log] = process.argv.slice(2);
 const isWindows = process.platform === 'win32';
 /** The engine gets this long to close its database. */
 const PATIENCE_MS = 2_500;
+/** The engine ends with this when its database is lost. The app says so. */
+const DATABASE_MISSING = 74;
 
 // This one made the engine's program run a file. The engine must not get it.
 const { BUN_BE_BUN: _, ...env } = process.env;
@@ -58,9 +60,10 @@ process.on('SIGTERM', stop).on('SIGINT', stop);
 process.stdout.on('error', stop);
 service.once('spawn', () => process.stdout.write(`${service.pid}\n`));
 service.once('error', () => process.exit(1));
-service.once('exit', () => {
+service.once('exit', (code) => {
   // What the engine started may outlive it. On Windows its tree is gone by now
   // if we ended it, and the system ends the rest together with this program.
   if (!isWindows) end('SIGKILL');
-  process.exit(closing ? 0 : 1);
+  if (closing) process.exit(0);
+  process.exit(code === DATABASE_MISSING ? code : 1);
 });

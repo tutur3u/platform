@@ -458,6 +458,37 @@ test('an engine that does not start is said', noWindows, async (t) => {
   assert.equal(lumen.error, 'not-started');
 });
 
+test('a lost database is said as what it is', noWindows, async (t) => {
+  for (const [language, title, inPlace] of [
+    ['en', /database is missing or empty/, /still in place/],
+    ['vi', /Không tìm thấy cơ sở dữ liệu/, /vẫn ở nguyên chỗ cũ/],
+  ] as const) {
+    const { lumen } = aHost(t, {
+      language,
+      engine: aProgram(t, 'process.exit(74)'),
+    });
+    await lumen.open();
+    assert.equal(lumen.state, 'failed');
+    assert.equal(lumen.error, 'no-database');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const said = decodeURIComponent(contentsOf().url);
+    assert.match(said, title);
+    assert.doesNotMatch(said, inPlace);
+    await lumen.close();
+  }
+});
+
+test('a failed start waits for the reason', noWindows, async (t) => {
+  const engine = join(aFolder(t), 'lumen');
+  // Its output ends without a number, and the program itself only later.
+  writeFileSync(engine, '#!/bin/sh\nexec >&-\nsleep 1\nexit 74\n');
+  chmodSync(engine, 0o700);
+  const { lumen } = aHost(t, { engine });
+  await lumen.open();
+  assert.equal(lumen.state, 'failed');
+  assert.equal(lumen.error, 'no-database');
+});
+
 test('closing during the start leaves nothing', noWindows, async (t) => {
   const { lumen, folder } = aHost(t);
   const opening = lumen.open();

@@ -7,6 +7,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -19,6 +20,7 @@ import test from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import {
+  DATABASE_MISSING,
   type EngineOptions,
   endLeftOver,
   isLeftOut,
@@ -30,6 +32,7 @@ import {
 import {
   aFolder,
   aProgram,
+  isOlder,
   isRunning,
   REAL_ENGINE,
   until,
@@ -498,6 +501,54 @@ test(
     assert.equal(isRunning(left), false);
     assert.notEqual(pidIn(folder), left);
     await second.stop();
+  }
+);
+
+test('the code of a lost database comes through', noWindows, async (t) => {
+  for (const code of [DATABASE_MISSING, 1, 3]) {
+    const engine = await anEngine(t, {
+      folder: aFolder(t),
+      program: aProgram(t, `process.exit(${code})`),
+    });
+    await assert.rejects(engine.ready);
+    assert.equal(await engine.gone, code === DATABASE_MISSING ? code : 1);
+  }
+});
+
+test(
+  'real engine: without its database it refuses, and with it all is there',
+  withReal,
+  async (t) => {
+    const program = REAL_ENGINE ?? '';
+    const folder = aFolder(t);
+    if (isOlder(program, '0.7.1'))
+      return t.skip('This Lumen does not notice a lost database');
+
+    const start = () => anEngine(t, { folder, program });
+    const first = await start();
+    const { value: made } = await ask(await first.ready, 'collections', {
+      name: 'Made up',
+      fields: [{ key: 'title', label: 'Title', type: 'text' }],
+    });
+    assert.ok(made.id, JSON.stringify(made));
+    await first.stop();
+
+    const database = join(folder, 'data/lumen.db');
+    renameSync(database, join(folder, 'elsewhere.db'));
+    const lost = await start();
+    await assert.rejects(lost.ready);
+    assert.equal(await lost.gone, DATABASE_MISSING);
+    // A new empty one would look as if nothing had ever been written.
+    assert.equal(existsSync(database), false);
+
+    renameSync(join(folder, 'elsewhere.db'), database);
+    const again = await start();
+    const { status, value } = await ask(
+      await again.ready,
+      `collections/${made.id}/records`
+    );
+    assert.equal(status, 200, JSON.stringify(value));
+    await again.stop();
   }
 );
 

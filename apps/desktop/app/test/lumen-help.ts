@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import {
   chmodSync,
   copyFileSync,
@@ -13,6 +15,22 @@ import { fileURLToPath } from 'node:url';
 
 /** The real program, if the caller names one. Every entry is made up. */
 export const REAL_ENGINE = process.env.LUMEN_ENGINE;
+
+/** Whether this program of Lumen is from before a version. */
+export function isOlder(program: string, than: string): boolean {
+  const folder = mkdtempSync(join(tmpdir(), 'lumen-version-'));
+  try {
+    const { stdout, stderr } = spawnSync(program, ['--version'], {
+      encoding: 'utf8',
+      env: { HOME: folder, LUMEN_HOME: folder, LUMEN_KEYCHAIN: 'off' },
+    });
+    const version = /\d+\.\d+\.\d+/.exec(stdout ?? '')?.[0];
+    assert.ok(version, `The program names no version: ${stderr}`);
+    return version.localeCompare(than, 'en', { numeric: true }) < 0;
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
 
 const GUARDIAN = fileURLToPath(
   new URL('../engine/guardian.cjs', import.meta.url)

@@ -1,7 +1,12 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { WebContentsView } from 'electron';
-import { type Engine, startEngine, throwAway } from './engine.ts';
+import {
+  DATABASE_MISSING,
+  type Engine,
+  startEngine,
+  throwAway,
+} from './engine.ts';
 import {
   type Failure,
   isSamplesOnly,
@@ -218,11 +223,14 @@ export function createLumen(host: LumenHost): Lumen {
     // Somebody closed Lumen before there was anything to stop.
     if (state !== 'starting') return mine.stop();
     engine = mine;
-    void mine.gone.then(() => {
-      if (engine === mine)
-        fail(state === 'starting' ? 'not-started' : 'stopped');
+    void mine.gone.then((code) => {
+      if (engine !== mine) return;
+      if (code === DATABASE_MISSING) return fail('no-database');
+      fail(state === 'starting' ? 'not-started' : 'stopped');
     });
     const session = await mine.ready.catch(() => null);
+    // A failed start ends the engine, and only its end says why.
+    if (!session) await mine.gone;
     if (engine !== mine) return;
     if (!session) return fail('not-started');
     const late = passing ? null : await refusal();

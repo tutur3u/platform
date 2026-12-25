@@ -4,7 +4,13 @@ export type Language = 'en' | 'vi';
 /** Why Lumen is not showing. Fixed codes: no path, link or text of a person. */
 export type Failure =
   /** Not a fault: the person's data is still in the separate Lumen app. */
-  'apart' | 'refused' | 'unprotected' | 'not-started' | 'stopped' | 'page';
+  | 'apart'
+  | 'refused'
+  | 'unprotected'
+  | 'not-started'
+  | 'no-database'
+  | 'stopped'
+  | 'page';
 /** Lumen may keep nothing here, so it offers samples in a passing folder. */
 export const isSamplesOnly = (failure: Failure | null): boolean =>
   failure === 'refused' || failure === 'unprotected';
@@ -44,6 +50,11 @@ const en: Text = {
     'not-started': {
       title: 'Lumen could not start',
       body: 'Your data is still in place.',
+    },
+    // Never that the data is in place: this is said because it isn't.
+    'no-database': {
+      title: 'Lumen’s database is missing or empty',
+      body: 'Nothing was opened or changed. The database is the file “lumen.db” in “Lumen/data”, inside Tuturuuu’s own data folder. If you still have that very file, put it back, leave “lumen.db-wal” and “lumen.db-shm” where they are, and try again. To use an older copy, for example from the folder “backups” beside it, first move “lumen.db-wal” and “lumen.db-shm” out of the folder if they are there. Don’t delete them, they can hold the last saves. Then put the older copy there and name it “lumen.db”. To begin anew, close Tuturuuu and move the whole folder “Lumen/data” somewhere else. Don’t delete it.',
     },
     stopped: {
       title: 'Lumen stopped unexpectedly',
@@ -94,6 +105,10 @@ const vi: Text = {
     'not-started': {
       title: 'Không mở được Lumen',
       body: 'Dữ liệu của bạn vẫn ở nguyên chỗ cũ.',
+    },
+    'no-database': {
+      title: 'Không tìm thấy cơ sở dữ liệu của Lumen, hoặc tệp trống',
+      body: 'Chưa có gì được mở hay thay đổi. Cơ sở dữ liệu là tệp “lumen.db” trong “Lumen/data”, nằm trong thư mục dữ liệu riêng của Tuturuuu. Nếu vẫn còn đúng tệp đó, hãy đưa tệp về chỗ cũ, để nguyên “lumen.db-wal” và “lumen.db-shm”, rồi thử lại. Nếu muốn dùng một bản cũ hơn, chẳng hạn trong thư mục “backups” bên cạnh, trước hết hãy chuyển “lumen.db-wal” và “lumen.db-shm” ra khỏi thư mục này nếu có. Đừng xóa chúng, vì chúng có thể chứa những lần lưu cuối. Sau đó hãy đặt bản cũ hơn vào đây với tên “lumen.db”. Nếu muốn bắt đầu lại từ đầu, hãy đóng Tuturuuu rồi chuyển cả thư mục “Lumen/data” đi nơi khác. Đừng xóa thư mục đó.',
     },
     stopped: {
       title: 'Lumen đã dừng đột ngột',
