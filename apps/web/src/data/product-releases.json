@@ -9,10 +9,11 @@
       "publishedAt": "2026-12-24T11:07:03Z",
       "notes": {
         "en": [
+          "In the Mac app, saving a TAR file doesn't work in this version or in earlier ones. You get an empty file, and if you save over an older file, that one is lost. Please don't use \"Files and their text\" there, and don't delete \"Unused original files\" because you used \"Export first\". If you saved a TAR file with the Mac app before, check whether it's empty. In a browser, give a TAR file a new name, and check that everything is in it before you delete anything. We'll repair this in 0.7.1.",
           "When something is unclear, a cloud model can show a card with up to four short questions to click or fill in. Leave one empty and it decides.",
-          "Type @ in the chat to add a record, a dataset or an earlier chat to your question. A line above the box says who gets the messages of an earlier chat.",
           "Choose “Stays on this Mac” for a project, and Lumen uses only models on this computer for it. That also stops what is still on its way. What was already sent cannot be taken back. Programs you connected to Lumen yourself, such as Claude or Codex, can still read the project and may send it on.",
           "If you use LM Link in LM Studio, turn it off in LM Studio while you use projects that stay on this Mac. Otherwise a linked computer may answer, and your text is sent to it.",
+          "Type @ in the chat to add a record, a dataset or an earlier chat to your question. A line above the box says who gets the messages of an earlier chat.",
           "Lumen reads emails (.eml) as well, also in folders you have already connected: who wrote to whom, when, about what, and the text. Attachments are only named.",
           "Lumen now also reads OpenDocument, RTF and EPUB files. It reads those in folders you have already connected, too.",
           "Your AI keys, models and limits now count in every project. A project that had its own keeps them. If Lumen cannot tell which ones you mean, it asks.",
@@ -37,10 +38,11 @@
           "On Windows, Lumen may refuse to start while another program is using one of its small files. Starting Lumen again helps."
         ],
         "vi": [
+          "Trong ứng dụng Mac, việc lưu tệp TAR không hoạt động ở bản này và các bản trước. Bạn chỉ nhận được một tệp trống, và nếu lưu đè lên tệp cũ, tệp cũ đó sẽ mất. Vui lòng không dùng \"Tệp và nội dung của chúng\" ở đó, và đừng xóa \"Tệp gốc không còn dùng\" chỉ vì bạn đã dùng \"Xuất trước\". Nếu trước đây bạn đã lưu tệp TAR bằng ứng dụng Mac, hãy kiểm tra xem tệp đó có trống không. Trong trình duyệt, hãy đặt tên mới cho tệp TAR và kiểm tra xem đã đủ mọi thứ chưa trước khi xóa bất cứ thứ gì. Chúng tôi sẽ sửa lỗi này trong bản 0.7.1.",
           "Khi có điều chưa rõ, mô hình đám mây có thể đưa ra một thẻ với tối đa bốn câu hỏi ngắn để chọn hoặc điền. Câu nào bỏ trống thì mô hình tự quyết định.",
-          "Gõ @ trong khung trò chuyện để thêm một bản ghi, một bộ dữ liệu hoặc một cuộc trò chuyện trước vào câu hỏi. Dòng phía trên khung cho biết ai nhận tin nhắn của cuộc trò chuyện đó.",
           "Chọn “Chỉ trên máy Mac này” cho một dự án thì Lumen chỉ dùng mô hình trên máy này cho dự án đó. Lumen cũng dừng những gì đang được gửi đi. Phần đã gửi thì không lấy lại được. Các chương trình bạn tự kết nối với Lumen, như Claude hoặc Codex, vẫn có thể đọc dự án và có thể gửi dữ liệu đi.",
           "Nếu bạn dùng LM Link trong LM Studio, hãy tắt tính năng này trong LM Studio khi dùng các dự án được đặt là “Chỉ trên máy Mac này”. Nếu không, một máy tính đã liên kết có thể trả lời thay, và nội dung của bạn sẽ được gửi tới máy đó.",
+          "Gõ @ trong khung trò chuyện để thêm một bản ghi, một bộ dữ liệu hoặc một cuộc trò chuyện trước vào câu hỏi. Dòng phía trên khung cho biết ai nhận tin nhắn của cuộc trò chuyện đó.",
           "Lumen cũng đọc được email (.eml), kể cả trong các thư mục bạn đã kết nối: ai viết cho ai, khi nào, về việc gì và nội dung thư. Tệp đính kèm chỉ được ghi tên.",
           "Lumen nay đọc được cả tệp OpenDocument, RTF và EPUB, kể cả tệp trong các thư mục bạn đã kết nối.",
           "Khóa AI, mô hình và giới hạn của bạn nay áp dụng cho mọi dự án. Dự án đã có cài đặt riêng vẫn giữ cài đặt đó. Nếu không biết bạn muốn dùng cài đặt nào, Lumen sẽ hỏi.",
