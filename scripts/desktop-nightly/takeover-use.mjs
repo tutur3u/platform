@@ -25,6 +25,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DATA_NAME, PRODUCT } from './app-info.mjs';
 import { call } from './lumen-use.mjs';
+import { ANSWERS, lineOf, pressUntilAnswered } from './press-again.mjs';
 
 // Only the two variables together stand for a hosted machine.
 if (
@@ -58,6 +59,7 @@ const engineFile = join(app, 'Contents/Resources/lumen/lumen');
 export const hands = join(folder, 'hands');
 export const note = join(ours, 'takeover.json');
 export const MINUTES = 35;
+const COPY_ENTRY = 'Copy data from Lumen…';
 const LIMITS = { encoding: 'utf8', killSignal: 'SIGKILL', timeout: 90_000 };
 export const SAYS = {
   question: '^Copy your data from Lumen\\?$',
@@ -122,6 +124,7 @@ export const isAsking = () => works('pgrep', '-x', 'SecurityAgent');
 export class Started {
   constructor(pid) {
     this.pid = pid;
+    this.since = Date.now();
   }
   static async find(seconds) {
     const pid = await until(seconds, () => processesOf(program)[0]);
@@ -147,6 +150,37 @@ export class Started {
     }).status === 0;
   press = (pattern) => this.#use('press', pattern);
   menu = (...names) => this.#use('menu', ...names);
+  /** Chooses "Copy data from Lumen…" until the app answers with `pattern`. */
+  asksToCopy(name, pattern) {
+    const noted = () => (existsSync(note) ? readFileSync(note, 'utf8') : null);
+    const before = noted();
+    const says = (seconds, ...words) =>
+      spawnSync(hands, [`${this.pid}`, ...words], {
+        ...LIMITS,
+        timeout: (seconds + 30) * 1000,
+      });
+    const answer = pressUntilAnswered({
+      since: this.since,
+      wanted: new RegExp(pattern, 'u'),
+      press() {
+        const { status, stdout } = says(60, 'menu', 'File', COPY_ENTRY);
+        if (status === 0) return 'pressed';
+        return stdout?.trim() === 'cannot be chosen' ? 'refused' : 'missing';
+      },
+      look(seconds) {
+        const all = ANSWERS.join('|');
+        const { status, stdout } = says(seconds, 'wait', `${seconds}`, all);
+        return status === 0 ? stdout.trim() : null;
+      },
+      state: () => {
+        const isSame = processesOf(program).join() === `${this.pid}`;
+        if (!isSame || noted() !== before) return 'changed';
+        return halves().length > 0 ? 'begun' : 'free';
+      },
+    });
+    console.log(lineOf(name, answer));
+    return answer.isShown;
+  }
   /** macOS checks the whole app before the question comes. */
   agrees = () => this.shows(SAYS.question, 60) && this.press('^Copy$');
   /** Ends the app at once, and waits for everything that belongs to it. */

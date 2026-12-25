@@ -75,6 +75,7 @@ test('the copy is checked by hand, read-only and without credentials', async () 
   assert.deepEqual(script.match(/console\.[^;]+;/gu), [
     'console.log(`PART ${name} ${seconds}`);',
     "console.log(`${passed ? 'PASS' : 'FAIL'} ${name}${more}`);",
+    'console.log(lineOf(name, answer));',
     "console.log(`FIELDS ${name} ${kinds.sort().join(' ')}`);",
   ]);
 });

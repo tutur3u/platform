@@ -117,7 +117,7 @@ async function bothHaveData() {
   await started.quit();
   const chosen = tracesOf(data);
   started = await Started.open();
-  check('both 6', started.menu('File', 'Copy data from Lumen…'));
+  check('both 6', started.asksToCopy('both 6', SAYS.hasOwn));
   check('both 7', started.shows(SAYS.hasOwn, 60) && started.press('^OK$'));
   check('both 8', tracesOf(data) === chosen);
 
@@ -167,7 +167,7 @@ async function removesLater(slot, keys) {
   check('waits 1', waiting() === 1, `${first.status}`);
   check('waits 2', keysThere() !== keys);
   const started = await Started.open();
-  check('waits 3', started.menu('File', 'Copy data from Lumen…'));
+  check('waits 3', started.asksToCopy('waits 3', SAYS.removing));
   check('waits 4', started.shows(SAYS.removing, 60) && started.press('^OK$'));
   check('waits 5', started.menu('Go', 'Lumen'));
   check('waits 6', started.shows(SAYS.left, 60));
@@ -253,8 +253,10 @@ async function alone() {
 
   begins('stop', 420);
   // The app ends during the copy, as in a power cut.
-  const isChosen = started.menu('File', 'Copy data from Lumen…');
-  check('stop 0', isChosen && started.agrees());
+  check(
+    'stop 0',
+    started.asksToCopy('stop 0', SAYS.question) && started.agrees()
+  );
   await stopHalfway('stop', started);
 
   begins('cancel', 300);
@@ -328,7 +330,7 @@ async function alone() {
   // The app ends when the copy has its place: the folder with the key is back.
   let mine = tracesOf(data);
   started = await Started.open();
-  check('key 4', started.menu('File', 'Copy data from Lumen…'));
+  check('key 4', started.asksToCopy('key 4', SAYS.question));
   check('key 5', started.agrees());
   check('key 6', Boolean(await until(300, isPlaced, 5)));
   process.kill(started.pid, 'SIGKILL');
@@ -353,7 +355,7 @@ async function alone() {
   begins('copy', 600);
   mine = tracesOf(data);
   started = await Started.open();
-  check('unused 4', started.menu('File', 'Copy data from Lumen…'));
+  check('unused 4', started.asksToCopy('unused 4', SAYS.question));
   check('unused 5', started.agrees());
   await finishes('copy', started);
   check('copy 10', tracesOf(theirs) === before);
@@ -428,7 +430,7 @@ async function full() {
   // The menu asks again.
   begins('full', 1200);
   check('full 1', fillDisk());
-  check('full 2', started.menu('File', 'Copy data from Lumen…'));
+  check('full 2', started.asksToCopy('full 2', SAYS.question));
   check('full 3', started.agrees());
   check('full 4', started.shows(SAYS.full, 30));
   emptyDisk();
