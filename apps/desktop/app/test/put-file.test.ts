@@ -102,6 +102,11 @@ for (const [disk, use] of DISKS) {
             const download = both[which];
             assert.ok(download);
             await end(download, `download ${which}`);
+            // On a busy Mac the copy to another disk takes longer than that.
+            const name = which === order[0] ? 'report.csv' : 'report 2.csv';
+            const last = Date.now() + 10_000;
+            while (files()[name] !== `download ${which}` && Date.now() < last)
+              await sleep(5);
           }
           await allGone(kept);
           assert.deepEqual(files(), {

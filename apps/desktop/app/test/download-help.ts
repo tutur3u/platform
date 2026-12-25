@@ -53,7 +53,9 @@ export class FakeDownload extends EventEmitter {
 
 /** Waits until the private folders of all downloads are gone. */
 export async function allGone(folder: string): Promise<void> {
-  for (let turn = 0; turn < 400; turn++) {
+  // The copy to another disk starts programs of macOS, which can take seconds.
+  const last = Date.now() + 10_000;
+  while (Date.now() < last) {
     const held = join(folder, 'Unsaved downloads');
     if (!existsSync(held) || !readdirSync(held).length) return;
     await sleep(5);
