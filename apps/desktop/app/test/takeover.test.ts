@@ -338,14 +338,14 @@ test('the words about a lost database keep an older copy whole', () => {
   for (const [language, stays, goes, kept] of [
     [
       'en',
-      /that very file, put it back and leave “lumen\.db-wal” and “lumen\.db-shm”/,
-      /older copy.*first move “lumen\.db-wal” and “lumen\.db-shm” out/,
+      /that very file, put it back, leave “lumen\.db-wal” and “lumen\.db-shm”/,
+      /older copy.*first move “lumen\.db-wal” and “lumen\.db-shm” out of “Lumen\/data”/,
       /Don’t delete them/,
     ],
     [
       'vi',
       /đúng tệp đó.*để nguyên “lumen\.db-wal” và “lumen\.db-shm”/,
-      /bản cũ hơn.*trước hết hãy chuyển “lumen\.db-wal” và “lumen\.db-shm” ra/,
+      /bản cũ hơn.*trước hết hãy chuyển “lumen\.db-wal” và “lumen\.db-shm” ra khỏi “Lumen\/data”/,
       /Đừng xóa chúng/,
     ],
   ] as const)

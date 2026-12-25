@@ -1,6 +1,5 @@
-import { DATA_NAME } from '../config.ts';
 import type { CopyFailure } from '../takeover/copy.ts';
-import { copyingWords, failureWords } from '../takeover/text.ts';
+import { copyingWords, DATA, failureWords } from '../takeover/text.ts';
 import type { Question } from './lumen.ts';
 
 export type Language = 'en' | 'vi';
@@ -20,8 +19,6 @@ export const isSamplesOnly = (failure: Failure | null): boolean =>
   failure === 'refused' || failure === 'unprotected';
 
 type Words = { title: string; body: string };
-/** As a person enters it in the Finder, which hides the Library folder. */
-const DATA = `~/Library/Application Support/${DATA_NAME}/Lumen/data`;
 type Text = {
   starting: Words;
   failures: Record<OwnFailure, Words>;
