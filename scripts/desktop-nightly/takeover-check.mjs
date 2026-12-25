@@ -427,12 +427,16 @@ async function alone() {
 
 async function afterClick() {
   const started = await Started.find(120);
+  // The click alone copies nothing: this app says first what it will do.
+  check('ask 1', started.shows(SAYS.question, 60));
+  check('ask 2', started.shows(SAYS.plain));
+  check('ask 3', halves().length === 0 && !existsSync(join(data, 'lumen.db')));
+  check('ask 4', started.press('^Copy$'));
   if (part === 'stop') {
     await stopHalfway('stop', started);
     check('stop 5', !existsSync(join(data, 'lumen.db')));
     return;
   }
-  // Lumen has asked already, so nothing is pressed here.
   await finishes('copy', started);
   const answer = await until(10, () => existsSync(result));
   const { state, records } = answer
