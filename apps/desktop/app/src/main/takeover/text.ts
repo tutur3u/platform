@@ -115,7 +115,7 @@ const en: Text = {
   },
   removing: {
     title: 'An AI key is still being removed',
-    body: 'Lumen in Tuturuuu hasn’t finished removing an AI key from your Mac’s keychain. So nothing was copied or changed. Open Lumen in Tuturuuu and remove that key there once more. Then choose “Copy data from Lumen…” in the File menu again.',
+    body: 'Lumen in Tuturuuu hasn’t finished removing an AI key from your Mac’s keychain. So nothing was copied or changed. Open Lumen in Tuturuuu, find the key marked “Removal not finished” in its settings, and remove it. Then choose “Copy data from Lumen…” in the File menu again.',
   },
   already: (date) => ({
     title: `Your data from ${date} is already here`,
@@ -235,7 +235,7 @@ const vi: Text = {
   },
   removing: {
     title: 'Một khóa AI vẫn chưa được xóa xong',
-    body: 'Lumen trong Tuturuuu chưa xóa xong một khóa AI khỏi chuỗi khóa của máy Mac. Vì vậy không có gì được sao chép hay thay đổi. Hãy mở Lumen trong Tuturuuu và xóa khóa đó một lần nữa. Sau đó chọn lại “Sao chép dữ liệu từ Lumen…” trong menu Tệp.',
+    body: 'Lumen trong Tuturuuu chưa xóa xong một khóa AI khỏi chuỗi khóa của máy Mac. Vì vậy không có gì được sao chép hay thay đổi. Hãy mở Lumen trong Tuturuuu, tìm khóa có ghi “Chưa xóa xong” trong phần Cài đặt, mở menu “…” bên cạnh rồi chọn “Gỡ”. Sau đó chọn lại “Sao chép dữ liệu từ Lumen…” trong menu Tệp.',
   },
   already: (date) => ({
     title: `Dữ liệu của bạn từ ngày ${date} đã có ở đây`,
