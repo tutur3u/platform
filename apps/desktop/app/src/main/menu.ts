@@ -14,6 +14,8 @@ export type MenuActions = {
   /** Nobody has chosen how to start, so nothing leads past the first page. */
   isChoosing: boolean;
   reminds: { get(): boolean; set(on: boolean): void };
+  /** Null until an update is downloaded. */
+  restart: (() => void) | null;
   back(): void;
   forward(): void;
   reload(): void;
@@ -29,6 +31,29 @@ export const aboutText = (
     `${text.channel}: ${channelOf(product) ?? text.stable}`,
     ...(hasLumen ? [`${text.lumen} ${ENGINE_VERSION}`] : []),
   ].join('\n');
+
+/** The usual items of macOS, and above them what an update asks for. */
+const appMenu = (
+  text: Strings,
+  { restart }: MenuActions
+): MenuItemConstructorOptions => ({
+  label: PRODUCT_NAME,
+  role: 'appMenu',
+  ...(restart && {
+    submenu: [
+      { role: 'about' },
+      { label: text.restartToUpdate, click: () => restart() },
+      { type: 'separator' },
+      { role: 'services' },
+      { type: 'separator' },
+      { role: 'hide' },
+      { role: 'hideOthers' },
+      { role: 'unhide' },
+      { type: 'separator' },
+      { role: 'quit' },
+    ],
+  }),
+});
 
 /** Everything a page may not do: files, other planners and deleting. */
 function fileMenu(
@@ -83,7 +108,7 @@ export function menuTemplate(
   const enabled = !actions.isChoosing;
   return [
     // Only macOS has a menu for the app itself.
-    ...(isMac ? [{ label: PRODUCT_NAME, role: 'appMenu' as const }] : []),
+    ...(isMac ? [appMenu(text, actions)] : []),
     fileMenu(t, actions, isMac),
     { role: 'editMenu' },
     {

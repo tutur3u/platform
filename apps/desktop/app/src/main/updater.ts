@@ -4,6 +4,7 @@ import { UPDATE_RELEASES_URL } from './config.ts';
 export type UpdateBackend = {
   setFeedURL(options: { url: string; serverType: 'json' }): void;
   checkForUpdates(): void;
+  quitAndInstall(): void;
   on(event: 'error', listener: (error: Error) => void): unknown;
   on(event: 'update-downloaded', listener: () => void): unknown;
 };
@@ -17,6 +18,8 @@ export type UpdaterOptions = {
   log?: (message: string) => void;
   /** Something went wrong, perhaps only the connection. */
   failed?: () => void;
+  /** An update is downloaded, and macOS has found it to be ours. */
+  ready?: () => void;
 };
 
 export type Updater = {
@@ -28,6 +31,8 @@ export type Updater = {
     | 'invalid-feed'
     | 'unavailable';
   check(): void;
+  /** Installs a downloaded update and opens the app again. */
+  install(): void;
 };
 
 /** The normalized address must be the same text, so `..` cannot leave the path. */
@@ -57,10 +62,12 @@ export function createUpdater({
   loadBackend,
   log = console.warn,
   failed = () => {},
+  ready = () => {},
 }: UpdaterOptions): Updater {
   const inert = (status: Updater['status']): Updater => ({
     status,
     check() {},
+    install() {},
   });
   if (feedUrl === null) return inert('no-feed');
   if (!isPackaged) return inert('development');
@@ -80,6 +87,7 @@ export function createUpdater({
     backend.on('error', report);
     backend.on('update-downloaded', () => {
       downloaded = true;
+      ready();
     });
     backend.setFeedURL({ url: feedUrl, serverType: 'json' });
     return {
@@ -88,6 +96,13 @@ export function createUpdater({
         if (downloaded) return;
         try {
           backend.checkForUpdates();
+        } catch (error) {
+          report(error);
+        }
+      },
+      install() {
+        try {
+          backend.quitAndInstall();
         } catch (error) {
           report(error);
         }

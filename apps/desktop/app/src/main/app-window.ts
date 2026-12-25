@@ -39,6 +39,8 @@ export type AppWindowOptions = {
   lumen: Lumen | null;
   /** Only the first page is there now, or no longer. */
   choosing(isChoosing: boolean): void;
+  /** The person kept the window open when it was about to close. */
+  stayed(): void;
   /** A link that opened the app. */
   initialUrl?: string;
 };

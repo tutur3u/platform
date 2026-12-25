@@ -29,6 +29,7 @@ import { keepOffLocalNetwork, neverListenForDevices } from './local-network.ts';
 import { createLumen, type Lumen } from './lumen/lumen.ts';
 import { aboutText, menuTemplate } from './menu.ts';
 import { PendingLogin } from './oauth.ts';
+import { createRestart } from './restart.ts';
 import { hardenSession } from './session.ts';
 import { languageOf, type Strings, stringsFor } from './strings.ts';
 import { FirstStart } from './this-mac/first-start.ts';
@@ -52,6 +53,8 @@ let lumen: Lumen | null | undefined;
 /** Nobody has chosen how to start. It stays so while no window is open. */
 let isChoosing = false;
 let showMenu = () => {};
+/** The person kept the window, so nothing restarts either. */
+let stayed = () => {};
 /** A link that launched the app, held until the window can open it. */
 let launchUrl: string | null = null;
 
@@ -74,6 +77,7 @@ function showWindow(initialUrl?: string): void {
       isChoosing = is;
       showMenu();
     },
+    stayed: () => stayed(),
     // The planner is only for the Mac so far.
     firstStart: new FirstStart(
       join(app.getPath('userData'), 'started'),
@@ -91,6 +95,8 @@ function showWindow(initialUrl?: string): void {
 
 /** Longer than Lumen may take, so a fault in it can't keep the app open. */
 const LUMEN_LIMIT_MS = 7_000;
+/** The installer only has to note that the app opens again. */
+const INSTALL_LIMIT_MS = 5_000;
 
 /** The first button goes back, also with Return and Escape. */
 const STAY = { type: 'question', defaultId: 0, cancelId: 0 } as const;
@@ -222,6 +228,20 @@ function start(): void {
     applicationVersion: app.getVersion(),
     credits: aboutText(text, PRODUCT_NAME, lumen !== null),
   });
+  const restart = createRestart({
+    ask: () => askToRestart(text),
+    quit: () => app.quit(),
+    install() {
+      updater.install();
+      // Without its file the installer can't open the app again. It must not
+      // stay open without a window for that.
+      setTimeout(() => app.quit(), INSTALL_LIMIT_MS).unref();
+    },
+  });
+  stayed = restart.stayed;
+  // After Lumen and the planner, which close at the same event.
+  app.on('will-quit', restart.quits);
+  app.on('did-become-active', () => void restart.inFront());
   showMenu = () =>
     Menu.setApplicationMenu(
       Menu.buildFromTemplate(
@@ -242,6 +262,7 @@ function start(): void {
           },
           hasLumen: lumen !== null,
           isChoosing,
+          restart: restart.isReady() ? restart.restart : null,
           back: () => appWindow?.back(),
           forward: () => appWindow?.forward(),
           reload: () => appWindow?.reload(),
@@ -266,7 +287,7 @@ function start(): void {
       });
       return answer.ok ? answer.text() : '';
     },
-    tell: () => offerDownload(text),
+    tell: () => !restart.isReady() && offerDownload(text),
   });
   const updater = createUpdater({
     feedUrl: UPDATE_FEED_URL,
@@ -274,14 +295,33 @@ function start(): void {
     platform: process.platform,
     loadBackend: () => autoUpdater,
     failed: () => notice.failed(),
+    ready() {
+      restart.ready();
+      showMenu();
+    },
   });
-  const look = () => {
-    if (updater.status === 'enabled' || updater.status === 'unavailable')
-      void notice.check();
-    updater.check();
+  const look = async () => {
+    if (updater.status !== 'enabled' && updater.status !== 'unavailable')
+      return;
+    if (await notice.check()) updater.check();
   };
-  look();
-  setInterval(look, UPDATE_INTERVAL_MS);
+  void look();
+  setInterval(() => void look(), UPDATE_INTERVAL_MS);
+}
+
+/** Null if there is no window to ask in. */
+function askToRestart(text: Strings): Promise<boolean> | null {
+  if (!appWindow || appWindow.window.isMinimized()) return null;
+  return dialog
+    .showMessageBox(appWindow.window, {
+      type: 'info',
+      message: text.restartTitle,
+      detail: text.restartBody,
+      buttons: [text.restartNow, text.later],
+      defaultId: 0,
+      cancelId: 1,
+    })
+    .then(({ response }) => response === 0);
 }
 
 /** False if there is no window to show it in. */

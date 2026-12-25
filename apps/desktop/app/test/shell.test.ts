@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import type { MenuItemConstructorOptions } from 'electron';
 import { BAR_APPS } from '../src/main/app-bar.ts';
 import {
   BUNDLE_ID,
@@ -67,6 +68,7 @@ test('the Go menu opens each app, also those not in the bar, and each history ac
     withDesk: () => calls.push('planner'),
     hasLumen: true,
     isChoosing: false,
+    restart: null,
     reminds: { get: () => true, set: () => {} },
     open: (app) => calls.push(app),
     back: () => calls.push('back'),
@@ -101,6 +103,49 @@ test('the Go menu opens each app, also those not in the bar, and each history ac
   assert.deepEqual(open, ['Reload']);
 });
 
+test('the menu of the app offers a restart once an update is ready', () => {
+  let restarts = 0;
+  const appMenu = (locale: string, restart: MenuActions['restart']) => {
+    const [first] = menuTemplate(
+      stringsFor(locale),
+      messageText('en'),
+      {
+        withDesk() {},
+        hasLumen: false,
+        isChoosing: true,
+        restart,
+        reminds: { get: () => true, set() {} },
+        open() {},
+        back() {},
+        forward() {},
+        reload() {},
+      },
+      true
+    );
+    assert.equal(first?.role, 'appMenu');
+    return first.submenu as MenuItemConstructorOptions[] | undefined;
+  };
+  // macOS and Electron fill it in.
+  assert.equal(appMenu('en', null), undefined);
+  const items = appMenu('en', () => void (restarts += 1)) ?? [];
+  assert.deepEqual(
+    items.flatMap(({ role, label }) => role ?? label ?? []),
+    [
+      'about',
+      'Restart to Update',
+      'services',
+      'hide',
+      'hideOthers',
+      'unhide',
+      'quit',
+    ]
+  );
+  (items[1]?.click as () => void)();
+  assert.equal(restarts, 1);
+  const vietnamese = appMenu('vi', () => {})?.[1];
+  assert.equal(vietnamese?.label, 'Khởi động lại để cập nhật');
+});
+
 test('only a failed main-frame load shows the offline page', () => {
   const failed = { errorCode: -106, isMainFrame: true };
   assert.ok(shouldShowOfflinePage(failed));
@@ -133,6 +178,7 @@ function fakeBackend(overrides: Partial<UpdateBackend> = {}) {
     setFeedURL: ({ url, serverType }) =>
       void calls.push(`feed ${serverType} ${url}`),
     checkForUpdates: () => void calls.push('check'),
+    quitAndInstall: () => void calls.push('install'),
     on: () => {},
     ...overrides,
   };
@@ -198,19 +244,28 @@ test('a packaged macOS build binds its feed', () => {
   assert.deepEqual(calls, [`feed json ${UPDATE_FEED_URL}`, 'check']);
 });
 
-test('a downloaded update waits for the app to quit', () => {
+test('a downloaded update is told once and waits for the app to quit', () => {
   let finish = () => {};
+  let told = 0;
   const { backend, calls } = fakeBackend({
     on: (event: string, listener: (error: Error) => void) => {
       if (event === 'update-downloaded') finish = listener as () => void;
     },
   });
-  const updater = createUpdater({ ...feed, loadBackend: () => backend });
+  const updater = createUpdater({
+    ...feed,
+    loadBackend: () => backend,
+    ready: () => void (told += 1),
+  });
   updater.check();
   updater.check();
+  assert.equal(told, 0);
   finish();
   updater.check();
+  assert.equal(told, 1);
   assert.deepEqual(calls.slice(1), ['check', 'check']);
+  updater.install();
+  assert.equal(calls.at(-1), 'install');
 });
 
 test('an unsigned build keeps running when macOS refuses updates', () => {

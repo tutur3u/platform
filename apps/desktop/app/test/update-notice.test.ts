@@ -67,11 +67,32 @@ test('the notice reads the file of the updater and nothing else', () => {
 test('the updater has a day to do its work without a word', async () => {
   const { check, state } = notice(file('0.1.8'), 23);
   await check();
+  await check();
   assert.equal(state.told, 0);
   state.hours = 24;
   await check();
   await check();
   assert.equal(state.told, 1);
+});
+
+test('an app opened days later has time for its download first', async () => {
+  const { check, state } = notice(file('0.1.8'), 100);
+  await check();
+  assert.equal(state.told, 0);
+  await check();
+  assert.equal(state.told, 1);
+});
+
+test('the updater may look only for a newer version', async () => {
+  for (const [text, isNew] of [
+    [file('0.1.8'), true],
+    [file('0.1.7'), false],
+    [file('0.1.6'), false],
+    [file('0.0.8'), false],
+    ['<html>', false],
+    [new Error('offline'), false],
+  ] as const)
+    assert.equal(await notice(text).check(), isNew, String(text));
 });
 
 test('a fault of the updater counts only if there is a newer version', async () => {
@@ -100,6 +121,7 @@ test('a fault before the version came out says nothing about it', async () => {
 
 test('without a window the notice waits for the next check', async () => {
   const { check, state } = notice(file('0.1.8'), 30, false);
+  await check();
   await check();
   assert.equal(state.told, 0);
   state.hasWindow = true;

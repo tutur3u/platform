@@ -35,8 +35,9 @@ export function readRelease(
 /**
  * A safety net below the updater, which works without a word and so also fails
  * without one. It reads the same file and tells the person of a newer version
- * once the updater reports a fault or a day has passed. Nothing from the file
- * is shown or opened. Without an answer nothing happens.
+ * once the updater reports a fault, or a day after the version came out if the
+ * updater had the time between two checks. Nothing from the file is shown or
+ * opened. Without an answer nothing happens.
  */
 export function createUpdateNotice({
   version,
@@ -54,9 +55,12 @@ export function createUpdateNotice({
   let hasFailed = false;
   let isTold = false;
   let newer: { version: string; published: number } | null = null;
+  /** The check before this one found the same version. */
+  let hadTime = false;
   const consider = () => {
     if (isTold || !newer) return;
-    if (hasFailed || now() - newer.published >= LATE_MS) isTold = tell();
+    const isLate = hadTime && now() - newer.published >= LATE_MS;
+    if (hasFailed || isLate) isTold = tell();
   };
   return {
     /** The updater could not do its work. Also true while no file is there. */
@@ -64,12 +68,19 @@ export function createUpdateNotice({
       hasFailed = true;
       consider();
     },
-    /** Comes just before each check of the updater. */
-    async check() {
+    /**
+     * Whether the file names a newer version. Only then may the updater look,
+     * so an older one in it never replaces this app. Neither does a file that
+     * can't be read.
+     */
+    async check(): Promise<boolean> {
       hasFailed = false;
       const found = readRelease(await load().catch(() => ''));
+      const last = newer?.version;
       newer = found && isNewer(found.version, version) ? found : null;
+      hadTime = newer !== null && newer.version === last;
       consider();
+      return newer !== null;
     },
   };
 }

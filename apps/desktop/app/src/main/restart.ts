@@ -1,0 +1,61 @@
+/** People who never quit the app hear of the update once a day. */
+const ASK_AGAIN_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * An update that has been downloaded. macOS installs it whenever the app
+ * quits; this offers to do it at once and to open the app again. Only the
+ * person starts that, and it is a normal way out: the app asks about unsaved
+ * text first, and staying leaves everything open.
+ */
+export function createRestart({
+  now = Date.now,
+  ask,
+  quit,
+  install,
+}: {
+  now?: () => number;
+  /** Null if there is no window to ask in. */
+  ask(): Promise<boolean> | null;
+  quit(): void;
+  /** Ends the app, which must have no window any more. */
+  install(): void;
+}) {
+  let isReady = false;
+  let askedAt: number | null = null;
+  let isWanted = false;
+  const restart = () => {
+    isWanted = true;
+    quit();
+  };
+  return {
+    isReady: () => isReady,
+    ready() {
+      isReady = true;
+    },
+    restart,
+    /** Somebody came back to the app. */
+    async inFront() {
+      if (!isReady || (askedAt !== null && now() - askedAt < ASK_AGAIN_MS))
+        return;
+      const answer = ask();
+      if (!answer) return;
+      askedAt = now();
+      if (await answer) restart();
+    },
+    /** Something wasn't saved, so the person kept the app open. */
+    stayed() {
+      isWanted = false;
+    },
+    /**
+     * The last listener for `will-quit`. By then every window is closed, which
+     * matters: with one open, Electron closes it itself, and an answer to stay
+     * would install the update whenever that window closes later.
+     */
+    quits(event: { defaultPrevented: boolean; preventDefault(): void }) {
+      if (!isWanted || event.defaultPrevented) return;
+      isWanted = false;
+      event.preventDefault();
+      install();
+    },
+  };
+}

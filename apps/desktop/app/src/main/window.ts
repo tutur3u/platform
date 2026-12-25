@@ -30,6 +30,7 @@ import {
 } from './config.ts';
 import { KeptApps, type Picture } from './kept-apps.ts';
 import { askToLeave, CLOSE_LIMIT_MS, suggestEmail } from './questions.ts';
+import { followQuit } from './quitting.ts';
 import { watchSignIn } from './sign-in-watch.ts';
 import { languageOf } from './strings.ts';
 import { Desk } from './this-mac/desk.ts';
@@ -52,6 +53,7 @@ export function createAppWindow({
   firstStart,
   lumen,
   choosing,
+  stayed,
   initialUrl,
 }: AppWindowOptions): AppWindow {
   let colour = nativeTheme.shouldUseDarkColors ? '#1d1a22' : '#ffffff';
@@ -84,7 +86,7 @@ export function createAppWindow({
   /** Answers owed to pages that will be in front soon. */
   const turns = new Map<WebPage, ((inFront: boolean) => void)[]>();
   let closing: NodeJS.Timeout | null = null;
-  let quitting = false;
+  const quit = followQuit(stayed);
   /** The last look of the app that is loading, over the app being left. */
   let picture: ImageView | null = null;
 
@@ -505,7 +507,7 @@ export function createAppWindow({
   /** Someone chose to keep a page, so it is the one in front again. */
   const stay = (page: WebPage) => {
     closing = null;
-    quitting = false;
+    quit.stays();
     ownSaved = false;
     atDesk = false;
     atLumen = false;
@@ -591,7 +593,7 @@ export function createAppWindow({
     asking = false;
     if (window.isDestroyed()) return;
     if (ownSaved) window.close();
-    else quitting = false;
+    else quit.stays();
   };
 
   window.on('resize', layOut);
@@ -619,21 +621,15 @@ export function createAppWindow({
     closing = setTimeout(closePages, CLOSE_LIMIT_MS);
     for (const page of [...pages]) page.closeIfSaved();
   });
-  const onQuit = () => {
-    quitting = true;
-  };
-  app.on('before-quit', onQuit);
   window.on('closed', () => {
     apps.stop();
     cookies.removeListener('changed', onCookie);
-    app.removeListener('before-quit', onQuit);
     slide.stop();
     nativeTheme.removeListener('updated', onTheme);
     bar.close();
     desk.close();
     if (closing) clearTimeout(closing);
-    // Closing the pages held the quit back; go on with it.
-    if (quitting) app.quit();
+    quit.closed();
   });
 
   placeBar();

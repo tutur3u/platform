@@ -230,6 +230,7 @@ export class BaseWindow extends EventEmitter {
   }
   getContentBounds = () => ({ width: 1280, height: 860 });
   isFocused = () => true;
+  isMinimized = () => false;
   isDestroyed = () => this.destroyed;
   setTitle() {}
   colour = '';
@@ -429,6 +430,7 @@ export const website = Object.assign(new EventEmitter(), {
 export const autoUpdater = Object.assign(new EventEmitter(), {
   setFeedURL() {},
   checkForUpdates() {},
+  quitAndInstall() {},
 });
 export const Menu = { setApplicationMenu() {}, buildFromTemplate: () => ({}) };
 
