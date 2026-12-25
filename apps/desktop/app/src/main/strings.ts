@@ -36,7 +36,7 @@ const en = {
   updateBody:
     'Tuturuuu couldn’t install it by itself. Download it from our website and replace this app with it. Your data stays.',
   otherFileThere:
-    'There is another file at the place you chose now. Choose again where to save yours.',
+    'There’s now a different file at the place you chose. Choose again where to save yours.',
   notSavedTitle: 'The file wasn’t saved',
   notSavedBody:
     'Download it again. If that doesn’t help, check the free space on the disk. Nothing has changed in the place you chose.',

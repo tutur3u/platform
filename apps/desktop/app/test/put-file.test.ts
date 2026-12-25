@@ -22,7 +22,7 @@ import './window-help.ts';
 
 const { saveDownload } = await import('../src/main/downloads.ts');
 const NOT_SAVED = 'The file wasn’t saved';
-const ANOTHER = 'There is another file at the place you chose now.';
+const ANOTHER = 'There’s now a different file at the place you chose.';
 const told = () => seen.boxes.map(({ message }) => message);
 
 type Question = { defaultPath: string; message?: string };
