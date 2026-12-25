@@ -15,7 +15,10 @@ export function renumber(text, name, from, to) {
   return parts.join(`"${name}": "${to}"`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
   if (process.env.GITHUB_ACTIONS !== 'true')
     throw new Error('This changes the checkout: only for a run at GitHub');
   const root = join(import.meta.dirname, '../../apps/desktop/app');
