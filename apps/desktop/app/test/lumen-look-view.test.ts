@@ -84,6 +84,12 @@ test('Lumen’s page loads after the look is set, and gets its style', async (t)
   assert.match(styles.join(), /#updates/);
 });
 
+test('Lumen’s page can only hand over a file, not write one', async (t) => {
+  const { contents } = await aView(t);
+  const { disableBlinkFeatures } = contents.preferences;
+  assert.equal(disableBlinkFeatures, 'FileSystemAccessLocal');
+});
+
 test('a page that says why Lumen is not there is never replaced', async (t) => {
   const { view, contents, styles, answer, asked, origin } = await aView(t);
   const shown = view.showLumen({ origin, secret });

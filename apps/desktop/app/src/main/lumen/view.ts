@@ -151,6 +151,9 @@ export function createLumenView(options: {
       // It could load a dictionary from elsewhere.
       spellcheck: false,
       focusOnNavigation: false,
+      // The page writes no file by itself: it hands over a download instead,
+      // and the app asks where that goes.
+      disableBlinkFeatures: 'FileSystemAccessLocal',
       // <link rel=dns-prefetch> ignores every other rule. This stops it.
       additionalArguments: ['--blink-settings=dnsPrefetchingEnabled=false'],
     },
