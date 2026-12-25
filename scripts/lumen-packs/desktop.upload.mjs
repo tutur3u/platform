@@ -22,15 +22,31 @@ export const DESKTOP_BUCKET = 'tuturuuu-desktop-downloads';
 /** What the build calls the public files. */
 const BUILT = { image: DISK_IMAGE, zip: UPDATE };
 
+/**
+ * Lumen unpacks the zip with tar, which makes files of macOS's hidden `._`
+ * entries. The app's signature doesn't know those files.
+ */
+export function assertEntries(list) {
+  const paths = list.split('\n').filter(Boolean);
+  if (
+    !paths.length ||
+    paths.some(
+      (path) =>
+        !path.startsWith(`${APP.name}.app/`) || /(?:^|\/)\._/u.test(path)
+    )
+  )
+    throw new Error('The zip must hold the app and no hidden ._ entries');
+}
+
 /** What the app in the zip says about itself. Needs macOS. */
-const infoInZip = (path) =>
-  parsePlist(
-    execFileSync('/usr/bin/unzip', [
-      '-p',
-      path,
-      `${APP.name}.app/Contents/Info.plist`,
-    ])
+function infoInZip(path) {
+  const unzip = (...args) =>
+    execFileSync('/usr/bin/unzip', args, { maxBuffer: 16 * 1024 * 1024 });
+  assertEntries(unzip('-Z1', path).toString('utf8'));
+  return parsePlist(
+    unzip('-p', path, `${APP.name}.app/Contents/Info.plist`)
   );
+}
 
 /**
  * Reads one signed build from a folder that holds its files and nothing else.

@@ -97,7 +97,8 @@ node scripts/lumen-packs/build.mjs desktop <new folder>
 
 The upload compares every file with `SHA256SUMS` and the feed with the zip. The app
 in the zip must be `Tuturuuu` with the ID `com.tuturuuu.desktop` and this version:
-Tuturuuu (Nightly) is never published here. It writes
+Tuturuuu (Nightly) is never published here. The zip must hold nothing but the app,
+and no hidden `._` entries, because Lumen unpacks it with `tar`. It writes
 `latest.json` last and never goes to a lower version. Older versions stay
 reachable. The route is `tuturuuu.com/desktop/download/*` and nothing wider:
 `/desktop` and `/desktop/lab` belong to the website and the app.

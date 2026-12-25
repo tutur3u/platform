@@ -12,7 +12,11 @@ import {
 } from '../desktop-nightly/release-files.mjs';
 import { workers } from './build.mjs';
 import { APP, describeDesktop, FILES, newestVersion } from './desktop.mjs';
-import { planDesktop, publishDesktop } from './desktop.upload.mjs';
+import {
+  assertEntries,
+  planDesktop,
+  publishDesktop,
+} from './desktop.upload.mjs';
 import worker from './desktop.worker.mjs';
 
 const BASE = 'https://tuturuuu.com/desktop/download/';
@@ -250,6 +254,20 @@ test('only the approved, complete build of this app passes', async (t) => {
       planned(t, '0.1.9', { plist: { ...info('0.1.9'), [key]: value } }),
       reason
     );
+});
+
+test('the zip holds the app and nothing hidden beside it', () => {
+  const app = 'Tuturuuu.app/\nTuturuuu.app/Contents/Info.plist\n';
+  assertEntries(app);
+  for (const list of [
+    '',
+    `${app}Tuturuuu.app/Contents/._Info.plist\n`,
+    `${app}._Tuturuuu.app\n`,
+    `${app}__MACOSX/Tuturuuu.app/x\n`,
+    `${app}README\n`,
+    'Tuturuuu (Nightly).app/\n',
+  ])
+    assert.throws(() => assertEntries(list), /no hidden/u, list);
 });
 
 test('latest.json is written last and never goes back', async (t) => {
