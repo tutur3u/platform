@@ -79,8 +79,8 @@ test('a new task keeps the list and the date chosen for it', async () => {
   const added = async () => {
     app.asked.length = 0;
     assert.equal(await add.add(), true);
-    const { list, end } = app.asked[0]?.value.fields as TaskRow;
-    return { list, end };
+    const fields = app.asked[0]?.value.fields as TaskRow | undefined;
+    return { list: fields?.list, end: fields?.end };
   };
 
   add.update(lists(1), null);
