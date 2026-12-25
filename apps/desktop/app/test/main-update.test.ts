@@ -9,6 +9,11 @@ import { app, autoUpdater, Menu, net, seen } from './fake-electron.ts';
 import { startMain } from './main-help.ts';
 import { temporary } from './this-mac-help.ts';
 
+/** A busy Mac is slow, but a way out that waits for its time limit is a fault. */
+async function until(isDone: () => boolean): Promise<void> {
+  for (let tries = 0; !isDone() && tries < 150; tries += 1) await sleep(20);
+}
+
 test('an update is looked for, offered, and installed on the way out', async (t) => {
   // The app has Lumen if its program is there. Nobody opens it here.
   const folder = temporary(t);
@@ -75,6 +80,7 @@ test('an update is looked for, offered, and installed on the way out', async (t)
   for (const version of ['0.9.8', '1.0.0', '']) await look(version);
   assert.equal(looks, 0);
   await look('1.0.1');
+  await until(() => looks > 0);
   assert.equal(looks, 1);
 
   const restart = () => {
@@ -106,6 +112,7 @@ test('an update is looked for, offered, and installed on the way out', async (t)
   for (const contents of seen.contents) contents.unsaved = true;
   seen.answer = 0;
   restart()?.();
+  await until(() => seen.questions > 0);
   await sleep(50);
   assert.equal(seen.questions, 1);
   assert.equal(open().length, 1);
@@ -113,7 +120,7 @@ test('an update is looked for, offered, and installed on the way out', async (t)
 
   seen.answer = 1;
   restart()?.();
-  await sleep(50);
+  await until(() => ended > 0);
   assert.equal(open().length, 0);
   assert.equal(installs, 1);
   assert.equal(ended, 1);
