@@ -292,18 +292,16 @@ export function taskPanel(host: Host, task: TaskRow, lists: ListRow[]): Panel {
       }),
     ]
   );
+  const save = () => {
+    commit();
+    return saver.save();
+  };
   return {
     root,
     id: task.id,
     focus: () => title.focus(),
-    save() {
-      commit();
-      return saver.save();
-    },
-    async leave() {
-      commit();
-      return saver.mayLeave() || saver.save();
-    },
+    save,
+    leave: () => saver.leave(save),
   };
 }
 
@@ -560,6 +558,6 @@ export function eventPanel(
     id: event?.id ?? null,
     focus: () => title.focus(),
     save: keep,
-    leave: async () => Boolean(saver?.mayLeave()) || keep(),
+    leave: () => saver?.leave(keep) ?? keep(),
   };
 }

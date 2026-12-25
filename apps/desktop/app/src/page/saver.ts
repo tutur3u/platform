@@ -79,9 +79,10 @@ export class Saver {
     return this.#last;
   }
 
-  /** The person saw that it can't be saved, and leaves all the same. */
-  mayLeave(): boolean {
-    return this.#failed;
+  /** Tries again. Who saw before that it can't be saved may leave anyway. */
+  async leave(save: () => Promise<boolean>): Promise<boolean> {
+    const seen = this.#failed;
+    return (await save()) || seen;
   }
 
   async #send(): Promise<boolean> {
