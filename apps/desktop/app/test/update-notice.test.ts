@@ -103,6 +103,8 @@ test('a version that never gets installed leads to the download page', async () 
     await check();
     assert.equal(state.told, told);
     downloaded();
+    // From here on, this start offers to restart instead.
+    state.hasWindow = false;
     await check();
     assert.equal(state.told, told);
   }

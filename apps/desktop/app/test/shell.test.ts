@@ -140,7 +140,8 @@ test('the menu of the app offers a restart once an update is ready', () => {
       'quit',
     ]
   );
-  (items[1]?.click as () => void)();
+  const click = items[1]?.click as (() => void) | undefined;
+  click?.();
   assert.equal(restarts, 1);
   const vietnamese = appMenu('vi', () => {})?.[1];
   assert.equal(vietnamese?.label, 'Khởi động lại để cập nhật');

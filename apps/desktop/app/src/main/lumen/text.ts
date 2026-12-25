@@ -4,12 +4,7 @@ export type Language = 'en' | 'vi';
 /** Why Lumen is not showing. Fixed codes: no path, link or text of a person. */
 export type Failure =
   /** Not a fault: the person's data is still in the separate Lumen app. */
-  | 'apart'
-  | 'refused'
-  | 'unprotected'
-  | 'not-started'
-  | 'stopped'
-  | 'page';
+  'apart' | 'refused' | 'unprotected' | 'not-started' | 'stopped' | 'page';
 /** Lumen may keep nothing here, so it offers samples in a passing folder. */
 export const isSamplesOnly = (failure: Failure | null): boolean =>
   failure === 'refused' || failure === 'unprotected';

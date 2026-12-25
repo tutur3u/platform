@@ -68,7 +68,8 @@ test('an update is looked for, offered, and installed on the way out', async (t)
       currentRelease: version,
       releases: [{ version, updateTo }],
     });
-    (hourly?.arguments[0] as () => void)();
+    const tick = hourly?.arguments[0] as (() => void) | undefined;
+    tick?.();
     await sleep(5);
   };
   for (const version of ['0.9.8', '1.0.0', '']) await look(version);
