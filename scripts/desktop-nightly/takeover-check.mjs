@@ -73,6 +73,7 @@ const SAYS = {
   cancelled: '^You cancelled the copy$',
   failed: '^The copy didn.t work$',
   done: '^Your Lumen data is now in Tuturuuu$',
+  lumen: '^(Explorer|Datasets|Open menu)$',
   left: '^Your data from the Lumen app isn.t here yet$',
 };
 
@@ -313,6 +314,20 @@ async function sessionIn(root) {
   }
 }
 
+/** Choices on screen: the first of Lumen, the second of the empty one here. */
+const CHOICES = [
+  ['lumen.textSize', '110'],
+  ['lumen.review', 'off'],
+];
+const choose = (session, [key, value]) =>
+  call(session, 'PATCH', 'preferences', { [key]: value });
+const choicesIn = async (session) =>
+  (await call(session, 'GET', 'preferences')).value ?? {};
+/** What the page of Lumen in the app keeps in the browser. */
+const browser = join(support, DATA_NAME, 'Partitions/lumen/Local Storage');
+const isInBrowser = ([key]) =>
+  filesIn(browser).some((path) => readFileSync(path).includes(key));
+
 /** Runs Lumen on its own folder, without its window and without a keychain. */
 async function inLumen(work) {
   mkdirSync(theirs, { recursive: true });
@@ -417,6 +432,8 @@ async function alone() {
       value: Buffer.from('Mua gạo').toString('base64'),
     });
     check('data 4', Boolean(value?.id && kept.value?.input), `${kept.status}`);
+    const chosen = await choose(session, CHOICES[0]);
+    check('data 6', chosen.status < 300, `${chosen.status}`);
     return made.list;
   });
   aLargeFile();
@@ -483,8 +500,18 @@ async function alone() {
   // Lumen here was opened once, and nobody has put anything into it.
   check('unused 1', started.press('^Start empty anyway$'));
   check('unused 2', Boolean(await until(120, () => sessionIn(data))));
-  check('unused 3', started.shows('^(Explorer|Datasets|Open menu)$', 30));
+  check('unused 3', started.shows(SAYS.lumen, 30));
+  // Its page takes over what the engine keeps, and has it in the browser then.
+  const empty = await until(30, () => sessionIn(data));
+  if (!empty) throw new Error('The empty Lumen does not answer');
+  const chosen = await choose(empty, CHOICES[1]);
+  check('choice 1', chosen.status < 300, `${chosen.status}`);
   await started.quit();
+  started = await Started.open();
+  check('choice 2', started.menu('Go', 'Lumen'));
+  check('choice 3', started.shows(SAYS.lumen, 60));
+  await started.quit();
+  check('choice 4', isInBrowser(CHOICES[1]));
   started = await Started.open();
   check('unused 4', started.menu('File', 'Copy data from Lumen…'));
   check('unused 5', started.agrees());
@@ -496,6 +523,12 @@ async function alone() {
   // Something new here stays here, and nobody asks again.
   const session = await until(30, () => sessionIn(data));
   if (!session) throw new Error('The engine does not answer');
+  // The page sends what the copy lacks as soon as it opens.
+  check('choice 5', started.shows(SAYS.lumen, 60));
+  await sleep(5_000);
+  const kept = await choicesIn(session);
+  check('choice 6', kept[CHOICES[0][0]] === CHOICES[0][1]);
+  check('choice 7', !(CHOICES[1][0] in kept));
   check('here 1', await hasRecord(session, list));
   const added = await call(session, 'POST', `collections/${list}/records`, {
     data: { title: 'Only here' },

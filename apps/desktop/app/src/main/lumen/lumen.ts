@@ -15,7 +15,7 @@ import {
   messagePage,
   question,
 } from './text.ts';
-import { createLumenView, type LumenView } from './view.ts';
+import { createLumenView, forgetChoices, type LumenView } from './view.ts';
 
 export type LumenState = 'closed' | 'starting' | 'open' | 'closing' | 'failed';
 export type Question = { message: string; detail: string; buttons: string[] };
@@ -242,6 +242,9 @@ export function createLumen(host: LumenHost): Lumen {
     if (refused) return become('failed', refused);
     if (!passing && host.takeover && !(await takeOver(host.takeover))) return;
     if (!passing && isApart()) return become('failed', 'apart');
+    // Before the copy counts as opened, so after a stop both are done again.
+    if (!passing && host.takeover?.isPlaced) await forgetChoices();
+    if (state !== 'starting') return;
     let mine: Engine;
     try {
       // Left behind if the app was killed. Own files don't have to wait for it.

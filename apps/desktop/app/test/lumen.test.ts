@@ -32,9 +32,24 @@ session.fromPartition = (name) => {
 };
 /** How often what a page left in memory was cleared. */
 const cleared = { count: 0 };
+/** The choices that Lumen's page keeps in the browser. */
+const choices = {
+  /** What was to be cleared, each time. */
+  asked: [] as unknown[],
+  saved: 0,
+  work: async () => {},
+};
 Object.assign(own, {
-  async clearStorageData() {
-    cleared.count += 1;
+  async clearStorageData(only?: object) {
+    if (!only) {
+      cleared.count += 1;
+      return;
+    }
+    choices.asked.push([partitions.at(-1), only]);
+    await choices.work();
+  },
+  flushStorageData() {
+    choices.saved += 1;
   },
 });
 const { createLumen } = await import('../src/main/lumen/lumen.ts');
@@ -697,6 +712,88 @@ test('Lumen opens with the data of the separate one', onAMac, async (t) => {
   assert.match(asked[0]?.message ?? '', /now in Tuturuuu/);
   const count = 'SELECT count(*) FROM records';
   assert.equal(valueIn(join(folder, 'data'), count), 3);
+});
+
+const ONLY_CHOICES = ['persist:lumen', { storages: ['localstorage'] }];
+const noChoices = (t: test.TestContext, work = async () => {}) => {
+  Object.assign(choices, { asked: [], saved: 0, work });
+  t.after(() => {
+    choices.work = async () => {};
+  });
+};
+
+test('choices stay when nothing is copied', onAMac, async (t) => {
+  const home = aHome(t);
+  aLumen(home);
+  const { takeover, folder, answer } = aTakeover(home);
+  const { lumen } = aHost(t, { takeover, folder });
+  noChoices(t);
+  answer.button = 0;
+  await lumen.open();
+  assert.equal(lumen.error, 'apart');
+  await soon();
+  again();
+  await becomes(lumen, 'open');
+  assert.deepEqual(choices.asked, []);
+});
+
+test('a copy gets no choice made here before', onAMac, async (t) => {
+  const home = aHome(t);
+  aLumen(home);
+  const { takeover, folder, asked } = aTakeover(home);
+  const { lumen } = aHost(t, { takeover, folder });
+
+  // Lumen is closed while they are cleared, so nobody has seen the copy.
+  let closing: Promise<void> | null = null;
+  noChoices(t, async () => {
+    assert.equal(takeover.isPlaced, true);
+    closing ??= lumen.close();
+  });
+  await lumen.open();
+  await closing;
+  assert.equal(lumen.state, 'closed');
+  assert.equal(takeover.isPlaced, false);
+  assert.deepEqual(choices.asked, [ONLY_CHOICES]);
+
+  // So the next opening asks, copies and clears again.
+  let isInTime = false;
+  choices.work = async () => {
+    isInTime = takeover.isPlaced;
+  };
+  await lumen.open();
+  assert.equal(lumen.state, 'open');
+  assert.equal(asked.length, 2);
+  assert.equal(isInTime, true);
+  assert.equal(choices.asked.length, 2);
+  assert.equal(choices.saved, 2);
+
+  // From now on they belong to the copy.
+  await lumen.close();
+  await lumen.open();
+  assert.equal(lumen.state, 'open');
+  assert.equal(choices.asked.length, 2);
+});
+
+test('choices that can not be cleared stop no copy', onAMac, async (t) => {
+  const said: unknown[] = [];
+  t.mock.method(console, 'warn', (line: unknown) => said.push(line));
+  for (const work of [
+    async () => Promise.reject(new Error('/a/path')),
+    () => new Promise<void>(() => {}),
+  ]) {
+    const home = aHome(t);
+    aLumen(home);
+    const { takeover, folder } = aTakeover(home);
+    const { lumen } = aHost(t, { takeover, folder });
+    noChoices(t, work);
+    await lumen.open();
+    assert.equal(lumen.state, 'open');
+    assert.equal(takeover.isPlaced, false);
+    assert.equal(choices.asked.length, 1);
+    await lumen.close();
+  }
+  const line = '[lumen] Choices from before the copy could not be cleared';
+  assert.deepEqual(said, [line, line]);
 });
 
 test('closing Lumen does not wait for an answer', onAMac, async (t) => {
