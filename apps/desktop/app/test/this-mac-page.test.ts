@@ -176,3 +176,51 @@ test('a new event is kept if anything in it was changed', async () => {
     assert.equal(added()[0]?.title, '');
   }
 });
+
+test('"all day" on and off again leaves the times as they were', async () => {
+  const time = (day: number, hour: number, minute = 0) =>
+    new Date(2026, 11, day, hour, minute).getTime();
+  const reopened = (event: Partial<EventRow>) => {
+    const draft = { ...newDraft(new Date(2026, 11, 30, 9)), ...event };
+    const row = { ...kept, ...draft, id: 'dentist' } as EventRow;
+    const root = put(eventPanel(host, row, draft).root);
+    changes();
+    return root;
+  };
+  app.answer = { ok: true, value: null };
+  for (const [start, end] of [
+    [time(30, 14, 30), time(30, 15, 30)],
+    // Over midnight, until midnight, and over some days until midnight.
+    [time(30, 23), time(31, 1)],
+    [time(30, 22), time(31, 0)],
+    [time(28, 10), time(31, 0)],
+  ] as const) {
+    const root = reopened({ start, end });
+    const whole = root.find('id', 'whole');
+    whole.tick(true);
+    whole.tick(false);
+    await tick();
+    const last = changes().at(-1) as EventRow;
+    assert.deepEqual([last.start, last.end], [start, end]);
+  }
+
+  // On another day, it is at the same time.
+  const root = reopened({ start: time(30, 14, 30), end: time(30, 15, 30) });
+  root.find('id', 'whole').tick(true);
+  root.find('id', 'start-date').write('2026-12-24');
+  root.find('id', 'whole').tick(false);
+  await tick();
+  const moved = changes().at(-1) as EventRow;
+  assert.deepEqual(
+    [moved.start, moved.end],
+    [time(24, 14, 30), time(24, 15, 30)]
+  );
+
+  // One that never had a time gets one in the morning.
+  const days = { first: '2026-12-30', last: '2026-12-30' };
+  const day = reopened({ ...days, start: null, end: null });
+  day.find('id', 'whole').tick(false);
+  await tick();
+  const timed = changes().at(-1) as EventRow;
+  assert.deepEqual([timed.start, timed.end], [time(30, 9), time(30, 10)]);
+});

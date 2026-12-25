@@ -67,6 +67,31 @@ export const hasDueTime = (at: number): boolean =>
 export const hasStartTime = (at: number): boolean =>
   at !== dayOf(new Date(at)).getTime();
 
+/**
+ * When an event ends or starts that was all day: on its days, with the times
+ * it had before, or from nine to ten.
+ */
+export function timesOn(
+  first: string,
+  last: string,
+  before: { start: number; end: number } | null
+): { start: number; end: number } {
+  const on = (date: string, time: Date, add = 0): number =>
+    dayOf(fromIso(date), add).setHours(
+      time.getHours(),
+      time.getMinutes(),
+      time.getSeconds(),
+      time.getMilliseconds()
+    );
+  const from = new Date(before?.start ?? new Date(2000, 0, 1, 9));
+  const to = new Date(before?.end ?? new Date(2000, 0, 1, 10));
+  const start = on(first, from);
+  // Its last day is the one before if it ended at midnight.
+  const isMidnight = to.getTime() === dayOf(to).getTime();
+  const end = on(last, to, isMidnight ? 1 : 0);
+  return { start, end: end > start ? end : on(last, to, 1) };
+}
+
 /** Whole days between two dates, also across a change of the clocks. */
 export const daysBetween = (from: Date, to: Date): number =>
   Math.round((dayOf(to).getTime() - dayOf(from).getTime()) / DAY_MS);

@@ -15,6 +15,7 @@ import {
   hasDueTime,
   hasStartTime,
   isoDate,
+  timesOn,
 } from './dates.ts';
 import { button, choice, h, iconButton, onEnter } from './dom.ts';
 import { notSaved, Saver } from './saver.ts';
@@ -453,6 +454,8 @@ export function eventPanel(
   const end: When = new When(t, 'end', t.end, (left) => readTimes(end, left));
   showTimes();
 
+  /** The times that "all day" covers up, for the way back. */
+  let timed: { start: number; end: number } | null = null;
   const whole = h('input', {
     class: 'switch',
     type: 'checkbox',
@@ -461,6 +464,7 @@ export function eventPanel(
     checked: fields.first !== null,
     change: () => {
       if (whole.checked) {
+        timed = { start: Number(fields.start), end: Number(fields.end) };
         const from = new Date(fields.start ?? 0);
         // An event until midnight does not take the day after it along.
         const to = new Date(Number(fields.end) - 1);
@@ -472,14 +476,8 @@ export function eventPanel(
         });
         return;
       }
-      const morning = fromFields(String(fields.first), '09:00') ?? new Date();
-      const last = fromFields(String(fields.last), '10:00') ?? morning;
-      setTimes({
-        first: null,
-        last: null,
-        start: morning.getTime(),
-        end: last.getTime(),
-      });
+      const times = timesOn(String(fields.first), String(fields.last), timed);
+      setTimes({ first: null, last: null, ...times });
     },
   });
   const colours = h(
