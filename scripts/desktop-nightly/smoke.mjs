@@ -6,11 +6,21 @@
 // offer nothing but samples, without its engine running. The second and
 // third start show that this test's argument alone is enough for that. Only the
 // first start also names a folder for compiled code, which must not appear.
+// The data of older previews lies beside the app's own and must stay as it is,
+// and the address where they look for updates must offer them nothing.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -244,6 +254,48 @@ function assertNoCompiledCode() {
   console.log('PASS a variable cannot name a folder for compiled code');
 }
 
+const support = join(homedir(), 'Library/Application Support');
+/** Previews had these folders. The first one had this app's bundle ID as well. */
+const OLDER = ['Tuturuuu Desktop Nightly', 'Tuturuuu Nightly'];
+const OLDER_FEED =
+  'https://github.com/tutur3u/platform/releases/download/desktop-preview-latest/releases.json';
+
+/** Invented files. A folder that is already there stops the test. */
+async function makeOlderData() {
+  for (const name of OLDER) {
+    await mkdir(join(support, name));
+    for (const part of ['Lumen', 'This Mac', 'Local Storage'])
+      await mkdir(join(support, name, part));
+    for (const file of ['Local State', 'Cookies', 'Lumen/lumen.db', 'started'])
+      await writeFile(join(support, name, file), randomUUID());
+  }
+}
+
+/** Every name with its content and the times of its last changes. */
+async function olderData() {
+  const rows = [];
+  for (const name of OLDER)
+    for (const entry of [
+      '',
+      ...(await readdir(join(support, name), { recursive: true })),
+    ]) {
+      const path = join(support, name, entry);
+      const about = await stat(path);
+      const content = about.isFile() ? await readFile(path) : '';
+      const sum = createHash('sha256').update(content).digest('hex');
+      rows.push([path, about.mode, about.mtimeMs, about.ctimeMs, sum].join());
+    }
+  return rows.sort().join('\n');
+}
+
+/** An update offered there would replace a preview without a word. */
+async function assertNothingForOlder() {
+  await within(60, 'nothing lies where older previews look for updates', () =>
+    fetch(OLDER_FEED).then(({ status }) => status === 404)
+  );
+  console.log('PASS older previews find no update');
+}
+
 /** The sign-in depends on both, so a new app name must not change them. */
 async function assertDataPlaces() {
   execFileSync(
@@ -252,16 +304,17 @@ async function assertDataPlaces() {
     { stdio: 'ignore' }
   );
   if (extra.length) return;
-  const folder = join(homedir(), 'Library/Application Support');
-  const found = (await readdir(folder)).filter((name) =>
+  const found = (await readdir(support)).filter((name) =>
     name.startsWith('Tuturuuu')
   );
-  if (found.join() !== DATA_NAME)
+  if (found.sort().join() !== [DATA_NAME, ...OLDER].sort().join())
     throw new Error(`Unexpected data folders: ${found.join(', ')}`);
 }
 
 const value = randomUUID();
 await mkdir(output);
+if (!extra.length) await makeOlderData();
+const older = extra.length ? '' : await olderData();
 await session(
   'starts without a website, shows the sign-in page and quits',
   async (send) => {
@@ -300,3 +353,9 @@ await session('keeps the session after a restart', assertStored);
 await rm(app, { recursive: true });
 await rename(replacement, app);
 await session('keeps the session after an update', assertStored);
+if (!extra.length) {
+  if ((await olderData()) !== older)
+    throw new Error('The data of an older preview was changed');
+  console.log('PASS the data of older previews is as it was');
+  await assertNothingForOlder();
+}

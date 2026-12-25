@@ -581,6 +581,17 @@ test('the feed names one version with its digest, in the pinned place', async ()
   assert.equal(FEED_URL, `${base}latest/releases.json`);
 });
 
+test('older previews are never led to this app', async () => {
+  // One of them had this bundle ID, so macOS would accept this app there.
+  const feed = updateFeed('1.0.0', '', { sha256: 'b'.repeat(64), size: 7 });
+  const place = /^https:\/\/tuturuuu\.com\/desktop\/download\//u;
+  assert.match(FEED_URL, place);
+  assert.match(feed.releases[0].updateTo.url, place);
+  const smoke = await read('scripts/desktop-nightly/smoke.mjs');
+  assert.match(smoke, /desktop-preview-latest\/releases\.json/u);
+  assert.match(smoke, /^ {2}await assertNothingForOlder\(\);$/mu);
+});
+
 test('the app can read which version the feed names', () => {
   const published = '2026-12-25T01:00:00.000Z';
   const made = updateFeed('0.1.8', published, {
