@@ -10,7 +10,7 @@ export const PRODUCT = 'Tuturuuu';
 /** The name of the app's data folder and keychain entry. */
 export const DATA_NAME = 'Tuturuuu Desktop';
 /** The same for a start with a switch, as the start check needs one. */
-export const SWITCHED_DATA_NAME = 'Tuturuuu Desktop Test';
+export const SWITCHED_DATA_NAME = `${DATA_NAME} Test`;
 export const IDENTIFIER = 'com.tuturuuu.desktop';
 export const ENTITLEMENTS = join(root, 'packaging/entitlements.mac.plist');
 /** macOS keeps the engine's saved keys for this name. Never change it. */

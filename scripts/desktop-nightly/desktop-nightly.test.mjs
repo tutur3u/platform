@@ -658,7 +658,6 @@ test('the app and its release check agree on where the data stays', async () => 
   const config = await read('apps/desktop/app/src/main/config.ts');
   assert.ok(config.includes(`PRODUCT_NAME = '${PRODUCT}'`));
   assert.ok(config.includes(`const DATA_NAME = '${DATA_NAME}'`));
-  assert.ok(
-    config.includes(`const SWITCHED_DATA_NAME = '${SWITCHED_DATA_NAME}'`)
-  );
+  assert.ok(config.includes('const SWITCHED_DATA_NAME = `${DATA_NAME} Test`;'));
+  assert.equal(SWITCHED_DATA_NAME, `${DATA_NAME} Test`);
 });

@@ -15,8 +15,11 @@ const BROWSER_NAME = 'TuturuuuDesktop';
 /** A run from source never opens the data or the keychain entry of the app. */
 const SOURCE_DATA_NAME = 'Tuturuuu Desktop Development';
 
-/** Nor does a start with a switch: see plain-start.ts. */
-const SWITCHED_DATA_NAME = 'Tuturuuu Desktop Test';
+/**
+ * Nor does a start with a switch: see plain-start.ts. It follows the name
+ * above, so two of our apps never share this folder or its entry either.
+ */
+const SWITCHED_DATA_NAME = `${DATA_NAME} Test`;
 
 export function dataName(isPackaged: boolean, isPlain: boolean): string {
   if (!isPackaged) return SOURCE_DATA_NAME;
