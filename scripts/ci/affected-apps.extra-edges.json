@@ -27,7 +27,7 @@
   "apps/cron-control/src/processors/mastermind-ship/": ["apps/web"],
   "apps/database/": ["apps/admin", "packages/feature-flags"],
   "apps/database/scripts/": ["apps/web"],
-  "apps/database/supabase/": ["packages/utils"],
+  "apps/database/supabase/": ["packages/auth", "packages/utils"],
   "apps/database/supabase/migrations/": ["apps/web", "packages/meet-core"],
   "apps/database/supabase/migrations/20260214120000_add_ai_credit_system.sql": [
     "packages/ai"
