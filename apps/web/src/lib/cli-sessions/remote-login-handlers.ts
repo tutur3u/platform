@@ -11,6 +11,7 @@ import {
   satisfiesRequiredMfaPolicy,
 } from '@tuturuuu/utils/required-mfa-policy';
 import { z } from 'zod';
+import { checkAppSessionEnd } from '@/lib/auth/app-session-end';
 import {
   CLI_REMOTE_HOST_PATTERN,
   CLI_REMOTE_LOGIN_MAX_TTL_SECONDS,
@@ -32,6 +33,7 @@ type CliSessionPolicy = {
 };
 
 export type RemoteLoginDeps = {
+  checkSessionEnd?: typeof checkAppSessionEnd;
   createToken?: () => string;
   readAuthUser?: AuthUserReader;
   resolvePolicy: () => Promise<CliSessionPolicy>;
@@ -113,6 +115,26 @@ export async function handleRemoteTokenMint(
     return jsonNoStore(
       { error: 'CLI session proof does not match' },
       { status: 401 }
+    );
+  }
+
+  // A login that registered after the account ended its sessions has an active
+  // row, so the registry alone would let it start a login that outlives it.
+  const endCheck = await (deps.checkSessionEnd ?? checkAppSessionEnd)({
+    issuedAt: proof.claims.iat,
+    userId: caller.userId,
+  });
+  if (endCheck === 'unavailable') {
+    return jsonNoStore(
+      { error: 'Remote login temporarily unavailable' },
+      { headers: { 'Retry-After': '30' }, status: 503 }
+    );
+  }
+  if (endCheck === 'ended') {
+    const denial = MINT_DENIALS.minter_inactive;
+    return jsonNoStore(
+      { code: denial.code, error: denial.error },
+      { status: denial.status }
     );
   }
 

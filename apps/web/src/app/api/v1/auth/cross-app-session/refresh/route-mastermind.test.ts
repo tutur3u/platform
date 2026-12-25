@@ -12,6 +12,10 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
     auth: { admin: { getUserById: mocks.getUserById } },
   }),
 }));
+vi.mock('@/lib/auth/app-session-end', () => ({
+  checkAppSessionEnd: async () => 'live',
+}));
+
 vi.mock('@/lib/app-coordination/session-policy', () => ({
   getAppCoordinationSessionPolicy: vi.fn().mockResolvedValue({
     policy: DEFAULT_APP_COORDINATION_SESSION_POLICY,

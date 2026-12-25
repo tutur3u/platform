@@ -150,7 +150,8 @@ const REVIEWED_PUBLIC_ROUTES = {
     returns: 'The profile of the presented app session, within its scopes.',
   },
   'apps/web/src/app/api/v1/auth/cross-app-session/refresh/route.ts': {
-    digest: '20530695b9799da7b6693f171a8225068e08fdd0975f1893c13bf28bdbddc7fc',
+    digest: '9d2ef664a355cfbfe60db1f7620708879f1bb18083282df778705041fdd3cbd3',
+    also: ['apps/web/src/lib/auth/app-session-end.ts'],
     reason:
       'Cross-app refresh authenticated by the refresh token; Worker-only target apps also need a redeem proof.',
     returns: 'A renewed session for the token owner.',

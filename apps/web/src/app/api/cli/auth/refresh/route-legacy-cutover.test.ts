@@ -14,6 +14,10 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: vi.fn(),
 }));
 
+vi.mock('@/lib/auth/app-session-end', () => ({
+  checkAppSessionEnd: async () => 'live',
+}));
+
 vi.mock('@/lib/app-coordination/session-policy', () => ({
   getCliAppSessionPolicy: vi.fn().mockResolvedValue({
     cliAccessTtlSeconds: 28_800,

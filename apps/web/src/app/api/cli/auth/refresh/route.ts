@@ -22,6 +22,7 @@ import { getUpstashRestRedisClient } from '@tuturuuu/utils/upstash-rest';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getCliAppSessionPolicy } from '@/lib/app-coordination/session-policy';
+import { checkAppSessionEnd } from '@/lib/auth/app-session-end';
 import { mayRefreshWithoutFence } from '@/lib/auth/external-app-refresh';
 import { readCliSessionLabel } from '@/lib/cli-sessions/remote-token';
 import { supabaseCliSessionStore } from '@/lib/cli-sessions/store';
@@ -34,17 +35,21 @@ const REFRESH_REPLAY_KEY_PREFIX = 'cli:refresh:used';
 
 type RefreshTokenConsumeResult =
   | 'consumed'
+  | 'ended'
   | 'limited'
   | 'replayed'
-  | 'unavailable';
+  | 'unavailable'
+  | 'unread';
 
 async function consumeRefreshTokenOnce({
   exp,
+  iat,
   ip,
   jti,
   sub,
 }: {
   exp: number;
+  iat: number;
   ip: string;
   jti: string;
   sub: string;
@@ -59,6 +64,12 @@ async function consumeRefreshTokenOnce({
   // Known replays and over-limit callers cost no store operation.
   if (isKnownReplay(key)) return 'replayed';
   if (preLimitReplayAttempt(sub, ip) !== null) return 'limited';
+
+  // Asked before the token is marked as used, so a retry after a failed read
+  // is judged afresh and nobody is signed out by it.
+  const endCheck = await checkAppSessionEnd({ issuedAt: iat, userId: sub });
+  if (endCheck === 'unavailable') return 'unread';
+  if (endCheck === 'ended') return 'ended';
 
   const redis = await getUpstashRestRedisClient({
     family: 'replay',
@@ -112,8 +123,12 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  // The new session is dated before the check, so a slow answer cannot make it
+  // younger than an end of sessions that came in between.
+  const issuedAt = new Date();
   const consumeResult = await consumeRefreshTokenOnce({
     exp: verification.claims.exp,
+    iat: verification.claims.iat,
     ip: extractIPFromRequest(request.headers),
     jti: verification.claims.jti,
     sub: verification.claims.sub,
@@ -125,6 +140,12 @@ export async function POST(request: NextRequest) {
       { status: 429, headers: { 'Retry-After': '60' } }
     );
   }
+  if (consumeResult === 'unread') {
+    return NextResponse.json(
+      { error: 'Refresh temporarily unavailable' },
+      { status: 503, headers: { 'Retry-After': '30' } }
+    );
+  }
   if (consumeResult === 'unavailable') {
     // Without the fence a stolen, already used token would work again.
     if (!mayRefreshWithoutFence()) {
@@ -134,7 +155,7 @@ export async function POST(request: NextRequest) {
       );
     }
     console.warn('CLI refresh replay protection unavailable; continuing');
-  } else if (consumeResult === 'replayed') {
+  } else if (consumeResult !== 'consumed') {
     return NextResponse.json(
       { error: 'Invalid or expired refresh token' },
       { status: 401 }
@@ -142,7 +163,7 @@ export async function POST(request: NextRequest) {
   }
 
   // The registry is read only after the replay and rate-limit guards, so a
-  // replayed or flooded refresh token costs no database write.
+  // replayed or flooded refresh token never reaches it.
   const policy = await getCliAppSessionPolicy();
   const registeredSessionId = verification.claims.cli_session_id;
   let accessTtlSeconds = policy.cliAccessTtlSeconds;
@@ -222,17 +243,20 @@ export async function POST(request: NextRequest) {
         console.error('CLI session registration on refresh failed');
         return undefined;
       }));
-  const session = createCliAppSession({
-    accessExpiresInSeconds: accessTtlSeconds,
-    aiConsentRequired: verification.claims.scopes.includes(
-      AI_CONSENT_REQUIRED_SCOPE
-    ),
-    cliSessionId,
-    email: getConfirmedAuthEmail(data.user),
-    mfa: verification.claims.mfa,
-    refreshExpiresInSeconds: policy.cliRefreshTtlSeconds,
-    userId: verification.claims.sub,
-  });
+  const session = createCliAppSession(
+    {
+      accessExpiresInSeconds: accessTtlSeconds,
+      aiConsentRequired: verification.claims.scopes.includes(
+        AI_CONSENT_REQUIRED_SCOPE
+      ),
+      cliSessionId,
+      email: getConfirmedAuthEmail(data.user),
+      mfa: verification.claims.mfa,
+      refreshExpiresInSeconds: policy.cliRefreshTtlSeconds,
+      userId: verification.claims.sub,
+    },
+    { now: issuedAt }
+  );
 
   return NextResponse.json(createCliSessionResponseBody(session));
 }

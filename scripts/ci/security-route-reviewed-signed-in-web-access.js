@@ -33,13 +33,15 @@ const cliRegistryImports = [
 module.exports = {
   'apps/web/src/app/api/cli/auth/refresh/route.ts': {
     ...review,
-    reviewer: 'independent reviewer (sign-in and account tasks)',
-    digest: '3fdef67740cc0eb78904cc0c61716e3a4d3206a35a0c3bb431320fd5043a3d3f',
+    reviewer: 'independent reviewer (session renewal)',
+    reviewed: '2026-12-26',
+    digest: '913d1c47868565e96a5c7664578168aa43856df58180197e61ccd0fbf1faf26a',
     scope:
-      'POST requires a verified CLI refresh token from the request body. Replay and rate-limit checks apply. The refresh is refused when the replay store is missing or fails. Only a non-production runtime with no store configured continues. A registered token refreshes only its owner’s active registry session before current identity and required MFA checks. After those checks, a legacy token with no registry ID attempts interactive registration and can reissue unregistered if registration fails. Credentials are reissued only for the verified owner under the configured lifetime policy. Registered remote access tokens also use the shorter remote lifetime cap.',
+      'POST requires a verified CLI refresh token from the request body. Replay and rate-limit checks apply. The refresh is refused when the replay store is missing or fails. Only a non-production runtime with no store configured continues. A token issued before the account ended its sessions is refused, and so is every token while that time cannot be read. A registered token refreshes only its owner’s active registry session before current identity and required MFA checks. After those checks, a legacy token with no registry ID attempts interactive registration and can reissue unregistered if registration fails. Credentials are reissued only for the verified owner under the configured lifetime policy. Registered remote access tokens also use the shorter remote lifetime cap.',
     imports: [
       ...cliRegistryImports,
       'apps/web/src/lib/app-coordination/session-policy.ts',
+      'apps/web/src/lib/auth/app-session-end.ts',
       'apps/web/src/lib/auth/external-app-refresh.ts',
       'apps/web/src/lib/cli-sessions/remote-token.ts',
       'packages/utils/src/abuse-guard/replay-guard.ts',
@@ -60,12 +62,15 @@ module.exports = {
   },
   'apps/web/src/app/api/cli/auth/remote/token/route.ts': {
     ...review,
+    reviewer: 'independent reviewer (session renewal)',
+    reviewed: '2026-12-26',
     digest: '0f840c87b8c81b42ea38cd03610065be982da879f13d0aa9f59e7df1269ab3b9',
     scope:
-      'POST requires a verified CLI access bearer with a recognized session ID and a CLI refresh proof for the same user and session. Current identity and required MFA are rechecked before the registry call. The mint requires an active interactive session owned by the caller. Requested scopes must be a nonempty subset of the minting session, or inherit that session’s scopes when omitted. The registry rate limits mints and records bounded allow and deny attempts. A new single-use remote token is bound to that owner and originating session.',
+      'POST requires a verified CLI access bearer with a recognized session ID and a CLI refresh proof for the same user and session. Current identity and required MFA are rechecked before the registry call. The mint is refused when the account ended its sessions after the proof was issued, and while that time cannot be read. The mint requires an active interactive session owned by the caller. Requested scopes must be a nonempty subset of the minting session, or inherit that session’s scopes when omitted. The registry rate limits mints and records bounded allow and deny attempts. A new single-use remote token is bound to that owner and originating session.',
     imports: [
       ...cliRegistryImports,
       'apps/web/src/lib/app-coordination/session-policy.ts',
+      'apps/web/src/lib/auth/app-session-end.ts',
       ...appTokenImports,
       'apps/web/src/lib/cli-sessions/remote-login-handlers.ts',
       'apps/web/src/lib/cli-sessions/remote-token.ts',

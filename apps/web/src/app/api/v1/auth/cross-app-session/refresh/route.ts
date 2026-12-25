@@ -25,6 +25,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { consumeRefreshTokenWithGrace } from '@/lib/app-coordination/refresh-replay';
 import { getAppCoordinationSessionPolicy } from '@/lib/app-coordination/session-policy';
+import { checkAppSessionEnd } from '@/lib/auth/app-session-end';
 import {
   type ReportHandoffFailure,
   withAuthHandoffDiagnostics,
@@ -85,6 +86,16 @@ async function verifyRefreshToken({
   }
 
   const consumeResult = await consumeRefreshTokenWithGrace({
+    // Runs before the first use is recorded, so a retry after a failed lookup
+    // is judged afresh and nobody is signed out by it.
+    admit: async () => {
+      const check = await checkAppSessionEnd({
+        issuedAt: verification.claims.iat,
+        userId: verification.claims.sub,
+      });
+      if (check === 'live') return 'admit';
+      return check === 'ended' ? 'refuse' : 'unavailable';
+    },
     keyPrefix: REFRESH_REPLAY_KEY_PREFIX,
     onError: () => console.warn('App-session refresh replay check failed'),
     exp: verification.claims.exp,
@@ -159,6 +170,9 @@ async function refreshCrossAppSession(
   }
 
   const { policy } = await getAppCoordinationSessionPolicy();
+  // The new session is dated before the check, so a slow answer cannot make it
+  // younger than an end of sessions that came in between.
+  const issuedAt = new Date();
   const verification = await verifyRefreshToken({
     ip: extractIPFromRequest(request.headers),
     refreshToken,
@@ -250,6 +264,7 @@ async function refreshCrossAppSession(
       userId: verification.claims.sub,
     },
     {
+      now: issuedAt,
       policy: internalAppSessionPolicy,
     }
   );

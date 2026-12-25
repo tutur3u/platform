@@ -14,6 +14,7 @@ import {
   createAppSessionRefreshToken,
   createAppSessionToken,
   createAppSessionTokenPair,
+  verifyAppSessionRefreshToken,
 } from '@tuturuuu/auth/app-session';
 import { DEFAULT_APP_COORDINATION_SESSION_POLICY } from '@tuturuuu/auth/app-session-policy';
 import { getUpstashRestRedisClient } from '@tuturuuu/utils/upstash-rest';
@@ -22,6 +23,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST } from './route';
 
 const mocks = vi.hoisted(() => ({
+  checkAppSessionEnd: vi.fn(),
   createAdminClient: vi.fn(),
   getAppCoordinationSessionPolicy: vi.fn(),
 }));
@@ -32,6 +34,10 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 
 vi.mock('@tuturuuu/utils/upstash-rest', () => ({
   getUpstashRestRedisClient: vi.fn(),
+}));
+
+vi.mock('@/lib/auth/app-session-end', () => ({
+  checkAppSessionEnd: (...args: unknown[]) => mocks.checkAppSessionEnd(...args),
 }));
 
 vi.mock('@/lib/app-coordination/session-policy', () => ({
@@ -59,6 +65,7 @@ describe('cross-app app-session refresh route', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubEnv('TUTURUUU_APP_COORDINATION_SECRET', 'test-secret');
+    mocks.checkAppSessionEnd.mockResolvedValue('live');
     mocks.getAppCoordinationSessionPolicy.mockResolvedValue({
       policy: DEFAULT_APP_COORDINATION_SESSION_POLICY,
       source: 'default',
@@ -178,6 +185,88 @@ describe('cross-app app-session refresh route', () => {
       if (verification.ok) expect(verification.claims.email ?? null).toBeNull();
     }
   );
+
+  describe('after the account ended its sessions', () => {
+    const session = () =>
+      createAppSessionTokenPair({ targetApp: 'learn', userId: 'user-1' });
+    const renew = (refreshToken: string) =>
+      POST(request({ refreshToken, targetApp: 'learn' }));
+    const store = async () =>
+      vi.mocked(await vi.mocked(getUpstashRestRedisClient)({} as never))!;
+
+    it('asks with the issue time of the renewal token', async () => {
+      const { refresh } = session();
+
+      expect((await renew(refresh.token)).status).toBe(200);
+      expect(mocks.checkAppSessionEnd).toHaveBeenCalledExactlyOnceWith({
+        issuedAt: refresh.claims.iat,
+        userId: 'user-1',
+      });
+    });
+
+    it('dates the new session before the check, however slow the answer', async () => {
+      const start = Math.floor(Date.now() / 1000);
+      vi.useFakeTimers({ now: start * 1000, toFake: ['Date'] });
+      try {
+        const { refresh } = session();
+        mocks.checkAppSessionEnd.mockImplementation(async () => {
+          vi.setSystemTime((start + 300) * 1000);
+          return 'live';
+        });
+
+        const response = await renew(refresh.token);
+
+        expect(response.status).toBe(200);
+        const renewed = verifyAppSessionRefreshToken(
+          (await response.json()).appSessionRefreshToken,
+          { targetApp: 'learn' }
+        );
+        expect(renewed.ok && renewed.claims.iat).toBe(start);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('refuses a session from before the end', async () => {
+      mocks.checkAppSessionEnd.mockResolvedValue('ended');
+
+      const response = await renew(session().refresh.token);
+
+      expect(response.status).toBe(401);
+      expect(await response.json()).not.toHaveProperty('appSessionToken');
+      expect((await store()).set).not.toHaveBeenCalled();
+    });
+
+    it('refuses a retry inside the grace too', async () => {
+      vi.mocked((await store()).get).mockResolvedValue(
+        String(Math.floor(Date.now() / 1000)) as never
+      );
+      mocks.checkAppSessionEnd.mockResolvedValue('ended');
+
+      expect((await renew(session().refresh.token)).status).toBe(401);
+    });
+
+    it('keeps the token usable while the end cannot be read', async () => {
+      const { token } = session().refresh;
+      mocks.checkAppSessionEnd.mockResolvedValueOnce('unavailable');
+
+      const first = await renew(token);
+      expect(first.status).toBe(503);
+      expect(await first.json()).toMatchObject({
+        code: 'APP_SESSION_REFRESH_UNAVAILABLE',
+      });
+      expect((await store()).set).not.toHaveBeenCalled();
+
+      expect((await renew(token)).status).toBe(200);
+    });
+
+    it('never asks for a replayed token', async () => {
+      vi.mocked((await store()).get).mockResolvedValue('1' as never);
+
+      expect((await renew(session().refresh.token)).status).toBe(401);
+      expect(mocks.checkAppSessionEnd).not.toHaveBeenCalled();
+    });
+  });
 
   it('rejects invalid bodies and unknown apps', async () => {
     await expect(POST(request({ targetApp: 'learn' }))).resolves.toHaveProperty(

@@ -2,11 +2,13 @@ import {
   CLI_REMOTE_ACCESS_TTL_SECONDS,
   createCliAppSession,
   verifyCliAccessToken,
+  verifyCliRefreshToken,
 } from '@tuturuuu/auth/cli-session';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { getUpstashRestRedisClient } from '@tuturuuu/utils/upstash-rest';
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { checkAppSessionEnd } from '@/lib/auth/app-session-end';
 import { supabaseCliSessionStore } from '@/lib/cli-sessions/store';
 import { POST } from './route';
 
@@ -23,6 +25,10 @@ vi.mock('@/lib/app-coordination/session-policy', () => ({
     cliAccessTtlSeconds: 28_800,
     cliRefreshTtlSeconds: 7_776_000,
   }),
+}));
+
+vi.mock('@/lib/auth/app-session-end', () => ({
+  checkAppSessionEnd: vi.fn(),
 }));
 
 vi.mock('@/lib/cli-sessions/store', () => ({
@@ -48,6 +54,7 @@ describe('CLI refresh with the session registry', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.stubEnv('TUTURUUU_APP_COORDINATION_SECRET', 'test-secret');
     replaySet = vi.fn().mockResolvedValue('OK');
+    vi.mocked(checkAppSessionEnd).mockResolvedValue('live');
     vi.mocked(getUpstashRestRedisClient).mockResolvedValue({
       set: replaySet,
     } as never);
@@ -105,6 +112,73 @@ describe('CLI refresh with the session registry', () => {
 
     expect(response.status).toBe(401);
     expect(supabaseCliSessionStore.refresh).not.toHaveBeenCalled();
+    expect(supabaseCliSessionStore.register).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['registered', SESSION_ID],
+    ['unregistered', undefined],
+  ])(
+    'refuses a %s session from before the account ended its sessions',
+    async (_name, cliSessionId) => {
+      vi.mocked(checkAppSessionEnd).mockResolvedValue('ended');
+      const session = createCliAppSession({ cliSessionId, userId: 'user-1' });
+
+      const response = await POST(refreshRequest(session.refresh.token));
+
+      expect(response.status).toBe(401);
+      expect(checkAppSessionEnd).toHaveBeenCalledExactlyOnceWith({
+        issuedAt: session.refresh.claims.iat,
+        userId: 'user-1',
+      });
+      expect(replaySet).not.toHaveBeenCalled();
+      expect(supabaseCliSessionStore.refresh).not.toHaveBeenCalled();
+      expect(supabaseCliSessionStore.register).not.toHaveBeenCalled();
+    }
+  );
+
+  it('dates the new session before the check, however slow the answer', async () => {
+    const start = Math.floor(Date.now() / 1000);
+    vi.useFakeTimers({ now: start * 1000, toFake: ['Date'] });
+    try {
+      const session = createCliAppSession({ userId: 'user-1' });
+      vi.mocked(supabaseCliSessionStore.register).mockResolvedValue(SESSION_ID);
+      vi.mocked(checkAppSessionEnd).mockImplementation(async () => {
+        vi.setSystemTime((start + 300) * 1000);
+        return 'live';
+      });
+
+      const response = await POST(refreshRequest(session.refresh.token));
+
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      const renewed = verifyCliRefreshToken(body.session.refresh_token);
+      expect(renewed.ok && renewed.claims.iat).toBe(start);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the token usable while the end of the sessions cannot be read', async () => {
+    vi.mocked(checkAppSessionEnd).mockResolvedValueOnce('unavailable');
+    const session = createCliAppSession({
+      cliSessionId: SESSION_ID,
+      userId: 'user-1',
+    });
+
+    const response = await POST(refreshRequest(session.refresh.token));
+
+    expect(response.status).toBe(503);
+    expect(replaySet).not.toHaveBeenCalled();
+    expect(supabaseCliSessionStore.refresh).not.toHaveBeenCalled();
+
+    vi.mocked(supabaseCliSessionStore.refresh).mockResolvedValue({
+      origin: 'interactive',
+      status: 'active',
+    } as never);
+    const retry = await POST(refreshRequest(session.refresh.token));
+    expect(retry.status).toBe(200);
+    expect(replaySet).toHaveBeenCalledOnce();
   });
 
   it('fails closed when the registry is unavailable', async () => {

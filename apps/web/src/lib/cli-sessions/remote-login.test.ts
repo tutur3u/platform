@@ -2,6 +2,7 @@ import {
   CLI_REMOTE_ACCESS_TTL_SECONDS,
   createCliAppSession,
   verifyCliAccessToken,
+  verifyCliRefreshToken,
 } from '@tuturuuu/auth/cli-session';
 import { REQUIRED_MFA_POLICY_KEY } from '@tuturuuu/utils/required-mfa-policy';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -82,6 +83,7 @@ describe('CLI remote login', () => {
     now = Date.now();
     fake = createFakeCliSessionStore(() => now);
     deps = {
+      checkSessionEnd: async () => 'live',
       readAuthUser: authUser(),
       resolvePolicy: async () => POLICY,
       store: fake.store,
@@ -262,6 +264,41 @@ describe('CLI remote login', () => {
       deps
     );
     expect(unauthenticated.status).toBe(401);
+    expect(fake.tokens.size).toBe(0);
+  });
+
+  it('refuses to mint for a login from around the last end of sessions', async () => {
+    // It registered just after the end, so its row was never revoked.
+    const minter = await registerMinter();
+    const proof = verifyCliRefreshToken(minter.tokens.refresh);
+    if (!proof.ok) throw new Error('expected a valid refresh token');
+    const endedAt = proof.claims.iat - 1;
+    now = (endedAt + 121) * 1000;
+    const checkSessionEnd = vi.fn(async (input: { issuedAt: number }) =>
+      input.issuedAt <= endedAt + 120 ? ('ended' as const) : ('live' as const)
+    );
+    deps.checkSessionEnd = checkSessionEnd;
+
+    const refused = await mint(minter.tokens);
+
+    expect(refused.response.status).toBe(401);
+    expect(refused.body.code).toBe('CLI_SESSION_INACTIVE');
+    expect(checkSessionEnd).toHaveBeenCalledWith({
+      issuedAt: proof.claims.iat,
+      userId: USER_ID,
+    });
+    expect(fake.sessions.get(minter.sessionId)?.revokedAt).toBeNull();
+    expect(fake.tokens.size).toBe(0);
+  });
+
+  it('refuses to mint while the end of sessions cannot be read', async () => {
+    const minter = await registerMinter();
+    deps.checkSessionEnd = async () => 'unavailable';
+
+    const refused = await mint(minter.tokens);
+
+    expect(refused.response.status).toBe(503);
+    expect(refused.response.headers.get('retry-after')).toBe('30');
     expect(fake.tokens.size).toBe(0);
   });
 

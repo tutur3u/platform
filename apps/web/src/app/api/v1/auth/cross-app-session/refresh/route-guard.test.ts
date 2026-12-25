@@ -31,6 +31,10 @@ vi.mock('@tuturuuu/utils/upstash-rest', () => ({
   getUpstashRestRedisClient: vi.fn(),
 }));
 
+vi.mock('@/lib/auth/app-session-end', () => ({
+  checkAppSessionEnd: async () => 'live',
+}));
+
 vi.mock('@/lib/app-coordination/session-policy', () => ({
   getAppCoordinationSessionPolicy: (...args: unknown[]): Promise<unknown> =>
     mocks.getAppCoordinationSessionPolicy(...args),

@@ -55,7 +55,6 @@
       "2aa99a21f72f526a9ec2f7221c0a32240256b8fbfcdecddd4ec40d3796331b32  apps/web/src/lib/chatgpt/storage-r2.ts",
       "23344e647f3b1d8737454ad544de25ec393f82ffd40e56ca3fdcc1592639ad0f  apps/web/src/lib/chatgpt/storage-schema.ts",
       "4e39111d04e8dc222d62c959c3c4f78d9adc2fafd60e5661e0a3458ac969b3bd  apps/web/src/lib/chatgpt/storage.ts",
-      "a2ff16082543d254d884f055d1108f4af702218db2e9de746724d6784c0fe110  apps/web/src/lib/cli-sessions/remote-login-handlers.ts",
       "b92a2334bf0d4b8c4d74a0e0fecd7cf018e2a276c8176ea456c12f1e8d1d37f6  apps/web/src/lib/cli-sessions/remote-token.ts",
       "e793bf98c6590ce132923d7ef1f507d1ed6021f30d24095dde0dad86814226c6  apps/web/src/lib/cli-sessions/session-handlers.ts",
       "baa0324f0097d39d3c9872d28252405e2d23a2e0ee35e47d4edd5f9e506083cb  apps/web/src/lib/cli-sessions/store.ts",
@@ -260,6 +259,16 @@
     "review_by": "2027-01-23",
     "files": [
       "6869eda1283e4bf13cbdad2f1ebbc4b2d37735ccbea9e39dfc61aa03479db170  packages/education-core/src/tulearn/service.ts"
+    ]
+  },
+  {
+    "scope": "Shared files that signed-in routes rely on. A review here holds for every route that names the file.",
+    "reviewer": "independent reviewer (session renewal)",
+    "reviewed": "2026-12-26",
+    "review_by": "2027-01-21",
+    "files": [
+      "c283d3f496910b7e88d4d0d45837d56742a04da35dbe259434c8f99364bface7  apps/web/src/lib/auth/app-session-end.ts",
+      "86ab4c0fa810269d0eca1b14c54e656afff69c5db64e9a6f42bd0491077a09a7  apps/web/src/lib/cli-sessions/remote-login-handlers.ts"
     ]
   },
   {
