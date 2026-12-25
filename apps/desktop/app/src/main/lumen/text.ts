@@ -40,7 +40,7 @@ const en: Text = {
   failures: {
     apart: {
       title: 'Your data from the Lumen app isn’t here yet',
-      body: 'You can copy it only while Lumen in Tuturuuu is still empty. To do that, choose “Copy data from Lumen…” in the File menu. If you start empty and add anything here, you can’t copy it any more. Either way, your data stays in the separate Lumen app, and you can go on using it there.',
+      body: 'You can copy it only while Lumen in Tuturuuu is still empty. To do that, choose “Copy data from Lumen…” in the File menu. If you open Lumen here first and add anything, you can’t copy it any more. Either way, your data stays in the separate Lumen app, and you can go on using it there.',
     },
     refused: {
       title: 'Only samples for now',
@@ -77,7 +77,7 @@ const en: Text = {
   },
   again: 'Try again',
   samples: 'Open samples',
-  empty: 'Start empty anyway',
+  empty: 'Open Lumen here anyway',
   typed: {
     title: 'Some text in Lumen is not saved yet.',
     body: 'Leaving now loses it.',
@@ -102,7 +102,7 @@ const vi: Text = {
   failures: {
     apart: {
       title: 'Dữ liệu của bạn trong ứng dụng Lumen chưa có ở đây',
-      body: 'Bạn chỉ có thể sao chép dữ liệu đó khi Lumen trong Tuturuuu còn trống. Để sao chép, hãy chọn “Sao chép dữ liệu từ Lumen…” trong menu Tệp. Nếu bắt đầu với Lumen trống rồi thêm bất cứ thứ gì ở đây, bạn sẽ không thể sao chép được nữa. Dù chọn cách nào, dữ liệu của bạn vẫn nằm trong ứng dụng Lumen riêng, và bạn vẫn có thể dùng tiếp ở đó.',
+      body: 'Bạn chỉ có thể sao chép dữ liệu đó khi Lumen trong Tuturuuu còn trống. Để sao chép, hãy chọn “Sao chép dữ liệu từ Lumen…” trong menu Tệp. Nếu mở Lumen ở đây trước rồi thêm bất cứ thứ gì, bạn sẽ không thể sao chép được nữa. Dù chọn cách nào, dữ liệu của bạn vẫn nằm trong ứng dụng Lumen riêng, và bạn vẫn có thể dùng tiếp ở đó.',
     },
     refused: {
       title: 'Hiện chỉ có dữ liệu mẫu',
@@ -136,7 +136,7 @@ const vi: Text = {
   },
   again: 'Thử lại',
   samples: 'Mở dữ liệu mẫu',
-  empty: 'Vẫn bắt đầu với Lumen trống',
+  empty: 'Vẫn mở Lumen ở đây',
   typed: {
     title: 'Có nội dung trong Lumen chưa được lưu.',
     body: 'Rời đi bây giờ sẽ làm mất nội dung đó.',

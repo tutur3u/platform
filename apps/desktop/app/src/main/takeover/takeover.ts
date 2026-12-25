@@ -32,7 +32,13 @@ import {
 } from './copy.ts';
 import { isUnused } from './databases.ts';
 import { at } from './files.ts';
-import { answerLumen, findHandover, findLumen, type Made } from './find.ts';
+import {
+  answerLumen,
+  findHandover,
+  findLumen,
+  type Handover,
+  type Made,
+} from './find.ts';
 import {
   already,
   beginAnew,
@@ -207,7 +213,7 @@ export class Takeover {
    */
   get isLeft(): boolean {
     try {
-      if (this.#placed || findLumen(this.#host.home) === null) return false;
+      if (this.#placed || !this.#mayHaveLumen) return false;
       if (this.#isLost !== false) return false;
       if (!hasDatabase(this.#data)) return true;
       if (this.#earlier() !== null) return false;
@@ -221,9 +227,35 @@ export class Takeover {
     }
   }
 
+  /** A folder that nobody may read can hold data. */
+  get #mayHaveLumen(): boolean {
+    try {
+      return findLumen(this.#host.home) !== null;
+    } catch {
+      return true;
+    }
+  }
+
+  /** Nothing can be copied from a folder that nobody may read. */
+  get #lumen(): string | null {
+    try {
+      return findLumen(this.#host.home);
+    } catch {
+      return null;
+    }
+  }
+
+  get #handover(): Handover | null {
+    try {
+      return findHandover(this.#host.home, this.#now());
+    } catch {
+      return null;
+    }
+  }
+
   /** The person has just clicked in Lumen to bring its data here. */
   get isExpected(): boolean {
-    return findHandover(this.#host.home, this.#now()) !== null;
+    return this.#handover !== null;
   }
 
   /**
@@ -232,13 +264,13 @@ export class Takeover {
    * question without an answer.
    */
   async offer(isAskedFor: boolean, signal?: AbortSignal): Promise<boolean> {
-    const { home, later, language, ask } = this.#host;
+    const { later, language, ask } = this.#host;
     if (this.#isAsking || (!isAskedFor && isThere(later))) return false;
     this.#isAsking = true;
     try {
       // If not, Lumen's page says what is wrong and offers another try.
       if (!(await this.#settled())) return isAskedFor;
-      const why = !findLumen(home)
+      const why = !this.#lumen
         ? noLumen(language)
         : this.#isFree()
           ? null
@@ -328,7 +360,7 @@ export class Takeover {
       const why = await this.#bring(isWanted, signal, copying);
       if (why || this.#placed) return why;
     } else {
-      const asked = findHandover(this.#host.home, this.#now());
+      const asked = this.#handover;
       if (asked) this.#answer(asked.id, null);
     }
     // Also after a question or a copy, because that can take a while.
@@ -355,11 +387,11 @@ export class Takeover {
     signal: AbortSignal,
     copying: () => void
   ): Promise<CopyFailure | null> {
-    const { home, language } = this.#host;
+    const { language } = this.#host;
     // Closing Lumen waits for this, so it can't wait for an answer.
     const ask = (question: Question) => this.#ask(question, signal);
-    const asked = findHandover(home, this.#now());
-    const from = findLumen(home);
+    const asked = this.#handover;
+    const from = this.#lumen;
     if (!from) return null;
     const handover = asked?.id;
     if (asked?.isLate) {

@@ -115,6 +115,35 @@ test(
 );
 
 test(
+  'no project sends its records to a model on the internet by itself',
+  onAMac,
+  (t) => {
+    const { from, to, copy } = aCopy(t);
+    const agreed = { provider: 'gemini', model: 'made-up', at: 1 };
+    const kept = ['embeddings.model', 'embeddings.provider'];
+    for (const part of ['', join('projects', PROJECT)]) {
+      const db = new Database(join(from, part, 'lumen.db'));
+      const add = db.prepare('INSERT INTO meta VALUES (?, ?)');
+      for (const name of ['embeddings.cloud', 'embeddings.next', ...kept])
+        add.run(`setting.${name}`, JSON.stringify(agreed));
+      db.close();
+    }
+    const before = pictureOf(from);
+    copy();
+    assert.deepEqual(pictureOf(from), before);
+    const of = "FROM meta WHERE key GLOB 'setting.embeddings.*'";
+    for (const part of ['', join('projects', PROJECT)]) {
+      const place = join(to, part);
+      assert.equal(valueIn(place, `SELECT count(*) ${of}`), kept.length);
+      // The choice of the model stays, without the agreement.
+      const [first, last] = [`SELECT min(key) ${of}`, `SELECT max(key) ${of}`];
+      assert.equal(valueIn(place, first), `setting.${kept[0]}`);
+      assert.equal(valueIn(place, last), `setting.${kept[1]}`);
+    }
+  }
+);
+
+test(
   'what Lumen had not folded into its database yet comes along',
   onAMac,
   (t) => {

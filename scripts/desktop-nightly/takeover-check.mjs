@@ -77,6 +77,7 @@ const SAYS = {
   done: '^Your Lumen data is now in Tuturuuu$',
   hasOwn: '^Nothing was copied from Lumen$',
   lumen: '^(Explorer|Datasets|Open menu)$',
+  removing: '^An AI key is still being removed$',
   left: '^Your data from the Lumen app isn.t here yet$',
 };
 
@@ -255,13 +256,18 @@ async function stopHalfway(name, started) {
   check(`${name} 4`, tracesOf(theirs) === before);
 }
 
+/** The note comes first, and the copy gets its place after it. */
 const isPlaced = () => {
   try {
+    if (!existsSync(join(data, 'copied.json'))) return false;
     return JSON.parse(readFileSync(note, 'utf8')).state === 'placed';
   } catch {
     return false;
   }
 };
+/** Copies that nobody has seen open are kept. */
+const setAside = () =>
+  readdirSync(ours).filter((name) => name.startsWith('data.aside-')).length;
 /**
  * Ends the app when the copy has its place and nobody has seen it, and opens it
  * again at once, while the engine may still be ending. It has to ask again.
@@ -274,8 +280,10 @@ async function stopUnseen(name, started, isOpening, button) {
   // Otherwise it was open already, and this shows nothing.
   check(`${name} 2`, isPlaced());
   await until(15, () => !processesOf(program).includes(started.pid), 20);
+  const kept = setAside();
   const next = await Started.open();
   check(`${name} 3`, next.shows(SAYS.question, 60));
+  check(`${name} 6`, setAside() === kept + 1);
   check(`${name} 4`, !existsSync(join(data, 'lumen.db')) && !existsSync(note));
   check(`${name} 5`, next.press(button));
   return next;
@@ -343,18 +351,24 @@ const hasKey = async (session) => {
   if (!found) throw new Error('Lumen does not say which keys it has');
   return found.slots.some(({ set }) => set);
 };
+/** Whether work in the background may use the key. Null: there is no choice. */
+const inBackground = async (session) => {
+  const { value } = await call(session, 'GET', 'keys');
+  const found = value?.providers?.find(({ name }) => name === 'openai');
+  return `${found?.background}`;
+};
 /** Lumen reads the key in use from the keychain, and sends it nowhere. */
 const readsKey = async (session) =>
   (await call(session, 'POST', 'keys/openai/allow')).status < 300;
 
-/** Runs Lumen on its own folder, without its window and without a keychain. */
-async function inLumen(work) {
-  mkdirSync(theirs, { recursive: true });
+/** Runs Lumen on a folder, without its window and without a keychain. */
+async function inLumen(work, root = theirs) {
+  mkdirSync(root, { recursive: true });
   const engine = spawn(engineFile, ['start', '--port', '51234', '--no-open'], {
     detached: true,
     env: {
       HOME: folder,
-      LUMEN_HOME: theirs,
+      LUMEN_HOME: root,
       LUMEN_KEYCHAIN: 'off',
       PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
       TMPDIR: folder,
@@ -366,7 +380,7 @@ async function inLumen(work) {
     engine.once('exit', done);
   });
   try {
-    const session = await until(120, () => sessionIn(theirs));
+    const session = await until(120, () => sessionIn(root));
     if (!session) throw new Error('Lumen did not start');
     return await work(session);
   } finally {
@@ -449,7 +463,7 @@ function sayFields(name, path) {
 async function openHere(started) {
   check('both 1', started.menu('Go', 'Lumen'));
   check('both 2', started.shows(SAYS.left, 60));
-  check('both 3', started.press('^Start empty anyway$'));
+  check('both 3', started.press('^Open Lumen here anyway$'));
   const session = await until(120, () => sessionIn(data));
   if (!session) throw new Error('The empty Lumen does not start');
   return session;
@@ -466,7 +480,7 @@ async function bothHaveData() {
   let session = await openHere(started);
   const key = await enterKey(session, 'Third');
   check('both 4', key.status < 300, `${key.status}`);
-  // Lumen notes the choice also if it doesn't know this model.
+  // Lumen refuses this one, and notes that somebody wanted to change something.
   const values = { 'default.ask.model': 'made-up' };
   const model = await call(session, 'PUT', 'settings', { values });
   check('both 5', model.status !== 404, `${model.status}`);
@@ -508,6 +522,32 @@ async function bothHaveData() {
   await started.quit();
   check('both 18', entriesOf(data) === mine);
   check('both 19', tracesOf(theirs) === before);
+}
+
+/**
+ * Lumen could not reach the keychain when a key was removed. The app says so
+ * instead of copying, and the person ends that removal in its Lumen.
+ */
+async function removesLater(slot, keys) {
+  const waiting = () => {
+    const path = join(data, 'key-removals.json');
+    return JSON.parse(readFileSync(path, 'utf8')).removals.length;
+  };
+  const first = await inLumen((session) => call(session, 'DELETE', slot), data);
+  check('waits 1', waiting() === 1, `${first.status}`);
+  check('waits 2', keysThere() !== keys);
+  const started = await Started.open();
+  check('waits 3', started.menu('File', 'Copy data from Lumen…'));
+  check('waits 4', started.shows(SAYS.removing, 60) && started.press('^OK$'));
+  check('waits 5', started.menu('Go', 'Lumen'));
+  check('waits 6', started.shows(SAYS.left, 60));
+  check('waits 7', started.press('^Open Lumen here anyway$'));
+  const session = await until(120, () => sessionIn(data));
+  if (!session) throw new Error('The Lumen with the removal does not open');
+  const { status } = await call(session, 'DELETE', slot);
+  check('waits 8', status < 300, `${status}`);
+  check('waits 9', waiting() === 0 && keysThere() === keys);
+  await started.quit();
 }
 
 async function alone() {
@@ -610,7 +650,7 @@ async function alone() {
   check('left 3', !existsSync(join(data, 'lumen.db')));
 
   // Lumen here was opened once, and nobody has put anything into it.
-  check('unused 1', started.press('^Start empty anyway$'));
+  check('unused 1', started.press('^Open Lumen here anyway$'));
   check('unused 2', Boolean(await until(120, () => sessionIn(data))));
   check('unused 3', started.shows(SAYS.lumen, 30));
   // Its page takes over what the engine keeps, and has it in the browser then.
@@ -622,8 +662,8 @@ async function alone() {
   const gone = await enterKey(empty, 'Gone');
   const slot = `keys/openai/slots/${gone.value?.id}`;
   check('gone 1', (await hasKey(empty)) && keysThere().includes('\n'));
-  const ended = await call(empty, 'DELETE', slot);
-  check('gone 2', ended.status < 300, `${ended.status}`);
+  const taken = await call(empty, 'DELETE', slot);
+  check('gone 2', taken.status < 300, `${taken.status}`);
   check('gone 3', !(await hasKey(empty)) && keysThere() === account);
   // Nobody has put data into it with a key either.
   const first = await enterKey(empty, 'First');
@@ -638,7 +678,7 @@ async function alone() {
   check('choice 2', started.menu('Go', 'Lumen'));
   // Before anybody can choose a model there, which would end the way to copy.
   check('left 4', started.shows(SAYS.left, 60));
-  check('left 5', started.press('^Start empty anyway$'));
+  check('left 5', started.press('^Open Lumen here anyway$'));
   check('choice 3', started.shows(SAYS.lumen, 60));
   await started.quit();
   check('choice 4', isInBrowser(CHOICES[1]));
@@ -652,17 +692,21 @@ async function alone() {
   process.kill(started.pid, 'SIGKILL');
   check('key 7', isPlaced());
   await until(15, () => processesOf(app).length === 0);
+  const kept = setAside();
   started = await Started.open();
   check('key 8', started.shows(SAYS.question, 60));
   check('key 9', tracesOf(data) === mine && !existsSync(note));
+  check('key 18', setAside() === kept + 1);
   check('key 10', started.press('^Not now$'));
   check('key 11', started.menu('Go', 'Lumen'));
   check('left 6', started.shows(SAYS.left, 60));
-  check('left 7', started.press('^Start empty anyway$'));
+  check('left 7', started.press('^Open Lumen here anyway$'));
   const back = await until(120, () => sessionIn(data));
   if (!back) throw new Error('The Lumen with the key does not open');
   check('key 12', (await hasKey(back)) && (await readsKey(back)));
+  const extra = await enterKey(back, 'Waiting');
   await started.quit();
+  await removesLater(`keys/openai/slots/${extra.value?.id}`, keys);
   mine = tracesOf(data);
   started = await Started.open();
   check('unused 4', started.menu('File', 'Copy data from Lumen…'));
@@ -679,13 +723,19 @@ async function alone() {
   // The page sends what the copy lacks as soon as it opens.
   check('choice 5', started.shows(SAYS.lumen, 60));
   await sleep(5_000);
-  const kept = await choicesIn(session);
-  check('choice 6', kept[CHOICES[0][0]] === CHOICES[0][1]);
-  check('choice 7', !(CHOICES[1][0] in kept));
+  const copied = await choicesIn(session);
+  check('choice 6', copied[CHOICES[0][0]] === CHOICES[0][1]);
+  check('choice 7', !(CHOICES[1][0] in copied));
   // The key from before is not used here, and only new ones are removed.
   check('key 14', !(await hasKey(session)) && keysThere() === keys);
   const second = await enterKey(session, 'Second');
   check('key 15', second.status < 300 && (await hasKey(session)));
+  const isRead = await readsKey(session);
+  let choice = await inBackground(session);
+  check('allow 1', isRead && choice === 'allowed', choice);
+  const ended = await call(session, 'DELETE', 'keys/openai/allow');
+  choice = await inBackground(session);
+  check('allow 2', ended.status < 300 && choice === 'withdrawn', choice);
   const path = `keys/openai/slots/${second.value?.id}`;
   const removed = await call(session, 'DELETE', path);
   check('key 16', removed.status < 300, `${removed.status}`);

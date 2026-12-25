@@ -90,7 +90,7 @@ const en: Text = {
     },
     unread: {
       title: 'Lumen’s folder in Tuturuuu can’t be read',
-      body: 'Nothing was opened, copied or changed. Check that your Mac account may read the folder “Lumen/data”, inside Tuturuuu’s own data folder, and everything in it. Then try again.',
+      body: 'Nothing was opened, copied or changed. Either your Mac account may not read the folder “Lumen/data”, inside Tuturuuu’s own data folder, or its database is damaged. Check that your account may read the folder and everything in it. Then try again.',
     },
     failed: {
       title: 'The copy didn’t work',
@@ -115,7 +115,7 @@ const en: Text = {
   },
   removing: {
     title: 'An AI key is still being removed',
-    body: 'Lumen in Tuturuuu hasn’t finished removing an AI key from your Mac’s keychain. So nothing was copied or changed. Open Lumen in Tuturuuu, find the key marked “Removal not finished” in its settings, and remove it. Then choose “Copy data from Lumen…” in the File menu again.',
+    body: 'Lumen in Tuturuuu hasn’t finished removing an AI key from your Mac’s keychain. So nothing was copied or changed. Open Lumen in Tuturuuu. If a page about your data comes first, choose “Open Lumen here anyway”. In Lumen’s settings, find the key marked “Removal not finished” and remove it. That doesn’t stop you from copying later. Then choose “Copy data from Lumen…” in the File menu again.',
   },
   already: (date) => ({
     title: `Your data from ${date} is already here`,
@@ -146,7 +146,7 @@ const en: Text = {
     title: 'Your Lumen data is now in Tuturuuu',
     body: lines([
       `Copied and checked: projects ${n(copied.projects, 'en')}, records ${n(copied.records, 'en')}, chats ${n(copied.chats, 'en')}, files ${n(copied.files, 'en')}.`,
-      'To do: enter your AI keys again, and connect programs such as Claude or Codex again. Until then, they still use the old Lumen. Autopilot is paused in every project.',
+      'To do: enter your AI keys again, and connect programs such as Claude or Codex again. Until then, they still use the old Lumen. Autopilot is paused in every project, and finding related records with a model on the internet is off until you choose it there again.',
       copied.recordings > 0 &&
         `Voice recordings stay in Lumen: ${n(copied.recordings, 'en')}.`,
       copied.lost > 0 &&
@@ -210,7 +210,7 @@ const vi: Text = {
     },
     unread: {
       title: 'Không đọc được thư mục của Lumen trong Tuturuuu',
-      body: 'Chưa có gì được mở, sao chép hay thay đổi. Hãy kiểm tra xem tài khoản Mac của bạn có quyền đọc thư mục “Lumen/data”, nằm trong thư mục dữ liệu riêng của Tuturuuu, và mọi thứ trong đó hay không. Sau đó hãy thử lại.',
+      body: 'Chưa có gì được mở, sao chép hay thay đổi. Có thể tài khoản Mac của bạn không có quyền đọc thư mục “Lumen/data”, nằm trong thư mục dữ liệu riêng của Tuturuuu, hoặc cơ sở dữ liệu trong đó đã bị hỏng. Hãy kiểm tra xem tài khoản của bạn có quyền đọc thư mục này và mọi thứ trong đó hay không. Sau đó hãy thử lại.',
     },
     failed: {
       title: 'Không sao chép được',
@@ -235,7 +235,7 @@ const vi: Text = {
   },
   removing: {
     title: 'Một khóa AI vẫn chưa được xóa xong',
-    body: 'Lumen trong Tuturuuu chưa xóa xong một khóa AI khỏi chuỗi khóa của máy Mac. Vì vậy không có gì được sao chép hay thay đổi. Hãy mở Lumen trong Tuturuuu, tìm khóa có ghi “Chưa xóa xong” trong phần Cài đặt, mở menu “…” bên cạnh rồi chọn “Gỡ”. Sau đó chọn lại “Sao chép dữ liệu từ Lumen…” trong menu Tệp.',
+    body: 'Lumen trong Tuturuuu chưa xóa xong một khóa AI khỏi chuỗi khóa của máy Mac. Vì vậy không có gì được sao chép hay thay đổi. Hãy mở Lumen trong Tuturuuu. Nếu có một trang về dữ liệu của bạn hiện ra trước, hãy chọn “Vẫn mở Lumen ở đây”. Trong phần Cài đặt của Lumen, tìm khóa có ghi “Chưa xóa xong”, mở menu “…” bên cạnh rồi chọn “Gỡ”. Sau đó bạn vẫn có thể sao chép: hãy chọn lại “Sao chép dữ liệu từ Lumen…” trong menu Tệp.',
   },
   already: (date) => ({
     title: `Dữ liệu của bạn từ ngày ${date} đã có ở đây`,
@@ -265,7 +265,7 @@ const vi: Text = {
     title: 'Dữ liệu Lumen của bạn đã có trong Tuturuuu',
     body: lines([
       `Đã sao chép và kiểm tra: ${n(copied.projects, 'vi')} dự án, ${n(copied.records, 'vi')} bản ghi, ${n(copied.chats, 'vi')} cuộc trò chuyện, ${n(copied.files, 'vi')} tệp.`,
-      'Việc cần làm: nhập lại khóa AI, và kết nối lại các chương trình như Claude hoặc Codex. Trước khi bạn làm vậy, chúng vẫn dùng ứng dụng Lumen riêng. Autopilot đang tạm dừng trong mọi dự án.',
+      'Việc cần làm: nhập lại khóa AI, và kết nối lại các chương trình như Claude hoặc Codex. Trước khi bạn làm vậy, chúng vẫn dùng ứng dụng Lumen riêng. Autopilot đang tạm dừng trong mọi dự án, và việc tìm bản ghi liên quan bằng mô hình trên internet cũng tắt cho đến khi bạn chọn lại trong từng dự án.',
       copied.recordings > 0 &&
         `Bản ghi âm không được sao chép, vẫn nằm trong ứng dụng Lumen riêng: ${n(copied.recordings, 'vi')}.`,
       copied.lost > 0 &&

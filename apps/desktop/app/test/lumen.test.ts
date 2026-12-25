@@ -188,8 +188,8 @@ test(
     await soon();
     const url = decodeURIComponent(contentsOf().url);
     assert.match(url, /“Copy data from Lumen…” in the File menu/);
-    assert.match(url, /start empty and add anything here, you can’t copy it any more/);
-    assert.match(url, /<button>Start empty anyway<\/button>/);
+    assert.match(url, /open Lumen here first and add anything, you can’t copy it any more/);
+    assert.match(url, /<button>Open Lumen here anyway<\/button>/);
     again();
     await becomes(lumen, 'open');
     assert.ok(isRunning(pidIn(folder)));

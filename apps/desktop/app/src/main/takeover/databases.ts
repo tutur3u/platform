@@ -26,6 +26,12 @@ export type Settled = Counts & {
 
 /** Autopilot. Lumen takes a missing row for "on". */
 const RUNNING = 'setting.mind.running';
+/**
+ * The agreement to send the records of a project to a model on the internet, for
+ * the search in use and for the one being built. Lumen ends it with the key, so
+ * that a key entered later for something else sends nothing by itself.
+ */
+const AGREED = ['setting.embeddings.cloud', 'setting.embeddings.next'];
 
 class FormatError extends Error {
   readonly code: 'too-old' | 'too-new' | 'SQLITE_CORRUPT';
@@ -70,7 +76,8 @@ function changePaths(db: Db, from: string, place: string): PathChange[] {
 
 /**
  * Opens a copied database, which is the first time that anything opens it. It
- * takes in what lies beside it, checks it, pauses Autopilot and leaves one file.
+ * takes in what lies beside it, checks it, pauses Autopilot, ends the agreement
+ * above and leaves one file.
  */
 export function settleDatabase(
   path: string,
@@ -91,6 +98,7 @@ export function settleDatabase(
         `INSERT INTO meta (key, value) VALUES (?, 'false')
          ON CONFLICT (key) DO UPDATE SET value = excluded.value`
       ).run(RUNNING);
+      db.exec(`DELETE FROM meta WHERE key IN (${listed(AGREED)})`);
       return {
         records: count(db, 'records', 'WHERE deleted = 0'),
         chats: count(db, 'chat_threads'),
@@ -140,9 +148,10 @@ const partsOf = (db: Db) =>
     .all() as Part[];
 
 /**
- * Whether the copy holds every row of the original, and no other. Autopilot and
- * the paths in `changes` are the only differences allowed. `original` is a copy
- * for this comparison alone, because opening a database can change it.
+ * Whether the copy holds every row of the original, and no other. Autopilot, the
+ * agreement above and the paths in `changes` are the only differences allowed.
+ * `original` is a copy for this comparison alone, because opening a database can
+ * change it.
  */
 export function compareDatabases(
   original: string,
@@ -191,14 +200,16 @@ function sameRows(
   wanted: (row: Row) => Row,
   isMeta: boolean
 ): boolean {
-  const next = (rows: IterableIterator<Row>) => {
+  const next = (rows: IterableIterator<Row>, without: string[]) => {
     let row = rows.next();
-    while (isMeta && !row.done && row.value.key === RUNNING) row = rows.next();
+    while (isMeta && !row.done && without.includes(row.value.key as string))
+      row = rows.next();
     return row;
   };
   try {
     for (;;) {
-      const [a, b] = [next(old), next(now)];
+      const a = next(old, [RUNNING, ...AGREED]);
+      const b = next(now, [RUNNING]);
       if (a.done || b.done) return a.done === b.done;
       if (!sameRow(wanted(a.value), b.value)) return false;
     }

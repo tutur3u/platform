@@ -458,6 +458,42 @@ test(
   }
 );
 
+test(
+  'a separate Lumen that nobody may read keeps nobody out here',
+  onAMac,
+  async (t) => {
+    for (const [what, isLeft] of [
+      ['a copy', false],
+      ['own work', false],
+      ['nothing', true],
+    ] as const) {
+      const home = aHome(t);
+      aLumen(home);
+      const first = aTakeover(home);
+      const data = join(first.folder, 'data');
+      if (what === 'own work') aDatabase(data, { records: ['Mine'] }).close();
+      if (what === 'a copy') {
+        assert.equal(await first.run(), null);
+        first.takeover.opened();
+      }
+      const lumen = join(home, 'Library/Application Support/Lumen');
+      chmodSync(lumen, 0);
+      try {
+        const { takeover, run, asked, orders } = aTakeover(home);
+        assert.equal(await run(), null, what);
+        assert.equal(asked.length + orders.length, 0, what);
+        assert.equal(takeover.isExpected, false, what);
+        // The page comes only where nothing is lost behind it.
+        assert.equal(takeover.isLeft, isLeft, what);
+      } finally {
+        chmodSync(lumen, 0o700);
+      }
+      if (what === 'nothing') assert.equal(existsSync(data), false);
+      else assert.equal(valueIn(data, count), what === 'a copy' ? 3 : 1, what);
+    }
+  }
+);
+
 /** A first start of Lumen here ended before it had a database. */
 function aFirstStart(t: test.TestContext) {
   const home = aHome(t);
