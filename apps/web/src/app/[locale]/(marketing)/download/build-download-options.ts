@@ -224,9 +224,12 @@ export function buildDownloadOptions(
       details && { ...action, label: t('download_earlier') };
     const tag = desktop?.downloads.find((d) => d.platform === platform)?.tag;
     const old = keep && tag ? parseDesktopTag(tag) : null;
-    const warnings = item.limits.includes('unsigned')
-      ? [t('windows.unsigned')]
-      : [];
+    const warnings = [
+      ...(item.limits.includes('unsigned') ? [t('windows.unsigned')] : []),
+      ...(item.limits.includes('lumen_tar')
+        ? [t('new_desktop.lumen_tar')]
+        : []),
+    ];
     return {
       platform,
       name,

@@ -2,7 +2,11 @@ import type { DesktopPlatform } from '@/lib/desktop-downloads';
 import { readPublishedAt } from '@/lib/published-at';
 
 /** What people should know first. Each one has its own sentence. */
-export type NewDesktopLimit = 'sign_in' | 'lumen_data' | 'unsigned';
+export type NewDesktopLimit =
+  | 'sign_in'
+  | 'lumen_data'
+  | 'lumen_tar'
+  | 'unsigned';
 
 export type NewDesktopPackage = {
   // The name the installed app has.
@@ -38,7 +42,7 @@ export type NewDesktops = Readonly<
 export const NEW_DESKTOP: Omit<NewDesktops, 'macos'> & {
   readonly macos: NewDesktopPackage | NewestPackage | null;
 } = {
-  macos: { newest: true, limits: ['sign_in', 'lumen_data'] },
+  macos: { newest: true, limits: ['lumen_tar', 'sign_in', 'lumen_data'] },
   windows: null,
   linux: null,
 };

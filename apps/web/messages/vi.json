@@ -7685,6 +7685,7 @@
       "good_to_know": "Nên biết",
       "intel": "Dùng máy Mac Intel?",
       "lumen_data": "Những gì bạn lưu trong Lumen tại đây không được mã hóa.",
+      "lumen_tar": "Tạm thời đừng lưu tệp TAR từ Lumen trong ứng dụng này. Tệp có thể trống hoặc thiếu nội dung, nên hãy giữ lại tệp gốc.",
       "mac_installation": "Mở tệp .dmg rồi kéo {app} vào thư mục Ứng dụng.",
       "no_account": "Dùng được mà không cần tài khoản. Đăng nhập sẽ có sau.",
       "replaces": "Ứng dụng này thay thế ứng dụng Tuturuuu cũ trong thư mục Ứng dụng. Dữ liệu từ ứng dụng cũ và ứng dụng Lumen riêng không được chuyển sang.",
