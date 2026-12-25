@@ -77,6 +77,9 @@ selected child and opens each one with its class records.
   names each part that is left out.
 - **Withdrawn grades:** withdrawing a test or mark also removes it from the
   reports the family already has, and new reports leave it out.
+- **Changed marks:** a mark whose value changed after a report was shared leaves
+  that report, as it leaves Grades. Once staff share the new value in Grades, the
+  report shows it, so a family never reads two values of one mark.
 - **Staff preview:** Contacts shows the parts of a report in the order, words and
   empty messages of the parent app, with the score change and chart drawn from
   the reports this family can read.
@@ -103,6 +106,7 @@ selected child and opens each one with its class records.
 
 Regression coverage:
 `apps/database/supabase/tests/partner-parent-report-records.sql`,
+`apps/database/supabase/tests/partner-parent-changed-marks.sql`,
 `apps/web/src/app/api/v1/partners/parent-portal-reports.test.ts`,
 `packages/users-core/src/lib/post-approval-reset.test.ts`,
 `packages/users-core/src/routes/users/approvals/put.test.ts`,
