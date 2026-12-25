@@ -661,6 +661,7 @@
     "calendar_deletion_failed": "Không thể xóa lịch",
     "calendar_disabled": "Lịch đã bị tắt",
     "calendar_enabled": "Lịch đã được bật",
+    "calendar_manage_required": "Bạn cần quyền Quản lý lịch để thay đổi các lịch của không gian làm việc.",
     "calendar_reset_failed": "Không thể đặt lại dữ liệu lịch",
     "calendar_sync_settings_unavailable": "Điều khiển đồng bộ sẽ khả dụng sau khi áp dụng migration lịch mới nhất.",
     "calendar_sync_settings_updated": "Đã cập nhật cài đặt đồng bộ lịch",

@@ -661,6 +661,7 @@
     "calendar_deletion_failed": "Failed to delete calendar",
     "calendar_disabled": "Calendar disabled",
     "calendar_enabled": "Calendar enabled",
+    "calendar_manage_required": "You need the Manage Calendar permission to change workspace calendars.",
     "calendar_reset_failed": "Failed to reset calendar data",
     "calendar_sync_settings_unavailable": "Sync controls will be available after the latest calendar migration is applied.",
     "calendar_sync_settings_updated": "Calendar sync settings updated",
