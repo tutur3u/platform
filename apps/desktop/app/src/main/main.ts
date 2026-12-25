@@ -133,21 +133,56 @@ async function ask(question: Question): Promise<number> {
   return (await dialog.showMessageBox(appWindow.window, box)).response;
 }
 
-let isReceiving = false;
-/** Opens Lumen here if the person has just clicked for that in the other one. */
-async function receiveLumen(): Promise<void> {
-  if (isReceiving || !lumen || !takeover?.isExpected) return;
-  if (lumen.state === 'starting') return;
-  isReceiving = true;
+/** Why this app may keep no data now. Null only after a clear yes. */
+const refused = async () =>
+  app.isPackaged
+    ? refusal({
+        isPackaged: app.isPackaged,
+        execPath: process.execPath,
+        pid: process.pid,
+        platform: process.platform,
+        env: process.env,
+      })
+    : null;
+
+/** False: the person wants to stay in Lumen. */
+async function closeLumen(made: Lumen): Promise<boolean> {
+  if (made.state === 'open' && !(await made.mayClose())) return false;
+  await made.close();
+  return true;
+}
+
+let isBringing = false;
+/**
+ * Brings the data of the separate Lumen here: after a click there, at the start
+ * of this app, or from the menu. Only the first one needs no question.
+ */
+async function bringLumen(from: 'click' | 'start' | 'menu'): Promise<void> {
+  if (isBringing || !lumen || !takeover || lumen.state === 'starting') return;
+  const { isExpected } = takeover;
+  if (!isExpected && from === 'click') return;
+  isBringing = true;
   try {
-    if (lumen.state === 'open' && !(await lumen.mayClose())) return;
-    await lumen.close();
-    // They have chosen how to start, so the first page has nothing to ask.
-    firstStart().done();
+    const wasOpen = lumen.state === 'open';
+    // Lumen's own page says what is wrong, but only to somebody who asked.
+    if (!isExpected && (await refused()) !== null) {
+      if (from === 'menu') appWindow?.openApp('lumen');
+      return;
+    }
+    if (!(await closeLumen(lumen))) return;
+    const isWanted = isExpected || (await takeover.offer(from === 'menu'));
+    if (isWanted) {
+      // Lumen may have been opened while the question was there.
+      if (!(await closeLumen(lumen))) return;
+      // They have chosen how to start, so the first page has nothing to ask.
+      firstStart().done();
+    } else if (!wasOpen) return;
     showWindow();
     appWindow?.openApp('lumen');
+  } catch {
+    console.warn('[takeover] The question about Lumen could not be asked');
   } finally {
-    isReceiving = false;
+    isBringing = false;
   }
 }
 
@@ -171,6 +206,7 @@ function prepareLumen(): Lumen | null {
     takeover = new Takeover({
       home: app.getPath('home'),
       folder: lumenFolder(),
+      later: join(app.getPath('userData'), 'lumen-later'),
       language: languageOf(app.getLocale()),
       ask,
       copy: copyApart,
@@ -181,16 +217,7 @@ function prepareLumen(): Lumen | null {
     engine,
     language: languageOf(app.getLocale()),
     keychain: isPackaged,
-    refused: async () =>
-      isPackaged
-        ? refusal({
-            isPackaged,
-            execPath: process.execPath,
-            pid: process.pid,
-            platform: process.platform,
-            env: process.env,
-          })
-        : null,
+    refused,
     hasDataApart: () =>
       process.platform === 'darwin' && existsSync(join(homedir(), LUMEN_APART)),
     ask,
@@ -318,6 +345,7 @@ function start(): void {
             },
           },
           hasLumen: lumen !== null,
+          fromLumen: takeover && (() => void bringLumen('menu')),
           isChoosing,
           restart: restart.isReady() ? restart.restart : null,
           back: () => appWindow?.back(),
@@ -333,7 +361,7 @@ function start(): void {
 
   if (launchUrl) handleProtocolUrl(launchUrl);
   else showWindow();
-  void receiveLumen();
+  void bringLumen('start');
 
   const notice = createUpdateNotice({
     version: app.getVersion(),
@@ -440,7 +468,7 @@ if (app.requestSingleInstanceLock()) {
   });
   app.on('activate', () => {
     showWindow();
-    void receiveLumen();
+    void bringLumen('click');
   });
   app.on('before-quit', () => {
     isEnding = true;

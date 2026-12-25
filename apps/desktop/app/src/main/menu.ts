@@ -12,6 +12,8 @@ export type MenuActions = {
   /** Does something with the planner, whose screens come to the front. */
   withDesk(run: (desk: Desk) => Promise<void>): void;
   hasLumen: boolean;
+  /** Copies the data of the separate Lumen. Null where that isn't possible. */
+  fromLumen: (() => void) | null;
   /** Nobody has chosen how to start, so nothing leads past the first page. */
   isChoosing: boolean;
   reminds: { get(): boolean; set(on: boolean): void };
@@ -58,8 +60,9 @@ const appMenu = (
 
 /** Everything a page may not do: files, other planners and deleting. */
 function fileMenu(
+  text: Strings,
   t: MessageText,
-  { withDesk, reminds, isChoosing }: MenuActions,
+  { withDesk, reminds, isChoosing, fromLumen }: MenuActions,
   isMac: boolean
 ): MenuItemConstructorOptions {
   const item = (label: string, run: (desk: Desk) => Promise<void>) => ({
@@ -80,6 +83,15 @@ function fileMenu(
         ],
       },
       item(t.importCopy, (desk) => desk.importCopy()),
+      ...(fromLumen
+        ? [
+            {
+              label: `${text.fromLumen}…`,
+              enabled: !isChoosing,
+              click: fromLumen,
+            },
+          ]
+        : []),
       {
         label: t.remind,
         type: 'checkbox',
@@ -110,7 +122,7 @@ export function menuTemplate(
   const menus: MenuItemConstructorOptions[] = [
     // Only macOS has a menu for the app itself.
     ...(isMac ? [appMenu(text, actions)] : []),
-    fileMenu(t, actions, isMac),
+    fileMenu(text, t, actions, isMac),
     { role: 'editMenu' },
     {
       label: text.view,

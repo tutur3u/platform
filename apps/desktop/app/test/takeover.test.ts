@@ -63,6 +63,63 @@ test('without Lumen, or after "Not now", nothing happens', onAMac, async (t) => 
   assert.equal(asked.length, 1);
   assert.equal(orders.length, 0);
   assert.deepEqual(readdirSync(folder), []);
+  // Also after the next start, until the person asks for it.
+  const next = aTakeover(home);
+  assert.equal(await next.takeover.offer(false), false);
+  assert.equal(await next.run(), null);
+  assert.equal(next.asked.length, 0);
+  assert.equal(await next.takeover.offer(true), true);
+  assert.equal(next.orders.length, 0);
+  // The yes counts for the opening that follows.
+  assert.equal(await next.run(), null);
+  assert.equal(next.asked.length, 1);
+  assert.equal(next.takeover.isPlaced, true);
+});
+
+test('asked for without reason, it says why', onAMac, async (t) => {
+  const home = aHome(t);
+  const { takeover, asked, orders, folder } = aTakeover(home);
+  assert.equal(await takeover.offer(false), false);
+  assert.equal(asked.length, 0);
+  assert.equal(await takeover.offer(true), false);
+  assert.match(asked[0]?.message ?? '', /no data from Lumen/);
+  aLumen(home);
+  aDatabase(join(folder, 'data')).close();
+  assert.equal(await takeover.offer(false), false);
+  assert.equal(asked.length, 1);
+  assert.equal(await takeover.offer(true), false);
+  assert.match(asked[1]?.message ?? '', /Nothing was copied/);
+  assert.equal(orders.length, 0);
+});
+
+test('what another version left is no copy, and stays', onAMac, async (t) => {
+  const home = aHome(t);
+  aLumen(home);
+  // An older Nightly beside this app, as its own folder, with invented files.
+  const older = join(home, 'Library/Application Support');
+  for (const name of ['Tuturuuu Desktop Nightly', 'Tuturuuu Nightly/Lumen']) {
+    mkdirSync(join(older, name, 'data'), { recursive: true });
+    writeFileSync(join(older, name, 'data/lumen.db'), 'of the older one');
+    writeFileSync(join(older, name, 'takeover.json'), '{"state":"opened"}');
+  }
+  const picture = () =>
+    ['Tuturuuu Desktop Nightly', 'Tuturuuu Nightly'].map((name) =>
+      pictureOf(join(older, name))
+    );
+  const before = picture();
+  const { takeover, run, folder } = aTakeover(home);
+  // Files without any data in this app's own folder don't count either.
+  writeFileSync(join(folder, 'takeover.json'), JSON.stringify({ state: 'opened', id: ID }));
+  mkdirSync(join(folder, 'data'));
+  writeFileSync(join(folder, 'data/port'), '50000');
+  assert.equal(await takeover.offer(false), true);
+  assert.equal(await run(), null);
+  takeover.opened();
+  assert.equal(valueIn(join(folder, 'data'), count), 3);
+  assert.deepEqual(picture(), before);
+  // Nothing of this app's own is lost: it lies beside the copy.
+  const beside = readdirSync(folder).find((n) => n.startsWith('data.before-'));
+  assert.equal(readFileSync(join(folder, beside ?? '', 'port'), 'utf8'), '50000');
 });
 
 test('data that is here already is never replaced', onAMac, async (t) => {
@@ -191,7 +248,7 @@ test('a click in Lumen brings the data without another question', onAMac, async 
   const home = aHome(t);
   const from = aLumen(home);
   const result = aNote(home);
-  const { takeover, run, asked } = aTakeover(home, {}, 10_000);
+  const { takeover, run, asked, folder } = aTakeover(home, {}, 10_000);
   assert.equal(takeover.isExpected, true);
   // It opens this app first and quits then.
   const note = join(from, 'lumen.pid');
@@ -202,14 +259,44 @@ test('a click in Lumen brings the data without another question', onAMac, async 
   // Lumen hears of it only when the copy has opened.
   assert.equal(existsSync(result), false);
   takeover.opened();
+  const { at } = answerIn(join(folder, 'data/copied.json'));
   assert.deepEqual(answerIn(result), {
     form: 1,
     id: ID,
     state: 'copied',
     records: 3,
-    at: new Date(NOW).toISOString(),
+    at: new Date(at).toISOString(),
   });
   assert.equal(takeover.isExpected, false);
+});
+
+test('a second click finds the copy that is here', onAMac, async (t) => {
+  const home = aHome(t);
+  aLumen(home);
+  const { takeover, run, folder, orders } = aTakeover(home);
+  await run();
+  takeover.opened();
+  const { at } = answerIn(join(folder, 'data/copied.json'));
+  // The app was deleted and is new again, and its data stayed.
+  const id = 'a1b2c3d4-0000-4000-8000-000000000002';
+  const result = aNote(home, { id });
+  const next = aTakeover(home);
+  assert.equal(await next.run(), null);
+  assert.match(next.asked[0]?.message ?? '', /is already here/);
+  assert.deepEqual(answerIn(result), {
+    form: 1,
+    id,
+    state: 'copied',
+    records: 3,
+    at: new Date(at).toISOString(),
+  });
+  assert.equal(orders.length + next.orders.length, 1);
+  // Data that began here is not a copy, whatever the note says.
+  rmSync(join(folder, 'data/copied.json'));
+  const other = aNote(home, { id: `${id}9` });
+  const last = aTakeover(home);
+  assert.equal(await last.run(), null);
+  assert.equal(answerIn(other).state, 'failed');
 });
 
 test('Lumen hears when nothing was copied', onAMac, async (t) => {

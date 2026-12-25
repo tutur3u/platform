@@ -46,6 +46,7 @@ const en = {
   notSavedBody:
     'Download it again. If that doesn’t help, check the free space on the disk. Nothing has changed in the place you chose.',
   later: 'Later',
+  fromLumen: 'Copy data from Lumen',
   download: 'Download',
   channel: 'Channel',
   stable: 'Stable',
@@ -101,6 +102,7 @@ const vi: Strings = {
   notSavedBody:
     'Hãy tải lại tệp. Nếu vẫn không được, hãy kiểm tra dung lượng trống của ổ đĩa. Không có gì thay đổi ở nơi bạn đã chọn.',
   later: 'Để sau',
+  fromLumen: 'Sao chép dữ liệu từ Lumen',
   download: 'Tải về',
   channel: 'Kênh',
   stable: 'Ổn định',

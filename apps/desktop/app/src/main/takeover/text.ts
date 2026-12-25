@@ -11,7 +11,9 @@ type Text = {
   later: string;
   copy: string;
   hasOwn: Words;
+  already(date: string): Words;
   late: Words;
+  noLumen: Words;
   ok: string;
   done(copied: Copied): Words;
 };
@@ -67,7 +69,7 @@ const en: Text = {
   },
   offer: {
     title: 'Copy your data from Lumen?',
-    body: 'Lumen’s data is on this Mac. Tuturuuu can copy your projects, records, chats and files. Quit Lumen first. Your data in Lumen stays as it is, and you can still open it there.',
+    body: 'Lumen’s data is on this Mac. Tuturuuu can copy your projects, records, chats and files. Quit Lumen first. Your data in Lumen stays as it is, and you can still open it there. If you choose “Not now”, you can do this later in the File menu.',
   },
   later: 'Not now',
   copy: 'Copy',
@@ -75,9 +77,17 @@ const en: Text = {
     title: 'Nothing was copied from Lumen',
     body: 'You already have data in Lumen inside Tuturuuu, and the two can’t be joined. Both stay as they are.',
   },
+  already: (date) => ({
+    title: `Your data from ${date} is already here`,
+    body: 'Tuturuuu copied it from Lumen then. Later changes in Lumen are not in it. Nothing was copied now, and both stay as they are.',
+  }),
   late: {
     title: 'Please begin again in Lumen',
     body: 'You asked Lumen to bring your data here, but that was a while ago. Nothing was copied. Open Lumen and click there again.',
+  },
+  noLumen: {
+    title: 'There is no data from Lumen on this Mac',
+    body: 'Tuturuuu looks where the Lumen app keeps its data for your user account.',
   },
   ok: 'OK',
   done: (copied) => ({
@@ -146,7 +156,7 @@ const vi: Text = {
   },
   offer: {
     title: 'Sao chép dữ liệu của bạn từ Lumen?',
-    body: 'Trên máy Mac này có dữ liệu của Lumen. Tuturuuu có thể sao chép các dự án, bản ghi, cuộc trò chuyện và tệp của bạn. Hãy thoát Lumen trước. Dữ liệu của bạn trong Lumen vẫn được giữ nguyên, và bạn vẫn mở được ở đó.',
+    body: 'Trên máy Mac này có dữ liệu của Lumen. Tuturuuu có thể sao chép các dự án, bản ghi, cuộc trò chuyện và tệp của bạn. Hãy thoát Lumen trước. Dữ liệu của bạn trong Lumen vẫn được giữ nguyên, và bạn vẫn mở được ở đó. Nếu chọn “Để sau”, bạn có thể làm việc này sau trong menu Tệp.',
   },
   later: 'Để sau',
   copy: 'Sao chép',
@@ -154,9 +164,17 @@ const vi: Text = {
     title: 'Chưa có gì được sao chép từ Lumen',
     body: 'Bạn đã có dữ liệu trong Lumen bên trong Tuturuuu, và không thể gộp hai phần này. Cả hai vẫn được giữ nguyên.',
   },
+  already: (date) => ({
+    title: `Dữ liệu ngày ${date} của bạn đã có ở đây`,
+    body: 'Tuturuuu đã sao chép từ Lumen vào lúc đó. Những thay đổi sau này trong Lumen không có ở đây. Lần này không có gì được sao chép, và cả hai vẫn được giữ nguyên.',
+  }),
   late: {
     title: 'Hãy bắt đầu lại trong Lumen',
     body: 'Bạn đã yêu cầu Lumen chuyển dữ liệu sang đây, nhưng đã khá lâu. Chưa có gì được sao chép. Hãy mở Lumen và nhấn lại ở đó.',
+  },
+  noLumen: {
+    title: 'Không có dữ liệu Lumen trên máy Mac này',
+    body: 'Tuturuuu tìm ở nơi ứng dụng Lumen lưu dữ liệu cho tài khoản của bạn trên máy.',
   },
   ok: 'OK',
   done: (copied) => ({
@@ -201,7 +219,18 @@ const told = (language: Language, { title, body }: Words): Question => ({
 });
 export const hasOwn = (language: Language) =>
   told(language, textOf(language).hasOwn);
+export const already = (language: Language, at: number) =>
+  told(
+    language,
+    textOf(language).already(
+      new Date(at).toLocaleDateString(language === 'vi' ? 'vi' : 'en-GB', {
+        dateStyle: 'long',
+      })
+    )
+  );
 export const late = (language: Language) =>
   told(language, textOf(language).late);
+export const noLumen = (language: Language) =>
+  told(language, textOf(language).noLumen);
 export const summary = (language: Language, copied: Copied) =>
   told(language, textOf(language).done(copied));

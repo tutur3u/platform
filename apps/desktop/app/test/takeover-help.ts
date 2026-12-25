@@ -173,6 +173,7 @@ export function aTakeover(
   const takeover = new Takeover({
     home,
     folder,
+    later: join(home, 'app/lumen-later'),
     language: 'en',
     now: () => NOW,
     waitMs,

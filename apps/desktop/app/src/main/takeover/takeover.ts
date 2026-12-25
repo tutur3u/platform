@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { copyFileSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Question } from '../lumen/lumen.ts';
@@ -22,8 +28,8 @@ import {
 } from './copy.ts';
 import { isUnused } from './databases.ts';
 import { isFile } from './files.ts';
-import { answerLumen, findHandover, findLumen } from './find.ts';
-import { hasOwn, late, offer, summary } from './text.ts';
+import { answerLumen, findHandover, findLumen, type Made } from './find.ts';
+import { already, hasOwn, late, noLumen, offer, summary } from './text.ts';
 import type { Answer, CopyOrder } from './worker.ts';
 
 export type TakeoverHost = {
@@ -31,6 +37,8 @@ export type TakeoverHost = {
   home: string;
   /** Lumen's folder of this app. */
   folder: string;
+  /** A file that is there once the person has said "Not now". */
+  later: string;
   language: Language;
   ask(question: Question): Promise<number>;
   copy(order: CopyOrder, signal: AbortSignal): Promise<Answer>;
@@ -40,7 +48,11 @@ export type TakeoverHost = {
 };
 
 /** `placed`: the copy has its place, but nobody has seen it open yet. */
-type Note = { state: 'placed' | 'opened'; id: string; handover?: string };
+type Note = Made & {
+  state: 'placed' | 'opened';
+  id: string;
+  handover?: string;
+};
 const NOTE = 'takeover.json';
 const UNFINISHED = /^data\.new-[0-9a-f-]{36}$/;
 const ID = /^[0-9a-f-]{36}$/;
@@ -54,7 +66,9 @@ export class Takeover {
   readonly #host: TakeoverHost;
   readonly #data: string;
   readonly #now: () => number;
-  #declined = false;
+  /** The person has said yes, and Lumen opens next. */
+  #isWanted = false;
+  #isAsking = false;
   /** In place, but not opened yet. */
   #placed: (Copied & { handover?: string }) | null = null;
 
@@ -74,6 +88,34 @@ export class Takeover {
   }
 
   /**
+   * Asks whether to copy, and copies nothing yet: that happens when Lumen opens.
+   * After "Not now" it asks only if the person asks for it.
+   */
+  async offer(isAskedFor: boolean): Promise<boolean> {
+    const { home, later, language, ask } = this.#host;
+    if (this.#isAsking || (!isAskedFor && isThere(later))) return false;
+    this.#isAsking = true;
+    try {
+      this.recover();
+      const why = !findLumen(home)
+        ? noLumen(language)
+        : this.#isFree()
+          ? null
+          : this.#isHere();
+      if (why) {
+        if (isAskedFor) await ask(why);
+        return false;
+      }
+      this.#isWanted = (await ask(offer(language))) === 1;
+      if (this.#isWanted) remove(later);
+      else writeFileSync(later, '', { mode: 0o600 });
+      return this.#isWanted;
+    } finally {
+      this.#isAsking = false;
+    }
+  }
+
+  /**
    * Takes back a copy that has never opened, and what an interrupted one left.
    * No engine may run on the folder. A folder without this copy's own mark is
    * never touched.
@@ -85,7 +127,7 @@ export class Takeover {
     for (const name of namesIn(folder))
       if (UNFINISHED.test(name)) remove(join(folder, name));
     const note = this.#note();
-    if (note?.state !== 'placed') return;
+    if (note?.state !== 'placed' || isInUse(this.#data)) return;
     if (markIn(this.#data) === note.id) {
       // It leaves its place as a whole first, so half of it is never opened.
       const gone = this.#unfinished();
@@ -112,6 +154,8 @@ export class Takeover {
   ): Promise<CopyFailure | null> {
     const { home, language, ask } = this.#host;
     this.recover();
+    const isWanted = this.#isWanted;
+    this.#isWanted = false;
     const from = findLumen(home);
     if (!from) return null;
     const asked = findHandover(home, this.#now());
@@ -121,19 +165,14 @@ export class Takeover {
       await ask(late(language));
       return null;
     }
-    if (!this.#isFree()) {
-      if (handover) {
-        this.#answer(handover, null);
-        await ask(hasOwn(language));
-      }
-      return null;
+    if (!handover && !isWanted) {
+      if (!(await this.offer(false))) return null;
+      this.#isWanted = false;
     }
-    if (!handover) {
-      if (this.#declined) return null;
-      if ((await ask(offer(language))) !== 1) {
-        this.#declined = true;
-        return null;
-      }
+    if (!this.#isFree()) {
+      if (handover) this.#answer(handover, this.#earlier());
+      await ask(this.#isHere());
+      return null;
     }
     if (signal.aborted) return 'cancelled';
     copying();
@@ -153,14 +192,29 @@ export class Takeover {
   opened(): Question | null {
     const copied = this.#placed;
     if (!copied) return null;
-    this.#write({ state: 'opened', id: copied.id });
+    const { id, records, at } = copied;
+    this.#write({ state: 'opened', id, records, at });
     this.#placed = null;
-    if (copied.handover) this.#answer(copied.handover, copied.records);
+    if (copied.handover) this.#answer(copied.handover, copied);
     return summary(this.#host.language, copied);
   }
 
-  #answer(id: string, records: number | null): void {
-    answerLumen(this.#host.home, id, records, this.#now());
+  #answer(id: string, made: Made | null): void {
+    answerLumen(this.#host.home, id, made, this.#now());
+  }
+
+  /** The copy that is this app's data now. Null if its data began here. */
+  #earlier(): Made | null {
+    const note = this.#note();
+    if (note?.state !== 'opened' || markIn(this.#data) !== note.id) return null;
+    return Number.isSafeInteger(note.at) ? note : null;
+  }
+
+  /** Why nothing more can be copied. */
+  #isHere(): Question {
+    const { language } = this.#host;
+    const made = this.#earlier();
+    return made ? already(language, made.at) : hasOwn(language);
   }
 
   #unfinished = () => join(this.#host.folder, `data.new-${randomUUID()}`);
@@ -243,7 +297,9 @@ export class Takeover {
       (name) => UNFINISHED.test(name) && markIn(join(folder, name)) === copied.id
     );
     if (!made) throw new CopyError('failed');
-    this.#write({ state: 'placed', id: copied.id, ...(handover && { handover }) });
+    const { id, records, at } = copied;
+    const note: Note = { state: 'placed', id, records, at };
+    this.#write({ ...note, ...(handover && { handover }) });
     if (isThere(this.#data)) renameSync(this.#data, this.#before(copied.id));
     renameSync(join(folder, made), this.#data);
     flush(folder);

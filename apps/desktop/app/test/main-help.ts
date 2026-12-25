@@ -46,9 +46,9 @@ registerHooks({
  */
 export async function startMain(
   t: TestContext,
-  variables: Record<string, string> = {}
+  variables: Record<string, string> = {},
+  folder = temporary(t)
 ) {
-  const folder = temporary(t);
   const mac = await aMac(t, folder);
   const { store } = await mac.begin();
   store.add('task', task(store.lists()[0]?.id ?? '', 'Rice'));

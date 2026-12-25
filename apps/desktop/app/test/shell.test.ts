@@ -74,6 +74,7 @@ test('the Go menu opens each app, also those not in the bar, and each history ac
   const actions: MenuActions = {
     withDesk: () => calls.push('planner'),
     hasLumen: true,
+    fromLumen: () => calls.push('from Lumen'),
     isChoosing: false,
     restart: null,
     reminds: { get: () => true, set: () => {} },
@@ -90,8 +91,10 @@ test('the Go menu opens each app, also those not in the bar, and each history ac
   for (const item of items)
     (item.click as unknown as (item: object) => void)?.({ checked: true });
   assert.deepEqual(calls, [
-    // Export, import, open another, go back, empty the trash, delete.
-    ...Array(6).fill('planner'),
+    // Export and import; then open another, go back, empty the trash, delete.
+    ...Array(2).fill('planner'),
+    'from Lumen',
+    ...Array(4).fill('planner'),
     'reload',
     'back',
     'forward',
@@ -101,6 +104,9 @@ test('the Go menu opens each app, also those not in the bar, and each history ac
   ]);
   const accelerators = items.flatMap(({ accelerator }) => accelerator ?? []);
   assert.equal(new Set(accelerators).size, accelerators.length);
+
+  const labels = itemsOf({ ...actions, fromLumen: null }).map((i) => i.label);
+  assert.ok(!labels.some((label) => label?.startsWith('Copy data')));
 
   // While somebody chooses how to start, only the look of the page can change.
   assert.ok(items.every(({ enabled }) => enabled !== false));

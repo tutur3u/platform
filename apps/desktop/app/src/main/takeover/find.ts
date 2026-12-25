@@ -66,22 +66,25 @@ export function findHandover(home: string, now: number): Handover | null {
   return { id, isLate: age > VALID_FOR_MS };
 }
 
+/** Of a copy that is here: how much it holds, and when it was made. */
+export type Made = { records: number; at: number };
+
 /**
- * Lumen reads this when it opens next, and takes exactly these fields. Null:
- * nothing was copied. Without an answer, Lumen offers the way again.
+ * Lumen reads this when it opens next. Null: nothing was copied. Without an
+ * answer, Lumen offers the way again.
  */
 export function answerLumen(
   home: string,
   id: string,
-  records: number | null,
+  made: Made | null,
   now: number
 ): void {
   const folder = notes(home);
   try {
     if (!isFolder(join(folder, '..')) || !isFolder(folder)) return;
-    const at = new Date(now).toISOString();
-    const state = records === null ? 'failed' : 'copied';
-    const result = { form: 1, id, state, records: records ?? 0, at };
+    const at = new Date(made?.at ?? now).toISOString();
+    const state = made ? 'copied' : 'failed';
+    const result = { form: 1, id, state, records: made?.records ?? 0, at };
     writeWhole(join(folder, 'result.json'), JSON.stringify(result));
   } catch {
     console.warn('[takeover] The answer for Lumen could not be written');
