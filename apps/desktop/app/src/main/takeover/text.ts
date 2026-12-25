@@ -139,14 +139,14 @@ const en: Text = {
   },
   noLumen: {
     title: 'No data from the Lumen app was found',
-    body: 'Tuturuuu looks only where the Lumen app keeps its data for your user account. It can’t copy the data of a Lumen that you start from the command line.',
+    body: 'Either there is none, or Tuturuuu isn’t allowed to read it. Tuturuuu looks only where the Lumen app keeps its data for your user account. It can’t copy the data of a Lumen that you start from the command line.',
   },
   ok: 'OK',
   done: (copied, aside) => ({
     title: 'Your Lumen data is now in Tuturuuu',
     body: lines([
       `Copied and checked: projects ${n(copied.projects, 'en')}, records ${n(copied.records, 'en')}, chats ${n(copied.chats, 'en')}, files ${n(copied.files, 'en')}.`,
-      'To do: enter your AI keys again, and connect programs such as Claude or Codex again. Until then, they still use the old Lumen. Autopilot is paused in every project, and finding related records with a model on the internet is off until you choose it there again.',
+      'To do: enter your AI keys again, and connect programs such as Claude or Codex again. Until then, they still use the old Lumen. Autopilot is paused in every project that you have used in the Lumen app. Lumen in Tuturuuu sends no records by itself to a search model on the internet or on another computer until you start that again in each project, under Settings > Models. Before a model there reads in the background, Lumen in Tuturuuu asks you once more.',
       copied.recordings > 0 &&
         `Voice recordings stay in Lumen: ${n(copied.recordings, 'en')}.`,
       copied.lost > 0 &&
@@ -258,14 +258,14 @@ const vi: Text = {
   },
   noLumen: {
     title: 'Không tìm thấy dữ liệu của ứng dụng Lumen',
-    body: 'Tuturuuu chỉ tìm ở nơi ứng dụng Lumen lưu dữ liệu cho tài khoản của bạn trên máy. Tuturuuu không sao chép được dữ liệu của Lumen mà bạn chạy từ dòng lệnh.',
+    body: 'Có thể không có dữ liệu, hoặc Tuturuuu không được phép đọc dữ liệu đó. Tuturuuu chỉ tìm ở nơi ứng dụng Lumen lưu dữ liệu cho tài khoản của bạn trên máy. Tuturuuu không sao chép được dữ liệu của Lumen mà bạn chạy từ dòng lệnh.',
   },
   ok: 'OK',
   done: (copied, aside) => ({
     title: 'Dữ liệu Lumen của bạn đã có trong Tuturuuu',
     body: lines([
       `Đã sao chép và kiểm tra: ${n(copied.projects, 'vi')} dự án, ${n(copied.records, 'vi')} bản ghi, ${n(copied.chats, 'vi')} cuộc trò chuyện, ${n(copied.files, 'vi')} tệp.`,
-      'Việc cần làm: nhập lại khóa AI, và kết nối lại các chương trình như Claude hoặc Codex. Trước khi bạn làm vậy, chúng vẫn dùng ứng dụng Lumen riêng. Autopilot đang tạm dừng trong mọi dự án, và việc tìm bản ghi liên quan bằng mô hình trên internet cũng tắt cho đến khi bạn chọn lại trong từng dự án.',
+      'Việc cần làm: nhập lại khóa AI, và kết nối lại các chương trình như Claude hoặc Codex. Trước khi bạn làm vậy, chúng vẫn dùng ứng dụng Lumen riêng. Autopilot đang tạm dừng trong mọi dự án mà bạn đã dùng trong ứng dụng Lumen. Lumen trong Tuturuuu không tự gửi bản ghi đến mô hình tìm kiếm trên internet hoặc trên máy tính khác cho đến khi bạn bật lại việc đó trong từng dự án, ở phần Cài đặt > Mô hình. Trước khi một mô hình ở đó đọc dữ liệu trong nền, Lumen trong Tuturuuu sẽ hỏi lại bạn một lần nữa.',
       copied.recordings > 0 &&
         `Bản ghi âm không được sao chép, vẫn nằm trong ứng dụng Lumen riêng: ${n(copied.recordings, 'vi')}.`,
       copied.lost > 0 &&
