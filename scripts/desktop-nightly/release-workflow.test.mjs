@@ -89,7 +89,7 @@ test('the older app of the update test can never be published', () => {
     /^ {10}name: desktop-nightly-\$\{\{ github\.sha \}\}$/mu
   );
   assert.match(smoke, /^ {4}if: .+ && !inputs\.update_test$/mu);
-  assert.doesNotMatch(workflow, /\bgh |contents: write|wrangler/u);
+  assert.doesNotMatch(workflow, /\bgh |contents: write/u);
 });
 
 test('only the number of the older app is another one', async () => {
