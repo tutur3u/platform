@@ -434,7 +434,6 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
       [
         'lumen_tar',
         'no_account',
-        'google_sign_in_coming',
         'replaces',
         'lumen_data',
         'lumen_link',

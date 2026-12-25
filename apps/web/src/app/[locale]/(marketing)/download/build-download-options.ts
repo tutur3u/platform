@@ -349,7 +349,7 @@ export function buildDownloadOptions(
       warnings: facts.warnings,
       account: signIn
         ? undefined
-        : onMac
+        : system === 'macos'
           ? `${t('new_desktop.no_account')} ${t('new_desktop.google_sign_in_coming')}`
           : t('new_desktop.no_account'),
       otherwise,
