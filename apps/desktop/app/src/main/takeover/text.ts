@@ -126,7 +126,7 @@ const en: Text = {
     body: `Nothing was copied or changed. Lumen’s folder in Tuturuuu still holds other files. To find it, press Shift-Command-G in the Finder and enter “${DATA}”. The database is the file “lumen.db” in it.`,
     back: [
       'Leave Lumen in Tuturuuu closed while you change anything there. If you still have that very file, put it back, leave “lumen.db-wal” and “lumen.db-shm” where they are, and open Lumen in Tuturuuu again.',
-      'To use an older copy, for example from the folder “backups” in there, first copy the whole folder “Lumen/data” to another place. If you deleted a project before the older copy was made, Lumen can erase it for good, even if you restored it later. Then move “lumen.db-wal” and “lumen.db-shm” out of “Lumen/data” if they are there. Don’t delete them, they can hold the last saves. Put a copy of the older file into “Lumen/data”, name it “lumen.db”, and open Lumen in Tuturuuu again.',
+      'To use an older copy, for example from the folder “backups” in there, first copy the whole folder “Lumen/data” to another place. If you deleted a project before the older copy was made, Lumen can erase it for good, even if you restored it later. Then move “lumen.db-wal” and “lumen.db-shm” out of “Lumen/data” if they are there. Don’t delete them, they can hold the last saves. If an empty “lumen.db” is still there, move it out too. Put a copy of the older file into “Lumen/data”, name it “lumen.db”, and open Lumen in Tuturuuu again.',
     ],
     anew: 'If you begin anew, Lumen opens empty here, with a new database. The other files stay in the folder. Lumen won’t say again that the old database is missing.',
     stay: 'Leave it closed',
@@ -218,7 +218,7 @@ const vi: Text = {
     quit: 'Hãy thoát ứng dụng Lumen trước.',
     plain:
       'Dữ liệu Lumen của bạn không được mã hóa trong Tuturuuu, giống như trong Lumen hiện nay. Ai mở được các tệp trong tài khoản Mac của bạn đều có thể đọc dữ liệu này.',
-    keys: 'Khóa AI không được sao chép. Sau đó bạn cần nhập lại khóa, kể cả khóa đã nhập ở Lumen trong Tuturuuu.',
+    keys: 'Khóa AI không được sao chép. Sau khi sao chép, bạn cần nhập lại khóa, kể cả những khóa bạn đã nhập cho Lumen trong Tuturuuu.',
     later:
       'Nếu chọn “Để sau”, bạn có thể làm việc này sau trong menu Tệp, nhưng chỉ khi Lumen trong Tuturuuu còn trống.',
   },
@@ -226,10 +226,10 @@ const vi: Text = {
   copy: 'Sao chép',
   hasOwn: {
     title: 'Không có gì được sao chép từ ứng dụng Lumen',
-    body: 'Cả ứng dụng Lumen riêng và Lumen trong Tuturuuu đều có dữ liệu, và Tuturuuu không thể gộp hai phần này. Không có gì bị thay đổi. Dữ liệu của bạn trong ứng dụng Lumen riêng vẫn còn đầy đủ, và bạn có thể tiếp tục dùng ở đó. Chúng tôi dự định để một phiên bản Tuturuuu sau này chuyển dữ liệu đó sang đây.',
+    body: 'Cả ứng dụng Lumen riêng và Lumen trong Tuturuuu đều có dữ liệu, và Tuturuuu không thể gộp hai phần này. Không có gì bị thay đổi. Dữ liệu của bạn trong ứng dụng Lumen riêng vẫn đầy đủ, và bạn có thể tiếp tục dùng ở đó. Chúng tôi dự định để một phiên bản sau của Tuturuuu đưa dữ liệu đó sang đây.',
   },
   already: (date) => ({
-    title: `Dữ liệu ngày ${date} của bạn đã có ở đây`,
+    title: `Dữ liệu của bạn từ ngày ${date} đã có ở đây`,
     body: 'Tuturuuu đã sao chép dữ liệu này từ ứng dụng Lumen vào ngày đó. Những thay đổi sau đó trong ứng dụng Lumen không có ở đây. Lần này không có gì được sao chép, và cả hai vẫn được giữ nguyên.',
   }),
   late: {
@@ -241,7 +241,7 @@ const vi: Text = {
     body: `Chưa có gì được sao chép hay thay đổi. Thư mục của Lumen trong Tuturuuu vẫn còn các tệp khác. Để tìm thư mục đó, hãy nhấn Shift-Command-G trong Finder rồi nhập “${DATA}”. Cơ sở dữ liệu là tệp “lumen.db” trong đó.`,
     back: [
       'Đừng mở Lumen trong Tuturuuu trong khi bạn thay đổi bất cứ thứ gì ở đó. Nếu bạn vẫn còn chính tệp đó, không phải một bản sao cũ hơn, hãy đưa tệp về chỗ cũ, để nguyên “lumen.db-wal” và “lumen.db-shm” tại chỗ, rồi mở lại Lumen trong Tuturuuu.',
-      'Nếu muốn dùng một bản sao cũ hơn của “lumen.db”, chẳng hạn trong thư mục “backups” ở đó, thì trước khi làm bất cứ việc gì khác, hãy sao chép cả thư mục “Lumen/data” sang một nơi khác và để nguyên thư mục gốc tại chỗ. Cần làm vậy vì nếu bạn từng xóa một dự án trước khi bản sao cũ đó được tạo, Lumen trong Tuturuuu có thể xóa vĩnh viễn dự án ấy khi mở bản sao cũ, kể cả khi bạn đã khôi phục dự án đó. Sau khi sao chép xong, hãy chuyển “lumen.db-wal” và “lumen.db-shm” ra khỏi thư mục gốc “Lumen/data” nếu có. Đừng xóa hai tệp này, vì chúng có thể chứa những thay đổi được lưu gần đây nhất. Cuối cùng, hãy đặt một bản sao của tệp cũ hơn vào thư mục gốc “Lumen/data”, đổi tên bản sao đó thành “lumen.db”, rồi mở lại Lumen trong Tuturuuu.',
+      'Nếu muốn dùng một bản sao cũ hơn của “lumen.db”, chẳng hạn trong thư mục “backups” ở đó, thì trước khi làm bất cứ việc gì khác, hãy sao chép cả thư mục “Lumen/data” sang một nơi khác và để nguyên thư mục gốc tại chỗ. Cần làm vậy vì nếu bạn từng xóa một dự án trước khi bản sao cũ đó được tạo, Lumen trong Tuturuuu có thể xóa vĩnh viễn dự án ấy khi mở bản sao cũ, kể cả khi bạn đã khôi phục dự án đó. Sau khi sao chép xong, hãy chuyển “lumen.db-wal” và “lumen.db-shm” ra khỏi thư mục gốc “Lumen/data” nếu có. Đừng xóa hai tệp này, vì chúng có thể chứa những thay đổi được lưu gần đây nhất. Nếu ở đó vẫn còn một tệp “lumen.db” trống, hãy chuyển cả tệp đó ra. Cuối cùng, hãy đặt một bản sao của tệp cũ hơn vào thư mục gốc “Lumen/data”, đổi tên bản sao đó thành “lumen.db”, rồi mở lại Lumen trong Tuturuuu.',
     ],
     anew: 'Nếu bạn bắt đầu lại từ đầu, Lumen trong Tuturuuu sẽ trống và dùng một cơ sở dữ liệu mới. Các tệp khác vẫn nằm trong thư mục. Lumen sẽ không nhắc lại rằng cơ sở dữ liệu cũ bị thiếu.',
     stay: 'Không mở Lumen',
@@ -273,6 +273,10 @@ const vi: Text = {
 };
 
 const n = (count: number, language: Language) => count.toLocaleString(language);
+const day = (at: Date, language: Language) =>
+  language === 'vi'
+    ? `${at.getDate()} tháng ${at.getMonth() + 1} năm ${at.getFullYear()}`
+    : at.toLocaleDateString('en-GB', { dateStyle: 'long' });
 const textOf = (language: Language) => (language === 'vi' ? vi : en);
 
 /** What the page says while the copy is made. */
@@ -307,14 +311,7 @@ const told = (language: Language, { title, body }: Words): Question => ({
 export const hasOwn = (language: Language) =>
   told(language, textOf(language).hasOwn);
 export const already = (language: Language, at: number) =>
-  told(
-    language,
-    textOf(language).already(
-      new Date(at).toLocaleDateString(language === 'vi' ? 'vi' : 'en-GB', {
-        dateStyle: 'long',
-      })
-    )
-  );
+  told(language, textOf(language).already(day(new Date(at), language)));
 export const late = (language: Language) =>
   told(language, textOf(language).late);
 export function noDatabase(language: Language): Question {

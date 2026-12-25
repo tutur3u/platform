@@ -18,7 +18,12 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3-multiple-ciphers';
 import { findHandover, findLumen } from '../src/main/takeover/find.ts';
-import { beginAnew, noDatabase, offer } from '../src/main/takeover/text.ts';
+import {
+  already,
+  beginAnew,
+  noDatabase,
+  offer,
+} from '../src/main/takeover/text.ts';
 import {
   aDatabase,
   aHome,
@@ -136,6 +141,12 @@ test('an empty start here is named until there is a database', onAMac, (t) => {
     );
   // This one is lost, and has a question of its own.
   assert.equal(isLeft(put('logs.db', 'x')), false);
+});
+
+test('an earlier copy is named by its day', () => {
+  const at = new Date(2026, 11, 27, 12).getTime();
+  assert.match(already('en', at).message, /27 December 2026/);
+  assert.match(already('vi', at).message, /ngày 27 tháng 12 năm 2026 đã/);
 });
 
 test('the question says until when a copy is possible', () => {
@@ -386,13 +397,13 @@ test('the words about a lost database keep an older copy whole', () => {
       'en',
       /that very file, put it back, leave “lumen\.db-wal” and “lumen\.db-shm”/,
       /older copy.*first copy the whole folder “Lumen\/data”.*even if you restored it later\. Then move “lumen\.db-wal” and “lumen\.db-shm” out of “Lumen\/data”/,
-      /Don’t delete them/,
+      /Don’t delete them.*empty “lumen\.db” is still there, move it out too/,
     ],
     [
       'vi',
       /chính tệp đó.*để nguyên “lumen\.db-wal” và “lumen\.db-shm” tại chỗ/,
       /bản sao cũ hơn.*trước khi làm bất cứ việc gì khác, hãy sao chép cả thư mục “Lumen\/data”.*đã khôi phục dự án đó\. Sau khi sao chép xong, hãy chuyển “lumen\.db-wal” và “lumen\.db-shm” ra khỏi thư mục gốc “Lumen\/data”/,
-      /Đừng xóa hai tệp này/,
+      /Đừng xóa hai tệp này.* tệp “lumen\.db” trống, hãy chuyển cả/,
     ],
   ] as const)
     for (const { detail } of [noDatabase(language), beginAnew(language)])
