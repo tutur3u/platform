@@ -2,16 +2,17 @@
 const ASK_AGAIN_MS = 24 * 60 * 60 * 1000;
 
 /**
- * An update that has been downloaded. macOS installs it whenever the app
- * quits; this offers to do it at once and to open the app again. Only the
- * person starts that, and it is a normal way out: the app asks about unsaved
- * text first, and staying leaves everything open.
+ * Quits the app and opens it again, with the update if one is downloaded.
+ * macOS installs that whenever the app quits; this offers to do it at once.
+ * Only the person starts it, and it is a normal way out: the app asks about
+ * unsaved text first, and staying leaves everything open.
  */
 export function createRestart({
   now = Date.now,
   ask,
   quit,
   install,
+  reopen,
 }: {
   now?: () => number;
   /** Null if nobody can be asked now. The next return to the app asks. */
@@ -19,6 +20,8 @@ export function createRestart({
   quit(): void;
   /** Ends the app, which must have no window any more. */
   install(): void;
+  /** Has the app open again once it has ended. */
+  reopen(): void;
 }) {
   let isReady = false;
   let askedAt: number | null = null;
@@ -54,6 +57,8 @@ export function createRestart({
     quits(event: { defaultPrevented: boolean; preventDefault(): void }) {
       if (!isWanted || event.defaultPrevented) return;
       isWanted = false;
+      // Opened again by itself, this version would be in the installer's way.
+      if (!isReady) return reopen();
       event.preventDefault();
       install();
     },

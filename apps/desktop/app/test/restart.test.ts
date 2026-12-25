@@ -16,6 +16,7 @@ function restarting() {
     },
     quit: () => calls.push('quit'),
     install: () => calls.push('install'),
+    reopen: () => calls.push('reopen'),
   });
   /** The last event before the app ends. True if it was held back. */
   const quits = (defaultPrevented = false): boolean => {
@@ -91,4 +92,27 @@ test('whoever stays gets no restart at a later quit', () => {
   restart();
   assert.equal(quits(), true);
   assert.deepEqual(calls, ['quit', 'quit', 'install']);
+});
+
+test('without an update the app opens again once nothing holds it', () => {
+  const { restart, stayed, quits, calls } = restarting();
+  restart();
+  // Nothing has asked for it yet, as the person may still stay.
+  assert.deepEqual(calls, ['quit']);
+  stayed();
+  assert.equal(quits(), false);
+  assert.deepEqual(calls, ['quit']);
+
+  restart();
+  assert.equal(quits(true), false);
+  assert.equal(quits(), false);
+  assert.deepEqual(calls, ['quit', 'quit', 'reopen']);
+});
+
+test('an update that came in the meantime is installed instead', () => {
+  const { restart, ready, quits, calls } = restarting();
+  restart();
+  ready();
+  assert.equal(quits(), true);
+  assert.deepEqual(calls, ['quit', 'install']);
 });

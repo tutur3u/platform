@@ -22,6 +22,8 @@ export type DeskOptions = {
   hasBegun(): boolean;
   /** Null in an app without Lumen. */
   openLumen: (() => void) | null;
+  /** Quits the app and opens it again. */
+  restart(): void;
   /** Another screen shows, so the bar marks another item. */
   changed(): void;
 };

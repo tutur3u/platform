@@ -59,6 +59,7 @@ let isEnding = false;
 let showMenu = () => {};
 /** The person kept the window, so nothing restarts either. */
 let stayed = () => {};
+let restartApp = () => {};
 /** A link that launched the app, held until the window can open it. */
 let launchUrl: string | null = null;
 
@@ -87,6 +88,7 @@ function showWindow(initialUrl?: string): void {
       isEnding = false;
       stayed();
     },
+    restart: () => restartApp(),
     // The planner is only for the Mac so far.
     firstStart: new FirstStart(
       join(app.getPath('userData'), 'started'),
@@ -246,8 +248,10 @@ function start(): void {
       // stay open without a window for that.
       setTimeout(() => app.quit(), INSTALL_LIMIT_MS).unref();
     },
+    // With nothing but its own path.
+    reopen: () => app.relaunch({ args: [] }),
   });
-  stayed = restart.stayed;
+  ({ stayed, restart: restartApp } = restart);
   // After Lumen and the planner, which close at the same event.
   app.on('will-quit', restart.quits);
   app.on('did-become-active', () => void restart.inFront());

@@ -46,6 +46,8 @@ export type AppWindowOptions = {
   choosing(isChoosing: boolean): void;
   /** The person kept the window open when it was about to close. */
   stayed(): void;
+  /** Quits the app and opens it again. */
+  restart(): void;
   /** A link that opened the app. */
   initialUrl?: string;
 };

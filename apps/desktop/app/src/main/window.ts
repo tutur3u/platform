@@ -55,6 +55,7 @@ export function createAppWindow({
   lumen,
   choosing,
   stayed,
+  restart,
   initialUrl,
 }: AppWindowOptions): AppWindow {
   let colour = nativeTheme.shouldUseDarkColors ? '#1d1a22' : '#ffffff';
@@ -379,6 +380,7 @@ export function createAppWindow({
     signIn: startSignIn,
     hasBegun: () => active() !== null,
     openLumen: lumen && toLumen,
+    restart,
     changed: () => showBar(),
   });
   window.contentView.addChildView(desk.view, 0);

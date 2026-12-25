@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { readExport } from '../src/main/this-mac/import.ts';
 import { MOST, StoreFull } from '../src/main/this-mac/store.ts';
-import { own as ownSession, seen, started } from './fake-electron.ts';
+import { own as ownSession, seen } from './fake-electron.ts';
 import {
   aMac,
   event,
@@ -340,9 +340,9 @@ test('each state of the disk has its page, and nothing changes by itself', async
   assert.equal(seen.folder, mac.root);
   await press('cancel');
   assert.equal(await title(), 'The key on this Mac does not fit');
+  seen.restarts = 0;
   await press('restart');
-  // Its own start brings no argument, or the planner would stay closed.
-  assert.deepEqual(started.again, []);
+  assert.equal(seen.restarts, 1);
   await press('new');
   assert.equal(await title(), '');
   await add('Fresh start');
@@ -523,9 +523,9 @@ test('the help for Time Machine stays open and can start the app again', async (
   rmSync(mac.root, { recursive: true });
   await press('files');
   assert.equal(seen.folder, `inside ${join(mac.root, '..')}`);
-  started.again = null;
+  seen.restarts = 0;
   await press('restart');
-  assert.deepEqual(started.again, []);
+  assert.equal(seen.restarts, 1);
 });
 
 test('a deletion that stops halfway says so and goes on later', async (t) => {

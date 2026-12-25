@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
-import { app, clipboard, shell, View, type WebContentsView } from 'electron';
+import { clipboard, shell, View, type WebContentsView } from 'electron';
 import { Boxes } from './boxes.ts';
 import { createCalls, type Screen } from './calls.ts';
 import type { Action, DeskOptions, Shown } from './desk-options.ts';
@@ -78,7 +78,7 @@ export class Desk {
         options.changed();
       },
       signIn: () => this.signIn(),
-      restart: () => this.#restart(),
+      restart: () => this.#options.restart(),
       copyText: (text) => clipboard.writeText(text),
       closeNote: () => {
         notes.close(isSignedIn());
@@ -380,7 +380,7 @@ export class Desk {
   #forSituation(found: Situation): Shown | null {
     if (found.is === 'ready') return null;
     const t = this.#t;
-    const restart = { restart: () => this.#restart() };
+    const restart = { restart: () => this.#options.restart() };
     if (found.is === 'closed')
       return {
         body: message('lock', t.closedTitle, t.closed[found.why], '', [
@@ -634,7 +634,7 @@ export class Desk {
         ['cancel', t.close],
       ]),
       actions: {
-        restart: () => this.#restart(),
+        restart: () => this.#options.restart(),
         files: () =>
           existsSync(root)
             ? shell.showItemInFolder(root)
@@ -642,12 +642,6 @@ export class Desk {
         cancel: () => this.#back(),
       },
     });
-  }
-
-  /** The app starts again with nothing but its own path. */
-  #restart(): void {
-    app.relaunch({ args: [] });
-    app.quit();
   }
 
   async #settled(): Promise<boolean> {

@@ -13,6 +13,8 @@ export const seen = {
   /** What the app asked or told in a box, and the button pressed there. */
   boxes: [] as { message: string; detail?: string }[],
   button: 0,
+  /** How often a button of the app asked for a restart. */
+  restarts: 0,
   /** The file a person chooses, or null for "Cancel". */
   file: null as string | null,
   copied: '',

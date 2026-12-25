@@ -79,6 +79,7 @@ export async function openWindow(
     lumen,
     choosing: (is) => choices.push(is),
     stayed() {},
+    restart: () => (seen.restarts += 1),
     ...(start && { initialUrl: start }),
   });
   t.after(() => {
