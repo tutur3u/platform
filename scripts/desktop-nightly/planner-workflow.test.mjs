@@ -115,7 +115,7 @@ test('the update is checked by hand, read-only and without credentials', async (
   assert.deepEqual(script.match(/console\.[^;]+;/gu), [
     "console.log(`${passed ? 'PASS' : 'FAIL'} [${part}] ${name}${more}`);",
     'console.log(`HEARD [${part}] ${kind} ${plain(line)}`);',
-    'console.log(`HEARD [${part}] trust ${plain(line)}`);',
+    'console.log(`STOPPED [${part}] before the first app: ${plain(why)}`);',
     'console.log(`SAID [${part}] ${plain(line)}`);',
   ]);
   assert.match(
@@ -126,6 +126,14 @@ test('the update is checked by hand, read-only and without credentials', async (
   assert.equal(script.match(/'add-trusted-cert'/gu).length, 1);
   assert.match(script, /'-r', 'trustRoot', '-p', 'ssl'/u);
   assert.doesNotMatch(script, /authorizationdb|remove-trusted-cert/u);
+  // The public addresses are closed beside macOS's own rules, and stay so.
+  assert.match(script, /^const ANCHOR = 'com\.apple\/update-check';$/mu);
+  assert.doesNotMatch(script, /pfctl[^;]*'-(?:F|d|X)'/u);
+  assert.match(script, /^const PUBLIC = '1\.0\.0';$/mu);
+  const steps = ['startServer()', 'prove(addresses)', 'refusals()'];
+  const main = script.slice(script.indexOf('async function main()'));
+  const places = steps.map((it) => main.indexOf(`await ${it};`));
+  assert.ok(places[0] > 0 && places[0] < places[1] && places[1] < places[2]);
   // The keys of the run stay in the memory of the server.
   assert.match(
     script,

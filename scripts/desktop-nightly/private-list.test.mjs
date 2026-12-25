@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { createSocket } from 'node:dgram';
 import {
   existsSync,
   mkdtempSync,
@@ -14,7 +16,14 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { readRelease } from '../../apps/desktop/app/src/main/update-notice.ts';
-import { asked, changedList, HOST, offer } from './private-list.mjs';
+import {
+  asked,
+  changedList,
+  hintsOf,
+  HOST,
+  nameAnswer,
+  offer,
+} from './private-list.mjs';
 import { updateFeed } from './release-files.mjs';
 
 const folder = mkdtempSync(join(tmpdir(), 'private-list-'));
@@ -84,6 +93,13 @@ test('it answers the list and the zip byte for byte, and nothing else', async ()
       '/desktop/download/latest.json 404',
     ]
   );
+  const sent = asked(folder, 'usual').filter(({ kind }) => kind === 'sent');
+  const sum = createHash('sha256').update('made up').digest('hex');
+  assert.equal(sent.length, 2);
+  assert.deepEqual(
+    [sent[1].path, sent[1].bytes, sent[1].sum, sent[1].isWhole],
+    [ZIP, 7, sum, true]
+  );
   // The certificate is for no other name.
   await assert.rejects(get(LIST, root(), 'example.com'));
 });
@@ -111,6 +127,59 @@ test('a changed list differs in these fields alone, and the app reads it', () =>
     version: '1.0.3',
     published: Date.parse(published),
   });
+});
+
+const question = (name, type) =>
+  Buffer.concat([
+    Buffer.from([7, 9, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0]),
+    ...name
+      .split('.')
+      .map((it) => Buffer.from([it.length, ...Buffer.from(it, 'latin1')])),
+    Buffer.from([0, 0, type, 0, 1]),
+  ]);
+
+test('it answers the name with this Mac, and says nothing about HTTPS', async () => {
+  offer(folder, { id: 'names', version: '1.0.3', list, zip });
+  const socket = createSocket('udp4');
+  after(() => socket.close());
+  const port = Number(readFileSync(join(folder, 'names'), 'utf8'));
+  const ask = (name, type) =>
+    new Promise((resolve) => {
+      socket.once('message', resolve);
+      socket.send(question(name, type), port, '127.0.0.1');
+    });
+  const here = await ask(HOST, 1);
+  assert.deepEqual([...here.subarray(0, 8)], [7, 9, 0x85, 0x80, 0, 1, 0, 1]);
+  assert.deepEqual([...here.subarray(-4)], [127, 0, 0, 1]);
+  assert.deepEqual([...(await ask(HOST, 28)).subarray(-3)], [0, 0, 1]);
+  assert.deepEqual([...(await ask(`ready-1.${HOST}`, 1)).subarray(-1)], [1]);
+  // There is such a name, but no such record.
+  const https = await ask(HOST, 65);
+  assert.deepEqual([...https.subarray(2, 8)], [0x85, 0x80, 0, 1, 0, 0]);
+  assert.equal(https.length, question(HOST, 65).length);
+  assert.deepEqual(
+    asked(folder, 'names').map(({ type }) => type),
+    [1, 28, 1, 65]
+  );
+  for (const other of ['example.com', `meet.${HOST}`, `not-${HOST}`])
+    assert.equal(nameAnswer(question(other, 1)).reply, null);
+  assert.throws(() => nameAnswer(Buffer.from('no question')));
+});
+
+test('it finds the addresses in a record of the type HTTPS', () => {
+  const wanted = [
+    '104.26.2.226',
+    '172.67.70.157',
+    '2606:4700:0020:0000:0000:0000:681a:02e2',
+  ];
+  const hex =
+    '0001000001000602683302683200040008681A02E2AC43469D000600102606470000200000 00000000681A02E2';
+  assert.deepEqual(hintsOf(`\\# 45 ${hex}\n`), wanted);
+  assert.deepEqual(
+    hintsOf('1 . alpn="h3,h2" ipv4hint=104.26.2.226,172.67.70.157'),
+    wanted.slice(0, 2)
+  );
+  assert.deepEqual(hintsOf(''), []);
 });
 
 test('no key is ever in a file', () => {

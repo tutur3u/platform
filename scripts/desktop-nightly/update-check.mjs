@@ -6,24 +6,33 @@
 // this run is trusted. Nothing in the apps, in their address or in macOS's look
 // at signatures is changed.
 //
-// First the refusals: a server that this Mac doesn't trust, a zip with another
+// macOS's updater loads the zip in a way that also follows the HTTPS record of
+// the name, which /etc/hosts can't replace. So this Mac also answers the name
+// itself, and the public addresses are closed on it until the end. Before an app
+// is opened, a small program asks as the updater does, without and with this.
+// Unless both ways end as they should, the log says STOPPED and it is over.
+//
+// Then the refusals: a server that this Mac doesn't trust, a zip with another
 // sum, one that was changed and one that others signed. Then the first version
 // updates itself to the second one, and that one to the third with the same
 // entries: once by quitting, once with "Restart Now". Every entry is made up.
 // The log is public: it gets the short name of each check, PASS or FAIL, for
-// some a number or a fixed word, and which address was asked for.
+// some a number or a fixed word, which address was asked for, and what was sent.
 // NEW_FOLDER/shown keeps pictures.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { createSocket } from 'node:dgram';
 import { lookup } from 'node:dns/promises';
 import {
   appendFileSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { connect, isIP, isIPv6 } from 'node:net';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -45,9 +54,15 @@ import {
   saveKey,
   versionOf,
 } from './lumen-use.mjs';
-import { asked, changedList, HOST, offer } from './private-list.mjs';
+import { asked, changedList, hintsOf, HOST, offer } from './private-list.mjs';
 import { assertFeed } from './public-download.mjs';
-import { describeFile, FEED, UPDATE, updateFeed } from './release-files.mjs';
+import {
+  describeFile,
+  FEED,
+  FEED_URL,
+  UPDATE,
+  updateFeed,
+} from './release-files.mjs';
 import { assertRequirement, assertSignatures, TEAM } from './signature.mjs';
 
 // Only the two variables together stand for a hosted machine.
@@ -143,6 +158,8 @@ function check(name, passed, word = '') {
 }
 /** Of the server and the updater: addresses and reasons, on one line. */
 const plain = (line) => line.replace(/[^\w ,.:/-]/gu, '?').slice(0, 300);
+const hear = (kind, line) =>
+  console.log(`HEARD [${part}] ${kind} ${plain(line)}`);
 const picture = (name) =>
   works('screencapture', '-x', join(shown, `${name}.png`));
 
@@ -292,10 +309,15 @@ async function checkFiles() {
 
 let offers = 0;
 /** What the server answers from now on, and what it hears meanwhile. */
-function offering({ list = to.list, zip = to.zip, stranger = false } = {}) {
+function offering({
+  version = to.version,
+  list = to.list,
+  zip = to.zip,
+  stranger = false,
+} = {}) {
   offers += 1;
   const id = offers;
-  offer(address, { id, version: to.version, list, zip, stranger });
+  offer(address, { id, version, list, zip, stranger });
   const heard = (kind) => asked(address, id).filter((it) => it.kind === kind);
   const count = (kind, ending) =>
     heard(kind).filter(({ path }) => path.endsWith(ending)).length;
@@ -303,16 +325,51 @@ function offering({ list = to.list, zip = to.zip, stranger = false } = {}) {
     lists: () => count('asked', FEED),
     zips: () => count('sent', UPDATE),
     refused: () => heard('refused').length,
-    /** Every address and every refused connection, in order. */
+    zipsAsked: () => count('asked', UPDATE),
+    /** The updater got this file from here, once and whole. */
+    async sentOnce() {
+      const { sha256, size } = await describeFile(zip);
+      const sent = heard('sent').filter(({ path }) => path.endsWith(UPDATE));
+      const isThis = ({ bytes, sum, isWhole }) =>
+        isWhole && bytes === size && sum === sha256;
+      return (
+        sent.length === 1 && count('asked', UPDATE) === 1 && isThis(sent[0])
+      );
+    },
+    /** Every address, every file and every refused connection, in order. */
     tell() {
-      const said = asked(address, id).filter(({ kind }) => kind !== 'sent');
-      for (const { kind, code, path, status, isWhole } of said) {
-        const word = isWhole === false ? 'a part' : 'all';
-        const line = kind === 'refused' ? code : `${status} ${path} ${word}`;
-        console.log(`HEARD [${part}] ${kind} ${plain(line)}`);
+      for (const it of asked(address, id)) {
+        const { kind, code, path, status, bytes, sum } = it;
+        const word = it.isWhole === false ? 'a part' : 'whole';
+        const line = {
+          asked: `${status} ${path} ${word}`,
+          refused: code,
+          sent: `${path} ${bytes} bytes ${sum} ${word}`,
+        }[kind];
+        if (line) hear(kind, line);
       }
+      hear(
+        'tries',
+        `${triesOutside()} blocked packets to the public addresses`
+      );
     },
   };
+}
+
+/** `more` are the options of tee. */
+function writeAsRoot(path, text, ...more) {
+  const { HOME, PATH } = process.env;
+  execFileSync('sudo', ['-n', 'tee', ...more, path], {
+    ...LIMITS,
+    env: { HOME, PATH },
+    input: text,
+    stdio: 'pipe',
+  });
+}
+/** macOS remembers what a name was. */
+function forgetNames() {
+  run('sudo', '-n', 'dscacheutil', '-flushcache');
+  works('sudo', '-n', 'killall', '-HUP', 'mDNSResponder');
 }
 
 /** Only on this Mac, the public name leads to the server beside this check. */
@@ -326,16 +383,8 @@ async function startServer() {
   process.on('exit', () => server.kill('SIGKILL'));
   const isReady = () => existsSync(join(address, 'ready'));
   if (!(await until(20, isReady))) throw new Error('The server did not start');
-  const lines = `\n127.0.0.1 ${HOST}\n::1 ${HOST}\n`;
-  const { HOME, PATH } = process.env;
-  execFileSync('sudo', ['-n', 'tee', '-a', '/etc/hosts'], {
-    ...LIMITS,
-    env: { HOME, PATH },
-    input: lines,
-    stdio: 'pipe',
-  });
-  run('sudo', '-n', 'dscacheutil', '-flushcache');
-  works('sudo', '-n', 'killall', '-HUP', 'mDNSResponder');
+  writeAsRoot('/etc/hosts', `\n127.0.0.1 ${HOST}\n::1 ${HOST}\n`, '-a');
+  forgetNames();
   const isHere = async () =>
     (await lookup(HOST, { all: true })).every(({ address: it }) =>
       ['127.0.0.1', '::1'].includes(it)
@@ -343,6 +392,249 @@ async function startServer() {
   // Otherwise the app would ask the real address.
   if (!(await until(20, isHere))) throw new Error('The name leads elsewhere');
   check('the name leads to this Mac', true);
+}
+
+/**
+ * The list and then the zip, as Squirrel.Mac asks for them. It ends with the
+ * first bytes of the zip. For itself alone it also trusts the root in a file.
+ */
+const FETCH = String.raw`
+import Foundation
+let given = CommandLine.arguments
+let pem = try! String(contentsOfFile: given[3], encoding: .utf8)
+let body = pem.split(separator: "\n").filter { !$0.hasPrefix("-") }.joined()
+let root = SecCertificateCreateWithData(nil, Data(base64Encoded: body)! as CFData)!
+var met = "nobody"
+final class Zip: NSObject, URLSessionDownloadDelegate {
+  func urlSession(_ s: URLSession, didReceive c: URLAuthenticationChallenge, completionHandler done: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+    guard let trust = c.protectionSpace.serverTrust else { return done(.performDefaultHandling, nil) }
+    SecTrustSetAnchorCertificates(trust, [root] as CFArray)
+    SecTrustSetAnchorCertificatesOnly(trust, false)
+    let isTrusted = SecTrustEvaluateWithError(trust, nil)
+    let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate] ?? []
+    met = chain.last.flatMap { SecCertificateCopySubjectSummary($0) as String? } ?? "nobody"
+    done(isTrusted ? .useCredential : .performDefaultHandling, isTrusted ? URLCredential(trust: trust) : nil)
+  }
+  func urlSession(_ s: URLSession, downloadTask t: URLSessionDownloadTask, didFinishDownloadingTo l: URL) {}
+  func urlSession(_ s: URLSession, downloadTask t: URLSessionDownloadTask, didWriteData b: Int64, totalBytesWritten w: Int64, totalBytesExpectedToWrite e: Int64) { t.cancel() }
+  func urlSession(_ s: URLSession, task: URLSessionTask, didFinishCollecting m: URLSessionTaskMetrics) {
+    for it in m.transactionMetrics {
+      let status = (it.response as? HTTPURLResponse)?.statusCode ?? 0
+      print("zip \(it.networkProtocolName ?? "none") \(it.remoteAddress ?? "none") \(status) \(met)")
+    }
+  }
+  func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError e: Error?) { exit(0) }
+}
+let session = URLSession(configuration: .default, delegate: Zip(), delegateQueue: nil)
+var list = URLRequest(url: URL(string: given[1])!)
+list.cachePolicy = .reloadIgnoringCacheData
+NSURLConnection.sendAsynchronousRequest(list, queue: OperationQueue()) { answer, _, _ in
+  session.downloadTask(with: URLRequest(url: URL(string: given[2])!)).resume()
+}
+RunLoop.main.run(until: Date(timeIntervalSinceNow: 40))
+`;
+/** The only version whose files are public in every use of this check. */
+const PUBLIC = '1.0.0';
+const TRIES = 5;
+const LOCAL = ['127.0.0.1', '::1'];
+/** With a fixed text, which the log may hold. */
+class Unproven extends Error {}
+
+let fetches = 0;
+/** A new program each time, so macOS remembers nothing of the one before. */
+function fetchOnce() {
+  fetches += 1;
+  const name = `update-proof-${fetches}`;
+  copyFileSync(join(folder, 'update-proof'), join(folder, name));
+  const { zip } = versions.find(({ version }) => version === PUBLIC);
+  const server = offering({ version: PUBLIC, zip });
+  const url = new URL(`../${PUBLIC}/${UPDATE}`, FEED_URL).href;
+  const root = join(address, 'root.pem');
+  const { stdout } = spawnSync(
+    join(folder, name),
+    [FEED_URL, url, root],
+    LIMITS
+  );
+  for (const kind of ['Caches', 'HTTPStorages'])
+    rmSync(join(homedir(), 'Library', kind, name), {
+      force: true,
+      recursive: true,
+    });
+  const [, how, from, status, who] =
+    /^zip (\S+) (\S+) (\d+) (.+)$/mu.exec(stdout ?? '') ?? [];
+  const isHere = LOCAL.includes(from) && status === '200';
+  // The Mac doesn't trust the root, so the list ends as a refused connection.
+  const list = server.refused() > 0 ? 'here' : 'elsewhere';
+  const zipFrom = `${from ?? 'nowhere'} by ${how ?? 'nothing'}, ${status ?? 0}`;
+  hear('proof', `${fetches}, list ${list}, zip ${zipFrom}, ${who ?? 'nobody'}`);
+  return {
+    from,
+    isHere: isHere && server.zipsAsked() === 1,
+    isOutside:
+      isIP(from ?? '') > 0 && !LOCAL.includes(from) && server.zipsAsked() === 0,
+  };
+}
+const fiveHere = () => {
+  let here = 0;
+  for (let i = 0; i < TRIES; i += 1) here += fetchOnce().isHere ? 1 : 0;
+  hear('proof', `${here} of ${TRIES} from here`);
+  return here === TRIES;
+};
+
+/** What macOS itself knows of the name's record of the type HTTPS. */
+function httpsRecord() {
+  const options = { ...LIMITS, timeout: 5000 };
+  const { stdout } = spawnSync('dns-sd', ['-Q', HOST, '65'], options);
+  const line = /^.+ Add .+$/mu.exec(stdout ?? '')?.[0];
+  const word = line?.includes('No Such Record') ? 'none' : 'there';
+  return line ? word : 'no answer';
+}
+function publicAddresses() {
+  const dig = (type) => said('dig', '+short', HOST, type);
+  const all = [dig('A'), dig('AAAA')].flatMap((it) => it.split('\n'));
+  const found = [...all, ...hintsOf(dig('TYPE65'))].filter((it) => isIP(it));
+  // One address can be written in two ways.
+  const short = (it) => (isIPv6(it) ? new URL(`http://[${it}]`).hostname : it);
+  return [...new Set(found.map((it) => short(it).replace(/[[\]]/gu, '')))];
+}
+
+/** "open", "refused" or "silent". Nobody answers the made-up words over UDP. */
+function reach(ip, kind) {
+  return new Promise((done) => {
+    const isStream = kind === 'tcp';
+    const socket = isStream
+      ? connect({ host: ip, port: 443 })
+      : createSocket(isIPv6(ip) ? 'udp6' : 'udp4');
+    let word = null;
+    const end = (it) => {
+      if (word) return;
+      word = it;
+      if (isStream) socket.destroy();
+      else socket.close();
+      done(word);
+    };
+    setTimeout(end, isStream ? 5000 : 2000, 'silent').unref();
+    socket.on('error', () => end('refused'));
+    if (isStream) return socket.once('connect', () => end('open'));
+    const say = () => word ?? socket.send('made up');
+    socket.connect(443, ip, () => {
+      say();
+      setTimeout(say, 500).unref();
+    });
+  });
+}
+
+/** Beside macOS's own rules, in a place that they leave for more. */
+const ANCHOR = 'com.apple/update-check';
+let closed = [];
+const pf = (...args) => said('sudo', '-n', 'pfctl', ...args);
+/** Each rule, and below it how often it met something. */
+const rulesNow = () => pf('-a', ANCHOR, '-v', '-s', 'rules');
+const isClosed = () =>
+  /^Status: Enabled/mu.test(pf('-s', 'info')) &&
+  pf('-s', 'rules').includes('anchor "com.apple/*"') &&
+  rulesNow().match(/^block return out quick /gmu)?.length === closed.length * 2;
+let counted = 0;
+/** Since the last time, for the log. */
+function triesOutside() {
+  if (!closed.length) return 0;
+  const all = [...rulesNow().matchAll(/ Packets: (\d+)/gu)];
+  const before = counted;
+  counted = all.reduce((sum, [, one]) => sum + Number(one), 0);
+  return counted - before;
+}
+async function closeAddresses(addresses) {
+  const isOpen = async (ip) => (await reach(ip, 'tcp')) === 'open';
+  const open = [];
+  for (const ip of addresses) if (await isOpen(ip)) open.push(ip);
+  if (!open.some((it) => !isIPv6(it)))
+    throw new Unproven('the public addresses were closed before');
+  if (!open.some((it) => isIPv6(it))) hear('proof', 'this Mac has no IPv6');
+  const file = join(folder, 'closed');
+  const all = `{ ${addresses.join(' ')} }`;
+  writeFileSync(
+    file,
+    `block return out quick proto { tcp udp } from any to ${all}\n`
+  );
+  // Where nothing is loaded yet, macOS's own rules come first.
+  if (!pf('-s', 'rules')) run('sudo', '-n', 'pfctl', '-f', '/etc/pf.conf');
+  if (!pf('-s', 'rules').includes('anchor "com.apple/*"'))
+    throw new Unproven('macOS has no place for more rules');
+  run('sudo', '-n', 'pfctl', '-a', ANCHOR, '-f', file);
+  run('sudo', '-n', 'pfctl', '-E');
+  closed = addresses;
+  if (!isClosed()) throw new Unproven('the rules are not there');
+  for (const ip of open)
+    for (const kind of ['tcp', 'udp']) {
+      const word = await reach(ip, kind);
+      hear('proof', `${kind} to ${ip} ${word}`);
+      if (word !== 'refused')
+        throw new Unproven('a public address can still be reached');
+    }
+  hear('proof', `${triesOutside()} blocked packets while looking`);
+}
+
+/** For this name and no other, macOS asks the server beside this check. */
+async function answerName() {
+  const port = readFileSync(join(address, 'names'), 'utf8');
+  run('sudo', '-n', 'mkdir', '-p', '/etc/resolver');
+  writeAsRoot(`/etc/resolver/${HOST}`, `nameserver 127.0.0.1\nport ${port}\n`);
+  forgetNames();
+  let looks = 0;
+  let found = [];
+  const isAsked = async () => {
+    looks += 1;
+    const name = `ready-${looks}.${HOST}`;
+    found = await lookup(name, { all: true }).catch(() => []);
+    return found.length > 0 && found.every((it) => LOCAL.includes(it.address));
+  };
+  const isOurs = await until(20, isAsked);
+  const all = found.map((it) => it.address).join(' ');
+  hear('proof', `${looks} looks, the name leads to ${all || 'nothing'}`);
+  if (!isOurs) throw new Unproven('macOS asks others for the name');
+  forgetNames();
+}
+
+/** Why a zip could come from elsewhere, and that it can't from now on. */
+async function proveWay(addresses) {
+  const record = httpsRecord();
+  hear('proof', `the HTTPS record is ${record}`);
+  let outside = null;
+  for (let i = 0; i < TRIES && !outside; i += 1) {
+    const one = fetchOnce();
+    if (one.isOutside) outside = one.from;
+  }
+  if (!outside)
+    throw new Unproven('without a change, no zip came from outside');
+  check('without a change, the zip comes from outside', true);
+
+  await answerName();
+  const later = httpsRecord();
+  hear('proof', `the HTTPS record is ${later}`);
+  if (record !== 'there' || later !== 'none')
+    throw new Unproven('the HTTPS record is not there first and gone later');
+  if (!fiveHere())
+    throw new Unproven('with our own DNS answer, a zip came from outside');
+  check('with our own DNS answer alone, every zip comes from here', true);
+
+  await closeAddresses([...new Set([...addresses, outside])]);
+  forgetNames();
+  if (!fiveHere()) throw new Unproven('with both changes, a zip was missing');
+  check('with both, every zip comes from here', true);
+  hear('cause', 'the zip followed the DNS answer for the name, not etc hosts');
+}
+async function prove(addresses) {
+  part = 'proof';
+  const source = join(folder, 'update-proof.swift');
+  writeFileSync(source, FETCH);
+  try {
+    run('swiftc', '-O', source, '-o', join(folder, 'update-proof'));
+    await proveWay(addresses);
+  } catch (error) {
+    const why = error instanceof Unproven ? error.message : 'a step failed';
+    console.log(`STOPPED [${part}] before the first app: ${plain(why)}`);
+    throw error;
+  }
 }
 
 /** Whether macOS takes this server for the real one. */
@@ -388,7 +680,7 @@ async function trust() {
   if (ended !== 0 || asks) {
     const reason = words.trim().replace(/\/\S+/gu, 'a path');
     const line = `exit ${ended}, asks ${asks}, ${reason || 'no words'}`;
-    console.log(`HEARD [${part}] trust ${plain(line)}`);
+    hear('trust', line);
     throw new Error('This Mac trusts no other root');
   }
   check('trusted', isTrusted());
@@ -436,7 +728,13 @@ async function refuses(name, offered, reached, reason = null, current = null) {
   }
   const server = offering(offered);
   const started = await Started.open(errors);
-  check('it got there', Boolean(await until(120, () => reached(server))));
+  const isThere = Boolean(await until(120, () => reached(server)));
+  check('it got there', isThere);
+  // Without our file, nothing after this would say anything about it.
+  if (!isThere) {
+    server.tell();
+    throw new Error('The updater asked somebody else');
+  }
   if (reason) {
     check('it is told', started.shows(NOTICE, 120));
     picture(name.replaceAll(' ', '-'));
@@ -453,6 +751,7 @@ async function refuses(name, offered, reached, reason = null, current = null) {
   await started.quit();
   await sleep(5000);
   check('it stays', versionNow() === from.version && !isInstalling());
+  if (offered.zip) check('our zip once', await server.sentOnce());
   server.tell();
   if (current) {
     offering({ list: current });
@@ -464,10 +763,13 @@ async function refuses(name, offered, reached, reason = null, current = null) {
   return server;
 }
 
-/** The new app with one more byte in it, and signed by nobody we know. */
+/**
+ * The new app packed again, with one more byte in it, and signed by nobody we
+ * know. Only the first list names a wrong sum.
+ */
 async function badZips() {
   const signed = readFileSync(to.list, 'utf8');
-  const make = async (name, change) => {
+  const make = async (name, change, fields = {}) => {
     const place = join(folder, name);
     const copy = join(place, `${PRODUCT}.app`);
     mkdirSync(place);
@@ -477,8 +779,9 @@ async function badZips() {
     run('ditto', '-c', '-k', '--keepParent', copy, zip);
     rmSync(place, { recursive: true });
     const list = join(folder, `${name}.json`);
-    writeFileSync(list, changedList(signed, await describeFile(zip)));
-    return { list, zip };
+    const { sha256, size } = await describeFile(zip);
+    writeFileSync(list, changedList(signed, { sha256, size, ...fields }));
+    return { list, zip, sha256 };
   };
   const changed = make('changed', (copy) => {
     appendFileSync(join(copy, 'Contents/Resources/app.asar'), 'x');
@@ -489,17 +792,25 @@ async function badZips() {
     const verify = ['--verify', '--deep', '--strict', copy];
     check('the foreign one is whole', works('codesign', ...verify));
   });
-  // The right zip, and a list that names another sum for it.
-  const list = join(folder, 'other-sum.json');
-  writeFileSync(list, changedList(signed, { sha256: '0'.repeat(64) }));
+  // The right app in a zip of our own, so the updater has to name our sum.
+  const again = make(
+    'other-sum',
+    (copy) => {
+      // The date of the folder alone makes it another zip.
+      run('touch', copy);
+      check('the same one is ours', works('codesign', '--verify', copy));
+    },
+    { sha256: '0'.repeat(64) }
+  );
   // And one that names the older app itself, so there is nothing newer.
   const current = join(folder, 'current.json');
   // Without a date the app can't read a list, and does as if there were none.
   const { pub_date: date } = JSON.parse(signed).releases[0].updateTo;
   const same = updateFeed(from.version, date, await describeFile(from.zip));
   writeFileSync(current, JSON.stringify(same));
-  const [one, two] = [await changed, await foreign];
-  return { changed: one, foreign: two, sum: { list }, current };
+  const sum = await again;
+  check('the same one has another sum', sum.sha256 !== to.sum);
+  return { changed: await changed, foreign: await foreign, sum, current };
 }
 
 async function refusals() {
@@ -520,7 +831,10 @@ async function refusals() {
   const second = await refuses('another server', turned, later, server);
   check('one list and no zip', second.lists() === 1 && second.zips() === 0);
   const hasZip = (server) => server.zips() > 0;
-  const digest = /downloaded file digest is/iu;
+  const digest = new RegExp(
+    `file digest is ${sum.sha256}, expected 0{64}`,
+    'u'
+  );
   await refuses('another sum', sum, hasZip, digest, current);
   const signature = /Code signature .+ did not pass validation/iu;
   await refuses('changed', changed, hasZip, signature);
@@ -629,6 +943,14 @@ function isAsAllowed(name) {
 const downloads = async (started) =>
   Boolean(await until(300, () => started.item(...UPDATE_ITEM) === 'plain'));
 
+async function isFromHere(name, server) {
+  const isOurs = server.lists() > 1 && (await server.sentOnce());
+  check(name, isOurs);
+  if (isOurs) return;
+  server.tell();
+  throw new Error('The update came from somebody else');
+}
+
 /** What the older app left, before the new one opens it for the first time. */
 const kept = () => join(folder, 'kept', from.version);
 
@@ -649,7 +971,7 @@ async function byQuitting(before) {
   const noted = readFileSync(join(support, 'updates'), 'utf8');
   check('found 3', noted.trim().split('\n').at(-1) === to.version);
   // It came from here and not from the public address.
-  check('found 4', server.lists() > 1 && server.zips() === 1);
+  await isFromHere('found 4', server);
   check('later 1', await started.comesBack());
   picture(`${to.version}-question`);
   check('later 2', started.press('^Later$') && (await started.gone(QUESTION)));
@@ -683,7 +1005,7 @@ async function byRestarting(entries) {
   const session = await started.lumen();
   check('old 5', started.shows(LUMEN, 30));
   check('found 5', await downloads(started));
-  check('found 6', server.lists() > 1 && server.zips() === 1);
+  await isFromHere('found 6', server);
   const answer = await longAnswer(session);
   check('stay 1', answer.passed, answer.code);
   check('stay 2', await started.comesBack());
@@ -726,7 +1048,11 @@ async function main() {
   for (const path of [app, support])
     if (existsSync(path)) throw new Error('The app was here before');
   await checkFiles();
+  // Before the name is changed on this Mac.
+  const addresses = publicAddresses();
+  hear('addresses', addresses.join(' '));
   await startServer();
+  await prove(addresses);
   newKeychain();
   await refusals();
   let entries;
@@ -738,6 +1064,8 @@ async function main() {
     check('this part is over', true);
     from = next;
   }
+  part = 'after';
+  check('the public addresses are still closed', isClosed());
 }
 
 // An error names commands, files and what they said. The log gets its line.

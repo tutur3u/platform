@@ -1,11 +1,14 @@
 // Usage: private-list.mjs FOLDER PORT. Stands in for the public address of the
 // updates on this Mac alone, so that a signed app can update itself before the
 // list is public. It answers only the list and the zip that FOLDER/offer.json
-// names, anything else with 404, and writes each question into FOLDER/asked.
+// names, anything else with 404, and writes each question into FOLDER/asked,
+// with the sum of every file that it sent. It also answers which address the
+// name has, at the port in FOLDER/names: this Mac, and nothing about HTTPS.
 // The keys are made here and stay in the memory of this process. Nothing on the
 // Mac is changed: whoever starts this says whether it trusts FOLDER/root.pem.
 import { execFileSync } from 'node:child_process';
-import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { createSocket } from 'node:dgram';
+import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
 import {
   appendFileSync,
   createReadStream,
@@ -15,7 +18,9 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
+import { getServers } from 'node:dns';
 import { createServer } from 'node:https';
+import { isIPv6 } from 'node:net';
 import { join } from 'node:path';
 import { createSecureContext } from 'node:tls';
 import { pathToFileURL } from 'node:url';
@@ -96,6 +101,84 @@ export function asked(folder, id) {
   return lines.map((line) => JSON.parse(line)).filter((it) => it.id === id);
 }
 
+/**
+ * The public name has a record of the type HTTPS (65), and that one names the
+ * public addresses too. /etc/hosts replaces A and AAAA alone. This answers for
+ * the name, and for those that say whether macOS asks here: this Mac for A and
+ * AAAA, and that there is nothing else. Without a reply, it is another name.
+ */
+export function nameAnswer(query) {
+  const labels = [];
+  let at = 12;
+  while (query[at]) {
+    labels.push(query.toString('latin1', at + 1, at + 1 + query[at]));
+    at += query[at] + 1;
+  }
+  const type = query.readUInt16BE(at + 1);
+  const name = labels.join('.').toLowerCase();
+  if (name.replace(/^ready-\d+\./u, '') !== HOST) return { type, reply: null };
+  const data = { 1: [127, 0, 0, 1], 28: [...Array(15).fill(0), 1] }[type];
+  const head = Buffer.alloc(12);
+  query.copy(head, 0, 0, 2);
+  head.writeUInt16BE(0x8580, 2);
+  head.writeUInt16BE(1, 4);
+  head.writeUInt16BE(data ? 1 : 0, 6);
+  // The name of the question, the type, the class, five seconds, the address.
+  const answer = data
+    ? [0xc0, 12, 0, type, 0, 1, 0, 0, 0, 5, 0, data.length, ...data]
+    : [];
+  const reply = Buffer.concat([
+    head,
+    query.subarray(12, at + 5),
+    Buffer.from(answer),
+  ]);
+  return { type, reply };
+}
+
+/** The addresses in a record of the type HTTPS, as dig writes it. */
+export function hintsOf(text) {
+  const hex = /\\# \d+ ([0-9A-F\s]+)/iu.exec(text)?.[1].replace(/\s/gu, '');
+  if (!hex)
+    return [...text.matchAll(/ipv[46]hint="?([^\s"]+)/gu)].flatMap(([, all]) =>
+      all.split(',')
+    );
+  const data = Buffer.from(hex, 'hex');
+  const found = [];
+  let at = 2;
+  while (data[at]) at += data[at] + 1;
+  at += 1;
+  while (at + 4 <= data.length) {
+    const [key, size] = [data.readUInt16BE(at), data.readUInt16BE(at + 2)];
+    const value = data.subarray(at + 4, at + 4 + size);
+    const length = { 4: 4, 6: 16 }[key];
+    for (let i = 0; length && i + length <= size; i += length) {
+      const one = value.subarray(i, i + length);
+      found.push(
+        length === 4
+          ? [...one].join('.')
+          : one.toString('hex').match(/.{4}/gu).join(':')
+      );
+    }
+    at += 4 + size;
+  }
+  return found;
+}
+
+/** Other names go where this Mac asked before. */
+function passOn(query, answer) {
+  const usual = getServers().find((it) => !it.includes(']'));
+  if (!usual) return;
+  const socket = createSocket(isIPv6(usual) ? 'udp6' : 'udp4');
+  const end = setTimeout(() => socket.close(), 5000);
+  socket.on('error', () => {});
+  socket.once('message', (reply) => {
+    clearTimeout(end);
+    socket.close();
+    answer(reply);
+  });
+  socket.send(query, 53, usual);
+}
+
 function serve(folder, port) {
   const [own, stranger] = ['root', 'stranger'].map((it) => certify(folder, it));
   const now = () =>
@@ -138,8 +221,17 @@ function serve(folder, port) {
       'content-type': type,
       ...(isTurning && { connection: 'close' }),
     });
-    response.on('finish', () => note({ kind: 'sent', path }));
-    createReadStream(file).pipe(response);
+    const hash = createHash('sha256');
+    let bytes = 0;
+    const content = createReadStream(file);
+    content.on('data', (chunk) => {
+      hash.update(chunk);
+      bytes += chunk.length;
+    });
+    response.on('finish', () =>
+      note({ kind: 'sent', path, bytes, sum: hash.digest('hex'), isWhole })
+    );
+    content.pipe(response);
   });
   server.on('tlsClientError', ({ code }) =>
     note({ kind: 'refused', code: String(code) })
@@ -149,9 +241,24 @@ function serve(folder, port) {
     if (!/^(?:::1|(?:::ffff:)?127\.0\.0\.1)$/u.test(socket.remoteAddress ?? ''))
       socket.destroy();
   });
-  server.listen(port, '::', () =>
-    writeFileSync(join(folder, 'ready'), String(server.address().port))
-  );
+  const names = createSocket('udp4');
+  names.on('message', (query, { address, port: from }) => {
+    try {
+      const { type, reply } = nameAnswer(query);
+      const answer = (it) => names.send(it, from, address);
+      if (!reply) return passOn(query, answer);
+      note({ kind: 'name', type });
+      answer(reply);
+    } catch {
+      // This was no question for a name.
+    }
+  });
+  names.bind(0, '127.0.0.1', () => {
+    writeFileSync(join(folder, 'names'), String(names.address().port));
+    server.listen(port, '::', () =>
+      writeFileSync(join(folder, 'ready'), String(server.address().port))
+    );
+  });
 }
 
 if (
