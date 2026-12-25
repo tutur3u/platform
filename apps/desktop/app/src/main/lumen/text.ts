@@ -31,7 +31,7 @@ type Text = {
 const en: Text = {
   starting: {
     title: 'Opening Lumen…',
-    body: 'Lumen is now part of Tuturuuu. The first time can take a minute.',
+    body: 'Lumen is now part of Tuturuuu. The first time can take a minute. What you keep in Lumen here isn’t encrypted. Anyone who can open the files of your Mac account can read it.',
   },
   failures: {
     apart: {
@@ -81,7 +81,7 @@ const en: Text = {
 const vi: Text = {
   starting: {
     title: 'Đang mở Lumen…',
-    body: 'Lumen giờ là một phần của Tuturuuu. Lần đầu có thể mất một phút.',
+    body: 'Lumen giờ là một phần của Tuturuuu. Lần đầu có thể mất một phút. Những gì bạn lưu trong Lumen tại đây không được mã hóa. Ai mở được các tệp trong tài khoản Mac của bạn đều có thể đọc.',
   },
   failures: {
     apart: {
