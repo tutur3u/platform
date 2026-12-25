@@ -1,12 +1,20 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import test, { type Mock } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { MenuItemConstructorOptions } from 'electron';
 import { UPDATE_INTERVAL_MS } from '../src/main/config.ts';
 import { app, autoUpdater, Menu, net, seen } from './fake-electron.ts';
 import { startMain } from './main-help.ts';
+import { temporary } from './this-mac-help.ts';
 
 test('an update is looked for, offered, and installed on the way out', async (t) => {
+  // The app has Lumen if its program is there. Nobody opens it here.
+  const folder = temporary(t);
+  mkdirSync(join(folder, 'lumen'));
+  writeFileSync(join(folder, 'lumen', 'lumen'), '');
+  let lastEvents = 0;
   let list = '';
   let looks = 0;
   let installs = 0;
@@ -23,7 +31,8 @@ test('an update is looked for, offered, and installed on the way out', async (t)
     },
   });
   Object.assign(app, {
-    getVersion: () => '0.1.0',
+    getVersion: () => '1.0.0',
+    getAppPath: () => join(folder, 'app.asar'),
     // As Electron does it: windows first, then the last event.
     quit() {
       app.emit('before-quit');
@@ -34,6 +43,7 @@ test('an update is looked for, offered, and installed on the way out', async (t)
           event.defaultPrevented = true;
         },
       };
+      lastEvents += 1;
       app.emit('will-quit', event);
       if (!event.defaultPrevented) ended += 1;
     },
@@ -42,6 +52,8 @@ test('an update is looked for, offered, and installed on the way out', async (t)
     checkForUpdates: () => void (looks += 1),
     quitAndInstall() {
       assert.equal(open().length, 0);
+      // Lumen holds the first one back until it has closed.
+      assert.equal(lastEvents, 2);
       installs += 1;
       setImmediate(() => app.quit());
     },
@@ -59,9 +71,9 @@ test('an update is looked for, offered, and installed on the way out', async (t)
     (hourly?.arguments[0] as () => void)();
     await sleep(5);
   };
-  for (const version of ['0.0.8', '0.1.0', '']) await look(version);
+  for (const version of ['0.9.8', '1.0.0', '']) await look(version);
   assert.equal(looks, 0);
-  await look('0.1.1');
+  await look('1.0.1');
   assert.equal(looks, 1);
 
   const restart = () => {
@@ -85,6 +97,8 @@ test('an update is looked for, offered, and installed on the way out', async (t)
     seen.boxes.map(({ message }) => message),
     ['An update is ready']
   );
+  // Return must not restart the app of somebody who is typing.
+  assert.equal((seen.boxes[0] as { defaultId?: number }).defaultId, 1);
   assert.equal(open().length, 1);
 
   // Something isn't saved, and the person stays.

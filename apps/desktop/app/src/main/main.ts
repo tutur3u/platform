@@ -39,6 +39,7 @@ import { Notes } from './this-mac/notes.ts';
 import { Places } from './this-mac/places.ts';
 import { ThisMac } from './this-mac/this-mac.ts';
 import { registerOwnScheme } from './this-mac/view.ts';
+import { TriedUpdates } from './tried-updates.ts';
 import { createUpdateNotice } from './update-notice.ts';
 import { createUpdater } from './updater.ts';
 import { decideNavigation } from './url-policy.ts';
@@ -287,6 +288,7 @@ function start(): void {
       });
       return answer.ok ? answer.text() : '';
     },
+    tried: new TriedUpdates(join(app.getPath('userData'), 'updates')),
     tell: () => !restart.isReady() && offerDownload(text),
   });
   const updater = createUpdater({
@@ -296,6 +298,7 @@ function start(): void {
     loadBackend: () => autoUpdater,
     failed: () => notice.failed(),
     ready() {
+      notice.downloaded();
       restart.ready();
       showMenu();
     },
@@ -318,7 +321,8 @@ function askToRestart(text: Strings): Promise<boolean> | null {
       message: text.restartTitle,
       detail: text.restartBody,
       buttons: [text.restartNow, text.later],
-      defaultId: 0,
+      // Somebody may be typing when this comes up.
+      defaultId: 1,
       cancelId: 1,
     })
     .then(({ response }) => response === 0);

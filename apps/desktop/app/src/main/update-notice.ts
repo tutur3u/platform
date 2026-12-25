@@ -1,5 +1,10 @@
 /** The updater should have installed a version by then. */
 const LATE_MS = 24 * 60 * 60 * 1000;
+/**
+ * Downloads of one version that this app has outlived. One can come to nothing
+ * without a fault, as when somebody opens the app again too soon.
+ */
+const FAILED_TIMES = 2;
 /** The file has a few lines. Anything longer is not ours. */
 const MOST_TEXT = 64 * 1024;
 const VERSION = /^\d{1,9}(?:\.\d{1,9}){2}$/;
@@ -35,20 +40,24 @@ export function readRelease(
 /**
  * A safety net below the updater, which works without a word and so also fails
  * without one. It reads the same file and tells the person of a newer version
- * once the updater reports a fault, or a day after the version came out if the
- * updater had the time between two checks. Nothing from the file is shown or
- * opened. Without an answer nothing happens.
+ * once the updater reports a fault, once a version was downloaded twice and is
+ * still not installed, or a day after it came out if the updater had the time
+ * between two checks. Nothing from the file is shown or opened. Without an
+ * answer nothing happens.
  */
 export function createUpdateNotice({
   version,
   load,
   now = Date.now,
+  tried,
   tell,
 }: {
   /** Of this app. */
   version: string;
   load(): Promise<string>;
   now?: () => number;
+  /** What was downloaded, also before this start. */
+  tried: { add(version: string): void; times(version: string): number };
   /** False if there is no window to show it in. */
   tell(): boolean;
 }) {
@@ -63,6 +72,10 @@ export function createUpdateNotice({
     if (hasFailed || isLate) isTold = tell();
   };
   return {
+    /** The updater has it. macOS installs it when the app quits. */
+    downloaded() {
+      if (newer) tried.add(newer.version);
+    },
     /** The updater could not do its work. Also true while no file is there. */
     failed() {
       hasFailed = true;
@@ -79,6 +92,7 @@ export function createUpdateNotice({
       const last = newer?.version;
       newer = found && isNewer(found.version, version) ? found : null;
       hadTime = newer !== null && newer.version === last;
+      if (newer && tried.times(newer.version) >= FAILED_TIMES) hasFailed = true;
       consider();
       return newer !== null;
     },
