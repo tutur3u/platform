@@ -84,103 +84,123 @@ for (const [disk, use] of DISKS) {
       [0, 1],
       [1, 0],
     ])
-      test(`${disk}: two downloads for one place, ${older ?? 'no'} file, ${order[0] ? 'second' : 'first'} ends first`, onMac, async (t) => {
-        const { asked, begin, end, files, kept, path } = saving(
-          t,
-          'report.csv',
-          'report.csv',
-          'report 2.csv'
-        );
-        if (older) writeFileSync(path, older);
-        use(t);
-        const both = [begin(), begin()];
-        await sleep(20);
-        for (const which of order) {
-          const download = both[which];
-          assert.ok(download);
-          await end(download, `download ${which}`);
+      test(
+        `${disk}: two downloads for one place, ${older ?? 'no'} file, ${order[0] ? 'second' : 'first'} ends first`,
+        onMac,
+        async (t) => {
+          const { asked, begin, end, files, kept, path } = saving(
+            t,
+            'report.csv',
+            'report.csv',
+            'report 2.csv'
+          );
+          if (older) writeFileSync(path, older);
+          use(t);
+          const both = [begin(), begin()];
+          await sleep(20);
+          for (const which of order) {
+            const download = both[which];
+            assert.ok(download);
+            await end(download, `download ${which}`);
+          }
+          await allGone(kept);
+          assert.deepEqual(files(), {
+            'report.csv': `download ${order[0]}`,
+            'report 2.csv': `download ${order[1]}`,
+          });
+          assert.equal(asked.length, 3);
+          assert.equal(asked[2]?.defaultPath, path);
+          assert.ok(asked[2]?.message?.startsWith(ANOTHER));
+          assert.deepEqual(told(), []);
         }
-        await allGone(kept);
-        assert.deepEqual(files(), {
-          'report.csv': `download ${order[0]}`,
-          'report 2.csv': `download ${order[1]}`,
-        });
-        assert.equal(asked.length, 3);
-        assert.equal(asked[2]?.defaultPath, path);
-        assert.ok(asked[2]?.message?.startsWith(ANOTHER));
-        assert.deepEqual(told(), []);
-      });
+      );
 
-  test(`${disk}: a file of another program stays after "Cancel"`, onMac, async (t) => {
-    const { asked, begin, end, files, kept, path } = saving(
-      t,
-      'report.csv',
-      null
-    );
-    use(t);
-    const download = begin();
-    await sleep(20);
-    writeFileSync(path, 'of another program');
-    await end(download, 'new');
-    await allGone(kept);
-    assert.deepEqual(files(), { 'report.csv': 'of another program' });
-    assert.equal(asked.length, 2);
-    assert.deepEqual(told(), [NOT_SAVED]);
-  });
-
-  test(`${disk}: an older file that changed is replaced only after another "Save"`, onMac, async (t) => {
-    const { asked, begin, end, files, kept, path } = saving(
-      t,
-      'report.csv',
-      'report.csv'
-    );
-    writeFileSync(path, 'older');
-    use(t);
-    const download = begin();
-    await sleep(20);
-    writeFileSync(path, 'changed');
-    await end(download, 'new');
-    await allGone(kept);
-    assert.deepEqual(files(), { 'report.csv': 'new' });
-    assert.equal(asked.length, 2);
-    assert.deepEqual(told(), []);
-  });
-
-  test(`${disk}: an older file that is gone needs no question`, onMac, async (t) => {
-    const { asked, begin, end, files, kept, path } = saving(t, 'report.csv');
-    writeFileSync(path, 'older');
-    use(t);
-    const download = begin();
-    await sleep(20);
-    rmSync(path);
-    await end(download, 'new');
-    await allGone(kept);
-    assert.deepEqual(files(), { 'report.csv': 'new' });
-    assert.equal(asked.length, 1);
-  });
-
-  for (const how of ['quits', 'closes', 'never answers'])
-    test(`${disk}: the other file stays if the person ${how} when asked again`, onMac, async (t) => {
-      const { begin, end, files, folder, kept, last, path, window } = saving(
+  test(
+    `${disk}: a file of another program stays after "Cancel"`,
+    onMac,
+    async (t) => {
+      const { asked, begin, end, files, kept, path } = saving(
         t,
-        'report.csv'
+        'report.csv',
+        null
       );
       use(t);
-      last.answers = async () => {
-        if (how === 'never answers') return new Promise(() => {});
-        if (how === 'quits') app.emit('before-quit');
-        else window.close();
-        return { canceled: false, filePath: join(folder, 'late.csv') };
-      };
       const download = begin();
       await sleep(20);
       writeFileSync(path, 'of another program');
       await end(download, 'new');
-      if (how === 'never answers') app.emit('quit');
       await allGone(kept);
       assert.deepEqual(files(), { 'report.csv': 'of another program' });
-      assert.deepEqual(told(), how === 'quits' ? [NOT_SAVED] : []);
-    });
+      assert.equal(asked.length, 2);
+      assert.deepEqual(told(), [NOT_SAVED]);
+    }
+  );
+
+  test(
+    `${disk}: an older file that changed is replaced only after another "Save"`,
+    onMac,
+    async (t) => {
+      const { asked, begin, end, files, kept, path } = saving(
+        t,
+        'report.csv',
+        'report.csv'
+      );
+      writeFileSync(path, 'older');
+      use(t);
+      const download = begin();
+      await sleep(20);
+      writeFileSync(path, 'changed');
+      await end(download, 'new');
+      await allGone(kept);
+      assert.deepEqual(files(), { 'report.csv': 'new' });
+      assert.equal(asked.length, 2);
+      assert.deepEqual(told(), []);
+    }
+  );
+
+  test(
+    `${disk}: an older file that is gone needs no question`,
+    onMac,
+    async (t) => {
+      const { asked, begin, end, files, kept, path } = saving(t, 'report.csv');
+      writeFileSync(path, 'older');
+      use(t);
+      const download = begin();
+      await sleep(20);
+      rmSync(path);
+      await end(download, 'new');
+      await allGone(kept);
+      assert.deepEqual(files(), { 'report.csv': 'new' });
+      assert.equal(asked.length, 1);
+    }
+  );
+
+  for (const how of ['quits', 'closes', 'never answers'])
+    test(
+      `${disk}: the other file stays if the person ${how} when asked again`,
+      onMac,
+      async (t) => {
+        const { begin, end, files, folder, kept, last, path, window } = saving(
+          t,
+          'report.csv'
+        );
+        use(t);
+        last.answers = async () => {
+          if (how === 'never answers') return new Promise(() => {});
+          if (how === 'quits') app.emit('before-quit');
+          else window.close();
+          return { canceled: false, filePath: join(folder, 'late.csv') };
+        };
+        const download = begin();
+        await sleep(20);
+        writeFileSync(path, 'of another program');
+        await end(download, 'new');
+        if (how === 'never answers') app.emit('quit');
+        await allGone(kept);
+        assert.deepEqual(files(), { 'report.csv': 'of another program' });
+        assert.deepEqual(told(), how === 'quits' ? [NOT_SAVED] : []);
+      }
+    );
 }
 
 const fault = (code: string) => Object.assign(new Error(code), { code });
