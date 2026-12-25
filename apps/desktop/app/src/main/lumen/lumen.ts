@@ -290,9 +290,14 @@ export function createLumen(host: LumenHost): Lumen {
     become('open');
     watch();
     if (!news) return;
-    await host.ask(news);
-    // If Lumen or the app closes first, it is said again next time.
-    if (engine === mine) host.takeover?.told();
+    // Lumen is open, so closing it doesn't wait for this answer. If Lumen or
+    // the app closes first, it is said again next time.
+    void host.ask(news).then(
+      () => {
+        if (engine === mine) host.takeover?.told();
+      },
+      () => console.warn('[lumen] The result of a copy could not be shown')
+    );
   };
 
   const begin = async (passing: boolean) => {

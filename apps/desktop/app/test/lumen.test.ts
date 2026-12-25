@@ -689,6 +689,31 @@ test('Lumen opens with the data of the separate one', onAMac, async (t) => {
   assert.equal(valueIn(join(folder, 'data'), count), 3);
 });
 
+test('closing Lumen does not wait for an answer', onAMac, async (t) => {
+  const home = aHome(t);
+  aLumen(home);
+  const { takeover, folder } = aTakeover(home);
+  const answers: ((button: number) => void)[] = [];
+  const ask = () => new Promise<number>((resolve) => answers.push(resolve));
+  const { lumen } = aHost(t, { takeover, folder, ask });
+  await lumen.open();
+  assert.equal(lumen.state, 'open');
+  assert.equal(answers.length, 1);
+  await lumen.close();
+  assert.equal(lumen.state, 'closed');
+
+  // Nobody has read it, so it is said again. The old window counts no more.
+  await lumen.open();
+  assert.equal(lumen.state, 'open');
+  assert.equal(answers.length, 2);
+  answers[0]?.(0);
+  await soon();
+  assert.notEqual(takeover.opened(), null);
+  answers[1]?.(0);
+  await soon();
+  assert.equal(takeover.opened(), null);
+});
+
 test('a copy that Lumen can not open goes again', onAMac, async (t) => {
   const home = aHome(t);
   aLumen(home);
