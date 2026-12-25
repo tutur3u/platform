@@ -31,6 +31,12 @@ type Text = {
 const lines = (all: (string | false)[]) =>
   all.filter((line) => line !== false).join('\n\n');
 
+/** An older copy beside the log of another database can be damaged by it. */
+export const OLDER_COPY: Record<Language, string> = {
+  en: 'To use an older copy, for example from the folder “backups” beside it, first move “lumen.db-wal” and “lumen.db-shm” out of the folder if they are there. Don’t delete them, they can hold the last saves. Then put the older copy there and name it “lumen.db”.',
+  vi: 'Nếu muốn dùng một bản cũ hơn, chẳng hạn trong thư mục “backups” bên cạnh, trước hết hãy chuyển “lumen.db-wal” và “lumen.db-shm” ra khỏi thư mục này nếu có. Đừng xóa chúng, vì chúng có thể chứa những lần lưu cuối. Sau đó hãy đặt bản cũ hơn vào đây với tên “lumen.db”.',
+};
+
 const NOTHING = 'Nothing was copied, and your data in Lumen is as it was.';
 const en: Text = {
   copying: {
@@ -107,7 +113,7 @@ const en: Text = {
   lost: {
     title: 'Lumen’s database in Tuturuuu is missing or empty',
     body: 'Nothing was copied or changed. Lumen’s folder in Tuturuuu still holds other files. The database is the file “lumen.db” in “Lumen/data”, inside Tuturuuu’s own data folder.',
-    back: 'If you still have that file, close Tuturuuu and put it back.',
+    back: `Close Tuturuuu before you change anything there. If you still have that very file, put it back and leave “lumen.db-wal” and “lumen.db-shm” where they are. ${OLDER_COPY.en}`,
     anew: 'If you begin anew, Lumen opens empty here, with a new database. The other files stay in the folder. Lumen won’t say again that the old database is missing.',
     stay: 'Leave it closed',
     begin: 'Begin anew',
@@ -213,7 +219,7 @@ const vi: Text = {
   lost: {
     title: 'Cơ sở dữ liệu của Lumen trong Tuturuuu bị thiếu hoặc trống',
     body: 'Chưa có gì được sao chép hay thay đổi. Thư mục của Lumen trong Tuturuuu vẫn còn các tệp khác. Cơ sở dữ liệu là tệp “lumen.db” trong “Lumen/data”, nằm trong thư mục dữ liệu riêng của Tuturuuu.',
-    back: 'Nếu vẫn còn tệp đó, hãy đóng Tuturuuu rồi đưa tệp về chỗ cũ.',
+    back: `Hãy đóng Tuturuuu trước khi thay đổi bất cứ thứ gì ở đó. Nếu vẫn còn đúng tệp đó, hãy đưa tệp về chỗ cũ và để nguyên “lumen.db-wal” và “lumen.db-shm”. ${OLDER_COPY.vi}`,
     anew: 'Nếu bắt đầu lại từ đầu, Lumen sẽ mở ra trống ở đây, với cơ sở dữ liệu mới. Các tệp khác vẫn nằm trong thư mục. Lumen sẽ không nhắc lại rằng cơ sở dữ liệu cũ bị thiếu.',
     stay: 'Để Lumen đóng',
     begin: 'Bắt đầu lại từ đầu',

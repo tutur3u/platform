@@ -462,18 +462,20 @@ test('an engine that does not start is said', noWindows, async (t) => {
 });
 
 test('a lost database is said as what it is', noWindows, async (t) => {
-  for (const [language, title, inPlace, copyFirst] of [
+  for (const [language, title, inPlace, copyFirst, anew] of [
     [
       'en',
       /database is missing or empty/,
       /still in place/,
       /first copy the whole folder .+ Then move “lumen\.db-wal”/,
+      /begin anew, quit Tuturuuu and move the whole folder “Lumen\/data”/,
     ],
     [
       'vi',
       /Không tìm thấy cơ sở dữ liệu/,
       /vẫn ở nguyên chỗ cũ/,
       /trước khi làm bất cứ việc gì khác, hãy sao chép cả thư mục .+ hãy chuyển “lumen\.db-wal”/,
+      /từ đầu, hãy thoát Tuturuuu rồi chuyển cả thư mục “Lumen\/data”/,
     ],
   ] as const) {
     const { lumen } = aHost(t, {
@@ -494,6 +496,8 @@ test('a lost database is said as what it is', noWindows, async (t) => {
     assert.match(said, copyFirst);
     // Each way to go on has a paragraph of its own.
     assert.equal(said.split('<p>').length - 1, 4);
+    // The engine refuses, so this is the only way on without the file.
+    assert.match(said, anew);
     await lumen.close();
   }
 });

@@ -18,6 +18,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3-multiple-ciphers';
 import { findHandover, findLumen } from '../src/main/takeover/find.ts';
+import { beginAnew, noDatabase } from '../src/main/takeover/text.ts';
 import {
   aDatabase,
   aHome,
@@ -270,11 +271,37 @@ test(
   'a first start that ended before its database leaves room',
   onAMac,
   async (t) => {
-    const { run, takeover } = aFirstStart(t);
-    assert.equal(await run(), null);
-    assert.equal(takeover.isPlaced, true);
+    // It can end while the journal of the new, still empty file is written.
+    for (const journal of ['', 'x']) {
+      const { run, takeover, asked, put } = aFirstStart(t);
+      put('lumen.db-journal', journal);
+      assert.equal(await run(), null);
+      assert.equal(takeover.isPlaced, true);
+      // Only whether to copy.
+      assert.equal(asked.length, 1);
+    }
   }
 );
+
+test('the words about a lost database keep an older copy whole', () => {
+  for (const [language, stays, goes, kept] of [
+    [
+      'en',
+      /that very file, put it back and leave “lumen\.db-wal” and “lumen\.db-shm”/,
+      /older copy.*first move “lumen\.db-wal” and “lumen\.db-shm” out/,
+      /Don’t delete them/,
+    ],
+    [
+      'vi',
+      /đúng tệp đó.*để nguyên “lumen\.db-wal” và “lumen\.db-shm”/,
+      /bản cũ hơn.*trước hết hãy chuyển “lumen\.db-wal” và “lumen\.db-shm” ra/,
+      /Đừng xóa chúng/,
+    ],
+  ] as const)
+    for (const { detail } of [noDatabase(language), beginAnew(language)])
+      for (const words of [stays, goes, kept])
+        assert.match(detail ?? '', words);
+});
 
 test(
   'a lost database is said, and nothing takes its place',
@@ -322,7 +349,6 @@ test(
       [`raw/${sha('one')}`, true],
       [`projects/${ID}/raw/one`, true],
       ['lumen.pid', false],
-      ['lumen.db-journal', false],
       ['logs.db', false],
       ['desktop.lock', false],
       ['.something', false],

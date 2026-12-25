@@ -93,12 +93,11 @@ const hasDatabase = (folder: string) => sizeIn(folder, 'lumen.db') > 0;
 const OF_MACOS = /^(?:\.DS_Store|\._.*|\.localized|Icon\r)$/;
 /**
  * What this app and the engine put into a folder before it has a database. The
- * session token and the note of a running engine come after it.
+ * session token and the note of a running engine come after it. The engine
+ * needs a journal only until its new, still empty file has a write-ahead log.
  */
 const BEFORE_IT =
-  /^(?:sample-packs|lumen\.db-shm|lumen\.instance\.lock(?:\.clear(?:-journal)?|\.[0-9a-f]{12}\.tmp)?)$/;
-/** With content, these belong to a database that is or was there. */
-const EMPTY_AT_FIRST = [...DATABASE, 'lumen.db-journal'];
+  /^(?:sample-packs|lumen\.db-(?:shm|journal)|lumen\.instance\.lock(?:\.clear(?:-journal)?|\.[0-9a-f]{12}\.tmp)?)$/;
 /** Anything else in a folder without a database says that it had one. */
 const hasLostDatabase = (folder: string) =>
   !hasDatabase(folder) &&
@@ -106,7 +105,8 @@ const hasLostDatabase = (folder: string) =>
     (name) =>
       !OF_MACOS.test(name) &&
       !BEFORE_IT.test(name) &&
-      !(EMPTY_AT_FIRST.includes(name) && sizeIn(folder, name) === 0)
+      // With content, a log belongs to a database that is or was there.
+      !(DATABASE.includes(name) && sizeIn(folder, name) === 0)
   );
 /**
  * Whether Lumen itself says that the database of this folder is lost, and starts
