@@ -184,9 +184,10 @@ export class Home implements View {
       if (!answer.ok)
         this.#undo.failed(answer.why, name, () => void tick(task, done));
       else if (done)
-        this.#undo.show(t.isDone(name), async () => {
-          await ask('done', { id, done: false });
+        this.#undo.show(t.isDone(name), name, async () => {
+          const back = await ask('done', { id, done: false });
           await this.refresh();
+          return back;
         });
       await this.refresh();
     };

@@ -571,8 +571,9 @@ export class Tasks implements View {
           h(
             'ul',
             { class: 'rows' },
-            ...rows.map(({ kind, id, name, deleted_at }) =>
-              h(
+            ...rows.map((row) => {
+              const { kind, id, name, deleted_at } = row;
+              return h(
                 'li',
                 { class: 'task' },
                 icon(kinds[kind]),
@@ -582,12 +583,12 @@ export class Tasks implements View {
                   { class: 'facts' },
                   h('span', { class: 'list' }, when(new Date(deleted_at)))
                 ),
-                button(t.putBack, () => void this.#putBack(kind, id), {
+                button(t.putBack, () => void this.#putBack(row), {
                   'aria-label': `${t.putBack}: ${name || t.noTitle}`,
                   'data-key': id,
                 })
-              )
-            )
+              );
+            })
           )
         ),
       rows.length >= MOST_ROWS &&
@@ -595,9 +596,12 @@ export class Tasks implements View {
     );
   }
 
-  async #putBack(kind: string, id: string): Promise<void> {
-    await ask('bringBack', { kind, id });
-    await this.refresh();
+  #putBack({ kind, id, name }: TrashRow): Promise<void> {
+    return this.#undo.attempt(name || this.#page.t.noTitle, async () => {
+      const back = await ask('bringBack', { kind, id });
+      await this.refresh();
+      return back;
+    });
   }
 
   async #tick(task: ListedTask, done: boolean): Promise<void> {
@@ -608,9 +612,10 @@ export class Tasks implements View {
       return this.refresh();
     }
     if (done)
-      this.#undo.show(this.#page.t.isDone(name), async () => {
-        await ask('done', { id, done: false });
+      this.#undo.show(this.#page.t.isDone(name), name, async () => {
+        const back = await ask('done', { id, done: false });
         await this.refresh();
+        return back;
       });
     await this.refresh();
   }
@@ -631,9 +636,10 @@ export class Tasks implements View {
     const { t } = this.#page;
     const tasks = Number(answer.value);
     const text = tasks > 0 ? t.listInTrash(name, tasks) : t.inTrash(name);
-    this.#undo.show(text, async () => {
-      await ask('bringBack', { kind, id });
+    this.#undo.show(text, name, async () => {
+      const back = await ask('bringBack', { kind, id });
       await this.refresh();
+      return back;
     });
     if (kind === 'list') this.#at = 'open';
     await this.refresh();

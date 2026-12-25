@@ -1,4 +1,4 @@
-import type { Failure } from '../main/this-mac/calls.ts';
+import type { Answer, Failure } from '../main/this-mac/calls.ts';
 import { button, h } from './dom.ts';
 import { notSaved } from './saver.ts';
 import type { Text } from './text.ts';
@@ -28,7 +28,7 @@ export class Undo {
     return place;
   }
 
-  show(text: string, undo: () => Promise<void>): void {
+  show(text: string, name: string, undo: () => Promise<Answer>): void {
     this.#fill((hide) =>
       h(
         'div',
@@ -36,11 +36,18 @@ export class Undo {
         h('span', null, text),
         button(this.#t.undo, () => {
           hide();
-          void undo();
+          void this.attempt(name, undo);
         })
       )
     );
     this.#hideSoon();
+  }
+
+  /** Does it, and says so if it was refused. */
+  async attempt(name: string, run: () => Promise<Answer>): Promise<void> {
+    const answer = await run();
+    if (!answer.ok)
+      this.failed(answer.why, name, () => void this.attempt(name, run));
   }
 
   /** The change was refused, so nothing has changed. It stays until read. */

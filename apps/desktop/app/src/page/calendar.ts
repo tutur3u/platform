@@ -206,9 +206,10 @@ export class Calendar implements View {
       return this.#undo.failed(answer.why, name, again);
     }
     this.#drop();
-    this.#undo.show(this.#page.t.inTrash(name), async () => {
-      await ask('bringBack', { kind: 'event', id });
+    this.#undo.show(this.#page.t.inTrash(name), name, async () => {
+      const back = await ask('bringBack', { kind: 'event', id });
       await this.refresh();
+      return back;
     });
     await this.refresh();
   }
