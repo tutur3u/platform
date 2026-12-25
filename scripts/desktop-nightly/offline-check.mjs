@@ -43,6 +43,7 @@ const rules = join(folder, 'rules');
 /** Of the keychain that is made up for this run. */
 const PASSWORD = 'made-up';
 const TASK = 'Buy rice';
+const EVENT = 'Cook for friends';
 const RETURN = '36';
 const SITE = 'https://example.com/';
 const LIMITS = { encoding: 'utf8', killSignal: 'SIGKILL', timeout: 90_000 };
@@ -263,6 +264,20 @@ async function addTask(started) {
   if (!isAdded) throw new Error('There is no task');
 }
 
+/** Last of all, because Home then has something planned for today. */
+async function addEvent(started) {
+  check('calendar 1', started.go('Calendar') && started.shows('^Week$'));
+  check('calendar 2', started.press('^New event$'));
+  check('calendar 3', started.shows('^Add event$'));
+  await sleep(500);
+  run(hands, 'type', EVENT);
+  check('calendar 4', started.press('^Add event$'));
+  // It is saved when the form is gone and the calendar still shows it.
+  const isSaved = await started.gone('^Add event$');
+  check('calendar 5', isSaved && started.shows(EVENT));
+  picture('8-calendar');
+}
+
 /**
  * Something is saved, so the app first says that it stays on this Mac. `begun` runs when both buttons are pressed.
  */
@@ -364,6 +379,7 @@ async function secondUse({ list, file }) {
   check('tasks 3', await toTasks(started));
   check('task 3', started.shows(`^${TASK}$`));
   picture('7-back');
+  await addEvent(started);
   await started.quit();
 }
 

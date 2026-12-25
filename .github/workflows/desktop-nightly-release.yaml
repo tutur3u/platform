@@ -151,3 +151,7 @@ jobs:
       # Last, because it makes a keychain of its own the default one.
       - name: Use Lumen in the app
         run: node scripts/desktop-nightly/lumen-check.mjs "$RUNNER_TEMP/desktop-nightly/image/Tuturuuu.app" "$RUNNER_TEMP/desktop-nightly-lumen"
+      # A person reads its result: if it is red, the notes of the version say so.
+      - name: Save an archive from Lumen
+        continue-on-error: true
+        run: node scripts/desktop-nightly/lumen-check.mjs "$RUNNER_TEMP/desktop-nightly/image/Tuturuuu.app" "$RUNNER_TEMP/desktop-nightly-archive" archive

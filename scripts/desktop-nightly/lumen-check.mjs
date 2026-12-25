@@ -1,10 +1,13 @@
-// Usage: lumen-check.mjs APP NEW_FOLDER, on a hosted Mac only.
+// Usage: lumen-check.mjs APP NEW_FOLDER [archive], on a hosted Mac only.
+// With "archive", after a run without it: saves Lumen's files as a TAR archive
+// in macOS's own window and opens it.
 // Uses Lumen in the signed app as a person does. Every entry is made up. The
 // log is public: it gets the short name of each check, PASS or FAIL, and for
 // some a number or a fixed word. NEW_FOLDER keeps nothing worth uploading.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -34,16 +37,13 @@ if (
   process.platform !== 'darwin'
 )
   throw new Error('This check changes the login keychain: hosted Macs only');
-const [app, folder] = process.argv.slice(2).map((path) => resolve(path));
+const [app, folder] = process.argv.slice(2, 4).map((path) => resolve(path));
+const isArchive = process.argv[4] === 'archive';
 if (!folder) throw new Error('An app and a folder are needed');
 process.umask(0o077);
 
-const lumen = join(
-  homedir(),
-  'Library/Application Support',
-  DATA_NAME,
-  'Lumen'
-);
+const support = join(homedir(), 'Library/Application Support', DATA_NAME);
+const lumen = join(support, 'Lumen');
 const data = join(lumen, 'data');
 const engineFile = join(app, 'Contents/Resources/lumen/lumen');
 const hands = join(folder, 'hands');
@@ -57,6 +57,7 @@ const SERVICE = 'com.tutur3u.lumen';
 /** The app gives a stopping engine a little less. */
 const GONE_SECONDS = 7;
 const MINUTES = 6;
+const RETURN = '36';
 /** What the app can say in Lumen's place. */
 const TITLES = [
   'Lumen stopped unexpectedly',
@@ -374,6 +375,64 @@ async function unusualStarts() {
   check('order 6', !isHere('data') && !isHere('samples-only'));
 }
 
+/** Whether macOS can open the archive, with this file unchanged inside. */
+function holds(archive, sum, name) {
+  const inside = join(folder, name);
+  mkdirSync(inside);
+  if (!works('/usr/bin/tar', '-xf', archive, '-C', inside)) return false;
+  const file = join(inside, 'raw', sum);
+  if (!existsSync(file)) return false;
+  return createHash('sha256').update(readFileSync(file)).digest('hex') === sum;
+}
+
+/** "Files and their text" in Lumen's settings, with a real press on "Save". */
+async function archive() {
+  const place = join(homedir(), 'Downloads');
+  const file = join(place, 'lumen-research.tar');
+  const held = join(support, 'Unsaved downloads');
+  const holding = () => (existsSync(held) ? filesIn(held) : []);
+  mkdirSync(place, { recursive: true });
+  if (existsSync(file)) throw new Error('There is an archive already');
+
+  const started = await Started.open();
+  const session = await started.lumen();
+  const made = await call(session, 'POST', 'collections', {
+    name: 'Papers',
+    fields: [{ key: 'title', label: 'Title', type: 'text' }],
+  });
+  const bytes = randomBytes(3_000_000);
+  const sum = createHash('sha256').update(bytes).digest('hex');
+  const kept = await call(session, 'POST', 'data/raw', {
+    collectionId: made.value?.id,
+    source: 'file',
+    name: 'made-up.mp3',
+    value: bytes.toString('base64'),
+  });
+  check('archive 1', kept.value?.input?.hash === sum, `${kept.status}`);
+
+  check('archive 2', started.shows('^(Explorer|Datasets|Open menu)$', 30));
+  check('archive 3', started.press('^Settings$'));
+  check('archive 4', started.press('^Data$'));
+  check('archive 5', started.press('^More$'));
+  check('archive 6', started.shows('^Files and their text$'));
+  check('archive 7', started.press('^Download$'));
+  // The app holds the whole of it before anybody has chosen a place.
+  const whole = await until(20, () =>
+    holding().find((path) => statSync(path).size > bytes.length)
+  );
+  await sleep(2000);
+  const copy = join(folder, 'held.tar');
+  if (whole) copyFileSync(whole, copy);
+  check('archive 8', Boolean(whole) && holds(copy, sum, 'held'));
+  check('save 1', whole !== null && !existsSync(file));
+  run(hands, 'key', RETURN);
+  check('save 2', Boolean(await until(10, () => existsSync(file))));
+  check('save 3', existsSync(file) && holds(file, sum, 'saved'));
+  check('save 4', Boolean(await until(5, () => holding().length === 0)));
+  await started.quit();
+  check('quit 3', Boolean(await until(GONE_SECONDS, nobodyOfLumen)));
+}
+
 /** Presses the red button of the first window. */
 const CLOSER = `
 import ApplicationServices
@@ -394,6 +453,7 @@ async function main() {
   writeFileSync(`${closer}.swift`, CLOSER);
   run('swiftc', '-O', `${closer}.swift`, '-o', closer);
   if (!works(hands, 'trusted')) throw new Error('This Mac lets nobody press');
+  if (isArchive) return archive();
   if (existsSync(data)) throw new Error('There is a Lumen on this Mac');
   // It may still be there from an earlier question.
   works('sudo', 'killall', 'SecurityAgent');
