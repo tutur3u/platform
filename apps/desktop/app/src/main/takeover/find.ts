@@ -16,7 +16,11 @@ export function findLumen(home: string): string | null {
 }
 
 /** The person has clicked in Lumen to bring its data here. */
-export type Handover = { id: string };
+export type Handover = {
+  id: string;
+  /** The click was too long ago to act on it without the person. */
+  isLate: boolean;
+};
 
 const LARGEST_NOTE = 4_096;
 const VALID_FOR_MS = 15 * 60_000;
@@ -56,9 +60,10 @@ export function findHandover(home: string, now: number): Handover | null {
   const { id, made } = note;
   if (typeof id !== 'string' || !/^[\w-]{8,64}$/.test(id)) return null;
   const age = now - Date.parse(String(made));
-  if (!(Math.abs(age) <= VALID_FOR_MS)) return null;
+  if (!(age >= -VALID_FOR_MS)) return null;
   if (typeof note.data !== 'string' || !isSame(note.data, data)) return null;
-  return noteAt(join(folder, 'result.json'))?.id === id ? null : { id };
+  if (noteAt(join(folder, 'result.json'))?.id === id) return null;
+  return { id, isLate: age > VALID_FOR_MS };
 }
 
 /**

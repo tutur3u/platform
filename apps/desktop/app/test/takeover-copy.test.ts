@@ -19,6 +19,7 @@ import {
   copyLumen,
   isInUse,
 } from '../src/main/takeover/copy.ts';
+import { NEWEST_FORMAT, OLDEST_FORMAT } from '../src/main/takeover/databases.ts';
 import { missingSpace } from '../src/main/takeover/files.ts';
 import {
   aHome,
@@ -119,6 +120,11 @@ const statOf = (path: string) => ({ size: readFileSync(path).length });
 test('data of another format is refused', onAMac, (t) => {
   aCopy(t, 21).fails('too-old');
   aCopy(t, 24).fails('too-new');
+  // Lumen reads the same two numbers in the app.
+  const file = new URL('../packaging/lumen-takeover.json', import.meta.url);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), {
+    formats: [OLDEST_FORMAT, NEWEST_FORMAT],
+  });
 });
 
 test('a full disk leaves nothing behind, and later it works', onAMac, (t) => {

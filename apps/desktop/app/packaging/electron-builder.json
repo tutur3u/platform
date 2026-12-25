@@ -36,7 +36,11 @@
     "category": "public.app-category.productivity",
     "identity": null,
     "extraResources": [
-      { "from": "engine", "to": "lumen", "filter": ["lumen", "guardian.cjs"] }
+      { "from": "engine", "to": "lumen", "filter": ["lumen", "guardian.cjs"] },
+      {
+        "from": "packaging/lumen-takeover.json",
+        "to": "lumen-takeover.json"
+      }
     ],
     "extendInfo": {
       "ElectronSquirrelPreventDowngrades": true,

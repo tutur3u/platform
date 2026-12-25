@@ -11,6 +11,7 @@ type Text = {
   later: string;
   copy: string;
   hasOwn: Words;
+  late: Words;
   ok: string;
   done(copied: Copied): Words;
 };
@@ -73,6 +74,10 @@ const en: Text = {
   hasOwn: {
     title: 'Nothing was copied from Lumen',
     body: 'You already have data in Lumen inside Tuturuuu, and the two can’t be joined. Both stay as they are.',
+  },
+  late: {
+    title: 'Please begin again in Lumen',
+    body: 'You asked Lumen to bring your data here, but that was a while ago. Nothing was copied. Open Lumen and click there again.',
   },
   ok: 'OK',
   done: (copied) => ({
@@ -149,6 +154,10 @@ const vi: Text = {
     title: 'Chưa có gì được sao chép từ Lumen',
     body: 'Bạn đã có dữ liệu trong Lumen bên trong Tuturuuu, và không thể gộp hai phần này. Cả hai vẫn được giữ nguyên.',
   },
+  late: {
+    title: 'Hãy bắt đầu lại trong Lumen',
+    body: 'Bạn đã yêu cầu Lumen chuyển dữ liệu sang đây, nhưng đã khá lâu. Chưa có gì được sao chép. Hãy mở Lumen và nhấn lại ở đó.',
+  },
   ok: 'OK',
   done: (copied) => ({
     title: 'Dữ liệu Lumen của bạn đã có trong Tuturuuu',
@@ -185,12 +194,14 @@ export function offer(language: Language): Question {
   const { offer: words, later, copy } = textOf(language);
   return { message: words.title, detail: words.body, buttons: [later, copy] };
 }
-export function hasOwn(language: Language): Question {
-  const { hasOwn: words, ok } = textOf(language);
-  return { message: words.title, detail: words.body, buttons: [ok] };
-}
-export function summary(language: Language, copied: Copied): Question {
-  const { done, ok } = textOf(language);
-  const { title, body } = done(copied);
-  return { message: title, detail: body, buttons: [ok] };
-}
+const told = (language: Language, { title, body }: Words): Question => ({
+  message: title,
+  detail: body,
+  buttons: [textOf(language).ok],
+});
+export const hasOwn = (language: Language) =>
+  told(language, textOf(language).hasOwn);
+export const late = (language: Language) =>
+  told(language, textOf(language).late);
+export const summary = (language: Language, copied: Copied) =>
+  told(language, textOf(language).done(copied));

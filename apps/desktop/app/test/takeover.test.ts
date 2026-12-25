@@ -238,7 +238,22 @@ test('Lumen hears when nothing was copied', onAMac, async (t) => {
   assert.equal(answerIn(result).state, 'failed');
 });
 
-test('the note chooses no folder and is not good for long', onAMac, (t) => {
+test('after a while the person begins again in Lumen', onAMac, async (t) => {
+  const home = aHome(t);
+  aLumen(home);
+  const made = new Date(NOW - 16 * 60_000).toISOString();
+  const result = aNote(home, { made });
+  const { takeover, run, asked, orders } = aTakeover(home);
+  assert.equal(takeover.isExpected, true);
+  assert.equal(await run(), null);
+  assert.match(asked[0]?.message ?? '', /begin again in Lumen/);
+  assert.equal(orders.length, 0);
+  assert.equal(answerIn(result).state, 'failed');
+  // It says so once.
+  assert.equal(takeover.isExpected, false);
+});
+
+test('the note chooses no folder', onAMac, (t) => {
   const home = aHome(t);
   const from = aLumen(home);
   const good = () => findHandover(home, NOW) !== null;
@@ -250,7 +265,6 @@ test('the note chooses no folder and is not good for long', onAMac, (t) => {
     { data: 7 },
     { form: 2 },
     { id: '../../x' },
-    { made: new Date(NOW - 16 * 60_000).toISOString() },
     { made: new Date(NOW + 16 * 60_000).toISOString() },
     { made: 'soon' },
   ]) {

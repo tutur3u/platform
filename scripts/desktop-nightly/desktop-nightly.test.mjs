@@ -339,6 +339,10 @@ test('only the pinned engine of Lumen goes into the app', async () => {
 test('the packager takes the engine and its helper, and nothing beside them', () => {
   assert.deepEqual(builder.mac.extraResources, [
     { from: 'engine', to: 'lumen', filter: ['lumen', 'guardian.cjs'] },
+    {
+      from: 'packaging/lumen-takeover.json',
+      to: 'lumen-takeover.json',
+    },
   ]);
   assert.equal(builder.extraResources, undefined);
 });
@@ -517,6 +521,7 @@ test('a file that Electron and we did not bring stops the release', async () => 
       'Contents/Resources/icon.icns',
       'Contents/Resources/lumen/lumen',
       'Contents/Resources/lumen/guardian.cjs',
+      'Contents/Resources/lumen-takeover.json',
     ];
     for (const path of expected) await add(path);
     await assertFiles(app);

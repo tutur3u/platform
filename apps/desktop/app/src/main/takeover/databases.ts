@@ -6,7 +6,10 @@ import { at, insideOf } from './files.ts';
 type Db = Database.Database;
 type Row = Record<string, unknown>;
 
-/** The data format of public Lumen since 0.6.1. */
+/**
+ * The data format of public Lumen since 0.6.1. `packaging/lumen-takeover.json`
+ * tells Lumen the same two numbers.
+ */
 export const OLDEST_FORMAT = 23;
 /** The engine in this app opens nothing newer. Both change together. */
 export const NEWEST_FORMAT = 23;

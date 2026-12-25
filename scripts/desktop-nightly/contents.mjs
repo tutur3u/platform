@@ -7,6 +7,8 @@ export const DATABASE_MODULE = `${MODULE}/prebuilds/darwin-arm64.node`;
 /** Lumen's engine and the script that ends it with the app. */
 export const ENGINE = 'Contents/Resources/lumen/lumen';
 const GUARDIAN = 'Contents/Resources/lumen/guardian.cjs';
+/** Tells the separate Lumen which of its data formats this app can copy. */
+const TAKEOVER = 'Contents/Resources/lumen-takeover.json';
 const ALLOWED = [
   'package.json',
   'dist/',
@@ -35,6 +37,7 @@ const OURS = [
   'Contents/Resources/icon.icns',
   ENGINE,
   GUARDIAN,
+  TAKEOVER,
 ];
 /** A signature adds the first of these to every bundle; Apple's ticket, one. */
 const OF_SIGNING =

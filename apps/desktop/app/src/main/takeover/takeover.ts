@@ -23,7 +23,7 @@ import {
 import { isUnused } from './databases.ts';
 import { isFile } from './files.ts';
 import { answerLumen, findHandover, findLumen } from './find.ts';
-import { hasOwn, offer, summary } from './text.ts';
+import { hasOwn, late, offer, summary } from './text.ts';
 import type { Answer, CopyOrder } from './worker.ts';
 
 export type TakeoverHost = {
@@ -114,7 +114,13 @@ export class Takeover {
     this.recover();
     const from = findLumen(home);
     if (!from) return null;
-    const handover = findHandover(home, this.#now())?.id;
+    const asked = findHandover(home, this.#now());
+    const handover = asked?.id;
+    if (asked?.isLate) {
+      this.#answer(asked.id, null);
+      await ask(late(language));
+      return null;
+    }
     if (!this.#isFree()) {
       if (handover) {
         this.#answer(handover, null);
