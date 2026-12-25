@@ -471,7 +471,7 @@ test('a project that nobody has opened keeps its folder', onAMac, (t) => {
   assert.deepEqual(pictureOf(from), before);
   assert.deepEqual(readdirSync(join(to, 'projects', unopened)), []);
   assert.deepEqual(readdirSync(join(to, 'projects', seen)), []);
-  assert.equal(existsSync(join(to, 'projects', lost)), false);
+  assert.deepEqual(readdirSync(join(to, 'projects', lost)), ['raw']);
 });
 
 test('a project that lost its database is counted', onAMac, (t) => {
