@@ -74,7 +74,8 @@ export async function startMain(
   Object.assign(safeStorage, mac.chain.keychain);
   await import('../src/main/main.ts');
   t.after(() => {
-    app.emit('will-quit');
+    // Electron always names the event, and Lumen holds it until it has closed.
+    app.emit('will-quit', { defaultPrevented: false, preventDefault() {} });
     for (const window of seen.windows) window.destroy();
     for (const contents of seen.contents) contents.close();
   });
