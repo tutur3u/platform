@@ -1,7 +1,7 @@
 ---
 title: "Desktop Beta Distribution"
 description: "Build, verify, and publish Windows, macOS, and Linux beta packages without exposing signing credentials."
-updatedAt: "2026-12-18"
+updatedAt: "2026-12-25"
 audience: developers
 ---
 
@@ -33,6 +33,16 @@ notes. Windows shows a SmartScreen warning for releases marked unsigned. The
 platform rules and available and missing card states are covered by
 `apps/web/src/lib/download-platform.test.ts` and
 `apps/web/src/app/[locale]/(marketing)/download/build-download-options.test.ts`.
+
+### Switching a system to the new desktop app
+
+`NEW_DESKTOP` in `apps/web/src/app/[locale]/(marketing)/download/new-desktop.ts`
+holds one value per system. `null` keeps the download described above. A package
+makes the app in `apps/desktop/app` the main download there. Copy its version, size
+and SHA-256 from the published release, and list every limit that still applies to
+that version. The earlier package stays linked in the details, because
+`verify-download-page.mjs` and existing users need it. The Mac package also turns
+the Lumen card into a small link; `#lumen` and `#lumen-title` keep working.
 
 ## Release workflow
 

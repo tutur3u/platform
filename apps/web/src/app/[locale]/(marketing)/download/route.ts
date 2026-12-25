@@ -148,21 +148,23 @@ export async function GET(
   await connection();
   const userAgent = request.headers.get('user-agent');
   const detected = detectPlatform(userAgent);
+  const architecture = detectDesktopArchitecture(
+    userAgent,
+    request.headers.get('sec-ch-ua-arch'),
+    request.headers.get('sec-ch-ua-bitness')
+  );
   const releases = readReleases(detected === 'macos');
   const body = releases.then(({ mobile, betaStatus, desktop }) =>
     downloadMain({
       locale,
       detected,
-      architecture: detectDesktopArchitecture(
-        userAgent,
-        request.headers.get('sec-ch-ua-arch'),
-        request.headers.get('sec-ch-ua-bitness')
-      ),
+      architecture,
       options: buildDownloadOptions(
         downloadCopy(locale),
         desktop,
         mobile,
-        betaStatus
+        betaStatus,
+        { detected, architecture }
       ),
     })
   );

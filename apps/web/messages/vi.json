@@ -7636,6 +7636,7 @@
     "description": "Ứng dụng beta cho điện thoại, máy tính bảng và máy tính. Không gian làm việc luôn được đồng bộ ở mọi nơi.",
     "details": "Phiên bản, mã kiểm tra, cách cài đặt",
     "download": "Tải xuống",
+    "download_earlier": "Tải ứng dụng trước đây",
     "download_for": "Tải cho {platform}",
     "download_paused": "Tạm dừng tải xuống",
     "download_paused_note": "Ứng dụng {platform} đang gặp lỗi cài đặt nên tạm dừng tải xuống. Trong thời gian này, hãy dùng Tuturuuu trên trình duyệt.",
@@ -7643,6 +7644,7 @@
     "download_unknown_note": "Không thể tải thông tin bản {platform} mới nhất. Hãy thử lại sau vài phút hoặc dùng Tuturuuu trên trình duyệt.",
     "download_unproven": "Hiện chưa có bản tải xuống",
     "download_unproven_note": "Chúng tôi chỉ cung cấp bản {platform} đã qua kiểm tra cài đặt và hiện chưa có bản nào. Trong thời gian này, hãy dùng Tuturuuu trên trình duyệt.",
+    "earlier_app": "Ứng dụng Tuturuuu trước đây cho {platform}",
     "get_app": "Tải ứng dụng",
     "get_beta": "Nhận bản beta",
     "groups": {
@@ -7650,6 +7652,7 @@
       "mobile": "Điện thoại và máy tính bảng"
     },
     "intro": "Ứng dụng beta cho điện thoại, máy tính bảng và máy tính, luôn đồng bộ với nhau.",
+    "intro_plain": "Ứng dụng beta cho điện thoại, máy tính bảng và máy tính.",
     "ios": {
       "name": "iPhone và iPad",
       "requirements": "iOS hoặc iPadOS 15 trở lên"
@@ -7660,7 +7663,10 @@
       "requirements": "Ubuntu {version} trở lên, Intel hoặc AMD 64-bit"
     },
     "lumen": {
+      "all_files": "Tất cả tệp Lumen",
+      "already": "Bạn đang dùng Lumen?",
       "description": "Ghi chú, công việc và dữ liệu nghiên cứu nằm trên máy tính của bạn. Không cần tài khoản.",
+      "download_lumen": "Tải Lumen cho Mac",
       "download_mac": "Tải cho Mac",
       "mac_note": "Apple silicon, macOS 13 trở lên.",
       "preview": "Bản nghiên cứu thử nghiệm",
@@ -7674,6 +7680,20 @@
     },
     "mobile_invite": "Bản beta có thể cần lời mời. Hãy dùng tài khoản Apple hoặc Google bạn đã đăng ký truy cập sớm.",
     "navigation_description": "Điện thoại, máy tính, web và CLI",
+    "new_desktop": {
+      "apple_silicon": "Apple silicon, macOS {version} trở lên",
+      "intel": "Ứng dụng này không chạy trên máy Mac dùng bộ xử lý Intel. Trên máy đó, hãy dùng Tuturuuu trên trình duyệt.",
+      "intel_earlier": "Ứng dụng này không chạy trên máy Mac dùng bộ xử lý Intel. Ứng dụng trước đây cho máy đó nằm trong mục “{details}”.",
+      "limits": {
+        "early": "Đây là phiên bản sớm. Hãy giữ một bản sao của các tệp bạn thêm vào.",
+        "lumen_data": "Dữ liệu trong ứng dụng Lumen riêng vẫn ở đó và chưa thể chuyển sang.",
+        "not_encrypted": "Dữ liệu của Lumen trên máy tính của bạn chưa được mã hóa.",
+        "sign_in": "Ứng dụng chưa hỗ trợ đăng nhập. Bạn vẫn dùng được Lumen mà không cần tài khoản.",
+        "updates": "Ứng dụng chưa báo khi có phiên bản mới. Vui lòng xem tại trang này."
+      },
+      "limits_title": "Trước khi cài đặt",
+      "mac_installation": "Mở tệp .dmg rồi kéo {app} vào thư mục Ứng dụng. Ứng dụng được cài bên cạnh các ứng dụng Tuturuuu khác và Lumen, và giữ dữ liệu của riêng mình."
+    },
     "opens_new_tab": "(mở trong thẻ mới)",
     "platforms": "Tất cả nền tảng",
     "qr": {

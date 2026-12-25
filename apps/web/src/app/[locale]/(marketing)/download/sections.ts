@@ -20,7 +20,8 @@ import type {
   DownloadDetails,
   DownloadOption,
 } from './download-option';
-import { LUMEN_MAC_URL, lumenMark } from './lumen';
+import { LUMEN_MAC_URL, LUMEN_RELEASES_URL, lumenMark } from './lumen';
+import { NEW_DESKTOP, syncsEverywhere } from './new-desktop';
 import { qrCode } from './qr';
 import { inline, refineScript } from './script';
 
@@ -61,9 +62,12 @@ function anchor(
 /** The main button for one platform. */
 function pick(t: Text, { platform, ...option }: DownloadOption) {
   if (!option.action) return '';
+  const limits = option.limits?.length
+    ? `<h2 class="dl-limits">${t('new_desktop.limits_title')}</h2><ul class="dl-limits">${option.limits.map((limit) => `<li>${esc(limit)}</li>`).join('')}</ul>`
+    : '';
   return `<div class="pick" data-platform="${platform}">
       ${anchor(t, option.action, 'btn big pop', confetti())}
-      <p>${esc(option.missing?.note ?? option.requirements)}</p>
+      <p>${esc(option.missing?.note ?? option.requirements)}</p>${limits}
     </div>`;
 }
 
@@ -81,7 +85,10 @@ function row(t: Text, { name, ...option }: DownloadOption) {
 }
 
 /** Versions, checksums and help for platforms that share the same help. */
-function facts(t: Text, options: DownloadOption[]) {
+function facts(
+  t: Text,
+  options: readonly Pick<DownloadOption, 'name' | 'details'>[]
+) {
   const known = options.flatMap(({ name, details }) =>
     details ? [{ name, ...details }] : []
   );
@@ -124,13 +131,14 @@ function platforms(t: Text, locale: Locale, options: Options) {
       <ul>${members.map((platform) => row(t, options[platform])).join('')}${extra}</ul>
     </article>`;
   const scan = `<li class="dl-row dl-scan"><p>${t('qr.description')}</p>${qrCode(locale, t('qr.label'))}</li>`;
-  const known = [phones, ...computers.map((platform) => [platform])]
-    .map((group) =>
-      facts(
-        t,
-        group.map((platform) => options[platform])
-      )
-    )
+  const known = [
+    phones.map((platform) => options[platform]),
+    ...computers.flatMap((platform) => {
+      const { earlier } = options[platform];
+      return [[options[platform]], ...(earlier ? [[earlier]] : [])];
+    }),
+  ]
+    .map((group) => facts(t, group))
     .join('');
   const details = known
     ? `<details class="dl-details"><summary>${t('details')}</summary><ul class="dl-card">${known}</ul></details>`
@@ -142,14 +150,31 @@ function platforms(t: Text, locale: Locale, options: Options) {
   </div></section>`;
 }
 
+const lumenChangelog = (locale: Locale) =>
+  `${locale === 'vi' ? '/vi' : ''}/changelog?app=lumen`;
+
 function lumen(t: Text, locale: Locale) {
-  const changelog = `${locale === 'vi' ? '/vi' : ''}/changelog?app=lumen`;
   return `<section class="dl-card dl-lumen" id="lumen" tabindex="-1" aria-labelledby="lumen-title">
     ${lumenMark()}
     <h2 id="lumen-title">Lumen <span class="dl-tag">${t('lumen.preview')}</span></h2>
     <p>${t('lumen.description')}</p>
     <div class="dl-do"><a class="btn big inv" href="${LUMEN_MAC_URL}">${t('lumen.download_mac')}</a><p>${t('lumen.mac_note')}</p></div>
-    <p>${t('lumen.tar_note')} <a class="link" href="${changelog}">${t('lumen.tar_link')}</a></p>
+    <p>${t('lumen.tar_note')} <a class="link" href="${lumenChangelog(locale)}">${t('lumen.tar_link')}</a></p>
+  </section>`;
+}
+
+/** Takes the place of the card once the new app is the download for Macs. */
+function lumenLink(t: Text, locale: Locale) {
+  const all = {
+    href: LUMEN_RELEASES_URL,
+    label: t('lumen.all_files'),
+    external: true,
+  };
+  return `<section class="dl-lumen-link" id="lumen" tabindex="-1" aria-labelledby="lumen-title">
+    <h2 id="lumen-title">${t('lumen.already')}</h2>
+    <a class="link" href="${LUMEN_MAC_URL}">${t('lumen.download_lumen')}</a>
+    ${anchor(t, all, 'link')}
+    <p>${t('lumen.mac_note')} ${t('lumen.tar_note')} <a class="link" href="${lumenChangelog(locale)}">${t('lumen.tar_link')}</a></p>
   </section>`;
 }
 
@@ -205,11 +230,15 @@ export function downloadMain({
 
   return `<main id="main" tabindex="-1" data-detected="${detected}" data-primary="${primary(detected)}" data-device="${device}" data-refine="${esc(JSON.stringify(refined))}">${inline(refineScript)}
   <section class="hero"><div class="wrap dl-top">
-    <div><h1>${t('title')}</h1><p class="lead">${t('intro')}</p>
+    <div><h1>${t('title')}</h1><p class="lead">${t(syncsEverywhere() ? 'intro' : 'intro_plain')}</p>
       ${Array.from(picks, (platform) => pick(t, options[platform])).join('')}</div>
     ${picture(locale)}
   </div></section>
   ${platforms(t, locale, options)}
-  <div class="wrap dl-pair dl-last">${lumen(t, locale)}${cli(t)}</div>
+  ${
+    NEW_DESKTOP.macos
+      ? `<div class="wrap dl-last">${cli(t)}${lumenLink(t, locale)}</div>`
+      : `<div class="wrap dl-pair dl-last">${lumen(t, locale)}${cli(t)}</div>`
+  }
 </main>`;
 }

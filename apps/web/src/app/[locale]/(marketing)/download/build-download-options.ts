@@ -4,8 +4,13 @@ import {
   type BetaReleaseStatuses,
   knownStatus,
 } from '@/lib/app-release-status';
-import { DESKTOP_PACKAGES, type DesktopRelease } from '@/lib/desktop-downloads';
 import {
+  DESKTOP_PACKAGES,
+  type DesktopPlatform,
+  type DesktopRelease,
+} from '@/lib/desktop-downloads';
+import {
+  type DesktopArchitecture,
   type DownloadPlatform,
   parseDesktopTag,
   type ReleaseVersion,
@@ -13,13 +18,21 @@ import {
 import type { MobileStoreListings } from '@/lib/mobile-store-listings';
 import type { DownloadCopy } from './copy';
 import type { DownloadAction, DownloadOption } from './download-option';
+import { NEW_DESKTOP, type NewDesktopPackage } from './new-desktop';
 import { MOBILE_CHANGELOG_URL } from './release-links';
+
+/** The visitor's own computer, as far as the browser names it. */
+export type Visitor = {
+  detected: DownloadPlatform;
+  architecture: DesktopArchitecture;
+};
 
 export function buildDownloadOptions(
   t: DownloadCopy,
   desktop: DesktopRelease | null,
   mobile: MobileStoreListings,
-  betaStatus: BetaReleaseStatuses
+  betaStatus: BetaReleaseStatuses,
+  visitor?: Visitor
 ): Record<DownloadPlatform, DownloadOption> {
   const versionLabel = ({ version, build }: ReleaseVersion) =>
     build ? t('version_build', { version, build }) : t('version', { version });
@@ -107,9 +120,10 @@ export function buildDownloadOptions(
     return platform !== 'macos' && status?.desktopComplete ? null : 'unknown';
   };
 
-  const desktopOption = (
-    platform: 'macos' | 'windows' | 'linux'
-  ): DownloadOption => {
+  const sizeLabel = (bytes: number) =>
+    t('size', { size: Math.ceil(bytes / 1024 / 1024) });
+
+  const earlierOption = (platform: DesktopPlatform): DownloadOption => {
     const download = desktop?.downloads.find(
       (item) => item.platform === platform
     );
@@ -146,10 +160,7 @@ export function buildDownloadOptions(
       },
       details: {
         version: desktopVersionLabel(download.tag),
-        size:
-          download.size === null
-            ? undefined
-            : t('size', { size: Math.ceil(download.size / 1024 / 1024) }),
+        size: download.size === null ? undefined : sizeLabel(download.size),
         note:
           platform === 'windows'
             ? [
@@ -172,6 +183,88 @@ export function buildDownloadOptions(
         sha256: download.sha256,
       },
     };
+  };
+
+  const limitText = (limit: NewDesktopPackage['limits'][number]) =>
+    limit === 'unsigned'
+      ? t('windows.unsigned')
+      : t(`new_desktop.limits.${limit}`);
+
+  const newOption = (
+    platform: DesktopPlatform,
+    item: NewDesktopPackage,
+    { name, action, details }: DownloadOption
+  ): DownloadOption => {
+    const version = t('version', { version: item.version });
+    const size = sizeLabel(item.size);
+    const forAppleSilicon =
+      platform === 'macos' && item.architecture === 'arm64';
+    const hasEarlier = Boolean(action && details);
+    const requirements = forAppleSilicon
+      ? t('new_desktop.apple_silicon', { version: item.minimumOs })
+      : t(`${platform}.requirements`, { version: item.minimumOs });
+    return {
+      platform,
+      name,
+      requirements: `${version} · ${size} · ${requirements}`,
+      architecture: item.architecture,
+      action: {
+        href: item.url,
+        label: t('download_for', { platform: name }),
+        shortLabel: t('download'),
+        external: false,
+      },
+      limits: [
+        // Safari and Firefox don't say that a Mac has an Intel processor.
+        ...(forAppleSilicon
+          ? [
+              hasEarlier
+                ? t('new_desktop.intel_earlier', { details: t('details') })
+                : t('new_desktop.intel'),
+            ]
+          : []),
+        ...item.limits.map(limitText),
+      ],
+      details: {
+        version: `${item.app} · ${version}`,
+        size,
+        note:
+          platform === 'macos'
+            ? t('new_desktop.mac_installation', { app: item.app })
+            : t(`${platform}.installation`),
+        links: [],
+        sha256: item.sha256,
+      },
+      // An earlier option without details has no package to offer.
+      earlier:
+        action && details
+          ? {
+              name: t('earlier_app', { platform: name }),
+              details: {
+                ...details,
+                links: [
+                  { ...action, label: t('download_earlier') },
+                  ...details.links,
+                ],
+              },
+            }
+          : undefined,
+    };
+  };
+
+  const desktopOption = (platform: DesktopPlatform): DownloadOption => {
+    const earlier = earlierOption(platform);
+    const item = NEW_DESKTOP[platform];
+    // An Intel Mac that names itself gets the app that runs on it.
+    const wrongProcessor =
+      item &&
+      item.architecture !== 'universal' &&
+      visitor?.detected === platform &&
+      visitor.architecture !== null &&
+      visitor.architecture !== item.architecture;
+    return item && !wrongProcessor
+      ? newOption(platform, item, earlier)
+      : earlier;
   };
 
   return {

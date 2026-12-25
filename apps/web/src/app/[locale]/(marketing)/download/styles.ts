@@ -32,6 +32,8 @@ main{--pad:clamp(26px,10px + 2.5vw,46px)}
 .pick{display:none;margin-top:clamp(24px,2.6vw,36px)}
 ${shown}{display:block}
 .pick p{margin-top:12px;font-size:16px;max-width:30em}
+.pick h2.dl-limits{margin-top:18px;font-size:16px;font-weight:800;letter-spacing:0;line-height:1.4}
+.pick ul.dl-limits{display:grid;gap:4px;margin:4px 0 0;padding-left:20px;max-width:32em;font-size:16px;line-height:1.45;list-style:disc}
 /* the picture */
 .dl-art{--t:clamp(30px,3.7vw,52px);--h:clamp(400px,31vw,440px);--in:clamp(24px,2.5vw,36px);padding-top:clamp(26px,4vw,56px)}
 .dl-art .in{overflow:visible}
@@ -79,6 +81,10 @@ ${shown}{display:block}
 .dl-do{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;margin-top:auto}
 .dl-do p{font-size:16px;opacity:.85}
 .dl-lumen .dl-do+p{margin-top:16px;font-size:16px;max-width:30em}
+/* Lumen, once the new app is the download for Macs */
+.dl-lumen-link{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;margin-top:20px;font-size:16px}
+.dl-last .dl-lumen-link h2{font-size:18px;letter-spacing:0}
+.dl-lumen-link p{flex-basis:100%;color:var(--muted-foreground)}
 .dl-cli{background:var(--surface-sunken)}
 .dl-tools{display:flex;gap:4px;padding:4px;border:0;border-radius:99px;background:var(--surface)}
 .dl-tools label{position:relative;display:grid;place-items:center;min-width:64px;min-height:40px;padding:0 16px;border-radius:99px;font-size:15px;font-weight:700;cursor:pointer}

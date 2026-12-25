@@ -102,17 +102,36 @@ export function isMobilePlatform(platform: DownloadPlatform) {
   return platform === 'ios' || platform === 'android';
 }
 
+export type PackageArchitecture = DesktopPackageArchitecture | 'arm64';
+
+function runsPackage(
+  platform: DownloadPlatform,
+  architecture: DesktopArchitecture,
+  packageArchitecture: PackageArchitecture
+) {
+  // Safari and Firefox never name the processor of a Mac. Most have Apple
+  // silicon, and the requirements stand beside the button.
+  if (packageArchitecture === 'arm64')
+    return (
+      architecture === 'arm64' ||
+      (platform === 'macos' && architecture === null)
+    );
+  return (
+    architecture === 'x64' ||
+    (packageArchitecture === 'universal' &&
+      (architecture === null || architecture === 'arm64'))
+  );
+}
+
 export function resolvePrimaryPlatform(
   detected: DownloadPlatform,
   available: readonly DownloadPlatform[],
   architecture: DesktopArchitecture = null,
-  packageArchitecture?: DesktopPackageArchitecture
+  packageArchitecture?: PackageArchitecture
 ): DownloadPlatform {
   const compatible =
     !packageArchitecture ||
-    architecture === 'x64' ||
-    (packageArchitecture === 'universal' &&
-      (architecture === null || architecture === 'arm64'));
+    runsPackage(detected, architecture, packageArchitecture);
   return compatible && available.includes(detected) ? detected : 'web';
 }
 

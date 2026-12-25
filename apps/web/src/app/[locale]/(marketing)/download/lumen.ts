@@ -4,6 +4,10 @@ import { brandColors } from '../branding/brand-colors';
 export const LUMEN_MAC_URL =
   'https://tuturuuu.com/lumen/download/latest/Lumen-macos-arm64.dmg';
 
+// Every published version, with its files for Mac, Windows and Linux.
+export const LUMEN_RELEASES_URL =
+  'https://github.com/tutur3u/platform/releases?q=lumen&expanded=true';
+
 type BrandToken = (typeof brandColors)[number]['token'];
 
 const strokes: readonly { token: BrandToken; d: string }[] = [

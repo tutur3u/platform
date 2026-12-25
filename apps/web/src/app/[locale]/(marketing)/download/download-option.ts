@@ -1,5 +1,7 @@
-import type { DesktopPackageArchitecture } from '@/lib/desktop-downloads';
-import type { DownloadPlatform } from '@/lib/download-platform';
+import type {
+  DownloadPlatform,
+  PackageArchitecture,
+} from '@/lib/download-platform';
 
 export type DownloadAction = {
   href: string;
@@ -24,8 +26,12 @@ export type DownloadOption = {
   name: string;
   requirements: string;
   action: DownloadAction | null;
-  architecture?: DesktopPackageArchitecture;
+  architecture?: PackageArchitecture;
   // Why there is no download, in the list and beside the main button.
   missing?: { label: string; note: string };
   details?: DownloadDetails;
+  // What an early app cannot do yet, beside the main button.
+  limits?: string[];
+  // The app this one replaces. It stays in the details.
+  earlier?: { name: string; details: DownloadDetails };
 };

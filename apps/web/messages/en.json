@@ -7636,6 +7636,7 @@
     "description": "Beta apps for your phone, tablet, and computer. Your workspace stays in sync everywhere.",
     "details": "Versions, checksums and install help",
     "download": "Download",
+    "download_earlier": "Download the earlier app",
     "download_for": "Download for {platform}",
     "download_paused": "Download paused",
     "download_paused_note": "The {platform} app has an install problem, so its download is paused. Use Tuturuuu in your browser in the meantime.",
@@ -7643,6 +7644,7 @@
     "download_unknown_note": "We couldn't load the latest {platform} release. Try again in a few minutes, or use Tuturuuu in your browser.",
     "download_unproven": "Not available right now",
     "download_unproven_note": "We only offer {platform} builds that pass an install check, and none is available right now. Use Tuturuuu in your browser in the meantime.",
+    "earlier_app": "Earlier Tuturuuu app for {platform}",
     "get_app": "Get the app",
     "get_beta": "Get the beta",
     "groups": {
@@ -7650,6 +7652,7 @@
       "mobile": "Phone and tablet"
     },
     "intro": "Beta apps for your phone, tablet and computer, always in sync.",
+    "intro_plain": "Beta apps for your phone, tablet and computer.",
     "ios": {
       "name": "iPhone and iPad",
       "requirements": "iOS or iPadOS 15 or later"
@@ -7660,7 +7663,10 @@
       "requirements": "Ubuntu {version} or later, 64-bit Intel or AMD"
     },
     "lumen": {
+      "all_files": "All Lumen files",
+      "already": "Already using Lumen?",
       "description": "Notes, tasks and research data that stay on your own computer. No account needed.",
+      "download_lumen": "Download Lumen for Mac",
       "download_mac": "Download for Mac",
       "mac_note": "Apple silicon, macOS 13 or later.",
       "preview": "Research preview",
@@ -7674,6 +7680,20 @@
     },
     "mobile_invite": "The beta may require an invitation. Use the Apple or Google account you gave us for early access.",
     "navigation_description": "Phone, desktop, web, and CLI",
+    "new_desktop": {
+      "apple_silicon": "Apple silicon, macOS {version} or later",
+      "intel": "This app doesn’t run on Macs with an Intel processor. Use Tuturuuu in your browser there.",
+      "intel_earlier": "This app doesn’t run on Macs with an Intel processor. The earlier app for them is under “{details}”.",
+      "limits": {
+        "early": "This is an early version. Keep a copy of files you add.",
+        "lumen_data": "Data from the separate Lumen app stays there and can’t be brought over yet.",
+        "not_encrypted": "Lumen’s data is not encrypted on your computer yet.",
+        "sign_in": "Sign-in isn’t ready yet. Lumen works without an account.",
+        "updates": "The app doesn’t tell you about new versions yet. Please look for them here."
+      },
+      "limits_title": "Before you install",
+      "mac_installation": "Open the .dmg and drag {app} into Applications. It installs beside other Tuturuuu apps and Lumen, and keeps its own data."
+    },
     "opens_new_tab": "(opens in a new tab)",
     "platforms": "All platforms",
     "qr": {
