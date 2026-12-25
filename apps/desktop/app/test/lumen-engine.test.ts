@@ -20,6 +20,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import {
   type EngineOptions,
+  endLeftOver,
   isLeftOut,
   ownPort,
   type Session,
@@ -153,6 +154,34 @@ test('the app hears when the engine crashes', noWindows, async (t) => {
   await engine.gone;
 });
 
+test(
+  'only an engine of ours that was left behind is ended',
+  noWindows,
+  async (t) => {
+    // The name of a person or a folder can have any letters on a Mac.
+    const isMac = process.platform === 'darwin';
+    for (const name of ['Lumen', ...(isMac ? ['Ứng dụng của tôi 🌊'] : [])]) {
+      const program = join(aFolder(t), name, 'lumen');
+      const leave = async (place: string) => {
+        const left = spawn('/bin/sleep', ['600'], {
+          argv0: `${place} start --port 50000`,
+          detached: true,
+          stdio: 'ignore',
+        });
+        t.after(() => left.kill('SIGKILL'));
+        await once(left, 'spawn');
+        return left;
+      };
+      const [ours, other] = [await leave(program), await leave(`${program}-2`)];
+      const gone = once(ours, 'exit');
+      for (const { pid } of [other, ours])
+        endLeftOver(aFolder(t), program, pid);
+      assert.deepEqual(await gone, [null, 'SIGKILL'], name);
+      assert.ok(isRunning(other.pid ?? 0), name);
+    }
+  }
+);
+
 test('an engine that cannot start is an error', noWindows, async (t) => {
   const answering = (answer: string) => `
     const { writeFileSync } = require('node:fs');
@@ -203,7 +232,14 @@ test('the engine gets our folder and nothing it need not know', () => {
   for (const keychain of [true, false]) {
     const env = surroundings({ folder, keychain }, given);
     assert.equal(env.LUMEN_HOME, join(folder, 'data'));
-    assert.equal(env.LUMEN_KEYCHAIN, keychain ? undefined : 'off');
+    // On a Mac the engine's guardian is told in another way, and says it.
+    if (process.platform === 'darwin')
+      assert.deepEqual(Object.keys(env).sort(), [
+        'HOME',
+        'LUMEN_HOME',
+        'TMPDIR',
+      ]);
+    else assert.equal(env.LUMEN_KEYCHAIN, keychain ? undefined : 'off');
     assert.doesNotMatch(env.PATH ?? '', /evil/);
     assert.doesNotMatch(
       Object.keys(env).join(' '),
@@ -238,6 +274,7 @@ test(
     });
     const { value } = await ask(await engine.ready, 'meta');
     assert.equal(value.env.BUN_BE_BUN, undefined);
+    assert.equal(value.env.LUMEN_KEYCHAIN, 'off');
     await engine.stop();
   }
 );

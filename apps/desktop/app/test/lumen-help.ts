@@ -47,7 +47,7 @@ export function aFolder(t: test.TestContext): string {
   return folder;
 }
 
-/** A program that runs the guardian like the engine's, then a stand-in. */
+/** A program that starts a guardian as the engine's does, then a stand-in. */
 export function aProgram(t: test.TestContext, engine = STAND_IN): string {
   const folder = aFolder(t);
   copyFileSync(GUARDIAN, join(folder, 'guardian.cjs'));
@@ -56,6 +56,10 @@ export function aProgram(t: test.TestContext, engine = STAND_IN): string {
   writeFileSync(
     program,
     `#!/bin/sh
+if [ "$1" = desktop-guardian ]; then
+  [ "$3" = keychain ] || export LUMEN_KEYCHAIN=off
+  exec '${process.execPath}' '${join(folder, 'guardian.cjs')}' "$0" "$2" "$4"
+fi
 if [ "$BUN_BE_BUN" = 1 ]; then shift 2; exec '${process.execPath}' "$@"; fi
 exec '${process.execPath}' '${join(folder, 'stand-in.cjs')}' "$@"
 `

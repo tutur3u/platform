@@ -18,6 +18,7 @@ import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const isWindows = process.platform === 'win32';
+const isMac = process.platform === 'darwin';
 
 /** A closely watched or busy computer can hold a new program for long. */
 const START_LIMIT_MS = 120_000;
@@ -44,7 +45,7 @@ export type Engine = {
 export type EngineOptions = {
   /** Lumen's folder of this app. */
   folder: string;
-  /** The engine's program. The guardian lies beside it. */
+  /** The engine's program. On Windows and Linux the guardian lies beside it. */
   program: string;
   /** False: the engine never reaches the keys or the folders of the person. */
   keychain: boolean;
@@ -121,6 +122,15 @@ export function surroundings(
 ): Record<string, string> {
   const env: Record<string, string> = {};
   const temporary = join(folder, 'tmp');
+  // Always said, or the engine would open the folder of a separate Lumen.
+  env.LUMEN_HOME = join(folder, 'data');
+  if (isMac) {
+    // The engine's own guardian passes on these three and nothing else.
+    const home = keychain ? given.HOME : folder;
+    if (home) env.HOME = home;
+    env.TMPDIR = temporary;
+    return env;
+  }
   if (isWindows) {
     // PowerShell needs half a minute when some of the usual names are missing.
     // Windows doesn't tell PATH from Path, but this list would.
@@ -146,8 +156,6 @@ export function surroundings(
       : ['HOME'])
       env[name] = folder;
   }
-  // Always said, or the engine would open the folder of a separate Lumen.
-  env.LUMEN_HOME = join(folder, 'data');
   return env;
 }
 
@@ -180,9 +188,22 @@ export function endLeftOver(
   const { stdout } = spawnSync(
     '/bin/ps',
     ['-ww', '-o', 'args=', '-p', String(pid)],
-    { encoding: 'utf8', env: {}, timeout: 5_000 }
+    {
+      encoding: 'utf8',
+      // Without it, ps writes the letters of other languages in another way.
+      env: { LC_ALL: 'en_US.UTF-8' },
+      timeout: 5_000,
+    }
   );
-  if (!stdout?.startsWith(`${program} start --port `)) return;
+  // The guardian on a Mac starts the program by the place it really has.
+  let real = program;
+  try {
+    real = realpathSync(program);
+  } catch {
+    // The program is gone, for example after an update.
+  }
+  if (![program, real].some((it) => stdout?.startsWith(`${it} start --port `)))
+    return;
   try {
     process.kill(-pid, 'SIGKILL');
   } catch {
@@ -260,7 +281,7 @@ async function connect(
 const PLAIN = [`--config=${isWindows ? 'NUL' : '/dev/null'}`, '--no-env-file'];
 
 export async function startEngine(options: EngineOptions): Promise<Engine> {
-  const { folder, program, passing = false } = options;
+  const { folder, program, keychain, passing = false } = options;
   if (passing) await throwAway(folder, program);
   privateFolder(folder);
   const home = privateFolder(join(folder, 'data'));
@@ -272,25 +293,25 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   // Trying again is what people do first, so the last start is kept too.
   if (existsSync(log)) renameSync(log, join(folder, 'engine.previous.log'));
   const env = surroundings(options);
-  const guardian = spawn(
-    program,
-    [
-      ...PLAIN,
-      join(dirname(program), 'guardian.cjs'),
-      program,
-      String(port),
-      log,
-    ],
-    {
-      // It has to outlive the app for a moment.
-      detached: true,
-      windowsHide: true,
-      // A settings file in the folder it starts in could change its code.
-      cwd: isWindows ? join(env.SYSTEMROOT ?? '', 'System32') : '/',
-      stdio: ['pipe', 'pipe', 'ignore'],
-      env: { ...env, BUN_BE_BUN: '1' },
-    }
-  );
+  // On a Mac the engine has a guardian of its own. Elsewhere ours is a file.
+  const how = isMac
+    ? ['desktop-guardian', String(port), keychain ? 'keychain' : 'off', log]
+    : [
+        ...PLAIN,
+        join(dirname(program), 'guardian.cjs'),
+        program,
+        String(port),
+        log,
+      ];
+  const guardian = spawn(program, how, {
+    // It has to outlive the app for a moment.
+    detached: true,
+    windowsHide: true,
+    // A settings file in the folder it starts in could change its code.
+    cwd: isWindows ? join(env.SYSTEMROOT ?? '', 'System32') : '/',
+    stdio: ['pipe', 'pipe', 'ignore'],
+    env: isMac ? env : { ...env, BUN_BE_BUN: '1' },
+  });
   guardian.stdin.on('error', () => {});
   const ended = new AbortController();
   const gone = new Promise<void>((resolve) => {
