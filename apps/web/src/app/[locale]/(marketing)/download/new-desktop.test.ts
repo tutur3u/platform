@@ -10,6 +10,7 @@ import { downloadCopy, messages } from './copy';
 import { LUMEN_RELEASES_URL } from './lumen';
 import {
   LUMEN_COPY_SINCE,
+  LUMEN_SERVERS_SINCE,
   limitsOf,
   NEW_DESKTOP,
   type NewDesktopPackage,
@@ -248,6 +249,7 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
         copy.new_desktop.lumen_keep,
         copy.new_desktop.lumen_cloud,
         copy.new_desktop.lumen_samples,
+        copy.new_desktop.lumen_servers,
         copy.new_desktop.password_store,
         copy.new_desktop.lumen_tar,
         copy.new_desktop.intel,
@@ -411,6 +413,7 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
       LUMEN_COPY_SINCE,
       [
         'lumen_tar',
+        'lumen_servers',
         'no_account',
         'replaces_older',
         'lumen_data',
@@ -448,6 +451,7 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
       const said = (
         [
           'lumen_tar',
+          'lumen_servers',
           'lumen_samples',
           'no_account',
           'replaces',
@@ -464,6 +468,16 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
       expect(
         html.includes(`<p class="dl-warn">${copy.windows.unsigned}</p>`)
       ).toBe(system === 'windows');
+      expect(
+        html.includes(
+          `<p class="dl-warn">${copy.new_desktop.lumen_servers}</p>`
+        )
+      ).toBe(system === 'macos' && version === LUMEN_SERVERS_SINCE);
+      expect(
+        html.includes(`<p class="dl-warn">${copy.new_desktop.lumen_link}</p>`)
+      ).toBe(
+        (system === 'macos' && version === '1.0.0') || system === 'macosIntel'
+      );
     }
   );
 

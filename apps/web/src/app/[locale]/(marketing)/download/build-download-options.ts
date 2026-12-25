@@ -219,6 +219,9 @@ export function buildDownloadOptions(
       ...(item.limits.includes('lumen_link')
         ? [t('new_desktop.lumen_link')]
         : []),
+      ...(item.limits.includes('lumen_servers')
+        ? [t('new_desktop.lumen_servers')]
+        : []),
       ...(item.limits.includes('lumen_samples')
         ? [t('new_desktop.lumen_samples')]
         : []),

@@ -15,6 +15,7 @@ export type NewDesktopLimit =
   | 'lumen_keep'
   | 'lumen_link'
   | 'lumen_samples'
+  | 'lumen_servers'
   | 'lumen_tar'
   | 'password_store'
   | 'unsigned';
@@ -74,6 +75,9 @@ export type NewDesktops = Readonly<
 /** The first public version that can copy data from the separate Lumen app. */
 export const LUMEN_COPY_SINCE = '1.0.3';
 
+/** The first public version whose Lumen engine refuses other local model servers. */
+export const LUMEN_SERVERS_SINCE = '1.0.3';
+
 /**
  * The switch for each system. `null` keeps its download as it is. A package
  * makes the new desktop app the main download there, and moves the earlier app
@@ -88,6 +92,7 @@ export const NEW_DESKTOP: Readonly<
     newest: true,
     limits: [
       'lumen_tar',
+      'lumen_servers',
       'sign_in',
       'lumen_data',
       'lumen_link',
@@ -96,7 +101,10 @@ export const NEW_DESKTOP: Readonly<
       'lumen_cloud',
     ],
     solvedIn: { lumen_link: '1.0.1', lumen_keep: LUMEN_COPY_SINCE },
-    since: { lumen_copy: LUMEN_COPY_SINCE },
+    since: {
+      lumen_copy: LUMEN_COPY_SINCE,
+      lumen_servers: LUMEN_SERVERS_SINCE,
+    },
   },
   macosIntel: {
     newest: true,

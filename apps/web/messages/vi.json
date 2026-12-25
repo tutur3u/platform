@@ -7692,6 +7692,7 @@
       "lumen_keep": "Nếu bạn có dữ liệu trong ứng dụng Lumen riêng, hãy tiếp tục dùng ứng dụng đó. Chúng tôi đang chuẩn bị một bản cập nhật có thể sao chép dữ liệu đó sang Tuturuuu, nhưng chỉ khi Lumen trong Tuturuuu còn trống.",
       "lumen_link": "Hãy tắt LM Link trong LM Studio nếu bạn dùng nó cho các dự án Lumen được đặt là “Chỉ trên máy Mac này”. Nếu không, nội dung có thể được gửi đến một máy khác mà bạn đã liên kết.",
       "lumen_samples": "Lumen hiện chỉ có dữ liệu mẫu. Mọi thứ trong đó sẽ bị xóa khi bạn đóng Lumen.",
+      "lumen_servers": "Các dự án Lumen được đặt là “Chỉ trên máy Mac này” từ chối các máy chủ mô hình khác ngoài Ollama và LM Studio, chẳng hạn llama.cpp hoặc vLLM.",
       "lumen_tar": "Tạm thời đừng lưu tệp TAR từ Lumen trong ứng dụng này. Tệp có thể trống hoặc thiếu nội dung, nên hãy giữ lại tệp gốc.",
       "mac_installation": "Mở tệp .dmg rồi kéo {app} vào thư mục Ứng dụng.",
       "no_account": "Dùng được mà không cần tài khoản. Đăng nhập sẽ có sau.",
