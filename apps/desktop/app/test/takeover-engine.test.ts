@@ -1,90 +1,235 @@
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import test from 'node:test';
-import { type Session, startEngine } from '../src/main/lumen/engine.ts';
+import {
+  ownPort,
+  type Session,
+  startEngine,
+  surroundings,
+} from '../src/main/lumen/engine.ts';
 import { isUnused } from '../src/main/takeover/databases.ts';
-import { REAL_ENGINE } from './lumen-help.ts';
+import { REAL_ENGINE, until } from './lumen-help.ts';
 import { aHome, aTakeover, pictureOf, valueIn } from './takeover-help.ts';
 
 /**
- * The program of the separate Lumen, if it is another one. It has to start in
- * the way that this app starts its own.
+ * Programs of the separate Lumen, one for each version, with ":" between them.
+ * Each lies in a folder that is named after its version.
  */
-const OLD_ENGINE = process.env.LUMEN_OLD_ENGINE ?? REAL_ENGINE ?? '';
+const OLD_ENGINES = (process.env.LUMEN_OLD_ENGINES ?? REAL_ENGINE ?? '')
+  .split(':')
+  .filter(Boolean);
 const withReal = {
   skip: REAL_ENGINE ? false : 'LUMEN_ENGINE names no program',
   timeout: 300_000,
 };
+const QUESTION = 'How much rice is in stock?';
 
 async function ask(
   { origin, secret }: Session,
   path: string,
-  body?: object
-): Promise<any> {
+  { body, project }: { body?: object; project?: string } = {}
+): Promise<Buffer> {
   const response = await fetch(`${origin}/api/${path}`, {
     method: body ? 'POST' : 'GET',
-    headers: { 'x-lumen-token': secret, 'content-type': 'application/json' },
+    headers: {
+      'x-lumen-token': secret,
+      'content-type': 'application/json',
+      ...(project && { 'x-lumen-project': project }),
+    },
     ...(body && { body: JSON.stringify(body) }),
   });
-  const text = await response.text();
-  assert.ok(response.ok, `${path}: ${response.status} ${text}`);
-  return JSON.parse(text);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  assert.ok(response.ok, `${path}: ${response.status} ${bytes}`);
+  return bytes;
 }
+const answerOf = async (...given: Parameters<typeof ask>): Promise<any> =>
+  JSON.parse((await ask(...given)).toString());
 
-test('real engine: data of Lumen opens here, and there again', withReal, async (t) => {
-  const home = aHome(t);
-  const old = join(home, 'Library/Application Support/Lumen');
-  /** Opens a folder, does something in it, and closes it again. */
-  const use = async <T>(
-    folder: string,
-    program: string,
-    work: (session: Session) => Promise<T>
-  ): Promise<T> => {
-    const engine = await startEngine({ folder, program, keychain: false });
+/** Starts any version as its own app does, without the keychain. */
+async function useOld<T>(
+  folder: string,
+  program: string,
+  work: (session: Session) => Promise<T>
+): Promise<T> {
+  const data = join(folder, 'data');
+  for (const path of [folder, data, join(folder, 'tmp')])
+    mkdirSync(path, { recursive: true, mode: 0o700 });
+  const port = await ownPort(folder);
+  const engine = spawn(program, ['start', '--port', `${port}`, '--no-open'], {
+    cwd: '/',
+    detached: true,
+    env: surroundings({ folder, keychain: false }),
+    stdio: 'ignore',
+  });
+  const gone = once(engine, 'exit');
+  const isOpen = () => {
     try {
-      return await work(await engine.ready);
-    } finally {
-      await engine.stop();
+      const text = readFileSync(join(data, 'lumen.pid'), 'utf8');
+      return JSON.parse(text).pid === engine.pid;
+    } catch {
+      return false;
     }
   };
-  const recordsOf = (id: string) => async (session: Session) => {
-    const answer = await ask(session, `collections/${id}/records`);
-    return JSON.stringify(answer);
-  };
+  try {
+    assert.ok(await until(isOpen, 120_000), 'The old Lumen did not start');
+    const secret = readFileSync(join(data, 'session-token'), 'utf8').trim();
+    return await work({ origin: `http://127.0.0.1:${port}`, secret });
+  } finally {
+    const end = (signal: NodeJS.Signals) => {
+      try {
+        process.kill(-(engine.pid ?? 0), signal);
+      } catch {
+        // Gone already.
+      }
+    };
+    end('SIGTERM');
+    const late = setTimeout(end, 10_000, 'SIGKILL');
+    await gone;
+    clearTimeout(late);
+  }
+}
 
-  const id = await use(old, OLD_ENGINE, async (session) => {
-    const made = await ask(session, 'collections', {
-      name: 'Made up',
-      fields: [{ key: 'title', label: 'Title', type: 'text' }],
-    });
-    for (const title of ['Buy rice', 'Gọi cho Mai', 'Tide table'])
-      await ask(session, `collections/${made.id}/records`, { data: { title } });
-    return made.id as string;
+/** This app's own way. */
+async function useHere<T>(
+  folder: string,
+  work: (session: Session) => Promise<T>
+): Promise<T> {
+  const program = REAL_ENGINE ?? '';
+  const engine = await startEngine({ folder, program, keychain: false });
+  try {
+    return await work(await engine.ready);
+  } finally {
+    await engine.stop();
+  }
+}
+
+type Made = { lists: { id: string; project?: string }[] };
+
+/** Two projects with records and files, and one chat with an answer. */
+async function fill(session: Session): Promise<Made> {
+  // Without types, and only here: the check of the signed app uses it too.
+  const path = '../../../../scripts/desktop-nightly/lumen-use.mjs';
+  const { addRecord, answersFromIt } = await import(path);
+  const { list } = await addRecord(session);
+  assert.ok(list);
+  const { passed, code } = await answersFromIt(session);
+  assert.ok(passed, `The chat has no answer: ${code}`);
+
+  const { id: project } = await answerOf(session, 'workspaces', {
+    body: { name: 'Nhà bếp', project: 'Bếp ăn' },
   });
-  const before = pictureOf(join(old, 'data'));
+  const other = await answerOf(session, 'collections', {
+    project,
+    body: {
+      name: 'Việc cần làm',
+      fields: [{ key: 'title', label: 'Title', type: 'text' }],
+    },
+  });
+  const lists = [{ id: list as string }, { id: other.id as string, project }];
+  for (const { id, project } of lists) {
+    for (const title of ['Gọi cho Mai', 'Tide table 🌊'])
+      await ask(session, `collections/${id}/records`, {
+        project,
+        body: { data: { title } },
+      });
+    for (const [name, text] of [
+      ['Ghi chú.txt', `Mua gạo cho ${id}`],
+      ['prices.csv', `item,price\nrice,${id.length}\n`],
+    ] as const)
+      await ask(session, 'data/raw', {
+        project,
+        body: {
+          collectionId: id,
+          source: 'file',
+          name,
+          value: Buffer.from(text).toString('base64'),
+        },
+      });
+  }
+  return { lists };
+}
 
-  const { takeover, run, folder } = aTakeover(home);
-  // This app's Lumen was opened once, and nothing was put into it.
-  await use(folder, REAL_ENGINE ?? '', async () => {});
-  assert.equal(isUnused(join(folder, 'data/lumen.db')), true);
+/** What a person finds, in words that all versions share. */
+async function look(session: Session, { lists }: Made) {
+  const { workspaces } = await answerOf(session, 'workspaces');
+  const found: unknown[] = [
+    workspaces.map((one: any) => [
+      one.name,
+      one.projects.map(({ id, name }: any) => [id, name]),
+    ]),
+  ];
+  for (const { id, project } of lists) {
+    const { records } = await answerOf(session, `collections/${id}/records`, {
+      project,
+    });
+    found.push(records.map((one: any) => [one.id, one.data]));
+    const { items } = await answerOf(session, `data/raw?collection=${id}`, {
+      project,
+    });
+    for (const item of items) {
+      const bytes = await ask(session, `data/raw/${item.id}/download`, {
+        project,
+      });
+      const sum = createHash('sha256').update(bytes).digest('hex');
+      const { text } = await answerOf(session, `data/raw/${item.id}`, {
+        project,
+      });
+      found.push([item.id, item.title, sum, text]);
+    }
+  }
+  const chats = JSON.stringify(await answerOf(session, 'chat'));
+  for (const id of new Set(chats.match(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g))) {
+    const chat = await answerOf(session, `chat/${id}`).catch(() => null);
+    if (!chat) continue;
+    for (const { question, answer } of chat.turns)
+      found.push([id, question, answer]);
+  }
+  return found;
+}
 
-  // A disk that is full leaves everything as it was.
-  const full = aTakeover(home, { free: 0 });
-  assert.equal(await full.run(), 'full');
-  assert.deepEqual(pictureOf(join(old, 'data')), before);
+for (const program of OLD_ENGINES)
+  test(`real engine: data of Lumen opens here, and there again (${basename(dirname(program))})`, withReal, async (t) => {
+    const home = aHome(t);
+    const old = join(home, 'Library/Application Support/Lumen');
+    const made = await useOld(old, program, fill);
+    const first = await useOld(old, program, (session) => look(session, made));
+    // Nothing of the test itself is missing from the comparison.
+    const said = JSON.stringify(first);
+    for (const word of ['Bếp ăn', 'Gọi cho Mai', 'Ghi chú.txt', QUESTION])
+      assert.ok(said.includes(word), word);
+    const before = pictureOf(join(old, 'data'));
 
-  assert.equal(await run(), null);
-  const here = await use(folder, REAL_ENGINE ?? '', recordsOf(id));
-  assert.match(here, /Gọi cho Mai/);
-  assert.match(takeover.opened()?.detail ?? '', /records \d+/);
-  const paused = "SELECT value FROM meta WHERE key = 'setting.mind.running'";
-  assert.equal(valueIn(join(folder, 'data'), paused), 'false');
-  assert.deepEqual(pictureOf(join(old, 'data')), before);
+    const { takeover, run, folder } = aTakeover(home);
+    // This app's Lumen was opened once, and nothing was put into it.
+    await useHere(folder, async () => {});
+    assert.equal(isUnused(join(folder, 'data/lumen.db')), true);
 
-  // The way back: what is new here is not there, and the rest is.
-  await use(folder, REAL_ENGINE ?? '', (session) =>
-    ask(session, `collections/${id}/records`, { data: { title: 'Only here' } })
-  );
-  const there = await use(old, OLD_ENGINE, recordsOf(id));
-  assert.equal(there, here);
-});
+    // A disk that is full leaves everything as it was.
+    const full = aTakeover(home, { free: 0 });
+    assert.equal(await full.run(), 'full');
+    assert.deepEqual(pictureOf(join(old, 'data')), before);
+
+    assert.equal(await run(), null);
+    const here = await useHere(folder, (session) => look(session, made));
+    assert.deepEqual(here, first);
+    assert.match(takeover.opened()?.detail ?? '', /projects 2, records \d+/);
+    const paused = "SELECT value FROM meta WHERE key = 'setting.mind.running'";
+    const project = join('projects', made.lists[1]?.project ?? '');
+    for (const part of ['', project])
+      assert.equal(valueIn(join(folder, 'data', part), paused), 'false');
+    assert.deepEqual(pictureOf(join(old, 'data')), before);
+
+    // The way back: what is new here is not there, and the rest is.
+    await useHere(folder, (session) =>
+      ask(session, `collections/${made.lists[0]?.id}/records`, {
+        body: { data: { title: 'Only here' } },
+      })
+    );
+    assert.deepEqual(pictureOf(join(old, 'data')), before);
+    const there = await useOld(old, program, (session) => look(session, made));
+    assert.deepEqual(there, first);
+  });
