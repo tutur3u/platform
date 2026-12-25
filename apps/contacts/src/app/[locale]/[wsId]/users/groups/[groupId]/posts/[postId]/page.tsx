@@ -5,6 +5,7 @@ import FeatureSummary from '@tuturuuu/ui/custom/feature-summary';
 import { Separator } from '@tuturuuu/ui/separator';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { readHomeworkItems } from '@tuturuuu/users-core/lib/post-homework';
+import { postReviewDigest } from '@tuturuuu/users-core/lib/post-review-digest';
 import { format } from 'date-fns';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -256,7 +257,14 @@ export default async function HomeworkCheck({ params, searchParams }: Props) {
           <Separator className="my-4" />
           <UsersList
             homework={homework}
-            recipients={recipients}
+            recipients={recipients.map((recipient) => ({
+              ...recipient,
+              reviewed: postReviewDigest(post, {
+                homework_results: recipient.homework_results,
+                is_completed: recipient.is_completed,
+                notes: recipient.notes,
+              }),
+            }))}
             wsId={wsId}
             post={{
               ...post,

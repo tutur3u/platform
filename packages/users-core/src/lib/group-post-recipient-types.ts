@@ -12,6 +12,8 @@ export interface GroupPostRecipientRow {
   notes: string | null;
   /** Results by homework item id; absent when not loaded. */
   homework_results?: HomeworkResults;
+  /** Sent back with an approval, so it applies to the content shown. */
+  reviewed?: string;
   user_id: string;
   email_id: string | null;
   is_completed: boolean | null;

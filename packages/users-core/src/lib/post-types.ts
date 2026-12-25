@@ -137,4 +137,6 @@ export interface PostEmail {
   approval_approved_at?: string | null;
   approval_rejected_at?: string | null;
   can_remove_approval?: boolean;
+  /** Sent back with an approval, so it applies to the content shown. */
+  reviewed?: string;
 }

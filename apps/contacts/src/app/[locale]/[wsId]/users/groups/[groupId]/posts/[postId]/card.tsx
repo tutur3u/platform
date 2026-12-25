@@ -31,7 +31,13 @@ import {
 import { cn } from '@tuturuuu/utils/format';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import {
+  type FormEvent,
+  useEffect,
+  useRef,
+  useState,
+  useTransition,
+} from 'react';
 
 import { completeResults, HomeworkResultsFields } from './homework-results';
 
@@ -55,6 +61,8 @@ function UserCardEditor({
   canApprovePosts = false,
 }: Props) {
   const router = useRouter();
+  // Approving waits until the card shows what was just saved.
+  const [isRefreshing, startRefresh] = useTransition();
   const queryClient = useQueryClient();
   const t = useTranslations();
   const tableT = useTranslations('post-email-data-table');
@@ -185,7 +193,7 @@ function UserCardEditor({
       await queryClient.invalidateQueries({
         queryKey: ['group-post-checks', post.id],
       });
-      router.refresh();
+      startRefresh(() => router.refresh());
     },
     onError: (error) => {
       toast.error(
@@ -220,7 +228,7 @@ function UserCardEditor({
       await queryClient.invalidateQueries({
         queryKey: ['group-post-checks', post.id],
       });
-      router.refresh();
+      startRefresh(() => router.refresh());
     },
     onError: (error) => {
       toast.error(
@@ -389,6 +397,8 @@ function UserCardEditor({
               approvalStatus={approvalStatus ?? 'PENDING'}
               queueStatus={recipient.queue_status ?? undefined}
               canRemoveApproval={Boolean(recipient.can_remove_approval)}
+              disabled={isSavingStatus || isClearing || isRefreshing}
+              reviewed={recipient.reviewed}
               onStatusChange={(status) =>
                 setMarker((current) => ({
                   ...current,

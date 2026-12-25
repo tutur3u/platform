@@ -2,10 +2,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => {
   const rpc = vi.fn();
+  const tables: Record<string, unknown[]> = {};
+  const from = (table: string) => {
+    const query = Object.assign(
+      Promise.resolve({ data: tables[table] ?? [], error: null }),
+      { in: () => query, select: () => query }
+    );
+    return query;
+  };
   return {
     createAdminClient: vi.fn(async () => ({
-      schema: vi.fn(() => ({ rpc })),
+      schema: vi.fn(() => ({ from, rpc })),
     })),
+    tables,
     rpc,
   };
 });
@@ -18,7 +27,10 @@ vi.mock('./date-range', () => ({
   getPostEmailMaxAgeCutoff: () => '2026-01-01T00:00:00.000Z',
 }));
 
+import { postReviewDigest } from '../post-review-digest';
 import { getWorkspacePostsPageData } from './data';
+
+const HOMEWORK_ID = '5b1f3a52-6c1d-4c8e-9a51-0d1c2b3a4f5e';
 
 function summaryReceipt(total = 3) {
   return {
@@ -50,6 +62,21 @@ function summaryReceipt(total = 3) {
 describe('getWorkspacePostsPageData', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    const homework = { description: null, max_score: 10, title: 'Worksheet' };
+    mocks.tables.user_group_posts = [
+      {
+        homework_content: [{ ...homework, id: HOMEWORK_ID }],
+        id: 'post-1',
+        notes: 'Class note',
+      },
+    ];
+    mocks.tables.user_group_post_checks = [
+      {
+        homework_results: { [HOMEWORK_ID]: { completed: true, score: 8 } },
+        post_id: 'post-1',
+        user_id: 'user-1',
+      },
+    ];
     mocks.rpc.mockImplementation(async (functionName: string) => {
       if (functionName === 'get_workspace_post_review_rows') {
         return {
@@ -113,6 +140,27 @@ describe('getWorkspacePostsPageData', () => {
     expect(result.postsData.count).toBe(3);
     expect(result.postsData.data[0]).toMatchObject({
       id: 'row-1',
+      // What the approvals route computes from the stored post and result.
+      reviewed: postReviewDigest(
+        {
+          content: null,
+          homework_content: [
+            {
+              description: null,
+              id: HOMEWORK_ID,
+              max_score: 10,
+              title: 'Worksheet',
+            },
+          ],
+          notes: 'Class note',
+          title: 'Post 1',
+        },
+        {
+          homework_results: { [HOMEWORK_ID]: { completed: true, score: 8 } },
+          is_completed: true,
+          notes: null,
+        }
+      ),
       stage: 'pending_approval',
       user_id: 'user-1',
     });

@@ -62,6 +62,57 @@ interface MetricRow {
     | null;
 }
 
+/**
+ * Saves a learner's "done" on one assignment. A result a teacher approved is
+ * final for the learner, because families may already read it: returns false
+ * when it would change. Repeating the approved answer changes nothing.
+ */
+export async function saveAssignmentCompletion({
+  completed,
+  db,
+  postId,
+  studentWorkspaceUserId,
+}: {
+  completed: boolean;
+  db: Db;
+  postId: string;
+  studentWorkspaceUserId: string;
+}) {
+  const privateDb = db.schema('private');
+  const updated = await privateDb
+    .from('user_group_post_checks')
+    .update({ is_completed: completed })
+    .eq('post_id', postId)
+    .eq('user_id', studentWorkspaceUserId)
+    .neq('approval_status', 'APPROVED')
+    .select('post_id');
+  if (updated.error) throw updated.error;
+  if (updated.data.length > 0) return true;
+
+  const inserted = await privateDb
+    .from('user_group_post_checks')
+    .upsert(
+      {
+        post_id: postId,
+        user_id: studentWorkspaceUserId,
+        is_completed: completed,
+      },
+      { ignoreDuplicates: true, onConflict: 'user_id,post_id' }
+    )
+    .select('post_id');
+  if (inserted.error) throw inserted.error;
+  if (inserted.data.length > 0) return true;
+
+  const approved = await privateDb
+    .from('user_group_post_checks')
+    .select('is_completed')
+    .eq('post_id', postId)
+    .eq('user_id', studentWorkspaceUserId)
+    .maybeSingle();
+  if (approved.error) throw approved.error;
+  return approved.data?.is_completed === completed;
+}
+
 export async function getLearnerAssignments({
   db,
   studentWorkspaceUserId,

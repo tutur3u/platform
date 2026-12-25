@@ -14,6 +14,7 @@ import {
   type PostsSearchParams,
 } from '../post-types';
 import { getPostEmailMaxAgeCutoff } from './date-range';
+import { loadReviewDigests } from './review-digests';
 import { normalizePostEmailQueueStatus } from './status';
 
 interface PostEmailRowRpc {
@@ -96,8 +97,9 @@ function normalizeApprovalStatus(value?: string | null) {
   return value && isPostApprovalStatus(value) ? value : undefined;
 }
 
-function mapPostEmailRow(row: PostEmailRowRpc): PostEmail {
+function mapPostEmailRow(row: PostEmailRowRpc, reviewed?: string): PostEmail {
   return {
+    reviewed,
     approval_approved_at: row.approval_approved_at ?? null,
     approval_rejected_at: row.approval_rejected_at ?? null,
     approval_rejection_reason: row.approval_rejection_reason,
@@ -328,10 +330,12 @@ export async function getWorkspacePostsPageData(
     throw new Error('Report counts changed. Refresh and try again.');
   }
 
+  const digestOf = await loadReviewDigests(sbAdmin, rows);
+
   return {
     postsData: {
       count: listCount,
-      data: rows.map(mapPostEmailRow),
+      data: rows.map((row) => mapPostEmailRow(row, digestOf(row))),
     },
     postsStatus: summary,
   };

@@ -13,6 +13,7 @@ import type { JSONContent } from './tiptap';
 import type { InternalApiWorkspaceSummary } from './workspace-summary';
 
 export type * from './db-desktop-deployment';
+export type * from './db-post-approval';
 export type * from './db-task-actor';
 export type * from './external-project-relations';
 export type {
@@ -1495,23 +1496,6 @@ export type PostApprovalQueryResult = {
   } | null;
   group_name?: string | null;
   group_id?: string | null;
-};
-
-/**
- * Post approval item with joined group data
- * Used in approvals view for user group posts
- */
-export type PostApprovalItem = PostApprovalQueryResult & {
-  modifier_name?: string | null;
-  can_remove_approval?: boolean;
-  queue_counts?: {
-    queued: number;
-    processing: number;
-    sent: number;
-    failed: number;
-    blocked: number;
-    cancelled: number;
-  };
 };
 
 /**

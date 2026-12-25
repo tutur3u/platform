@@ -1,5 +1,5 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
-import type { Database } from '@tuturuuu/types';
+import type { Database, Json } from '@tuturuuu/types';
 import { z } from 'zod';
 import { MAX_APPROVAL_REJECTION_REASON_LENGTH } from '../../../features/reports/report-limits';
 
@@ -23,6 +23,24 @@ export type PostApprovalCheckWithGroup = {
   user_id: string;
 };
 
+/** A post check with everything its approver decides on. */
+export type ReviewedPostCheck = Omit<
+  PostApprovalCheckWithGroup,
+  'user_group_posts'
+> & {
+  homework_results: Json;
+  is_completed: boolean | null;
+  notes: string | null;
+  review_revision: number;
+  user_group_posts: {
+    content: string | null;
+    group_id: string | null;
+    homework_content: Json;
+    notes: string | null;
+    title: string | null;
+  };
+};
+
 export type PostApprovalQueueRow = {
   post_id: string;
   status: string;
@@ -33,12 +51,14 @@ export type PostApprovalRow = {
   approval_status: ApprovalStatus | null;
   approved_at: string | null;
   approved_by: string | null;
+  homework_results: Json;
   is_completed: boolean | null;
   notes: string | null;
   post: {
     content: string | null;
     created_at: string | null;
     group_id: string | null;
+    homework_content: Json;
     id: string;
     modifier: {
       display_name: string | null;
@@ -82,6 +102,12 @@ export const ApprovalMutationSchema = z.object({
     .optional(),
   itemId: z.string().optional(),
   kind: z.enum(['reports', 'posts']),
+  // Posts: `reviewed` as listed with the item. Pages opened before a release
+  // that sends it leave it out, and their decision is still accepted.
+  reviewed: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/u)
+    .optional(),
   reason: z.string().max(MAX_APPROVAL_REJECTION_REASON_LENGTH).optional(),
 });
 

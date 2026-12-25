@@ -167,6 +167,8 @@ XP awards and heart loss must go through the database RPCs `award_tulearn_xp` an
 
 Courses, modules, quiz sets, flashcards, assignments, monthly reports, and marks continue to reuse existing education and user-group tables.
 
+A student marks an assignment done until a teacher approves their result on it. An approved result is final for the student, because families may already read it: the assignments API answers `409` with `assignment_approved` when the answer would change, and the page tells a student whose work was approved as not done to ask their teacher. A pending, rejected or skipped result stays open to the student, and staff change results in Contacts. Coverage: `packages/education-core/src/tulearn/assignment-completion.test.ts` and `apps/learn/src/components/learner-pages/assignments-page.test.tsx`.
+
 ## Practice quizzes and graded tests
 
 `POST /api/v1/workspaces/[wsId]/education/quiz-attempts` is for practice module quizzes only. It returns `is_correct` on each answer so the learner can review that practice. Do not reuse this route for a graded course test. That response would reveal the answer key before the score is published. Graded tests stay on the Tulearn course-test attempt APIs, which withhold `is_correct` until the score is published.

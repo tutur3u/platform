@@ -85,6 +85,13 @@ selected child and opens each one with its class records.
   approval is on and the editor lacks `approve_posts`, changing a post puts it and
   its results back to pending; changing one student's comment or homework puts
   back that result only. Reports the family already has keep their copy.
+- **What an approver decides on:** the approvals page shows each homework item
+  with this student's result: done, not done or not checked, and the mark. A
+  decision applies to the content that was open. If the post, homework, comment
+  or result changed since, nothing is decided and the page loads the new content.
+  This covers a single approve or reject on the approvals page, the class post
+  and the posts list. **Approve all** decides on everything pending without
+  opening it. The posts list does not show homework.
 - **Preview failure:** if the records cannot be loaded, staff are told that
   publishing shares the report without them.
 - **Period:** a report without a saved period covers the calendar month of its
@@ -98,6 +105,8 @@ Regression coverage:
 `apps/database/supabase/tests/partner-parent-report-records.sql`,
 `apps/web/src/app/api/v1/partners/parent-portal-reports.test.ts`,
 `packages/users-core/src/lib/post-approval-reset.test.ts`,
+`packages/users-core/src/routes/users/approvals/put.test.ts`,
+`packages/users-ui/src/hooks/use-approvals-changed-post.test.tsx`,
 `apps/contacts/src/app/[locale]/[wsId]/users/parent-portal/parent-portal-client.records.test.tsx`,
 `apps/contacts/src/app/[locale]/[wsId]/users/parent-portal/app-wording.test.ts`
 and `apps/easy-learning-center-react-native/test/reports.test.tsx`.

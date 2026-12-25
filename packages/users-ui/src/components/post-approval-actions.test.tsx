@@ -9,6 +9,7 @@ import { PostApprovalActions } from './post-approval-actions';
 
 const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
+  toastError: vi.fn(),
   toastSuccess: vi.fn(),
 }));
 
@@ -21,7 +22,7 @@ vi.mock('next-intl', () => ({
 }));
 
 vi.mock('@tuturuuu/ui/sonner', () => ({
-  toast: { error: vi.fn(), success: mocks.toastSuccess },
+  toast: { error: mocks.toastError, success: mocks.toastSuccess },
 }));
 
 function renderActions(
@@ -133,5 +134,36 @@ describe('PostApprovalActions marker state', () => {
     );
 
     await screen.findByRole('button', { name: 'actions.unapprove' });
+  });
+
+  it('sends the content it showed and reloads when that content changed', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ code: 'post_changed' }), {
+        headers: { 'Content-Type': 'application/json' },
+        status: 409,
+      })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    renderActions(
+      <PostApprovalActions
+        approvalStatus="PENDING"
+        itemId="post-1:user-1"
+        reviewed="shown-content"
+        wsId="workspace-1"
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'actions.approve' }));
+
+    await waitFor(() =>
+      expect(mocks.toastError).toHaveBeenCalledWith('actions.postChanged')
+    );
+    expect(JSON.parse(fetchMock.mock.calls[0]![1].body)).toMatchObject({
+      reviewed: 'shown-content',
+    });
+    expect(mocks.refresh).toHaveBeenCalledOnce();
+    expect(
+      screen.getByRole('button', { name: 'actions.approve' })
+    ).toBeDefined();
   });
 });

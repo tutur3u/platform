@@ -229,4 +229,59 @@ describe('Contacts approvals GET handler', () => {
       user_name: null,
     });
   });
+
+  it('shows approvers the homework with this student results', async () => {
+    mocks.getPermissions.mockResolvedValue({
+      containsPermission: (permission: string) =>
+        permission === 'approve_posts',
+    });
+    const [done, unchecked] = [
+      '5b1f3a52-6c1d-4c8e-9a51-0d1c2b3a4f5e',
+      '0c9e7d14-2f7b-4b0a-8f43-7a6b5c4d3e2f',
+    ].map((id, index) => ({
+      description: null,
+      id,
+      max_score: index ? null : 10,
+      title: `Item ${index + 1}`,
+    }));
+    const rows = [
+      {
+        approval_status: 'PENDING',
+        homework_results: { [done!.id]: { completed: true, score: 8 } },
+        is_completed: false,
+        notes: null,
+        post: {
+          content: 'Lesson',
+          homework_content: [done, unchecked],
+          id: 'post-1',
+          notes: null,
+          title: 'Unit 1',
+        },
+        post_id: 'post-1',
+        user_id: 'recipient-1',
+      },
+    ];
+    mockReportRows(rows);
+    const queue = Object.assign(Promise.resolve({ data: [], error: null }), {
+      eq: () => queue,
+      in: () => queue,
+      select: () => queue,
+    });
+    const admin = await mocks.createAdminClient();
+    mocks.createAdminClient.mockResolvedValue({ ...admin, from: () => queue });
+
+    const response = await handleGetApprovalsRequest(
+      new Request(
+        'https://contacts.tuturuuu.com/api/v1/workspaces/workspace-alias/users/approvals?kind=posts'
+      ),
+      context,
+      actor
+    );
+    const [item] = (await response.json()).items;
+    expect(item.homework).toEqual([
+      { ...done, completed: true, score: 8 },
+      { ...unchecked, completed: null, score: null },
+    ]);
+    expect(item.reviewed).toMatch(/^[0-9a-f]{64}$/u);
+  });
 });
