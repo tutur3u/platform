@@ -24,8 +24,8 @@ export class NameField {
   readonly #message = h('p', { class: 'quiet empty', role: 'alert' });
   #last: Promise<boolean> | null = null;
   #isDone = false;
-  /** The person saw the message that it could not be saved. */
-  #failed = false;
+  /** The person had the time to see that it could not be saved. */
+  #seen = false;
 
   constructor(options: Naming) {
     this.#options = options;
@@ -44,7 +44,7 @@ export class NameField {
           return this.#end(list?.id ?? 'open');
         onEnter(() => void this.#enter())(event);
       },
-      ...(list && { blur: () => void this.#enter() }),
+      ...(list && { blur: () => void this.save() }),
     });
     this.root = h(
       'div',
@@ -74,12 +74,16 @@ export class NameField {
 
   /** Tries again. Who saw before that it can't be saved may leave anyway. */
   async leave(): Promise<boolean> {
-    const seen = this.#failed;
-    return (await this.save()) || seen;
+    const seen = this.#seen;
+    const saved = await this.save();
+    this.#seen = !saved;
+    return saved || seen;
   }
 
   async #enter(): Promise<void> {
-    if (!(await this.save())) this.#field.focus();
+    if (await this.save()) return;
+    this.#seen = true;
+    this.#field.focus();
   }
 
   async #send(): Promise<boolean> {
@@ -102,7 +106,6 @@ export class NameField {
       this.#end((answer.value as { id: string }).id);
       return true;
     }
-    this.#failed = true;
     const { t } = page;
     if (answer.why === 'not-allowed') this.#message.textContent = t.nameTaken;
     else

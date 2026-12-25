@@ -3,7 +3,7 @@ import test from 'node:test';
 import { setImmediate as tick } from 'node:timers/promises';
 import { Tasks } from '../src/page/tasks.ts';
 import { Undo } from '../src/page/undo.ts';
-import { app, page, put } from './fake-page.ts';
+import { app, hasKeyboard, page, put } from './fake-page.ts';
 
 const { t } = page;
 const list = (id: string, name: string) => ({
@@ -99,4 +99,40 @@ test('Escape leaves the name of a list as it was', async () => {
   await settle();
   assert.deepEqual(names(), []);
   assert.equal(isNaming(), null);
+});
+
+test('a name that is taken does not call the keyboard back', async () => {
+  const { field, names, root, settle, showing } = await atList('home');
+  root.click(t.rename);
+  field().value = 'Work';
+  app.answers.change = { ok: false, why: 'not-allowed' };
+  field().press('Enter');
+  await settle();
+  // Whoever pressed Return goes on writing.
+  assert.equal(hasKeyboard(field()), true);
+  field().value = 'Work ';
+  field().blur();
+  await settle();
+  assert.equal(hasKeyboard(field()), false);
+  assert.ok(root.said().includes(t.nameTaken));
+  assert.equal(field().value, 'Work ');
+  names();
+  root.click('Work');
+  await settle();
+  assert.equal(showing(), 'work');
+});
+
+test('leaving a list with a refused name shows the message first', async () => {
+  const { field, root, settle, showing } = await atList('home');
+  root.click(t.rename);
+  field().value = 'Work';
+  app.answers.change = { ok: false, why: 'not-allowed' };
+  // The field is left and the other list clicked in one go.
+  root.click('Work');
+  await settle();
+  assert.equal(showing(), 'home');
+  assert.equal(field().value, 'Work');
+  root.click('Work');
+  await settle();
+  assert.equal(showing(), 'work');
 });
