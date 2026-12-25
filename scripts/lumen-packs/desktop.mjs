@@ -3,6 +3,12 @@ import { isVersion, LATEST } from './downloads.mjs';
 export const DESKTOP = '/desktop/download/';
 
 /**
+ * The only app that is published here, never a preview of it. Installed copies
+ * of Lumen look for exactly this one.
+ */
+export const APP = { name: 'Tuturuuu', id: 'com.tuturuuu.desktop' };
+
+/**
  * The public files of one version of Tuturuuu for Mac. Installed copies of Lumen
  * hold the address of the zip, so these names never change.
  */

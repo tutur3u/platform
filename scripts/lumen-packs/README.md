@@ -95,8 +95,9 @@ node scripts/lumen-packs/desktop.upload.mjs <folder> <sha256> --write < token.js
 node scripts/lumen-packs/build.mjs desktop <new folder>
 ```
 
-The upload compares every file with `SHA256SUMS`, the feed with the zip, and the
-name, ID and version of the app in the zip with this repository. It writes
+The upload compares every file with `SHA256SUMS` and the feed with the zip. The app
+in the zip must be `Tuturuuu` with the ID `com.tuturuuu.desktop` and this version:
+Tuturuuu (Nightly) is never published here. It writes
 `latest.json` last and never goes to a lower version. Older versions stay
 reachable. The route is `tuturuuu.com/desktop/download/*` and nothing wider:
 `/desktop` and `/desktop/lab` belong to the website and the app.

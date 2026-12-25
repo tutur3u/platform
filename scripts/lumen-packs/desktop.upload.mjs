@@ -3,12 +3,7 @@ import { lstat, readdir, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { pathToFileURL } from 'node:url';
-import {
-  assertInfo,
-  IDENTIFIER,
-  parsePlist,
-  PRODUCT,
-} from '../desktop-nightly/app-info.mjs';
+import { parsePlist } from '../desktop-nightly/app-info.mjs';
 import {
   CHECKSUMS,
   DISK_IMAGE,
@@ -18,7 +13,7 @@ import {
   updateFeed,
 } from '../desktop-nightly/release-files.mjs';
 import { newer } from '../lumen-release/release-files.mjs';
-import { describeDesktop, FILES, newestVersion } from './desktop.mjs';
+import { APP, describeDesktop, FILES, newestVersion } from './desktop.mjs';
 import { LATEST } from './downloads.mjs';
 import { LIMIT } from './downloads.upload.mjs';
 import { bucket, read, sha256, store, storeFixed } from './upload.mjs';
@@ -33,7 +28,7 @@ const infoInZip = (path) =>
     execFileSync('/usr/bin/unzip', [
       '-p',
       path,
-      `${PRODUCT}.app/Contents/Info.plist`,
+      `${APP.name}.app/Contents/Info.plist`,
     ])
   );
 
@@ -76,7 +71,12 @@ export async function planDesktop(directory, approved, readInfo = infoInZip) {
   )
     throw new Error(`${FEED} does not describe this zip`);
   const info = readInfo(join(directory, UPDATE));
-  assertInfo(info, version);
+  for (const [key, value] of [
+    ['CFBundleIdentifier', APP.id],
+    ['CFBundleName', APP.name],
+    ['CFBundleShortVersionString', version],
+  ])
+    if (info[key] !== value) throw new Error(`Unexpected ${key} in the app`);
   const macos = info.LSMinimumSystemVersion;
   if (!/^[1-9]\d{0,2}(?:\.\d{1,3}){0,2}$/u.test(macos))
     throw new Error('The app names no lowest macOS version');
@@ -84,8 +84,8 @@ export async function planDesktop(directory, approved, readInfo = infoInZip) {
     version,
     latest: {
       version,
-      name: PRODUCT,
-      app: IDENTIFIER,
+      name: APP.name,
+      app: APP.id,
       processor: 'arm64',
       macos,
       files: { image: about('image'), zip },

@@ -4,7 +4,6 @@ import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { IDENTIFIER, PRODUCT } from '../desktop-nightly/app-info.mjs';
 import {
   DISK_IMAGE,
   RELEASE_FILES,
@@ -12,7 +11,7 @@ import {
   updateFeed,
 } from '../desktop-nightly/release-files.mjs';
 import { workers } from './build.mjs';
-import { describeDesktop, FILES, newestVersion } from './desktop.mjs';
+import { APP, describeDesktop, FILES, newestVersion } from './desktop.mjs';
 import { planDesktop, publishDesktop } from './desktop.upload.mjs';
 import worker from './desktop.worker.mjs';
 
@@ -21,29 +20,12 @@ const YEAR = 'public, max-age=31536000, immutable, no-transform';
 const SHORT = 'public, max-age=300, no-transform';
 const [DMG, ZIP] = [FILES.image.name, FILES.zip.name];
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
-const { mac } = JSON.parse(
-  await readFile(
-    new URL(
-      '../../apps/desktop/app/packaging/electron-builder.json',
-      import.meta.url
-    ),
-    'utf8'
-  )
-);
 
 /** The Info.plist values of a correct app of this version. */
 const info = (version) => ({
-  ...mac.extendInfo,
-  CFBundleIdentifier: IDENTIFIER,
-  CFBundleName: PRODUCT,
+  CFBundleIdentifier: APP.id,
+  CFBundleName: APP.name,
   CFBundleShortVersionString: version,
-  CFBundleVersion: version,
-  CFBundleIconFile: 'icon.icns',
-  CFBundleURLTypes: [{ CFBundleURLSchemes: [IDENTIFIER] }],
-  NSAppTransportSecurity: { NSAllowsArbitraryLoads: false },
-  ElectronAsarIntegrity: {
-    'Resources/app.asar': { algorithm: 'SHA256', hash: 'a'.repeat(64) },
-  },
   LSMinimumSystemVersion: '13.0',
 });
 
@@ -198,8 +180,8 @@ test('the newest and every older version arrive without a redirect', async (t) =
   }
   assert.deepEqual(await (await ask('latest.json')).json(), {
     version: '0.1.10',
-    name: PRODUCT,
-    app: IDENTIFIER,
+    name: 'Tuturuuu',
+    app: 'com.tuturuuu.desktop',
     processor: 'arm64',
     macos: '13.0',
     files: {
@@ -255,6 +237,12 @@ test('only the approved, complete build of this app passes', async (t) => {
   );
   for (const [key, value, reason] of [
     ['CFBundleIdentifier', 'com.tuturuuu.app.mobile', /CFBundleIdentifier/u],
+    [
+      'CFBundleIdentifier',
+      'com.tuturuuu.desktop.nightly',
+      /CFBundleIdentifier/u,
+    ],
+    ['CFBundleName', 'Tuturuuu (Nightly)', /CFBundleName/u],
     ['CFBundleShortVersionString', '0.1.8', /CFBundleShortVersionString/u],
     ['LSMinimumSystemVersion', undefined, /lowest macOS version/u],
   ])
