@@ -1,0 +1,84 @@
+import { lstatSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { writeWhole } from '../this-mac/disk.ts';
+import { isFile, isFolder } from './files.ts';
+
+const LUMEN = 'Library/Application Support/Lumen';
+
+/**
+ * The data of the separate Lumen app, only where that app keeps it. Nothing in
+ * there is opened. Null: there is none.
+ */
+export function findLumen(home: string): string | null {
+  const folder = join(home, LUMEN, 'data');
+  const isWhole = isFolder(folder) && isFile(join(folder, 'lumen.db'));
+  return isWhole ? folder : null;
+}
+
+/** The person has clicked in Lumen to bring its data here. */
+export type Handover = { id: string };
+
+const LARGEST_NOTE = 4_096;
+const VALID_FOR_MS = 15 * 60_000;
+/** Beside Lumen's data, never in it. */
+const notes = (home: string) => join(home, LUMEN, 'upgrade', 'handover');
+
+function noteAt(path: string): Record<string, unknown> | null {
+  try {
+    const info = lstatSync(path);
+    if (!info.isFile() || info.size > LARGEST_NOTE) return null;
+    if (info.uid !== process.getuid?.()) return null;
+    const note: unknown = JSON.parse(readFileSync(path, 'utf8'));
+    return note && typeof note === 'object' ? { ...note } : null;
+  } catch {
+    return null;
+  }
+}
+
+function isSame(a: string, b: string): boolean {
+  try {
+    const [one, other] = [statSync(a), statSync(b)];
+    return one.dev === other.dev && one.ino === other.ino;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Any program of this person could write the note. So it only says that somebody
+ * asked: it can't name another folder, and nothing else in it is used.
+ */
+export function findHandover(home: string, now: number): Handover | null {
+  const [data, folder] = [findLumen(home), notes(home)];
+  if (!data || !isFolder(join(folder, '..')) || !isFolder(folder)) return null;
+  const note = noteAt(join(folder, 'from-lumen.json'));
+  if (note?.form !== 1) return null;
+  const { id, made } = note;
+  if (typeof id !== 'string' || !/^[\w-]{8,64}$/.test(id)) return null;
+  const age = now - Date.parse(String(made));
+  if (!(Math.abs(age) <= VALID_FOR_MS)) return null;
+  if (typeof note.data !== 'string' || !isSame(note.data, data)) return null;
+  return noteAt(join(folder, 'result.json'))?.id === id ? null : { id };
+}
+
+/**
+ * Lumen reads this when it opens next, and takes exactly these fields. Null:
+ * nothing was copied. Without an answer, Lumen offers the way again.
+ */
+export function answerLumen(
+  home: string,
+  id: string,
+  records: number | null,
+  now: number
+): void {
+  const folder = notes(home);
+  try {
+    if (!isFolder(join(folder, '..')) || !isFolder(folder)) return;
+    const at = new Date(now).toISOString();
+    const state = records === null ? 'failed' : 'copied';
+    const result = { form: 1, id, state, records: records ?? 0, at };
+    writeWhole(join(folder, 'result.json'), JSON.stringify(result));
+  } catch {
+    console.warn('[takeover] The answer for Lumen could not be written');
+  }
+}

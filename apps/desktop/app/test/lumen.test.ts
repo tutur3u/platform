@@ -10,8 +10,10 @@ import { registerHooks } from 'node:module';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import type { LumenHost, Question } from '../src/main/lumen/lumen.ts';
+import type { Takeover } from '../src/main/takeover/takeover.ts';
 import { type FakeContents, own, seen, session } from './fake-electron.ts';
 import { aFolder, aProgram, isRunning } from './lumen-help.ts';
+import { aHome, aLumen, aTakeover, valueIn } from './takeover-help.ts';
 
 const fake = new URL('./fake-electron.ts', import.meta.url).href;
 registerHooks({
@@ -667,3 +669,70 @@ test(
     assert.equal(new URL(contents.url).protocol, 'http:');
   }
 );
+
+const onAMac = { skip: process.platform !== 'darwin' };
+const shownText = async () => {
+  await soon();
+  return decodeURIComponent(contentsOf().url);
+};
+
+test('Lumen opens with the data of the separate one', onAMac, async (t) => {
+  const home = aHome(t);
+  aLumen(home);
+  const { takeover, folder } = aTakeover(home);
+  const { lumen, asked } = aHost(t, { takeover, folder });
+  await lumen.open();
+  assert.equal(lumen.state, 'open');
+  assert.equal(takeover.isPlaced, false);
+  assert.match(asked[0]?.message ?? '', /now in Tuturuuu/);
+  const count = 'SELECT count(*) FROM records';
+  assert.equal(valueIn(join(folder, 'data'), count), 3);
+});
+
+test('a copy that Lumen can not open goes again', onAMac, async (t) => {
+  const home = aHome(t);
+  aLumen(home);
+  const { takeover, folder } = aTakeover(home);
+  const engine = aProgram(t, 'process.exit(1)');
+  const { lumen } = aHost(t, { takeover, folder, engine });
+  await lumen.open();
+  assert.equal(lumen.state, 'failed');
+  assert.equal(lumen.error, 'copy-failed');
+  assert.match(await shownText(), /your data in Lumen is as it was/);
+  await lumen.close();
+  assert.equal(existsSync(join(folder, 'data')), false);
+});
+
+test('the button on the page of a copy ends it', noWindows, async (t) => {
+  let ended = 0;
+  const takeover = {
+    isPlaced: false,
+    recover() {},
+    opened: () => null,
+    async prepare(signal: AbortSignal, copying: () => void) {
+      copying();
+      if (!signal.aborted)
+        await new Promise((resolve) =>
+          signal.addEventListener('abort', resolve)
+        );
+      ended += 1;
+      return 'cancelled';
+    },
+  } as unknown as Takeover;
+  const { lumen, folder } = aHost(t, { takeover });
+  const opening = lumen.open();
+  while (!lumen.view) await soon();
+  assert.match(await shownText(), /Copying your data.*<button>Cancel</s);
+  again();
+  await opening;
+  assert.equal(lumen.error, 'copy-cancelled');
+  assert.match(await shownText(), /You cancelled.*<button>Try again</s);
+  assert.equal(existsSync(folder), false);
+
+  // Closing Lumen ends a copy too.
+  again();
+  await becomes(lumen, 'starting');
+  await soon();
+  await lumen.close();
+  assert.equal(ended, 2);
+});

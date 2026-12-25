@@ -26,12 +26,14 @@ import {
 import { protocolUrlFromArgv, resolveOpenLink } from './deep-link.ts';
 import { clearDownloads, saveDownload } from './downloads.ts';
 import { keepOffLocalNetwork, neverListenForDevices } from './local-network.ts';
-import { createLumen, type Lumen } from './lumen/lumen.ts';
+import { createLumen, type Lumen, type Question } from './lumen/lumen.ts';
 import { aboutText, menuTemplate } from './menu.ts';
 import { PendingLogin } from './oauth.ts';
 import { createRestart } from './restart.ts';
 import { hardenSession } from './session.ts';
 import { languageOf, type Strings, stringsFor } from './strings.ts';
+import { copyApart } from './takeover/apart.ts';
+import { Takeover } from './takeover/takeover.ts';
 import { FirstStart } from './this-mac/first-start.ts';
 import { refusal } from './this-mac/gate.ts';
 import { messageText } from './this-mac/message-text.ts';
@@ -52,6 +54,8 @@ let appWindow: AppWindow | null = null;
 let planner: { thisMac: ThisMac; notes: Notes } | null = null;
 /** Undefined until the first window. It outlives a window, never the app. */
 let lumen: Lumen | null | undefined;
+/** Null where this app must not look for a separate Lumen. */
+let takeover: Takeover | null = null;
 /** Nobody has chosen how to start. It stays so while no window is open. */
 let isChoosing = false;
 /** The app is on its way out, unless the person keeps the window. */
@@ -62,6 +66,16 @@ let stayed = () => {};
 let restartApp = () => {};
 /** A link that launched the app, held until the window can open it. */
 let launchUrl: string | null = null;
+
+/** One for all windows, so that a choice made without one counts too. */
+let began: FirstStart | null = null;
+const firstStart = (): FirstStart =>
+  (began ??= new FirstStart(
+    join(app.getPath('userData'), 'started'),
+    // The planner is only for the Mac so far.
+    process.platform === 'darwin',
+    lumenFolder()
+  ));
 
 function showWindow(initialUrl?: string): void {
   if (appWindow) {
@@ -89,12 +103,7 @@ function showWindow(initialUrl?: string): void {
       stayed();
     },
     restart: () => restartApp(),
-    // The planner is only for the Mac so far.
-    firstStart: new FirstStart(
-      join(app.getPath('userData'), 'started'),
-      process.platform === 'darwin',
-      lumenFolder()
-    ),
+    firstStart: firstStart(),
     use: new AppUse(join(app.getPath('userData'), 'app-use.json')),
     ...(initialUrl && { initialUrl }),
   });
@@ -117,6 +126,31 @@ const lumenFolder = () => join(app.getPath('userData'), 'Lumen');
 /** Where the separate Lumen app keeps its data. It is never opened here. */
 const LUMEN_APART = 'Library/Application Support/Lumen/data/lumen.db';
 
+/** Without a window nobody can answer, so the first button counts. */
+async function ask(question: Question): Promise<number> {
+  if (!appWindow) return 0;
+  const box = { ...STAY, ...question };
+  return (await dialog.showMessageBox(appWindow.window, box)).response;
+}
+
+let isReceiving = false;
+/** Opens Lumen here if the person has just clicked for that in the other one. */
+async function receiveLumen(): Promise<void> {
+  if (isReceiving || !lumen || !takeover?.isExpected) return;
+  if (lumen.state === 'starting') return;
+  isReceiving = true;
+  try {
+    if (lumen.state === 'open' && !(await lumen.mayClose())) return;
+    await lumen.close();
+    // They have chosen how to start, so the first page has nothing to ask.
+    firstStart().done();
+    showWindow();
+    appWindow?.openApp('lumen');
+  } finally {
+    isReceiving = false;
+  }
+}
+
 /** Whether this app has Lumen. Nothing starts before somebody opens it. */
 function prepareLumen(): Lumen | null {
   const { isPackaged } = app;
@@ -127,7 +161,22 @@ function prepareLumen(): Lumen | null {
   const program = process.platform === 'win32' ? 'lumen.exe' : 'lumen';
   const engine = join(folder, program);
   if (!existsSync(engine)) return null;
+  // People ask for it, in the released app and on a Mac. A run with a folder of
+  // its own is a test, and never looks at the data of the person.
+  if (
+    isPackaged &&
+    process.platform === 'darwin' &&
+    !app.commandLine.hasSwitch('user-data-dir')
+  )
+    takeover = new Takeover({
+      home: app.getPath('home'),
+      folder: lumenFolder(),
+      language: languageOf(app.getLocale()),
+      ask,
+      copy: copyApart,
+    });
   const made = createLumen({
+    takeover,
     folder: lumenFolder(),
     engine,
     language: languageOf(app.getLocale()),
@@ -144,12 +193,7 @@ function prepareLumen(): Lumen | null {
         : null,
     hasDataApart: () =>
       process.platform === 'darwin' && existsSync(join(homedir(), LUMEN_APART)),
-    // Without a window nobody can answer, so the first button counts.
-    async ask(question) {
-      if (!appWindow) return 0;
-      const box = { ...STAY, ...question };
-      return (await dialog.showMessageBox(appWindow.window, box)).response;
-    },
+    ask,
     askNow: (question) =>
       appWindow
         ? dialog.showMessageBoxSync(appWindow.window, { ...STAY, ...question })
@@ -289,6 +333,7 @@ function start(): void {
 
   if (launchUrl) handleProtocolUrl(launchUrl);
   else showWindow();
+  void receiveLumen();
 
   const notice = createUpdateNotice({
     version: app.getVersion(),
@@ -393,7 +438,10 @@ if (app.requestSingleInstanceLock()) {
     if (url) handleProtocolUrl(url);
     else showWindow();
   });
-  app.on('activate', () => showWindow());
+  app.on('activate', () => {
+    showWindow();
+    void receiveLumen();
+  });
   app.on('before-quit', () => {
     isEnding = true;
   });

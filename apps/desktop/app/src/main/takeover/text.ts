@@ -1,0 +1,196 @@
+import type { Question } from '../lumen/lumen.ts';
+import type { Language } from '../lumen/text.ts';
+import type { Copied, CopyFailure } from './copy.ts';
+
+type Words = { title: string; body: string };
+type Text = {
+  copying: Words;
+  cancel: string;
+  failures: Record<CopyFailure, Words>;
+  offer: Words;
+  later: string;
+  copy: string;
+  hasOwn: Words;
+  ok: string;
+  done(copied: Copied): Words;
+};
+
+const lines = (all: (string | false)[]) =>
+  all.filter((line) => line !== false).join('\n\n');
+
+const NOTHING = 'Nothing was copied, and your data in Lumen is as it was.';
+const en: Text = {
+  copying: {
+    title: 'Copying your data from Lumen…',
+    body: 'This can take a few minutes. Your data in Lumen stays as it is.',
+  },
+  cancel: 'Cancel',
+  failures: {
+    missing: {
+      title: 'Lumen’s data isn’t there any more',
+      body: 'Nothing was copied.',
+    },
+    open: {
+      title: 'Lumen is still open',
+      body: `${NOTHING} Quit Lumen, then try again. If Lumen isn’t open, open it once and quit it.`,
+    },
+    'too-old': {
+      title: 'This data is from an older Lumen',
+      body: `${NOTHING} Update Lumen and open it once. Then quit it and try again.`,
+    },
+    'too-new': {
+      title: 'This data is from a newer Lumen',
+      body: `${NOTHING} Update Tuturuuu, then try again.`,
+    },
+    full: {
+      title: 'There isn’t enough free space',
+      body: `${NOTHING} Free some space on your disk, then try again.`,
+    },
+    changed: {
+      title: 'Lumen’s data changed during the copy',
+      body: `${NOTHING} Quit Lumen and the programs connected to it, then try again.`,
+    },
+    damaged: {
+      title: 'Lumen’s data can’t be read as a whole',
+      body: `${NOTHING} Part of it seems to be damaged. You can go on in Lumen.`,
+    },
+    unusual: {
+      title: 'Lumen’s folder isn’t as expected',
+      body: `${NOTHING} The folder holds a link to another place. You can go on in Lumen.`,
+    },
+    cancelled: { title: 'You cancelled the copy', body: NOTHING },
+    failed: {
+      title: 'The copy didn’t work',
+      body: `${NOTHING} You can try again, or go on in Lumen.`,
+    },
+  },
+  offer: {
+    title: 'Copy your data from Lumen?',
+    body: 'Lumen’s data is on this Mac. Tuturuuu can copy your projects, records, chats and files. Quit Lumen first. Your data in Lumen stays as it is, and you can still open it there.',
+  },
+  later: 'Not now',
+  copy: 'Copy',
+  hasOwn: {
+    title: 'Nothing was copied from Lumen',
+    body: 'You already have data in Lumen inside Tuturuuu, and the two can’t be joined. Both stay as they are.',
+  },
+  ok: 'OK',
+  done: (copied) => ({
+    title: 'Your Lumen data is now in Tuturuuu',
+    body: lines([
+      `Copied and checked: projects ${n(copied.projects, 'en')}, records ${n(copied.records, 'en')}, chats ${n(copied.chats, 'en')}, files ${n(copied.files, 'en')}.`,
+      'To do: enter your AI keys again, and connect programs such as Claude or Codex again. Until then, they still use the old Lumen. Autopilot is paused in every project.',
+      copied.recordings > 0 &&
+        `Voice recordings stay in Lumen: ${n(copied.recordings, 'en')}.`,
+      copied.lost > 0 &&
+        `Projects whose data was already missing in Lumen: ${n(copied.lost, 'en')}.`,
+      copied.originals > 0 &&
+        `Original files that were already missing or changed in Lumen: ${n(copied.originals, 'en')}.`,
+      copied.unknown > 0 &&
+        `Items in Lumen’s folder that Tuturuuu doesn’t know, not copied: ${n(copied.unknown, 'en')}.`,
+      'Your data is still in Lumen too, and opens there as before. What you add here doesn’t appear there. The copy takes its own space and isn’t encrypted by Tuturuuu.',
+    ]),
+  }),
+};
+
+const KHONG = 'Chưa có gì được sao chép, và dữ liệu của bạn trong Lumen vẫn như cũ.';
+const vi: Text = {
+  copying: {
+    title: 'Đang sao chép dữ liệu từ Lumen…',
+    body: 'Việc này có thể mất vài phút. Dữ liệu của bạn trong Lumen vẫn được giữ nguyên.',
+  },
+  cancel: 'Hủy',
+  failures: {
+    missing: {
+      title: 'Không còn thấy dữ liệu của Lumen',
+      body: 'Chưa có gì được sao chép.',
+    },
+    open: {
+      title: 'Lumen vẫn đang mở',
+      body: `${KHONG} Hãy thoát Lumen rồi thử lại. Nếu Lumen không mở, hãy mở một lần rồi thoát.`,
+    },
+    'too-old': {
+      title: 'Dữ liệu này thuộc phiên bản Lumen cũ hơn',
+      body: `${KHONG} Hãy cập nhật Lumen và mở một lần. Sau đó thoát Lumen rồi thử lại.`,
+    },
+    'too-new': {
+      title: 'Dữ liệu này thuộc phiên bản Lumen mới hơn',
+      body: `${KHONG} Hãy cập nhật Tuturuuu rồi thử lại.`,
+    },
+    full: {
+      title: 'Không đủ dung lượng trống',
+      body: `${KHONG} Hãy giải phóng dung lượng ổ đĩa rồi thử lại.`,
+    },
+    changed: {
+      title: 'Dữ liệu của Lumen đã thay đổi trong lúc sao chép',
+      body: `${KHONG} Hãy thoát Lumen và các chương trình đã kết nối với Lumen rồi thử lại.`,
+    },
+    damaged: {
+      title: 'Không đọc được toàn bộ dữ liệu của Lumen',
+      body: `${KHONG} Có vẻ một phần dữ liệu đã hỏng. Bạn có thể dùng tiếp trong Lumen.`,
+    },
+    unusual: {
+      title: 'Thư mục của Lumen khác với dự kiến',
+      body: `${KHONG} Trong thư mục có liên kết tới nơi khác. Bạn có thể dùng tiếp trong Lumen.`,
+    },
+    cancelled: { title: 'Bạn đã hủy việc sao chép', body: KHONG },
+    failed: {
+      title: 'Không sao chép được',
+      body: `${KHONG} Bạn có thể thử lại hoặc dùng tiếp trong Lumen.`,
+    },
+  },
+  offer: {
+    title: 'Sao chép dữ liệu của bạn từ Lumen?',
+    body: 'Trên máy Mac này có dữ liệu của Lumen. Tuturuuu có thể sao chép các dự án, bản ghi, cuộc trò chuyện và tệp của bạn. Hãy thoát Lumen trước. Dữ liệu của bạn trong Lumen vẫn được giữ nguyên, và bạn vẫn mở được ở đó.',
+  },
+  later: 'Để sau',
+  copy: 'Sao chép',
+  hasOwn: {
+    title: 'Chưa có gì được sao chép từ Lumen',
+    body: 'Bạn đã có dữ liệu trong Lumen bên trong Tuturuuu, và không thể gộp hai phần này. Cả hai vẫn được giữ nguyên.',
+  },
+  ok: 'OK',
+  done: (copied) => ({
+    title: 'Dữ liệu Lumen của bạn đã có trong Tuturuuu',
+    body: lines([
+      `Đã sao chép và kiểm tra: ${n(copied.projects, 'vi')} dự án, ${n(copied.records, 'vi')} bản ghi, ${n(copied.chats, 'vi')} cuộc trò chuyện, ${n(copied.files, 'vi')} tệp.`,
+      'Việc cần làm: nhập lại khóa AI, và kết nối lại các chương trình như Claude hoặc Codex. Trước khi bạn làm vậy, chúng vẫn dùng Lumen cũ. Autopilot đang tạm dừng trong mọi dự án.',
+      copied.recordings > 0 &&
+        `Bản ghi âm vẫn ở trong Lumen: ${n(copied.recordings, 'vi')}.`,
+      copied.lost > 0 &&
+        `Dự án đã mất dữ liệu từ trước trong Lumen: ${n(copied.lost, 'vi')}.`,
+      copied.originals > 0 &&
+        `Tệp gốc đã mất hoặc bị thay đổi từ trước trong Lumen: ${n(copied.originals, 'vi')}.`,
+      copied.unknown > 0 &&
+        `Mục trong thư mục của Lumen mà Tuturuuu không nhận ra, chưa được sao chép: ${n(copied.unknown, 'vi')}.`,
+      'Dữ liệu của bạn vẫn còn trong Lumen và vẫn mở được ở đó như trước. Những gì bạn thêm ở đây sẽ không có ở đó. Bản sao chiếm dung lượng riêng và không được Tuturuuu mã hóa.',
+    ]),
+  }),
+};
+
+const n = (count: number, language: Language) =>
+  count.toLocaleString(language);
+const textOf = (language: Language) => (language === 'vi' ? vi : en);
+
+/** What the page says while the copy is made. */
+export const copyingWords = (language: Language) => ({
+  ...textOf(language).copying,
+  button: textOf(language).cancel,
+});
+export const failureWords = (language: Language, why: CopyFailure): Words =>
+  textOf(language).failures[why];
+
+/** The first button always stays. */
+export function offer(language: Language): Question {
+  const { offer: words, later, copy } = textOf(language);
+  return { message: words.title, detail: words.body, buttons: [later, copy] };
+}
+export function hasOwn(language: Language): Question {
+  const { hasOwn: words, ok } = textOf(language);
+  return { message: words.title, detail: words.body, buttons: [ok] };
+}
+export function summary(language: Language, copied: Copied): Question {
+  const { done, ok } = textOf(language);
+  const { title, body } = done(copied);
+  return { message: title, detail: body, buttons: [ok] };
+}

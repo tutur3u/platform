@@ -1,9 +1,11 @@
 import { DATA_NAME } from '../config.ts';
+import type { CopyFailure } from '../takeover/copy.ts';
+import { copyingWords, failureWords } from '../takeover/text.ts';
 import type { Question } from './lumen.ts';
 
 export type Language = 'en' | 'vi';
 /** Why Lumen is not showing. Fixed codes: no path, link or text of a person. */
-export type Failure =
+type OwnFailure =
   /** Not a fault: the person's data is still in the separate Lumen app. */
   | 'apart'
   | 'refused'
@@ -12,6 +14,7 @@ export type Failure =
   | 'no-database'
   | 'stopped'
   | 'page';
+export type Failure = OwnFailure | `copy-${CopyFailure}`;
 /** Lumen may keep nothing here, so it offers samples in a passing folder. */
 export const isSamplesOnly = (failure: Failure | null): boolean =>
   failure === 'refused' || failure === 'unprotected';
@@ -21,7 +24,7 @@ type Words = { title: string; body: string };
 const DATA = `~/Library/Application Support/${DATA_NAME}/Lumen/data`;
 type Text = {
   starting: Words;
-  failures: Record<Failure, Words>;
+  failures: Record<OwnFailure, Words>;
   again: string;
   samples: string;
   empty: string;
@@ -184,17 +187,27 @@ export function question(
   return { message: title, detail: body, buttons: [text.back, text.leave] };
 }
 
+function wordsFor(language: Language, failure: Failure): Words {
+  if (!failure.startsWith('copy-'))
+    return textOf(language).failures[failure as OwnFailure];
+  return failureWords(language, failure.slice(5) as CopyFailure);
+}
+
 /** A page without any script or request; its preload hears the button. */
 export function messagePage(
   language: Language,
   failure: Failure | null,
-  colour: string
+  colour: string,
+  isCopying = false
 ): string {
   const text = textOf(language);
-  const { title, body } = failure ? text.failures[failure] : text.starting;
+  const copying = isCopying && !failure ? copyingWords(language) : null;
+  const { title, body } =
+    copying ?? (failure ? wordsFor(language, failure) : text.starting);
   const other = failure === 'apart' ? text.empty : text.again;
   const label = isSamplesOnly(failure) ? text.samples : other;
-  const button = failure ? `<button>${label}</button>` : '';
+  const does = copying ? copying.button : failure && label;
+  const button = does ? `<button>${does}</button>` : '';
   const paragraphs = body.split('\n').map((part) => `<p>${part}</p>`);
   const page = /^#[0-9a-f]{6}$/i.test(colour) ? colour : '#ffffff';
   const html = `<!doctype html>

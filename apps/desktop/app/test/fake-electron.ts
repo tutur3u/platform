@@ -301,6 +301,12 @@ export const shell = {
     return '';
   },
 };
+/** Only the packed app makes a copy in a process of its own. */
+export const utilityProcess = {
+  fork() {
+    throw new Error('No test starts one');
+  },
+};
 /** What the start of the app has set up, in order. */
 export const started = {
   name: '',

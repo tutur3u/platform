@@ -1,0 +1,220 @@
+import { chmodSync, rmSync } from 'node:fs';
+import { isAbsolute } from 'node:path';
+import Database from 'better-sqlite3-multiple-ciphers';
+import { at, insideOf } from './files.ts';
+
+type Db = Database.Database;
+type Row = Record<string, unknown>;
+
+/** The data format of public Lumen since 0.6.1. */
+export const OLDEST_FORMAT = 23;
+/** The engine in this app opens nothing newer. Both change together. */
+export const NEWEST_FORMAT = 23;
+
+export type Counts = { records: number; chats: number };
+export type PathChange = { id: string; path: string };
+export type Settled = Counts & {
+  /** Checksums of the original files that the records come from. */
+  originals: string[];
+  /** Every project in Lumen's list but the first. */
+  projects: string[];
+  paths: PathChange[];
+};
+
+/** Autopilot. Lumen takes a missing row for "on". */
+const RUNNING = 'setting.mind.running';
+
+class FormatError extends Error {
+  readonly code: 'too-old' | 'too-new' | 'SQLITE_CORRUPT';
+  constructor(code: FormatError['code']) {
+    super(code);
+    this.code = code;
+  }
+}
+
+const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`;
+const hasTable = (db: Db, name: string) =>
+  db
+    .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
+    .get(name) !== undefined;
+const count = (db: Db, table: string, where = '') =>
+  hasTable(db, table)
+    ? (db
+        .prepare(`SELECT count(*) FROM ${quoted(table)} ${where}`)
+        .pluck()
+        .get() as number)
+    : 0;
+
+/**
+ * Paths into the old folder lead to the same file in the new one. Folders and
+ * zips of the person elsewhere stay where they are.
+ */
+function changePaths(db: Db, from: string, place: string): PathChange[] {
+  if (!hasTable(db, 'mind_sources')) return [];
+  const rows = db
+    .prepare('SELECT id, path FROM mind_sources ORDER BY rowid')
+    .all() as PathChange[];
+  const change = db.prepare('UPDATE mind_sources SET path = ? WHERE id = ?');
+  return rows.flatMap(({ id, path }) => {
+    const way = isAbsolute(path) ? insideOf(from, path) : undefined;
+    if (way === undefined) return [];
+    change.run(place + way, id);
+    return [{ id, path: place + way }];
+  });
+}
+
+/**
+ * Opens a copied database, which is the first time that anything opens it. It
+ * takes in what lies beside it, checks it, pauses Autopilot and leaves one file.
+ */
+export function settleDatabase(
+  path: string,
+  { from, place }: { from: string; place: string }
+): Settled {
+  const db = new Database(path, { fileMustExist: true });
+  let settled: Settled;
+  try {
+    const format = db.pragma('user_version', { simple: true }) as number;
+    if (format > NEWEST_FORMAT) throw new FormatError('too-new');
+    if (format < OLDEST_FORMAT) throw new FormatError('too-old');
+    if (db.pragma('integrity_check', { simple: true }) !== 'ok')
+      throw new FormatError('SQLITE_CORRUPT');
+    db.pragma('synchronous = FULL');
+    settled = db.transaction(() => {
+      // An UPDATE where it can be, so that the row keeps its place.
+      db.prepare(
+        `INSERT INTO meta (key, value) VALUES (?, 'false')
+         ON CONFLICT (key) DO UPDATE SET value = excluded.value`
+      ).run(RUNNING);
+      return {
+        records: count(db, 'records', 'WHERE deleted = 0'),
+        chats: count(db, 'chat_threads'),
+        originals: hasTable(db, 'raw_blobs')
+          ? (db.prepare('SELECT hash FROM raw_blobs').pluck().all() as string[])
+          : [],
+        projects: hasTable(db, 'local_projects')
+          ? (db
+              .prepare(
+                'SELECT id FROM local_projects ORDER BY rowid LIMIT -1 OFFSET 1'
+              )
+              .pluck()
+              .all() as string[])
+          : [],
+        paths: changePaths(db, from, place),
+      };
+    })();
+    db.pragma('wal_checkpoint(TRUNCATE)');
+  } finally {
+    db.close();
+  }
+  if (at(`${path}-wal`)?.size || at(`${path}-journal`))
+    throw new Error('The copy was not taken in as a whole');
+  for (const end of ['-wal', '-shm']) rmSync(path + end, { force: true });
+  chmodSync(path, 0o600);
+  return settled;
+}
+
+function same(a: unknown, b: unknown): boolean {
+  if (Buffer.isBuffer(a) && Buffer.isBuffer(b)) return a.equals(b);
+  // Whole numbers come as bigint, so 1 and 1.0 are not the same.
+  return Object.is(a, b);
+}
+
+function sameRow(a: Row, b: Row): boolean {
+  const names = Object.keys(a);
+  return (
+    names.length === Object.keys(b).length &&
+    names.every((name) => same(a[name], b[name]))
+  );
+}
+
+type Part = { type: string; name: string; sql: string | null };
+const partsOf = (db: Db) =>
+  db
+    .prepare('SELECT type, name, sql FROM sqlite_master ORDER BY type, name')
+    .all() as Part[];
+
+/**
+ * Whether the copy holds every row of the original, and no other. Autopilot and
+ * the paths in `changes` are the only differences allowed. `original` is a copy
+ * for this comparison alone, because opening a database can change it.
+ */
+export function compareDatabases(
+  original: string,
+  copy: string,
+  changes: readonly PathChange[]
+): boolean {
+  const old = new Database(original, { fileMustExist: true });
+  const now = new Database(copy, { fileMustExist: true });
+  try {
+    // Opened for reading only, it would leave two files beside itself.
+    now.pragma('query_only = ON');
+    for (const db of [old, now]) db.defaultSafeIntegers(true);
+    const format = (db: Db) => db.pragma('user_version', { simple: true });
+    if (format(old) !== format(now)) return false;
+    const [before, after] = [partsOf(old), partsOf(now)];
+    if (JSON.stringify(before) !== JSON.stringify(after)) return false;
+    const paths = new Map(changes.map(({ id, path }) => [id, path]));
+    return before
+      .filter(
+        // The tables behind a virtual one hold its rows, and are looked at.
+        ({ type, sql }) =>
+          type === 'table' && !/^\s*CREATE\s+VIRTUAL\b/i.test(sql ?? '')
+      )
+      .every(({ name }) => {
+        // Read by the same key in both, so nothing has to be held in memory.
+        const key = name === 'meta' ? 'ORDER BY key' : '';
+        const rows = (db: Db) =>
+          db
+            .prepare(`SELECT * FROM ${quoted(name)} ${key}`)
+            .iterate() as IterableIterator<Row>;
+        const wanted = (row: Row): Row =>
+          name === 'mind_sources' && paths.has(row.id as string)
+            ? { ...row, path: paths.get(row.id as string) }
+            : row;
+        return sameRows(rows(old), rows(now), wanted, name === 'meta');
+      });
+  } finally {
+    now.close();
+    old.close();
+  }
+}
+
+function sameRows(
+  old: IterableIterator<Row>,
+  now: IterableIterator<Row>,
+  wanted: (row: Row) => Row,
+  isMeta: boolean
+): boolean {
+  const next = (rows: IterableIterator<Row>) => {
+    let row = rows.next();
+    while (isMeta && !row.done && row.value.key === RUNNING) row = rows.next();
+    return row;
+  };
+  try {
+    for (;;) {
+      const [a, b] = [next(old), next(now)];
+      if (a.done || b.done) return a.done === b.done;
+      if (!sameRow(wanted(a.value), b.value)) return false;
+    }
+  } finally {
+    old.return?.();
+    now.return?.();
+  }
+}
+
+/** What only a person puts in. Lists of Lumen's own are in every new folder. */
+const OF_A_PERSON = [
+  ...['records', 'chat_threads', 'chat_turns', 'studio_chats'],
+  ...['mind_sources', 'raw_inputs'],
+];
+
+/** Whether a database holds nothing of a person. The path names a copy of it. */
+export function isUnused(path: string): boolean {
+  const db = new Database(path, { fileMustExist: true });
+  try {
+    return OF_A_PERSON.every((table) => count(db, table) === 0);
+  } finally {
+    db.close();
+  }
+}

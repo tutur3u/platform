@@ -1,9 +1,11 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { WebContentsView } from 'electron';
+import type { Takeover } from '../takeover/takeover.ts';
 import {
   DATABASE_MISSING,
   type Engine,
+  endLeftOver,
   startEngine,
   throwAway,
 } from './engine.ts';
@@ -40,6 +42,8 @@ export type LumenHost = {
   askNow(question: Question): number;
   /** State or `busy` changed. */
   changed(): void;
+  /** Brings the data of the separate Lumen here. Null where that isn't meant. */
+  takeover?: Takeover | null;
 };
 
 export type Lumen = {
@@ -99,6 +103,8 @@ export function createLumen(host: LumenHost): Lumen {
   let ending: Promise<unknown> = Promise.resolve();
   let look: NodeJS.Timeout | null = null;
   let check: { at: number; answer: Promise<string | null> } | null = null;
+  /** The copy of the separate Lumen's data that is being made. */
+  let copying: AbortController | null = null;
   /** Inside Lumen's folder, so nothing of it is ever anywhere else. */
   const passingFolder = join(host.folder, 'samples-only');
   /** The person has read that the data of the separate Lumen stays there. */
@@ -131,6 +137,11 @@ export function createLumen(host: LumenHost): Lumen {
     ending = Promise.allSettled([ending, work]);
   };
 
+  const showMessage = () =>
+    shown?.showMessage(
+      messagePage(host.language, error, colour, copying !== null)
+    );
+
   const become = (next: LumenState, why: Failure | null = null) => {
     arriving = false;
     state = next;
@@ -140,8 +151,7 @@ export function createLumen(host: LumenHost): Lumen {
       if (look) clearInterval(look);
       look = null;
     }
-    if (next === 'starting' || next === 'failed')
-      shown?.showMessage(messagePage(host.language, why, colour));
+    if (next === 'starting' || next === 'failed') showMessage();
     host.changed();
   };
 
@@ -149,8 +159,15 @@ export function createLumen(host: LumenHost): Lumen {
     if (state !== 'starting' && state !== 'open') return;
     const last = engine;
     engine = null;
-    become('failed', why);
-    finish(last?.stop());
+    copying?.abort();
+    const { takeover } = host;
+    if (!takeover?.isPlaced) {
+      become('failed', why);
+      return finish(last?.stop());
+    }
+    // Lumen did not open with the copy, so what was there before comes back.
+    become('failed', 'copy-failed');
+    finish(Promise.resolve(last?.stop()).then(() => takeover.recover()));
   };
 
   /**
@@ -178,6 +195,24 @@ export function createLumen(host: LumenHost): Lumen {
     look.unref();
   };
 
+  /** False: Lumen doesn't open now. */
+  const takeOver = async (takeover: Takeover): Promise<boolean> => {
+    const mine = new AbortController();
+    endLeftOver(join(host.folder, 'data'), host.engine);
+    const why = await takeover
+      .prepare(mine.signal, () => {
+        if (state !== 'starting') return mine.abort();
+        copying = mine;
+        showMessage();
+      })
+      .catch(() => 'failed' as const);
+    copying = null;
+    if (state !== 'starting') return false;
+    if (why) become('failed', `copy-${why}`);
+    else showMessage();
+    return why === null;
+  };
+
   const start = async (passing: boolean, before: Promise<void> | null) => {
     if (shown?.passing !== passing) {
       finish(shown?.close());
@@ -191,6 +226,7 @@ export function createLumen(host: LumenHost): Lumen {
         },
         openLink: host.openLink,
         again() {
+          if (copying) return copying.abort();
           if (error === 'apart') mayStartEmpty = true;
           void begin(isSamplesOnly(error));
         },
@@ -206,6 +242,7 @@ export function createLumen(host: LumenHost): Lumen {
     const refused = passing ? null : await refusal();
     if (state !== 'starting') return;
     if (refused) return become('failed', refused);
+    if (!passing && host.takeover && !(await takeOver(host.takeover))) return;
     if (!passing && isApart()) return become('failed', 'apart');
     let mine: Engine;
     try {
@@ -236,12 +273,19 @@ export function createLumen(host: LumenHost): Lumen {
     const late = passing ? null : await refusal();
     if (engine !== mine) return;
     if (late) return fail(late);
+    let news: Question | null = null;
+    try {
+      if (!passing) news = host.takeover?.opened() ?? null;
+    } catch {
+      return fail('copy-failed');
+    }
     arriving = true;
     const isThere = await page.showLumen(session);
     if (engine !== mine) return;
     if (!isThere) return fail('page');
     become('open');
     watch();
+    if (news) void host.ask(news);
   };
 
   const begin = async (passing: boolean) => {
@@ -290,6 +334,7 @@ export function createLumen(host: LumenHost): Lumen {
         if (state === 'closed') return;
         const last = engine;
         engine = null;
+        copying?.abort();
         become('closing');
         finish(shown?.close());
         shown = null;
@@ -297,6 +342,8 @@ export function createLumen(host: LumenHost): Lumen {
         // A start that was under way ends its own engine.
         await opening?.catch(() => {});
         await ending;
+        // A copy that was closed before it opened is made again next time.
+        if (host.takeover?.isPlaced) host.takeover.recover();
         become('closed');
       })().finally(() => {
         closing = null;
@@ -311,7 +358,7 @@ export function createLumen(host: LumenHost): Lumen {
       colour = next;
       shown?.view.setBackgroundColor(next);
       if ((state === 'starting' && !arriving) || state === 'failed')
-        shown?.showMessage(messagePage(host.language, error, colour));
+        showMessage();
     },
   };
 }
