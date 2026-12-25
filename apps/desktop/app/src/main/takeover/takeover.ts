@@ -164,13 +164,18 @@ export class Takeover {
   }
 
   /**
-   * The separate Lumen has data that could still be copied here, but not any
-   * more once somebody has added something. Unclear counts as yes.
+   * The separate Lumen has data, and this app has had no database yet. An empty
+   * file is none. A lost database has a question of its own.
    */
   get isLeft(): boolean {
     try {
-      return findLumen(this.#host.home) !== null && this.#isFree();
+      return (
+        findLumen(this.#host.home) !== null &&
+        !hasDatabase(this.#data) &&
+        this.#isLost === false
+      );
     } catch {
+      // Rather say it once too often than begin empty without a word.
       return true;
     }
   }
@@ -228,6 +233,8 @@ export class Takeover {
     if (signal.aborted) return undefined;
     const closed = Promise.withResolvers<undefined>();
     const end = () => closed.resolve(undefined);
+    // Before the box gets the signal: closing it also gives an answer, and that
+    // one must come second.
     signal.addEventListener('abort', end, { once: true });
     try {
       return await Promise.race([ask(question, signal), closed.promise]);

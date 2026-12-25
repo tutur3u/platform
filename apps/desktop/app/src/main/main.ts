@@ -32,6 +32,7 @@ import { createRestart } from './restart.ts';
 import { hardenSession } from './session.ts';
 import { languageOf, type Strings, stringsFor } from './strings.ts';
 import { copyApart } from './takeover/apart.ts';
+import { createBring } from './takeover/bring.ts';
 import { Takeover } from './takeover/takeover.ts';
 import { FirstStart } from './this-mac/first-start.ts';
 import { refusal } from './this-mac/gate.ts';
@@ -53,8 +54,8 @@ let appWindow: AppWindow | null = null;
 let planner: { thisMac: ThisMac; notes: Notes } | null = null;
 /** Undefined until the first window. It outlives a window, never the app. */
 let lumen: Lumen | null | undefined;
-/** Null where this app must not look for a separate Lumen. */
-let takeover: Takeover | null = null;
+/** Brings its data here. Null where this app must not look for a separate Lumen. */
+let bringLumen: ReturnType<typeof createBring> | null = null;
 /** Nobody has chosen how to start. It stays so while no window is open. */
 let isChoosing = false;
 /** The app is on its way out, unless the person keeps the window. */
@@ -142,49 +143,9 @@ const refused = async () =>
       })
     : null;
 
-/** False: the person wants to stay in Lumen. */
-async function closeLumen(made: Lumen): Promise<boolean> {
-  if (made.state === 'open' && !(await made.mayClose())) return false;
-  await made.close();
-  return true;
-}
-
-let isBringing = false;
-/**
- * Brings the data of the separate Lumen here: after a click there, at the start
- * of this app, or from the menu. After a click, Lumen's page asks when it opens.
- */
-async function bringLumen(from: 'click' | 'start' | 'menu'): Promise<void> {
-  if (isBringing || !lumen || !takeover || lumen.state === 'starting') return;
-  const { isExpected } = takeover;
-  if (!isExpected && from === 'click') return;
-  isBringing = true;
-  try {
-    const wasOpen = lumen.state === 'open';
-    // Lumen's own page says what is wrong, but only to somebody who asked.
-    if (!isExpected && (await refused()) !== null) {
-      if (from === 'menu') appWindow?.openApp('lumen');
-      return;
-    }
-    if (!(await closeLumen(lumen))) return;
-    const isWanted = isExpected || (await takeover.offer(from === 'menu'));
-    if (isWanted) {
-      // Lumen may have been opened while the question was there.
-      if (!(await closeLumen(lumen))) return;
-      // They have chosen how to start, so the first page has nothing to ask.
-      firstStart().done();
-    } else if (!wasOpen) return;
-    showWindow();
-    appWindow?.openApp('lumen');
-  } catch {
-    console.warn('[takeover] The question about Lumen could not be asked');
-  } finally {
-    isBringing = false;
-  }
-}
-
 /** Whether this app has Lumen. Nothing starts before somebody opens it. */
 function prepareLumen(): Lumen | null {
+  let takeover: Takeover | null = null;
   const { isPackaged } = app;
   // Beside the archive, or in the folder the packager takes it from.
   const folder = isPackaged
@@ -230,6 +191,17 @@ function prepareLumen(): Lumen | null {
     },
     changed: () => appWindow?.lumenChanged(),
   });
+  if (takeover)
+    bringLumen = createBring({
+      lumen: made,
+      takeover,
+      refused,
+      chosen: () => firstStart().done(),
+      show() {
+        showWindow();
+        appWindow?.openApp('lumen');
+      },
+    });
   let gone = false;
   app.on('will-quit', (event) => {
     if (gone) return;
@@ -340,7 +312,7 @@ function start(): void {
             },
           },
           hasLumen: lumen !== null,
-          fromLumen: takeover && (() => void bringLumen('menu')),
+          fromLumen: bringLumen && (() => void bringLumen?.('menu')),
           isChoosing,
           restart: restart.isReady() ? restart.restart : null,
           back: () => appWindow?.back(),
@@ -356,7 +328,7 @@ function start(): void {
 
   if (launchUrl) handleProtocolUrl(launchUrl);
   else showWindow();
-  void bringLumen('start');
+  void bringLumen?.('start');
 
   const notice = createUpdateNotice({
     version: app.getVersion(),
@@ -463,7 +435,7 @@ if (app.requestSingleInstanceLock()) {
   });
   app.on('activate', () => {
     showWindow();
-    void bringLumen('click');
+    void bringLumen?.('click');
   });
   app.on('before-quit', () => {
     isEnding = true;

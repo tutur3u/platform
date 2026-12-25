@@ -11,6 +11,7 @@ import { registerHooks } from 'node:module';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import type { LumenHost, Question } from '../src/main/lumen/lumen.ts';
+import { createBring } from '../src/main/takeover/bring.ts';
 import type { Takeover } from '../src/main/takeover/takeover.ts';
 import { type FakeContents, own, seen, session } from './fake-electron.ts';
 import { aFolder, aProgram, isRunning } from './lumen-help.ts';
@@ -163,7 +164,7 @@ test(
     await soon();
     const url = decodeURIComponent(contentsOf().url);
     assert.match(url, /“Copy data from Lumen…” in the File menu/);
-    assert.match(url, /can’t copy it here any more once you’ve added something/);
+    assert.match(url, /start empty and add anything here, you can’t copy it any more/);
     assert.match(url, /<button>Start empty anyway<\/button>/);
     again();
     await becomes(lumen, 'open');
@@ -174,14 +175,7 @@ test(
   }
 );
 
-test('nobody is told so with data here, or before the other refusals', async (t) => {
-  const here = aHost(t, { takeover: aTakeoverThatWaits() });
-  mkdirSync(join(here.folder, 'data'), { recursive: true });
-  writeFileSync(join(here.folder, 'data/lumen.db'), '');
-  await here.lumen.open();
-  assert.notEqual(here.lumen.error, 'apart');
-  await here.lumen.close();
-
+test('nobody is told so before the other refusals', async (t) => {
   const refused = async () => 'arguments';
   const { lumen } = aHost(t, { takeover: aTakeoverThatWaits(), refused });
   await lumen.open();
@@ -810,6 +804,57 @@ test(
     answer.button = 1;
     assert.equal(await takeover.offer(true), true);
     await lumen.open();
+    assert.equal(lumen.state, 'open');
+    assert.equal(
+      valueIn(join(folder, 'data'), 'SELECT count(*) FROM records'),
+      3
+    );
+  }
+);
+
+test(
+  'from that page the menu leads back to it, or to the copy',
+  onAMac,
+  async (t) => {
+    const home = aHome(t);
+    aLumen(home);
+    const { takeover, folder, asked, answer } = aTakeover(home);
+    // A first start that was ended can leave an empty file.
+    mkdirSync(join(folder, 'data'));
+    writeFileSync(join(folder, 'data/lumen.db'), '');
+    const { lumen } = aHost(t, { takeover, folder });
+    let chosen = 0;
+    const shown: Promise<void>[] = [];
+    const bring = createBring({
+      lumen,
+      takeover,
+      refused: async () => null,
+      chosen: () => (chosen += 1),
+      show: () => shown.push(lumen.open()),
+    });
+    answer.button = 0;
+    // Nobody had opened Lumen, so a no opens nothing.
+    await bring('menu');
+    assert.equal(asked.length, 1);
+    assert.equal(shown.length, 0);
+    assert.equal(lumen.state, 'closed');
+    await lumen.open();
+    assert.equal(lumen.error, 'apart');
+
+    await bring('menu');
+    await Promise.all(shown);
+    assert.equal(shown.length, 1);
+    assert.equal(lumen.error, 'apart');
+    // The page comes back without a second question.
+    assert.equal(asked.length, 2);
+    assert.equal(chosen, 0);
+
+    answer.button = 1;
+    await bring('menu');
+    await Promise.all(shown);
+    assert.equal(shown.length, 2);
+    assert.equal(asked.length, 3);
+    assert.equal(chosen, 1);
     assert.equal(lumen.state, 'open');
     assert.equal(
       valueIn(join(folder, 'data'), 'SELECT count(*) FROM records'),

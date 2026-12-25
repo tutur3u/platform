@@ -18,7 +18,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3-multiple-ciphers';
 import { findHandover, findLumen } from '../src/main/takeover/find.ts';
-import { beginAnew, noDatabase } from '../src/main/takeover/text.ts';
+import { beginAnew, noDatabase, offer } from '../src/main/takeover/text.ts';
 import {
   aDatabase,
   aHome,
@@ -95,6 +95,57 @@ test(
     assert.equal(next.takeover.isPlaced, true);
   }
 );
+
+test('an empty start here is named until there is a database', onAMac, (t) => {
+  const isLeft = (fill: (data: string, folder: string) => void) => {
+    const home = aHome(t);
+    aLumen(home);
+    const { takeover, folder } = aTakeover(home);
+    const data = join(folder, 'data');
+    fill(data, folder);
+    try {
+      return takeover.isLeft;
+    } finally {
+      chmodSync(folder, 0o700);
+    }
+  };
+  assert.equal(aTakeover(aHome(t)).takeover.isLeft, false);
+  assert.equal(
+    isLeft(() => {}),
+    true
+  );
+  const put = (name: string, text: string) => (data: string) => {
+    mkdirSync(data);
+    writeFileSync(join(data, name), text);
+  };
+  assert.equal(isLeft(put('lumen.db', '')), true);
+  // Neither a lock nor a disk that takes nothing hides it.
+  const lock = JSON.stringify({ pid: process.pid, at: Date.now(), nonce: 'x' });
+  assert.equal(isLeft(put('lumen.instance.lock', lock)), true);
+  assert.equal(
+    isLeft((data, folder) => {
+      mkdirSync(data);
+      chmodSync(folder, 0o500);
+    }),
+    true
+  );
+  for (const records of [[], ['Rice']])
+    assert.equal(
+      isLeft((data) => aDatabase(data, { records }).close()),
+      false
+    );
+  // This one is lost, and has a question of its own.
+  assert.equal(isLeft(put('logs.db', 'x')), false);
+});
+
+test('the question says until when a copy is possible', () => {
+  for (const [language, says] of [
+    ['en', /File menu, but only while Lumen in Tuturuuu is still empty/],
+    ['vi', /menu Tệp, nhưng chỉ khi Lumen trong Tuturuuu còn trống/],
+  ] as const)
+    for (const isFromLumen of [false, true])
+      assert.match(offer(language, isFromLumen).detail ?? '', says);
+});
 
 test('asked for without reason, it says why', onAMac, async (t) => {
   const home = aHome(t);

@@ -97,7 +97,8 @@ const en: Text = {
     quit: 'Quit Lumen first.',
     plain:
       'Your Lumen data is not encrypted in Tuturuuu, just as in Lumen today. Anyone who can open the files of your Mac account can read it.',
-    later: 'If you choose “Not now”, you can do this later in the File menu.',
+    later:
+      'If you choose “Not now”, you can do this later in the File menu, but only while Lumen in Tuturuuu is still empty.',
   },
   later: 'Not now',
   copy: 'Copy',
@@ -208,7 +209,8 @@ const vi: Text = {
     quit: 'Hãy thoát Lumen trước.',
     plain:
       'Dữ liệu Lumen của bạn không được mã hóa trong Tuturuuu, giống như trong Lumen hiện nay. Ai mở được các tệp trong tài khoản Mac của bạn đều có thể đọc dữ liệu này.',
-    later: 'Nếu chọn “Để sau”, bạn có thể làm việc này sau trong menu Tệp.',
+    later:
+      'Nếu chọn “Để sau”, bạn có thể làm việc này sau trong menu Tệp, nhưng chỉ khi Lumen trong Tuturuuu còn trống.',
   },
   later: 'Để sau',
   copy: 'Sao chép',

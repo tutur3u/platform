@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { WebContentsView } from 'electron';
 import type { Takeover } from '../takeover/takeover.ts';
@@ -109,10 +108,7 @@ export function createLumen(host: LumenHost): Lumen {
   const passingFolder = join(host.folder, 'samples-only');
   /** The person has read what an empty start here means for that data. */
   let mayStartEmpty = false;
-  const isApart = () =>
-    !mayStartEmpty &&
-    !existsSync(join(host.folder, 'data', 'lumen.db')) &&
-    host.takeover?.isLeft === true;
+  const isApart = () => !mayStartEmpty && host.takeover?.isLeft === true;
 
   /** Why Lumen may keep no data now. Null only after a clear yes. */
   const reason = async (age = -1): Promise<string | null> => {
