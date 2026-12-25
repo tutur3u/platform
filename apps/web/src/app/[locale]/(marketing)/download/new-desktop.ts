@@ -10,6 +10,7 @@ export type NewDesktopLimit =
   | 'beta'
   | 'sign_in'
   | 'lumen_cloud'
+  | 'lumen_copy'
   | 'lumen_data'
   | 'lumen_keep'
   | 'lumen_link'
@@ -48,23 +49,30 @@ export type NewestPackage = Pick<NewDesktopPackage, 'limits'> & {
   newest: true;
   // The first public version each limit no longer applies to.
   solvedIn?: Readonly<Partial<Record<NewDesktopLimit, string>>>;
+  // The first public version a limit applies to.
+  since?: Readonly<Partial<Record<NewDesktopLimit, string>>>;
 };
 
-/** The limits that still apply to a version. */
+/** The limits that apply to a version. */
 export const limitsOf = (
-  { limits, solvedIn = {} }: Omit<NewestPackage, 'newest'>,
+  { limits, solvedIn = {}, since = {} }: Omit<NewestPackage, 'newest'>,
   version: string
-) =>
-  limits.filter((limit) => {
-    const solved = solvedIn[limit];
-    return (
-      !solved || version.localeCompare(solved, 'en', { numeric: true }) < 0
-    );
-  });
+) => {
+  const reached = (first?: string) =>
+    first !== undefined &&
+    version.localeCompare(first, 'en', { numeric: true }) >= 0;
+  return limits.filter(
+    (limit) =>
+      !reached(solvedIn[limit]) && (!since[limit] || reached(since[limit]))
+  );
+};
 
 export type NewDesktops = Readonly<
   Record<NewDesktopSystem, NewDesktopPackage | null>
 >;
+
+/** The first public version that can copy data from the separate Lumen app. */
+export const LUMEN_COPY_SINCE = '1.0.3';
 
 /**
  * The switch for each system. `null` keeps its download as it is. A package
@@ -84,9 +92,11 @@ export const NEW_DESKTOP: Readonly<
       'lumen_data',
       'lumen_link',
       'lumen_keep',
+      'lumen_copy',
       'lumen_cloud',
     ],
-    solvedIn: { lumen_link: '1.0.1' },
+    solvedIn: { lumen_link: '1.0.1', lumen_keep: LUMEN_COPY_SINCE },
+    since: { lumen_copy: LUMEN_COPY_SINCE },
   },
   macosIntel: {
     newest: true,

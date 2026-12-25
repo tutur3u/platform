@@ -345,7 +345,15 @@ export function buildDownloadOptions(
       otherwise,
       goodToKnow: [
         // Both Mac apps have the same file name.
-        ...(onMac ? [t('new_desktop.replaces')] : []),
+        ...(onMac
+          ? [
+              t(
+                item.limits.includes('lumen_copy')
+                  ? 'new_desktop.replaces_older'
+                  : 'new_desktop.replaces'
+              ),
+            ]
+          : []),
         ...(item.limits.includes('lumen_data')
           ? [t('new_desktop.lumen_data')]
           : []),
@@ -354,6 +362,9 @@ export function buildDownloadOptions(
           : []),
         ...(item.limits.includes('lumen_keep')
           ? [t('new_desktop.lumen_keep')]
+          : []),
+        ...(item.limits.includes('lumen_copy')
+          ? [t('new_desktop.lumen_copy')]
           : []),
         ...(item.limits.includes('lumen_cloud')
           ? [t('new_desktop.lumen_cloud')]

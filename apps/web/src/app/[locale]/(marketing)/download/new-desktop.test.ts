@@ -9,6 +9,8 @@ import { buildDownloadOptions, type Visitor } from './build-download-options';
 import { downloadCopy, messages } from './copy';
 import { LUMEN_RELEASES_URL } from './lumen';
 import {
+  LUMEN_COPY_SINCE,
+  limitsOf,
   NEW_DESKTOP,
   type NewDesktopPackage,
   type NewDesktops,
@@ -238,6 +240,8 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
         copy.new_desktop.good_to_know,
         copy.new_desktop.no_account,
         copy.new_desktop.replaces,
+        copy.new_desktop.replaces_older,
+        copy.new_desktop.lumen_copy,
         copy.new_desktop.sign_in_or_intel,
         copy.new_desktop.lumen_data,
         copy.new_desktop.lumen_link,
@@ -379,10 +383,11 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
   it.each([
     [
       'macos',
-      'arm64',
+      '1.0.0',
       [
         'lumen_tar',
         'no_account',
+        'replaces',
         'lumen_data',
         'lumen_link',
         'lumen_keep',
@@ -390,27 +395,67 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
       ],
     ],
     [
-      'macosIntel',
-      'x64',
-      ['lumen_tar', 'no_account', 'lumen_data', 'lumen_link', 'lumen_cloud'],
+      'macos',
+      '1.0.1',
+      [
+        'lumen_tar',
+        'no_account',
+        'replaces',
+        'lumen_data',
+        'lumen_keep',
+        'lumen_cloud',
+      ],
     ],
-    ['windows', 'x64', ['lumen_samples', 'no_account']],
-    ['linux', 'x64', ['lumen_samples', 'no_account', 'password_store']],
+    [
+      'macos',
+      LUMEN_COPY_SINCE,
+      [
+        'lumen_tar',
+        'no_account',
+        'replaces_older',
+        'lumen_data',
+        'lumen_copy',
+        'lumen_cloud',
+      ],
+    ],
+    [
+      'macosIntel',
+      LUMEN_COPY_SINCE,
+      [
+        'lumen_tar',
+        'no_account',
+        'replaces',
+        'lumen_data',
+        'lumen_link',
+        'lumen_cloud',
+      ],
+    ],
+    ['windows', LUMEN_COPY_SINCE, ['lumen_samples', 'no_account']],
+    [
+      'linux',
+      LUMEN_COPY_SINCE,
+      ['lumen_samples', 'no_account', 'password_store'],
+    ],
   ] as const)(
-    'says for %s only what is true there',
-    (system, architecture, expected) => {
+    'says for %s %s only what is true there',
+    (system, version, expected) => {
       const detected = system === 'macosIntel' ? 'macos' : system;
-      const limits = NEW_DESKTOP[system]?.limits ?? [];
-      apps = { ...apps, [system]: { ...packages[detected], limits } };
+      const architecture = system === 'macos' ? 'arm64' : 'x64';
+      const item = NEW_DESKTOP[system];
+      const limits = item ? limitsOf(item, version) : [];
+      apps = { ...apps, [system]: { ...packages[detected], version, limits } };
       const html = page({ detected, architecture }, locale);
       const said = (
         [
           'lumen_tar',
           'lumen_samples',
           'no_account',
+          'replaces',
+          'replaces_older',
           'lumen_data',
           'lumen_link',
           'lumen_keep',
+          'lumen_copy',
           'lumen_cloud',
           'password_store',
         ] as const
