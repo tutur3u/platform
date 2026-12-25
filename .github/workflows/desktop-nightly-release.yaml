@@ -26,7 +26,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-nightly-release
+  # Not the group of the version before it, so that both can be signed at once.
+  group: desktop-nightly-release-without-copy
   cancel-in-progress: false
 
 jobs:
