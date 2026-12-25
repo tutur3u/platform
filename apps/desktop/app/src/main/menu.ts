@@ -2,7 +2,8 @@ import type { MenuItemConstructorOptions } from 'electron';
 import { BAR_APPS, type BarItem } from './app-bar.ts';
 import { channelOf, PRODUCT_NAME } from './config.ts';
 import { ENGINE_VERSION } from './lumen/engine-version.ts';
-import type { Strings } from './strings.ts';
+import { inVietnamese } from './menu-text.ts';
+import { type Strings, stringsFor } from './strings.ts';
 import type { Desk } from './this-mac/desk.ts';
 import type { MessageText } from './this-mac/message-text.ts';
 
@@ -106,7 +107,7 @@ export function menuTemplate(
   isMac = process.platform === 'darwin'
 ): MenuItemConstructorOptions[] {
   const enabled = !actions.isChoosing;
-  return [
+  const menus: MenuItemConstructorOptions[] = [
     // Only macOS has a menu for the app itself.
     ...(isMac ? [appMenu(text, actions)] : []),
     fileMenu(t, actions, isMac),
@@ -163,4 +164,7 @@ export function menuTemplate(
     },
     { role: 'windowMenu' },
   ];
+  // Electron names its own items in English only.
+  const isVietnamese = text === stringsFor('vi');
+  return isMac && isVietnamese ? inVietnamese(menus) : menus;
 }
