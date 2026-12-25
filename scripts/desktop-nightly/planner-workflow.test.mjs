@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
+import { OLD_VERSION } from './old-app.mjs';
+import { updateFeed } from './release-files.mjs';
 
 const read = (path) =>
   readFile(new URL(`../../${path}`, import.meta.url), 'utf8');
@@ -161,4 +163,40 @@ test('the app without the copy is checked by hand, read-only and without credent
   assert.doesNotMatch(script, /inherit|process\.std(?:out|err)/u);
   for (const [call] of script.matchAll(/execFileSync\([^;]+;/gu))
     assert.match(call, /\.\.\.LIMITS,[^;]*stdio: 'pipe'/u);
+});
+
+test('the public app updates itself with a sum that is written here', async () => {
+  const check = await read('.github/workflows/desktop-public-update.yaml');
+  const on = check.split('\non:\n')[1].split('\npermissions:')[0];
+  assert.deepEqual(on.match(/^ {2}\w+/gmu), ['  workflow_dispatch']);
+  assert.match(check, /^permissions:\n {2}contents: read\n\n/mu);
+  assert.equal(check.match(/permissions:/gu).length, 1);
+  assert.doesNotMatch(check, /secrets\.|vars\.|environment:|cache: (?!false)/u);
+  assert.deepEqual(check.match(/^ {4}runs-on: .+$/gmu), [
+    '    runs-on: macos-latest',
+  ]);
+  assert.match(check, /github\.repository == 'tutur3u\/platform'/u);
+  assert.match(check, /github\.ref == 'refs\/heads\/main'/u);
+  assert.equal(
+    check.split('persist-credentials: false').length,
+    check.split('actions/checkout@').length
+  );
+  for (const [command] of check.matchAll(/^ +run: .+\n(?: {10}.*\n)*/gmu))
+    assert.doesNotMatch(command, /\$\{\{/u);
+  for (const [, reference] of check.matchAll(/uses: (\S+)/gu))
+    assert.match(reference, /^actions\/[\w-]+@[0-9a-f]{40}$/u);
+  assert.match(check, /^ +path: .+\/update\/shown\/$/mu);
+  assert.match(check, /^ +run: node .+\/update-check\.mjs .+ public$/mu);
+  // The sum is compared before anything opens the file.
+  assert.match(check, /^ {6}OLD_SHA256: [0-9a-f]{64}$/mu);
+  const [, asked] = check.match(/^ +(https:\/\/\S+)$/mu);
+  const sum = check.indexOf('echo "$OLD_SHA256  ');
+  assert.ok(sum > check.indexOf(asked));
+  assert.ok(sum < check.indexOf('node scripts/desktop-nightly/update-check'));
+  const script = await read('scripts/desktop-nightly/update-check.mjs');
+  const [, older] = script.match(/^const PUBLIC = \{ version: '([\d.]+)'/mu);
+  const feed = updateFeed(older, '', { sha256: 'a'.repeat(64), size: 1 });
+  assert.equal(asked, feed.releases[0].updateTo.url);
+  // The release workflow signs another number for its test, never this one.
+  assert.notEqual(older, OLD_VERSION);
 });

@@ -54,11 +54,32 @@ export async function addRecord(session, project = undefined) {
   });
   return { list: added.value?.id ? list : null, code: codeOf(added) };
 }
-export async function hasRecord(session, list) {
-  const { value } = await call(session, 'GET', `collections/${list}/records`);
+export async function hasRecord(session, list, project = undefined) {
+  const path = `collections/${list}/records`;
+  const { value } = await call(
+    session,
+    'GET',
+    path,
+    undefined,
+    undefined,
+    project
+  );
   return (
     value?.records?.length === 1 && value.records[0].data?.title === RECORD
   );
+}
+
+/** Another project, which has a folder and a database of its own. */
+export async function addProject(session) {
+  const made = await call(session, 'POST', 'workspaces', {
+    name: 'Shop',
+    project: 'Storeroom',
+  });
+  return { project: made.value?.id ?? null, code: codeOf(made) };
+}
+export async function versionOf(session) {
+  const { value } = await call(session, 'GET', 'meta');
+  return value?.version;
 }
 
 /**

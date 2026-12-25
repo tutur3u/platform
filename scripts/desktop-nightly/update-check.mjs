@@ -1,6 +1,7 @@
-// Usage: update-check.mjs OLD_ZIP OLD_SHA256 NEW_SHA256 NEW_FOLDER, on a hosted
-// Mac only. Installs the older signed app, uses it as a person does, and lets
-// it update itself from the public address: once by quitting, once with
+// Usage: update-check.mjs OLD_ZIP OLD_SHA256 NEW_SHA256 NEW_FOLDER [public], on
+// a hosted Mac only. With "public" the older app is the one that people have,
+// otherwise the one from old-app.mjs. Installs it, uses it as a person does, and
+// lets it update itself from the public address: once by quitting, once with
 // "Restart Now". Both sums come from the runs that were allowed. Every entry is
 // made up. The log is public: it gets the short name of each check, PASS or
 // FAIL, and for some a number or a fixed word. NEW_FOLDER/shown keeps pictures.
@@ -27,6 +28,7 @@ import {
   VERSION,
 } from './app-info.mjs';
 import {
+  addProject,
   addRecord,
   call,
   hasRecord,
@@ -34,6 +36,7 @@ import {
   longAnswer,
   readKey,
   saveKey,
+  versionOf,
 } from './lumen-use.mjs';
 import { OLD_VERSION } from './old-app.mjs';
 import { assertFeed } from './public-download.mjs';
@@ -47,7 +50,7 @@ if (
   process.platform !== 'darwin'
 )
   throw new Error('This check changes the login keychain: hosted Macs only');
-const [oldZip, oldSum, newSum, target] = process.argv.slice(2);
+const [oldZip, oldSum, newSum, target, kind] = process.argv.slice(2);
 if (!target) throw new Error('A zip, two sums and a new folder are needed');
 process.umask(0o077);
 
@@ -64,6 +67,17 @@ const lumenData = join(support, 'Lumen/data');
 const PASSWORD = 'made-up';
 const KEY = `sk-made-up-${randomUUID()}`;
 const TASK = 'Buy rice';
+/** Lumen's engine in the app of this checkout. */
+const ENGINE = JSON.parse(
+  readFileSync(
+    join(import.meta.dirname, '../../apps/desktop/app/packaging/engine.json'),
+    'utf8'
+  )
+).version;
+/** The public version that people have, with the engine in it. */
+const PUBLIC = { version: '1.0.0', engine: '0.7.0' };
+const older =
+  kind === 'public' ? PUBLIC : { version: OLD_VERSION, engine: ENGINE };
 const LUMEN = '^(Explorer|Datasets|Open menu)$';
 const QUESTION = '^An update is ready$';
 const UPDATE_ITEM = [PRODUCT, 'Restart to Update'];
@@ -262,7 +276,7 @@ async function checkRule() {
 async function installOld(name) {
   rmSync(app, { force: true, recursive: true });
   run('ditto', '-x', '-k', oldZip, '/Applications');
-  assertInfo(readInfo(app), OLD_VERSION);
+  assertInfo(readInfo(app), older.version);
   await assertSignatures(app, TEAM);
   check(name, works('spctl', '--assess', '--type', 'execute', app));
 }
@@ -284,13 +298,22 @@ async function fill(started) {
   check('lumen 1', started.shows(LUMEN, 30));
   const { list, code } = await addRecord(session);
   check('record 1', list !== null, code);
+  const version = await versionOf(session);
+  check('engine 1', version === older.engine, version);
+  const { project, code: made } = await addProject(session);
+  check('project 1', project !== null, made);
+  const second = await addRecord(session, project);
+  check('project 2', second.list !== null, second.code);
+  check('project 3', await hasRecord(session, second.list, project));
+  // The first project doesn't have it, so it really is in the second one.
+  check('project 4', !(await hasRecord(session, second.list)));
   const saved = await saveKey(session, KEY);
   check('key 1', saved === '200', saved);
   check('key 2', (await keyPlace(session)) === 'keychain');
-  return list;
+  return { list, project, second: second.list };
 }
 
-async function hasAll(started, name, list) {
+async function hasAll(started, name, { list, project, second }) {
   check(`${name} version`, versionNow() === VERSION);
   // The app opens nothing of a person's after a start with anything more.
   const own = processesOf(program);
@@ -304,6 +327,14 @@ async function hasAll(started, name, list) {
   const isOwn = started.shows(LUMEN, 30);
   check(`${name} lumen`, isOwn && !started.shows('^Only samples for now$', 0));
   check(`${name} record`, await hasRecord(session, list));
+  const version = await versionOf(session);
+  check(`${name} engine version`, version === ENGINE, version);
+  const isThere = await hasRecord(session, second, project);
+  check(`${name} second project`, project !== null && isThere);
+  check(`${name} apart`, !(await hasRecord(session, second)));
+  const later = await addRecord(session);
+  const isKept = later.list !== null && (await hasRecord(session, later.list));
+  check(`${name} new record`, isKept, later.code);
   const read = await readKey(session);
   check(`${name} key`, read === '200', read);
   check(`${name} engine`, processesOf(`${engineFile} start `).length === 1);
@@ -328,36 +359,43 @@ function isAsAllowed(name) {
 const downloads = async (started) =>
   Boolean(await until(300, () => started.item(...UPDATE_ITEM) === 'plain'));
 
+/** What the older app left, before the new one opens it for the first time. */
+const kept = join(folder, 'kept');
+
 /** "Later" changes nothing, and quitting installs without a word. */
 async function byQuitting() {
   await installOld('old 1');
   await checkRule();
   const started = await Started.open();
-  const list = await fill(started);
+  const entries = await fill(started);
   check('found 1', await downloads(started));
-  check('found 2', versionNow() === OLD_VERSION);
+  check('found 2', versionNow() === older.version);
   const noted = readFileSync(join(support, 'updates'), 'utf8');
   check('found 3', noted === `${VERSION}\n`);
   check('later 1', await started.comesBack());
   picture('question');
   check('later 2', started.press('^Later$') && (await started.gone(QUESTION)));
   await sleep(3000);
-  check('later 3', started.isRunning && versionNow() === OLD_VERSION);
+  check('later 3', started.isRunning && versionNow() === older.version);
   await started.quit();
   const isNew = () => versionNow() === VERSION && !isInstalling();
   check('quit 1', Boolean(await until(300, isNew)));
   await sleep(3000);
   // Only "Restart Now" opens it again.
   check('quit 2', processesOf(program).length === 0);
+  run('ditto', support, kept);
   isAsAllowed('quit');
   const updated = await Started.open();
-  await hasAll(updated, 'after quitting', list);
+  await hasAll(updated, 'after quitting', entries);
   await updated.quit();
-  return list;
+  return entries;
 }
 
 /** Staying keeps everything open, and "Restart to Update" opens the new one. */
-async function byRestarting(list) {
+async function byRestarting(entries) {
+  // Nobody goes back to the older app with what the new one has opened.
+  rmSync(support, { recursive: true });
+  run('ditto', kept, support);
   await installOld('old 2');
   const started = await Started.open();
   check('old 3', started.shows('^Nothing planned today', 30));
@@ -372,7 +410,7 @@ async function byRestarting(list) {
   picture('stay');
   check('stay 5', started.press('^Go back$'));
   await sleep(5000);
-  check('stay 6', started.isRunning && versionNow() === OLD_VERSION);
+  check('stay 6', started.isRunning && versionNow() === older.version);
   check('stay 7', Boolean(await sessionNow()));
   await answer.end();
 
@@ -391,7 +429,7 @@ async function byRestarting(list) {
   check('restart 4', Boolean(pid), `${seconds().toFixed(1)}`);
   if (!pid) throw new Error('The installer did not open the app');
   const updated = new Started(pid);
-  await hasAll(updated, 'after restarting', list);
+  await hasAll(updated, 'after restarting', entries);
   isAsAllowed('restart');
   await updated.quit();
 }

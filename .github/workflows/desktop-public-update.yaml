@@ -1,0 +1,80 @@
+name: Check the update of the public Tuturuuu
+run-name: Check the update of the public Tuturuuu to ${{ inputs.expected_sha }}
+
+# Lets the public 1.0.0 update itself from the public address on a Mac that
+# never had it, with made-up entries, once by quitting and once by "Restart
+# Now". It has no credentials and publishes nothing. It comes after the list of
+# updates is public, and before everybody is offered the version. The other
+# check of an update starts from an app with the new code and an older number.
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Full SHA of the commit that the new app was built from
+        required: true
+        type: string
+      zip_sha256:
+        description: SHA-256 of the new public zip in its allowed SHA256SUMS
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-public-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Update the public app
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      # Of the public zip of 1.0.0, from its allowed SHA256SUMS.
+      OLD_SHA256: 9b653d0ed9594479394b72d30248f0805bd57aca40449bd27316f50355bae52b
+      ZIP_SHA256: ${{ inputs.zip_sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The checks of that commit know what belongs into its app.
+          ref: ${{ inputs.expected_sha }}
+      # Only the update itself is checked with what is on main now.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: newer
+          sparse-checkout: scripts/desktop-nightly
+      - name: Take the newer check of the update
+        run: |
+          set -euo pipefail
+          for name in update-check.mjs lumen-use.mjs; do
+            cp "newer/scripts/desktop-nightly/$name" "scripts/desktop-nightly/$name"
+          done
+          rm -r newer
+          echo "The app is from $(git rev-parse HEAD), the check of the update from $GITHUB_SHA"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Fetch the public 1.0.0
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/older"
+          cd "$RUNNER_TEMP/older"
+          curl --fail --silent --show-error --proto '=https' --max-time 300 --retry 2 \
+            --output Tuturuuu-macos-arm64.zip \
+            https://tuturuuu.com/desktop/download/1.0.0/Tuturuuu-macos-arm64.zip
+          echo "$OLD_SHA256  Tuturuuu-macos-arm64.zip" | shasum -a 256 -c -
+      - name: Let the app update itself
+        run: node scripts/desktop-nightly/update-check.mjs "$RUNNER_TEMP/older/Tuturuuu-macos-arm64.zip" "$OLD_SHA256" "$ZIP_SHA256" "$RUNNER_TEMP/update" public
+      # Pictures of made-up entries.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: desktop-public-update
+          path: ${{ runner.temp }}/update/shown/
+          if-no-files-found: ignore
+          retention-days: 1
