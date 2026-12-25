@@ -91,11 +91,14 @@ async function firstOpen(
 test('the first page asks how to start, and only once', async (t) => {
   const { app, buttons, click, path, press, shown, web } = await firstOpen(t);
   const page = await shown();
-  assert.match(page, /<h1>Welcome to Tuturuuu<\/h1><p>Choose how to start\.</);
+  assert.match(
+    page,
+    /<h1>Welcome to Tuturuuu<\/h1><p>You don’t need an account to start\.</
+  );
   assert.match(page, /Tasks and lists.*Your own calendar.*Research lab Lumen/);
   assert.doesNotMatch(page, /<small>|not moved to your account|Export a copy/);
-  assert.match(page, /come with a later update\..*Sign in \(comes later\)/);
-  assert.deepEqual(await buttons(), ['sign-in', 'start']);
+  assert.match(page, /<h2>Sign in<\/h2>.*Sign-in comes with a later update\./);
+  assert.deepEqual(await buttons(), ['start']);
   assert.equal(existsSync(path), false);
 
   click('start');
@@ -201,7 +204,7 @@ test('nothing leads past the first page', async (t) => {
     await firstOpen(t);
   for (const name of ['tasks', 'calendar', 'chat', 'apps', 'lumen', 'mac']) {
     press(name);
-    assert.deepEqual(await buttons(), ['sign-in', 'start'], name);
+    assert.deepEqual(await buttons(), ['start'], name);
     assert.equal(barAt(), null, name);
   }
   app.back();
@@ -315,11 +318,11 @@ test('without a planner, the page offers what works there', async (t) => {
   const { barAt, buttons, click, opened, press, shown } = await firstOpen(t, {
     planner: false,
   });
-  assert.deepEqual(await buttons(), ['sign-in', 'lumen']);
+  assert.deepEqual(await buttons(), ['lumen']);
   assert.doesNotMatch(await shown(), /this Mac|own calendar/i);
   assert.match(await shown(), /A cloud AI model receives the text it reads/);
   press('tasks');
-  assert.deepEqual(await buttons(), ['sign-in', 'lumen']);
+  assert.deepEqual(await buttons(), ['lumen']);
   assert.equal(barAt(), null);
   click('lumen');
   await tick();
@@ -327,7 +330,7 @@ test('without a planner, the page offers what works there', async (t) => {
   assert.notEqual(barAt(), null);
   // There is no other page here, so it stays, now beside the bar.
   press('platform');
-  assert.deepEqual(await buttons(), ['sign-in', 'lumen']);
+  assert.deepEqual(await buttons(), ['lumen']);
   assert.notEqual(barAt(), null);
 
   const bare = await firstOpen(t, { planner: false, lumen: false });

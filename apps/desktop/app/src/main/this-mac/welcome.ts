@@ -38,13 +38,15 @@ export function welcome(
     : lumen
       ? card(t.without, preview, t.lumenText, button(['lumen', t.openLumen]))
       : '';
-  return `<div class="app"><main class="welcome">${MARK}<h1>${escaped(t.title)}</h1><p>${escaped(without ? t.choose : t.onlySignIn)}</p><div class="ways">${card(
+  // Nobody is led to a sign-in that comes later, unless it is the only way.
+  const account = card(
     signIn,
     [
       ['people', 'purple', t.people],
       ['folder', 'blue', planner ? t.everywhere : t.everywhereElse],
     ],
     t.account,
-    button(['sign-in', t.signIn, 'main'])
-  )}${without}</div></main></div>`;
+    without ? '' : button(['sign-in', signIn, 'main'])
+  );
+  return `<div class="app"><main class="welcome">${MARK}<h1>${escaped(t.title)}</h1><p>${escaped(without ? t.choose : t.onlySignIn)}</p><div class="ways">${without}${account}</div></main></div>`;
 }

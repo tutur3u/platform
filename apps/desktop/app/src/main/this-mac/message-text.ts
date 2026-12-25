@@ -47,13 +47,12 @@ const en = {
 
   welcome: {
     title: 'Welcome to Tuturuuu',
-    choose: 'Choose how to start.',
+    choose: 'You don’t need an account to start.',
     onlySignIn: 'Sign in to start.',
     people: 'Work with other people',
     everywhere: 'The same on phone, web and Mac',
     everywhereElse: 'The same on phone, web and computer',
-    account: 'Sign-in and team data come with a later update.',
-    signIn: 'Sign in (comes later)',
+    account: 'Sign-in comes with a later update.',
     without: 'Use without an account',
     tasks: 'Tasks and lists',
     calendar: 'Your own calendar',
@@ -291,13 +290,12 @@ const vi: MessageText = {
 
   welcome: {
     title: 'Chào mừng bạn đến với Tuturuuu',
-    choose: 'Chọn cách bắt đầu.',
+    choose: 'Bạn có thể bắt đầu mà không cần tài khoản.',
     onlySignIn: 'Đăng nhập để bắt đầu.',
     people: 'Làm việc cùng người khác',
     everywhere: 'Dùng chung trên điện thoại, web và Mac',
     everywhereElse: 'Dùng chung trên điện thoại, web và máy tính',
-    account: 'Đăng nhập và dữ liệu nhóm sẽ có trong một bản cập nhật sau.',
-    signIn: 'Đăng nhập (sẽ có sau)',
+    account: 'Đăng nhập sẽ có trong một bản cập nhật sau.',
     without: 'Dùng không cần tài khoản',
     tasks: 'Công việc và danh sách',
     calendar: 'Lịch của riêng bạn',
