@@ -194,6 +194,9 @@ test(
       setting: table(
         `${log} INSERT INTO audit_events VALUES ('user', 'PUT /x')`
       ),
+      autopilot: table(
+        "INSERT OR REPLACE INTO meta VALUES ('setting.mind.running', 'false')"
+      ),
       key: file('key-slots.json'),
       dictation: file('voice/one.kept'),
       recording: file(`projects/${ID}/voice/one.sound`),
@@ -220,8 +223,12 @@ test(
     table(`${memory} ${lists} ${log}
     INSERT INTO collections VALUES ('default-tasks', 0);
     INSERT INTO local_projects VALUES ('first', 'General');
+    INSERT INTO meta VALUES ('setting.mind.locale', 'vi');
     INSERT INTO audit_events VALUES ('system', 'start'),
-      ('user', 'PATCH /api/preferences');`)(join(folder, 'data'));
+      ('user', 'PATCH /api/preferences'),
+      ('user', 'PUT /api/mind/settings'),
+      ('user', 'POST /api/chat/open'),
+      ('user', 'DELETE /api/chat/:id/draft');`)(join(folder, 'data'));
     assert.equal(await run(), null);
     assert.equal(takeover.isPlaced, true);
   }

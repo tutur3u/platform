@@ -31,10 +31,14 @@ const QUESTION = 'How much rice is in stock?';
 async function ask(
   { origin, secret }: Session,
   path: string,
-  { body, project }: { body?: object; project?: string } = {}
+  {
+    body,
+    project,
+    method = body ? 'POST' : 'GET',
+  }: { body?: object; project?: string; method?: string } = {}
 ): Promise<Buffer> {
   const response = await fetch(`${origin}/api/${path}`, {
-    method: body ? 'POST' : 'GET',
+    method,
     headers: {
       'x-lumen-token': secret,
       'content-type': 'application/json',
@@ -217,8 +221,16 @@ for (const program of OLD_ENGINES)
       const before = pictureOf(join(old, 'data'));
 
       const { takeover, run, folder } = aTakeover(home);
-      // This app's Lumen was opened once, and nothing was put into it.
-      await useHere(folder, async () => {});
+      // This app's Lumen was opened once, and nothing was put into it. Its page
+      // sends these by itself, the last two after a look at Chat.
+      await useHere(folder, async (session) => {
+        const body = { locale: 'vi' };
+        await ask(session, 'mind/settings', { method: 'PUT', body });
+        const { id } = await answerOf(session, 'chat/open', {
+          body: { resume: false, last: null, blank: null },
+        });
+        await ask(session, `chat/${id}/draft`, { method: 'DELETE' });
+      });
       assert.equal(isUnused(join(folder, 'data/lumen.db')), true);
 
       // A disk that is full leaves everything as it was.

@@ -35,6 +35,8 @@ class FormatError extends Error {
   }
 }
 
+/** Fixed words of this file, for a list in SQL. */
+const listed = (words: string[]) => words.map((word) => `'${word}'`).join(', ');
 const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`;
 const hasTable = (db: Db, name: string) =>
   db
@@ -214,11 +216,29 @@ const OF_A_PERSON = [
 /** Lumen's own lists are in every new folder, with 0 as their time. */
 const OWN_LIST = 'WHERE updated_at > 0';
 /**
- * Lumen notes every change that a person makes, also to settings and keys. Its
- * page sends looks and layouts by itself, so these say nothing.
+ * Lumen's page sends these by itself, and they are noted like the changes of a
+ * person: looks and layouts, the language at every opening, and an empty chat
+ * that comes and goes with a look at Chat. A real chat has a row of its own.
  */
-const BY_A_PERSON =
-  "WHERE actor <> 'system' AND action <> 'PATCH /api/preferences'";
+const BY_THE_PAGE = [
+  'PATCH /api/preferences',
+  'PUT /api/mind/settings',
+  'POST /api/chat/open',
+  'DELETE /api/chat/:id/draft',
+];
+/** Lumen notes every change that a person makes, also to settings and keys. */
+const BY_A_PERSON = `WHERE actor <> 'system' AND action NOT IN (${listed(BY_THE_PAGE)})`;
+/**
+ * What a person chooses for Autopilot comes the same way as the language, so
+ * only the choice itself tells. Without one, Autopilot is on.
+ */
+const CHOICES = `WHERE key IN (${listed([
+  'setting.mind.autonomy',
+  'setting.mind.recall',
+  'setting.mind.ai',
+  'setting.mind.aiDaily',
+  'setting.mind.aiDailyUsd',
+])}) OR (key = '${RUNNING}' AND value <> 'true')`;
 
 /** Whether a database holds nothing of a person. The path names a copy of it. */
 export function isUnused(path: string): boolean {
@@ -229,7 +249,8 @@ export function isUnused(path: string): boolean {
       // The first project is there from the start.
       count(db, 'local_projects') <= 1 &&
       count(db, 'collections', OWN_LIST) === 0 &&
-      count(db, 'audit_events', BY_A_PERSON) === 0
+      count(db, 'audit_events', BY_A_PERSON) === 0 &&
+      count(db, 'meta', CHOICES) === 0
     );
   } finally {
     db.close();
