@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
   appendFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -22,6 +23,7 @@ import {
   isInUse,
 } from '../src/main/takeover/copy.ts';
 import {
+  compareDatabases,
   NEWEST_FORMAT,
   OLDEST_FORMAT,
 } from '../src/main/takeover/databases.ts';
@@ -142,6 +144,78 @@ test(
     }
   }
 );
+
+const WAITS = {
+  'setting.ai.index.ended': 'true',
+  'setting.mind.running': 'false',
+  'setting.mind.told': '[""]',
+};
+const setting = (key: string) => `SELECT value FROM meta WHERE key = '${key}'`;
+
+test(
+  'no model elsewhere reads anything in a copy before a new yes',
+  onAMac,
+  (t) => {
+    const { from, to, copy } = aCopy(t);
+    const agreed = '["[\\"openai\\",\\"cloud\\",\\"\\"]"]';
+    // The first project was asked before and kept a yes. The other has no rows.
+    const db = new Database(join(from, 'lumen.db'));
+    const add = db.prepare('INSERT INTO meta VALUES (?, ?)');
+    add.run('setting.ai.index.ended', 'true');
+    add.run('setting.mind.told', agreed);
+    add.run('setting.ai.agreed', agreed);
+    add.run('setting.mind.ai', 'true');
+    db.close();
+    const before = pictureOf(from);
+    copy();
+    assert.deepEqual(pictureOf(from), before);
+    for (const part of ['', join('projects', PROJECT)]) {
+      for (const [key, value] of Object.entries(WAITS))
+        assert.equal(valueIn(join(to, part), setting(key)), value, key);
+      assert.equal(
+        valueIn(join(to, part), setting('setting.ai.agreed')),
+        undefined
+      );
+    }
+    // Whether background work is wanted at all stays the choice of the person.
+    assert.equal(valueIn(to, setting('setting.mind.ai')), 'true');
+  }
+);
+
+test('a copy that lets anything go on is refused', onAMac, (t) => {
+  const { home, from, to, place, copy } = aCopy(t);
+  const db = new Database(join(from, 'lumen.db'));
+  const add = db.prepare('INSERT INTO meta VALUES (?, ?)');
+  add.run('setting.ai.agreed', '[]');
+  add.run('setting.budget.monthly', '5');
+  db.close();
+  copy();
+  const changes = [{ id: 'own', path: join(place, 'uploads/plan.zip') }];
+  let looks = 0;
+  /** Whether the copy still passes once this was done to it. */
+  const passes = (sql = '') => {
+    looks += 1;
+    const [old, now] = [join(home, `old-${looks}`), join(home, `now-${looks}`)];
+    cpSync(join(from, 'lumen.db'), old);
+    cpSync(join(to, 'lumen.db'), now);
+    const db = new Database(now);
+    db.exec(sql);
+    db.close();
+    return compareDatabases(old, now, changes);
+  };
+  assert.equal(passes(), true);
+  for (const key of Object.keys(WAITS)) {
+    assert.equal(passes(`DELETE FROM meta WHERE key = '${key}'`), false, key);
+    const other = `UPDATE meta SET value = '[]' WHERE key = '${key}'`;
+    assert.equal(passes(other), false, key);
+  }
+  for (const key of ['ai.agreed', 'embeddings.cloud', 'embeddings.next']) {
+    const back = `INSERT INTO meta VALUES ('setting.${key}', '[]')`;
+    assert.equal(passes(back), false, key);
+  }
+  const more = "UPDATE meta SET value = '50' WHERE key LIKE '%monthly'";
+  assert.equal(passes(more), false);
+});
 
 test(
   'what Lumen had not folded into its database yet comes along',

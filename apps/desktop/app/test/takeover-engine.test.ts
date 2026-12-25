@@ -3,8 +3,15 @@ import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import {
+  createServer,
+  type IncomingMessage,
+  type ServerResponse,
+} from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { basename, dirname, join } from 'node:path';
 import test from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import Database from 'better-sqlite3-multiple-ciphers';
 import {
   ownPort,
@@ -337,5 +344,150 @@ for (const program of OLD_ENGINES)
         look(session, made)
       );
       assert.deepEqual(there, first);
+    }
+  );
+
+const ELSEWHERE = { ask: 'made-up:1b', index: 'made-up-embed' };
+
+/**
+ * Stands in for Ollama under a name that Lumen counts as another computer in
+ * the network. Everything stays on this one: macOS leads each name below
+ * localhost to it.
+ */
+async function aModelElsewhere(t: test.TestContext) {
+  const heard: string[] = [];
+  const answers: Record<string, object> = {
+    '/api/tags': {
+      models: Object.values(ELSEWHERE).map((name) => ({ name, size: 1_000 })),
+    },
+    '/api/version': { version: '0.14.0' },
+    '/api/ps': { models: [] },
+    '/api/show': { capabilities: ['completion'] },
+    '/api/generate': { response: '', done: true },
+    '/api/chat': {
+      message: { role: 'assistant', content: 'Nothing.' },
+      done: true,
+      done_reason: 'stop',
+    },
+  };
+  const answer = async (request: IncomingMessage, response: ServerResponse) => {
+    let body = '';
+    for await (const part of request) body += part;
+    const path = request.url ?? '';
+    if (['/api/embed', '/api/chat'].includes(path)) heard.push(path + body);
+    if (path === '/api/embed') {
+      const texts = [JSON.parse(body).input].flat();
+      const embeddings = texts.map(() => [1, 2]);
+      return response.end(JSON.stringify({ embeddings }));
+    }
+    if (!answers[path]) response.writeHead(404);
+    return response.end(JSON.stringify(answers[path] ?? {}));
+  };
+  let port = 0;
+  // The name leads to both, and nobody says which one is tried first.
+  for (const host of ['127.0.0.1', '::1']) {
+    const server = createServer(answer);
+    server.listen(port, host);
+    await once(server, 'listening');
+    ({ port } = server.address() as AddressInfo);
+    t.after(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+  }
+  return { heard, baseURL: `http://model.localhost:${port}/v1` };
+}
+
+for (const program of OLD_ENGINES)
+  test(
+    `real engine: no model elsewhere reads in the copy before a new yes (${basename(dirname(program))})`,
+    withReal,
+    async (t) => {
+      const home = aHome(t);
+      const old = join(home, 'Library/Application Support/Lumen');
+      const { heard, baseURL } = await aModelElsewhere(t);
+      const path = '../../../../scripts/desktop-nightly/lumen-use.mjs';
+      const { addRecord, call, codeOf } = await import(path);
+
+      // The person let this server read, for the search and in the background.
+      const list = await useOld(old, program, async (session) => {
+        const { list } = await addRecord(session);
+        assert.ok(list);
+        const change = (path: string, body: object) =>
+          ask(session, path, { method: 'PUT', body });
+        await change('local-providers/ollama', { baseURL });
+        await change('settings', {
+          values: {
+            'embeddings.provider': 'ollama',
+            'embeddings.model': ELSEWHERE.index,
+            'default.ask.provider': 'ollama',
+            'default.ask.model': ELSEWHERE.ask,
+          },
+        });
+        await change('mind/settings', { ai: true });
+        await ask(session, 'embeddings/index', { body: {} });
+        // From here on Lumen sends each new record by itself.
+        heard.length = 0;
+        await ask(session, `collections/${list}/records`, {
+          body: { data: { title: 'Sent by itself' } },
+        });
+        const isSent = () => heard.some((it) => it.includes('Sent by itself'));
+        assert.ok(await until(isSent, 60_000), 'The old Lumen sent nothing');
+        return list as string;
+      });
+      const before = pictureOf(join(old, 'data'));
+
+      const { run, folder } = aTakeover(home);
+      assert.equal(await run(), null);
+      heard.length = 0;
+      await useHere(folder, async (session) => {
+        const add = (title: string) =>
+          ask(session, `collections/${list}/records`, {
+            body: { data: { title } },
+          });
+        await add('Waits for a yes');
+        const { id: project } = await answerOf(session, 'workspaces', {
+          body: { name: 'New', project: 'Made in the copy' },
+        });
+        assert.ok((await addRecord(session, project)).list);
+        for (const one of [undefined, project]) {
+          const { ai } = await answerOf(session, 'mind/status', {
+            project: one,
+          });
+          assert.equal(ai.needsYes, true);
+        }
+        // Lumen looks every five seconds.
+        await sleep(15_000);
+        assert.deepEqual(heard, []);
+
+        // Only a yes counts, not that the page has shown the line.
+        const { ai } = await answerOf(session, 'mind/status', { project });
+        const models = ai.first.map(
+          ({ provider, model, place, address }: any) => ({
+            provider,
+            model,
+            place,
+            address,
+          })
+        );
+        const tell = async (more: object) => {
+          const body = { models, ...more };
+          const path = 'mind/told';
+          return codeOf(
+            await call(session, 'POST', path, body, undefined, project)
+          );
+        };
+        assert.equal(await tell({}), '409 suggest_model_changed');
+        assert.equal(await tell({ yes: true }), '200');
+
+        // "Index now", and from then on again without a click.
+        await ask(session, 'embeddings/index', { body: {} });
+        const isSent = (title: string) => () =>
+          heard.some((it) => it.startsWith('/api/embed') && it.includes(title));
+        assert.ok(isSent('Waits for a yes')());
+        await add('Goes on by itself');
+        assert.ok(await until(isSent('Goes on by itself'), 60_000));
+      });
+      assert.deepEqual(pictureOf(join(old, 'data')), before);
     }
   );

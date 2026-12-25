@@ -27,11 +27,29 @@ export type Settled = Counts & {
 /** Autopilot. Lumen takes a missing row for "on". */
 const RUNNING = 'setting.mind.running';
 /**
- * The agreement to send the records of a project to a model on the internet, for
- * the search in use and for the one being built. Lumen ends it with the key, so
- * that a key entered later for something else sends nothing by itself.
+ * What every copied database says, in Lumen's own words. Autopilot is paused. A
+ * model for the search on another computer gets no record until the person
+ * starts its index again. No model on another computer or on the internet reads
+ * in the background before a new yes. Without this row Lumen would let the one
+ * that read here before go on, so it is always there.
  */
-const AGREED = ['setting.embeddings.cloud', 'setting.embeddings.next'];
+const WAITS: ReadonlyMap<string, string> = new Map([
+  [RUNNING, 'false'],
+  ['setting.ai.index.ended', 'true'],
+  ['setting.mind.told', '[""]'],
+]);
+/**
+ * Agreements that end with the copy: to send the records of a project to a
+ * model on the internet, for the search in use and for the one being built, and
+ * to let a model read in the background of every project. Lumen ends the first
+ * two with the key, so that a key entered later for something else sends
+ * nothing by itself.
+ */
+const AGREED = [
+  'setting.embeddings.cloud',
+  'setting.embeddings.next',
+  'setting.ai.agreed',
+];
 
 class FormatError extends Error {
   readonly code: 'too-old' | 'too-new' | 'SQLITE_CORRUPT';
@@ -76,8 +94,8 @@ function changePaths(db: Db, from: string, place: string): PathChange[] {
 
 /**
  * Opens a copied database, which is the first time that anything opens it. It
- * takes in what lies beside it, checks it, pauses Autopilot, ends the agreement
- * above and leaves one file.
+ * takes in what lies beside it, checks it, writes what waits, ends the
+ * agreements above and leaves one file.
  */
 export function settleDatabase(
   path: string,
@@ -94,10 +112,11 @@ export function settleDatabase(
     db.pragma('synchronous = FULL');
     settled = db.transaction(() => {
       // An UPDATE where it can be, so that the row keeps its place.
-      db.prepare(
-        `INSERT INTO meta (key, value) VALUES (?, 'false')
+      const write = db.prepare(
+        `INSERT INTO meta (key, value) VALUES (?, ?)
          ON CONFLICT (key) DO UPDATE SET value = excluded.value`
-      ).run(RUNNING);
+      );
+      for (const row of WAITS) write.run(...row);
       db.exec(`DELETE FROM meta WHERE key IN (${listed(AGREED)})`);
       return {
         records: count(db, 'records', 'WHERE deleted = 0'),
@@ -148,10 +167,10 @@ const partsOf = (db: Db) =>
     .all() as Part[];
 
 /**
- * Whether the copy holds every row of the original, and no other. Autopilot, the
- * agreement above and the paths in `changes` are the only differences allowed.
- * `original` is a copy for this comparison alone, because opening a database can
- * change it.
+ * Whether the copy holds every row of the original, and no other. What waits,
+ * the agreements above and the paths in `changes` are the only differences
+ * allowed, and what waits has to be there. `original` is a copy for this
+ * comparison alone, because opening a database can change it.
  */
 export function compareDatabases(
   original: string,
@@ -168,6 +187,9 @@ export function compareDatabases(
     if (format(old) !== format(now)) return false;
     const [before, after] = [partsOf(old), partsOf(now)];
     if (JSON.stringify(before) !== JSON.stringify(after)) return false;
+    const said = now.prepare('SELECT value FROM meta WHERE key = ?').pluck();
+    for (const [key, value] of WAITS)
+      if (said.get(key) !== value) return false;
     const paths = new Map(changes.map(({ id, path }) => [id, path]));
     return before
       .filter(
@@ -208,8 +230,8 @@ function sameRows(
   };
   try {
     for (;;) {
-      const a = next(old, [RUNNING, ...AGREED]);
-      const b = next(now, [RUNNING]);
+      const a = next(old, [...WAITS.keys(), ...AGREED]);
+      const b = next(now, [...WAITS.keys()]);
       if (a.done || b.done) return a.done === b.done;
       if (!sameRow(wanted(a.value), b.value)) return false;
     }
