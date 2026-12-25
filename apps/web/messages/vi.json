@@ -7684,7 +7684,7 @@
       "apple_silicon": "Apple silicon, macOS {version} trở lên",
       "good_to_know": "Nên biết",
       "intel": "Dùng máy Mac Intel?",
-      "lumen_data": "Những gì bạn lưu trong Lumen tại đây không được mã hóa.",
+      "lumen_data": "Những gì bạn lưu trong Lumen tại đây không được mã hóa. Một số thiết lập hiển thị của Lumen, chẳng hạn như tên và từ khóa tìm kiếm của các chế độ xem đã lưu, cũng được lưu bên ngoài thư mục của Lumen, ở một nơi khác trong thư mục của Tuturuuu trên máy Mac này. Ở đó chúng cũng không được mã hóa, và có thể vẫn còn lại sau khi bạn xóa vĩnh viễn một dự án hoặc chỉ xóa thư mục của Lumen. Nếu bạn xóa vĩnh viễn một bản ghi, chế độ xem đã lưu có chứa từ ngữ của bản ghi đó vẫn còn cho đến khi bạn xóa chế độ xem ấy.",
       "lumen_link": "Hãy tắt LM Link trong LM Studio nếu bạn dùng nó cho các dự án Lumen được đặt là “Chỉ trên máy Mac này”. Nếu không, nội dung có thể được gửi đến một máy khác mà bạn đã liên kết.",
       "lumen_tar": "Tạm thời đừng lưu tệp TAR từ Lumen trong ứng dụng này. Tệp có thể trống hoặc thiếu nội dung, nên hãy giữ lại tệp gốc.",
       "mac_installation": "Mở tệp .dmg rồi kéo {app} vào thư mục Ứng dụng.",

@@ -7684,7 +7684,7 @@
       "apple_silicon": "Apple silicon, macOS {version} or later",
       "good_to_know": "Good to know",
       "intel": "Have an Intel Mac?",
-      "lumen_data": "What you keep in Lumen here isn’t encrypted.",
+      "lumen_data": "What you keep in Lumen here isn’t encrypted. Some of Lumen’s view settings, such as the names and search words of your saved views, are also kept outside Lumen’s folder, elsewhere in Tuturuuu’s folder on this Mac. They aren’t encrypted there either, and they can stay after you delete a project for good or delete only Lumen’s folder. If you delete a record for good, a saved view that contains its words stays until you remove that view.",
       "lumen_link": "Turn LM Link off in LM Studio if you use it for Lumen projects set to “Stays on this Mac”. Otherwise, their text may go to another computer you linked.",
       "lumen_tar": "Don’t save TAR files from Lumen in this app for now. They may be empty or incomplete, so keep your originals.",
       "mac_installation": "Open the .dmg and drag {app} into Applications.",
