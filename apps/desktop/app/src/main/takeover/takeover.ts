@@ -10,6 +10,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { ENGINE_VERSION } from '../lumen/engine-version.ts';
 import type { Question } from '../lumen/lumen.ts';
 import type { Language } from '../lumen/text.ts';
 import {
@@ -118,14 +119,22 @@ const hasLostDatabase = (folder: string) =>
       // does a link, wherever it leads.
       !(DATABASE.includes(name) && sizeIn(folder, name) === 0)
   );
+/** What Lumen itself takes for a sign of a lost database, and since when. */
+const SIGNS = [
+  ...['session-token', 'key-generations.json'],
+  ...(ENGINE_VERSION.localeCompare('0.7.2', 'en', { numeric: true }) < 0
+    ? []
+    : [
+        ...['secrets.json', 'preferences.json'],
+        ...['audit-signing.pem', 'deleted-projects.json'],
+      ]),
+];
 /**
  * Whether Lumen itself says that the database of this folder is lost, and starts
  * nothing. It goes by these signs since 0.7.1. Without one it begins anew.
  */
 const saysItIsLost = (folder: string) =>
-  ['session-token', 'key-generations.json'].some((name) =>
-    existsSync(join(folder, name))
-  ) ||
+  SIGNS.some((name) => existsSync(join(folder, name))) ||
   sizeBehind(folder, 'lumen.db-wal') > 0 ||
   (
     [

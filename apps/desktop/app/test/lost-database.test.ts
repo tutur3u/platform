@@ -17,7 +17,7 @@ import { aHome, aTakeover, PROJECT, sha } from './takeover-help.ts';
 type Sign = [
   name: string,
   text: string | null,
-  says: 'Lumen' | 'app' | 'nobody',
+  says: 'Lumen' | 'Lumen 0.7.2' | 'app' | 'nobody',
 ];
 /** What a start leaves behind that was ended while it held the folder. */
 const leftLock = () =>
@@ -30,11 +30,16 @@ const leftLock = () =>
 /**
  * Who says that a used folder has lost its database. Lumen goes by names of its
  * own, and this app must know them: where Lumen would begin anew without a word,
- * the app asks first. Each name lies alone in a folder without a database.
+ * the app asks first. Each name lies alone in a folder without a database. Some
+ * are signs for Lumen only since 0.7.2, so the app asks beside an older engine.
  */
 const SIGNS: Sign[] = [
   ['session-token', 'x', 'Lumen'],
   ['key-generations.json', '{}', 'Lumen'],
+  ['secrets.json', '{}', 'Lumen 0.7.2'],
+  ['preferences.json', '{}', 'Lumen 0.7.2'],
+  ['audit-signing.pem', 'x', 'Lumen 0.7.2'],
+  ['deleted-projects.json', '{}', 'Lumen 0.7.2'],
   ['lumen.db-wal', 'x', 'Lumen'],
   [`projects/${PROJECT}/raw/one`, 'x', 'Lumen'],
   [`raw/${sha('one')}`, 'x', 'Lumen'],
@@ -71,7 +76,9 @@ test(
     const program = REAL_ENGINE ?? '';
     if (isOlder(program, '0.7.1'))
       return t.skip('This Lumen does not notice a lost database');
-    for (const [name, text, says] of SIGNS) {
+    const later = isOlder(program, '0.7.2') ? 'app' : 'Lumen';
+    for (const [name, text, who] of SIGNS) {
+      const says = who === 'Lumen 0.7.2' ? later : who;
       const size = text === null ? 'a link' : `${text.length} bytes`;
       const what = `${name}, ${size}`;
       const home = aHome(t);
