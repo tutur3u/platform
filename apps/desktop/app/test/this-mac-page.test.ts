@@ -111,3 +111,34 @@ test('a new task keeps the list and the date chosen for it', async () => {
   add.update(lists(2).slice(0, 2), 'home');
   assert.deepEqual(await added(), { list: 'home', end: null });
 });
+
+test('a due date changes only when somebody changes it', async (t) => {
+  const { TZ } = process.env;
+  t.after(() => {
+    if (TZ === undefined) delete process.env.TZ;
+    else process.env.TZ = TZ;
+  });
+  process.env.TZ = 'Asia/Ho_Chi_Minh';
+  const end = dueAt('2026-12-30', '');
+  process.env.TZ = 'Europe/Paris';
+  app.answer = { ok: true, value: null };
+  const panel = taskPanel(host, { ...rice, end }, []);
+  const root = put(panel.root);
+  const date = root.find('id', 'due-date');
+  const time = root.find('id', 'due-time');
+  // Six hours behind, the end of that day has a time.
+  assert.deepEqual([date.value, time.value], ['2026-12-30', '17:59']);
+  changes();
+  date.dispatchEvent(new Event('blur'));
+  time.dispatchEvent(new Event('blur'));
+  assert.equal(await panel.save(), true);
+  assert.equal(await panel.leave(), true);
+  assert.deepEqual(changes(), []);
+
+  // Another date counts, and so does the way back.
+  for (const day of ['2026-12-31', '2026-12-30']) {
+    date.write(day);
+    assert.equal(await panel.save(), true);
+    assert.deepEqual(changes(), [{ end: dueAt(day, '17:59') }]);
+  }
+});

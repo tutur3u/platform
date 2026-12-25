@@ -125,6 +125,7 @@ class When {
   readonly #line: HTMLElement;
   readonly #changed: (left: boolean) => void;
   #timer: ReturnType<typeof setTimeout> | undefined;
+  #known: Moment = { date: '', time: '' };
 
   constructor(
     t: Text,
@@ -170,6 +171,13 @@ class When {
     // Writing the same value again would move the cursor in the field.
     if (this.#date.value !== date || !this.isWhole) this.#date.value = date;
     if (this.#time.value !== time || !this.isWhole) this.#time.value = time;
+    this.#known = this.value;
+  }
+  /** Whether the person wrote something else since the last look. */
+  isNew(): boolean {
+    const { date, time } = this.#known;
+    this.#known = this.value;
+    return date !== this.#known.date || time !== this.#known.time;
   }
   set wholeDay(on: boolean) {
     this.#line.classList.toggle('whole-day', on);
@@ -230,7 +238,7 @@ export function taskPanel(host: Host, task: TaskRow, lists: ListRow[]): Panel {
     const { date, time } = start.value;
     const at = fromFields(date, time)?.getTime() ?? null;
     if (!start.isWhole) start.value = startOf(task.start);
-    else if (at !== task.start) {
+    else if (start.isNew() && at !== task.start) {
       task.start = at;
       saver.now({ start: at });
     }
@@ -240,7 +248,8 @@ export function taskPanel(host: Host, task: TaskRow, lists: ListRow[]): Panel {
     const { date, time } = due.value;
     const at = dueAt(date, time);
     if (!due.isWhole) due.value = dueOf(task.end);
-    else if (at !== task.end) {
+    // In another time zone, the fields can't say when a whole day ends.
+    else if (due.isNew() && at !== task.end) {
       task.end = at;
       saver.now({ end: at });
     }
