@@ -19,14 +19,17 @@ import type { MobileStoreListings } from '@/lib/mobile-store-listings';
 import type { DownloadCopy } from './copy';
 import type {
   DownloadAction,
+  DownloadDetails,
   DownloadOption,
   ShownRelease,
 } from './download-option';
 import {
   NEW_DESKTOP_PROCESSOR,
   type NewDesktopPackage,
+  type NewDesktopSystem,
   type NewDesktops,
   NO_NEW_DESKTOP,
+  systemFor,
 } from './new-desktop';
 import { MOBILE_CHANGELOG_URL } from './release-links';
 
@@ -204,19 +207,83 @@ export function buildDownloadOptions(
     };
   };
 
+  const numbers = (version: string, build?: string | null) =>
+    build ? t('new_desktop.version_build', { version, build }) : version;
+
+  const newFacts = (platform: DesktopPlatform, item: NewDesktopPackage) => {
+    const warnings = [
+      ...(item.limits.includes('unsigned') ? [t('windows.unsigned')] : []),
+      ...(item.limits.includes('lumen_tar')
+        ? [t('new_desktop.lumen_tar')]
+        : []),
+      ...(item.limits.includes('lumen_samples')
+        ? [t('new_desktop.lumen_samples')]
+        : []),
+    ];
+    const version = item.limits.includes('beta')
+      ? t('new_desktop.version_beta', { version: item.version })
+      : item.version;
+    const details: DownloadDetails = {
+      version: `${item.app} ${numbers(version, item.build?.toString())}`,
+      size: sizeLabel(item.size),
+      note: [
+        ...warnings,
+        platform === 'macos'
+          ? t('new_desktop.mac_installation', { app: item.app })
+          : t(`${platform}.installation`),
+      ].join(' '),
+      links: [],
+      sha256: item.sha256,
+    };
+    return { warnings, details };
+  };
+
+  /** The new app for the other kind of Mac, when that one is offered too. */
+  const siblingOf = (
+    system: NewDesktopSystem,
+    name: string
+  ): DownloadOption['sibling'] => {
+    const other =
+      system === 'macos'
+        ? ('macosIntel' as const)
+        : system === 'macosIntel'
+          ? ('macos' as const)
+          : null;
+    const item = other && newDesktops[other];
+    if (!item) return undefined;
+    const kind = `${name} (${other === 'macos' ? 'Apple silicon' : 'Intel'})`;
+    const { details } = newFacts('macos', item);
+    return {
+      name: kind,
+      details: {
+        ...details,
+        publishedAt: item.publishedAt,
+        links: [
+          {
+            href: item.url,
+            label: t('download_for', { platform: kind }),
+            external: false,
+          },
+        ],
+      },
+    };
+  };
+
   const newOption = (
     platform: DesktopPlatform,
+    system: NewDesktopSystem,
     item: NewDesktopPackage,
     { name, action, details, release }: DownloadOption
   ): DownloadOption => {
-    const numbers = (version: string, build?: string | null) =>
-      build ? t('new_desktop.version_build', { version, build }) : version;
-    const label = `${item.app} ${numbers(item.version, item.build?.toString())}`;
-    const size = sizeLabel(item.size);
+    const facts = newFacts(platform, item);
     const onMac = platform === 'macos';
     const signIn = !item.limits.includes('sign_in');
     const requirements = t(
-      onMac ? 'new_desktop.apple_silicon' : `${platform}.requirements`,
+      system === 'macos'
+        ? 'new_desktop.apple_silicon'
+        : system === 'macosIntel'
+          ? 'new_desktop.intel_processor'
+          : `${system}.requirements`,
       { version: item.minimumOs }
     );
     // An earlier option without details has no package to offer.
@@ -224,34 +291,46 @@ export function buildDownloadOptions(
       details && { ...action, label: t('download_earlier') };
     const tag = desktop?.downloads.find((d) => d.platform === platform)?.tag;
     const old = keep && tag ? parseDesktopTag(tag) : null;
-    const warnings = [
-      ...(item.limits.includes('unsigned') ? [t('windows.unsigned')] : []),
-      ...(item.limits.includes('lumen_tar')
-        ? [t('new_desktop.lumen_tar')]
-        : []),
-    ];
+    const previous = {
+      action: keep || openInBrowser,
+      version: old ? numbers(old.version, old.build) : undefined,
+    };
+    // Safari and Firefox don't say that a Mac has an Intel processor.
+    const mayBeIntel = system === 'macos';
+    const intel = mayBeIntel ? newDesktops.macosIntel : null;
+    const otherwise: DownloadOption['otherwise'] = [];
+    if (mayBeIntel && !intel)
+      otherwise.push({
+        question: t(`new_desktop.${signIn ? 'intel' : 'sign_in_or_intel'}`),
+        ...previous,
+      });
+    else if (!signIn)
+      otherwise.push({ question: t('new_desktop.sign_in'), ...previous });
+    if (intel)
+      otherwise.push({
+        question: t('new_desktop.intel'),
+        action: {
+          href: intel.url,
+          label: t('new_desktop.get_intel'),
+          external: false,
+        },
+        version: numbers(intel.version, intel.build?.toString()),
+      });
     return {
       platform,
       name,
-      requirements: `${size} · ${requirements}`,
-      release: { label, publishedAt: item.publishedAt },
-      architecture: NEW_DESKTOP_PROCESSOR[platform],
+      requirements: `${facts.details.size} · ${requirements}`,
+      release: { label: facts.details.version, publishedAt: item.publishedAt },
+      architecture: NEW_DESKTOP_PROCESSOR[system],
       action: {
         href: item.url,
         label: t('download_for', { platform: name }),
         shortLabel: t('download'),
         external: false,
       },
-      warnings,
+      warnings: facts.warnings,
       account: signIn ? undefined : t('new_desktop.no_account'),
-      // Safari and Firefox don't say that a Mac has an Intel processor.
-      otherwise: onMac
-        ? {
-            question: t(`new_desktop.${signIn ? 'intel' : 'sign_in_or_intel'}`),
-            action: keep || openInBrowser,
-            version: old ? numbers(old.version, old.build) : undefined,
-          }
-        : undefined,
+      otherwise,
       goodToKnow: [
         // Both Mac apps have the same file name.
         ...(onMac ? [t('new_desktop.replaces')] : []),
@@ -261,19 +340,12 @@ export function buildDownloadOptions(
         ...(item.limits.includes('lumen_link')
           ? [t('new_desktop.lumen_link')]
           : []),
+        ...(item.limits.includes('password_store')
+          ? [t('new_desktop.password_store')]
+          : []),
       ],
-      details: {
-        version: label,
-        size,
-        note: [
-          ...warnings,
-          onMac
-            ? t('new_desktop.mac_installation', { app: item.app })
-            : t(`${platform}.installation`),
-        ].join(' '),
-        links: [],
-        sha256: item.sha256,
-      },
+      details: facts.details,
+      sibling: siblingOf(system, name),
       earlier:
         keep && details
           ? {
@@ -290,15 +362,13 @@ export function buildDownloadOptions(
 
   const desktopOption = (platform: DesktopPlatform): DownloadOption => {
     const earlier = earlierOption(platform);
-    const item = newDesktops[platform];
-    // An Intel Mac that names itself gets the app that runs on it.
-    const wrongProcessor =
-      visitor?.detected === platform &&
-      visitor.architecture !== null &&
-      visitor.architecture !== NEW_DESKTOP_PROCESSOR[platform];
-    return item && !wrongProcessor
-      ? newOption(platform, item, earlier)
-      : earlier;
+    // A computer that names its processor gets the app that runs on it.
+    const system = systemFor(
+      platform,
+      visitor?.detected === platform ? visitor.architecture : null
+    );
+    const item = system && newDesktops[system];
+    return item ? newOption(platform, system, item, earlier) : earlier;
   };
 
   return {

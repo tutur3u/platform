@@ -3,23 +3,27 @@ import { readBoundedResponseBytes } from '@tuturuuu/utils/read-bounded-response'
 import { cacheLife } from 'next/cache';
 import {
   NEW_DESKTOP,
-  NEWEST_MAC_DOWNLOADS,
-  type NewDesktops,
-  parseNewestMac,
+  NEWEST,
+  NEWEST_DOWNLOADS,
+  type NewDesktopPackage,
+  type NewDesktopSystem,
+  OFFERED_SYSTEMS,
+  parseNewest,
 } from './new-desktop';
 
-type NewestMac = ReturnType<typeof parseNewestMac>;
+type Newest = ReturnType<typeof parseNewest>;
 
 // How long the last answer stays usable while newer reads fail. This is also
 // how long a cached answer lives.
 const KEEP_MS = 60 * 60 * 1000;
 
-// The newest answer this server instance has read.
-let lastRead: { mac: NewestMac; readAt: number } | null = null;
+// The newest answer this server instance has read for each system.
+const lastRead = new Map<NewDesktopSystem, { app: Newest; readAt: number }>();
 
-async function readNewestMac(): Promise<NewestMac> {
+async function readNewest(system: NewDesktopSystem): Promise<Newest> {
+  const { list } = NEWEST[system];
   const signal = AbortSignal.timeout(3000);
-  const response = await fetch(`${NEWEST_MAC_DOWNLOADS}latest.json`, {
+  const response = await fetch(`${NEWEST_DOWNLOADS}${list}`, {
     headers: {
       Accept: 'application/json',
       'User-Agent': 'Tuturuuu-Desktop-Downloads',
@@ -29,38 +33,45 @@ async function readNewestMac(): Promise<NewestMac> {
   });
   if (!response.ok) {
     await response.body?.cancel().catch(() => undefined);
-    throw new Error(`latest.json answered ${response.status}`);
+    // A system without a list is not offered.
+    if (response.status === 404) return null;
+    throw new Error(`${list} answered ${response.status}`);
   }
   const bytes = await readBoundedResponseBytes({
     response,
     signal,
     maxBytes: 16 * 1024,
   });
-  return parseNewestMac(JSON.parse(new TextDecoder().decode(bytes)));
+  return parseNewest(system, JSON.parse(new TextDecoder().decode(bytes)));
 }
 
 // A failed read keeps the last answer, so the page does not go back and forth
 // between two apps. It is retried after 30 seconds.
-async function newestMac(): Promise<NewestMac> {
+async function newest(system: NewDesktopSystem): Promise<Newest> {
   'use cache';
   try {
-    const mac = await readNewestMac();
-    lastRead = { mac, readAt: Date.now() };
+    const app = await readNewest(system);
+    lastRead.set(system, { app, readAt: Date.now() });
     cacheLife({ stale: 60, revalidate: 60, expire: 3600 });
-    return mac;
+    return app;
   } catch (error) {
     console.warn('The newest desktop app could not be read', error);
     cacheLife({ stale: 30, revalidate: 30, expire: 60 });
-    return lastRead && Date.now() - lastRead.readAt < KEEP_MS
-      ? lastRead.mac
-      : null;
+    const last = lastRead.get(system);
+    return last && Date.now() - last.readAt < KEEP_MS ? last.app : null;
   }
 }
 
-/** The new desktop app for each system that offers it now. */
-export async function getNewDesktops(): Promise<NewDesktops> {
-  const { macos, windows, linux } = NEW_DESKTOP;
-  if (!macos || !('newest' in macos)) return { macos, windows, linux };
-  const mac = await newestMac();
-  return { macos: mac && { ...mac, limits: macos.limits }, windows, linux };
+/**
+ * The new desktop app one system offers now, or null. Each system is read on
+ * its own, so none waits for another or fails with it.
+ */
+export async function getNewDesktop(
+  system: NewDesktopSystem
+): Promise<NewDesktopPackage | null> {
+  if (!OFFERED_SYSTEMS.has(system)) return null;
+  const item = NEW_DESKTOP[system];
+  if (!item || !('newest' in item)) return item;
+  const app = await newest(system);
+  return app && { ...app, limits: item.limits };
 }

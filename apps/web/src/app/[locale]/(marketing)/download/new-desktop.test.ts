@@ -9,9 +9,11 @@ import { buildDownloadOptions, type Visitor } from './build-download-options';
 import { downloadCopy, messages } from './copy';
 import { LUMEN_RELEASES_URL } from './lumen';
 import {
+  NEW_DESKTOP,
   type NewDesktopPackage,
   type NewDesktops,
   NO_NEW_DESKTOP,
+  systemFor,
 } from './new-desktop';
 import { downloadMain } from './sections';
 
@@ -46,6 +48,13 @@ const packages: Record<System, NewDesktopPackage> = {
     minimumOs: '24.04',
     limits: [],
   },
+};
+const intel: NewDesktopPackage = {
+  ...mac,
+  version: '9.9.0',
+  build: 90900,
+  url: 'https://tuturuuu.com/desktop/download/9.9.0/Tuturuuu-macos-x64.dmg',
+  sha256: 'c'.repeat(64),
 };
 const earlierUrl = (system: System) =>
   `${releases}/download/${tag}/${DESKTOP_PACKAGES[system].name}`;
@@ -146,10 +155,9 @@ describe('the switch for the new desktop app', () => {
     const { macos } = optionsFor(appleSilicon, 'en', null);
     expect(macos.action?.href).toBe(mac.url);
     expect(macos.earlier).toBeUndefined();
-    expect(macos.otherwise).toMatchObject({
-      action: { href: '/login' },
-      version: undefined,
-    });
+    expect(macos.otherwise).toMatchObject([
+      { action: { href: '/login' }, version: undefined },
+    ]);
   });
 });
 
@@ -170,6 +178,38 @@ describe('the processor of a Mac', () => {
         macos.architecture
       )
     ).toBe('macos');
+  });
+
+  it.each([
+    [appleSilicon, mac.url],
+    [unnamedMac, mac.url],
+    [intelMac, intel.url],
+  ])('leads %o to its own app once both are offered', (visitor, href) => {
+    apps = { ...apps, macos: mac, macosIntel: intel };
+    const { macos } = optionsFor(visitor);
+    expect(macos.action?.href).toBe(href);
+    expect(
+      resolvePrimaryPlatform(
+        'macos',
+        ['macos'],
+        visitor.architecture,
+        macos.architecture
+      )
+    ).toBe('macos');
+  });
+
+  it('offers the Intel app only to an Intel Mac while it is alone', () => {
+    apps = { ...apps, macosIntel: intel };
+    expect(optionsFor(intelMac).macos.action?.href).toBe(intel.url);
+    for (const visitor of [appleSilicon, unnamedMac])
+      expect(optionsFor(visitor).macos.action?.href).toBe(earlierUrl('macos'));
+  });
+
+  it('has no new app for other processors', () => {
+    expect(systemFor('macos', 'other')).toBeNull();
+    expect(systemFor('windows', 'arm64')).toBeNull();
+    expect(systemFor('linux', 'arm64')).toBeNull();
+    expect(systemFor('linux', null)).toBe('linux');
   });
 
   it('never leads an unnamed Windows computer to an ARM package', () => {
@@ -194,8 +234,12 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
         copy.new_desktop.sign_in_or_intel,
         copy.new_desktop.lumen_data,
         copy.new_desktop.lumen_link,
+        copy.new_desktop.lumen_samples,
+        copy.new_desktop.password_store,
         copy.new_desktop.lumen_tar,
         copy.new_desktop.intel,
+        copy.new_desktop.get_intel,
+        copy.new_desktop.sign_in,
         copy.earlier_app.replace('{platform}', copy.macos.name),
         copy.download_earlier,
         copy.intro_plain,
@@ -264,6 +308,127 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
     expect(signedIn).not.toContain(copy.new_desktop.sign_in_or_intel);
     expect(signedIn).toContain(copy.new_desktop.intel);
     expect(signedIn).toContain(earlierUrl('macos'));
+  });
+
+  it('links the Intel app beside the one for Apple silicon', () => {
+    apps = { ...apps, macos: mac, macosIntel: intel };
+    const html = page(unnamedMac, locale);
+    const links = lead(html).match(/<p class="dl-other">.*?<\/p>/g) ?? [];
+    expect(links).toHaveLength(2);
+    expect(links[0]).toContain(copy.new_desktop.sign_in);
+    expect(links[0]).toContain(earlierUrl('macos'));
+    expect(links[0]).toContain(` · 0.27.59 (${build} 1000041)`);
+    expect(links[1]).toContain(copy.new_desktop.intel);
+    expect(links[1]).toContain(copy.new_desktop.get_intel);
+    expect(links[1]).toContain(intel.url);
+    expect(links[1]).toContain(` · 9.9.0 (${build} 90900)`);
+    expect(lead(html)).not.toContain(copy.new_desktop.sign_in_or_intel);
+    // Both checksums stand in the details, each with its own version.
+    const details = plain(html.slice(html.indexOf('dl-details')));
+    for (const text of [
+      `Tuturuuu 9.8.7 (${build} 90807)`,
+      mac.sha256,
+      'macOS (Intel)',
+      `Tuturuuu 9.9.0 (${build} 90900)`,
+      intel.sha256,
+      oldSum,
+    ])
+      expect(details).toContain(text);
+  });
+
+  it('gives an Intel Mac its own version and requirements', () => {
+    apps = { ...apps, macos: mac, macosIntel: intel };
+    const html = page(intelMac, locale);
+    expect(versions(html)).toEqual([
+      `Tuturuuu 9.9.0 (${build} 90900) · ${newDate}`,
+    ]);
+    expect(lead(html)).toContain(
+      copy.new_desktop.intel_processor.replace('{version}', '13')
+    );
+    expect(lead(html)).not.toContain(copy.new_desktop.intel);
+    expect(lead(html)).toContain(copy.new_desktop.sign_in);
+    expect(html).toContain('macOS (Apple silicon)');
+  });
+
+  it.each([
+    ['macos', 'arm64', ['lumen_tar', 'no_account', 'lumen_data', 'lumen_link']],
+    [
+      'macosIntel',
+      'x64',
+      ['lumen_tar', 'no_account', 'lumen_data', 'lumen_link'],
+    ],
+    ['windows', 'x64', ['lumen_samples', 'no_account']],
+    ['linux', 'x64', ['lumen_samples', 'no_account', 'password_store']],
+  ] as const)(
+    'says for %s only what is true there',
+    (system, architecture, expected) => {
+      const detected = system === 'macosIntel' ? 'macos' : system;
+      const limits = NEW_DESKTOP[system]?.limits ?? [];
+      apps = { ...apps, [system]: { ...packages[detected], limits } };
+      const html = page({ detected, architecture }, locale);
+      const said = (
+        [
+          'lumen_tar',
+          'lumen_samples',
+          'no_account',
+          'lumen_data',
+          'lumen_link',
+          'password_store',
+        ] as const
+      ).filter((key) => html.includes(copy.new_desktop[key]));
+      expect(said).toEqual(expected);
+      expect(
+        html.includes(`<p class="dl-warn">${copy.windows.unsigned}</p>`)
+      ).toBe(system === 'windows');
+    }
+  );
+
+  it('says beside the version which one is a beta', () => {
+    const shown = (system: System) => {
+      const limits = NEW_DESKTOP[system]?.limits ?? [];
+      apps = { ...apps, [system]: { ...packages[system], limits } };
+      const option = optionsFor(
+        { detected: system, architecture: null },
+        locale
+      )[system];
+      expect(option.details?.version).toBe(option.release?.label);
+      return option.release?.label;
+    };
+    expect(shown('macos')).toBe(`Tuturuuu 9.8.7 (${build} 90807)`);
+    for (const system of ['windows', 'linux'] as const)
+      expect(shown(system)).toBe(`Tuturuuu 9.8.7 beta (${build} 90807)`);
+  });
+
+  it('shows outside the fold that Lumen keeps nothing', () => {
+    const item = { ...packages.linux, limits: NEW_DESKTOP.linux?.limits ?? [] };
+    apps = { ...apps, linux: item };
+    const html = page({ detected: 'linux', architecture: 'x64' }, locale);
+    const [open = '', folded = ''] = html
+      .slice(0, html.indexOf('<div class="dl-art"'))
+      .split('<details class="dl-fold">');
+    expect(open).toContain(copy.new_desktop.lumen_samples);
+    expect(open).not.toContain(copy.new_desktop.password_store);
+    expect(folded).toContain(copy.new_desktop.password_store);
+  });
+
+  it('leads to the earlier Windows and Linux apps for an account', () => {
+    apps = {
+      ...apps,
+      windows: { ...packages.windows, limits: ['sign_in'] },
+      linux: { ...packages.linux, limits: ['sign_in'] },
+    };
+    for (const system of ['windows', 'linux'] as const) {
+      const { otherwise } = optionsFor(
+        { detected: system, architecture: 'x64' },
+        locale
+      )[system];
+      expect(otherwise).toMatchObject([
+        {
+          question: copy.new_desktop.sign_in,
+          action: { href: earlierUrl(system) },
+        },
+      ]);
+    }
   });
 
   const plain = (html: string) => html.split(/<[^>]+>/).join('');

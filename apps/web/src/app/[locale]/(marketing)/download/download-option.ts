@@ -40,9 +40,11 @@ export type DownloadOption = {
   // Whether the app works with an account.
   account?: string;
   // Where to go when the new app doesn't fit.
-  otherwise?: { question: string; action: DownloadAction; version?: string };
+  otherwise?: { question: string; action: DownloadAction; version?: string }[];
   // Folded below the main button.
   goodToKnow?: string[];
+  // The new app for the other kind of Mac. It stands in the details.
+  sibling?: { name: string; details: DownloadDetails };
   // The app this one replaces. It stays in the details.
   earlier?: { name: string; details: DownloadDetails };
 };

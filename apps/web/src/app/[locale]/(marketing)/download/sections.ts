@@ -80,22 +80,23 @@ function shown(locale: Locale, release?: ShownRelease) {
 function pick(
   t: Text,
   locale: Locale,
-  { platform, otherwise, goodToKnow = [], ...option }: DownloadOption
+  { platform, otherwise = [], goodToKnow = [], ...option }: DownloadOption
 ) {
   if (!option.action) return '';
   const line = (text: string, name: string) =>
     `<p class="${name}">${esc(text)}</p>`;
   const warnings = (option.warnings ?? []).map((text) => line(text, 'dl-warn'));
   const account = option.account ? line(option.account, 'dl-account') : '';
-  const other = otherwise
-    ? `<p class="dl-other">${esc(otherwise.question)} <span>${anchor(t, otherwise.action, 'link')}${otherwise.version ? ` · ${esc(otherwise.version)}` : ''}</span></p>`
-    : '';
+  const others = otherwise.map(
+    ({ question, action, version }) =>
+      `<p class="dl-other">${esc(question)} <span>${anchor(t, action, 'link')}${version ? ` · ${esc(version)}` : ''}</span></p>`
+  );
   const know = goodToKnow.length
     ? `<details class="dl-fold"><summary>${t('new_desktop.good_to_know')}</summary>${goodToKnow.map((text) => `<p>${esc(text)}</p>`).join('')}</details>`
     : '';
   return `<div class="pick" data-platform="${platform}">
       ${anchor(t, option.action, 'btn big pop', confetti())}
-      ${shown(locale, option.release)}<p>${esc(option.missing?.note ?? option.requirements)}</p>${warnings.join('')}${account}${other}${know}
+      ${shown(locale, option.release)}<p>${esc(option.missing?.note ?? option.requirements)}</p>${warnings.join('')}${account}${others.join('')}${know}
     </div>`;
 }
 
@@ -169,8 +170,10 @@ function platforms(t: Text, locale: Locale, options: Options) {
   const known = [
     phones.map((platform) => options[platform]),
     ...computers.flatMap((platform) => {
-      const { earlier } = options[platform];
-      return [[options[platform]], ...(earlier ? [[earlier]] : [])];
+      const { sibling, earlier } = options[platform];
+      return [options[platform], sibling, earlier].flatMap((item) =>
+        item ? [[item]] : []
+      );
     }),
   ]
     .map((group) => facts(t, locale, group))

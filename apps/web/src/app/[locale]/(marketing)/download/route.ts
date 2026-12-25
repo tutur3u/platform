@@ -23,8 +23,13 @@ import {
 import { buildDownloadOptions } from './build-download-options';
 import { downloadCopy } from './copy';
 import { frame } from './document';
-import { type NewDesktops, NO_NEW_DESKTOP } from './new-desktop';
-import { getNewDesktops } from './new-desktop.server';
+import {
+  NEW_DESKTOP_SYSTEMS,
+  type NewDesktops,
+  NO_NEW_DESKTOP,
+  systemFor,
+} from './new-desktop';
+import { getNewDesktop } from './new-desktop.server';
 import { downloadMain } from './sections';
 
 // A source that cannot be read leaves its rows without a download. The page
@@ -116,8 +121,9 @@ async function readReleases(onMac: boolean, architecture: DesktopArchitecture) {
         known.mobile = mobile;
       }),
       status,
-      settle(getNewDesktops(), () => known.newDesktops).then((apps) => {
-        known.newDesktops = apps;
+      ...NEW_DESKTOP_SYSTEMS.map(async (system) => {
+        const app = await settle(getNewDesktop(system), () => null);
+        known.newDesktops = { ...known.newDesktops, [system]: app };
       }),
     ]);
     const desktop = await settle(
@@ -131,11 +137,10 @@ async function readReleases(onMac: boolean, architecture: DesktopArchitecture) {
   const answer = await within(reads, WAIT_MS);
   if (answer) return answer;
   const early = await fromSaved();
-  // An Intel Mac that names itself needs the earlier package.
-  const runsNew = architecture === null || architecture === 'arm64';
+  const system = systemFor('macos', architecture);
   if (
     !onMac ||
-    (early.newDesktops.macos && runsNew) ||
+    (system && early.newDesktops[system]) ||
     offersMac(early.desktop)
   )
     return early;

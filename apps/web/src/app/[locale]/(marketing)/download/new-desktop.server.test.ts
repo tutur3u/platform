@@ -40,9 +40,9 @@ const answer = (value: unknown, status = 200) =>
 async function load(macos: unknown = { newest: true, limits: ['sign_in'] }) {
   vi.resetModules();
   const { NEW_DESKTOP } = await import('./new-desktop');
-  Object.assign(NEW_DESKTOP, { macos, windows: null, linux: null });
-  const { getNewDesktops } = await import('./new-desktop.server');
-  return async () => (await getNewDesktops()).macos;
+  Object.assign(NEW_DESKTOP, { macos });
+  const { getNewDesktop } = await import('./new-desktop.server');
+  return () => getNewDesktop('macos');
 }
 
 beforeEach(() => {
@@ -80,7 +80,7 @@ describe('the newest Mac app', () => {
 
   it('keeps the last answer for an hour while the file cannot be read', async () => {
     const read = await load();
-    answer({}, 404);
+    answer({}, 503);
     expect(await read()).toBeNull();
     answer(latest);
     await read();
@@ -90,6 +90,15 @@ describe('the newest Mac app', () => {
     answer({}, 503);
     vi.mocked(Date.now).mockReturnValue(START + HOUR);
     expect(await read()).toBeNull();
+  });
+
+  it('is off at once when its list is gone', async () => {
+    const read = await load();
+    answer(latest);
+    expect(await read()).toEqual(mac);
+    answer({}, 404);
+    expect(await read()).toBeNull();
+    expect(console.warn).not.toHaveBeenCalled();
   });
 
   const image = (change: object) => ({
@@ -135,5 +144,142 @@ describe('the newest Mac app', () => {
     expect(await (await load(null))()).toBeNull();
     expect(await (await load(mac))()).toEqual(mac);
     expect(request).not.toHaveBeenCalled();
+  });
+});
+
+describe('each other system', () => {
+  const systems = {
+    macosIntel: {
+      list: 'latest-mac-x64.json',
+      file: 'Tuturuuu-macos-x64.dmg',
+      lowest: { macos: '13.0' },
+      minimumOs: '13',
+    },
+    windows: {
+      list: 'latest-windows-x64.json',
+      file: 'Tuturuuu-windows-x64-setup.exe',
+      lowest: { windows: '11' },
+      minimumOs: '11',
+    },
+    linux: {
+      list: 'latest-linux-x64.json',
+      file: 'Tuturuuu-linux-x64.deb',
+      lowest: { linux: '24.04' },
+      minimumOs: '24.04',
+    },
+  } as const;
+  type System = keyof typeof systems;
+  const names = Object.keys(systems) as System[];
+  const listOf = (system: System, version: string, build: number) => ({
+    ...latest,
+    macos: undefined,
+    ...systems[system].lowest,
+    processor: 'x64',
+    version,
+    build,
+    files: { image: { ...latest.files.image, name: systems[system].file } },
+  });
+
+  /** Answers each address on its own; an address without an answer is 404. */
+  async function open(
+    answers: Record<string, () => Promise<Response>>,
+    offered: readonly System[] = names
+  ) {
+    vi.resetModules();
+    request.mockImplementation(async (address) => {
+      const list = String(address).split('/').at(-1) ?? '';
+      return answers[list]?.() ?? new Response(null, { status: 404 });
+    });
+    const { NEW_DESKTOP, OFFERED_SYSTEMS } = await import('./new-desktop');
+    for (const system of offered) (OFFERED_SYSTEMS as Set<string>).add(system);
+    const newest = { newest: true, limits: [] };
+    Object.assign(NEW_DESKTOP, {
+      macos: newest,
+      macosIntel: newest,
+      windows: newest,
+      linux: newest,
+    });
+    return (await import('./new-desktop.server')).getNewDesktop;
+  }
+  const json = (value: unknown) => async () => Response.json(value);
+
+  it.each(names)('reads %s from its own list', async (system) => {
+    const { list, file, minimumOs } = systems[system];
+    const get = await open({ [list]: json(listOf(system, '9.9.0', 90900)) });
+    expect(await get(system)).toMatchObject({
+      version: '9.9.0',
+      build: 90900,
+      url: `https://tuturuuu.com/desktop/download/9.9.0/${file}`,
+      minimumOs,
+    });
+    for (const other of names)
+      if (other !== system) expect(await get(other)).toBeNull();
+    expect(await get('macos')).toBeNull();
+  });
+
+  it('changes nothing for a system that may not be offered yet', async () => {
+    const get = await open(
+      {
+        'latest.json': json(latest),
+        ...Object.fromEntries(
+          names.map((system) => [
+            systems[system].list,
+            json(listOf(system, '9.9.0', 90900)),
+          ])
+        ),
+      },
+      []
+    );
+    for (const system of names) expect(await get(system)).toBeNull();
+    expect(request).not.toHaveBeenCalled();
+    expect(await get('macos')).toMatchObject({ version: '9.8.7' });
+  });
+
+  it.each(names)(
+    'is not offered for %s with the list of the Mac',
+    async (s) => {
+      const get = await open({ [systems[s].list]: json(latest) });
+      expect(await get(s)).toBeNull();
+    }
+  );
+
+  it.each([
+    ['is missing', async () => new Response(null, { status: 404 })],
+    ['names no version', json({ version: null })],
+    ['is broken', json('nothing')],
+    ['fails', () => Promise.reject(new Error('offline'))],
+    ['never answers', () => new Promise<never>(() => undefined)],
+  ])('keeps its version when the list of another %s', async (_, other) => {
+    const get = await open({
+      'latest.json': json(latest),
+      'latest-windows-x64.json': json(listOf('windows', '9.9.0', 90900)),
+      'latest-mac-x64.json': other,
+      'latest-linux-x64.json': other,
+    });
+    void get('macosIntel');
+    void get('linux');
+    expect(await get('macos')).toMatchObject({
+      version: '9.8.7',
+      build: 90807,
+    });
+    expect(await get('windows')).toMatchObject({
+      version: '9.9.0',
+      build: 90900,
+    });
+  });
+
+  it('keeps the last answer of each system apart', async () => {
+    const answers: Record<string, () => Promise<Response>> = {
+      'latest.json': json(latest),
+      'latest-linux-x64.json': json(listOf('linux', '9.9.0', 90900)),
+    };
+    const get = await open(answers);
+    await get('macos');
+    await get('linux');
+    answers['latest.json'] = () => Promise.reject(new Error('offline'));
+    answers['latest-linux-x64.json'] = answers['latest.json'];
+    expect(await get('macos')).toMatchObject({ version: '9.8.7' });
+    expect(await get('linux')).toMatchObject({ version: '9.9.0' });
+    expect(await get('windows')).toBeNull();
   });
 });
