@@ -7686,7 +7686,7 @@
       "good_to_know": "Nên biết",
       "intel": "Dùng máy Mac Intel?",
       "intel_processor": "Bộ xử lý Intel, macOS {version} trở lên",
-      "lumen_cloud": "Trong Lumen, mô hình AI đám mây sẽ nhận phần văn bản mà nó đọc.",
+      "lumen_cloud": "Nếu bạn dùng mô hình AI đám mây trong Lumen, mô hình đó sẽ nhận phần văn bản mà nó đọc.",
       "lumen_data": "Những gì bạn lưu trong Lumen tại đây không được mã hóa. Một số thiết lập hiển thị của Lumen, chẳng hạn như tên và từ khóa tìm kiếm của các chế độ xem đã lưu, cũng được lưu bên ngoài thư mục của Lumen, ở một nơi khác trong thư mục của Tuturuuu trên máy Mac này. Ở đó chúng cũng không được mã hóa, và có thể vẫn còn lại sau khi bạn xóa vĩnh viễn một dự án hoặc chỉ xóa thư mục của Lumen. Nếu bạn xóa vĩnh viễn một bản ghi, chế độ xem đã lưu có chứa từ ngữ của bản ghi đó vẫn còn cho đến khi bạn xóa chế độ xem ấy.",
       "lumen_keep": "Nếu bạn có dữ liệu trong ứng dụng Lumen riêng, hãy tiếp tục dùng ứng dụng đó. Chúng tôi đang chuẩn bị một bản cập nhật có thể sao chép dữ liệu đó sang Tuturuuu, nhưng chỉ khi Lumen trong Tuturuuu còn trống.",
       "lumen_link": "Hãy tắt LM Link trong LM Studio nếu bạn dùng nó cho các dự án Lumen được đặt là “Chỉ trên máy Mac này”. Nếu không, nội dung có thể được gửi đến một máy khác mà bạn đã liên kết.",
