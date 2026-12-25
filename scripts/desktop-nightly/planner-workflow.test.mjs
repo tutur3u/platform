@@ -115,12 +115,17 @@ test('the update is checked by hand, read-only and without credentials', async (
   assert.deepEqual(script.match(/console\.[^;]+;/gu), [
     "console.log(`${passed ? 'PASS' : 'FAIL'} [${part}] ${name}${more}`);",
     'console.log(`HEARD [${part}] ${kind} ${plain(line)}`);',
+    'console.log(`HEARD [${part}] trust ${plain(line)}`);',
     'console.log(`SAID [${part}] ${plain(line)}`);',
   ]);
   assert.match(
     script,
     /^const plain = .+replace\(\/\[\^\\w ,\.:\/-\]\/gu, '\?'\)/mu
   );
+  // It trusts its root once, for servers alone, and no right is touched.
+  assert.equal(script.match(/'add-trusted-cert'/gu).length, 1);
+  assert.match(script, /'-r', 'trustRoot', '-p', 'ssl'/u);
+  assert.doesNotMatch(script, /authorizationdb|remove-trusted-cert/u);
   // The keys of the run stay in the memory of the server.
   assert.match(
     script,

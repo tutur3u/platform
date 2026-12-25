@@ -352,18 +352,45 @@ const isTrusted = (name = 'root') =>
     ...['-c', join(address, `${name}.site.pem`)]
   );
 /** The root of this run, for servers alone, in the settings of this Mac. */
-function trust() {
-  // Newer systems want a person's password for it, whom this Mac doesn't have.
-  // Without the right, a first try could leave a window open for that.
-  const right = ['com.apple.trust-settings.admin', 'allow'];
-  run('sudo', '-n', 'security', 'authorizationdb', 'write', ...right);
-  check('the right for a root is set', true);
-  run(
-    ...['sudo', '-n', 'security', 'add-trusted-cert', '-d'],
-    ...['-r', 'trustRoot', '-p', 'ssl'],
-    ...['-k', '/Library/Keychains/System.keychain'],
-    join(address, 'root.pem')
+async function trust() {
+  // macOS lets root add the first one without a person. It may ask one about a
+  // second try or about taking it back, so this happens once and stays. Only a
+  // limit beneath sudo can end a command of root's.
+  const limit = ['/usr/bin/perl', '-e', 'alarm 30; exec @ARGV or exit 127'];
+  const adding = spawn(
+    'sudo',
+    [
+      ...['-n', ...limit, '/usr/bin/security', 'add-trusted-cert', '-d'],
+      ...['-r', 'trustRoot', '-p', 'ssl'],
+      ...['-k', '/Library/Keychains/System.keychain'],
+      join(address, 'root.pem'),
+    ],
+    { stdio: ['ignore', 'pipe', 'pipe'] }
   );
+  let words = '';
+  for (const output of [adding.stdout, adding.stderr])
+    output.on('data', (more) => {
+      words += more;
+    });
+  let ended = null;
+  adding.on('error', ({ code }) => {
+    ended = code;
+  });
+  adding.on('close', (code, signal) => {
+    ended ??= code ?? signal;
+  });
+  const hasEnded = () => ended !== null;
+  await until(25, hasEnded);
+  // A window with a question is gone once the command is.
+  const asks = isAsking();
+  if (ended !== 0 || asks) picture('trust');
+  await until(15, hasEnded);
+  if (ended !== 0 || asks) {
+    const reason = words.trim().replace(/\/\S+/gu, 'a path');
+    const line = `exit ${ended}, asks ${asks}, ${reason || 'no words'}`;
+    console.log(`HEARD [${part}] trust ${plain(line)}`);
+    throw new Error('This Mac trusts no other root');
+  }
   check('trusted', isTrusted());
   check('no stranger is trusted', !isTrusted('stranger'));
 }
@@ -485,7 +512,7 @@ async function refusals() {
   const first = await refuses('no certificate', {}, wasRefused);
   check('no list and no zip', first.lists() === 0 && first.zips() === 0);
   part = 'certificate';
-  trust();
+  await trust();
   // The app reads the list, and then macOS's updater meets another server.
   const later = (server) => server.lists() > 0 && server.refused() > 0;
   const turned = { stranger: true };
