@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import test from 'node:test';
 import {
@@ -117,9 +117,17 @@ async function useHere<T>(
   }
 }
 
-type Made = { lists: { id: string; project?: string }[] };
+interface Made {
+  lists: { id: string; project?: string }[];
+  /** A project in Lumen's bin, and one that was erased from there. */
+  bin: { id: string; list: string };
+  erased: string;
+}
 
-/** Two projects with records and files, and one chat with an answer. */
+/**
+ * Two projects with records and files, and one chat with an answer. Two more
+ * projects were deleted.
+ */
 async function fill(session: Session): Promise<Made> {
   // Without types, and only here: the check of the signed app uses it too.
   const path = '../../../../scripts/desktop-nightly/lumen-use.mjs';
@@ -129,7 +137,7 @@ async function fill(session: Session): Promise<Made> {
   const { passed, code } = await answersFromIt(session);
   assert.ok(passed, `The chat has no answer: ${code}`);
 
-  const { id: project } = await answerOf(session, 'workspaces', {
+  const { id: project, workspaceId } = await answerOf(session, 'workspaces', {
     body: { name: 'Nhà bếp', project: 'Bếp ăn' },
   });
   const other = await answerOf(session, 'collections', {
@@ -160,7 +168,19 @@ async function fill(session: Session): Promise<Made> {
         },
       });
   }
-  return { lists };
+  const deleted = async (name: string) => {
+    const { id } = await answerOf(session, 'workspaces', {
+      body: { workspaceId, name },
+    });
+    const { list } = await addRecord(session, id);
+    assert.ok(list, name);
+    await ask(session, `workspaces/${id}/delete`, { body: { name } });
+    return { id: id as string, list: list as string };
+  };
+  const bin = await deleted('Kho cũ');
+  const { id: erased } = await deleted('Bản nháp');
+  await ask(session, `deleted-projects/${erased}`, { method: 'DELETE' });
+  return { lists, bin, erased };
 }
 
 /** What a person finds, in words that all versions share. */
@@ -172,6 +192,8 @@ async function look(session: Session, { lists }: Made) {
       one.projects.map(({ id, name }: any) => [id, name]),
     ]),
   ];
+  const bin = await answerOf(session, 'deleted-projects');
+  found.push(bin.projects.map(({ id, name }: any) => [id, name]));
   for (const { id, project } of lists) {
     const { records } = await answerOf(session, `collections/${id}/records`, {
       project,
@@ -216,8 +238,12 @@ for (const program of OLD_ENGINES)
       );
       // Nothing of the test itself is missing from the comparison.
       const said = JSON.stringify(first);
-      for (const word of ['Bếp ăn', 'Gọi cho Mai', 'Ghi chú.txt', QUESTION])
+      for (const word of [
+        ...['Bếp ăn', 'Gọi cho Mai', 'Ghi chú.txt', QUESTION],
+        ...['Kho cũ', made.bin.id],
+      ])
         assert.ok(said.includes(word), word);
+      assert.ok(!said.includes(made.erased));
       const before = pictureOf(join(old, 'data'));
 
       const { takeover, run, folder } = aTakeover(home);
@@ -253,11 +279,21 @@ for (const program of OLD_ENGINES)
       assert.deepEqual(pictureOf(join(old, 'data')), before);
 
       // The way back: what is new here is not there, and the rest is.
-      await useHere(folder, (session) =>
-        ask(session, `collections/${made.lists[0]?.id}/records`, {
+      await useHere(folder, async (session) => {
+        await ask(session, `collections/${made.lists[0]?.id}/records`, {
           body: { data: { title: 'Only here' } },
-        })
-      );
+        });
+        // A project in the bin can be restored here too, with what is in it.
+        const { id: project, list } = made.bin;
+        await ask(session, `deleted-projects/${project}/restore`, { body: {} });
+        const { records } = await answerOf(
+          session,
+          `collections/${list}/records`,
+          { project }
+        );
+        assert.equal(records.length, 1);
+      });
+      assert.ok(!existsSync(join(folder, 'data/projects', made.erased)));
       assert.deepEqual(pictureOf(join(old, 'data')), before);
       const there = await useOld(old, program, (session) =>
         look(session, made)

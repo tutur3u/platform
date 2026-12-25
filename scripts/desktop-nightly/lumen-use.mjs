@@ -40,14 +40,16 @@ export const codeOf = ({ status, value }) =>
   typeof value?.error === 'string' ? `${status} ${value.error}` : `${status}`;
 
 /** The first says which list, for the look after a restart. */
-export async function addRecord(session) {
-  const made = await call(session, 'POST', 'collections', {
+export async function addRecord(session, project = undefined) {
+  const send = (path, body) =>
+    call(session, 'POST', path, body, undefined, project);
+  const made = await send('collections', {
     name: 'Stock',
     fields: [{ key: 'title', label: 'Title', type: 'text' }],
   });
   const list = made.value?.id;
   if (!list) return { list: null, code: codeOf(made) };
-  const added = await call(session, 'POST', `collections/${list}/records`, {
+  const added = await send(`collections/${list}/records`, {
     data: { title: RECORD },
   });
   return { list: added.value?.id ? list : null, code: codeOf(added) };
