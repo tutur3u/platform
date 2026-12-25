@@ -31,6 +31,7 @@ const post: UserGroupPost = {
   approved_at: null,
   approved_by: null,
   content: null,
+  homework_content: [],
   created_at: '2026-10-18T00:00:00Z',
   creator_id: null,
   notes: null,
