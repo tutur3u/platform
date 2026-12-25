@@ -1,6 +1,9 @@
 // Usage: offline-check.mjs APP NEW_FOLDER, on a hosted Mac only.
-// Starts the signed app for the first time with the network off, without an
-// account, and uses it as a person does. Every entry is made up. The log is
+// Uses the signed app as a person does, without an account, in two states.
+// Its first start is on a Mac that is connected and gets no answer from
+// anywhere. Its second start is on a Mac without a connection, where it has to
+// say so soon. In the first state the log says after how many seconds it does.
+// Every entry is made up. The log is
 // public: it gets the short name of each check, PASS or FAIL, and for some a
 // fixed word. NEW_FOLDER/shown keeps pictures of the made-up entries and the
 // names of the computers that this Mac looked for meanwhile.
@@ -43,11 +46,16 @@ const TASK = 'Buy rice';
 const RETURN = '36';
 const SITE = 'https://example.com/';
 const LIMITS = { encoding: 'utf8', killSignal: 'SIGKILL', timeout: 90_000 };
-const MINUTES = 7;
-/** The network comes back by itself, or the results could never leave. */
+const MINUTES = 12;
+/** Each time the network comes back by itself, or no result could leave. */
 const OFF_SECONDS = 270;
 /** This Mac may still talk to itself, and every other packet is refused. */
 const RULES = 'set skip on lo0\nblock return log all\n';
+
+/** How long a person waits for a message without a connection. */
+const SOON = { sign: 30, lumen: 25 };
+/** Without an answer it may take longer. A cloud model has two minutes. */
+const LATE = { sign: 180, lumen: 150 };
 
 /** What a command says stays out of the log, also when it fails. */
 const run = (command, ...args) =>
@@ -112,7 +120,11 @@ class Started {
   #use = (...args) => works(hands, String(this.pid), ...args);
   shows = (pattern, seconds = 10) =>
     this.#use('wait', String(seconds), pattern);
-  press = (pattern) => this.#use('press', pattern);
+  /** Of words that leave the page or the window with what they belong to. */
+  async gone(pattern) {
+    return Boolean(await until(10, () => !this.shows(pattern, 0)));
+  }
+  press = (pattern, ...place) => this.#use('press', pattern, ...place);
   click = (pattern) => this.#use('click', pattern, 'left');
   go = (name) => this.#use('menu', 'Go', name);
   async quit() {
@@ -165,7 +177,8 @@ const names = (from = 0) => [
 ];
 const isOurs = (name) => /(^|\.)tuturuuu\.com$/u.test(name);
 
-async function networkOff() {
+/** The Mac stays connected, and nothing answers. */
+async function answersOff() {
   works('sudo', 'ifconfig', 'pflog0', 'create');
   const seen = begin('sudo', ['tcpdump', '-i', 'pflog0', '-n', '-l'], {
     stdio: ['ignore', 'pipe', 'ignore'],
@@ -185,19 +198,104 @@ async function networkOff() {
   run('sudo', 'killall', '-HUP', 'mDNSResponder');
   if (await reaches(SITE)) throw new Error('The network is still on');
 }
-function networkOn() {
-  works('sudo', 'pfctl', '-d');
-  works('sudo', 'pkill', '-x', 'tcpdump');
+
+const ENABLE = ['networksetup', '-setnetworkserviceenabled'];
+/** Those that were on before. */
+let services = [];
+/** As in the system's settings: no address and no way out. */
+async function connectionOff() {
+  const [, ...lines] = run('networksetup', '-listallnetworkservices')
+    .trim()
+    .split('\n');
+  services = lines.filter((line) => !line.startsWith('*'));
+  const back = `sleep ${OFF_SECONDS}; for one; do ${ENABLE.join(' ')} "$one" on; done`;
+  begin('sudo', ['sh', '-c', back, 'sh', ...services], {
+    detached: true,
+    stdio: 'ignore',
+  }).unref();
+  for (const service of services) run('sudo', ...ENABLE, service, 'off');
+  const isOff = () => !/^default\b/mu.test(run('netstat', '-rn', '-f', 'inet'));
+  if (!(await until(20, isOff)) || (await reaches(SITE)))
+    throw new Error('The connection is still on');
 }
+function networkOn() {
+  for (const service of services) works('sudo', ...ENABLE, service, 'on');
+  works('sudo', 'pfctl', '-d');
+}
+/** With a network, it would send a made-up key to another company. */
+function stopApp() {
+  for (const pid of processesOf(join(app, 'Contents')))
+    works('kill', '-KILL', String(pid));
+}
+
+/** Home has a field with the same name, so Tasks has to be there first. */
+async function toTasks(started) {
+  const isThere =
+    started.go('Tasks') &&
+    started.shows('^New list$', 30) &&
+    (await started.gone('^Nothing planned today'));
+  await sleep(500);
+  return isThere;
+}
+async function toHome(started) {
+  const isThere =
+    started.go('This Mac') &&
+    started.shows('^Nothing planned today') &&
+    (await started.gone('^New list$')) &&
+    (await started.gone(LUMEN));
+  await sleep(500);
+  return isThere;
+}
+/** Words of Lumen's page, which leaves the window with it. */
+const LUMEN = '^(Explorer|Datasets|Open menu)$';
 
 async function addTask(started) {
-  started.go('Tasks');
-  started.click('^Add a task$');
+  check('tasks 1', await toTasks(started));
+  check('task field', started.click('^Add a task$'));
   run(hands, 'type', TASK);
+  check('task typed', started.shows(`^${TASK}$`, 5));
   run(hands, 'key', RETURN);
-  return started.shows(`^${TASK}$`);
+  // It is still there after the next start, or `task 2` fails.
+  const isAdded = started.shows(`^${TASK}$`);
+  check('task 1', isAdded);
+  picture('3-task');
+  // What follows needs an entry, so it would fail for this reason only.
+  if (!isAdded) throw new Error('There is no task');
 }
 
+/**
+ * Something is saved, so the app first says that it stays on this Mac. `begun` runs when both buttons are pressed.
+ */
+async function signIn(started, state, limit, begun = async () => {}) {
+  check(`${state} home`, await toHome(started));
+  check(`${state} sign-in bar`, started.press('^Sign in$', 'bar'));
+  check(`${state} sign-in continue`, started.press('^Continue to sign-in$'));
+  const since = Date.now();
+  const seconds = () => Math.round((Date.now() - since) / 1000);
+  await begun();
+  const due = [2, 12];
+  let isSaid = false;
+  while (!isSaid && seconds() < limit) {
+    if (seconds() >= due[0]) {
+      due.shift();
+      picture(`${state}-sign-in-${seconds()}s`);
+    }
+    isSaid = started.shows('can’t be reached', 1);
+    // Lumen's answers arrive in between.
+    await sleep(50);
+  }
+  const word = `${isSaid ? 'after' : 'not in'} ${seconds()} s`;
+  check(`${state} sign-in message`, isSaid && seconds() <= limit, word);
+  await sleep(500);
+  picture(`${state}-sign-in-end`);
+}
+
+function checkLumen(state, answers) {
+  for (const { name, passed, code } of answers)
+    check(`${state} ${name}`, passed, code);
+}
+
+/** Connected, and nothing answers. */
 async function firstUse() {
   const from = refused.length;
   const started = await Started.open();
@@ -206,12 +304,13 @@ async function firstUse() {
   picture('1-first-page');
   started.press('^Start on this Mac$');
   check('start 3', started.shows('^Nothing planned today'));
+  // It is there behind the first page already, a moment before it comes.
+  await sleep(1500);
   picture('2-home');
-  check('task 1', await addTask(started));
-  picture('3-task');
+  await addTask(started);
 
   const session = await openLumen(started);
-  check('lumen 1', started.shows('^(Explorer|Datasets|Open menu)$', 30));
+  check('lumen 1', started.shows(LUMEN, 30));
   picture('4-lumen');
   const { list, code } = await addRecord(session);
   check('record 1', list !== null, code);
@@ -224,20 +323,30 @@ async function firstUse() {
   picture('5-lumen-used');
   // Until here nobody asked for anything of the website.
   check('network 1', !names(from).some(isOurs));
-  // With a network, this would send a made-up key to another company.
-  if (await reaches(SITE)) throw new Error('The network came back too early');
-  for (const { name, passed, code: said } of await saysOffline(session))
-    check(`offline ${name}`, passed, said);
+
+  let lumen;
+  await signIn(started, 'unanswered', LATE.sign, async () => {
+    // This shows that the names above would have been seen.
+    const isSeen = await until(10, () => names(from).some(isOurs));
+    check('network 2', Boolean(isSeen));
+    if (await reaches(SITE)) throw new Error('The network came back early');
+    lumen = saysOffline(session, LATE.lumen);
+  });
+  checkLumen('unanswered', await lumen);
   check('lumen 2', Boolean(await sessionNow()));
+  check('unanswered back', await toHome(started));
   await started.quit();
+  if (await reaches(SITE)) throw new Error('The network came back early');
   return { list, file: added.file };
 }
 
+/** Without a connection. */
 async function secondUse({ list, file }) {
   const started = await Started.open();
-  started.go('Tasks');
-  check('task 2', started.shows(`^${TASK}$`, 30));
+  check('tasks 2', await toTasks(started));
+  check('task 2', started.shows(`^${TASK}$`));
   const session = await openLumen(started);
+  check('lumen 3', started.shows(LUMEN, 30));
   check('record 3', await hasEdit(session, list));
   check('file 2', await hasFile(session, file));
   const found = await findsByWords(session);
@@ -246,19 +355,13 @@ async function secondUse({ list, file }) {
   check('record 4', (await addRecord(session)).list !== null);
   const answer = await answersFromIt(session);
   check('answer 1', answer.passed, answer.code);
+  if (await reaches(SITE)) throw new Error('The network came back early');
+  checkLumen('offline', await saysOffline(session, SOON.lumen));
+  check('lumen 4', Boolean(await sessionNow()));
 
-  const from = refused.length;
-  started.go('This Mac');
-  // Something is saved here, so the app first says that it stays here.
-  const asked = started.press('^Sign in$');
-  check('sign-in 1', asked && started.press('^Continue to sign-in$'));
-  check('sign-in 2', started.shows('can’t be reached', 30));
-  picture('6-sign-in');
-  // This shows that the names above would have been seen.
-  check('network 2', Boolean(await until(5, () => names(from).some(isOurs))));
-  started.go('This Mac');
-  check('sign-in 3', started.shows('^Nothing planned today'));
-  started.go('Tasks');
+  await signIn(started, 'offline', SOON.sign);
+  check('offline back', await toHome(started));
+  check('tasks 3', await toTasks(started));
   check('task 3', started.shows(`^${TASK}$`));
   picture('7-back');
   await started.quit();
@@ -272,9 +375,18 @@ async function main() {
   if (existsSync(support)) throw new Error('The app was here before');
   if (!(await reaches(SITE))) throw new Error('The network was never on');
   newKeychain();
-  await networkOff();
+  await answersOff();
+  check('network unanswered', true);
+  const saved = await firstUse();
+  stopApp();
+  networkOn();
+  if (!(await until(90, () => reaches(SITE))))
+    throw new Error('The network did not come back');
+  // The hosted Mac has to tell GitHub that it is still there.
+  await sleep(45_000);
+  await connectionOff();
   check('network off', true);
-  await secondUse(await firstUse());
+  await secondUse(saved);
   check('network 3', !(await reaches(SITE)));
 }
 
@@ -291,7 +403,9 @@ await Promise.race([main(), stopped]).then(
     check('end', false, `after ${last}, line ${line ?? 'unknown'}`);
   }
 );
+stopApp();
 networkOn();
+works('sudo', 'pkill', '-x', 'tcpdump');
 writeFileSync(join(shown, 'names.txt'), `${names().join('\n')}\n`);
 check('network on', Boolean(await until(90, () => reaches(SITE))));
 process.exit(failed ? 1 : 0);

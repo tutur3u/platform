@@ -3,8 +3,9 @@ run-name: Check the planner of Tuturuuu (Nightly) from ${{ inputs.expected_sha }
 
 # Uses the signed app of a finished release run on two Macs, with made-up
 # entries: once as a new person would, and once with a planner moved to
-# another Mac. A third one starts the app for the first time with its network
-# off, without an account. It changes and publishes nothing.
+# another Mac. A third one starts the app for the first time without an
+# account while nothing answers, and again without a connection. It changes and
+# publishes nothing.
 on:
   workflow_dispatch:
     inputs:

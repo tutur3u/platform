@@ -8,12 +8,18 @@ const RECORD = 'Rice in stock: 12 kilos';
 const ANSWER = 'We have 12 kilos of rice.';
 const MODEL = { provider: 'ollama', model: 'made-up:1b' };
 
-export async function call({ origin, secret }, method, path, body) {
+export async function call(
+  { origin, secret },
+  method,
+  path,
+  body,
+  limit = 30_000
+) {
   const response = await fetch(`${origin}/api/${path}`, {
     method,
     headers: { 'x-lumen-token': secret, 'content-type': 'application/json' },
     body: body && JSON.stringify(body),
-    signal: AbortSignal.timeout(30_000),
+    signal: AbortSignal.timeout(limit),
   });
   const said = await response.text();
   let value = null;

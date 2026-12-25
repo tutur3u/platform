@@ -11,7 +11,6 @@ const FILE_TEXT = 'The baker brings flour and almonds every Friday.';
 const FILE_WORDS = 'almonds baker';
 const RECORD_WORDS = 'kilos rice';
 const NO_WORDS = 'umbrella';
-const LIMIT_MS = 25_000;
 
 const at = (path, words) => `${path}?${new URLSearchParams(words)}`;
 
@@ -79,40 +78,44 @@ export async function findsByWords(session) {
 }
 
 /** The error has to be the one that speaks of the connection, in time. */
-async function says(session, name, expected, path, body) {
+async function says(session, limit, name, expected, path, body) {
   const since = Date.now();
   let code = 'no answer';
   let error;
   try {
-    const answer = await call(session, 'POST', path, body);
+    // A little longer, so an answer that comes too late is still seen.
+    const wait = (limit + 5) * 1000;
+    const answer = await call(session, 'POST', path, body, wait);
     code = codeOf(answer);
     error = answer.value?.error;
   } catch {
     // It took longer than anybody waits.
   }
-  const inTime = Date.now() - since < LIMIT_MS;
+  const seconds = (Date.now() - since) / 1000;
   const { status } = await call(session, 'GET', 'meta').catch(() => ({}));
   return {
     name,
-    passed: expected.includes(error) && inTime && status === 200,
-    code: status === 200 ? code : 'engine gone',
+    passed: expected.includes(error) && seconds < limit && status === 200,
+    code: `${status === 200 ? code : 'engine gone'}, ${Math.round(seconds)} s`,
   };
 }
 
 /**
- * A cloud model needs a key before it is asked, so a made-up one is saved
- * where this Lumen keeps its keys, unless there is one. Lumen up to 0.6.2 has
- * no samples and is not asked for them.
+ * Asks at the same time for everything that needs a network. Each answer has
+ * `limit` seconds. A cloud model needs a key before it is asked, so a made-up
+ * one is saved where this Lumen keeps its keys, unless there is one. Lumen up
+ * to 0.6.2 has no samples and is not asked for them.
  */
-export async function saysOffline(session) {
-  const answers = [];
+export async function saysOffline(session, limit) {
+  const asked = [];
   const samples = await call(session, 'GET', 'samples');
   if (samples.status !== 404) {
     const pack = samples.value?.packs?.find(({ here }) => !here);
-    answers.push(
+    asked.push(
       pack
-        ? await says(
+        ? says(
             session,
+            limit,
             'samples',
             ['sample_download_offline'],
             `samples/${pack.id}/load`,
@@ -125,10 +128,11 @@ export async function saysOffline(session) {
   const saved = (await keyPlace(session))
     ? '200'
     : await saveKey(session, 'sk-made-up-offline-0123456789');
-  answers.push(
+  asked.push(
     (await keyPlace(session))
-      ? await says(
+      ? says(
           session,
+          limit,
           'cloud model',
           ['provider_error', 'provider_timeout'],
           'models/test',
@@ -139,12 +143,12 @@ export async function saysOffline(session) {
 
   const lists = await call(session, 'GET', 'collections');
   const list = lists.value?.[0]?.id ?? (await addRecord(session)).list;
-  answers.push(
-    await says(session, 'website', ['data_url_failed'], 'data/raw', {
+  asked.push(
+    says(session, limit, 'website', ['data_url_failed'], 'data/raw', {
       collectionId: list,
       source: 'url',
       value: 'https://example.com/',
     })
   );
-  return answers;
+  return Promise.all(asked);
 }

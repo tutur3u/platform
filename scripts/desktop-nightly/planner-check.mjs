@@ -44,6 +44,7 @@ const hands = join(folder, 'hands');
 /** Of the made-up keychains. They hold nothing but this test's own key. */
 const PASSWORD = 'made-up';
 const SERVICE = `${DATA_NAME} Safe Storage`;
+const { RUNNER_NAME } = process.env;
 const TASK = 'Buy rice';
 const NEW_TASK = 'Water the plants';
 /** Whoever has the key to this can open the details. We throw it away. */
@@ -195,10 +196,15 @@ async function has(task, ...args) {
   return found;
 }
 
+/** Home has a field with the same name, so Tasks has to be there first. */
 async function add(started, task) {
   started.menu('Go', 'Tasks');
+  const isGone = () => !started.shows('^Nothing planned today', 0);
+  check('tasks', started.shows('^New list$', 30) && (await until(10, isGone)));
+  await sleep(500);
   started.click('^Add a task$');
   run(hands, 'type', task);
+  check('typed', started.shows(`^${task}$`, 5));
   run(hands, 'key', RETURN);
   return (await until(8, () => started.isOpen)) && started.shows(`^${task}$`);
 }
@@ -417,7 +423,7 @@ async function first() {
   mkdirSync(moved);
   run('ditto', '-c', '-k', '--keepParent', data, join(moved, 'planner.zip'));
   cpSync(join(keychains, 'again.keychain-db'), join(moved, 'keychain'));
-  writeFileSync(join(moved, 'mac'), thisMac());
+  writeFileSync(join(moved, 'mac'), RUNNER_NAME);
   chmodSync(join(moved, 'keychain'), 0o600);
 }
 
@@ -584,17 +590,10 @@ async function changedCopy() {
   check('copy 6', await has(TASK));
 }
 
-/** Tells two Macs apart without naming one. */
-function thisMac() {
-  const facts = run('ioreg', '-rd1', '-c', 'IOPlatformExpertDevice');
-  // The other lines hold times and counters, which change on the same Mac.
-  const [, id] = facts.match(/"IOPlatformUUID" = "([^"]+)"/u) ?? [];
-  if (!id) throw new Error('This Mac has no number');
-  return createHash('sha256').update(id).digest('hex');
-}
-
 async function second() {
-  check('move 1', readFileSync(join(moved, 'mac'), 'utf8') !== thisMac());
+  const isOther = readFileSync(join(moved, 'mac'), 'utf8') !== RUNNER_NAME;
+  const hasKey = works('security', 'find-generic-password', '-s', SERVICE);
+  check('move 1', RUNNER_NAME && isOther && !hasKey && !existsSync(support));
   const restore = () => {
     rmSync(data, { recursive: true, force: true });
     run('ditto', '-x', '-k', join(moved, 'planner.zip'), support);
@@ -649,6 +648,10 @@ async function main() {
   if (!existsSync(hands)) run('swiftc', '-O', source, '-o', hands);
   if (!works(hands, 'trusted')) throw new Error('This Mac lets nobody press');
   if (existsSync(data)) throw new Error('There is a planner on this Mac');
+  // Hosted Macs can share their number, so it is only noted, with the start.
+  const facts = said('ioreg', '-rd1', '-c', 'IOPlatformExpertDevice');
+  const number = facts.match(/"IOPlatformUUID" = .+/u)?.[0];
+  note('Mac', `${number} ${said('sysctl', '-n', 'kern.bootsessionuuid')}`);
   await { first, second }[part]();
 }
 /** The notes and the pictures of the list, locked. Nothing else leaves. */

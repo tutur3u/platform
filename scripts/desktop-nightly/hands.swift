@@ -1,7 +1,7 @@
 // Reads and presses the windows of one app through macOS accessibility, as a
 // screen reader would. It is compiled and used only on a hosted test Mac.
 // hands trusted | hands type TEXT | hands key CODE | hands asks SERVICE
-// hands PID wait SECONDS PATTERN | hands PID press PATTERN
+// hands PID wait SECONDS PATTERN | hands PID press PATTERN [bar]
 // hands PID click PATTERN [left] | hands PID menu NAME...
 // hands PID close
 import AppKit
@@ -28,7 +28,18 @@ func all(_ app: AXUIElement) -> [AXUIElement] {
   }
   return found
 }
-func find(_ app: AXUIElement, _ pattern: String, _ seconds: Double) -> (AXUIElement, String)? {
+func frame(_ e: AXUIElement) -> CGRect? {
+  guard let place = value(e, "AXPosition"), let size = value(e, "AXSize") else { return nil }
+  var p = CGPoint.zero, s = CGSize.zero
+  AXValueGetValue(place as! AXValue, .cgPoint, &p); AXValueGetValue(size as! AXValue, .cgSize, &s)
+  return CGRect(origin: p, size: s)
+}
+// The column of apps at the left edge of the window.
+func isInBar(_ app: AXUIElement, _ e: AXUIElement) -> Bool {
+  guard let window = ((value(app, "AXWindows") as? [AXUIElement]) ?? []).first, let all = frame(window), let one = frame(e) else { return false }
+  return one.width > 0 && one.minX >= all.minX && one.maxX <= all.minX + 80
+}
+func find(_ app: AXUIElement, _ pattern: String, _ seconds: Double, inBar: Bool = false) -> (AXUIElement, String)? {
   let until = Date().addingTimeInterval(seconds)
   var asked = Date.distantPast
   repeat {
@@ -40,7 +51,7 @@ func find(_ app: AXUIElement, _ pattern: String, _ seconds: Double) -> (AXUIElem
       asked = Date()
     }
     for e in all(app) {
-      for name in names(e) where name.range(of: pattern, options: .regularExpression) != nil { return (e, name) }
+      for name in names(e) where name.range(of: pattern, options: .regularExpression) != nil && (!inBar || isInBar(app, e)) { return (e, name) }
     }
     Thread.sleep(forTimeInterval: 0.2)
   } while Date() < until
@@ -99,9 +110,9 @@ switch words[1] {
 case "wait" where words.count == 4:
   if let (_, name) = find(app, words[3], Double(words[2]) ?? 5) { end(name, 0) }
   end("not there: \(words[3])", 1)
-case "press" where words.count == 3:
+case "press" where words.count == 3 || (words.count == 4 && words[3] == "bar"):
   // The words of a button are often in a text inside it, so go up until something can be pressed.
-  guard let (e, name) = find(app, words[2], 6) else { end("not there: \(words[2])", 1) }
+  guard let (e, name) = find(app, words[2], 6, inBar: words.count == 4) else { end("not there: \(words[2])", 1) }
   var here: AXUIElement? = e
   for _ in 0..<4 {
     guard let one = here else { break }

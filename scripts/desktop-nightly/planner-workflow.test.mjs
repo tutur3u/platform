@@ -63,6 +63,13 @@ test('the check without a network gives it back, and says no more than names', a
   const back = script.indexOf('sleep ${OFF_SECONDS}; pfctl -d');
   const cut = script.indexOf("'pfctl', '-e'");
   assert.ok(back > 0 && back < cut);
+  const reconnected = script.indexOf('sleep ${OFF_SECONDS}; for one; do');
+  const disconnected = script.indexOf("...ENABLE, service, 'off'");
+  assert.ok(reconnected > 0 && reconnected < disconnected);
+  // Nothing of the app is left to use the network when it is back.
+  const returns = script.match(/^ *networkOn\(\);$/gmu);
+  const stopped = script.match(/^ *stopApp\(\);\n *networkOn\(\);$/gmu);
+  assert.deepEqual([returns?.length, stopped?.length], [2, 2]);
   const [, off] = script.match(/^const OFF_SECONDS = (\d+);$/mu);
   const [, most] = script.match(/^const MINUTES = (\d+);$/mu);
   assert.ok(Number(off) < 300 && Number(off) < Number(most) * 60);
