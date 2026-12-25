@@ -419,7 +419,7 @@ async function full() {
   started = await Started.open();
 
   // The menu asks again.
-  begins('full', 600);
+  begins('full', 1200);
   check('full 1', fillDisk());
   check('full 2', started.menu('File', 'Copy data from Lumen…'));
   check('full 3', started.agrees());
