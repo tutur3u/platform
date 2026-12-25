@@ -69,7 +69,11 @@ const en: Text = {
   },
   offer: {
     title: 'Copy your data from Lumen?',
-    body: 'Lumen’s data is on this Mac. Tuturuuu can copy your projects, records, chats and files. Quit Lumen first. Your data in Lumen stays as it is, and you can still open it there. If you choose “Not now”, you can do this later in the File menu.',
+    body: lines([
+      'Lumen’s data is on this Mac. Tuturuuu can copy your projects, records, chats and files. Quit Lumen first. Your data in Lumen stays as it is, and you can still open it there.',
+      'Your Lumen data is not encrypted in Tuturuuu, just as in Lumen today. Anyone who can open the files of your Mac account can read it.',
+      'If you choose “Not now”, you can do this later in the File menu.',
+    ]),
   },
   later: 'Not now',
   copy: 'Copy',
@@ -156,7 +160,11 @@ const vi: Text = {
   },
   offer: {
     title: 'Sao chép dữ liệu của bạn từ Lumen?',
-    body: 'Trên máy Mac này có dữ liệu của Lumen. Tuturuuu có thể sao chép các dự án, bản ghi, cuộc trò chuyện và tệp của bạn. Hãy thoát Lumen trước. Dữ liệu của bạn trong Lumen vẫn được giữ nguyên, và bạn vẫn mở được ở đó. Nếu chọn “Để sau”, bạn có thể làm việc này sau trong menu Tệp.',
+    body: lines([
+      'Trên máy Mac này có dữ liệu của Lumen. Tuturuuu có thể sao chép các dự án, bản ghi, cuộc trò chuyện và tệp của bạn. Hãy thoát Lumen trước. Dữ liệu của bạn trong Lumen vẫn được giữ nguyên, và bạn vẫn mở được ở đó.',
+      'Dữ liệu Lumen của bạn không được mã hóa trong Tuturuuu, giống như trong Lumen hiện nay. Ai mở được các tệp trong tài khoản Mac của bạn đều có thể đọc dữ liệu này.',
+      'Nếu chọn “Để sau”, bạn có thể làm việc này sau trong menu Tệp.',
+    ]),
   },
   later: 'Để sau',
   copy: 'Sao chép',

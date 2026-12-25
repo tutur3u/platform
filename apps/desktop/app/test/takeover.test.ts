@@ -37,6 +37,7 @@ test('the person is asked, and then has the data here', onAMac, async (t) => {
   assert.equal(asked.length, 1);
   // The first button is the one that Return and Escape press.
   assert.deepEqual(asked[0]?.buttons, ['Not now', 'Copy']);
+  assert.match(asked[0]?.detail ?? '', /is not encrypted in Tuturuuu/);
   assert.equal(takeover.isPlaced, true);
   assert.equal(valueIn(join(folder, 'data'), count), 3);
   const told = takeover.opened();
