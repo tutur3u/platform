@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
+import { isNewer } from '../../apps/desktop/app/src/main/update-notice.ts';
+import { OLD_VERSION, renumber } from './old-app.mjs';
 
 const read = (path) =>
   readFile(new URL(`../../${path}`, import.meta.url), 'utf8');
@@ -47,6 +49,58 @@ test('credentials reach one step of a job that runs no dependency code', () => {
     .filter((step) => /secrets\./u.test(step));
   assert.equal(privileged.length, 1);
   assert.deepEqual(sign.match(/^ {8}run: .+$/gmu), [
+    '        run: node scripts/desktop-nightly/old-app.mjs',
     '        run: node scripts/desktop-nightly/sign.mjs',
+    '        run: |',
   ]);
+});
+
+test('the older app of the update test can never be published', () => {
+  const [input] = workflow.match(/^ {6}update_test:\n(?: {8}.+\n)+/mu);
+  assert.match(input, /^ {8}default: false\n {8}type: boolean$/mu);
+  const steps = (job, name) =>
+    job.split('\n      - ').filter((step) => step.includes(name));
+  // Both jobs number it, and an ordinary run does in neither.
+  for (const job of [build, sign]) {
+    const numbers = steps(job, 'old-app.mjs');
+    assert.equal(numbers.length, 1);
+    assert.match(numbers[0], /^ {8}if: inputs\.update_test$/mu);
+  }
+  // Publishing takes only a whole release folder with its checksums.
+  const [less] = steps(sign, 'Keep only the zip');
+  assert.match(less, /^ {8}if: inputs\.update_test$/mu);
+  assert.match(
+    less,
+    /^ {10}rm Tuturuuu-macos-arm64\.dmg releases\.json SHA256SUMS$/mu
+  );
+  const uploads = steps(sign, 'actions/upload-artifact@');
+  assert.equal(uploads.length, 2);
+  const [older, release] = uploads;
+  assert.ok(sign.indexOf(less) < sign.indexOf(older));
+  assert.match(older, /^ {8}if: inputs\.update_test$/mu);
+  assert.match(
+    older,
+    /^ {10}name: desktop-update-test-\$\{\{ github\.sha \}\}$/mu
+  );
+  assert.match(older, /^ {10}retention-days: 1$/mu);
+  assert.match(release, /^ {8}if: \$\{\{ !inputs\.update_test \}\}$/mu);
+  assert.match(
+    release,
+    /^ {10}name: desktop-nightly-\$\{\{ github\.sha \}\}$/mu
+  );
+  assert.match(smoke, /^ {4}if: .+ && !inputs\.update_test$/mu);
+  assert.doesNotMatch(workflow, /\bgh |contents: write|wrangler/u);
+});
+
+test('only the number of the older app is another one', async () => {
+  const numbered = (text) => renumber(text, 'version', '1.0.0', OLD_VERSION);
+  assert.equal(numbered('{"version": "1.0.0"}'), '{"version": "0.9.9"}');
+  const twice = '"version": "1.0.0"'.repeat(2);
+  for (const text of ['{}', '{"version": "1.0.1"}', twice])
+    assert.throws(() => numbered(text), /No single version/u);
+  assert.ok(isNewer('1.0.0', OLD_VERSION));
+  assert.match(
+    await read('scripts/desktop-nightly/old-app.mjs'),
+    /GITHUB_ACTIONS !== 'true'/u
+  );
 });

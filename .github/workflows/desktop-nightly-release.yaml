@@ -1,5 +1,5 @@
 name: Release Tuturuuu
-run-name: Release Tuturuuu from ${{ inputs.expected_sha }}
+run-name: ${{ inputs.update_test && 'Sign the older app for the update test' || 'Release Tuturuuu' }} from ${{ inputs.expected_sha }}
 
 # Builds and signs one version of Tuturuuu. The verified files
 # are kept as an artifact and nothing is published.
@@ -16,6 +16,11 @@ on:
         default: macos-latest
         type: choice
         options: [macos-latest, macos-15]
+      update_test:
+        description: Only for the test of a real update. Signs the same app as 0.9.9 and keeps nothing that could be published
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -54,6 +59,9 @@ jobs:
           SUMS
           unzip -q bun.zip
           echo "$RUNNER_TEMP/bun-darwin-aarch64" >> "$GITHUB_PATH"
+      - name: Number it as the older app of the update test
+        if: inputs.update_test
+        run: node scripts/desktop-nightly/old-app.mjs
       - name: Fetch the pinned engine of Lumen
         run: node scripts/desktop-nightly/fetch-engine.mjs lumen-darwin-arm64 apps/desktop/app/engine/lumen
       - name: Test the release scripts
@@ -100,6 +108,9 @@ jobs:
         with:
           name: desktop-nightly-unsigned
           path: ${{ runner.temp }}/desktop-nightly-unsigned
+      - name: Expect the older app of the update test
+        if: inputs.update_test
+        run: node scripts/desktop-nightly/old-app.mjs
       - name: Sign, notarize and verify
         env:
           NIGHTLY_BUNDLE_SHA256: ${{ needs.build.outputs.sha256 }}
@@ -112,7 +123,25 @@ jobs:
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           APP_STORE_CONNECT_PRIVATE_KEY_P8_B64: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY_P8_B64 }}
         run: node scripts/desktop-nightly/sign.mjs
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      # Without its list, image and checksums nobody can publish it by mistake.
+      - name: Keep only the zip of the older app
+        if: inputs.update_test
+        working-directory: ${{ runner.temp }}/desktop-nightly-release
+        run: |
+          rm Tuturuuu-macos-arm64.dmg releases.json SHA256SUMS
+          shasum -a 256 Tuturuuu-macos-arm64.zip
+      - name: Keep the older app for the update test
+        if: inputs.update_test
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-update-test-${{ github.sha }}
+          path: ${{ runner.temp }}/desktop-nightly-release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+      - name: Keep the release files
+        if: ${{ !inputs.update_test }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: desktop-nightly-${{ github.sha }}
           path: ${{ runner.temp }}/desktop-nightly-release/
@@ -123,7 +152,7 @@ jobs:
   smoke:
     name: Start the signed app
     needs: sign
-    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha && needs.sign.result == 'success'
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.sha == inputs.expected_sha && needs.sign.result == 'success' && !inputs.update_test
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 25
     steps:

@@ -1,0 +1,70 @@
+name: Check the update of Tuturuuu
+run-name: Check the update of Tuturuuu to ${{ inputs.expected_sha }}
+
+# Lets the older signed app update itself from the public address on a Mac that
+# never had it, with made-up entries, once by quitting and once by "Restart
+# Now". It has no credentials and publishes nothing. It comes after the list of
+# updates is public, and before everybody is offered the version.
+on:
+  workflow_dispatch:
+    inputs:
+      old_run:
+        description: Number of the release run that signed the older app for this test
+        required: true
+        type: string
+      expected_sha:
+        description: Full SHA of the commit that both apps were built from
+        required: true
+        type: string
+      old_sha256:
+        description: SHA-256 of the older app's zip, from the log of that run
+        required: true
+        type: string
+      zip_sha256:
+        description: SHA-256 of the public zip in the allowed SHA256SUMS
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: desktop-nightly-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Update the signed app
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      OLD_SHA256: ${{ inputs.old_sha256 }}
+      ZIP_SHA256: ${{ inputs.zip_sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The checks of that commit know what belongs into its app.
+          ref: ${{ inputs.expected_sha }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-update-test-${{ inputs.expected_sha }}
+          path: ${{ runner.temp }}/older
+          run-id: ${{ inputs.old_run }}
+          github-token: ${{ github.token }}
+      - name: Let the app update itself
+        run: node scripts/desktop-nightly/update-check.mjs "$RUNNER_TEMP/older/Tuturuuu-macos-arm64.zip" "$OLD_SHA256" "$ZIP_SHA256" "$RUNNER_TEMP/update"
+      # Pictures of made-up entries.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: desktop-nightly-update
+          path: ${{ runner.temp }}/update/shown/
+          if-no-files-found: ignore
+          retention-days: 1

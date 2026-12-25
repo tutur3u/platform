@@ -3,6 +3,7 @@
 // hands trusted | hands type TEXT | hands key CODE | hands asks SERVICE
 // hands PID wait SECONDS PATTERN | hands PID press PATTERN [bar]
 // hands PID click PATTERN [left] | hands PID menu NAME...
+// hands PID item NAME...
 // hands PID close
 import AppKit
 import ApplicationServices
@@ -134,7 +135,8 @@ case "close" where words.count == 2:
   let isOn = (value(close, "AXEnabled") as? Bool) ?? true
   let isPressed = AXUIElementPerformAction(close, "AXPress" as CFString) == .success
   end("\(isPressed ? "pressed" : "cannot be pressed"), \(isOn ? "on" : "off")", isPressed ? 0 : 1)
-case "menu" where words.count >= 3:
+// "item" only looks: whether it is there and can be chosen, and has a mark.
+case "menu" where words.count >= 3, "item" where words.count >= 3:
   let until = Date().addingTimeInterval(10)
   var found = item(app, words.dropFirst(2))
   while found == nil && Date() < until {
@@ -142,6 +144,7 @@ case "menu" where words.count >= 3:
     found = item(app, words.dropFirst(2))
   }
   guard let found else { end("no menu \(words.last!)", 1) }
+  if words[1] == "item" { end(((value(found, "AXMenuItemMarkChar") as? String) ?? "").isEmpty ? "plain" : "marked", 0) }
   let isChosen = AXUIElementPerformAction(found, "AXPress" as CFString) == .success
   end(isChosen ? "chose \(words.last!)" : "cannot be chosen", isChosen ? 0 : 1)
 default:

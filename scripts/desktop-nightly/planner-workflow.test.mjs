@@ -85,3 +85,35 @@ test('the check without a network gives it back, and says no more than names', a
   assert.equal(script.match(/\bspawn\(/gu).length, 1);
   assert.match(script, /\bspawn\(command, args, options\)\.on\('error', /u);
 });
+
+test('the update is checked by hand, read-only and without credentials', async () => {
+  const check = await read('.github/workflows/desktop-nightly-update.yaml');
+  const on = check.split('\non:\n')[1].split('\npermissions:')[0];
+  assert.deepEqual(on.match(/^ {2}\w+/gmu), ['  workflow_dispatch']);
+  assert.match(
+    check,
+    /^permissions:\n {2}actions: read\n {2}contents: read\n\n/mu
+  );
+  assert.equal(check.match(/permissions:/gu).length, 1);
+  assert.doesNotMatch(check, /secrets\.|vars\.|environment:|cache: (?!false)/u);
+  assert.deepEqual(check.match(/^ {4}runs-on: .+$/gmu), [
+    '    runs-on: macos-latest',
+  ]);
+  assert.match(check, /github\.repository == 'tutur3u\/platform'/u);
+  assert.match(check, /github\.ref == 'refs\/heads\/main'/u);
+  assert.match(check, /persist-credentials: false/u);
+  for (const [, command] of check.matchAll(/^ +run: (.+)$/gmu))
+    assert.doesNotMatch(command, /\$\{\{/u);
+  for (const [, reference] of check.matchAll(/uses: (\S+)/gu))
+    assert.match(reference, /^actions\/[\w-]+@[0-9a-f]{40}$/u);
+  assert.match(check, /^ +path: .+\/update\/shown\/$/mu);
+  // The log is public: names of checks, numbers and fixed words.
+  const script = await read('scripts/desktop-nightly/update-check.mjs');
+  assert.deepEqual(script.match(/console\.[^;]+;/gu), [
+    "console.log(`${passed ? 'PASS' : 'FAIL'} ${name}${more}`);",
+  ]);
+  assert.match(script, /RUNNER_ENVIRONMENT !== 'github-hosted'/u);
+  assert.doesNotMatch(script, /inherit|process\.std(?:out|err)/u);
+  for (const [call] of script.matchAll(/execFileSync\([^;]+;/gu))
+    assert.match(call, /\.\.\.LIMITS,[^;]*stdio: 'pipe'/u);
+});

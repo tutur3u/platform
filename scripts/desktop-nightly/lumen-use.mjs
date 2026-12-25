@@ -54,8 +54,11 @@ export async function hasRecord(session, list) {
   );
 }
 
-/** Stands in for Ollama on this Mac. It always says the same. */
-async function aModel() {
+/**
+ * Stands in for Ollama on this Mac. It always says the same, and the last words
+ * only once `held` is over.
+ */
+async function aModel(held = null) {
   const heard = [];
   const answers = {
     '/api/tags': {
@@ -85,32 +88,62 @@ async function aModel() {
     if (JSON.parse(body).stream !== true)
       return response.end(JSON.stringify({ message, ...last }));
     response.write(`${JSON.stringify({ message, done: false })}\n`);
+    await held;
     response.end(`${JSON.stringify({ message: { content: '' }, ...last })}\n`);
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   return { heard, server, at: `http://127.0.0.1:${server.address().port}` };
 }
 
+/** Starts a chat with this model and sends it the question. */
+async function ask(session, model) {
+  await call(session, 'PUT', 'local-providers/ollama', {
+    baseURL: `${model.at}/v1`,
+  });
+  const { value: made } = await call(session, 'POST', 'chat', MODEL);
+  const { value: chat } = await call(session, 'GET', `chat/${made?.id}`);
+  const { thread, studio } = chat ?? {};
+  const sent = await call(session, 'POST', `chat/${made?.id}/send`, {
+    question: 'How much rice is in stock?',
+    ...MODEL,
+    observed: {
+      scope: thread?.scope,
+      ...(thread?.linked !== undefined && { linked: thread.linked }),
+      studio,
+      latest: null,
+    },
+  });
+  return { made, sent };
+}
+
+/** An answer that goes on until `end`, so that Lumen is busy meanwhile. */
+export async function longAnswer(session) {
+  let release = () => {};
+  const model = await aModel(
+    new Promise((resolve) => {
+      release = resolve;
+    })
+  );
+  const { sent } = await ask(session, model);
+  for (let tries = 0; model.heard.length === 0 && tries < 100; tries += 1)
+    await sleep(200);
+  return {
+    passed: sent.status < 300 && model.heard.length > 0,
+    code: codeOf(sent),
+    async end() {
+      release();
+      await sleep(3000);
+      model.server.closeAllConnections();
+      model.server.close();
+    },
+  };
+}
+
 /** Asks about the record. The model has to hear of it, and we of its answer. */
 export async function answersFromIt(session) {
   const model = await aModel();
   try {
-    await call(session, 'PUT', 'local-providers/ollama', {
-      baseURL: `${model.at}/v1`,
-    });
-    const { value: made } = await call(session, 'POST', 'chat', MODEL);
-    const { value: chat } = await call(session, 'GET', `chat/${made?.id}`);
-    const { thread, studio } = chat ?? {};
-    const sent = await call(session, 'POST', `chat/${made?.id}/send`, {
-      question: 'How much rice is in stock?',
-      ...MODEL,
-      observed: {
-        scope: thread?.scope,
-        ...(thread?.linked !== undefined && { linked: thread.linked }),
-        studio,
-        latest: null,
-      },
-    });
+    const { made, sent } = await ask(session, model);
     const code = codeOf(sent);
     for (let tries = 0; sent.status < 300 && tries < 100; tries += 1) {
       const { value } = await call(session, 'GET', `chat/${made.id}`);
