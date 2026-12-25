@@ -373,7 +373,7 @@ test('an import into a new Mac, and deleting everything', async (t) => {
 });
 
 const onlyMac = { skip: process.platform !== 'darwin' };
-const inside = 'Tuturuuu (Nightly).app/Contents/MacOS/Tuturuuu (Nightly)';
+const inside = 'Tuturuuu.app/Contents/MacOS/Tuturuuu';
 /** The answer for a process with this line. The real `ps` reads it. */
 function answerFor(t: TestContext, line: string, execPath: string) {
   const sleeping = spawn('/bin/sleep', ['60'], { argv0: line });
@@ -428,8 +428,7 @@ test('a path with one of two signs is refused', onlyMac, async (t) => {
 });
 
 test('only the released app without any argument may open the store', async () => {
-  const execPath =
-    '/Applications/Tuturuuu (Nightly).app/Contents/MacOS/Tuturuuu (Nightly)';
+  const execPath = '/Applications/Tuturuuu.app/Contents/MacOS/Tuturuuu';
   const asked: string[][] = [];
   // What a start from the Finder has, and names that only look alike.
   const env = { PATH: '/usr/bin', HOME: '/Users/x', MY_NODE_X: '', NODES: '' };
@@ -455,7 +454,7 @@ test('only the released app without any argument may open the store', async () =
   assert.equal(await answer(execPath, { code: null, killed: true }), 'slow');
   const [ps, codesign] = asked;
   assert.deepEqual(ps, ['/bin/ps', '-ww', '-o', 'args=', '-p', '7']);
-  assert.equal(codesign?.at(-1), '/Applications/Tuturuuu (Nightly).app');
+  assert.equal(codesign?.at(-1), '/Applications/Tuturuuu.app');
   assert.match(codesign?.at(-2) ?? '', /^=anchor apple generic .*8H6TTBD6T8"$/);
   for (const more of [
     ' ',
@@ -464,7 +463,7 @@ test('only the released app without any argument may open the store', async () =
     '  --remote-debugging-pipe',
     ' --user-data-dir=/tmp/x',
     ' --use-mock-keychain',
-    ' com.tuturuuu.desktop.nightly://open/tasks',
+    ' com.tuturuuu.desktop://open/tasks',
     '\n',
   ])
     assert.equal(await answer(execPath + more), 'arguments', more);
@@ -480,7 +479,7 @@ test('only the released app without any argument may open the store', async () =
 
   // Started in pieces from folders with these names, the system's line is the
   // same as the path, although the app was given a switch.
-  const inside = 'Tuturuuu (Nightly).app/Contents/MacOS/Tuturuuu (Nightly)';
+  const inside = 'Tuturuuu.app/Contents/MacOS/Tuturuuu';
   for (const [folder, why] of [
     ['/tmp/x --remote-debugging-port=9222 ', 'arguments'],
     ['/tmp/x -remote-debugging-port=9222 ', 'arguments'],

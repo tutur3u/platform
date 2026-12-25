@@ -1,13 +1,14 @@
-export const PRODUCT_NAME = 'Tuturuuu (Nightly)';
+export const PRODUCT_NAME = 'Tuturuuu';
 /**
  * The data folder and the keychain entry that protects the sign-in keep this
  * name, so a new name of the app signs nobody out. Each of our apps has its
- * own. "Tuturuuu Desktop Nightly" belongs to the versions before 0.1.7, which
- * had another bundle ID; this app never opens that folder or its entry.
+ * own. "Tuturuuu Desktop Nightly" belongs to previews before 0.1.7, which had
+ * this bundle ID, and "Tuturuuu Nightly" to the later ones; this app never
+ * opens those folders or their entries.
  */
-export const DATA_NAME = 'Tuturuuu Nightly';
+export const DATA_NAME = 'Tuturuuu Desktop';
 /** Websites know the app by this name, which has nothing to do with its data. */
-const BROWSER_NAME = 'TuturuuuDesktopNightly';
+const BROWSER_NAME = 'TuturuuuDesktop';
 /** A run from source never opens the data or the keychain entry of the app. */
 const SOURCE_DATA_NAME = 'Tuturuuu Desktop Development';
 
@@ -15,8 +16,8 @@ export function dataName(isPackaged: boolean): string {
   return isPackaged ? DATA_NAME : SOURCE_DATA_NAME;
 }
 
-export const BUNDLE_ID = 'com.tuturuuu.desktop.nightly';
-export const PROTOCOL_SCHEME = 'com.tuturuuu.desktop.nightly';
+export const BUNDLE_ID = 'com.tuturuuu.desktop';
+export const PROTOCOL_SCHEME = 'com.tuturuuu.desktop';
 
 export const APP_ORIGIN = 'https://tuturuuu.com';
 export const MEET_ORIGIN = 'https://meet.tuturuuu.com';
@@ -68,8 +69,7 @@ export const BROWSER_SIGN_IN_READY: boolean = false;
  * Releases of this app alone. The updater refuses a feed anywhere else, and
  * macOS refuses an update that is not signed by us for this bundle ID.
  */
-export const UPDATE_RELEASES_URL =
-  'https://github.com/tutur3u/platform/releases/download/desktop-preview-';
+export const UPDATE_RELEASES_URL = 'https://tuturuuu.com/desktop/download/';
 /** Null turns updates off. */
 export const UPDATE_FEED_URL: string | null =
   `${UPDATE_RELEASES_URL}latest/releases.json`;

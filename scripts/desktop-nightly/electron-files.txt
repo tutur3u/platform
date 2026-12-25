@@ -252,19 +252,19 @@ Contents/Frameworks/Squirrel.framework/Versions/A/Resources/Info.plist
 Contents/Frameworks/Squirrel.framework/Versions/A/Resources/ShipIt
 Contents/Frameworks/Squirrel.framework/Versions/A/Squirrel
 Contents/Frameworks/Squirrel.framework/Versions/Current -> A
-Contents/Frameworks/Tuturuuu (Nightly) Helper (GPU).app/Contents/Info.plist
-Contents/Frameworks/Tuturuuu (Nightly) Helper (GPU).app/Contents/MacOS/Tuturuuu (Nightly) Helper (GPU)
-Contents/Frameworks/Tuturuuu (Nightly) Helper (GPU).app/Contents/PkgInfo
-Contents/Frameworks/Tuturuuu (Nightly) Helper (Plugin).app/Contents/Info.plist
-Contents/Frameworks/Tuturuuu (Nightly) Helper (Plugin).app/Contents/MacOS/Tuturuuu (Nightly) Helper (Plugin)
-Contents/Frameworks/Tuturuuu (Nightly) Helper (Plugin).app/Contents/PkgInfo
-Contents/Frameworks/Tuturuuu (Nightly) Helper (Renderer).app/Contents/Info.plist
-Contents/Frameworks/Tuturuuu (Nightly) Helper (Renderer).app/Contents/MacOS/Tuturuuu (Nightly) Helper (Renderer)
-Contents/Frameworks/Tuturuuu (Nightly) Helper (Renderer).app/Contents/PkgInfo
-Contents/Frameworks/Tuturuuu (Nightly) Helper.app/Contents/Info.plist
-Contents/Frameworks/Tuturuuu (Nightly) Helper.app/Contents/MacOS/Tuturuuu (Nightly) Helper
-Contents/Frameworks/Tuturuuu (Nightly) Helper.app/Contents/PkgInfo
+Contents/Frameworks/Tuturuuu Helper (GPU).app/Contents/Info.plist
+Contents/Frameworks/Tuturuuu Helper (GPU).app/Contents/MacOS/Tuturuuu Helper (GPU)
+Contents/Frameworks/Tuturuuu Helper (GPU).app/Contents/PkgInfo
+Contents/Frameworks/Tuturuuu Helper (Plugin).app/Contents/Info.plist
+Contents/Frameworks/Tuturuuu Helper (Plugin).app/Contents/MacOS/Tuturuuu Helper (Plugin)
+Contents/Frameworks/Tuturuuu Helper (Plugin).app/Contents/PkgInfo
+Contents/Frameworks/Tuturuuu Helper (Renderer).app/Contents/Info.plist
+Contents/Frameworks/Tuturuuu Helper (Renderer).app/Contents/MacOS/Tuturuuu Helper (Renderer)
+Contents/Frameworks/Tuturuuu Helper (Renderer).app/Contents/PkgInfo
+Contents/Frameworks/Tuturuuu Helper.app/Contents/Info.plist
+Contents/Frameworks/Tuturuuu Helper.app/Contents/MacOS/Tuturuuu Helper
+Contents/Frameworks/Tuturuuu Helper.app/Contents/PkgInfo
 Contents/Info.plist
-Contents/MacOS/Tuturuuu (Nightly)
+Contents/MacOS/Tuturuuu
 Contents/PkgInfo
 Contents/Resources/default_app.asar

@@ -32,7 +32,7 @@ function isSafeSuffix(rawSuffix: string): boolean {
 }
 
 /**
- * Resolves `com.tuturuuu.desktop.nightly://open/<path>` to a page on tuturuuu.com, or
+ * Resolves `com.tuturuuu.desktop://open/<path>` to a page on tuturuuu.com, or
  * null when the link is anything else.
  */
 export function resolveOpenLink(raw: string): string | null {

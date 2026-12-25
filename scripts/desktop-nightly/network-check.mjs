@@ -10,9 +10,11 @@ import { openSync, readFileSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { DATA_NAME, PRODUCT } from './app-info.mjs';
 
 const ORIGIN = 'https://tuturuuu.com';
+/** Both apps are fixed previews and keep the names they had. */
+const PRODUCT = 'Tuturuuu (Nightly)';
+const DATA_NAME = 'Tuturuuu Nightly';
 /** The second app is an older one. It had this folder and opened the website. */
 const OLD_DATA_NAME = 'Tuturuuu Desktop Nightly';
 // A network from the range for examples, so nobody answers there.

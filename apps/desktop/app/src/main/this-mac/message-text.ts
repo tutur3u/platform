@@ -68,7 +68,7 @@ const en = {
   lockedTitle: 'Your data on this Mac is locked',
   locked: [
     'macOS did not give Tuturuuu the key to your tasks and events. They are still here and unchanged, but nothing can be opened or saved now.',
-    'Restart Tuturuuu. If macOS says that *Tuturuuu (Nightly)* wants to use the key, enter your Mac password and choose *Always Allow*. If it names another program, choose *Deny*.',
+    'Restart Tuturuuu. If macOS says that *Tuturuuu* wants to use the key, enter your Mac password and choose *Always Allow*. If it names another program, choose *Deny*.',
   ],
   foreignTitle: 'The key on this Mac does not fit',
   foreign: [
@@ -311,7 +311,7 @@ const vi: MessageText = {
   lockedTitle: 'Dữ liệu trên máy Mac này đang bị khóa',
   locked: [
     'macOS chưa cho Tuturuuu dùng khóa để mở công việc và sự kiện của bạn. Chúng vẫn còn nguyên, nhưng hiện không thể mở hoặc lưu gì.',
-    'Hãy khởi động lại Tuturuuu. Nếu macOS báo rằng *Tuturuuu (Nightly)* muốn dùng khóa, hãy nhập mật khẩu máy Mac và chọn *Luôn cho phép*. Nếu đó là tên của chương trình khác, hãy chọn *Từ chối*.',
+    'Hãy khởi động lại Tuturuuu. Nếu macOS báo rằng *Tuturuuu* muốn dùng khóa, hãy nhập mật khẩu máy Mac và chọn *Luôn cho phép*. Nếu đó là tên của chương trình khác, hãy chọn *Từ chối*.',
   ],
   foreignTitle: 'Khóa trên máy Mac này không khớp',
   foreign: [

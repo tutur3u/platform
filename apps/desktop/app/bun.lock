@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "@tuturuuu/desktop-nightly",
+      "name": "@tuturuuu/desktop",
       "dependencies": {
         "better-sqlite3-multiple-ciphers": "13.2.0",
       },

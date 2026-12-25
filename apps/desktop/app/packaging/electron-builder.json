@@ -1,6 +1,6 @@
 {
-  "appId": "com.tuturuuu.desktop.nightly",
-  "productName": "Tuturuuu (Nightly)",
+  "appId": "com.tuturuuu.desktop",
+  "productName": "Tuturuuu",
   "directories": { "output": "release", "buildResources": "packaging" },
   "files": [
     "dist/**/*",
@@ -15,9 +15,9 @@
   "npmRebuild": false,
   "protocols": [
     {
-      "name": "Tuturuuu (Nightly)",
+      "name": "Tuturuuu",
       "role": "Viewer",
-      "schemes": ["com.tuturuuu.desktop.nightly"]
+      "schemes": ["com.tuturuuu.desktop"]
     }
   ],
   "afterPack": "./packaging/compiled-code.mjs",

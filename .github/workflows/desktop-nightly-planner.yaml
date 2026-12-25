@@ -1,5 +1,5 @@
-name: Check the planner of Tuturuuu (Nightly)
-run-name: Check the planner of Tuturuuu (Nightly) from ${{ inputs.expected_sha }}
+name: Check the planner of Tuturuuu
+run-name: Check the planner of Tuturuuu from ${{ inputs.expected_sha }}
 
 # Uses the signed app of a finished release run on two Macs, with made-up
 # entries: once as a new person would, and once with a planner moved to
@@ -49,7 +49,7 @@ jobs:
       - name: Check the signed app
         run: node scripts/desktop-nightly/verify.mjs "$RUNNER_TEMP/desktop-nightly-release" "$RUNNER_TEMP/desktop-nightly"
       - name: Use the planner
-        run: node scripts/desktop-nightly/planner-check.mjs first "$RUNNER_TEMP/desktop-nightly/image/Tuturuuu (Nightly).app" "$RUNNER_TEMP/desktop-nightly-planner"
+        run: node scripts/desktop-nightly/planner-check.mjs first "$RUNNER_TEMP/desktop-nightly/image/Tuturuuu.app" "$RUNNER_TEMP/desktop-nightly-planner"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -92,7 +92,7 @@ jobs:
       - name: Check the signed app
         run: node scripts/desktop-nightly/verify.mjs "$RUNNER_TEMP/desktop-nightly-release" "$RUNNER_TEMP/desktop-nightly"
       - name: Open the planner
-        run: node scripts/desktop-nightly/planner-check.mjs second "$RUNNER_TEMP/desktop-nightly/image/Tuturuuu (Nightly).app" "$RUNNER_TEMP/desktop-nightly-planner"
+        run: node scripts/desktop-nightly/planner-check.mjs second "$RUNNER_TEMP/desktop-nightly/image/Tuturuuu.app" "$RUNNER_TEMP/desktop-nightly-planner"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -124,7 +124,7 @@ jobs:
         run: node scripts/desktop-nightly/verify.mjs "$RUNNER_TEMP/desktop-nightly-release" "$RUNNER_TEMP/desktop-nightly"
       # It switches the network back on by itself, also if the check hangs.
       - name: Use the app without a network
-        run: node scripts/desktop-nightly/offline-check.mjs "$RUNNER_TEMP/desktop-nightly/image/Tuturuuu (Nightly).app" "$RUNNER_TEMP/desktop-nightly-offline"
+        run: node scripts/desktop-nightly/offline-check.mjs "$RUNNER_TEMP/desktop-nightly/image/Tuturuuu.app" "$RUNNER_TEMP/desktop-nightly-offline"
       # Pictures of made-up entries and the names of computers.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

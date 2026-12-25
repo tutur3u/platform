@@ -1,6 +1,6 @@
 {
-  "name": "@tuturuuu/desktop-nightly",
-  "productName": "Tuturuuu (Nightly)",
+  "name": "@tuturuuu/desktop",
+  "productName": "Tuturuuu",
   "version": "0.1.9",
   "private": true,
   "type": "module",

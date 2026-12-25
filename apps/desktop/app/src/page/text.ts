@@ -99,7 +99,7 @@ const en = {
   stopReminding: 'Stop reminding me',
   failKey: 'Nothing can be saved now',
   failKeyText:
-    'macOS refused the key that protects your entries. Your text is still here. Copy it, then restart Tuturuuu. If macOS says that *Tuturuuu (Nightly)* wants to use the key, choose *Always Allow*.',
+    'macOS refused the key that protects your entries. Your text is still here. Copy it, then restart Tuturuuu. If macOS says that *Tuturuuu* wants to use the key, choose *Always Allow*.',
   failDisk: 'Not saved: the disk is full',
   failDiskText:
     'Free up some space on this Mac, then try again. Your text is still here.',
@@ -237,7 +237,7 @@ const vi: Text = {
   stopReminding: 'Đừng nhắc nữa',
   failKey: 'Hiện không thể lưu',
   failKeyText:
-    'macOS từ chối khóa bảo vệ dữ liệu của bạn. Nội dung vẫn còn ở đây. Hãy sao chép, sau đó khởi động lại Tuturuuu. Nếu macOS báo rằng *Tuturuuu (Nightly)* muốn dùng khóa, hãy chọn *Luôn cho phép*.',
+    'macOS từ chối khóa bảo vệ dữ liệu của bạn. Nội dung vẫn còn ở đây. Hãy sao chép, sau đó khởi động lại Tuturuuu. Nếu macOS báo rằng *Tuturuuu* muốn dùng khóa, hãy chọn *Luôn cho phép*.',
   failDisk: 'Chưa lưu: ổ đĩa đã đầy',
   failDiskText:
     'Hãy giải phóng dung lượng trên máy Mac này rồi thử lại. Nội dung của bạn vẫn còn ở đây.',

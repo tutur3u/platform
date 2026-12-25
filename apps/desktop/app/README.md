@@ -1,7 +1,7 @@
-# Tuturuuu (Nightly)
+# Tuturuuu
 
 The Electron shell around `https://tuturuuu.com`. Its bundle ID is
-`com.tuturuuu.desktop.nightly`, separate from the Flutter app in `apps/mobile`. The
+`com.tuturuuu.desktop`, separate from the Flutter app in `apps/mobile`. The
 package sits below `apps/desktop` so the root Bun workspace does not include
 it; it has its own lockfile.
 
@@ -25,13 +25,13 @@ Run these in this directory, on a host where builds are allowed.
   other scheme is blocked. A new-window request from an embedded page of another
   origin cannot move the window or start a sign-in.
 - **Sign-in** (`oauth.ts`): a Supabase OAuth start opens in the system browser
-  and returns to `com.tuturuuu.desktop.nightly://login-callback`. The window then loads
+  and returns to `com.tuturuuu.desktop://login-callback`. The window then loads
   the web callback with the code. The PKCE verifier never leaves the window's
   cookies, and a callback counts only while a sign-in from this window is
-  pending. `com.tuturuuu.desktop.nightly://login-callback` must be in the Supabase Auth
+  pending. `com.tuturuuu.desktop://login-callback` must be in the Supabase Auth
   redirect allowlist. While `BROWSER_SIGN_IN_READY` is false, the app explains
   this and points to email and password, which work inside the window.
-- **Deep links** (`deep-link.ts`): `com.tuturuuu.desktop.nightly://open/<path>` opens a
+- **Deep links** (`deep-link.ts`): `com.tuturuuu.desktop://open/<path>` opens a
   page on `tuturuuu.com`. API and sign-in routes and redirect-like values are refused.
 - **Permissions** (`permissions.ts`, `session.ts`): camera, microphone and
   fullscreen on Meet pages. Camera and microphone open only for the page in
@@ -103,8 +103,8 @@ Run these in this directory, on a host where builds are allowed.
     kept beside the database.
 - **Runs from source** use a data folder and a keychain entry of their own
   (`dataName` in `config.ts`), never those of the released app.
-- **Updates** (`updater.ts`): only from the `desktop-nightly-*` releases of
-  `tutur3u/platform`, at launch and every hour. A downloaded update is
+- **Updates** (`updater.ts`): only from
+  `tuturuuu.com/desktop/download/`, at launch and every hour. A downloaded update is
   installed when the app quits. Off while `UPDATE_FEED_URL` is null, in
   unpackaged runs and outside macOS. macOS checks each update against the
   running app's signature, and older versions are refused.

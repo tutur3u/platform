@@ -289,7 +289,7 @@ test('the signer gives the engine its own rights, and checks them', async () => 
   assert.equal(given[ENGINE], ENGINE_ENTITLEMENTS);
   assert.equal(given[module], ENTITLEMENTS);
   assert.equal(given[''], ENTITLEMENTS);
-  assert.deepEqual(names, { [ENGINE]: 'com.tuturuuu.desktop.nightly.lumen' });
+  assert.deepEqual(names, { [ENGINE]: 'com.tuturuuu.desktop.lumen' });
   // It carries the app's rights after all, or it is not there.
   assert.match((await sign(own)).failure, /signed-entitlements/u);
   assert.match((await sign(small, 'Contents/none')).failure, /signing-input/u);
@@ -569,7 +569,7 @@ test('the feed names one version with its digest, in the pinned place', async ()
   assert.equal(releases[0].version, '0.1.0');
   assert.equal(
     releases[0].updateTo.url,
-    'https://github.com/tutur3u/platform/releases/download/desktop-preview-v0.1.0/Tuturuuu-Nightly-macos-arm64.zip'
+    'https://tuturuuu.com/desktop/download/0.1.0/Tuturuuu-macos-arm64.zip'
   );
   assert.equal(releases[0].updateTo.sha256, file.sha256);
   assert.equal(releases[0].updateTo.size, 7);
@@ -595,13 +595,13 @@ test('the app can read which version the feed names', () => {
 
 test('an update keeps access to the saved sign-in key', () => {
   const rule =
-    'designated => identifier "com.tuturuuu.desktop.nightly" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = TEAM123456';
+    'designated => identifier "com.tuturuuu.desktop" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = TEAM123456';
   assertRequirement(`${rule}\n`, 'TEAM123456');
   assertRequirement(`# ${rule}\n`, 'TEAM123456');
   for (const other of [
     '',
     '# designated => cdhash H"0123456789012345678901234567890123456789"',
-    rule.replace('com.tuturuuu.desktop.nightly', 'com.tuturuuu.lumen'),
+    rule.replace('com.tuturuuu.desktop', 'com.tuturuuu.lumen'),
     rule.replace('TEAM123456', 'OTHER12345'),
     `cdhash H"00" or ${rule}`,
     rule.replace(' and certificate leaf', ' or certificate leaf'),

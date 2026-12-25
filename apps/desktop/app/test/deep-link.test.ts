@@ -3,7 +3,7 @@ import test from 'node:test';
 import { protocolUrlFromArgv, resolveOpenLink } from '../src/main/deep-link.ts';
 
 const open = (rest: string) =>
-  resolveOpenLink(`com.tuturuuu.desktop.nightly://open${rest}`);
+  resolveOpenLink(`com.tuturuuu.desktop://open${rest}`);
 
 for (const [rest, expected] of [
   ['', '/'],
@@ -25,7 +25,7 @@ for (const [rest, expected] of [
 
 test('the scheme and host are case-insensitive', () => {
   assert.equal(
-    resolveOpenLink('COM.Tuturuuu.Desktop.Nightly://OPEN/tasks'),
+    resolveOpenLink('COM.Tuturuuu.Desktop://OPEN/tasks'),
     'https://tuturuuu.com/tasks'
   );
 });
@@ -89,20 +89,20 @@ for (const rest of [
 for (const raw of [
   '',
   'https://tuturuuu.com/tasks',
-  'com.tuturuuu.desktop.nightly://login-callback?code=x',
-  'com.tuturuuu.desktop.nightly:/open/tasks',
-  'com.tuturuuu.desktop.nightly:open/tasks',
-  'com.tuturuuu.desktop.nightly://evil.example/open/tasks',
-  'com.tuturuuu.desktop.nightly://user@open/tasks',
+  'com.tuturuuu.desktop://login-callback?code=x',
+  'com.tuturuuu.desktop:/open/tasks',
+  'com.tuturuuu.desktop:open/tasks',
+  'com.tuturuuu.desktop://evil.example/open/tasks',
+  'com.tuturuuu.desktop://user@open/tasks',
   'com.tuturuuu.app.mobile://open/tasks',
-  ' com.tuturuuu.desktop.nightly://open/tasks',
+  ' com.tuturuuu.desktop://open/tasks',
 ])
   test(`rejects ${raw || '(empty)'}`, () => {
     assert.equal(resolveOpenLink(raw), null);
   });
 
 test('finds the protocol link among launch arguments', () => {
-  const url = 'com.tuturuuu.desktop.nightly://open/tasks';
+  const url = 'com.tuturuuu.desktop://open/tasks';
   assert.equal(protocolUrlFromArgv(['/app', '--flag', url]), url);
   assert.equal(protocolUrlFromArgv(['/app', `--url=${url}`]), null);
   assert.equal(protocolUrlFromArgv(['/app', 'https://tuturuuu.com']), null);

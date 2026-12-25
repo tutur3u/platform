@@ -3,11 +3,10 @@ import { createReadStream } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
-const RELEASES =
-  'https://github.com/tutur3u/platform/releases/download/desktop-preview-';
+const RELEASES = 'https://tuturuuu.com/desktop/download/';
 export const FEED_URL = `${RELEASES}latest/releases.json`;
-export const DISK_IMAGE = 'Tuturuuu-Nightly-arm64.dmg';
-export const UPDATE = 'Tuturuuu-Nightly-macos-arm64.zip';
+export const DISK_IMAGE = 'Tuturuuu-macos-arm64.dmg';
+export const UPDATE = 'Tuturuuu-macos-arm64.zip';
 export const FEED = 'releases.json';
 export const CHECKSUMS = 'SHA256SUMS';
 export const RELEASE_FILES = [DISK_IMAGE, UPDATE, FEED];
@@ -43,7 +42,7 @@ export function updateFeed(version, published, { sha256, size }) {
           pub_date: published,
           name: version,
           notes: '',
-          url: `${RELEASES}v${version}/${UPDATE}`,
+          url: `${RELEASES}${version}/${UPDATE}`,
           sha256,
           size,
         },

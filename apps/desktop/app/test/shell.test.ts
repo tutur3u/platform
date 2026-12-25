@@ -28,8 +28,8 @@ const readJson = (path: string) =>
   JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
 
 test('the package and the bundle carry the same identity as the code', () => {
-  assert.equal(PRODUCT_NAME, 'Tuturuuu (Nightly)');
-  assert.equal(BUNDLE_ID, 'com.tuturuuu.desktop.nightly');
+  assert.equal(PRODUCT_NAME, 'Tuturuuu');
+  assert.equal(BUNDLE_ID, 'com.tuturuuu.desktop');
   const builder = readJson('../packaging/electron-builder.json');
   assert.equal(builder.appId, BUNDLE_ID);
   assert.equal(builder.productName, PRODUCT_NAME);
@@ -40,15 +40,15 @@ test('the package and the bundle carry the same identity as the code', () => {
 // Changing any of these signs everyone out, because the session is stored under them.
 test('an update keeps the place where the sign-in is stored', () => {
   assert.equal(SESSION_PARTITION, 'persist:tuturuuu-desktop');
-  assert.equal(DATA_NAME, 'Tuturuuu Nightly');
-  assert.equal(BUNDLE_ID, 'com.tuturuuu.desktop.nightly');
+  assert.equal(DATA_NAME, 'Tuturuuu Desktop');
+  assert.equal(BUNDLE_ID, 'com.tuturuuu.desktop');
   assert.ok(isFirstPartyUrl(START_URL));
 });
 
-test('websites see the same browser name as before the app was renamed', () => {
+test('websites see one browser name, whatever the app is called', () => {
   assert.equal(
-    browserName('Mozilla/5.0 (X) Tuturuuu(Nightly)/0.1.3 Chrome/156.0.0.0'),
-    'Mozilla/5.0 (X) TuturuuuDesktopNightly/0.1.3 Chrome/156.0.0.0'
+    browserName('Mozilla/5.0 (X) Tuturuuu/1.0.0 Chrome/156.0.0.0'),
+    'Mozilla/5.0 (X) TuturuuuDesktop/1.0.0 Chrome/156.0.0.0'
   );
 });
 
@@ -153,6 +153,13 @@ for (const [status, options] of [
     {
       feedUrl:
         'https://github.com/tutur3u/platform/releases/download/lumen-latest/releases.json',
+    },
+  ],
+  [
+    'invalid-feed',
+    {
+      feedUrl:
+        'https://github.com/tutur3u/platform/releases/download/desktop-preview-latest/releases.json',
     },
   ],
   ['invalid-feed', { feedUrl: 'nonsense' }],

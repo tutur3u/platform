@@ -6,10 +6,10 @@ const root = join(import.meta.dirname, '../../apps/desktop/app');
 const readJson = (path) => JSON.parse(readFileSync(join(root, path), 'utf8'));
 const builder = readJson('packaging/electron-builder.json');
 
-export const PRODUCT = 'Tuturuuu (Nightly)';
+export const PRODUCT = 'Tuturuuu';
 /** The name of the app's data folder and keychain entry. */
-export const DATA_NAME = 'Tuturuuu Nightly';
-export const IDENTIFIER = 'com.tuturuuu.desktop.nightly';
+export const DATA_NAME = 'Tuturuuu Desktop';
+export const IDENTIFIER = 'com.tuturuuu.desktop';
 export const ENTITLEMENTS = join(root, 'packaging/entitlements.mac.plist');
 /** macOS keeps the engine's saved keys for this name. Never change it. */
 export const ENGINE_IDENTIFIER = `${IDENTIFIER}.lumen`;
