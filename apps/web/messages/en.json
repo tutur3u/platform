@@ -7684,6 +7684,7 @@
       "apple_silicon": "Apple silicon, macOS {version} or later",
       "get_intel": "Get the Intel version",
       "good_to_know": "Good to know",
+      "google_sign_in_coming": "Google sign-in in the Mac app is coming.",
       "intel": "Have an Intel Mac?",
       "intel_processor": "Intel processor, macOS {version} or later",
       "lumen_cloud": "If you use a cloud AI model in Lumen, it receives the text it reads.",

@@ -239,6 +239,7 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
       const html = page(visitor, locale);
       for (const text of [
         copy.new_desktop.good_to_know,
+        copy.new_desktop.google_sign_in_coming,
         copy.new_desktop.no_account,
         copy.new_desktop.replaces,
         copy.new_desktop.replaces_older,
@@ -283,6 +284,7 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
       mac.url,
       '200 MB',
       copy.new_desktop.no_account,
+      copy.new_desktop.google_sign_in_coming,
       copy.new_desktop.lumen_tar,
       copy.new_desktop.lumen_link,
     ])
@@ -322,6 +324,7 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
     apps = { ...apps, macos: { ...mac, limits: [] } };
     const signedIn = lead(page(unnamedMac, locale));
     expect(signedIn).not.toContain(copy.new_desktop.no_account);
+    expect(signedIn).not.toContain(copy.new_desktop.google_sign_in_coming);
     expect(signedIn).not.toContain(copy.new_desktop.sign_in_or_intel);
     expect(signedIn).toContain(copy.new_desktop.intel);
     expect(signedIn).toContain(earlierUrl('macos'));
@@ -389,6 +392,7 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
       [
         'lumen_tar',
         'no_account',
+        'google_sign_in_coming',
         'replaces',
         'lumen_data',
         'lumen_link',
@@ -402,8 +406,10 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
       [
         'lumen_tar',
         'no_account',
+        'google_sign_in_coming',
         'replaces',
         'lumen_data',
+        'lumen_link',
         'lumen_keep',
         'lumen_cloud',
       ],
@@ -415,6 +421,7 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
         'lumen_tar',
         'lumen_servers',
         'no_account',
+        'google_sign_in_coming',
         'replaces_older',
         'lumen_data',
         'lumen_copy',
@@ -427,6 +434,7 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
       [
         'lumen_tar',
         'no_account',
+        'google_sign_in_coming',
         'replaces',
         'lumen_data',
         'lumen_link',
@@ -454,6 +462,7 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
           'lumen_servers',
           'lumen_samples',
           'no_account',
+          'google_sign_in_coming',
           'replaces',
           'replaces_older',
           'lumen_data',
@@ -476,7 +485,8 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
       expect(
         html.includes(`<p class="dl-warn">${copy.new_desktop.lumen_link}</p>`)
       ).toBe(
-        (system === 'macos' && version === '1.0.0') || system === 'macosIntel'
+        (system === 'macos' && version !== LUMEN_SERVERS_SINCE) ||
+          system === 'macosIntel'
       );
     }
   );

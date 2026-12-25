@@ -100,7 +100,10 @@ export const NEW_DESKTOP: Readonly<
       'lumen_copy',
       'lumen_cloud',
     ],
-    solvedIn: { lumen_link: '1.0.1', lumen_keep: LUMEN_COPY_SINCE },
+    solvedIn: {
+      lumen_link: LUMEN_SERVERS_SINCE,
+      lumen_keep: LUMEN_COPY_SINCE,
+    },
     since: {
       lumen_copy: LUMEN_COPY_SINCE,
       lumen_servers: LUMEN_SERVERS_SINCE,

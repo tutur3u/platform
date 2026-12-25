@@ -347,7 +347,11 @@ export function buildDownloadOptions(
         external: false,
       },
       warnings: facts.warnings,
-      account: signIn ? undefined : t('new_desktop.no_account'),
+      account: signIn
+        ? undefined
+        : onMac
+          ? `${t('new_desktop.no_account')} ${t('new_desktop.google_sign_in_coming')}`
+          : t('new_desktop.no_account'),
       otherwise,
       goodToKnow: [
         // Both Mac apps have the same file name.
