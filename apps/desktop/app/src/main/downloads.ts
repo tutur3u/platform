@@ -52,7 +52,23 @@ export function saveDownload(
     .finally(() => {
       app.removeListener('quit', clear);
       clear();
+      void ended.then((isThere) => !isThere && clearLater(folder));
     });
+}
+
+/**
+ * Chromium makes the folder of a download anew, if it is stopped right after
+ * it began. It doesn't say when it has done so.
+ */
+function clearLater(folder: string): void {
+  const again = () => {
+    try {
+      rmSync(folder, { recursive: true, force: true });
+    } catch {
+      console.warn('[download] A folder stays until the next start');
+    }
+  };
+  setTimeout(again, 1_000).unref();
 }
 
 async function keep(

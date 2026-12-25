@@ -208,6 +208,17 @@ test('a place that takes no file says so', async (t) => {
   assert.deepEqual(told(), [NOT_SAVED, NOT_SAVED]);
 });
 
+test('a folder that comes back after "Cancel" goes too', async (t) => {
+  const { answers, kept } = places(t);
+  aWindow(t);
+  answers(() => {}, true);
+  const download = new FakeDownload();
+  saveDownload(download.event, download.item);
+  await allGone(kept);
+  mkdirSync(dirname(download.path));
+  await allGone(kept);
+});
+
 test('nothing private stays when the app ends, nor after the next start', async (t) => {
   const { kept } = places(t);
   aWindow(t);
