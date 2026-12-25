@@ -23,9 +23,17 @@ export const FILES = {
 const typeOf = (name) =>
   Object.values(FILES).find((file) => file.name === name)?.type;
 
+/** The list of updates that installed copies of the app read. */
+export const FEED = { ...LATEST, key: 'current/releases.json' };
+
 /** The version that latest.json names, or null when it names none. */
 export function newestVersion(text) {
   const version = JSON.parse(text)?.version;
+  return isVersion(version) ? version : null;
+}
+/** The version that the list of updates names, or null when it names none. */
+export function feedVersion(text) {
+  const version = JSON.parse(text)?.currentRelease;
   return isVersion(version) ? version : null;
 }
 
@@ -38,6 +46,7 @@ export function newestFile(path) {
 /** Describes one public path below the prefix, or returns null. */
 export function describeDesktop(path) {
   if (path === 'latest.json') return LATEST;
+  if (path === 'latest/releases.json') return FEED;
   const [version, name, ...rest] = path.split('/');
   const type = typeOf(name);
   if (rest.length || !isVersion(version) || !type) return null;

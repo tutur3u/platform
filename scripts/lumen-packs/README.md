@@ -78,28 +78,39 @@ with an Apple chip from a third bucket and Worker, both called
 | --- | --- |
 | `<X.Y.Z>/<file>`, the disk image and the zip | never |
 | `latest/<file>`, the same files of the newest version | with each release |
+| `latest/releases.json`, the list of updates that installed copies read | with each release |
 | `latest.json`: `version`, `name`, `app`, `processor`, `macos`, and `name`, `size` and `sha256` of both `files` | with each release |
 
 While no version is public, `latest.json` is `{"version":null}` and `latest/`
-answers 404 with a sentence that says so. `latest.json` is not signed. A program
-that installs the app must take size and SHA-256 from something signed, and check
-the app's own signature.
+answers 404 with a sentence that says so. While there is no list of updates, its
+address answers 404. `latest.json` is not signed. A program that installs the app
+must take size and SHA-256 from something signed, and check the app's own
+signature.
 
 Take the four files of a signed run into an empty folder, and check them on a Mac
 with `scripts/desktop-nightly/verify.mjs`. The upload needs macOS and the SHA-256
 of the `SHA256SUMS` that was checked and allowed.
 
 ```sh
-node scripts/lumen-packs/desktop.upload.mjs <folder> <sha256>
-node scripts/lumen-packs/desktop.upload.mjs <folder> <sha256> --write < token.json
+node scripts/lumen-packs/desktop.upload.mjs <folder> <sha256>    # shows the plan
+node scripts/lumen-packs/desktop.upload.mjs <folder> <sha256> --write files < token.json
+node scripts/lumen-packs/desktop.upload.mjs <folder> <sha256> --write feed < token.json
+node scripts/lumen-packs/desktop.upload.mjs <folder> <sha256> --write latest < token.json
 node scripts/lumen-packs/build.mjs desktop <new folder>
 ```
 
 The upload compares every file with `SHA256SUMS` and the feed with the zip. The app
 in the zip must be `Tuturuuu` with the ID `com.tuturuuu.desktop` and this version:
 Tuturuuu (Nightly) is never published here. The zip must hold nothing but the app,
-and no hidden `._` entries, because Lumen unpacks it with `tar`. It writes
-`latest.json` last and never goes to a lower version. Older versions stay
+and no hidden `._` entries, because Lumen unpacks it with `tar`. The three steps
+are separate, and each refuses to run before the one in front of it:
+
+- `files`: anybody who knows the version can download it, and it can't be replaced.
+  A fault found later needs a higher version.
+- `feed`: installed copies update to it by themselves.
+- `latest`: everybody is offered it.
+
+`feed` and `latest` never go to a lower version. Older versions stay
 reachable. The route is `tuturuuu.com/desktop/download/*` and nothing wider:
 `/desktop` and `/desktop/lab` belong to the website and the app.
 

@@ -8,14 +8,13 @@ import {
   DISK_IMAGE,
   RELEASE_FILES,
   UPDATE,
-  updateFeed,
 } from '../desktop-nightly/release-files.mjs';
 import { workers } from './build.mjs';
 import { APP, describeDesktop, FILES, newestVersion } from './desktop.mjs';
 import {
   assertEntries,
   planDesktop,
-  publishDesktop,
+  STEPS,
 } from './desktop.upload.mjs';
 import worker from './desktop.worker.mjs';
 
@@ -41,12 +40,20 @@ async function build(t, version, change = () => {}) {
     [DISK_IMAGE]: `image ${version}`,
     [UPDATE]: `zip ${version}`,
   };
-  files['releases.json'] = JSON.stringify(
-    updateFeed(version, '2026-12-25T00:00:00.000Z', {
-      sha256: sha256(files[UPDATE]),
-      size: files[UPDATE].length,
-    })
-  );
+  files['releases.json'] = JSON.stringify({
+    currentRelease: version,
+    releases: [
+      {
+        version,
+        updateTo: {
+          version,
+          url: `${BASE}${version}/${ZIP}`,
+          sha256: sha256(files[UPDATE]),
+          size: files[UPDATE].length,
+        },
+      },
+    ],
+  });
   change(files);
   files.SHA256SUMS = Object.keys(files)
     .sort()
@@ -59,6 +66,14 @@ async function build(t, version, change = () => {}) {
 async function planned(t, version, { change, plist = info(version) } = {}) {
   const { directory, approved } = await build(t, version, change);
   return planDesktop(directory, approved, () => plist);
+}
+
+/** All three steps of a release, in their order. */
+async function publishDesktop(plan, call) {
+  const done = [];
+  for (const step of ['files', 'feed', 'latest'])
+    done.push(...(await STEPS[step](plan, call)));
+  return done;
 }
 
 /** A bucket in memory for the upload and for the Worker. */
@@ -116,6 +131,11 @@ test('only the two app files of a version have a path', () => {
       type,
       cache: YEAR,
     });
+  assert.deepEqual(describeDesktop('latest/releases.json'), {
+    key: 'current/releases.json',
+    type: 'application/json',
+    cache: SHORT,
+  });
   for (const path of [
     '',
     '0.1.9',
@@ -199,6 +219,37 @@ test('the newest and every older version arrive without a redirect', async (t) =
   });
 });
 
+test('each step waits for the one before it', async (t) => {
+  const { ask, call, files } = store();
+  const plan = await planned(t, '1.0.0');
+  assert.equal((await ask('latest/releases.json')).status, 404);
+  await assert.rejects(STEPS.feed(plan, call), /must be published first/u);
+  await assert.rejects(STEPS.latest(plan, call), /name this version first/u);
+  assert.equal(files.size, 0);
+
+  await STEPS.files(plan, call);
+  assert.equal((await ask(`1.0.0/${ZIP}`)).status, 200);
+  assert.equal((await ask('latest/releases.json')).status, 404);
+  await assert.rejects(STEPS.latest(plan, call), /name this version first/u);
+
+  // Installed copies find it now, and nobody else is offered it.
+  await STEPS.feed(plan, call);
+  const feed = await ask('latest/releases.json');
+  assert.equal(feed.status, 200);
+  assert.equal(feed.headers.get('Content-Type'), 'application/json');
+  assert.equal(feed.headers.get('Cache-Control'), SHORT);
+  assert.equal(await feed.text(), String(plan.feed));
+  assert.equal(await (await ask('latest.json')).text(), '{"version":null}');
+  assert.equal((await ask(`latest/${DMG}`)).status, 404);
+
+  await STEPS.latest(plan, call);
+  assert.equal((await ask(`latest/${DMG}`)).status, 200);
+
+  const older = await planned(t, '0.9.0');
+  await STEPS.files(older, call);
+  await assert.rejects(STEPS.feed(older, call), /already names 1\.0\.0/u);
+});
+
 test('a damaged latest.json or a broken bucket offers nothing', async () => {
   const { ask, files } = store();
   for (const text of ['{"version":"//example.com"}', '{}', 'not JSON']) {
@@ -239,6 +290,18 @@ test('only the approved, complete build of this app passes', async (t) => {
     }),
     /does not describe this zip/u
   );
+  for (const [from, to] of [
+    [BASE, 'https://example.com/'],
+    [`"currentRelease":"0.1.9"`, '"currentRelease":"0.2.0"'],
+  ])
+    await assert.rejects(
+      planned(t, '0.1.9', {
+        change(files) {
+          files['releases.json'] = files['releases.json'].replace(from, to);
+        },
+      }),
+      /does not describe this zip/u
+    );
   for (const [key, value, reason] of [
     ['CFBundleIdentifier', 'com.tuturuuu.app.mobile', /CFBundleIdentifier/u],
     [
@@ -281,11 +344,14 @@ test('latest.json is written last and never goes back', async (t) => {
   await assert.rejects(publishDesktop(first, broken), /with 500/u);
   assert.ok(!files.has('current/latest.json'));
   await publishDesktop(first, call);
-  assert.equal(writes.length, 3);
-  assert.equal(writes.at(-1), 'current/latest.json');
+  assert.equal(writes.length, 4);
+  assert.deepEqual(writes.slice(-2), [
+    'current/releases.json',
+    'current/latest.json',
+  ]);
   const again = await publishDesktop(first, call);
   assert.ok(again.every((line) => line.startsWith('unchanged ')));
-  assert.equal(writes.length, 3);
+  assert.equal(writes.length, 4);
 
   const other = await planned(t, '0.1.9', {
     change(files) {
@@ -298,17 +364,20 @@ test('latest.json is written last and never goes back', async (t) => {
     publishDesktop(await planned(t, '0.1.2'), call),
     /already names 0\.1\.10/u
   );
-  assert.ok(!files.has(`fixed/0.1.2/${ZIP}`));
 
+  // Another upload writes the same file in between.
+  const next = await planned(t, '0.2.0');
   const late = (method, key, ...rest) => {
     if (method === 'PUT' && key.startsWith('current/'))
       files.set(key, Buffer.from('{"version":"0.3.0"}'));
     return call(method, key, ...rest);
   };
-  await assert.rejects(
-    publishDesktop(await planned(t, '0.2.0'), late),
-    /with 412/u
-  );
+  await STEPS.files(next, call);
+  const before = files.get('current/releases.json');
+  await assert.rejects(STEPS.feed(next, late), /with 412/u);
+  files.set('current/releases.json', before);
+  await STEPS.feed(next, call);
+  await assert.rejects(STEPS.latest(next, late), /with 412/u);
   assert.equal(named(bucket).version, '0.3.0');
 });
 

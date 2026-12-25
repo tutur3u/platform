@@ -7,14 +7,20 @@ import { parsePlist } from '../desktop-nightly/app-info.mjs';
 import {
   CHECKSUMS,
   DISK_IMAGE,
-  FEED,
   RELEASE_FILES,
   UPDATE,
-  updateFeed,
 } from '../desktop-nightly/release-files.mjs';
 import { newer } from '../lumen-release/release-files.mjs';
-import { APP, describeDesktop, FILES, newestVersion } from './desktop.mjs';
-import { LATEST } from './downloads.mjs';
+import {
+  APP,
+  DESKTOP,
+  describeDesktop,
+  FEED,
+  FILES,
+  feedVersion,
+  newestVersion,
+} from './desktop.mjs';
+import { isVersion, LATEST } from './downloads.mjs';
 import { LIMIT } from './downloads.upload.mjs';
 import { bucket, read, sha256, store, storeFixed } from './upload.mjs';
 
@@ -79,13 +85,19 @@ export async function planDesktop(directory, approved, readInfo = infoInZip) {
     sha256: sha256(files.get(BUILT[kind])),
   });
   const zip = about('zip');
-  const feed = JSON.parse(files.get(FEED).toString('utf8'));
-  const version = feed.currentRelease;
-  const published = feed.releases?.[0]?.updateTo?.pub_date;
+  const feed = files.get('releases.json');
+  const { currentRelease: version, releases } = JSON.parse(String(feed));
+  const update = releases?.[0]?.updateTo;
   if (
-    JSON.stringify(feed) !== JSON.stringify(updateFeed(version, published, zip))
+    !isVersion(version) ||
+    releases?.length !== 1 ||
+    releases[0].version !== version ||
+    update?.version !== version ||
+    update.url !== `https://tuturuuu.com${DESKTOP}${version}/${zip.name}` ||
+    update.sha256 !== zip.sha256 ||
+    update.size !== zip.size
   )
-    throw new Error(`${FEED} does not describe this zip`);
+    throw new Error('releases.json does not describe this zip');
   const info = readInfo(join(directory, UPDATE));
   for (const [key, value] of [
     ['CFBundleIdentifier', APP.id],
@@ -98,6 +110,7 @@ export async function planDesktop(directory, approved, readInfo = infoInZip) {
     throw new Error('The app names no lowest macOS version');
   return {
     version,
+    feed,
     latest: {
       version,
       name: APP.name,
@@ -114,40 +127,75 @@ export async function planDesktop(directory, approved, readInfo = infoInZip) {
   };
 }
 
-/** Uploads one version, reads it back, and then names it in latest.json. */
-export async function publishDesktop({ version, latest, items }, call) {
-  const live = await read(call, LATEST.key);
-  const current = live && newestVersion(live.bytes.toString('utf8'));
-  if (live && !current) throw new Error('latest.json is not as expected');
+/** Writes a file that names the newest version. It never goes back. */
+async function point(call, { version, path, bytes, versionOf, ...file }) {
+  const live = await read(call, file.key);
+  const current = live && versionOf(live.bytes.toString('utf8'));
+  if (live && !current) throw new Error(`${path} is not as expected`);
   if (current && newer(current, version))
-    throw new Error(`latest.json already names ${current}`);
-  const done = [];
-  for (const item of items)
-    done.push(
-      `${(await storeFixed(call, item)) ? 'uploaded' : 'unchanged'} ${item.path}`
-    );
-  if (current !== version)
-    await store(
-      call,
-      {
-        ...LATEST,
-        path: 'latest.json',
-        bytes: Buffer.from(JSON.stringify(latest)),
-      },
-      live ? { 'if-match': live.etag } : { 'if-none-match': '*' }
-    );
-  done.push(`${current === version ? 'unchanged' : 'uploaded'} latest.json`);
-  return done;
+    throw new Error(`${path} already names ${current}`);
+  if (live?.bytes.equals(bytes)) return [`unchanged ${path}`];
+  if (current === version) throw new Error(`${path} differs for ${version}`);
+  await store(
+    call,
+    { ...file, path, bytes },
+    live ? { 'if-match': live.etag } : { 'if-none-match': '*' }
+  );
+  return [`uploaded ${path}`];
 }
+
+/**
+ * The three steps of a release, each allowed on its own. `files`: people who
+ * know the version can download it. `feed`: installed copies update to it.
+ * `latest`: it is the version that everybody is offered.
+ */
+export const STEPS = {
+  async files({ items }, call) {
+    const done = [];
+    for (const item of items) {
+      const written = await storeFixed(call, item);
+      done.push(`${written ? 'uploaded' : 'unchanged'} ${item.path}`);
+    }
+    return done;
+  },
+  async feed({ version, feed, items }, call) {
+    for (const { key, path, bytes } of items)
+      if (!(await read(call, key))?.bytes.equals(bytes))
+        throw new Error(`${path} must be published first`);
+    return point(call, {
+      ...FEED,
+      version,
+      path: 'latest/releases.json',
+      bytes: feed,
+      versionOf: feedVersion,
+    });
+  },
+  async latest({ version, feed, latest }, call) {
+    if (!(await read(call, FEED.key))?.bytes.equals(feed))
+      throw new Error('latest/releases.json must name this version first');
+    return point(call, {
+      ...LATEST,
+      version,
+      path: 'latest.json',
+      bytes: Buffer.from(JSON.stringify(latest)),
+      versionOf: newestVersion,
+    });
+  },
+};
 
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(resolve(process.argv[1])).href
 ) {
-  const [directory, approved, write] = process.argv.slice(2);
-  if (!directory || !approved || (write && write !== '--write'))
+  const [directory, approved, write, step, ...rest] = process.argv.slice(2);
+  if (
+    !directory ||
+    !approved ||
+    rest.length ||
+    (write && (write !== '--write' || !Object.hasOwn(STEPS, step ?? '')))
+  )
     throw new Error(
-      'Usage: desktop.upload.mjs <folder> <SHA-256 of SHA256SUMS> [--write]'
+      'Usage: desktop.upload.mjs <folder> <SHA-256 of SHA256SUMS> [--write files|feed|latest]'
     );
   const plan = await planDesktop(directory, approved);
   if (write) {
@@ -156,10 +204,11 @@ if (
       name: DESKTOP_BUCKET,
       token: JSON.parse(await text(process.stdin)),
     });
-    for (const line of await publishDesktop(plan, call)) console.log(line);
+    for (const line of await STEPS[step](plan, call)) console.log(line);
   } else {
     for (const { path, bytes } of plan.items)
-      console.log(`would upload ${path} (${bytes.length} bytes)`);
-    console.log(`would write latest.json: ${JSON.stringify(plan.latest)}`);
+      console.log(`files: ${path} (${bytes.length} bytes)`);
+    console.log(`feed: latest/releases.json names ${plan.version}`);
+    console.log(`latest: ${JSON.stringify(plan.latest)}`);
   }
 }
