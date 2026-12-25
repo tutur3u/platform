@@ -7,6 +7,8 @@ const START = 1_800_000_000_000;
 const HOUR = 60 * 60 * 1000;
 const latest = {
   version: '9.8.7',
+  build: 90807,
+  published: '2026-12-25T11:00:00.000Z',
   name: 'Tuturuuu',
   app: 'com.tuturuuu.desktop',
   processor: 'arm64',
@@ -22,6 +24,8 @@ const latest = {
 const mac = {
   app: 'Tuturuuu',
   version: '9.8.7',
+  build: 90807,
+  publishedAt: '2026-12-25T11:00:00.000Z',
   url: 'https://tuturuuu.com/desktop/download/9.8.7/Tuturuuu-macos-arm64.dmg',
   size: 200_000_000,
   sha256: 'b'.repeat(64),
@@ -109,6 +113,23 @@ describe('the newest Mac app', () => {
     answer(value);
     expect(await read()).toBeNull();
   });
+
+  it.each([
+    ['nothing', undefined, undefined],
+    ['text', '90807', 'today'],
+    ['other values', 1.5, 1_800_000_000],
+  ])(
+    'stays a download with %s for the build and date',
+    async (_, build, published) => {
+      const read = await load();
+      answer({ ...latest, build, published });
+      expect(await read()).toEqual({
+        ...mac,
+        build: undefined,
+        publishedAt: undefined,
+      });
+    }
+  );
 
   it('asks nothing while the switch is off or holds fixed values', async () => {
     expect(await (await load(null))()).toBeNull();

@@ -32,6 +32,9 @@ main{--pad:clamp(26px,10px + 2.5vw,46px)}
 .pick{display:none;margin-top:clamp(24px,2.6vw,36px)}
 ${shown}{display:block}
 .pick p{margin-top:12px;font-size:16px;max-width:30em}
+.dl-version time{white-space:nowrap}
+.pick p.dl-version{font-weight:700}
+.pick p.dl-version+p{margin-top:2px}
 .pick h2.dl-limits{margin-top:18px;font-size:16px;font-weight:800;letter-spacing:0;line-height:1.4}
 .pick h2.dl-limits+p{margin-top:4px}
 .dl-details p.dl-limits{margin-bottom:0;font-weight:700}
@@ -58,6 +61,7 @@ ${shown}{display:block}
 .dl-card>ul{margin-bottom:-14px}
 .dl-card h4{font-size:20px;font-weight:800;line-height:1.25;letter-spacing:-.015em}
 .dl-row p{font-size:16px;line-height:1.4;color:var(--muted-foreground)}
+.dl-row p.dl-version{color:inherit}
 .dl-row>.btn{flex:none}
 .dl-scan .qr{flex:none;width:88px;height:88px;padding:7px;border-radius:14px;background:#fff;color:var(--day-ink)}
 [data-device=mobile] .dl-scan{display:none}

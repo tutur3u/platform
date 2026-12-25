@@ -49,7 +49,9 @@ public version.
   the old state for up to an hour after a quiet time. While the file cannot be
   read, each server instance keeps its own last answer for up to an hour; an
   instance without one shows the earlier app. An unexpected name, processor,
-  file name, size or checksum counts as a failed read.
+  file name, size or checksum counts as a failed read. `build`, a whole number,
+  and `published`, a UTC time, stand beside the download. The page leaves out
+  either one when it is missing or malformed.
 - A package holds fixed values. Copy its version, size and SHA-256 from the
   published release.
 

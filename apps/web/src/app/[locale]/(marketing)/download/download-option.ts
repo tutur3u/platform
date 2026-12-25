@@ -21,12 +21,16 @@ export type DownloadDetails = {
   sha256?: string;
 };
 
+// What stands beside a download, so people see which one they get.
+export type ShownRelease = { label: string; publishedAt?: string };
+
 // Fully translated view model. Text is plain; the document escapes it.
 export type DownloadOption = {
   platform: DownloadPlatform;
   name: string;
   requirements: string;
   action: DownloadAction | null;
+  release?: ShownRelease;
   architecture?: PackageArchitecture;
   // Why there is no download, in the list and beside the main button.
   missing?: { label: string; note: string };
@@ -34,7 +38,11 @@ export type DownloadOption = {
   // What to know before installing, beside the main button.
   limits?: string[];
   // For people who use the earlier app with their account.
-  keepEarlier?: { text: string; action: DownloadAction };
+  keepEarlier?: {
+    release?: ShownRelease;
+    text: string;
+    action: DownloadAction;
+  };
   // The app this one replaces. It stays in the details.
   earlier?: { name: string; details: DownloadDetails };
 };

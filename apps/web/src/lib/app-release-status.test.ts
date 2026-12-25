@@ -24,6 +24,7 @@ describe('beta release status files', () => {
       version: '0.27.27',
       build: 1000000,
       note: null,
+      publishedAt: ios.publishedAt,
     });
     expect(
       parseReleaseStatus('android', {
@@ -79,8 +80,18 @@ describe('beta release status files', () => {
       version: '0.27.27',
       build: 1000000,
       note: null,
+      publishedAt: ios.publishedAt,
     });
   });
+
+  it.each(['yesterday', '2026-11-21', '2026-13-41T03:00:00Z', 1, undefined])(
+    'leaves out %j as the date and keeps the build',
+    (publishedAt) => {
+      const status = parseReleaseStatus('ios', { ...ios, publishedAt });
+      expect(status?.build).toBe(ios.build);
+      expect(status).not.toHaveProperty('publishedAt');
+    }
+  );
 
   it('reads the pointer from the fixed status release', () => {
     expect(releaseStatusUrl('android')).toBe(

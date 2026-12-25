@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { BetaReleaseStatus } from '@/lib/app-release-status';
 import { DESKTOP_PACKAGES, parseDesktopRelease } from '@/lib/desktop-downloads';
 import { resolvePrimaryPlatform } from '@/lib/download-platform';
 
@@ -23,6 +24,8 @@ type System = (typeof systems)[number];
 const mac: NewDesktopPackage = {
   app: 'Tuturuuu',
   version: '9.8.7',
+  build: 90807,
+  publishedAt: '2026-12-24T23:30:00Z',
   url: 'https://tuturuuu.com/desktop/download/9.8.7/Tuturuuu-macos-arm64.dmg',
   size: 200 * 1024 * 1024,
   sha256: 'b'.repeat(64),
@@ -74,6 +77,17 @@ const turnOn = (...on: System[]) => {
   };
 };
 
+const oldStatus = {
+  version: '0.27.59',
+  build: 1000041,
+  note: null,
+  publishedAt: '2026-12-15T22:26:15.464Z',
+};
+let status: BetaReleaseStatus | null = null;
+beforeEach(() => {
+  status = null;
+});
+
 const optionsFor = (
   visitor: Visitor,
   locale: 'en' | 'vi' = 'en',
@@ -86,7 +100,7 @@ const optionsFor = (
       ios: { store: null, betaUrl: null },
       android: { store: null, betaUrl: null },
     },
-    { ios: null, android: null, desktop: null },
+    { ios: null, android: null, desktop: status },
     visitor,
     apps
   );
@@ -234,6 +248,46 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
     expect(signedIn).not.toContain(copy.new_desktop.previous);
     expect(signedIn).not.toContain(copy.new_desktop.keep_earlier);
     expect(signedIn).not.toContain(earlierUrl('macos'));
+  });
+
+  const versions = (html: string) => {
+    const lead = html.slice(
+      html.indexOf('<div class="pick" data-platform="macos">'),
+      html.indexOf('<div class="dl-art"')
+    );
+    return Array.from(
+      lead.matchAll(/<p class="dl-version">(.*?)<\/p>/g),
+      ([, text]) => text?.replace(/<[^>]+>/g, '')
+    );
+  };
+  const [build, newDate, oldDate] = {
+    en: ['build', 'December 24, 2026', 'December 15, 2026'],
+    vi: ['bản dựng', '24 tháng 12, 2026', '15 tháng 12, 2026'],
+  }[locale];
+  const old = copy.version_build
+    .replace('{version}', '0.27.59')
+    .replace('{build}', '1000041');
+
+  it('names version, build and date beside both Mac downloads', () => {
+    status = oldStatus;
+    expect(versions(page(unnamedMac, locale))).toEqual([`${old} · ${oldDate}`]);
+    turnOn('macos');
+    expect(versions(page(unnamedMac, locale))).toEqual([
+      `Tuturuuu 9.8.7 (${build} 90807) · ${newDate}`,
+      `${old} · ${oldDate}`,
+    ]);
+  });
+
+  it('leaves out what a release does not name', () => {
+    // The date belongs to another build.
+    status = { ...oldStatus, build: 1000042 };
+    apps = {
+      ...apps,
+      macos: { ...mac, build: undefined, publishedAt: undefined },
+    };
+    const html = page(unnamedMac, locale);
+    expect(versions(html)).toEqual(['Tuturuuu 9.8.7', old]);
+    expect(html).toContain(mac.url);
   });
 
   it('promises sync only while every offered app can sign in', () => {

@@ -157,8 +157,23 @@ describe.each(['en', 'vi'] as const)('download document in %s', (locale) => {
     ])
       expect(details.textContent).toContain(part);
     details.remove();
-    expect(document.querySelector('main')!.textContent).not.toMatch(
-      /0\.27\.|SHA-256/
+    expect(document.querySelector('main')!.textContent).not.toContain(
+      'SHA-256'
+    );
+    // Each download names its own version and build.
+    const shown = Array.from(
+      document.querySelectorAll('.dl-row .dl-version'),
+      (el) => el.textContent
+    );
+    expect(shown).toEqual(
+      ['0.27.63 1000045', '0.27.59 1000041']
+        .flatMap((release, index) => Array(index ? 3 : 2).fill(release))
+        .map((release) => {
+          const [version, build] = release.split(' ');
+          return copy.desktop_download.version_build
+            .replace('{version}', version)
+            .replace('{build}', build);
+        })
     );
     expect(document.querySelectorAll('main .qr')).toHaveLength(1);
     expect(document.querySelector('.dl-art')?.hasAttribute('inert')).toBe(true);

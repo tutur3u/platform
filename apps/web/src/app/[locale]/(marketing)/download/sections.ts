@@ -19,6 +19,7 @@ import type {
   DownloadAction,
   DownloadDetails,
   DownloadOption,
+  ShownRelease,
 } from './download-option';
 import { LUMEN_MAC_URL, LUMEN_RELEASES_URL, lumenMark } from './lumen';
 import { type NewDesktops, syncsEverywhere } from './new-desktop';
@@ -60,6 +61,19 @@ function anchor(
   return `<a class="${className}" href="${esc(href)}"${target}>${esc(label)}${extra}${note}</a>`;
 }
 
+/** The version, build and date of a download. */
+function shown(locale: Locale, release?: ShownRelease) {
+  if (!release) return '';
+  const { publishedAt } = release;
+  const label = esc(release.label);
+  if (!publishedAt) return `<p class="dl-version">${label}</p>`;
+  const date = new Date(publishedAt).toLocaleDateString(locale, {
+    dateStyle: 'long',
+    timeZone: 'UTC',
+  });
+  return `<p class="dl-version">${label} · <time datetime="${esc(publishedAt)}">${esc(date)}</time></p>`;
+}
+
 /** What to know before installing. */
 const before = (t: Text, tag: 'h2' | 'p', limits: readonly string[] = []) =>
   limits.length
@@ -67,18 +81,22 @@ const before = (t: Text, tag: 'h2' | 'p', limits: readonly string[] = []) =>
     : '';
 
 /** The main button for one platform. */
-function pick(t: Text, { platform, ...option }: DownloadOption) {
+function pick(
+  t: Text,
+  locale: Locale,
+  { platform, ...option }: DownloadOption
+) {
   if (!option.action) return '';
   const keep = option.keepEarlier
-    ? `<h2 class="dl-limits">${t('new_desktop.previous')}</h2><p>${esc(option.keepEarlier.text)}</p><div class="dl-links">${anchor(t, option.keepEarlier.action, 'link')}</div>`
+    ? `<h2 class="dl-limits">${t('new_desktop.previous')}</h2>${shown(locale, option.keepEarlier.release)}<p>${esc(option.keepEarlier.text)}</p><div class="dl-links">${anchor(t, option.keepEarlier.action, 'link')}</div>`
     : '';
   return `<div class="pick" data-platform="${platform}">
       ${anchor(t, option.action, 'btn big pop', confetti())}
-      <p>${esc(option.missing?.note ?? option.requirements)}</p>${before(t, 'h2', option.limits)}${keep}
+      ${shown(locale, option.release)}<p>${esc(option.missing?.note ?? option.requirements)}</p>${before(t, 'h2', option.limits)}${keep}
     </div>`;
 }
 
-function row(t: Text, { name, ...option }: DownloadOption) {
+function row(t: Text, locale: Locale, { name, ...option }: DownloadOption) {
   const { action, missing, requirements } = option;
   const button = action
     ? anchor(
@@ -88,7 +106,7 @@ function row(t: Text, { name, ...option }: DownloadOption) {
         `<span class="sr"> · ${esc(name)}</span>`
       )
     : `<span>${t('coming_soon')}</span>`;
-  return `<li class="dl-row"><div><h4>${esc(name)}</h4><p>${esc(missing?.label ?? requirements)}</p></div>${button}</li>`;
+  return `<li class="dl-row"><div><h4>${esc(name)}</h4>${shown(locale, option.release)}<p>${esc(missing?.label ?? requirements)}</p></div>${button}</li>`;
 }
 
 /** Versions, checksums and help for platforms that share the same help. */
@@ -136,7 +154,7 @@ function platforms(t: Text, locale: Locale, options: Options) {
     extra = ''
   ) => `<article class="dl-card">
       <h3>${t(`groups.${group}`)}</h3>
-      <ul>${members.map((platform) => row(t, options[platform])).join('')}${extra}</ul>
+      <ul>${members.map((platform) => row(t, locale, options[platform])).join('')}${extra}</ul>
     </article>`;
   const scan = `<li class="dl-row dl-scan"><p>${t('qr.description')}</p>${qrCode(locale, t('qr.label'))}</li>`;
   const known = [
@@ -240,7 +258,7 @@ export function downloadMain({
   return `<main id="main" tabindex="-1" data-detected="${detected}" data-primary="${primary(detected)}" data-device="${device}" data-refine="${esc(JSON.stringify(refined))}">${inline(refineScript)}
   <section class="hero"><div class="wrap dl-top">
     <div><h1>${t('title')}</h1><p class="lead">${t(syncsEverywhere(newDesktops) ? 'intro' : 'intro_plain')}</p>
-      ${Array.from(picks, (platform) => pick(t, options[platform])).join('')}</div>
+      ${Array.from(picks, (platform) => pick(t, locale, options[platform])).join('')}</div>
     ${picture(locale)}
   </div></section>
   ${platforms(t, locale, options)}

@@ -17,7 +17,11 @@ import {
 } from '@/lib/download-platform';
 import type { MobileStoreListings } from '@/lib/mobile-store-listings';
 import type { DownloadCopy } from './copy';
-import type { DownloadAction, DownloadOption } from './download-option';
+import type {
+  DownloadAction,
+  DownloadOption,
+  ShownRelease,
+} from './download-option';
 import {
   NEW_DESKTOP_PROCESSOR,
   type NewDesktopPackage,
@@ -79,6 +83,9 @@ export function buildDownloadOptions(
       return {
         ...base,
         action: { href: store.url, label: t('get_app'), external: true },
+        release: store.release
+          ? { label: versionLabel(store.release) }
+          : undefined,
         details: store.release
           ? {
               version: versionLabel(store.release),
@@ -90,6 +97,10 @@ export function buildDownloadOptions(
     return {
       ...base,
       action: join ?? requestAccess,
+      release:
+        join && status
+          ? { label: statusLabel(status), publishedAt: status.publishedAt }
+          : undefined,
       details: status
         ? {
             version: statusLabel(status),
@@ -102,14 +113,14 @@ export function buildDownloadOptions(
 
   const desktopStatus = knownStatus(betaStatus.desktop);
   // The verified status, with its note, wins when it describes the same build.
-  const desktopVersionLabel = (tag: string) => {
+  const desktopRelease = (tag: string): ShownRelease => {
     const release = parseDesktopTag(tag);
     const status = desktopStatus;
     return status &&
       status.version === release.version &&
       String(status.build) === release.build
-      ? statusLabel(status)
-      : versionLabel(release);
+      ? { label: statusLabel(status), publishedAt: status.publishedAt }
+      : { label: versionLabel(release) };
   };
 
   const openInBrowser: DownloadAction = {
@@ -155,9 +166,11 @@ export function buildDownloadOptions(
         },
       };
     }
+    const release = desktopRelease(download.tag);
     return {
       ...base,
       architecture: download.architecture,
+      release,
       action: {
         href: download.url,
         label: t('download_for', { platform: name }),
@@ -165,7 +178,7 @@ export function buildDownloadOptions(
         external: false,
       },
       details: {
-        version: desktopVersionLabel(download.tag),
+        version: release.label,
         size: download.size === null ? undefined : sizeLabel(download.size),
         note:
           platform === 'windows'
@@ -199,9 +212,15 @@ export function buildDownloadOptions(
   const newOption = (
     platform: DesktopPlatform,
     item: NewDesktopPackage,
-    { name, action, details }: DownloadOption
+    { name, action, details, release }: DownloadOption
   ): DownloadOption => {
-    const version = t('version', { version: item.version });
+    const label = item.build
+      ? t('new_desktop.version_build', {
+          app: item.app,
+          version: item.version,
+          build: String(item.build),
+        })
+      : `${item.app} ${item.version}`;
     const size = sizeLabel(item.size);
     const onMac = platform === 'macos';
     const requirements = t(
@@ -227,7 +246,8 @@ export function buildDownloadOptions(
     return {
       platform,
       name,
-      requirements: `${version} · ${size} · ${requirements}`,
+      requirements: `${size} · ${requirements}`,
+      release: { label, publishedAt: item.publishedAt },
       architecture: NEW_DESKTOP_PROCESSOR[platform],
       action: {
         href: item.url,
@@ -238,10 +258,10 @@ export function buildDownloadOptions(
       limits,
       keepEarlier:
         keep && item.limits.includes('sign_in')
-          ? { text: t('new_desktop.keep_earlier'), action: keep }
+          ? { release, text: t('new_desktop.keep_earlier'), action: keep }
           : undefined,
       details: {
-        version: `${item.app} · ${version}`,
+        version: label,
         size,
         note: onMac
           ? t('new_desktop.mac_installation', { app: item.app })

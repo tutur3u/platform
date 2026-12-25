@@ -1,4 +1,5 @@
 import type { DesktopPlatform } from '@/lib/desktop-downloads';
+import { readPublishedAt } from '@/lib/published-at';
 
 /** What people should know first. Each one has its own sentence. */
 export type NewDesktopLimit =
@@ -11,6 +12,9 @@ export type NewDesktopPackage = {
   // The name the installed app has.
   app: string;
   version: string;
+  // The page leaves these out when the release does not name them.
+  build?: number;
+  publishedAt?: string;
   url: string;
   // In bytes, as the release lists it.
   size: number;
@@ -98,9 +102,15 @@ export function parseNewestMac(
     Number(image.size) <= 0
   )
     throw new Error('latest.json is not as expected');
+  const { build } = latest;
+  const publishedAt = readPublishedAt(latest.published);
   return {
     app: MAC_APP,
     version,
+    ...(Number.isSafeInteger(build) && Number(build) > 0
+      ? { build: Number(build) }
+      : {}),
+    ...(publishedAt ? { publishedAt } : {}),
     url: `${NEWEST_MAC_DOWNLOADS}${version}/${MAC_FILE}`,
     size: Number(image.size),
     sha256,

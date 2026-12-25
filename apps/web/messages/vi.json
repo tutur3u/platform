@@ -7681,7 +7681,7 @@
     "mobile_invite": "Bản beta có thể cần lời mời. Hãy dùng tài khoản Apple hoặc Google bạn đã đăng ký truy cập sớm.",
     "navigation_description": "Điện thoại, máy tính, web và CLI",
     "new_desktop": {
-      "apple_silicon": "Apple silicon, macOS {version} trở lên",
+      "apple_silicon": "Máy Mac có Apple silicon, macOS {version} trở lên",
       "intel": "Ứng dụng này không chạy trên máy Mac dùng bộ xử lý Intel. Trên máy đó, hãy dùng Tuturuuu trên trình duyệt.",
       "intel_earlier": "Ứng dụng này không chạy trên máy Mac dùng bộ xử lý Intel. Máy đó vẫn dùng được phiên bản trước.",
       "keep_earlier": "Cần đăng nhập? Hiện tại hãy dùng phiên bản trước và chưa cài ứng dụng này.",
@@ -7693,7 +7693,8 @@
       "limits_title": "Trước khi cài đặt",
       "mac_installation": "Mở tệp .dmg rồi kéo {app} vào thư mục Ứng dụng.",
       "previous": "Phiên bản trước, có đăng nhập",
-      "replaces": "Cả hai ứng dụng đều tên là Tuturuuu. Nếu phiên bản trước đang nằm trong thư mục Ứng dụng, ứng dụng này sẽ thay thế nó. Dữ liệu từ phiên bản trước và từ ứng dụng Lumen riêng không được chuyển sang."
+      "replaces": "Cả hai ứng dụng đều tên là Tuturuuu. Nếu phiên bản trước đang nằm trong thư mục Ứng dụng, ứng dụng này sẽ thay thế nó. Dữ liệu từ phiên bản trước và từ ứng dụng Lumen riêng không được chuyển sang.",
+      "version_build": "{app} {version} (bản dựng {build})"
     },
     "opens_new_tab": "(mở trong thẻ mới)",
     "platforms": "Tất cả nền tảng",

@@ -5,6 +5,7 @@ import {
 import { readReleaseStatusHeader } from '@tuturuuu/utils/release-status-header';
 import { isDesktopPlatformHeld } from './desktop-download-holds';
 import { DESKTOP_REPOSITORY, type DesktopRelease } from './desktop-downloads';
+import { readPublishedAt } from './published-at';
 
 // Beta release facts the store pipeline publishes after each store verifies a
 // build. `<platform>.json` on the `app-release-status` release points at the
@@ -29,6 +30,8 @@ export type BetaReleaseStatus = {
   build: number;
   // Short pipeline note from the label, such as "android fix".
   note: string | null;
+  // When this build was published, if the status says so.
+  publishedAt?: string;
   desktopRelease?: DesktopRelease;
   // Desktop only: the status lists every platform's newest package, so a
   // missing platform is known to have none.
@@ -78,10 +81,12 @@ export function parseReleaseStatus(
   if (!header) return null;
   const { version, build, status } = header;
   const desktop = platform === 'desktop' ? readDesktopStatus(status) : null;
+  const publishedAt = readPublishedAt(status.publishedAt);
   return {
     version,
     build,
     note: labelNote(status.label, version, build),
+    ...(publishedAt ? { publishedAt } : {}),
     ...(desktop?.release ? { desktopRelease: desktop.release } : {}),
     ...(desktop
       ? {
