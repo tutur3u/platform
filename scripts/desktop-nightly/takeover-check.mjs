@@ -1,4 +1,5 @@
-// Usage: takeover-check.mjs alone|stop|finish APP LUMEN_FOLDER NEW_FOLDER, on a
+// Usage: takeover-check.mjs alone|stop|finish APP LUMEN_FOLDER NEW_FOLDER
+// or: takeover-check.mjs over APP LUMEN_FOLDER NEW_FOLDER EARLIER_APP, on a
 // hosted Mac only. Copies the data of a separate Lumen into the signed app, as
 // a person does. Every entry is made up.
 // "alone" does all of it on a Mac without Lumen: it makes the data, says "Not
@@ -10,6 +11,10 @@
 // "stop" and "finish" follow a click in Lumen, which opens the app: one ends it
 // during the copy, the other lets it finish. A copy that is over in a moment
 // can't be stopped, so Lumen needs a file of a few gigabytes for "stop".
+// "over" is for an APP that copies nothing any more. It takes the place of
+// EARLIER_APP, which could, in each state that one leaves behind: never copied,
+// ended during a copy, a copy that nobody has seen, one that was set aside, and
+// one that is in use. It is copied there, so this is no test of the updater.
 // The log is public: it gets the short name of each check, PASS or FAIL, and
 // for some a number or a fixed word. NEW_FOLDER keeps nothing worth uploading.
 import { randomUUID } from 'node:crypto';
@@ -24,8 +29,9 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { DATA_NAME } from './app-info.mjs';
+import { assertInfo, DATA_NAME, readInfo } from './app-info.mjs';
 import { addRecord, answersFromIt, call, hasRecord } from './lumen-use.mjs';
+import { assertSignatures, TEAM } from './signature.mjs';
 import {
   aLargeFile,
   app,
@@ -35,7 +41,9 @@ import {
   choose,
   copiers,
   copies,
+  COPY_ITEM,
   data,
+  earlier,
   emptyDisk,
   enterKey,
   entriesOf,
@@ -46,6 +54,7 @@ import {
   FILLER,
   finishes,
   folder,
+  given,
   halves,
   handover,
   hands,
@@ -54,6 +63,7 @@ import {
   inLumen,
   isAsking,
   isInBrowser,
+  isPaused,
   isPlaced,
   keychain,
   keysThere,
@@ -409,6 +419,205 @@ async function afterClick() {
   check('answer 2', records >= first.n && first.n > 0, `${records}`);
 }
 
+/** One of the two signed apps gets the place that both have in turn. */
+function installs(from) {
+  if (processesOf(app).length > 0) throw new Error('The app is running');
+  rmSync(app, { recursive: true, force: true });
+  run('ditto', from, app);
+}
+
+/** As the button in Lumen leaves it. */
+function clickInLumen() {
+  const id = randomUUID();
+  mkdirSync(handover, { recursive: true });
+  rmSync(result, { force: true });
+  const made = new Date().toISOString();
+  const wish = { form: 1, id, lumen: '0.7.2', data: theirs, format: 23, made };
+  const path = join(handover, 'from-lumen.json');
+  writeFileSync(path, JSON.stringify(wish), { mode: 0o600 });
+  return id;
+}
+/** macOS checks the whole app before the answer comes. */
+async function isAnswered(id, state, records) {
+  if (!(await until(60, () => existsSync(result)))) return false;
+  const answer = JSON.parse(readFileSync(result, 'utf8'));
+  return (
+    answer.id === id && answer.state === state && answer.records === records
+  );
+}
+
+/** The earlier app starts as if it had never had anything of Lumen. */
+function beginAgain(name) {
+  if (existsSync(ours)) renameSync(ours, join(folder, `after-${name}`));
+  rmSync(later, { force: true });
+  installs(earlier);
+}
+
+/** The earlier app ends when its copy has a place and nobody has seen it. */
+async function endsUnseen(name) {
+  const started = await Started.open();
+  check(`${name} 1`, started.agrees());
+  check(`${name} 2`, Boolean(await until(300, isPlaced, 5)));
+  process.kill(started.pid, 'SIGKILL');
+  // Otherwise it was open already, and this shows nothing.
+  check(`${name} 3`, isPlaced());
+  const isGone = () => processesOf(app).length === 0;
+  if (!(await until(15, isGone))) throw new Error('The app is still there');
+}
+
+/**
+ * No copy is in use, so the app without the copy takes nothing over: it says
+ * where the data is, answers a click in Lumen with that, and can begin empty.
+ */
+async function saysWhereItIs(name, list) {
+  const before = tracesOf(theirs);
+  const id = clickInLumen();
+  installs(given);
+  let started = await Started.open();
+  check(`${name} over 1`, await isAnswered(id, 'failed', 0));
+  check(`${name} over 2`, started.menu('Go', 'Lumen'));
+  check(`${name} over 3`, started.shows(SAYS.left, 60));
+  check(`${name} over 4`, started.shows(SAYS.cannot));
+  check(`${name} over 5`, !started.shows(SAYS.question, 5));
+  check(`${name} over 6`, !started.item(...COPY_ITEM));
+  check(`${name} over 7`, halves().length === 0 && !existsSync(note));
+  check(`${name} over 8`, !existsSync(join(data, 'lumen.db')));
+  check(`${name} over 9`, started.press('^Open Lumen here anyway$'));
+  let session = await until(120, () => sessionIn(data));
+  if (!session) throw new Error('The empty Lumen does not start');
+  check(`${name} over 10`, !(await hasRecord(session, list)));
+  const own = await addRecord(session);
+  check(`${name} over 11`, own.list !== null, own.code);
+  await started.quit();
+
+  // What a person has begun here opens again without that page.
+  started = await Started.open();
+  check(`${name} over 12`, started.menu('Go', 'Lumen'));
+  check(`${name} over 13`, started.shows(SAYS.lumen, 60));
+  session = await until(30, () => sessionIn(data));
+  if (!session) throw new Error('Lumen does not open again');
+  check(`${name} over 14`, await hasRecord(session, own.list));
+  await started.quit();
+  check(`${name} over 15`, tracesOf(theirs) === before);
+}
+
+/** The copy that a person already works with goes on as if nothing were new. */
+async function goesOn(list) {
+  beginAgain('aside');
+  const before = tracesOf(theirs);
+  let started = await Started.open();
+  check('used 0', started.agrees());
+  await finishes('used', started);
+  let session = await until(30, () => sessionIn(data));
+  if (!session) throw new Error('The engine does not answer');
+  const records = `collections/${list}/records`;
+  const adds = async (title) =>
+    (await call(session, 'POST', records, { data: { title } })).status;
+  const count = async () =>
+    (await call(session, 'GET', records)).value?.records?.length;
+  let status = await adds('Only here');
+  check('used 10', status < 300, `${status}`);
+  ({ status } = await enterKey(session, 'Only here'));
+  check('used 11', status < 300 && (await hasKey(session)), `${status}`);
+  await started.quit();
+  const [entries, files] = [entriesOf(data), filesOf(data)];
+  const { id: copy, records: copied } = JSON.parse(readFileSync(note, 'utf8'));
+
+  const id = clickInLumen();
+  installs(given);
+  started = await Started.open();
+  check('used over 1', copied > 0 && (await isAnswered(id, 'copied', copied)));
+  check('used over 2', started.menu('Go', 'Lumen'));
+  check('used over 3', started.shows(SAYS.lumen, 60));
+  check('used over 4', !started.shows(SAYS.question, 5));
+  check('used over 5', !started.item(...COPY_ITEM));
+  session = await until(30, () => sessionIn(data));
+  if (!session) throw new Error('The copy does not open');
+  check('used over 6', (await count()) === 2);
+  check('used over 7', (await hasKey(session)) && (await readsKey(session)));
+  await started.quit();
+  check('used over 8', entriesOf(data) === entries && filesOf(data) === files);
+  check('used over 9', isPaused(data));
+  check('used over 10', JSON.parse(readFileSync(note, 'utf8')).id === copy);
+
+  started = await Started.open();
+  check('used over 11', started.menu('Go', 'Lumen'));
+  session = await until(120, () => sessionIn(data));
+  if (!session) throw new Error('The copy does not open again');
+  status = await adds('Later');
+  check('used over 12', status < 300 && (await count()) === 3, `${status}`);
+  await started.quit();
+  check('used over 13', setAside() === 0);
+  check('used over 14', tracesOf(theirs) === before);
+}
+
+async function over() {
+  for (const path of [old, join(support, DATA_NAME)])
+    if (existsSync(path)) throw new Error('This Mac has data already');
+  assertInfo(readInfo(given));
+  for (const path of [earlier, given]) await assertSignatures(path, TEAM);
+  const [first, next] = [earlier, given].map((path) =>
+    Number(readInfo(path).CFBundleVersion)
+  );
+  check('apps 1', first < next, `${first} and ${next}`);
+  // Only an app that copies tells Lumen which data it can take.
+  const canCopy = (path) =>
+    existsSync(join(path, 'Contents/Resources/lumen-takeover.json'));
+  check('apps 2', canCopy(earlier) && !canCopy(given));
+  newKeychain();
+  installs(earlier);
+  const { list, code } = await inLumen(addRecord);
+  check('data 1', list !== null, code);
+  aLargeFile();
+
+  let started = await Started.open();
+  check('never 1', started.shows(SAYS.question, 60));
+  check('never 2', started.press('^Not now$'));
+  check('never 3', started.press('^Start on this Mac$'));
+  // It would be found here if the other app had it too.
+  check('never 4', started.item(...COPY_ITEM));
+  await started.quit();
+  await saysWhereItIs('never', list);
+
+  beginAgain('never');
+  started = await Started.open();
+  check('half 0', started.agrees());
+  await stopHalfway('half', started);
+  check('half 5', halves().length === 1);
+  await saysWhereItIs('half', list);
+  check('half 6', setAside() === 0);
+  // From here on a copy may be over in a moment, but still has a file.
+  rmSync(join(theirs, 'uploads/made-up.zip'));
+  writeFileSync(join(theirs, 'uploads/small.zip'), 'made up');
+  check('data 2', filesOf(theirs) !== '');
+
+  beginAgain('half');
+  await endsUnseen('placed');
+  await saysWhereItIs('placed', list);
+  const asides = () =>
+    readdirSync(ours).filter((name) => name.startsWith('data.aside-'));
+  const isWhole = () =>
+    asides().length === 1 &&
+    entriesOf(join(ours, asides()[0])) === entriesOf(theirs);
+  check('placed 4', isWhole());
+
+  beginAgain('placed');
+  await endsUnseen('aside');
+  started = await Started.open();
+  check('aside 4', started.shows(SAYS.question, 60));
+  check('aside 5', isWhole());
+  check('aside 6', started.press('^Not now$'));
+  await started.quit();
+  const kept = tracesOf(join(ours, asides()[0] ?? ''));
+  await saysWhereItIs('aside', list);
+  check('aside 7', isWhole());
+  check('aside 8', tracesOf(join(ours, asides()[0] ?? '')) === kept);
+
+  await goesOn(list);
+  check('back 1', await inLumen((there) => hasRecord(there, list)));
+  check('back 2', !isAsking());
+}
+
 async function main() {
   mkdirSync(folder);
   const source = join(import.meta.dirname, 'hands.swift');
@@ -418,6 +627,7 @@ async function main() {
   if (!works(hands, 'trusted')) throw new Error('This Mac lets nobody press');
   if (part === 'alone') await alone();
   else if (part === 'stop' || part === 'finish') await afterClick();
+  else if (part === 'over') await over();
   else throw new Error('Unknown part');
   check('app 1', works('codesign', '--verify', '--deep', '--strict', app));
 }

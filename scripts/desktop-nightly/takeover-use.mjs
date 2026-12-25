@@ -34,10 +34,14 @@ if (
     'This check fills the disk and the keychain: hosted Macs only'
   );
 export const [part] = process.argv.slice(2);
-export const [app, old, folder] = process.argv
+export const [given, old, folder, earlier] = process.argv
   .slice(3)
   .map((path) => resolve(path));
 if (!folder) throw new Error('A part, an app and two folders are needed');
+if ((part === 'over') !== Boolean(earlier))
+  throw new Error('Only "over" needs an earlier app');
+/** An update puts the new app where the earlier one was. */
+export const app = earlier ? join(folder, `${PRODUCT}.app`) : given;
 export const support = join(homedir(), 'Library/Application Support');
 // The app looks nowhere else.
 if (old !== join(support, 'Lumen')) throw new Error('Not the folder of Lumen');
@@ -56,7 +60,7 @@ const engineFile = join(app, 'Contents/Resources/lumen/lumen');
 export const hands = join(folder, 'hands');
 export const filler = join(folder, 'filler');
 export const note = join(ours, 'takeover.json');
-export const MINUTES = 25;
+export const MINUTES = part === 'over' ? 40 : 25;
 const LIMITS = { encoding: 'utf8', killSignal: 'SIGKILL', timeout: 90_000 };
 export const SAYS = {
   question: '^Copy your data from Lumen\\?$',
@@ -70,7 +74,9 @@ export const SAYS = {
   lumen: '^(Explorer|Datasets|Open menu)$',
   removing: '^An AI key is still being removed$',
   left: '^Your data from the Lumen app isn.t here yet$',
+  cannot: 'This version of Tuturuuu can.t copy it',
 };
+export const COPY_ITEM = ['File', 'Copy data from Lumen…'];
 
 /** What a command says stays out of the log, also when it fails. */
 export const run = (command, ...args) =>
@@ -138,6 +144,8 @@ export class Started {
     this.#use('wait', String(seconds), pattern);
   press = (pattern) => this.#use('press', pattern);
   menu = (...names) => this.#use('menu', ...names);
+  /** Only looks whether the menu has it, for up to ten seconds. */
+  item = (...names) => this.#use('item', ...names);
   /** macOS checks the whole app before the question comes. */
   agrees = () => this.shows(SAYS.question, 60) && this.press('^Copy$');
   /** Ends the app at once, and waits for everything that belongs to it. */
@@ -214,7 +222,7 @@ export const entriesOf = (root) =>
       ),
     ])
   );
-const isPaused = (root) =>
+export const isPaused = (root) =>
   partsOf(root).every((name) =>
     read(join(root, name), (db) => {
       const key = "SELECT value FROM meta WHERE key = 'setting.mind.running'";

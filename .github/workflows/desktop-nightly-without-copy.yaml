@@ -1,0 +1,87 @@
+name: Check Tuturuuu without the copy of Lumen
+run-name: Check ${{ inputs.expected_sha }} without the copy of Lumen
+
+# Puts a signed app that copies no data from Lumen in the place of an earlier
+# signed one that did, in each state that one can leave behind, with made-up
+# entries. It copies the app there, so this is no test of the updater. It has no
+# credentials and publishes nothing. It comes before anybody is offered the
+# version.
+on:
+  workflow_dispatch:
+    inputs:
+      earlier_run:
+        description: Number of the release run that signed the earlier app
+        required: true
+        type: string
+      earlier_sha:
+        description: Full SHA of the commit that the earlier app was built from
+        required: true
+        type: string
+      earlier_sha256:
+        description: SHA-256 of the earlier app's zip, from its SHA256SUMS
+        required: true
+        type: string
+      expected_run:
+        description: Number of the release run that signed the app to check
+        required: true
+        type: string
+      expected_sha:
+        description: Full SHA of the commit that the app to check was built from
+        required: true
+        type: string
+      expected_sha256:
+        description: SHA-256 of the zip of the app to check, from its SHA256SUMS
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: desktop-nightly-without-copy
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Replace the signed app
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    timeout-minutes: 55
+    env:
+      EARLIER_SHA256: ${{ inputs.earlier_sha256 }}
+      EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The checks of that commit know what belongs into its app.
+          ref: ${{ inputs.expected_sha }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-nightly-${{ inputs.earlier_sha }}
+          path: ${{ runner.temp }}/earlier
+          run-id: ${{ inputs.earlier_run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-nightly-${{ inputs.expected_sha }}
+          path: ${{ runner.temp }}/expected
+          run-id: ${{ inputs.expected_run }}
+          github-token: ${{ github.token }}
+      - name: Unpack the two allowed zips
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          unpack() {
+            echo "$2  $1/Tuturuuu-macos-arm64.zip" | shasum -a 256 -c -
+            ditto -x -k "$1/Tuturuuu-macos-arm64.zip" "$1-app"
+          }
+          unpack earlier "$EARLIER_SHA256"
+          unpack expected "$EXPECTED_SHA256"
+      - name: Replace the earlier app in every state it can leave
+        run: node scripts/desktop-nightly/takeover-check.mjs over "$RUNNER_TEMP/expected-app/Tuturuuu.app" "$HOME/Library/Application Support/Lumen" "$RUNNER_TEMP/without-copy" "$RUNNER_TEMP/earlier-app/Tuturuuu.app"

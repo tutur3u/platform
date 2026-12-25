@@ -117,3 +117,48 @@ test('the update is checked by hand, read-only and without credentials', async (
   for (const [call] of script.matchAll(/execFileSync\([^;]+;/gu))
     assert.match(call, /\.\.\.LIMITS,[^;]*stdio: 'pipe'/u);
 });
+
+test('the app without the copy is checked by hand, read-only and without credentials', async () => {
+  const check = await read(
+    '.github/workflows/desktop-nightly-without-copy.yaml'
+  );
+  const on = check.split('\non:\n')[1].split('\npermissions:')[0];
+  assert.deepEqual(on.match(/^ {2}\w+/gmu), ['  workflow_dispatch']);
+  assert.match(
+    check,
+    /^permissions:\n {2}actions: read\n {2}contents: read\n\n/mu
+  );
+  assert.equal(check.match(/permissions:/gu).length, 1);
+  assert.doesNotMatch(check, /secrets\.|vars\.|environment:|cache: (?!false)/u);
+  assert.deepEqual(check.match(/^ {4}runs-on: .+$/gmu), [
+    '    runs-on: macos-latest',
+  ]);
+  assert.match(check, /github\.repository == 'tutur3u\/platform'/u);
+  assert.match(check, /github\.ref == 'refs\/heads\/main'/u);
+  assert.match(check, /persist-credentials: false/u);
+  // What a person types never becomes a part of a command, and nothing is kept.
+  for (const [command] of check.matchAll(/^ +run: .+\n(?: {10}.*\n)*/gmu))
+    assert.doesNotMatch(command, /\$\{\{/u);
+  assert.doesNotMatch(check, /upload-artifact|\bgh /u);
+  for (const [, reference] of check.matchAll(/uses: (\S+)/gu))
+    assert.match(reference, /^actions\/[\w-]+@[0-9a-f]{40}$/u);
+  // Both zips are the allowed ones before anything of them runs.
+  const sums = ['earlier "$EARLIER_SHA256"', 'expected "$EXPECTED_SHA256"'];
+  for (const sum of sums) {
+    const place = check.indexOf(`unpack ${sum}`);
+    assert.ok(place > 0 && place < check.indexOf('takeover-check.mjs over'));
+  }
+  // The log is public: names of checks, numbers and fixed words.
+  const files = ['takeover-use.mjs', 'takeover-check.mjs'].map((name) =>
+    read(`scripts/desktop-nightly/${name}`)
+  );
+  const script = (await Promise.all(files)).join('');
+  assert.deepEqual(script.match(/console\.[^;]+;/gu), [
+    "console.log(`${passed ? 'PASS' : 'FAIL'} ${name}${more}`);",
+    "console.log(`FIELDS ${name} ${kinds.sort().join(' ')}`);",
+  ]);
+  assert.match(script, /RUNNER_ENVIRONMENT !== 'github-hosted'/u);
+  assert.doesNotMatch(script, /inherit|process\.std(?:out|err)/u);
+  for (const [call] of script.matchAll(/execFileSync\([^;]+;/gu))
+    assert.match(call, /\.\.\.LIMITS,[^;]*stdio: 'pipe'/u);
+});

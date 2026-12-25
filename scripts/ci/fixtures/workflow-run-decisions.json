@@ -46,6 +46,7 @@
   "desktop-nightly-planner.yaml": ["always"],
   "desktop-nightly-release.yaml": ["always"],
   "desktop-nightly-update.yaml": ["always"],
+  "desktop-nightly-without-copy.yaml": ["always"],
   "desktop-public-check.yaml": ["always"],
   "desktop-staged-cleanup.yaml": ["always"],
   "desktop-store-draft.yaml": ["always"],
