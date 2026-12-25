@@ -22,6 +22,7 @@ import {
   saysOffline,
 } from './lumen-offline.mjs';
 import { addRecord, answersFromIt, call } from './lumen-use.mjs';
+import { isForUpdates, othersOfOurs, websiteFiles } from './names.mjs';
 
 // Only the two variables together stand for a hosted machine.
 if (
@@ -57,6 +58,8 @@ const RULES = 'set skip on lo0\nblock return log all\n';
 const SOON = { sign: 30, lumen: 25 };
 /** Without an answer it may take longer. A cloud model has two minutes. */
 const LATE = { sign: 180, lumen: 150 };
+/** The app gives up its look for an update after 30 seconds. */
+const UPDATE_MS = 35_000;
 
 /** What a command says stays out of the log, also when it fails. */
 const run = (command, ...args) =>
@@ -176,7 +179,6 @@ const LOOK_UP = /(?<=\b(?:A|AAAA|HTTPS|Type65)\? )\S+(?=\.)/gu;
 const names = (from = 0) => [
   ...new Set(refused.slice(from).match(LOOK_UP) ?? []),
 ];
-const isOurs = (name) => /(^|\.)tuturuuu\.com$/u.test(name);
 
 /** The Mac stays connected, and nothing answers. */
 async function answersOff() {
@@ -279,15 +281,17 @@ async function addEvent(started) {
 }
 
 /**
- * Something is saved, so the app first says that it stays on this Mac. `begun` runs when both buttons are pressed.
+ * Something is saved, so the app first says that it stays on this Mac. `begun`
+ * runs when both buttons are pressed, and gets what was refused until then.
  */
 async function signIn(started, state, limit, begun = async () => {}) {
   check(`${state} home`, await toHome(started));
   check(`${state} sign-in bar`, started.press('^Sign in$', 'bar'));
+  const pressed = refused.length;
   check(`${state} sign-in continue`, started.press('^Continue to sign-in$'));
   const since = Date.now();
   const seconds = () => Math.round((Date.now() - since) / 1000);
-  await begun();
+  await begun(pressed);
   const due = [2, 12];
   let isSaid = false;
   while (!isSaid && seconds() < limit) {
@@ -315,6 +319,7 @@ async function firstUse() {
   const from = refused.length;
   const started = await Started.open();
   check('start 1', started.shows('^Use without an account$', 30));
+  const opened = Date.now();
   check('start 2', started.shows('^Sign in$'));
   picture('1-first-page');
   started.press('^Start on this Mac$');
@@ -336,13 +341,18 @@ async function firstUse() {
   const found = await findsByWords(session);
   check('search 1', found.passed, found.code);
   picture('5-lumen-used');
-  // Until here nobody asked for anything of the website.
-  check('network 1', !names(from).some(isOurs));
+  // Until here only the look for an update may have asked for a name of ours.
+  check('network 1', othersOfOurs(names(from)).length === 0);
+  // It has the same name as the website, so it has to be over first. A second
+  // request to that name before now would not be noticed.
+  await sleep(opened + UPDATE_MS - Date.now());
+  // Little can be kept without an answer. The planner's check shows more.
+  check('website 1', websiteFiles(support) === 0);
 
   let lumen;
-  await signIn(started, 'unanswered', LATE.sign, async () => {
-    // This shows that the names above would have been seen.
-    const isSeen = await until(10, () => names(from).some(isOurs));
+  await signIn(started, 'unanswered', LATE.sign, async (pressed) => {
+    // By now this should come from the press. It also shows that names are seen.
+    const isSeen = await until(10, () => names(pressed).some(isForUpdates));
     check('network 2', Boolean(isSeen));
     if (await reaches(SITE)) throw new Error('The network came back early');
     lumen = saysOffline(session, LATE.lumen);

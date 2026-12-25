@@ -22,6 +22,8 @@ import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DATA_NAME, IDENTIFIER, PRODUCT } from './app-info.mjs';
+import { isForUpdates, strangers, websiteFiles } from './names.mjs';
+import { FEED_URL } from './release-files.mjs';
 
 // Only the two variables together stand for a hosted machine.
 if (
@@ -250,7 +252,8 @@ function newKeychain(name) {
 
 /**
  * The names that macOS looked up for the app meanwhile. A look-up inside an
- * encrypted connection would not be seen, so a page of ours has to be seen too.
+ * encrypted connection would not be seen, so the look for an update has to be.
+ * A name shows no address: a second request to the same name is not noticed.
  */
 async function lookups(work) {
   // A name that is still remembered would not be looked up again.
@@ -282,6 +285,7 @@ async function lookups(work) {
 async function first() {
   const keychain = newKeychain('old');
 
+  const isListThere = (await fetch(FEED_URL)).ok;
   const names = await lookups(async () => {
     const started = await Started.open();
     // On a new Mac the app asks first how to start.
@@ -295,17 +299,16 @@ async function first() {
     await started.quit();
   });
   note('network', names.join(' '));
+  note('list', isListThere);
   // The look for an update; without it, this shows nothing about the others.
-  check('network 1', names.length > 0);
-  const isOurs = (name) => /(^|\.)tuturuuu\.com\.$/u.test(name);
-  check('network 2', !names.some(isOurs));
-  const asked = await lookups(async () => {
-    const started = await Started.open();
-    check('network 3', started.press('^Sign in$'));
-    await sleep(4000);
-    await started.quit();
-  });
-  check('network 4', asked.some(isOurs));
+  check('network 1', names.some(isForUpdates));
+  check('network 2', strangers(names, isListThere).length === 0);
+  check('website 1', websiteFiles(support) === 0);
+  const signingIn = await Started.open();
+  check('network 3', signingIn.press('^Sign in$'));
+  await sleep(10_000);
+  await signingIn.quit();
+  check('website 2', websiteFiles(support) > 0);
 
   let started = await Started.open();
   check('task 1', await add(started, TASK));
