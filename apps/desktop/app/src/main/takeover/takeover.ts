@@ -80,12 +80,14 @@ const ID = /^[0-9a-f-]{36}$/;
 /** An engine that was ended with the app needs a moment to be gone. */
 const GONE_WITHIN_MS = 5_000;
 const DATABASE = ['lumen.db', 'lumen.db-wal'];
-const KEYS = ['secrets.json', 'key-slots.json'];
 const FILES = ['raw', 'uploads'];
 
-/** Saved keys, files and kept recordings lie beside the database. */
+/**
+ * Files and kept recordings lie beside the database, and so do keys that a
+ * person has moved out of the keychain. Names of keys alone are no data.
+ */
 const hasFilesOrKeys = (folder: string) =>
-  KEYS.some((name) => isThere(join(folder, name))) ||
+  isThere(join(folder, 'secrets.json')) ||
   FILES.some((part) =>
     namesIn(join(folder, part)).some((name) => !name.startsWith('.'))
   ) ||

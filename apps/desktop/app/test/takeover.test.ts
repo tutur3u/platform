@@ -253,7 +253,10 @@ test(
       autopilot: table(
         "INSERT OR REPLACE INTO meta VALUES ('setting.mind.running', 'false')"
       ),
-      key: file('key-slots.json'),
+      'a key in a file': file('secrets.json'),
+      'a key taken away': table(
+        `${log} INSERT INTO audit_events VALUES ('user', 'DELETE /api/keys/:name')`
+      ),
       original: file('raw/one'),
       upload: file('uploads/one.zip'),
       dictation: file('voice/one.kept'),
@@ -293,6 +296,49 @@ test(
     assert.equal(await run(), null);
     assert.equal(takeover.isPlaced, true);
     assert.equal(orders.length, 1);
+  }
+);
+
+test(
+  'only a key was entered here: the copy still works, and nothing is deleted',
+  onAMac,
+  async (t) => {
+    const home = aHome(t);
+    const lumen = aLumen(home);
+    const theirs = pictureOf(lumen);
+    const { run, folder, takeover, asked, orders } = aTakeover(home);
+    const data = join(folder, 'data');
+    aDatabase(data, { records: [] }).close();
+    const db = new Database(join(data, 'lumen.db'));
+    db.exec('CREATE TABLE audit_events (actor TEXT, action TEXT)');
+    const add = db.prepare("INSERT INTO audit_events VALUES ('user', ?)");
+    for (const action of [
+      'POST /api/keys/:provider/slots',
+      'PUT /api/keys/:name',
+      'PUT /api/keys/:provider/active',
+      'POST /api/keys/:provider/allow',
+      'POST /api/keys/notice',
+    ])
+      add.run(action);
+    db.close();
+    const names = ['key-slots.json', 'key-generations.json'];
+    for (const name of [...names, 'key-allowed.json'])
+      writeFileSync(join(data, name), 'made up');
+    const before = pictureOf(data);
+
+    assert.equal(await run(), null);
+    assert.match(asked[0]?.detail ?? '', /also a key that you have already/);
+    assert.equal(orders.length, 1);
+    assert.equal(takeover.isPlaced, true);
+    assert.equal(valueIn(data, count), 3);
+    // The keys of this app do not get into the copy, and stay beside it.
+    for (const name of names) assert.equal(existsSync(join(data, name)), false);
+    const [earlier = '', ...more] = readdirSync(folder).filter((name) =>
+      name.startsWith('data.before-')
+    );
+    assert.equal(more.length, 0);
+    assert.deepEqual(pictureOf(join(folder, earlier)), before);
+    assert.deepEqual(pictureOf(lumen), theirs);
   }
 );
 

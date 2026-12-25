@@ -225,9 +225,22 @@ const BY_THE_PAGE = [
   'PUT /api/mind/settings',
   'POST /api/chat/open',
   'DELETE /api/chat/:id/draft',
+  'POST /api/keys/notice',
+];
+/**
+ * Entering an AI key and choosing it puts no data into Lumen. The key itself
+ * is in the keychain of macOS, and nothing here reads or removes it.
+ */
+const FOR_A_KEY = [
+  'PUT /api/keys/:name',
+  'POST /api/keys/:provider/slots',
+  'PUT /api/keys/:provider/slots/:slot',
+  'PUT /api/keys/:provider/active',
+  'POST /api/keys/:provider/allow',
+  'POST /api/keys/:provider/slots/:slot/view',
 ];
 /** Lumen notes every change that a person makes, also to settings and keys. */
-const BY_A_PERSON = `WHERE actor <> 'system' AND action NOT IN (${listed(BY_THE_PAGE)})`;
+const BY_A_PERSON = `WHERE actor <> 'system' AND action NOT IN (${listed([...BY_THE_PAGE, ...FOR_A_KEY])})`;
 /**
  * What a person chooses for Autopilot comes the same way as the language, so
  * only the choice itself tells. Without one, Autopilot is on.
