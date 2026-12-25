@@ -90,6 +90,8 @@
   "inventory-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "inventory-offline-contract.yaml": ["path-filters"],
   "learn-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
+  "learn-judge-production.yaml": ["always"],
+  "learn-judge-staging.yaml": ["always"],
   "learn-synthetic-build.yaml": ["always"],
   "lettin-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "lms-cloudflare.yaml": ["path-filters"],

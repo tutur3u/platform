@@ -58,7 +58,7 @@ jobs:
           node-version: 24
       - run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
       - name: Run the execution Worker tests
-        run: node --test apps/playground-execution/src/*.test.mjs
+        run: node --test apps/playground-execution/src/*.test.mjs apps/playground-execution/src/judge/*.test.mjs
       - name: Build the published type entry points the bundle resolves
         run: bun run --cwd packages/types build
       - name: Build the production Worker
