@@ -268,6 +268,35 @@ test('a downloaded update is told once and waits for the app to quit', () => {
   assert.equal(calls.at(-1), 'install');
 });
 
+test('after a "no" to the password the updater rests until the next start', () => {
+  const looksAfter = (code: number, domain: string) => {
+    let fail = (_error: Error) => {};
+    let faults = 0;
+    const { backend, calls } = fakeBackend({
+      on: (event: string, listener: (error: Error) => void) => {
+        if (event === 'error') fail = listener;
+      },
+    });
+    const updater = createUpdater({
+      ...feed,
+      loadBackend: () => backend,
+      failed: () => void (faults += 1),
+    });
+    updater.check();
+    fail(Object.assign(new Error('refused'), { code, domain }));
+    updater.check();
+    // The download page can still be offered.
+    assert.equal(faults, 1);
+    return calls.filter((call) => call === 'check').length;
+  };
+  // Cancelled, and no right password.
+  assert.equal(looksAfter(-60006, 'NSOSStatusErrorDomain'), 1);
+  assert.equal(looksAfter(-60005, 'NSOSStatusErrorDomain'), 1);
+  // Any other fault, such as no connection, is tried again.
+  assert.equal(looksAfter(-1009, 'NSURLErrorDomain'), 2);
+  assert.equal(looksAfter(-60006, 'NSURLErrorDomain'), 2);
+});
+
 test('an unsigned build keeps running when macOS refuses updates', () => {
   const fail = () => {
     throw new Error('Could not get code signature');

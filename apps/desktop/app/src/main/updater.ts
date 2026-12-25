@@ -35,6 +35,16 @@ export type Updater = {
   install(): void;
 };
 
+/**
+ * Where this account may not replace the app, macOS asks for the password of
+ * an administrator once the update is downloaded. These are its codes for
+ * "Cancel" and for no right password.
+ */
+const REFUSED: readonly unknown[] = [-60006, -60005];
+
+const isRefused = (error: Error & { code?: unknown; domain?: unknown }) =>
+  error.domain === 'NSOSStatusErrorDomain' && REFUSED.includes(error.code);
+
 /** The normalized address must be the same text, so `..` cannot leave the path. */
 function isReleaseFeed(raw: string): boolean {
   try {
@@ -82,9 +92,14 @@ export function createUpdater({
   };
   // macOS installs a downloaded update when the app quits.
   let downloaded = false;
+  // Another look would download it all and ask again. The next start may.
+  let refused = false;
   try {
     const backend = loadBackend();
-    backend.on('error', report);
+    backend.on('error', (error) => {
+      refused ||= isRefused(error);
+      report(error);
+    });
     backend.on('update-downloaded', () => {
       downloaded = true;
       ready();
@@ -93,7 +108,7 @@ export function createUpdater({
     return {
       status: 'enabled',
       check() {
-        if (downloaded) return;
+        if (downloaded || refused) return;
         try {
           backend.checkForUpdates();
         } catch (error) {
