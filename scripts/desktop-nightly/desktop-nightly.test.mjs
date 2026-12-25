@@ -14,6 +14,7 @@ import { readRelease } from '../../apps/desktop/app/src/main/update-notice.ts';
 import afterPack from '../../apps/desktop/app/packaging/compiled-code.mjs';
 import {
   assertInfo,
+  buildOf,
   DATA_NAME,
   ENGINE_ENTITLEMENTS,
   ENGINE_IDENTIFIER,
@@ -56,7 +57,7 @@ const info = {
   CFBundleIdentifier: IDENTIFIER,
   CFBundleName: PRODUCT,
   CFBundleShortVersionString: VERSION,
-  CFBundleVersion: VERSION,
+  CFBundleVersion: buildOf(VERSION),
   CFBundleIconFile: 'icon.icns',
   CFBundleURLTypes: [{ CFBundleURLSchemes: [IDENTIFIER] }],
   ElectronSquirrelPreventDowngrades: true,
@@ -77,7 +78,7 @@ test('Info.plist carries our own values, not the ones Electron ships', () => {
     { NSMicrophoneUsageDescription: undefined },
     { CFBundleIdentifier: 'com.tuturuuu.lumen' },
     { CFBundleIconFile: 'electron.icns' },
-    { CFBundleVersion: `${VERSION}.7` },
+    { CFBundleVersion: VERSION },
     { CFBundleURLTypes: [{ CFBundleURLSchemes: [IDENTIFIER, 'https'] }] },
     { ElectronSquirrelPreventDowngrades: false },
     { LSFileQuarantineEnabled: undefined },
@@ -85,6 +86,15 @@ test('Info.plist carries our own values, not the ones Electron ships', () => {
     { ElectronAsarIntegrity: {} },
   ])
     assert.throws(() => assertInfo({ ...info, ...change }));
+});
+
+test('the build number is above the previews that had the same ID', () => {
+  assert.equal(builder.buildVersion, buildOf(VERSION));
+  const numbers = ['0.9.9', '1.0.0', '1.0.1', '1.1.0', '2.0.0'].map(buildOf);
+  assert.deepEqual(numbers, ['909', '10000', '10001', '10100', '20000']);
+  // A hundredth one would have the build of the next minor version.
+  for (const version of ['1.0.100', '1.100.0', '1.0', '1.0.x'])
+    assert.throws(() => buildOf(version));
 });
 
 const grants = ['cs.allow-jit', 'device.audio-input', 'device.camera'].map(

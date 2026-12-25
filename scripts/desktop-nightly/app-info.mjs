@@ -19,6 +19,18 @@ export const ENGINE_ENTITLEMENTS = join(
   'packaging/entitlements.engine.plist'
 );
 export const { version: VERSION } = readJson('package.json');
+/**
+ * The build: 10000 for 1.0.0, 10001 for 1.0.1, 10100 for 1.1.0. It rises with
+ * the version. Earlier previews with this ID had 0.1.0 to 0.1.6 here, which macOS
+ * takes for less than 1.
+ */
+export function buildOf(version) {
+  const parts = version.split('.').map(Number);
+  const [major, minor, patch] = parts;
+  if (parts.length !== 3 || !(major >= 0 && minor < 100 && patch < 100))
+    throw new Error('There is no build for this version');
+  return String(major * 10_000 + minor * 100 + patch);
+}
 
 const plistJson = (args, options) =>
   JSON.parse(
@@ -40,7 +52,7 @@ export function assertInfo(info, version = VERSION) {
     CFBundleIdentifier: IDENTIFIER,
     CFBundleName: PRODUCT,
     CFBundleShortVersionString: version,
-    CFBundleVersion: version,
+    CFBundleVersion: buildOf(version),
     CFBundleIconFile: 'icon.icns',
     ElectronSquirrelPreventDowngrades: true,
     LSFileQuarantineEnabled: true,

@@ -1,6 +1,7 @@
 {
   "appId": "com.tuturuuu.desktop",
   "productName": "Tuturuuu",
+  "buildVersion": "10000",
   "directories": { "output": "release", "buildResources": "packaging" },
   "files": [
     "dist/**/*",
