@@ -7688,7 +7688,7 @@
       "limits": {
         "lumen_data": "Những gì bạn lưu trong Lumen tại đây không được mã hóa. Ai mở được các tệp trong tài khoản Mac của bạn đều có thể đọc.",
         "separate_lumen": "Nếu bạn có dữ liệu trong ứng dụng Lumen riêng, hãy tiếp tục dùng ứng dụng đó.",
-        "sign_in": "Bạn có thể dùng mà không cần tài khoản. Đăng nhập và dữ liệu nhóm chưa hoàn chỉnh: đăng nhập bằng email và mật khẩu vẫn đang được thử nghiệm, còn đăng nhập bằng Google hoặc qua trình duyệt chưa dùng được."
+        "sign_in": "Hiện tại, bạn dùng ứng dụng này mà không cần tài khoản. Đăng nhập và dữ liệu nhóm sẽ có trong một bản cập nhật sau."
       },
       "limits_title": "Trước khi cài đặt",
       "mac_installation": "Mở tệp .dmg rồi kéo {app} vào thư mục Ứng dụng.",

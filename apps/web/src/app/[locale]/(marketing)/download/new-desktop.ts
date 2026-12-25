@@ -31,7 +31,8 @@ export type NewDesktops = Readonly<
 /**
  * The switch for each system. `null` keeps its download as it is. A package
  * makes the new desktop app the main download there, and moves the earlier app
- * to the details. The Mac package also turns the Lumen card into a small link.
+ * to the details. With the `sign_in` limit, the earlier app also stands below
+ * the button. The Mac package turns the Lumen card into a small link.
  * With `newest`, that happens once a version is public, and ends when none is.
  */
 export const NEW_DESKTOP: Omit<NewDesktops, 'macos'> & {
