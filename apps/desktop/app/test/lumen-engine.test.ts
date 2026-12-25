@@ -553,6 +553,42 @@ test(
 );
 
 test(
+  'real engine: a damaged database stays as it is, and a whole one opens again',
+  withReal,
+  async (t) => {
+    const program = REAL_ENGINE ?? '';
+    const folder = aFolder(t);
+    const start = () => anEngine(t, { folder, program });
+    const first = await start();
+    const { value: made } = await ask(await first.ready, 'collections', {
+      name: 'Made up',
+      fields: [{ key: 'title', label: 'Title', type: 'text' }],
+    });
+    assert.ok(made.id, JSON.stringify(made));
+    await first.stop();
+
+    const database = join(folder, 'data/lumen.db');
+    const whole = readFileSync(database);
+    const damaged = Buffer.from(whole).fill('x', 0, 100);
+    writeFileSync(database, damaged);
+    const broken = await start();
+    await assert.rejects(broken.ready);
+    // Not the code of a lost one: the app says that the data is still there.
+    assert.equal(await broken.gone, 1);
+    assert.ok(readFileSync(database).equals(damaged));
+
+    writeFileSync(database, whole);
+    const again = await start();
+    const { status, value } = await ask(
+      await again.ready,
+      `collections/${made.id}/records`
+    );
+    assert.equal(status, 200, JSON.stringify(value));
+    await again.stop();
+  }
+);
+
+test(
   'real engine: a signal opens no port for a debugger',
   withReal,
   async (t) => {
