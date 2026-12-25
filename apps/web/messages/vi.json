@@ -7684,10 +7684,10 @@
       "apple_silicon": "Apple silicon, macOS {version} trở lên",
       "intel": "Ứng dụng này không chạy trên máy Mac dùng bộ xử lý Intel. Trên máy đó, hãy dùng Tuturuuu trên trình duyệt.",
       "intel_earlier": "Ứng dụng này không chạy trên máy Mac dùng bộ xử lý Intel. Ứng dụng trước đây cho máy đó nằm trong mục “{details}”.",
-      "keep_earlier": "Nếu bạn đang dùng ứng dụng trước đây với tài khoản của mình, hãy giữ lại ứng dụng đó.",
+      "keep_earlier": "Nếu bạn đang dùng ứng dụng trước đây với tài khoản của mình, hiện tại hãy giữ lại ứng dụng đó.",
       "limits": {
         "lumen_data": "Dữ liệu Lumen của bạn không được mã hóa trong Tuturuuu, giống như trong Lumen hiện nay. Ai mở được các tệp trong tài khoản Mac của bạn đều có thể đọc dữ liệu này.",
-        "sign_in": "Bạn không cần tài khoản. Ứng dụng chưa hỗ trợ đăng nhập."
+        "sign_in": "Bạn có thể dùng mà không cần tài khoản. Đăng nhập bằng email và mật khẩu vẫn đang được thử nghiệm. Đăng nhập bằng Google hoặc qua trình duyệt chưa dùng được."
       },
       "limits_title": "Trước khi cài đặt",
       "mac_installation": "Mở tệp .dmg rồi kéo {app} vào thư mục Ứng dụng. Ứng dụng tự cập nhật.",

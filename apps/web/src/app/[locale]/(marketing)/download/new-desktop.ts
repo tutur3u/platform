@@ -55,7 +55,7 @@ export const NEW_DESKTOP_PROCESSOR = {
   linux: 'x64',
 } as const satisfies Record<DesktopPlatform, string>;
 
-/** An app without sign-in has nothing to sync, so the page can't promise it. */
+/** Without every way to sign in, the page can't promise sync to everyone. */
 export const syncsEverywhere = (apps: NewDesktops) =>
   Object.values(apps).every((item) => !item?.limits.includes('sign_in'));
 

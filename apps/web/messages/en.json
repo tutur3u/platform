@@ -7687,7 +7687,7 @@
       "keep_earlier": "If you use the earlier app with your account, keep it for now.",
       "limits": {
         "lumen_data": "Your Lumen data is not encrypted in Tuturuuu, just as in Lumen today. Anyone who can open the files of your Mac account can read it.",
-        "sign_in": "You don’t need an account. Sign-in isn’t ready yet."
+        "sign_in": "You can use it without an account. Signing in with email and password is still being tested. Google and other browser sign-ins don’t work yet."
       },
       "limits_title": "Before you install",
       "mac_installation": "Open the .dmg and drag {app} into Applications. The app updates itself.",
