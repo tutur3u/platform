@@ -121,6 +121,8 @@ export type OwnPage = {
   view: WebContentsView;
   /** Something changed; the page asks again. */
   changed(): void;
+  /** Loads it again, so that nothing stays open in it. */
+  again(): void;
   /** False if something in it could not be saved. */
   save(): Promise<boolean>;
 };
@@ -152,14 +154,16 @@ export function createPageView(
   });
   const load = () => void contents.loadURL(PAGE_URL).catch(() => {});
   // Everything saved is in the store, so a new page shows it all again.
-  contents.on('render-process-gone', () => {
+  const again = () => {
     loaded = false;
     if (!contents.isDestroyed()) load();
-  });
+  };
+  contents.on('render-process-gone', again);
   load();
   return {
     view,
     changed,
+    again,
     save() {
       if (!loaded || contents.isDestroyed()) return Promise.resolve(true);
       return new Promise((resolve) => {

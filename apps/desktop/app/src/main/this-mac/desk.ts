@@ -297,6 +297,12 @@ export class Desk {
     const all = [t.deleteAgain, t.deleteAgainText, t.deleteAll] as const;
     if (!(await this.#boxes.sure(...all))) return;
     await this.#try(() => this.#options.mac.deleteAll());
+    this.#startAnew();
+  }
+
+  /** Not with an entry still open that would be written into this planner. */
+  #startAnew(): void {
+    this.#page.again();
     this.show('home');
   }
 
@@ -391,7 +397,7 @@ export class Desk {
       ...this.#opening(others),
       new: async () => {
         await this.#options.mac.startNew();
-        this.show('home');
+        this.#startAnew();
       },
       import: () => this.importCopy(),
       // The page stays while the files come back; then the app looks again.
@@ -506,7 +512,7 @@ export class Desk {
         const other = others[index];
         if (!other) return;
         await this.#options.mac.openOther(other.id);
-        this.show('home');
+        this.#startAnew();
       },
     };
   }
@@ -546,7 +552,7 @@ export class Desk {
     try {
       await this.#options.mac.goBack(copy);
     } finally {
-      this.show('home');
+      this.#startAnew();
     }
   }
 
@@ -603,7 +609,8 @@ export class Desk {
       await this.#notImported(error);
     }
     // After a failure, this is the planner or the page from before.
-    this.show('home');
+    if (fresh) this.#startAnew();
+    else this.show('home');
   }
 
   async #notImported(error: unknown): Promise<void> {

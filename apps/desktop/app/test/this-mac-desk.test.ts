@@ -266,6 +266,42 @@ test('another planner and an earlier copy open from their lists', async (t) => {
   assert.equal(await shown(), '');
 });
 
+test('no entry stays open once another planner or copy is in use', async (t) => {
+  const { add, desk, mac, own, press, thisMac } = await atDesk(t);
+  await add('Monday');
+  await thisMac.startNew();
+  await add('Second');
+  mac.nextDay();
+  await add('Tuesday');
+  const [screens] = own();
+  assert.ok(screens);
+  /** A page that loads again has nothing open and nothing to save. */
+  const loads = () => screens.seenAtLoad.splice(0).length;
+  loads();
+
+  await desk.goBack();
+  await tick();
+  await press('cancel');
+  assert.equal(loads(), 0);
+  await desk.goBack();
+  await tick();
+  await press('copy:0');
+  assert.equal(loads(), 1);
+  await desk.openAnother();
+  await tick();
+  await press('open:0');
+  assert.equal(loads(), 1);
+  seen.button = 1;
+  await desk.deleteAll();
+  await tick();
+  assert.equal(loads(), 1);
+  // It is there again, and hears of the next change.
+  screens.told.length = 0;
+  desk.show('tasks');
+  await tick();
+  assert.ok(screens.told.includes('this-mac:change'));
+});
+
 test('each state of the disk has its page, and nothing changes by itself', async (t) => {
   const mac = await aMac(t);
   const { place, store } = await mac.begin();
