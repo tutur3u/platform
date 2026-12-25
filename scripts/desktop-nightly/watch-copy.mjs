@@ -21,6 +21,16 @@ export function diskLine({ type, isSame, freeBytes }) {
 }
 
 /**
+ * The most the app asks for before a copy of these files: its rule for two
+ * disks. On one disk it asks for less.
+ */
+export const spaceFor = (files) =>
+  files.reduce(
+    (sum, { name, size }) => sum + (name.startsWith('lumen.db') ? 3 : 1) * size,
+    500_000_000
+  );
+
+/**
  * Waits for the end of a copy with one long look, `isDone`, whose answer alone
  * counts. Beside it, this only looks and says what is there: about every five
  * seconds, at the end, and when the copy begins. It presses nothing.

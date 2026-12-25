@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { diskLine, watchCopy } from './watch-copy.mjs';
+import { diskLine, spaceFor, watchCopy } from './watch-copy.mjs';
 
 /** A copy on a clock of its own: `end` is when the long look answers. */
 async function aCopy({ end = 12, isSaid = true, half = 0.4, ...more }) {
@@ -109,6 +109,40 @@ test('the disk is told in numbers and fixed words', () => {
     diskLine({ type: fails, isSame: fails, freeBytes: fails }),
     'DISK type look failed, same disk look failed, free look failed'
   );
+});
+
+test('there is room by the stricter rule of the app', async () => {
+  const sizes = { 'lumen.db': 5, 'lumen.db-wal': 2, 'made-up.zip': 100 };
+  const files = Object.entries(sizes).map(([name, size]) => ({ name, size }));
+  assert.equal(spaceFor(files), 500_000_121);
+  assert.equal(spaceFor([]), 500_000_000);
+  const read = (name) => readFile(new URL(name, import.meta.url), 'utf8');
+  const check = await read('./takeover-check.mjs');
+  const use = await read('./takeover-use.mjs');
+  assert.match(
+    check,
+    /check\('room 0', Boolean\(await until\(30, hasRoom\)\)\)/u
+  );
+  assert.match(use, /hasRoom = \(\) =>\s+freeBytes\(\) >=\s+spaceFor\(/u);
+  // Too little stays below the 0.5 GB that the app wants in any case.
+  assert.match(use, /n < 200 && freeBytes\(\) > 400_000_000;/u);
+  assert.match(use, /return freeBytes\(\) < 500_000_000;/u);
+  // The other parts keep the file of 4.3 GB. The disk has room for this one, a
+  // copy of it and 0.5 GB, and 200 pieces can fill it.
+  assert.match(check, /async function makesData\(pieces = 64\) \{/u);
+  assert.deepEqual(check.match(/await makesData\(.*\)/gu), [
+    'await makesData()',
+    'await makesData(16)',
+  ]);
+  assert.match(check, /async function full\(\)[^]+ makesData\(16\)/u);
+  assert.match(check, /\n {2}aLargeFile\(pieces\);\n/u);
+  assert.match(use, /number < pieces; number \+= 1/u);
+  const size = Number(/'-size', '(\d+)g'/u.exec(use)?.[1]) * 2 ** 30;
+  const large = 16 * (64 << 20);
+  assert.ok(size > 2 * large + 1_500_000_000);
+  assert.ok(size - large < 200 * (64 << 20));
+  // At the 25 MB a second seen there, writing once and reading twice fits well.
+  assert.ok((3 * large) / 25_000_000 < 150);
 });
 
 test('every copy is watched to its end, with the same limit', async () => {

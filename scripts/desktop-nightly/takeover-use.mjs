@@ -20,13 +20,13 @@ import {
   writeSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DATA_NAME, PRODUCT } from './app-info.mjs';
 import { call } from './lumen-use.mjs';
 import { ANSWERS, lineOf, pressUntilAnswered } from './press-again.mjs';
-import { diskLine, watchCopy } from './watch-copy.mjs';
+import { diskLine, spaceFor, watchCopy } from './watch-copy.mjs';
 
 // Only the two variables together stand for a hosted machine.
 if (
@@ -486,12 +486,12 @@ export async function inLumen(work, root = theirs) {
   }
 }
 
-/** Large enough that a copy of it can be stopped. */
-export function aLargeFile() {
+/** Of 64 MB pieces. 64 are enough that a copy of it can be stopped. */
+export function aLargeFile(pieces) {
   const piece = randomBytes(64 << 20);
   mkdirSync(join(theirs, 'uploads'), { recursive: true });
   const file = openSync(join(theirs, 'uploads/made-up.zip'), 'wx');
-  for (let number = 0; number < 64; number += 1) {
+  for (let number = 0; number < pieces; number += 1) {
     piece.writeUInt32LE(number);
     writeSync(file, piece);
   }
@@ -505,7 +505,8 @@ export const freeBytes = () => {
 /**
  * A small disk of its own in the place where both apps keep their data. Nothing
  * else of the Mac runs out of space, and filling it takes a moment. The data of
- * both still lies on one APFS volume, so the app uses its rule for one disk.
+ * both still lies on one APFS volume, so the app uses its rule for one disk. Once
+ * the filling is gone, there is also room by its rule for two disks.
  */
 export function smallDisk() {
   const image = join(folder, 'small.sparseimage');
@@ -535,6 +536,15 @@ export function fillDisk() {
   return freeBytes() < 500_000_000;
 }
 export const emptyDisk = () => rmSync(filling);
+/** Whether a copy of Lumen's data has room by both rules of the app. */
+export const hasRoom = () =>
+  freeBytes() >=
+  spaceFor(
+    filesIn(theirs).map((path) => ({
+      name: basename(path),
+      size: statSync(path).size,
+    }))
+  );
 
 /** A keychain for this run only, so that the engine's own keys have a place. */
 export const keychain = join(

@@ -46,11 +46,11 @@ import {
   fillDisk,
   finishes,
   folder,
-  freeBytes,
   halves,
   handover,
   hands,
   hasKey,
+  hasRoom,
   inBackground,
   inLumen,
   isAsking,
@@ -182,7 +182,7 @@ async function removesLater(slot, keys) {
 }
 
 /** What a person has in the separate Lumen, with a large file. */
-async function makesData() {
+async function makesData(pieces = 64) {
   begins('data', 600);
   const list = await inLumen(async (session) => {
     const made = await addRecord(session);
@@ -212,7 +212,7 @@ async function makesData() {
     check('data 6', chosen.status < 300, `${chosen.status}`);
     return made.list;
   });
-  aLargeFile();
+  aLargeFile(pieces);
   check('data 5', /^projects\/[^\n]*\/raw\//mu.test(filesOf(theirs)));
   return list;
 }
@@ -417,7 +417,8 @@ async function full() {
   check('disk 1', smallDisk());
   if (!works(hands, 'trusted')) throw new Error('Nobody may press any more');
   newKeychain();
-  const list = await makesData();
+  // A whole copy writes it and reads it twice, and this disk can be slow.
+  const list = await makesData(16);
   const before = tracesOf(theirs);
   begins('offer', 300);
   let started = await Started.open();
@@ -440,7 +441,7 @@ async function full() {
 
   // With enough space the same page leads to the whole copy.
   begins('room', 600);
-  check('room 0', Boolean(await until(30, () => freeBytes() > 1_000_000_000)));
+  check('room 0', Boolean(await until(30, hasRoom)));
   sayDisk();
   check('stop 0', started.press('^Try again$') && started.agrees());
   await finishes('room', started, before);
