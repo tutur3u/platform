@@ -1,4 +1,10 @@
-import { bindings, defineConfig, defineContainer, exports } from 'cf/config';
+import {
+  bindings,
+  defineConfig,
+  defineContainer,
+  exports,
+  triggers,
+} from 'cf/config';
 
 const staging = process.env.PLAYGROUND_DEPLOY_ENV === 'staging';
 const worker = staging
@@ -69,7 +75,7 @@ const qualifier = defineContainer({
   ...images,
 });
 
-export default defineConfig({
+const playground = defineConfig({
   containers: staging ? [slot, checker, qualifier] : [slot, checker],
   worker: {
     name: worker,
@@ -151,3 +157,76 @@ export default defineConfig({
     },
   },
 });
+
+// The judge for Learn's programming exercises: a second Worker built from the
+// same launcher and image, selected with PLAYGROUND_SERVICE=judge. It fetches
+// its work from Web, so production has no public address at all.
+const judgeWorker = staging
+  ? 'tuturuuu-learn-judge-staging'
+  : 'tuturuuu-learn-judge';
+const judgeSlot = defineContainer({
+  name: `${judgeWorker}-slot`,
+  schedulingPolicy: 'durable-object',
+  ssh: { enabled: false },
+  observability: { enabled: false },
+  ...images,
+});
+const judge = defineConfig({
+  containers: [judgeSlot],
+  worker: {
+    name: judgeWorker,
+    // Only the staging entry carries the synthetic queue.
+    entrypoint: staging ? 'src/judge/staging-worker.ts' : 'src/judge/worker.ts',
+    compatibilityDate: '2026-11-22',
+    compatibilityFlags: ['nodejs_compat', 'global_fetch_strictly_public'],
+    workersDev: staging,
+    previewUrls: false,
+    observability: {
+      enabled: true,
+      logs: { enabled: true, invocationLogs: false },
+    },
+    // Applies the switch below after a deploy and revives a lost alarm loop.
+    triggers: [triggers.scheduled({ schedule: '* * * * *' })],
+    env: {
+      JUDGE_COORDINATOR: bindings.durableObject({
+        worker: judgeWorker,
+        exportName: 'JudgeCoordinator',
+      }),
+      JUDGE_SLOT: bindings.durableObject({
+        worker: judgeWorker,
+        exportName: 'JudgeSlot',
+      }),
+      // Off unless the deploy says "true". Turning it off drains the runner.
+      JUDGE_ENABLED: bindings.text(
+        process.env.JUDGE_ENABLED === 'true' ? 'true' : 'false'
+      ),
+      JUDGE_MAX_CONCURRENT: bindings.text(
+        process.env.JUDGE_MAX_CONCURRENT ?? '5'
+      ),
+      JUDGE_MAX_STARTS_PER_UTC_DAY: bindings.text(
+        process.env.JUDGE_MAX_STARTS_PER_UTC_DAY ?? '500'
+      ),
+      ...(staging
+        ? {
+            JUDGE_STAGING_SECRET: bindings.secret(),
+            JUDGE_STAGING_QUEUE: bindings.durableObject({
+              worker: judgeWorker,
+              exportName: 'StagingQueue',
+            }),
+          }
+        : { JUDGE_RUNNER_TOKEN: bindings.secret() }),
+    },
+    exports: {
+      JudgeCoordinator: exports.durableObject({ storage: 'sqlite' }),
+      JudgeSlot: exports.durableObject({
+        storage: 'sqlite',
+        container: judgeSlot,
+      }),
+      ...(staging
+        ? { StagingQueue: exports.durableObject({ storage: 'sqlite' }) }
+        : {}),
+    },
+  },
+});
+
+export default process.env.PLAYGROUND_SERVICE === 'judge' ? judge : playground;
