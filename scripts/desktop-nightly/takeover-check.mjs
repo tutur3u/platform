@@ -2,8 +2,9 @@
 // hosted Mac only. Copies the data of a separate Lumen into the signed app, as
 // a person does. Every entry is made up.
 // "alone" does all of it on a Mac without Lumen: it makes the data, says "Not
-// now", tries it with a full disk, ends the app during a copy, cancels one,
-// finishes one and goes back to Lumen.
+// now", tries it with a full disk, ends the app during a copy, cancels one, ends
+// the process that copies, ends the app twice before anybody has seen the copy,
+// finishes one and goes back to Lumen. What an earlier check left goes aside.
 // "stop" and "finish" follow a click in Lumen, which opens the app: one ends it
 // during the copy, the other lets it finish. A copy that is over in a moment
 // can't be stopped, so Lumen needs a file of a few gigabytes for "stop".
@@ -21,6 +22,7 @@ import {
   readdirSync,
   readFileSync,
   readSync,
+  renameSync,
   rmSync,
   statfsSync,
   writeFileSync,
@@ -59,7 +61,8 @@ const program = join(app, 'Contents/MacOS', PRODUCT);
 const engineFile = join(app, 'Contents/Resources/lumen/lumen');
 const hands = join(folder, 'hands');
 const filler = join(folder, 'filler');
-const MINUTES = 15;
+const note = join(ours, 'takeover.json');
+const MINUTES = 20;
 const LIMITS = { encoding: 'utf8', killSignal: 'SIGKILL', timeout: 90_000 };
 const SAYS = {
   question: '^Copy your data from Lumen\\?$',
@@ -67,6 +70,7 @@ const SAYS = {
   copying: '^Copying your data from Lumen',
   full: '^There isn.t enough free space$',
   cancelled: '^You cancelled the copy$',
+  failed: '^The copy didn.t work$',
   done: '^Your Lumen data is now in Tuturuuu$',
 };
 
@@ -103,6 +107,12 @@ const processesOf = (start) =>
     .map((line) => line.trim().match(/^(\d+) (.*)$/u))
     .filter((parts) => parts?.[2].startsWith(start))
     .map(([, pid]) => Number(pid));
+/** The process of the app that copies. */
+const copiers = () =>
+  run('/bin/ps', '-axww', '-o', 'pid=,args=')
+    .split('\n')
+    .filter((line) => line.includes(app) && line.includes('NodeService'))
+    .map((line) => Number.parseInt(line, 10));
 /** The part of macOS that asks the person. Nobody answers here. */
 const isAsking = () => works('pgrep', '-x', 'SecurityAgent');
 
@@ -236,6 +246,32 @@ async function stopHalfway(name, started) {
   check(`${name} 4`, tracesOf(theirs) === before);
 }
 
+const isPlaced = () => {
+  try {
+    return JSON.parse(readFileSync(note, 'utf8')).state === 'placed';
+  } catch {
+    return false;
+  }
+};
+/**
+ * Ends the app when the copy has its place and nobody has seen it, and opens it
+ * again at once, while the engine may still be ending. It has to ask again.
+ */
+async function stopUnseen(name, started, isOpening) {
+  const engine = `${engineFile} start --port `;
+  const isThere = () => isPlaced() && (!isOpening || processesOf(engine)[0]);
+  check(`${name} 1`, Boolean(await until(300, isThere, 5)));
+  process.kill(started.pid, 'SIGKILL');
+  // Otherwise it was open already, and this shows nothing.
+  check(`${name} 2`, isPlaced());
+  await until(15, () => !processesOf(program).includes(started.pid), 20);
+  const next = await Started.open();
+  check(`${name} 3`, next.shows(SAYS.question, 60));
+  check(`${name} 4`, !existsSync(join(data, 'lumen.db')) && !existsSync(note));
+  check(`${name} 5`, next.press('^Copy$'));
+  return next;
+}
+
 /** Waits for the whole copy and compares it with Lumen's own data. */
 async function finishes(name, started) {
   const isSaid = started.shows(SAYS.done, 300);
@@ -347,8 +383,10 @@ function newKeychain() {
 }
 
 async function alone() {
-  if (existsSync(old) || existsSync(join(support, DATA_NAME)))
-    throw new Error('There is an app with data on this Mac');
+  if (existsSync(old)) throw new Error('There is a Lumen on this Mac');
+  const own = join(support, DATA_NAME);
+  if (processesOf(app).length > 0) throw new Error('The app is running');
+  if (existsSync(own)) renameSync(own, join(folder, 'earlier'));
   newKeychain();
   const list = await inLumen(async (session) => {
     const made = await addRecord(session);
@@ -402,7 +440,20 @@ async function alone() {
   check('cancel 2', started.press('^Cancel$'));
   check('cancel 3', started.shows(SAYS.cancelled));
   check('cancel 4', halves().length === 0 && !existsSync(data));
+
+  // The process that copies ends alone.
+  check('apart 1', started.press('^Try again$') && started.agrees());
+  check('apart 2', Boolean(await copies(30)));
+  const [copier] = copiers();
+  check('apart 3', Boolean(copier));
+  if (copier) process.kill(copier, 'SIGKILL');
+  check('apart 4', started.shows(SAYS.failed));
+  check('apart 5', halves().length === 0 && !existsSync(data));
+  check('apart 6', tracesOf(theirs) === before);
+
   check('again 4', started.press('^Try again$') && started.agrees());
+  started = await stopUnseen('placed', started, false);
+  started = await stopUnseen('opening', started, true);
   await finishes('copy', started);
   check('copy 10', tracesOf(theirs) === before);
 
