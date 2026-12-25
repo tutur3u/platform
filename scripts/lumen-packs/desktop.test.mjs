@@ -17,6 +17,7 @@ import worker from './desktop.worker.mjs';
 const BASE = 'https://tuturuuu.com/desktop/download/';
 const YEAR = 'public, max-age=31536000, immutable, no-transform';
 const SHORT = 'public, max-age=300, no-transform';
+const PUBLISHED = '2026-12-25T11:00:00.000Z';
 const [DMG, ZIP] = [FILES.image.name, FILES.zip.name];
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 
@@ -25,6 +26,7 @@ const info = (version) => ({
   CFBundleIdentifier: APP.id,
   CFBundleName: APP.name,
   CFBundleShortVersionString: version,
+  CFBundleVersion: '100',
   LSMinimumSystemVersion: '13.0',
 });
 
@@ -43,6 +45,7 @@ async function build(t, version, change = () => {}) {
         version,
         updateTo: {
           version,
+          pub_date: PUBLISHED,
           url: `${BASE}${version}/${ZIP}`,
           sha256: sha256(files[UPDATE]),
           size: files[UPDATE].length,
@@ -200,6 +203,8 @@ test('the newest and every older version arrive without a redirect', async (t) =
   }
   assert.deepEqual(await (await ask('latest.json')).json(), {
     version: '0.1.10',
+    build: 100,
+    published: PUBLISHED,
     name: 'Tuturuuu',
     app: 'com.tuturuuu.desktop',
     processor: 'arm64',
@@ -213,6 +218,38 @@ test('the newest and every older version arrive without a redirect', async (t) =
       zip: { name: ZIP, size: 10, sha256: sha256('zip 0.1.10') },
     },
   });
+});
+
+test('an improper build number or time is left out', async (t) => {
+  const written = async (options) =>
+    JSON.parse(JSON.stringify((await planned(t, '1.0.0', options)).latest));
+  const { build, published, ...rest } = await written();
+  assert.deepEqual([build, published], [100, PUBLISHED]);
+  for (const value of [undefined, '', '0', '007', '1.0.0', '12a', '1\n'])
+    assert.deepEqual(
+      await written({ plist: { ...info('1.0.0'), CFBundleVersion: value } }),
+      { published, ...rest },
+      String(value)
+    );
+  for (const value of [
+    null,
+    1,
+    '',
+    'soon',
+    '2026-12-25',
+    '2026-13-01T11:00:00.000Z',
+  ])
+    assert.deepEqual(
+      await written({
+        change(files) {
+          const feed = JSON.parse(files['releases.json']);
+          feed.releases[0].updateTo.pub_date = value;
+          files['releases.json'] = JSON.stringify(feed);
+        },
+      }),
+      { build, ...rest },
+      String(value)
+    );
 });
 
 test('each step waits for the one before it', async (t) => {

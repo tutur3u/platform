@@ -79,7 +79,7 @@ with an Apple chip from a third bucket and Worker, both called
 | `<X.Y.Z>/<file>`, the disk image and the zip | never |
 | `latest/<file>`, the same files of the newest version | with each release |
 | `latest/releases.json`, the list of updates that installed copies read | with each release |
-| `latest.json`: `version`, `name`, `app`, `processor`, `macos`, and `name`, `size` and `sha256` of both `files` | with each release |
+| `latest.json`: `version`, `build`, `published`, `name`, `app`, `processor`, `macos`, and `name`, `size` and `sha256` of both `files` | with each release |
 
 While no version is public, `latest.json` is `{"version":null}` and `latest/`
 answers 404 with a sentence that says so. While there is no list of updates, its

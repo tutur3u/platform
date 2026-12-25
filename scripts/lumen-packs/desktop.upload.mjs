@@ -44,6 +44,12 @@ export function assertEntries(list) {
     throw new Error('The zip must hold the app and no hidden ._ entries');
 }
 
+/** Whether this is a time as `toISOString` writes it, and a real one. */
+function isTime(value) {
+  const time = new Date(typeof value === 'string' ? value : NaN);
+  return !Number.isNaN(time.getTime()) && time.toISOString() === value;
+}
+
 /** What the app in the zip says about itself. Needs macOS. */
 function infoInZip(path) {
   const unzip = (...args) =>
@@ -103,6 +109,11 @@ export async function planDesktop(directory, approved, readInfo = infoInZip) {
     ['CFBundleShortVersionString', version],
   ])
     if (info[key] !== value) throw new Error(`Unexpected ${key} in the app`);
+  // The download page shows both. Without a proper value it shows nothing.
+  const build = /^[1-9]\d{0,8}$/u.test(info.CFBundleVersion)
+    ? Number(info.CFBundleVersion)
+    : undefined;
+  const published = isTime(update.pub_date) ? update.pub_date : undefined;
   const macos = info.LSMinimumSystemVersion;
   if (!/^[1-9]\d{0,2}(?:\.\d{1,3}){0,2}$/u.test(macos))
     throw new Error('The app names no lowest macOS version');
@@ -111,6 +122,8 @@ export async function planDesktop(directory, approved, readInfo = infoInZip) {
     feed,
     latest: {
       version,
+      build,
+      published,
       name: APP.name,
       app: APP.id,
       processor: 'arm64',
