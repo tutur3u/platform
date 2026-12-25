@@ -266,7 +266,7 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
     expect(signedIn).toContain(earlierUrl('macos'));
   });
 
-  const plain = (html: string) => html.replace(/<[^>]+>/g, '');
+  const plain = (html: string) => html.split(/<[^>]+>/).join('');
   const versions = (html: string) =>
     Array.from(
       lead(html).matchAll(/<p class="dl-version">(.*?)<\/p>/g),
@@ -326,7 +326,7 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
       'id="lumen-title"',
       copy.lumen.already,
       '/lumen/download/latest/Lumen-macos-arm64.dmg',
-      LUMEN_RELEASES_URL.replace('&', '&amp;'),
+      LUMEN_RELEASES_URL.replaceAll('&', '&amp;'),
       copy.lumen.tar_note,
     ])
       expect(html).toContain(part);

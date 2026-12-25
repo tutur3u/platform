@@ -14,11 +14,10 @@ import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import {
   mkdir,
+  open,
   readdir,
-  readFile,
   rename,
   rm,
-  stat,
   writeFile,
 } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -283,8 +282,10 @@ async function olderData() {
       ...(await readdir(join(support, name), { recursive: true })),
     ]) {
       const path = join(support, name, entry);
-      const about = await stat(path);
-      const content = about.isFile() ? await readFile(path) : '';
+      const held = await open(path);
+      const about = await held.stat();
+      const content = about.isFile() ? await held.readFile() : '';
+      await held.close();
       const sum = createHash('sha256').update(content).digest('hex');
       rows.push([path, about.mode, about.mtimeMs, about.ctimeMs, sum].join());
     }
