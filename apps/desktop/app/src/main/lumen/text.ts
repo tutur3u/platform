@@ -1,3 +1,4 @@
+import { DATA_NAME } from '../config.ts';
 import type { Question } from './lumen.ts';
 
 export type Language = 'en' | 'vi';
@@ -16,6 +17,8 @@ export const isSamplesOnly = (failure: Failure | null): boolean =>
   failure === 'refused' || failure === 'unprotected';
 
 type Words = { title: string; body: string };
+/** As a person enters it in the Finder, which hides the Library folder. */
+const DATA = `~/Library/Application Support/${DATA_NAME}/Lumen/data`;
 type Text = {
   starting: Words;
   failures: Record<Failure, Words>;
@@ -54,7 +57,12 @@ const en: Text = {
     // Never that the data is in place: this is said because it isn't.
     'no-database': {
       title: 'Lumen’s database is missing or empty',
-      body: 'Nothing was opened or changed. The database is the file “lumen.db” in “Lumen/data”, inside Tuturuuu’s own data folder. If you still have that very file, put it back, leave “lumen.db-wal” and “lumen.db-shm” where they are, and try again. To use an older copy, for example from the folder “backups” beside it, first move “lumen.db-wal” and “lumen.db-shm” out of the folder if they are there. Don’t delete them, they can hold the last saves. Then put the older copy there and name it “lumen.db”. To begin anew, close Tuturuuu and move the whole folder “Lumen/data” somewhere else. Don’t delete it.',
+      body: [
+        `Nothing was opened or changed. To find the folder, press Shift-Command-G in the Finder and enter “${DATA}”. The database is the file “lumen.db” in it.`,
+        'If you still have that very file, put it back, leave “lumen.db-wal” and “lumen.db-shm” where they are, and try again.',
+        'To use an older copy, for example from the folder “backups” in there, first move “lumen.db-wal” and “lumen.db-shm” out of “Lumen/data” if they are there. Don’t delete them, they can hold the last saves. Then put a copy of the older file into “Lumen/data”, name it “lumen.db”, and try again.',
+        'To begin anew, close Tuturuuu and move the whole folder “Lumen/data” somewhere else. Don’t delete it.',
+      ].join('\n'),
     },
     stopped: {
       title: 'Lumen stopped unexpectedly',
@@ -108,7 +116,12 @@ const vi: Text = {
     },
     'no-database': {
       title: 'Không tìm thấy cơ sở dữ liệu của Lumen, hoặc tệp trống',
-      body: 'Chưa có gì được mở hay thay đổi. Cơ sở dữ liệu là tệp “lumen.db” trong “Lumen/data”, nằm trong thư mục dữ liệu riêng của Tuturuuu. Nếu vẫn còn đúng tệp đó, hãy đưa tệp về chỗ cũ, để nguyên “lumen.db-wal” và “lumen.db-shm”, rồi thử lại. Nếu muốn dùng một bản cũ hơn, chẳng hạn trong thư mục “backups” bên cạnh, trước hết hãy chuyển “lumen.db-wal” và “lumen.db-shm” ra khỏi thư mục này nếu có. Đừng xóa chúng, vì chúng có thể chứa những lần lưu cuối. Sau đó hãy đặt bản cũ hơn vào đây với tên “lumen.db”. Nếu muốn bắt đầu lại từ đầu, hãy đóng Tuturuuu rồi chuyển cả thư mục “Lumen/data” đi nơi khác. Đừng xóa thư mục đó.',
+      body: [
+        `Chưa có gì được mở hay thay đổi. Để tìm thư mục, hãy nhấn Shift-Command-G trong Finder rồi nhập “${DATA}”. Cơ sở dữ liệu là tệp “lumen.db” trong đó.`,
+        'Nếu vẫn còn đúng tệp đó, hãy đưa tệp về chỗ cũ, để nguyên “lumen.db-wal” và “lumen.db-shm”, rồi thử lại.',
+        'Nếu muốn dùng một bản cũ hơn, chẳng hạn trong thư mục “backups” ở đó, trước hết hãy chuyển “lumen.db-wal” và “lumen.db-shm” ra khỏi “Lumen/data” nếu có. Đừng xóa chúng, vì chúng có thể chứa những lần lưu cuối. Sau đó hãy đặt một bản sao của tệp cũ hơn vào “Lumen/data”, đổi tên thành “lumen.db”, rồi thử lại.',
+        'Nếu muốn bắt đầu lại từ đầu, hãy đóng Tuturuuu rồi chuyển cả thư mục “Lumen/data” đi nơi khác. Đừng xóa thư mục đó.',
+      ].join('\n'),
     },
     stopped: {
       title: 'Lumen đã dừng đột ngột',
@@ -180,6 +193,7 @@ export function messagePage(
   const other = failure === 'apart' ? text.empty : text.again;
   const label = isSamplesOnly(failure) ? text.samples : other;
   const button = failure ? `<button>${label}</button>` : '';
+  const paragraphs = body.split('\n').map((part) => `<p>${part}</p>`);
   const page = /^#[0-9a-f]{6}$/i.test(colour) ? colour : '#ffffff';
   const html = `<!doctype html>
 <html lang="${language}">
@@ -190,11 +204,12 @@ export function messagePage(
 :root { color-scheme: light dark; }
 body { margin: 0; min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 24px; box-sizing: border-box; background: ${page}; color: light-dark(#26212b, #f6eff4); font: 15px/22px system-ui; text-align: center; user-select: none; -webkit-user-select: none; cursor: default; }
 h1 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; }
-p { margin: 0; max-width: 46ch; opacity: .8; }
+p { margin: 0; max-width: 46ch; opacity: .8; user-select: text; -webkit-user-select: text; }
+p + p { margin-top: 12px; }
 button { margin-top: 12px; padding: 8px 18px; border: 0; border-radius: 10px; background: light-dark(#26212b, #f6eff4); color: ${page}; font: 600 14px/20px system-ui; }
 button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 </style>
-<main role="${failure ? 'alert' : 'status'}"><h1>${title}</h1><p>${body}</p>${button}</main>
+<main role="${failure ? 'alert' : 'status'}"><h1>${title}</h1>${paragraphs.join('')}${button}</main>
 </html>`;
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 }

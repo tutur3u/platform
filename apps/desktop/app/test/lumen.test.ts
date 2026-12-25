@@ -474,6 +474,12 @@ test('a lost database is said as what it is', noWindows, async (t) => {
     const said = decodeURIComponent(contentsOf().url);
     assert.match(said, title);
     assert.doesNotMatch(said, inPlace);
+    assert.match(
+      said,
+      /“~\/Library\/Application Support\/Tuturuuu Desktop\/Lumen\/data”/
+    );
+    // Each way to go on has a paragraph of its own.
+    assert.equal(said.split('<p>').length - 1, 4);
     await lumen.close();
   }
 });
