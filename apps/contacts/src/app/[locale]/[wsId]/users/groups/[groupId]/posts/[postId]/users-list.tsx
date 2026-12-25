@@ -1,10 +1,12 @@
 'use client';
 
+import type { UserGroupPostHomeworkItem } from '@tuturuuu/internal-api/posts';
 import type { UserGroupPost } from '@tuturuuu/types/db';
 import type { GroupPostRecipientRow } from '@tuturuuu/users-core/lib/group-post-recipient-types';
 import UserCard from './card';
 
 interface Props {
+  homework: UserGroupPostHomeworkItem[];
   recipients: GroupPostRecipientRow[];
   wsId: string;
   post: UserGroupPost;
@@ -13,6 +15,7 @@ interface Props {
 }
 
 export function UsersList({
+  homework,
   recipients,
   wsId,
   post,
@@ -24,6 +27,7 @@ export function UsersList({
       {recipients.map((recipient) => (
         <div key={`post-${post.id}-${recipient.user_id}`} className="relative">
           <UserCard
+            homework={homework}
             recipient={recipient}
             wsId={wsId}
             post={post}

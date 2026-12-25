@@ -5,6 +5,8 @@ import { Check, LoaderCircle, RotateCcw, Save, X } from '@tuturuuu/icons';
 import {
   clearUserGroupPostChecks,
   createUserGroupPostCheck,
+  type UserGroupPostHomeworkItem,
+  type UserGroupPostHomeworkResults,
   updateUserGroupPostChecks,
 } from '@tuturuuu/internal-api/posts';
 import type { UserGroupPost } from '@tuturuuu/types/db';
@@ -29,9 +31,18 @@ import {
 import { cn } from '@tuturuuu/utils/format';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import {
+  type FormEvent,
+  useEffect,
+  useRef,
+  useState,
+  useTransition,
+} from 'react';
+
+import { completeResults, HomeworkResultsFields } from './homework-results';
 
 interface Props {
+  homework?: UserGroupPostHomeworkItem[];
   recipient: GroupPostRecipientRow;
   wsId: string;
   post: UserGroupPost;
@@ -39,7 +50,10 @@ interface Props {
   canApprovePosts?: boolean;
 }
 
+const NO_HOMEWORK: UserGroupPostHomeworkItem[] = [];
+
 function UserCardEditor({
+  homework = NO_HOMEWORK,
   recipient,
   wsId,
   post,
@@ -47,6 +61,8 @@ function UserCardEditor({
   canApprovePosts = false,
 }: Props) {
   const router = useRouter();
+  // Approving waits until the card shows what was just saved.
+  const [isRefreshing, startRefresh] = useTransition();
   const queryClient = useQueryClient();
   const t = useTranslations();
   const tableT = useTranslations('post-email-data-table');
@@ -60,6 +76,12 @@ function UserCardEditor({
       setNotesDraft(recipient.notes ?? '');
     }
   }, [recipient.notes]);
+
+  // Null while nothing is edited, so a refresh shows the saved results.
+  const [resultsDraft, setResultsDraft] =
+    useState<UserGroupPostHomeworkResults | null>(null);
+  const results = resultsDraft ?? recipient.homework_results ?? {};
+  const hasHomework = homework.length > 0;
 
   const [marker, setMarker] = useState(() => ({
     approvalStatus: recipient.approval_status as
@@ -128,10 +150,12 @@ function UserCardEditor({
     mutationFn: async ({
       isCompleted,
       notes,
+      homeworkResults,
     }: {
       isCompleted: boolean;
       notes?: string;
       notesRevision?: number;
+      homeworkResults?: UserGroupPostHomeworkResults;
     }) => {
       if (!recipient.user_id || !post.id || !post.group_id) {
         throw new Error('Missing required fields');
@@ -141,6 +165,7 @@ function UserCardEditor({
         return updateUserGroupPostChecks(wsId, post.group_id, post.id, {
           is_completed: isCompleted,
           ...(notes === undefined ? {} : { notes }),
+          ...(homeworkResults && { homework_results: homeworkResults }),
           user_id: recipient.user_id,
         });
       }
@@ -148,6 +173,7 @@ function UserCardEditor({
       return createUserGroupPostCheck(wsId, post.group_id, {
         is_completed: isCompleted,
         ...(notes === undefined ? {} : { notes }),
+        ...(homeworkResults && { homework_results: homeworkResults }),
         post_id: post.id,
         user_id: recipient.user_id,
       });
@@ -167,7 +193,7 @@ function UserCardEditor({
       await queryClient.invalidateQueries({
         queryKey: ['group-post-checks', post.id],
       });
-      router.refresh();
+      startRefresh(() => router.refresh());
     },
     onError: (error) => {
       toast.error(
@@ -191,6 +217,7 @@ function UserCardEditor({
       notesEditRevision.current += 1;
       acknowledgedNotesRevision.current = notesEditRevision.current;
       setNotesDraft('');
+      setResultsDraft(null);
       setMarker({
         approvalStatus: undefined,
         hasCheck: false,
@@ -201,7 +228,7 @@ function UserCardEditor({
       await queryClient.invalidateQueries({
         queryKey: ['group-post-checks', post.id],
       });
-      router.refresh();
+      startRefresh(() => router.refresh());
     },
     onError: (error) => {
       toast.error(
@@ -214,7 +241,20 @@ function UserCardEditor({
 
   const handleSaveNotes = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!hasExistingCheck || isSavingStatus || isClearing) return;
+    if (isSavingStatus || isClearing) return;
+    if (hasHomework) {
+      const homeworkResults = completeResults(homework, results);
+      handleSaveStatus({
+        homeworkResults,
+        isCompleted: homework.every(
+          (item) => homeworkResults[item.id]?.completed
+        ),
+        notes: notesDraft,
+        notesRevision: notesEditRevision.current,
+      });
+      return;
+    }
+    if (!hasExistingCheck) return;
     try {
       await saveStatus({
         isCompleted: marker.isCompleted ?? false,
@@ -312,6 +352,15 @@ function UserCardEditor({
       )}
 
       <form onSubmit={handleSaveNotes} id={`notes-form-${recipient.user_id}`}>
+        {hasHomework && (
+          <HomeworkResultsFields
+            disabled={!canUpdateUserGroupsPosts || isSavingStatus || isClearing}
+            items={homework}
+            onChange={setResultsDraft}
+            results={results}
+            userId={recipient.user_id}
+          />
+        )}
         <Textarea
           name="notes"
           placeholder={tableT('notes_placeholder')}
@@ -320,7 +369,7 @@ function UserCardEditor({
             notesEditRevision.current += 1;
             setNotesDraft(event.target.value);
           }}
-          disabled={!hasExistingCheck || isClearing}
+          disabled={(!hasExistingCheck && !hasHomework) || isClearing}
         />
       </form>
 
@@ -348,6 +397,8 @@ function UserCardEditor({
               approvalStatus={approvalStatus ?? 'PENDING'}
               queueStatus={recipient.queue_status ?? undefined}
               canRemoveApproval={Boolean(recipient.can_remove_approval)}
+              disabled={isSavingStatus || isClearing || isRefreshing}
+              reviewed={recipient.reviewed}
               onStatusChange={(status) =>
                 setMarker((current) => ({
                   ...current,
@@ -360,32 +411,36 @@ function UserCardEditor({
 
       {canUpdateUserGroupsPosts && (
         <div className="mt-4 flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            className="bg-dynamic-green text-background hover:bg-dynamic-green/90"
-            onClick={() => handleSaveCompletion(true)}
-            disabled={isSavingStatus || isClearing}
-          >
-            {isSavingStatus ? (
-              <LoaderCircle className="h-4 w-4 animate-spin" />
-            ) : (
-              <Check className="h-4 w-4" />
-            )}
-            {t('common.completed')}
-          </Button>
-          <Button
-            size="sm"
-            variant="destructive"
-            onClick={() => handleSaveCompletion(false)}
-            disabled={isSavingStatus || isClearing}
-          >
-            {isSavingStatus ? (
-              <LoaderCircle className="h-4 w-4 animate-spin" />
-            ) : (
-              <X className="h-4 w-4" />
-            )}
-            {t('common.incomplete')}
-          </Button>
+          {!hasHomework && (
+            <>
+              <Button
+                size="sm"
+                className="bg-dynamic-green text-background hover:bg-dynamic-green/90"
+                onClick={() => handleSaveCompletion(true)}
+                disabled={isSavingStatus || isClearing}
+              >
+                {isSavingStatus ? (
+                  <LoaderCircle className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Check className="h-4 w-4" />
+                )}
+                {t('common.completed')}
+              </Button>
+              <Button
+                size="sm"
+                variant="destructive"
+                onClick={() => handleSaveCompletion(false)}
+                disabled={isSavingStatus || isClearing}
+              >
+                {isSavingStatus ? (
+                  <LoaderCircle className="h-4 w-4 animate-spin" />
+                ) : (
+                  <X className="h-4 w-4" />
+                )}
+                {t('common.incomplete')}
+              </Button>
+            </>
+          )}
           {hasExistingCheck && (
             <Button
               size="sm"
@@ -402,10 +457,10 @@ function UserCardEditor({
               {t('ws_post_details.reset_check')}
             </Button>
           )}
-          {hasExistingCheck && (
+          {(hasExistingCheck || hasHomework) && (
             <Button
               size="sm"
-              variant="outline"
+              variant={hasHomework ? 'default' : 'outline'}
               type="submit"
               form={`notes-form-${recipient.user_id}`}
               disabled={isSavingStatus || isClearing}

@@ -1,7 +1,7 @@
 ---
 title: "EASY parent app release"
 description: "Create the signing keys, build, check and upload the EASY Learning Center parent app, and undo each step."
-updatedAt: "2026-12-23"
+updatedAt: "2026-12-24"
 audience: developers
 ---
 
@@ -212,6 +212,43 @@ Admin, App Manager or Developer role.
 
 The first upload enrolls the app in Play App Signing. Google then holds the key
 that signs what testers install; EASY's key only proves who uploads.
+
+## Phone alerts
+
+Alerts are off until every step below is done. The notification list in the app
+works without them. The Cron Control job `partner-parent-push` sends them from a
+database queue: Apple's service for iPhones and Firebase for Android.
+
+| Name | Where | Secret |
+|---|---|---|
+| `EASY_APNS_KEY` (the `.p8` file's text) | Cron Control Worker | Yes |
+| `EASY_APNS_KEY_ID`, `EASY_APNS_TEAM_ID` | Cron Control Worker | No |
+| `EASY_FIREBASE_SERVICE_ACCOUNT_JSON` | Cron Control Worker | Yes |
+| `EASY_PUSH=true`, `EASY_GOOGLE_SERVICES_FILE` (path) | App build | No |
+
+1. In Apple Developer, turn on **Push Notifications** for the app's ID, create a
+   new provisioning profile and an APNs key limited to that ID.
+2. In EASY's own Firebase project, add the Android app and download
+   `google-services.json`. Create a service account that has only the
+   **Firebase Cloud Messaging API Admin** role.
+3. Build the app with `EASY_PUSH=true`. The release workflow does not pass these
+   values, so this needs a reviewed change of the workflow first.
+4. Store the Worker values above, then add `partner-parent-push` to
+   `CRON_CONTROL_ENABLED_JOBS` in a reviewed change.
+5. Send one real alert to a TestFlight and an internal-testing phone. Tests use
+   stand-in providers, so nothing before this step proves delivery.
+6. Set `push_enabled` for the partner in `private.parent_portal_partners`.
+
+**Bounds:** each minute claims at most four pages of 25 alerts. An alert is tried
+at most three times within an hour, then dropped. A parent has at most five
+phones, and a phone that Apple or Firebase no longer knows is forgotten.
+
+**Stop:** set `push_enabled` to false, which stops queueing and claiming, or stop
+the job with `POST /control/jobs/partner-parent-push/stop`. Both survive a
+restart. Alerts that wait longer than an hour are never sent.
+
+The sender uses Apple's production service, so only TestFlight and App Store
+builds receive alerts; a development build does not.
 
 ## If a key is lost
 

@@ -1,4 +1,5 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { withPostApprovalReset } from '@tuturuuu/users-core/lib/post-approval-reset';
 import {
   MAX_LONG_TEXT_LENGTH,
   MAX_MEDIUM_TEXT_LENGTH,
@@ -90,10 +91,25 @@ export async function PUT(req: Request, { params }: Params) {
     return NextResponse.json({ message: 'Post not found' }, { status: 404 });
   }
 
+  let changes: Awaited<ReturnType<typeof withPostApprovalReset>>;
+  try {
+    changes = await withPostApprovalReset(
+      supabase,
+      { canApprove: !withoutPermission('approve_posts'), postId, wsId },
+      parsedBody.data
+    );
+  } catch (error) {
+    console.error('Error resetting post approval', { error, postId, wsId });
+    return NextResponse.json(
+      { message: 'Error updating workspace user group post' },
+      { status: 500 }
+    );
+  }
+
   const { data: updated, error } = await supabase
     .schema('private')
     .from('user_group_posts')
-    .update(parsedBody.data)
+    .update(changes)
     .eq('id', postId)
     .eq('group_id', groupId)
     .select('id')

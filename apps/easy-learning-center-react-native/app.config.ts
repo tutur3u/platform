@@ -19,6 +19,15 @@ if (!/^[1-9]\d{0,8}$/.test(buildNumber)) {
   throw new Error('EASY_BUILD_NUMBER must be a whole number from 1.');
 }
 
+// Alerts need the center's own Firebase project and an Apple push key, so a
+// build has them only when both are ready. The Firebase file identifies the
+// project and holds no secret, but it stays out of the repository.
+const push = process.env.EASY_PUSH === 'true';
+const googleServicesFile = process.env.EASY_GOOGLE_SERVICES_FILE;
+if (push && !googleServicesFile) {
+  throw new Error('EASY_PUSH needs EASY_GOOGLE_SERVICES_FILE.');
+}
+
 const config: ExpoConfig = {
   name: displayName,
   slug: 'easy-learning-center-react-native',
@@ -36,6 +45,7 @@ const config: ExpoConfig = {
   android: {
     package: applicationId,
     versionCode: Number(buildNumber),
+    ...(push && { googleServicesFile }),
     allowBackup: false,
     // Template defaults the app never uses. The debug manifest keeps its own
     // overlay permission for the development error screen.
@@ -44,6 +54,9 @@ const config: ExpoConfig = {
       'android.permission.WRITE_EXTERNAL_STORAGE',
       'android.permission.SYSTEM_ALERT_WINDOW',
       'android.permission.VIBRATE',
+      // Only for alerts an app schedules itself.
+      'android.permission.RECEIVE_BOOT_COMPLETED',
+      ...(push ? [] : ['android.permission.POST_NOTIFICATIONS']),
     ],
   },
   plugins: [
@@ -53,6 +66,12 @@ const config: ExpoConfig = {
     ],
     ['expo-secure-store', { faceIDPermission: false }],
     'expo-status-bar',
+    ...(push
+      ? ([['expo-notifications', { mode: 'production' }]] satisfies [
+          string,
+          object,
+        ][])
+      : ['./plugins/with-no-push-entitlement.js']),
     './plugins/with-unsigned-release.js',
     './plugins/with-hidden-recents.js',
   ],
@@ -65,6 +84,7 @@ const config: ExpoConfig = {
     apiBaseUrl: process.env.API_BASE_URL ?? '',
     turnstileSiteKey: process.env.TURNSTILE_SITE_KEY ?? '',
     turnstileBaseUrl: process.env.TURNSTILE_BASE_URL ?? '',
+    pushEnabled: push,
   },
 };
 

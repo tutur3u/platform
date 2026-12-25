@@ -131,6 +131,15 @@ export function AssignmentBoard({
                           : t('assignments.openAssessment')}
                       </Link>
                     </Button>
+                  ) : !assignment.is_completed &&
+                    assignment.approval_status === 'APPROVED' ? (
+                    <p className="max-w-60 text-muted-foreground text-sm">
+                      {t(
+                        readOnly
+                          ? 'assignments.checkedNotDone'
+                          : 'assignments.checkedAskTeacher'
+                      )}
+                    </p>
                   ) : !readOnly && !assignment.is_completed ? (
                     <Button
                       disabled={completionPending}

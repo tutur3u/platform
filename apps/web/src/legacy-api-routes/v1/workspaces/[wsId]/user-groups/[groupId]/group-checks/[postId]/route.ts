@@ -3,7 +3,9 @@ import {
   createAdminClient,
   createClient,
 } from '@tuturuuu/supabase/next/server';
+import { withCheckApprovalReset } from '@tuturuuu/users-core/lib/post-approval-reset';
 import { validatePostCheckParticipants } from '@tuturuuu/users-core/lib/post-check-participants';
+import { upsertPostChecks } from '@tuturuuu/users-core/lib/post-check-write';
 import { MAX_URL_LENGTH } from '@tuturuuu/utils/constants';
 import { sanitizeLogValue } from '@tuturuuu/utils/log-sanitizer';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
@@ -110,6 +112,38 @@ export async function PUT(req: Request, { params }: Params) {
 
   const multiple = isArray;
   const validatedData = parse.data;
+  const submitted = Array.isArray(parse.data) ? parse.data : [parse.data];
+  let writes: Awaited<
+    ReturnType<
+      typeof withCheckApprovalReset<{
+        is_completed: boolean;
+        notes: string | null;
+        post_id: string;
+        user_id: string;
+      }>
+    >
+  >;
+  try {
+    writes = await withCheckApprovalReset(
+      sbAdmin,
+      { canApprove: !withoutPermission('approve_posts'), postId, wsId },
+      submitted.map((item) => ({
+        is_completed: item.is_completed,
+        notes: item.notes ?? null,
+        post_id: postId,
+        user_id: item.user_id,
+      }))
+    );
+  } catch (error) {
+    console.error(
+      'Error resetting post check approval',
+      sanitizeLogValue(error instanceof Error ? error.message : error)
+    );
+    return NextResponse.json(
+      { message: 'Error updating user_group_post_checks' },
+      { status: 500 }
+    );
+  }
 
   if (multiple) {
     const items = validatedData as Array<{
@@ -123,18 +157,7 @@ export async function PUT(req: Request, { params }: Params) {
       items.map((item) => item.user_id)
     );
 
-    const { error } = await sbAdmin
-      .schema('private')
-      .from('user_group_post_checks')
-      .upsert(
-        items.map((item) => ({
-          post_id: postId,
-          user_id: item.user_id,
-          notes: item.notes ?? null,
-          is_completed: item.is_completed,
-        }))
-      )
-      .eq('post_id', postId);
+    const { error } = await upsertPostChecks(sbAdmin, writes);
 
     if (error) {
       console.error(
@@ -181,17 +204,7 @@ export async function PUT(req: Request, { params }: Params) {
       singleData.user_id,
     ]);
 
-    const { error } = await sbAdmin
-      .schema('private')
-      .from('user_group_post_checks')
-      .upsert({
-        post_id: postId,
-        user_id: singleData.user_id,
-        notes: singleData.notes ?? null,
-        is_completed: singleData.is_completed,
-      })
-      .eq('post_id', postId)
-      .eq('user_id', singleData.user_id);
+    const { error } = await upsertPostChecks(sbAdmin, writes);
 
     if (error) {
       console.error(

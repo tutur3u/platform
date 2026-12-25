@@ -1,6 +1,7 @@
 import type { AuthService, ParentUser } from '../auth/auth-service';
-import type { ParentApi } from '../data/parent-api';
-import { ParentController } from './parent-controller';
+import { disabledPush, type PushClient } from '../push/push-client';
+import { type NoticeApi, Notices } from './notices';
+import { ParentController, type ParentReads } from './parent-controller';
 import { Store } from './store';
 
 /** What a sign-out could not finish; also the text that tells the parent. */
@@ -11,6 +12,7 @@ export type AppSessionState = {
   ready: boolean;
   user: ParentUser | null;
   controller: ParentController | null;
+  notices: Notices | null;
   signOutProblem: SignOutProblem | null;
 };
 
@@ -25,16 +27,18 @@ export function signOutProblemOf(
   );
 }
 
-/** Owns the signed-in account and the one controller that belongs to it. */
+/** Owns the signed-in account and the data stores that belong to it. */
 export class AppSession extends Store<AppSessionState> {
   constructor(
     private readonly auth: AuthService,
-    private readonly api: Pick<ParentApi, 'children' | 'child'>
+    private readonly api: ParentReads & NoticeApi,
+    private readonly push: PushClient = disabledPush
   ) {
     super({
       ready: false,
       user: null,
       controller: null,
+      notices: null,
       signOutProblem: null,
     });
   }
@@ -54,7 +58,13 @@ export class AppSession extends Store<AppSessionState> {
   }
 
   readonly signOut = async (): Promise<void> => {
+    const { notices, user } = this.getSnapshot();
+    // Two requests can both learn that the session ended.
+    if (!user) return;
     this.close();
+    // Needs the session, so it goes first. It waits only for a phone that gets
+    // alerts, and then only briefly.
+    await notices?.forgetDevice();
     const signOutProblem = await signOutProblemOf(this.auth.signOut());
     const state = this.getSnapshot();
     // Someone may have signed in again while the server was slow.
@@ -73,17 +83,20 @@ export class AppSession extends Store<AppSessionState> {
   }
 
   private open(user: ParentUser | null) {
-    if (!user) return { user: null, controller: null };
+    if (!user) return { user: null, controller: null, notices: null };
     const controller = new ParentController(this.api, this.signOut);
+    const notices = new Notices(this.api, this.push, this.signOut);
     void controller.refresh();
-    return { user, controller, signOutProblem: null };
+    void notices.refresh();
+    return { user, controller, notices, signOutProblem: null };
   }
 
   private close(): void {
     const state = this.getSnapshot();
-    const { controller, user } = state;
+    const { controller, notices, user } = state;
     if (!controller && !user) return;
-    this.set({ ...state, user: null, controller: null });
+    this.set({ ...state, user: null, controller: null, notices: null });
     controller?.dispose();
+    notices?.dispose();
   }
 }

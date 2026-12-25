@@ -44,7 +44,161 @@ the access gate, and server endpoints enforce workspace partner scoping and
 permissions (`view_invoices` is also required to preview or publish invoices).
 Staff verify each guardian's accepted link before previewing and explicitly
 publishing selected items; revoking a family or withdrawing an item stops
-parent visibility immediately.
+parent visibility immediately. Staff cannot verify, comment for or publish to a
+family they belong to; the page says so and asks for a colleague instead
+(refusal code `own_family`).
+
+### Class records in a monthly report
+
+The parent app's **Report** (**Báo cáo**) tab lists the published reports of the
+selected child and opens each one with its class records.
+
+- **Content:** attendance by session, lessons, and tests and marks with their
+  comments, all from the report's class and month. Staff notes, unpublished
+  scores and unapproved posts are never included.
+- **Lessons:** each opens from the list or its day in the calendar and shows the
+  lesson summary, the teacher's feedback on that student and the homework. A
+  class post belongs to the session it was written in or after on the same day:
+  the last one started by then, otherwise the day's first. A post on a day
+  without a session is a lesson of its own, without attendance.
+- **Homework items:** staff list up to 20 on a class post, each with an optional
+  instruction and highest mark. On the post's page they tick each student's items
+  done or not done and enter a mark where there is a highest mark. The student's
+  homework counts as completed once every item is done, which also drives the
+  post's email. A post without items keeps its single tick, and families see
+  that tick instead of a list.
+- **Saved at publication:** publishing a report saves a copy of its records.
+  Staff see the exact records in the preview, and publication is refused if they
+  changed since. Later edits reach parents only when the report is withdrawn and
+  published again. Withdrawing a report deletes its copy.
+- **Staff rights:** a copy holds only what the person sharing it may see. Marks,
+  homework marks included, need `view_user_groups_scores`; lessons need
+  `view_user_groups_posts`; attendance needs `check_user_attendance`. The preview
+  names each part that is left out.
+- **Withdrawn grades:** withdrawing a test or mark also removes it from the
+  reports the family already has, and new reports leave it out.
+- **Changed marks:** a mark whose value changed after a report was shared leaves
+  that report, as it leaves Grades. Once staff share the new value in Grades, the
+  report shows it, so a family never reads two values of one mark.
+- **Hidden test scores:** a report shows a test's score only while staff publish
+  the test and its scores. Hiding them removes the score from reports the family
+  already has, and publishing them again brings it back.
+- **Staff preview:** Contacts shows the parts of a report in the order, words and
+  empty messages of the parent app, with the score change and chart drawn from
+  the reports this family can read.
+- **Approval:** a class post appears once it is approved, or once this student's
+  result on it is, because the approvals page decides on both together. When post
+  approval is on and the editor lacks `approve_posts`, changing a post puts it and
+  its results back to pending; changing one student's comment or homework puts
+  back that result only. Reports the family already has keep their copy.
+- **What an approver decides on:** the approvals page shows each homework item
+  with this student's result: done, not done or not checked, and the mark. A
+  decision applies to the content that was open. If the post, homework, comment
+  or result changed since, nothing is decided and the page loads the new content.
+  This covers a single approve or reject on the approvals page, the class post
+  and the posts list. **Approve all** decides on everything pending without
+  opening it. The posts list does not show homework.
+- **Preview failure:** if the records cannot be loaded, staff are told that
+  publishing shares the report without them.
+- **Period:** a report without a saved period covers the calendar month of its
+  creation date minus 10 days, so a report written early in a month describes
+  the month before.
+- **Exceptions:** reports published before records existed show their score and
+  comments with a notice that there are no class details. Only the React Native
+  parent app shows records; the Flutter app gets no new features.
+
+Regression coverage:
+`apps/database/supabase/tests/partner-parent-report-records.sql`,
+`apps/database/supabase/tests/partner-parent-changed-marks.sql`,
+`apps/web/src/app/api/v1/partners/parent-portal-reports.test.ts`,
+`packages/users-core/src/lib/post-approval-reset.test.ts`,
+`packages/users-core/src/routes/users/approvals/put.test.ts`,
+`packages/users-ui/src/hooks/use-approvals-changed-post.test.tsx`,
+`apps/contacts/src/app/[locale]/[wsId]/users/parent-portal/parent-portal-client.records.test.tsx`,
+`apps/contacts/src/app/[locale]/[wsId]/users/parent-portal/app-wording.test.ts`
+and `apps/easy-learning-center-react-native/test/reports.test.tsx`.
+
+### Grades and exam comments
+
+The **Grades** (**Điểm**) tab lists each published test and mark with its result
+and the teacher's comment on it.
+
+- **Adding a comment:** staff who hold both `view_user_groups_scores` and
+  `update_user_groups_scores` write one per item in the parent portal preview,
+  up to 2,000 characters. Clearing the text removes it.
+- **Visibility:** a comment is private until staff choose **Share comment**, which
+  needs a shared item and shares it with that one parent. After an edit the
+  parent keeps the earlier text until it is shared again, and staff see **Edited,
+  not shared yet**.
+- **In reports:** a monthly report includes only shared comments. The preview
+  marks the others **Comment not shared**.
+
+Regression coverage:
+`apps/database/supabase/tests/partner-parent-exam-comments.sql`,
+`apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/staff-parent-portal.kinds.test.ts`,
+`apps/contacts/src/app/[locale]/[wsId]/users/parent-portal/exam-comment.test.tsx`
+and `apps/easy-learning-center-react-native/test/app.test.tsx`.
+
+### Invoice details and e-receipt
+
+Tapping a published invoice in the parent app opens what it is for. When it is
+fully paid, the same page opens an e-receipt that the parent can share as text.
+
+- **Content:** description, lines, classes, months, discount, rounding, total,
+  paid amount, dates and invoice number, in the words of the printed invoice,
+  with the center's `BRAND_NAME`, `BRAND_LOCATION` and `BRAND_PHONE_NUMBER`.
+  The internal note, wallet, category, warehouse and staff names stay out.
+- **Classes:** guest and unpublished groups are left out. An ended class keeps its
+  name.
+- **Saved when shared:** the family reads a copy of the details. A changed amount
+  hides the invoice until it is shared again. Other edits leave the copy as it
+  is, and Contacts says **Details edited since sharing**. An invoice shared
+  without a copy shows its amounts and no details until it is shared again.
+- **Receipt:** needs a payment that covers the whole amount. A part payment and
+  an invoice of zero have none. The payment date is left out if the center did
+  not record it. The receipt says that it is not a tax (VAT) invoice.
+- **Staff preview:** **Show invoice details** on the parent portal page shows
+  exactly what the family reads, and **Show e-receipt** the text a parent can
+  share. Both need `view_invoices`.
+- **Exceptions:** only the React Native parent app opens invoices.
+
+Regression coverage:
+`apps/database/supabase/tests/partner-parent-invoice-details.sql`,
+`apps/web/src/app/api/v1/partners/parent-portal-invoices.test.ts`,
+`apps/contacts/src/app/[locale]/[wsId]/users/parent-portal/invoice-details.test.tsx`
+and `apps/easy-learning-center-react-native/test/invoices.test.tsx`.
+
+### Parent notifications and messages
+
+The **Notifications** (**Thông báo**) tab of the parent app counts and lists what
+the center shared: new or corrected reports, grades and invoices, which open from
+there, and messages from staff.
+
+- **From publication:** a notice exists only for something the family can open.
+  Items published together share one notice per child and type. Withdrawing an
+  item removes its notice; publishing a correction marks it as updated.
+- **Messages:** **Messages** on the parent portal page sends one text to every
+  verified family and shows how many have read it. Before sending, a confirmation
+  shows how many families get it and what they will see. It needs the same permissions
+  as the page. A workspace can send 10 a day. Withdrawing a message removes it
+  from the app; an alert already on a phone stays.
+- **Kept for 180 days,** at most the newest 50 per parent account.
+- **Phone alerts** are off by default for each partner. They say only what type
+  of update it is, never a name, mark, amount or message text. The parent turns
+  them on in the notification list, and signing out turns them off for that
+  phone. Setup is in the
+  [EASY parent app release](/build/devops/easy-parent-app-release#phone-alerts).
+- **Exceptions:** only the React Native parent app shows notifications.
+
+Regression coverage:
+`apps/database/supabase/tests/partner-parent-notices.sql`,
+`apps/web/src/app/api/v1/partners/parent-notices.test.ts`,
+`apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/staff-announcements.test.ts`,
+`apps/contacts/src/app/[locale]/[wsId]/users/parent-portal/announcements.test.tsx`,
+`apps/cron-control/src/partner-parent-push.test.ts` and
+`apps/easy-learning-center-react-native/test/notices.test.tsx`.
+
+### Portal access coverage
 
 Regression coverage: `apps/contacts/src/app/[locale]/[wsId]/navigation.test.tsx`,
 `apps/contacts/src/lib/parent-portal-access.test.ts`,
@@ -137,7 +291,8 @@ occurrence. Use the Contacts web schedule editor for changes to a series.
 
 Open a group row's actions and choose **Group posts** if you have permission to view
 group posts. Editing also requires group-post update permission. Saving a post
-updates its text and preserves its approval state. It does not change messages
+updates its text. It keeps its approval state unless post approval is on and you
+cannot approve posts; then it waits for approval again. It does not change messages
 that were already sent. If a save cannot be confirmed, refresh before editing
 again. The mobile session-editor, group-posts, and CRM workspace tests cover
 these flows.

@@ -8,6 +8,8 @@ export type Env = {
   turnstileSiteKey: string;
   /** The domain registered in the Turnstile widget's allowed domains. */
   turnstileBaseUrl: string;
+  /** True in builds made with the center's alert credentials. */
+  pushEnabled: boolean;
 };
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
@@ -29,6 +31,7 @@ export function readEnv(
       (isRelease ? 'https://tuturuuu.com' : 'http://127.0.0.1:7803'),
     turnstileSiteKey: text(extra?.turnstileSiteKey),
     turnstileBaseUrl: text(extra?.turnstileBaseUrl),
+    pushEnabled: extra?.pushEnabled === true,
   };
 }
 

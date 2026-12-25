@@ -1,10 +1,37 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   json: vi.fn(),
+  // Reports and invoices load beside the list, so they never take one of its
+  // ordered answers.
+  records: vi.fn(async (_path: string): Promise<unknown> => ({
+    className: 'English A2',
+    periodStart: '2026-12-01',
+    periodEnd: '2026-12-31',
+    saved: false,
+    digest: null,
+    records: null,
+    reports: [],
+  })),
+  invoice: vi.fn(async (_path: string): Promise<unknown> => ({
+    current: {
+      reference: '8b000000-0000-4000-8000-000000000005',
+      description: null,
+      issuedAt: '2026-12-01T20:00:00Z',
+      paidAt: null,
+      months: [],
+      classes: [],
+      lines: [],
+      discount: '0',
+      rounding: '0',
+      center: { name: null, address: null, phone: null },
+    },
+    digest: '3'.repeat(64),
+    shared: null,
+  })),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
 }));
@@ -17,7 +44,14 @@ vi.mock('next-intl', () => ({
 
 vi.mock('@tuturuuu/internal-api/client', () => ({
   encodePathSegment: (s: string) => encodeURIComponent(s),
-  getInternalApiClient: () => ({ json: mocks.json }),
+  getInternalApiClient: () => ({
+    json: (path: string, init?: unknown) =>
+      path.includes('/reports/')
+        ? mocks.records(path)
+        : path.includes('/invoices/')
+          ? mocks.invoice(path)
+          : mocks.json(path, init),
+  }),
 }));
 
 vi.mock('@tuturuuu/ui/sonner', () => ({
@@ -80,6 +114,16 @@ const invoiceId = '8b000000-0000-4000-8000-000000000005';
 const releaseInvoiceId = '8b000000-0000-4000-8000-000000000006';
 const digest1 = '1'.repeat(64);
 const digest2 = '2'.repeat(64);
+
+/** Any part of the page that needs only a query client. */
+function renderWithClient(element: ReactNode) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={client}>{element}</QueryClientProvider>
+  );
+}
 
 function renderClient() {
   const client = new QueryClient({
@@ -154,7 +198,20 @@ function previewItem(over: Record<string, unknown> = {}) {
   };
 }
 
+/** The publish button, once the ticked reports' class records have loaded. */
+async function readyToPublish(count: number) {
+  const button = screen.getByRole('button', {
+    name: `publish_selected:{"count":${count}}`,
+  });
+  await waitFor(() => {
+    if ((button as HTMLButtonElement).disabled) throw new Error('disabled');
+  });
+  return button;
+}
+
 export {
+  readyToPublish,
+  renderWithClient,
   mocks,
   wsId,
   linkId,

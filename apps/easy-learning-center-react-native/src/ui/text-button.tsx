@@ -41,7 +41,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     justifyContent: 'center',
-    borderRadius: 24,
+    borderRadius: 8,
     overflow: 'hidden',
   },
   label: { textAlign: 'center' },

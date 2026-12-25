@@ -28,6 +28,8 @@
     "title": "AI Chat"
   },
   "assignments": {
+    "checkedAskTeacher": "Your teacher checked this as not done. If you have finished it, tell your teacher.",
+    "checkedNotDone": "The teacher checked this as not done.",
     "completionError": "Could not mark the assignment done. Try again.",
     "description": "{count, plural, =0 {Your quest board is clear.} one {One quest is waiting for you.} other {# quests are waiting for you.}}",
     "empty": "No assignments are due right now.",

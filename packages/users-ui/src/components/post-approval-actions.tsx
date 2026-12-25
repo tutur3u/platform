@@ -27,6 +27,9 @@ interface Props {
   queueStatus?: string;
   canRemoveApproval?: boolean;
   compact?: boolean;
+  disabled?: boolean;
+  /** Identifies the content shown, so a changed post is not approved unseen. */
+  reviewed?: string;
   onCompleted?: () => void | Promise<void>;
   onStatusChange?: (status: ApprovalStatus) => void;
 }
@@ -38,6 +41,8 @@ export function PostApprovalActions({
   queueStatus,
   canRemoveApproval = false,
   compact = false,
+  disabled = false,
+  reviewed,
   onCompleted,
   onStatusChange,
 }: Props) {
@@ -59,6 +64,23 @@ export function PostApprovalActions({
     setDisplayCanRemoveApproval(canRemoveApproval);
   }, [approvalStatus, canRemoveApproval, itemId]);
 
+  const refresh = async () => {
+    await queryClient.invalidateQueries({
+      queryKey: ['ws', wsId, 'approvals', 'posts'],
+    });
+    await queryClient.invalidateQueries({
+      queryKey: ['group-post-checks'],
+    });
+    await queryClient.invalidateQueries({
+      queryKey: ['workspace-posts', wsId],
+    });
+    if (onCompleted) {
+      await onCompleted();
+    } else {
+      router.refresh();
+    }
+  };
+
   const mutation = useMutation({
     mutationFn: async ({
       action,
@@ -79,11 +101,16 @@ export function PostApprovalActions({
             kind: 'posts',
             itemId,
             reason,
+            reviewed: action === 'unapprove' ? undefined : reviewed,
           }),
         }
       );
 
       const data = await response.json().catch(() => ({}));
+      if (data.code === 'post_changed') {
+        await refresh();
+        throw new Error(t('actions.postChanged'));
+      }
       if (!response.ok) {
         throw new Error(data.message || tCommon('error'));
       }
@@ -109,21 +136,7 @@ export function PostApprovalActions({
 
       setRejectOpen(false);
       setReason('');
-      await queryClient.invalidateQueries({
-        queryKey: ['ws', wsId, 'approvals', 'posts'],
-      });
-      await queryClient.invalidateQueries({
-        queryKey: ['group-post-checks'],
-      });
-      await queryClient.invalidateQueries({
-        queryKey: ['workspace-posts', wsId],
-      });
-
-      if (onCompleted) {
-        await onCompleted();
-      } else {
-        router.refresh();
-      }
+      await refresh();
     },
     onError: (error) => {
       toast.error(error instanceof Error ? error.message : tCommon('error'));
@@ -139,7 +152,7 @@ export function PostApprovalActions({
           <Button
             size={buttonSize}
             onClick={() => mutation.mutate({ action: 'approve' })}
-            disabled={mutation.isPending}
+            disabled={disabled || mutation.isPending}
           >
             {mutation.isPending ? (
               <LoaderCircle className="h-4 w-4 animate-spin" />
@@ -156,7 +169,7 @@ export function PostApprovalActions({
               size={buttonSize}
               variant="destructive"
               onClick={() => setRejectOpen(true)}
-              disabled={mutation.isPending}
+              disabled={disabled || mutation.isPending}
             >
               <X className="h-4 w-4" />
               {t('actions.reject')}
@@ -168,7 +181,7 @@ export function PostApprovalActions({
             size={buttonSize}
             variant="outline"
             onClick={() => mutation.mutate({ action: 'unapprove' })}
-            disabled={mutation.isPending}
+            disabled={disabled || mutation.isPending}
           >
             <RotateCcw className="h-4 w-4" />
             {t('actions.unapprove')}
@@ -204,7 +217,7 @@ export function PostApprovalActions({
                   reason: reason.trim(),
                 })
               }
-              disabled={mutation.isPending || !reason.trim()}
+              disabled={disabled || mutation.isPending || !reason.trim()}
             >
               {mutation.isPending ? (
                 <LoaderCircle className="h-4 w-4 animate-spin" />

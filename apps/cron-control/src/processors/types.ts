@@ -14,6 +14,12 @@ export interface ProcessorEnv {
   CLOUDFLARE_ACCOUNT_ID?: string;
   /** Read-only Account Analytics token for the Cloudflare collector. */
   CLOUDFLARE_ANALYTICS_API_TOKEN?: string;
+  /** Apple push key of the EASY parent app: .p8 PEM (secret), key and team ID. */
+  EASY_APNS_KEY?: string;
+  EASY_APNS_KEY_ID?: string;
+  EASY_APNS_TEAM_ID?: string;
+  /** Firebase service account JSON that sends the app's Android alerts. */
+  EASY_FIREBASE_SERVICE_ACCOUNT_JSON?: string;
   /** Exactly 'delete' runs Forms upload cleanup; any other value is off. */
   FORMS_UPLOAD_CLEANUP_MODE?: string;
   /** Read-only Actions token; used only when no GitHub App variable is set. */

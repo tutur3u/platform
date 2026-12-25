@@ -1,88 +1,158 @@
-import { MD3DarkTheme, MD3LightTheme, type MD3Theme } from 'react-native-paper';
+import {
+  MD3DarkTheme,
+  MD3LightTheme,
+  type MD3Theme,
+  useTheme,
+} from 'react-native-paper';
+
+/** Font files by the names `index.tsx` loads them under. */
+export const fontFamilies = {
+  display: 'Montserrat_800ExtraBold',
+  heading: 'Montserrat_700Bold',
+  body: 'Nunito_400Regular',
+  strong: 'Nunito_700Bold',
+} as const;
 
 /**
- * Material 3 roles generated from the seed #1B5FAA, the same values Flutter's
- * ColorScheme.fromSeed gives apps/easy-learning-center. The seed is a
- * placeholder until the centre's brand palette is supplied; the roles keep
- * contrast at WCAG AA in both modes.
+ * EASY Learning Center's palette, from https://easynhatrang.com: navy #0f3a61
+ * and #07223d, sky #e0f2fe, red #e1251b and yellow #fbbf24 on slate neutrals.
+ * Text pairs keep WCAG AA contrast, so status text uses the site's darker red
+ * and an amber instead of the plain red and yellow.
  */
 const light = {
-  primary: '#3d5f90',
+  primary: '#0f3a61',
   onPrimary: '#ffffff',
-  primaryContainer: '#d5e3ff',
-  onPrimaryContainer: '#234777',
-  secondary: '#555f71',
+  primaryContainer: '#e0f2fe',
+  onPrimaryContainer: '#07223d',
+  secondary: '#475569',
   onSecondary: '#ffffff',
-  secondaryContainer: '#d9e3f8',
-  onSecondaryContainer: '#3d4758',
-  tertiary: '#6e5676',
+  secondaryContainer: '#e0f2fe',
+  onSecondaryContainer: '#0f3a61',
+  tertiary: '#92400e',
   onTertiary: '#ffffff',
-  tertiaryContainer: '#f8d8fe',
-  onTertiaryContainer: '#553f5d',
-  error: '#ba1a1a',
+  tertiaryContainer: '#fbbf24',
+  onTertiaryContainer: '#07223d',
+  error: '#b91c1c',
   onError: '#ffffff',
-  errorContainer: '#ffdad6',
-  onErrorContainer: '#93000a',
-  background: '#f9f9ff',
-  onBackground: '#191c20',
-  surface: '#f9f9ff',
-  onSurface: '#191c20',
-  surfaceVariant: '#e0e2ec',
-  onSurfaceVariant: '#43474e',
-  outline: '#74777f',
-  outlineVariant: '#c4c6cf',
-  inverseSurface: '#2e3035',
-  inverseOnSurface: '#f0f0f7',
-  inversePrimary: '#a7c8ff',
+  errorContainer: '#fef2f2',
+  onErrorContainer: '#b91c1c',
+  background: '#f8fafc',
+  onBackground: '#1e293b',
+  surface: '#ffffff',
+  onSurface: '#1e293b',
+  surfaceVariant: '#e2e8f0',
+  onSurfaceVariant: '#475569',
+  outline: '#64748b',
+  outlineVariant: '#e2e8f0',
+  inverseSurface: '#07223d',
+  inverseOnSurface: '#f8fafc',
+  inversePrimary: '#9cdcfc',
+  /** The navy panels that carry white and yellow text. */
+  hero: '#0f3a61',
+  onHero: '#ffffff',
+  highlight: '#fbbf24',
+  /** The one main action of a screen. */
+  accent: '#e1251b',
+  onAccent: '#ffffff',
+  /** Chart bars other than the current one. */
+  chart: '#9cdcfc',
   elevation: {
     level0: 'transparent',
-    level1: '#f3f3fa',
-    level2: '#ededf4',
-    level3: '#e7e8ee',
-    level4: '#e7e8ee',
-    level5: '#e1e2e9',
+    level1: '#ffffff',
+    level2: '#ffffff',
+    level3: '#ffffff',
+    level4: '#f1f5f9',
+    level5: '#e2e8f0',
   },
 };
 
 const dark: typeof light = {
-  primary: '#a7c8ff',
-  onPrimary: '#03305f',
-  primaryContainer: '#234777',
-  onPrimaryContainer: '#d5e3ff',
-  secondary: '#bdc7dc',
-  onSecondary: '#273141',
-  secondaryContainer: '#3d4758',
-  onSecondaryContainer: '#d9e3f8',
-  tertiary: '#dbbde2',
-  onTertiary: '#3e2845',
-  tertiaryContainer: '#553f5d',
-  onTertiaryContainer: '#f8d8fe',
-  error: '#ffb4ab',
-  onError: '#690005',
-  errorContainer: '#93000a',
-  onErrorContainer: '#ffdad6',
-  background: '#111318',
-  onBackground: '#e1e2e9',
-  surface: '#111318',
-  onSurface: '#e1e2e9',
-  surfaceVariant: '#43474e',
-  onSurfaceVariant: '#c4c6cf',
-  outline: '#8d9199',
-  outlineVariant: '#43474e',
-  inverseSurface: '#e1e2e9',
-  inverseOnSurface: '#2e3035',
-  inversePrimary: '#3d5f90',
+  primary: '#9cdcfc',
+  onPrimary: '#07223d',
+  primaryContainer: '#0f3a61',
+  onPrimaryContainer: '#e0f2fe',
+  secondary: '#cbd5e1',
+  onSecondary: '#07223d',
+  secondaryContainer: '#174a78',
+  onSecondaryContainer: '#e0f2fe',
+  tertiary: '#fbbf24',
+  onTertiary: '#07223d',
+  tertiaryContainer: '#78350f',
+  onTertiaryContainer: '#fef3c7',
+  error: '#fca5a5',
+  onError: '#450a0a',
+  errorContainer: '#7f1d1d',
+  onErrorContainer: '#fee2e2',
+  background: '#04162a',
+  onBackground: '#f1f5f9',
+  surface: '#07223d',
+  onSurface: '#f1f5f9',
+  surfaceVariant: '#1c4267',
+  onSurfaceVariant: '#cbd5e1',
+  outline: '#94a3b8',
+  outlineVariant: '#1c4267',
+  inverseSurface: '#e0f2fe',
+  inverseOnSurface: '#07223d',
+  inversePrimary: '#0f3a61',
+  hero: '#0f3a61',
+  onHero: '#ffffff',
+  highlight: '#fbbf24',
+  accent: '#e1251b',
+  onAccent: '#ffffff',
+  chart: '#2a6496',
   elevation: {
     level0: 'transparent',
-    level1: '#191c20',
-    level2: '#1d2024',
-    level3: '#282a2f',
-    level4: '#282a2f',
-    level5: '#32353a',
+    level1: '#07223d',
+    level2: '#07223d',
+    level3: '#0b2c4d',
+    level4: '#0f3559',
+    level5: '#1c4267',
   },
 };
 
-export const themes: Record<'light' | 'dark', MD3Theme> = {
-  light: { ...MD3LightTheme, colors: { ...MD3LightTheme.colors, ...light } },
-  dark: { ...MD3DarkTheme, colors: { ...MD3DarkTheme.colors, ...dark } },
+type Fonts = MD3Theme['fonts'];
+
+const familyOf = (variant: string) => {
+  if (/^(display|headlineLarge|headlineMedium)/.test(variant)) {
+    return fontFamilies.display;
+  }
+  if (/^(headline|title)/.test(variant)) return fontFamilies.heading;
+  return variant.startsWith('label') ? fontFamilies.strong : fontFamilies.body;
 };
+
+const fonts = Object.fromEntries(
+  Object.entries(MD3LightTheme.fonts).map(([variant, type]) => [
+    variant,
+    {
+      ...type,
+      fontFamily: familyOf(variant),
+      // The file already has its weight; asking again makes Android thicken it.
+      fontWeight: 'normal',
+      letterSpacing: 0,
+      // Montserrat is wide; this keeps a month and year on one line.
+      ...(variant === 'titleLarge' && { fontSize: 20 }),
+    },
+  ])
+) as Fonts;
+
+export type BrandTheme = Omit<MD3Theme, 'colors'> & {
+  colors: MD3Theme['colors'] & typeof light;
+};
+
+export const themes: Record<'light' | 'dark', BrandTheme> = {
+  light: {
+    ...MD3LightTheme,
+    roundness: 2,
+    fonts,
+    colors: { ...MD3LightTheme.colors, ...light },
+  },
+  dark: {
+    ...MD3DarkTheme,
+    roundness: 2,
+    fonts,
+    colors: { ...MD3DarkTheme.colors, ...dark },
+  },
+};
+
+/** Paper's theme with the brand's own colors. */
+export const useBrandTheme = () => useTheme<BrandTheme>();

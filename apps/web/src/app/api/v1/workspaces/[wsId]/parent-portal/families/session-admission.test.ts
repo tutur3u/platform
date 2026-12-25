@@ -78,18 +78,37 @@ vi.mock('@/lib/abuse-risk', () => ({
   }),
 }));
 
+import { POST as comment } from './[verificationId]/comments/route';
+import { GET as invoice } from './[verificationId]/invoices/[invoiceId]/route';
 import { POST as publish } from './[verificationId]/publish/route';
+import { GET as report } from './[verificationId]/reports/[reportId]/route';
 import { POST as revoke } from './[verificationId]/revoke/route';
 import { GET as preview } from './[verificationId]/route';
 import { GET as list, POST as verify } from './route';
 
 const WS = '00000000-0000-4000-8000-0000000000a1';
 const VERIFICATION = '00000000-0000-4000-8000-0000000000b2';
+const ITEM = '00000000-0000-4000-8000-0000000000d4';
 const USER = '00000000-0000-4000-8000-0000000000c3';
 
 const routes = {
   list: { handler: list, method: 'GET', suffix: '' },
   preview: { handler: preview, method: 'GET', suffix: `/${VERIFICATION}` },
+  report: {
+    handler: report,
+    method: 'GET',
+    suffix: `/${VERIFICATION}/reports/${ITEM}`,
+  },
+  invoice: {
+    handler: invoice,
+    method: 'GET',
+    suffix: `/${VERIFICATION}/invoices/${ITEM}`,
+  },
+  comment: {
+    handler: comment,
+    method: 'POST',
+    suffix: `/${VERIFICATION}/comments`,
+  },
   publish: {
     handler: publish,
     method: 'POST',
@@ -126,7 +145,12 @@ function sessionRequest(
 
 function call(name: keyof typeof routes, request: NextRequest) {
   const params = routes[name].suffix
-    ? { verificationId: VERIFICATION, wsId: WS }
+    ? {
+        invoiceId: ITEM,
+        reportId: ITEM,
+        verificationId: VERIFICATION,
+        wsId: WS,
+      }
     : { wsId: WS };
   return (routes[name].handler as (...args: unknown[]) => Promise<Response>)(
     request,
@@ -178,6 +202,15 @@ describe('Contacts staff parent-portal admission', () => {
     }
   );
 
+  it.each(Object.keys(routes) as (keyof typeof routes)[])(
+    'refuses a signed-out request on %s before the handler runs',
+    async (name) => {
+      const response = await call(name, sessionRequest(name, ''));
+      expect(response.status).toBe(401);
+      expect(mocks.handle).not.toHaveBeenCalled();
+    }
+  );
+
   it('refuses a CLI-originated Contacts session', async () => {
     const response = await call(
       'publish',
@@ -197,7 +230,7 @@ describe('Contacts staff parent-portal admission', () => {
 });
 
 describe('shared-origin CSRF for staff mutations (no Contacts exception)', () => {
-  const mutations = ['verify', 'publish', 'revoke'] as const;
+  const mutations = ['verify', 'comment', 'publish', 'revoke'] as const;
   const configuredOrigin = 'https://tuturuuu.com';
 
   beforeEach(() => {

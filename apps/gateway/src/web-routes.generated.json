@@ -1512,12 +1512,47 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/partners/easy/parent/children/[childId]/invoices/[invoiceId]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/partners/easy/parent/children/[childId]/reports/[reportId]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/partners/easy/parent/children/[childId]/reports"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/partners/easy/parent/children/[childId]"
     },
     {
       "family": "api-core",
       "localized": false,
       "pattern": "/api/v1/partners/easy/parent/children"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/partners/easy/parent/devices/remove"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/partners/easy/parent/devices"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/partners/easy/parent/notifications/read"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/partners/easy/parent/notifications"
     },
     {
       "family": "api-core",
@@ -3022,7 +3057,32 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/announcements/[announcementId]/withdraw"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/announcements"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/families/[verificationId]/comments"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/families/[verificationId]/invoices/[invoiceId]"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/workspaces/[wsId]/parent-portal/families/[verificationId]/publish"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/families/[verificationId]/reports/[reportId]"
     },
     {
       "family": "api-core",

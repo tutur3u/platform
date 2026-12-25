@@ -13,6 +13,13 @@ const mocks = vi.hoisted(() => ({
   upsert: vi.fn(),
 }));
 
+const resets = vi.hoisted(() => ({ check: vi.fn(), post: vi.fn() }));
+vi.mock('../../../../../lib/post-approval-reset', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  withCheckApprovalReset: resets.check,
+  withPostApprovalReset: resets.post,
+}));
+
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: mocks.createAdminClient,
 }));
@@ -50,6 +57,7 @@ const context = {
 describe('shared group-check item route', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resets.check.mockImplementation(async (_db, _scope, checks) => checks);
     mocks.inUsers.mockResolvedValue({ error: null });
     mocks.deleteRows.mockReturnValue({
       eq: vi.fn(() => ({ in: mocks.inUsers })),
@@ -211,5 +219,44 @@ describe('shared group-check item route', () => {
     );
     expect((await PUT(request, context)).status).toBe(500);
     expect(mocks.recordChanges).not.toHaveBeenCalled();
+  });
+
+  it('saves the reset of an editor who cannot approve posts', async () => {
+    mocks.getPermissions.mockResolvedValue({
+      withoutPermission: vi.fn((name: string) => name === 'approve_posts'),
+    });
+    resets.check.mockImplementation(async (_db, _scope, checks) =>
+      checks.map((check: object) => ({ ...check, reset_approval: true }))
+    );
+    const save = () =>
+      PUT(
+        new Request('https://contacts.tuturuuu.com/api/checks', {
+          method: 'PUT',
+          body: JSON.stringify({ is_completed: true, user_id: USER_ID }),
+        }),
+        context
+      );
+
+    expect((await save()).status).toBe(200);
+    expect(resets.check).toHaveBeenCalledWith(
+      expect.anything(),
+      { canApprove: false, postId: POST_ID, wsId: WORKSPACE_ID },
+      [expect.objectContaining({ user_id: USER_ID })]
+    );
+    expect(mocks.upsert).toHaveBeenCalledExactlyOnceWith(
+      [
+        expect.objectContaining({
+          approval_status: 'PENDING',
+          approved_by: null,
+          user_id: USER_ID,
+        }),
+      ],
+      { onConflict: 'post_id,user_id' }
+    );
+
+    resets.check.mockRejectedValue(new Error('unavailable'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await save()).status).toBe(500);
+    expect(mocks.upsert).toHaveBeenCalledOnce();
   });
 });

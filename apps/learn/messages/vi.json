@@ -28,6 +28,8 @@
     "title": "AI Chat"
   },
   "assignments": {
+    "checkedAskTeacher": "Giáo viên đã kiểm tra và ghi là chưa làm. Nếu bạn đã làm xong, hãy báo giáo viên.",
+    "checkedNotDone": "Giáo viên đã kiểm tra và ghi là chưa làm.",
     "completionError": "Không thể đánh dấu bài tập đã xong. Hãy thử lại.",
     "description": "{count, plural, =0 {Bài tập đã trống.} one {Còn một nhiệm vụ đang chờ bạn.} other {Còn # nhiệm vụ đang chờ bạn.}}",
     "empty": "Hiện chưa có bài tập cần làm.",

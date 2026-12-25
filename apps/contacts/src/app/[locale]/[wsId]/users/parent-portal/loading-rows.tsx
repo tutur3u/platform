@@ -3,13 +3,13 @@
 import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { useTranslations } from 'next-intl';
 
-/** Placeholder rows while a family list or preview page loads. */
-export function LoadingRows() {
+/** Placeholder rows while part of the parent portal loads. */
+export function LoadingRows({ srLabel }: { srLabel?: string }) {
   const t = useTranslations('parent-portal');
   return (
     <div
       aria-busy="true"
-      aria-label={t('loading')}
+      aria-label={srLabel ?? t('loading')}
       className="space-y-2"
       role="status"
     >

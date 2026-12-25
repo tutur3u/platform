@@ -16,6 +16,7 @@ import {
   renderClient,
   familiesPath,
   previewPath,
+  readyToPublish,
   familyRow,
   previewItem,
 } from './parent-portal-client.fixtures';
@@ -147,12 +148,7 @@ describe('ParentPortalClient staff flow', () => {
 
     // 2. Tick the changed invoice; first publish hits 409 stale and clears selection.
     fireEvent.click(checkboxes[1] as HTMLElement);
-    expect(
-      screen.getByRole('button', { name: 'publish_selected:{"count":1}' })
-    ).not.toBeDisabled();
-    fireEvent.click(
-      screen.getByRole('button', { name: 'publish_selected:{"count":1}' })
-    );
+    fireEvent.click(await readyToPublish(1));
 
     await waitFor(() => {
       expect(mocks.toastError).toHaveBeenCalledWith('preview_stale');
@@ -348,6 +344,9 @@ describe('ParentPortalClient paging, eligibility and capacity', () => {
     renderClient();
 
     fireEvent.click(await screen.findByRole('button', { name: 'open' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'records.show' })
+    );
     expect(await screen.findByText('Great progress')).toBeInTheDocument();
     expect(screen.getByText('Well done')).toBeInTheDocument();
     expect(
@@ -395,6 +394,32 @@ describe('ParentPortalClient paging, eligibility and capacity', () => {
     );
   });
 
+  it.each([
+    ['verify', { verification_id: null, verified_at: null }],
+    ['publish', {}],
+  ])('says a colleague must %s an own family', async (step, change) => {
+    mocks.json.mockImplementation(async (path: string, init?: RequestInit) => {
+      if (init?.method === 'POST') throw { status: 403, code: 'own_family' };
+      if (path.startsWith(previewPath)) return { items: [previewItem()] };
+      return {
+        families: [familyRow(change)],
+        page: { limit: 50, offset: 0, total: 1 },
+      };
+    });
+    renderClient();
+    if (step === 'verify') {
+      fireEvent.click(await screen.findByRole('button', { name: 'verify' }));
+    } else {
+      fireEvent.click(await screen.findByRole('button', { name: 'open' }));
+      fireEvent.click(await screen.findByRole('checkbox'));
+      fireEvent.click(await readyToPublish(1));
+    }
+    await waitFor(() =>
+      expect(mocks.toastError).toHaveBeenCalledWith('own_family')
+    );
+    expect(mocks.toastError).not.toHaveBeenCalledWith('action_failed');
+  });
+
   it('explains a refused publish that would exceed the guardian cap', async () => {
     mocks.json.mockImplementation(async (path: string) => {
       if (path.endsWith('/publish')) {
@@ -412,9 +437,7 @@ describe('ParentPortalClient paging, eligibility and capacity', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'open' }));
     fireEvent.click(await screen.findByRole('checkbox'));
-    fireEvent.click(
-      screen.getByRole('button', { name: 'publish_selected:{"count":1}' })
-    );
+    fireEvent.click(await readyToPublish(1));
     await waitFor(() =>
       expect(mocks.toastError).toHaveBeenCalledWith('guardian_limit')
     );

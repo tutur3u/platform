@@ -1,5 +1,6 @@
 import { RECONCILE_JOB } from './processors/auto-publish-reconcile/catalog';
 import { MOBILE_ISSUES_JOB } from './processors/mobile-issues';
+import { PARENT_PUSH_JOB } from './processors/partner-parent-push';
 import { TASKS_RECURRENCE_JOB } from './processors/tasks-recurrence';
 import { isWebJob } from './web-gate';
 
@@ -45,6 +46,7 @@ export type WorkerProcessorId =
   | 'observability-product-analytics'
   | 'observability-retention'
   | 'observability-slo-burn'
+  | typeof PARENT_PUSH_JOB
   | typeof RECONCILE_JOB
   | 'qa-test-user-cleanup'
   | 'storage-access-audit-retention'
@@ -80,6 +82,8 @@ export const DATABASE_MAINTENANCE_RPCS: Partial<
   'observability-product-analytics': 'rollup_product_analytics_daily',
   'observability-retention': 'prune_observability_rollups',
   'observability-slo-burn': 'evaluate_observability_slos',
+  // Claims queued phone alerts for the partner parent apps.
+  [PARENT_PUSH_JOB]: 'claim_parent_portal_pushes',
   // Read-only reconciler: its only database call is the deduplicated root
   // operator alert for flagged auto-publish state.
   [RECONCILE_JOB]: 'send_root_operator_alert',
@@ -373,6 +377,19 @@ export const CRON_JOBS: readonly CronJob[] = Object.freeze([
     workerProcessor: 'edufest-sentinel',
     timeoutMs: 25_000,
   }),
+  // Phone alerts for the EASY parent app: at most four claims of 25 per slot,
+  // three tries within an hour each. Stays out of CRON_CONTROL_ENABLED_JOBS
+  // until the partner's Apple and Firebase keys exist; the database switch
+  // parent_portal_partners.push_enabled starts closed. See
+  // apps/docs/build/devops/easy-parent-app-release.mdx.
+  job(
+    PARENT_PUSH_JOB,
+    '* * * * *',
+    'web',
+    '/rest/v1/rpc/claim_parent_portal_pushes',
+    'claim-fenced',
+    { method: 'POST', workerProcessor: PARENT_PUSH_JOB, timeoutMs: 40_000 }
+  ),
   // Hourly (minute 0 of the existing 30-minute trigger). Read-only: GitHub
   // fence variables and the production ref, then each automatic Worker's
   // active deployment and build-info, within a fixed request budget. Stays

@@ -34,12 +34,16 @@ const work: TulearnAssignmentSummary[] = [
   },
 ];
 
-function showBoard(readOnly: boolean, completionPending = false) {
+function showBoard(
+  readOnly: boolean,
+  completionPending = false,
+  assignments = work
+) {
   const complete = vi.fn();
   render(
     <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
       <AssignmentBoard
-        assignments={work}
+        assignments={assignments}
         complete={complete}
         completionFailed={false}
         completionPending={completionPending}
@@ -86,3 +90,17 @@ it('blocks another completion submission while a request is in progress', () => 
   );
   expect(complete).not.toHaveBeenCalled();
 });
+
+it.each([
+  [false, en.assignments.checkedAskTeacher],
+  [true, en.assignments.checkedNotDone],
+])(
+  'locks work a teacher approved as not done (read only: %s)',
+  (readOnly, message) => {
+    showBoard(readOnly, false, [{ ...work[0]!, approval_status: 'APPROVED' }]);
+    expect(screen.getByText(message)).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: en.assignments.markDone })
+    ).toBeNull();
+  }
+);

@@ -11,6 +11,7 @@ export {
   getLearnerAssignments,
   getLearnerMarks,
   getLearnerReports,
+  saveAssignmentCompletion,
 } from './activity';
 export {
   getAssignedCourseIds,

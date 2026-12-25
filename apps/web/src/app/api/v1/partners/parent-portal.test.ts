@@ -1,6 +1,9 @@
 // @vitest-environment node
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { GET as invoice } from './easy/parent/children/[childId]/invoices/[invoiceId]/route';
+import { GET as report } from './easy/parent/children/[childId]/reports/[reportId]/route';
+import { GET as reports } from './easy/parent/children/[childId]/reports/route';
 import { GET as detail } from './easy/parent/children/[childId]/route';
 import { GET as list } from './easy/parent/children/route';
 
@@ -366,5 +369,89 @@ describe('EASY parent reads', () => {
     expect(await response.json()).toEqual({ error: 'unavailable' });
     mocks.rpc.mockRejectedValueOnce(new Error('internal'));
     expect((await list(request())).status).toBe(503);
+  });
+
+  it('reads reports for the verified parent only, and hides missing ones', async () => {
+    const reportId = record.results[0]?.id ?? '';
+    const load = (id?: string) =>
+      id === undefined
+        ? reports(request(`/${child.id}/reports`), {
+            params: Promise.resolve({ childId: child.id }),
+          })
+        : report(request(`/${child.id}/reports/${id}`), {
+            params: Promise.resolve({ childId: child.id, reportId: id }),
+          });
+
+    mocks.rpc.mockResolvedValueOnce({
+      data: { child, reports: [] },
+      error: null,
+    });
+    const listed = await load();
+    expect(listed.status).toBe(200);
+    expect(listed.headers.get('cache-control')).toBe('private, no-store');
+    expect(mocks.rpc).toHaveBeenLastCalledWith('read_partner_parent_reports', {
+      p_partner: 'easy',
+      p_parent_id: parent,
+      p_child_id: child.id,
+    });
+
+    mocks.rpc.mockResolvedValueOnce({
+      data: { child, report: null },
+      error: null,
+    });
+    expect((await load(reportId)).status).toBe(404);
+    expect(mocks.rpc).toHaveBeenLastCalledWith('read_partner_parent_reports', {
+      p_partner: 'easy',
+      p_parent_id: parent,
+      p_child_id: child.id,
+      p_report_id: reportId,
+    });
+
+    // Before the migration reaches the database the function is missing.
+    mocks.rpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: 'PGRST202' },
+    });
+    expect((await load()).status).toBe(503);
+
+    mocks.rpc.mockClear();
+    expect((await load('bad')).status).toBe(404);
+    mocks.mfa.mockResolvedValueOnce({ status: 'required', userId: parent });
+    expect((await load(reportId)).status).toBe(403);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it('reads one invoice for the verified parent only', async () => {
+    const invoiceId = record.results[0]?.id ?? '';
+    const load = (id: string) =>
+      invoice(request(`/${child.id}/invoices/${id}`), {
+        params: Promise.resolve({ childId: child.id, invoiceId: id }),
+      });
+    mocks.rpc.mockResolvedValueOnce({
+      data: { child, invoice: null },
+      error: null,
+    });
+    expect((await load(invoiceId)).status).toBe(404);
+    expect(mocks.rpc).toHaveBeenLastCalledWith('read_partner_parent_invoice', {
+      p_partner: 'easy',
+      p_parent_id: parent,
+      p_child_id: child.id,
+      p_invoice_id: invoiceId,
+    });
+
+    // A field nobody reviewed is refused, not passed on.
+    mocks.rpc.mockResolvedValueOnce({
+      data: { child, invoice: { id: invoiceId, note: 'internal' } },
+      error: null,
+    });
+    const refused = await load(invoiceId);
+    expect(refused.status).toBe(503);
+    expect(await refused.json()).toEqual({ error: 'unavailable' });
+
+    mocks.rpc.mockClear();
+    expect((await load('bad')).status).toBe(404);
+    mocks.mfa.mockResolvedValueOnce({ status: 'required', userId: parent });
+    expect((await load(invoiceId)).status).toBe(403);
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 });

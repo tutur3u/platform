@@ -2,7 +2,7 @@
  * Models for EASY parent API v1. All text is plain text and is rendered
  * without HTML or links.
  */
-type Json = Record<string, unknown>;
+export type Json = Record<string, unknown>;
 
 /** A body that does not match the API contract. */
 export class FormatError extends Error {
@@ -44,13 +44,13 @@ export type ChildDetail = {
 export const isRecord = (value: unknown): value is Json =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-function requireString(json: Json, key: string): string {
+export function requireString(json: Json, key: string): string {
   const value = json[key];
   if (typeof value === 'string' && value !== '') return value;
   throw new FormatError(key);
 }
 
-function optionalString(json: Json, key: string): string | null {
+export function optionalString(json: Json, key: string): string | null {
   const value = json[key];
   if (value === null || value === undefined) return null;
   if (typeof value !== 'string') throw new FormatError(key);
@@ -59,7 +59,7 @@ function optionalString(json: Json, key: string): string | null {
 
 const isoDate = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 
-function requireDate(json: Json, key: string): Date {
+export function requireDate(json: Json, key: string): Date {
   const value = requireString(json, key);
   const parsed = new Date(value);
   if (!isoDate.test(value) || Number.isNaN(parsed.getTime())) {
@@ -68,7 +68,7 @@ function requireDate(json: Json, key: string): Date {
   return parsed;
 }
 
-function requireList(json: Json, key: string): Json[] {
+export function requireList(json: Json, key: string): Json[] {
   const value = json[key];
   if (!Array.isArray(value) || !value.every(isRecord)) {
     throw new FormatError(key);
@@ -117,8 +117,23 @@ export function parseInvoice(json: Json): Invoice | null {
 
 function millionths(value: string): bigint {
   const [whole = '0', fraction = ''] = value.split('.');
-  return BigInt(whole + fraction.padEnd(6, '0'));
+  return BigInt(whole + fraction.slice(0, 6).padEnd(6, '0'));
 }
+
+/** The exact sum of decimal strings, without trailing zeros. */
+export function addAmounts(...values: string[]): string {
+  const sum = values.reduce((all, value) => all + millionths(value), BigInt(0));
+  const digits = `${sum < BigInt(0) ? -sum : sum}`.padStart(7, '0');
+  const fraction = digits.slice(-6).replace(/0+$/, '');
+  const whole = digits.slice(0, -6);
+  return `${sum < BigInt(0) ? '-' : ''}${whole}${fraction && `.${fraction}`}`;
+}
+
+export const negate = (value: string): string =>
+  value.startsWith('-') ? value.slice(1) : `-${value}`;
+
+export const isZero = (value: string): boolean =>
+  millionths(value) === BigInt(0);
 
 export function invoiceStatus(invoice: Invoice): InvoiceStatus {
   const paid = millionths(invoice.paidAmount);

@@ -3,6 +3,7 @@ import {
   getAssignedCourseIds,
   getLearnerAssignments,
   resolveTulearnSubject,
+  saveAssignmentCompletion,
   tulearnAccessErrorResponse,
 } from '@tuturuuu/education-core/tulearn/service';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
@@ -96,19 +97,21 @@ export const PATCH = withSessionAuth<Params>(
         );
       }
 
-      const { error: updateError } = await sbAdmin
-        .schema('private')
-        .from('user_group_post_checks')
-        .upsert(
+      const saved = await saveAssignmentCompletion({
+        completed: parsed.data.completed,
+        db: sbAdmin,
+        postId: parsed.data.postId,
+        studentWorkspaceUserId: subject.studentWorkspaceUserId,
+      });
+      if (!saved) {
+        return NextResponse.json(
           {
-            post_id: parsed.data.postId,
-            user_id: subject.studentWorkspaceUserId,
-            is_completed: parsed.data.completed,
+            code: 'assignment_approved',
+            message: 'A teacher has already checked this assignment',
           },
-          { onConflict: 'user_id,post_id' }
+          { status: 409 }
         );
-
-      if (updateError) throw updateError;
+      }
 
       const xpResult = parsed.data.completed
         ? await awardTulearnXp({

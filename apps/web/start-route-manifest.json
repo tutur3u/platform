@@ -12,9 +12,9 @@
   },
   "crons": [],
   "summary": {
-    "total": 1045,
+    "total": 1057,
     "categories": {
-      "api": 813,
+      "api": 825,
       "api-rewrite": 5,
       "candidate-probe": 1,
       "metadata": 9,
@@ -23,7 +23,7 @@
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 1033 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 1045 }
   },
   "routes": [
     {
@@ -4046,6 +4046,30 @@
       "cronOwner": null
     },
     {
+      "pattern": "/api/v1/partners/easy/parent/children/[childId]/invoices/[invoiceId]",
+      "source": "apps/web/src/app/api/v1/partners/easy/parent/children/[childId]/invoices/[invoiceId]/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/partners/easy/parent/children/[childId]/reports/[reportId]",
+      "source": "apps/web/src/app/api/v1/partners/easy/parent/children/[childId]/reports/[reportId]/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/partners/easy/parent/children/[childId]/reports",
+      "source": "apps/web/src/app/api/v1/partners/easy/parent/children/[childId]/reports/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
       "pattern": "/api/v1/partners/easy/parent/children/[childId]",
       "source": "apps/web/src/app/api/v1/partners/easy/parent/children/[childId]/route.ts",
       "category": "api",
@@ -4056,6 +4080,38 @@
     {
       "pattern": "/api/v1/partners/easy/parent/children",
       "source": "apps/web/src/app/api/v1/partners/easy/parent/children/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/partners/easy/parent/devices/remove",
+      "source": "apps/web/src/app/api/v1/partners/easy/parent/devices/remove/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/partners/easy/parent/devices",
+      "source": "apps/web/src/app/api/v1/partners/easy/parent/devices/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/partners/easy/parent/notifications/read",
+      "source": "apps/web/src/app/api/v1/partners/easy/parent/notifications/read/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/partners/easy/parent/notifications",
+      "source": "apps/web/src/app/api/v1/partners/easy/parent/notifications/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",
@@ -6470,8 +6526,48 @@
       "cronOwner": null
     },
     {
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/announcements/[announcementId]/withdraw",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/announcements/[announcementId]/withdraw/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/announcements",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/announcements/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/families/[verificationId]/comments",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/families/[verificationId]/comments/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/families/[verificationId]/invoices/[invoiceId]",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/families/[verificationId]/invoices/[invoiceId]/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
       "pattern": "/api/v1/workspaces/[wsId]/parent-portal/families/[verificationId]/publish",
       "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/families/[verificationId]/publish/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/parent-portal/families/[verificationId]/reports/[reportId]",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/families/[verificationId]/reports/[reportId]/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",

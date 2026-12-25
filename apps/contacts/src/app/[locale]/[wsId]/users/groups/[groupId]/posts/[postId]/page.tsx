@@ -4,6 +4,8 @@ import { Badge } from '@tuturuuu/ui/badge';
 import FeatureSummary from '@tuturuuu/ui/custom/feature-summary';
 import { Separator } from '@tuturuuu/ui/separator';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
+import { readHomeworkItems } from '@tuturuuu/users-core/lib/post-homework';
+import { postReviewDigest } from '@tuturuuu/users-core/lib/post-review-digest';
 import { format } from 'date-fns';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -21,6 +23,7 @@ import {
   getRecipientRows,
   type SearchParams,
 } from './data';
+import { HomeworkEditor } from './homework-editor';
 import { UsersList } from './users-list';
 
 export const metadata: Metadata = {
@@ -59,12 +62,14 @@ export default async function HomeworkCheck({ params, searchParams }: Props) {
 
       const group = await getGroupData(wsId, groupId);
       const post = await getPostData(wsId, groupId, postId);
+      const homework = readHomeworkItems(post.homework_content);
       const status = await getPostStatus(wsId, groupId, postId);
       const recipients = await getRecipientRows(
         wsId,
         groupId,
         postId,
-        await searchParams
+        await searchParams,
+        homework.length > 0
       );
 
       const users = recipients.map(
@@ -146,6 +151,13 @@ export default async function HomeworkCheck({ params, searchParams }: Props) {
                   postId={postId}
                   users={users}
                   completed={status.completed === status.count}
+                  homework={homework}
+                  results={Object.fromEntries(
+                    recipients.map((recipient) => [
+                      recipient.user_id,
+                      recipient.homework_results ?? {},
+                    ])
+                  )}
                   canUpdateUserGroupsPosts={canUpdateUserGroupsPosts}
                 />
               ) : undefined
@@ -235,8 +247,24 @@ export default async function HomeworkCheck({ params, searchParams }: Props) {
             </div>
           </div>
           <Separator className="my-4" />
+          <HomeworkEditor
+            canUpdate={canUpdateUserGroupsPosts}
+            groupId={groupId}
+            items={homework}
+            postId={postId}
+            wsId={wsId}
+          />
+          <Separator className="my-4" />
           <UsersList
-            recipients={recipients}
+            homework={homework}
+            recipients={recipients.map((recipient) => ({
+              ...recipient,
+              reviewed: postReviewDigest(post, {
+                homework_results: recipient.homework_results,
+                is_completed: recipient.is_completed,
+                notes: recipient.notes,
+              }),
+            }))}
             wsId={wsId}
             post={{
               ...post,

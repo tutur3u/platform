@@ -32,6 +32,7 @@ import {
   useLatestApprovedLog,
   useLatestApprovedPostLog,
 } from '../hooks/use-approvals';
+import { ApprovalHomework } from './approval-homework';
 import {
   ApprovalDetailHeader,
   ApprovalDetailSidebar,
@@ -404,7 +405,7 @@ export function ApprovalDetailDialog({
         </CollapsibleContent>
       </Collapsible>
 
-      {/* Report-specific fields */}
+      {!isReport && <ApprovalHomework homework={item.homework} />}
       {isReport ? (
         <>
           {/* Score Section */}
@@ -456,7 +457,6 @@ export function ApprovalDetailDialog({
           )}
         </>
       ) : (
-        /* Post-specific fields */
         item.notes && (
           <Collapsible defaultOpen>
             <CollapsibleTrigger className="flex w-full items-center justify-between rounded-lg bg-muted/50 px-3 py-2 transition-colors hover:bg-muted/80 [&[data-state=open]>svg]:rotate-180">
@@ -552,7 +552,6 @@ export function ApprovalDetailDialog({
                         renderContent(item.content)}
                     </div>
 
-                    {/* Report-specific diffs */}
                     {isReport && (
                       <>
                         {'score' in item && (
@@ -613,7 +612,7 @@ export function ApprovalDetailDialog({
                       </>
                     )}
 
-                    {/* Post-specific diffs */}
+                    {!isReport && <ApprovalHomework homework={item.homework} />}
                     {!isReport &&
                       (item.notes || previousPostVersion?.notes) && (
                         <div className="space-y-2">

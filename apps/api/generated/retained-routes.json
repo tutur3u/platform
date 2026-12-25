@@ -2940,6 +2940,36 @@
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
   },
   {
+    "path": "/api/v1/partners/easy/parent/children/{childId}/invoices/{invoiceId}",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/partners/easy/parent/children/[childId]/invoices/[invoiceId]/route.ts",
+    "sourceSha256": "d30f32e26659d26cdf945b1df38b595dc3fea44f9bd5115c1bebd65148e86a55",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/partners/easy/parent/children/{childId}/reports/{reportId}",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/partners/easy/parent/children/[childId]/reports/[reportId]/route.ts",
+    "sourceSha256": "78f9f9fa1fe17773f89e21435a940dbdc5aa508c71e47893c655df211bdbbab4",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/partners/easy/parent/children/{childId}/reports",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/partners/easy/parent/children/[childId]/reports/route.ts",
+    "sourceSha256": "6ce2538084e207976bde008c123a5a75792985168af9b8dc7b477d213b2a67b6",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
     "path": "/api/v1/partners/easy/parent/children/{childId}",
     "sideEffects": "unknown",
     "shadow": "never",
@@ -2955,6 +2985,46 @@
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/partners/easy/parent/children/route.ts",
     "sourceSha256": "3c0d101fb7b47a4917adb2ba49971418f9515d144ecd21863a3a34a10cdca317",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/partners/easy/parent/devices/remove",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/partners/easy/parent/devices/remove/route.ts",
+    "sourceSha256": "738823d60ea8996a7c137c954747defc8352749150caac51c52aa0a9c354d8ab",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/partners/easy/parent/devices",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/partners/easy/parent/devices/route.ts",
+    "sourceSha256": "d7e378687e85094c0b88bd7fe541461f9d29e949009430c16edb1edf92fc083b",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/partners/easy/parent/notifications/read",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/partners/easy/parent/notifications/read/route.ts",
+    "sourceSha256": "e91d66f45e6dd0f7f92a255156d2abc85d37ce39311f11a13c355cb66c41b501",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/partners/easy/parent/notifications",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/partners/easy/parent/notifications/route.ts",
+    "sourceSha256": "f8e7d690c76aedfade8ec26aa96603d33e4d5ae0b36e6aa897563db7caf1b0fb",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
@@ -5970,11 +6040,61 @@
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
   },
   {
+    "path": "/api/v1/workspaces/{wsId}/parent-portal/announcements/{announcementId}/withdraw",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/announcements/[announcementId]/withdraw/route.ts",
+    "sourceSha256": "45287e2ff28613af3bc13964a5d775185d7b79660ce0f2ebf4094fc5bc7d766e",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/parent-portal/announcements",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/announcements/route.ts",
+    "sourceSha256": "267fba222ebc2e0759d2cf9e4e46868b0207c344b1d6030ecaab875ff748ec7c",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/parent-portal/families/{verificationId}/comments",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/families/[verificationId]/comments/route.ts",
+    "sourceSha256": "254374387ab16a705de220967c8a40e3d69e0b8f657cd19bfb546122a3a538c1",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/parent-portal/families/{verificationId}/invoices/{invoiceId}",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/families/[verificationId]/invoices/[invoiceId]/route.ts",
+    "sourceSha256": "e84fd90aaa505880240d9eabbee23b13a18b7832e983694da2d478753bee0ace",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
     "path": "/api/v1/workspaces/{wsId}/parent-portal/families/{verificationId}/publish",
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/families/[verificationId]/publish/route.ts",
     "sourceSha256": "c9c09ddaec69063aa8a3c9978a3baac9ed634c6e038db6ecf5c02a4308959d27",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/parent-portal/families/{verificationId}/reports/{reportId}",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/parent-portal/families/[verificationId]/reports/[reportId]/route.ts",
+    "sourceSha256": "9c0a00233a0d0ed4eeb940683851ae6563a623fb91cd78cd1bc21dbd419743f1",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"

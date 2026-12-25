@@ -199,6 +199,22 @@ export function useApprovals({
     [kind, reportsQuery.data?.items, postsQuery.data?.items]
   );
 
+  // The dialog keeps the content it opened with, even after the list reloads.
+  const reviewedOf = (itemId: string) => {
+    const shown =
+      detailItem?.id === itemId
+        ? detailItem
+        : postsQuery.data?.items.find((item) => item.id === itemId);
+    return shown && 'reviewed' in shown ? shown.reviewed : undefined;
+  };
+  const reopenChanged = async () => {
+    setDetailItem(null);
+    await queryClient.invalidateQueries({
+      queryKey: ['ws', wsId, 'approvals', kind],
+    });
+    throw new Error(t('actions.postChanged'));
+  };
+
   const approveMutation = useMutation({
     mutationFn: async (itemId: string) => {
       mutatingItemIdRef.current = itemId;
@@ -212,12 +228,14 @@ export function useApprovals({
             action: 'approve',
             kind,
             itemId,
+            reviewed: reviewedOf(itemId),
           }),
         }
       );
 
       if (!response.ok) {
         const data = await response.json();
+        if (data.code === 'post_changed') await reopenChanged();
         throw new Error(data.message || tCommon('error'));
       }
     },
@@ -262,12 +280,14 @@ export function useApprovals({
             kind,
             itemId: id,
             reason,
+            reviewed: reviewedOf(id),
           }),
         }
       );
 
       if (!response.ok) {
         const data = await response.json();
+        if (data.code === 'post_changed') await reopenChanged();
         throw new Error(data.message || tCommon('error'));
       }
     },

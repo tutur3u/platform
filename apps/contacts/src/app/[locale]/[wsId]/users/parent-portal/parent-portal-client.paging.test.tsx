@@ -9,6 +9,7 @@ import {
   digest2,
   renderClient,
   previewPath,
+  readyToPublish,
   familyRow,
   previewItem,
 } from './parent-portal-client.fixtures';
@@ -73,9 +74,7 @@ describe('ParentPortalClient paging, eligibility and capacity', () => {
     const page1Checks = screen.getAllByRole('checkbox');
     fireEvent.click(page1Checks[0] as HTMLElement);
     expect(page1Checks[0]).toBeChecked();
-    expect(
-      screen.getByRole('button', { name: 'publish_selected:{"count":1}' })
-    ).not.toBeDisabled();
+    expect(await readyToPublish(1)).not.toBeDisabled();
 
     fireEvent.click(screen.getByRole('button', { name: 'next_page' }));
     await waitFor(() =>
@@ -245,9 +244,7 @@ describe('ParentPortalClient paging, eligibility and capacity', () => {
     expect(await screen.findByText('Report Filter Item')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('checkbox'));
-    fireEvent.click(
-      screen.getByRole('button', { name: 'publish_selected:{"count":1}' })
-    );
+    fireEvent.click(await readyToPublish(1));
     await waitFor(() =>
       expect(mocks.toastSuccess).toHaveBeenCalledWith('published:{"count":1}')
     );

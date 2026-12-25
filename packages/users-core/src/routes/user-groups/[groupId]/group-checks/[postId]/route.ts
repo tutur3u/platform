@@ -2,12 +2,17 @@ import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { MAX_URL_LENGTH } from '@tuturuuu/utils/constants';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { withCheckApprovalReset } from '../../../../../lib/post-approval-reset';
 import {
   getExistingPostCheckStates,
   recordPostCheckChanges,
 } from '../../../../../lib/post-check-audit';
 import { validatePostCheckParticipants } from '../../../../../lib/post-check-participants';
-import { upsertPostChecks } from '../../../../../lib/post-check-write';
+import {
+  resolveHomeworkChecks,
+  upsertPostChecks,
+} from '../../../../../lib/post-check-write';
+import { HomeworkResultsSchema } from '../../../../../lib/post-homework';
 import { getUserGroupRoutePermissions } from '../../../../../lib/user-groups/route-auth';
 import {
   hasUserGroupPostInWorkspace,
@@ -20,10 +25,12 @@ interface Params {
 }
 
 const CheckSchema = z.object({
+  homework_results: HomeworkResultsSchema.optional(),
   is_completed: z.boolean(),
   notes: z.string().max(MAX_URL_LENGTH).nullable().optional(),
   user_id: z.guid(),
 });
+type Check = z.infer<typeof CheckSchema>;
 const ChecksSchema = z.array(CheckSchema).min(1);
 const ClearSchema = z.object({ user_ids: z.array(z.guid()).min(1) });
 
@@ -81,7 +88,7 @@ async function resolveScopedPost(req: Request, params: Params['params']) {
     };
   }
 
-  return { groupId, ok: true as const, postId, sbAdmin, wsId };
+  return { groupId, ok: true as const, permissions, postId, sbAdmin, wsId };
 }
 
 export async function PUT(req: Request, { params }: Params) {
@@ -99,8 +106,10 @@ export async function PUT(req: Request, { params }: Params) {
     return NextResponse.json({ message: 'Invalid payload' }, { status: 400 });
   }
 
-  const checks = Array.isArray(parsed.data) ? parsed.data : [parsed.data];
-  if (new Set(checks.map((check) => check.user_id)).size !== checks.length) {
+  const submitted = Array.isArray(parsed.data) ? parsed.data : [parsed.data];
+  if (
+    new Set(submitted.map((check) => check.user_id)).size !== submitted.length
+  ) {
     return NextResponse.json(
       { message: 'Duplicate user IDs' },
       { status: 400 }
@@ -114,12 +123,58 @@ export async function PUT(req: Request, { params }: Params) {
     postId: scoped.postId,
     groupId: scoped.groupId,
     wsId: scoped.wsId,
-    userIds: checks.map((check) => check.user_id),
+    userIds: submitted.map((check) => check.user_id),
   });
   if (participantError) {
     return NextResponse.json(
       { message: participantError.message },
       { status: participantError.status }
+    );
+  }
+
+  const { checks, error: homeworkError } = await resolveHomeworkChecks(
+    scoped.sbAdmin,
+    scoped.postId,
+    submitted
+  );
+  if (homeworkError) {
+    console.error('Error reading post homework', {
+      error: homeworkError,
+      postId: scoped.postId,
+      wsId: scoped.wsId,
+    });
+    return NextResponse.json(
+      { message: 'Error reading post homework' },
+      { status: 500 }
+    );
+  }
+  if (!checks) {
+    return NextResponse.json(
+      { message: 'A mark does not fit its homework item' },
+      { status: 400 }
+    );
+  }
+
+  let writes: Awaited<ReturnType<typeof withCheckApprovalReset<Check>>>;
+  try {
+    writes = await withCheckApprovalReset(
+      scoped.sbAdmin,
+      {
+        canApprove: !scoped.permissions.withoutPermission('approve_posts'),
+        postId: scoped.postId,
+        wsId: scoped.wsId,
+      },
+      checks
+    );
+  } catch (error) {
+    console.error('Error resetting post check approval', {
+      error,
+      postId: scoped.postId,
+      wsId: scoped.wsId,
+    });
+    return NextResponse.json(
+      { message: 'Error updating user group post checks' },
+      { status: 500 }
     );
   }
 
@@ -130,7 +185,7 @@ export async function PUT(req: Request, { params }: Params) {
   );
   const { error } = await upsertPostChecks(
     scoped.sbAdmin,
-    checks.map((check) => ({ ...check, post_id: scoped.postId }))
+    writes.map((check) => ({ ...check, post_id: scoped.postId }))
   );
 
   if (error) {

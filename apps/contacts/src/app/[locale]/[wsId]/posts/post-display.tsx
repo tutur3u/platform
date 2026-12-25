@@ -167,6 +167,7 @@ export function PostDisplay({
                   approvalStatus={postEmail.approval_status ?? 'PENDING'}
                   queueStatus={postEmail.queue_status}
                   canRemoveApproval={postEmail.can_remove_approval}
+                  reviewed={postEmail.reviewed}
                   compact
                   onCompleted={() => onApprovalCompleted?.(postEmail)}
                 />

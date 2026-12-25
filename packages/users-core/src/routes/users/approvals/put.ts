@@ -2,6 +2,7 @@ import {
   hasReportFeedback,
   REPORT_FEEDBACK_REQUIRED,
 } from '../../../features/reports/report-feedback';
+import { postReviewDigest } from '../../../lib/post-review-digest';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import {
@@ -23,10 +24,15 @@ import {
   hasPostEmailBeenSent,
   type PostApprovalCheckWithGroup,
   parsePostApprovalItemId,
+  type ReviewedPostCheck,
 } from './shared';
 
 import { isReportBulkApprovalEnabled } from './report-bulk-approval';
 
+const POST_CHANGED = {
+  code: 'post_changed',
+  message: 'This post or result changed. Review it again.',
+};
 const POST_EMAIL_SEND_PERMISSION = 'send_user_group_post_emails';
 
 async function shouldQueuePostEmails(
@@ -89,7 +95,7 @@ async function getPostCheckInWorkspace(
     .schema('private')
     .from('user_group_post_checks')
     .select(
-      'post_id, user_id, approval_status, user_group_posts!inner(group_id, workspace_user_groups!inner(ws_id))'
+      'post_id, user_id, approval_status, is_completed, notes, homework_results, review_revision, user_group_posts!inner(title, content, notes, homework_content, group_id, workspace_user_groups!inner(ws_id))'
     )
     .eq('post_id', parsedItem.postId)
     .eq('user_id', parsedItem.userId)
@@ -98,7 +104,7 @@ async function getPostCheckInWorkspace(
   if (error) throw error;
   return data
     ? {
-        item: data as unknown as PostApprovalCheckWithGroup,
+        item: data as unknown as ReviewedPostCheck,
         parsedItem,
       }
     : null;
@@ -176,7 +182,7 @@ export async function handlePutApprovalsRequest(
       );
     }
 
-    const { action, filters, itemId, kind, reason } = parsed.data;
+    const { action, filters, itemId, kind, reason, reviewed } = parsed.data;
     if (
       (kind === 'reports' &&
         !permissions.containsPermission('approve_reports')) ||
@@ -286,12 +292,25 @@ export async function handlePutApprovalsRequest(
             { status: 404 }
           );
         }
-        const { error } = await privateDb
+        const { item } = postCheck;
+        if (
+          reviewed &&
+          reviewed !== postReviewDigest(item.user_group_posts, item)
+        ) {
+          return NextResponse.json(POST_CHANGED, { status: 409 });
+        }
+        // The decision cannot race an edit of the result it was made on.
+        const { data, error } = await privateDb
           .from('user_group_post_checks')
           .update(approvalUpdate(action, actorWorkspaceUserId, reason))
           .eq('post_id', postCheck.parsedItem.postId)
-          .eq('user_id', postCheck.parsedItem.userId);
+          .eq('user_id', postCheck.parsedItem.userId)
+          .eq('review_revision', item.review_revision)
+          .select('post_id');
         if (error) throw error;
+        if (!data?.length) {
+          return NextResponse.json(POST_CHANGED, { status: 409 });
+        }
 
         if (action === 'approve') {
           approvedPosts = true;

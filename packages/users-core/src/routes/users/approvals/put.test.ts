@@ -26,6 +26,7 @@ vi.mock('@tuturuuu/utils/workspace-user-link', () => ({
   getWorkspaceUserLinkForUser: mocks.getWorkspaceUserLinkForUser,
 }));
 
+import { postReviewDigest } from '../../../lib/post-review-digest';
 import { handlePutApprovalsRequest } from './put';
 
 const actor = { email: 'approver@example.com', id: 'platform-user-1' };
@@ -35,12 +36,39 @@ function createFilterBuilder(result: () => Promise<unknown>) {
   const builder = {
     eq: vi.fn(),
     maybeSingle: result,
+    select: result,
   };
   builder.eq.mockReturnValue(builder);
   return builder;
 }
 
+const homeworkItem = {
+  description: null,
+  id: '5b1f3a52-6c1d-4c8e-9a51-0d1c2b3a4f5e',
+  max_score: 10,
+  title: 'Worksheet',
+};
+const reviewedCheck = {
+  approval_status: 'PENDING',
+  homework_results: { [homeworkItem.id]: { completed: true, score: 8 } },
+  is_completed: true,
+  notes: 'Good work',
+  post_id: 'post-1',
+  review_revision: 4,
+  user_group_posts: {
+    content: 'Lesson',
+    group_id: 'group-1',
+    homework_content: [homeworkItem],
+    notes: null,
+    title: 'Unit 1',
+  },
+  user_id: 'recipient-1',
+};
+
 describe('Contacts approval mutation handler', () => {
+  let updateBuilder: ReturnType<typeof createFilterBuilder>;
+  let update: ReturnType<typeof vi.fn>;
+
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.normalizeWorkspaceId.mockResolvedValue('workspace-1');
@@ -53,21 +81,19 @@ describe('Contacts approval mutation handler', () => {
       virtual_user_id: 'workspace-user-1',
     });
     mocks.postCheckMaybeSingle.mockResolvedValue({
-      data: {
-        approval_status: 'PENDING',
-        post_id: 'post-1',
-        user_group_posts: { group_id: 'group-1' },
-        user_id: 'recipient-1',
-      },
+      data: reviewedCheck,
       error: null,
     });
-    mocks.updatePostCheck.mockResolvedValue({ error: null });
+    mocks.updatePostCheck.mockResolvedValue({
+      data: [{ post_id: 'post-1' }],
+      error: null,
+    });
     mocks.privateRpc.mockResolvedValue({ data: null, error: null });
     mocks.verifySecret.mockResolvedValue(true);
 
     const selectBuilder = createFilterBuilder(mocks.postCheckMaybeSingle);
-    const updateBuilder = createFilterBuilder(mocks.updatePostCheck);
-    const update = vi.fn().mockReturnValue(updateBuilder);
+    updateBuilder = createFilterBuilder(mocks.updatePostCheck);
+    update = vi.fn().mockReturnValue(updateBuilder);
     mocks.privateFrom.mockImplementation((table: string) => {
       if (table !== 'user_group_post_checks') {
         throw new Error(`Unexpected private table ${table}`);
@@ -179,6 +205,80 @@ describe('Contacts approval mutation handler', () => {
       batch_id: 'provider-claim',
       claimed_at: '2026-11-30T10:00:00Z',
     });
+  });
+
+  function decide(body: Record<string, unknown>) {
+    return handlePutApprovalsRequest(
+      new Request(
+        'https://contacts.tuturuuu.com/api/v1/workspaces/workspace-alias/users/approvals',
+        {
+          body: JSON.stringify({
+            action: 'approve',
+            itemId: 'post-1:recipient-1',
+            kind: 'posts',
+            ...body,
+          }),
+          method: 'PUT',
+        }
+      ),
+      context,
+      actor
+    );
+  }
+  const reviewed = postReviewDigest(
+    reviewedCheck.user_group_posts,
+    reviewedCheck
+  );
+
+  it('approves the content the approver saw, on that revision only', async () => {
+    expect((await decide({ reviewed })).status).toBe(200);
+    expect(updateBuilder.eq).toHaveBeenCalledWith('review_revision', 4);
+  });
+
+  it.each([
+    [
+      'post',
+      {
+        ...reviewedCheck,
+        user_group_posts: {
+          ...reviewedCheck.user_group_posts,
+          content: 'Edited lesson',
+        },
+      },
+    ],
+    [
+      'homework',
+      {
+        ...reviewedCheck,
+        user_group_posts: {
+          ...reviewedCheck.user_group_posts,
+          homework_content: [{ ...homeworkItem, title: 'Another worksheet' }],
+        },
+      },
+    ],
+    ['comment', { ...reviewedCheck, notes: 'Edited comment' }],
+    [
+      'mark',
+      {
+        ...reviewedCheck,
+        homework_results: { [homeworkItem.id]: { completed: true, score: 3 } },
+      },
+    ],
+  ])('refuses a decision when the %s changed', async (_part, data) => {
+    mocks.postCheckMaybeSingle.mockResolvedValue({ data, error: null });
+    for (const body of [{}, { action: 'reject', reason: 'Fix it' }]) {
+      const response = await decide({ ...body, reviewed });
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ code: 'post_changed' });
+    }
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('refuses a decision that races an edit of the result', async () => {
+    mocks.updatePostCheck.mockResolvedValue({ data: [], error: null });
+    const response = await decide({ reviewed });
+    expect(response.status).toBe(409);
+    expect(mocks.privateRpc).not.toHaveBeenCalled();
   });
 
   it('rejects malformed post approval IDs before querying protected data', async () => {

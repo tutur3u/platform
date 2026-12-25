@@ -79,6 +79,37 @@ describe('app identity', () => {
     }
   });
 
+  test('alerts are built in only when asked for, with their Firebase file', () => {
+    const has = (config: ReturnType<typeof load>, name: string) =>
+      JSON.stringify(config?.plugins).includes(name);
+    const plain = load('production');
+    expect(has(plain, 'expo-notifications')).toBe(false);
+    // Prebuild adds the iPhone push capability on its own.
+    expect(has(plain, 'with-no-push-entitlement')).toBe(true);
+    expect(plain?.extra?.pushEnabled).toBe(false);
+    expect(plain?.android?.blockedPermissions).toContain(
+      'android.permission.POST_NOTIFICATIONS'
+    );
+    process.env.EASY_PUSH = 'true';
+    try {
+      expect(() => load('production')).toThrow('EASY_GOOGLE_SERVICES_FILE');
+      process.env.EASY_GOOGLE_SERVICES_FILE = './google-services.json';
+      const config = load('production');
+      expect(has(config, 'expo-notifications')).toBe(true);
+      expect(has(config, 'with-no-push-entitlement')).toBe(false);
+      expect(config?.extra?.pushEnabled).toBe(true);
+      expect(config?.android?.googleServicesFile).toBe(
+        './google-services.json'
+      );
+      expect(config?.android?.blockedPermissions).not.toContain(
+        'android.permission.POST_NOTIFICATIONS'
+      );
+    } finally {
+      delete process.env.EASY_PUSH;
+      delete process.env.EASY_GOOGLE_SERVICES_FILE;
+    }
+  });
+
   test('an unknown variant fails', () => {
     expect(() => load('prod')).toThrow('APP_VARIANT');
   });
