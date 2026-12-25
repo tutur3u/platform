@@ -1,22 +1,31 @@
-// Usage: update-check.mjs OLD_ZIP OLD_SHA256 NEW_SHA256 NEW_FOLDER, on a hosted
-// Mac only. Installs the older signed app, uses it as a person does, and lets
-// it update itself from the public address: once by quitting, once with
-// "Restart Now". Both sums come from the runs that were allowed. Every entry is
-// made up. The log is public: it gets the short name of each check, PASS or
-// FAIL, and for some a number or a fixed word. NEW_FOLDER/shown keeps pictures.
-import { execFileSync, spawnSync } from 'node:child_process';
+// Usage: update-check.mjs FILES NEW_FOLDER VERSION:ZIP_SHA256
+//   VERSION:ZIP_SHA256:LIST_SHA256 [the same for a third version]
+// on a hosted Mac only. Lets signed apps update themselves BEFORE their list is
+// public. FILES has the folders first, second and third with their files. On this
+// Mac alone, the public address leads to private-list.mjs, and a root made for
+// this run is trusted. Nothing in the apps, in their address or in macOS's look
+// at signatures is changed.
+//
+// First the refusals: a server that this Mac doesn't trust, a zip with another
+// sum, one that was changed and one that others signed. Then the first version
+// updates itself to the second one, and that one to the third with the same
+// entries: once by quitting, once with "Restart Now". Every entry is made up.
+// The log is public: it gets the short name of each check, PASS or FAIL, for
+// some a number or a fixed word, and which address was asked for.
+// NEW_FOLDER/shown keeps pictures.
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { lookup } from 'node:dns/promises';
 import {
-  createWriteStream,
+  appendFileSync,
   existsSync,
   mkdirSync,
   readFileSync,
   rmSync,
+  writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import {
   assertInfo,
@@ -24,9 +33,9 @@ import {
   IDENTIFIER,
   PRODUCT,
   readInfo,
-  VERSION,
 } from './app-info.mjs';
 import {
+  addProject,
   addRecord,
   call,
   hasRecord,
@@ -34,10 +43,11 @@ import {
   longAnswer,
   readKey,
   saveKey,
+  versionOf,
 } from './lumen-use.mjs';
-import { OLD_VERSION } from './old-app.mjs';
+import { asked, changedList, HOST, offer } from './private-list.mjs';
 import { assertFeed } from './public-download.mjs';
-import { describeFile, FEED_URL } from './release-files.mjs';
+import { describeFile, FEED, UPDATE, updateFeed } from './release-files.mjs';
 import { assertRequirement, assertSignatures, TEAM } from './signature.mjs';
 
 // Only the two variables together stand for a hosted machine.
@@ -47,14 +57,42 @@ if (
   process.platform !== 'darwin'
 )
   throw new Error('This check changes the login keychain: hosted Macs only');
-const [oldZip, oldSum, newSum, target] = process.argv.slice(2);
-if (!target) throw new Error('A zip, two sums and a new folder are needed');
+const [files, target, ...named] = process.argv.slice(2);
+/** Lumen's engine in each version, as its engine.json names it. */
+const ENGINES = {
+  '0.9.9': '0.7.0',
+  '1.0.0': '0.7.0',
+  '1.0.3': '0.7.1',
+  '1.0.4': '0.7.1',
+};
+const versions = named.map((text, index) => {
+  const [version, sum, listSum, ...rest] = text.split(':');
+  const sums = index === 0 ? [sum] : [sum, listSum];
+  if (
+    !Object.hasOwn(ENGINES, version) ||
+    !sums.every((it) => /^[0-9a-f]{64}$/u.test(it ?? '')) ||
+    (index === 0 && listSum !== undefined) ||
+    rest.length
+  )
+    throw new Error('Each version needs its sums');
+  const place = join(resolve(files), ['first', 'second', 'third'][index] ?? '');
+  return {
+    version,
+    sum,
+    listSum,
+    engine: ENGINES[version],
+    zip: join(place, UPDATE),
+    list: join(place, FEED),
+  };
+});
+if (versions.length < 2 || versions.length > 3)
+  throw new Error('Two or three versions are needed');
 process.umask(0o077);
 
 const folder = resolve(target);
 const shown = join(folder, 'shown');
 const hands = join(folder, 'hands');
-const wanted = join(folder, 'wanted');
+const address = join(folder, 'address');
 const app = join('/Applications', `${PRODUCT}.app`);
 const program = join(app, 'Contents/MacOS', PRODUCT);
 const engineFile = join(app, 'Contents/Resources/lumen/lumen');
@@ -64,13 +102,21 @@ const lumenData = join(support, 'Lumen/data');
 const PASSWORD = 'made-up';
 const KEY = `sk-made-up-${randomUUID()}`;
 const TASK = 'Buy rice';
+/** The app that is installed, and the one that it should become. */
+let from = versions[0];
+let to = versions[1];
+/** Stands before every line of the log. */
+let part = 'before';
+const wantedApp = () => join(folder, 'wanted', to.version, `${PRODUCT}.app`);
+const cache = join(homedir(), 'Library/Caches', IDENTIFIER);
 const LUMEN = '^(Explorer|Datasets|Open menu)$';
 const QUESTION = '^An update is ready$';
+const NOTICE = '^A new version is ready$';
 const UPDATE_ITEM = [PRODUCT, 'Restart to Update'];
 const REMINDER = ['File', 'Remind me to export'];
 const RETURN = '36';
 const LIMITS = { encoding: 'utf8', killSignal: 'SIGKILL', timeout: 120_000 };
-const MINUTES = 24;
+const MINUTES = 34;
 
 /** What a command says stays out of the log, also when it fails. */
 const run = (command, ...args) =>
@@ -88,13 +134,15 @@ let failed = 0;
 let last = 'the start';
 /** The word is a number or a fixed code, never a path or an entry. */
 function check(name, passed, word = '') {
-  const more = /^[\w ,.-]{1,60}$/u.test(word) ? ` (${word})` : '';
-  console.log(`${passed ? 'PASS' : 'FAIL'} ${name}${more}`);
-  last = name;
+  const more = /^[\w ,.-]{1,64}$/u.test(word) ? ` (${word})` : '';
+  console.log(`${passed ? 'PASS' : 'FAIL'} [${part}] ${name}${more}`);
+  last = `${part} ${name}`;
   if (passed) return;
   failed += 1;
   picture(`fail-${failed}`);
 }
+/** Of the server and the updater: addresses and reasons, on one line. */
+const plain = (line) => line.replace(/[^\w ,.:/-]/gu, '?').slice(0, 300);
 const picture = (name) =>
   works('screencapture', '-x', join(shown, `${name}.png`));
 
@@ -139,9 +187,11 @@ class Started {
   constructor(pid) {
     this.pid = pid;
   }
-  static async open() {
+  /** The app says into `errors` what macOS's updater told it. */
+  static async open(errors = null) {
     const { HOME, PATH, TMPDIR, USER } = process.env;
-    execFileSync('open', ['-a', app], {
+    const more = errors ? ['--stderr', errors] : [];
+    execFileSync('open', [...more, '-a', app], {
       ...LIMITS,
       env: { HOME, PATH, TMPDIR, USER },
       stdio: 'pipe',
@@ -223,46 +273,247 @@ function newKeychain() {
 
 const ruleOf = (path) => said('codesign', '-d', '-r-', path);
 
-/** The list and the file that every installed copy is led to. */
-async function fetchNew() {
-  const get = async (address) => {
-    const answer = await fetch(address, {
-      cache: 'no-store',
-      redirect: 'error',
-      signal: AbortSignal.timeout(300_000),
-    });
-    if (answer.status !== 200) throw new Error(`It answers ${answer.status}`);
-    return answer;
+/** Nothing of a file is used before it is the allowed one. */
+async function checkFiles() {
+  for (const { version, sum, listSum, zip, list } of versions) {
+    const isAllowed = async (path, wanted) =>
+      (await describeFile(path)).sha256 === wanted;
+    if (!(await isAllowed(zip, sum))) throw new Error('This is another zip');
+    check(`zip ${version}`, true, sum);
+    if (!listSum) continue;
+    if (!(await isAllowed(list, listSum)))
+      throw new Error('This is another list');
+    assertFeed(JSON.parse(readFileSync(list, 'utf8')), version, sum);
+    check(`list ${version}`, true, listSum);
+    const place = join(folder, 'wanted', version);
+    run('ditto', '-x', '-k', zip, place);
+  }
+}
+
+let offers = 0;
+/** What the server answers from now on, and what it hears meanwhile. */
+function offering({ list = to.list, zip = to.zip, stranger = false } = {}) {
+  offers += 1;
+  const id = offers;
+  offer(address, { id, version: to.version, list, zip, stranger });
+  const heard = (kind) => asked(address, id).filter((it) => it.kind === kind);
+  const count = (kind, ending) =>
+    heard(kind).filter(({ path }) => path.endsWith(ending)).length;
+  return {
+    lists: () => count('asked', FEED),
+    zips: () => count('sent', UPDATE),
+    refused: () => heard('refused').length,
+    /** Every address and every refused connection, in order. */
+    tell() {
+      const said = asked(address, id).filter(({ kind }) => kind !== 'sent');
+      for (const { kind, code, path, status, isWhole } of said) {
+        const word = isWhole === false ? 'a part' : 'all';
+        const line = kind === 'refused' ? code : `${status} ${path} ${word}`;
+        console.log(`HEARD [${part}] ${kind} ${plain(line)}`);
+      }
+    },
   };
-  const feed = await (await get(FEED_URL)).json();
-  assertFeed(feed, VERSION, newSum);
-  const zip = join(folder, 'new.zip');
-  const { body } = await get(feed.releases[0].updateTo.url);
-  await pipeline(Readable.fromWeb(body), createWriteStream(zip));
-  check('list 1', (await describeFile(zip)).sha256 === newSum);
-  run('ditto', '-x', '-k', zip, wanted);
+}
+
+/** Only on this Mac, the public name leads to the server beside this check. */
+async function startServer() {
+  mkdirSync(address);
+  offering();
+  const script = join(import.meta.dirname, 'private-list.mjs');
+  const options = { detached: true, stdio: 'ignore' };
+  const server = spawn(process.execPath, [script, address, '443'], options);
+  server.unref();
+  process.on('exit', () => server.kill('SIGKILL'));
+  const isReady = () => existsSync(join(address, 'ready'));
+  if (!(await until(20, isReady))) throw new Error('The server did not start');
+  const lines = `\n127.0.0.1 ${HOST}\n::1 ${HOST}\n`;
+  const { HOME, PATH } = process.env;
+  execFileSync('sudo', ['-n', 'tee', '-a', '/etc/hosts'], {
+    ...LIMITS,
+    env: { HOME, PATH },
+    input: lines,
+    stdio: 'pipe',
+  });
+  run('sudo', '-n', 'dscacheutil', '-flushcache');
+  works('sudo', '-n', 'killall', '-HUP', 'mDNSResponder');
+  const isHere = async () =>
+    (await lookup(HOST, { all: true })).every(({ address: it }) =>
+      ['127.0.0.1', '::1'].includes(it)
+    );
+  // Otherwise the app would ask the real address.
+  if (!(await until(20, isHere))) throw new Error('The name leads elsewhere');
+  check('the name leads to this Mac', true);
+}
+
+/** Whether macOS takes this server for the real one. */
+const isTrusted = (name = 'root') =>
+  works(
+    ...['security', 'verify-cert', '-L', '-p', 'ssl', '-n', HOST],
+    ...['-c', join(address, `${name}.site.pem`)]
+  );
+/** The root of this run, for servers alone, in the settings of this Mac. */
+function trust() {
+  // Newer systems want a person's password for it, whom this Mac doesn't have.
+  // Without the right, a first try could leave a window open for that.
+  const right = ['com.apple.trust-settings.admin', 'allow'];
+  run('sudo', '-n', 'security', 'authorizationdb', 'write', ...right);
+  check('the right for a root is set', true);
+  run(
+    ...['sudo', '-n', 'security', 'add-trusted-cert', '-d'],
+    ...['-r', 'trustRoot', '-p', 'ssl'],
+    ...['-k', '/Library/Keychains/System.keychain'],
+    join(address, 'root.pem')
+  );
+  check('trusted', isTrusted());
+  check('no stranger is trusted', !isTrusted('stranger'));
+}
+
+/**
+ * The public address lets a list be kept for five minutes, so the one of the
+ * part before could still count. A person's app looks again an hour later.
+ */
+const forgetAnswers = () => rmSync(cache, { force: true, recursive: true });
+/** As after the first installation, also for macOS's updater. */
+function forget() {
+  for (const path of [support, cache, `${cache}.ShipIt`])
+    rmSync(path, { force: true, recursive: true });
+}
+
+/** What the app says of its updater, in a start with a file for it. */
+const updaterSaid = (file) =>
+  readFileSync(file, 'utf8')
+    .split('\n')
+    .filter((line) => line.includes('[updater] '))
+    .map((line) => line.slice(line.indexOf('[updater] ')));
+
+/**
+ * One start with something that must not be installed. `reached` says that the
+ * app really got that far. It looks only once after a start. Without a reason,
+ * macOS's updater must never have started. Otherwise it has to name this one,
+ * and the app shows its notice, so the person hears of it. With `current`, a list
+ * without anything newer, there are entries before it, which have to stay.
+ */
+async function refuses(name, offered, reached, reason = null, current = null) {
+  part = `refused, ${name}`;
+  const errors = join(folder, `errors-${offers}`);
+  writeFileSync(errors, '');
+  forget();
+  await installOld('installed');
+  let entries = null;
+  if (current) {
+    offering({ list: current });
+    const first = await Started.open();
+    entries = await fill(first);
+    await first.quit();
+    forgetAnswers();
+  }
+  const server = offering(offered);
+  const started = await Started.open(errors);
+  check('it got there', Boolean(await until(120, () => reached(server))));
+  if (reason) {
+    check('it is told', started.shows(NOTICE, 120));
+    picture(name.replaceAll(' ', '-'));
+    check('later', started.press('^Later$') && (await started.gone(NOTICE)));
+  }
+  await sleep(5000);
+  const lines = updaterSaid(errors);
+  const isNamed = lines.length > 0 && lines.every((it) => reason?.test(it));
+  if (reason) check('the reason', isNamed);
+  else check('its updater never started', lines.length === 0);
+  for (const line of lines) console.log(`SAID [${part}] ${plain(line)}`);
+  check('nothing is offered', started.item(...UPDATE_ITEM) !== 'plain');
+  check('no notes', !existsSync(join(support, 'updates')));
+  await started.quit();
+  await sleep(5000);
+  check('it stays', versionNow() === from.version && !isInstalling());
+  server.tell();
+  if (current) {
+    offering({ list: current });
+    forgetAnswers();
+    const again = await Started.open();
+    await hasAll(again, 'still', entries, from);
+    await again.quit();
+  }
+  return server;
+}
+
+/** The new app with one more byte in it, and signed by nobody we know. */
+async function badZips() {
+  const signed = readFileSync(to.list, 'utf8');
+  const make = async (name, change) => {
+    const place = join(folder, name);
+    const copy = join(place, `${PRODUCT}.app`);
+    mkdirSync(place);
+    run('ditto', wantedApp(), copy);
+    change(copy);
+    const zip = join(folder, `${name}.zip`);
+    run('ditto', '-c', '-k', '--keepParent', copy, zip);
+    rmSync(place, { recursive: true });
+    const list = join(folder, `${name}.json`);
+    writeFileSync(list, changedList(signed, await describeFile(zip)));
+    return { list, zip };
+  };
+  const changed = make('changed', (copy) => {
+    appendFileSync(join(copy, 'Contents/Resources/app.asar'), 'x');
+    check('the changed one is broken', !works('codesign', '--verify', copy));
+  });
+  const foreign = make('foreign', (copy) => {
+    run('codesign', '--force', '--deep', '-s', '-', copy);
+    const verify = ['--verify', '--deep', '--strict', copy];
+    check('the foreign one is whole', works('codesign', ...verify));
+  });
+  // The right zip, and a list that names another sum for it.
+  const list = join(folder, 'other-sum.json');
+  writeFileSync(list, changedList(signed, { sha256: '0'.repeat(64) }));
+  // And one that names the older app itself, so there is nothing newer.
+  const current = join(folder, 'current.json');
+  // Without a date the app can't read a list, and does as if there were none.
+  const { pub_date: date } = JSON.parse(signed).releases[0].updateTo;
+  const same = updateFeed(from.version, date, await describeFile(from.zip));
+  writeFileSync(current, JSON.stringify(same));
+  const [one, two] = [await changed, await foreign];
+  return { changed: one, foreign: two, sum: { list }, current };
+}
+
+async function refusals() {
+  part = 'refused';
+  const { changed, foreign, sum, current } = await badZips();
+  check('not trusted yet', !isTrusted());
+  // The app itself reads the list first. Without it, macOS's updater never
+  // starts, so this shows only that the app itself refuses the server.
+  const wasRefused = (server) => server.refused() > 0;
+  const first = await refuses('no certificate', {}, wasRefused);
+  check('no list and no zip', first.lists() === 0 && first.zips() === 0);
+  part = 'certificate';
+  trust();
+  // The app reads the list, and then macOS's updater meets another server.
+  const later = (server) => server.lists() > 0 && server.refused() > 0;
+  const turned = { stranger: true };
+  const server = /certificate|SSL|secure connection/iu;
+  const second = await refuses('another server', turned, later, server);
+  check('one list and no zip', second.lists() === 1 && second.zips() === 0);
+  const hasZip = (server) => server.zips() > 0;
+  const digest = /downloaded file digest is/iu;
+  await refuses('another sum', sum, hasZip, digest, current);
+  const signature = /Code signature .+ did not pass validation/iu;
+  await refuses('changed', changed, hasZip, signature);
+  await refuses('foreign', foreign, hasZip, signature);
+  forget();
 }
 
 /** macOS decides by this rule whether an update is ours. */
-async function checkRule() {
+function checkRule() {
   const rule = ruleOf(app);
   assertRequirement(rule, TEAM);
-  const asked = `=${rule.replace(/^(?:# )?designated => /mu, '')}`;
-  const fresh = join(wanted, `${PRODUCT}.app`);
-  const verify = ['--verify', '--deep', '--strict', '-R', asked];
-  check('rule 1', works('codesign', ...verify, fresh));
-  const other = join(folder, 'other.app');
-  run('ditto', fresh, other);
-  run('codesign', '--force', '--deep', '-s', '-', other);
-  check('rule 2', works('codesign', '--verify', '--deep', '--strict', other));
-  check('rule 3', !works('codesign', ...verify, other));
-  rmSync(other, { recursive: true });
+  const asks = `=${rule.replace(/^(?:# )?designated => /mu, '')}`;
+  const verify = ['--verify', '--deep', '--strict', '-R', asks];
+  check('rule', works('codesign', ...verify, wantedApp()));
 }
 
 async function installOld(name) {
   rmSync(app, { force: true, recursive: true });
-  run('ditto', '-x', '-k', oldZip, '/Applications');
-  assertInfo(readInfo(app), OLD_VERSION);
+  run('ditto', '-x', '-k', from.zip, '/Applications');
+  assertInfo(readInfo(app), from.version);
   await assertSignatures(app, TEAM);
   check(name, works('spctl', '--assess', '--type', 'execute', app));
 }
@@ -289,14 +540,24 @@ async function fill(started) {
   check('lumen 1', started.shows(LUMEN, 30));
   const { list, code } = await addRecord(session);
   check('record 1', list !== null, code);
+  const version = await versionOf(session);
+  check('engine 1', version === from.engine, version);
+  const { project, code: made } = await addProject(session);
+  check('project 1', project !== null, made);
+  const second = await addRecord(session, project);
+  check('project 2', second.list !== null, second.code);
+  check('project 3', await hasRecord(session, second.list, project));
+  // The first project doesn't have it, so it really is in the second one.
+  check('project 4', !(await hasRecord(session, second.list)));
   const saved = await saveKey(session, KEY);
   check('key 1', saved === '200', saved);
   check('key 2', (await keyPlace(session)) === 'keychain');
-  return list;
+  return { list, project, second: second.list };
 }
 
-async function hasAll(started, name, list) {
-  check(`${name} version`, versionNow() === VERSION);
+async function hasAll(started, name, entries, now = to) {
+  const { list, project, second } = entries;
+  check(`${name} version`, versionNow() === now.version);
   // The app opens nothing of a person's after a start with anything more.
   const own = processesOf(program);
   check(`${name} process`, own.length === 1 && own[0].line === program);
@@ -309,19 +570,27 @@ async function hasAll(started, name, list) {
   const isOwn = started.shows(LUMEN, 30);
   check(`${name} lumen`, isOwn && !started.shows('^Only samples for now$', 0));
   check(`${name} record`, await hasRecord(session, list));
+  const version = await versionOf(session);
+  check(`${name} engine version`, version === now.engine, version);
+  const isThere = await hasRecord(session, second, project);
+  check(`${name} second project`, project !== null && isThere);
+  check(`${name} apart`, !(await hasRecord(session, second)));
+  const later = await addRecord(session);
+  const isKept = later.list !== null && (await hasRecord(session, later.list));
+  check(`${name} new record`, isKept, later.code);
   const read = await readKey(session);
   check(`${name} key`, read === '200', read);
   check(`${name} engine`, processesOf(`${engineFile} start `).length === 1);
   check(`${name} question`, !isAsking());
   // Its updater did its work, so nobody is sent to the download page.
-  check(`${name} notice`, !started.shows('^A new version is ready$', 0));
-  picture(name.replace(' ', '-'));
+  check(`${name} notice`, !started.shows(NOTICE, 0));
+  picture(`${now.version}-${name.replace(' ', '-')}`);
 }
 
 /** Every file is as in the allowed zip, and macOS takes it as ours. */
 function isAsAllowed(name) {
-  const fresh = join(wanted, `${PRODUCT}.app`);
-  check(`${name} files`, works('diff', '-r', '--no-dereference', app, fresh));
+  const same = works('diff', '-r', '--no-dereference', app, wantedApp());
+  check(`${name} files`, same);
   check(`${name} signature`, works('codesign', '--verify', '--deep', app));
   check(`${name} apple`, works('spctl', '--assess', '--type', 'execute', app));
   // With it, macOS runs a read-only copy, which can't be updated again.
@@ -333,51 +602,70 @@ function isAsAllowed(name) {
 const downloads = async (started) =>
   Boolean(await until(300, () => started.item(...UPDATE_ITEM) === 'plain'));
 
-/** "Later" changes nothing, and quitting installs without a word. */
-async function byQuitting() {
-  await installOld('old 1');
-  await checkRule();
+/** What the older app left, before the new one opens it for the first time. */
+const kept = () => join(folder, 'kept', from.version);
+
+/**
+ * "Later" changes nothing, and quitting installs without a word. Without
+ * entries it is the first app, otherwise the one that updated itself before.
+ */
+async function byQuitting(before) {
+  if (!before) await installOld('old 1');
+  check('old 2', versionNow() === from.version);
+  checkRule();
+  const server = offering();
+  forgetAnswers();
   const started = await Started.open();
-  const list = await fill(started);
+  const entries = before ?? (await fill(started));
   check('found 1', await downloads(started));
-  check('found 2', versionNow() === OLD_VERSION);
+  check('found 2', versionNow() === from.version);
   const noted = readFileSync(join(support, 'updates'), 'utf8');
-  check('found 3', noted === `${VERSION}\n`);
+  check('found 3', noted.trim().split('\n').at(-1) === to.version);
+  // It came from here and not from the public address.
+  check('found 4', server.lists() > 1 && server.zips() === 1);
   check('later 1', await started.comesBack());
-  picture('question');
+  picture(`${to.version}-question`);
   check('later 2', started.press('^Later$') && (await started.gone(QUESTION)));
   await sleep(3000);
-  check('later 3', started.isRunning && versionNow() === OLD_VERSION);
+  check('later 3', started.isRunning && versionNow() === from.version);
   await started.quit();
-  const isNew = () => versionNow() === VERSION && !isInstalling();
+  const isNew = () => versionNow() === to.version && !isInstalling();
   check('quit 1', Boolean(await until(300, isNew)));
   await sleep(3000);
   // Only "Restart Now" opens it again.
   check('quit 2', processesOf(program).length === 0);
+  run('ditto', support, kept());
   isAsAllowed('quit');
   const updated = await Started.open();
-  await hasAll(updated, 'after quitting', list);
+  await hasAll(updated, 'after quitting', entries);
   await updated.quit();
-  return list;
+  server.tell();
+  return entries;
 }
 
 /** Staying keeps everything open, and "Restart to Update" opens the new one. */
-async function byRestarting(list) {
-  await installOld('old 2');
+async function byRestarting(entries) {
+  // Nobody goes back to the older app with what the new one has opened.
+  rmSync(support, { recursive: true });
+  run('ditto', kept(), support);
+  await installOld('old 3');
+  const server = offering();
+  forgetAnswers();
   const started = await Started.open();
-  check('old 3', started.shows('^Nothing planned today', 30));
+  check('old 4', started.shows('^Nothing planned today', 30));
   const session = await started.lumen();
-  check('old 4', started.shows(LUMEN, 30));
-  check('found 4', await downloads(started));
+  check('old 5', started.shows(LUMEN, 30));
+  check('found 5', await downloads(started));
+  check('found 6', server.lists() > 1 && server.zips() === 1);
   const answer = await longAnswer(session);
   check('stay 1', answer.passed, answer.code);
   check('stay 2', await started.comesBack());
   check('stay 3', started.press('^Restart Now$'));
   check('stay 4', started.shows('^Lumen is still working'));
-  picture('stay');
+  picture(`${to.version}-stay`);
   check('stay 5', started.press('^Go back$'));
   await sleep(5000);
-  check('stay 6', started.isRunning && versionNow() === OLD_VERSION);
+  check('stay 6', started.isRunning && versionNow() === from.version);
   check('stay 7', Boolean(await sessionNow()));
   await answer.end();
 
@@ -396,23 +684,33 @@ async function byRestarting(list) {
   check('restart 4', Boolean(pid), `${seconds().toFixed(1)}`);
   if (!pid) throw new Error('The installer did not open the app');
   const updated = new Started(pid);
-  await hasAll(updated, 'after restarting', list);
+  await hasAll(updated, 'after restarting', entries);
   isAsAllowed('restart');
   await updated.quit();
+  server.tell();
 }
 
 async function main() {
-  mkdirSync(shown, { recursive: true });
+  for (const name of ['shown', 'wanted', 'kept'])
+    mkdirSync(join(folder, name), { recursive: true });
   const source = join(import.meta.dirname, 'hands.swift');
   run('swiftc', '-O', source, '-o', hands);
   if (!works(hands, 'trusted')) throw new Error('This Mac lets nobody press');
   for (const path of [app, support])
     if (existsSync(path)) throw new Error('The app was here before');
-  if ((await describeFile(oldZip)).sha256 !== oldSum)
-    throw new Error('The older app is another file');
-  await fetchNew();
+  await checkFiles();
+  await startServer();
   newKeychain();
-  await byRestarting(await byQuitting());
+  await refusals();
+  let entries;
+  for (const next of versions.slice(1)) {
+    to = next;
+    part = `${from.version} to ${to.version}`;
+    entries = await byQuitting(entries);
+    await byRestarting(entries);
+    check('this part is over', true);
+    from = next;
+  }
 }
 
 // An error names commands, files and what they said. The log gets its line.

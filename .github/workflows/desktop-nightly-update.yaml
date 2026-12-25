@@ -1,28 +1,54 @@
 name: Check the update of Tuturuuu
-run-name: Check the update of Tuturuuu to ${{ inputs.expected_sha }}
+run-name: Check the update of Tuturuuu from ${{ inputs.first }} to ${{ inputs.second }} ${{ inputs.third }} with a private list
 
-# Lets the older signed app update itself from the public address on a Mac that
-# never had it, with made-up entries, once by quitting and once by "Restart
-# Now". It has no credentials and publishes nothing. It comes after the list of
-# updates is public, and before everybody is offered the version.
+# Lets signed apps update themselves on a Mac that never had them, before their
+# list of updates is public: from the first version to the second and from there
+# to the third, with made-up entries. On that Mac alone, the public address leads
+# to a small server with the signed files, and a root made for the run is trusted.
+# It has no credentials and publishes nothing. The check with the real address
+# comes after the list is public.
 on:
   workflow_dispatch:
     inputs:
-      old_run:
-        description: Number of the release run that signed the older app for this test
+      first:
+        description: The older app, 1.0.0 from its public address or 0.9.9 from the run that signed it
+        required: true
+        type: choice
+        options: ['1.0.0', '0.9.9']
+      second:
+        description: Version that the first one updates itself to
         required: true
         type: string
-      expected_sha:
-        description: Full SHA of the commit that both apps were built from
+      second_run:
+        description: Number of the run that signed it
         required: true
         type: string
-      old_sha256:
-        description: SHA-256 of the older app's zip, from the log of that run
+      second_commit:
+        description: Full SHA of the commit that it was built from
         required: true
         type: string
-      zip_sha256:
-        description: SHA-256 of the public zip in the allowed SHA256SUMS
+      second_zip:
+        description: SHA-256 of its zip in the allowed SHA256SUMS
         required: true
+        type: string
+      second_list:
+        description: SHA-256 of its releases.json in the allowed SHA256SUMS
+        required: true
+        type: string
+      third:
+        description: Version that the second one updates itself to, if there is one
+        type: string
+      third_run:
+        description: Number of the run that signed it
+        type: string
+      third_commit:
+        description: Full SHA of the commit that it was built from
+        type: string
+      third_zip:
+        description: SHA-256 of its zip in the allowed SHA256SUMS
+        type: string
+      third_list:
+        description: SHA-256 of its releases.json in the allowed SHA256SUMS
         type: string
 
 permissions:
@@ -30,36 +56,75 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-nightly-update
+  group: desktop-private-update
   cancel-in-progress: false
 
 jobs:
   update:
     name: Update the signed app
-    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/iris/desktop-update-repeat-100-20261225'
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/iris/desktop-private-update-20261225'
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
-      OLD_SHA256: ${{ inputs.old_sha256 }}
-      ZIP_SHA256: ${{ inputs.zip_sha256 }}
+      # Of the zips from the runs that were allowed: 1.0.0, which is public, and
+      # the same app as 0.9.9, which is only for tests.
+      PUBLIC_100: 9b653d0ed9594479394b72d30248f0805bd57aca40449bd27316f50355bae52b
+      TEST_099: 1f4e087c53ac20e9091f7f3e6fc82a055b95494636b0dc9f29c83794c7331d82
+      FIRST: ${{ inputs.first }}
+      SECOND: ${{ inputs.second }}
+      SECOND_ZIP: ${{ inputs.second_zip }}
+      SECOND_LIST: ${{ inputs.second_list }}
+      THIRD: ${{ inputs.third }}
+      THIRD_ZIP: ${{ inputs.third_zip }}
+      THIRD_LIST: ${{ inputs.third_list }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # The same commit with its repaired check. Nothing in the app differs.
-          ref: ${{ github.sha }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           package-manager-cache: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Fetch the public 1.0.0
+        if: inputs.first == '1.0.0'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/files/first"
+          curl --fail --silent --show-error --proto '=https' --max-time 300 --retry 2 \
+            --output "$RUNNER_TEMP/files/first/Tuturuuu-macos-arm64.zip" \
+            https://tuturuuu.com/desktop/download/1.0.0/Tuturuuu-macos-arm64.zip
+      - name: Fetch the signed 0.9.9
+        if: inputs.first == '0.9.9'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: desktop-update-test-${{ inputs.expected_sha }}
-          path: ${{ runner.temp }}/older
-          run-id: ${{ inputs.old_run }}
+          name: desktop-update-test-ff7bc8287638fae576bb29682a1debe2d8152181
+          path: ${{ runner.temp }}/files/first
+          run-id: 51769651681
           github-token: ${{ github.token }}
-      - name: Let the app update itself
-        run: node scripts/desktop-nightly/update-check.mjs "$RUNNER_TEMP/older/Tuturuuu-macos-arm64.zip" "$OLD_SHA256" "$ZIP_SHA256" "$RUNNER_TEMP/update"
+      - name: Fetch the second version
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-nightly-${{ inputs.second_commit }}
+          path: ${{ runner.temp }}/files/second
+          run-id: ${{ inputs.second_run }}
+          github-token: ${{ github.token }}
+      - name: Fetch the third version
+        if: inputs.third != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-nightly-${{ inputs.third_commit }}
+          path: ${{ runner.temp }}/files/third
+          run-id: ${{ inputs.third_run }}
+          github-token: ${{ github.token }}
+      # The check compares every sum before it opens a file.
+      - name: Let the apps update themselves
+        run: |
+          set -euo pipefail
+          sum="$PUBLIC_100"
+          if [ "$FIRST" = 0.9.9 ]; then sum="$TEST_099"; fi
+          versions=("$FIRST:$sum" "$SECOND:$SECOND_ZIP:$SECOND_LIST")
+          if [ -n "$THIRD" ]; then versions+=("$THIRD:$THIRD_ZIP:$THIRD_LIST"); fi
+          node scripts/desktop-nightly/update-check.mjs "$RUNNER_TEMP/files" "$RUNNER_TEMP/update" "${versions[@]}"
       # Pictures of made-up entries.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

@@ -13,11 +13,16 @@ export async function call(
   method,
   path,
   body,
-  limit = 30_000
+  limit = 30_000,
+  project = undefined
 ) {
   const response = await fetch(`${origin}/api/${path}`, {
     method,
-    headers: { 'x-lumen-token': secret, 'content-type': 'application/json' },
+    headers: {
+      'x-lumen-token': secret,
+      'content-type': 'application/json',
+      ...(project && { 'x-lumen-project': project }),
+    },
     body: body && JSON.stringify(body),
     signal: AbortSignal.timeout(limit),
   });
@@ -35,23 +40,46 @@ export const codeOf = ({ status, value }) =>
   typeof value?.error === 'string' ? `${status} ${value.error}` : `${status}`;
 
 /** The first says which list, for the look after a restart. */
-export async function addRecord(session) {
-  const made = await call(session, 'POST', 'collections', {
+export async function addRecord(session, project = undefined) {
+  const send = (path, body) =>
+    call(session, 'POST', path, body, undefined, project);
+  const made = await send('collections', {
     name: 'Stock',
     fields: [{ key: 'title', label: 'Title', type: 'text' }],
   });
   const list = made.value?.id;
   if (!list) return { list: null, code: codeOf(made) };
-  const added = await call(session, 'POST', `collections/${list}/records`, {
+  const added = await send(`collections/${list}/records`, {
     data: { title: RECORD },
   });
   return { list: added.value?.id ? list : null, code: codeOf(added) };
 }
-export async function hasRecord(session, list) {
-  const { value } = await call(session, 'GET', `collections/${list}/records`);
+export async function hasRecord(session, list, project = undefined) {
+  const path = `collections/${list}/records`;
+  const { value } = await call(
+    session,
+    'GET',
+    path,
+    undefined,
+    undefined,
+    project
+  );
   return (
     value?.records?.length === 1 && value.records[0].data?.title === RECORD
   );
+}
+
+/** Another project, which has a folder and a database of its own. */
+export async function addProject(session) {
+  const made = await call(session, 'POST', 'workspaces', {
+    name: 'Shop',
+    project: 'Storeroom',
+  });
+  return { project: made.value?.id ?? null, code: codeOf(made) };
+}
+export async function versionOf(session) {
+  const { value } = await call(session, 'GET', 'meta');
+  return value?.version;
 }
 
 /**

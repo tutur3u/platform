@@ -100,9 +100,12 @@ test('the update is checked by hand, read-only and without credentials', async (
     '    runs-on: macos-latest',
   ]);
   assert.match(check, /github\.repository == 'tutur3u\/platform'/u);
-  assert.match(check, /github\.ref == 'refs\/heads\/iris\/desktop-update-repeat-100-20261225'/u);
+  assert.match(
+    check,
+    /github\.ref == 'refs\/heads\/iris\/desktop-private-update-20261225'/u
+  );
   assert.match(check, /persist-credentials: false/u);
-  for (const [, command] of check.matchAll(/^ +run: (.+)$/gmu))
+  for (const [command] of check.matchAll(/^ +run: .+\n(?: {10}.*\n)*/gmu))
     assert.doesNotMatch(command, /\$\{\{/u);
   for (const [, reference] of check.matchAll(/uses: (\S+)/gu))
     assert.match(reference, /^actions\/[\w-]+@[0-9a-f]{40}$/u);
@@ -110,8 +113,20 @@ test('the update is checked by hand, read-only and without credentials', async (
   // The log is public: names of checks, numbers and fixed words.
   const script = await read('scripts/desktop-nightly/update-check.mjs');
   assert.deepEqual(script.match(/console\.[^;]+;/gu), [
-    "console.log(`${passed ? 'PASS' : 'FAIL'} ${name}${more}`);",
+    "console.log(`${passed ? 'PASS' : 'FAIL'} [${part}] ${name}${more}`);",
+    'console.log(`HEARD [${part}] ${kind} ${plain(line)}`);',
+    'console.log(`SAID [${part}] ${plain(line)}`);',
   ]);
+  assert.match(
+    script,
+    /^const plain = .+replace\(\/\[\^\\w ,\.:\/-\]\/gu, '\?'\)/mu
+  );
+  // The keys of the run stay in the memory of the server.
+  assert.match(
+    script,
+    /const options = \{ detached: true, stdio: 'ignore' \};/u
+  );
+  assert.doesNotMatch(script, /TLS_REJECT|rejectUnauthorized|PRIVATE/u);
   assert.match(script, /RUNNER_ENVIRONMENT !== 'github-hosted'/u);
   assert.doesNotMatch(script, /inherit|process\.std(?:out|err)/u);
   for (const [call] of script.matchAll(/execFileSync\([^;]+;/gu))
