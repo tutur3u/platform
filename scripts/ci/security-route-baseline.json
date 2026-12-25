@@ -3966,7 +3966,7 @@
   },
   {
     "file": "apps/web/src/app/api/v1/workspaces/[wsId]/settings/mira-consent-default/route.ts",
-    "digest": "e2f66d4780e467426400770028c01bac59c1e6326a9a2bd90e61f55ea88ddb0d"
+    "digest": "9f7be7aed4c22368227b4b040054da78b73cfcade3a2dd9e2104fb718e5a55e7"
   },
   {
     "file": "apps/web/src/app/api/v1/workspaces/[wsId]/sso/clients/[clientId]/activation/route.ts",
