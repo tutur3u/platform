@@ -1,12 +1,13 @@
-// Usage: takeover-check.mjs alone|stop|finish APP LUMEN_FOLDER NEW_FOLDER, on a
-// hosted Mac only. Copies the data of a separate Lumen into the signed app, as
+// Usage: takeover-check.mjs alone|full|stop|finish APP LUMEN_FOLDER NEW_FOLDER,
+// on a hosted Mac only. Copies the data of a separate Lumen into the signed app, as
 // a person does. Every entry is made up.
 // "alone" does all of it on a Mac without Lumen: it makes the data, says "Not
-// now", tries it with a full disk, ends the app during a copy, cancels one, ends
+// now", ends the app during a copy, cancels one, ends
 // the process that copies, ends the app twice before anybody has seen the copy,
 // opens this app's own Lumen once and enters an AI key there, finishes a copy
 // and goes back to Lumen. Last, a click in Lumen while both have data copies
 // nothing. What an earlier check left goes aside.
+// "full" tries it with a full disk: a small one in the place of the data.
 // "stop" and "finish" follow a click in Lumen, which opens the app: one ends it
 // during the copy, the other lets it finish. A copy that is over in a moment
 // can't be stopped, so Lumen needs a file of a few gigabytes for "stop".
@@ -29,6 +30,7 @@ import { addRecord, answersFromIt, call, hasRecord } from './lumen-use.mjs';
 import {
   aLargeFile,
   app,
+  begins,
   check,
   CHOICES,
   choicesIn,
@@ -42,10 +44,9 @@ import {
   failed,
   filesOf,
   fillDisk,
-  filler,
-  FILLER,
   finishes,
   folder,
+  freeBytes,
   halves,
   handover,
   hands,
@@ -61,6 +62,7 @@ import {
   later,
   MINUTES,
   newKeychain,
+  noSmallDisk,
   note,
   old,
   older,
@@ -76,6 +78,7 @@ import {
   SERVICE,
   sessionIn,
   setAside,
+  smallDisk,
   Started,
   stopHalfway,
   stopUnseen,
@@ -177,16 +180,9 @@ async function removesLater(slot, keys) {
   await started.quit();
 }
 
-async function alone() {
-  if (existsSync(old)) throw new Error('There is a Lumen on this Mac');
-  const own = join(support, DATA_NAME);
-  if (processesOf(app).length > 0) throw new Error('The app is running');
-  if (existsSync(own)) renameSync(own, join(folder, 'earlier'));
-  newKeychain();
-  // An entry as the separate Lumen would have it, under the same service.
-  const account = '0123456789abcdef:openai:0123456789abcdef';
-  const entry = ['-s', SERVICE, '-a', account, '-w', 'made-up'];
-  run('security', 'add-generic-password', ...entry, keychain);
+/** What a person has in the separate Lumen, with a large file. */
+async function makesData() {
+  begins('data', 600);
   const list = await inLumen(async (session) => {
     const made = await addRecord(session);
     check('data 1', made.list !== null, made.code);
@@ -217,10 +213,25 @@ async function alone() {
   });
   aLargeFile();
   check('data 5', /^projects\/[^\n]*\/raw\//mu.test(filesOf(theirs)));
+  return list;
+}
+
+async function alone() {
+  if (existsSync(old)) throw new Error('There is a Lumen on this Mac');
+  const own = join(support, DATA_NAME);
+  if (processesOf(app).length > 0) throw new Error('The app is running');
+  if (existsSync(own)) renameSync(own, join(folder, 'earlier'));
+  newKeychain();
+  // An entry as the separate Lumen would have it, under the same service.
+  const account = '0123456789abcdef:openai:0123456789abcdef';
+  const entry = ['-s', SERVICE, '-a', account, '-w', 'made-up'];
+  run('security', 'add-generic-password', ...entry, keychain);
+  const list = await makesData();
   mkdirSync(join(older, 'Lumen/data'), { recursive: true });
   writeFileSync(join(older, 'Lumen/data/lumen.db'), 'of the older one');
   const [before, olderBefore] = [tracesOf(theirs), tracesOf(older)];
 
+  begins('offer', 300);
   // The first start offers it, and does nothing without a yes.
   let started = await Started.open();
   check('offer 1', started.shows(SAYS.question, 60));
@@ -234,19 +245,13 @@ async function alone() {
   check('offer 7', !started.shows(SAYS.question, 15));
   check('offer 8', !existsSync(data));
 
-  // A full disk. The menu asks again.
-  check('full 1', fillDisk());
-  check('full 2', started.menu('File', 'Copy data from Lumen…'));
-  check('full 3', started.agrees());
-  check('full 4', started.shows(SAYS.full, 30));
-  emptyDisk();
-  check('full 5', !existsSync(data) && halves().length === 0);
-  check('full 6', tracesOf(theirs) === before);
-
+  begins('stop', 420);
   // The app ends during the copy, as in a power cut.
-  check('stop 0', started.press('^Try again$') && started.agrees());
+  const isChosen = started.menu('File', 'Copy data from Lumen…');
+  check('stop 0', isChosen && started.agrees());
   await stopHalfway('stop', started);
 
+  begins('cancel', 300);
   // The next start clears the half away and asks again.
   started = await Started.open();
   check('again 1', started.shows(SAYS.question, 60));
@@ -257,6 +262,7 @@ async function alone() {
   check('cancel 3', started.shows(SAYS.cancelled));
   check('cancel 4', halves().length === 0 && !existsSync(data));
 
+  begins('apart', 420);
   // The process that copies ends alone.
   check('apart 1', started.press('^Try again$') && started.agrees());
   check('apart 2', Boolean(await copies(30)));
@@ -267,10 +273,12 @@ async function alone() {
   check('apart 5', halves().length === 0 && !existsSync(data));
   check('apart 6', tracesOf(theirs) === before);
 
+  begins('unseen', 900);
   check('again 4', started.press('^Try again$') && started.agrees());
   started = await stopUnseen('placed', started, false, '^Copy$');
   started = await stopUnseen('opening', started, true, '^Not now$');
 
+  begins('empty', 600);
   // After "Not now", Lumen's page says what an empty start means.
   check('left 1', started.menu('Go', 'Lumen'));
   check('left 2', started.shows(SAYS.left, 60));
@@ -310,6 +318,7 @@ async function alone() {
   await started.quit();
   check('choice 4', isInBrowser(CHOICES[1]));
 
+  begins('key', 900);
   // The app ends when the copy has its place: the folder with the key is back.
   let mine = tracesOf(data);
   started = await Started.open();
@@ -333,7 +342,9 @@ async function alone() {
   check('key 12', (await hasKey(back)) && (await readsKey(back)));
   const extra = await enterKey(back, 'Waiting');
   await started.quit();
+  begins('waits', 420);
   await removesLater(`keys/openai/slots/${extra.value?.id}`, keys);
+  begins('copy', 600);
   mine = tracesOf(data);
   started = await Started.open();
   check('unused 4', started.menu('File', 'Copy data from Lumen…'));
@@ -344,6 +355,7 @@ async function alone() {
   check('copy 11', earlier.length === 1);
   check('key 13', tracesOf(join(ours, earlier[0] ?? '')) === mine);
 
+  begins('here', 420);
   // Something new here stays here, and nobody asks again.
   const session = await until(30, () => sessionIn(data));
   if (!session) throw new Error('The engine does not answer');
@@ -377,13 +389,55 @@ async function alone() {
   check('here 3', !started.shows(SAYS.question, 5));
   await started.quit();
 
+  begins('back', 300);
   // The way back.
   check('back 1', tracesOf(theirs) === before);
   check('back 2', await inLumen((there) => hasRecord(there, list)));
   check('older 1', tracesOf(older) === olderBefore);
 
+  begins('both', 900);
   await bothHaveData();
   check('both 20', !isAsking());
+}
+
+/** Too little space where the data is, and then enough. */
+async function full() {
+  if (existsSync(old)) throw new Error('There is a Lumen on this Mac');
+  if (processesOf(app).length > 0) throw new Error('The app is running');
+  begins('disk', 120);
+  check('disk 1', smallDisk());
+  if (!works(hands, 'trusted')) throw new Error('Nobody may press any more');
+  newKeychain();
+  const list = await makesData();
+  const before = tracesOf(theirs);
+  begins('offer', 300);
+  let started = await Started.open();
+  check('offer 1', started.shows(SAYS.question, 60));
+  check('offer 4', started.press('^Not now$'));
+  check('offer 6', started.press('^Start on this Mac$'));
+  await started.quit();
+  started = await Started.open();
+
+  // The menu asks again.
+  begins('full', 600);
+  check('full 1', fillDisk());
+  check('full 2', started.menu('File', 'Copy data from Lumen…'));
+  check('full 3', started.agrees());
+  check('full 4', started.shows(SAYS.full, 30));
+  emptyDisk();
+  check('full 5', !existsSync(data) && halves().length === 0);
+  check('full 6', tracesOf(theirs) === before);
+
+  // With enough space the same page leads to the whole copy.
+  begins('room', 600);
+  check('room 0', Boolean(await until(30, () => freeBytes() > 1_000_000_000)));
+  check('stop 0', started.press('^Try again$') && started.agrees());
+  await finishes('room', started);
+  check('room 10', tracesOf(theirs) === before);
+  const session = await until(30, () => sessionIn(data));
+  if (!session) throw new Error('The engine does not answer');
+  check('room 11', await hasRecord(session, list));
+  await started.quit();
 }
 
 async function afterClick() {
@@ -413,10 +467,9 @@ async function main() {
   mkdirSync(folder);
   const source = join(import.meta.dirname, 'hands.swift');
   run('swiftc', '-O', source, '-o', hands);
-  writeFileSync(`${filler}.swift`, FILLER);
-  run('swiftc', '-O', `${filler}.swift`, '-o', filler);
   if (!works(hands, 'trusted')) throw new Error('This Mac lets nobody press');
   if (part === 'alone') await alone();
+  else if (part === 'full') await full();
   else if (part === 'stop' || part === 'finish') await afterClick();
   else throw new Error('Unknown part');
   check('app 1', works('codesign', '--verify', '--deep', '--strict', app));
@@ -436,5 +489,7 @@ await Promise.race([main(), stopped])
       check('end', false, `after ${last}, line ${line ?? 'unknown'}`);
     }
   )
-  .finally(emptyDisk);
+  .finally(() => {
+    if (part === 'full') noSmallDisk();
+  });
 process.exit(failed ? 1 : 0);

@@ -7,6 +7,7 @@ import {
   closeSync,
   copyFileSync,
   existsSync,
+  fsyncSync,
   lstatSync,
   mkdirSync,
   openSync,
@@ -54,9 +55,8 @@ export const older = join(support, 'Tuturuuu Desktop Nightly');
 const program = join(app, 'Contents/MacOS', PRODUCT);
 const engineFile = join(app, 'Contents/Resources/lumen/lumen');
 export const hands = join(folder, 'hands');
-export const filler = join(folder, 'filler');
 export const note = join(ours, 'takeover.json');
-export const MINUTES = 25;
+export const MINUTES = 35;
 const LIMITS = { encoding: 'utf8', killSignal: 'SIGKILL', timeout: 90_000 };
 export const SAYS = {
   question: '^Copy your data from Lumen\\?$',
@@ -77,6 +77,9 @@ export const run = (command, ...args) =>
   execFileSync(command, args, { ...LIMITS, stdio: 'pipe' });
 export const works = (command, ...args) =>
   spawnSync(command, args, { ...LIMITS, stdio: 'ignore' }).status === 0;
+
+/** with-limits.mjs reads this line and ends a part that takes longer. */
+export const begins = (name, seconds) => console.log(`PART ${name} ${seconds}`);
 
 export let failed = 0;
 export let last = 'the start';
@@ -397,29 +400,43 @@ export function aLargeFile() {
   closeSync(file);
 }
 
-/** Takes space without writing to it, down to what the app calls too little. */
-export const FILLER = `
-import Foundation
-let file = open(CommandLine.arguments[1], O_CREAT | O_EXCL | O_RDWR, 0o600)
-var store = fstore_t(fst_flags: UInt32(F_ALLOCATEALL), fst_posmode: F_PEOFPOSMODE, fst_offset: 0, fst_length: off_t(CommandLine.arguments[2])!, fst_bytesalloc: 0)
-exit(file >= 0 && fcntl(file, F_PREALLOCATE, &store) != -1 && ftruncate(file, store.fst_length) == 0 ? 0 : 1)
-`;
-const freeBytes = () => {
+export const freeBytes = () => {
   const { bavail, bsize } = statfsSync(support);
   return bavail * bsize;
 };
+/**
+ * A small disk of its own in the place where both apps keep their data. Nothing
+ * else of the Mac runs out of space, and filling it takes a moment. The data of
+ * both still lies on one APFS volume, so the app uses its rule for one disk.
+ */
+export function smallDisk() {
+  const image = join(folder, 'small.sparseimage');
+  const kind = ['-type', 'SPARSE', '-fs', 'APFS', '-volname', 'small'];
+  run('hdiutil', 'create', '-quiet', '-size', '7g', ...kind, image);
+  const place = ['-nobrowse', '-owners', 'on', '-mountpoint', support];
+  const earlier = statSync(support).dev;
+  run('hdiutil', 'attach', '-quiet', ...place, image);
+  const { dev, uid } = statSync(support);
+  return dev !== earlier && uid === process.getuid();
+}
+export const noSmallDisk = () =>
+  works('hdiutil', 'detach', '-quiet', '-force', support);
+const filling = join(support, 'made-up-filling');
+/** Really written, in pieces, down to what the app calls too little. */
 export function fillDisk() {
-  for (let piece = 1; piece < 20 && freeBytes() > 400_000_000; piece += 1) {
-    const size = Math.floor((freeBytes() - 300_000_000) / (piece > 5 ? 2 : 1));
-    works(filler, join(folder, `full-${piece}`), `${size}`);
+  const piece = randomBytes(64 << 20);
+  const file = openSync(filling, 'wx');
+  try {
+    for (let n = 0; n < 200 && freeBytes() > 400_000_000; n += 1) {
+      writeSync(file, piece);
+      fsyncSync(file);
+    }
+  } finally {
+    closeSync(file);
   }
   return freeBytes() < 500_000_000;
 }
-export const emptyDisk = () => {
-  if (!existsSync(folder)) return;
-  for (const name of readdirSync(folder))
-    if (/^full-\d+$/u.test(name)) rmSync(join(folder, name));
-};
+export const emptyDisk = () => rmSync(filling);
 
 /** A keychain for this run only, so that the engine's own keys have a place. */
 export const keychain = join(
