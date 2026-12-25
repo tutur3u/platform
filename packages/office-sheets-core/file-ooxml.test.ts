@@ -113,3 +113,48 @@ it('rejects sparse cells and declared rectangles beyond limits', () => {
     parser.parse(entries, resolveFileLimits({ maxGridCells: 8 }))
   ).toThrow(expect.objectContaining({ code: 'dimensions' }));
 });
+
+it('reads the places of plain decimal formats only where they keep the value', async () => {
+  const entries = workbook(`
+    <c r="A1" s="1"><v>12.5</v></c>
+    <c r="B1" s="1"><v>12.345</v></c>
+    <c r="C1" s="1"><v>19.99</v></c>
+    <c r="D1" s="2"><v>10</v></c>
+    <c r="E1" s="3"><v>46357</v></c>
+    <c r="F1" s="9"><v>7</v></c>
+    <c r="G1"><v>3</v></c>
+  `);
+  entries
+    .set(
+      '[Content_Types].xml',
+      (entries.get('[Content_Types].xml') ?? '').replace(
+        '</Types>',
+        `<Override PartName="/xl/styles.xml" ContentType="${mime}styles+xml"/></Types>`
+      )
+    )
+    .set(
+      relPath,
+      (entries.get(relPath) ?? '').replace(
+        '</Relationships>',
+        `<Relationship Id="rId3" Type="${OFFICE}/styles" Target="styles.xml"/></Relationships>`
+      )
+    )
+    .set(
+      'xl/styles.xml',
+      `<styleSheet xmlns="${MAIN}">
+        <numFmts count="2"><numFmt numFmtId="60" formatCode="0.0"/><numFmt numFmtId="61" formatCode="yyyy-mm-dd"/></numFmts>
+        <fonts count="1"><font/></fonts>
+        <cellXfs count="4"><xf numFmtId="0"/><xf numFmtId="2"/><xf numFmtId="60"/><xf numFmtId="61"/></cellXfs>
+      </styleSheet>`
+    );
+  const { sheets } = await parser.parse(entries, resolveFileLimits());
+  expect(sheets[0]?.cells.map(({ value }) => value)).toEqual([
+    { kind: 'number', value: 12.5, decimals: 2 },
+    { kind: 'number', value: 12.345 },
+    { kind: 'number', value: 19.99 },
+    { kind: 'number', value: 10, decimals: 1 },
+    { kind: 'number', value: 46357 },
+    { kind: 'number', value: 7 },
+    { kind: 'number', value: 3 },
+  ]);
+});

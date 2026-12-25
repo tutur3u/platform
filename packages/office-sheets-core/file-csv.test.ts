@@ -288,6 +288,18 @@ describe('CSV bounds', () => {
         exportCsv(book([cell(0, 0, { kind: 'number', value: Infinity })]))
       ).code
     ).toBe('value');
+    expect(
+      exportCsv(
+        book([cell(0, 0, { kind: 'number', value: -1.5, decimals: 2 })])
+      )
+    ).toBe('"-1.50"');
+    expect(
+      capture(() =>
+        exportCsv(
+          book([cell(0, 0, { kind: 'number', value: 1.25, decimals: 1 })])
+        )
+      ).code
+    ).toBe('value');
     expect(exportCsv(book([cell(0, 0, { kind: 'number', value: -0 })]))).toBe(
       '"0"'
     );

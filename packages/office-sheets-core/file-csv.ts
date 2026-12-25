@@ -5,6 +5,7 @@ import {
   SheetFileError,
 } from './file-limits.ts';
 import {
+  fixedNumberText,
   normalizeSheetWorkbook,
   type SheetFileCell,
   type SheetFileValue,
@@ -17,6 +18,7 @@ export {
   SheetFileError,
 } from './file-limits.ts';
 export {
+  fixedNumberText,
   normalizeSheetWorkbook,
   type SheetFileCell,
   type SheetFileSheet,
@@ -293,14 +295,16 @@ function csvText(value: SheetFileValue): string {
     case 'boolean':
       return value.value ? 'TRUE' : 'FALSE';
     case 'number':
-      return formatCsvNumber(value.value);
+      return formatCsvNumber(value.value, value.decimals);
     default:
       throw new SheetFileError('value', 'unknown cell kind');
   }
 }
 
-function formatCsvNumber(value: number): string {
-  const text = Object.is(value, -0) ? '0' : String(value);
+function formatCsvNumber(value: number, decimals = 0): string {
+  const text =
+    fixedNumberText(value, decimals) ??
+    (Object.is(value, -0) ? '0' : String(value));
   if (!/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(text)) {
     throw new SheetFileError('value', 'number has no safe CSV form');
   }

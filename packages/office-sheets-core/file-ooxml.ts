@@ -1,5 +1,6 @@
 import { type FileLimits, SheetFileError } from './file-limits.ts';
 import { readPackage } from './file-ooxml-package.ts';
+import { readStyleDecimals } from './file-ooxml-styles.ts';
 import {
   attribute,
   children,
@@ -11,6 +12,7 @@ import {
 } from './file-ooxml-xml.ts';
 import {
   assertSheetName,
+  fixedNumberText,
   type SheetFileCell,
   type SheetFileSheet,
   type SheetFileValue,
@@ -35,6 +37,9 @@ export function createOoxmlEntryParser(
       const shared = entries.has('xl/sharedStrings.xml')
         ? readSharedStrings(read('xl/sharedStrings.xml'), limits, signal)
         : [];
+      const styleDecimals = entries.has('xl/styles.xml')
+        ? readStyleDecimals(read('xl/styles.xml'))
+        : new Map<string, number>();
       const paths = new Set<string>();
       const ids = new Set<number>();
       const names = new Set<string>();
@@ -87,7 +92,13 @@ export function createOoxmlEntryParser(
           paths.add(path);
           sheets.push({
             name,
-            cells: readCells(read(path), limits, shared, budget, signal),
+            cells: readCells(
+              read(path),
+              limits,
+              { shared, styleDecimals },
+              budget,
+              signal
+            ),
           });
         }
       }
@@ -167,6 +178,11 @@ function decodeString(text: string): string {
   return decoded;
 }
 
+interface WorkbookParts {
+  readonly shared: readonly string[];
+  readonly styleDecimals: ReadonlyMap<string, number>;
+}
+
 interface Budget {
   cells: number;
   text: number;
@@ -177,7 +193,7 @@ interface Budget {
 function readCells(
   root: XmlElement,
   limits: FileLimits,
-  shared: readonly string[],
+  parts: WorkbookParts,
   budget: Budget,
   signal?: AbortSignal
 ): SheetFileCell[] {
@@ -251,7 +267,7 @@ function readCells(
         maxColumn = Math.max(maxColumn, column);
         checkArea(maxRow, maxColumn);
         if (++budget.cells > limits.maxCells) dimensions('Workbook cell limit');
-        const value = readCellValue(cell, limits, shared, budget);
+        const value = readCellValue(cell, limits, parts, budget);
         if (!value) continue;
         if (value.kind === 'string' || value.kind === 'formula') {
           // Bound the logical size after shared strings are referenced repeatedly.
@@ -271,7 +287,7 @@ function readCells(
 function readCellValue(
   cell: XmlElement,
   limits: FileLimits,
-  shared: readonly string[],
+  { shared, styleDecimals }: WorkbookParts,
   budget: Budget
 ): SheetFileValue | undefined {
   if (
@@ -358,7 +374,12 @@ function readCellValue(
       ) {
         invalid('Invalid worksheet number');
       }
-      return { kind: 'number', value };
+      const decimals = styleDecimals.get(cell.getAttributeNS(null, 's') ?? '');
+      if (decimals === undefined) return { kind: 'number', value };
+      const shown = fixedNumberText(value, decimals);
+      return shown === null || shown === String(value)
+        ? { kind: 'number', value }
+        : { kind: 'number', value, decimals };
     }
     default:
       return invalid('Unsupported worksheet cell type');
