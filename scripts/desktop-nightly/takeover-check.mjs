@@ -216,6 +216,11 @@ async function makesData() {
   return list;
 }
 
+/** A press says only that macOS took it. The app shows and notes the choice. */
+const hasBegun = (started) =>
+  started.shows('^Nothing planned today', 20) &&
+  existsSync(join(support, DATA_NAME, 'started'));
+
 async function alone() {
   if (existsSync(old)) throw new Error('There is a Lumen on this Mac');
   const own = join(support, DATA_NAME);
@@ -240,6 +245,7 @@ async function alone() {
   check('offer 4', started.press('^Not now$'));
   check('offer 5', Boolean(await until(5, () => existsSync(later))));
   check('offer 6', started.press('^Start on this Mac$'));
+  check('offer 9', hasBegun(started));
   await started.quit();
   started = await Started.open();
   check('offer 7', !started.shows(SAYS.question, 15));
@@ -415,6 +421,7 @@ async function full() {
   check('offer 1', started.shows(SAYS.question, 60));
   check('offer 4', started.press('^Not now$'));
   check('offer 6', started.press('^Start on this Mac$'));
+  check('offer 9', hasBegun(started));
   await started.quit();
   started = await Started.open();
 
