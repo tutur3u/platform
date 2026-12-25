@@ -2,13 +2,16 @@ import { isVersion, LATEST } from './downloads.mjs';
 
 export const DESKTOP = '/desktop/download/';
 
-/** The public files of one version of Tuturuuu for Mac. */
+/**
+ * The public files of one version of Tuturuuu for Mac. Installed copies of Lumen
+ * hold the address of the zip, so these names never change.
+ */
 export const FILES = {
   image: {
-    name: 'Tuturuuu-Nightly-arm64.dmg',
+    name: 'Tuturuuu-macos-arm64.dmg',
     type: 'application/x-apple-diskimage',
   },
-  zip: { name: 'Tuturuuu-Nightly-macos-arm64.zip', type: 'application/zip' },
+  zip: { name: 'Tuturuuu-macos-arm64.zip', type: 'application/zip' },
 };
 
 const typeOf = (name) =>

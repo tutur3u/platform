@@ -101,8 +101,9 @@ name, ID and version of the app in the zip with this repository. It writes
 reachable. The route is `tuturuuu.com/desktop/download/*` and nothing wider:
 `/desktop` and `/desktop/lab` belong to the website and the app.
 
-File names are in `desktop.mjs`. A test compares them with
-`scripts/desktop-nightly/release-files.mjs`.
+The files are `Tuturuuu-macos-arm64.dmg` and `Tuturuuu-macos-arm64.zip`, whatever
+the build calls them. Installed copies of Lumen hold the address of the zip, so
+these names never change.
 
 ## Test
 

@@ -11,8 +11,10 @@ import {
 } from '../desktop-nightly/app-info.mjs';
 import {
   CHECKSUMS,
+  DISK_IMAGE,
   FEED,
   RELEASE_FILES,
+  UPDATE,
   updateFeed,
 } from '../desktop-nightly/release-files.mjs';
 import { newer } from '../lumen-release/release-files.mjs';
@@ -22,6 +24,8 @@ import { LIMIT } from './downloads.upload.mjs';
 import { bucket, read, sha256, store, storeFixed } from './upload.mjs';
 
 export const DESKTOP_BUCKET = 'tuturuuu-desktop-downloads';
+/** What the build calls the public files. */
+const BUILT = { image: DISK_IMAGE, zip: UPDATE };
 
 /** What the app in the zip says about itself. Needs macOS. */
 const infoInZip = (path) =>
@@ -58,12 +62,12 @@ export async function planDesktop(directory, approved, readInfo = infoInZip) {
   if (rows.join('') !== sums.toString('utf8'))
     throw new Error('Release files differ from SHA256SUMS');
 
-  const about = ({ name }) => ({
-    name,
-    size: files.get(name).length,
-    sha256: sha256(files.get(name)),
+  const about = (kind) => ({
+    name: FILES[kind].name,
+    size: files.get(BUILT[kind]).length,
+    sha256: sha256(files.get(BUILT[kind])),
   });
-  const zip = about(FILES.zip);
+  const zip = about('zip');
   const feed = JSON.parse(files.get(FEED).toString('utf8'));
   const version = feed.currentRelease;
   const published = feed.releases?.[0]?.updateTo?.pub_date;
@@ -71,7 +75,7 @@ export async function planDesktop(directory, approved, readInfo = infoInZip) {
     JSON.stringify(feed) !== JSON.stringify(updateFeed(version, published, zip))
   )
     throw new Error(`${FEED} does not describe this zip`);
-  const info = readInfo(join(directory, zip.name));
+  const info = readInfo(join(directory, UPDATE));
   assertInfo(info, version);
   const macos = info.LSMinimumSystemVersion;
   if (!/^[1-9]\d{0,2}(?:\.\d{1,3}){0,2}$/u.test(macos))
@@ -84,11 +88,12 @@ export async function planDesktop(directory, approved, readInfo = infoInZip) {
       app: IDENTIFIER,
       processor: 'arm64',
       macos,
-      files: { image: about(FILES.image), zip },
+      files: { image: about('image'), zip },
     },
-    items: Object.values(FILES).map(({ name }) => {
+    items: Object.entries(FILES).map(([kind, { name }]) => {
       const path = `${version}/${name}`;
-      return { ...describeDesktop(path), path, bytes: files.get(name) };
+      const bytes = files.get(BUILT[kind]);
+      return { ...describeDesktop(path), path, bytes };
     }),
   };
 }

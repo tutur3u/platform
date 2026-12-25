@@ -220,7 +220,7 @@ test('the newest desktop app arrives whole without a redirect', async () => {
     const to = await desktop.ready;
     const from = (path, method = 'GET', headers = {}) =>
       ask(path, headers, method, to, '/desktop/download/');
-    const zip = 'Tuturuuu-Nightly-macos-arm64.zip';
+    const zip = 'Tuturuuu-macos-arm64.zip';
     const none = await from('latest.json');
     assert.equal(none.status, 200);
     assert.equal(String(none.body), '{"version":null}');

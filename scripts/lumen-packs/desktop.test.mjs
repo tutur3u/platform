@@ -19,6 +19,7 @@ import worker from './desktop.worker.mjs';
 const BASE = 'https://tuturuuu.com/desktop/download/';
 const YEAR = 'public, max-age=31536000, immutable, no-transform';
 const SHORT = 'public, max-age=300, no-transform';
+const [DMG, ZIP] = [FILES.image.name, FILES.zip.name];
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
 const { mac } = JSON.parse(
   await readFile(
@@ -116,11 +117,12 @@ function store() {
 const named = ({ files }) => JSON.parse(files.get('current/latest.json'));
 
 test('only the two app files of a version have a path', () => {
-  assert.equal(FILES.image.name, DISK_IMAGE);
-  assert.equal(FILES.zip.name, UPDATE);
+  // Lumen's upgrade holds this address and can't learn another one.
+  assert.equal(ZIP, 'Tuturuuu-macos-arm64.zip');
+  assert.equal(DMG, 'Tuturuuu-macos-arm64.dmg');
   assert.deepEqual(
-    [...Object.values(FILES).map(({ name }) => name), 'releases.json'].sort(),
-    [...RELEASE_FILES].sort()
+    [...RELEASE_FILES].sort(),
+    [DISK_IMAGE, UPDATE, 'releases.json'].sort()
   );
   for (const { name, type } of Object.values(FILES))
     assert.deepEqual(describeDesktop(`0.1.9/${name}`), {
@@ -132,19 +134,20 @@ test('only the two app files of a version have a path', () => {
     '',
     '0.1.9',
     '0.1.9/',
-    `0.1/${UPDATE}`,
-    `0.01.9/${UPDATE}`,
-    `v0.1.9/${UPDATE}`,
-    `0.1.9/${UPDATE}/`,
-    `0.1.9/${UPDATE}\n`,
-    `0.1.9\n/${UPDATE}`,
+    `0.1/${ZIP}`,
+    `0.01.9/${ZIP}`,
+    `v0.1.9/${ZIP}`,
+    `0.1.9/${ZIP}/`,
+    `0.1.9/${ZIP}\n`,
+    `0.1.9\n/${ZIP}`,
     '0.1.9/releases.json',
+    `0.1.9/${UPDATE}`,
     '0.1.9/SHA256SUMS',
     '0.1.9/toString',
     '0.1.9/__proto__',
-    `fixed/0.1.9/${UPDATE}`,
+    `fixed/0.1.9/${ZIP}`,
     'current/latest.json',
-    `latest/${UPDATE}`,
+    `latest/${ZIP}`,
   ])
     assert.equal(describeDesktop(path), null, path);
   for (const text of ['{}', 'null', '[]', '{"version":"../x"}'])
@@ -158,18 +161,18 @@ test('the address says so while no version is public', async () => {
   assert.equal(latest.headers.get('Cache-Control'), 'no-store');
   assert.equal(latest.headers.get('Content-Type'), 'application/json');
   assert.equal(await latest.text(), '{"version":null}');
-  const file = await ask(`latest/${DISK_IMAGE}`);
+  const file = await ask(`latest/${DMG}`);
   assert.equal(file.status, 404);
   assert.equal(file.headers.get('Cache-Control'), 'no-store');
   assert.match(await file.text(), /no public version/u);
-  for (const path of ['latest.json', `latest/${DISK_IMAGE}`]) {
+  for (const path of ['latest.json', `latest/${DMG}`]) {
     assert.equal(await (await ask(path, 'HEAD')).text(), '', path);
     assert.equal(
       (await ask(new URL(path, BASE.replace('https', 'http')))).status,
       404
     );
   }
-  assert.equal((await ask(`0.1.9/${DISK_IMAGE}`)).status, 404);
+  assert.equal((await ask(`0.1.9/${DMG}`)).status, 404);
   assert.equal((await ask('/desktop/lab')).status, 404);
 });
 
@@ -179,10 +182,10 @@ test('the newest and every older version arrive without a redirect', async (t) =
   await publishDesktop(await planned(t, '0.1.9'), call);
   await publishDesktop(await planned(t, '0.1.10'), call);
   for (const [path, body, cache] of [
-    [`latest/${UPDATE}`, 'zip 0.1.10', SHORT],
-    [`latest/${DISK_IMAGE}`, 'image 0.1.10', SHORT],
-    [`0.1.10/${UPDATE}`, 'zip 0.1.10', YEAR],
-    [`0.1.9/${UPDATE}`, 'zip 0.1.9', YEAR],
+    [`latest/${ZIP}`, 'zip 0.1.10', SHORT],
+    [`latest/${DMG}`, 'image 0.1.10', SHORT],
+    [`0.1.10/${ZIP}`, 'zip 0.1.10', YEAR],
+    [`0.1.9/${ZIP}`, 'zip 0.1.9', YEAR],
   ]) {
     const response = await ask(path);
     assert.equal(response.status, 200, path);
@@ -201,11 +204,11 @@ test('the newest and every older version arrive without a redirect', async (t) =
     macos: '13.0',
     files: {
       image: {
-        name: DISK_IMAGE,
+        name: DMG,
         size: 12,
         sha256: sha256('image 0.1.10'),
       },
-      zip: { name: UPDATE, size: 10, sha256: sha256('zip 0.1.10') },
+      zip: { name: ZIP, size: 10, sha256: sha256('zip 0.1.10') },
     },
   });
 });
@@ -214,14 +217,14 @@ test('a damaged latest.json or a broken bucket offers nothing', async () => {
   const { ask, files } = store();
   for (const text of ['{"version":"//example.com"}', '{}', 'not JSON']) {
     files.set('current/latest.json', Buffer.from(text));
-    const response = await ask(`latest/${UPDATE}`);
+    const response = await ask(`latest/${ZIP}`);
     assert.equal(response.status, 503, text);
     assert.equal(response.headers.get('Cache-Control'), 'no-store');
   }
   const fail = async () => {
     throw new Error('down');
   };
-  for (const path of ['latest.json', `latest/${UPDATE}`])
+  for (const path of ['latest.json', `latest/${ZIP}`])
     assert.equal(
       (await ask(path, 'GET', { DESKTOP: { get: fail, head: fail } })).status,
       503,
@@ -289,7 +292,7 @@ test('latest.json is written last and never goes back', async (t) => {
     publishDesktop(await planned(t, '0.1.2'), call),
     /already names 0\.1\.10/u
   );
-  assert.ok(!files.has(`fixed/0.1.2/${UPDATE}`));
+  assert.ok(!files.has(`fixed/0.1.2/${ZIP}`));
 
   const late = (method, key, ...rest) => {
     if (method === 'PUT' && key.startsWith('current/'))
