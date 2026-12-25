@@ -77,7 +77,9 @@ function renameParticipant(
         ? { ...game, scores }
         : { ...game, scores, answers: record(game.answers) },
     icebreaker: { ...icebreaker, responses: entries(icebreaker.responses) },
-    ...(parley ? { parley: { ...parley, claims: entries(parley.claims) } } : {}),
+    ...(parley
+      ? { parley: { ...parley, claims: entries(parley.claims) } }
+      : {}),
   };
 }
 

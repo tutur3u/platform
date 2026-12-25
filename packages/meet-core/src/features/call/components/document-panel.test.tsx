@@ -1,11 +1,5 @@
 // @vitest-environment jsdom
-import {
-  act,
-  cleanup,
-  render,
-  screen,
-  within,
-} from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import type { Awareness, Y } from '@tuturuuu/realtime/documents';
 import { TooltipProvider } from '@tuturuuu/ui/tooltip';
 import { NextIntlClientProvider } from 'next-intl';

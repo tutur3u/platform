@@ -359,9 +359,7 @@ describe('/api/meet-call/[meetingId]/guest/qa-session', () => {
     expect(body.excludeAnalytics).toBe(true);
     expect(body.excludeBilling).toBe(true);
     expect(body.cookies).toHaveLength(1);
-    expect(body.cookies[0].name).toBe(
-      `${MEET_GUEST_COOKIE}-${MEETING_ID}`
-    );
+    expect(body.cookies[0].name).toBe(`${MEET_GUEST_COOKIE}-${MEETING_ID}`);
     expect(body.cookies[0].maxAge).toBeLessThanOrEqual(1800);
 
     // The single-use human-check pass token was actually redeemed through POST /guest!

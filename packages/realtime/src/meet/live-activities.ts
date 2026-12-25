@@ -584,12 +584,10 @@ export function applyLiveActivities(
       { ...room, liveActivities: next, liveActivityLimits: limits },
       {
         reply,
-        direct: participantDevices(room, next, participantId).map(
-          (userId) => ({
-            userId,
-            message: { type: 'activity.known', flashcards: { known } },
-          })
-        ),
+        direct: participantDevices(room, next, participantId).map((userId) => ({
+          userId,
+          message: { type: 'activity.known', flashcards: { known } },
+        })),
         toManagers: [
           {
             type: 'activity.progress',
