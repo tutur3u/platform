@@ -9,7 +9,9 @@ import { readPublishedAt } from '@/lib/published-at';
 export type NewDesktopLimit =
   | 'beta'
   | 'sign_in'
+  | 'lumen_cloud'
   | 'lumen_data'
+  | 'lumen_keep'
   | 'lumen_link'
   | 'lumen_samples'
   | 'lumen_tar'
@@ -44,7 +46,21 @@ export type NewDesktopSystem = (typeof NEW_DESKTOP_SYSTEMS)[number];
 /** Reads the package from the file that names the newest public version. */
 export type NewestPackage = Pick<NewDesktopPackage, 'limits'> & {
   newest: true;
+  // The first public version each limit no longer applies to.
+  solvedIn?: Readonly<Partial<Record<NewDesktopLimit, string>>>;
 };
+
+/** The limits that still apply to a version. */
+export const limitsOf = (
+  { limits, solvedIn = {} }: Omit<NewestPackage, 'newest'>,
+  version: string
+) =>
+  limits.filter((limit) => {
+    const solved = solvedIn[limit];
+    return (
+      !solved || version.localeCompare(solved, 'en', { numeric: true }) < 0
+    );
+  });
 
 export type NewDesktops = Readonly<
   Record<NewDesktopSystem, NewDesktopPackage | null>
@@ -62,11 +78,19 @@ export const NEW_DESKTOP: Readonly<
 > = {
   macos: {
     newest: true,
-    limits: ['lumen_tar', 'sign_in', 'lumen_data', 'lumen_link'],
+    limits: [
+      'lumen_tar',
+      'sign_in',
+      'lumen_data',
+      'lumen_link',
+      'lumen_keep',
+      'lumen_cloud',
+    ],
+    solvedIn: { lumen_link: '1.0.1' },
   },
   macosIntel: {
     newest: true,
-    limits: ['lumen_tar', 'sign_in', 'lumen_data', 'lumen_link'],
+    limits: ['lumen_tar', 'sign_in', 'lumen_data', 'lumen_link', 'lumen_cloud'],
   },
   windows: {
     newest: true,

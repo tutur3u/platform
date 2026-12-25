@@ -170,6 +170,19 @@ describe('the new app of one system', () => {
     expect(hrefs(lead)).toEqual([newMac.url]);
   });
 
+  it('does not offer a saved Mac package the lookup no longer has', async () => {
+    data.desktop.mockResolvedValue(partial);
+    data.saved.mockResolvedValue(full);
+    offer({
+      macos: new Promise((resolve) => {
+        setTimeout(() => resolve(newMac), 2000);
+      }),
+    });
+    const hrefs = await openAfter(2000);
+    expect(hrefs(lead)).toEqual([newMac.url]);
+    expect(hrefs('main a')).not.toContain(packageUrl('macos'));
+  });
+
   it('shows the new Mac app when another system cannot be read', async () => {
     data.app.mockImplementation(async (system: NewDesktopSystem) => {
       if (system === 'windows') throw new Error('offline');

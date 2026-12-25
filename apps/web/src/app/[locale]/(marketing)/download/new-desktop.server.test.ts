@@ -66,6 +66,24 @@ describe('the newest Mac app', () => {
     );
   });
 
+  it.each([
+    ['9.8.6', ['sign_in', 'lumen_link']],
+    ['9.8.7', ['sign_in']],
+    ['9.8.10', ['sign_in']],
+    ['10.0.0', ['sign_in']],
+  ])(
+    'shows version %s only the limits it still has',
+    async (version, limits) => {
+      const read = await load({
+        newest: true,
+        limits: ['sign_in', 'lumen_link'],
+        solvedIn: { lumen_link: '9.8.7' },
+      });
+      answer({ ...latest, version });
+      expect((await read())?.limits).toEqual(limits);
+    }
+  );
+
   it('is off while no version is public, and again when it is withdrawn', async () => {
     const read = await load();
     answer({ version: null });

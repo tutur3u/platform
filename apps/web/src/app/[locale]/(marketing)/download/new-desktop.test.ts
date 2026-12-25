@@ -32,7 +32,14 @@ const mac: NewDesktopPackage = {
   size: 200 * 1024 * 1024,
   sha256: 'b'.repeat(64),
   minimumOs: '13',
-  limits: ['lumen_tar', 'sign_in', 'lumen_data', 'lumen_link'],
+  limits: [
+    'lumen_tar',
+    'sign_in',
+    'lumen_data',
+    'lumen_link',
+    'lumen_keep',
+    'lumen_cloud',
+  ],
 };
 const packages: Record<System, NewDesktopPackage> = {
   macos: mac,
@@ -234,6 +241,8 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
         copy.new_desktop.sign_in_or_intel,
         copy.new_desktop.lumen_data,
         copy.new_desktop.lumen_link,
+        copy.new_desktop.lumen_keep,
+        copy.new_desktop.lumen_cloud,
         copy.new_desktop.lumen_samples,
         copy.new_desktop.password_store,
         copy.new_desktop.lumen_tar,
@@ -276,6 +285,8 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
       copy.new_desktop.replaces,
       copy.new_desktop.lumen_data,
       copy.new_desktop.lumen_link,
+      copy.new_desktop.lumen_keep,
+      copy.new_desktop.lumen_cloud,
     ]) {
       expect(open).not.toContain(text);
       expect(folded).toContain(text);
@@ -366,11 +377,22 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
   });
 
   it.each([
-    ['macos', 'arm64', ['lumen_tar', 'no_account', 'lumen_data', 'lumen_link']],
+    [
+      'macos',
+      'arm64',
+      [
+        'lumen_tar',
+        'no_account',
+        'lumen_data',
+        'lumen_link',
+        'lumen_keep',
+        'lumen_cloud',
+      ],
+    ],
     [
       'macosIntel',
       'x64',
-      ['lumen_tar', 'no_account', 'lumen_data', 'lumen_link'],
+      ['lumen_tar', 'no_account', 'lumen_data', 'lumen_link', 'lumen_cloud'],
     ],
     ['windows', 'x64', ['lumen_samples', 'no_account']],
     ['linux', 'x64', ['lumen_samples', 'no_account', 'password_store']],
@@ -388,6 +410,8 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
           'no_account',
           'lumen_data',
           'lumen_link',
+          'lumen_keep',
+          'lumen_cloud',
           'password_store',
         ] as const
       ).filter((key) => html.includes(copy.new_desktop[key]));

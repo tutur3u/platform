@@ -352,6 +352,12 @@ export function buildDownloadOptions(
         ...(item.limits.includes('lumen_link')
           ? [t('new_desktop.lumen_link')]
           : []),
+        ...(item.limits.includes('lumen_keep')
+          ? [t('new_desktop.lumen_keep')]
+          : []),
+        ...(item.limits.includes('lumen_cloud')
+          ? [t('new_desktop.lumen_cloud')]
+          : []),
         ...(item.limits.includes('password_store')
           ? [t('new_desktop.password_store')]
           : []),

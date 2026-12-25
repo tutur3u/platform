@@ -2,6 +2,7 @@ import 'server-only';
 import { readBoundedResponseBytes } from '@tuturuuu/utils/read-bounded-response';
 import { cacheLife } from 'next/cache';
 import {
+  limitsOf,
   NEW_DESKTOP,
   NEWEST,
   NEWEST_DOWNLOADS,
@@ -74,5 +75,5 @@ export async function getNewDesktop(
   const item = NEW_DESKTOP[system];
   if (!item || !('newest' in item)) return item;
   const app = await newest(system);
-  return app && { ...app, limits: item.limits };
+  return app && { ...app, limits: limitsOf(item, app.version) };
 }

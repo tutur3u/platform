@@ -157,8 +157,8 @@ async function readReleases(onMac: boolean, architecture: DesktopArchitecture) {
     return early;
   // The status alone can name the macOS package, before the lookup ends.
   const mac = status.then(async () => {
-    const saved = await fromSaved();
-    if (offersMac(saved.desktop)) return saved;
+    const seen = await current();
+    if (offersMac(seen.desktop)) return seen;
     await lookup;
     if (system && !offersMac(known.desktop)) await apps.get(system);
     return current();
