@@ -83,11 +83,27 @@ const DATABASE = ['lumen.db', 'lumen.db-wal'];
 const FILES = ['raw', 'uploads'];
 
 /**
+ * Lumen notes here which keys it still has to take out of the keychain, and
+ * does that only from this folder. Anything unclear counts as such a key.
+ */
+function hasKeyToRemove(folder: string): boolean {
+  const path = join(folder, 'key-removals.json');
+  if (!isThere(path)) return false;
+  try {
+    const { removals } = JSON.parse(readFileSync(path, 'utf8'));
+    return !Array.isArray(removals) || removals.length > 0;
+  } catch {
+    return true;
+  }
+}
+
+/**
  * Files and kept recordings lie beside the database, and so do keys that a
  * person has moved out of the keychain. Names of keys alone are no data.
  */
 const hasFilesOrKeys = (folder: string) =>
   isThere(join(folder, 'secrets.json')) ||
+  hasKeyToRemove(folder) ||
   FILES.some((part) =>
     namesIn(join(folder, part)).some((name) => !name.startsWith('.'))
   ) ||

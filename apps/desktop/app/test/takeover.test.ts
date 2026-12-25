@@ -265,9 +265,12 @@ test(
         "INSERT OR REPLACE INTO meta VALUES ('setting.mind.running', 'false')"
       ),
       'a key in a file': file('secrets.json'),
-      'a key taken away': table(
-        `${log} INSERT INTO audit_events VALUES ('user', 'DELETE /api/keys/:name')`
-      ),
+      'a key that Lumen still has to remove': (data) =>
+        writeFileSync(
+          join(data, 'key-removals.json'),
+          JSON.stringify({ removals: [{ name: 'made up' }] })
+        ),
+      'an unclear note of such keys': file('key-removals.json'),
       original: file('raw/one'),
       upload: file('uploads/one.zip'),
       dictation: file('voice/one.kept'),
@@ -311,7 +314,7 @@ test(
 );
 
 test(
-  'only a key was entered here: the copy still works, and nothing is deleted',
+  'only keys were entered or removed here: the copy still works, and nothing is deleted',
   onAMac,
   async (t) => {
     const home = aHome(t);
@@ -329,16 +332,22 @@ test(
       'PUT /api/keys/:provider/active',
       'POST /api/keys/:provider/allow',
       'POST /api/keys/notice',
+      'DELETE /api/keys/:provider/allow',
+      'DELETE /api/keys/:provider/slots/:slot',
+      'DELETE /api/keys/:provider/older',
+      'DELETE /api/keys/:name',
     ])
       add.run(action);
     db.close();
+    // Every removal is done.
+    writeFileSync(join(data, 'key-removals.json'), '{"removals":[]}\n');
     const names = ['key-slots.json', 'key-generations.json'];
     for (const name of [...names, 'key-allowed.json'])
       writeFileSync(join(data, name), 'made up');
     const before = pictureOf(data);
 
     assert.equal(await run(), null);
-    assert.match(asked[0]?.detail ?? '', /also a key that you have already/);
+    assert.match(asked[0]?.detail ?? '', /including any key you have already/);
     assert.equal(orders.length, 1);
     assert.equal(takeover.isPlaced, true);
     assert.equal(valueIn(data, count), 3);

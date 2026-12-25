@@ -228,8 +228,9 @@ const BY_THE_PAGE = [
   'POST /api/keys/notice',
 ];
 /**
- * Entering an AI key and choosing it puts no data into Lumen. The key itself
- * is in the keychain of macOS, and nothing here reads or removes it.
+ * Entering an AI key, choosing it and taking it away puts no data into Lumen.
+ * The key itself is in the keychain of macOS, and nothing here reads or removes
+ * it.
  */
 const FOR_A_KEY = [
   'PUT /api/keys/:name',
@@ -238,6 +239,10 @@ const FOR_A_KEY = [
   'PUT /api/keys/:provider/active',
   'POST /api/keys/:provider/allow',
   'POST /api/keys/:provider/slots/:slot/view',
+  'DELETE /api/keys/:name',
+  'DELETE /api/keys/:provider/slots/:slot',
+  'DELETE /api/keys/:provider/older',
+  'DELETE /api/keys/:provider/allow',
 ];
 /** Lumen notes every change that a person makes, also to settings and keys. */
 const BY_A_PERSON = `WHERE actor <> 'system' AND action NOT IN (${listed([...BY_THE_PAGE, ...FOR_A_KEY])})`;

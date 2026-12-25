@@ -102,7 +102,7 @@ const en: Text = {
     quit: 'Quit Lumen first.',
     plain:
       'Your Lumen data is not encrypted in Tuturuuu, just as in Lumen today. Anyone who can open the files of your Mac account can read it.',
-    keys: 'AI keys are not copied. You enter them again afterwards, also a key that you have already entered in Lumen in Tuturuuu.',
+    keys: 'AI keys are not copied. You enter them again afterwards, including any key you have already entered in Lumen in Tuturuuu.',
     later:
       'If you choose “Not now”, you can do this later in the File menu, but only while Lumen in Tuturuuu is still empty.',
   },
