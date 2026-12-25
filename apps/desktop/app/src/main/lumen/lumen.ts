@@ -105,6 +105,8 @@ export function createLumen(host: LumenHost): Lumen {
   let check: { at: number; answer: Promise<string | null> } | null = null;
   /** The copy of the separate Lumen's data that is being made. */
   let copying: AbortController | null = null;
+  /** The same from the first look on, so that closing Lumen ends it too. */
+  let bringing: AbortController | null = null;
   /** Inside Lumen's folder, so nothing of it is ever anywhere else. */
   const passingFolder = join(host.folder, 'samples-only');
   /** The person has read that the data of the separate Lumen stays there. */
@@ -159,7 +161,7 @@ export function createLumen(host: LumenHost): Lumen {
     if (state !== 'starting' && state !== 'open') return;
     const last = engine;
     engine = null;
-    copying?.abort();
+    bringing?.abort();
     const { takeover } = host;
     if (!takeover?.isPlaced) {
       become('failed', why);
@@ -198,6 +200,7 @@ export function createLumen(host: LumenHost): Lumen {
   /** False: Lumen doesn't open now. */
   const takeOver = async (takeover: Takeover): Promise<boolean> => {
     const mine = new AbortController();
+    bringing = mine;
     endLeftOver(join(host.folder, 'data'), host.engine);
     const why = await takeover
       .prepare(mine.signal, () => {
@@ -207,6 +210,7 @@ export function createLumen(host: LumenHost): Lumen {
       })
       .catch(() => 'failed' as const);
     copying = null;
+    bringing = null;
     if (state !== 'starting') return false;
     if (why) become('failed', `copy-${why}`);
     else showMessage();
@@ -285,7 +289,10 @@ export function createLumen(host: LumenHost): Lumen {
     if (!isThere) return fail('page');
     become('open');
     watch();
-    if (news) void host.ask(news);
+    if (!news) return;
+    await host.ask(news);
+    // If Lumen or the app closes first, it is said again next time.
+    if (engine === mine) host.takeover?.told();
   };
 
   const begin = async (passing: boolean) => {
@@ -334,7 +341,7 @@ export function createLumen(host: LumenHost): Lumen {
         if (state === 'closed') return;
         const last = engine;
         engine = null;
-        copying?.abort();
+        bringing?.abort();
         become('closing');
         finish(shown?.close());
         shown = null;
@@ -343,7 +350,12 @@ export function createLumen(host: LumenHost): Lumen {
         await opening?.catch(() => {});
         await ending;
         // A copy that was closed before it opened is made again next time.
-        if (host.takeover?.isPlaced) host.takeover.recover();
+        try {
+          if (host.takeover?.isPlaced) host.takeover.recover();
+        } catch {
+          // The note is still there, so the next opening does it.
+          console.warn('[lumen] A copy could not be set aside');
+        }
         become('closed');
       })().finally(() => {
         closing = null;

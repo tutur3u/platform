@@ -233,6 +233,8 @@ export class BaseWindow extends EventEmitter {
   getContentBounds = () => ({ width: 1280, height: 860 });
   isFocused = () => true;
   isMinimized = () => false;
+  restore() {}
+  show() {}
   isDestroyed = () => this.destroyed;
   setTitle() {}
   colour = '';

@@ -2,13 +2,14 @@ import { createHash } from 'node:crypto';
 import {
   cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -108,8 +109,10 @@ export function pictureOf(folder: string, path = ''): Record<string, string> {
   const all: Record<string, string> = {};
   for (const name of readdirSync(join(folder, path)).sort()) {
     const inner = join(path, name);
-    const info = statSync(join(folder, inner), { bigint: true });
-    if (info.isDirectory()) {
+    const info = lstatSync(join(folder, inner), { bigint: true });
+    if (info.isSymbolicLink())
+      all[inner] = `link ${readlinkSync(join(folder, inner))}`;
+    else if (info.isDirectory()) {
       all[inner] = `folder ${info.mtimeNs}`;
       Object.assign(all, pictureOf(folder, inner));
     } else

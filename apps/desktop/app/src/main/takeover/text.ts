@@ -3,6 +3,8 @@ import type { Language } from '../lumen/text.ts';
 import type { Copied, CopyFailure } from './copy.ts';
 
 type Words = { title: string; body: string };
+/** Folders that made room for the copy, or copies that never opened. */
+type Aside = { count: number; place: string };
 type Text = {
   copying: Words;
   cancel: string;
@@ -15,7 +17,7 @@ type Text = {
   late: Words;
   noLumen: Words;
   ok: string;
-  done(copied: Copied): Words;
+  done(copied: Copied, aside: Aside): Words;
 };
 
 const lines = (all: (string | false)[]) =>
@@ -35,7 +37,7 @@ const en: Text = {
     },
     open: {
       title: 'Lumen is still open',
-      body: `${NOTHING} Quit Lumen, then try again. If Lumen isn’t open, open it once and quit it.`,
+      body: `${NOTHING} Quit Lumen, then try again. If Lumen isn’t open, open it once and quit it, or restart your Mac.`,
     },
     'too-old': {
       title: 'This data is from an older Lumen',
@@ -94,11 +96,11 @@ const en: Text = {
     body: 'You asked Lumen to bring your data here, but that was a while ago. Nothing was copied. Open Lumen and click there again.',
   },
   noLumen: {
-    title: 'There is no data from Lumen on this Mac',
-    body: 'Tuturuuu looks where the Lumen app keeps its data for your user account.',
+    title: 'No data from the Lumen app was found',
+    body: 'Tuturuuu looks only where the Lumen app keeps its data for your user account. It can’t copy the data of a Lumen that you start from the command line.',
   },
   ok: 'OK',
-  done: (copied) => ({
+  done: (copied, aside) => ({
     title: 'Your Lumen data is now in Tuturuuu',
     body: lines([
       `Copied and checked: projects ${n(copied.projects, 'en')}, records ${n(copied.records, 'en')}, chats ${n(copied.chats, 'en')}, files ${n(copied.files, 'en')}.`,
@@ -111,6 +113,8 @@ const en: Text = {
         `Original files that were already missing or changed in Lumen: ${n(copied.originals, 'en')}.`,
       copied.unknown > 0 &&
         `Items in Lumen’s folder that Tuturuuu doesn’t know, not copied: ${n(copied.unknown, 'en')}.`,
+      aside.count > 0 &&
+        `Earlier Lumen folders in Tuturuuu, set aside and not deleted: ${n(aside.count, 'en')}. They are in ${aside.place}, and their names begin with “data.before” or “data.aside”. They are not encrypted.`,
       'Your data is still in Lumen too, and opens there as before. What you add here doesn’t appear there. The copy takes its own space and isn’t encrypted by Tuturuuu.',
     ]),
   }),
@@ -130,7 +134,7 @@ const vi: Text = {
     },
     open: {
       title: 'Lumen vẫn đang mở',
-      body: `${KHONG} Hãy thoát Lumen rồi thử lại. Nếu Lumen không mở, hãy mở một lần rồi thoát.`,
+      body: `${KHONG} Hãy thoát Lumen rồi thử lại. Nếu Lumen không mở, hãy mở một lần rồi thoát, hoặc khởi động lại máy Mac.`,
     },
     'too-old': {
       title: 'Dữ liệu này thuộc phiên bản Lumen cũ hơn',
@@ -189,11 +193,11 @@ const vi: Text = {
     body: 'Bạn đã yêu cầu Lumen chuyển dữ liệu sang đây, nhưng đã khá lâu. Chưa có gì được sao chép. Hãy mở Lumen và nhấn lại ở đó.',
   },
   noLumen: {
-    title: 'Không có dữ liệu Lumen trên máy Mac này',
-    body: 'Tuturuuu tìm ở nơi ứng dụng Lumen lưu dữ liệu cho tài khoản của bạn trên máy.',
+    title: 'Không tìm thấy dữ liệu của ứng dụng Lumen',
+    body: 'Tuturuuu chỉ tìm ở nơi ứng dụng Lumen lưu dữ liệu cho tài khoản của bạn trên máy. Tuturuuu không sao chép được dữ liệu của Lumen mà bạn chạy từ dòng lệnh.',
   },
   ok: 'OK',
-  done: (copied) => ({
+  done: (copied, aside) => ({
     title: 'Dữ liệu Lumen của bạn đã có trong Tuturuuu',
     body: lines([
       `Đã sao chép và kiểm tra: ${n(copied.projects, 'vi')} dự án, ${n(copied.records, 'vi')} bản ghi, ${n(copied.chats, 'vi')} cuộc trò chuyện, ${n(copied.files, 'vi')} tệp.`,
@@ -206,6 +210,8 @@ const vi: Text = {
         `Tệp gốc đã mất hoặc bị thay đổi từ trước trong Lumen: ${n(copied.originals, 'vi')}.`,
       copied.unknown > 0 &&
         `Mục trong thư mục của Lumen mà Tuturuuu không nhận ra, chưa được sao chép: ${n(copied.unknown, 'vi')}.`,
+      aside.count > 0 &&
+        `Thư mục Lumen trước đây trong Tuturuuu, đã được để riêng và không bị xóa: ${n(aside.count, 'vi')}. Chúng nằm trong ${aside.place}, tên bắt đầu bằng “data.before” hoặc “data.aside”. Chúng không được mã hóa.`,
       'Dữ liệu của bạn vẫn còn trong Lumen và vẫn mở được ở đó như trước. Những gì bạn thêm ở đây sẽ không có ở đó. Bản sao chiếm dung lượng riêng và không được Tuturuuu mã hóa.',
     ]),
   }),
@@ -256,5 +262,5 @@ export const late = (language: Language) =>
   told(language, textOf(language).late);
 export const noLumen = (language: Language) =>
   told(language, textOf(language).noLumen);
-export const summary = (language: Language, copied: Copied) =>
-  told(language, textOf(language).done(copied));
+export const summary = (language: Language, copied: Copied, aside: Aside) =>
+  told(language, textOf(language).done(copied, aside));

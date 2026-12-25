@@ -23,7 +23,8 @@ import {
   flushAll,
   isFile,
   isFolder,
-  isLeftBehind,
+  isHeld,
+  isOldNote,
   isRunning,
   missingSpace,
   traces,
@@ -157,9 +158,10 @@ function listing(home: string): Listing {
   return found;
 }
 
+const LOCK = 'lumen.instance.lock';
 /** Whether a Lumen works in this folder. Unclear means yes. */
 export function isInUse(home: string): boolean {
-  return ['lumen.pid', 'lumen.instance.lock'].some((name) => {
+  return ['lumen.pid', LOCK].some((name) => {
     let text: string;
     try {
       text = readFileSync(join(home, name), 'utf8');
@@ -168,14 +170,16 @@ export function isInUse(home: string): boolean {
     }
     try {
       const note = JSON.parse(text) as Record<string, unknown>;
-      const { pid, startedAt, at: since } = note;
-      if (typeof pid !== 'number' || !Number.isSafeInteger(pid) || pid < 2)
-        return true;
-      if (!isRunning(pid, startedAt)) return false;
-      return !(typeof since === 'number' && isLeftBehind(pid, since));
+      const { pid, startedAt, at: since, alone } = note;
+      if (typeof pid === 'number' && Number.isSafeInteger(pid) && pid > 1) {
+        if (name !== LOCK) return isRunning(pid, startedAt);
+        if (typeof since === 'number')
+          return isHeld(pid, since, alone === true);
+      }
     } catch {
-      return true;
+      // Damaged. Only its age can say something.
     }
+    return !isOldNote(join(home, name));
   });
 }
 

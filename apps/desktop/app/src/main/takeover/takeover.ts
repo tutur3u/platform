@@ -55,8 +55,12 @@ type Note = Made & {
   state: 'placed' | 'opened';
   id: string;
   handover?: string;
+  /** What the person has not been told yet: numbers, and no name. */
+  news?: Copied;
 };
 const NOTE = 'takeover.json';
+/** Earlier data of this app that made room, and copies that never opened. */
+const SET_ASIDE = /^data\.(?:before|aside)-/;
 const UNFINISHED = /^data\.new-[0-9a-f-]{36}$/;
 const ID = /^[0-9a-f-]{36}$/;
 /** An engine that was ended with the app needs a moment to be gone. */
@@ -81,7 +85,7 @@ export class Takeover {
   #isWanted = false;
   #isAsking = false;
   /** In place, but not opened yet. */
-  #placed: (Copied & { handover?: string }) | null = null;
+  #placed: Note | null = null;
 
   constructor(host: TakeoverHost) {
     this.#host = host;
@@ -107,9 +111,8 @@ export class Takeover {
     if (this.#isAsking || (!isAskedFor && isThere(later))) return false;
     this.#isAsking = true;
     try {
-      this.recover();
-      // Lumen's page says what is wrong, and offers another try.
-      if (this.#isUnsettled) return isAskedFor;
+      // If not, Lumen's page says what is wrong and offers another try.
+      if (!(await this.#settled())) return isAskedFor;
       const why = !findLumen(home)
         ? noLumen(language)
         : this.#isFree()
@@ -171,7 +174,9 @@ export class Takeover {
     copying: () => void
   ): Promise<CopyFailure | null> {
     const { home, language, ask } = this.#host;
-    if (!(await this.#settled())) return 'busy';
+    if (!(await this.#settled(signal))) return 'busy';
+    // Lumen was closed in the meantime, so nobody is asked.
+    if (signal.aborted) return 'cancelled';
     const isWanted = this.#isWanted;
     this.#isWanted = false;
     const from = findLumen(home);
@@ -187,11 +192,13 @@ export class Takeover {
       if (!(await this.offer(false))) return null;
       this.#isWanted = false;
     }
-    if (!this.#isFree()) {
+    /** What is here stays as it is, and the person hears why. */
+    const stay = async () => {
       if (handover) this.#answer(handover, this.#earlier());
       await ask(this.#isHere());
       return null;
-    }
+    };
+    if (!this.#isFree()) return stay();
     if (handover && !(await this.#agrees(true))) {
       this.#answer(handover, null);
       return null;
@@ -201,6 +208,11 @@ export class Takeover {
     try {
       if (handover) await this.#untilClosed(from, signal);
       const copied = await this.#copy(from, signal);
+      // Something may have come here since the first look.
+      if (!this.#isFree()) {
+        this.recover();
+        return await stay();
+      }
       this.#place(copied, handover);
       return null;
     } catch (error) {
@@ -213,18 +225,53 @@ export class Takeover {
   /**
    * The engine has opened the data that is here, and Lumen is shown next. Throws
    * if that can't be noted. The note on the disk counts, whoever wrote it: from
-   * now on the person adds to this data.
+   * now on the person adds to this data. The answer comes until `told`.
    */
   opened(): Question | null {
-    const copied = this.#placed;
+    const note = this.#note() ?? this.#placed;
+    if (!note) return null;
+    const { handover, ...rest } = note;
+    if (note.state === 'placed') {
+      try {
+        this.#write({ ...rest, state: 'opened' });
+      } catch (error) {
+        // Written, but perhaps not yet out of the disk's own memory.
+        if (this.#note()?.state !== 'opened') throw error;
+      }
+      this.#placed = null;
+      if (handover) this.#answer(handover, note);
+    }
+    if (!note.news || markIn(this.#data) !== note.id) return null;
+    try {
+      const { language, home, folder } = this.#host;
+      const isAtHome = folder.startsWith(`${home}/`);
+      const place = isAtHome ? `~${folder.slice(home.length)}` : folder;
+      const aside = { count: this.#setAside(), place };
+      return summary(language, note.news, aside);
+    } catch {
+      // Written by a version that counted something else.
+      return null;
+    }
+  }
+
+  /** The person has read what `opened` said. */
+  told(): void {
     const note = this.#note();
-    const made = copied ?? (note?.state === 'placed' ? note : null);
-    if (!made) return null;
-    const { id, records, at, handover } = made;
-    this.#write({ state: 'opened', id, records, at });
-    this.#placed = null;
-    if (handover) this.#answer(handover, made);
-    return copied && summary(this.#host.language, copied);
+    if (note?.state !== 'opened' || !note.news) return;
+    const { news: _, ...rest } = note;
+    try {
+      this.#write(rest);
+    } catch {
+      console.warn('[takeover] That the person was told could not be noted');
+    }
+  }
+
+  #setAside(): number {
+    try {
+      return namesIn(this.#host.folder).filter((n) => SET_ASIDE.test(n)).length;
+    } catch {
+      return 0;
+    }
   }
 
   /** A copy has its place, but nobody has seen it open. */
@@ -232,13 +279,17 @@ export class Takeover {
     return this.#note()?.state === 'placed';
   }
 
-  /** False: an engine still has a copy that nobody has seen open. */
-  async #settled(): Promise<boolean> {
+  /**
+   * False: an engine still has a copy that nobody has seen open. After an abort
+   * the answer says nothing.
+   */
+  async #settled(signal?: AbortSignal): Promise<boolean> {
     const { waitMs = GONE_WITHIN_MS } = this.#host;
     const until = Date.now() + Math.min(waitMs, GONE_WITHIN_MS);
     for (;;) {
       this.recover();
       if (!this.#isUnsettled) return true;
+      if (signal?.aborted) return true;
       if (Date.now() >= until) return false;
       await sleep(250);
     }
@@ -346,11 +397,14 @@ export class Takeover {
     );
     if (!made) throw new CopyError('failed');
     const { id, records, at } = copied;
-    const note: Note = { state: 'placed', id, records, at };
-    this.#write({ ...note, ...(handover && { handover }) });
+    const note: Note = {
+      ...{ state: 'placed', id, records, at, news: copied },
+      ...(handover && { handover }),
+    };
+    this.#write(note);
     if (isThere(this.#data)) renameSync(this.#data, this.#before(copied.id));
     renameSync(join(folder, made), this.#data);
     flush(folder);
-    this.#placed = { ...copied, ...(handover && { handover }) };
+    this.#placed = note;
   }
 }

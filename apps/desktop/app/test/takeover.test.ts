@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -51,6 +52,9 @@ test('the person is asked, and then has the data here', onAMac, async (t) => {
   assert.match(told?.detail ?? '', /AI keys again/);
   assert.match(told?.detail ?? '', /Voice recordings stay in Lumen: 1/);
   assert.deepEqual(pictureOf(from), before);
+  // The app may have closed before anybody read it.
+  assert.deepEqual(aTakeover(home).takeover.opened(), told);
+  takeover.told();
   // From now on it is this app's own data, and nobody asks again.
   assert.equal(takeover.opened(), null);
   assert.equal(await run(), null);
@@ -89,7 +93,7 @@ test('asked for without reason, it says why', onAMac, async (t) => {
   assert.equal(await takeover.offer(false), false);
   assert.equal(asked.length, 0);
   assert.equal(await takeover.offer(true), false);
-  assert.match(asked[0]?.message ?? '', /no data from Lumen/);
+  assert.match(asked[0]?.message ?? '', /No data from the Lumen app/);
   aLumen(home);
   aDatabase(join(folder, 'data')).close();
   assert.equal(await takeover.offer(false), false);
@@ -219,7 +223,8 @@ test('a Lumen that nobody has used here makes room, and comes back if the copy d
   assert.equal(readdirSync(folder).filter(isAside).length, 1);
   // The second try works.
   assert.equal(await run(), null);
-  takeover.opened();
+  // The Lumen that nobody used, and the copy that never opened.
+  assert.match(takeover.opened()?.detail ?? '', /not deleted: 2\. They are in ~\/app\/Lumen,/);
   takeover.recover();
   assert.equal(valueIn(join(folder, 'data'), count), 3);
 });
@@ -295,8 +300,12 @@ test('a lock from before a restart keeps nobody out', onAMac, async (t) => {
   // This program runs, and may have the folder since a moment ago.
   leave(Date.now());
   assert.equal(await aTakeover(home).run(), 'busy');
+  // Too close to the last restart to tell.
+  const started = Date.now() - uptime() * 1_000;
+  leave(started - 30_000);
+  assert.equal(await aTakeover(home).run(), 'busy');
   // Its number was another program's before the computer started again.
-  leave(Date.now() - uptime() * 1_000 - 120_000);
+  leave(started - 120_000);
   const next = aTakeover(home);
   assert.equal(await next.run(), null);
   assert.equal(next.takeover.isPlaced, true);
@@ -322,6 +331,37 @@ test('what the person adds after an opening is never taken away', onAMac, async 
   assert.equal(next.orders.length, 0);
   assert.equal(valueIn(data, count), 4);
   assert.equal(readdirSync(folder).some(isAside), false);
+});
+
+test('what comes here during the copy stays', onAMac, async (t) => {
+  const home = aHome(t);
+  aLumen(home);
+  const { run, asked, folder } = aTakeover(home, {
+    reached(step) {
+      if (step === 'databases')
+        aDatabase(join(folder, 'data'), { records: ['Mine'] }).close();
+    },
+  });
+  assert.equal(await run(), null);
+  assert.match(asked[1]?.message ?? '', /Nothing was copied/);
+  assert.equal(valueIn(join(folder, 'data'), count), 1);
+  assert.deepEqual(readdirSync(folder), ['data']);
+});
+
+test('a note that is written counts, also if the disk then complains', onAMac, async (t) => {
+  const home = aHome(t);
+  aLumen(home);
+  const { takeover, run, folder } = aTakeover(home);
+  assert.equal(await run(), null);
+  // Names can change in this folder, but it can't be opened to be flushed.
+  chmodSync(folder, 0o300);
+  try {
+    assert.match(takeover.opened()?.message ?? '', /now in Tuturuuu/);
+  } finally {
+    chmodSync(folder, 0o700);
+  }
+  assert.equal(answerIn(join(folder, 'takeover.json')).state, 'opened');
+  assert.equal(takeover.isPlaced, false);
 });
 
 test('data without the mark of the copy is never cleared away', onAMac, async (t) => {
@@ -436,13 +476,13 @@ test('Lumen hears when nothing was copied', onAMac, async (t) => {
   assert.equal(answerIn(result).state, 'failed');
   rmSync(join(from, 'lumen.pid'));
 
-  // Cancelled by the person while it waits.
   rmSync(result);
   const cancel = new AbortController();
   cancel.abort();
   const { run: other, asked } = aTakeover(home);
   assert.equal(await other(cancel.signal), 'cancelled');
-  assert.equal(asked.length, 1);
+  // Lumen was closed, so nobody is asked either.
+  assert.equal(asked.length, 0);
   rmSync(result, { force: true });
 
   // The copy is there, but the engine does not open it.

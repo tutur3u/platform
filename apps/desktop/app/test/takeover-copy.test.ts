@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import {
   appendFileSync,
   existsSync,
@@ -10,6 +11,7 @@ import {
   utimesSync,
   writeFileSync,
 } from 'node:fs';
+import { uptime } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import Database from 'better-sqlite3-multiple-ciphers';
@@ -35,8 +37,10 @@ const onAMac = { skip: process.platform !== 'darwin' };
 function aCopy(t: test.TestContext, format?: number) {
   const home = aHome(t);
   const from = aLumen(home, format);
-  const to = join(home, 'made');
-  const place = join(home, 'data');
+  // The app's own folder lies beside Lumen's, not around it.
+  mkdirSync(join(home, 'app'));
+  const to = join(home, 'app/made');
+  const place = join(home, 'app/data');
   const copy = (more: Partial<CopyOptions> = {}) =>
     copyLumen({ from, to, place, ...more });
   /** The copy fails, leaves nothing, and Lumen's folder is as it was. */
@@ -176,6 +180,25 @@ test('an open Lumen is left alone', onAMac, (t) => {
   say({ pid: process.pid, startedAt: '2020-01-01T00:00:00.000Z' });
   assert.equal(isInUse(from), false);
   assert.equal(copy().records, 3);
+
+  // A note that can't be read counts until the computer has started again.
+  writeFileSync(note, 'half a no');
+  assert.equal(isInUse(from), true);
+  const before = Date.now() / 1_000 - uptime() - 120;
+  utimesSync(note, before, before);
+  assert.equal(isInUse(from), false);
+  rmSync(note);
+
+  // A process that is gone may have started another Lumen, or says it has not.
+  const { pid } = spawnSync('/usr/bin/true');
+  const lock = join(from, 'lumen.instance.lock');
+  const at = Date.now();
+  writeFileSync(lock, JSON.stringify({ pid, at }));
+  assert.equal(isInUse(from), true);
+  writeFileSync(lock, JSON.stringify({ pid, at, alone: true }));
+  assert.equal(isInUse(from), false);
+  writeFileSync(lock, JSON.stringify({ pid, at: before * 1_000 }));
+  assert.equal(isInUse(from), false);
 });
 
 test('a damaged database is refused', onAMac, (t) => {

@@ -161,13 +161,25 @@ function beginOf(pid: number): number {
   return Date.parse(`${stdout?.trim()} UTC`);
 }
 
+/** Whether the computer has started again since then, with a minute to spare. */
+const isBeforeRestart = (time: number): boolean =>
+  Date.now() - uptime() * 1_000 > time + 60_000;
+
+/** No process of before a restart is left, whatever a note of it says. */
+export const isOldNote = (path: string): boolean => {
+  const info = at(path);
+  return info !== undefined && isBeforeRestart(info.mtimeMs);
+};
+
 /**
- * Whether a lock is older than the last restart of the computer and its number
- * has gone to a later process. Lumen judges its own locks by the same rule.
+ * Whether a lock still counts, by the rule Lumen has for its own locks. Without
+ * the mark `alone`, a Lumen that its process started can go on without it. After
+ * a restart the number can belong to a later process.
  */
-export function isLeftBehind(pid: number, since: number): boolean {
-  const restarted = Date.now() - uptime() * 1_000;
-  return restarted > since + 60_000 && beginOf(pid) > since;
+export function isHeld(pid: number, since: number, isAlone: boolean): boolean {
+  const isBefore = isBeforeRestart(since);
+  if (!alive(pid)) return !isBefore && !isAlone;
+  return !(isBefore && beginOf(pid) > since);
 }
 
 /**
