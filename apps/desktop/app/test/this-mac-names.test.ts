@@ -136,3 +136,36 @@ test('leaving a list with a refused name shows the message first', async () => {
   await settle();
   assert.equal(showing(), 'work');
 });
+
+test('a task that was begun is saved in its list from any page', async () => {
+  const saved = () =>
+    app.asked
+      .splice(0)
+      .filter(({ name }) => name === 'add')
+      .map(({ value }) => (value.fields as { list: string }).list);
+  for (const at of ['new', 'done', 'trash']) {
+    const { root, tasks } = await atList('work');
+    const name = root.find('aria-label', t.addTask);
+    name.write('Rice');
+    await tasks.show(at);
+    // Every minute, and after each change.
+    await tasks.refresh();
+    assert.equal(await tasks.save(), true);
+    assert.deepEqual(saved(), ['work'], at);
+
+    // The next one is for the list that shows then.
+    await tasks.show('home');
+    name.write('Salt');
+    assert.equal(await tasks.save(), true);
+    assert.deepEqual(saved(), ['home'], at);
+
+    // If its list is gone, it goes to the first one.
+    await tasks.show('work');
+    name.write('Tea');
+    await tasks.show(at);
+    app.answers.lists = { ok: true, value: [list('home', 'Home')] };
+    await tasks.refresh();
+    assert.equal(await tasks.save(), true);
+    assert.deepEqual(saved(), ['home'], at);
+  }
+});

@@ -165,16 +165,19 @@ export class AddTask {
       JSON.stringify(this.#lists.map(({ id, name }) => [id, name]));
     const before = [this.#goesTo(), names()].join();
     this.#lists = lists;
-    this.#list = list;
+    // Out of sight, a task that somebody began stays in the list it was for.
+    if (!isOpen || !this.root.hidden) this.#list = list;
     // The other fields stay as they are: somebody is filling them in.
     if (isOpen && before !== [this.#goesTo(), names()].join())
       this.#drawChoice();
   }
 
   #goesTo(): string | null {
-    const isThere = this.#lists.some(({ id }) => id === this.#chosen);
-    const chosen = isThere ? this.#chosen : null;
-    return chosen ?? this.#list ?? firstList(this.#lists)?.id ?? null;
+    const isThere = (list: string | null) =>
+      this.#lists.some(({ id }) => id === list);
+    if (isThere(this.#chosen)) return this.#chosen;
+    if (isThere(this.#list)) return this.#list;
+    return firstList(this.#lists)?.id ?? null;
   }
 
   #drawChoice(): void {
