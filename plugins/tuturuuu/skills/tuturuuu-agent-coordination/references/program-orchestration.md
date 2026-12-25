@@ -293,7 +293,8 @@ finished work reaches testers quickly and faults are fixed in a later build.
 - Start every admitted piece at once, each with its own owner. Do not order pieces
   behind each other or behind a public release.
 - Each build takes every piece that is finished when it starts, behind its own
-  switch where possible. Ship a working part before the whole feature is done.
+  switch where possible. Ship a feature whole; split it only when the rest waits
+  for its own check or is more than a few hours away.
 - An ordinary change needs a signed build that has started once. Its review and
   full tests run alongside. A failing piece comes out and the build goes ahead.
 - Changes to stored data, encryption, keys, sign-in, App Lock or the updater pass
