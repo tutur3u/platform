@@ -470,7 +470,7 @@ test('a lost database is said as what it is', noWindows, async (t) => {
       'vi',
       /Không tìm thấy cơ sở dữ liệu/,
       /vẫn ở nguyên chỗ cũ/,
-      /trước hết hãy sao chép cả thư mục .+ hãy chuyển “lumen\.db-wal”/,
+      /trước khi làm bất cứ việc gì khác, hãy sao chép cả thư mục .+ hãy chuyển “lumen\.db-wal”/,
     ],
   ] as const) {
     const { lumen } = aHost(t, {
