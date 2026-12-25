@@ -216,6 +216,9 @@ export function buildDownloadOptions(
       ...(item.limits.includes('lumen_tar')
         ? [t('new_desktop.lumen_tar')]
         : []),
+      ...(item.limits.includes('lumen_link')
+        ? [t('new_desktop.lumen_link')]
+        : []),
       ...(item.limits.includes('lumen_samples')
         ? [t('new_desktop.lumen_samples')]
         : []),
@@ -356,9 +359,6 @@ export function buildDownloadOptions(
           : []),
         ...(item.limits.includes('lumen_data')
           ? [t('new_desktop.lumen_data')]
-          : []),
-        ...(item.limits.includes('lumen_link')
-          ? [t('new_desktop.lumen_link')]
           : []),
         ...(item.limits.includes('lumen_keep')
           ? [t('new_desktop.lumen_keep')]

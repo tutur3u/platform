@@ -282,13 +282,13 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
       '200 MB',
       copy.new_desktop.no_account,
       copy.new_desktop.lumen_tar,
+      copy.new_desktop.lumen_link,
     ])
       expect(open).toContain(text);
     for (const text of [
       copy.new_desktop.good_to_know,
       copy.new_desktop.replaces,
       copy.new_desktop.lumen_data,
-      copy.new_desktop.lumen_link,
       copy.new_desktop.lumen_keep,
       copy.new_desktop.lumen_cloud,
     ]) {
