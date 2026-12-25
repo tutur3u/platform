@@ -32,10 +32,10 @@ export function CalendarDeleteButton({
           aria-label={t('calendar_delete_confirm_title', { name })}
           variant="ghost"
           size="icon"
-          className="h-6 w-6 text-destructive hover:bg-destructive/10"
+          className="h-6 w-6"
           disabled={disabled}
         >
-          <Trash2 className="h-3 w-3" />
+          <Trash2 className="h-3 w-3 text-destructive" />
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent>
@@ -49,10 +49,7 @@ export function CalendarDeleteButton({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
-          <AlertDialogAction
-            onClick={onDelete}
-            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-          >
+          <AlertDialogAction variant="destructive" onClick={onDelete}>
             {t('calendar_delete')}
           </AlertDialogAction>
         </AlertDialogFooter>

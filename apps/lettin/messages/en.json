@@ -122,6 +122,7 @@
     "working": "Working…"
   },
   "calendar": {
+    "calendar_manage_required": "You need the Manage Calendar permission to change workspace calendars.",
     "creation_recovery_notice": "The previous creation is unconfirmed. Retry the original request first; your edits will stay open to save after confirmation.",
     "creation_recovery_retry": "Retry original creation",
     "creation_recovery_unavailable": "Creation is unconfirmed and automatic recovery is unavailable for this source. Check the calendar before starting another creation; your edits are preserved.",

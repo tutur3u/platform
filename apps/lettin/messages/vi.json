@@ -122,6 +122,7 @@
     "working": "Đang xử lý…"
   },
   "calendar": {
+    "calendar_manage_required": "Bạn cần quyền Quản lý lịch để thay đổi các lịch của không gian làm việc.",
     "creation_recovery_notice": "Lần tạo trước chưa được xác nhận. Hãy thử lại yêu cầu ban đầu; các chỉnh sửa vẫn được giữ để lưu sau khi xác nhận.",
     "creation_recovery_retry": "Thử lại lần tạo ban đầu",
     "creation_recovery_unavailable": "Lần tạo chưa được xác nhận và nguồn này không hỗ trợ tự động khôi phục. Hãy kiểm tra lịch trước khi tạo lại; các chỉnh sửa vẫn được giữ.",
