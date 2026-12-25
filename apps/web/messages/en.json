@@ -7684,6 +7684,7 @@
       "apple_silicon": "Apple silicon, macOS {version} or later",
       "intel": "This app doesn’t run on Macs with an Intel processor. Use Tuturuuu in your browser there.",
       "intel_earlier": "This app doesn’t run on Macs with an Intel processor. The earlier app for them is under “{details}”.",
+      "keep_earlier": "If you use the earlier app with your account, keep it for now.",
       "limits": {
         "lumen_data": "Your Lumen data is not encrypted in Tuturuuu, just as in Lumen today. Anyone who can open the files of your Mac account can read it.",
         "sign_in": "You don’t need an account. Sign-in isn’t ready yet."

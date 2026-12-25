@@ -33,6 +33,8 @@ export type DownloadOption = {
   details?: DownloadDetails;
   // What to know before installing, beside the main button.
   limits?: string[];
+  // For people who use the earlier app with their account.
+  keepEarlier?: { text: string; action: DownloadAction };
   // The app this one replaces. It stays in the details.
   earlier?: { name: string; details: DownloadDetails };
 };

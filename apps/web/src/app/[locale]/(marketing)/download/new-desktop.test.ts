@@ -122,7 +122,7 @@ describe('the switch for the new desktop app', () => {
     expect(earlier?.details.links[0]?.href).toBe(earlierUrl(system));
     expect(earlier?.details.sha256).toBe(oldSum);
     const html = page({ detected: system, architecture: null });
-    expect(html.indexOf(earlierUrl(system))).toBeGreaterThan(
+    expect(html.lastIndexOf(earlierUrl(system))).toBeGreaterThan(
       html.indexOf('<details class="dl-details">')
     );
   });
@@ -176,6 +176,7 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
         copy.new_desktop.limits_title,
         copy.new_desktop.limits.sign_in,
         copy.new_desktop.replaces,
+        copy.new_desktop.keep_earlier,
         copy.new_desktop.intel,
         copy.earlier_app.replace('{platform}', copy.macos.name),
         copy.download_earlier,
@@ -212,6 +213,22 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
     // Said only for an app that takes over the data of Lumen.
     expect(html).not.toContain(copy.new_desktop.limits.lumen_data);
     expect(html).toContain(mac.sha256);
+  });
+
+  it('keeps the earlier app easy to find for people with an account', () => {
+    turnOn('macos');
+    const lead = (html: string) =>
+      html.slice(
+        html.indexOf('<div class="pick" data-platform="macos">'),
+        html.indexOf('<div class="dl-art"')
+      );
+    const html = lead(page(unnamedMac, locale));
+    expect(html).toContain(copy.new_desktop.keep_earlier);
+    expect(html).toContain(earlierUrl('macos'));
+    apps = { ...apps, macos: { ...mac, limits: [] } };
+    const signedIn = lead(page(unnamedMac, locale));
+    expect(signedIn).not.toContain(copy.new_desktop.keep_earlier);
+    expect(signedIn).not.toContain(earlierUrl('macos'));
   });
 
   it('promises sync only while every offered app can sign in', () => {

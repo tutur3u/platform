@@ -208,6 +208,9 @@ export function buildDownloadOptions(
       onMac ? 'new_desktop.apple_silicon' : `${platform}.requirements`,
       { version: item.minimumOs }
     );
+    // An earlier option without details has no package to offer.
+    const keep = action &&
+      details && { ...action, label: t('download_earlier') };
     const limits = [
       ...item.limits.map(limitText),
       // Both Mac apps have the same file name. Safari and Firefox don't say
@@ -215,7 +218,7 @@ export function buildDownloadOptions(
       ...(onMac
         ? [
             t('new_desktop.replaces'),
-            action && details
+            keep
               ? t('new_desktop.intel_earlier', { details: t('details') })
               : t('new_desktop.intel'),
           ]
@@ -233,6 +236,10 @@ export function buildDownloadOptions(
         external: false,
       },
       limits,
+      keepEarlier:
+        keep && item.limits.includes('sign_in')
+          ? { text: t('new_desktop.keep_earlier'), action: keep }
+          : undefined,
       details: {
         version: `${item.app} · ${version}`,
         size,
@@ -243,17 +250,13 @@ export function buildDownloadOptions(
         links: [],
         sha256: item.sha256,
       },
-      // An earlier option without details has no package to offer.
       earlier:
-        action && details
+        keep && details
           ? {
               name: t('earlier_app', { platform: name }),
               details: {
                 ...details,
-                links: [
-                  { ...action, label: t('download_earlier') },
-                  ...details.links,
-                ],
+                links: [keep, ...details.links],
               },
             }
           : undefined,
