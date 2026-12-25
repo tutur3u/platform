@@ -146,7 +146,7 @@ const en: Text = {
     title: 'Your Lumen data is now in Tuturuuu',
     body: lines([
       `Copied and checked: projects ${n(copied.projects, 'en')}, records ${n(copied.records, 'en')}, chats ${n(copied.chats, 'en')}, files ${n(copied.files, 'en')}.`,
-      'To do: enter your AI keys again, and connect programs such as Claude or Codex again. Until then, they still use the old Lumen. Autopilot is paused in every project that you have used in the Lumen app. Lumen in Tuturuuu sends no records by itself to a search model on the internet or on another computer until you start that again in each project, under Settings > Models. Before a model there reads in the background, Lumen in Tuturuuu asks you once more.',
+      'To do: enter your AI keys again, and connect programs such as Claude or Codex again. Until then, they still use the old Lumen. Autopilot is paused in every project that you have used in the Lumen app. Lumen in Tuturuuu sends no records by itself to a search model on the internet or on another computer until you start that again in each project, under Settings > Models. Before a model on the internet or on another computer reads in the background, Lumen in Tuturuuu asks you once more.',
       copied.recordings > 0 &&
         `Voice recordings stay in Lumen: ${n(copied.recordings, 'en')}.`,
       copied.lost > 0 &&
@@ -265,7 +265,7 @@ const vi: Text = {
     title: 'Dữ liệu Lumen của bạn đã có trong Tuturuuu',
     body: lines([
       `Đã sao chép và kiểm tra: ${n(copied.projects, 'vi')} dự án, ${n(copied.records, 'vi')} bản ghi, ${n(copied.chats, 'vi')} cuộc trò chuyện, ${n(copied.files, 'vi')} tệp.`,
-      'Việc cần làm: nhập lại khóa AI, và kết nối lại các chương trình như Claude hoặc Codex. Trước khi bạn làm vậy, chúng vẫn dùng ứng dụng Lumen riêng. Autopilot đang tạm dừng trong mọi dự án mà bạn đã dùng trong ứng dụng Lumen. Lumen trong Tuturuuu không tự gửi bản ghi đến mô hình tìm kiếm trên internet hoặc trên máy tính khác cho đến khi bạn bật lại việc đó trong từng dự án, ở phần Cài đặt > Mô hình. Trước khi một mô hình ở đó đọc dữ liệu trong nền, Lumen trong Tuturuuu sẽ hỏi lại bạn một lần nữa.',
+      'Việc cần làm: nhập lại khóa AI, và kết nối lại các chương trình như Claude hoặc Codex. Trước khi bạn làm vậy, chúng vẫn dùng ứng dụng Lumen riêng. Chế độ Tự động (Autopilot) đang tạm dừng trong mọi dự án mà bạn đã dùng trong ứng dụng Lumen riêng. Nếu mô hình tìm bản ghi liên quan nằm trên internet hoặc trên máy tính khác, Lumen trong Tuturuuu không tự gửi bản ghi đến đó cho đến khi bạn bắt đầu lại việc này trong từng dự án, trong Cài đặt, mục Mô hình. Trước khi một mô hình trên internet hoặc trên máy tính khác đọc bản ghi của bạn trong nền, Lumen trong Tuturuuu sẽ hỏi lại bạn.',
       copied.recordings > 0 &&
         `Bản ghi âm không được sao chép, vẫn nằm trong ứng dụng Lumen riêng: ${n(copied.recordings, 'vi')}.`,
       copied.lost > 0 &&
