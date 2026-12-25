@@ -149,7 +149,7 @@ test(
     assert.equal(existsSync(folder), false);
     await soon();
     const url = decodeURIComponent(contentsOf().url);
-    assert.match(url, /can’t be joined later/);
+    assert.match(url, /won’t be able to copy it here later/);
     assert.match(url, /<button>Start empty anyway<\/button>/);
     again();
     await becomes(lumen, 'open');

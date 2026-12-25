@@ -94,6 +94,7 @@ test('the first page asks how to start, and only once', async (t) => {
   assert.match(page, /<h1>Welcome to Tuturuuu<\/h1><p>Choose how to start\.</);
   assert.match(page, /Tasks and lists.*Your own calendar.*Research lab Lumen/);
   assert.doesNotMatch(page, /<small>|not moved to your account|Export a copy/);
+  assert.match(page, /come with a later update\..*Sign in \(comes later\)/);
   assert.deepEqual(await buttons(), ['sign-in', 'start']);
   assert.equal(existsSync(path), false);
 

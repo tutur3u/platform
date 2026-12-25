@@ -45,6 +45,6 @@ export function welcome(
       ['folder', 'blue', planner ? t.everywhere : t.everywhereElse],
     ],
     t.account,
-    button(['sign-in', signIn, 'main'])
+    button(['sign-in', t.signIn, 'main'])
   )}${without}</div></main></div>`;
 }
