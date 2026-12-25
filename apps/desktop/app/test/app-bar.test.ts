@@ -51,8 +51,7 @@ test('the bar page runs no script and asks for nothing', () => {
 
 test('every app in the bar shows its own symbol', () => {
   const page = decodeURIComponent(barPageUrl(stringsFor('en'), 'en', true));
-  const others = ['apps', 'mail'];
-  const apps = ['lumen', ...BAR_APPS.filter((app) => !others.includes(app))];
+  const apps = ['lumen', ...BAR_APPS.filter((app) => app !== 'apps')];
   const symbols = apps.map((app) => {
     assert.ok(hasLogo(app), app);
     const symbol = appSymbol(app);

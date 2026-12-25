@@ -36,12 +36,8 @@ export type BarItem = BarApp | (typeof OWN_ITEMS)[number];
 export const isBarItem = (value: unknown): value is BarItem =>
   (OWN_ITEMS as readonly unknown[]).includes(value) || isBarApp(value);
 
-/**
- * Places that are no app of their own, and Mail, which has no logo yet: shapes
- * from Lucide 1.61.0 (ISC).
- */
+/** Places that are no app of their own: shapes from Lucide 1.61.0 (ISC). */
 const ICONS = {
-  mail: '<path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7"/><rect x="2" y="4" width="20" height="16" rx="2"/>',
   apps: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
   mac: '<rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 20h20"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
