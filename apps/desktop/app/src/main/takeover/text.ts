@@ -21,6 +21,7 @@ type Text = {
   hasOwn: Words;
   already(date: string): Words;
   late: Words;
+  noDatabase: Words;
   noLumen: Words;
   ok: string;
   done(copied: Copied, aside: Aside): Words;
@@ -100,6 +101,11 @@ const en: Text = {
   late: {
     title: 'Please begin again in Lumen',
     body: 'You asked Lumen to bring your data here, but that was a while ago. Nothing was copied. Open Lumen and click there again.',
+  },
+  // Never that the data is here or in place: this is said because it isn't.
+  noDatabase: {
+    title: 'Nothing was copied from Lumen',
+    body: 'Lumen’s folder in Tuturuuu holds files, but its database is missing or empty. Nothing there was changed. The database is the file “lumen.db” in “Lumen/data”, inside Tuturuuu’s own data folder. If you still have that file, close Tuturuuu and put it back. Your data in the Lumen app stays as it is.',
   },
   noLumen: {
     title: 'No data from the Lumen app was found',
@@ -199,6 +205,10 @@ const vi: Text = {
     title: 'Hãy bắt đầu lại trong Lumen',
     body: 'Bạn đã yêu cầu Lumen chuyển dữ liệu sang đây, nhưng đã khá lâu. Chưa có gì được sao chép. Hãy mở Lumen và nhấn lại ở đó.',
   },
+  noDatabase: {
+    title: 'Chưa có gì được sao chép từ Lumen',
+    body: 'Thư mục của Lumen trong Tuturuuu có tệp, nhưng cơ sở dữ liệu bị thiếu hoặc trống. Chưa có gì ở đó bị thay đổi. Cơ sở dữ liệu là tệp “lumen.db” trong “Lumen/data”, nằm trong thư mục dữ liệu riêng của Tuturuuu. Nếu vẫn còn tệp đó, hãy đóng Tuturuuu rồi đưa tệp về chỗ cũ. Dữ liệu của bạn trong ứng dụng Lumen vẫn được giữ nguyên.',
+  },
   noLumen: {
     title: 'Không tìm thấy dữ liệu của ứng dụng Lumen',
     body: 'Tuturuuu chỉ tìm ở nơi ứng dụng Lumen lưu dữ liệu cho tài khoản của bạn trên máy. Tuturuuu không sao chép được dữ liệu của Lumen mà bạn chạy từ dòng lệnh.',
@@ -266,6 +276,8 @@ export const already = (language: Language, at: number) =>
   );
 export const late = (language: Language) =>
   told(language, textOf(language).late);
+export const noDatabase = (language: Language) =>
+  told(language, textOf(language).noDatabase);
 export const noLumen = (language: Language) =>
   told(language, textOf(language).noLumen);
 export const summary = (language: Language, copied: Copied, aside: Aside) =>

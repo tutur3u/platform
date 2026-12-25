@@ -29,7 +29,15 @@ import {
 import { isUnused } from './databases.ts';
 import { at, isFile } from './files.ts';
 import { answerLumen, findHandover, findLumen, type Made } from './find.ts';
-import { already, hasOwn, late, noLumen, offer, summary } from './text.ts';
+import {
+  already,
+  hasOwn,
+  late,
+  noDatabase,
+  noLumen,
+  offer,
+  summary,
+} from './text.ts';
 import type { Answer, CopyOrder } from './worker.ts';
 
 export type TakeoverHost = {
@@ -78,21 +86,40 @@ const sizeIn = (folder: string, name: string) =>
 const hasDatabase = (folder: string) =>
   isFile(join(folder, 'lumen.db')) && sizeIn(folder, 'lumen.db') > 0;
 /**
- * What this app and the engine put into a folder before it has a database. The
- * session token comes after it, so a token alone says that there was one.
+ * What macOS, this app and the engine put into a folder before it has a
+ * database. The session token and the note of a running engine come after it.
  */
-const BEFORE_IT = [
-  /^\.|^(?:sample-packs|lumen\.pid|desktop\.lock)$/,
-  /^lumen\.(?:db-(?:shm|journal)|instance\.lock(?:\.clear(?:-journal)?)?)$/,
-  /^logs\.db(?:-(?:wal|shm|journal))?$/,
-];
+const BEFORE_IT =
+  /^(?:\.DS_Store|\._.*|\.localized|Icon\r|port|sample-packs|lumen\.db-shm|lumen\.instance\.lock(?:\.clear(?:-journal)?)?)$/;
+/** With content, these belong to a database that is or was there. */
+const EMPTY_AT_FIRST = [...DATABASE, 'lumen.db-journal'];
 /** Anything else in a folder without a database says that it had one. */
 const hasLostDatabase = (folder: string) =>
   !hasDatabase(folder) &&
   namesIn(folder).some(
     (name) =>
-      !BEFORE_IT.some((one) => one.test(name)) &&
-      !(DATABASE.includes(name) && sizeIn(folder, name) === 0)
+      !BEFORE_IT.test(name) &&
+      !(EMPTY_AT_FIRST.includes(name) && sizeIn(folder, name) === 0)
+  );
+/**
+ * Whether Lumen itself says that the database of this folder is lost, and starts
+ * nothing. It goes by these signs since 0.7.1. Without one it begins anew.
+ */
+const saysItIsLost = (folder: string) =>
+  ['session-token', 'key-generations.json'].some((name) =>
+    isThere(join(folder, name))
+  ) ||
+  sizeIn(folder, 'lumen.db-wal') > 0 ||
+  (
+    [
+      ['projects', /^[0-9a-f-]{36}$/],
+      ['raw', /^[0-9a-f]{64}$/],
+      ['backups', /\.db$/],
+      ['uploads', /\.zip$/],
+      ['voice', /\.(?:kept|sound)$/],
+    ] as const
+  ).some(([part, own]) =>
+    namesIn(join(folder, part)).some((name) => own.test(name))
   );
 
 /**
@@ -204,6 +231,11 @@ export class Takeover {
     const from = findLumen(home);
     if (!from) return null;
     const asked = findHandover(home, this.#now());
+    if (this.#isLost) {
+      if (asked) this.#answer(asked.id, null);
+      if (!saysItIsLost(this.#data)) await ask(noDatabase(language));
+      return null;
+    }
     const handover = asked?.id;
     if (asked?.isLate) {
       this.#answer(asked.id, null);
@@ -323,6 +355,7 @@ export class Takeover {
 
   /** The copy that is this app's data now. Null if its data began here. */
   #earlier(): Made | null {
+    if (this.#isLost) return null;
     const note = this.#note();
     if (note?.state !== 'opened' || markIn(this.#data) !== note.id) return null;
     return Number.isSafeInteger(note.at) ? note : null;
@@ -331,6 +364,7 @@ export class Takeover {
   /** Why nothing more can be copied. */
   #isHere(): Question {
     const { language } = this.#host;
+    if (this.#isLost) return noDatabase(language);
     const made = this.#earlier();
     return made ? already(language, made.at) : hasOwn(language);
   }
@@ -351,6 +385,15 @@ export class Takeover {
 
   #write(note: Note): void {
     writeWhole(join(this.#host.folder, NOTE), JSON.stringify(note));
+  }
+
+  /** This app's Lumen was used, and its database is gone. Unclear means no. */
+  get #isLost(): boolean {
+    try {
+      return isThere(this.#data) && hasLostDatabase(this.#data);
+    } catch {
+      return false;
+    }
   }
 
   /** Whether nobody has put anything into this app's Lumen. Unclear means no. */

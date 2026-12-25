@@ -27,6 +27,7 @@ import {
   ID,
   NOW,
   pictureOf,
+  sha,
   valueIn,
 } from './takeover-help.ts';
 
@@ -187,11 +188,6 @@ test(
       mkdirSync(join(data, path, '..'), { recursive: true });
       writeFileSync(join(data, path), 'x');
     };
-    /** Its database is gone, and something else is still there. */
-    const lost = (path: string) => (data: string) => {
-      rmSync(join(data, 'lumen.db'));
-      file(path)(data);
-    };
     const memory = 'CREATE TABLE studio_entries (id TEXT);';
     const adds: Record<string, (data: string) => void> = {
       memory: table(`${memory} INSERT INTO studio_entries VALUES ('one')`),
@@ -208,8 +204,6 @@ test(
       key: file('key-slots.json'),
       dictation: file('voice/one.kept'),
       recording: file(`projects/${ID}/voice/one.sound`),
-      'files without their database': lost('raw/one'),
-      'last saves without their database': lost('lumen.db-wal'),
       'a project without its database': file(`projects/${ID}/raw/one`),
     };
     for (const [name, add] of Object.entries(adds)) {
@@ -246,38 +240,105 @@ test(
   }
 );
 
+/** A first start of Lumen here ended before it had a database. */
+function aFirstStart(t: test.TestContext) {
+  const home = aHome(t);
+  aLumen(home);
+  const all = aTakeover(home);
+  const data = join(all.folder, 'data');
+  const put = (name: string, text: string) => {
+    mkdirSync(join(data, name, '..'), { recursive: true });
+    writeFileSync(join(data, name), text);
+  };
+  writeFileSync(join(all.folder, 'port'), '50000');
+  put(`sample-packs/${'a'.repeat(64)}.zip`, 'zip');
+  put('.DS_Store', 'x');
+  for (const end of ['', '-wal', '-journal']) put(`lumen.db${end}`, '');
+  put('lumen.db-shm', 'x');
+  // Its process is gone.
+  const lock = { pid: 2 ** 30, at: Date.now(), alone: true };
+  put('lumen.instance.lock', JSON.stringify(lock));
+  return { ...all, home, data, put };
+}
+
 test(
   'a first start that ended before its database leaves room',
   onAMac,
   async (t) => {
-    const started = () => {
+    const { run, takeover } = aFirstStart(t);
+    assert.equal(await run(), null);
+    assert.equal(takeover.isPlaced, true);
+  }
+);
+
+test(
+  'a lost database is said, and nothing takes its place',
+  onAMac,
+  async (t) => {
+    /** After the click in Lumen, at a start and asked for in the menu. */
+    const check = async (
+      what: string,
+      { home, data, folder }: { home: string; data: string; folder: string },
+      isSaidByLumen: boolean
+    ) => {
+      const before = pictureOf(data);
+      const result = aNote(home, { id: `${ID.slice(0, -1)}9` });
+      const { run, takeover, asked, orders } = aTakeover(home);
+      assert.equal(await run(), null, what);
+      // Lumen's own page says it then, and one word about it is enough.
+      assert.equal(asked.length, isSaidByLumen ? 0 : 1, what);
+      const { state, records } = answerIn(result);
+      assert.deepEqual({ state, records }, { state: 'failed', records: 0 });
+      assert.equal(await run(), null, what);
+      assert.equal(asked.length, isSaidByLumen ? 0 : 2, what);
+      assert.equal(await takeover.offer(true), false, what);
+      assert.equal(asked.length, isSaidByLumen ? 1 : 3, what);
+      for (const { detail } of asked) {
+        assert.match(detail ?? '', /database is missing or empty/, what);
+        assert.doesNotMatch(detail ?? '', /already|Both stay/, what);
+      }
+      assert.equal(orders.length, 0, what);
+      assert.deepEqual(pictureOf(data), before, what);
+      assert.ok(!readdirSync(folder).some((n) => n.startsWith('data.')), what);
+    };
+    // Lumen writes the first two only once it has a database.
+    for (const [name, isSaidByLumen] of [
+      ['session-token', true],
+      ['key-generations.json', true],
+      ['lumen.db-wal', true],
+      [`raw/${sha('one')}`, true],
+      [`projects/${ID}/raw/one`, true],
+      ['lumen.pid', false],
+      ['lumen.db-journal', false],
+      ['logs.db', false],
+      ['desktop.lock', false],
+      ['.something', false],
+      ['something-new', false],
+    ] as const) {
+      const start = aFirstStart(t);
+      start.put(name, name === 'lumen.pid' ? `{"pid":${2 ** 30}}` : 'x');
+      await check(name, start, isSaidByLumen);
+    }
+    const anApp = () => {
       const home = aHome(t);
       aLumen(home);
       const all = aTakeover(home);
-      const data = join(all.folder, 'data');
-      mkdirSync(join(data, 'sample-packs'), { recursive: true });
-      writeFileSync(join(data, `sample-packs/${'a'.repeat(64)}.zip`), 'zip');
-      for (const name of ['lumen.db', 'lumen.db-wal', 'logs.db'])
-        writeFileSync(join(data, name), '');
-      // Its process is gone.
-      const lock = { pid: 2 ** 30, at: Date.now(), alone: true };
-      writeFileSync(join(data, 'lumen.instance.lock'), JSON.stringify(lock));
-      return { ...all, data };
+      return { ...all, home, data: join(all.folder, 'data') };
     };
-    const first = started();
-    assert.equal(await first.run(), null);
-    assert.equal(first.takeover.isPlaced, true);
-    // Lumen writes the token only once it has a database.
-    for (const name of ['session-token', 'something-new']) {
-      const { run, takeover, asked, orders, data } = started();
-      writeFileSync(join(data, name), 'x');
-      const before = pictureOf(data);
-      assert.equal(await run(), null, name);
-      assert.equal(await takeover.offer(true), false, name);
-      assert.match(asked[0]?.detail ?? '', /already have data/, name);
-      assert.equal(orders.length, 0, name);
-      assert.deepEqual(pictureOf(data), before, name);
-    }
+    // No database at all, but saved keys.
+    const withKeys = anApp();
+    mkdirSync(withKeys.data);
+    for (const name of ['key-slots.json', 'key-generations.json'])
+      writeFileSync(join(withKeys.data, name), '{}');
+    await check('keys', withKeys, true);
+    // A copy from Lumen that lost its database.
+    const copied = anApp();
+    assert.equal(await copied.run(), null);
+    copied.takeover.opened();
+    copied.takeover.told();
+    writeFileSync(join(copied.data, 'session-token'), 'x');
+    rmSync(join(copied.data, 'lumen.db'));
+    await check('copy', copied, true);
   }
 );
 
