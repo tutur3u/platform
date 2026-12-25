@@ -459,9 +459,19 @@ test('an engine that does not start is said', noWindows, async (t) => {
 });
 
 test('a lost database is said as what it is', noWindows, async (t) => {
-  for (const [language, title, inPlace] of [
-    ['en', /database is missing or empty/, /still in place/],
-    ['vi', /Không tìm thấy cơ sở dữ liệu/, /vẫn ở nguyên chỗ cũ/],
+  for (const [language, title, inPlace, copyFirst] of [
+    [
+      'en',
+      /database is missing or empty/,
+      /still in place/,
+      /first copy the whole folder .+ Then move “lumen\.db-wal”/,
+    ],
+    [
+      'vi',
+      /Không tìm thấy cơ sở dữ liệu/,
+      /vẫn ở nguyên chỗ cũ/,
+      /trước hết hãy sao chép cả thư mục .+ hãy chuyển “lumen\.db-wal”/,
+    ],
   ] as const) {
     const { lumen } = aHost(t, {
       language,
@@ -478,6 +488,7 @@ test('a lost database is said as what it is', noWindows, async (t) => {
       said,
       /“~\/Library\/Application Support\/Tuturuuu Desktop\/Lumen\/data”/
     );
+    assert.match(said, copyFirst);
     // Each way to go on has a paragraph of its own.
     assert.equal(said.split('<p>').length - 1, 4);
     await lumen.close();
