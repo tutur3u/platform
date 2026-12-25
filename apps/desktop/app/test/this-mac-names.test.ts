@@ -90,3 +90,13 @@ test('the name of a new list is saved before another list shows', async () => {
   assert.deepEqual(names(), ['Garden']);
   assert.equal(showing(), 'work');
 });
+
+test('Escape leaves the name of a list as it was', async () => {
+  const { field, isNaming, names, root, settle } = await atList('home');
+  root.click(t.rename);
+  field().value = 'Halfway';
+  field().press('Escape');
+  await settle();
+  assert.deepEqual(names(), []);
+  assert.equal(isNaming(), null);
+});

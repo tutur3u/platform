@@ -41,7 +41,7 @@ export class NameField {
       placeholder: t.listName,
       keydown: (event: KeyboardEvent) => {
         if (event.key === 'Escape' && !event.isComposing)
-          return options.done(list?.id ?? 'open');
+          return this.#end(list?.id ?? 'open');
         onEnter(() => void this.#enter())(event);
       },
       ...(list && { blur: () => void this.#enter() }),
@@ -118,6 +118,7 @@ export class NameField {
   }
 
   #end(at: string): void {
+    // A field that goes is left, and must not save what was in it.
     this.#isDone = true;
     this.#options.done(at);
   }
