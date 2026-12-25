@@ -5,6 +5,60 @@
   },
   "lumen": [
     {
+      "version": "0.7.1",
+      "publishedAt": "2026-12-25T10:01:14Z",
+      "notes": {
+        "en": [
+          "If you saved a TAR file with the Mac app before this version, check whether it's empty. Saving one didn't work there: you got an empty file, and if you saved over an older file, that one was lost. It works now, so save it again.",
+          "A project that “Stays on this Mac” now refuses model servers other than Ollama and LM Studio, such as llama.cpp or vLLM, because Lumen can't tell where their model runs. If you use one in such a project, it stops working there with this version. Use a model in Ollama or LM Studio there, or change where this project's AI may run in “Settings → Models”.",
+          "Such a project now uses LM Studio only if LM Studio shows that LM Link is off. Otherwise a linked computer could answer. Without a clear answer, Lumen sends nothing and tells you why.",
+          "Before you quit or update 0.7.0 or earlier, press Save or Cancel in any open save window. Otherwise a file may still be saved, or an older file with the same name replaced. From this version on, a save window that is still open when you close Lumen no longer saves anything by itself.",
+          "“Files and their text” and “Export first” now say where the export stands: that it is being prepared, saved, cancelled or not saved. In a browser, Lumen can only say that the browser is saving it. Check that the file is there before you delete anything.",
+          "In the Mac app, an export takes the place of an older file with the same name only once the new one is complete.",
+          "If Lumen held an answer back after writing a research plan, it could say that nothing was sent, although your question and the records for the plan had already gone out. It no longer says that. The same is repaired for a new chat whose project you set to stay on this Mac while Lumen was answering.",
+          "If the database of a project is missing or empty, Lumen now says so and what you can do, instead of starting a new, empty one. Your other projects open as usual. If it is Lumen's main database, that of your first project, Lumen shows the message and doesn't open until you have followed those steps.",
+          "When LM Studio says that LM Link is on, Lumen says beside the model that a computer you linked can do the work.",
+          "The Web button beside the model looks off as soon as you turn it off.",
+          "Before you put an older copy of Lumen's database back, quit Lumen and copy the whole data folder to another place. If that older copy lists a project as deleted more than 30 days ago, Lumen erases the project's folder for good at the next start, even if you have restored the project since.",
+          "A TAR file can't be larger than about a tenth of your disk, in the Mac app and in browsers such as Chrome and Edge. For a larger one, close Lumen and copy its data folder instead. Settings shows the path under Data. Keep that copy to yourself: it holds everything and may include your keys.",
+          "If you quit Lumen for Mac while it is still copying a large file to another disk, such as a USB stick, it waits up to 60 seconds, or 5 seconds when the Mac shuts down. After that, Lumen can give up the copy without a message. A file with the same name that was already there stays as it was. Wait until the file is there before you quit.",
+          "Saving straight to a USB stick or a network drive hasn't been tried with this version. Check that the file is there and opens before you delete anything.",
+          "In rare cases Lumen can still say \"nothing was sent\" although your question, sometimes with records or an attached file, had already gone out. This can happen when you change a key or the model while Lumen is still looking for matching records with an online model.",
+          "The JSON export under “Settings → Data” can say that it was exported before the file is there. Check the file first.",
+          "Lumen can't tell when another program passes a local address on to another computer, as a tunnel does. We haven't tried the check of LM Link with the real LM Studio yet, nor with a linked computer. If Lumen refuses LM Studio although LM Link is off, use a model in Ollama for that project.",
+          "Other programs running under your Mac account may be able to reach what Lumen can reach there, possibly including your saved keys.",
+          "Adding a very large folder can take several minutes longer when your disk is busy.",
+          "Deleting something for good and adding a picture can take longer than in earlier versions.",
+          "If you don't answer the macOS window that asks for your keychain password, it can stay open. Type your password there, or press Cancel and ask again. If you ask again while it is still open, macOS may ask for the password again.",
+          "On Windows, Lumen may refuse to start while another program is using one of its small files. Starting Lumen again helps."
+        ],
+        "vi": [
+          "Nếu bạn đã lưu tệp TAR bằng ứng dụng Mac trước phiên bản này, hãy kiểm tra xem tệp đó có trống không. Trước đây việc lưu không hoạt động: bạn chỉ nhận được một tệp trống, và nếu lưu đè lên tệp cũ, tệp cũ đó sẽ mất. Nay việc lưu đã hoạt động, vì vậy hãy lưu lại.",
+          "Dự án được đặt là “Chỉ trên máy Mac này” nay từ chối các máy chủ mô hình khác ngoài Ollama và LM Studio, chẳng hạn llama.cpp hoặc vLLM, vì Lumen không biết mô hình của chúng chạy ở đâu. Nếu bạn đang dùng một máy chủ như vậy trong dự án đó, nó sẽ không còn hoạt động ở đó từ phiên bản này. Hãy dùng một mô hình trong Ollama hoặc LM Studio ở đó, hoặc đổi nơi AI của dự án được chạy trong “Cài đặt → Mô hình”.",
+          "Dự án như vậy nay chỉ dùng LM Studio khi LM Studio cho thấy LM Link đã tắt. Nếu không, một máy tính đã liên kết có thể trả lời thay. Khi không có câu trả lời rõ ràng, Lumen không gửi gì và cho bạn biết lý do.",
+          "Trước khi thoát hoặc cập nhật bản 0.7.0 hoặc cũ hơn, hãy bấm Lưu hoặc Hủy trong mọi cửa sổ lưu tệp đang mở. Nếu không, tệp vẫn có thể được lưu, hoặc một tệp cũ cùng tên có thể bị thay thế. Từ phiên bản này, cửa sổ lưu tệp còn mở khi bạn đóng Lumen sẽ không tự lưu gì nữa.",
+          "“Tệp và nội dung của chúng” và “Xuất trước” nay cho biết bản xuất đang ở bước nào: đang chuẩn bị, đã lưu, đã hủy hay chưa lưu được. Trong trình duyệt, Lumen chỉ có thể cho biết trình duyệt đang lưu tệp. Hãy kiểm tra xem tệp đã có ở đó chưa trước khi xóa bất cứ thứ gì.",
+          "Trong ứng dụng Mac, bản xuất chỉ thay thế tệp cũ cùng tên khi tệp mới đã đầy đủ.",
+          "Nếu Lumen dừng câu trả lời sau khi viết kế hoạch nghiên cứu, ứng dụng có thể báo rằng chưa gửi gì, dù câu hỏi và các bản ghi dùng cho kế hoạch đã được gửi đi. Giờ Lumen không còn báo như vậy. Lỗi tương tự cũng đã được sửa cho cuộc trò chuyện mới, khi bạn đặt dự án chỉ ở trên máy Mac này trong lúc Lumen đang trả lời.",
+          "Nếu cơ sở dữ liệu của một dự án bị thiếu hoặc trống, Lumen nay báo cho bạn và hướng dẫn cách xử lý, thay vì tạo một cơ sở dữ liệu mới, trống. Các dự án khác vẫn mở như bình thường. Nếu đó là cơ sở dữ liệu chính của Lumen, tức là của dự án đầu tiên của bạn, Lumen hiện thông báo và sẽ không mở cho đến khi bạn làm theo hướng dẫn đó.",
+          "Khi LM Studio cho biết LM Link đang bật, Lumen cho biết ngay cạnh mô hình rằng máy bạn đã liên kết có thể làm việc này.",
+          "Nút Web cạnh mô hình hiển thị là đã tắt ngay khi bạn tắt.",
+          "Trước khi đặt lại một bản sao cũ của cơ sở dữ liệu Lumen, hãy thoát Lumen và chép toàn bộ thư mục dữ liệu sang nơi khác. Nếu bản sao cũ đó ghi rằng một dự án đã bị xóa hơn 30 ngày trước, Lumen sẽ xóa vĩnh viễn thư mục của dự án đó ở lần khởi động tiếp theo, kể cả khi bạn đã khôi phục dự án sau đó.",
+          "Trong ứng dụng Mac và trong các trình duyệt như Chrome và Edge, tệp TAR không thể lớn hơn khoảng một phần mười ổ đĩa của bạn. Nếu tệp lớn hơn, hãy đóng Lumen rồi sao chép thư mục dữ liệu. Đường dẫn nằm trong Cài đặt, mục Dữ liệu. Hãy giữ bản sao đó cho riêng bạn, vì nó chứa mọi thứ và có thể có cả khóa của bạn.",
+          "Nếu bạn thoát Lumen trên máy Mac khi ứng dụng vẫn đang sao chép một tệp lớn sang ổ đĩa khác, chẳng hạn USB, Lumen sẽ chờ tối đa 60 giây, hoặc 5 giây khi máy Mac tắt. Sau đó, Lumen có thể bỏ dở việc sao chép mà không thông báo. Nếu ở đó đã có tệp cùng tên thì tệp đó vẫn giữ nguyên. Hãy đợi đến khi tệp đã có ở đó rồi mới thoát.",
+          "Chúng tôi chưa thử lưu trực tiếp vào USB hoặc ổ đĩa mạng với phiên bản này. Hãy kiểm tra xem tệp đã có ở đó và mở được chưa trước khi xóa bất cứ thứ gì.",
+          "Trong một số ít trường hợp, Lumen vẫn có thể báo \"chưa gửi gì\" dù câu hỏi của bạn, đôi khi kèm bản ghi hoặc tệp đính kèm, đã được gửi đi. Điều này có thể xảy ra khi bạn đổi khóa hoặc mô hình trong lúc Lumen còn đang tìm bản ghi phù hợp bằng một mô hình trực tuyến.",
+          "Bản xuất JSON trong “Cài đặt → Dữ liệu” có thể báo đã xuất trước khi tệp có ở đó. Hãy kiểm tra tệp trước.",
+          "Lumen không nhận biết được khi một chương trình khác chuyển tiếp địa chỉ trên máy sang máy khác, chẳng hạn qua đường hầm. Chúng tôi chưa thử việc kiểm tra LM Link với LM Studio thật, cũng như với một máy tính đã liên kết. Nếu Lumen từ chối LM Studio dù LM Link đã tắt, hãy dùng một mô hình trong Ollama cho dự án đó.",
+          "Các chương trình khác chạy trong tài khoản Mac của bạn có thể truy cập những gì Lumen truy cập được ở đó, có thể gồm cả khóa đã lưu.",
+          "Khi ổ đĩa đang bận, việc thêm một thư mục rất lớn có thể mất thêm vài phút.",
+          "Việc xóa vĩnh viễn và thêm hình ảnh có thể mất nhiều thời gian hơn so với các phiên bản trước.",
+          "Nếu bạn không trả lời cửa sổ macOS hỏi mật khẩu chuỗi khóa của bạn, cửa sổ đó có thể vẫn mở. Hãy nhập mật khẩu vào cửa sổ đó, hoặc nhấn Hủy rồi hỏi lại. Nếu bạn hỏi lại khi cửa sổ đó vẫn còn mở, macOS có thể lại hỏi mật khẩu.",
+          "Trên Windows, Lumen có thể không khởi động được khi một chương trình khác đang dùng một tệp nhỏ của Lumen. Hãy mở lại Lumen."
+        ]
+      }
+    },
+    {
       "version": "0.6.5",
       "publishedAt": "2026-12-24T11:07:03Z",
       "notes": {
