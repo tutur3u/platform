@@ -7,7 +7,7 @@ type Text = {
   copying: Words;
   cancel: string;
   failures: Record<CopyFailure, Words>;
-  offer: Words;
+  offer: { title: string; what: string; quit: string; plain: string; later: string };
   later: string;
   copy: string;
   hasOwn: Words;
@@ -69,11 +69,11 @@ const en: Text = {
   },
   offer: {
     title: 'Copy your data from Lumen?',
-    body: lines([
-      'Lumen’s data is on this Mac. Tuturuuu can copy your projects, records, chats and files. Quit Lumen first. Your data in Lumen stays as it is, and you can still open it there.',
+    what: 'Tuturuuu can copy your projects, records, chats and files. Your data in Lumen stays as it is, and you can still open it there.',
+    quit: 'Quit Lumen first.',
+    plain:
       'Your Lumen data is not encrypted in Tuturuuu, just as in Lumen today. Anyone who can open the files of your Mac account can read it.',
-      'If you choose “Not now”, you can do this later in the File menu.',
-    ]),
+    later: 'If you choose “Not now”, you can do this later in the File menu.',
   },
   later: 'Not now',
   copy: 'Copy',
@@ -160,11 +160,11 @@ const vi: Text = {
   },
   offer: {
     title: 'Sao chép dữ liệu của bạn từ Lumen?',
-    body: lines([
-      'Trên máy Mac này có dữ liệu của Lumen. Tuturuuu có thể sao chép các dự án, bản ghi, cuộc trò chuyện và tệp của bạn. Hãy thoát Lumen trước. Dữ liệu của bạn trong Lumen vẫn được giữ nguyên, và bạn vẫn mở được ở đó.',
+    what: 'Tuturuuu có thể sao chép các dự án, bản ghi, cuộc trò chuyện và tệp của bạn. Dữ liệu của bạn trong Lumen vẫn được giữ nguyên, và bạn vẫn mở được ở đó.',
+    quit: 'Hãy thoát Lumen trước.',
+    plain:
       'Dữ liệu Lumen của bạn không được mã hóa trong Tuturuuu, giống như trong Lumen hiện nay. Ai mở được các tệp trong tài khoản Mac của bạn đều có thể đọc dữ liệu này.',
-      'Nếu chọn “Để sau”, bạn có thể làm việc này sau trong menu Tệp.',
-    ]),
+    later: 'Nếu chọn “Để sau”, bạn có thể làm việc này sau trong menu Tệp.',
   },
   later: 'Để sau',
   copy: 'Sao chép',
@@ -215,10 +215,18 @@ export const copyingWords = (language: Language) => ({
 export const failureWords = (language: Language, why: CopyFailure): Words =>
   textOf(language).failures[why];
 
-/** The first button always stays. */
-export function offer(language: Language): Question {
+/**
+ * The first button always stays. After a click in Lumen, Lumen quits by itself,
+ * so nobody is asked to do that.
+ */
+export function offer(language: Language, isFromLumen: boolean): Question {
   const { offer: words, later, copy } = textOf(language);
-  return { message: words.title, detail: words.body, buttons: [later, copy] };
+  const first = isFromLumen ? words.what : `${words.what} ${words.quit}`;
+  return {
+    message: words.title,
+    detail: lines([first, words.plain, words.later]),
+    buttons: [later, copy],
+  };
 }
 const told = (language: Language, { title, body }: Words): Question => ({
   message: title,

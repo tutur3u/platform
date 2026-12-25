@@ -106,13 +106,20 @@ export class Takeover {
         if (isAskedFor) await ask(why);
         return false;
       }
-      this.#isWanted = (await ask(offer(language))) === 1;
-      if (this.#isWanted) remove(later);
-      else writeFileSync(later, '', { mode: 0o600 });
+      this.#isWanted = await this.#agrees(false);
       return this.#isWanted;
     } finally {
       this.#isAsking = false;
     }
+  }
+
+  /** Nothing is copied before this yes, also after a click in Lumen. */
+  async #agrees(isFromLumen: boolean): Promise<boolean> {
+    const { later, language, ask } = this.#host;
+    const isYes = (await ask(offer(language, isFromLumen))) === 1;
+    if (isYes) remove(later);
+    else writeFileSync(later, '', { mode: 0o600 });
+    return isYes;
   }
 
   /**
@@ -172,6 +179,10 @@ export class Takeover {
     if (!this.#isFree()) {
       if (handover) this.#answer(handover, this.#earlier());
       await ask(this.#isHere());
+      return null;
+    }
+    if (handover && !(await this.#agrees(true))) {
+      this.#answer(handover, null);
       return null;
     }
     if (signal.aborted) return 'cancelled';

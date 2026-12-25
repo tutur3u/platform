@@ -155,7 +155,7 @@ async function closeLumen(made: Lumen): Promise<boolean> {
 let isBringing = false;
 /**
  * Brings the data of the separate Lumen here: after a click there, at the start
- * of this app, or from the menu. Only the first one needs no question.
+ * of this app, or from the menu. After a click, Lumen's page asks when it opens.
  */
 async function bringLumen(from: 'click' | 'start' | 'menu'): Promise<void> {
   if (isBringing || !lumen || !takeover || lumen.state === 'starting') return;
