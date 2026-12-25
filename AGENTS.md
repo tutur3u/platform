@@ -118,6 +118,10 @@ Use the [agent coordination skill](plugins/tuturuuu/skills/tuturuuu-agent-coordi
 - Run `git status --short` before editing. If dirty or untracked paths exist,
   treat them as user-owned or other-agent-owned until proven otherwise.
 - Ship each verified increment after its required checks. See the [publication contract](plugins/tuturuuu/skills/tuturuuu-agent-coordination/references/program-orchestration.md#completion-and-publication).
+- Desktop Canary work runs in parallel and never queues behind a public release,
+  another feature or a fixed slot. Every Canary build takes each piece that is
+  finished when it starts. See
+  [Canary delivery](plugins/tuturuuu/skills/tuturuuu-agent-coordination/references/program-orchestration.md#canary-delivery).
 - Treat security as a default; Tuturuuu is open source. Follow the
   [security default](plugins/tuturuuu/skills/tuturuuu-agent-coordination/references/security-default.md).
   Open critical/high findings hold a release until verified fixed, evidenced
