@@ -504,7 +504,7 @@ async function bothHaveData() {
   rmSync(result, { force: true });
   const asked = join(handover, 'from-lumen.json');
   const made = new Date().toISOString();
-  const wish = { form: 1, id, lumen: '0.7.3', data: theirs, format: 23, made };
+  const wish = { form: 1, id, lumen: '0.7.2', data: theirs, format: 23, made };
   writeFileSync(asked, JSON.stringify(wish), { mode: 0o600 });
   sayFields('from-lumen', asked);
   started = await Started.open();
