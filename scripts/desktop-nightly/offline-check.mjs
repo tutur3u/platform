@@ -358,6 +358,8 @@ async function firstUse() {
 /** Without a connection. */
 async function secondUse({ list, file }) {
   const started = await Started.open();
+  // The app hears the menu only once it knows whether somebody is signed in.
+  check('home 2', started.shows('^Nothing planned today', 30));
   check('tasks 2', await toTasks(started));
   check('task 2', started.shows(`^${TASK}$`));
   const session = await openLumen(started);
