@@ -1050,6 +1050,31 @@ test(
   }
 );
 
+test('a folder of Lumen that nobody may read stops nothing', async (t) => {
+  const { lumen } = aHost(t);
+  let isAllowed = false;
+  let shown = 0;
+  const takeover = {
+    get isExpected() {
+      if (isAllowed) return true;
+      throw Object.assign(new Error('made up'), { code: 'EACCES' });
+    },
+  } as unknown as Takeover;
+  const bring = createBring({
+    lumen,
+    takeover,
+    refused: async () => null,
+    chosen: () => {},
+    show: () => (shown += 1),
+  });
+  for (const from of ['click', 'start', 'menu'] as const) await bring(from);
+  assert.equal(shown, 0);
+  // The next click counts again.
+  isAllowed = true;
+  await bring('click');
+  assert.equal(shown, 1);
+});
+
 test(
   'a click in Lumen leaves samples open while this app keeps no data',
   onAMac,

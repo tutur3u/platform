@@ -41,6 +41,7 @@ import {
   noDatabase,
   noLumen,
   offer,
+  removing,
   summary,
   unclear,
 } from './text.ts';
@@ -76,6 +77,7 @@ type Note = Made & {
 const NOTE = 'takeover.json';
 /** Earlier data of this app that made room, and copies that never opened. */
 const SET_ASIDE = /^data\.(?:before|aside)-/;
+const NEVER_OPENED = /^data\.aside-/;
 const UNFINISHED = /^data\.new-[0-9a-f-]{36}$/;
 const ID = /^[0-9a-f-]{36}$/;
 /** An engine that was ended with the app needs a moment to be gone. */
@@ -85,17 +87,17 @@ const COPY_ON_WRITE = constants.COPYFILE_FICLONE;
 const FILES = ['raw', 'uploads'];
 
 /**
- * Lumen notes here which keys it still has to take out of the keychain, and
- * does that only from this folder. Anything unclear counts as such a key.
+ * How many keys Lumen still has to take out of the keychain. It does that only
+ * from this folder, and notes them here. Null: the note is unclear.
  */
-function hasKeyToRemove(folder: string): boolean {
+function keysToRemove(folder: string): number | null {
   const path = join(folder, 'key-removals.json');
-  if (!isThere(path)) return false;
+  if (!isThere(path)) return 0;
   try {
     const { removals } = JSON.parse(readFileSync(path, 'utf8'));
-    return !Array.isArray(removals) || removals.length > 0;
+    return Array.isArray(removals) ? removals.length : null;
   } catch {
-    return true;
+    return null;
   }
 }
 
@@ -105,7 +107,7 @@ function hasKeyToRemove(folder: string): boolean {
  */
 const hasFilesOrKeys = (folder: string) =>
   isThere(join(folder, 'secrets.json')) ||
-  hasKeyToRemove(folder) ||
+  keysToRemove(folder) === null ||
   FILES.some((part) =>
     namesIn(join(folder, part)).some((name) => !name.startsWith('.'))
   ) ||
@@ -188,8 +190,11 @@ export class Takeover {
     this.#now = host.now ?? Date.now;
   }
 
-  /** Why the last look at this app's Lumen could not tell. */
-  #unclear: 'busy' | 'full' | 'unread' | null = null;
+  /**
+   * Why the last look at this app's Lumen could not tell. `removing`: it holds
+   * nothing of a person, but still has to take a key out of the keychain.
+   */
+  #unclear: 'busy' | 'full' | 'unread' | 'removing' | null = null;
 
   get isPlaced(): boolean {
     return this.#placed !== null;
@@ -205,7 +210,11 @@ export class Takeover {
       if (this.#placed || findLumen(this.#host.home) === null) return false;
       if (this.#isLost !== false) return false;
       if (!hasDatabase(this.#data)) return true;
-      return this.#earlier() === null && this.#isFree();
+      if (this.#earlier() !== null) return false;
+      if (this.#isFree() || this.#unclear === 'removing') return true;
+      // After a copy that never opened, what was here before is back, and may
+      // well be unused. Without one, it can be the work of a person.
+      return this.#unclear !== null && this.#hasNeverOpened();
     } catch {
       // Rather say it once too often than begin empty without a word.
       return true;
@@ -445,6 +454,9 @@ export class Takeover {
     }
   }
 
+  #hasNeverOpened = () =>
+    namesIn(this.#host.folder).some((name) => NEVER_OPENED.test(name));
+
   /** A copy has its place, but nobody has seen it open. */
   get #isUnsettled(): boolean {
     return this.#note()?.state === 'placed';
@@ -486,6 +498,7 @@ export class Takeover {
     if (isLost) return noDatabase(language);
     const made = this.#earlier();
     if (made) return already(language, made.at);
+    if (this.#unclear === 'removing') return removing(language);
     return this.#unclear ? unclear(language, this.#unclear) : hasOwn(language);
   }
 
@@ -535,7 +548,7 @@ export class Takeover {
       if (folders.some(hasLostDatabase)) return false;
       if (folders.some(hasLinkedDatabase)) return false;
       mkdirSync(look, { mode: 0o700 });
-      return folders.filter(hasDatabase).every((folder, number) => {
+      const isEmpty = folders.filter(hasDatabase).every((folder, number) => {
         const place = join(look, String(number));
         mkdirSync(place, { mode: 0o700 });
         // This happens at every start, so a large one takes no time or space.
@@ -544,6 +557,10 @@ export class Takeover {
             copyFileSync(join(folder, name), join(place, name), COPY_ON_WRITE);
         return isUnused(join(place, 'lumen.db'));
       });
+      if (!isEmpty || folders.every((folder) => keysToRemove(folder) === 0))
+        return isEmpty;
+      this.#unclear = 'removing';
+      return false;
     } catch (error) {
       this.#unclear = failureOf(error).why === 'full' ? 'full' : 'unread';
       return false;

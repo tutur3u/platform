@@ -460,6 +460,9 @@ async function bothHaveData() {
   renameSync(data, join(folder, 'copied'));
   rmSync(note);
   let started = await Started.open();
+  // Without any data here, the app asks first.
+  const isAsked = started.shows(SAYS.question, 60);
+  check('both 0', isAsked && started.press('^Not now$'));
   let session = await openHere(started);
   const key = await enterKey(session, 'Third');
   check('both 4', key.status < 300, `${key.status}`);
@@ -615,6 +618,13 @@ async function alone() {
   if (!empty) throw new Error('The empty Lumen does not answer');
   const chosen = await choose(empty, CHOICES[1]);
   check('choice 1', chosen.status < 300, `${chosen.status}`);
+  // A key that is gone again leaves nothing behind that stops the copy.
+  const gone = await enterKey(empty, 'Gone');
+  const slot = `keys/openai/slots/${gone.value?.id}`;
+  check('gone 1', (await hasKey(empty)) && keysThere().includes('\n'));
+  const ended = await call(empty, 'DELETE', slot);
+  check('gone 2', ended.status < 300, `${ended.status}`);
+  check('gone 3', !(await hasKey(empty)) && keysThere() === account);
   // Nobody has put data into it with a key either.
   const first = await enterKey(empty, 'First');
   check('key 1', first.status < 300, `${first.status}`);
@@ -634,7 +644,7 @@ async function alone() {
   check('choice 4', isInBrowser(CHOICES[1]));
 
   // The app ends when the copy has its place: the folder with the key is back.
-  let own = tracesOf(data);
+  let mine = tracesOf(data);
   started = await Started.open();
   check('key 4', started.menu('File', 'Copy data from Lumen…'));
   check('key 5', started.agrees());
@@ -644,7 +654,7 @@ async function alone() {
   await until(15, () => processesOf(app).length === 0);
   started = await Started.open();
   check('key 8', started.shows(SAYS.question, 60));
-  check('key 9', tracesOf(data) === own && !existsSync(note));
+  check('key 9', tracesOf(data) === mine && !existsSync(note));
   check('key 10', started.press('^Not now$'));
   check('key 11', started.menu('Go', 'Lumen'));
   check('left 6', started.shows(SAYS.left, 60));
@@ -653,7 +663,7 @@ async function alone() {
   if (!back) throw new Error('The Lumen with the key does not open');
   check('key 12', (await hasKey(back)) && (await readsKey(back)));
   await started.quit();
-  own = tracesOf(data);
+  mine = tracesOf(data);
   started = await Started.open();
   check('unused 4', started.menu('File', 'Copy data from Lumen…'));
   check('unused 5', started.agrees());
@@ -661,7 +671,7 @@ async function alone() {
   check('copy 10', tracesOf(theirs) === before);
   const earlier = readdirSync(ours).filter((n) => n.startsWith('data.before-'));
   check('copy 11', earlier.length === 1);
-  check('key 13', tracesOf(join(ours, earlier[0] ?? '')) === own);
+  check('key 13', tracesOf(join(ours, earlier[0] ?? '')) === mine);
 
   // Something new here stays here, and nobody asks again.
   const session = await until(30, () => sessionIn(data));

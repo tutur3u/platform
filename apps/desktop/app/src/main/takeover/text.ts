@@ -28,6 +28,7 @@ type Text = {
   later: string;
   copy: string;
   hasOwn: Words;
+  removing: Words;
   already(date: string): Words;
   late: Words;
   lost: Lost;
@@ -110,7 +111,11 @@ const en: Text = {
   copy: 'Copy',
   hasOwn: {
     title: 'Nothing was copied from Lumen',
-    body: 'Lumen in Tuturuuu already has data, or Tuturuuu can’t be sure that it’s empty. So nothing was copied or changed, because the two can’t be joined. Your data in the Lumen app stays complete, and you can go on using it there. We plan to let a later version of Tuturuuu bring it over.',
+    body: 'Lumen in Tuturuuu already has data, or Tuturuuu can’t be sure that it’s empty. Nothing was copied or changed, because Tuturuuu can’t join it with your data from the separate Lumen app. Your data in the Lumen app stays complete, and you can go on using it there. We plan to let a later version of Tuturuuu bring it over.',
+  },
+  removing: {
+    title: 'An AI key is still being removed',
+    body: 'Lumen in Tuturuuu hasn’t finished removing an AI key from your Mac’s keychain. So nothing was copied or changed. Open Lumen in Tuturuuu and remove that key there once more. Then choose “Copy data from Lumen…” in the File menu again.',
   },
   already: (date) => ({
     title: `Your data from ${date} is already here`,
@@ -218,7 +223,7 @@ const vi: Text = {
     quit: 'Hãy thoát ứng dụng Lumen trước.',
     plain:
       'Dữ liệu Lumen của bạn không được mã hóa trong Tuturuuu, giống như trong Lumen hiện nay. Ai mở được các tệp trong tài khoản Mac của bạn đều có thể đọc dữ liệu này.',
-    keys: 'Khóa AI không được sao chép. Sau khi sao chép, bạn cần nhập lại khóa, kể cả những khóa bạn đã nhập cho Lumen trong Tuturuuu. Những khóa đó vẫn nằm trong chuỗi khóa của máy Mac, nhưng không còn được dùng nữa.',
+    keys: 'Khóa AI không được sao chép. Sau khi sao chép, bạn cần nhập lại khóa, kể cả những khóa bạn đã nhập cho Lumen trong Tuturuuu. Những khóa đã nhập trước đó trong Tuturuuu vẫn nằm trong chuỗi khóa của máy Mac, nhưng không còn được dùng nữa.',
     later:
       'Nếu chọn “Để sau”, bạn có thể làm việc này sau trong menu Tệp, nhưng chỉ khi Lumen trong Tuturuuu còn trống.',
   },
@@ -226,7 +231,11 @@ const vi: Text = {
   copy: 'Sao chép',
   hasOwn: {
     title: 'Không có gì được sao chép từ ứng dụng Lumen',
-    body: 'Lumen trong Tuturuuu đã có dữ liệu, hoặc Tuturuuu không thể chắc chắn rằng ở đó còn trống. Vì không thể gộp hai phần này nên không có gì được sao chép hay thay đổi. Dữ liệu của bạn trong ứng dụng Lumen riêng vẫn đầy đủ, và bạn có thể tiếp tục dùng ở đó. Chúng tôi dự định để một phiên bản sau của Tuturuuu đưa dữ liệu đó sang đây.',
+    body: 'Lumen trong Tuturuuu đã có dữ liệu, hoặc Tuturuuu không thể chắc chắn rằng Lumen trong Tuturuuu còn trống. Vì không thể gộp dữ liệu này với dữ liệu trong ứng dụng Lumen riêng nên không có gì được sao chép hay thay đổi. Dữ liệu của bạn trong ứng dụng Lumen riêng vẫn đầy đủ, và bạn có thể tiếp tục dùng ở đó. Chúng tôi dự định để một phiên bản sau của Tuturuuu đưa dữ liệu đó sang đây.',
+  },
+  removing: {
+    title: 'Một khóa AI vẫn chưa được xóa xong',
+    body: 'Lumen trong Tuturuuu chưa xóa xong một khóa AI khỏi chuỗi khóa của máy Mac. Vì vậy không có gì được sao chép hay thay đổi. Hãy mở Lumen trong Tuturuuu và xóa khóa đó một lần nữa. Sau đó chọn lại “Sao chép dữ liệu từ Lumen…” trong menu Tệp.',
   },
   already: (date) => ({
     title: `Dữ liệu của bạn từ ngày ${date} đã có ở đây`,
@@ -310,6 +319,8 @@ const told = (language: Language, { title, body }: Words): Question => ({
 });
 export const hasOwn = (language: Language) =>
   told(language, textOf(language).hasOwn);
+export const removing = (language: Language) =>
+  told(language, textOf(language).removing);
 export const already = (language: Language, at: number) =>
   told(language, textOf(language).already(day(new Date(at), language)));
 export const late = (language: Language) =>

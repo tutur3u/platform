@@ -31,10 +31,11 @@ export function createBring(host: BringHost) {
 
   return async (from: 'click' | 'start' | 'menu'): Promise<void> => {
     if (isBringing || isStarting()) return;
-    const { isExpected } = takeover;
-    if (!isExpected && from === 'click') return;
     isBringing = true;
     try {
+      // This looks at Lumen's folder, which may not be readable.
+      const { isExpected } = takeover;
+      if (!isExpected && from === 'click') return;
       // A page that says why Lumen is not open has to come back as well.
       const wasThere = lumen.state === 'open' || lumen.state === 'failed';
       // Lumen's own page says what is wrong, but only to somebody who asked. A

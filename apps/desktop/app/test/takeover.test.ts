@@ -280,11 +280,6 @@ test(
         "INSERT OR REPLACE INTO meta VALUES ('setting.mind.running', 'false')"
       ),
       'a key in a file': file('secrets.json'),
-      'a key that Lumen still has to remove': (data) =>
-        writeFileSync(
-          join(data, 'key-removals.json'),
-          JSON.stringify({ removals: [{ name: 'made up' }] })
-        ),
       'an unclear note of such keys': file('key-removals.json'),
       'notes that Lumen has cleared away': table(
         'CREATE TABLE audit_checkpoints (id INTEGER); INSERT INTO audit_checkpoints VALUES (1)'
@@ -401,6 +396,67 @@ test('it says so when nobody can tell what is here', onAMac, async (t) => {
     assert.deepEqual(pictureOf(data), before, name);
   }
 });
+
+test(
+  'a key that Lumen still has to remove is named, and stays',
+  onAMac,
+  async (t) => {
+    for (const records of [[], ['Mine']]) {
+      const home = aHome(t);
+      aLumen(home);
+      const { takeover, run, folder, asked, orders } = aTakeover(home);
+      const data = join(folder, 'data');
+      aDatabase(data, { records }).close();
+      const note = join(data, 'key-removals.json');
+      const removals = [{ name: 'made up' }];
+      writeFileSync(note, JSON.stringify({ removals }));
+      const before = pictureOf(data);
+      const isEmpty = records.length === 0;
+      assert.equal(await run(), null);
+      assert.equal(asked.length, 0);
+      // Whoever only had that key is told before Lumen opens empty.
+      assert.equal(takeover.isLeft, isEmpty);
+      assert.equal(await takeover.offer(true), false);
+      assert.match(
+        asked[0]?.message ?? '',
+        isEmpty ? /key is still being removed/ : /Nothing was copied/
+      );
+      assert.equal(orders.length, 0);
+      assert.deepEqual(pictureOf(data), before);
+      writeFileSync(note, JSON.stringify({ removals: [] }));
+      assert.equal(await takeover.offer(true), isEmpty);
+    }
+  }
+);
+
+test(
+  'after a copy that never opened, an unclear Lumen is not opened silently',
+  onAMac,
+  async (t) => {
+    const home = aHome(t);
+    aLumen(home);
+    const first = aTakeover(home);
+    const { folder } = first;
+    const data = join(folder, 'data');
+    aDatabase(data, { records: [] }).close();
+    assert.equal(await first.run(), null);
+    assert.equal(first.takeover.isPlaced, true);
+    // The next start can't look at what was here before.
+    const names = readdirSync(folder);
+    const before = names.find((name) => name.startsWith('data.before-'));
+    writeFileSync(join(folder, before ?? '', 'lumen.db'), 'no database');
+    const { takeover, run, asked } = aTakeover(home);
+    assert.equal(await run(), null);
+    assert.equal(asked.length, 0);
+    assert.equal(readFileSync(join(data, 'lumen.db'), 'utf8'), 'no database');
+    assert.equal(takeover.isLeft, true);
+    // Without such a copy, it may be the work of a person.
+    const aside = readdirSync(folder).filter(isAside);
+    assert.equal(aside.length, 1);
+    rmSync(join(folder, aside[0] ?? ''), { recursive: true });
+    assert.equal(takeover.isLeft, false);
+  }
+);
 
 /** A first start of Lumen here ended before it had a database. */
 function aFirstStart(t: test.TestContext) {
