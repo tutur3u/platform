@@ -7671,7 +7671,7 @@
       "mac_note": "Apple silicon, macOS 13 or later.",
       "preview": "Research preview",
       "tar_link": "See what to do",
-      "tar_note": "Please don’t save TAR files in the Mac app for now. You get an empty file."
+      "tar_note": "If you saved a TAR file with Lumen’s Mac app before version 0.7.1, check whether it’s empty. Update Lumen before you save one again, then check the new file too."
     },
     "macos": {
       "installation": "Works on Macs with Apple silicon or Intel. Open the .dmg and drag Tuturuuu into Applications.",

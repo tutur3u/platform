@@ -7671,7 +7671,7 @@
       "mac_note": "Apple silicon, macOS 13 trở lên.",
       "preview": "Bản nghiên cứu thử nghiệm",
       "tar_link": "Xem việc cần làm",
-      "tar_note": "Tạm thời đừng lưu tệp TAR trong ứng dụng cho máy Mac. Bạn sẽ nhận được một tệp trống."
+      "tar_note": "Nếu bạn đã lưu tệp TAR bằng ứng dụng Lumen cho máy Mac trước bản 0.7.1, hãy kiểm tra xem tệp đó có trống không. Hãy cập nhật Lumen trước khi lưu lại, rồi kiểm tra cả tệp mới."
     },
     "macos": {
       "installation": "Dùng được trên máy Mac có Apple silicon hoặc Intel. Mở tệp .dmg rồi kéo Tuturuuu vào thư mục Ứng dụng.",
