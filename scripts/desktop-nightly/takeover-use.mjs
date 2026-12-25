@@ -75,6 +75,7 @@ export const SAYS = {
   removing: '^An AI key is still being removed$',
   left: '^Your data from the Lumen app isn.t here yet$',
   cannot: 'This version of Tuturuuu can.t copy it',
+  start: '^Start on this Mac$',
 };
 export const COPY_ITEM = ['File', 'Copy data from Lumen…'];
 
@@ -187,6 +188,12 @@ function sumOf(path) {
   closeSync(file);
   return hash.digest('hex');
 }
+
+/** Every file below a folder with its size and checksum. */
+export const sumsOf = (root) =>
+  filesIn(root)
+    .map((path) => [path, lstatSync(path).size, sumOf(path)].join())
+    .join('\n');
 
 /** Looks at a copy, because a look can change a database. */
 export function read(database, work) {

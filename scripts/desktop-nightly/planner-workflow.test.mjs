@@ -134,7 +134,11 @@ test('the app without the copy is checked by hand, read-only and without credent
     '    runs-on: macos-latest',
   ]);
   assert.match(check, /github\.repository == 'tutur3u\/platform'/u);
-  assert.match(check, /github\.ref == 'refs\/heads\/main'/u);
+  // This check is only on its own branch.
+  assert.match(
+    check,
+    /github\.ref == 'refs\/heads\/iris\/desktop-first-start-104-20261226'/u
+  );
   assert.match(check, /persist-credentials: false/u);
   // What a person types never becomes a part of a command, and nothing is kept.
   for (const [command] of check.matchAll(/^ +run: .+\n(?: {10}.*\n)*/gmu))
@@ -142,12 +146,10 @@ test('the app without the copy is checked by hand, read-only and without credent
   assert.doesNotMatch(check, /upload-artifact|\bgh /u);
   for (const [, reference] of check.matchAll(/uses: (\S+)/gu))
     assert.match(reference, /^actions\/[\w-]+@[0-9a-f]{40}$/u);
-  // Both zips are the allowed ones before anything of them runs.
-  const sums = ['earlier "$EARLIER_SHA256"', 'expected "$EXPECTED_SHA256"'];
-  for (const sum of sums) {
-    const place = check.indexOf(`unpack ${sum}`);
-    assert.ok(place > 0 && place < check.indexOf('takeover-check.mjs over'));
-  }
+  // The zip is the allowed one before anything of it runs.
+  const sum = check.indexOf('echo "$EXPECTED_SHA256  expected/');
+  assert.ok(sum > 0 && sum < check.indexOf('ditto -x -k'));
+  assert.ok(sum < check.indexOf('takeover-check.mjs first'));
   // The log is public: names of checks, numbers and fixed words.
   const files = ['takeover-use.mjs', 'takeover-check.mjs'].map((name) =>
     read(`scripts/desktop-nightly/${name}`)

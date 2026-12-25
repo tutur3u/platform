@@ -1,5 +1,6 @@
 // Usage: takeover-check.mjs alone|stop|finish APP LUMEN_FOLDER NEW_FOLDER
-// or: takeover-check.mjs over APP LUMEN_FOLDER NEW_FOLDER EARLIER_APP, on a
+// or: takeover-check.mjs over APP LUMEN_FOLDER NEW_FOLDER EARLIER_APP
+// or: takeover-check.mjs first APP LUMEN_FOLDER NEW_FOLDER, on a
 // hosted Mac only. Copies the data of a separate Lumen into the signed app, as
 // a person does. Every entry is made up.
 // "alone" does all of it on a Mac without Lumen: it makes the data, says "Not
@@ -15,6 +16,9 @@
 // EARLIER_APP, which could, in each state that one leaves behind: never copied,
 // ended during a copy, a copy that nobody has seen, one that was set aside, and
 // one that is in use. It is copied there, so this is no test of the updater.
+// "first" is the very first start of an APP that copies nothing, on a Mac that
+// has a separate Lumen with data and never had Tuturuuu. An app that copies
+// fails it at "first 3 (it asks about copying)", where it ends, and nowhere else.
 // The log is public: it gets the short name of each check, PASS or FAIL, and
 // for some a number or a fixed word. NEW_FOLDER keeps nothing worth uploading.
 import { randomUUID } from 'node:crypto';
@@ -89,6 +93,7 @@ import {
   Started,
   stopHalfway,
   stopUnseen,
+  sumsOf,
   support,
   theirs,
   tracesOf,
@@ -618,6 +623,67 @@ async function over() {
   check('back 2', !isAsking());
 }
 
+/** The app has never been on this Mac, and the separate Lumen has data. */
+async function first() {
+  const own = join(support, DATA_NAME);
+  const isNew = () => !existsSync(own);
+  if (existsSync(old) || !isNew()) throw new Error('This Mac has data already');
+  await assertSignatures(app, TEAM);
+  const version = `${readInfo(app).CFBundleShortVersionString}`;
+  check('first 1', /^\d+\.\d+\.\d+$/u.test(version), version);
+  newKeychain();
+  const { list, code } = await inLumen(addRecord);
+  check('data 1', list !== null, code);
+  mkdirSync(join(theirs, 'uploads'), { recursive: true });
+  writeFileSync(join(theirs, 'uploads/small.zip'), 'made up');
+  check('data 2', filesOf(theirs) !== '');
+  const [before, sums] = [tracesOf(old), sumsOf(old)];
+  check('first 2', isNew());
+
+  const started = await Started.open();
+  // An app that copies asks within this time, before anybody presses anything.
+  const isAsked = started.shows(SAYS.question, 60);
+  const asked = isAsked ? 'it asks about copying' : 'no question';
+  check('first 3', !isAsked, asked);
+  if (isAsked) {
+    // Answered as in "alone", because nobody has quit it with a question open.
+    check('asked 1', started.press('^Not now$'));
+    check('asked 2', started.press(SAYS.start));
+    return started.quit();
+  }
+  // Without its page, the missing question would show nothing.
+  check('first 4', started.shows(SAYS.start, 60));
+  check('first 5', started.press(SAYS.start));
+  const hasItem = started.item(...COPY_ITEM);
+  check('first 6', !hasItem, hasItem ? 'the menu can copy' : 'no menu entry');
+
+  check('first 7', started.menu('Go', 'Lumen'));
+  check('first 8', started.shows(SAYS.left, 60));
+  const isSaid = started.shows(SAYS.cannot);
+  check('first 9', isSaid, isSaid ? 'it cannot copy' : 'not said');
+  // Nothing has begun before the click, not even an empty Lumen.
+  await sleep(5_000);
+  const isEmpty = !existsSync(join(data, 'lumen.db'));
+  check('first 10', isEmpty && halves().length === 0);
+  check('first 11', started.press('^Open Lumen here anyway$'));
+  const session = await until(120, () => sessionIn(data));
+  if (!session) throw new Error('The empty Lumen does not start');
+  check('first 12', started.shows(SAYS.lumen, 60));
+  await started.quit();
+  // Records, files and chats of every project. A new Lumen has one project.
+  const made = JSON.parse(entriesOf(data)).map(([, parts]) =>
+    parts.slice(0, 3).flat()
+  );
+  const count = made.flat().length;
+  check('first 13', made.length > 0 && count === 0, `${count} entries`);
+  check('first 14', !existsSync(note) && halves().length === 0);
+  // Names, sizes, times and checksums of the whole folder of the other app.
+  check('first 15', tracesOf(old) === before);
+  check('first 16', sumsOf(old) === sums);
+  check('first 17', await inLumen((there) => hasRecord(there, list)));
+  check('first 18', !isAsking());
+}
+
 async function main() {
   mkdirSync(folder);
   const source = join(import.meta.dirname, 'hands.swift');
@@ -628,6 +694,7 @@ async function main() {
   if (part === 'alone') await alone();
   else if (part === 'stop' || part === 'finish') await afterClick();
   else if (part === 'over') await over();
+  else if (part === 'first') await first();
   else throw new Error('Unknown part');
   check('app 1', works('codesign', '--verify', '--deep', '--strict', app));
 }
