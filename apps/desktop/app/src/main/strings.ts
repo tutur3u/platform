@@ -29,9 +29,9 @@ const en = {
   screenSharingTitle: 'Screen sharing isn’t available in this version',
   screenSharingBody:
     'To share your screen, join this meeting in your web browser. Camera and microphone work here.',
-  browserSignInTitle: 'Sign in with your email here',
+  browserSignInTitle: 'This sign-in doesn’t work yet',
   browserSignInBody:
-    'Google and other browser sign-ins can’t return to this app yet. Use your email and password instead.',
+    'Google and other browser sign-ins can’t return to this app yet. Sign-in comes with a later update.',
   updateTitle: 'A new version is ready',
   updateBody:
     'Tuturuuu couldn’t install it by itself. Download it from our website and replace this app with it. Your data stays.',
@@ -77,9 +77,9 @@ const vi: Strings = {
   screenSharingTitle: 'Phiên bản này chưa hỗ trợ chia sẻ màn hình',
   screenSharingBody:
     'Để chia sẻ màn hình, hãy tham gia cuộc họp bằng trình duyệt web. Camera và micrô vẫn dùng được ở đây.',
-  browserSignInTitle: 'Hãy đăng nhập bằng email tại đây',
+  browserSignInTitle: 'Cách đăng nhập này chưa dùng được',
   browserSignInBody:
-    'Đăng nhập bằng Google hoặc qua trình duyệt chưa thể quay lại ứng dụng này. Hãy dùng email và mật khẩu của bạn.',
+    'Đăng nhập bằng Google hoặc qua trình duyệt chưa thể quay lại ứng dụng này. Tính năng đăng nhập sẽ có trong một bản cập nhật sau.',
   updateTitle: 'Đã có phiên bản mới',
   updateBody:
     'Tuturuuu chưa thể tự cài đặt phiên bản này. Hãy tải về từ trang web của chúng tôi và thay thế ứng dụng này. Dữ liệu của bạn vẫn được giữ nguyên.',

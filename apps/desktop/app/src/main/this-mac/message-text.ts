@@ -173,7 +173,7 @@ const en = {
     apps: 'See every Tuturuuu app.',
   } as Record<string, string>,
   signInStays:
-    '*What is on this Mac stays on this Mac after you sign in.* Your tasks and events are not sent to your account.',
+    'Sign-in and team data come with a later update. You can use Tasks, Calendar and Lumen without an account. *What is on this Mac stays on this Mac after you sign in.* Your tasks and events are not sent to your account.',
   signInOther: 'Tuturuuu',
   signInGoOn: 'Continue to sign-in',
 
@@ -417,7 +417,7 @@ const vi: MessageText = {
     apps: 'Xem mọi ứng dụng của Tuturuuu.',
   },
   signInStays:
-    '*Dữ liệu trên máy Mac này vẫn ở lại trên máy sau khi bạn đăng nhập.* Công việc và sự kiện của bạn không được gửi vào tài khoản.',
+    'Đăng nhập và dữ liệu nhóm sẽ có trong một bản cập nhật sau. Bạn có thể dùng Công việc, Lịch và Lumen mà không cần tài khoản. *Dữ liệu trên máy Mac này vẫn ở lại trên máy sau khi bạn đăng nhập.* Công việc và sự kiện của bạn không được gửi vào tài khoản.',
   signInOther: 'Tuturuuu',
   signInGoOn: 'Tiếp tục đăng nhập',
 

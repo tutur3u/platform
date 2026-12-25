@@ -110,7 +110,7 @@ const en = {
   failOtherText:
     'Your text is still here. Try again. If that does not help, copy it and restart Tuturuuu.',
   noteFirst:
-    'Sign in to use Chat, Mail, Meet and Mira. What is on this Mac stays on this Mac after you sign in. Anyone who uses your macOS account can see it.',
+    'Sign-in and team data come with a later update. You can use Tasks, Calendar and Lumen without an account. What is on this Mac stays on this Mac after you sign in. Anyone who uses your macOS account can see it.',
   noteHere:
     'Only on this Mac. Anyone who uses your macOS account can see it, and so can harmful software there. Export a copy to be safe: *File › Export a copy* in the menu bar.',
   noteStays:
@@ -248,7 +248,7 @@ const vi: Text = {
   failOtherText:
     'Nội dung của bạn vẫn còn ở đây. Hãy thử lại. Nếu vẫn không được, hãy sao chép và khởi động lại Tuturuuu.',
   noteFirst:
-    'Hãy đăng nhập để dùng Trò chuyện, Thư, Cuộc họp và Mira. Dữ liệu trên máy Mac này vẫn ở lại trên máy sau khi bạn đăng nhập. Ai dùng chung tài khoản macOS này đều xem được.',
+    'Đăng nhập và dữ liệu nhóm sẽ có trong một bản cập nhật sau. Bạn có thể dùng Công việc, Lịch và Lumen mà không cần tài khoản. Dữ liệu trên máy Mac này vẫn ở lại trên máy sau khi bạn đăng nhập. Ai dùng chung tài khoản macOS này đều xem được.',
   noteHere:
     'Chỉ có trên máy Mac này. Ai dùng chung tài khoản macOS này đều xem được, và phần mềm độc hại ở đó cũng vậy. Hãy xuất một bản sao để an toàn: *Tệp › Xuất bản sao* trên thanh menu.',
   noteStays:
