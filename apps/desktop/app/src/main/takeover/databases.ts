@@ -206,17 +206,31 @@ function sameRows(
   }
 }
 
-/** What only a person puts in. Lists of Lumen's own are in every new folder. */
+/** What only a person puts in. Memories and skills are `studio_entries`. */
 const OF_A_PERSON = [
   ...['records', 'chat_threads', 'chat_turns', 'studio_chats'],
-  ...['mind_sources', 'raw_inputs'],
+  ...['studio_entries', 'mind_sources', 'raw_inputs'],
 ];
+/** Lumen's own lists are in every new folder, with 0 as their time. */
+const OWN_LIST = 'WHERE updated_at > 0';
+/**
+ * Lumen notes every change that a person makes, also to settings and keys. Its
+ * page sends looks and layouts by itself, so these say nothing.
+ */
+const BY_A_PERSON =
+  "WHERE actor <> 'system' AND action <> 'PATCH /api/preferences'";
 
 /** Whether a database holds nothing of a person. The path names a copy of it. */
 export function isUnused(path: string): boolean {
   const db = new Database(path, { fileMustExist: true });
   try {
-    return OF_A_PERSON.every((table) => count(db, table) === 0);
+    return (
+      OF_A_PERSON.every((table) => count(db, table) === 0) &&
+      // The first project is there from the start.
+      count(db, 'local_projects') <= 1 &&
+      count(db, 'collections', OWN_LIST) === 0 &&
+      count(db, 'audit_events', BY_A_PERSON) === 0
+    );
   } finally {
     db.close();
   }

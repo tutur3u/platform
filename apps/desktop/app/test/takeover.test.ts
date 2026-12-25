@@ -155,6 +155,56 @@ test('data that is here already is never replaced', onAMac, async (t) => {
   assert.deepEqual(readdirSync(folder), ['data']);
 });
 
+test('every kind of thing that a person adds counts as data', onAMac, async (t) => {
+  const table = (sql: string) => (data: string) => {
+    const db = new Database(join(data, 'lumen.db'));
+    db.exec(sql);
+    db.close();
+  };
+  const lists = 'CREATE TABLE collections (id TEXT, updated_at INTEGER);';
+  const log = 'CREATE TABLE audit_events (actor TEXT, action TEXT);';
+  const file = (path: string) => (data: string) => {
+    mkdirSync(join(data, path, '..'), { recursive: true });
+    writeFileSync(join(data, path), 'x');
+  };
+  const memory = 'CREATE TABLE studio_entries (id TEXT);';
+  const adds: Record<string, (data: string) => void> = {
+    memory: table(`${memory} INSERT INTO studio_entries VALUES ('one')`),
+    project: table("INSERT INTO local_projects VALUES ('a', 'A'), ('b', 'B')"),
+    list: table(`${lists} INSERT INTO collections VALUES ('mine', 5)`),
+    setting: table(`${log} INSERT INTO audit_events VALUES ('user', 'PUT /x')`),
+    key: file('key-slots.json'),
+    dictation: file('voice/one.kept'),
+    recording: file(`projects/${ID}/voice/one.sound`),
+  };
+  for (const [name, add] of Object.entries(adds)) {
+    const home = aHome(t);
+    aLumen(home);
+    const { takeover, asked, run, orders, folder } = aTakeover(home);
+    const data = join(folder, 'data');
+    aDatabase(data, { records: [] }).close();
+    add(data);
+    const before = pictureOf(data);
+    assert.equal(await run(), null, name);
+    assert.equal(await takeover.offer(true), false, name);
+    assert.match(asked[0]?.detail ?? '', /already have data/, name);
+    assert.equal(orders.length, 0, name);
+    assert.deepEqual(pictureOf(data), before, name);
+  }
+  // What Lumen puts into every new folder by itself does not.
+  const home = aHome(t);
+  aLumen(home);
+  const { run, folder, takeover } = aTakeover(home);
+  aDatabase(join(folder, 'data'), { records: [] }).close();
+  table(`${memory} ${lists} ${log}
+    INSERT INTO collections VALUES ('default-tasks', 0);
+    INSERT INTO local_projects VALUES ('first', 'General');
+    INSERT INTO audit_events VALUES ('system', 'start'),
+      ('user', 'PATCH /api/preferences');`)(join(folder, 'data'));
+  assert.equal(await run(), null);
+  assert.equal(takeover.isPlaced, true);
+});
+
 test('a Lumen that nobody has used here makes room, and comes back if the copy does not open', onAMac, async (t) => {
   const home = aHome(t);
   aLumen(home);

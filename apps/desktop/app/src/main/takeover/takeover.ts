@@ -62,6 +62,12 @@ const ID = /^[0-9a-f-]{36}$/;
 /** An engine that was ended with the app needs a moment to be gone. */
 const GONE_WITHIN_MS = 5_000;
 const DATABASE = ['lumen.db', 'lumen.db-wal'];
+const KEYS = ['secrets.json', 'key-slots.json'];
+
+/** Saved keys and kept recordings lie beside the database. */
+const hasKeysOrSounds = (folder: string) =>
+  KEYS.some((name) => isThere(join(folder, name))) ||
+  namesIn(join(folder, 'voice')).some((name) => /\.(?:kept|sound)$/.test(name));
 
 /**
  * Brings the data of the separate Lumen into this app: as a copy, only if this
@@ -281,8 +287,11 @@ export class Takeover {
     try {
       if (isInUse(this.#data)) return false;
       const projects = join(this.#data, 'projects');
+      const parts = namesIn(projects).map((name) => join(projects, name));
+      const folders = [this.#data, ...parts];
+      if (folders.some(hasKeysOrSounds)) return false;
       mkdirSync(look, { mode: 0o700 });
-      return [this.#data, ...namesIn(projects).map((n) => join(projects, n))]
+      return folders
         .filter((folder) => isFile(join(folder, 'lumen.db')))
         .every((folder, number) => {
           const place = join(look, String(number));
