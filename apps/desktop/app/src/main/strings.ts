@@ -42,6 +42,8 @@ const en = {
     'Download it again. If that doesn’t help, check the free space on the disk. Nothing has changed in the place you chose.',
   later: 'Later',
   download: 'Download',
+  channel: 'Channel',
+  stable: 'Stable',
 };
 
 export type Strings = typeof en;
@@ -90,6 +92,8 @@ const vi: Strings = {
     'Hãy tải lại tệp. Nếu vẫn không được, hãy kiểm tra dung lượng trống của ổ đĩa. Không có gì thay đổi ở nơi bạn đã chọn.',
   later: 'Để sau',
   download: 'Tải về',
+  channel: 'Kênh',
+  stable: 'Ổn định',
 };
 
 export function languageOf(locale: string): 'en' | 'vi' {

@@ -285,16 +285,21 @@ test('apps load ahead out of sight and never take the front', async (t) => {
   t.after(() => {
     fakeApp.used = 1e9;
   });
-  const { app, page, press } = await openWindow(t);
-  await later(1_100);
-  assert.equal(page(1).url, launch('/drive/personal'));
+  // Mail is used most, but it isn't in the bar.
+  const use = new AppUse('/dev/null/app-use.json');
+  use.belongsTo('anna');
+  use.opened('mail', null);
+  const { app, page, press, web } = await openWindow(t, at('/personal'), use);
+  await later(1_400);
+  assert.equal(page(1).url, launch('/apps'));
+  assert.equal(web().length, 2);
   // The web app must not take it for a visit, not even for a moment.
   assert.deepEqual(page(1).seenAtLoad, [false]);
   assert.equal(page(1).visible, false);
   assert.equal(page(1).muted, true);
   assert.equal(page(1).focused, 0);
   assert.equal(await app.inFront(real(page(0))), true);
-  press('drive');
+  press('apps');
   await tick();
   assert.equal(page(1).visible, true);
   assert.equal(page(1).muted, false);

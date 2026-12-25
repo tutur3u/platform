@@ -310,6 +310,8 @@ export const started = {
   checkedFirst: false,
   scripts: [] as string[],
   switches: [] as string[],
+  /** What the window "About" says. */
+  about: {} as object,
   /** The arguments of a start that the app asked for itself. */
   again: null as string[] | null,
 };
@@ -335,6 +337,9 @@ export const app = Object.assign(new EventEmitter(), {
   },
   getPath: () => '/dev/null',
   getVersion: () => '0.1.7',
+  setAboutPanelOptions(about: object) {
+    started.about = about;
+  },
   getAppPath: () => '/dev/null/app.asar',
   getLocale: () => 'en',
   enableSandbox() {},

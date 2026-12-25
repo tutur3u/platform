@@ -1,6 +1,7 @@
 import type { MenuItemConstructorOptions } from 'electron';
 import { BAR_APPS, type BarItem } from './app-bar.ts';
-import { PRODUCT_NAME } from './config.ts';
+import { channelOf, PRODUCT_NAME } from './config.ts';
+import { ENGINE_VERSION } from './lumen/engine-version.ts';
 import type { Strings } from './strings.ts';
 import type { Desk } from './this-mac/desk.ts';
 import type { MessageText } from './this-mac/message-text.ts';
@@ -17,6 +18,17 @@ export type MenuActions = {
   forward(): void;
   reload(): void;
 };
+
+/** What "About" says below the name, the version and the build. */
+export const aboutText = (
+  text: Strings,
+  product: string,
+  hasLumen: boolean
+): string =>
+  [
+    `${text.channel}: ${channelOf(product) ?? text.stable}`,
+    ...(hasLumen ? [`${text.lumen} ${ENGINE_VERSION}`] : []),
+  ].join('\n');
 
 /** Everything a page may not do: files, other planners and deleting. */
 function fileMenu(

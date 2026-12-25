@@ -27,7 +27,7 @@ import { protocolUrlFromArgv, resolveOpenLink } from './deep-link.ts';
 import { clearDownloads, saveDownload } from './downloads.ts';
 import { keepOffLocalNetwork, neverListenForDevices } from './local-network.ts';
 import { createLumen, type Lumen } from './lumen/lumen.ts';
-import { menuTemplate } from './menu.ts';
+import { aboutText, menuTemplate } from './menu.ts';
 import { PendingLogin } from './oauth.ts';
 import { hardenSession } from './session.ts';
 import { languageOf, type Strings, stringsFor } from './strings.ts';
@@ -216,6 +216,12 @@ function start(): void {
 
   const { thisMac, notes } = (planner ??= openPlanner());
   if (lumen === undefined) lumen = prepareLumen();
+  // "About" in the menu. macOS adds the icon and, in brackets, the build.
+  app.setAboutPanelOptions({
+    applicationName: PRODUCT_NAME,
+    applicationVersion: app.getVersion(),
+    credits: aboutText(text, PRODUCT_NAME, lumen !== null),
+  });
   showMenu = () =>
     Menu.setApplicationMenu(
       Menu.buildFromTemplate(

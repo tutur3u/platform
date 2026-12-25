@@ -13,7 +13,7 @@ import {
   UPDATE_FEED_URL,
   UPDATE_RELEASES_URL,
 } from '../src/main/config.ts';
-import { type MenuActions, menuTemplate } from '../src/main/menu.ts';
+import { aboutText, type MenuActions, menuTemplate } from '../src/main/menu.ts';
 import {
   offlinePageUrl,
   retryTarget,
@@ -52,7 +52,16 @@ test('websites see one browser name, whatever the app is called', () => {
   );
 });
 
-test('the Go menu opens each app of the bar and each history action', () => {
+test('About names the channel and Lumen, whose version is the one packed', () => {
+  const { version } = readJson('../packaging/engine.json');
+  const about = (locale: string, product: string, hasLumen = true) =>
+    aboutText(stringsFor(locale), product, hasLumen);
+  assert.equal(about('en', 'Tuturuuu'), `Channel: Stable\nLumen ${version}`);
+  assert.equal(about('vi', 'Tuturuuu', false), 'Kênh: Ổn định');
+  assert.equal(about('en', 'Tuturuuu (Nightly)', false), 'Channel: Nightly');
+});
+
+test('the Go menu opens each app, also those not in the bar, and each history action', () => {
   const calls: string[] = [];
   const actions: MenuActions = {
     withDesk: () => calls.push('planner'),

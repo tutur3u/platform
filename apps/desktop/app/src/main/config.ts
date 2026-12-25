@@ -7,6 +7,9 @@ export const PRODUCT_NAME = 'Tuturuuu';
  * opens those folders or their entries.
  */
 export const DATA_NAME = 'Tuturuuu Desktop';
+/** The name says which releases this app gets. Only those for all have none. */
+export const channelOf = (product: string): string | null =>
+  product.match(/\((.+)\)$/)?.[1] ?? null;
 /** Websites know the app by this name, which has nothing to do with its data. */
 const BROWSER_NAME = 'TuturuuuDesktop';
 /** A run from source never opens the data or the keychain entry of the app. */

@@ -14,6 +14,7 @@ import {
   barAddress,
   barAppAt,
   isBarApp,
+  isPinned,
   OWN_SCREENS,
 } from './app-bar.ts';
 import { mayLoadAhead, placeOf } from './app-place.ts';
@@ -522,6 +523,7 @@ export function createAppWindow({
             .mostUsed(apps.workspace)
             .map((app) => barAddress(app, apps.workspace)),
     mayLoadAhead: (place) =>
+      isPinned(place.app) &&
       mayLoadAhead(place, use.visited(place.app, place.workspace)),
     createPage() {
       const page = new WebPage({

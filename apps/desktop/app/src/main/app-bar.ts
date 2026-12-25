@@ -7,7 +7,7 @@ import { isFirstPartyUrl } from './url-policy.ts';
 
 export const BAR_WIDTH = 72;
 
-/** The web apps in the bar, in its order. */
+/** The web apps this app can open by name, in the order of the Go menu. */
 export const BAR_APPS = [
   'platform',
   'tasks',
@@ -23,6 +23,17 @@ export const BAR_APPS = [
   'apps',
 ] as const;
 export type BarApp = (typeof BAR_APPS)[number];
+
+/** Those with a button in the bar, in its order. The others open by a link. */
+export const PINNED_APPS = [
+  'platform',
+  'tasks',
+  'calendar',
+  'apps',
+] as const satisfies readonly BarApp[];
+
+export const isPinned = (app: string): boolean =>
+  (PINNED_APPS as readonly string[]).includes(app);
 
 /** The bar can only name an app; the address is made here. */
 export function isBarApp(value: unknown): value is BarApp {
@@ -96,7 +107,7 @@ export function barPageUrl(
   const buttons = [
     button('mac', text.mac, 'in'),
     '<hr class="in">',
-    ...BAR_APPS.map((app) => {
+    ...PINNED_APPS.map((app) => {
       const own = button(app, text[app], app === 'apps' ? 'low' : '');
       // Last of those that need no account.
       return app === 'calendar' && hasLumen

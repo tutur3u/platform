@@ -9,6 +9,8 @@ import {
   drawnBeside,
   inkOn,
   isBarApp,
+  isPinned,
+  PINNED_APPS,
 } from '../src/main/app-bar.ts';
 import { isLauncherLink, placeOf } from '../src/main/app-place.ts';
 import { stringsFor } from '../src/main/strings.ts';
@@ -39,7 +41,7 @@ test('the bar page runs no script and asks for nothing', () => {
     const page = decodeURIComponent(barPageUrl(text, locale, false));
     assert.match(page, /default-src 'none'/);
     assert.doesNotMatch(page, /<script|https?:|url\(/i);
-    for (const app of BAR_APPS)
+    for (const app of PINNED_APPS)
       assert.ok(page.includes(`data-app="${app}"`) && page.includes(text[app]));
     // Only an app with Lumen inside has its button.
     assert.doesNotMatch(page, /data-app="lumen"/);
@@ -49,9 +51,30 @@ test('the bar page runs no script and asks for nothing', () => {
   }
 });
 
+test('the bar holds only a few apps, and each can be reached when it is low', () => {
+  const page = decodeURIComponent(barPageUrl(stringsFor('en'), 'en', true));
+  const items = [...page.matchAll(/ data-app="([^"]+)"/g)].map(
+    ([, item]) => item
+  );
+  assert.deepEqual(items, [
+    'mac',
+    'platform',
+    'tasks',
+    'calendar',
+    'lumen',
+    'apps',
+    'user',
+  ]);
+  assert.match(page, /nav \{[^}]*height: 100%;[^}]*overflow-y: auto;/);
+  assert.match(page, /button \{[^}]*flex: none;/);
+  // The others still open, and no button takes their mark.
+  assert.ok(isBarApp('mail') && !isPinned('mail'));
+  assert.equal(barAppAt('https://tuturuuu.com/mail/personal/inbox'), 'mail');
+});
+
 test('every app in the bar shows its own symbol', () => {
   const page = decodeURIComponent(barPageUrl(stringsFor('en'), 'en', true));
-  const apps = ['lumen', ...BAR_APPS.filter((app) => app !== 'apps')];
+  const apps = ['lumen', ...PINNED_APPS.filter((app) => app !== 'apps')];
   const symbols = apps.map((app) => {
     assert.ok(hasLogo(app), app);
     const symbol = appSymbol(app);

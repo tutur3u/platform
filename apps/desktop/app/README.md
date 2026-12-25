@@ -53,7 +53,8 @@ Run these in this directory, on a host where builds are allowed.
   sight never takes the keyboard.
 - **Loading ahead** (`kept-apps.ts`, `app-place.ts`, `app-use.ts`): once the
   first page has drawn, the apps of the bar load behind it, the most used first,
-  four at a time, while memory lasts and nobody is in a call. Such a page stays
+  four at a time, while memory lasts and nobody is in a call. An app without a
+  button there never does, not even under the pointer. Such a page stays
   hidden, also for the web app itself, until it is chosen. `mayLoadAhead` lists
   which apps may do this: loading must change nothing that anyone would notice,
   so Meet and Tasks in a team never do. Home, Calendar, Contacts, Mail and
@@ -80,7 +81,11 @@ Run these in this directory, on a host where builds are allowed.
 - **App bar** (`app-bar.ts`, `bar-view.ts`, `bar.cts`): the column of apps on
   the left belongs to the app, so no page load moves it. Its page has no script,
   no network and its own session in memory. It can name one app from a fixed
-  list; the main process makes the address. Sign-in pages hide it.
+  list; the main process makes the address. Sign-in pages hide it. It holds
+  Home, Tasks, Calendar, Lumen and "All apps" (`PINNED_APPS`). The other apps
+  open from the Go menu, "All apps" or a link, and then nothing is marked.
+- **About** (`menu.ts`): the app's menu shows the version, the build, the
+  channel and the version of Lumen's engine.
 - **Page messages** (`preload.cts`): the page's isolated side reports that it
   has drawn, with its background colour. The web app cannot reach this.
 - **This Mac** (`main/this-mac/`, `page/`, `assets/this-mac/`): Home, Tasks and
