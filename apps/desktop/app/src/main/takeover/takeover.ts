@@ -267,8 +267,7 @@ export class Takeover {
    */
   decline(): void {
     const asked = this.#click;
-    if (asked && this.#isLost !== null)
-      this.#answer(asked.id, this.#earlier());
+    if (asked && this.#isLost !== null) this.#answer(asked.id, this.#earlier());
   }
 
   /** The person has just clicked in Lumen to bring its data here. */
