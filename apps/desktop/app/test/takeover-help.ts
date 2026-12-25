@@ -173,7 +173,10 @@ export function aTakeover(
   waitMs = 0
 ) {
   const asked: Question[] = [];
-  const answer: { button: number | Promise<number> } = { button: 1 };
+  const answer: {
+    button: number | Promise<number>;
+    signal?: AbortSignal | undefined;
+  } = { button: 1 };
   const orders: CopyOrder[] = [];
   const folder = join(home, 'app/Lumen');
   mkdirSync(folder, { recursive: true });
@@ -184,8 +187,9 @@ export function aTakeover(
     language: 'en',
     now: () => NOW,
     waitMs,
-    async ask(question) {
+    async ask(question, signal) {
       asked.push(question);
+      answer.signal = signal;
       return answer.button;
     },
     async copy(order, signal): Promise<Answer> {

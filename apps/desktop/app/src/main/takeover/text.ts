@@ -82,6 +82,10 @@ const en: Text = {
       title: 'Lumen in Tuturuuu is still closing',
       body: 'Wait a moment, then try again. If you still see this, restart your Mac. Your data in Lumen is as it was.',
     },
+    unread: {
+      title: 'Lumen’s folder in Tuturuuu can’t be read',
+      body: 'Nothing was opened, copied or changed. Check that your Mac account may read the folder “Lumen/data”, inside Tuturuuu’s own data folder, and everything in it. Then try again.',
+    },
     failed: {
       title: 'The copy didn’t work',
       body: `${NOTHING} You can try again, or go on in Lumen.`,
@@ -188,6 +192,10 @@ const vi: Text = {
     busy: {
       title: 'Lumen trong Tuturuuu vẫn đang đóng',
       body: 'Hãy đợi một lát rồi thử lại. Nếu vẫn thấy thông báo này, hãy khởi động lại máy Mac. Dữ liệu của bạn trong Lumen vẫn như cũ.',
+    },
+    unread: {
+      title: 'Không đọc được thư mục của Lumen trong Tuturuuu',
+      body: 'Chưa có gì được mở, sao chép hay thay đổi. Hãy kiểm tra xem tài khoản Mac của bạn có quyền đọc thư mục “Lumen/data”, nằm trong thư mục dữ liệu riêng của Tuturuuu, và mọi thứ trong đó hay không. Sau đó hãy thử lại.',
     },
     failed: {
       title: 'Không sao chép được',
@@ -296,6 +304,8 @@ export const late = (language: Language) =>
   told(language, textOf(language).late);
 export const noDatabase = (language: Language) =>
   told(language, failureWords(language, 'lost'));
+export const unread = (language: Language) =>
+  told(language, failureWords(language, 'unread'));
 /** The first button leaves Lumen closed, and everything as it is. */
 export function beginAnew(language: Language): Question {
   const { title, body, back, anew, stay, begin } = textOf(language).lost;

@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   readFileSync,
   renameSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
@@ -38,6 +40,7 @@ import {
   noLumen,
   offer,
   summary,
+  unread,
 } from './text.ts';
 import type { Answer, CopyOrder } from './worker.ts';
 
@@ -49,7 +52,8 @@ export type TakeoverHost = {
   /** A file that is there once the person has said "Not now". */
   later: string;
   language: Language;
-  ask(question: Question): Promise<number>;
+  /** `signal` takes the question off the screen. */
+  ask(question: Question, signal?: AbortSignal): Promise<number>;
   copy(order: CopyOrder, signal: AbortSignal): Promise<Answer>;
   /** Only tests change these. */
   now?(): number;
@@ -88,8 +92,13 @@ const hasFilesOrKeys = (folder: string) =>
 
 const sizeIn = (folder: string, name: string) =>
   at(join(folder, name))?.size ?? 0;
-/** A link counts too, because the engine follows it. */
-const hasDatabase = (folder: string) => sizeIn(folder, 'lumen.db') > 0;
+/** The engine follows a link, and one that leads nowhere holds nothing. */
+const sizeBehind = (folder: string, name: string) =>
+  statSync(join(folder, name), { throwIfNoEntry: false })?.size ?? 0;
+const hasDatabase = (folder: string) => sizeBehind(folder, 'lumen.db') > 0;
+/** Its last saves lie beside the real file, where nobody looks here. */
+const hasLinkedDatabase = (folder: string) =>
+  at(join(folder, 'lumen.db'))?.isSymbolicLink() === true;
 const OF_MACOS = /^(?:\.DS_Store|\._.*|\.localized|Icon\r)$/;
 /**
  * What this app and the engine put into a folder before it has a database. The
@@ -105,7 +114,8 @@ const hasLostDatabase = (folder: string) =>
     (name) =>
       !OF_MACOS.test(name) &&
       !BEFORE_IT.test(name) &&
-      // With content, a log belongs to a database that is or was there.
+      // With content, a log belongs to a database that is or was there. So
+      // does a link, wherever it leads.
       !(DATABASE.includes(name) && sizeIn(folder, name) === 0)
   );
 /**
@@ -114,9 +124,9 @@ const hasLostDatabase = (folder: string) =>
  */
 const saysItIsLost = (folder: string) =>
   ['session-token', 'key-generations.json'].some((name) =>
-    isThere(join(folder, name))
+    existsSync(join(folder, name))
   ) ||
-  sizeIn(folder, 'lumen.db-wal') > 0 ||
+  sizeBehind(folder, 'lumen.db-wal') > 0 ||
   (
     [
       ['projects', /^[0-9a-f-]{36}$/],
@@ -208,7 +218,7 @@ export class Takeover {
     const end = () => closed.resolve(undefined);
     signal.addEventListener('abort', end, { once: true });
     try {
-      return await Promise.race([ask(question), closed.promise]);
+      return await Promise.race([ask(question, signal), closed.promise]);
     } finally {
       signal.removeEventListener('abort', end);
     }
@@ -249,21 +259,46 @@ export class Takeover {
     signal: AbortSignal,
     copying: () => void
   ): Promise<CopyFailure | null> {
-    const { home, language } = this.#host;
-    // Closing Lumen waits for this, so it can't wait for an answer.
-    const ask = (question: Question) => this.#ask(question, signal);
     if (!(await this.#settled(signal))) return 'busy';
     // Lumen was closed in the meantime, so nobody is asked.
     if (signal.aborted) return 'cancelled';
     const isWanted = this.#isWanted;
     this.#isWanted = false;
-    const asked = findHandover(home, this.#now());
-    if (this.#isLost) {
+    if (this.#isLost === false) {
+      const why = await this.#bring(isWanted, signal, copying);
+      if (why || this.#placed) return why;
+    } else {
+      const asked = findHandover(this.#host.home, this.#now());
       if (asked) this.#answer(asked.id, null);
-      if (saysItIsLost(this.#data)) return null;
-      // Lumen would begin with a new database, so the person decides that.
-      return (await ask(beginAnew(language))) === 1 ? null : 'lost';
     }
+    // Also after a question or a copy, because that can take a while.
+    return this.#mayBegin(signal);
+  }
+
+  /** Null: Lumen can open what is here, or the person lets it begin anew. */
+  async #mayBegin(signal: AbortSignal): Promise<CopyFailure | null> {
+    const isLost = this.#isLost;
+    if (isLost === null) return 'unread';
+    try {
+      if (!isLost || saysItIsLost(this.#data)) return null;
+    } catch {
+      return 'unread';
+    }
+    // Lumen would begin with a new database, so the person decides that.
+    const button = await this.#ask(beginAnew(this.#host.language), signal);
+    return button === 1 ? null : 'lost';
+  }
+
+  /** Null: a copy has its place, or nothing was to be copied. */
+  async #bring(
+    isWanted: boolean,
+    signal: AbortSignal,
+    copying: () => void
+  ): Promise<CopyFailure | null> {
+    const { home, language } = this.#host;
+    // Closing Lumen waits for this, so it can't wait for an answer.
+    const ask = (question: Question) => this.#ask(question, signal);
+    const asked = findHandover(home, this.#now());
     const from = findLumen(home);
     if (!from) return null;
     const handover = asked?.id;
@@ -279,7 +314,8 @@ export class Takeover {
     /** What is here stays as it is, and the person hears why. */
     const stay = async () => {
       if (handover) this.#answer(handover, this.#earlier());
-      await ask(this.#isHere());
+      // A lost database has a question of its own, which comes next.
+      if (this.#isLost === false) await ask(this.#isHere());
       return null;
     };
     if (!this.#isFree()) return stay();
@@ -385,7 +421,7 @@ export class Takeover {
 
   /** The copy that is this app's data now. Null if its data began here. */
   #earlier(): Made | null {
-    if (this.#isLost) return null;
+    if (this.#isLost !== false) return null;
     const note = this.#note();
     if (note?.state !== 'opened' || markIn(this.#data) !== note.id) return null;
     return Number.isSafeInteger(note.at) ? note : null;
@@ -394,7 +430,9 @@ export class Takeover {
   /** Why nothing more can be copied. */
   #isHere(): Question {
     const { language } = this.#host;
-    if (this.#isLost) return noDatabase(language);
+    const isLost = this.#isLost;
+    if (isLost === null) return unread(language);
+    if (isLost) return noDatabase(language);
     const made = this.#earlier();
     return made ? already(language, made.at) : hasOwn(language);
   }
@@ -417,12 +455,12 @@ export class Takeover {
     writeWhole(join(this.#host.folder, NOTE), JSON.stringify(note));
   }
 
-  /** This app's Lumen was used, and its database is gone. Unclear means no. */
-  get #isLost(): boolean {
+  /** This app's Lumen was used, and its database is gone. Null: unclear. */
+  get #isLost(): boolean | null {
     try {
       return isThere(this.#data) && hasLostDatabase(this.#data);
     } catch {
-      return false;
+      return null;
     }
   }
 
@@ -439,6 +477,7 @@ export class Takeover {
       const folders = [this.#data, ...parts];
       if (folders.some(hasFilesOrKeys)) return false;
       if (folders.some(hasLostDatabase)) return false;
+      if (folders.some(hasLinkedDatabase)) return false;
       mkdirSync(look, { mode: 0o700 });
       return folders.filter(hasDatabase).every((folder, number) => {
         const place = join(look, String(number));

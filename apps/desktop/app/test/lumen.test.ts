@@ -731,7 +731,8 @@ test('closing Lumen ends a question before the copy', onAMac, async (t) => {
   await lumen.close();
   await opening;
   assert.equal(lumen.state, 'closed');
-  // The question is still on the screen, and its answer counts no more.
+  // The question goes from the screen, and a late answer counts no more.
+  assert.equal(answer.signal?.aborted, true);
   late.resolve(1);
   await soon();
   assert.equal(orders.length, 0);

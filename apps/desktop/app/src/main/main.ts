@@ -127,9 +127,9 @@ const lumenFolder = () => join(app.getPath('userData'), 'Lumen');
 const LUMEN_APART = 'Library/Application Support/Lumen/data/lumen.db';
 
 /** Without a window nobody can answer, so the first button counts. */
-async function ask(question: Question): Promise<number> {
+async function ask(question: Question, signal?: AbortSignal): Promise<number> {
   if (!appWindow) return 0;
-  const box = { ...STAY, ...question };
+  const box = { ...STAY, ...question, ...(signal && { signal }) };
   return (await dialog.showMessageBox(appWindow.window, box)).response;
 }
 

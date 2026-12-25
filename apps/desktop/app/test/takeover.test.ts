@@ -365,9 +365,10 @@ test(
     alone.answer.button = 0;
     assert.equal(await alone.run(), 'lost');
     assert.equal(alone.asked.length, 1);
-    // A database that lies elsewhere is not lost.
+    // A database that lies elsewhere is not lost. Nor is it free, even if it
+    // looks unused: what was saved last lies beside the real file.
     const linked = aFirstStart(t);
-    aDatabase(join(linked.home, 'elsewhere')).close();
+    aDatabase(join(linked.home, 'elsewhere'), { records: [] }).close();
     rmSync(join(linked.data, 'lumen.db'));
     symlinkSync(
       join(linked.home, 'elsewhere/lumen.db'),
@@ -375,6 +376,18 @@ test(
     );
     assert.equal(await linked.takeover.offer(true), false);
     assert.match(linked.asked[0]?.detail ?? '', /already have data/);
+    // One that leads to nothing, or to an empty file, holds nothing.
+    for (const isEmpty of [false, true]) {
+      const dead = aFirstStart(t);
+      const target = join(dead.home, 'elsewhere.db');
+      if (isEmpty) writeFileSync(target, '');
+      rmSync(join(dead.data, 'lumen.db'));
+      symlinkSync(target, join(dead.data, 'lumen.db'));
+      dead.answer.button = 0;
+      assert.equal(await dead.run(), 'lost');
+      assert.equal(dead.orders.length, 0);
+      assert.equal(existsSync(target), isEmpty);
+    }
 
     const anApp = () => {
       const home = aHome(t);
@@ -396,8 +409,69 @@ test(
     writeFileSync(join(copied.data, 'session-token'), 'x');
     rmSync(join(copied.data, 'lumen.db'));
     await check('copy', copied, true);
+    // The same copy, with a link to a disk that is not there.
+    symlinkSync(
+      join(copied.home, 'no-disk/lumen.db'),
+      join(copied.data, 'lumen.db')
+    );
+    const result = aNote(copied.home);
+    assert.equal(await copied.run(), null);
+    assert.equal(answerIn(result).state, 'failed');
+    assert.equal(answerIn(result).records, 0);
   }
 );
+
+test(
+  'a folder that can not be read opens nothing and counts as no copy',
+  onAMac,
+  async (t) => {
+    const home = aHome(t);
+    aLumen(home);
+    const { run, takeover, asked, orders, folder } = aTakeover(home);
+    assert.equal(await run(), null);
+    takeover.opened();
+    takeover.told();
+    const data = join(folder, 'data');
+    const before = pictureOf(data);
+    const result = aNote(home);
+    chmodSync(data, 0o000);
+    try {
+      assert.equal(await run(), 'unread');
+      assert.equal(answerIn(result).state, 'failed');
+      assert.equal(answerIn(result).records, 0);
+      assert.equal(await takeover.offer(true), false);
+      assert.match(asked.at(-1)?.message ?? '', /can’t be read/);
+    } finally {
+      chmodSync(data, 0o700);
+    }
+    assert.equal(orders.length, 1);
+    assert.deepEqual(pictureOf(data), before);
+  }
+);
+
+test('a database lost during the copy is asked about', onAMac, async (t) => {
+  for (const button of [0, 1]) {
+    const home = aHome(t);
+    aLumen(home);
+    const result = aNote(home);
+    const { run, asked, answer, folder } = aTakeover(home, {
+      reached(step) {
+        if (step !== 'databases') return;
+        mkdirSync(join(folder, 'data'));
+        writeFileSync(join(folder, 'data/logs.db'), 'x');
+        answer.button = button;
+      },
+    });
+    assert.equal(await run(), button === 1 ? null : 'lost');
+    assert.deepEqual(
+      asked.map(({ buttons }) => buttons[1]),
+      ['Copy', 'Begin anew']
+    );
+    assert.equal(answerIn(result).state, 'failed');
+    assert.deepEqual(readdirSync(folder), ['data']);
+    assert.deepEqual(readdirSync(join(folder, 'data')), ['logs.db']);
+  }
+});
 
 test(
   'a Lumen that nobody has used here makes room, and comes back if the copy does not open',

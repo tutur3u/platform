@@ -48,6 +48,8 @@ export type CopyFailure =
   | 'busy'
   /** This app's own Lumen has files, but no database, and stays closed. */
   | 'lost'
+  /** Nobody can tell what this app's own Lumen holds, so it stays closed. */
+  | 'unread'
   | 'failed';
 
 export class CopyError extends Error {
