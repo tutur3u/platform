@@ -206,7 +206,7 @@ export function messagePage(
 :root { color-scheme: light dark; }
 body { margin: 0; min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 24px; box-sizing: border-box; background: ${page}; color: light-dark(#26212b, #f6eff4); font: 15px/22px system-ui; text-align: center; user-select: none; -webkit-user-select: none; cursor: default; }
 h1 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; }
-p { margin: 0; max-width: 46ch; opacity: .8; user-select: text; -webkit-user-select: text; }
+p { margin: 0 auto; max-width: 46ch; opacity: .8; user-select: text; -webkit-user-select: text; }
 p + p { margin-top: 12px; }
 button { margin-top: 12px; padding: 8px 18px; border: 0; border-radius: 10px; background: light-dark(#26212b, #f6eff4); color: ${page}; font: 600 14px/20px system-ui; }
 button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
