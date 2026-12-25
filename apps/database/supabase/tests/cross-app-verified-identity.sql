@@ -8,11 +8,14 @@ insert into auth.users(id, email, email_confirmed_at) values
 insert into public.users(id) values
 ('00000000-0000-4000-8000-00000000e101'),
 ('00000000-0000-4000-8000-00000000e102') on conflict do nothing;
+insert into auth.sessions(id, user_id) values
+('00000000-0000-4000-8000-0000005ee101', '00000000-0000-4000-8000-00000000e101'),
+('00000000-0000-4000-8000-0000005ee102', '00000000-0000-4000-8000-00000000e102');
 select ok(not has_function_privilege('anon', 'public.generate_cross_app_token(uuid,text,text,integer,jsonb)', 'execute'), 'anon cannot mint session handoffs');
 select ok(not has_function_privilege('anon', 'public.generate_cross_app_token(uuid,text,text,integer)', 'execute'), 'anon cannot mint legacy handoffs');
 select ok(has_function_privilege('anon', 'public.validate_cross_app_token_with_session(text,text)', 'execute'), 'one-time bearer redemption remains available to anon');
 set local role authenticated;
-select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000e101","role":"authenticated"}', true);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000e101","session_id":"00000000-0000-4000-8000-0000005ee101","role":"authenticated"}', true);
 select public.generate_cross_app_token('00000000-0000-4000-8000-00000000e101','cli','tasks',60,'{"email":"other@tuturuuu.com","user_id":"other","mfaTransfer":"signed-fixture"}') as token \gset
 reset role;
 select is((select session_data->>'email' from private.cross_app_tokens where token = :'token'), 'canonical@example.com', 'mint stores only confirmed auth email');
@@ -27,14 +30,14 @@ select is(:'redeemed'::jsonb->>'email', 'canonical@example.com', 'redemption re-
 select is(:'redeemed'::jsonb->>'user_id', '00000000-0000-4000-8000-00000000e101', 'redemption re-derives old handoff subject');
 select is((select user_id from public.validate_cross_app_token_with_session(:'token','tasks')), null::uuid, 'handoff stays single use');
 set local role authenticated;
-select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000e102","role":"authenticated"}', true);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000e102","session_id":"00000000-0000-4000-8000-0000005ee102","role":"authenticated"}', true);
 select public.generate_cross_app_token('00000000-0000-4000-8000-00000000e102','cli','tasks',60,'{"email":"other@example.com"}') as unconfirmed \gset
 reset role;
 select is((select session_data->>'email' from private.cross_app_tokens where token=:'unconfirmed'), null::text, 'unconfirmed auth email grants no email identity');
 select is((select session_data->>'email' from public.validate_cross_app_token_with_session(:'unconfirmed','tasks') where user_id is not null), null::text, 'unconfirmed redemption grants no email identity');
 select is((select count(*) from private.cross_app_tokens where token=:'unconfirmed' and used_at is not null), 1::bigint, 'unconfirmed subject can still use identity-only handoff');
 set local role authenticated;
-select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000e101","role":"authenticated"}', true);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000e101","session_id":"00000000-0000-4000-8000-0000005ee101","role":"authenticated"}', true);
 select public.generate_cross_app_token('00000000-0000-4000-8000-00000000e101','cli','tasks',60) as legacy \gset
 reset role;
 select is((select session_data->>'email' from private.cross_app_tokens where token=:'legacy'), 'canonical@example.com', 'legacy overload stores canonical email');

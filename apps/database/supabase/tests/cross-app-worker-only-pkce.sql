@@ -8,6 +8,7 @@ select plan(15);
 insert into auth.users(id, email, email_confirmed_at) values
 (:'uid', 'worker-only-pkce@example.com', now());
 insert into public.users(id) values (:'uid') on conflict do nothing;
+insert into auth.sessions(id, user_id) values (:'uid', :'uid');
 
 select has_trigger('private', 'cross_app_tokens', 'enforce_worker_only_cross_app_pkce',
   'Worker-only PKCE fence is installed on cross_app_tokens');
@@ -16,7 +17,7 @@ select has_trigger('private', 'cross_app_tokens', 'enforce_worker_only_cross_app
 -- constraint to immediate runs it. A refused row is deleted afterwards so
 -- its queued check finds nothing on the next switch.
 set local role authenticated;
-select set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', :'uid'), true);
+select set_config('request.jwt.claims', format('{"sub":"%s","session_id":"%s","role":"authenticated"}', :'uid', :'uid'), true);
 select public.generate_cross_app_token(:'uid'::uuid, 'web', 'mastermind', 60) as legacy4 \gset
 reset role;
 select throws_ok($$set constraints all immediate$$, '42501', null,

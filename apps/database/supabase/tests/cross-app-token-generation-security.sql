@@ -8,6 +8,10 @@ select plan(10);
 
 insert into auth.users (id) values ('00000000-0000-0000-0000-00000000ca11'),('00000000-0000-0000-0000-00000000b0b0') on conflict do nothing;
 
+-- A handoff needs a sign-in session that exists.
+insert into auth.sessions (id, user_id)
+values ('00000000-0000-0000-0000-00000005e511', '00000000-0000-0000-0000-00000000ca11');
+
 insert into public.users (id)
 values
   ('00000000-0000-0000-0000-00000000ca11'),
@@ -56,6 +60,7 @@ select set_config(
   'request.jwt.claims',
   jsonb_build_object(
     'sub', '00000000-0000-0000-0000-00000000ca11',
+    'session_id', '00000000-0000-0000-0000-00000005e511',
     'role', 'authenticated'
   )::text,
   true

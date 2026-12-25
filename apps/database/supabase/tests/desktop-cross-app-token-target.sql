@@ -9,6 +9,7 @@ select plan(14);
 insert into auth.users(id, email, email_confirmed_at) values
 (:'uid', 'desktop-target@example.com', now());
 insert into public.users(id) values (:'uid') on conflict do nothing;
+insert into auth.sessions(id, user_id) values (:'uid', :'uid');
 
 select ok(private.cross_app_internal_app_names() @> array['desktop']::text[],
   'desktop is a code target');
@@ -39,7 +40,7 @@ select ok(
 -- The fence is deferred: switching the constraint to immediate runs it, still
 -- as the role that commits a PostgREST request.
 set local role authenticated;
-select set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', :'uid'), true);
+select set_config('request.jwt.claims', format('{"sub":"%s","session_id":"%s","role":"authenticated"}', :'uid', :'uid'), true);
 select public.generate_cross_app_token(:'uid'::uuid, 'web', 'desktop', 60) as legacy4 \gset
 select throws_ok($$set constraints all immediate$$, '42501',
   'Worker-only cross-app targets require a PKCE challenge',

@@ -10,6 +10,8 @@ insert into auth.users(id, email, email_confirmed_at) values
 ('00000000-0000-4000-8000-00000000e201', 'pkce@example.com', now());
 insert into public.users(id) values
 ('00000000-0000-4000-8000-00000000e201') on conflict do nothing;
+insert into auth.sessions(id, user_id) values
+('00000000-0000-4000-8000-0000005ee201', '00000000-0000-4000-8000-00000000e201');
 
 select ok(not has_function_privilege('anon', 'public.generate_cross_app_token_pkce(uuid,text,text,integer,jsonb,text,text)', 'execute'), 'anon cannot mint PKCE handoffs');
 select ok(has_function_privilege('authenticated', 'public.generate_cross_app_token_pkce(uuid,text,text,integer,jsonb,text,text)', 'execute'), 'signed-in users mint PKCE handoffs');
@@ -23,7 +25,7 @@ select ok(not has_function_privilege('anon', 'private.redeem_cross_app_token(tex
   'redemption helper is not client executable');
 
 set local role authenticated;
-select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000e201","role":"authenticated"}', true);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000e201","session_id":"00000000-0000-4000-8000-0000005ee201","role":"authenticated"}', true);
 select public.generate_cross_app_token_pkce('00000000-0000-4000-8000-00000000e201','cli','tasks',60,'{}'::jsonb,:'challenge','S256') as bound \gset
 select throws_ok(
   format($$select public.generate_cross_app_token_pkce('00000000-0000-4000-8000-00000000e201','cli','tasks',60,'{}'::jsonb,%L,'plain')$$, :'challenge'),
