@@ -13,6 +13,7 @@ import { memoryKeychain, temporaryHome } from './helpers';
 import { says } from './pdf-files';
 import { scan, sheet } from './scan-files';
 
+// Linux leaves these tests out. A release stops unless each of them is named in scripts/lumen-release/skipped-tests.json.
 const mac = test.skipIf(!pageReader());
 const TYPED = 'The harbour opens at seven in the morning';
 const [mixed, whole, blank, bare] = [scan([says(TYPED), sheet]), scan([says(TYPED)]), scan([says(TYPED), '']), scan([sheet])];

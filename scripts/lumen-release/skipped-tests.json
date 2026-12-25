@@ -7,6 +7,7 @@
     "a PDF is seen only up to its limits of pages and of time",
     "a PDF that is looked at once more because pictures are read now waits while it is only in iCloud",
     "a PDF that is renamed while it waits in iCloud keeps its record, and its scanned pages are read once it is on this Mac",
+    "a PDF whose scanned pages were read is not offered once more because other files are read in another way now",
     "a file that is only in iCloud is not opened to compare it, nothing is said about it, and it is found once it is on this Mac",
     "a file that suddenly cannot be read is tried a second time, after macOS was made ready again",
     "a file there was no time for is tried once more, and is not tried for ever",
