@@ -4,7 +4,8 @@
 // "alone" does all of it on a Mac without Lumen: it makes the data, says "Not
 // now", tries it with a full disk, ends the app during a copy, cancels one, ends
 // the process that copies, ends the app twice before anybody has seen the copy,
-// finishes one and goes back to Lumen. What an earlier check left goes aside.
+// opens this app's own Lumen once, finishes a copy and goes back to Lumen. What
+// an earlier check left goes aside.
 // "stop" and "finish" follow a click in Lumen, which opens the app: one ends it
 // during the copy, the other lets it finish. A copy that is over in a moment
 // can't be stopped, so Lumen needs a file of a few gigabytes for "stop".
@@ -257,7 +258,7 @@ const isPlaced = () => {
  * Ends the app when the copy has its place and nobody has seen it, and opens it
  * again at once, while the engine may still be ending. It has to ask again.
  */
-async function stopUnseen(name, started, isOpening) {
+async function stopUnseen(name, started, isOpening, button) {
   const engine = `${engineFile} start --port `;
   const isThere = () => isPlaced() && (!isOpening || processesOf(engine)[0]);
   check(`${name} 1`, Boolean(await until(300, isThere, 5)));
@@ -268,7 +269,7 @@ async function stopUnseen(name, started, isOpening) {
   const next = await Started.open();
   check(`${name} 3`, next.shows(SAYS.question, 60));
   check(`${name} 4`, !existsSync(join(data, 'lumen.db')) && !existsSync(note));
-  check(`${name} 5`, next.press('^Copy$'));
+  check(`${name} 5`, next.press(button));
   return next;
 }
 
@@ -452,10 +453,21 @@ async function alone() {
   check('apart 6', tracesOf(theirs) === before);
 
   check('again 4', started.press('^Try again$') && started.agrees());
-  started = await stopUnseen('placed', started, false);
-  started = await stopUnseen('opening', started, true);
+  started = await stopUnseen('placed', started, false, '^Copy$');
+  started = await stopUnseen('opening', started, true, '^Not now$');
+
+  // Lumen here was opened once, and nobody has put anything into it.
+  check('unused 1', started.menu('Go', 'Lumen'));
+  check('unused 2', Boolean(await until(120, () => sessionIn(data))));
+  check('unused 3', started.shows('^(Explorer|Datasets|Open menu)$', 30));
+  await started.quit();
+  started = await Started.open();
+  check('unused 4', started.menu('File', 'Copy data from Lumen…'));
+  check('unused 5', started.agrees());
   await finishes('copy', started);
   check('copy 10', tracesOf(theirs) === before);
+  const earlier = readdirSync(ours).filter((n) => n.startsWith('data.before-'));
+  check('copy 11', earlier.length === 1);
 
   // Something new here stays here, and nobody asks again.
   const session = await until(30, () => sessionIn(data));
