@@ -111,15 +111,16 @@ describe('someone who closes the tab and opens the link again', () => {
   it('keeps their assessment answers and their grade', () => {
     const { state: open, itemId } = assessment();
     let state = submit(open, laptop, itemId, 'Because').state;
-    state = enter(leave(state, laptop), phone);
-    expect(mine(state, phone).assessment[itemId]?.answer).toBe('Because');
     state = action(state, host, {
       kind: 'assessment.status',
       status: 'closed',
       from: 'open',
       attemptId: shared(state).assessment.attemptId,
     }).state;
-    // The grader's screen still names the device that left.
+    state = enter(leave(state, laptop), phone);
+    expect(mine(state, phone).assessment[itemId]?.answer).toBe('Because');
+    // Nobody has read the room since, so the grader's screen still names the
+    // device that left.
     const graded = action(state, host, {
       kind: 'assessment.grade',
       attemptId: shared(state).assessment.attemptId,
@@ -230,7 +231,11 @@ it('keeps different accounts and anonymous guests apart', () => {
     userId: crypto.randomUUID(),
     accountId: crypto.randomUUID(),
   };
-  const anonymous = { ...guest, userId: crypto.randomUUID(), guest: true };
+  const anonymous = {
+    ...guest,
+    userId: crypto.randomUUID(),
+    guest: true as const,
+  };
   let state = enter(enter(open, friend), anonymous);
   for (const token of [laptop, friend, anonymous])
     state = submit(state, token, itemId, token.userId).state;
