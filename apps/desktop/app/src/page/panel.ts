@@ -422,6 +422,8 @@ export function eventPanel(
       if (left) showTimes();
       return;
     }
+    // The fields show no seconds, so a look at them must not change any.
+    if (!moved.isNew()) return;
     if (fields.first !== null) {
       let [first, last] = [start.value.date, end.value.date];
       if (!fromFields(first, '') || !fromFields(last, '')) return showTimes();
@@ -434,12 +436,12 @@ export function eventPanel(
       else if (last < first) first = last;
       return setTimes({ first, last });
     }
-    const [from, to] = [start.value, end.value].map(({ date, time }) =>
-      time ? fromFields(date, time)?.getTime() : undefined
-    );
-    if (from === undefined || to === undefined) return showTimes();
-    const length = Number(fields.end) - Number(fields.start);
-    if (moved === start) return setTimes({ start: from, end: from + length });
+    const { date, time } = moved.value;
+    const to = time ? fromFields(date, time)?.getTime() : undefined;
+    if (to === undefined) return showTimes();
+    const from = Number(fields.start);
+    const length = Number(fields.end) - from;
+    if (moved === start) return setTimes({ start: to, end: to + length });
     if (to > from) return setTimes({ start: from, end: to });
     // Only the time is earlier: it ends on the next day.
     const next = dayOf(new Date(to), 1);

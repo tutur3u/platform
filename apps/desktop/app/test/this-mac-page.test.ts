@@ -224,3 +224,32 @@ test('"all day" on and off again leaves the times as they were', async () => {
   const timed = changes().at(-1) as EventRow;
   assert.deepEqual([timed.start, timed.end], [time(30, 9), time(30, 10)]);
 });
+
+test('times with seconds stay as they are until somebody changes them', async () => {
+  const at = (hour: number, minute: number, ...rest: number[]) =>
+    new Date(2026, 11, 30, hour, minute, ...rest).getTime();
+  const [start, end] = [at(9, 0, 30, 5), at(10, 0, 45)];
+  const draft = { ...newDraft(new Date(start)), start, end };
+  const row = { ...kept, ...draft, id: 'import' } as EventRow;
+  const panel = eventPanel(host, row, draft);
+  const root = put(panel.root);
+  app.answer = { ok: true, value: null };
+  changes();
+  for (const id of ['start-date', 'start-time', 'end-date', 'end-time'])
+    root.find('id', id).dispatchEvent(new Event('blur'));
+  assert.equal(await panel.save(), true);
+  assert.equal(await panel.leave(), true);
+  assert.deepEqual(changes(), []);
+
+  // Another end leaves the start alone.
+  root.find('id', 'end-time').write('11:00');
+  assert.equal(await panel.leave(), true);
+  const [later] = changes() as unknown as EventRow[];
+  assert.deepEqual([later?.start, later?.end], [start, at(11, 0)]);
+  // Another start keeps the length.
+  root.find('id', 'start-time').write('08:00');
+  assert.equal(await panel.leave(), true);
+  const [moved] = changes() as unknown as EventRow[];
+  const length = at(11, 0) - start;
+  assert.deepEqual([moved?.start, moved?.end], [at(8, 0), at(8, 0) + length]);
+});
