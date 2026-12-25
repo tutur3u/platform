@@ -54,6 +54,8 @@ let planner: { thisMac: ThisMac; notes: Notes } | null = null;
 let lumen: Lumen | null | undefined;
 /** Nobody has chosen how to start. It stays so while no window is open. */
 let isChoosing = false;
+/** The app is on its way out, unless the person keeps the window. */
+let isEnding = false;
 let showMenu = () => {};
 /** The person kept the window, so nothing restarts either. */
 let stayed = () => {};
@@ -67,6 +69,8 @@ function showWindow(initialUrl?: string): void {
     appWindow.window.show();
     return;
   }
+  // Lumen may take a few seconds to close. A new window would not last.
+  if (isEnding) return;
   planner ??= openPlanner();
   if (lumen === undefined) lumen = prepareLumen();
   appWindow = createAppWindow({
@@ -79,7 +83,10 @@ function showWindow(initialUrl?: string): void {
       isChoosing = is;
       showMenu();
     },
-    stayed: () => stayed(),
+    stayed() {
+      isEnding = false;
+      stayed();
+    },
     // The planner is only for the Mac so far.
     firstStart: new FirstStart(
       join(app.getPath('userData'), 'started'),
@@ -316,10 +323,10 @@ function start(): void {
 
 /**
  * The window for a question about an update. Null if there is none, or while
- * a call is running: the question would lie over it.
+ * a call is running or the app is ending: the question would be in the way.
  */
 const windowForUpdate = () =>
-  appWindow && !appWindow.isInCall() ? appWindow.window : null;
+  appWindow && !isEnding && !appWindow.isInCall() ? appWindow.window : null;
 
 /** Null if nobody can be asked now. */
 function askToRestart(text: Strings): Promise<boolean> | null {
@@ -383,6 +390,9 @@ if (app.requestSingleInstanceLock()) {
     else showWindow();
   });
   app.on('activate', () => showWindow());
+  app.on('before-quit', () => {
+    isEnding = true;
+  });
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();
   });
