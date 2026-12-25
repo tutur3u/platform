@@ -10,6 +10,8 @@ import { JOBS } from './publish.mjs';
 import { ALLOWED_SKIPS, MAC_TESTS } from './suite.mjs';
 
 const [MAC] = Object.keys(JOBS);
+const SEAL =
+  'node scripts/lumen-release/seal.mjs seal "$RUNNER_TEMP/lumen-release" "$GITHUB_SHA" "$RUNNER_TEMP/lumen-sealed"';
 
 const workflow = await readFile(
   new URL('../../.github/workflows/lumen-release.yaml', import.meta.url),
@@ -79,6 +81,7 @@ test('credentials reach one step of a job that runs no dependency code', () => {
   );
   assert.deepEqual(sign.match(/^ {8}run: .+$/gmu), [
     '        run: node scripts/lumen-release/sign.mjs',
+    `        run: ${SEAL}`,
   ]);
   for (const [, reference] of workflow.matchAll(/uses: (\S+)/gu))
     assert.match(reference, /^actions\/[\w-]+@[0-9a-f]{40}$/u);

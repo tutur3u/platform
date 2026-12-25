@@ -144,6 +144,7 @@ test('every job runs exactly its commands, and none can be passed over', () => {
       'node scripts/lumen-release/bundle.mjs "$RUNNER_TEMP/Lumen.app" "$RUNNER_TEMP/lumen-unsigned-macos"'
     ),
     'node scripts/lumen-release/sign.mjs',
+    'node scripts/lumen-release/seal.mjs seal "$RUNNER_TEMP/lumen-release" "$GITHUB_SHA" "$RUNNER_TEMP/lumen-sealed"',
   ]);
   assert.equal(
     workflow.match(/^ +(?:- )?run:/gmu).length,

@@ -182,10 +182,14 @@ jobs:
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           APP_STORE_CONNECT_PRIVATE_KEY_P8_B64: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY_P8_B64 }}
         run: node scripts/lumen-release/sign.mjs
+      - name: Seal the signed files
+        run: node scripts/lumen-release/seal.mjs seal "$RUNNER_TEMP/lumen-release" "$GITHUB_SHA" "$RUNNER_TEMP/lumen-sealed"
+        # The signed files stay closed until this version is published. If this
+        # step, which gets no credentials, fails, none of them is stored.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lumen-release-v${{ needs.build.outputs.version }}
-          path: ${{ runner.temp }}/lumen-release/
+          path: ${{ runner.temp }}/lumen-sealed/lumen-release.sealed
           if-no-files-found: error
           compression-level: 0
           retention-days: 14

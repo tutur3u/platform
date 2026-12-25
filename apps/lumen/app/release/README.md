@@ -34,16 +34,26 @@ check. They take all files of one attempt from one place and check them alike. C
 To release, raise `version` in `package.json` and add it to the changelog view.
 Published versions are never replaced. Fix a problem in a new version.
 
-When the whole run is green, download its `lumen-release-vX.Y.Z` artifact and publish
-it from the repository root, naming the commit and the number of the run:
+When the whole run is green, download its `lumen-release-vX.Y.Z` artifact, open it and
+publish it from the repository root, naming the commit and the number of the run:
 
 ```sh
-gh run download RUN --name lumen-release-vX.Y.Z --dir path/to/lumen-release
+gh run download RUN --name lumen-release-vX.Y.Z --dir path/to/sealed
+DIGEST=$(gh api "repos/tutur3u/platform/actions/runs/RUN/artifacts?name=SHA256SUMS" \
+  --jq '.artifacts[].digest')
+node scripts/lumen-release/seal.mjs open path/to/sealed/lumen-release.sealed \
+  PRIVATE_KEY X.Y.Z COMMIT "$DIGEST" path/to/lumen-release
 node scripts/lumen-release/publish.mjs path/to/lumen-release COMMIT RUN
 ```
 
-It refuses a run that is not green, lacks a job or belongs to another commit, and files
-that this run did not make.
+Everyone can download what a run stores, so the signed files stay closed until this
+version is published. The private half of `scripts/lumen-release/release-files.pem` opens
+them. Keep it off GitHub and out of messages and logs, and never use the release key for
+it. Opening checks the version, the commit, the digest that GitHub reports for the run's
+`SHA256SUMS`, and every file against that list.
+
+Publishing refuses a run that is not green, lacks a job or belongs to another commit,
+and files that this run did not make.
 
 Two other workflows need less of GitHub's Macs. `scripts/lumen-release/LINUX-RELEASE.md`
 and `scripts/lumen-release/OWN-MAC.md` say how to release with them.

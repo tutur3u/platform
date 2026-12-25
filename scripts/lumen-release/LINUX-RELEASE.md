@@ -26,8 +26,9 @@ Start only one of them for a version.
    Use only the file that step 1 wrote. Never put a receipt together by hand, and never
    take a SHA-256 for it from the log of a workflow.
 
-3. **When the run is done**, continue as with every release: the signed update test, the
-   check on a clean Mac, then `publish.mjs`.
+3. **When the run is done**, download and open its sealed files as
+   `apps/lumen/app/release/README.md` says. Continue as with every release: the signed
+   update test, the check on a clean Mac, then `publish.mjs`.
 
 If the job that signs gets no Mac, start only that job again. It can use the programs of
 the run for three days, also after `main` has moved on.
