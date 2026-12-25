@@ -20,6 +20,11 @@ export type AppWindow = {
   reload(): void;
   back(): void;
   forward(): void;
+  /**
+   * A page of Meet is open, perhaps behind Lumen. Only such a page may use the
+   * microphone, so there is no call without one.
+   */
+  isInCall(): boolean;
   /** The person sees this page, or waits for it to open. */
   isWanted(contents: WebContents): boolean;
   /** Resolves once the page is in front; false when it never will be. */

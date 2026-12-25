@@ -30,6 +30,7 @@ import {
 } from './config.ts';
 import { KeptApps, type Picture } from './kept-apps.ts';
 import { askToLeave, CLOSE_LIMIT_MS, suggestEmail } from './questions.ts';
+import { isMeetPage } from './permissions.ts';
 import { followQuit } from './quitting.ts';
 import { watchSignIn } from './sign-in-watch.ts';
 import { languageOf } from './strings.ts';
@@ -679,6 +680,7 @@ export function createAppWindow({
     forward: () => {
       if (!atDesk && !atLumen) active()?.forward();
     },
+    isInCall: () => [...pages].some((page) => isMeetPage(page.url())),
     isWanted(contents) {
       const page = pageOf(contents);
       return page !== undefined && isWanted(page);

@@ -58,7 +58,7 @@ export function createUpdateNotice({
   now?: () => number;
   /** What was downloaded, also before this start. */
   tried: { add(version: string): void; times(version: string): number };
-  /** False if there is no window to show it in. */
+  /** False if it can't be shown now. */
   tell(): boolean;
 }) {
   let hasFailed = false;

@@ -314,11 +314,19 @@ function start(): void {
   setInterval(() => void look(), UPDATE_INTERVAL_MS);
 }
 
-/** Null if there is no window to ask in. */
+/**
+ * The window for a question about an update. Null if there is none, or while
+ * a call is running: the question would lie over it.
+ */
+const windowForUpdate = () =>
+  appWindow && !appWindow.isInCall() ? appWindow.window : null;
+
+/** Null if nobody can be asked now. */
 function askToRestart(text: Strings): Promise<boolean> | null {
-  if (!appWindow || appWindow.window.isMinimized()) return null;
+  const window = windowForUpdate();
+  if (!window || window.isMinimized()) return null;
   return dialog
-    .showMessageBox(appWindow.window, {
+    .showMessageBox(window, {
       type: 'info',
       message: text.restartTitle,
       detail: text.restartBody,
@@ -330,11 +338,12 @@ function askToRestart(text: Strings): Promise<boolean> | null {
     .then(({ response }) => response === 0);
 }
 
-/** False if there is no window to show it in. */
+/** False if it can't be shown now. */
 function offerDownload(text: Strings): boolean {
-  if (!appWindow) return false;
+  const window = windowForUpdate();
+  if (!window) return false;
   void dialog
-    .showMessageBox(appWindow.window, {
+    .showMessageBox(window, {
       type: 'info',
       message: text.updateTitle,
       detail: text.updateBody,

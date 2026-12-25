@@ -14,7 +14,7 @@ export function createRestart({
   install,
 }: {
   now?: () => number;
-  /** Null if there is no window to ask in. */
+  /** Null if nobody can be asked now. The next return to the app asks. */
   ask(): Promise<boolean> | null;
   quit(): void;
   /** Ends the app, which must have no window any more. */
