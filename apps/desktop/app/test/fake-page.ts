@@ -132,6 +132,11 @@ export class FakeElement extends EventTarget {
   all(): FakeElement[] {
     return [this, ...this.children.flatMap((child) => child.all())];
   }
+  /** Someone clicks a box to tick. */
+  tick(on: boolean): void {
+    this.checked = on;
+    this.dispatchEvent(new Event('change'));
+  }
   /** Someone writes here and goes on to the next field. */
   write(value: string): void {
     this.value = value;

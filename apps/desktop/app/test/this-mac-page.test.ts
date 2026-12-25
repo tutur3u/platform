@@ -142,3 +142,37 @@ test('a due date changes only when somebody changes it', async (t) => {
     assert.deepEqual(changes(), [{ end: dueAt(day, '17:59') }]);
   }
 });
+
+test('a new event is kept if anything in it was changed', async () => {
+  const at = new Date(2026, 11, 30, 9);
+  const open = () => {
+    app.asked.length = 0;
+    const panel = eventPanel(host, null, newDraft(at));
+    return { panel, root: put(panel.root) };
+  };
+  const added = () =>
+    app.asked
+      .filter(({ name }) => name === 'add')
+      .map(({ value }) => value.fields as EventRow);
+  app.answer = { ok: true, value: { id: 'new' } };
+  const { green } = page.t;
+
+  const { panel, root } = open();
+  assert.equal(await panel.leave(), true);
+  root.find('id', 'title').write('Tea');
+  root.find('id', 'title').write('');
+  assert.equal(await panel.leave(), true);
+  assert.deepEqual(added(), []);
+
+  for (const change of [
+    (page) => page.find('id', 'start-time').write('14:30'),
+    (page) => page.find('aria-label', green).write(''),
+    (page) => page.find('id', 'whole').tick(true),
+  ] as ((page: ReturnType<typeof put>) => void)[]) {
+    const { panel, root } = open();
+    change(root);
+    assert.equal(await panel.leave(), true);
+    assert.equal(added().length, 1);
+    assert.equal(added()[0]?.title, '');
+  }
+});

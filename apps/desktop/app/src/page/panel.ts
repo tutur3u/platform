@@ -554,13 +554,18 @@ export function eventPanel(
     ],
     foot
   );
-  // Someone who wrote something and goes elsewhere finds it in the calendar.
+  /** Nothing differs from what the calendar began with. */
+  const isUntouched = () =>
+    Object.entries(given).every(
+      ([name, value]) => fields[name as keyof Draft] === value
+    );
+  // Someone who changed anything and goes elsewhere finds it in the calendar.
   // Only "Cancel" throws it away.
   const keep = async () => {
     start.commit();
     end.commit();
     if (saver) return saver.save();
-    return copied() === '' || add();
+    return isUntouched() || add();
   };
   return {
     root,
