@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test, { type Mock } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
 import type { MenuItemConstructorOptions } from 'electron';
-import { UPDATE_INTERVAL_MS } from '../src/main/config.ts';
+import { BUNDLE_ID, UPDATE_INTERVAL_MS } from '../src/main/config.ts';
 import { app, autoUpdater, Menu, net, seen } from './fake-electron.ts';
 import { startMain } from './main-help.ts';
 import { temporary } from './this-mac-help.ts';
@@ -63,7 +64,7 @@ test('an update is looked for, offered, and installed on the way out', async (t)
       setImmediate(() => app.quit());
     },
   });
-  await startMain(t);
+  const { asked } = await startMain(t);
 
   const { calls } = (setInterval as unknown as Mock<typeof setInterval>).mock;
   const hourly = calls.find((call) => call.arguments[1] === UPDATE_INTERVAL_MS);
@@ -90,7 +91,24 @@ test('an update is looked for, offered, and installed on the way out', async (t)
       | undefined;
   };
   assert.equal(restart(), undefined);
+  const place = join(folder, 'Library/Caches', `${BUNDLE_ID}.ShipIt`);
+  const fresh = join(place, 'update.abc/Tuturuuu.app');
+  mkdirSync(fresh, { recursive: true });
+  const updateBundleURL = pathToFileURL(fresh).href;
+  writeFileSync(
+    join(place, 'ShipItState.plist'),
+    JSON.stringify({ updateBundleURL })
+  );
+  const { getPath } = app as unknown as { getPath(name: string): string };
+  Object.assign(app, {
+    getPath: (name: string) => (name === 'home' ? folder : getPath(name)),
+  });
   autoUpdater.emit('update-downloaded');
+  // It is looked at before anything is offered.
+  assert.equal(
+    asked.at(-1),
+    `/usr/bin/xattr -p com.apple.quarantine ${realpathSync(fresh)}`
+  );
   assert.ok(restart());
   assert.equal(seen.boxes.length, 0);
 

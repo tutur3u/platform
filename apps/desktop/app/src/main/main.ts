@@ -40,6 +40,7 @@ import { Places } from './this-mac/places.ts';
 import { ThisMac } from './this-mac/this-mac.ts';
 import { registerOwnScheme } from './this-mac/view.ts';
 import { TriedUpdates } from './tried-updates.ts';
+import { unmarkUpdate } from './unpacked-update.ts';
 import { createUpdateNotice } from './update-notice.ts';
 import { createUpdater } from './updater.ts';
 import { decideNavigation } from './url-policy.ts';
@@ -296,6 +297,7 @@ function start(): void {
     isPackaged: app.isPackaged,
     platform: process.platform,
     loadBackend: () => autoUpdater,
+    unpacked: () => unmarkUpdate(app.getPath('home')),
     failed: () => notice.failed(),
     ready() {
       notice.downloaded();

@@ -18,7 +18,12 @@ export type UpdaterOptions = {
   log?: (message: string) => void;
   /** Something went wrong, perhaps only the connection. */
   failed?: () => void;
-  /** An update is downloaded, and macOS has found it to be ours. */
+  /**
+   * macOS has found the downloaded update to be ours, and nothing is offered
+   * yet. If this throws, the update is not installed.
+   */
+  unpacked: () => void;
+  /** An update is downloaded and can be installed. */
   ready?: () => void;
 };
 
@@ -71,6 +76,7 @@ export function createUpdater({
   platform,
   loadBackend,
   log = console.warn,
+  unpacked,
   failed = () => {},
   ready = () => {},
 }: UpdaterOptions): Updater {
@@ -101,6 +107,13 @@ export function createUpdater({
       report(error);
     });
     backend.on('update-downloaded', () => {
+      try {
+        unpacked();
+      } catch (error) {
+        refused = true;
+        report(error);
+        return;
+      }
       downloaded = true;
       ready();
     });

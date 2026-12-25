@@ -190,6 +190,7 @@ const feed = {
   feedUrl: UPDATE_FEED_URL,
   isPackaged: true,
   platform: 'darwin',
+  unpacked: () => {},
   log: () => {},
 };
 
@@ -267,6 +268,31 @@ test('a downloaded update is told once and waits for the app to quit', () => {
   assert.deepEqual(calls.slice(1), ['check', 'check']);
   updater.install();
   assert.equal(calls.at(-1), 'install');
+});
+
+test('an update that can not be made ready is neither offered nor asked for again', () => {
+  let finish = () => {};
+  const seen: string[] = [];
+  const { backend, calls } = fakeBackend({
+    on: (event: string, listener: (error: Error) => void) => {
+      if (event === 'update-downloaded') finish = listener as () => void;
+    },
+  });
+  const updater = createUpdater({
+    ...feed,
+    loadBackend: () => backend,
+    log: (message) => void seen.push(message),
+    unpacked: () => {
+      throw new Error('still marked');
+    },
+    failed: () => void seen.push('failed'),
+    ready: () => void seen.push('ready'),
+  });
+  updater.check();
+  finish();
+  updater.check();
+  assert.deepEqual(seen, ['[updater] still marked', 'failed']);
+  assert.equal(calls.filter((call) => call === 'check').length, 1);
 });
 
 test('after a "no" to the password the updater rests until the next start', () => {

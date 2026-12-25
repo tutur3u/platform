@@ -8,6 +8,11 @@ import { aMac, snapshot, task, temporary } from './this-mac-help.ts';
 // are stand-ins, and macOS takes its time, as it does for `codesign`.
 const asked: string[] = [];
 Object.assign(globalThis, {
+  // Nothing has a mark here, so nothing is taken off.
+  answerAtOnce: (file: string, args: string[]) => {
+    asked.push([file, ...args].join(' '));
+    return { status: 1, stderr: 'No such xattr' };
+  },
   answerForMac: (
     file: string,
     _args: string[],
@@ -26,8 +31,8 @@ registerHooks({
       return { url: fake, format: 'module-typescript', shortCircuit: true };
     if (specifier === 'node:child_process')
       return {
-        // Lumen's engine never starts here, so its two calls may be empty.
-        url: 'data:text/javascript,export const execFile = answerForMac; export const spawn = null; export const spawnSync = null',
+        // Lumen's engine never starts here, so its call may be empty.
+        url: 'data:text/javascript,export const execFile = answerForMac; export const spawn = null; export const spawnSync = answerAtOnce',
         format: 'module',
         shortCircuit: true,
       };

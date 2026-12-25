@@ -319,6 +319,9 @@ function isAsAllowed(name) {
   check(`${name} files`, works('diff', '-r', '--no-dereference', app, fresh));
   check(`${name} signature`, works('codesign', '--verify', '--deep', app));
   check(`${name} apple`, works('spctl', '--assess', '--type', 'execute', app));
+  // With it, macOS runs a read-only copy, which can't be updated again.
+  const marks = run('xattr', app).split('\n');
+  check(`${name} mark`, !marks.includes('com.apple.quarantine'));
 }
 
 /** The menu offers it only after macOS has found it to be ours. */
