@@ -171,6 +171,7 @@ export const enInsights = {
   'insights.step.week': 'Week',
   'insights.step.month': 'Month',
   'insights.limitMonth': 'The month of the limit is counted in UTC. For you it goes from {from} to {to}. So far that is {amount}.',
+  'insights.limitMonthUnknown': 'The month of the limit is counted in UTC. For you it goes from {from} to {to}. What it came to so far is not known.',
   'insights.unpricedMonth': 'This month, {n} without a known price are not in the cost.',
   'insights.headingHow': 'The figure for the end of the month is an estimate: the rest of the month like the days since the first use this month.',
   'insights.headingLater': 'An estimate for the end of the month appears after a week with use on at least 5 days.',

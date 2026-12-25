@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { lstat, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, join, resolve } from 'node:path';
@@ -12,8 +13,16 @@ const LARGE: readonly (readonly [place: string, name: string])[] = [
 /** Where a Mac shows the disk with the person's files a second time. */
 const DATA = '/System/Volumes/Data';
 
-/** A path as a person may write it, whole. */
-export const written = (given: string) => given.replace(/^~(?=$|[\\/])/, homedir());
+/**
+ * A path as a person may write it, whole. A Mac and Windows can copy it in quotes. No whole path starts with one, so only
+ * a pair around all of it goes, and quotes in a name stay.
+ */
+export function written(given: string) {
+  const [, quote, inside] = /^(['"])(.+)\1$/s.exec(given) ?? [];
+  const path = (inside ?? given).replace(/^~(?=$|[\\/])/, homedir());
+  // Between single quotes a ' of the name can stand as '\'', as a terminal needs it. A folder that is really called so comes first.
+  return quote === "'" && path.includes(`'\\''`) && !existsSync(path) ? path.replaceAll(`'\\''`, "'") : path;
+}
 
 interface Mark { dev: bigint; ino: bigint }
 /** Which folder it is, however its path is written: small letters, a link on the way, or a second path. Some disks have no numbers. */

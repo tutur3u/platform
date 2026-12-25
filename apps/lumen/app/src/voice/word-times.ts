@@ -95,16 +95,27 @@ export function wordTimes(text: string, samples: Int16Array, rate: number): numb
   });
 }
 
-/** The samples of a WAV file as macOS writes it: 16 bit, one channel, with other parts before the sound. */
-export function wavSound(file: Uint8Array): { samples: Int16Array; rate: number } {
+/** Of 32,767. The loudest moment of a voice, also a quiet one, is far above this. */
+const HEARD = 32;
+
+/** Whether a WAV file is whole but holds no sound at all, not even a quiet one: no samples, or only ones near zero. */
+export function isSilent(file: Uint8Array): boolean {
+  if (String.fromCharCode(...file.subarray(0, 4)) !== 'RIFF') return false;
+  const { samples, whole } = wavSound(file);
+  return whole && samples.every((sample) => Math.abs(sample) < HEARD);
+}
+
+/** The samples of a WAV file as macOS writes it: 16 bit, one channel, with other parts before the sound. `whole`: the part with the sound is there to its end, also when it is empty. */
+export function wavSound(file: Uint8Array): { samples: Int16Array; rate: number; whole: boolean } {
   const view = new DataView(file.buffer, file.byteOffset, file.byteLength);
   let rate = 22_050;
   for (let at = 12; at + 8 <= file.length;) {
     const name = String.fromCharCode(...file.subarray(at, at + 4));
     const size = view.getUint32(at + 4, true);
     if (name === 'fmt ') rate = view.getUint32(at + 12, true);
-    if (name === 'data') return { samples: new Int16Array(file.slice(at + 8, at + 8 + Math.min(size, file.length - at - 8) & ~1).buffer), rate };
+    // `slice` of a Buffer copies nothing: its `buffer` would be the whole file, header and all.
+    if (name === 'data') return { samples: new Int16Array(new Uint8Array(file.subarray(at + 8, at + 8 + Math.min(size, file.length - at - 8) & ~1)).buffer), rate, whole: at + 8 + size <= file.length };
     at += 8 + size + size % 2;
   }
-  return { samples: new Int16Array(), rate };
+  return { samples: new Int16Array(), rate, whole: false };
 }

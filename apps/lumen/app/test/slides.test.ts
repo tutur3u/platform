@@ -46,7 +46,7 @@ test('a presentation that unpacks to more than it may, or lies about it, is refu
   const parts = { ...deckParts([slide(shape('Here'))]), 'ppt/media/large.xml': large };
   const bomb = packedLast(parts);
   expect(bomb.length).toBeLessThan(200_000);
-  await expect(read(bomb)).rejects.toMatchObject({ code: 'data_size' });
+  await expect(read(bomb)).rejects.toMatchObject({ code: 'data_file_unpacks' });
   await expect(read(packedLast(parts, 100))).rejects.toMatchObject({ code: 'data_file_invalid' });
 }, 30_000);
 

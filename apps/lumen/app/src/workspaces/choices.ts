@@ -31,7 +31,7 @@ export class ProjectChoices {
   add(list: Directory): Directory {
     const looks = this.looks();
     const samples = sampleProjects(this.db);
-    return { ...list, start: this.start(), opens: this.opens(), workspaces: list.workspaces.map((item) => {
+    return { ...list, start: this.start(), ...this.leads(), workspaces: list.workspaces.map((item) => {
       const { icon, color } = looks[item.id] ?? {};
       return { ...item, projects: item.projects.map((project) => ({ ...project, ...(samples[project.id] && { sample: samples[project.id]!.pack, ...(samples[project.id]!.unfinished && { unfinished: true as const }) }) })), ...(typeof icon === 'string' && { icon }), ...(WORKSPACE_COLORS.includes(color!) && { color }) };
     }) };
@@ -66,9 +66,20 @@ export class ProjectChoices {
 
   /** The project that opens with Lumen. One whose folder or database is missing would only show an error. */
   opens(): string {
+    return this.leads().opens;
+  }
+
+  /** What opens with Lumen, and the project that should have, when that one cannot open now. */
+  private leads(): Pick<Directory, 'missed'> & { opens: string } {
     const { root } = this.catalog;
     const start = this.start();
-    if (start && start !== 'last' && this.catalog.ready(start)) return start;
-    return (start === 'last' || this.catalog.firstDeleted() ? this.notes.last() : undefined) ?? root;
+    const chosen = start !== undefined && start !== 'last' ? [{ id: start, used: Infinity }] : [];
+    const [first, ...others] = [...chosen, ...(start === 'last' || this.catalog.firstDeleted() ? this.notes.recent() : [])];
+    if (!first) return { opens: root };
+    const why = this.catalog.notReady(first.id);
+    if (!why) return { opens: first.id };
+    const opens = others.find(({ id }) => id !== first.id && this.catalog.ready(id))?.id ?? root;
+    // Nobody misses a project that was neither chosen nor ever open.
+    return { opens, ...(first.used && { missed: { id: first.id, why } }) };
   }
 }

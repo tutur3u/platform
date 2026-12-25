@@ -115,6 +115,7 @@ export const viImport = {
   'seeing.scans': 'Gồm cả PDF quét.',
   'seeing.hint': 'Chữ đọc được trở thành một phần của bản ghi, nên mô hình đám mây được phép đọc bản ghi cũng nhận được. Khi tắt, những gì đã đọc vẫn giữ lại.',
   'read.why.data_size': 'Lớn hơn 20 MB',
+  'read.why.data_file_unpacks': 'Chứa nhiều hơn mức Lumen giải nén được',
   'read.why.data_empty_text': 'Không có văn bản bên trong',
   'read.why.mind_deleted': 'Bạn đã xóa bản ghi của tệp',
   'read.why.data_file_invalid': 'Bị hỏng hoặc không đúng loại như tên tệp',

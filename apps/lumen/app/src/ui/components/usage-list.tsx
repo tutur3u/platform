@@ -1,6 +1,7 @@
 import { Button } from '@tuturuuu/ui/button';
 import { useState } from 'react';
 import type { Insights } from '../../insights/types';
+import { knownCost } from '../../usage/charges';
 import type { UsageDimension, UsageGroup } from '../../usage/types';
 import { useI18n } from '../i18n';
 import { spentText } from '../model-catalog-api';
@@ -14,7 +15,7 @@ import type { useUsageNames } from './usage-names';
 const SHOWN = 5;
 /** The service sends no more groups than this, so there may be others. */
 const MOST = 100;
-const amount = (row: UsageGroup, metric: Metric) => metric === 'cost' ? row.costUsd : metric === 'tokens' ? row.totalTokens : row.requests;
+const amount = (row: UsageGroup, metric: Metric) => metric === 'cost' ? knownCost(row).cost : metric === 'tokens' ? row.totalTokens : row.requests;
 
 /** What the chosen days went to, the most first. The figure is the one of the chart above. */
 export function UsageList({ data, metric, dimension, setDimension, names, open }: {

@@ -1,11 +1,11 @@
 import { ChartNoAxesColumn } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
-import type { UsageCharge as Charge } from '../../usage/types';
+import type { UsageGroup } from '../../usage/types';
 import { useI18n } from '../i18n';
 import { UsageCharge } from './usage-charge';
 
-export function ChatUsage({ value }: { value: Charge }) {
+export function ChatUsage({ value }: { value: UsageGroup }) {
   const { t } = useI18n();
   const label = t('chat.threadUsage');
   return (

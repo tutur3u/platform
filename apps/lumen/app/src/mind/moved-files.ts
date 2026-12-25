@@ -4,7 +4,7 @@ import { basename, extname } from 'node:path';
 import { LIMITS } from '../domain/fields';
 import { redactStoredText } from '../secrets/redact';
 import type { FoundFile, Look } from './files';
-import { cutReason, shareOf } from './read-share';
+import { cutOf, shareOf } from './read-share';
 import type { FileState } from './types';
 
 /** What Lumen remembers of a file it looked at. */
@@ -21,7 +21,7 @@ export const timeOf = (mtime: number) => mtime < -AGAIN / 2 ? mtime + AGAIN : mt
 export const readsAgain = (mtime: number) => mtime === -1 || mtime < -AGAIN / 2;
 
 /** A new file that was read and may be one that Lumen knows from another place. `write` makes a record of it. */
-export interface Held<Result> { file: FoundFile; textHash: string; reason: string | null; /** The text is all there is in the file, so the same text is the same file. */ exact: boolean; /** The same without what was only seen in it, as it was read before pictures were. */ plain?: AsKept; write: () => Result }
+export interface Held<Result> { file: FoundFile; textHash: string; reason: string | null; /** The text is all there is in the file, so the same text is the same file. */ exact: boolean; /** The same as an older version read it: without what is only seen in it, or without the line about what was left out. */ plain?: AsKept; write: () => Result }
 /** What became of one file that was read. */
 export interface Outcome { state: 'done' | 'skipped' | 'failed' | 'undone'; reason: string | null; created: boolean; changed: boolean; moved?: true; /** Known before. */ still?: true; recordId: string | null }
 /** What became of a list of files. */
@@ -31,7 +31,7 @@ type AsKept = { textHash: string; reason: string | null };
 /** What is remembered of a text that a record is made of. */
 export function asKept(whole: string): AsKept {
   const text = redactStoredText(whole).trim();
-  return { textHash: createHash('sha256').update(text.slice(0, LIMITS.longtext).trim()).digest('hex'), reason: text.length > LIMITS.longtext ? cutReason(text.length) : null };
+  return { textHash: createHash('sha256').update(text.slice(0, LIMITS.longtext).trim()).digest('hex'), reason: cutOf(text) };
 }
 /** What there is of one size: the new files that are opened to be compared, and what Lumen knows already. */
 export interface SameSize { added: FoundFile[]; gone: FileRow[]; here: FileRow[] }
@@ -83,11 +83,18 @@ export function setAside(from: string, to: string) {
 /** Zips and some disks and programs keep times in whole seconds, or give all files the same. Many files can share one of those. */
 const coarse = (mtime: number) => mtime % 1_000 === 0;
 
+/** Whether both hold all of their file, or both only the beginning. Two lengths have to be the same, and an earlier version did not count every file to its end. */
+function cutAlike(before: string | null, now: string | null) {
+  if (before === now) return true;
+  const [old, share] = [shareOf(before), shareOf(now)];
+  return Boolean(old && share) && (old!.total === null || share!.total === null);
+}
+
 /**
  * The file that this one was before, when there is no doubt: the same size, time and text, and only one of each. Where the
  * text is not all there is, as with pictures, a key that was taken out or a long file, only the time tells files apart, so it
  * has to be a time that no other file is likely to have. In any doubt it is a new file: a wrong record is worse than a new one.
- * A PDF that was read before its scanned pages could be is known by the text without them.
+ * A PDF that was read before its scanned pages could be is known by the text without them, and an Excel file by the text without Lumen's line above it.
  */
 export function wasBefore(held: Read, read: readonly Read[], { added, gone, here }: SameSize) {
   // One of them could not be read, so it may be the same file.
@@ -98,7 +105,7 @@ export function wasBefore(held: Read, read: readonly Read[], { added, gone, here
   // One whose text is not known any more may be the same too, and so may one that has been gone for longer.
   const [before, ...others] = gone.filter((row) => same(row.text_hash) || !row.text_hash || row.reason === 'mind_edited');
   return before && !others.length && known(before) && same(before.text_hash) && timeOf(before.mtime) === held.file.mtime
-    && before.reason === (before.text_hash === held.textHash ? held : held.plain!).reason
+    && cutAlike(before.reason, (before.text_hash === held.textHash ? held : held.plain!).reason)
     && !setAside(before.path, held.file.path) ? before : null;
 }
 

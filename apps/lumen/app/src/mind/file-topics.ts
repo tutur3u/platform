@@ -28,7 +28,8 @@ export function namesOf(store: Store): (() => ReadonlySet<string>) {
 /** The names of columns and sheets, in the order of the file. What stands in the cells is values, not what a file is about. */
 function headings(text: string, kind: 'csv' | 'xlsx') {
   if (kind === 'csv') return csvTable(text.slice(0, 64_000), { cut: true }).columns.map(({ name }) => name);
-  const lines = text.split('\n');
+  // What was left out stands above the first sheet, in a line of Lumen's own.
+  const lines = text.replace(/^Not read: [^\n]*\n\n/, '').split('\n');
   // A sheet begins with its name alone in a line, and the row below names its columns.
   const starts = lines.flatMap((line, index) => line.trim() && !line.includes('\t') && lines[index + 1]?.includes('\t') && (!index || lines[index - 1]!.includes('\t')) ? [index] : []);
   return [...starts.map((index) => lines[index]!), ...starts.flatMap((index) => lines[index + 1]!.split('\t'))];

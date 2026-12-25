@@ -23,7 +23,19 @@ if(process.isMainFrame && process.argv.includes('--lumen-release')) contextBridg
   install:(back)=>ipcRenderer.invoke('lumen:install',back==='back'?'back':undefined),
   seen:()=>ipcRenderer.invoke('lumen:seen'),
   moved:()=>ipcRenderer.invoke('lumen:moved'),
-  place:()=>ipcRenderer.invoke('lumen:place')
+  place:()=>ipcRenderer.invoke('lumen:place'),
+  upgrade:{
+    onStatus:(callback)=>{
+      if(typeof callback!=='function') throw Error('Expected a listener')
+      const listener=(_event,status)=>callback(status)
+      ipcRenderer.on('lumen:upgrade',listener)
+      return ()=>ipcRenderer.removeListener('lumen:upgrade',listener)
+    },
+    getStatus:()=>ipcRenderer.invoke('lumen:upgrade'),
+    start:()=>ipcRenderer.invoke('lumen:upgrade-start'),
+    shown:()=>ipcRenderer.invoke('lumen:upgrade-shown'),
+    open:()=>ipcRenderer.invoke('lumen:upgrade-open')
+  }
 })
 else if(process.isMainFrame) contextBridge.exposeInMainWorld('nightly',{
   onStatus:(callback)=>{

@@ -74,9 +74,9 @@ export async function inTurn<T>(work: () => Promise<T>, signal?: AbortSignal): P
 
 /**
  * `looked` says that a program that sees pictures went over the pages without text. `unseen` says that there are such pages and
- * nothing looked at them, `plain` is the text that is there without looking, `late` that there was no time for some of them, and `unready` that the reader did not start.
+ * nothing looked at them, `plain` is also the text that is there without looking, `whole` that this is all of a plain text, `late` that there was no time for some of them, and `unready` that the reader did not start.
  */
-export interface ReadResult extends Omit<TextResult, 'pages' | 'of'> { looked?: true; plain?: string; unseen?: true; late?: true; unready?: true }
+export interface ReadResult extends Omit<TextResult, 'pages' | 'of'> { whole?: true; looked?: true; unseen?: true; late?: true; unready?: true }
 /** How pages without text are read. With `see` false they are left as they are. */
 export interface Seeing { locale?: string; ms?: number; see?: boolean }
 
@@ -88,7 +88,10 @@ export async function extractDocument(bytes: Buffer, mime: string, signal?: Abor
   const language = languageOf(mime);
   // All of a file with code is searched for keys. A long one is searched apart, so that Lumen goes on meanwhile.
   if (language && bytes.length <= RAW_MAX_TEXT) return { text: parseCode(bytes, language) };
-  if (!language && !READ_APART.has(mime)) return { text: bytes.toString('utf8').slice(0, RAW_MAX_TEXT) };
+  if (!language && !READ_APART.has(mime)) {
+    const text = bytes.toString('utf8');
+    return { text: text.slice(0, RAW_MAX_TEXT), ...(text.length > RAW_MAX_TEXT ? { chars: text.length } : { whole: true }) };
+  }
   const { pages, of, ...read } = await readApart<TextResult>(bytes, mime, signal, limits);
   if (!pages) return read;
   const { locale, ms, see = true } = seeing;

@@ -156,4 +156,4 @@ async function serveUpdate(file,version) {
   await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve))
   return {url:`http://127.0.0.1:${server.address().port}${path}/feed.json`,close:()=>{server.close();server.closeAllConnections()}}
 }
-module.exports={findUpdate,newer,serveUpdate,SOURCES}
+module.exports={bytes,findUpdate,LONGEST,newer,serveUpdate,small,SOURCES}

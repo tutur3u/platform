@@ -5,6 +5,7 @@ import { cn } from '@tuturuuu/utils/format';
 import { useEffect, useRef, useState } from 'react';
 import { budgetAmount } from '../../insights/budget';
 import type { Insights } from '../../insights/types';
+import { knownCost } from '../../usage/charges';
 import { useI18n } from '../i18n';
 import type { Period } from '../lib/usage-period';
 import { spentText } from '../model-catalog-api';
@@ -30,14 +31,15 @@ export function UsageSummary({ data, period, editing, openRequests, openLogs }: 
     const amount = budgetAmount(cost, budget);
     return amount === null ? dollars(cost, language) : budgetMoney(amount, budget.currency, language);
   };
-  const cost = total.costUsd === null && total.requests ? t('usage.unknownCost') : spentText(t, money(total.costUsd ?? 0), total);
+  const known = knownCost(total).cost;
+  const cost = known === null && total.requests ? t('usage.unknownCost') : spentText(t, money(known ?? 0), total);
   const spent = budget.unpriced && !budget.spent ? t('usage.unknownCost') : spentText(t, money(budget.spent), budget);
   const limit = budget.monthly === null ? null : limitMoney(budget.monthly, budget.currency, language);
   // The month is written once, as the person's own. The limit counts it in UTC, so its first hours can differ: Details says
   // so, and here both stand only where it matters, near the limit or while the two are not in the same month.
   const same = new Date(period.first).getMonth() === new Date().getUTCMonth();
-  const once = period.id === 'month' && (cost === spent || (same && !budget.alert && total.costUsd !== null));
-  const shown = once ? total.costUsd ?? 0 : budget.spent;
+  const once = period.id === 'month' && (cost === spent || (same && !budget.alert && known !== null));
+  const shown = once ? known ?? 0 : budget.spent;
   const actual = once ? cost : spent;
   const month = limit === null ? t('insights.spent', { actual }) : t('insights.spentOf', { actual, limit });
   const used = budgetAmount(shown, budget);
@@ -56,7 +58,7 @@ export function UsageSummary({ data, period, editing, openRequests, openLogs }: 
         <p className="flex flex-wrap items-baseline gap-x-2">
           <strong className="font-semibold text-3xl tracking-tight">{cost}</strong>
           {once && limit && <span className="text-muted-foreground">{t('insights.ofLimit', { limit })}</span>}
-          {budget.currency !== 'USD' && budget.quote && total.costUsd !== null && <span className="text-muted-foreground text-sm tabular-nums">{dollars(total.costUsd, language)}</span>}
+          {budget.currency !== 'USD' && budget.quote && known !== null && <span className="text-muted-foreground text-sm tabular-nums">{dollars(known, language)}</span>}
         </p>
         {budget.monthly !== null && used !== null && <Progress className={cn('mt-2 h-1.5', budget.alert && '[&>*]:bg-warning')} value={100 * Math.min(1, used / budget.monthly)}
           aria-label={t('insights.budget')} aria-valuetext={month} />}

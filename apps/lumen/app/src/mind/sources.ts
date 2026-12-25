@@ -29,7 +29,7 @@ import { asKept, COLUMNS, type FileRow, type Held, movedGroups, type Outcome, ty
 import { moveRecord, pathWritten } from './moved-record';
 import { technical, toRead, unneededIn } from './not-needed';
 import { fileText, forgetPictures, isPicture, notSeen, pagesLeftOut, pagesNow, PICTURES_OFF, pictureSwitch, picturesOf, readsNow, readsPictures, SeenLater, setPictures, stillClosed, waitsInCloud } from './picture-files';
-import { CUT, cutReason, IS_CUT, shareOf, uncounted } from './read-share';
+import { CUT, cutOf, cutReason, IS_CUT, shareOf, uncounted } from './read-share';
 import { Allowed, forgetAllowed, keepClosed, SECRET, secretName } from './secret-files';
 import { chooseCode, CODE, CODE_KEY, codeChoice, codeRecords, codeWaits, heldNames, SourceCode } from './source-code';
 import { beginSteps, forgetSteps } from './step-log';
@@ -373,9 +373,9 @@ export class Sources {
       if (allowed.held(file.path)) { closed += Number(keepClosed(this.db, source.id, file, row, this.now())); continue; }
       if (waitsInCloud(source.path, row, file)) continue;
       // A long file that an earlier version did not count is read once more, only to say how long it is. The size and time are those of the
-      // file that could not be opened, so only opening it tells that it can be read now. A newer Lumen reads kinds of files that an older one passed over.
+      // file that could not be opened, so only opening it tells that it can be read now. A newer Lumen reads kinds of files that an older one passed over, and has a reason of its own for one that is only large once unpacked.
       if (!row || row.state === 'missing' || row.size !== file.size || row.mtime !== file.mtime || row.reason === SECRET || (row.reason === CODE && !waits) || readsNow(row, seeing) || (row.reason === 'data_file_format' && fileType(file.path))
-        || (row.state === 'done' && uncounted(row.reason)) || (row.reason !== null && PASSING.includes(row.reason) && await file.opens?.())) changed.push(file);
+        || (row.state === 'done' && uncounted(row.reason)) || (row.state === 'failed' && row.reason === 'data_size') || (row.reason !== null && PASSING.includes(row.reason) && await file.opens?.())) changed.push(file);
     }
     look.files += hidden.length;
     live.read(look, files, changed, this.now(), (path) => Boolean(known.get(path)?.record_id) || (waits && isCode(path)) || allowed.has(path));
@@ -516,7 +516,7 @@ export class Sources {
       save(state, reason, previous?.record_id ?? null, oldHash());
       return { state, reason, created: false, changed: false, ...(stillClosed(previous?.reason, reason) && { still: true as const }), recordId: null };
     };
-    let text: string, plain: string | undefined, exact = false, nothing = 'data_empty_text';
+    let text: string, plain: string | undefined, chars: number | undefined, exact = false, nothing = 'data_empty_text';
     try {
       // One that became a record stays text, and so does one that the person let in. A name that speaks of keys is no yes: files added by hand come here too.
       const letIn = new Allowed(this.store, sourceId).has(file.path);
@@ -531,7 +531,7 @@ export class Sources {
       if (file.size > RAW_MAX_BYTES) return stop('skipped', 'data_size');
       // An empty value after redaction or extraction has nothing to learn from.
       const extract = async () => fileText(file.path, mime, await withinAwake(file.read(), OPEN_MS, 'data_file_heavy', signal), { locale: this.store.getSetting('mind.locale') ?? undefined, on, later }, signal);
-      const { text: whole, plain: typed, looked, unseen, unready } = await (signal ? this.marked(sourceId, previous, file, signal, extract) : extract());
+      const { text: whole, plain: typed, chars: all, whole: ends, looked, unseen, unready } = await (signal ? this.marked(sourceId, previous, file, signal, extract) : extract());
       // Switched off while a program looked at it, which can take long: what was seen is not kept, only what is written in it.
       if (looked && !readsPictures(this.store, sourceId)) return this.read(sourceId, previous, file, sourceName, signal, held, quiet, later);
       if (unready) pagesLeftOut(this.store);
@@ -540,7 +540,7 @@ export class Sources {
       if (chosen && /[\0\ufffd]/.test(whole)) return stop('skipped', 'data_file_format');
       // Nobody agreed to keys in it, and another program may use its name by now. So it is searched each time, as code is.
       if (chosen && !letIn && holdsAnyKey(whole)) return stop('skipped', CODE_KEY);
-      [text, plain] = [redactStoredText(whole).trim(), typed];
+      text = redactStoredText(whole).trim(); plain = typed; chars = ends ? text.length : all;
       exact = (mime === 'application/json' || (mime.startsWith('text/') && mime !== 'text/html')) && text === whole.trim() && text.length <= LIMITS.longtext
         // Letters that could not be read look the same, whatever they were.
         && !text.includes('\ufffd');
@@ -553,7 +553,7 @@ export class Sources {
       return stop('failed', code(error) === LATE && again ? 'data_file_heavy' : code(error));
     }
     if (!text) return stop('skipped', nothing);
-    const reason = text.length > LIMITS.longtext ? cutReason(text.length) : null;
+    const reason = cutOf(text, chars);
     // Trimmed as when it is saved: a cut that ends in a space must not look like an edit by the user.
     const kept = text.slice(0, LIMITS.longtext).trim();
     const write = (): Outcome => { try {
@@ -575,7 +575,7 @@ export class Sources {
         }
         // Whatever the person did with the record since stays as it is.
         // Now it may give a text that fits. That replaces the old one when the person asks for it, not by counting.
-        if (live && recount) return counted(reason ? text.length : null);
+        if (live && recount) return counted(shareOf(reason)?.total ?? null);
         const modified = localDay(file.mtime || this.now());
         if (live && previous) {
           const data = JSON.parse(live.data);

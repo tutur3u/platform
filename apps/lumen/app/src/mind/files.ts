@@ -299,7 +299,8 @@ export function listZip(path: string | Buffer, look = newLook()) {
       const found: FoundFile = {
         path, size: unpacked, mtime, mark, sure: false,
         read: async (expected) => {
-          if (unpacked > RAW_MAX_BYTES || packed > RAW_MAX_BYTES) throw new LumenError('data_size', 413);
+          if (unpacked > RAW_MAX_BYTES) throw new LumenError('data_size', 413);
+          if (packed > RAW_MAX_BYTES) throw new LumenError('data_file_unpacks', 413);
           if (flags & 1) throw new LumenError('mind_zip_locked');
           if (method !== 0 && method !== 8) throw new LumenError('data_file_invalid');
           return using((file, _, now) => {

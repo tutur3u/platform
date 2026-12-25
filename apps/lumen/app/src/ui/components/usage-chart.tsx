@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useState } from 'react';
 import { useI18n } from '../i18n';
 import { axisTop, type Column } from '../lib/usage-columns';
+import { spentText } from '../model-catalog-api';
 import './usage-chart.css';
 
 export type Metric = 'cost' | 'requests' | 'tokens';
@@ -21,7 +22,7 @@ export function UsageChart({ columns, metric, title, axis, write, select }: {
   // About eight names fit, four on a phone. The newest always has one.
   const every = Math.max(1, Math.ceil(columns.length / 8));
   const named = (index: number) => (columns.length - 1 - index) % every === 0 && (index === 0 || index >= every / 2);
-  const said = ({ [metric]: value }: Column) => value === null ? t(metric === 'cost' ? 'usage.unknownCost' : 'insights.tokensUnknown') : write(value);
+  const said = ({ [metric]: value, low }: Column) => value === null ? t(metric === 'cost' ? 'usage.unknownCost' : 'insights.tokensUnknown') : spentText(t, write(value), { atLeast: Number(metric === 'cost' && low) });
   const move = (event: KeyboardEvent<HTMLDivElement>) => {
     const buttons = [...event.currentTarget.querySelectorAll<HTMLElement>('button')];
     const now = buttons.indexOf(document.activeElement as HTMLElement);

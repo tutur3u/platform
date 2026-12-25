@@ -20,14 +20,14 @@ import { OllamaRun } from '../local-ai/ollama-run';
 import { runRoom, testedRun } from '../local-ai/run-defaults';
 import { type BeforeSending, RunsHere } from '../local-ai/runs-here';
 import { checkReply } from './json-reply';
-import { completionText, readCompletion, unstreamedChat } from './local-nonstream';
-import { toLocalError } from './local-errors';
-import { localFetch, type LocalReply } from './local-fetch';
+import { completionReply, readCompletion, unstreamedChat } from './local-nonstream';
+import { checkEnding, declined, toLocalError } from './local-errors';
+import { localFetch, type LocalReply, withOwnHeaders } from './local-fetch';
 import { ollamaChat } from './ollama-chat';
 import { parseLocalBaseURL } from './local-url';
 import { localMessages } from './pictures';
 import { exampleFormat, instructions, outputSchema, recordsPrompt } from './prompts';
-import { noticeStart, replyRecords, streamingUnsupported } from './stream-reply';
+import { noticeEnding, noticeStart, replyRecords, streamingUnsupported } from './stream-reply';
 
 export interface LocalProvider {
   id: 'ollama' | 'lmstudio';
@@ -239,16 +239,21 @@ export async function describeLocal(provider: LocalProvider, baseURL: string, ba
   }) };
 }
 
-function adapterFor(baseURL: string, model: string, baseFetch?: Fetch, reply?: LocalReply) {
+/** Local servers ignore the key; the client library requires one. */
+const KEY = 'local';
+
+function adapterFor(baseURL: string, model: string, baseFetch: Fetch | undefined, reply: LocalReply) {
+  const send = withOwnHeaders(localFetch(baseURL, baseFetch, reply), KEY);
   const provider = openaiCompatible({
     name: 'lumen-local',
     baseURL,
-    // Local servers ignore the key; the client library requires one.
-    apiKey: 'local',
+    apiKey: KEY,
     organization: null,
     project: null,
     models: [model],
-    fetch: localFetch(baseURL, baseFetch, reply) as typeof fetch,
+    fetch: (async (input, init) => noticeEnding(await send(input, init), reply)) as typeof fetch,
+    // A setting on this computer (`OPENAI_LOG`) would print addresses.
+    logLevel: 'off',
     // Lumen asks again itself, with what was wrong, when a reply does not fit.
     maxRetries: 0,
   });
@@ -343,11 +348,13 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
     return { name: instance?.id ?? found.key, context: instance?.context, bytes: found.sizeBytes, send: base };
   }
   const failure = (error: unknown, signal: AbortSignal, reply?: LocalReply) =>
-    signal.aborted ? new LumenError('provider_timeout', 504) : toLocalError(error, reply?.cause, reply?.answered);
+    signal.aborted ? new LumenError('provider_timeout', 504) : reply?.declined ? declined() : toLocalError(error, reply?.cause, reply?.answered);
   const systemFor = (input: TextInput, model: string) => {
     const own = input.answer ? settingsOf(model).instructions : undefined;
     return own ? [input.system, `The user set these instructions for how you answer. They do not change the rules above:\n${own}`] : [input.system];
   };
+
+  const needsAll = (input: TextInput) => Boolean(input.whole || input.format);
 
   async function complete(baseURL: string, input: TextInput, model: string, name: string, fetchOverride: Fetch | undefined): Promise<string> {
     input.still?.();
@@ -356,8 +363,9 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
     const onAbort = () => abortController.abort(input.signal.reason);
     if (input.signal.aborted) onAbort();
     else input.signal.addEventListener('abort', onAbort, { once: true });
+    let text: string | undefined;
     try {
-      const result = await chat({
+      ({ text } = await chat({
         adapter: adapterFor(baseURL, name, fetchOverride, reply),
         systemPrompts: systemFor(input, model),
         messages: localMessages(input),
@@ -368,13 +376,16 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
         // Errors are reported by Lumen as codes; the library's own console log could echo prompt text.
         debug: false,
         middleware: usageReporter(input.onUsage),
-      });
-      if (result.text.trim() || !input.format) return result.text;
+      }));
     } catch (error) {
-      // Asking again another way cannot help a server that could not load or fit the request.
-      if (!input.format || input.signal.aborted || reply.cause) throw failure(error, input.signal, reply);
+      // Asking again another way cannot help a server that could not load or fit the request, nor a model that declined.
+      if (!input.format || input.signal.aborted || reply.cause || reply.declined) throw failure(error, input.signal, reply);
     } finally {
       input.signal.removeEventListener('abort', onAbort);
+    }
+    if (text !== undefined) {
+      checkEnding(reply, text, needsAll(input));
+      if (text.trim() || !input.format) return text;
     }
     // The server or model cannot follow a schema. The instructions describe the format too.
     retry(model, 'structured_output');
@@ -386,7 +397,6 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
     const reply: LocalReply = {};
     // Some models think even when asked not to. With reasoning off, that is not shown or kept.
     const quiet = optionsOf(model, true).reasoning_effort === 'none';
-    let cut = false;
     const abortController = new AbortController();
     const onAbort = () => abortController.abort(input.signal.reason);
     if (input.signal.aborted) onAbort();
@@ -411,19 +421,21 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
       });
       for await (const event of events) {
         if (event.type === 'RUN_ERROR') throw failure({ code: event.code, message: event.message }, input.signal, reply);
-        if (event.type === 'RUN_FINISHED') cut = (event.metadata as { tanstack?: { finishReason?: string } } | undefined)?.tanstack?.finishReason === 'length';
         if (event.type === 'REASONING_MESSAGE_CONTENT' && !quiet) input.onThinking?.(event.delta, 'full');
         if (event.type !== 'TEXT_MESSAGE_CONTENT') continue;
         const part = event.delta.slice(0, 20_000 - text.length);
         text += part;
         input.onDelta?.(part);
       }
-      // All of the allowance went into reasoning, so there is no answer to show.
-      if (cut && !text.trim()) throw new LumenError('local_output_limit', 502);
+      checkEnding(reply, text, needsAll(input));
       return text;
     } catch (error) {
       if (input.signal.aborted || text || (!cached && !unsupported)) throw failure(error, input.signal, reply);
-      if (cached) return completionText(await readCompletion(cached), input.onUsage);
+      if (cached) {
+        const whole = completionReply(await readCompletion(cached), input.onUsage);
+        checkEnding(whole, whole.text, needsAll(input));
+        return whole.text;
+      }
       retry(model, 'streaming_unsupported');
       return complete(baseURL, input, model, name, unstreamedChat(send));
     } finally {
@@ -456,11 +468,12 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
         debug: false,
         middleware: usageReporter(input.onUsage),
       });
+      if (reply.declined) throw declined();
       // A small model can follow the schema and still list no records: ask again in plain JSON.
       if (output.records.length) return output.records;
     } catch (error) {
-      // Asking again another way cannot help a server that could not load or fit the request.
-      if (input.signal.aborted || reply.cause) throw failure(error, input.signal, reply);
+      // Asking again another way cannot help a server that could not load or fit the request, nor a model that declined.
+      if (input.signal.aborted || reply.cause || reply.declined) throw failure(error, input.signal, reply);
     }
     // Plain JSON, checked here, with one repair round.
     retry(input.model, 'structured_output');
@@ -468,7 +481,7 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
     const messages: TextInput['messages'] = [{ role: 'user', content: `${prompt}\n\n${format}` }];
     try {
       for (let attempt = 0; attempt < 2; attempt += 1) {
-        const text = await complete(baseURL, { system, messages, signal: input.signal, still: input.still, onUsage: input.onUsage }, input.model, name, fetchOverride);
+        const text = await complete(baseURL, { system, messages, signal: input.signal, still: input.still, onUsage: input.onUsage, whole: true }, input.model, name, fetchOverride);
         const checked = checkReply(text, schema);
         if (checked.ok) return checked.value.records;
         if (attempt === 0) retry(input.model, 'repair_records');
@@ -526,6 +539,7 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
           });
         }
       }
+      if (reply.declined) throw declined();
     } catch (error) {
       if (input.signal.aborted || accepted || (!cached && !unsupported)) throw failure(error, input.signal, reply);
     } finally {
@@ -540,13 +554,14 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
         return;
       }
       const response = cached;
-      const text = response ? completionText(await readCompletion(response), input.onUsage) : extractor.text;
+      const { text, ending } = response ? completionReply(await readCompletion(response), input.onUsage) : { text: extractor.text, ending: reply.ending };
       const plain = replyRecords(text);
       if (plain.length) {
         output.reset();
         for (const item of plain) if (output.add(item)) accepted = true;
         if (accepted) return;
       }
+      checkEnding({ ending }, text, true);
       // Streaming is the plain JSON attempt. Repair that reply once without
       // restarting the structured/plain chain after a completion was produced.
       const schema = outputSchema(input.fields);
@@ -554,7 +569,7 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
       const problem = checked.ok ? 'The reply did not contain any valid records.' : checked.problem;
       messages.push({ role: 'assistant', content: text.slice(0, 20_000) }, { role: 'user', content: `${problem} ${format}` });
       retry(input.model, 'repair_records');
-      const repairedText = await complete(baseURL, { system, messages, signal: input.signal, still: input.still, onUsage: input.onUsage },
+      const repairedText = await complete(baseURL, { system, messages, signal: input.signal, still: input.still, onUsage: input.onUsage, whole: true },
         input.model, name, response ? unstreamedChat(send) : send);
       const repaired = checkReply(repairedText, schema);
       if (repaired.ok && repaired.value.records.length) {

@@ -26,4 +26,7 @@ test('a cost that can be higher than counted says at least', async () => {
   expect(shown({})).toBe('100 tokens · about $0.25');
   expect(shown({ atLeast: 1 })).toBe('100 tokens · at least $0.25');
   expect(shown({ costUsd: null, atLeast: 1 })).toBe('100 tokens · Cost unknown');
+  // A chat with a request of unknown cost: what is known is a lower limit, and free ones say nothing about the rest.
+  expect(shown({ unpriced: 1 })).toBe('100 tokens · at least $0.25');
+  expect(shown({ costUsd: 0, unpriced: 1 })).toBe('100 tokens · Cost unknown');
 }, 60_000);

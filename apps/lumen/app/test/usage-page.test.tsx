@@ -31,12 +31,12 @@ let stop: (() => Promise<void>) | undefined;
 afterEach(async () => { await stop?.(); stop = undefined; });
 
 /** The page with invented figures: a cloud model, a local one and a request nobody has a price for. */
-async function open(part?: string, monthly?: number, selected: 'usage' | 'storage' | 'health' = 'usage', ready = '3 requests') {
+async function open(part?: string, monthly?: number, selected: 'usage' | 'storage' | 'health' = 'usage', ready = '3 requests', cloud = 2_460_000_000) {
   const data = temporaryHome();
   app = openApp(data.home, { keychain: memoryKeychain(), logsPath: ':memory:', fetch: (async () => new Response('{}', { status: 401 })) as never });
   const add = app.db.query(`INSERT INTO ai_usage (ts, operation, provider, model, input_tokens, output_tokens, total_tokens, cost_nanos, duration_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1000)`);
   const now = Date.now();
-  add.run(now - 3000, 'ask', 'google', 'gemini-helium', 6_000, 1_000, 7_000, 2_460_000_000);
+  add.run(now - 3000, 'ask', 'google', 'gemini-helium', 6_000, 1_000, 7_000, cloud);
   add.run(now - 2000, 'process', 'ollama', 'gemma4:e4b-it-qat', 500, 200, 700, 0);
   add.run(now - 1000, 'ask', 'openai', 'gpt-unlisted', 30, 4, 34, null);
   if (monthly) app.store.setSetting('budget.monthly', String(monthly));
@@ -86,7 +86,7 @@ describe('every figure and action of the page before this one', () => {
     const details = all('details').at(-1)!;
     const inside = details.textContent!;
     for (const words of ['Input tokens6,530', 'Output tokens1,204', '1 with models of your own, 2 in the cloud', 'Usually 4.4 s, 4.4 s when slow', 'Errors1', 'Tried again1', 'Records that had not changed1,510', 'Without a price1',
-      'Tokens/s', 'All requests', 'Daily totals that are kept, in UTC days', 'counted in UTC', 'So far that is $2.46', 'after a week with use']) expect(inside).toContain(words);
+      'Tokens/s', 'All requests', 'Daily totals that are kept, in UTC days', 'counted in UTC', 'So far that is at least $2.46', 'after a week with use']) expect(inside).toContain(words);
     // People read the name of a model, and its id is still there.
     const rows = all('table', details)[0]!;
     expect(rows.querySelector('[title="gemma4:e4b-it-qat"]')!.textContent).not.toBe('gemma4:e4b-it-qat');
@@ -113,14 +113,14 @@ describe('every figure and action of the page before this one', () => {
     expect(all('#budget form input').map((item) => [item.getAttribute('aria-label'), item.getAttribute('value')])).toEqual([['Monthly budget', '20']]);
     send(named('Cancel'), 'click');
     await eventually(() => all('#budget form').length === 0);
-    expect(all('#budget')[0]!.textContent).toContain('$2.46of $20');
-    expect(all('#budget [role=progressbar]').map((item) => item.getAttribute('aria-valuetext'))).toEqual(['$2.46 of $20 this month']);
+    expect(all('#budget')[0]!.textContent).toContain('at least $2.46of $20');
+    expect(all('#budget [role=progressbar]').map((item) => item.getAttribute('aria-valuetext'))).toEqual(['at least $2.46 of $20 this month']);
     // Other days say what the month came to as well.
     send(named('Days shown: This month'), 'click');
     await eventually(() => all('[role=radio]').length === 5);
     send(named('Today'), 'click');
     await eventually(() => text().includes('Estimated cost · Today'));
-    expect(text()).toContain('$2.46 of $20 this month');
+    expect(text()).toContain('at least $2.46 of $20 this month');
     send(named('Change limit'), 'click');
     await eventually(() => buttons().length === 4);
     // The settings window has marked the key as handled before the form hears of it. The form closes all the same.
@@ -128,6 +128,18 @@ describe('every figure and action of the page before this one', () => {
     escape.preventDefault();
     all('#budget form input')[0]!.dispatchEvent(escape);
     await eventually(() => all('#budget form').length === 0);
+  }, 60_000);
+
+  test('a request of unknown cost beside free ones never makes a sum of nothing', async () => {
+    await open(undefined, undefined, 'usage', '3 requests', 0);
+    expect(all('#budget strong').map((item) => item.textContent)).toEqual(['Cost unknown']);
+    send(named('Cost'), 'click');
+    await eventually(() => all('[aria-pressed=true]').some((item) => item.textContent === 'Cost'));
+    expect(all('.usage-columns button').at(-1)!.getAttribute('aria-label')).toContain('Cost unknown, 3 requests');
+    expect(all('details')[0]!.textContent).toMatch(/Cost unknown$/);
+    expect(all('details').at(-1)!.textContent).toContain('What it came to so far is not known.');
+    // The sums with that request in them. Elsewhere $0.00 is right: the foot of the chart, days without use, a model that cost nothing.
+    for (const sum of [all('#budget')[0]!, all('.usage-columns button').at(-1)!, all('details')[0]!, all('.usage-list li').at(-1)!]) expect(sum.textContent).not.toMatch(/\$0(?!\.\d*[1-9])/);
   }, 60_000);
 });
 
@@ -196,6 +208,6 @@ describe('days on the calendar of the person', () => {
 });
 
 test('UTC is named only under Details, and free means a model of one\'s own', () => {
-  for (const words of [en, vi]) expect(Object.entries(words).filter(([key, value]) => key.startsWith('insights.') && value.includes('UTC')).map(([key]) => key).sort()).toEqual(['insights.dailyRollups', 'insights.limitMonth']);
+  for (const words of [en, vi]) expect(Object.entries(words).filter(([key, value]) => key.startsWith('insights.') && value.includes('UTC')).map(([key]) => key).sort()).toEqual(['insights.dailyRollups', 'insights.limitMonth', 'insights.limitMonthUnknown']);
   expect(['ollama', 'lmstudio', 'builtin', 'google', 'openai'].map(isFree)).toEqual([true, true, true, false, false]);
 });

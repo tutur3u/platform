@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
-import { renameSync, rmSync } from 'node:fs';
+import { chmodSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { openApp } from '../src/app';
 import { dispatch } from '../src/server/router';
@@ -92,6 +92,41 @@ test('a project that lost its database does not keep a person from the others, w
   s.lose(pond.id);
   expect([(await s.list()).opens, s.app().startPath()]).toEqual([root, undefined]);
   expect(s.app().db.query("SELECT 1 FROM meta WHERE key = 'setting.projects.first'").get()).not.toBeNull();
+});
+
+test('the list says which project should have opened with Lumen and why it could not', async () => {
+  const s = open();
+  const { root } = await s.list();
+  const [garden, pond] = [await s.add('Garden'), await s.add('Pond')];
+  for (const { id } of [garden, pond]) await s.note(id);
+  s.reopen();
+  const now = async () => { const { opens, missed } = await s.list(); return [opens, missed]; };
+  await s.post('workspaces/start', { project: garden.id });
+  expect(await now()).toEqual([garden.id, undefined]);
+  // Its files are there but cannot be looked at for the moment.
+  chmodSync(s.folder(garden.id), 0o000);
+  try { expect(await now()).toEqual([root, { id: garden.id, why: 'unreadable' }]); } finally { chmodSync(s.folder(garden.id), 0o700); }
+  expect(await now()).toEqual([garden.id, undefined]);
+  renameSync(s.folder(garden.id), `${s.folder(garden.id)}-lost`);
+  expect(await now()).toEqual([root, { id: garden.id, why: 'folder' }]);
+  renameSync(`${s.folder(garden.id)}-lost`, s.folder(garden.id));
+  s.lose(garden.id);
+  expect(await now()).toEqual([root, { id: garden.id, why: 'database' }]);
+  // With the one used last it is the same, but nobody misses a project that was never open.
+  await s.post('workspaces/start', { project: 'last' });
+  s.set('notes', '{}');
+  expect((await now())[1]).toBeUndefined();
+  s.set('notes', JSON.stringify({ [garden.id]: { used: 3 }, [pond.id]: { used: 2 }, [root]: { used: 1 } }));
+  expect(await now()).toEqual([pond.id, { id: garden.id, why: 'database' }]);
+  // A person who deleted the chosen project knows why another one opens.
+  await s.post('workspaces/start', { project: pond.id });
+  await s.remove(pond.id, 'Pond');
+  expect(await now()).toEqual([root, undefined]);
+  // While the first project is deleted, its address leads on, and the reason goes along.
+  await s.post(`deleted-projects/${pond.id}/restore`, {});
+  await s.post('workspaces/start', { project: garden.id });
+  await s.remove(root, 'General');
+  expect([await now(), s.app().startPath()]).toEqual([[pond.id, { id: garden.id, why: 'database' }], `/project/${pond.id}`]);
 });
 
 test('a workspace keeps its icon and color through a delete, and wrong or damaged ones show as none', async () => {

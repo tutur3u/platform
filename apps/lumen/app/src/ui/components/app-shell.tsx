@@ -17,6 +17,7 @@ import { chooseNew, useNew } from '../new-things';
 import { CommandPalette } from './command-palette';
 import { DefaultMadeLine } from './ai-scope';
 import { MovedLine } from './moved-notice';
+import { UpgradeLine } from './upgrade-line';
 import { FirstReadLine } from './first-read-line';
 import { GuideProvider } from './guide-provider';
 import { KeyAccessNotice } from './key-access';
@@ -183,6 +184,7 @@ export function AppShell() {
         <FirstReadLine />
         <DefaultMadeLine />
         <MovedLine />
+        <UpgradeLine onOpen={() => settings.open('about', 'updates')} />
       </div>
       {/* In reach over an open record too, and beside a page in full screen: that is what a question is often about. */}
       {!inChat && <div className="contents" data-chat-window="" data-stays=""><CaptureBubble /></div>}

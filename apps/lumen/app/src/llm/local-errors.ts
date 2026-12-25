@@ -1,4 +1,5 @@
 import { LumenError } from '../errors';
+import type { LocalReply } from './local-fetch';
 
 /** What a local server's own error text means. The text itself is never shown, stored or logged. */
 const CAUSES: readonly [RegExp, string][] = [
@@ -42,6 +43,23 @@ export async function failedText(response: Response): Promise<string> {
 }
 
 export const failedResponseCode = async (response: Response) => localErrorCode(await failedText(response));
+
+/** The model declined. Its words about that are neither an answer nor an error of the server, so nothing usable came. */
+export const declined = () => new LumenError('generation_empty', 502);
+
+/**
+ * A reply that is not whole ends as one from a cloud model does. Cut short, it can still be read by a person, but not by
+ * a `program` that needs all of it.
+ */
+export function checkEnding(reply: LocalReply, text: string, program: boolean) {
+  if (reply.declined) throw declined();
+  if (reply.ending === 'content_filter') throw new LumenError('provider_filtered', 502);
+  if (reply.ending !== 'length') return;
+  // The code by which a program knows to ask for less.
+  if (program) throw new LumenError('model_output_limit', 502);
+  // All of the allowance went into reasoning, so there is no answer to show.
+  if (!text.trim()) throw new LumenError('local_output_limit', 502);
+}
 
 /** `answered`: whether the server had already begun its reply when it failed. */
 export function toLocalError(error: unknown, cause?: string, answered = false): LumenError {

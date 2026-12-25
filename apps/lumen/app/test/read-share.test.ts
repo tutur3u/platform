@@ -101,4 +101,6 @@ test('a file with its original counts as well, and a text that fills the room ha
   expect(readShare(app.store, await add(LONG, 'minutes.txt'))).toEqual({ read: 20_000, total: LONG.length });
   expect(readShare(app.store, await add('Short', 'short.txt'))).toBeNull();
   expect(readShare(app.store, await add('Tide table. '.repeat(40_000), 'book.txt'))).toEqual({ read: 20_000, total: null });
+  // The last sign that is read is a line break, which is not kept.
+  expect(readShare(app.store, await add('Tide table 1234567.\n'.repeat(40_000), 'lines.txt'))).toEqual({ read: 20_000, total: null });
 });

@@ -197,11 +197,11 @@ try {
   await check('generate-done', ['generate.done']);
   await looks('generate-done', '[data-sonner-toaster]', 'position', 'fixed');
 
-  // A note with a flowchart. Mermaid measures its words on the page, so its styles have to count there.
+  // A note with a flowchart. Mermaid measures its words on the page, so its styles have to count there. With a link in it, it is still a picture.
   const api = (path, init) => fetch(`${BASE}${path}`, {
     ...init, headers: { 'content-type': 'application/json', 'x-lumen-token': token }, signal: AbortSignal.timeout(unavailableMs),
   });
-  const body = '```mermaid\ngraph TD\n  A[Order the paint] -->|when dry| B[Paint]\n  classDef hot fill:#f96,font-size:20px\n  class A hot\n```';
+  const body = '```mermaid\ngraph TD\n  A[Order the paint] -->|when dry| B[Paint]\n  click B "https://example.com"\n  classDef hot fill:#f96,font-size:20px\n  class A hot\n```';
   const made = await api('/api/collections/default-notes/records', { method: 'POST', body: JSON.stringify({ data: { title: 'Flowchart', body } }) });
   const { id: note } = await made.json();
   await run(`location.hash = '#/c/default-notes?record=${note}'`);

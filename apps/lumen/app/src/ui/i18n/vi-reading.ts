@@ -28,4 +28,5 @@ export const viReading: Record<keyof typeof enReading, string> = {
   'error.voice_read_vi': 'Máy Mac này chưa có giọng tiếng Việt.',
   'error.voice_read_en': 'Máy Mac này chưa có giọng tiếng Anh.',
   'error.voice_read_failed': 'macOS không đọc được đoạn này. Hãy thử lại hoặc chọn giọng khác.',
+  'error.voice_read_silent': 'Không đọc thành tiếng được ở đây: macOS không tạo ra âm thanh.',
 };

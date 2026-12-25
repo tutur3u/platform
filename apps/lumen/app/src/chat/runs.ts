@@ -1,5 +1,6 @@
 import { LumenError } from '../errors';
 import type { AskPick } from '../chat-asks/types';
+import { NoAnswer, type Spent } from '../usage/no-answer';
 import type { ActivityStep, AnswerSoFar, ChatDetail, ChatObservation, ChatStreamEvent, RunningAnswer, SentAlong, ThinkingMode } from './types';
 
 /** Answers of a chat that are written at the same time. A model on this computer has room for one. */
@@ -12,7 +13,7 @@ const UNREAD = 200;
 const LOOK_MS = 300;
 
 type Lane = keyof typeof AT_ONCE;
-export type RunEvent = ChatStreamEvent | { type: 'error'; code: string };
+export type RunEvent = ChatStreamEvent | { type: 'error'; code: string; /** What it cost, when it is known that no answer came. */ spent?: Spent };
 type Listener = (event: RunEvent) => void;
 
 export interface RunJob {
@@ -54,6 +55,7 @@ class Run {
   /** When it took its place. The time it waited is not the time of its first step. */
   began = Date.now();
   code?: string;
+  spent?: Spent;
   far: Omit<AnswerSoFar, 'age'> = { text: '', steps: [], at: [] };
   constructor(private kept: RunJob) {}
 
@@ -214,15 +216,16 @@ export class AnswerRuns {
     if (this.runs.get(run.job.chat) === run) this.runs.delete(run.job.chat);
   }
 
-  private end(run: Run, code: string) {
+  private end(run: Run, code: string, spent?: Spent) {
     if (!run.open) return;
     run.state = 'failed';
     run.code = code;
+    run.spent = spent;
     run.far = { ...run.far, steps: run.far.steps.map(withoutWords), looking: undefined };
     // The page that pressed Stop holds the words already.
     if (code === 'cancelled') this.runs.delete(run.job.chat);
     run.stop.abort();
-    run.tell({ type: 'error', code });
+    run.tell({ type: 'error', code, spent });
     run.listeners.clear();
   }
 
@@ -263,7 +266,7 @@ export class AnswerRuns {
       if (!run.open) return;
       // The check before a second request can find a deletion for good earlier than the next look does.
       if (this.deleted(run)) this.wipe(run);
-      else this.end(run, error instanceof LumenError ? error.code : 'generation_failed');
+      else this.end(run, error instanceof LumenError ? error.code : 'generation_failed', error instanceof NoAnswer ? error.spent : undefined);
     } finally {
       leave();
     }
@@ -282,7 +285,7 @@ export class AnswerRuns {
         };
         if (first) listener(first);
         if (run.open) run.listeners.add(listener);
-        else if (first?.type !== 'done') listener({ type: 'error', code: run.code ?? 'generation_failed' });
+        else if (first?.type !== 'done') listener({ type: 'error', code: run.code ?? 'generation_failed', spent: run.spent });
       },
       // The page left, was closed or reloaded. The answer goes on.
       cancel: () => { if (listener) run.listeners.delete(listener); },

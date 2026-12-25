@@ -195,14 +195,15 @@ test('while one that was let in is still read it is not called failed, and its s
   await scan();
   await call('PATCH', `/api/mind/sources/${id}`, { paused: true });
   put(root, { 'private.md': 'Written after the pause.' });
-  type Marked = (id: string, previous: unknown, file: unknown, signal: AbortSignal, work: () => Promise<unknown>) => Promise<unknown>;
+  type Marked = (...all: [...unknown[], () => Promise<unknown>]) => Promise<unknown>;
   const sources = app.mind.sources as unknown as { marked: Marked };
   const marked = sources.marked.bind(sources);
   // Its row is written, and the file takes long.
   const slowly = async (check: () => Promise<void>) => {
     let go = () => {};
     const until = new Promise<void>((resolve) => { go = resolve; });
-    sources.marked = (source, previous, file, signal, work) => marked(source, previous, file, signal, async () => { await until; return work(); });
+    // What reads the file comes last, whatever stands before it.
+    sources.marked = (...all) => marked(...all.slice(0, -1), async () => { await until; return (all.at(-1) as () => Promise<unknown>)(); });
     const answer = allow(id, 'token.txt');
     while (!app.mind.sources.open) await Bun.sleep(1);
     try { await check(); } finally { go(); await answer; sources.marked = marked; }

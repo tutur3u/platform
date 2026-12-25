@@ -11,7 +11,7 @@ import { parseOdt } from './odt-parse';
 import { DOCX, EPUB, ODP, ODS, ODT, PPTX, RTF, XLSX } from './office-types';
 import { RAW_MAX_TEXT } from './raw-types';
 import { parseRtf } from './rtf-parse';
-import { cellWords, keepResults } from './sheet-cell';
+import { cellWords, keepResults, SHEET_LIMITS, sheetsLeft } from './sheet-cell';
 import { type Parts, parseSlides } from './slides-parse';
 import { wordText } from './word-text';
 
@@ -23,6 +23,10 @@ export interface TextResult {
   pages?: string[];
   /** Of a PDF that goes on after the last page that was read: how many pages it has. */
   of?: number;
+  /** Characters in a file that is longer than what was read of it, 0 when nobody counted them. */
+  chars?: number;
+  /** The text as older versions read it, where a line about what was left out stands above it now. */
+  plain?: string;
 }
 /** A page with fewer letters than this is a picture, perhaps with a number or a stamp on it. */
 export const FEW_LETTERS = 16;
@@ -75,9 +79,13 @@ async function openPage(page: string) {
   return whole;
 }
 
+/** No more characters than this are read of a web page. */
+const MAX_PAGE = 2 * 1024 * 1024;
+
 async function extractHtml(bytes: Uint8Array): Promise<TextResult> {
   const { Readability } = await import('@mozilla/readability');
-  const document = await openPage(new TextDecoder().decode(bytes).slice(0, 2 * 1024 * 1024));
+  const page = new TextDecoder().decode(bytes);
+  const document = await openPage(page.slice(0, MAX_PAGE));
   for (const element of document.querySelectorAll('script, style, noscript, iframe, object, embed, svg, template, [hidden]:not(html):not(body)')) element.remove();
   const fallback = document.body.textContent ?? '';
   const article = new Readability(document as Document, { maxElemsToParse: 30_000, charThreshold: 100 }).parse();
@@ -86,6 +94,7 @@ async function extractHtml(bytes: Uint8Array): Promise<TextResult> {
     title: article?.title || document.title || undefined,
     site: article?.siteName ?? undefined,
     date: article?.publishedTime ?? undefined,
+    ...(page.length > MAX_PAGE && { chars: 0 }),
   };
 }
 
@@ -102,7 +111,7 @@ export function checkOfficeZip(bytes: Buffer): Parts {
     directory + bytes.readUInt32LE(end + 12) !== end) throw new LumenError('data_file_invalid');
   let offset = directory;
   const count = bytes.readUInt16LE(end + 10);
-  if (count > 2_000) throw new LumenError('data_size', 413);
+  if (count > 2_000) throw new LumenError('data_file_unpacks', 413);
   let remaining = 64 * 1024 * 1024;
   for (let index = 0; index < count; index += 1) {
     if (offset + 46 > end || bytes.readUInt32LE(offset) !== 0x02014b50) throw new LumenError('data_file_invalid');
@@ -111,7 +120,7 @@ export function checkOfficeZip(bytes: Buffer): Parts {
     const compressed = bytes.readUInt32LE(offset + 20);
     const expected = bytes.readUInt32LE(offset + 24);
     const local = bytes.readUInt32LE(offset + 42);
-    if (expected > remaining) throw new LumenError('data_size', 413);
+    if (expected > remaining) throw new LumenError('data_file_unpacks', 413);
     if (local + 30 > directory || bytes.readUInt32LE(local) !== 0x04034b50 ||
       flags & 1 || bytes.readUInt16LE(local + 8) !== method || (method !== 0 && method !== 8)) {
       throw new LumenError('data_file_invalid');
@@ -200,20 +209,30 @@ export async function parseDocument(bytes: Buffer, mime: string): Promise<TextRe
     const workbook = await openWorkbook(bytes);
     const lines: string[] = [];
     let length = 0;
-    for (const sheet of workbook.worksheets.slice(0, 20)) {
+    const left = { sheets: Math.max(0, workbook.worksheets.length - SHEET_LIMITS.sheets), wide: new Set<string>(), cells: 0, end: false };
+    for (const sheet of workbook.worksheets.slice(0, SHEET_LIMITS.sheets)) {
       lines.push(sheet.name);
       sheet.eachRow((row) => {
-        if (length >= RAW_MAX_TEXT) return;
+        if (length >= RAW_MAX_TEXT) { left.end = true; return; }
         const cells: string[] = [];
         row.eachCell({ includeEmpty: true }, (cell, column) => {
-          if (column <= 100) cells.push(cellWords(cell).slice(0, 4_000));
+          if (column > SHEET_LIMITS.columns) {
+            if (!left.wide.has(sheet.name) && cellWords(cell)) left.wide.add(sheet.name);
+            return;
+          }
+          const words = cellWords(cell);
+          if (words.length > SHEET_LIMITS.cell) left.cells += 1;
+          cells.push(words.slice(0, SHEET_LIMITS.cell));
         });
-        const text = cells.join('\t').slice(0, RAW_MAX_TEXT - length);
+        const line = cells.join('\t'), text = line.slice(0, RAW_MAX_TEXT - length);
+        if (text.length < line.length) left.end = true;
         lines.push(text);
         length += text.length + 1;
       });
     }
-    return { text: lines.join('\n').slice(0, RAW_MAX_TEXT) };
+    // Above the text, where no limit cuts it off.
+    const above = sheetsLeft(left), text = lines.join('\n');
+    return { text: `${above}${text}`.slice(0, RAW_MAX_TEXT), ...(above && { plain: text.slice(0, RAW_MAX_TEXT) }) };
   }
   if (mime === MAIL) return parseMail(bytes, openPage);
   if (mime === PPTX) return { text: await parseSlides(checkOfficeZip(bytes)) };

@@ -35,6 +35,13 @@ function connected(type: string, write: (send: (text: string) => void, close: ()
   servers.push(server);
   return { seen, reply: (init: RequestInit) => fetch(`http://127.0.0.1:${server.port}`, { method: 'POST', body: init.body, signal: init.signal }) };
 }
+/** The cost that stands beside an error: what Usage has for this one answer, or that nobody can say it. */
+const cost = (app: Awaited<ReturnType<typeof open>>['app'], known: boolean) => {
+  const { paid } = app.db.query<{ paid: number | null }, []>('SELECT cost_nanos / 1e9 AS paid FROM ai_usage').get()!;
+  if (known) expect(paid).toBeGreaterThan(0);
+  else expect(paid).toBeNull();
+  return { costUsd: known ? expect.closeTo(paid!, 9) : null };
+};
 const lines = (events: unknown[]) => events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('');
 
 describe.each(PROVIDERS)('%s', (provider) => {
@@ -86,13 +93,13 @@ describe.each(PROVIDERS)('%s', (provider) => {
 
   test.each(['fail', 'close'] as const)('keeps what was shown, counts once and does not ask again after a connection that ends early (%s)', async (how) => {
     const pretend = wire(provider);
-    const { calls, send, usage, detail, stored } = await open(provider, () => pretend.response());
+    const { app, calls, send, usage, detail, stored } = await open(provider, () => pretend.response());
     const reply = await send();
     pretend.start();
     pretend.say('Half an ans');
     await reply.until(has('an '));
     pretend[how]();
-    expect((await reply.until()).at(-1)).toEqual({ type: 'error', code: 'provider_error' });
+    expect((await reply.until()).at(-1)).toEqual({ type: 'error', code: 'provider_error', spent: cost(app, false) });
     expect(reply.said()).toBe('Half an ');
     expect((await detail()).turns).toHaveLength(0);
     expect(stored()).not.toContain('private text');
@@ -209,11 +216,14 @@ describe.each(PROVIDERS)('%s', (provider) => {
 
   test('an answer without words is a failure in Usage, with its cost', async () => {
     const pretend = wire(provider);
-    const { calls, send, usage, detail } = await open(provider, () => pretend.response());
+    const { app, calls, send, usage, detail } = await open(provider, () => pretend.response());
     const reply = await send();
     pretend.start();
     pretend.end();
-    expect((await reply.until()).at(-1)).toEqual({ type: 'error', code: 'generation_empty' });
+    const ended = (await reply.until()).at(-1);
+    const { paid } = app.db.query<{ paid: number }, []>('SELECT sum(cost_nanos) / 1e9 AS paid FROM ai_usage').get()!;
+    expect(paid).toBeGreaterThan(0);
+    expect(ended).toEqual({ type: 'error', code: 'generation_empty', spent: { costUsd: expect.closeTo(paid, 9) } });
     expect(usage()).toEqual([{ input: 10, output: 5, error: 'generation_empty' }]);
     expect((await detail()).turns).toHaveLength(0);
     expect(calls).toHaveLength(1);
@@ -221,13 +231,13 @@ describe.each(PROVIDERS)('%s', (provider) => {
 
   test('an answer the provider\'s filter broke off is shown as a failure, not saved as whole', async () => {
     const pretend = wire(provider);
-    const { calls, send, usage, detail } = await open(provider, () => pretend.response());
+    const { app, calls, send, usage, detail } = await open(provider, () => pretend.response());
     const reply = await send();
     pretend.start();
     pretend.say('Half of an answer');
     for (const event of FILTERED[provider]!) pretend.raw(event);
     pretend.close();
-    expect((await reply.until()).at(-1)).toEqual({ type: 'error', code: 'provider_filtered' });
+    expect((await reply.until()).at(-1)).toEqual({ type: 'error', code: 'provider_filtered', spent: cost(app, true) });
     expect(reply.said()).toBe('Half of an answer');
     expect((await detail()).turns).toHaveLength(0);
     expect(calls).toHaveLength(1);
@@ -281,14 +291,14 @@ describe.each(PROVIDERS)('%s', (provider) => {
 test('an answer that ran out of room is kept when words were shown, and is its own failure when none were', async () => {
   for (const words of ['Half an answer', '']) {
     const pretend = wire('google');
-    const { calls, send, usage, detail } = await open('google', () => pretend.response());
+    const { app, calls, send, usage, detail } = await open('google', () => pretend.response());
     const reply = await send();
     if (words) pretend.say(words);
     pretend.raw({ candidates: [{ content: { role: 'model', parts: [] }, finishReason: 'MAX_TOKENS' }], usageMetadata: { promptTokenCount: 10, thoughtsTokenCount: 4_000, totalTokenCount: 4_010 } });
     pretend.close();
     const last = (await reply.until()).at(-1);
     if (words) expect(last).toMatchObject({ type: 'done', detail: { turns: [{ answer: words }] } });
-    else expect(last).toEqual({ type: 'error', code: 'model_output_limit' });
+    else expect(last).toEqual({ type: 'error', code: 'model_output_limit', spent: cost(app, true) });
     expect((await detail()).turns).toHaveLength(words ? 1 : 0);
     expect(usage()).toEqual([{ input: 10, output: 4_000, error: words ? null : 'model_output_limit' }]);
     expect(calls).toHaveLength(1);
@@ -317,9 +327,9 @@ test('a model that declines in its own words has answered', async () => {
 });
 
 test('a whole reply the filter broke off is a failure too', async () => {
-  const { send, detail } = await open('google', () => Response.json({ candidates: [{ content: { role: 'model', parts: [{ text: 'Half of' }] }, finishReason: 'SAFETY' }],
+  const { app, send, detail } = await open('google', () => Response.json({ candidates: [{ content: { role: 'model', parts: [{ text: 'Half of' }] }, finishReason: 'SAFETY' }],
     usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5, totalTokenCount: 15 } }));
-  expect((await (await send()).until()).at(-1)).toEqual({ type: 'error', code: 'provider_filtered' });
+  expect((await (await send()).until()).at(-1)).toEqual({ type: 'error', code: 'provider_filtered', spent: cost(app, true) });
   expect((await detail()).turns).toHaveLength(0);
 });
 
@@ -328,21 +338,21 @@ test('an answer that ended for another reason the provider names is a failure, s
   const incomplete = { type: 'response.incomplete', response: { incomplete_details: { reason: 'something_new' }, usage: { input_tokens: 10, output_tokens: 5 } } };
   for (const [provider, ending] of [['google', google('OTHER', '')], ['google', google('LANGUAGE', '')], ['openai', incomplete]] as const) {
     const pretend = wire(provider);
-    const { calls, send, usage, detail } = await open(provider, () => pretend.response());
+    const { app, calls, send, usage, detail } = await open(provider, () => pretend.response());
     const reply = await send();
     pretend.start();
     pretend.say('Half of an answer');
     pretend.raw(ending);
     pretend.close();
-    expect((await reply.until()).at(-1)).toEqual({ type: 'error', code: 'provider_error' });
+    expect((await reply.until()).at(-1)).toEqual({ type: 'error', code: 'provider_error', spent: cost(app, true) });
     expect(reply.said()).toBe('Half of an answer');
     expect((await detail()).turns).toHaveLength(0);
     expect(calls).toHaveLength(1);
     expect(usage()).toEqual([{ input: 10, output: 5, error: 'provider_error' }]);
   }
   for (const reason of ['OTHER', 'MALFORMED_FUNCTION_CALL']) {
-    const { send, detail } = await open('google', () => Response.json(google(reason, 'Half of')));
-    expect((await (await send()).until()).at(-1)).toEqual({ type: 'error', code: 'provider_error' });
+    const { app, send, detail } = await open('google', () => Response.json(google(reason, 'Half of')));
+    expect((await (await send()).until()).at(-1)).toEqual({ type: 'error', code: 'provider_error', spent: cost(app, true) });
     expect((await detail()).turns).toHaveLength(0);
   }
 });
@@ -360,32 +370,34 @@ test('an ending in the own words of a model behind AI Studio is still an answer'
 
 for (const provider of ['tuturuuu-ai', 'ollama']) {
   const code = provider === 'ollama' ? 'local_stopped' : 'provider_error';
+  /** A model on this computer costs nothing, so nothing is said about it. */
+  const failed = (app: Parameters<typeof cost>[0], known: boolean) => ({ type: 'error' as const, code, ...(provider !== 'ollama' && { spent: cost(app, known) }) });
   const half = (finish_reason: string) => ({ ...WIRE[provider]!.whole('Half of an answer') as object, choices: [{ index: 0, message: { role: 'assistant', content: 'Half of an answer' }, finish_reason }] });
 
   test(`an answer that ends with the word error is a failure (${provider}, streamed)`, async () => {
     const pretend = wire(provider);
-    const { calls, send, detail } = await open(provider, () => pretend.response());
+    const { app, calls, send, detail } = await open(provider, () => pretend.response());
     const reply = await send();
     pretend.start();
     pretend.say('Half of an answer');
     pretend.raw({ id: 'c', object: 'chat.completion.chunk', created: 1, model: 'm', choices: [{ index: 0, delta: {}, finish_reason: 'error' }] });
     pretend.close();
-    expect((await reply.until()).at(-1)).toEqual({ type: 'error', code });
+    expect((await reply.until()).at(-1)).toEqual(failed(app, false));
     expect((await detail()).turns).toHaveLength(0);
     expect(calls).toHaveLength(1);
   });
 
   test(`an answer that ends with the word error is a failure (${provider}, whole)`, async () => {
-    const { calls, send, usage, detail } = await open(provider, () => Response.json(half('error')));
-    expect((await (await send()).until()).at(-1)).toEqual({ type: 'error', code });
+    const { app, calls, send, usage, detail } = await open(provider, () => Response.json(half('error')));
+    expect((await (await send()).until()).at(-1)).toEqual(failed(app, true));
     expect((await detail()).turns).toHaveLength(0);
     expect(calls).toHaveLength(1);
     expect(usage()).toEqual([{ input: 10, output: 5, error: code }]);
   });
 
   test(`an answer that ends with the word error is a failure (${provider}, asked again without streaming)`, async () => {
-    const { calls, send, detail } = await open(provider, (_, call) => call === 1 ? new Response(null, { status: 405 }) : Response.json(half('error')));
-    expect((await (await send()).until()).at(-1)).toEqual({ type: 'error', code });
+    const { app, calls, send, detail } = await open(provider, (_, call) => call === 1 ? new Response(null, { status: 405 }) : Response.json(half('error')));
+    expect((await (await send()).until()).at(-1)).toEqual(failed(app, true));
     expect((await detail()).turns).toHaveLength(0);
     expect(calls).toHaveLength(2);
   });

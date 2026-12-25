@@ -154,6 +154,8 @@ function RawDetails({ raw, recordId }: { raw: Detail; recordId?: string }) {
         {error && <p role="alert" className="text-destructive text-sm">{errorMessage(error)}</p>}
         {input.kind === 'media' && (!raw.text || input.mime.startsWith('image/')) && (
           <div className="flex flex-wrap gap-2">
+            {/* A service gets the file as it is, which has to be said before anything is pressed. */}
+            <p className="basis-full text-sm">{t(input.mime.startsWith('video/') ? 'data.videoGoes' : input.mime.startsWith('image/') ? 'data.photoGoes' : 'data.soundGoes')}</p>
             {!raw.text && <Button variant="outline" size="sm" disabled={extract.isPending} onClick={() => extract.mutate(undefined)}><ScanLine />{t('data.extractLocal')}</Button>}
             <Button variant="outline" size="sm" disabled={extract.isPending} onClick={() => extract.mutate('google')}>{t('data.extractGoogle')}</Button>
             {!input.mime.startsWith('image/') && <Button variant="outline" size="sm" disabled={extract.isPending} onClick={() => extract.mutate('openai')}>{t('data.extractOpenAI')}</Button>}

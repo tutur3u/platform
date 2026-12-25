@@ -2,6 +2,7 @@ import { List } from '@tuturuuu/icons/lucide';
 import { Button } from '@tuturuuu/ui/button';
 import type { ReactNode } from 'react';
 import type { Insights } from '../../insights/types';
+import { knownCost } from '../../usage/charges';
 import type { UsageDimension } from '../../usage/types';
 import { useI18n } from '../i18n';
 import { stepText, type Step } from '../lib/usage-period';
@@ -26,7 +27,7 @@ export function UsageDetails({ data, step, dimension, setDimension, names, open,
   const count = new Intl.NumberFormat(language);
   const number = (value: number | null | undefined) => value == null ? '—' : count.format(value);
   const wait = (ms: number | null) => ms === null ? '—' : t('insights.seconds', { n: (ms / 1000).toLocaleString(language, { maximumFractionDigits: 1 }) });
-  const cost = (value: number | null) => value === null ? '—' : dollars(value, language);
+  const cost = ({ cost: value, low }: ReturnType<typeof knownCost>) => value === null ? '—' : spentText(t, dollars(value, language), { atLeast: Number(low) });
   const days = usageRows(data.dailyUsage, step);
   const now = new Date();
   const [monthStart, monthEnd] = [Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1), Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)];
@@ -63,16 +64,16 @@ export function UsageDetails({ data, step, dimension, setDimension, names, open,
               key: row.name,
               name: <button type="button" className="rounded text-left text-info hover:underline" title={row.name} onClick={() => open(row.name)}>{names.name(dimension, row.name)}</button>,
               cells: [number(row.requests), number(row.inputTokens), number(row.outputTokens),
-                row.speed == null ? '—' : row.speed.toLocaleString(language, { maximumFractionDigits: 1 }), row.costUsd === null ? '—' : spentText(t, dollars(row.costUsd, language), row)],
+                row.speed == null ? '—' : row.speed.toLocaleString(language, { maximumFractionDigits: 1 }), cost(knownCost(row))],
             }))} />
         </div>
         <div className="space-y-2 p-4 md:px-5">
           <h4 className="font-medium text-sm">{t('insights.dailyRollups')}</h4>
           <Table scroll head={[t(`insights.step.${step}`), t('insights.requests'), t('insights.tokens'), t('insights.cost')]}
-            rows={days.map((row) => ({ key: row.name, name: stepText(row.name, step, language), cells: [number(row.requests), number(row.tokens), cost(row.cost)] }))} />
+            rows={days.map((row) => ({ key: row.name, name: stepText(row.name, step, language), cells: [number(row.requests), number(row.tokens), cost({ cost: row.cost, low: Boolean(row.low) })] }))} />
         </div>
         <div className="space-y-1 p-4 text-muted-foreground text-sm md:px-5">
-          <p>{t('insights.limitMonth', { from: dates.exact(monthStart, 'minutes'), to: dates.exact(monthEnd, 'minutes'), amount: money(budget.spent) })}</p>
+          <p>{t(budget.unpriced && !budget.spent ? 'insights.limitMonthUnknown' : 'insights.limitMonth', { from: dates.exact(monthStart, 'minutes'), to: dates.exact(monthEnd, 'minutes'), amount: spentText(t, money(budget.spent), budget) })}</p>
           {budget.unpriced > 0 && <p>{t('insights.unpricedMonth', { n: number(budget.unpriced) })}{budget.monthly !== null && budget.uncounted > 0 && ` ${t('insights.limitCounts', { amount: money(budget.uncounted) })}`}</p>}
           {budget.atLeast > 0 && <p>{t('insights.moreCostTip', { n: number(budget.atLeast) })}</p>}
           <p>{t(budget.enough ? 'insights.headingHow' : 'insights.headingLater')}</p>

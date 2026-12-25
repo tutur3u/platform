@@ -25,6 +25,22 @@ export async function undisturbed(): Promise<boolean> {
   }
 }
 
+/** Whether a line may stand at the bottom now. It looks again and again while one is due. The chat page has no place for it. */
+export function useQuietMoment(due: boolean) {
+  const inChat = useRouterState({ select: ({ location }) => location.pathname === '/chat' });
+  const wanted = due && !inChat;
+  const [free, setFree] = useState(false);
+  useEffect(() => {
+    if (!wanted) return setFree(false);
+    let gone = false;
+    const look = () => void undisturbed().then((now) => { if (!gone) setFree(now); });
+    look();
+    const timer = setInterval(look, EVERY);
+    return () => { gone = true; clearInterval(timer); };
+  }, [wanted]);
+  return wanted && free;
+}
+
 /** One quiet line, once for each version of Lumen, and only in the Mac app. It waits until nothing is going on.
  * It counts as shown once it was closed or stood in front for its whole time, not when something else came over it. */
 export function MovedLine() {
@@ -32,19 +48,9 @@ export function MovedLine() {
   const bridge = desktopBridge();
   const moved = useDesktopStatus(bridge).data?.moved;
   const words = useWords(moved?.data);
-  const inChat = useRouterState({ select: ({ location }) => location.pathname === '/chat' });
-  const due = Boolean(moved && !moved.shown && !inChat);
-  const [free, setFree] = useState(false);
   const [closed, setClosed] = useState(false);
-  useEffect(() => {
-    if (!due || closed) return setFree(false);
-    let gone = false;
-    const look = () => void undisturbed().then((now) => { if (!gone) setFree(now); });
-    look();
-    const timer = setInterval(look, EVERY);
-    return () => { gone = true; clearInterval(timer); };
-  }, [due, closed]);
-  if (!due || !free || closed) return null;
+  const free = useQuietMoment(Boolean(moved && !moved.shown) && !closed);
+  if (!free) return null;
   return (
     <QuietLine action={t('moved.get')} later={t('moved.later')} onAction={() => window.open(MOVED_ADDRESS, '_blank', 'noreferrer')}
       onClose={() => { setClosed(true); void bridge?.moved().catch(() => {}); }}>{words}</QuietLine>

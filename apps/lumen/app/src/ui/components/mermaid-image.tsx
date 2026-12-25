@@ -9,6 +9,9 @@ let renders: Promise<unknown> = Promise.resolve();
 /** What a diagram calls itself, if it does. */
 export const diagramTitle = (source: string) => /^\s*accTitle\s*:\s*(.+)$/m.exec(source)?.[1]?.slice(0, 200);
 
+/** A diagram with links names them without saying what `xlink` is. A page allows that, a picture doesn't. The links lead nowhere in a picture. */
+export const asPicture = (svg: string) => /^<svg[^>]*\sxmlns:xlink=/.test(svg) ? svg : svg.replace(/^<svg/, '<svg xmlns:xlink="http://www.w3.org/1999/xlink"');
+
 /** Draw a diagram as an image so its markup is isolated from the Lumen document. */
 export function MermaidImage({ source, framed }: { source: string; /** Inside a frame, which has the border already. */ framed?: 'inline' | 'full' }) {
   const { t } = useI18n();
@@ -42,7 +45,7 @@ export function MermaidImage({ source, framed }: { source: string; /** Inside a 
       // Remove any local sandbox artifacts if a renderer reports an error.
       document.getElementById(`dlumenDiagram${id}`)?.remove();
       const alt = diagramTitle(source);
-      const image = { source, theme, uri: `data:image/svg+xml,${encodeURIComponent(svg)}`, alt };
+      const image = { source, theme, uri: `data:image/svg+xml,${encodeURIComponent(asPicture(svg))}`, alt };
       keep(image);
       if (active) setResult(image);
     };
@@ -57,9 +60,9 @@ export function MermaidImage({ source, framed }: { source: string; /** Inside a 
   return (
     <figure className={cn('min-w-0 overflow-auto p-3', !framed && 'rounded-lg border bg-card', framed === 'full' && 'flex min-h-full flex-col justify-center')}>
       {current?.uri
-        ? <img src={current.uri} alt={current.alt || t('markdown.diagram')} className="mx-auto block max-w-full" />
+        ? <img src={current.uri} alt={current.alt || t('markdown.diagram')} className="mx-auto block max-w-full" onError={() => setResult({ source, theme })} />
         : <p className="text-muted-foreground" role="status">{t(current ? 'markdown.diagramFailed' : 'markdown.diagramLoading')}</p>}
-      {current && <details className="mt-2"><summary className="cursor-pointer text-muted-foreground text-xs">{t('markdown.diagramSource')}</summary><pre className="overflow-auto text-xs">{source}</pre></details>}
+      {current && <details className="mt-2" open={!current.uri}><summary className="cursor-pointer text-muted-foreground text-xs">{t('markdown.diagramSource')}</summary><pre className="overflow-auto text-xs">{source}</pre></details>}
     </figure>
   );
 }

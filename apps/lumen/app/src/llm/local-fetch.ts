@@ -9,7 +9,18 @@ export interface LocalReply {
   answered?: boolean;
   /** The cause of a refusal, as one of Lumen's error codes. */
   cause?: string;
+  /** How the model's reply ended, in the server's word for it. */
+  ending?: string;
+  /** The model declined, in a field of its own beside its words. */
+  declined?: boolean;
 }
+
+/**
+ * Sends a chat request with Lumen's own headers and no others. The library that writes it adds those that are set on
+ * this computer for another service (`OPENAI_CUSTOM_HEADERS`), and they can hold a key or replace any of these.
+ */
+export const withOwnHeaders = (send: Fetch, key: string): Fetch => (input, init) =>
+  send(input, { ...init, headers: { accept: 'application/json', authorization: `Bearer ${key}`, 'content-type': 'application/json' } });
 
 /**
  * A `fetch` that only reaches the configured local server: the same origin, under the

@@ -27,4 +27,5 @@ export const enReading = {
   'error.voice_read_vi': 'This Mac has no Vietnamese voice.',
   'error.voice_read_en': 'This Mac has no English voice.',
   'error.voice_read_failed': 'macOS could not read this aloud. Try again or choose another voice.',
+  'error.voice_read_silent': 'Reading aloud does not work here: macOS made no sound.',
 };

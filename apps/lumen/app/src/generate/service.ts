@@ -17,7 +17,6 @@ import { LumenError } from '../errors';
 import { flattenRecord } from '../llm/json-reply';
 import type { Logger } from '../logs/logger';
 import type { UsageStore } from '../usage/service';
-import { addCharges } from '../usage/charges';
 import type { UsageCharge } from '../usage/types';
 import { generationErrorCode, logAiCall, type TokenUsage } from './ai-logging';
 import { keptWith, recall } from '../mind/recall';
@@ -44,7 +43,8 @@ import { ASK, type AskSource, askContext, inCharacters, askRecords, mergeRecords
 import { watchAnswer } from './answer-watch';
 import { openConversation } from './conversation';
 import { afterOutline } from './after-outline';
-import { beginOpening, type DailyLimit, mayOpen, withCharge } from './opening';
+import { answerCharges } from './answer-charges';
+import { beginOpening, type DailyLimit, mayOpen } from './opening';
 import { quietTurns } from './quiet-turns';
 import { orInWords } from './refused-file';
 import { fitConversation, fitPlain } from './conversation-room';
@@ -418,8 +418,8 @@ export class GenerationService {
       : newestRecords(this.store, collections, ASK.records, now);
     if (!records.length && (!request.threadId || ids)) throw new LumenError('nothing_to_ask');
     /** Each request for this answer by itself. */
-    const charges: (UsageCharge | undefined)[] = [];
-    const charge = (used: TokenUsage, metrics: { durationMs: number; errorCode?: string }) => { charges.push(this.usage?.record('ask', generator.id, model, used, request.threadId, { datasetId: collections.length === 1 ? collections[0]?.id : undefined }, metrics)); };
+    const charges = answerCharges(() => opening?.end());
+    const charge = (used: TokenUsage, metrics: { durationMs: number; errorCode?: string }) => { charges.add(this.usage?.record('ask', generator.id, model, used, request.threadId, { datasetId: collections.length === 1 ? collections[0]?.id : undefined }, metrics)); };
     let opening: ReturnType<typeof beginOpening> | undefined;
     const locale: Locale = LOCALES.find((item) => item === request.locale) ?? 'en';
     /** An answer to a card repeats the card, so the person's own words decide the language. */
@@ -607,7 +607,7 @@ export class GenerationService {
             locale === 'vi' ? 'Write in Vietnamese.' : 'Write in English.',
           ].join(' '),
           messages: [{ role: 'user', content: JSON.stringify({ question, records: sent.evidence, today: sent.when }) }],
-          signal: runSignal, still: sending, onUsage: report, maxOutputTokens: 800,
+          signal: runSignal, still: sending, unsent: charges.unsent, onUsage: report, maxOutputTokens: 800,
         })), charge); outlined.came();
         runSignal.throwIfAborted();
         // A plan can repeat a record. When one was deleted or changed while it was written, the answer does without it.
@@ -667,7 +667,7 @@ export class GenerationService {
             onDelta: request.onDelta && ((part: string) => { timer.word(part); if (part.trim()) { opening?.answering(); trace?.answering(); } request.onDelta?.(part); }),
             onSummary: trace && trace.activity.mode !== 'standard' ? trace.summary : undefined,
             onThinking: trace && (generator.local || trace.activity.mode !== 'standard') ? trace.thinking : undefined,
-            signal: runSignal,
+            signal: runSignal, unsent: charges.unsent,
             still: () => { lookups?.check(); sending(); },
         })),
         (used, metrics) => {
@@ -675,21 +675,20 @@ export class GenerationService {
           if (!lookups) charge(used, metrics);
         }
       );
-      // The maker turned that request down, so nothing is paid for it and the cost of the answer stays known.
-      const text = await orInWords(write, pictures, () => { runSignal.throwIfAborted(); charges.pop(); rereadTags(); prepare(known(follow?.about)); });
+      const text = await orInWords(write, pictures, () => { runSignal.throwIfAborted(); charges.refused(); rereadTags(); prepare(known(follow?.about)); });
       // A model that is cut off can end with an empty text, which is not an answer.
       this.open();
       trace?.answered();
       const { result, web, ask } = answerWithWeb(text, lookups, came, request.turns, sent, asker.card);
       if (trace) Object.assign(trace.activity, ask && { ask }, offer?.made && { webOffer: true }, lookups && { given: lookups.kept(given), recalled: lookups.besides(trace.activity.recalled) }, web && { web });
-      const spent = addCharges(charges);
-      const usage = spent && withCharge(spent, await opening?.end());
+      const usage = await charges.paid();
       const all = lookups?.sources ?? sent.sources;
       // For the person only: what the records of this answer link to in other datasets, which stayed out.
       if (trace && within && scope) trace.activity.elsewhere = linkedElsewhere(this.store, within, (result.sources.length ? result.sources : all.filter((source) => source !== undefined)).map(({ id }) => id), apart);
       return { ...result, ...(request.threadId && usage ? { usage } : {}) };
     } catch (error) {
-      throw opening?.halfway(outlined.told(error)) ?? outlined.told(error);
+      const told = outlined.told(error);
+      throw await charges.failed(opening?.halfway(told) ?? told, signal?.aborted);
     } finally {
       watch.end();
       lookups?.close();

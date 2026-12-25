@@ -1,5 +1,6 @@
 import type { Cell } from 'exceljs';
 import { momentOf } from '../chat-files/number-format';
+import { notRead, oneLine } from './file-about';
 
 /** What exceljs keeps of a cell. `said`: a result that is a text, a yes or no, or an error. `raw`: a number as the file has it. */
 interface Kept { raw?: number; type: number; formula?: string; shareType?: string; sharedFormula?: string; result?: unknown; text?: unknown; value?: unknown; said?: unknown }
@@ -99,4 +100,18 @@ export function cellShown(cell: Cell): string | { number: number; format: string
   if (when) return cellWords(cell);
   // Excel takes no longer format, and a part of one can mean something else. Null: Excel has no day for this number.
   return { number: raw, format: when === null || format === 'General' || format.length > 255 ? '' : format };
+}
+
+/** What is read of an Excel file. */
+export const SHEET_LIMITS = { sheets: 20, columns: 100, cell: 4_000 } as const;
+/** The line that says what these left out, in the same words as for OpenDocument, or nothing. */
+export function sheetsLeft({ sheets, wide, cells, end }: { sheets: number; wide: ReadonlySet<string>; cells: number; end: boolean }) {
+  const names = [...wide].slice(0, 3).map((name) => `"${oneLine(name).slice(0, 60)}"`);
+  const parts = [
+    ...(sheets ? [`the sheets after the first ${SHEET_LIMITS.sheets} (${sheets} more)`] : []),
+    ...(names.length ? [`the columns after the first ${SHEET_LIMITS.columns} in ${names.join(' and ')}${wide.size > names.length ? ` and ${wide.size - names.length} more sheets` : ''}`] : []),
+    ...(cells ? [`the rest of ${cells} ${cells === 1 ? 'cell' : 'cells'} with more than ${SHEET_LIMITS.cell.toLocaleString('en')} characters`] : []),
+    ...(end ? ['the end of the file, which is too long'] : []),
+  ];
+  return parts.length ? `${notRead(parts).join(': ')}\n\n` : '';
 }

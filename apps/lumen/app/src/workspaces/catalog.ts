@@ -35,12 +35,16 @@ interface Mark extends FirstDeleted { workspaceToo: boolean; lent: { project?: s
 
 export interface LocalProject { id: string; name: string; workspaceId: string; records?: number; used?: number; /** The pack of made-up files it was made from. */ sample?: string; /** Lumen was closed before the files of the pack were in it. */ unfinished?: true }
 export interface Workspace extends WorkspaceLook { id: string; name: string; projects: LocalProject[] }
+/** Why a project cannot open now: its folder or its database is not there, or neither can be looked at for the moment. */
+export type NotReady = 'folder' | 'database' | 'unreadable';
 export interface Directory {
   root: string; workspaces: Workspace[]; current: string;
   /** What opens with Lumen: 'last' or a project, or nothing for the first one. */
   start?: string;
   /** The project that this leads to now. */
   opens?: string;
+  /** The project that would open with Lumen but cannot now. `opens` is another one then. */
+  missed?: { id: string; why: NotReady };
 }
 
 function nameOf(value: unknown) {
@@ -145,11 +149,18 @@ export class Catalog {
 
   /** Whether Lumen can start with a project: its database is there too, or it was never opened. Another one leads to the rest of the list. */
   ready(id: string) {
+    return !this.notReady(id);
+  }
+
+  /** What keeps Lumen from starting with a project, or nothing. */
+  notReady(id: string): NotReady | undefined {
     try {
       const folder = this.folder(id);
       if (id !== this.root) refuseMissingProject(this.db, folder);
-      return true;
-    } catch { return false; }
+    } catch (error) {
+      const code = error instanceof LumenError ? error.code : undefined;
+      return code === 'project_database_missing' ? 'database' : code === 'workspace_missing' ? 'folder' : 'unreadable';
+    }
   }
 
   /** Marks the first project as deleted. The caller holds the transaction and undoes it when nothing else could be shown. */

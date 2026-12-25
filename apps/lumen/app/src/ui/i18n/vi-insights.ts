@@ -171,6 +171,7 @@ export const viInsights = {
   'insights.step.week': 'Tuần',
   'insights.step.month': 'Tháng',
   'insights.limitMonth': 'Tháng của hạn mức được tính theo giờ UTC. Theo giờ của bạn là từ {from} đến {to}. Đến giờ là {amount}.',
+  'insights.limitMonthUnknown': 'Tháng của hạn mức được tính theo giờ UTC. Theo giờ của bạn là từ {from} đến {to}. Chưa rõ đến giờ là bao nhiêu.',
   'insights.unpricedMonth': 'Tháng này có {n} yêu cầu chưa có giá nên không tính vào chi phí.',
   'insights.headingHow': 'Con số đến cuối tháng là ước tính: phần còn lại của tháng giống những ngày từ lần dùng đầu tiên trong tháng.',
   'insights.headingLater': 'Ước tính đến cuối tháng sẽ hiện sau một tuần, khi có ít nhất 5 ngày sử dụng.',

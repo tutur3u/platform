@@ -1,7 +1,9 @@
 import { type QueryClient, queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
 import type { CatalogModel, CatalogSnapshot } from '../model-catalog/types';
+import type { Sum } from '../usage/charges';
 import { api } from './api';
 import { useI18n } from './i18n';
+import { usd } from './lib/usd';
 
 /** The models to choose from were gathered without the list, so they are gathered again. */
 const moreChoices = (client: QueryClient) => void client.invalidateQueries({ queryKey: ['model-choices'] });
@@ -26,15 +28,10 @@ export function useRefreshCatalog() {
 }
 
 /** What was spent, or the least it can have been. */
-export const spentText = (t: ReturnType<typeof useI18n>['t'], amount: string, { atLeast }: { atLeast?: number | null }) =>
-  atLeast ? t('usage.atLeast', { amount }) : amount;
+export const spentText = (t: ReturnType<typeof useI18n>['t'], amount: string, { atLeast, unpriced }: Omit<Sum, 'costUsd'>) =>
+  atLeast || unpriced ? t('usage.atLeast', { amount }) : amount;
 
-export function usd(cost: number, language: string) {
-  return new Intl.NumberFormat(language, {
-    style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', minimumFractionDigits: 2,
-    maximumFractionDigits: 6,
-  }).format(cost);
-}
+export { usd };
 
 /** A cloud provider's models that can write a record or an answer. Models for pictures or video cannot. */
 export const usableModels = (catalog: CatalogSnapshot | undefined, provider: string): CatalogModel[] =>

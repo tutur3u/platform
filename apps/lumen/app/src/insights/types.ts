@@ -45,7 +45,7 @@ export interface Insights {
   usage: UsageOverview;
   dailyUsage: UsageGroup[];
   /** Hours of the person's own clock, only for a single day. */
-  hours?: Pick<UsageGroup, 'name' | 'requests' | 'totalTokens' | 'costUsd'>[];
+  hours?: Pick<UsageGroup, 'name' | 'requests' | 'unpriced' | 'totalTokens' | 'costUsd'>[];
   storage: StorageUsage;
   datasets: DatasetUsage[];
   largest: { id: string; name: string; size: number; dataset: string }[];

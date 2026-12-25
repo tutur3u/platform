@@ -1,6 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import { usageHours } from '../src/insights/hours';
+import { usageRows } from '../src/ui/components/usage-rows';
 import { axisTop, usageColumns } from '../src/ui/lib/usage-columns';
 
 const at = (...parts: [number, number, number, number?]) => new Date(...parts as [number, number, number]).getTime();
@@ -55,8 +56,21 @@ test('hours are those of the person, in places with half and quarter hours too',
   for (const [minutes, cost] of [[10, 1_000_000_000], [20, null], [50, 2_000_000_000]] as const) db.run('INSERT INTO ai_usage VALUES (?, 5, ?)', [start + minutes * 60_000, cost]);
   // Kathmandu is 5:45 ahead: 5:55, 6:05 and 6:35.
   expect(usageHours(db, start, start + 3_600_000, 'Asia/Kathmandu')).toEqual([
-    { name: '2026-12-24T05', requests: 1, totalTokens: 5, costUsd: 1 }, { name: '2026-12-24T06', requests: 2, totalTokens: 10, costUsd: 2 },
+    { name: '2026-12-24T05', requests: 1, unpriced: 0, totalTokens: 5, costUsd: 1 }, { name: '2026-12-24T06', requests: 2, unpriced: 1, totalTokens: 10, costUsd: 2 },
   ]);
   expect(usageHours(db, start, start + 3_600_000, 'UTC').map((hour) => hour.requests)).toEqual([3]);
   db.close();
+});
+
+test('a week says what is missing from its cost, whatever day it was on', () => {
+  const day = (name: string, costUsd: number | null, more: object = {}) => ({ name, requests: 1, unpriced: costUsd === null ? 1 : 0, totalTokens: 5, costUsd, atLeast: null, ...more });
+  const week = (...days: ReturnType<typeof day>[]) => usageRows(days, 'week').map(({ cost, low }) => [cost, low]);
+  const [monday, tuesday, sunday] = ['2026-12-21', '2026-12-22', '2026-12-27'] as const;
+  expect(week(day(monday, 0), day(tuesday, 0))).toEqual([[0, false]]);
+  expect(week(day(monday, 0), day(tuesday, null))).toEqual([[null, true]]);
+  // One day that is not known alone doesn't hide what another one cost.
+  expect(week(day(monday, 0, { requests: 2, unpriced: 1 }), day(sunday, 2))).toEqual([[2, true]]);
+  expect(week(day(monday, 1), day(sunday, 2, { atLeast: 1 }))).toEqual([[3, true]]);
+  expect(week(day(monday, 1), day(sunday, 2))).toEqual([[3, false]]);
+  expect(usageRows([day(monday, 0), day(tuesday, null)], 'day').map(({ cost }) => cost)).toEqual([0, null]);
 });

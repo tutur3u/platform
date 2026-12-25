@@ -139,6 +139,7 @@ export function beginOpening({ answer, generator, model, question, locale, signa
   const now: { state: 'asked' | 'waits' | 'shown' | 'over' } = { state: 'asked' };
   let charge: UsageCharge | undefined;
   let left = false;
+  let connected = true;
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** The answer began, something was stopped or there is nothing to say. */
   const close = () => { clearTimeout(timer); if (now.state !== 'shown') now.state = 'over'; };
@@ -172,7 +173,7 @@ export function beginOpening({ answer, generator, model, question, locale, signa
     const { system, prompt } = asks(question);
     const reply = await logAiCall(logger, 'ask', { provider: generator.id, model }, undefined, () => 0, (onUsage) => answer({
       system, messages: [{ role: 'user', content: prompt }],
-      signal: own, still: () => { held.still(); left = true; }, unsent: held.unsent, onUsage, effort: 'low', quick: true, maxOutputTokens: REPLY, whole: true,
+      signal: own, still: () => { held.still(); left = true; }, unsent: () => { connected = false; held.unsent(); }, onUsage, effort: 'low', quick: true, maxOutputTokens: REPLY, whole: true,
       // Streamed, so that what was read is known also when it is ended early.
       onDelta: (part) => { arrived += part; },
     }).catch((error) => { throw failure = error; }), (used, metrics) => {
@@ -212,12 +213,12 @@ export function beginOpening({ answer, generator, model, question, locale, signa
     },
     /** The first words of the answer are there. */
     answering: close,
-    /** Ends what still runs and gives what it cost, once that is known. */
+    /** Ends what still runs and gives what it cost, once that is known. Without a connection nothing left, so it is no part of the cost. */
     async end() {
       close();
       stop.abort();
       await within(END_MS);
-      return charge;
+      return connected ? charge : undefined;
     },
   };
 }

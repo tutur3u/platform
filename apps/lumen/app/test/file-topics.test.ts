@@ -16,6 +16,8 @@ test('a table is about its columns and sheets, not about what stands in the cell
   expect(fileTopics(csv, 'Sales/orders.csv', nobody)).toEqual(['order id', 'Delivery date', 'Oven type']);
   expect(fileTopics('Stock\nProduct\tPieces\nLamp\t4\nLamp\t5\nSheet2\nCity\tDriver\nHuế\tLamp', 'stock.xlsx', nobody)).toEqual(['Stock', 'Product', 'Pieces', 'City', 'Driver']);
   expect(fileTopics('1,2\n3,4', 'numbers.csv', nobody)).toEqual([]);
+  // Lumen's own line about what was left out hides no sheet, and is no topic.
+  expect(fileTopics('Not read: the columns after the first 100 in "Costs"\n\nCosts\nHarbour\tCrew\nEast\t4\nStock\nLamps\tRopes\n1\t2', 'costs.xlsx', nobody)).toEqual(['Costs', 'Stock', 'Harbour', 'Crew', 'Lamps']);
 });
 
 test('an email is about what it says, not about its addresses, its people or its signature', () => {

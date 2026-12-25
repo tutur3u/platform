@@ -3,6 +3,7 @@ import { mergeFields } from '../actions/merge-fields';
 import { convertRecords, undoConvert } from '../data/convert';
 import { HistoryStore } from '../data/history';
 import { linkRows } from '../data/import-links';
+import { MIGRATIONS } from '../db/database';
 import type { Store } from '../db/store';
 import { EXPORT_FORMATS, exportCollection, exportFileName } from '../domain/export';
 import { LIMITS } from '../domain/fields';
@@ -49,6 +50,8 @@ export function coreRoutes({ store, generation, version, dataDir, features, logg
       handle: async () => ({
         version,
         dataDir,
+        // Which form the database has, so the Mac app can tell what may take it over.
+        format: MIGRATIONS.length,
         features,
         providers: await generation.providers(),
       }),

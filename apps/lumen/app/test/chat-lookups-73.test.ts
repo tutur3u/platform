@@ -133,8 +133,10 @@ test('a question about a tagged record sends nothing more once tags are turned o
 
 test('a later request that finds no connection did not leave, so Usage does not count it', async () => {
   const own = await town('google', [() => asks('google', [search('Ines Vale')], 1), () => { throw Object.assign(new Error('gone'), { code: 'ENOTFOUND' }); }]);
-  expect(code(await own.ask(await own.open()))).not.toBe('done');
+  const ended = (await own.ask(await own.open())).at(-1);
   expect(errors(own)).toEqual([null]);
+  // Nor does the message, so the cost is known.
+  expect(ended).toEqual({ type: 'error', code: 'provider_error', spent: { costUsd: expect.closeTo(own.usage()[0]!.cost! / 1e9, 9) } });
 });
 
 test.each(['anthropic', 'google', 'openai'])('asking whether the message wants a change is a request without lookups (%s)', async (provider) => {

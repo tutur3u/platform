@@ -15,7 +15,7 @@ import { fileTopics, foundIn, namesOf } from '../mind/file-topics';
 import { type FoundFile, listZip, walkFolder } from '../mind/files';
 import { cloud, ONLY_CLOUD } from '../mind/in-cloud';
 import { readsPictures, seesRecord } from '../mind/picture-files';
-import { cutReason } from '../mind/read-share';
+import { cutOf } from '../mind/read-share';
 import { Allowed } from '../mind/secret-files';
 import { LIBRARY } from '../mind/types';
 import { asWritten, replaced } from '../secrets/hidden';
@@ -23,12 +23,17 @@ import { redactStoredText } from '../secrets/redact';
 import { AGAIN_AT_ONCE, type AgainDone, type AgainFile, type AgainState, type AgainUndo } from './types';
 
 /**
- * Goes up in the same commit in which Lumen starts to read another text out of the same Word file, Excel file, email or PDF.
+ * Goes up in the same commit in which Lumen starts to read another text out of the same Word file, Excel file or email.
  * Only then "Read again" finds the files that were read before. `test/mail-reader.test.ts` fails when that is forgotten for emails.
  */
-export const READER = 3;
+export const READER = 4;
 const SINCE = 'files.reader';
-/** The same for PDFs, whose scanned pages an older version could not read. Then 0, once there is none left whose pages were not read. */
+/**
+ * The same for PDFs. It has a number of its own, because without it every PDF with scanned pages would be offered once more,
+ * also those whose pages were read.
+ */
+export const PDF_READER = 3;
+/** Since when, for PDFs, whose scanned pages an older version could not read. Then 0, once there is none left whose pages were not read. */
 const SCANS_SINCE = 'files.reader.scans';
 const PDF = 'application/pdf';
 const TYPES: Record<string, { mime: string; kind: AgainFile['kind'] }> = {
@@ -101,8 +106,8 @@ export class ReadAgain {
     else store.setSetting(SINCE, `${READER} ${this.since = now()}`);
     if (!pageReader()) return;
     const [scans, from] = (store.getSetting(SCANS_SINCE) ?? '').split(' ').map(Number);
-    if (scans === READER && Number.isSafeInteger(from)) this.scans = from!;
-    else store.setSetting(SCANS_SINCE, `${READER} ${this.scans = now()}`);
+    if (scans === PDF_READER && Number.isSafeInteger(from)) this.scans = from!;
+    else store.setSetting(SCANS_SINCE, `${PDF_READER} ${this.scans = now()}`);
   }
 
   close() { this.closed.abort(); }
@@ -232,7 +237,7 @@ export class ReadAgain {
     if (!this.scans) return;
     if (this.found.differ.some(({ kind }) => kind === 'pdf')) void prepareReader().catch(() => {});
     // Not every PDF is opened again each time Lumen starts, when there is nothing to say about any of them.
-    else if (!lost && !this.passed && !this.paused().pdfs) this.store.setSetting(SCANS_SINCE, `${READER} ${this.scans = 0}`);
+    else if (!lost && !this.passed && !this.paused().pdfs) this.store.setSetting(SCANS_SINCE, `${PDF_READER} ${this.scans = 0}`);
   }
 
   /** Whether a PDF has pages without text of their own. */
@@ -367,7 +372,7 @@ export class ReadAgain {
       if (next !== stored) asWritten(() => this.store.updateRecord(file.record.id, { ...data, text: next, ...(found && { topics: fileTopics(next, path, this.people()).join(', ') }) }, undefined, 'import'));
       if (file.source) {
         this.store.db.query('UPDATE mind_files SET text_hash = ?, reason = ?, updated_at = ? WHERE source_id = ? AND path = ?')
-          .run(hash(next), text.length > LIMITS.longtext ? cutReason(text.length) : null, Date.now(), file.source.id, file.source.file);
+          .run(hash(next), cutOf(text), Date.now(), file.source.id, file.source.file);
       } else this.raw.extracted(file.id, text, null);
       const after = this.history.latest(file.record.id);
       return { record: file.record.id, version: before?.id ?? 0, expect: next !== stored && before && after ? after.id : 0 };

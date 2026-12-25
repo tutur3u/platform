@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import { tokensPerSecond } from '../../chat/speed';
 import type { AnswerSpeed, ChatActivity, ChatTurn } from '../../chat/types';
 import { estimateTokens } from '../../local-ai/context-room';
+import { knownCost } from '../../usage/charges';
 import type { UsageCharge as Charge } from '../../usage/types';
 import { useI18n } from '../i18n';
 import { finishedRows } from '../lib/step-rows';
@@ -64,7 +65,7 @@ function Measured({ who, activity, speed, usage }: { who: Pick<ChatTurn, 'provid
     [t(pace?.whole ? 'stats.speedWhole' : 'stats.speed'), pace ? t('stats.rate', { n: rate(pace.rate) }) : '—'],
     [t('stats.firstWord'), wordMs === undefined ? '—' : seconds(wordMs)],
     [t('stats.total'), seconds(totalMs)],
-    [t('stats.cost'), usage?.costUsd == null ? '—' : usage.costUsd === 0 ? t('stats.free') : spentText(t, usd(usage.costUsd, language), usage)],
+    [t('stats.cost'), !usage || knownCost(usage).cost === null ? '—' : usage.costUsd === 0 ? t('stats.free') : spentText(t, usd(usage.costUsd!, language), usage)],
   ];
   return (
     <>

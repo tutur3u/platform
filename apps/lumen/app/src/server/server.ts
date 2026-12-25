@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { LumenError } from '../errors';
 import type { Logger } from '../logs/logger';
 import { redactStoredText, registerSecret } from '../secrets/redact';
+import { NoAnswer } from '../usage/no-answer';
 import type { Assets } from './assets';
 import { SWITCHES } from '../switches';
 import { FRAME_CODE, PDF_FRAME } from '../ui/files/pdf-frame';
@@ -105,7 +106,7 @@ export function startServer({ port, token, routes, assets, logger, rootProjectId
       } catch (error) {
         if (error instanceof LumenError) {
           const detail = error.detail === undefined ? undefined : redactStoredText(error.detail);
-          return json({ error: error.code, detail }, error.status);
+          return json({ error: error.code, detail, spent: error instanceof NoAnswer ? error.spent : undefined }, error.status);
         }
         return serverFailure();
       }

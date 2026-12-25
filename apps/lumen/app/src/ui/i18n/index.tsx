@@ -3,6 +3,7 @@ import { DEFAULT_COLLECTIONS } from '../../domain/templates';
 import { ApiError } from '../api';
 import { readPreference, writePreference } from '../preferences';
 import { choiceLabel } from '../lib/choices';
+import { usd } from '../lib/usd';
 import type { Collection, Field } from '../types';
 import { en, type MessageKey } from './en';
 import { vi } from './vi';
@@ -21,7 +22,7 @@ function initialLanguage(): Language {
   return navigator.language.startsWith('vi') ? 'vi' : 'en';
 }
 
-function createTranslator(language: Language) {
+export function createTranslator(language: Language) {
   const messages = MESSAGES[language];
   const known = (key: string): key is MessageKey => key in messages;
   const t = (key: MessageKey, values: Record<string, string | number> = {}) =>
@@ -44,7 +45,9 @@ function createTranslator(language: Language) {
     optionLabel: (_: Collection | undefined, option: string) => choiceLabel(option, (choice) => messages[`choice.${choice}`]),
     errorMessage(error: unknown) {
       if (!(error instanceof ApiError)) return messages['error.generic'];
-      const key = `error.${error.code}`;
+      const { spent } = error;
+      // One that cost nothing is only asked again.
+      const key = spent && spent.costUsd !== 0 && error.code === 'generation_empty' ? 'error.noAnswer' : `error.${error.code}`;
       const base = known(key) ? messages[key] : messages['error.generic'];
       // Details name the field or limit involved.
       const detailed = [
@@ -57,7 +60,10 @@ function createTranslator(language: Language) {
         'voice_refused',
         'project_database_missing',
       ].includes(error.code);
-      return detailed && error.detail ? `${base}: ${error.detail}` : base;
+      const said = detailed && error.detail ? `${base}: ${error.detail}` : base;
+      if (!spent || spent.costUsd === 0) return said;
+      const cost = spent.costUsd === null ? t('error.costUnknown') : t('error.cost', { cost: t(spent.atLeast ? 'usage.atLeast' : 'usage.estimate', { amount: usd(spent.costUsd, language) }) });
+      return `${/[.!?]$/.test(said) ? said : `${said}.`} ${cost}`;
     },
   };
 }

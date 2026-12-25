@@ -115,6 +115,7 @@ export const enImport = {
   'seeing.scans': 'Also in scanned PDFs.',
   'seeing.hint': 'The words become part of the records, so a cloud model that may read the records gets them too. What was read stays when you switch this off.',
   'read.why.data_size': 'Larger than 20 MB',
+  'read.why.data_file_unpacks': 'Holds more than Lumen can unpack',
   'read.why.data_empty_text': 'No text inside',
   'read.why.mind_deleted': 'You deleted its record',
   'read.why.data_file_invalid': 'Damaged, or not what its name says',

@@ -237,9 +237,8 @@ describe('the key file lock covers whole key operations', () => {
     await rejection(store().delete('openai'));
     box.state.failing = false;
     const fresh = canaryKey();
-    const started = Date.now();
-    await store({ waitMs: 3000 }).set('openai', fresh);
-    expect(Date.now() - started).toBeLessThan(1000);
+    // Without any waiting: taking its own lock a second time fails at once, on a slow computer too.
+    await store({ waitMs: 0 }).set('openai', fresh);
     expect(await store().get('openai')).toBe(fresh);
     expect(removals().size).toBe(0);
   });

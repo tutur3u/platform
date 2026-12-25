@@ -8,6 +8,7 @@ import { useI18n } from '../i18n';
 import { restart } from '../lib/restart';
 import { Setting } from './setting-parts';
 import { SettingsSection } from './settings-section';
+import { type UpgradeBridge, UpgradeRow } from './upgrade-row';
 
 type Status = {
   version: string;
@@ -25,6 +26,8 @@ type Bridge = {
   install(back?: 'back'): Promise<boolean>;
   seen(): Promise<Status>;
   moved(): Promise<Status>;
+  /** The way to Tuturuuu, with a status of its own. */
+  upgrade?: UpgradeBridge;
 };
 
 /** Present only in the public desktop app. */
@@ -65,6 +68,7 @@ export function DesktopUpdates({ bridge }: { bridge: Bridge }) {
           onCheckedChange={(value) => run(bridge.automatic(value))}
         />
       </Setting>
+      {bridge.upgrade && <UpgradeRow bridge={bridge.upgrade} />}
     </SettingsSection>
   );
 }

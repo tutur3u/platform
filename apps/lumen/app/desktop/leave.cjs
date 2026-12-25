@@ -51,11 +51,12 @@ const writing=async(win,patience)=>Boolean(await told(win,ANSWERING,patience,'un
 /**
  * Waits without a question until no answer is being written. After a wait the press was a while ago, so it then also waits
  * for whatever else the person began. False when the window is gone, or after `most` milliseconds. With `ask` it asks
- * instead of giving up, and also as soon as nobody can tell. The answer to that is then the result.
+ * instead of giving up, and also as soon as nobody can tell. The answer to that is then the result. With `late` the press
+ * was a while ago already.
  */
-async function answered(win,{every=1000,most=600000,patience,ask}={}) {
+async function answered(win,{every=1000,most=600000,patience,ask,late=false}={}) {
   for(let waited=0;;waited+=every) {
-    const busy=await told(win,waited?OCCUPIED:ANSWERING,patience,'unknown')
+    const busy=await told(win,waited || late?OCCUPIED:ANSWERING,patience,'unknown')
     if(!win || win.isDestroyed()) return false
     if(!busy) return true
     if(ask && (busy==='unknown' || waited>=most)) return ask(busy==='unknown')

@@ -19,6 +19,7 @@ import { LOCALES } from '../generate/types';
 import { redactStoredText } from '../secrets/redact';
 import { STUDIO_LIMITS } from '../studio/types';
 import { SWITCHES } from '../switches';
+import { NoAnswer, noAnswer } from '../usage/no-answer';
 import type { QuestionPictures } from '../chat-files/pictures';
 import { FILE_LIMITS } from '../chat-files/types';
 import type { Route } from './router';
@@ -189,7 +190,7 @@ export function chatRoutes(store: ChatStore, generation: GenerationService, audi
               ...(SWITCHES.opening && input.data.opening && !tagged && !tags?.length && !answers && { onOpening: (text) => { trace.activity.opening = text; send({ type: 'opening', text }); } }),
             }, signal);
             signal.throwIfAborted();
-            if (!result.answer.trim()) throw new LumenError('generation_empty', 502);
+            if (!result.answer.trim()) throw await noAnswer(new LumenError('generation_empty', 502), async () => result.usage);
             const note = after(trace.activity.page);
             trace.activity.page = note?.kind === 'files' ? { ...note, time: came } : note;
             if (typed) trace.activity.typed = true;
@@ -206,7 +207,7 @@ export function chatRoutes(store: ChatStore, generation: GenerationService, audi
           } catch (error) {
             const code = signal.aborted ? 'cancelled' : generationErrorCode(error);
             audit?.({ actor: 'model', action: 'chat.answer', entity: id, beforeRef: replace, outcome: code });
-            throw new LumenError(code, 502);
+            throw error instanceof NoAnswer && error.code === code ? error : new LumenError(code, 502);
           }
         });
       },

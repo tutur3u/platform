@@ -13,6 +13,8 @@ const GIVES: Record<number, string> = {
   2: 'af835199560fc6ab146ecc75cfa0f4ecccaad91e00f72f416add2db6d329c127',
   // The same for these. Pages with quoted values in the end of an element, or with odd remarks, are read in another way, and pictures and scanned pages are read too.
   3: 'af835199560fc6ab146ecc75cfa0f4ecccaad91e00f72f416add2db6d329c127',
+  // The same again. An Excel file says what was left out of it.
+  4: 'af835199560fc6ab146ecc75cfa0f4ecccaad91e00f72f416add2db6d329c127',
 };
 
 const lines = (...all: string[]) => all.join('\r\n');

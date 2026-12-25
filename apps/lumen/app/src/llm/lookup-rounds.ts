@@ -77,7 +77,8 @@ export async function answerInRounds(apiKey: string, input: TextInput, lookups: 
     const round: Round = { first: !before.length, tools, choice: last ? 'none' : 'auto', before, sent, calls: [], said: [] };
     let text = '';
     try { text = await request(round); } catch (error) {
-      if (!mayRepeat || shown || !(error instanceof LumenError) || error.code !== 'generation_empty') throw error;
+      // Without a send left it would be refused, and the person would read that instead of why there is no answer.
+      if (!mayRepeat || shown || sends <= (sent.files ?? 0) || !(error instanceof LumenError) || error.code !== 'generation_empty') throw error;
       // It takes the place of a round, or comes after the last one. The checks right before a request are made for it too.
       mayRepeat = false;
       input.signal.throwIfAborted();

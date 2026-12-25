@@ -10,7 +10,7 @@ import { Reader } from '../src/ui/reader';
 import { matchWords } from '../src/ui/reading-words';
 import { READ_MAX, readingLanguage, speakable, voiceLabel } from '../src/voice/read-aloud';
 import { appleVoices, plainForSay, removeLeftSounds, Speaker } from '../src/voice/speaker';
-import { wavSound, wordTimes } from '../src/voice/word-times';
+import { isSilent, wavSound, wordTimes } from '../src/voice/word-times';
 import { temporaryHome } from './helpers';
 
 const cleanups: (() => unknown)[] = [];
@@ -83,6 +83,24 @@ describe('what is read', () => {
   });
 });
 
+/** A whole WAV file of a tenth of a second whose loudest moment is `peak`, of 32,767. */
+function wav(peak: number) {
+  const file = Buffer.alloc(44 + 4_410);
+  file.write('RIFF', 0); file.writeUInt32LE(file.length - 8, 4); file.write('WAVEfmt ', 8);
+  file.writeUInt32LE(16, 16); file.writeUInt16LE(1, 20); file.writeUInt16LE(1, 22); file.writeUInt32LE(22_050, 24); file.writeUInt32LE(44_100, 28); file.writeUInt16LE(2, 32); file.writeUInt16LE(16, 34);
+  file.write('data', 36); file.writeUInt32LE(4_410, 40);
+  for (let at = 44; at < file.length; at += 2) file.writeInt16LE(at % 4 ? peak : -peak, at);
+  return file;
+}
+
+/** What macOS writes when it makes no sound: a whole file with filler before a sound part that is empty. */
+function noSamples() {
+  const file = Buffer.alloc(4_096);
+  wav(0).copy(file, 0, 0, 36);
+  file.writeUInt32LE(file.length - 8, 4); file.write('FLLR', 36); file.writeUInt32LE(4_044, 40); file.write('data', 4_088);
+  return file;
+}
+
 /** Writes what it was given, with its text, into the file after `-o`: the page gets it back as the sound. */
 const ECHO = 'v="$2"; f="$6"; { echo "$v"; cat; } > "$f"';
 
@@ -132,6 +150,46 @@ describe('making the sound', () => {
     expect((await other.call()).body).toEqual({ supported: false });
     expect((await other.call(ask)).body.error).toBe('voice_read_unsupported');
     expect(readdirSync(app.folder)).toEqual([]);
+  });
+
+  test('a file without any sound says so; a quiet voice and words that a voice cannot say do not', async () => {
+    const { home, cleanup } = temporaryHome();
+    cleanups.push(cleanup);
+    const file = (name: string, sound: Buffer) => { const path = join(home, name); writeFileSync(path, sound); return path; };
+    const [empty, silent, quiet] = [file('empty.wav', noSamples()), file('silent.wav', wav(3)), file('quiet.wav', wav(100))];
+    /** One file for the text, and one for the words that every voice knows. */
+    const says = (text: string, known: string) => setup(VOICES, `t="$(cat)"; echo "$t" >> "$PIDS"; case "$t" in "One two three"|"Một hai ba") cp '${known}' "$6";; *) cp '${text}' "$6";; esac`);
+    const asked = (app: { pids: string }) => readFileSync(app.pids, 'utf8').trim().split('\n');
+
+    for (const sound of [empty, silent]) {
+      const broken = await says(sound, sound);
+      for (const language of ['en', 'vi']) expect(await broken.call({ ...ask, language })).toMatchObject({ status: 502, body: { error: 'voice_read_silent' } });
+      expect(asked(broken)).toEqual([ask.text, 'One two three', ask.text, 'Một hai ba']);
+      expect(readdirSync(broken.folder)).toEqual([]);
+    }
+
+    const whisper = await says(quiet, silent);
+    expect((await whisper.call(ask)).status).toBe(200);
+    // What has a sound is asked for once.
+    expect(asked(whisper)).toEqual([ask.text]);
+
+    for (const sound of [empty, silent]) {
+      const unknown = await says(sound, quiet);
+      expect((await unknown.call({ ...ask, text: '你好', language: 'en' })).status).toBe(200);
+    }
+  });
+
+  test('an empty sound part is silence; a file that is cut off or no sound file is not', () => {
+    const empty = noSamples();
+    expect(wavSound(empty)).toEqual({ samples: new Int16Array(), rate: 22_050, whole: true });
+    expect([empty, wav(0), wav(31)].map(isSilent)).toEqual([true, true, true]);
+    // Without its sound part, in the middle of it, and no WAV at all.
+    expect([empty.subarray(0, 4_088), wav(0).subarray(0, 1_000), Buffer.from('part'), wav(32), wav(100)].map(isSilent)).toEqual([false, false, false, false, false]);
+    // A sound part of odd length, at an odd place inside other memory: only its own whole samples count.
+    const odd = Buffer.concat([Buffer.alloc(1), wav(100), Buffer.alloc(1)]).subarray(1);
+    odd.writeUInt32LE(4_411, 40);
+    const { samples, whole } = wavSound(odd);
+    expect([odd.length, samples.length, samples[0], samples[1], whole]).toEqual([4_455, 2_205, -100, 100, true]);
   });
 
   test('leaving the page and quitting each end the voice and remove its file', async () => {
@@ -186,13 +244,21 @@ describe('making the sound', () => {
     const sounds = join(home, 'tmp');
     mkdirSync(sounds);
     const made = () => readdirSync(sounds).filter((name) => name.startsWith('lumen-read-'));
+    // Shown only when the end is not reached: when each step was done, and what each Lumen said.
+    const begun = performance.now(), steps: string[] = [], errors: string[] = [];
+    const step = (name: string) => steps.push(`${Math.round(performance.now() - begun)} ms: ${name}`);
+    let finished = false;
+    cleanups.push(() => { if (!finished) console.log([...steps, ...errors.map((file, at) => `Lumen ${at + 1} said: ${existsSync(file) ? readFileSync(file, 'utf8') : 'nothing'}`)].join('\n')); });
     const start = async () => {
+      errors.push(join(home, `errors-${errors.length + 1}`));
+      step(`Lumen ${errors.length} starts`);
       const child = Bun.spawn([process.execPath, 'src/cli.ts', 'start', '--no-open', '--port', '0'], {
-        cwd: join(import.meta.dir, '..'), env: { PATH: '/usr/bin:/bin', HOME: home, LUMEN_HOME: join(home, 'data'), TMPDIR: sounds }, stdin: 'ignore', stdout: 'pipe', stderr: 'ignore',
+        cwd: join(import.meta.dir, '..'), env: { PATH: '/usr/bin:/bin', HOME: home, LUMEN_HOME: join(home, 'data'), TMPDIR: sounds }, stdin: 'ignore', stdout: 'pipe', stderr: Bun.file(errors.at(-1)!),
       });
       cleanups.push(async () => { if (child.exitCode === null) child.kill('SIGKILL'); await child.exited; });
       let out = '';
       for await (const chunk of child.stdout) { out += new TextDecoder().decode(chunk); if (/#token=\S+\s/.test(out)) break; }
+      step('its link is there, or it ended');
       const [, base, token] = /(http:\/\/127\.0\.0\.1:\d+)\/#token=(\S+)/.exec(out)!;
       return { child, read: () => fetch(`${base}/api/voice/read`, { method: 'POST', headers: { [TOKEN_HEADER]: token!, 'content-type': 'application/json' }, body: JSON.stringify({ text: 'The garden plan is still open. '.repeat(29), language: 'en', voice: '' }) }).then(() => 'answered', () => 'cut') };
     };
@@ -202,9 +268,11 @@ describe('making the sound', () => {
       expect(made()).toEqual([]);
       const reading = lumen.read();
       for (let wait = 0; wait < 4_000 && !made().some((name) => existsSync(join(sounds, name, 'speech.wav'))); wait += 1) await Bun.sleep(5);
+      step('its sound is being made');
       expect(made()).toHaveLength(1);
       lumen.child.kill(signal);
       await lumen.child.exited;
+      step(`it ended after ${signal}`);
       expect(await reading).toBe('cut');
       expect(made()).toHaveLength(signal === 'SIGTERM' ? 0 : 1);
     }
@@ -212,6 +280,7 @@ describe('making the sound', () => {
     expect(made()).toEqual([]);
     last.child.kill('SIGTERM');
     await last.child.exited;
+    finished = true;
   }, 120_000);
 });
 
@@ -374,4 +443,5 @@ test.if(process.platform === 'darwin')('macOS names its voices and turns text in
   const { samples, rate } = wavSound(sound);
   expect(rate).toBe(22_050);
   expect(samples.length).toBeGreaterThan(5_000);
+  expect(isSilent(sound)).toBe(false);
 }, 30_000);

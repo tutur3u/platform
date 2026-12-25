@@ -192,6 +192,10 @@ test('one file is another only when everything about them is the same and there 
   // Another time, and another length of a long file.
   expect(wasBefore(held, [held], { ...same, gone: [{ ...row, mtime: 2 }] })).toBeNull();
   expect(wasBefore({ ...held, reason: 'mind_long:9' }, [held], { ...same, gone: [{ ...row, reason: 'mind_long:8' }] })).toBeNull();
+  // A length that nobody knows, or that an earlier version took from what it had read, says nothing against it. All of a file is never the beginning of one.
+  const cut = (before: string | null, now: string | null) => { const one = { ...held, reason: now }; return wasBefore(one, [one], { ...same, gone: [{ ...row, reason: before }] })?.path; };
+  for (const [before, now] of [['mind_long:400000', 'mind_long:1048576'], ['mind_long:85000', 'mind_long:0'], ['mind_long:0', 'mind_long:85000'], ['mind_long', 'mind_long:85000']] as const) expect(cut(before, now)).toBe('a.md');
+  for (const [before, now] of [['mind_long:85000', 'mind_long:85001'], [null, 'mind_long:0'], ['mind_long:400000', null]] as const) expect(cut(before, now)).toBeUndefined();
   // Known by the text without the scanned pages that are read now. The same text in a second file says too little.
   const more = { ...held, textHash: 'more', reason: 'mind_long:9', plain: { textHash: 'x', reason: null } };
   expect(wasBefore(more, [more], same)).toBe(row);

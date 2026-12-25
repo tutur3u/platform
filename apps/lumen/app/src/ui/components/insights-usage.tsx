@@ -12,7 +12,7 @@ import { UsageDetails } from './usage-details';
 import type { UsageEventFilter } from './usage-events';
 import { UsageList } from './usage-list';
 import { useUsageNames } from './usage-names';
-import { usageRows } from './usage-rows';
+import { usageRow, usageRows } from './usage-rows';
 import { UsageSummary } from './usage-summary';
 
 const METRICS = ['cost', 'requests', 'tokens'] as const satisfies readonly Metric[];
@@ -33,7 +33,7 @@ export function InsightsUsage({ data, period, step, editing, drill, openLogs }: 
   const metric = picked ?? (data.usage.total.costUsd ? 'cost' : 'requests');
   const hourly = data.hours && period.start === period.end;
   const columns = hourly
-    ? usageColumns(data.hours!.map((row) => ({ name: row.name, requests: row.requests, tokens: row.totalTokens, cost: row.costUsd })), period, 'hour', language)
+    ? usageColumns(data.hours!.map(usageRow), period, 'hour', language)
     : usageColumns(usageRows(data.usage.days, step), period, step, language);
   return (
     <div className="space-y-6">

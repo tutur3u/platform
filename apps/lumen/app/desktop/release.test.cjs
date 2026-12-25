@@ -113,3 +113,33 @@ test('updates are checked, reported and installed only when ready and asked for 
   assert.deepEqual(JSON.parse(fs.readFileSync(join(root,'updates.json'),'utf8')),{automatic:false})
   win.emit('closed')
 })
+
+test('a restart that waits for an answer gives way to an upgrade that began meanwhile',async t=>{
+  const root=fs.mkdtempSync(join(tmpdir(),'desktop-release-')),origin='http://127.0.0.1:50100'
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
+  const handlers=new Map(),finished=[],updater=Object.assign(new EventEmitter(),{setFeedURL(){},checkForUpdates(){}})
+  let writing,going
+  const wc={mainFrame:{url:origin+'/'},isDestroyed:()=>false,send(){},executeJavaScript:async()=>writing?'answer':''}
+  const win=Object.assign(new EventEmitter(),{isDestroyed:()=>false,webContents:wc})
+  const fake={net:{},app:{getVersion:()=>'0.5.0'},autoUpdater:updater,shell:{},ipcMain:{handle:(key,fn)=>handlers.set(key,fn)},
+    Notification:class{static isSupported(){return false}},Menu:{setApplicationMenu(){},buildFromTemplate:v=>v}}
+  const original=Module._load
+  t.mock.method(Module,'_load',function(name,...rest){return name==='electron'?fake:name==='./upgrade.cjs'?{offerUpgrade:()=>({look:async()=>{},going:()=>going})}:original.call(this,name,...rest)})
+  t.mock.timers.enable({apis:['setTimeout','setInterval']})
+  delete require.cache[require.resolve('./release.cjs')]
+  require('./release.cjs').install(win,root,origin,(...args)=>finished.push(args))
+  const install=()=>handlers.get('lumen:install')({sender:wc,senderFrame:wc.mainFrame}),settled=()=>new Promise(setImmediate)
+  updater.emit('update-downloaded',{},'','0.5.1')
+  for(const upgrade of [Promise.resolve(),undefined]) {
+    writing=true
+    going=undefined
+    assert.equal(install(),true)
+    await settled()
+    writing=false
+    going=upgrade
+    t.mock.timers.tick(1000)
+    await settled()
+    assert.deepEqual(finished,upgrade?[]:[[0,true]])
+  }
+  win.emit('closed')
+})

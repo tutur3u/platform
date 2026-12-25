@@ -49,12 +49,13 @@ export class ProjectNotes {
     return { ...list, workspaces };
   }
 
-  /** The project that a person had open last, among those that can be opened now. */
-  last(): string | undefined {
+  /** All projects in the list, the one that a person had open last first. Without `used` nobody has opened it yet. */
+  recent(): { id: string; used?: number }[] {
     const notes = this.read();
-    const used = (id: string) => { const at = notes[id]?.used; return typeof at === 'number' ? at : 0; };
-    return this.catalog.list().workspaces.flatMap((item) => item.projects.map(({ id }) => id)).filter((id) => this.catalog.ready(id))
-      .reduce<string | undefined>((best, id) => best === undefined || used(id) > used(best) ? id : best, undefined);
+    return this.catalog.list().workspaces.flatMap((item) => item.projects.map(({ id }) => {
+      const at = notes[id]?.used;
+      return { id, ...(typeof at === 'number' && { used: at }) };
+    })).sort((a, b) => (b.used ?? 0) - (a.used ?? 0));
   }
 
   private counted(id: string, root: string, { records, stamp, used }: Note): Note {

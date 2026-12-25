@@ -14,6 +14,7 @@ export const pathWritten = (path: string) => redactStoredText(path).slice(0, 1_0
 /**
  * Leads the record of a file to where the file is now. Its text, links, facts and what the person wrote stay as they are.
  * One that has more words now, on scanned pages, is read once more under its new name, as it would have been under the old one.
+ * The text of an Excel file from an older version waits for "Read again", as it does where the file did not move.
  * Null when anything changed since the look, or the record is not only this file's: then the file is a new one.
  */
 export function moveRecord({ store, timeline, people }: { store: Store; timeline: Timeline; people: () => ReadonlySet<string> }, sourceId: string, before: FileRow, { file, reason, textHash }: Held<Outcome>): Outcome | null {
@@ -36,8 +37,10 @@ export function moveRecord({ store, timeline, people }: { store: Store; timeline
         ...(kind && { topics: fileTopics(text, file.path, people()).join(', ') }),
       };
       if (Object.entries(now).some(([key, value]) => data[key] !== value)) asWritten(() => store.updateRecord(before.record_id!, { ...data, ...now }, undefined, 'import'));
-      store.db.query("UPDATE mind_files SET path = ?, size = ?, mtime = ?, state = 'done' WHERE source_id = ? AND path = ?")
-        .run(file.path, file.size, before.text_hash === textHash ? file.mtime : againAt(file.mtime), sourceId, before.path);
+      const again = before.text_hash !== textHash && extname(file.path).toLowerCase() !== '.xlsx';
+      // An older version may have taken what it had read for the length of the file.
+      store.db.query("UPDATE mind_files SET path = ?, size = ?, mtime = ?, reason = ?, state = 'done' WHERE source_id = ? AND path = ?")
+        .run(file.path, file.size, again ? againAt(file.mtime) : file.mtime, before.reason && reason ? reason : before.reason, sourceId, before.path);
       // Nothing else knows the old name from now on, so it could not be found when the record is deleted for good.
       timeline.forgetFile(sourceId, before.path);
       return { state: 'done', reason, created: false, changed: false, moved: true, recordId: before.record_id };

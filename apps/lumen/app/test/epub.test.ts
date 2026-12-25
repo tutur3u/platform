@@ -73,7 +73,7 @@ test('a book without words, a locked one, a broken one and one made to be too mu
   // A list that leads out of the book finds nothing there.
   const outside = bookParts({}, { order: ['far', 'away'], extra: '<item id="far" href="../../../../../../etc/passwd" media-type="application/xhtml+xml"/><item id="away" href="https://example.com/a.xhtml" media-type="application/xhtml+xml"/>' });
   for (const bytes of [Buffer.from('not a book'), zip(without), zip(outside)]) await expect(read(bytes)).rejects.toMatchObject({ code: 'data_file_invalid' });
-  await expect(read(packedLast({ ...bookParts({ one: '<p>Here</p>' }), 'OPS/large.xml': Buffer.alloc(70 * 1024 * 1024, 32) }))).rejects.toMatchObject({ code: 'data_size' });
+  await expect(read(packedLast({ ...bookParts({ one: '<p>Here</p>' }), 'OPS/large.xml': Buffer.alloc(70 * 1024 * 1024, 32) }))).rejects.toMatchObject({ code: 'data_file_unpacks' });
   const large = (body: string) => { const { 'OPS/text/one.xhtml': one, ...rest } = bookParts({ one: body }); return packedLast({ ...rest, 'OPS/text/one.xhtml': one! }); };
   // A page in which nothing is ever closed is still read.
   expect(await read(large(`${'<div>'.repeat(100_000)}Down here`))).toBe('Down here');

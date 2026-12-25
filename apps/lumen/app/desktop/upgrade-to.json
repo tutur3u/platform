@@ -1,0 +1,6 @@
+{
+  "address": "https://tuturuuu.com/desktop/download/{version}/Tuturuuu-macos-arm64.zip",
+  "name": "Tuturuuu.app",
+  "app": "com.tuturuuu.desktop",
+  "signer": "anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"8H6TTBD6T8\""
+}

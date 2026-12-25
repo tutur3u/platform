@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { LumenError } from '../errors';
 import type { ReadingLanguage, ReadingVoice } from './read-aloud';
+import { isSilent } from './word-times';
 
 /** Part of macOS, with the voices installed on it. */
 const SAY = '/usr/bin/say';
@@ -24,6 +25,8 @@ const listed = z.array(z.array(z.unknown()));
 const LIST_MS = 30_000;
 /** A minute of speech takes about a second to make. */
 const SAY_MS = 30_000;
+/** Words that every voice of the language can say. */
+const KNOWN: Record<ReadingLanguage, string> = { en: 'One two three', vi: 'Một hai ba' };
 
 /** `lumen-read-<process>-<six>`. Build 59 left out the process. */
 const FOLDER = /^lumen-read-(?:(\d{1,10})-)?[A-Za-z0-9]{6}$/;
@@ -171,13 +174,20 @@ export class Speaker {
     else if (Date.now() - this.known!.at > LIST_MS) void this.apple();
     const voice = voices.find((item) => item.name === chosen) ?? voices[0];
     if (!voice) throw new LumenError(language === 'vi' ? 'voice_read_vi' : 'voice_read_en', 409);
+    const sound = await this.say(voice.id, text, language, signal);
+    // A voice is also silent when the text is in a script it cannot say. Only when it cannot say known words either is there no sound here.
+    if (isSilent(sound) && isSilent(await this.say(voice.id, KNOWN[language], language, signal))) throw new LumenError('voice_read_silent', 502);
+    return sound;
+  }
+
+  private async say(id: string, text: string, language: ReadingLanguage, signal: AbortSignal): Promise<Buffer> {
     if (signal.aborted) throw new LumenError('cancelled', 499);
     // Only its owner can open a folder made this way. At once, so that there is no moment in which `close` misses it.
     const folder = mkdtempSync(join(this.folder, `lumen-read-${process.pid}-`));
     this.making = folder;
     try {
       const file = join(folder, FILE);
-      const child = Bun.spawn(this.command(['-v', voice.id, '--file-format=WAVE', '--data-format=LEI16@22050', '-o', file, '-f', '-']), {
+      const child = Bun.spawn(this.command(['-v', id, '--file-format=WAVE', '--data-format=LEI16@22050', '-o', file, '-f', '-']), {
         stdin: new Blob([plainForSay(text, language)]), stdout: 'ignore', stderr: 'ignore', timeout: SAY_MS, killSignal: 'SIGKILL', signal,
       });
       const code = await child.exited;

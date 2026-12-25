@@ -9,6 +9,29 @@ export interface Version { version: string; en: string; vi: string; notes: Note[
 /** What each version brought, the newest first. */
 export const VERSIONS: readonly Version[] = [
   {
+    version: '0.7.2',
+    en: 'Lumen says more clearly what happened',
+    vi: 'Lumen nói rõ hơn điều gì đã xảy ra',
+    notes: [
+      { en: 'If the folder or database of the project that usually opens is missing, Lumen now says so when it starts and offers to try again. Before, it opened another project without a word.',
+        vi: 'Nếu không tìm thấy thư mục hoặc cơ sở dữ liệu của dự án mà Lumen thường mở khi khởi động, Lumen nay báo cho bạn và có nút Thử lại. Trước đây, Lumen mở dự án khác mà không nói gì.' },
+      { to: '/chat', en: 'When a cloud model gives no complete answer, the message now usually says what the attempt cost, or that the cost is not known.',
+        vi: 'Khi mô hình đám mây không đưa ra câu trả lời hoàn chỉnh, thông báo nay thường cho biết lần hỏi đó tốn bao nhiêu, hoặc cho biết chưa rõ chi phí.' },
+      { to: '/insights', en: 'When the cost of some requests is not known, the chat and the Usage page now say “at least” or “Cost unknown” instead of showing a sum that is too low.',
+        vi: 'Khi chưa rõ chi phí của một số yêu cầu, cuộc trò chuyện và trang Mức sử dụng nay ghi “ít nhất” hoặc “Chưa rõ chi phí” thay vì hiện một tổng quá thấp.' },
+      { en: 'For a long text file that was read only in part, Lumen now shows how long it really is. For a large Excel file, it says which sheets and columns it did not read, and how many long cells it read only in part. Files you already have keep the old figures until they are read again.',
+        vi: 'Với tệp văn bản dài chỉ được đọc một phần, Lumen nay cho biết độ dài thật của tệp. Với tệp Excel lớn, Lumen cho biết những trang tính và cột nào chưa được đọc, và bao nhiêu ô dài chỉ được đọc một phần. Các tệp bạn đã có vẫn giữ số liệu cũ cho đến khi được đọc lại.' },
+      { to: '/chat', en: 'Some diagrams with links, such as flowcharts, didn\'t show. Now they do. If a diagram can\'t be shown, you see its text.',
+        vi: 'Trước đây, một số sơ đồ có liên kết, chẳng hạn như lưu đồ, không hiện được. Nay các sơ đồ này đã hiện thành hình. Nếu không hiện được sơ đồ, bạn sẽ thấy phần chữ của nó.' },
+      { en: 'If a model on your computer declines, or a filter stops its answer, Lumen no longer treats that as a finished answer. Local model servers now get only what they need from Lumen.',
+        vi: 'Nếu mô hình trên máy tính của bạn từ chối trả lời, hoặc bộ lọc dừng câu trả lời, Lumen không còn coi đó là câu trả lời hoàn chỉnh. Máy chủ mô hình cục bộ nay chỉ nhận từ Lumen những gì cần thiết.' },
+      { to: '/data', en: 'You can paste the path of a folder with quotes around it.',
+        vi: 'Bạn có thể dán đường dẫn thư mục nằm trong dấu ngoặc kép hoặc dấu nháy đơn.' },
+      { en: 'If reading aloud makes no sound, Lumen now tells you.',
+        vi: 'Nếu đọc thành tiếng mà không có âm thanh, Lumen nay báo cho bạn.' },
+    ],
+  },
+  {
     version: '0.7.1',
     en: 'Saving files is more reliable',
     vi: 'Lưu tệp đáng tin cậy hơn',

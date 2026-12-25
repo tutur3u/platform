@@ -24,7 +24,7 @@ async function withPdf(provider: string, replies: Reply[], meanwhile: (own: Awai
   const pictures = named(own.store, page, { provider, model: WIRE[provider]!.model, place: 'cloud', whole: [original.record] });
   const chat = await own.open();
   const events = await own.ask(chat, 'Who keeps the harbour lantern, and what does the oven cost?', () => {}, { page, pictures });
-  return { ...own, events, turn: (await own.detail(chat)).turns.at(-1), files: own.calls.map(({ body }) => spoken(body).includes(PDF)) };
+  return { ...own, chat, events, turn: (await own.detail(chat)).turns.at(-1), files: own.calls.map(({ body }) => spoken(body).includes(PDF)) };
 }
 
 test.each(['anthropic', 'google'])('a PDF is there in the request after a lookup too (%s)', async (provider) => {
@@ -88,4 +88,25 @@ test('a reply without a word after such a card is still asked for once more, and
   const { events, files } = await withPdf('google', [({ body }, _, at) => mustAnswer(body) ? says('google', '') : asks('google', [at === 1 ? CARD : search(`Quarry ${at}`)], at)]);
   expect(code(events)).toBe('generation_empty');
   expect(files).toEqual([true, true, true, true, true]);
+}, 60_000);
+
+/** Google ends a reply early, and the library asks for the rest of it by itself. */
+const cutShort = () => new Response(`data: ${JSON.stringify({ candidates: [{ content: { role: 'model', parts: [{ text: 'Let me see. ' }] }, finishReason: 'CONTINUATION', continuationToken: 't' }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5, totalTokenCount: 15 } })}\n\n`, { headers: { 'content-type': 'text/event-stream' } });
+const look = (provider: string, at: number) => asks(provider, [search(`Quarry ${at}`)], at);
+
+test.each([
+  ['Google cuts the last lookup short and then says nothing', 'google', 5, (at: number) => at === 3 ? cutShort() : at === 5 ? says('google', '') : look('google', at)],
+  ['Google looks things up although it has to answer', 'google', 5, (at: number) => look('google', at)],
+  ['Claude looks things up although it has to answer', 'anthropic', 4, (at: number) => look('anthropic', at)],
+] as const)('no answer although it was paid for says so, with what it cost, and nothing more is sent: %s', async (_, provider, times, reply) => {
+  const { chat, calls, detail, events, request, usage } = await withPdf(provider, [(_request, _number, at) => reply(at)]);
+  const paid = usage().reduce((sum, { cost }) => sum + cost!, 0) / 1e9;
+  expect(paid).toBeGreaterThan(0);
+  const ended = events.at(-1) as unknown as { type: string; code: string; spent: { costUsd: number } };
+  expect(ended).toEqual({ type: 'error', code: 'generation_empty', spent: { costUsd: expect.closeTo(paid, 9) } });
+  // A page that comes later reads the same, and reading it asks nobody.
+  const later = await (await request(`/api/chat/${chat}/answer`) as Response).text();
+  expect(JSON.parse(later.trim().split('\n').at(-1)!)).toEqual(ended);
+  expect((await detail(chat)).turns).toHaveLength(0);
+  expect(calls).toHaveLength(times);
 }, 60_000);

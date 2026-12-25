@@ -1,3 +1,4 @@
+import type { Spent } from '../usage/no-answer';
 import { requests } from './request-activity';
 import { projectId, readPreference, writePreference } from './preferences';
 
@@ -30,16 +31,18 @@ export async function adoptToken() {
 export class ApiError extends Error {
   constructor(
     readonly code: string,
-    readonly detail?: string
+    readonly detail?: string,
+    /** What was paid for an answer that did not come. */
+    readonly spent?: Spent
   ) {
     super(code);
   }
 }
 
 /** The error of a refused request. Every one of them can be the first to hear that this window's project was deleted. */
-function refusal(payload: { error?: string; detail?: string } | null, otherwise = 'internal_error') {
+function refusal(payload: { error?: string; detail?: string; spent?: Spent } | null, otherwise = 'internal_error') {
   if (payload?.error === 'workspace_deleted') projectDeleted.set(true);
-  return new ApiError(payload?.error ?? otherwise, payload?.detail);
+  return new ApiError(payload?.error ?? otherwise, payload?.detail, payload?.spent);
 }
 
 export async function api<T>(
@@ -127,8 +130,8 @@ async function readStream<E extends { type: string }>(
       throw new ApiError('internal_error');
     }
     if (event.type === 'error') {
-      const { code, detail } = event as { code?: unknown; detail?: unknown };
-      throw new ApiError(String(code ?? 'internal_error'), typeof detail === 'string' ? detail : undefined);
+      const { code, detail, spent } = event as { code?: unknown; detail?: unknown; spent?: Spent };
+      throw new ApiError(String(code ?? 'internal_error'), typeof detail === 'string' ? detail : undefined, spent);
     }
     options.onEvent(event);
   };

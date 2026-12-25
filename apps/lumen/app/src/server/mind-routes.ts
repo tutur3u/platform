@@ -14,7 +14,7 @@ import type { Autopilot } from '../mind/autopilot';
 import { classify, contact, dueDate, titled } from '../mind/capture';
 import { PROFILE_FIELDS } from '../mind/profile';
 import { dismissStep } from '../mind/overview';
-import { largeFolder } from '../mind/large-folders';
+import { largeFolder, written } from '../mind/large-folders';
 import { type Picker, TOGETHER } from '../mind/picker';
 import { AUTONOMY, type Captured, IDENTITY_NAMES, PROFILE_IDS, type ProfileKind } from '../mind/types';
 import { DAILY_USD_MAX } from '../mind/spending';
@@ -89,7 +89,7 @@ export function mindRoutes(store: Store, mind: Autopilot, relationships: Relatio
       }
       try { await mind.sources.connect([large?.path ?? path], pictures); } catch (error) {
         if (chosen.length === 1 || !(error instanceof LumenError)) throw error;
-        refused.push({ name: basename(path) || path, reason: error.code });
+        refused.push({ name: basename(written(path)) || path, reason: error.code });
       }
     }
     const sources = mind.sources.list();

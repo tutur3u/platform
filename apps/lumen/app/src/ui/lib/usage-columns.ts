@@ -2,7 +2,11 @@ import { dateLocale, dayOf } from './dates';
 import { addDays, daysText, type Period, type Step, stepEnd, stepStart, stepText } from './usage-period';
 
 export type ChartStep = Step | 'hour';
-export interface UsageRow { name: string; requests: number; tokens: number | null; cost: number | null }
+export interface UsageRow {
+  name: string; requests: number; tokens: number | null; cost: number | null;
+  /** The cost is a lower limit. */
+  low?: boolean;
+}
 /** One column of the chart: a stretch of time with a sum, also when nothing happened in it. */
 export interface Column extends UsageRow {
   /** Its first and last moment, within the chosen days. */

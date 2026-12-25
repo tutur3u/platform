@@ -6,7 +6,7 @@ import { openApp } from '../src/app';
 import type { AddedOriginal } from '../src/chat-files/types';
 import { pageReader } from '../src/data/picture-words';
 import { RawStore } from '../src/data/raw-store';
-import { READER, ReadAgain } from '../src/read-again/service';
+import { PDF_READER, READER, ReadAgain } from '../src/read-again/service';
 import type { AgainState } from '../src/read-again/types';
 import { dispatch } from '../src/server/router';
 import { memoryKeychain, temporaryHome } from './helpers';
@@ -71,9 +71,19 @@ mac('PDFs whose scanned pages an earlier version left out are found without a wr
 
 mac('when no PDF has pages that were left out, they are not all opened again at the next start', async () => {
   await connect({ 'whole.pdf': whole });
-  expect(remembered()).toMatch(new RegExp(`^${READER} \\d{13}$`));
+  expect(remembered()).toMatch(new RegExp(`^${PDF_READER} \\d{13}$`));
   expect(names(await again().settled())).toEqual([[], [], []]);
-  expect(remembered()).toBe(`${READER} 0`);
+  expect(remembered()).toBe(`${PDF_READER} 0`);
+}, 60_000);
+
+mac('a PDF whose scanned pages were read is not offered once more because other files are read in another way now', async () => {
+  await connect({ 'mixed.pdf': mixed });
+  // As 0.7.0 leaves it, once none is left whose pages were not read.
+  app.store.setSetting('files.reader', '3 1');
+  app.store.setSetting('files.reader.scans', '3 0');
+  expect(names(await again().settled())).toEqual([[], [], []]);
+  expect(app.store.getSetting('files.reader')).toMatch(new RegExp(`^${READER} \\d{13}$`));
+  expect(remembered()).toBe('3 0');
 }, 60_000);
 
 mac('a folder that is paused, or whose pictures are not to be read, keeps its PDFs closed', async () => {
@@ -81,7 +91,7 @@ mac('a folder that is paused, or whose pictures are not to be read, keeps its PD
   app.mind.sources.pause(id, true);
   expect(await again().settled()).toMatchObject({ differ: { n: 0 }, paused: 1 });
   // It was not looked at, so it is not forgotten.
-  expect(remembered()).not.toBe(`${READER} 0`);
+  expect(remembered()).not.toBe(`${PDF_READER} 0`);
   app.mind.sources.seePictures(id, false);
   expect(await again().settled()).toMatchObject({ differ: { n: 0 }, paused: 0 });
   app.mind.sources.pause(id, false);

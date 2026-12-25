@@ -125,7 +125,7 @@ async function boot() {
   if (closing) return
   service=launch(root,join(__dirname,'lumen-darwin-arm64'),{sample:!release,port,userHome:release?app.getPath('home'):undefined})
   service.closed.then(()=>fail())
-  const {origin,url:address}=await service.ready
+  const {origin,url:address,api}=await service.ready
   if (closing) return
   // Without `persist:` the window forgets every look and layout as soon as Lumen quits.
   const ses=session.fromPartition('persist:nightly',{cache:false})
@@ -156,7 +156,7 @@ async function boot() {
     return value===undefined ? place.choice() : place.choose(value)
   })
   ipcMain.handle('lumen:memory',event=>memoryOf({app,wc,event,trusted:url=>allowed(url,origin)}))
-  updates=require(release?'./release.cjs':'./native.cjs').install(win,root,origin,finish)
+  updates=require(release?'./release.cjs':'./native.cjs').install(win,root,origin,finish,api)
   askOnLeave(win,dialog,vietnamese)
   powerMonitor.on('shutdown',()=>{off=Date.now();hurry()})
   wc.setWindowOpenHandler(({url:target})=>{

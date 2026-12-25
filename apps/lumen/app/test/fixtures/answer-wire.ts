@@ -2,6 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openApp } from '../../src/app';
 import type { ChatDetail, ChatStreamEvent } from '../../src/chat/types';
+import type { Spent } from '../../src/usage/no-answer';
 import type { CatalogModel } from '../../src/model-catalog/types';
 import type { Fetch } from '../../src/net/pinned-fetch';
 import { dispatch } from '../../src/server/router';
@@ -10,7 +11,7 @@ import { canaryKey, memoryKeychain, temporaryHome, withoutOllamaChat } from '../
 const cleanup: (() => void)[] = [];
 export const closeAll = () => { while (cleanup.length) cleanup.pop()?.(); };
 
-export type Event = ChatStreamEvent | { type: 'error'; code: string };
+export type Event = ChatStreamEvent | { type: 'error'; code: string; spent?: Spent };
 
 /** What each provider sends around the words of a streamed answer. Reading the question takes 10 tokens, the answer 5. */
 export const WIRE: Record<string, { model: string; start: unknown[]; text: (part: string) => unknown; end: unknown[]; asked: number | null; host: string; whole: (text: string) => unknown }> = {

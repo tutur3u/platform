@@ -107,7 +107,7 @@ test('a small file made to keep the reader busy ends in time', async () => {
 
 test('a document that is too large, too deep or too much to hold stops its reader, and the next one is read', async () => {
   const parts = openParts('text', '<text:p>Here</text:p>');
-  await expect(read(packedLast({ ...parts, 'Pictures/large.xml': Buffer.alloc(70 * 1024 * 1024, 32) }))).rejects.toMatchObject({ code: 'data_size' });
+  await expect(read(packedLast({ ...parts, 'Pictures/large.xml': Buffer.alloc(70 * 1024 * 1024, 32) }))).rejects.toMatchObject({ code: 'data_file_unpacks' });
   const large = (body: string) => { const { 'content.xml': content, ...rest } = openParts('text', body); return packedLast({ ...rest, 'content.xml': content! }); };
   await expect(read(large(`${'<text:span>'.repeat(200_000)}Down here${'</text:span>'.repeat(200_000)}`))).rejects.toMatchObject({ code: 'data_file_invalid' });
   await expect(read(large('<text:p/>'.repeat(5_000_000)))).rejects.toMatchObject({ code: 'data_file_heavy' });

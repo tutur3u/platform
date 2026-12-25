@@ -4,7 +4,8 @@ import type { ChatActivity, ChatScope } from '../src/chat/types';
 import { GENERATION_LIMITS, GenerationService } from '../src/generate/service';
 import type { TextInput } from '../src/generate/types';
 import { TRIED } from '../src/lookups/chat';
-import { addCharges } from '../src/usage/charges';
+import { LookupSession } from '../src/lookups/session';
+import { addCharges, spentOn } from '../src/usage/charges';
 import { PROVIDERS, WIRE } from './fixtures/answer-wire';
 import { cleanUp, code, NEEDLE, search, town } from './fixtures/lookup-town';
 import { asks, CALLS, results, says, spoken } from './fixtures/lookup-wire';
@@ -146,8 +147,10 @@ describe('what an answer costs', () => {
     expect(second).toMatchObject({ output: null, cost: null, error: expect.any(String) });
 
     const broken = await town(provider, [() => asks(provider, [search('Ines Vale')], 1), () => { throw new TypeError('connection reset'); }]);
-    await broken.ask(await broken.open());
+    const ended = (await broken.ask(await broken.open())).at(-1);
     expect(broken.usage()).toMatchObject([{ output: 5, error: null }, { input: null, output: null, cost: null, error: 'provider_error' }]);
+    // The first request is paid for, whatever the second one cost.
+    expect(ended).toEqual({ type: 'error', code: 'provider_error', spent: { costUsd: expect.closeTo(broken.usage()[0]!.cost! / 1e9, 9), atLeast: 1 } });
   });
   test('a request that never left is no request', async () => {
     const own: Town = await town('google', [() => { own.store.deleteRecord(own.lantern); return asks('google', [search('Ines Vale')], 1); }, () => says('google', 'Never.')]);
@@ -169,6 +172,16 @@ describe('what an answer costs', () => {
     expect(addCharges([])).toBeUndefined();
     expect(addCharges([known, { ...known, atLeast: 1 }, known])).toEqual({ inputTokens: 3, outputTokens: 6, totalTokens: 9, costUsd: 1.5, atLeast: 1 });
     expect(addCharges([known, { ...known, outputTokens: null, totalTokens: null, costUsd: null }])).toEqual({ inputTokens: 2, outputTokens: null, totalTokens: null, costUsd: null });
+    // Without an answer the known part is said. It is nothing while the rest was free.
+    const unknown = { ...known, outputTokens: null, totalTokens: null, costUsd: null };
+    expect(spentOn([])).toBeUndefined();
+    expect(spentOn([undefined])).toBeUndefined();
+    expect(spentOn([known, known])).toEqual({ costUsd: 1 });
+    expect(spentOn([known, { ...known, atLeast: 1 }])).toEqual({ costUsd: 1, atLeast: 1 });
+    expect(spentOn([known, unknown, undefined, unknown])).toEqual({ costUsd: 0.5, atLeast: 2 });
+    expect(spentOn([unknown])).toEqual({ costUsd: null });
+    expect(spentOn([{ ...known, costUsd: 0 }, unknown])).toEqual({ costUsd: null });
+    expect(spentOn([{ ...known, costUsd: 0 }])).toEqual({ costUsd: 0 });
   });
 });
 
@@ -214,6 +227,24 @@ test('an answer that looks things up gets twice the time, and no more', async ()
     const long = timeout.mock.calls.map(([ms]) => ms).filter((ms) => ms >= GENERATION_LIMITS.timeoutMs);
     expect(long).toEqual([2 * GENERATION_LIMITS.timeoutMs]);
   } finally { timeout.mockRestore(); }
+});
+
+test('time that runs out during a lookup names the cost of the request before it', async () => {
+  const over = new AbortController();
+  const real = AbortSignal.timeout.bind(AbortSignal);
+  const timeout = spyOn(AbortSignal, 'timeout').mockImplementation((ms) => ms < GENERATION_LIMITS.timeoutMs ? real(ms) : over.signal);
+  const { call } = LookupSession.prototype;
+  const lookup = spyOn(LookupSession.prototype, 'call').mockImplementation(function (this: LookupSession, ...asked) {
+    over.abort(new DOMException('The operation timed out.', 'TimeoutError'));
+    return call.apply(this, asked);
+  });
+  try {
+    const own = await town('google', [() => asks('google', [search('Ines Vale')], 1), () => says('google', 'Never.')]);
+    const ended = (await own.ask(await own.open())).at(-1);
+    expect(own.calls).toHaveLength(1);
+    expect(own.usage()[0]!.cost).toBeGreaterThan(0);
+    expect(ended).toEqual({ type: 'error', code: 'provider_timeout', spent: { costUsd: expect.closeTo(own.usage()[0]!.cost! / 1e9, 9) } });
+  } finally { lookup.mockRestore(); timeout.mockRestore(); }
 });
 
 test('a call that was cut off is not made', async () => {
