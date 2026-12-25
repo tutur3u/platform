@@ -21,6 +21,10 @@ export type Settled = Counts & {
   originals: string[];
   /** Every project in Lumen's list but the first. */
   projects: string[];
+  /** Projects that had a database once, as Lumen noted in the first one. */
+  begun: string[];
+  /** Projects in Lumen's bin. */
+  bin: string[];
   paths: PathChange[];
 };
 
@@ -50,6 +54,37 @@ const AGREED = [
   'setting.embeddings.next',
   'setting.ai.agreed',
 ];
+/** The projects in Lumen's bin, and since when each one waits there. */
+const BIN = 'setting.projects.deleted';
+/**
+ * Lumen erases a project for good 30 days after it was deleted, right at a
+ * start. In a copy these days begin with the copy, so that opening it erases
+ * nothing. A list that Lumen could not read either stays as it is.
+ */
+function waitingFrom(list: string, since: number): string {
+  try {
+    const projects: unknown = JSON.parse(list);
+    if (!Array.isArray(projects)) return list;
+    const from = projects.map((one) =>
+      one && typeof one === 'object' && !Array.isArray(one)
+        ? { ...one, deletedAt: since }
+        : one
+    );
+    return JSON.stringify(from);
+  } catch {
+    return list;
+  }
+}
+/** Lumen, too, takes a list that can't be read for an empty one. */
+function listIn(text: unknown): unknown[] {
+  try {
+    const list: unknown = JSON.parse(typeof text === 'string' ? text : '[]');
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+const isText = (id: unknown): id is string => typeof id === 'string';
 
 class FormatError extends Error {
   readonly code: 'too-old' | 'too-new' | 'SQLITE_CORRUPT';
@@ -95,11 +130,12 @@ function changePaths(db: Db, from: string, place: string): PathChange[] {
 /**
  * Opens a copied database, which is the first time that anything opens it. It
  * takes in what lies beside it, checks it, writes what waits, ends the
- * agreements above and leaves one file.
+ * agreements above, lets the days in the bin begin at `since` and leaves one
+ * file.
  */
 export function settleDatabase(
   path: string,
-  { from, place }: { from: string; place: string }
+  { from, place, since }: { from: string; place: string; since: number }
 ): Settled {
   const db = new Database(path, { fileMustExist: true });
   let settled: Settled;
@@ -118,6 +154,10 @@ export function settleDatabase(
       );
       for (const row of WAITS) write.run(...row);
       db.exec(`DELETE FROM meta WHERE key IN (${listed(AGREED)})`);
+      const read = db.prepare('SELECT value FROM meta WHERE key = ?').pluck();
+      const waiting = read.get(BIN);
+      if (typeof waiting === 'string')
+        write.run(BIN, waitingFrom(waiting, since));
       return {
         records: count(db, 'records', 'WHERE deleted = 0'),
         chats: count(db, 'chat_threads'),
@@ -132,6 +172,10 @@ export function settleDatabase(
               .pluck()
               .all() as string[])
           : [],
+        begun: listIn(read.get('setting.projects.begun')).filter(isText),
+        bin: listIn(waiting)
+          .map((one) => (one as { id?: unknown } | null)?.id)
+          .filter(isText),
         paths: changePaths(db, from, place),
       };
     })();
@@ -168,14 +212,16 @@ const partsOf = (db: Db) =>
 
 /**
  * Whether the copy holds every row of the original, and no other. What waits,
- * the agreements above and the paths in `changes` are the only differences
- * allowed, and what waits has to be there. `original` is a copy for this
- * comparison alone, because opening a database can change it.
+ * the agreements above, the days in the bin and the paths in `changes` are the
+ * only differences allowed. What waits has to be there, and the days have to
+ * begin at `since`. `original` is a copy for this comparison alone, because
+ * opening a database can change it.
  */
 export function compareDatabases(
   original: string,
   copy: string,
-  changes: readonly PathChange[]
+  changes: readonly PathChange[],
+  since: number
 ): boolean {
   const old = new Database(original, { fileMustExist: true });
   const now = new Database(copy, { fileMustExist: true });
@@ -204,10 +250,14 @@ export function compareDatabases(
           db
             .prepare(`SELECT * FROM ${quoted(name)} ${key}`)
             .iterate() as IterableIterator<Row>;
-        const wanted = (row: Row): Row =>
-          name === 'mind_sources' && paths.has(row.id as string)
-            ? { ...row, path: paths.get(row.id as string) }
+        const wanted = (row: Row): Row => {
+          if (name === 'mind_sources' && paths.has(row.id as string))
+            return { ...row, path: paths.get(row.id as string) };
+          const isBin = name === 'meta' && row.key === BIN;
+          return isBin && typeof row.value === 'string'
+            ? { ...row, value: waitingFrom(row.value, since) }
             : row;
+        };
         return sameRows(rows(old), rows(now), wanted, name === 'meta');
       });
   } finally {

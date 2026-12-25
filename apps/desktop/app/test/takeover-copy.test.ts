@@ -67,6 +67,7 @@ test('a copy holds everything of the person', onAMac, (t) => {
   assert.ok(at > 0);
   assert.deepEqual(counts, {
     projects: 2,
+    bin: 0,
     records: 3,
     chats: 1,
     files: 3,
@@ -182,6 +183,67 @@ test(
   }
 );
 
+const BIN = 'setting.projects.deleted';
+const aProject = (id: string, more: object) => ({
+  ...{ id, name: 'Kho cũ', workspaceId: 'w', workspace: 'Bếp ăn' },
+  ...more,
+});
+
+test('the days in the bin begin with the copy', onAMac, (t) => {
+  const { from, to, place, copy } = aCopy(t);
+  const old = Date.now() - 40 * 86_400_000;
+  const bin = [
+    aProject(PROJECT, { deletedAt: old }),
+    // Lumen takes this for a very old date.
+    aProject('two', { deletedAt: null, kept: true }),
+    null,
+  ];
+  const write = (value: string) => {
+    const db = new Database(join(from, 'lumen.db'));
+    db.prepare('INSERT OR REPLACE INTO meta VALUES (?, ?)').run(BIN, value);
+    db.close();
+  };
+  write(JSON.stringify(bin));
+  const before = pictureOf(from);
+  const { at, bin: waiting } = copy();
+  // Lumen's list also names one whose folder is gone.
+  assert.equal(waiting, 1);
+  assert.deepEqual(pictureOf(from), before);
+  assert.deepEqual(JSON.parse(valueIn(to, setting(BIN)) as string), [
+    aProject(PROJECT, { deletedAt: at }),
+    aProject('two', { deletedAt: at, kept: true }),
+    null,
+  ]);
+
+  // Any other date or project in the copy is refused.
+  const changes = [{ id: 'own', path: join(place, 'uploads/plan.zip') }];
+  let looks = 0;
+  const compare = (since: number) => {
+    const files = [from, to].map((folder) => {
+      looks += 1;
+      const file = join(place, `../look-${looks}`);
+      cpSync(join(folder, 'lumen.db'), file);
+      return file;
+    }) as [string, string];
+    return compareDatabases(...files, changes, since);
+  };
+  assert.equal(compare(at), true);
+  assert.equal(compare(at + 1), false);
+  const db = new Database(join(to, 'lumen.db'));
+  const fewer = JSON.stringify([aProject(PROJECT, { deletedAt: at })]);
+  db.prepare('UPDATE meta SET value = ? WHERE key = ?').run(fewer, BIN);
+  db.close();
+  assert.equal(compare(at), false);
+
+  // What Lumen can't read either comes along as it is.
+  for (const value of ['{"id":', '{}', '"one"']) {
+    write(value);
+    rmSync(to, { recursive: true });
+    assert.equal(copy().bin, 0);
+    assert.equal(valueIn(to, setting(BIN)), value);
+  }
+});
+
 test('a copy that lets anything go on is refused', onAMac, (t) => {
   const { home, from, to, place, copy } = aCopy(t);
   const db = new Database(join(from, 'lumen.db'));
@@ -189,7 +251,7 @@ test('a copy that lets anything go on is refused', onAMac, (t) => {
   add.run('setting.ai.agreed', '[]');
   add.run('setting.budget.monthly', '5');
   db.close();
-  copy();
+  const { at } = copy();
   const changes = [{ id: 'own', path: join(place, 'uploads/plan.zip') }];
   let looks = 0;
   /** Whether the copy still passes once this was done to it. */
@@ -201,7 +263,7 @@ test('a copy that lets anything go on is refused', onAMac, (t) => {
     const db = new Database(now);
     db.exec(sql);
     db.close();
-    return compareDatabases(old, now, changes);
+    return compareDatabases(old, now, changes, at);
   };
   assert.equal(passes(), true);
   for (const key of Object.keys(WAITS)) {
@@ -250,6 +312,29 @@ test('data of another format is refused', onAMac, (t) => {
     formats: [OLDEST_FORMAT, NEWEST_FORMAT],
   });
 });
+
+test(
+  'one older project stops the copy until Lumen updates it',
+  onAMac,
+  (t) => {
+    // Lumen updates a project only when somebody opens it.
+    const { from, copy, fails } = aCopy(t);
+    const update = (format: number) => {
+      const db = new Database(join(from, 'projects', PROJECT, 'lumen.db'));
+      db.pragma(`user_version = ${format}`);
+      db.close();
+    };
+    update(OLDEST_FORMAT - 1);
+    fails('too-old');
+    // The same for one in the bin, which has a folder but is in no list.
+    const db = new Database(join(from, 'lumen.db'));
+    db.prepare('DELETE FROM local_projects WHERE id = ?').run(PROJECT);
+    db.close();
+    fails('too-old');
+    update(OLDEST_FORMAT);
+    assert.equal(copy().projects, 1);
+  }
+);
 
 test('a full disk leaves nothing behind, and later it works', onAMac, (t) => {
   const { copy, fails } = aCopy(t);
@@ -367,6 +452,51 @@ test(
     );
   }
 );
+
+test('a project that nobody has opened keeps its folder', onAMac, (t) => {
+  const { from, to, copy } = aCopy(t);
+  const ids = ['2', '3', '4'].map((n) => PROJECT.replaceAll('1', n));
+  const [unopened, seen, lost] = ids as [string, string, string];
+  const db = new Database(join(from, 'lumen.db'));
+  for (const id of ids) {
+    db.prepare('INSERT INTO local_projects VALUES (?, ?)').run(id, id);
+    mkdirSync(join(from, 'projects', id));
+  }
+  db.close();
+  // The Finder was in one of them. Another one has files, but no database.
+  writeFileSync(join(from, 'projects', seen, '.DS_Store'), 'x');
+  mkdirSync(join(from, 'projects', lost, 'raw'));
+  const before = pictureOf(from);
+  assert.equal(copy().lost, 1);
+  assert.deepEqual(pictureOf(from), before);
+  assert.deepEqual(readdirSync(join(to, 'projects', unopened)), []);
+  assert.deepEqual(readdirSync(join(to, 'projects', seen)), []);
+  assert.equal(existsSync(join(to, 'projects', lost)), false);
+});
+
+test('a project that lost its database is counted', onAMac, (t) => {
+  const { from, to, copy } = aCopy(t);
+  const ids = ['2', '3'].map((n) => PROJECT.replaceAll('1', n));
+  const db = new Database(join(from, 'lumen.db'));
+  for (const id of ids) {
+    db.prepare('INSERT INTO local_projects VALUES (?, ?)').run(id, id);
+    mkdirSync(join(from, 'projects', id));
+  }
+  const note = db.prepare('INSERT OR REPLACE INTO meta VALUES (?, ?)');
+  // Lumen notes who had a database. The other one was never opened.
+  for (const [list, lost] of [
+    [JSON.stringify([PROJECT, ids[0]]), 1],
+    ['{"', 0],
+    ['{}', 0],
+  ] as const) {
+    note.run('setting.projects.begun', list);
+    assert.equal(copy().lost, lost, list);
+    for (const id of ids)
+      assert.deepEqual(readdirSync(join(to, 'projects', id)), []);
+    rmSync(to, { recursive: true });
+  }
+  db.close();
+});
 
 test('nothing is written over what is there', onAMac, (t) => {
   const { to, copy } = aCopy(t);

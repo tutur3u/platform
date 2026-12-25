@@ -61,7 +61,7 @@ const en: Text = {
     },
     'too-old': {
       title: 'This data is from an older Lumen',
-      body: `${NOTHING} Update Lumen and open it once. Then quit it and try again.`,
+      body: `${NOTHING} Update Lumen and open it. Then open every project in it once, because Lumen updates each project only when you open it. Quit Lumen and try again. If you still see this message, open Lumen again, go to Settings, then Workspaces, restore the projects under “Recently deleted”, and open each of them once. Then quit Lumen and try once more.`,
     },
     'too-new': {
       title: 'This data is from a newer Lumen',
@@ -131,7 +131,7 @@ const en: Text = {
     body: `Nothing was copied or changed. Lumen’s folder in Tuturuuu still holds other files. To find it, press Shift-Command-G in the Finder and enter “${DATA}”. The database is the file “lumen.db” in it.`,
     back: [
       'Leave Lumen in Tuturuuu closed while you change anything there. If you still have that very file, put it back, leave “lumen.db-wal” and “lumen.db-shm” where they are, and open Lumen in Tuturuuu again.',
-      'To use an older copy, for example from the folder “backups” in there, first copy the whole folder “Lumen/data” to another place. If you deleted a project before the older copy was made, Lumen can erase it for good, even if you restored it later. Then move “lumen.db-wal” and “lumen.db-shm” out of “Lumen/data” if they are there. Don’t delete them, they can hold the last saves. If an empty “lumen.db” is still there, move it out too. Put a copy of the older file into “Lumen/data”, name it “lumen.db”, and open Lumen in Tuturuuu again.',
+      'To use an older copy, for example from the folder “backups” in there, first copy the whole folder “Lumen/data” to another place. If you deleted a project before the older copy was made, Lumen can erase it for good, even if you restored it later. Its own AI keys would then be removed from your Mac’s keychain too. The copy of the folder doesn’t contain these keys, so you would have to enter them again. Then move “lumen.db-wal” and “lumen.db-shm” out of “Lumen/data” if they are there. Don’t delete them, they can hold the last saves. If an empty “lumen.db” is still there, move it out too. Put a copy of the older file into “Lumen/data”, name it “lumen.db”, and open Lumen in Tuturuuu again.',
     ],
     anew: 'If you begin anew, Lumen opens empty here, with a new database. The other files stay in the folder. Lumen won’t say again that the old database is missing.',
     stay: 'Leave it closed',
@@ -147,6 +147,8 @@ const en: Text = {
     body: lines([
       `Copied and checked: projects ${n(copied.projects, 'en')}, records ${n(copied.records, 'en')}, chats ${n(copied.chats, 'en')}, files ${n(copied.files, 'en')}.`,
       'To do: enter your AI keys again, and connect programs such as Claude or Codex again. Until then, they still use the old Lumen. Autopilot is paused in every project that you have used in the Lumen app. Lumen in Tuturuuu sends no records by itself to a search model on the internet or on another computer until you start that again in each project, under Settings > Models. Before a model on the internet or on another computer reads in the background, Lumen in Tuturuuu asks you once more.',
+      copied.bin > 0 &&
+        `Projects you deleted in Lumen that came along: ${n(copied.bin, 'en')}. They stay here for 30 days from the day of the copy, in Settings, then Workspaces, under “Recently deleted”. After that, Lumen in Tuturuuu erases them for good unless you restore them first.`,
       copied.recordings > 0 &&
         `Voice recordings stay in Lumen: ${n(copied.recordings, 'en')}.`,
       copied.lost > 0 &&
@@ -181,7 +183,7 @@ const vi: Text = {
     },
     'too-old': {
       title: 'Dữ liệu này thuộc phiên bản Lumen cũ hơn',
-      body: `${KHONG} Hãy cập nhật ứng dụng Lumen và mở một lần. Sau đó thoát ứng dụng Lumen rồi thử lại.`,
+      body: `${KHONG} Hãy cập nhật ứng dụng Lumen rồi mở ứng dụng đó. Sau đó mở từng dự án một lần, vì Lumen chỉ cập nhật một dự án khi bạn mở dự án đó. Tiếp theo, hãy thoát ứng dụng Lumen rồi thử lại. Nếu vẫn thấy thông báo này, hãy mở lại ứng dụng Lumen, vào Cài đặt, mục Không gian làm việc, khôi phục các dự án trong “Đã xóa gần đây” và mở từng dự án đó một lần. Sau đó thoát ứng dụng Lumen và thử lại lần nữa.`,
     },
     'too-new': {
       title: 'Dữ liệu này thuộc phiên bản Lumen mới hơn',
@@ -250,7 +252,7 @@ const vi: Text = {
     body: `Chưa có gì được sao chép hay thay đổi. Thư mục của Lumen trong Tuturuuu vẫn còn các tệp khác. Để tìm thư mục đó, hãy nhấn Shift-Command-G trong Finder rồi nhập “${DATA}”. Cơ sở dữ liệu là tệp “lumen.db” trong đó.`,
     back: [
       'Đừng mở Lumen trong Tuturuuu trong khi bạn thay đổi bất cứ thứ gì ở đó. Nếu bạn vẫn còn chính tệp đó, không phải một bản sao cũ hơn, hãy đưa tệp về chỗ cũ, để nguyên “lumen.db-wal” và “lumen.db-shm” tại chỗ, rồi mở lại Lumen trong Tuturuuu.',
-      'Nếu muốn dùng một bản sao cũ hơn của “lumen.db”, chẳng hạn trong thư mục “backups” ở đó, thì trước khi làm bất cứ việc gì khác, hãy sao chép cả thư mục “Lumen/data” sang một nơi khác và để nguyên thư mục gốc tại chỗ. Cần làm vậy vì nếu bạn từng xóa một dự án trước khi bản sao cũ đó được tạo, Lumen trong Tuturuuu có thể xóa vĩnh viễn dự án ấy khi mở bản sao cũ, kể cả khi bạn đã khôi phục dự án đó. Sau khi sao chép xong, hãy chuyển “lumen.db-wal” và “lumen.db-shm” ra khỏi thư mục gốc “Lumen/data” nếu có. Đừng xóa hai tệp này, vì chúng có thể chứa những thay đổi được lưu gần đây nhất. Nếu ở đó vẫn còn một tệp “lumen.db” trống, hãy chuyển cả tệp đó ra. Cuối cùng, hãy đặt một bản sao của tệp cũ hơn vào thư mục gốc “Lumen/data”, đổi tên bản sao đó thành “lumen.db”, rồi mở lại Lumen trong Tuturuuu.',
+      'Nếu muốn dùng một bản sao cũ hơn của “lumen.db”, chẳng hạn trong thư mục “backups” ở đó, thì trước khi làm bất cứ việc gì khác, hãy sao chép cả thư mục “Lumen/data” sang một nơi khác và để nguyên thư mục gốc tại chỗ. Cần làm vậy vì nếu bạn từng xóa một dự án trước khi bản sao cũ đó được tạo, Lumen trong Tuturuuu có thể xóa vĩnh viễn dự án ấy khi mở bản sao cũ, kể cả khi bạn đã khôi phục dự án đó. Nếu dự án ấy bị xóa như vậy, các khóa AI riêng của dự án cũng bị xóa khỏi chuỗi khóa của máy Mac. Bản sao của thư mục không chứa các khóa này, nên bạn sẽ phải nhập lại. Sau khi sao chép xong, hãy chuyển “lumen.db-wal” và “lumen.db-shm” ra khỏi thư mục gốc “Lumen/data” nếu có. Đừng xóa hai tệp này, vì chúng có thể chứa những thay đổi được lưu gần đây nhất. Nếu ở đó vẫn còn một tệp “lumen.db” trống, hãy chuyển cả tệp đó ra. Cuối cùng, hãy đặt một bản sao của tệp cũ hơn vào thư mục gốc “Lumen/data”, đổi tên bản sao đó thành “lumen.db”, rồi mở lại Lumen trong Tuturuuu.',
     ],
     anew: 'Nếu bạn bắt đầu lại từ đầu, Lumen trong Tuturuuu sẽ trống và dùng một cơ sở dữ liệu mới. Các tệp khác vẫn nằm trong thư mục. Lumen sẽ không nhắc lại rằng cơ sở dữ liệu cũ bị thiếu.',
     stay: 'Không mở Lumen',
@@ -266,6 +268,8 @@ const vi: Text = {
     body: lines([
       `Đã sao chép và kiểm tra: ${n(copied.projects, 'vi')} dự án, ${n(copied.records, 'vi')} bản ghi, ${n(copied.chats, 'vi')} cuộc trò chuyện, ${n(copied.files, 'vi')} tệp.`,
       'Việc cần làm: nhập lại khóa AI, và kết nối lại các chương trình như Claude hoặc Codex. Trước khi bạn làm vậy, chúng vẫn dùng ứng dụng Lumen riêng. Chế độ Tự động (Autopilot) đang tạm dừng trong mọi dự án mà bạn đã dùng trong ứng dụng Lumen riêng. Nếu mô hình tìm bản ghi liên quan nằm trên internet hoặc trên máy tính khác, Lumen trong Tuturuuu không tự gửi bản ghi đến đó cho đến khi bạn bắt đầu lại việc này trong từng dự án, trong Cài đặt, mục Mô hình. Trước khi một mô hình trên internet hoặc trên máy tính khác đọc bản ghi của bạn trong nền, Lumen trong Tuturuuu sẽ hỏi lại bạn.',
+      copied.bin > 0 &&
+        `Các dự án bạn đã xóa trong ứng dụng Lumen riêng cũng được sao chép: ${n(copied.bin, 'vi')}. Lumen trong Tuturuuu giữ các dự án này 30 ngày kể từ ngày sao chép, trong Cài đặt, mục Không gian làm việc, phần “Đã xóa gần đây”. Sau đó, những dự án bạn chưa khôi phục sẽ bị xóa vĩnh viễn.`,
       copied.recordings > 0 &&
         `Bản ghi âm không được sao chép, vẫn nằm trong ứng dụng Lumen riêng: ${n(copied.recordings, 'vi')}.`,
       copied.lost > 0 &&

@@ -106,6 +106,7 @@ export function aLumen(home: string, format = 23): string {
   put('voice/kept.json', '{"days":30,"items":[{"id":"one"}]}');
   put('deleted-projects.json', '{}');
   put('deleted-projects.json.0123456789ab.tmp', '{');
+  put(`projects/${PROJECT}/in-use.json`, '{"at":1}');
   put('strange-thing', '?');
   return data;
 }

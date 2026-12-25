@@ -27,12 +27,14 @@ const LEFT = [
   ...['desktop-linux.json', 'desktop-win32.json', 'desktop.ico'],
   ...['copied.json', 'versions.json', 'session-token', 'open.html'],
   ...['copying.json', 'lumen.pid', 'lumen.instance.lock'],
-  ...['deleted-projects.json'],
+  ...['deleted-projects.json', 'in-use.json'],
   ...['lumen.instance.lock.clear', 'desktop.lock', 'voice-key.guard'],
 ];
 /** Locks, and what SQLite keeps beside a database. */
 const PASSING =
   /^(?:lumen|logs)\.db-(?:wal|shm|journal)$|\.(?:lock|guard)(?:-journal)?$/;
+/** What macOS puts into a folder by itself. */
+export const OF_MACOS = /^(?:\.DS_Store|\._.*|\.localized|Icon\r)$/;
 const HALF = /^\.|\.(?:clear|tmp|new|part)$/;
 
 /** Undefined: nobody knows this name, so it stays behind and is counted. */

@@ -23,6 +23,7 @@ import {
   beginAnew,
   noDatabase,
   offer,
+  summary,
 } from '../src/main/takeover/text.ts';
 import {
   aDatabase,
@@ -537,13 +538,13 @@ test('the words about a lost database keep an older copy whole', () => {
     [
       'en',
       /that very file, put it back, leave “lumen\.db-wal” and “lumen\.db-shm”/,
-      /older copy.*first copy the whole folder “Lumen\/data”.*even if you restored it later\. Then move “lumen\.db-wal” and “lumen\.db-shm” out of “Lumen\/data”/,
+      /older copy.*first copy the whole folder “Lumen\/data”.*even if you restored it later\. Its own AI keys .*enter them again\. Then move “lumen\.db-wal” and “lumen\.db-shm” out of “Lumen\/data”/,
       /Don’t delete them.*empty “lumen\.db” is still there, move it out too/,
     ],
     [
       'vi',
       /chính tệp đó.*để nguyên “lumen\.db-wal” và “lumen\.db-shm” tại chỗ/,
-      /bản sao cũ hơn.*trước khi làm bất cứ việc gì khác, hãy sao chép cả thư mục “Lumen\/data”.*đã khôi phục dự án đó\. Sau khi sao chép xong, hãy chuyển “lumen\.db-wal” và “lumen\.db-shm” ra khỏi thư mục gốc “Lumen\/data”/,
+      /bản sao cũ hơn.*trước khi làm bất cứ việc gì khác, hãy sao chép cả thư mục “Lumen\/data”.*đã khôi phục dự án đó\. .*khóa AI riêng.*phải nhập lại\. Sau khi sao chép xong, hãy chuyển “lumen\.db-wal” và “lumen\.db-shm” ra khỏi thư mục gốc “Lumen\/data”/,
       /Đừng xóa hai tệp này.* tệp “lumen\.db” trống, hãy chuyển cả/,
     ],
   ] as const)
@@ -719,6 +720,24 @@ test('a database lost during the copy is asked about', onAMac, async (t) => {
     assert.equal(answerIn(result).state, 'failed');
     assert.deepEqual(readdirSync(folder), ['data']);
     assert.deepEqual(readdirSync(join(folder, 'data')), ['logs.db']);
+  }
+});
+
+test('the days of deleted projects are said when some came along', () => {
+  const none = {
+    ...{ id: ID, at: NOW, projects: 1, bin: 0, records: 1, chats: 0 },
+    ...{ files: 0, recordings: 0, lost: 0, originals: 0, unknown: 0 },
+  };
+  const says = {
+    en: /came along: 2\. They stay here for 30 days from the day of the copy/,
+    vi: /sao chép: 2\. .*30 ngày kể từ ngày sao chép.*xóa vĩnh viễn/,
+  };
+  const aside = { count: 0, place: '' };
+  for (const language of ['en', 'vi'] as const) {
+    const told = (bin: number) =>
+      summary(language, { ...none, bin }, aside).detail ?? '';
+    assert.match(told(2), says[language]);
+    assert.doesNotMatch(told(0), /30/);
   }
 });
 

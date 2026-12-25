@@ -32,6 +32,7 @@ import {
 } from './copy.ts';
 import { isUnused } from './databases.ts';
 import { at } from './files.ts';
+import { OF_MACOS } from './names.ts';
 import {
   answerLumen,
   findHandover,
@@ -128,7 +129,6 @@ const hasDatabase = (folder: string) => sizeBehind(folder, 'lumen.db') > 0;
 /** Its last saves lie beside the real file, where nobody looks here. */
 const hasLinkedDatabase = (folder: string) =>
   at(join(folder, 'lumen.db'))?.isSymbolicLink() === true;
-const OF_MACOS = /^(?:\.DS_Store|\._.*|\.localized|Icon\r)$/;
 /**
  * What this app and the engine put into a folder before it has a database. The
  * session token and the note of a running engine come after it. The engine

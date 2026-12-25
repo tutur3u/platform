@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import {
   createServer,
   type IncomingMessage,
@@ -315,6 +315,7 @@ for (const program of OLD_ENGINES)
       assert.deepEqual(reasons, [NOT_AGREED, NOT_AGREED]);
       const told = takeover.opened()?.detail ?? '';
       assert.match(told, /projects 2, records \d+/);
+      assert.match(told, /came along: 1\. They stay here for 30 days/);
       // A version may keep something under a name that the copy doesn't know yet.
       assert.doesNotMatch(told, /doesn’t know|missing/);
       const paused =
@@ -344,6 +345,99 @@ for (const program of OLD_ENGINES)
         look(session, made)
       );
       assert.deepEqual(there, first);
+    }
+  );
+
+for (const program of OLD_ENGINES)
+  test(
+    `real engine: a project that was deleted long ago is still in the bin of the copy (${basename(dirname(program))})`,
+    withReal,
+    async (t) => {
+      const home = aHome(t);
+      const old = join(home, 'Library/Application Support/Lumen');
+      const { bin } = await useOld(old, program, fill);
+      const db = new Database(join(old, 'data/lumen.db'));
+      const key = 'setting.projects.deleted';
+      const read = db.prepare('SELECT value FROM meta WHERE key = ?').pluck();
+      const projects = JSON.parse(read.get(key) as string);
+      assert.deepEqual(
+        projects.map(({ id }: any) => id),
+        [bin.id]
+      );
+      projects[0].deletedAt -= 40 * 86_400_000;
+      db.prepare('UPDATE meta SET value = ? WHERE key = ?').run(
+        JSON.stringify(projects),
+        key
+      );
+      db.close();
+      const before = pictureOf(join(old, 'data'));
+
+      const { run, folder } = aTakeover(home);
+      assert.equal(await run(), null);
+      // Lumen erases what has waited long enough at a start, without a sign.
+      await useHere(folder, () => sleep(5_000));
+      await useHere(folder, async (session) => {
+        const { projects } = await answerOf(session, 'deleted-projects');
+        assert.deepEqual(
+          projects.map(({ id }: any) => id),
+          [bin.id]
+        );
+        const path = `deleted-projects/${bin.id}/restore`;
+        await ask(session, path, { body: {} });
+        const { records } = await answerOf(
+          session,
+          `collections/${bin.list}/records`,
+          { project: bin.id }
+        );
+        assert.equal(records.length, 1);
+      });
+      assert.deepEqual(pictureOf(join(old, 'data')), before);
+    }
+  );
+
+for (const program of OLD_ENGINES)
+  test(
+    `real engine: a project that nobody has opened can be opened in the copy (${basename(dirname(program))})`,
+    withReal,
+    async (t) => {
+      const home = aHome(t);
+      const old = join(home, 'Library/Application Support/Lumen');
+      const path = '../../../../scripts/desktop-nightly/lumen-use.mjs';
+      const { addRecord } = await import(path);
+      const ids = await useOld(old, program, async (session) => {
+        assert.ok((await addRecord(session)).list);
+        const made: string[] = [];
+        for (const name of ['Open me', 'Delete me', 'In the bin']) {
+          const body = { name, project: name };
+          const { id } = await answerOf(session, 'workspaces', { body });
+          made.push(id);
+        }
+        const body = { name: 'In the bin' };
+        await ask(session, `workspaces/${made[2]}/delete`, { body });
+        return made;
+      });
+      const projects = join(old, 'data/projects');
+      for (const id of ids)
+        assert.deepEqual(readdirSync(join(projects, id)), [], id);
+      const before = pictureOf(join(old, 'data'));
+
+      const { run, folder } = aTakeover(home);
+      assert.equal(await run(), null);
+      await useHere(folder, () => sleep(5_000));
+      await useHere(folder, async (session) => {
+        const [first, second, third] = ids as [string, string, string];
+        const { projects } = await answerOf(session, 'deleted-projects');
+        assert.deepEqual(
+          projects.map(({ id }: any) => id),
+          [third]
+        );
+        await ask(session, `deleted-projects/${third}/restore`, { body: {} });
+        for (const id of [first, third])
+          assert.ok((await addRecord(session, id)).list, id);
+        const body = { name: 'Delete me' };
+        await ask(session, `workspaces/${second}/delete`, { body });
+      });
+      assert.deepEqual(pictureOf(join(old, 'data')), before);
     }
   );
 

@@ -31,7 +31,7 @@ import {
   twin,
   within,
 } from './files.ts';
-import { treatmentOf } from './names.ts';
+import { OF_MACOS, treatmentOf } from './names.ts';
 
 /** Fixed codes: no path, name or text of a person. */
 export type CopyFailure =
@@ -65,6 +65,8 @@ export type Copied = Counts & {
   /** When the copy was made, in milliseconds. */
   at: number;
   projects: number;
+  /** Projects in Lumen's bin that came along. */
+  bin: number;
   files: number;
   /** Recordings. They stay in the old place, where their key is. */
   recordings: number;
@@ -89,6 +91,8 @@ type Item = { path: string; mode: number; size: number; link?: string };
 type Listing = {
   /** Folders with a database: '' is the data folder itself, the first project. */
   parts: string[];
+  /** Projects that nobody has opened. Lumen has made only their folder. */
+  unopened: string[];
   folders: Item[];
   files: Item[];
   voiceLists: string[];
@@ -100,6 +104,7 @@ type Listing = {
 function listing(home: string): Listing {
   const found: Listing = {
     parts: [],
+    unopened: [],
     folders: [],
     files: [],
     voiceLists: [],
@@ -155,9 +160,14 @@ function listing(home: string): Listing {
   if (!at(projects)) return found;
   if (!isFolder(projects)) throw new CopyError('unusual');
   for (const name of readdirSync(projects).sort()) {
-    if (PROJECT.test(name) && isFolder(join(projects, name)))
-      look(join('projects', name));
-    else if (!name.startsWith('.')) found.unknown += 1;
+    const part = join('projects', name);
+    if (PROJECT.test(name) && isFolder(join(home, part))) {
+      const isEmpty = readdirSync(join(home, part)).every((inner) =>
+        OF_MACOS.test(inner)
+      );
+      if (isEmpty) found.unopened.push(part);
+      else look(part);
+    } else if (!name.startsWith('.')) found.unknown += 1;
   }
   return found;
 }
@@ -257,7 +267,8 @@ export function copyLumen(options: CopyOptions): Copied {
     const missing = missingSpace({ from, to: near, files, databases }, free);
     if (missing > 0) throw new CopyError('full');
 
-    for (const part of list.parts)
+    // Without its folder Lumen can neither open nor delete a project.
+    for (const part of [...list.parts, ...list.unopened])
       mkdirSync(join(to, part), { recursive: true, mode: 0o700 });
     for (const { path, mode } of list.folders)
       mkdirSync(join(to, path), { recursive: true, mode: mode | 0o700 });
@@ -277,19 +288,22 @@ export function copyLumen(options: CopyOptions): Copied {
     }
     reached?.('files');
 
+    const mark = { id: randomUUID(), at: Date.now() };
     const counts: Counts = { records: 0, chats: 0 };
     let [originals, projects] = [0, 0];
     let listed: string[] = [];
+    let begun: string[] = [];
+    let bin: string[] = [];
     const scratch = join(to, '.compare');
     for (const part of list.parts) {
       const copy = join(to, part, 'lumen.db');
       takeDatabase(join(from, part, 'lumen.db'), copy);
-      const settled = settleDatabase(copy, { from, place });
+      const settled = settleDatabase(copy, { from, place, since: mark.at });
       originals += settled.originals.filter(
         (hash) => hashes.get(join(part, 'raw', hash)) !== hash
       ).length;
       // The first one is the data folder itself, and names all the others.
-      if (!part) listed = settled.projects;
+      if (!part) ({ projects: listed, begun, bin } = settled);
       // Lumen's bin comes along too, but is no project that people see.
       if (!part || listed.includes(basename(part))) {
         projects += 1;
@@ -300,7 +314,8 @@ export function copyLumen(options: CopyOptions): Copied {
       mkdirSync(scratch, { mode: 0o700 });
       takeDatabase(join(from, part, 'lumen.db'), join(scratch, 'lumen.db'));
       const changes: PathChange[] = settled.paths;
-      if (!compareDatabases(join(scratch, 'lumen.db'), copy, changes))
+      const original = join(scratch, 'lumen.db');
+      if (!compareDatabases(original, copy, changes, mark.at))
         throw new CopyError('failed');
       rmSync(scratch, { recursive: true });
     }
@@ -308,15 +323,10 @@ export function copyLumen(options: CopyOptions): Copied {
 
     const lost = listed.filter((id) => {
       const part = join('projects', id);
-      const folder = join(from, part);
-      // Lumen makes the folder with the project, and the database when it is
-      // opened. An empty folder is a project that nobody has opened.
-      return (
-        !list.parts.includes(part) &&
-        (!isFolder(folder) || readdirSync(folder).length > 0)
-      );
+      const isUnopened = list.unopened.includes(part) && !begun.includes(id);
+      return !list.parts.includes(part) && !isUnopened;
     }).length;
-    const mark = { id: randomUUID(), at: Date.now() };
+    const made = [...list.parts, ...list.unopened];
     writeFileSync(join(to, COPY_MARK), JSON.stringify(mark), {
       flag: 'wx',
       mode: 0o600,
@@ -330,6 +340,7 @@ export function copyLumen(options: CopyOptions): Copied {
       ...mark,
       ...counts,
       projects,
+      bin: bin.filter((id) => made.includes(join('projects', id))).length,
       files: hashes.size,
       recordings: list.recordings,
       lost,
