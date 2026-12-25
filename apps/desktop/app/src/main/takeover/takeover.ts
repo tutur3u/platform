@@ -160,9 +160,10 @@ export class Takeover {
 
   /**
    * Asks whether to copy, and copies nothing yet: that happens when Lumen opens.
-   * After "Not now" it asks only if the person asks for it.
+   * After "Not now" it asks only if the person asks for it. `signal` ends the
+   * question without an answer.
    */
-  async offer(isAskedFor: boolean): Promise<boolean> {
+  async offer(isAskedFor: boolean, signal?: AbortSignal): Promise<boolean> {
     const { home, later, language, ask } = this.#host;
     if (this.#isAsking || (!isAskedFor && isThere(later))) return false;
     this.#isAsking = true;
@@ -178,7 +179,7 @@ export class Takeover {
         if (isAskedFor) await ask(why);
         return false;
       }
-      this.#isWanted = await this.#agrees(false);
+      this.#isWanted = await this.#agrees(false, signal);
       return this.#isWanted;
     } finally {
       this.#isAsking = false;
@@ -186,12 +187,31 @@ export class Takeover {
   }
 
   /** Nothing is copied before this yes, also after a click in Lumen. */
-  async #agrees(isFromLumen: boolean): Promise<boolean> {
-    const { later, language, ask } = this.#host;
-    const isYes = (await ask(offer(language, isFromLumen))) === 1;
-    if (isYes) remove(later);
+  async #agrees(isFromLumen: boolean, signal?: AbortSignal): Promise<boolean> {
+    const { later, language } = this.#host;
+    const button = await this.#ask(offer(language, isFromLumen), signal);
+    if (button === undefined) return false;
+    if (button === 1) remove(later);
     else writeFileSync(later, '', { mode: 0o600 });
-    return isYes;
+    return button === 1;
+  }
+
+  /** Undefined: Lumen was closed first, and a later answer counts no more. */
+  async #ask(
+    question: Question,
+    signal?: AbortSignal
+  ): Promise<number | undefined> {
+    const { ask } = this.#host;
+    if (!signal) return ask(question);
+    if (signal.aborted) return undefined;
+    const closed = Promise.withResolvers<undefined>();
+    const end = () => closed.resolve(undefined);
+    signal.addEventListener('abort', end, { once: true });
+    try {
+      return await Promise.race([ask(question), closed.promise]);
+    } finally {
+      signal.removeEventListener('abort', end);
+    }
   }
 
   /**
@@ -229,7 +249,9 @@ export class Takeover {
     signal: AbortSignal,
     copying: () => void
   ): Promise<CopyFailure | null> {
-    const { home, language, ask } = this.#host;
+    const { home, language } = this.#host;
+    // Closing Lumen waits for this, so it can't wait for an answer.
+    const ask = (question: Question) => this.#ask(question, signal);
     if (!(await this.#settled(signal))) return 'busy';
     // Lumen was closed in the meantime, so nobody is asked.
     if (signal.aborted) return 'cancelled';
@@ -251,7 +273,7 @@ export class Takeover {
       return null;
     }
     if (!handover && !isWanted) {
-      if (!(await this.offer(false))) return null;
+      if (!(await this.offer(false, signal))) return null;
       this.#isWanted = false;
     }
     /** What is here stays as it is, and the person hears why. */
@@ -261,7 +283,7 @@ export class Takeover {
       return null;
     };
     if (!this.#isFree()) return stay();
-    if (handover && !(await this.#agrees(true))) {
+    if (handover && !(await this.#agrees(true, signal))) {
       this.#answer(handover, null);
       return null;
     }

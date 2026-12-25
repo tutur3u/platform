@@ -3,6 +3,7 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   writeFileSync,
 } from 'node:fs';
@@ -713,6 +714,66 @@ test('closing Lumen does not wait for an answer', onAMac, async (t) => {
   await soon();
   assert.equal(takeover.opened(), null);
 });
+
+test('closing Lumen ends a question before the copy', onAMac, async (t) => {
+  const home = aHome(t);
+  aLumen(home);
+  const { takeover, folder, asked, answer, orders } = aTakeover(home);
+  const late = Promise.withResolvers<number>();
+  answer.button = late.promise;
+  const { lumen } = aHost(t, { takeover, folder });
+  const opening = lumen.open();
+  while (asked.length === 0) await soon();
+  await lumen.close();
+  await opening;
+  assert.equal(lumen.state, 'closed');
+  // The question is still on the screen, and its answer counts no more.
+  late.resolve(1);
+  await soon();
+  assert.equal(orders.length, 0);
+  assert.equal(existsSync(join(folder, 'data')), false);
+  // Nobody has said "Not now", so the next opening asks again.
+  answer.button = 1;
+  await lumen.open();
+  assert.equal(lumen.state, 'open');
+  assert.equal(asked.length, 2);
+  assert.equal(orders.length, 1);
+});
+
+test(
+  'after a lost database Lumen begins anew only with a yes',
+  onAMac,
+  async (t) => {
+    const { takeover, folder, asked, answer } = aTakeover(aHome(t));
+    const data = join(folder, 'data');
+    mkdirSync(data);
+    // Lumen itself goes by other names, and would begin anew without a word.
+    writeFileSync(join(data, 'logs.db'), 'x');
+    const { lumen } = aHost(t, { takeover, folder });
+    answer.button = 0;
+    await lumen.open();
+    assert.equal(lumen.state, 'failed');
+    assert.equal(lumen.error, 'copy-lost');
+    const said = await shownText();
+    assert.match(said, /database in Tuturuuu is missing.*Try again/s);
+    assert.deepEqual(readdirSync(data), ['logs.db']);
+
+    // Closed while the question is there.
+    answer.button = new Promise<number>(() => {});
+    const opening = lumen.open();
+    while (asked.length < 2) await soon();
+    await lumen.close();
+    await opening;
+    assert.equal(lumen.state, 'closed');
+    assert.deepEqual(readdirSync(data), ['logs.db']);
+
+    answer.button = 1;
+    await lumen.open();
+    assert.equal(lumen.state, 'open');
+    assert.equal(asked.length, 3);
+    assert.equal(readFileSync(join(data, 'logs.db'), 'utf8'), 'x');
+  }
+);
 
 test('a copy that Lumen can not open goes again', onAMac, async (t) => {
   const home = aHome(t);

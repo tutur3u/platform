@@ -173,7 +173,7 @@ export function aTakeover(
   waitMs = 0
 ) {
   const asked: Question[] = [];
-  const answer = { button: 1 };
+  const answer: { button: number | Promise<number> } = { button: 1 };
   const orders: CopyOrder[] = [];
   const folder = join(home, 'app/Lumen');
   mkdirSync(folder, { recursive: true });
