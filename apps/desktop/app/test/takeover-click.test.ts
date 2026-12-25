@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
-import {
+import { spawnSync } from 'node:child_process';
+import fs, {
+  appendFileSync,
   existsSync,
+  mkdirSync,
   readdirSync,
   renameSync,
+  rmdirSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import test from 'node:test';
 import { findHandover, findLumen } from '../src/main/takeover/find.ts';
@@ -163,6 +168,12 @@ test('the note chooses no folder', onAMac, (t) => {
   aNote(home, { more: 'x'.repeat(5_000) });
   assert.equal(good(), false);
   const path = join(aNote(home), '../from-lumen.json');
+  rmSync(path);
+  mkdirSync(path);
+  assert.equal(good(), false);
+  rmdirSync(path);
+  aNote(home);
+  assert.equal(good(), true);
   renameSync(path, join(home, 'note'));
   symlinkSync(join(home, 'note'), path);
   assert.equal(good(), false);
@@ -171,4 +182,108 @@ test('the note chooses no folder', onAMac, (t) => {
   renameSync(from, join(home, 'other'));
   symlinkSync(join(home, 'other'), from);
   assert.equal(findLumen(home), null);
+});
+
+/** Does something to the note right after the first look at it. */
+function afterTheLook(t: test.TestContext, note: string, act: () => void) {
+  const { lstatSync, fstatSync } = fs;
+  let isDone = false;
+  const then = <T>(info: T): T => {
+    if (isDone) return info;
+    // First, as the act itself may look at the note.
+    isDone = true;
+    act();
+    return info;
+  };
+  t.mock.method(fs, 'lstatSync', (path: string, options?: object) => {
+    const info = lstatSync(path, options);
+    return path === note ? then(info) : info;
+  });
+  t.mock.method(fs, 'fstatSync', (file: number) => then(fstatSync(file)));
+  syncBuiltinESMExports();
+  return () => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+    assert.equal(isDone, true);
+  };
+}
+
+const OTHER = 'a1b2c3d4-0000-4000-8000-000000000004';
+for (const kind of ['file', 'link'] as const)
+  test(`another ${kind} in the note's place is not read`, onAMac, (t) => {
+    const home = aHome(t);
+    aLumen(home);
+    const note = join(aNote(home, { id: OTHER }), '../from-lumen.json');
+    const other = join(home, 'other');
+    renameSync(note, other);
+    aNote(home);
+    const end = afterTheLook(t, note, () => {
+      rmSync(note);
+      if (kind === 'link') symlinkSync(other, note);
+      else renameSync(other, note);
+    });
+    const found = findHandover(home, NOW);
+    end();
+    assert.equal(found?.id, ID);
+  });
+
+test('a note that grows while it is read does not count', onAMac, (t) => {
+  const home = aHome(t);
+  aLumen(home);
+  const note = join(aNote(home), '../from-lumen.json');
+  const end = afterTheLook(t, note, () =>
+    appendFileSync(note, ' '.repeat(5_000))
+  );
+  const found = findHandover(home, NOW);
+  end();
+  assert.equal(found, null);
+});
+
+test('a pipe in the place of the note keeps nobody waiting', onAMac, (t) => {
+  const home = aHome(t);
+  aLumen(home);
+  const note = join(aNote(home), '../from-lumen.json');
+  rmSync(note);
+  assert.equal(spawnSync('/usr/bin/mkfifo', [note]).status, 0);
+  // In a process of its own, which can be ended if it waits.
+  const { href } = new URL('../src/main/takeover/find.ts', import.meta.url);
+  const look = `const [, find, home, now] = process.argv;
+    const { findHandover } = await import(find);
+    console.log(findHandover(home, Number(now)));`;
+  const { stdout, status } = spawnSync(
+    process.execPath,
+    ['--input-type=module', '-e', look, href, home, String(NOW)],
+    { encoding: 'utf8', timeout: 20_000 }
+  );
+  assert.deepEqual([status, stdout.trim()], [0, 'null']);
+});
+
+test('every note that was opened is closed again', onAMac, (t) => {
+  const home = aHome(t);
+  aLumen(home);
+  const { openSync, closeSync } = fs;
+  const open = new Set<number>();
+  let count = 0;
+  t.mock.method(fs, 'openSync', (path: string, flags: number) => {
+    const file = openSync(path, flags);
+    open.add(file);
+    count += 1;
+    return file;
+  });
+  t.mock.method(fs, 'closeSync', (file: number) => {
+    closeSync(file);
+    open.delete(file);
+  });
+  syncBuiltinESMExports();
+  aNote(home);
+  assert.equal(findHandover(home, NOW)?.id, ID);
+  aNote(home, { more: 'x'.repeat(5_000) });
+  assert.equal(findHandover(home, NOW), null);
+  const note = join(aNote(home), '../from-lumen.json');
+  writeFileSync(note, 'no note');
+  assert.equal(findHandover(home, NOW), null);
+  t.mock.restoreAll();
+  syncBuiltinESMExports();
+  assert.equal(count, 3);
+  assert.equal(open.size, 0);
 });

@@ -1,4 +1,11 @@
-import { lstatSync, readFileSync, statSync } from 'node:fs';
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  openSync,
+  readSync,
+  statSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { writeWhole } from '../this-mac/disk.ts';
 import { isFile, isFolder } from './files.ts';
@@ -27,15 +34,28 @@ const VALID_FOR_MS = 15 * 60_000;
 /** Beside Lumen's data, never in it. */
 const notes = (home: string) => join(home, LUMEN, 'upgrade', 'handover');
 
+/** Never through a link, and never waiting for another program. */
+const HOW = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+
+/** Opened once, so what is checked is also what is read. */
 function noteAt(path: string): Record<string, unknown> | null {
+  let file: number | undefined;
   try {
-    const info = lstatSync(path);
-    if (!info.isFile() || info.size > LARGEST_NOTE) return null;
-    if (info.uid !== process.getuid?.()) return null;
-    const note: unknown = JSON.parse(readFileSync(path, 'utf8'));
+    file = openSync(path, HOW);
+    const info = fstatSync(file);
+    if (!info.isFile() || info.uid !== process.getuid?.()) return null;
+    // One byte more than allowed shows a note that is too long.
+    const bytes = Buffer.alloc(LARGEST_NOTE + 1);
+    let size = 0;
+    for (let n = -1; n !== 0; size += n)
+      n = readSync(file, bytes, size, bytes.length - size, null);
+    if (size > LARGEST_NOTE) return null;
+    const note: unknown = JSON.parse(bytes.toString('utf8', 0, size));
     return note && typeof note === 'object' ? { ...note } : null;
   } catch {
     return null;
+  } finally {
+    if (file !== undefined) closeSync(file);
   }
 }
 
