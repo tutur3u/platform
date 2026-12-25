@@ -16,6 +16,7 @@ import {
   readSync,
   rmSync,
   statfsSync,
+  statSync,
   writeSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
