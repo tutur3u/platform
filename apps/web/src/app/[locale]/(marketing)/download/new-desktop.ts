@@ -5,6 +5,7 @@ import { readPublishedAt } from '@/lib/published-at';
 export type NewDesktopLimit =
   | 'sign_in'
   | 'lumen_data'
+  | 'lumen_link'
   | 'lumen_tar'
   | 'unsigned';
 
@@ -42,7 +43,10 @@ export type NewDesktops = Readonly<
 export const NEW_DESKTOP: Omit<NewDesktops, 'macos'> & {
   readonly macos: NewDesktopPackage | NewestPackage | null;
 } = {
-  macos: { newest: true, limits: ['lumen_tar', 'sign_in', 'lumen_data'] },
+  macos: {
+    newest: true,
+    limits: ['lumen_tar', 'sign_in', 'lumen_data', 'lumen_link'],
+  },
   windows: null,
   linux: null,
 };

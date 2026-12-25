@@ -7685,6 +7685,7 @@
       "good_to_know": "Good to know",
       "intel": "Have an Intel Mac?",
       "lumen_data": "What you keep in Lumen here isn’t encrypted.",
+      "lumen_link": "Turn LM Link off in LM Studio if you use it for Lumen projects set to “Stays on this Mac”. Otherwise, their text may go to another computer you linked.",
       "lumen_tar": "Don’t save TAR files from Lumen in this app for now. They may be empty or incomplete, so keep your originals.",
       "mac_installation": "Open the .dmg and drag {app} into Applications.",
       "no_account": "Works without an account. Sign-in comes later.",

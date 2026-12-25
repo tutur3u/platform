@@ -258,6 +258,9 @@ export function buildDownloadOptions(
         ...(item.limits.includes('lumen_data')
           ? [t('new_desktop.lumen_data')]
           : []),
+        ...(item.limits.includes('lumen_link')
+          ? [t('new_desktop.lumen_link')]
+          : []),
       ],
       details: {
         version: label,

@@ -30,7 +30,7 @@ const mac: NewDesktopPackage = {
   size: 200 * 1024 * 1024,
   sha256: 'b'.repeat(64),
   minimumOs: '13',
-  limits: ['lumen_tar', 'sign_in', 'lumen_data'],
+  limits: ['lumen_tar', 'sign_in', 'lumen_data', 'lumen_link'],
 };
 const packages: Record<System, NewDesktopPackage> = {
   macos: mac,
@@ -193,6 +193,7 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
         copy.new_desktop.replaces,
         copy.new_desktop.sign_in_or_intel,
         copy.new_desktop.lumen_data,
+        copy.new_desktop.lumen_link,
         copy.new_desktop.lumen_tar,
         copy.new_desktop.intel,
         copy.earlier_app.replace('{platform}', copy.macos.name),
@@ -230,6 +231,7 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
       copy.new_desktop.good_to_know,
       copy.new_desktop.replaces,
       copy.new_desktop.lumen_data,
+      copy.new_desktop.lumen_link,
     ]) {
       expect(open).not.toContain(text);
       expect(folded).toContain(text);
