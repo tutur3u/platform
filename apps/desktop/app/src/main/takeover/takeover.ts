@@ -163,6 +163,18 @@ export class Takeover {
     return this.#placed !== null;
   }
 
+  /**
+   * The separate Lumen has data that could still be copied here, but not any
+   * more once somebody has added something. Unclear counts as yes.
+   */
+  get isLeft(): boolean {
+    try {
+      return findLumen(this.#host.home) !== null && this.#isFree();
+    } catch {
+      return true;
+    }
+  }
+
   /** The person has just clicked in Lumen to bring its data here. */
   get isExpected(): boolean {
     return findHandover(this.#host.home, this.#now()) !== null;

@@ -32,8 +32,6 @@ export type LumenHost = {
   keychain: boolean;
   /** Null if Lumen may keep data. Any other answer leaves only samples. */
   refused(): Promise<string | null>;
-  /** Whether the separate Lumen app has data on this computer. */
-  hasDataApart?(): boolean;
   /** Opens a link in the person's browser. The window checks the address. */
   openLink(url: string): void;
   /** Shows a question over the window. The answer is the button's number. */
@@ -109,12 +107,12 @@ export function createLumen(host: LumenHost): Lumen {
   let bringing: AbortController | null = null;
   /** Inside Lumen's folder, so nothing of it is ever anywhere else. */
   const passingFolder = join(host.folder, 'samples-only');
-  /** The person has read that the data of the separate Lumen stays there. */
+  /** The person has read what an empty start here means for that data. */
   let mayStartEmpty = false;
   const isApart = () =>
     !mayStartEmpty &&
     !existsSync(join(host.folder, 'data', 'lumen.db')) &&
-    host.hasDataApart?.() === true;
+    host.takeover?.isLeft === true;
 
   /** Why Lumen may keep no data now. Null only after a clear yes. */
   const reason = async (age = -1): Promise<string | null> => {

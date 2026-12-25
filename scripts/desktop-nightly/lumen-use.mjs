@@ -13,11 +13,16 @@ export async function call(
   method,
   path,
   body,
-  limit = 30_000
+  limit = 30_000,
+  project = undefined
 ) {
   const response = await fetch(`${origin}/api/${path}`, {
     method,
-    headers: { 'x-lumen-token': secret, 'content-type': 'application/json' },
+    headers: {
+      'x-lumen-token': secret,
+      'content-type': 'application/json',
+      ...(project && { 'x-lumen-project': project }),
+    },
     body: body && JSON.stringify(body),
     signal: AbortSignal.timeout(limit),
   });

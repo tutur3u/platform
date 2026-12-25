@@ -73,6 +73,7 @@ const SAYS = {
   cancelled: '^You cancelled the copy$',
   failed: '^The copy didn.t work$',
   done: '^Your Lumen data is now in Tuturuuu$',
+  left: '^Your data from the Lumen app isn.t here yet$',
 };
 
 /** What a command says stays out of the log, also when it fails. */
@@ -182,8 +183,6 @@ function sumOf(path) {
   closeSync(file);
   return hash.digest('hex');
 }
-const sumsIn = (root) =>
-  filesIn(root).map((path) => `${path.slice(root.length)} ${sumOf(path)}`);
 
 /** Looks at a copy, because a look can change a database. */
 function read(database, work) {
@@ -226,9 +225,14 @@ const isPaused = (root) =>
       return db.prepare(key).get()?.value === 'false';
     })
   );
-/** Files of the person beside the databases. */
+/** Files of the person beside the databases, in every project. */
+const FILES = /^(?:projects\/[0-9a-f-]{36}\/)?(?:raw|uploads)\//u;
 const filesOf = (root) =>
-  ['raw', 'uploads'].map((name) => sumsIn(join(root, name))).join();
+  filesIn(root)
+    .map((path) => path.slice(root.length + 1))
+    .filter((name) => FILES.test(name))
+    .map((name) => `${name} ${sumOf(join(root, name))}`)
+    .join('\n');
 
 const halves = () =>
   existsSync(ours)
@@ -399,9 +403,24 @@ async function alone() {
       project: 'Bếp ăn',
     });
     check('data 3', Boolean(value?.id));
+    // A list with a file in the second project too.
+    const inSecond = (path, body) =>
+      call(session, 'POST', path, body, 30_000, value?.id);
+    const second = await inSecond('collections', {
+      name: 'Việc cần làm',
+      fields: [{ key: 'title', label: 'Title', type: 'text' }],
+    });
+    const kept = await inSecond('data/raw', {
+      collectionId: second.value?.id,
+      source: 'file',
+      name: 'Ghi chú.txt',
+      value: Buffer.from('Mua gạo').toString('base64'),
+    });
+    check('data 4', Boolean(value?.id && kept.value?.input), `${kept.status}`);
     return made.list;
   });
   aLargeFile();
+  check('data 5', /^projects\/[^\n]*\/raw\//mu.test(filesOf(theirs)));
   mkdirSync(join(older, 'Lumen/data'), { recursive: true });
   writeFileSync(join(older, 'Lumen/data/lumen.db'), 'of the older one');
   const [before, olderBefore] = [tracesOf(theirs), tracesOf(older)];
@@ -456,8 +475,13 @@ async function alone() {
   started = await stopUnseen('placed', started, false, '^Copy$');
   started = await stopUnseen('opening', started, true, '^Not now$');
 
+  // After "Not now", Lumen's page says what an empty start means.
+  check('left 1', started.menu('Go', 'Lumen'));
+  check('left 2', started.shows(SAYS.left, 60));
+  check('left 3', !existsSync(join(data, 'lumen.db')));
+
   // Lumen here was opened once, and nobody has put anything into it.
-  check('unused 1', started.menu('Go', 'Lumen'));
+  check('unused 1', started.press('^Start empty anyway$'));
   check('unused 2', Boolean(await until(120, () => sessionIn(data))));
   check('unused 3', started.shows('^(Explorer|Datasets|Open menu)$', 30));
   await started.quit();

@@ -43,7 +43,7 @@ const en: Text = {
   failures: {
     apart: {
       title: 'Your data from the Lumen app isn’t here yet',
-      body: 'This Mac also has the separate Lumen app with your data. We’re preparing an update of Tuturuuu that can copy it here, but only while Lumen in Tuturuuu is still empty. Until then, please keep using the Lumen app. If you start here now, your data stays in the Lumen app, but Tuturuuu won’t be able to copy it here later.',
+      body: 'This Mac also has the separate Lumen app with your data. To copy it here, choose “Copy data from Lumen…” in the File menu. That only works while Lumen in Tuturuuu is still empty. If you start empty now, you can’t copy it here any more once you’ve added something. Your data then stays in the Lumen app, where you can go on using it.',
     },
     refused: {
       title: 'Only samples for now',
@@ -105,7 +105,7 @@ const vi: Text = {
   failures: {
     apart: {
       title: 'Dữ liệu của bạn trong ứng dụng Lumen chưa có ở đây',
-      body: 'Máy Mac này còn có ứng dụng Lumen riêng chứa dữ liệu của bạn. Chúng tôi đang chuẩn bị một bản cập nhật Tuturuuu có thể sao chép dữ liệu đó sang đây, nhưng chỉ khi Lumen trong Tuturuuu còn trống. Từ giờ đến lúc đó, hãy tiếp tục dùng ứng dụng Lumen. Nếu bạn bắt đầu ở đây ngay bây giờ, dữ liệu của bạn vẫn nằm trong ứng dụng Lumen, nhưng sau này Tuturuuu sẽ không thể sao chép dữ liệu đó sang đây.',
+      body: 'Máy Mac này còn có ứng dụng Lumen riêng chứa dữ liệu của bạn. Để sao chép dữ liệu đó sang đây, hãy chọn “Sao chép dữ liệu từ Lumen…” trong menu Tệp. Việc này chỉ thực hiện được khi Lumen trong Tuturuuu còn trống. Nếu bạn bắt đầu với Lumen trống bây giờ, thì sau khi thêm bất cứ thứ gì, bạn sẽ không thể sao chép dữ liệu đó sang đây nữa. Khi đó dữ liệu của bạn vẫn nằm trong ứng dụng Lumen, và bạn có thể tiếp tục dùng ở đó.',
     },
     refused: {
       title: 'Hiện chỉ có dữ liệu mẫu',

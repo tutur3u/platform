@@ -140,11 +140,21 @@ test('without a clear yes there is no engine, and the page says why', async (t) 
   }
 });
 
+/** Copies nothing, as after "Not now". */
+const aTakeoverThatWaits = () =>
+  ({
+    isPlaced: false,
+    isLeft: true,
+    recover() {},
+    opened: () => null,
+    prepare: async () => null,
+  }) as unknown as Takeover;
+
 test(
   'data in the separate Lumen app is named before an empty start here',
   noWindows,
   async (t) => {
-    const { lumen, folder } = aHost(t, { hasDataApart: () => true });
+    const { lumen, folder } = aHost(t, { takeover: aTakeoverThatWaits() });
     await lumen.open();
     assert.equal(lumen.state, 'failed');
     assert.equal(lumen.error, 'apart');
@@ -152,7 +162,8 @@ test(
     assert.equal(existsSync(folder), false);
     await soon();
     const url = decodeURIComponent(contentsOf().url);
-    assert.match(url, /won’t be able to copy it here later/);
+    assert.match(url, /“Copy data from Lumen…” in the File menu/);
+    assert.match(url, /can’t copy it here any more once you’ve added something/);
     assert.match(url, /<button>Start empty anyway<\/button>/);
     again();
     await becomes(lumen, 'open');
@@ -164,7 +175,7 @@ test(
 );
 
 test('nobody is told so with data here, or before the other refusals', async (t) => {
-  const here = aHost(t, { hasDataApart: () => true });
+  const here = aHost(t, { takeover: aTakeoverThatWaits() });
   mkdirSync(join(here.folder, 'data'), { recursive: true });
   writeFileSync(join(here.folder, 'data/lumen.db'), '');
   await here.lumen.open();
@@ -172,7 +183,7 @@ test('nobody is told so with data here, or before the other refusals', async (t)
   await here.lumen.close();
 
   const refused = async () => 'arguments';
-  const { lumen } = aHost(t, { hasDataApart: () => true, refused });
+  const { lumen } = aHost(t, { takeover: aTakeoverThatWaits(), refused });
   await lumen.open();
   assert.equal(lumen.error, 'refused');
 });
@@ -777,6 +788,50 @@ test(
     assert.equal(lumen.state, 'open');
     assert.equal(asked.length, 3);
     assert.equal(readFileSync(join(data, 'logs.db'), 'utf8'), 'x');
+  }
+);
+
+test(
+  'after "Not now" an empty start is named, and the copy still works',
+  onAMac,
+  async (t) => {
+    const home = aHome(t);
+    aLumen(home);
+    const { takeover, folder, asked, answer } = aTakeover(home);
+    const { lumen } = aHost(t, { takeover, folder });
+    answer.button = 0;
+    await lumen.open();
+    assert.equal(lumen.error, 'apart');
+    assert.equal(asked.length, 1);
+    assert.equal(existsSync(join(folder, 'data')), false);
+    await lumen.close();
+
+    // From the menu it is asked again, and "Copy" brings the data.
+    answer.button = 1;
+    assert.equal(await takeover.offer(true), true);
+    await lumen.open();
+    assert.equal(lumen.state, 'open');
+    assert.equal(
+      valueIn(join(folder, 'data'), 'SELECT count(*) FROM records'),
+      3
+    );
+  }
+);
+
+test(
+  'beginning anew after a lost database names no copy',
+  onAMac,
+  async (t) => {
+    const home = aHome(t);
+    aLumen(home);
+    const { takeover, folder, asked } = aTakeover(home);
+    mkdirSync(join(folder, 'data'));
+    writeFileSync(join(folder, 'data/logs.db'), 'x');
+    // Its first answer is "Begin anew". Nothing could be copied over the rest.
+    const { lumen } = aHost(t, { takeover, folder });
+    await lumen.open();
+    assert.equal(asked.length, 1);
+    assert.equal(lumen.state, 'open');
   }
 );
 
