@@ -134,8 +134,13 @@ export class Started {
     return Started.find(15);
   }
   #use = (...args) => works(hands, String(this.pid), ...args);
+  /** The helper looks for so long, and gets a little more to end. */
   shows = (pattern, seconds = 15) =>
-    this.#use('wait', String(seconds), pattern);
+    spawnSync(hands, [`${this.pid}`, 'wait', `${seconds}`, pattern], {
+      ...LIMITS,
+      stdio: 'ignore',
+      timeout: (seconds + 30) * 1000,
+    }).status === 0;
   press = (pattern) => this.#use('press', pattern);
   menu = (...names) => this.#use('menu', ...names);
   /** macOS checks the whole app before the question comes. */
