@@ -102,15 +102,18 @@ async function aModel(held = null) {
   return { heard, server, at: `http://127.0.0.1:${server.address().port}` };
 }
 
-/** Starts a chat with this model and sends it the question. */
-async function ask(session, model) {
+/**
+ * Starts a chat with this model and sends it the question. Lumen's answer to
+ * that stays open until the model is done, but Lumen goes on without us too.
+ */
+async function ask(session, model, isWaiting = true) {
   await call(session, 'PUT', 'local-providers/ollama', {
     baseURL: `${model.at}/v1`,
   });
   const { value: made } = await call(session, 'POST', 'chat', MODEL);
   const { value: chat } = await call(session, 'GET', `chat/${made?.id}`);
   const { thread, studio } = chat ?? {};
-  const sent = await call(session, 'POST', `chat/${made?.id}/send`, {
+  const question = {
     question: 'How much rice is in stock?',
     ...MODEL,
     observed: {
@@ -119,8 +122,21 @@ async function ask(session, model) {
       studio,
       latest: null,
     },
+  };
+  const path = `chat/${made?.id}/send`;
+  if (isWaiting)
+    return { made, sent: await call(session, 'POST', path, question) };
+  const response = await fetch(`${session.origin}/api/${path}`, {
+    method: 'POST',
+    headers: {
+      'x-lumen-token': session.secret,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify(question),
+    signal: AbortSignal.timeout(30_000),
   });
-  return { made, sent };
+  await response.body?.cancel();
+  return { made, sent: { status: response.status, value: null } };
 }
 
 /** An answer that goes on until `end`, so that Lumen is busy meanwhile. */
@@ -131,7 +147,7 @@ export async function longAnswer(session) {
       release = resolve;
     })
   );
-  const { sent } = await ask(session, model);
+  const { sent } = await ask(session, model, false);
   for (let tries = 0; model.heard.length === 0 && tries < 100; tries += 1)
     await sleep(200);
   return {
