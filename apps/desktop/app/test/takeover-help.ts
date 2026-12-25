@@ -29,6 +29,13 @@ export const PROJECT = '11111111-2222-4333-8444-555555555555';
 export const sha = (text: string) =>
   createHash('sha256').update(text).digest('hex');
 
+export const onAMac = { skip: process.platform !== 'darwin' };
+export const count = 'SELECT count(*) FROM records';
+export const answerIn = (path: string) =>
+  JSON.parse(readFileSync(path, 'utf8'));
+/** Copies that never opened are kept beside the data. */
+export const isAside = (name: string) => name.startsWith('data.aside-');
+
 export function aHome(t: test.TestContext): string {
   // The way to the usual folder leads over a link on a Mac.
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'takeover-')));
