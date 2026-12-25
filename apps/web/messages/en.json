@@ -7636,7 +7636,7 @@
     "description": "Apps for your phone, tablet, and computer.",
     "details": "Versions, checksums and install help",
     "download": "Download",
-    "download_earlier": "Download the previous version",
+    "download_earlier": "Get the previous version",
     "download_for": "Download for {platform}",
     "download_paused": "Download paused",
     "download_paused_note": "The {platform} app has an install problem, so its download is paused. Use Tuturuuu in your browser in the meantime.",
@@ -7681,20 +7681,15 @@
     "mobile_invite": "The beta may require an invitation. Use the Apple or Google account you gave us for early access.",
     "navigation_description": "Phone, desktop, web, and CLI",
     "new_desktop": {
-      "apple_silicon": "Macs with Apple silicon, macOS {version} or later",
-      "intel": "This app doesn’t run on Macs with an Intel processor. Use Tuturuuu in your browser there.",
-      "intel_earlier": "This app doesn’t run on Macs with an Intel processor. The previous version does.",
-      "keep_earlier": "Need to sign in? Use the previous version for now, and don’t install this one.",
-      "limits": {
-        "lumen_data": "What you keep in Lumen here isn’t encrypted. Anyone who can open the files of your Mac account can read it.",
-        "separate_lumen": "If you have data in the separate Lumen app, keep using that app.",
-        "sign_in": "For now, you use this app without an account. Sign-in and team data come with a later update."
-      },
-      "limits_title": "Before you install",
+      "apple_silicon": "Apple silicon, macOS {version} or later",
+      "good_to_know": "Good to know",
+      "intel": "Have an Intel Mac?",
+      "lumen_data": "What you keep in Lumen here isn’t encrypted.",
       "mac_installation": "Open the .dmg and drag {app} into Applications.",
-      "previous": "Previous version, with sign-in",
-      "replaces": "Both apps are named Tuturuuu. If the previous version is in your Applications folder, this one takes its place. Nothing moves over from the previous version, or from the separate Lumen app.",
-      "version_build": "{app} {version} (build {build})"
+      "no_account": "Works without an account. Sign-in comes later.",
+      "replaces": "It replaces the older Tuturuuu app in your Applications folder. Data from that app, or from the separate Lumen app, isn’t moved.",
+      "sign_in_or_intel": "Need sign-in or have an Intel Mac?",
+      "version_build": "{version} (build {build})"
     },
     "opens_new_tab": "(opens in a new tab)",
     "platforms": "All platforms",

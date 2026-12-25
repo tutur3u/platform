@@ -14,9 +14,9 @@ export type DownloadAction = {
 // What someone may need to check a file or finish installing it.
 export type DownloadDetails = {
   version: string;
+  publishedAt?: string;
   size?: string;
   note?: string;
-  limits?: string[];
   links: DownloadAction[];
   sha256?: string;
 };
@@ -35,14 +35,14 @@ export type DownloadOption = {
   // Why there is no download, in the list and beside the main button.
   missing?: { label: string; note: string };
   details?: DownloadDetails;
-  // What to know before installing, beside the main button.
-  limits?: string[];
-  // For people who use the earlier app with their account.
-  keepEarlier?: {
-    release?: ShownRelease;
-    text: string;
-    action: DownloadAction;
-  };
+  // What to see before installing, beside the main button.
+  warnings?: string[];
+  // Whether the app works with an account.
+  account?: string;
+  // Where to go when the new app doesn't fit.
+  otherwise?: { question: string; action: DownloadAction; version?: string };
+  // Folded below the main button.
+  goodToKnow?: string[];
   // The app this one replaces. It stays in the details.
   earlier?: { name: string; details: DownloadDetails };
 };

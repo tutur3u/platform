@@ -35,11 +35,12 @@ ${shown}{display:block}
 .dl-version time{white-space:nowrap}
 .pick p.dl-version{font-weight:700}
 .pick p.dl-version+p{margin-top:2px}
-.pick h2.dl-limits{margin-top:18px;font-size:16px;font-weight:800;letter-spacing:0;line-height:1.4}
-.pick h2.dl-limits+p{margin-top:4px}
-.dl-details p.dl-limits{margin-bottom:0;font-weight:700}
-.dl-details ul.dl-limits{margin:0 0 8px;padding-left:20px;list-style:disc}
-.pick ul.dl-limits{display:grid;gap:4px;margin:4px 0 0;padding-left:20px;max-width:32em;font-size:16px;line-height:1.45;list-style:disc}
+.pick p.dl-warn{font-weight:700}
+.pick p.dl-account+p{margin-top:2px}
+.dl-other span{display:inline-block}
+.pick p .link{display:inline}
+.pick .dl-fold{margin-top:6px;font-size:16px}
+.pick .dl-fold p{margin:0 0 6px}
 /* the picture */
 .dl-art{--t:clamp(30px,3.7vw,52px);--h:clamp(400px,31vw,440px);--in:clamp(24px,2.5vw,36px);padding-top:clamp(26px,4vw,56px)}
 .dl-art .in{overflow:visible}
@@ -67,10 +68,10 @@ ${shown}{display:block}
 [data-device=mobile] .dl-scan{display:none}
 .dl-foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 32px}
 .dl-details[open]{flex-basis:100%}
-.dl-details summary{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-weight:700;cursor:pointer;list-style:none}
-.dl-details summary::-webkit-details-marker{display:none}
-.dl-details summary::before{content:"";width:8px;height:8px;margin:0 3px 3px 2px;border:solid currentColor;border-width:0 2.5px 2.5px 0;rotate:45deg;transition:rotate .18s}
-.dl-details[open] summary::before{rotate:225deg;margin-bottom:-3px}
+.dl-fold summary{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-weight:700;cursor:pointer;list-style:none}
+.dl-fold summary::-webkit-details-marker{display:none}
+.dl-fold summary::before{content:"";width:8px;height:8px;margin:0 3px 3px 2px;border:solid currentColor;border-width:0 2.5px 2.5px 0;rotate:45deg;transition:rotate .18s}
+.dl-fold[open] summary::before{rotate:225deg;margin-bottom:-3px}
 .dl-details .dl-card{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px clamp(28px,4vw,64px);margin:10px 0;font-size:16px;line-height:1.5}
 .dl-details p{margin:2px 0 8px}
 .dl-links{display:flex;flex-wrap:wrap;gap:0 24px}

@@ -7681,20 +7681,15 @@
     "mobile_invite": "Bản beta có thể cần lời mời. Hãy dùng tài khoản Apple hoặc Google bạn đã đăng ký truy cập sớm.",
     "navigation_description": "Điện thoại, máy tính, web và CLI",
     "new_desktop": {
-      "apple_silicon": "Máy Mac có Apple silicon, macOS {version} trở lên",
-      "intel": "Ứng dụng này không chạy trên máy Mac dùng bộ xử lý Intel. Trên máy đó, hãy dùng Tuturuuu trên trình duyệt.",
-      "intel_earlier": "Ứng dụng này không chạy trên máy Mac dùng bộ xử lý Intel. Máy đó vẫn dùng được phiên bản trước.",
-      "keep_earlier": "Cần đăng nhập? Hiện tại hãy dùng phiên bản trước và chưa cài ứng dụng này.",
-      "limits": {
-        "lumen_data": "Những gì bạn lưu trong Lumen tại đây không được mã hóa. Ai mở được các tệp trong tài khoản Mac của bạn đều có thể đọc.",
-        "separate_lumen": "Nếu bạn có dữ liệu trong ứng dụng Lumen riêng, hãy tiếp tục dùng ứng dụng đó.",
-        "sign_in": "Hiện tại, bạn dùng ứng dụng này mà không cần tài khoản. Đăng nhập và dữ liệu nhóm sẽ có trong một bản cập nhật sau."
-      },
-      "limits_title": "Trước khi cài đặt",
+      "apple_silicon": "Apple silicon, macOS {version} trở lên",
+      "good_to_know": "Nên biết",
+      "intel": "Dùng máy Mac Intel?",
+      "lumen_data": "Những gì bạn lưu trong Lumen tại đây không được mã hóa.",
       "mac_installation": "Mở tệp .dmg rồi kéo {app} vào thư mục Ứng dụng.",
-      "previous": "Phiên bản trước, có đăng nhập",
-      "replaces": "Cả hai ứng dụng đều tên là Tuturuuu. Nếu phiên bản trước đang nằm trong thư mục Ứng dụng, ứng dụng này sẽ thay thế nó. Dữ liệu từ phiên bản trước và từ ứng dụng Lumen riêng không được chuyển sang.",
-      "version_build": "{app} {version} (bản dựng {build})"
+      "no_account": "Dùng được mà không cần tài khoản. Đăng nhập sẽ có sau.",
+      "replaces": "Ứng dụng này thay thế ứng dụng Tuturuuu cũ trong thư mục Ứng dụng. Dữ liệu từ ứng dụng cũ và ứng dụng Lumen riêng không được chuyển sang.",
+      "sign_in_or_intel": "Cần đăng nhập hoặc dùng máy Mac Intel?",
+      "version_build": "{version} (bản dựng {build})"
     },
     "opens_new_tab": "(mở trong thẻ mới)",
     "platforms": "Tất cả nền tảng",

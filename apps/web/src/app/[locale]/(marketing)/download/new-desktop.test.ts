@@ -30,7 +30,7 @@ const mac: NewDesktopPackage = {
   size: 200 * 1024 * 1024,
   sha256: 'b'.repeat(64),
   minimumOs: '13',
-  limits: ['sign_in', 'lumen_data', 'separate_lumen'],
+  limits: ['sign_in', 'lumen_data'],
 };
 const packages: Record<System, NewDesktopPackage> = {
   macos: mac,
@@ -137,7 +137,7 @@ describe('the switch for the new desktop app', () => {
     expect(earlier?.details.sha256).toBe(oldSum);
     const html = page({ detected: system, architecture: null });
     expect(html.lastIndexOf(earlierUrl(system))).toBeGreaterThan(
-      html.indexOf('<details class="dl-details">')
+      html.indexOf('<details class="dl-fold dl-details">')
     );
   });
 
@@ -146,9 +146,10 @@ describe('the switch for the new desktop app', () => {
     const { macos } = optionsFor(appleSilicon, 'en', null);
     expect(macos.action?.href).toBe(mac.url);
     expect(macos.earlier).toBeUndefined();
-    expect(macos.limits).toContain(
-      messages.en.desktop_download.new_desktop.intel
-    );
+    expect(macos.otherwise).toMatchObject({
+      action: { href: '/login' },
+      version: undefined,
+    });
   });
 });
 
@@ -187,18 +188,16 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
     for (const visitor of [appleSilicon, unnamedMac, intelMac]) {
       const html = page(visitor, locale);
       for (const text of [
-        copy.new_desktop.limits_title,
-        copy.new_desktop.limits.sign_in,
+        copy.new_desktop.good_to_know,
+        copy.new_desktop.no_account,
         copy.new_desktop.replaces,
-        copy.new_desktop.keep_earlier,
-        copy.new_desktop.previous,
-        copy.new_desktop.limits.lumen_data,
+        copy.new_desktop.sign_in_or_intel,
+        copy.new_desktop.lumen_data,
         copy.new_desktop.intel,
         copy.earlier_app.replace('{platform}', copy.macos.name),
         copy.download_earlier,
         copy.intro_plain,
         copy.lumen.already,
-        'dl-limits',
         '/desktop/download/',
       ])
         expect(html).not.toContain(text);
@@ -207,59 +206,64 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
     }
   });
 
-  it('says what to know beside the button and in the details', () => {
-    turnOn('macos');
-    const html = page(unnamedMac, locale);
-    const details = html.slice(html.indexOf('<details class="dl-details">'));
-    const lead = html.slice(
+  const lead = (html: string) =>
+    html.slice(
       html.indexOf('<div class="pick" data-platform="macos">'),
       html.indexOf('<div class="dl-art"')
     );
+
+  it('says little beside the button and folds the rest', () => {
+    turnOn('macos');
+    const html = page(unnamedMac, locale);
+    const [open = '', folded = ''] = lead(html).split(
+      '<details class="dl-fold">'
+    );
+    for (const text of [mac.url, '200 MB', copy.new_desktop.no_account])
+      expect(open).toContain(text);
     for (const text of [
-      mac.url,
-      '9.8.7',
-      '200 MB',
-      copy.new_desktop.limits.sign_in,
+      copy.new_desktop.good_to_know,
       copy.new_desktop.replaces,
-      copy.new_desktop.intel_earlier,
-      copy.new_desktop.limits.lumen_data,
+      copy.new_desktop.lumen_data,
     ]) {
-      expect(lead).toContain(text);
-      expect(details.includes(text)).toBe(text !== mac.url);
+      expect(open).not.toContain(text);
+      expect(folded).toContain(text);
     }
-    expect(lead).not.toContain(copy.new_desktop.limits.separate_lumen);
-    expect(details).toContain(copy.new_desktop.limits.separate_lumen);
     expect(html).toContain(mac.sha256);
   });
 
-  it('keeps the earlier app easy to find for people with an account', () => {
-    turnOn('macos');
-    const lead = (html: string) =>
-      html.slice(
-        html.indexOf('<div class="pick" data-platform="macos">'),
-        html.indexOf('<div class="dl-art"')
-      );
-    const html = lead(page(unnamedMac, locale));
-    expect(html).toContain(copy.new_desktop.previous);
-    expect(html).toContain(copy.new_desktop.keep_earlier);
-    expect(html).toContain(earlierUrl('macos'));
-    apps = { ...apps, macos: { ...mac, limits: [] } };
-    const signedIn = lead(page(unnamedMac, locale));
-    expect(signedIn).not.toContain(copy.new_desktop.previous);
-    expect(signedIn).not.toContain(copy.new_desktop.keep_earlier);
-    expect(signedIn).not.toContain(earlierUrl('macos'));
+  it('shows a warning outside the fold', () => {
+    turnOn('windows');
+    const { windows } = optionsFor(
+      { detected: 'windows', architecture: 'x64' },
+      locale
+    );
+    expect(windows.warnings).toEqual([copy.windows.unsigned]);
+    expect(windows.details?.note).toContain(copy.windows.unsigned);
+    expect(
+      page({ detected: 'windows', architecture: 'x64' }, locale)
+    ).toContain(`<p class="dl-warn">${copy.windows.unsigned}</p>`);
   });
 
-  const versions = (html: string) => {
-    const lead = html.slice(
-      html.indexOf('<div class="pick" data-platform="macos">'),
-      html.indexOf('<div class="dl-art"')
+  it('leads to the earlier app for an account or an Intel Mac', () => {
+    turnOn('macos');
+    const html = lead(page(unnamedMac, locale));
+    expect(html).toContain(copy.new_desktop.sign_in_or_intel);
+    expect(html).toContain(earlierUrl('macos'));
+    expect(html).toContain(` · 0.27.59 (${build} 1000041)</span></p>`);
+    apps = { ...apps, macos: { ...mac, limits: [] } };
+    const signedIn = lead(page(unnamedMac, locale));
+    expect(signedIn).not.toContain(copy.new_desktop.no_account);
+    expect(signedIn).not.toContain(copy.new_desktop.sign_in_or_intel);
+    expect(signedIn).toContain(copy.new_desktop.intel);
+    expect(signedIn).toContain(earlierUrl('macos'));
+  });
+
+  const plain = (html: string) => html.replace(/<[^>]+>/g, '');
+  const versions = (html: string) =>
+    Array.from(
+      lead(html).matchAll(/<p class="dl-version">(.*?)<\/p>/g),
+      ([, text = '']) => plain(text)
     );
-    return Array.from(
-      lead.matchAll(/<p class="dl-version">(.*?)<\/p>/g),
-      ([, text]) => text?.replace(/<[^>]+>/g, '')
-    );
-  };
   const [build, newDate, oldDate] = {
     en: ['build', 'December 24, 2026', 'December 15, 2026'],
     vi: ['bản dựng', '24 tháng 12, 2026', '15 tháng 12, 2026'],
@@ -268,14 +272,17 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
     .replace('{version}', '0.27.59')
     .replace('{build}', '1000041');
 
-  it('names version, build and date beside both Mac downloads', () => {
+  it('names version, build and date of both Mac downloads', () => {
     status = oldStatus;
     expect(versions(page(unnamedMac, locale))).toEqual([`${old} · ${oldDate}`]);
     turnOn('macos');
     expect(versions(page(unnamedMac, locale))).toEqual([
       `Tuturuuu 9.8.7 (${build} 90807) · ${newDate}`,
-      `${old} · ${oldDate}`,
     ]);
+    // The date of the earlier app stands in the details, beside its link.
+    const html = page(unnamedMac, locale);
+    expect(lead(html)).not.toContain(oldDate);
+    expect(plain(html)).toContain(`${old} · ${oldDate} · 1 MB`);
   });
 
   it('leaves out what a release does not name', () => {
@@ -286,7 +293,8 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
       macos: { ...mac, build: undefined, publishedAt: undefined },
     };
     const html = page(unnamedMac, locale);
-    expect(versions(html)).toEqual(['Tuturuuu 9.8.7', old]);
+    expect(versions(html)).toEqual(['Tuturuuu 9.8.7']);
+    expect(html).not.toContain(oldDate);
     expect(html).toContain(mac.url);
   });
 

@@ -61,38 +61,41 @@ function anchor(
   return `<a class="${className}" href="${esc(href)}"${target}>${esc(label)}${extra}${note}</a>`;
 }
 
+const day = (locale: Locale, publishedAt: string) =>
+  `<time datetime="${esc(publishedAt)}">${esc(
+    new Date(publishedAt).toLocaleDateString(locale, {
+      dateStyle: 'long',
+      timeZone: 'UTC',
+    })
+  )}</time>`;
+
 /** The version, build and date of a download. */
 function shown(locale: Locale, release?: ShownRelease) {
   if (!release) return '';
-  const { publishedAt } = release;
-  const label = esc(release.label);
-  if (!publishedAt) return `<p class="dl-version">${label}</p>`;
-  const date = new Date(publishedAt).toLocaleDateString(locale, {
-    dateStyle: 'long',
-    timeZone: 'UTC',
-  });
-  return `<p class="dl-version">${label} · <time datetime="${esc(publishedAt)}">${esc(date)}</time></p>`;
+  const { label, publishedAt } = release;
+  return `<p class="dl-version">${esc(label)}${publishedAt ? ` · ${day(locale, publishedAt)}` : ''}</p>`;
 }
-
-/** What to know before installing. */
-const before = (t: Text, tag: 'h2' | 'p', limits: readonly string[] = []) =>
-  limits.length
-    ? `<${tag} class="dl-limits">${t('new_desktop.limits_title')}</${tag}><ul class="dl-limits">${limits.map((limit) => `<li>${esc(limit)}</li>`).join('')}</ul>`
-    : '';
 
 /** The main button for one platform. */
 function pick(
   t: Text,
   locale: Locale,
-  { platform, ...option }: DownloadOption
+  { platform, otherwise, goodToKnow = [], ...option }: DownloadOption
 ) {
   if (!option.action) return '';
-  const keep = option.keepEarlier
-    ? `<h2 class="dl-limits">${t('new_desktop.previous')}</h2>${shown(locale, option.keepEarlier.release)}<p>${esc(option.keepEarlier.text)}</p><div class="dl-links">${anchor(t, option.keepEarlier.action, 'link')}</div>`
+  const line = (text: string, name: string) =>
+    `<p class="${name}">${esc(text)}</p>`;
+  const warnings = (option.warnings ?? []).map((text) => line(text, 'dl-warn'));
+  const account = option.account ? line(option.account, 'dl-account') : '';
+  const other = otherwise
+    ? `<p class="dl-other">${esc(otherwise.question)} <span>${anchor(t, otherwise.action, 'link')}${otherwise.version ? ` · ${esc(otherwise.version)}` : ''}</span></p>`
+    : '';
+  const know = goodToKnow.length
+    ? `<details class="dl-fold"><summary>${t('new_desktop.good_to_know')}</summary>${goodToKnow.map((text) => `<p>${esc(text)}</p>`).join('')}</details>`
     : '';
   return `<div class="pick" data-platform="${platform}">
       ${anchor(t, option.action, 'btn big pop', confetti())}
-      ${shown(locale, option.release)}<p>${esc(option.missing?.note ?? option.requirements)}</p>${before(t, 'h2', option.limits)}${keep}
+      ${shown(locale, option.release)}<p>${esc(option.missing?.note ?? option.requirements)}</p>${warnings.join('')}${account}${other}${know}
     </div>`;
 }
 
@@ -112,6 +115,7 @@ function row(t: Text, locale: Locale, { name, ...option }: DownloadOption) {
 /** Versions, checksums and help for platforms that share the same help. */
 function facts(
   t: Text,
+  locale: Locale,
   options: readonly Pick<DownloadOption, 'name' | 'details'>[]
 ) {
   const known = options.flatMap(({ name, details }) =>
@@ -119,9 +123,14 @@ function facts(
   );
   if (known.length === 0) return '';
   const version = (item: DownloadDetails) =>
-    esc([item.version, item.size].filter(Boolean).join(' · '));
+    [
+      esc(item.version),
+      item.publishedAt && day(locale, item.publishedAt),
+      item.size && esc(item.size),
+    ]
+      .filter(Boolean)
+      .join(' · ');
   const notes = new Set(known.flatMap(({ note }) => note ?? []));
-  const limits = known.flatMap(({ limits }) => limits ?? []);
   const links = new Map(
     known.flatMap(({ links }) => links).map((link) => [link.href, link])
   );
@@ -135,7 +144,7 @@ function facts(
         }`
     )
     .join('')}
-    ${Array.from(notes, (note) => `<p>${esc(note)}</p>`).join('')}${before(t, 'p', limits)}
+    ${Array.from(notes, (note) => `<p>${esc(note)}</p>`).join('')}
     <div class="dl-links">${Array.from(links.values(), (link) => anchor(t, link, 'link')).join('')}</div></li>`;
 }
 
@@ -164,10 +173,10 @@ function platforms(t: Text, locale: Locale, options: Options) {
       return [[options[platform]], ...(earlier ? [[earlier]] : [])];
     }),
   ]
-    .map((group) => facts(t, group))
+    .map((group) => facts(t, locale, group))
     .join('');
   const details = known
-    ? `<details class="dl-details"><summary>${t('details')}</summary><ul class="dl-card">${known}</ul></details>`
+    ? `<details class="dl-fold dl-details"><summary>${t('details')}</summary><ul class="dl-card">${known}</ul></details>`
     : '';
   return `<section class="ch dl-all" aria-labelledby="platforms"><div class="wrap">
     <h2 id="platforms">${t('platforms')}</h2>

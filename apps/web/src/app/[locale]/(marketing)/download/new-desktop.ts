@@ -2,11 +2,7 @@ import type { DesktopPlatform } from '@/lib/desktop-downloads';
 import { readPublishedAt } from '@/lib/published-at';
 
 /** What people should know first. Each one has its own sentence. */
-export type NewDesktopLimit =
-  | 'sign_in'
-  | 'lumen_data'
-  | 'separate_lumen'
-  | 'unsigned';
+export type NewDesktopLimit = 'sign_in' | 'lumen_data' | 'unsigned';
 
 export type NewDesktopPackage = {
   // The name the installed app has.
@@ -35,14 +31,14 @@ export type NewDesktops = Readonly<
 /**
  * The switch for each system. `null` keeps its download as it is. A package
  * makes the new desktop app the main download there, and moves the earlier app
- * to the details. With the `sign_in` limit, the earlier app also stands below
- * the button. The Mac package turns the Lumen card into a small link.
+ * to the details. The Mac package also links the earlier app below the button,
+ * and turns the Lumen card into a small link.
  * With `newest`, that happens once a version is public, and ends when none is.
  */
 export const NEW_DESKTOP: Omit<NewDesktops, 'macos'> & {
   readonly macos: NewDesktopPackage | NewestPackage | null;
 } = {
-  macos: { newest: true, limits: ['sign_in', 'lumen_data', 'separate_lumen'] },
+  macos: { newest: true, limits: ['sign_in', 'lumen_data'] },
   windows: null,
   linux: null,
 };

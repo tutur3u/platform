@@ -38,9 +38,9 @@ platform rules and available and missing card states are covered by
 
 `NEW_DESKTOP` in `apps/web/src/app/[locale]/(marketing)/download/new-desktop.ts`
 holds one value per system. `null` keeps the download described above. Any other
-value makes the app in `apps/desktop/app` the main download there and lists what
-people should know before installing it. List every limit that applies to the
-public version.
+value makes the app in `apps/desktop/app` the main download there. List every
+limit that applies to the public version; the page says each one in a short line
+or in the “Good to know” fold below the button.
 
 - `newest: true`, for the Mac only, reads
   `https://tuturuuu.com/desktop/download/latest.json`. The page changes a few
@@ -56,7 +56,7 @@ public version.
   published release.
 
 The Mac package is for Apple silicon, the Windows and Linux packages for x64.
-The earlier package stays linked in the details, because `verify-download-page.mjs`
+The earlier package stays linked in the details, and for Macs below the button, because `verify-download-page.mjs`
 and existing users need it. Both Mac apps are named `Tuturuuu.app`, so the new one
 replaces the earlier one in Applications. The Mac package also turns the Lumen
 card into a small link; `#lumen` and `#lumen-title` keep working.

@@ -204,25 +204,17 @@ export function buildDownloadOptions(
     };
   };
 
-  const limitText = (limit: NewDesktopPackage['limits'][number]) =>
-    limit === 'unsigned'
-      ? t('windows.unsigned')
-      : t(`new_desktop.limits.${limit}`);
-
   const newOption = (
     platform: DesktopPlatform,
     item: NewDesktopPackage,
     { name, action, details, release }: DownloadOption
   ): DownloadOption => {
-    const label = item.build
-      ? t('new_desktop.version_build', {
-          app: item.app,
-          version: item.version,
-          build: String(item.build),
-        })
-      : `${item.app} ${item.version}`;
+    const numbers = (version: string, build?: string | null) =>
+      build ? t('new_desktop.version_build', { version, build }) : version;
+    const label = `${item.app} ${numbers(item.version, item.build?.toString())}`;
     const size = sizeLabel(item.size);
     const onMac = platform === 'macos';
+    const signIn = !item.limits.includes('sign_in');
     const requirements = t(
       onMac ? 'new_desktop.apple_silicon' : `${platform}.requirements`,
       { version: item.minimumOs }
@@ -230,19 +222,11 @@ export function buildDownloadOptions(
     // An earlier option without details has no package to offer.
     const keep = action &&
       details && { ...action, label: t('download_earlier') };
-    // The hint for users of the separate Lumen app stands in the details only.
-    const known = item.limits.filter((limit) => limit !== 'separate_lumen');
-    const limits = [
-      ...known.map(limitText),
-      // Both Mac apps have the same file name. Safari and Firefox don't say
-      // that a Mac has an Intel processor.
-      ...(onMac
-        ? [
-            t('new_desktop.replaces'),
-            keep ? t('new_desktop.intel_earlier') : t('new_desktop.intel'),
-          ]
-        : []),
-    ];
+    const tag = desktop?.downloads.find((d) => d.platform === platform)?.tag;
+    const old = keep && tag ? parseDesktopTag(tag) : null;
+    const warnings = item.limits.includes('unsigned')
+      ? [t('windows.unsigned')]
+      : [];
     return {
       platform,
       name,
@@ -255,23 +239,32 @@ export function buildDownloadOptions(
         shortLabel: t('download'),
         external: false,
       },
-      limits,
-      keepEarlier:
-        keep && item.limits.includes('sign_in')
-          ? { release, text: t('new_desktop.keep_earlier'), action: keep }
-          : undefined,
+      warnings,
+      account: signIn ? undefined : t('new_desktop.no_account'),
+      // Safari and Firefox don't say that a Mac has an Intel processor.
+      otherwise: onMac
+        ? {
+            question: t(`new_desktop.${signIn ? 'intel' : 'sign_in_or_intel'}`),
+            action: keep || openInBrowser,
+            version: old ? numbers(old.version, old.build) : undefined,
+          }
+        : undefined,
+      goodToKnow: [
+        // Both Mac apps have the same file name.
+        ...(onMac ? [t('new_desktop.replaces')] : []),
+        ...(item.limits.includes('lumen_data')
+          ? [t('new_desktop.lumen_data')]
+          : []),
+      ],
       details: {
         version: label,
         size,
-        note: onMac
-          ? t('new_desktop.mac_installation', { app: item.app })
-          : t(`${platform}.installation`),
-        limits: [
-          ...limits,
-          ...(item.limits.includes('separate_lumen')
-            ? [limitText('separate_lumen')]
-            : []),
-        ],
+        note: [
+          ...warnings,
+          onMac
+            ? t('new_desktop.mac_installation', { app: item.app })
+            : t(`${platform}.installation`),
+        ].join(' '),
         links: [],
         sha256: item.sha256,
       },
@@ -281,6 +274,7 @@ export function buildDownloadOptions(
               name: t('earlier_app', { platform: name }),
               details: {
                 ...details,
+                publishedAt: release?.publishedAt,
                 links: [keep, ...details.links],
               },
             }
