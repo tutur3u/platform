@@ -92,7 +92,6 @@
       "01ff6cf4358d6fdca5260aa198c4d1a5226d88367b6504d1f700587ef64b9d39  packages/auth/src/supabase-session-user.ts",
       "b0aaf8ba81413080f5517bd3e2d50ab7b0b17212596bcfb395e8fd9ea2eb9ff5  packages/education-core/src/education/education-flag.ts",
       "38107b8a3279f130210c123460bfc1bcd3b1f2339537c42caf2816aea90356cf  packages/education-core/src/tulearn/access.ts",
-      "fc9b6468a91ac63f792f0fe390f80ecdda6ce35207606cf27b11b5b127ccc431  packages/education-core/src/tulearn/service.ts",
       "2541c0dde87341d32e2e6b94857031dbbc71a8bc186277d0683a2871457d5e97  packages/meet-core/src/features/live-assistant/privacy-reset.ts",
       "dfb31e5ed763d1f308bdc794f9939103b7a349111c43318784f2fdc4e406fa2f  packages/meet-core/src/features/live-assistant/server/account-confirmation.ts",
       "1d9aef7f52902e3481fda2e7f08c0dd3748186dbcd0bf46f5ec9428bdd8de5a1  packages/meet-core/src/parley-access.ts",
@@ -252,6 +251,15 @@
       "b6e63bbd6b3c4984d9e4a7cf9c0b4b47b7c13eebd0e41cb3527462288da37ed6  apps/database/supabase/migrations/20261223060110_task_lists_follow_workspace_membership.sql",
       "14839218ab3945215d2a1989cebbb9ab8c5efab094d233c19db334cb23c2ec23  apps/web/src/lib/live-tool-member-names.ts",
       "fa9c8fa53ccfa6c72133c7180061258879851e0c4d2e5c7323a665e37c62eab0  packages/utils/src/co-member-names.ts"
+    ]
+  },
+  {
+    "scope": "Shared files that signed-in routes rely on. A review here holds for every route that names the file.",
+    "reviewer": "independent reviewer (EASY parent app)",
+    "reviewed": "2026-12-25",
+    "review_by": "2027-01-23",
+    "files": [
+      "6869eda1283e4bf13cbdad2f1ebbc4b2d37735ccbea9e39dfc61aa03479db170  packages/education-core/src/tulearn/service.ts"
     ]
   },
   {
