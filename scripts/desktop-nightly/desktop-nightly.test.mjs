@@ -22,6 +22,7 @@ import {
   IDENTIFIER,
   PRODUCT,
   VERSION,
+  SWITCHED_DATA_NAME,
 } from './app-info.mjs';
 import {
   fixture,
@@ -656,5 +657,8 @@ test('checksums refuse any other set of files', async () => {
 test('the app and its release check agree on where the data stays', async () => {
   const config = await read('apps/desktop/app/src/main/config.ts');
   assert.ok(config.includes(`PRODUCT_NAME = '${PRODUCT}'`));
-  assert.ok(config.includes(`DATA_NAME = '${DATA_NAME}'`));
+  assert.ok(config.includes(`const DATA_NAME = '${DATA_NAME}'`));
+  assert.ok(
+    config.includes(`const SWITCHED_DATA_NAME = '${SWITCHED_DATA_NAME}'`)
+  );
 });

@@ -24,7 +24,7 @@ test(
     });
     // The first button is "Not now".
     seen.button = 0;
-    await startMain(t, {}, folder);
+    await startMain(t, {}, 0, folder);
     assert.ok(await until(() => existsSync(join(folder, 'lumen-later'))));
     assert.equal(seen.boxes.length, 1);
     assert.match(seen.boxes[0]?.message ?? '', /Copy your data from Lumen/);

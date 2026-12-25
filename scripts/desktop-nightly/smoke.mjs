@@ -6,6 +6,8 @@
 // offer nothing but samples, without its engine running. The second and
 // third start show that this test's argument alone is enough for that. Only the
 // first start also names a folder for compiled code, which must not appear.
+// A start with a switch has a data folder and a keychain entry of its own, so
+// those of a person must not appear. The planner's check uses those.
 // The data of older previews lies beside the app's own and must stay as it is,
 // and the addresses where they look for updates must offer them nothing.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -17,7 +19,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { DATA_NAME, PRODUCT } from './app-info.mjs';
+import { DATA_NAME, PRODUCT, SWITCHED_DATA_NAME } from './app-info.mjs';
 
 const [app, replacement, output] = process.argv
   .slice(2, 5)
@@ -170,7 +172,7 @@ const storedValue = async (send) =>
 
 const userData =
   extra.find((word) => word.startsWith('--user-data-dir='))?.slice(16) ??
-  join(homedir(), 'Library/Application Support', DATA_NAME);
+  join(homedir(), 'Library/Application Support', SWITCHED_DATA_NAME);
 /** The app keeps a download here until the person has pressed "Save". */
 const unsaved = join(userData, 'Unsaved downloads');
 const heldDownloads = async () =>
@@ -295,18 +297,24 @@ async function assertNothingForOlder() {
   console.log('PASS older previews find no update');
 }
 
-/** The sign-in depends on both, so a new app name must not change them. */
-async function assertDataPlaces() {
-  execFileSync(
+const hasEntry = (name) =>
+  spawnSync(
     'security',
-    ['find-generic-password', '-s', `${DATA_NAME} Safe Storage`],
+    ['find-generic-password', '-s', `${name} Safe Storage`],
     { stdio: 'ignore' }
-  );
+  ).status === 0;
+
+/** With its switch, this test must not reach the sign-in of a person. */
+async function assertDataPlaces() {
+  if (!hasEntry(SWITCHED_DATA_NAME))
+    throw new Error('The keychain entry of this test is missing');
   if (extra.length) return;
+  if (hasEntry(DATA_NAME))
+    throw new Error('A start with a switch uses the entry of a person');
   const found = (await readdir(support)).filter((name) =>
     name.startsWith('Tuturuuu')
   );
-  if (found.sort().join() !== [DATA_NAME, ...OLDER].sort().join())
+  if (found.sort().join() !== [SWITCHED_DATA_NAME, ...OLDER].sort().join())
     throw new Error(`Unexpected data folders: ${found.join(', ')}`);
 }
 
@@ -350,7 +358,7 @@ await session(
 assertNoCompiledCode();
 await assertNothingSaved();
 await assertDataPlaces();
-console.log('PASS the data keeps its folder and its keychain entry');
+console.log('PASS a start with a switch has a folder and an entry of its own');
 await session('keeps the session after a restart', assertStored);
 await rm(app, { recursive: true });
 await rename(replacement, app);

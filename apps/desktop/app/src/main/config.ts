@@ -15,8 +15,12 @@ const BROWSER_NAME = 'TuturuuuDesktop';
 /** A run from source never opens the data or the keychain entry of the app. */
 const SOURCE_DATA_NAME = 'Tuturuuu Desktop Development';
 
-export function dataName(isPackaged: boolean): string {
-  return isPackaged ? DATA_NAME : SOURCE_DATA_NAME;
+/** Nor does a start with a switch: see plain-start.ts. */
+const SWITCHED_DATA_NAME = 'Tuturuuu Desktop Test';
+
+export function dataName(isPackaged: boolean, isPlain: boolean): string {
+  if (!isPackaged) return SOURCE_DATA_NAME;
+  return isPlain ? DATA_NAME : SWITCHED_DATA_NAME;
 }
 
 export const BUNDLE_ID = 'com.tuturuuu.desktop';

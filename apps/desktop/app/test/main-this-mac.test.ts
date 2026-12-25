@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import test from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { app, own, seen } from './fake-electron.ts';
+import { DATA_NAME } from '../src/main/config.ts';
+import { app, own, seen, started } from './fake-electron.ts';
 import { startMain } from './main-help.ts';
 import { snapshot } from './this-mac-help.ts';
 
 test('the released app starts with the planner that is there', async (t) => {
   const { mac, before, asked } = await startMain(t);
+  assert.equal(started.name, DATA_NAME);
+  assert.equal(basename(started.userData), DATA_NAME);
 
   const page = seen.contents.find(({ url }) => url.endsWith('this-mac/'));
   assert.ok(page, seen.contents.map(({ url }) => url).join());
@@ -30,7 +33,8 @@ test('the released app starts with the planner that is there', async (t) => {
   assert.deepEqual(names(tasks), ['Rice']);
   // And later too: nothing has turned "ready" into "could not be checked".
   assert.deepEqual(names(await call('tasks', { show: 'open' })), ['Rice']);
-  assert.deepEqual(asked, ['/bin/ps', '/usr/bin/codesign']);
+  // First to choose the folder, then for the planner.
+  assert.deepEqual(asked, ['/bin/ps', '/bin/ps', '/usr/bin/codesign']);
   const message = seen.contents.find(({ url }) => url.endsWith('/message'));
   assert.equal(message, undefined);
   assert.equal(own.protocol.isProtocolHandled(), true);

@@ -120,7 +120,7 @@ const en = {
   closedTitle: 'This Mac’s planner stays closed',
   closed: {
     arguments: [
-      'Tuturuuu was started in an unusual way, by another program or a command. To protect your tasks and events, they stay closed. They are still here and unchanged.',
+      'Tuturuuu was started in an unusual way, with extra options from another program or a command. To protect your data, your tasks and events stay closed, and you may look signed out. Nothing is lost or changed.',
       'Restart Tuturuuu. If this page comes back, quit it, move it to the Applications folder and open it there from the Finder.',
     ],
     signature: [
@@ -363,7 +363,7 @@ const vi: MessageText = {
   closedTitle: 'Sổ kế hoạch trên máy Mac này đang đóng',
   closed: {
     arguments: [
-      'Tuturuuu được mở theo cách không bình thường, bởi một chương trình khác hoặc một câu lệnh. Để bảo vệ công việc và sự kiện của bạn, sổ sẽ không mở. Dữ liệu vẫn còn nguyên.',
+      'Tuturuuu được mở theo cách không bình thường, với tùy chọn thêm từ một chương trình khác hoặc một câu lệnh. Để bảo vệ dữ liệu của bạn, công việc và sự kiện sẽ không mở, và có thể bạn sẽ thấy mình chưa đăng nhập. Không có gì bị mất hay thay đổi.',
       'Hãy khởi động lại Tuturuuu. Nếu trang này lại xuất hiện, hãy thoát, chuyển Tuturuuu vào thư mục Ứng dụng rồi mở từ đó trong Finder.',
     ],
     signature: [

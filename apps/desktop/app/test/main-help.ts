@@ -7,11 +7,18 @@ import { aMac, snapshot, task, temporary } from './this-mac-help.ts';
 // The start of the released app, in its real order. Only macOS and Electron
 // are stand-ins, and macOS takes its time, as it does for `codesign`.
 const asked: string[] = [];
+/** How often macOS gives no answer to what the app asks first. */
+let silent = 0;
 Object.assign(globalThis, {
   // Nothing has a mark here, so nothing is taken off.
   answerAtOnce: (file: string, args: string[]) => {
     asked.push([file, ...args].join(' '));
     return { status: 1, stderr: 'No such xattr' };
+  },
+  answerFirst: (file: string) => {
+    asked.push(file);
+    if (silent-- > 0) throw new Error('no answer in time');
+    return `${process.execPath}\n`;
   },
   answerForMac: (
     file: string,
@@ -32,7 +39,7 @@ registerHooks({
     if (specifier === 'node:child_process')
       return {
         // Lumen's engine never starts here, so its call may be empty.
-        url: 'data:text/javascript,export const execFile = answerForMac; export const spawn = null; export const spawnSync = answerAtOnce',
+        url: 'data:text/javascript,export const execFile = answerForMac; export const execFileSync = answerFirst; export const spawn = null; export const spawnSync = answerAtOnce',
         format: 'module',
         shortCircuit: true,
       };
@@ -47,8 +54,10 @@ registerHooks({
 export async function startMain(
   t: TestContext,
   variables: Record<string, string> = {},
+  unanswered = 0,
   folder = temporary(t)
 ) {
+  silent = unanswered;
   const mac = await aMac(t, folder);
   const { store } = await mac.begin();
   store.add('task', task(store.lists()[0]?.id ?? '', 'Rice'));

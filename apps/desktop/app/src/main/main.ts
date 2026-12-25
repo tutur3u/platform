@@ -28,6 +28,7 @@ import { keepOffLocalNetwork, neverListenForDevices } from './local-network.ts';
 import { createLumen, type Lumen, type Question } from './lumen/lumen.ts';
 import { aboutText, menuTemplate } from './menu.ts';
 import { PendingLogin } from './oauth.ts';
+import { isPlainStart } from './plain-start.ts';
 import { createRestart } from './restart.ts';
 import { hardenSession } from './session.ts';
 import { languageOf, type Strings, stringsFor } from './strings.ts';
@@ -35,7 +36,7 @@ import { copyApart } from './takeover/apart.ts';
 import { createBring } from './takeover/bring.ts';
 import { Takeover } from './takeover/takeover.ts';
 import { FirstStart } from './this-mac/first-start.ts';
-import { refusal } from './this-mac/gate.ts';
+import { type Refusal, refusal } from './this-mac/gate.ts';
 import { messageText } from './this-mac/message-text.ts';
 import { Notes } from './this-mac/notes.ts';
 import { Places } from './this-mac/places.ts';
@@ -113,6 +114,21 @@ function showWindow(initialUrl?: string): void {
   });
 }
 
+/** Decided once, before the folder is chosen, and never again in this run. */
+const isPlain = !app.isPackaged || isPlainStart(process);
+
+/** Why the planner and Lumen may not open the data of the person. */
+const refused = async (): Promise<Refusal | null> =>
+  isPlain
+    ? refusal({
+        isPackaged: app.isPackaged,
+        execPath: process.execPath,
+        pid: process.pid,
+        platform: process.platform,
+        env: process.env,
+      })
+    : 'arguments';
+
 /** Longer than Lumen may take, so a fault in it can't keep the app open. */
 const LUMEN_LIMIT_MS = 7_000;
 /** The installer only has to note that the app opens again. */
@@ -131,17 +147,8 @@ async function ask(question: Question, signal?: AbortSignal): Promise<number> {
   return (await dialog.showMessageBox(appWindow.window, box)).response;
 }
 
-/** Why this app may keep no data now. Null only after a clear yes. */
-const refused = async () =>
-  app.isPackaged
-    ? refusal({
-        isPackaged: app.isPackaged,
-        execPath: process.execPath,
-        pid: process.pid,
-        platform: process.platform,
-        env: process.env,
-      })
-    : null;
+/** Why Lumen may keep no data now. Null only after a clear yes. */
+const refusedLumen = async () => (app.isPackaged ? refused() : null);
 
 /** Whether this app has Lumen. Nothing starts before somebody opens it. */
 function prepareLumen(): Lumen | null {
@@ -175,7 +182,7 @@ function prepareLumen(): Lumen | null {
     engine,
     language: languageOf(app.getLocale()),
     keychain: isPackaged,
-    refused,
+    refused: refusedLumen,
     ask,
     askNow: (question) =>
       appWindow
@@ -195,7 +202,7 @@ function prepareLumen(): Lumen | null {
     bringLumen = createBring({
       lumen: made,
       takeover,
-      refused,
+      refused: refusedLumen,
       chosen: () => firstStart().done(),
       show() {
         showWindow();
@@ -227,14 +234,7 @@ function openPlanner(): { thisMac: ThisMac; notes: Notes } {
     keychain: safeStorage,
     now: () => new Date(),
     names,
-    refused: () =>
-      refusal({
-        isPackaged: app.isPackaged,
-        execPath: process.execPath,
-        pid: process.pid,
-        platform: process.platform,
-        env: process.env,
-      }),
+    refused,
     copyFailed() {
       console.warn('[this-mac] The copy of today could not be made');
       notes.copyFailed();
@@ -411,7 +411,7 @@ function offerDownload(text: Strings): boolean {
   return true;
 }
 
-const name = dataName(app.isPackaged);
+const name = dataName(app.isPackaged, isPlain);
 app.setName(name);
 // A test run brings its own folder.
 if (!app.commandLine.hasSwitch('user-data-dir'))

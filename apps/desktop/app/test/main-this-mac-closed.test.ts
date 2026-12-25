@@ -12,7 +12,8 @@ test('the app started with a variable that gives orders keeps the planner closed
   await sleep(200);
   const message = seen.contents.find(({ url }) => url.endsWith('/message'));
   assert.ok(message, seen.contents.map(({ url }) => url).join());
-  // Not even a duplicate was made to look into, and macOS was not asked.
+  // Not even a duplicate was made to look into. macOS was asked only how the
+  // app was started, which chooses its folder, and not for the planner.
   assert.deepEqual(Object.keys(snapshot(mac.root)), before);
-  assert.deepEqual(asked, []);
+  assert.deepEqual(asked, ['/bin/ps']);
 });

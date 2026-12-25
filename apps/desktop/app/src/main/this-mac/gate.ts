@@ -17,7 +17,7 @@ const OURS = [
 type Run = (file: string, args: string[]) => Promise<string>;
 
 /** Without a language, `ps` writes "Ứ" as signs that no path has. */
-const LANGUAGE = { LC_ALL: 'en_US.UTF-8' };
+export const LANGUAGE = { LC_ALL: 'en_US.UTF-8' };
 
 export const run: Run = (file, args) =>
   new Promise((resolve, reject) => {
@@ -42,10 +42,17 @@ const MAY_HIDE_A_SWITCH = /\s-[^ ]|[\\^]/;
  */
 const GIVES_ORDERS = /^(?:NODE|ELECTRON|DYLD)_/;
 
-/** What the system says, because Electron leaves some out of its own list. */
-async function commandLine(ask: Run, pid: number): Promise<string> {
-  const line = await ask('/bin/ps', ['-ww', '-o', 'args=', '-p', String(pid)]);
-  return line.replace(/\n$/, '');
+/** Asks what the system says: Electron leaves some out of its own list. */
+export const commandLine = (pid: number) =>
+  ['/bin/ps', ['-ww', '-o', 'args=', '-p', String(pid)]] as const;
+
+/** Whether that answer is the app's own path and nothing else. */
+export function isOnlyPath(answer: string, execPath: string): boolean {
+  // macOS takes both ways to write "Ứ" for the same folder.
+  const path = execPath.normalize('NFC');
+  if (MAY_HIDE_A_SWITCH.test(path)) return false;
+  // Exactly this text: a space at the end is an argument too.
+  return answer.replace(/\n$/, '').normalize('NFC') === path;
 }
 
 /**
@@ -64,16 +71,12 @@ export async function refusal(
   ask: Run = run
 ): Promise<Refusal | null> {
   const { isPackaged, execPath, pid, platform, env } = given;
-  // macOS takes both ways to write "Ứ" for the same folder.
-  const path = execPath.normalize('NFC');
   if (!isPackaged || platform !== 'darwin') return 'source';
   if (Object.keys(env).some((name) => GIVES_ORDERS.test(name)))
     return 'arguments';
-  if (MAY_HIDE_A_SWITCH.test(path)) return 'arguments';
   try {
-    // Exactly this text: a space at the end is an argument too.
-    const line = await commandLine(ask, pid);
-    if (line.normalize('NFC') !== path) return 'arguments';
+    const [file, args] = commandLine(pid);
+    if (!isOnlyPath(await ask(file, [...args]), execPath)) return 'arguments';
   } catch {
     return 'arguments';
   }
