@@ -11,6 +11,7 @@ import {
   getSavedDesktopRelease,
 } from '@/lib/desktop-downloads.server';
 import {
+  type DesktopArchitecture,
   detectDesktopArchitecture,
   detectPlatform,
 } from '@/lib/download-platform';
@@ -84,7 +85,7 @@ function finishInBackground(task: Promise<unknown>) {
   }
 }
 
-async function readReleases(onMac: boolean) {
+async function readReleases(onMac: boolean, architecture: DesktopArchitecture) {
   // Holds each answer as it arrives.
   const known: Releases = {
     mobile: {
@@ -130,7 +131,13 @@ async function readReleases(onMac: boolean) {
   const answer = await within(reads, WAIT_MS);
   if (answer) return answer;
   const early = await fromSaved();
-  if (!onMac || early.newDesktops.macos || offersMac(early.desktop))
+  // An Intel Mac that names itself needs the earlier package.
+  const runsNew = architecture === null || architecture === 'arm64';
+  if (
+    !onMac ||
+    (early.newDesktops.macos && runsNew) ||
+    offersMac(early.desktop)
+  )
     return early;
   // The status alone can name the macOS package, before the lookup ends.
   const mac = status.then(async () => {
@@ -161,7 +168,7 @@ export async function GET(
     request.headers.get('sec-ch-ua-arch'),
     request.headers.get('sec-ch-ua-bitness')
   );
-  const releases = readReleases(detected === 'macos');
+  const releases = readReleases(detected === 'macos', architecture);
   const body = releases.then(({ mobile, betaStatus, newDesktops, desktop }) =>
     downloadMain({
       locale,

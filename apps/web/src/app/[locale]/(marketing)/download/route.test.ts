@@ -100,8 +100,12 @@ const visit = (
     { params: Promise.resolve({ locale }) }
   );
 
-async function open(locale: 'en' | 'vi', platform: Platform = 'macos') {
-  const response = await visit(locale, platform);
+async function open(
+  locale: 'en' | 'vi',
+  platform: Platform = 'macos',
+  headers: Record<string, string> = {}
+) {
+  const response = await visit(locale, platform, headers);
   const html = await response.text();
   const document = new DOMParser().parseFromString(html, 'text/html');
   const hrefs = (selector: string) =>
@@ -411,10 +415,11 @@ describe('when release data does not arrive in time', () => {
   const openAfter = async (
     milliseconds: number,
     platform: Platform,
-    locale: 'en' | 'vi' = 'en'
+    locale: 'en' | 'vi' = 'en',
+    headers: Record<string, string> = {}
   ) => {
     let complete = false;
-    const page = open(locale, platform).then((result) => {
+    const page = open(locale, platform, headers).then((result) => {
       complete = true;
       return result;
     });
@@ -534,8 +539,8 @@ describe('when release data does not arrive in time', () => {
     expect(html).not.toContain(status.ios.version);
   });
 
-  it('does not keep a Mac visitor waiting once the new app is known', async () => {
-    const { partial } = await withoutMac();
+  it('keeps only an Intel Mac waiting once the new app is known', async () => {
+    const { full, partial } = await withoutMac();
     const url =
       'https://tuturuuu.com/desktop/download/9.8.7/Tuturuuu-macos-arm64.dmg';
     data.saved.mockResolvedValue(partial);
@@ -553,12 +558,24 @@ describe('when release data does not arrive in time', () => {
     });
     for (const read of [data.status, data.mobile, data.desktop])
       read.mockReturnValue(never);
-    const { document } = await openAfter(1200, 'macos');
-    expect(
-      document
-        .querySelector('.pick[data-platform=macos] a')
-        ?.getAttribute('href')
-    ).toBe(url);
+    const lead = '.pick[data-platform=macos] a.btn';
+    const { hrefs } = await openAfter(1200, 'macos');
+    expect(hrefs(lead)).toEqual([url]);
+    data.desktop.mockReturnValue(
+      new Promise((resolve) => {
+        setTimeout(() => resolve(full), 2000);
+      })
+    );
+    data.status.mockResolvedValue({ ios: null, android: null, desktop: null });
+    data.mobile.mockResolvedValue({
+      ios: { store: null, betaUrl: null },
+      android: { store: null, betaUrl: null },
+    });
+    const intel = await openAfter(2000, 'macos', 'en', {
+      'sec-ch-ua-arch': '"x86"',
+      'sec-ch-ua-bitness': '"64"',
+    });
+    expect(intel.hrefs(lead)).toEqual([packageUrl('macos')]);
   });
 
   it('uses the saved packages when the lookup fails', async () => {

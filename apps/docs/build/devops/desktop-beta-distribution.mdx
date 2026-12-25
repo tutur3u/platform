@@ -45,9 +45,11 @@ public version.
 - `newest: true`, for the Mac only, reads
   `https://tuturuuu.com/desktop/download/latest.json`. The page changes a few
   minutes after that file names a version, without a website release. It goes back
-  when the file says `{"version":null}`. While the file cannot be read, the last
-  answer stays for up to an hour. An unexpected name, processor, file name, size
-  or checksum counts as a failed read.
+  when the file says `{"version":null}`. A page cached before that can still show
+  the old state for up to an hour after a quiet time. While the file cannot be
+  read, each server instance keeps its own last answer for up to an hour; an
+  instance without one shows the earlier app. An unexpected name, processor,
+  file name, size or checksum counts as a failed read.
 - A package holds fixed values. Copy its version, size and SHA-256 from the
   published release.
 
