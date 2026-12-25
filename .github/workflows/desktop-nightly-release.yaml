@@ -184,6 +184,3 @@ jobs:
       - name: Save an archive from Lumen
         continue-on-error: true
         run: node scripts/desktop-nightly/lumen-check.mjs "$RUNNER_TEMP/desktop-nightly/image/Tuturuuu.app" "$RUNNER_TEMP/desktop-nightly-archive" archive
-      # After both, because it fills the disk and puts the app's data aside.
-      - name: Copy the data of a separate Lumen
-        run: node scripts/desktop-nightly/takeover-check.mjs alone "$RUNNER_TEMP/desktop-nightly/image/Tuturuuu.app" "$HOME/Library/Application Support/Lumen" "$RUNNER_TEMP/desktop-nightly-takeover"

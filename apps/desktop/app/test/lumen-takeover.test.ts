@@ -482,6 +482,31 @@ test(
   }
 );
 
+test(
+  'without the copy, a copy that never opened is not replaced unsaid',
+  onAMac,
+  async (t) => {
+    const home = aHome(t);
+    aLumen(home);
+    const earlier = aTakeover(home);
+    // This app's Lumen was opened once, and nobody has used it.
+    aDatabase(join(earlier.folder, 'data'), { records: [] }).close();
+    assert.equal(await earlier.run(), null);
+    const { takeover, folder, asked } = aTakeover(home, {}, 0, true);
+    const { lumen } = aHost(t, { takeover, folder });
+    await lumen.open();
+    assert.equal(lumen.error, 'apart');
+    assert.match(await shownText(), /This version of Tuturuuu can’t copy it/);
+    again();
+    await becomes(lumen, 'open');
+    assert.equal(asked.length, 0);
+    assert.equal(
+      valueIn(join(folder, 'data'), 'SELECT count(*) FROM records'),
+      0
+    );
+  }
+);
+
 test('a copy that Lumen can not open goes again', onAMac, async (t) => {
   const home = aHome(t);
   aLumen(home);

@@ -85,11 +85,10 @@ test(
     assert.equal(existsSync(folder), false);
     await soon();
     const url = decodeURIComponent(contentsOf().url);
-    assert.match(url, /“Copy data from Lumen…” in the File menu/);
-    assert.match(
-      url,
-      /open Lumen here first and add anything, you can’t copy it any more/
-    );
+    assert.match(url, /This version of Tuturuuu can’t copy it/);
+    assert.match(url, /still in the Lumen app, so please go on using it there/);
+    assert.match(url, /may not be able to copy it here later\./);
+    assert.doesNotMatch(url, /File menu/);
     assert.match(url, /<button>Open Lumen here anyway<\/button>/);
     again();
     await becomes(lumen, 'open');

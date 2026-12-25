@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { app, own, seen, session } from './fake-electron.ts';
-import { until } from './lumen-help.ts';
 import { startMain } from './main-help.ts';
 import { aLumen, aNote, pictureOf } from './takeover-help.ts';
 import { temporary } from './this-mac-help.ts';
@@ -42,16 +41,8 @@ export async function asksNothingOfLumen(
 
   const result = aNote(folder, { made: new Date().toISOString() });
   app.emit('activate');
-  const pages = () =>
-    seen.contents.filter(({ url }) =>
-      decodeURIComponent(url).includes('Only samples for now')
-    );
-  assert.ok(await until(() => pages().length > 0));
-  // The click is still open, and says nothing new.
-  app.emit('activate');
-  await sleep(200);
-  assert.equal(pages().length, 1);
-  assert.equal(pages()[0]?.destroyed, false);
+  await sleep(500);
+  // The click is still open, and nobody is told anything.
   isUntouched();
   assert.equal(existsSync(result), false);
 }

@@ -65,6 +65,8 @@ export type TakeoverHost = {
   /** `signal` takes the question off the screen. */
   ask(question: Question, signal?: AbortSignal): Promise<number>;
   copy(order: CopyOrder, signal: AbortSignal): Promise<Answer>;
+  /** Copies nothing new, and settles only what an earlier version began. */
+  isOver?: boolean;
   /** Only tests change these. */
   now?(): number;
   waitMs?: number;
@@ -238,14 +240,16 @@ export class Takeover {
 
   /** Nothing can be copied from a folder that nobody may read. */
   get #lumen(): string | null {
+    const { home, isOver } = this.#host;
     try {
-      return findLumen(this.#host.home);
+      return isOver ? null : findLumen(home);
     } catch {
       return null;
     }
   }
 
-  get #handover(): Handover | null {
+  /** A click in Lumen that has no answer yet. */
+  get #click(): Handover | null {
     try {
       return findHandover(this.#host.home, this.#now());
     } catch {
@@ -253,9 +257,23 @@ export class Takeover {
     }
   }
 
+  get #handover(): Handover | null {
+    return this.#host.isOver ? null : this.#click;
+  }
+
+  /**
+   * After a click in Lumen: says there which copy is in use here, or that
+   * nothing was copied. While nobody can tell, the click stays open.
+   */
+  decline(): void {
+    const asked = this.#click;
+    if (asked && this.#isLost !== null)
+      this.#answer(asked.id, this.#earlier());
+  }
+
   /** The person has just clicked in Lumen to bring its data here. */
   get isExpected(): boolean {
-    return this.#handover !== null;
+    return this.#click !== null;
   }
 
   /**

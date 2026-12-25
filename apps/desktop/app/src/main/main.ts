@@ -33,7 +33,6 @@ import { createRestart } from './restart.ts';
 import { hardenSession } from './session.ts';
 import { languageOf, type Strings, stringsFor } from './strings.ts';
 import { copyApart } from './takeover/apart.ts';
-import { createBring } from './takeover/bring.ts';
 import { Takeover } from './takeover/takeover.ts';
 import { FirstStart } from './this-mac/first-start.ts';
 import { type Refusal, refusal } from './this-mac/gate.ts';
@@ -55,8 +54,6 @@ let appWindow: AppWindow | null = null;
 let planner: { thisMac: ThisMac; notes: Notes } | null = null;
 /** Undefined until the first window. It outlives a window, never the app. */
 let lumen: Lumen | null | undefined;
-/** Brings its data here. Null where this app must not look for a separate Lumen. */
-let bringLumen: ReturnType<typeof createBring> | null = null;
 /** Nobody has chosen how to start. It stays so while no window is open. */
 let isChoosing = false;
 /** The app is on its way out, unless the person keeps the window. */
@@ -175,7 +172,19 @@ function prepareLumen(): Lumen | null {
       language: languageOf(app.getLocale()),
       ask,
       copy: copyApart,
+      isOver: true,
     });
+  // Nothing waits for it. A click stays open where this app may keep no data.
+  const decline = async () => {
+    try {
+      if (!takeover?.isExpected || (await refusedLumen()) !== null) return;
+      takeover.decline();
+    } catch {
+      console.warn('[takeover] A click in Lumen could not be answered');
+    }
+  };
+  void decline();
+  app.on('activate', () => void decline());
   const made = createLumen({
     takeover,
     folder: lumenFolder(),
@@ -198,17 +207,6 @@ function prepareLumen(): Lumen | null {
     },
     changed: () => appWindow?.lumenChanged(),
   });
-  if (takeover)
-    bringLumen = createBring({
-      lumen: made,
-      takeover,
-      refused: refusedLumen,
-      chosen: () => firstStart().done(),
-      show() {
-        showWindow();
-        appWindow?.openApp('lumen');
-      },
-    });
   let gone = false;
   app.on('will-quit', (event) => {
     if (gone) return;
@@ -312,7 +310,7 @@ function start(): void {
             },
           },
           hasLumen: lumen !== null,
-          fromLumen: bringLumen && (() => void bringLumen?.('menu')),
+          fromLumen: null,
           isChoosing,
           restart: restart.isReady() ? restart.restart : null,
           back: () => appWindow?.back(),
@@ -328,7 +326,6 @@ function start(): void {
 
   if (launchUrl) handleProtocolUrl(launchUrl);
   else showWindow();
-  void bringLumen?.('start');
 
   const notice = createUpdateNotice({
     version: app.getVersion(),
@@ -433,10 +430,7 @@ if (app.requestSingleInstanceLock()) {
     if (url) handleProtocolUrl(url);
     else showWindow();
   });
-  app.on('activate', () => {
-    showWindow();
-    void bringLumen?.('click');
-  });
+  app.on('activate', () => showWindow());
   app.on('before-quit', () => {
     isEnding = true;
   });

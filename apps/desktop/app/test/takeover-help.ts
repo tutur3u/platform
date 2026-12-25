@@ -180,7 +180,8 @@ export function aNote(home: string, more: object = {}): string {
 export function aTakeover(
   home: string,
   more: Partial<CopyOptions> = {},
-  waitMs = 0
+  waitMs = 0,
+  isOver = false
 ) {
   const asked: Question[] = [];
   const answer: {
@@ -197,6 +198,7 @@ export function aTakeover(
     language: 'en',
     now: () => NOW,
     waitMs,
+    isOver,
     async ask(question, signal) {
       asked.push(question);
       answer.signal = signal;

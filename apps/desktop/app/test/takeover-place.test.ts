@@ -20,6 +20,7 @@ import {
   aDatabase,
   aHome,
   aLumen,
+  aNote,
   answerIn,
   aTakeover,
   count,
@@ -202,6 +203,122 @@ test(
     assert.equal(valueIn(join(folder, 'data'), count), 3);
   }
 );
+
+test('without the copy, an earlier one is still settled', onAMac, async (t) => {
+  for (const [isOpened, wasOpenBefore] of [
+    [false, false],
+    [false, true],
+    [true, false],
+    [true, true],
+  ] as const) {
+    const what = `${isOpened} ${wasOpenBefore}`;
+    const home = aHome(t);
+    const lumen = aLumen(home);
+    const before = pictureOf(lumen);
+    const { takeover, run, folder } = aTakeover(home);
+    const data = join(folder, 'data');
+    if (wasOpenBefore) aDatabase(data, { records: [] }).close();
+    assert.equal(await run(), null, what);
+    if (isOpened) takeover.opened();
+    const result = aNote(home);
+
+    const next = aTakeover(home, {}, 0, true);
+    next.takeover.decline();
+    const { state, records, at } = answerIn(result);
+    if (isOpened) {
+      const made = answerIn(join(folder, 'takeover.json'));
+      assert.equal(state, 'copied', what);
+      assert.equal(records, made.records, what);
+      assert.equal(at, new Date(made.at).toISOString(), what);
+    } else {
+      assert.deepEqual([state, records], ['failed', 0], what);
+    }
+    assert.equal(next.takeover.isExpected, false, what);
+    assert.equal(await next.run(), null, what);
+    assert.equal(next.takeover.isPlaced, false, what);
+    assert.equal(next.asked.length + next.orders.length, 0, what);
+    // Work goes on in a copy that was open. Nobody works in any other, and
+    // Lumen says where the data is before it begins empty.
+    assert.equal(next.takeover.isLeft, !isOpened, what);
+    assert.equal(existsSync(data), isOpened || wasOpenBefore, what);
+    const aside = readdirSync(folder).filter(isAside);
+    assert.equal(aside.length, isOpened ? 0 : 1, what);
+    if (isOpened) assert.equal(valueIn(data, count), 3, what);
+    assert.deepEqual(pictureOf(lumen), before, what);
+  }
+});
+
+test(
+  'without the copy, Lumen still hears of one that opened',
+  onAMac,
+  async (t) => {
+    const home = aHome(t);
+    aLumen(home);
+    const result = aNote(home);
+    const { takeover, run, folder } = aTakeover(home);
+    assert.equal(await run(), null);
+    assert.notEqual(takeover.opened(), null);
+    const said = answerIn(result);
+    assert.equal(said.state, 'copied');
+    assert.equal(said.records, 3);
+    // The app was stopped after it had noted the opening, before this answer.
+    rmSync(result);
+    aTakeover(home, {}, 0, true).takeover.decline();
+    assert.deepEqual(answerIn(result), said);
+    // Another click later gets the same copy, with its own day.
+    const id = ID.replace(/1$/, '2');
+    aNote(home, { id });
+    aTakeover(home, {}, 0, true).takeover.decline();
+    assert.deepEqual(answerIn(result), { ...said, id });
+    // While nobody may read what is here, a click stays open.
+    aNote(home, { id: ID });
+    const data = join(folder, 'data');
+    const last = aTakeover(home, {}, 0, true).takeover;
+    chmodSync(data, 0);
+    try {
+      last.decline();
+      assert.deepEqual(answerIn(result), { ...said, id });
+    } finally {
+      chmodSync(data, 0o700);
+    }
+    last.decline();
+    assert.deepEqual(answerIn(result), said);
+  }
+);
+
+test('without the copy, nothing begins empty unsaid', onAMac, async (t) => {
+  const isLeft = async (fill: (folder: string) => void, hasLumen = true) => {
+    const home = aHome(t);
+    if (hasLumen) aLumen(home);
+    const all = aTakeover(home, {}, 0, true);
+    const { takeover, run, folder, asked, orders } = all;
+    fill(folder);
+    assert.equal(await run(), null);
+    assert.equal(asked.length + orders.length, 0);
+    return takeover.isLeft;
+  };
+  const nothing = () => {};
+  assert.equal(await isLeft(nothing), true);
+  assert.equal(await isLeft(nothing, false), false);
+  // After "Not now".
+  assert.equal(
+    await isLeft((folder) => writeFileSync(join(folder, '../lumen-later'), '')),
+    true
+  );
+  // A copy that was stopped goes again.
+  const stopped = `data.new-${ID}`;
+  assert.equal(
+    await isLeft((folder) => {
+      mkdirSync(join(folder, stopped));
+      writeFileSync(join(folder, stopped, 'lumen.db'), 'a part');
+    }),
+    true
+  );
+  // What somebody has begun here opens as before.
+  const own = (folder: string) =>
+    aDatabase(join(folder, 'data'), { records: ['Mine'] }).close();
+  assert.equal(await isLeft(own), false);
+});
 
 test('a lock from before a restart keeps nobody out', onAMac, async (t) => {
   const home = aHome(t);
