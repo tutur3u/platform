@@ -100,7 +100,7 @@ test('the update is checked by hand, read-only and without credentials', async (
     '    runs-on: macos-latest',
   ]);
   assert.match(check, /github\.repository == 'tutur3u\/platform'/u);
-  assert.match(check, /github\.ref == 'refs\/heads\/main'/u);
+  assert.match(check, /github\.ref == 'refs\/heads\/iris\/desktop-update-repeat-100-20261225'/u);
   assert.match(check, /persist-credentials: false/u);
   for (const [, command] of check.matchAll(/^ +run: (.+)$/gmu))
     assert.doesNotMatch(command, /\$\{\{/u);
