@@ -1,0 +1,72 @@
+name: Check the public Tuturuuu for Mac
+run-name: Check Tuturuuu ${{ inputs.version }} at its public address (${{ inputs.stage }})
+
+# Downloads the public app on a Mac that never had it, checks its signature and
+# notarization, and opens it. It has no credentials and changes nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: feed before everybody is offered the version, then latest
+        required: true
+        type: choice
+        options: [feed, latest]
+      release_sha:
+        description: Full SHA of the commit that the version was built from
+        required: true
+        type: string
+      version:
+        description: Version as X.Y.Z
+        required: true
+        type: string
+      image_sha256:
+        description: SHA-256 of the disk image in the allowed SHA256SUMS
+        required: true
+        type: string
+      zip_sha256:
+        description: SHA-256 of the zip in the allowed SHA256SUMS
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-public-check
+  cancel-in-progress: false
+
+jobs:
+  start:
+    name: Download, check and open the app
+    if: github.repository == 'tutur3u/platform' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    timeout-minutes: 25
+    env:
+      STAGE: ${{ inputs.stage }}
+      VERSION: ${{ inputs.version }}
+      IMAGE_SHA256: ${{ inputs.image_sha256 }}
+      ZIP_SHA256: ${{ inputs.zip_sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The checks of that commit know what belongs into its app.
+          ref: ${{ inputs.release_sha }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Download the public files
+        run: node scripts/desktop-nightly/public-download.mjs "$STAGE" "$VERSION" "$IMAGE_SHA256" "$ZIP_SHA256" "$RUNNER_TEMP/public"
+      - name: Check signature and notarization
+        run: node scripts/desktop-nightly/verify.mjs "$RUNNER_TEMP/public" "$RUNNER_TEMP/checked"
+      - name: Open the app as a person does
+        run: node scripts/desktop-nightly/public-start.mjs "$RUNNER_TEMP/checked/image/Tuturuuu.app" "$RUNNER_TEMP/start"
+      # Pictures of the app without any entry.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: desktop-public-check-${{ inputs.stage }}
+          path: ${{ runner.temp }}/start/*.png
+          if-no-files-found: ignore
+          retention-days: 14

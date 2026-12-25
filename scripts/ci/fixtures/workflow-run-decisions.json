@@ -45,6 +45,7 @@
   "desktop-nightly-network.yaml": ["always"],
   "desktop-nightly-planner.yaml": ["always"],
   "desktop-nightly-release.yaml": ["always"],
+  "desktop-public-check.yaml": ["always"],
   "desktop-staged-cleanup.yaml": ["always"],
   "desktop-store-draft.yaml": ["always"],
   "devbox-control-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
