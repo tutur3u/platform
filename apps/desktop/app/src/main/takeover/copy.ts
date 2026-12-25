@@ -46,6 +46,8 @@ export type CopyFailure =
   | 'cancelled'
   /** An engine of this app still has its folder. */
   | 'busy'
+  /** This app's own Lumen has files, but no database, and stays closed. */
+  | 'lost'
   | 'failed';
 
 export class CopyError extends Error {

@@ -132,8 +132,8 @@ test('what another version left is no copy, and stays', onAMac, async (t) => {
     join(folder, 'takeover.json'),
     JSON.stringify({ state: 'opened', id: ID })
   );
-  mkdirSync(join(folder, 'data'));
-  writeFileSync(join(folder, 'data/port'), '50000');
+  mkdirSync(join(folder, 'data/sample-packs'), { recursive: true });
+  writeFileSync(join(folder, 'data/sample-packs/one.zip'), 'zip');
   assert.equal(await takeover.offer(false), true);
   assert.equal(await run(), null);
   takeover.opened();
@@ -142,8 +142,8 @@ test('what another version left is no copy, and stays', onAMac, async (t) => {
   // Nothing of this app's own is lost: it lies beside the copy.
   const beside = readdirSync(folder).find((n) => n.startsWith('data.before-'));
   assert.equal(
-    readFileSync(join(folder, beside ?? '', 'port'), 'utf8'),
-    '50000'
+    readFileSync(join(folder, beside ?? '', 'sample-packs/one.zip'), 'utf8'),
+    'zip'
   );
 });
 
@@ -202,6 +202,8 @@ test(
         "INSERT OR REPLACE INTO meta VALUES ('setting.mind.running', 'false')"
       ),
       key: file('key-slots.json'),
+      original: file('raw/one'),
+      upload: file('uploads/one.zip'),
       dictation: file('voice/one.kept'),
       recording: file(`projects/${ID}/voice/one.sound`),
       'a project without its database': file(`projects/${ID}/raw/one`),
@@ -225,6 +227,8 @@ test(
     aLumen(home);
     const { run, folder, takeover, orders } = aTakeover(home);
     aDatabase(join(folder, 'data'), { records: [] }).close();
+    // Nor does what macOS leaves in every folder that somebody looked into.
+    file('projects/.DS_Store')(join(folder, 'data'));
     table(`${memory} ${lists} ${log}
     INSERT INTO collections VALUES ('default-tasks', 0);
     INSERT INTO local_projects VALUES ('first', 'General');
@@ -258,6 +262,7 @@ function aFirstStart(t: test.TestContext) {
   // Its process is gone.
   const lock = { pid: 2 ** 30, at: Date.now(), alone: true };
   put('lumen.instance.lock', JSON.stringify(lock));
+  put('lumen.instance.lock.0123456789ab.tmp', '');
   return { ...all, home, data, put };
 }
 
@@ -283,18 +288,26 @@ test(
     ) => {
       const before = pictureOf(data);
       const result = aNote(home, { id: `${ID.slice(0, -1)}9` });
-      const { run, takeover, asked, orders } = aTakeover(home);
-      assert.equal(await run(), null, what);
-      // Lumen's own page says it then, and one word about it is enough.
+      const { run, takeover, asked, answer, orders } = aTakeover(home);
+      // Lumen's own page says it, or it stays closed until the person decides.
+      answer.button = 0;
+      assert.equal(await run(), isSaidByLumen ? null : 'lost', what);
       assert.equal(asked.length, isSaidByLumen ? 0 : 1, what);
       const { state, records } = answerIn(result);
       assert.deepEqual({ state, records }, { state: 'failed', records: 0 });
+      answer.button = 1;
       assert.equal(await run(), null, what);
       assert.equal(asked.length, isSaidByLumen ? 0 : 2, what);
+      for (const { detail, buttons } of asked) {
+        assert.deepEqual(buttons, ['Leave it closed', 'Begin anew'], what);
+        assert.match(detail ?? '', /Lumen opens empty here/, what);
+        assert.match(detail ?? '', /other files stay/, what);
+      }
       assert.equal(await takeover.offer(true), false, what);
       assert.equal(asked.length, isSaidByLumen ? 1 : 3, what);
-      for (const { detail } of asked) {
-        assert.match(detail ?? '', /database is missing or empty/, what);
+      assert.doesNotMatch(asked.at(-1)?.detail ?? '', /opens empty/, what);
+      for (const { message, detail } of asked) {
+        assert.match(message, /database .* is missing or empty/, what);
         assert.doesNotMatch(detail ?? '', /already|Both stay/, what);
       }
       assert.equal(orders.length, 0, what);
@@ -319,6 +332,24 @@ test(
       start.put(name, name === 'lumen.pid' ? `{"pid":${2 ** 30}}` : 'x');
       await check(name, start, isSaidByLumen);
     }
+    // Also when the separate Lumen is not on this Mac any more.
+    const alone = aFirstStart(t);
+    alone.put('logs.db', 'x');
+    rmSync(join(alone.home, 'Library'), { recursive: true });
+    alone.answer.button = 0;
+    assert.equal(await alone.run(), 'lost');
+    assert.equal(alone.asked.length, 1);
+    // A database that lies elsewhere is not lost.
+    const linked = aFirstStart(t);
+    aDatabase(join(linked.home, 'elsewhere')).close();
+    rmSync(join(linked.data, 'lumen.db'));
+    symlinkSync(
+      join(linked.home, 'elsewhere/lumen.db'),
+      join(linked.data, 'lumen.db')
+    );
+    assert.equal(await linked.takeover.offer(true), false);
+    assert.match(linked.asked[0]?.detail ?? '', /already have data/);
+
     const anApp = () => {
       const home = aHome(t);
       aLumen(home);

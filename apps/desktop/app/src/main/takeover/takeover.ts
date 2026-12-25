@@ -27,10 +27,11 @@ import {
   markIn,
 } from './copy.ts';
 import { isUnused } from './databases.ts';
-import { at, isFile } from './files.ts';
+import { at } from './files.ts';
 import { answerLumen, findHandover, findLumen, type Made } from './find.ts';
 import {
   already,
+  beginAnew,
   hasOwn,
   late,
   noDatabase,
@@ -75,22 +76,27 @@ const ID = /^[0-9a-f-]{36}$/;
 const GONE_WITHIN_MS = 5_000;
 const DATABASE = ['lumen.db', 'lumen.db-wal'];
 const KEYS = ['secrets.json', 'key-slots.json'];
+const FILES = ['raw', 'uploads'];
 
-/** Saved keys and kept recordings lie beside the database. */
-const hasKeysOrSounds = (folder: string) =>
+/** Saved keys, files and kept recordings lie beside the database. */
+const hasFilesOrKeys = (folder: string) =>
   KEYS.some((name) => isThere(join(folder, name))) ||
+  FILES.some((part) =>
+    namesIn(join(folder, part)).some((name) => !name.startsWith('.'))
+  ) ||
   namesIn(join(folder, 'voice')).some((name) => /\.(?:kept|sound)$/.test(name));
 
 const sizeIn = (folder: string, name: string) =>
   at(join(folder, name))?.size ?? 0;
-const hasDatabase = (folder: string) =>
-  isFile(join(folder, 'lumen.db')) && sizeIn(folder, 'lumen.db') > 0;
+/** A link counts too, because the engine follows it. */
+const hasDatabase = (folder: string) => sizeIn(folder, 'lumen.db') > 0;
+const OF_MACOS = /^(?:\.DS_Store|\._.*|\.localized|Icon\r)$/;
 /**
- * What macOS, this app and the engine put into a folder before it has a
- * database. The session token and the note of a running engine come after it.
+ * What this app and the engine put into a folder before it has a database. The
+ * session token and the note of a running engine come after it.
  */
 const BEFORE_IT =
-  /^(?:\.DS_Store|\._.*|\.localized|Icon\r|port|sample-packs|lumen\.db-shm|lumen\.instance\.lock(?:\.clear(?:-journal)?)?)$/;
+  /^(?:sample-packs|lumen\.db-shm|lumen\.instance\.lock(?:\.clear(?:-journal)?|\.[0-9a-f]{12}\.tmp)?)$/;
 /** With content, these belong to a database that is or was there. */
 const EMPTY_AT_FIRST = [...DATABASE, 'lumen.db-journal'];
 /** Anything else in a folder without a database says that it had one. */
@@ -98,6 +104,7 @@ const hasLostDatabase = (folder: string) =>
   !hasDatabase(folder) &&
   namesIn(folder).some(
     (name) =>
+      !OF_MACOS.test(name) &&
       !BEFORE_IT.test(name) &&
       !(EMPTY_AT_FIRST.includes(name) && sizeIn(folder, name) === 0)
   );
@@ -228,14 +235,15 @@ export class Takeover {
     if (signal.aborted) return 'cancelled';
     const isWanted = this.#isWanted;
     this.#isWanted = false;
-    const from = findLumen(home);
-    if (!from) return null;
     const asked = findHandover(home, this.#now());
     if (this.#isLost) {
       if (asked) this.#answer(asked.id, null);
-      if (!saysItIsLost(this.#data)) await ask(noDatabase(language));
-      return null;
+      if (saysItIsLost(this.#data)) return null;
+      // Lumen would begin with a new database, so the person decides that.
+      return (await ask(beginAnew(language))) === 1 ? null : 'lost';
     }
+    const from = findLumen(home);
+    if (!from) return null;
     const handover = asked?.id;
     if (asked?.isLate) {
       this.#answer(asked.id, null);
@@ -403,9 +411,11 @@ export class Takeover {
     try {
       if (isInUse(this.#data)) return false;
       const projects = join(this.#data, 'projects');
-      const parts = namesIn(projects).map((name) => join(projects, name));
+      const parts = namesIn(projects)
+        .filter((name) => !OF_MACOS.test(name))
+        .map((name) => join(projects, name));
       const folders = [this.#data, ...parts];
-      if (folders.some(hasKeysOrSounds)) return false;
+      if (folders.some(hasFilesOrKeys)) return false;
       if (folders.some(hasLostDatabase)) return false;
       mkdirSync(look, { mode: 0o700 });
       return folders.filter(hasDatabase).every((folder, number) => {

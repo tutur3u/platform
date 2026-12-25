@@ -3,12 +3,13 @@ import type { Language } from '../lumen/text.ts';
 import type { Copied, CopyFailure } from './copy.ts';
 
 type Words = { title: string; body: string };
+type Lost = Words & { back: string; anew: string; stay: string; begin: string };
 /** Folders that made room for the copy, or copies that never opened. */
 type Aside = { count: number; place: string };
 type Text = {
   copying: Words;
   cancel: string;
-  failures: Record<CopyFailure, Words>;
+  failures: Record<Exclude<CopyFailure, 'lost'>, Words>;
   offer: {
     title: string;
     what: string;
@@ -21,7 +22,7 @@ type Text = {
   hasOwn: Words;
   already(date: string): Words;
   late: Words;
-  noDatabase: Words;
+  lost: Lost;
   noLumen: Words;
   ok: string;
   done(copied: Copied, aside: Aside): Words;
@@ -103,9 +104,13 @@ const en: Text = {
     body: 'You asked Lumen to bring your data here, but that was a while ago. Nothing was copied. Open Lumen and click there again.',
   },
   // Never that the data is here or in place: this is said because it isn't.
-  noDatabase: {
-    title: 'Nothing was copied from Lumen',
-    body: 'Lumen’s folder in Tuturuuu holds files, but its database is missing or empty. Nothing there was changed. The database is the file “lumen.db” in “Lumen/data”, inside Tuturuuu’s own data folder. If you still have that file, close Tuturuuu and put it back. Your data in the Lumen app stays as it is.',
+  lost: {
+    title: 'Lumen’s database in Tuturuuu is missing or empty',
+    body: 'Nothing was copied or changed. Lumen’s folder in Tuturuuu still holds other files. The database is the file “lumen.db” in “Lumen/data”, inside Tuturuuu’s own data folder.',
+    back: 'If you still have that file, close Tuturuuu and put it back.',
+    anew: 'If you begin anew, Lumen opens empty here, with a new database. The other files stay in the folder. Lumen won’t say again that the old database is missing.',
+    stay: 'Leave it closed',
+    begin: 'Begin anew',
   },
   noLumen: {
     title: 'No data from the Lumen app was found',
@@ -205,9 +210,13 @@ const vi: Text = {
     title: 'Hãy bắt đầu lại trong Lumen',
     body: 'Bạn đã yêu cầu Lumen chuyển dữ liệu sang đây, nhưng đã khá lâu. Chưa có gì được sao chép. Hãy mở Lumen và nhấn lại ở đó.',
   },
-  noDatabase: {
-    title: 'Chưa có gì được sao chép từ Lumen',
-    body: 'Thư mục của Lumen trong Tuturuuu có tệp, nhưng cơ sở dữ liệu bị thiếu hoặc trống. Chưa có gì ở đó bị thay đổi. Cơ sở dữ liệu là tệp “lumen.db” trong “Lumen/data”, nằm trong thư mục dữ liệu riêng của Tuturuuu. Nếu vẫn còn tệp đó, hãy đóng Tuturuuu rồi đưa tệp về chỗ cũ. Dữ liệu của bạn trong ứng dụng Lumen vẫn được giữ nguyên.',
+  lost: {
+    title: 'Cơ sở dữ liệu của Lumen trong Tuturuuu bị thiếu hoặc trống',
+    body: 'Chưa có gì được sao chép hay thay đổi. Thư mục của Lumen trong Tuturuuu vẫn còn các tệp khác. Cơ sở dữ liệu là tệp “lumen.db” trong “Lumen/data”, nằm trong thư mục dữ liệu riêng của Tuturuuu.',
+    back: 'Nếu vẫn còn tệp đó, hãy đóng Tuturuuu rồi đưa tệp về chỗ cũ.',
+    anew: 'Nếu bắt đầu lại từ đầu, Lumen sẽ mở ra trống ở đây, với cơ sở dữ liệu mới. Các tệp khác vẫn nằm trong thư mục. Lumen sẽ không nhắc lại rằng cơ sở dữ liệu cũ bị thiếu.',
+    stay: 'Để Lumen đóng',
+    begin: 'Bắt đầu lại từ đầu',
   },
   noLumen: {
     title: 'Không tìm thấy dữ liệu của ứng dụng Lumen',
@@ -242,8 +251,11 @@ export const copyingWords = (language: Language) => ({
   ...textOf(language).copying,
   button: textOf(language).cancel,
 });
-export const failureWords = (language: Language, why: CopyFailure): Words =>
-  textOf(language).failures[why];
+export function failureWords(language: Language, why: CopyFailure): Words {
+  const { failures, lost } = textOf(language);
+  if (why !== 'lost') return failures[why];
+  return { title: lost.title, body: `${lost.body} ${lost.back}` };
+}
 
 /**
  * The first button always stays. After a click in Lumen, Lumen quits by itself,
@@ -277,7 +289,16 @@ export const already = (language: Language, at: number) =>
 export const late = (language: Language) =>
   told(language, textOf(language).late);
 export const noDatabase = (language: Language) =>
-  told(language, textOf(language).noDatabase);
+  told(language, failureWords(language, 'lost'));
+/** The first button leaves Lumen closed, and everything as it is. */
+export function beginAnew(language: Language): Question {
+  const { title, body, back, anew, stay, begin } = textOf(language).lost;
+  return {
+    message: title,
+    detail: lines([body, back, anew]),
+    buttons: [stay, begin],
+  };
+}
 export const noLumen = (language: Language) =>
   told(language, textOf(language).noLumen);
 export const summary = (language: Language, copied: Copied, aside: Aside) =>
