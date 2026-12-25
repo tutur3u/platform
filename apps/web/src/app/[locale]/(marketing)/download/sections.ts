@@ -142,12 +142,14 @@ function platforms(t: Text, locale: Locale, options: Options) {
   </div></section>`;
 }
 
-function lumen(t: Text) {
+function lumen(t: Text, locale: Locale) {
+  const changelog = `${locale === 'vi' ? '/vi' : ''}/changelog?app=lumen`;
   return `<section class="dl-card dl-lumen" id="lumen" tabindex="-1" aria-labelledby="lumen-title">
     ${lumenMark()}
     <h2 id="lumen-title">Lumen <span class="dl-tag">${t('lumen.preview')}</span></h2>
     <p>${t('lumen.description')}</p>
     <div class="dl-do"><a class="btn big inv" href="${LUMEN_MAC_URL}">${t('lumen.download_mac')}</a><p>${t('lumen.mac_note')}</p></div>
+    <p>${t('lumen.tar_note')} <a class="link" href="${changelog}">${t('lumen.tar_link')}</a></p>
   </section>`;
 }
 
@@ -208,6 +210,6 @@ export function downloadMain({
     ${picture(locale)}
   </div></section>
   ${platforms(t, locale, options)}
-  <div class="wrap dl-pair dl-last">${lumen(t)}${cli(t)}</div>
+  <div class="wrap dl-pair dl-last">${lumen(t, locale)}${cli(t)}</div>
 </main>`;
 }

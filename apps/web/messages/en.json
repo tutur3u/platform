@@ -7663,7 +7663,9 @@
       "description": "Notes, tasks and research data that stay on your own computer. No account needed.",
       "download_mac": "Download for Mac",
       "mac_note": "Apple silicon, macOS 13 or later.",
-      "preview": "Research preview"
+      "preview": "Research preview",
+      "tar_link": "See what to do",
+      "tar_note": "Please don’t save TAR files in the Mac app for now. You get an empty file."
     },
     "macos": {
       "installation": "Works on Macs with Apple silicon or Intel. Open the .dmg and drag Tuturuuu into Applications.",

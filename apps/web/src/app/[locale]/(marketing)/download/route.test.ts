@@ -161,7 +161,17 @@ describe.each(['en', 'vi'] as const)('download document in %s', (locale) => {
       )
     ).toEqual(['bun add -g tuturuuu', 'npm install -g tuturuuu']);
     const section = document.querySelector('#lumen')!;
-    expect(section.querySelectorAll('a')).toHaveLength(1);
+    expect(
+      Array.from(section.querySelectorAll('a'), (link) =>
+        link.getAttribute('href')
+      )
+    ).toEqual([
+      LUMEN_MAC_URL,
+      `${locale === 'vi' ? '/vi' : ''}/changelog?app=lumen`,
+    ]);
+    expect(section.lastElementChild?.textContent).toBe(
+      `${lumen.tar_note} ${lumen.tar_link}`
+    );
     expect(section.querySelector('a')!.nextElementSibling?.textContent).toBe(
       lumen.mac_note
     );

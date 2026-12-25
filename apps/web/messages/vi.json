@@ -7663,7 +7663,9 @@
       "description": "Ghi chú, công việc và dữ liệu nghiên cứu nằm trên máy tính của bạn. Không cần tài khoản.",
       "download_mac": "Tải cho Mac",
       "mac_note": "Apple silicon, macOS 13 trở lên.",
-      "preview": "Bản nghiên cứu thử nghiệm"
+      "preview": "Bản nghiên cứu thử nghiệm",
+      "tar_link": "Xem việc cần làm",
+      "tar_note": "Tạm thời đừng lưu tệp TAR trong ứng dụng cho máy Mac. Bạn sẽ nhận được một tệp trống."
     },
     "macos": {
       "installation": "Dùng được trên máy Mac có Apple silicon hoặc Intel. Mở tệp .dmg rồi kéo Tuturuuu vào thư mục Ứng dụng.",

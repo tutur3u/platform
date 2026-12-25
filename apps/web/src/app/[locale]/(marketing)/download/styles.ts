@@ -78,6 +78,7 @@ ${shown}{display:block}
 .dl-tag{display:inline-block;padding:5px 11px;border-radius:99px;background:color-mix(in srgb,currentColor 16%,transparent);font-size:14px;font-weight:800;line-height:1.2;letter-spacing:0;vertical-align:.4em;white-space:nowrap}
 .dl-do{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;margin-top:auto}
 .dl-do p{font-size:16px;opacity:.85}
+.dl-lumen .dl-do+p{margin-top:16px;font-size:16px;max-width:30em}
 .dl-cli{background:var(--surface-sunken)}
 .dl-tools{display:flex;gap:4px;padding:4px;border:0;border-radius:99px;background:var(--surface)}
 .dl-tools label{position:relative;display:grid;place-items:center;min-width:64px;min-height:40px;padding:0 16px;border-radius:99px;font-size:15px;font-weight:700;cursor:pointer}
