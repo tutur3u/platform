@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import test from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
+import { BUNDLE_ID } from '../src/main/config.ts';
 import { app, autoUpdater, net, seen, signIn } from './fake-electron.ts';
 import { startMain } from './main-help.ts';
 
@@ -34,6 +38,15 @@ test('nobody is asked about an update while they are in a call', async (t) => {
   await sleep(5);
   assert.deepEqual(boxes(), ['A new version is ready']);
 
+  // What macOS unpacks before it says that the update is there.
+  const { getPath } = app as unknown as { getPath(name: string): string };
+  const place = join(getPath('home'), 'Library/Caches', `${BUNDLE_ID}.ShipIt`);
+  const fresh = join(place, 'update.abc/Tuturuuu.app');
+  mkdirSync(fresh, { recursive: true });
+  writeFileSync(
+    join(place, 'ShipItState.plist'),
+    JSON.stringify({ updateBundleURL: pathToFileURL(fresh).href })
+  );
   page.arrive('https://tuturuuu.com/vi/meet/r/abc-defg-hij');
   autoUpdater.emit('update-downloaded');
   app.emit('did-become-active');
