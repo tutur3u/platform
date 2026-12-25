@@ -45,6 +45,7 @@ import { ReviewService } from './review/service';
 import packageJson from '../package.json';
 import { backUpDatabase } from './db/upgrade-backup';
 import { openDatabase } from './db/database';
+import { noteDatabases, refuseMissingProject } from './db/missing';
 import { RelationshipStore } from './db/relationships';
 import { LearningService } from './learning/service';
 import { chatLookups } from './lookups/chat';
@@ -96,6 +97,7 @@ import { MemoryGuard, type MemoryNow } from './local-ai/memory-guard';
 import { dropLeftOut } from './local-ai/model-choice';
 import { OllamaRun } from './local-ai/ollama-run';
 import { LmStudio } from './local-ai/lm-studio';
+import { type AskLink, RunsHere } from './local-ai/runs-here';
 import { Engines } from './local-ai/engines';
 import { RuntimeSetup } from './local-ai/runtime-install';
 import { localSetupRoutes } from './server/local-setup-routes';
@@ -107,6 +109,7 @@ import { LOCAL_PROVIDERS, localBaseURL, localGenerators } from './llm/local';
 import { isLoopbackBaseURL } from './local-ai/catalog';
 import { ModelCatalog } from './model-catalog/service';
 import { ModelChoices } from './models/choices';
+import { addressOf } from './models/saved';
 import { UsageStore } from './usage/service';
 import { usageRoutes } from './server/usage-routes';
 import { choiceRoutes } from './server/choice-routes';
@@ -145,6 +148,8 @@ export interface AppOptions {
   localFetch?: Fetch;
   /** With `localFetch`: still use LM Studio's command line, when that fetch only watches. */
   localCommand?: boolean;
+  /** Replaced in tests: whether LM Studio is linked with another computer. With `localFetch` alone nothing says so. */
+  localLink?: AskLink;
   /** Replaced in tests: the memory the check before loading a model sees. */
   localMemory?: () => Promise<MemoryNow | undefined>;
   readiness?: ReadinessLimits;
@@ -186,6 +191,7 @@ export function openApp(home: string, options: AppOptions = {}) {
     const preferences = new Preferences(home);
     const defaults = new MainProject(root.store, catalog, root.copies);
     defaults.decide();
+    noteDatabases(root.db, home, catalog.list().workspaces.flatMap(({ projects: all }) => all.map(({ id }) => id)));
     const trash = new ProjectTrash(root.db, home, catalog, (folder) => new SecretStore(folder, options.keychain),
       (id) => {
         forgetSettings(preferences, root.logger, id);
@@ -205,6 +211,7 @@ export function openApp(home: string, options: AppOptions = {}) {
     else if (options.autopilot) root.start();
     const chooseMain = (id: unknown) => defaults.choose(id, (project) => {
       const folder = catalog.folder(project);
+      if (folder !== home) refuseMissingProject(root.db, folder);
       const db = new Database(databasePath(folder));
       db.run('PRAGMA busy_timeout = 5000');
       const settings = new SharedSettings(db, root.db, root.store.shared);
@@ -236,11 +243,14 @@ export function openProject(home: string, options: AppOptions = {}, first?: Firs
   ensurePrivateDir(home);
   // The first project, back from the deleted ones: its database is the one that is open already.
   const back = first?.home === home ? first : undefined;
+  const project = first && !back ? first : undefined;
+  if (project) refuseMissingProject(project.store.db, home);
   const fresh = back || existsSync(databasePath(home)) ? undefined : basename(home);
   let migration: { from: number; to: number } | undefined;
   const db = back?.store.db ?? openDatabase(databasePath(home), (from, to) => {
     migration = { from, to };
   }, () => backUpDatabase(home));
+  if (project) noteDatabases(project.store.db, project.home, [basename(home)]);
   const shared = new SharedSettings(db, first?.store.db, first?.store.shared, fresh);
   const store = new Store(db, undefined, shared);
   dropLeftOut(store);
@@ -274,16 +284,17 @@ export function openProject(home: string, options: AppOptions = {}, first?: Firs
   const studio = new LmStudio(toServers, command,
     options.localFetch ? undefined : freeMemory, guard);
   const ollama = new OllamaRun(toServers, guard);
+  const proof = new RunsHere(() => shared.staysHere, options.localLink ?? (command && ((port, signal) => command.link(port, signal))), toServers);
   // Behind a stand-in for the cloud the list would still come from the real address.
   const catalog = new ModelCatalog(home, options.listFetch ?? (options.fetch ? async () => { throw new Error('No list behind a stand-in'); } : undefined));
   const left = (provider: string) => catalog.wanted(provider);
   const usage = new UsageStore(db, catalog);
   const embeddings = new EmbeddingService(store, toServers, logger, builtin, usage, undefined, {
     key: (name, use) => keys.get(name, use), current: (name, value, use) => keys.isCurrent(name, value, use), has: (name) => keys.has(name), budget: () => insights.budget(), fetch: toCloud,
-  });
+  }, proof);
   const generation = new GenerationService(
     store,
-    outgoing.named(ours.named([...llmGenerators(keys, toCloud), ...localGenerators(store, toServers, logger, studio, guard, ollama), sampleGenerator]), leaves),
+    outgoing.named(ours.named([...llmGenerators(keys, toCloud), ...localGenerators(store, toServers, logger, studio, guard, ollama, proof), sampleGenerator]), leaves),
     options.readiness,
     logger,
     embeddings,
@@ -357,7 +368,7 @@ export function openProject(home: string, options: AppOptions = {}, first?: Firs
     ...embeddingRoutes(embeddings),
     ...scopeRoutes(store, keys, embeddings),
     ...keyRoutes(keys, options.keyViewer ?? (options.keychain ? noViewer : macViewer), new SignedNotice(keys.shared, first?.store ?? store), copies),
-    ...localRoutes(store, options.localFetch),
+    ...localRoutes(store, options.localFetch, proof),
     ...memoryRoutes(store, studio, guard, options.localFetch),
     ...modelSettingsRoutes(store, studio, jobs, ollama),
     ...localSetupRoutes(store, builtin, runtimes, jobs, options.localFetch, studio, speed, ollama),
@@ -371,7 +382,7 @@ export function openProject(home: string, options: AppOptions = {}, first?: Firs
     ...chatChangesRoutes(changes, plans, recordOrLog(audit, logger)),
     ...webRoutes(web, keys, chats),
     ...data.routes,
-    ...chatFileRoutes(originals, new FileGoes({ store, raw: data.raw, generation, embeddings, mind, pictures }), () => mind.soon()),
+    ...chatFileRoutes(originals, new FileGoes({ store, raw: data.raw, generation, embeddings, mind, pictures, linked: () => proof.linked(addressOf(store, 'lmstudio')) }), () => mind.soon()),
     ...previewRoutes(sourceFiles, originals, keepFolder),
     ...readAgainRoutes(readAgain, () => mind.soon()),
     ...factRoutes(new Facts(store)),

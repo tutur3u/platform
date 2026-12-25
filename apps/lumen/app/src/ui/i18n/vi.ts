@@ -588,6 +588,7 @@ export const vi: Record<MessageKey, string> = {
   'spaces.empty': 'Không có dự án phù hợp',
   'error.workspace_invalid_name': 'Hãy nhập tên tối đa 72 ký tự. Đừng ghi mật khẩu hay khóa.',
   'error.workspace_missing': 'Không tìm thấy thư mục của dự án này. Nếu đã chuyển đi, hãy đưa thư mục về chỗ cũ.',
+  'error.project_database_missing': 'Không tìm thấy cơ sở dữ liệu của dự án này, hoặc tệp trống, nên chưa có gì được mở hay thay đổi. Nếu vẫn còn đúng tệp đó, hãy đưa tệp về chỗ cũ và để nguyên lumen.db-wal và lumen.db-shm. Nếu muốn dùng một bản cũ hơn, trong thư mục “backups” bên cạnh hay từ nơi khác, trước hết hãy chuyển lumen.db-wal và lumen.db-shm ra khỏi thư mục này nếu có. Đừng xóa chúng, vì chúng có thể chứa những lần lưu cuối. Sau đó hãy đặt bản cũ hơn vào đây với tên lumen.db. Tệp bị thiếu',
   'error.workspace_duplicate': 'Tên này đã được dùng ở đây. Hãy chọn tên khác.',
   'graph.title': 'Đồ thị',
   'graph.summary': '{nodes} bản ghi, {edges} liên kết',

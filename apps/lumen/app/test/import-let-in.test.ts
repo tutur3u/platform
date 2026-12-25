@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { afterEach, beforeEach, expect, setDefaultTimeout, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { chmodSync, copyFileSync, mkdirSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -7,15 +7,19 @@ import { disk } from '../src/mind/file-mark';
 import type { ImportFiles, ImportReport } from '../src/mind/import-report';
 import { Allowed } from '../src/mind/secret-files';
 import { dispatch } from '../src/server/router';
+import { answersWhenRead } from './answers-when-read';
 import { memoryKeychain, temporaryHome } from './helpers';
 import { zip } from './office-files';
+
+setDefaultTimeout(60_000);
 
 let data: ReturnType<typeof temporaryHome>;
 let files: ReturnType<typeof temporaryHome>;
 let app: ReturnType<typeof openApp>;
+let answers: () => void;
 const { steady, steadyNow } = disk;
-beforeEach(() => { data = temporaryHome(); files = temporaryHome(); app = openApp(data.home, { keychain: memoryKeychain(), logsPath: ':memory:' }); });
-afterEach(() => { app.close(); data.cleanup(); files.cleanup(); Object.assign(disk, { steady, steadyNow }); });
+beforeEach(() => { answers = answersWhenRead(); data = temporaryHome(); files = temporaryHome(); app = openApp(data.home, { keychain: memoryKeychain(), logsPath: ':memory:' }); });
+afterEach(() => { answers(); app.close(); data.cleanup(); files.cleanup(); Object.assign(disk, { steady, steadyNow }); });
 
 const call = <T>(method: string, path: string, body?: unknown) => dispatch(app.routes, new Request(`http://localhost${path}`, {
   method, ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
@@ -45,6 +49,17 @@ const key = (path: string) => createHash('sha256').update(path).digest('hex').sl
 const setting = (id: string) => `mind.allowed.${id}`;
 const saved = (id: string) => JSON.parse(app.store.getSetting(setting(id)) ?? '[]') as string[];
 const MARK = /^[0-9a-f]{32}@[0-9a-f]{32}$/;
+
+test('a file that is never read is not taken for one that was', async () => {
+  const { id } = await connect({ 'token.txt': 'Let in.' });
+  const sources = app.mind.sources as unknown as { read: () => Promise<unknown> };
+  let end = () => {};
+  sources.read = () => new Promise((_, reject) => { end = () => reject(new Error('ended')); });
+  answersWhenRead(50);
+  await expect(allow(id, 'token.txt')).rejects.toThrow('The file was not read within 50 ms.');
+  end();
+  while (app.mind.busy) await Bun.sleep(1);
+});
 
 test('trying again gives no yes: what was taken back in another window stays closed', async () => {
   const { root, id, opened } = await connect({ 'passwords.docx': 'No Word file.' });

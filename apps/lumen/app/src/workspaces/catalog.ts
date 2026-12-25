@@ -2,6 +2,7 @@ import type { Database } from 'bun:sqlite';
 import { randomUUID } from 'node:crypto';
 import { lstatSync, mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
+import { refuseMissingProject } from '../db/missing';
 import { readSetting } from '../db/store';
 import { LumenError } from '../errors';
 import { redactStoredText } from '../secrets/redact';
@@ -140,6 +141,15 @@ export class Catalog {
   /** Whether the folder of a project is where it should be. */
   opens(id: string) {
     try { return Boolean(this.folder(id)); } catch { return false; }
+  }
+
+  /** Whether Lumen can start with a project: its database is there too, or it was never opened. Another one leads to the rest of the list. */
+  ready(id: string) {
+    try {
+      const folder = this.folder(id);
+      if (id !== this.root) refuseMissingProject(this.db, folder);
+      return true;
+    } catch { return false; }
   }
 
   /** Marks the first project as deleted. The caller holds the transaction and undoes it when nothing else could be shown. */

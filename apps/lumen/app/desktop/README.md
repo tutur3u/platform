@@ -9,6 +9,7 @@ links, which open in your browser, and files that Lumen exports.
 | `main.cjs` | window, network policy and shutdown |
 | `window.cjs` | the size, place and form of the window, kept in `window.json` |
 | `service.cjs` | starts Lumen, stops it with the window, keeps one address. The Lumen executable has a command of its own for that, `desktop-guardian` |
+| `downloads.cjs` | asks where an exported file goes, and puts it there once it is whole |
 | `release.cjs` | menus and signed updates in the installed app |
 | `native.cjs`, `updates.cjs` | menus and local build reports in a development copy |
 | `workshop.cjs` | the sample graph in a development copy |

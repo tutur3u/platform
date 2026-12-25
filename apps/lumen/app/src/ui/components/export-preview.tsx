@@ -12,7 +12,8 @@ export interface JsonExport {
   content: string;
 }
 
-export function ExportPreview({ file, close }: { file?: JsonExport; close: () => void }) {
+/** `save` takes over what happens with the file, and then says itself how it ended. */
+export function ExportPreview({ file, close, save }: { file?: JsonExport; close: () => void; save?: (file: JsonExport) => void }) {
   const { t } = useI18n();
   const data = useMemo(() => file ? JSON.parse(file.content) : null, [file]);
   return (
@@ -25,6 +26,7 @@ export function ExportPreview({ file, close }: { file?: JsonExport; close: () =>
           <Button variant="outline" onClick={close}>{t('app.cancel')}</Button>
           <Button onClick={() => {
             if (!file) return;
+            if (save) return save(file);
             downloadText(file.fileName, file.content);
             toast.success(t('records.exported', { name: file.fileName }));
             close();

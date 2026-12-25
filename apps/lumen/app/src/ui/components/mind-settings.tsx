@@ -19,6 +19,7 @@ import { Fact } from './icon-fact';
 import { AllowKeyButton } from './key-access';
 import { MemoryLink } from './learning-settings';
 import { Loading } from './loading';
+import { useRuns } from './model-runs';
 import { More, Setting } from './setting-parts';
 import { AskAgain, useReaders } from '../routes/explorer/import-next';
 import { SettingsSection, showPart } from './settings-section';
@@ -55,6 +56,7 @@ export function AutopilotSettings({ part }: { part?: string }) {
   const action = useMindAction();
   const pages = useSettingsNavigation();
   const nameOf = useModelName(status.data?.ai.models.other);
+  const runs = useRuns(status.data?.ai.models.other);
   const readers = useReaders(status.data?.ai.models);
   const ready = status.isSuccess;
   useEffect(() => { if (ready && part === 'limits') showPart(part); }, [part, ready]);
@@ -97,7 +99,7 @@ export function AutopilotSettings({ part }: { part?: string }) {
         <Setting icon={MessagesSquare} label={t('auto.set.aiChats')} hint={t('auto.set.aiChatsHint')}>
           <Switch aria-label={t('auto.set.aiChats')} checked={settings.aiChats} disabled={!settings.ai || save.isPending} onCheckedChange={(on) => save.mutate({ aiChats: on })} />
         </Setting>
-        <Setting icon={CircleHelp} label={t('auto.set.aiQuestions')} hint={<>{t('auto.set.aiQuestionsHint')}{other && <> {t('next.reader', { model: nameOf(other), place: t(`find.place.${other.place}`, { provider: other.label }) })}</>}</>}>
+        <Setting icon={CircleHelp} label={t('auto.set.aiQuestions')} hint={<>{t('auto.set.aiQuestionsHint')}{other && <> {t('next.reader', { model: nameOf(other), place: t(`find.place.${runs(other)}`, { provider: other.label }) })}</>}</>}>
           <Switch aria-label={t('auto.set.aiQuestions')} checked={settings.aiQuestions} disabled={!settings.ai || !other || ai.state === 'ask' || save.isPending}
             onCheckedChange={(on) => save.mutate(on ? { aiQuestions: true, seen: termsOf(ai.models, settings) } : { aiQuestions: false })} />
         </Setting>

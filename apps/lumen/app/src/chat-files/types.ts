@@ -173,7 +173,8 @@ export function cleanName(name: string) {
 
 /** For what a file's text leaves this computer: the answer, the index for search, or reading in the background. */
 export type Use = 'answer' | 'search' | 'reading';
-export interface Receiver { label: string; place: 'network' | 'cloud'; uses: Use[] }
+/** `linked`: a program on this computer that can pass it to another one. */
+export interface Receiver { label: string; place: 'linked' | 'network' | 'cloud'; uses: Use[] }
 /** `text`: the words in the file. `saved`: a picture that is in Library already, with the text kept there. `name`: nothing but its name. */
 export type Part = 'text' | 'saved' | 'name';
 /** What some models take as the file itself, besides pictures. */

@@ -5,6 +5,7 @@ import { LumenError } from '../errors';
 import { noneErased } from '../generate/chosen-model';
 import { LOCAL_PROVIDERS, localBaseURL } from '../llm/local';
 import { isLoopbackBaseURL, isSafeLocalModelId } from '../local-ai/catalog';
+import { RunsHere } from '../local-ai/runs-here';
 import type { Logger } from '../logs/logger';
 import { noteStep } from '../mind/step-log';
 import { placeOf } from '../models/saved';
@@ -66,7 +67,8 @@ export class EmbeddingService {
     private readonly builtin?: BuiltinEmbeddings,
     private readonly usage?: UsageStore,
     private readonly pace?: number,
-    private readonly access?: CloudAccess
+    private readonly access?: CloudAccess,
+    private readonly here = new RunsHere(() => store.staysHere, undefined, fetcher)
   ) {
     this.indexData = new EmbeddingIndex(store.db);
     this.choice = new CloudChoice(store);
@@ -510,7 +512,7 @@ export class EmbeddingService {
           // Off, another model or another address was saved while Ollama was asked where the model runs.
           if (!this.agreed(config)) { givenUp = true; throw new LumenError('embeddings_waiting', 409); }
           still();
-        });
+        }, this.here);
       this.failures.delete(configKey(config));
       if (this.missed?.key === configKey(config)) this.missed = undefined;
       if (purpose === 'query') this.keeper.resume();

@@ -17,6 +17,7 @@ import { ModelFailure } from './model-failure';
 import { ModelHere } from './model-here';
 import { Loading } from './loading';
 import { ModelActivity } from './model-job';
+import { useRuns } from './model-runs';
 
 type Finder = ReturnType<typeof useFindConnections>;
 
@@ -76,6 +77,7 @@ function Ready({ data: { model, records, requests, chars, all, last }, alone }: 
   const { t } = useI18n();
   const { amount } = useMoney();
   const models = useCatalogModels(model?.place === 'cloud');
+  const runs = useRuns(model);
   if (model && !records) return (
     <div className="space-y-1">
       <Title alone={alone}>{t(last ? 'find.done' : 'find.nothingNew', { done: last?.done ?? 0, found: last?.found ?? 0 })}</Title>
@@ -88,7 +90,7 @@ function Ready({ data: { model, records, requests, chars, all, last }, alone }: 
     <div className="space-y-1">
       <Title alone={alone}>{t('find.title')}</Title>
       <p className="text-muted-foreground">{t('find.what')} {!model && t('find.noModel')}</p>
-      {model && <p>{t(sizeText(records), { n: records, requests })} {cost === null ? t('find.estimateUnknown') : cost ? t('find.estimate', { amount: amount(cost) }) : t('find.free')} {t(`find.place.${model.place}`, { provider: model.label })}</p>}
+      {model && <p>{t(sizeText(records), { n: records, requests })} {cost === null ? t('find.estimateUnknown') : cost ? t('find.estimate', { amount: amount(cost) }) : t('find.free')} {t(`find.place.${runs(model)}`, { provider: model.label })}</p>}
     </div>
   );
 }

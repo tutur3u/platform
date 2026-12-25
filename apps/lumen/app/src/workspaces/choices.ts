@@ -64,11 +64,11 @@ export class ProjectChoices {
     this.store(START, project === this.catalog.root ? undefined : project as string);
   }
 
-  /** The project that opens with Lumen. One whose folder is missing would only show an error. */
+  /** The project that opens with Lumen. One whose folder or database is missing would only show an error. */
   opens(): string {
     const { root } = this.catalog;
     const start = this.start();
-    if (start && start !== 'last' && this.catalog.opens(start)) return start;
+    if (start && start !== 'last' && this.catalog.ready(start)) return start;
     return (start === 'last' || this.catalog.firstDeleted() ? this.notes.last() : undefined) ?? root;
   }
 }

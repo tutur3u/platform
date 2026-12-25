@@ -41,9 +41,10 @@ export function ChatModel({ id, provider, model, disabled, onChoose }: ChatModel
 export function ModelPlace({ provider }: { provider: ProviderInfo }) {
   const { t } = useI18n();
   // The page asks for this; here it is only read.
-  const address = useQuery({ ...localStatusQuery(provider.id), enabled: false }).data?.baseURL;
+  const { baseURL: address, linked } = useQuery({ ...localStatusQuery(provider.id), enabled: false }).data ?? {};
   if (provider.local && !address) return null;
   const [Icon, label, hint] = !provider.local ? [Cloud, t('models.cloudWord'), t('models.cloudState', { name: provider.label })]
+    : linked ? [Router, t('here.place.linked'), t('models.linkedState')]
     : isLoopbackBaseURL(address!) ? [Laptop, t('models.local'), t('models.hereState')]
       : [Router, t('conversation.network'), t('conversation.networkHint', { name: provider.label })];
   return <span className="chat-place" title={hint}><Icon aria-hidden="true" /><span>{label}</span></span>;

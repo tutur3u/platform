@@ -47,7 +47,7 @@ export function Now({ status: { settings, ai } }: { status: MindStatus }) {
         <ul className="flex min-w-0 flex-1 flex-wrap gap-x-5 gap-y-1 wrap-anywhere">
           <li className="font-medium">{t(settings.running ? `improve.level.${settings.autonomy}` : 'auto.phase.paused')}</li>
           {!settings.ai || !models.length ? <li>{t(settings.ai ? 'auto.now.needs_model' : 'improve.aiOff')}</li>
-            : models.map((model) => <li key={model.provider + model.model} className="flex flex-wrap items-center gap-x-1.5">{nameOf(model)}<ModelPlace place={model.place} /></li>)}
+            : models.map((model) => <li key={model.provider + model.model} className="flex flex-wrap items-center gap-x-1.5">{nameOf(model)}<ModelPlace provider={model.provider} place={model.place} /></li>)}
           {settings.ai && <li className="text-muted-foreground tabular-nums">
             {settings.aiDailyUsd === null ? t('improve.usedNoLimit', { n: ai.usedToday, limit: ai.limit, spent }) : t('improve.used', { n: ai.usedToday, limit: ai.limit, spent, most: dollars(settings.aiDailyUsd, language) })}
             {ai.unpriced > 0 && ` · ${t('improve.unpriced', { n: ai.unpriced })}`}

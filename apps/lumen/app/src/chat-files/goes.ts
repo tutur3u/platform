@@ -23,6 +23,8 @@ interface Parts {
   embeddings: Pick<EmbeddingService, 'readers'>;
   mind: Pick<Autopilot, 'readers'>;
   pictures: Pick<QuestionPictures, 'to' | 'listed'>;
+  /** Whether LM Studio is linked with another computer now. */
+  linked?: () => Promise<boolean>;
   /** Whether a program on this computer can read the words in a picture. */
   reads?: () => boolean;
   /** Whether it also reads the pages of a scanned PDF. */
@@ -64,7 +66,7 @@ export class FileGoes {
       const original = record && originalOf(this.parts.store, record);
       return original ? [[record, original]] : [];
     }));
-    return { receivers: this.receivers(answer), files, reads, ...((this.parts.sees ?? pageReader)() && { scans: true }), ...(pictures && { pictures }), ...(Object.keys(originals).length ? { originals } : {}), ...(other && { other }) };
+    return { receivers: await this.receivers(answer), files, reads, ...((this.parts.sees ?? pageReader)() && { scans: true }), ...(pictures && { pictures }), ...(Object.keys(originals).length ? { originals } : {}), ...(other && { other }) };
   }
 
   /** The first maker with a saved key whose usual model takes all of these. */
@@ -78,22 +80,23 @@ export class FileGoes {
     return undefined;
   }
 
-  private receivers(answer: { provider: string; model: string } | null) {
+  private async receivers(answer: { provider: string; model: string } | null) {
     const { store, generation, embeddings, mind } = this.parts;
+    const uses: [Use, { provider: string; model: string }][] = [...(answer ? [['answer', answer] as [Use, typeof answer]] : []),
+      ...embeddings.readers().map((one): [Use, typeof one] => ['search', one]), ...mind.readers().map((one): [Use, typeof one] => ['reading', one])];
+    const linked = uses.some(([, { provider }]) => provider === 'lmstudio') && await this.parts.linked?.();
     const found = new Map<string, Receiver>();
-    const add = (use: Use, provider: string, model: string) => {
+    for (const [use, { provider, model }] of uses) {
       const known = generation.describe(provider);
       // One that is not known here is never called local.
-      const place = placeOf(store, provider, model, known?.local ?? provider === 'builtin');
-      if (place === 'device') return;
+      const own = placeOf(store, provider, model, known?.local ?? provider === 'builtin');
+      const place = own === 'device' && provider === 'lmstudio' && linked ? 'linked' : own;
+      if (place === 'device') continue;
       const label = known?.label ?? cloudProvider(provider)?.label ?? provider;
       const receiver = found.get(`${label}\n${place}`) ?? { label, place, uses: [] };
       if (!receiver.uses.includes(use)) receiver.uses.push(use);
       found.set(`${label}\n${place}`, receiver);
-    };
-    if (answer) add('answer', answer.provider, answer.model);
-    for (const { provider, model } of embeddings.readers()) add('search', provider, model);
-    for (const { provider, model } of mind.readers()) add('reading', provider, model);
+    }
     return [...found.values()];
   }
 

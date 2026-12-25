@@ -36,7 +36,7 @@ export function EmbeddingOffer({ provider, model }: { provider: ProviderInfo & {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <Tooltip>
           <TooltipTrigger asChild><span tabIndex={0} className="min-w-0 flex-1 rounded-sm text-muted-foreground">{t('offer.line', { name })}</span></TooltipTrigger>
-          <TooltipContent>{t('offer.why')}</TooltipContent>
+          <TooltipContent>{t(local.linked ? 'models.linkedState' : 'offer.why')}</TooltipContent>
         </Tooltip>
         <Button size="sm" variant="outline" className="h-7" disabled={working} onClick={() => setAsking(true)}>{t('offer.switch')}</Button>
         <Button size="icon" variant="ghost" className="size-7" disabled={working} aria-label={t('offer.dismiss')} title={t('offer.dismiss')}
@@ -49,7 +49,7 @@ export function EmbeddingOffer({ provider, model }: { provider: ProviderInfo & {
             <AlertDialogTitle>{t('offer.title', { name })}</AlertDialogTitle>
             <AlertDialogDescription asChild>
               <ul className="list-disc space-y-1 pl-5">
-                <li>{t('offer.runs', { provider: provider.label })}</li>
+                <li>{local.linked ? t('models.linkedState') : t('offer.runs', { provider: provider.label })}</li>
                 <li>{installed ? t('offer.installed') : t('offer.download', { size })} <a href={GEMMA.license} className="underline" target="_blank" rel="noreferrer">Apache 2.0</a></li>
                 <li>{t('offer.index')}</li>
               </ul>

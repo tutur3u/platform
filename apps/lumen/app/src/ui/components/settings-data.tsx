@@ -8,7 +8,8 @@ import { api } from '../api';
 import { useI18n } from '../i18n';
 import { copyText } from '../lib/clipboard';
 import { counted } from '../lib/counted';
-import { downloadArchive } from '../lib/download-archive';
+import { readArchive } from '../lib/download-archive';
+import { useExport } from '../lib/use-export';
 import { ExportPreview, type JsonExport } from './export-preview';
 import { IconButton } from './icon-fact';
 import { metaQuery, useInvalidate } from '../queries';
@@ -45,10 +46,7 @@ export function DataSection() {
     onSuccess: setPreview,
     onError: (error) => toast.error(errorMessage(error)),
   });
-  const archive = useMutation({
-    mutationFn: () => downloadArchive('/api/data/research-export', 'lumen-research.tar'),
-    onError: (error) => toast.error(errorMessage(error)),
-  });
+  const archive = useExport('all-files');
   const [transfer, setTransfer] = useState<Transfer>();
   const readFile = useMutation({
     mutationFn: async (content: string): Promise<Transfer> => ({ content, ...await api<ImportPreview>('/api/data/import/preview', { method: 'POST', body: { content } }) }),
@@ -104,8 +102,8 @@ export function DataSection() {
           <IconButton label={t('data.copyPath')} icon={Copy}
             onClick={() => void copyText(dataDir).then((copied) => copied ? toast.success(t('data.copiedPath')) : toast.error(t('error.clipboard')))} />
         </Setting>
-        <Setting icon={Archive} label={t('data.researchExport')} hint={t('data.researchExportHint')}>
-          <Button variant="outline" size="sm" disabled={archive.isPending} onClick={() => archive.mutate()}>
+        <Setting icon={Archive} label={t('data.researchExport')} hint={<span role="status">{archive.words ?? t('data.researchExportHint')}</span>}>
+          <Button variant="outline" size="sm" disabled={archive.busy} onClick={() => archive.run('lumen-research.tar', () => readArchive('/api/data/research-export'))}>
             <Download aria-hidden="true" />{t('json.download')}
           </Button>
         </Setting>

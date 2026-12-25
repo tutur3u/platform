@@ -60,7 +60,7 @@ export function useMemoryFit() {
 
 /** What a model is for, where it runs, its size, speed and memory, as small icons. */
 export function ModelFacts({ name, model, where, host, speed, slow, loaded, engine, askOnly, children }: {
-  name: string; model: RowModel; where?: 'here' | 'network' | 'cloud'; host?: string; speed?: number;
+  name: string; model: RowModel; where?: 'here' | 'linked' | 'network' | 'cloud'; host?: string; speed?: number;
   /** What to say about a speed that is no pleasure to wait for. */
   slow?: string;
   /** Not known to write new records well. */
@@ -76,7 +76,7 @@ export function ModelFacts({ name, model, where, host, speed, slow, loaded, engi
   const fit = fitOf(model, where !== 'network' && where !== 'cloud');
   const [FitIcon, tone] = fit ? FITS[fit.fit] : [MemoryStick, undefined];
   const related = model.kind === 'embedding';
-  const Place = where === 'cloud' ? Cloud : where === 'network' ? Network : Laptop;
+  const Place = where === 'cloud' ? Cloud : where === 'network' || where === 'linked' ? Network : Laptop;
   return (
     <Facts label={t('models.factsOf', { name })}>
       {related ? <Fact first icon={Waypoints} tip={t('models.canRelated')} /> : <>
@@ -85,7 +85,7 @@ export function ModelFacts({ name, model, where, host, speed, slow, loaded, engi
       </>}
       {model.vision && <Fact icon={Eye} tip={t('models.canSee')} />}
       {engine && <Fact icon={Laptop} text={t('models.inEngine', { name: engine })} tip={t('models.installedIn', { name: engine })} />}
-      {where && <Fact icon={Place} tip={where === 'network' ? t('models.networkState', { host: host ?? '' }) : t('models.hereState')} />}
+      {where && <Fact icon={Place} tip={where === 'network' ? t('models.networkState', { host: host ?? '' }) : t(where === 'linked' ? 'models.linkedState' : 'models.hereState')} />}
       {model.sizeBytes && <Fact icon={HardDrive} text={filesize(model.sizeBytes, language)} tip={t('models.sizeTip', { size: filesize(model.sizeBytes, language) })} />}
       {speed && <Fact icon={Gauge} text={t('models.speed', { n: Math.round(speed) })} tone={slow ? 'warning' : undefined} tip={slow ?? t('models.speedTip', { n: Math.round(speed) })} />}
       {/* A model in memory has already answered whether it fits. */}

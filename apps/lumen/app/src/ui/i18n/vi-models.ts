@@ -225,6 +225,8 @@ export const viModels: Record<keyof typeof enModels, string> = {
   'models.keyCountOne': "1 khóa",
   'models.keysProblem': "Có khóa cần xem lại",
   'models.noKeys': "Chưa có khóa",
+  'models.linkedWord': '{name}, có liên kết',
+  'models.linkedState': 'LM Link đang bật trong LM Studio, nên máy bạn đã liên kết có thể làm việc này.',
   'models.networkWord': "Mạng nội bộ",
   'models.machineFree': "hiện trống {free}",
   'models.machinePrivate': "Các số liệu này chỉ nằm trên máy này.",

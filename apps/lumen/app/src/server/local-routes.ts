@@ -3,12 +3,13 @@ import { LumenError } from '../errors';
 import { describeLocal, LOCAL_PROVIDERS, localBaseURL, setLocalBaseURL } from '../llm/local';
 import { readMachine, readMachineNow } from '../local-ai/machine';
 import { modelSettings } from '../local-ai/model-settings';
+import type { RunsHere } from '../local-ai/runs-here';
 import { describeTested } from '../local-ai/tested-model';
 import type { Fetch } from '../net/pinned-fetch';
 import type { Route } from './router';
 
 /** Local model servers: their address, whether they answer and which models they have. */
-export function localRoutes(store: Store, baseFetch?: Fetch): Route[] {
+export function localRoutes(store: Store, baseFetch?: Fetch, proof?: RunsHere): Route[] {
   const find = (id: string) => {
     const provider = LOCAL_PROVIDERS.find((item) => item.id === id);
     if (!provider) throw new LumenError('unknown_provider', 404);
@@ -21,6 +22,8 @@ export function localRoutes(store: Store, baseFetch?: Fetch): Route[] {
       label: provider.label,
       defaultBaseURL: provider.defaultBaseURL,
       ...status,
+      // While it is closed there is nothing to say.
+      ...(provider.id === 'lmstudio' && status.state === 'running' && await proof?.linked(status.baseURL) ? { linked: true as const } : {}),
       models: status.models.map((model) => {
         const context = model.loadedContext ?? modelSettings(store, provider.id, model.id).contextLength;
         const tested = provider.id === 'lmstudio' ? describeTested(model, modelSettings(store, provider.id, model.id)) : undefined;

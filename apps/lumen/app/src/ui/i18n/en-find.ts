@@ -8,6 +8,7 @@ export const enFind = {
   'find.estimateUnknown': 'The price of this model is not known.',
   'find.free': 'No cost.',
   'find.place.device': 'Your records stay on this computer.',
+  'find.place.linked': 'Your records go to LM Studio, which can pass them to a computer you linked.',
   'find.place.network': 'Your records are sent to another computer in your network.',
   'find.place.cloud': 'Your records are sent to {provider}.',
   'find.nothingNew': 'Every record has been read',

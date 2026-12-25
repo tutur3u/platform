@@ -10,6 +10,7 @@ export const viFind: Record<keyof typeof enFind, string> = {
   'find.estimateUnknown': 'Chưa biết giá của mô hình này.',
   'find.free': 'Không tốn phí.',
   'find.place.device': 'Bản ghi ở lại trên máy này.',
+  'find.place.linked': 'Bản ghi được gửi đến LM Studio, và LM Studio có thể chuyển sang máy bạn đã liên kết.',
   'find.place.network': 'Bản ghi được gửi đến một máy khác trong mạng của bạn.',
   'find.place.cloud': 'Bản ghi được gửi đến {provider}.',
   'find.nothingNew': 'Mọi bản ghi đã được đọc',

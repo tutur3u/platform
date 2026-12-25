@@ -132,8 +132,11 @@ export function projectRoutes(catalog: Catalog, trash: ProjectTrash, preferences
   }));
   return {
     rootProjectId: rootId,
-    /** Where the main address leads while the first project is deleted. */
-    startPath: () => catalog.firstDeleted() ? `/project/${chosen.opens()}` : undefined,
+    /** Where the main address leads while the first project is deleted. With no other one that opens it stays there, where the first one can be restored. */
+    startPath: () => {
+      const opens = catalog.firstDeleted() ? chosen.opens() : rootId;
+      return opens === rootId ? undefined : `/project/${opens}`;
+    },
     firstDeleted: () => Boolean(catalog.firstDeleted()),
     keepFirst,
     routes: [...choices, ...directory, ...history, ...routes],

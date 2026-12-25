@@ -3,7 +3,7 @@ import { chat, type ChatMiddleware } from '@tanstack/ai';
 import { openaiCompatible } from '@tanstack/ai-openai/compatible';
 import { z } from 'zod';
 import type { Store } from '../db/store';
-import { LumenError } from '../errors';
+import { LumenError, NOT_HERE } from '../errors';
 import type { ReportUsage } from '../generate/ai-logging';
 import { RecordExtractor } from '../generate/record-extractor';
 import { type GenerateInput, type Generator, type StreamRecords, type TextInput } from '../generate/types';
@@ -11,13 +11,14 @@ import type { Logger } from '../logs/logger';
 import type { Fetch } from '../net/pinned-fetch';
 import { findInstalledModel, isLeftOut, isSafeLocalModelId } from '../local-ai/catalog';
 import { kindFromName, type ModelFacts, ollamaFacts } from '../local-ai/model-facts';
-import { LmStudio } from '../local-ai/lm-studio';
+import { findModel, LmStudio } from '../local-ai/lm-studio';
 import { defaultReasoning } from '../local-ai/model-options';
 import { loadPart, modelSettings, requestOptions } from '../local-ai/model-settings';
 import type { MemoryGuard } from '../local-ai/memory-guard';
 import { checkRunsHere, KEEP_LOADED, ollamaRemote, runsElsewhere } from '../local-ai/ollama-context';
 import { OllamaRun } from '../local-ai/ollama-run';
 import { runRoom, testedRun } from '../local-ai/run-defaults';
+import { type BeforeSending, RunsHere } from '../local-ai/runs-here';
 import { checkReply } from './json-reply';
 import { completionText, readCompletion, unstreamedChat } from './local-nonstream';
 import { toLocalError } from './local-errors';
@@ -276,7 +277,7 @@ const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$/;
  * instead, which is validated and, once, sent back with what was wrong to be repaired.
  */
 export function localGenerator(provider: LocalProvider, store: Store, baseFetch?: Fetch, logger?: Logger, studio = new LmStudio(baseFetch), guard?: MemoryGuard,
-  ollama = new OllamaRun(baseFetch, guard)): Generator {
+  ollama = new OllamaRun(baseFetch, guard), proof = new RunsHere(() => store.staysHere, undefined, baseFetch)): Generator {
   const retry = (model: string, reason: string) => logger?.log('info', 'ai', 'retry', 'Retried a local model request', {
     provider: provider.id, model, reason,
   });
@@ -294,16 +295,27 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
    */
   function beforeEachTry<T extends { still?: () => void }>(input: T, baseURL = localBaseURL(store, provider)) {
     let left = false;
+    /** A proof still comes before the request, and `last` after that. */
+    let waits = false;
     /** Before the model is loaded, which sends no words of the person. */
     const here = () => {
       if (localBaseURL(store, provider) !== baseURL) throw new LumenError(left ? 'reply_stopped' : 'suggest_model_changed', 409);
     };
-    const still = () => {
+    const last = () => {
+      waits = false;
       here();
       try { input.still?.(); } catch (error) { throw left ? new LumenError('reply_stopped', 409) : error; }
       left = true;
     };
-    return { ...input, baseURL, here, still };
+    /** Whoever asks may note with its own check that the words are out, so that one is asked only once nothing else can hold them back. */
+    const still = () => {
+      if (proof.needed) { here(); waits = true; } else last();
+    };
+    /** The project was allowed to use the cloud after `still`, so no proof comes any more. */
+    const unproven = () => { if (waits) last(); };
+    /** A project can be told to stay here, or a link be turned on, between two tries. The first one has left then. */
+    const refused = (error: unknown) => left && error instanceof LumenError && (NOT_HERE.has(error.code) || error.code === 'project_stays_here') ? new LumenError('reply_stopped', 409) : error;
+    return { ...input, baseURL, here, still, last, unproven, refused };
   }
   type Checked<T extends { still?: () => void }> = ReturnType<typeof beforeEachTry<T>>;
 
@@ -311,19 +323,24 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
   /** What each model is asked for when the person chose no reasoning level, read when it is loaded. */
   const usual = new Map<string, string | undefined>();
   const optionsOf = (model: string, answer: boolean) => requestOptions({ reasoning: usual.get(model), ...settingsOf(model) }, provider.id, answer);
-  /** Loads the model when needed and gives the name and the way to ask for it. `still` is asked again where that way takes a second try. */
-  async function loaded(baseURL: string, model: string, signal: AbortSignal, still?: () => void): Promise<{ name: string; context?: number; bytes?: number; send?: Fetch }> {
+  /** Loads the model when needed and gives the name and the way to ask for it. `checks` are asked again where that way takes a second try. */
+  async function loaded(baseURL: string, model: string, signal: AbortSignal, checks?: BeforeSending & { still: () => void }): Promise<{ name: string; context?: number; bytes?: number; send?: Fetch }> {
+    const base = proof.through(provider.id, model, baseFetch, checks);
+    // Asked before a model is loaded, which can take minutes, and again right before each request.
+    if (proof.needed && (provider.id !== 'lmstudio' || !findModel(await studio.models(baseURL, signal) ?? [], model)?.loaded.length)) {
+      await proof.prove(provider.id, new URL(baseURL).origin, model, signal).catch((error) => { throw checks?.refused?.(error) ?? error; });
+    }
     if (provider.id !== 'lmstudio') {
-      if (provider.id === 'ollama') await checkRunsHere(baseURL, model, signal, baseFetch);
+      if (provider.id === 'ollama' && !proof.needed) await checkRunsHere(baseURL, model, signal, baseFetch);
       const context = await ollama.ready(baseURL, model, loadPart(settingsOf(model)), signal);
       usual.set(model, testedRun(model)?.reasoning);
-      return { name: model, context, send: ollamaChat(context, baseFetch, ollama.owns(baseURL, model, context) ? KEEP_LOADED : undefined, still) };
+      return { name: model, context, send: ollamaChat(context, base, ollama.owns(baseURL, model, context) ? KEEP_LOADED : undefined, checks?.still) };
     }
     const found = await studio.ready(baseURL, model, loadPart(settingsOf(model)), signal);
     usual.set(model, found && (testedRun(found.key)?.reasoning ?? defaultReasoning(found.key, found.reasoning)));
-    if (!found) return { name: model, send: baseFetch };
+    if (!found) return { name: model, send: base };
     const instance = found.loaded.find((item) => item.id === model) ?? found.loaded[0];
-    return { name: instance?.id ?? found.key, context: instance?.context, bytes: found.sizeBytes, send: baseFetch };
+    return { name: instance?.id ?? found.key, context: instance?.context, bytes: found.sizeBytes, send: base };
   }
   const failure = (error: unknown, signal: AbortSignal, reply?: LocalReply) =>
     signal.aborted ? new LumenError('provider_timeout', 504) : toLocalError(error, reply?.cause, reply?.answered);
@@ -422,7 +439,7 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
     const system = instructions(input.locale);
     const prompt = recordsPrompt(input);
     const reply: LocalReply = {};
-    const { name, send } = await loaded(baseURL, input.model, input.signal, input.still).catch((error) => { input.here(); throw failure(error, input.signal); });
+    const { name, send } = await loaded(baseURL, input.model, input.signal, input).catch((error) => { input.here(); throw failure(error, input.signal); });
     input.still();
     const fetchOverride = whole ? unstreamedChat(send) : send;
     try {
@@ -471,7 +488,7 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
     const messages: TextInput['messages'] = [{ role: 'user', content: `${recordsPrompt(input)}\n\n${format}` }];
     const extractor = new RecordExtractor();
     const reply: LocalReply = {};
-    const { name, send } = await loaded(baseURL, input.model, input.signal, input.still).catch((error) => { input.here(); throw failure(error, input.signal); });
+    const { name, send } = await loaded(baseURL, input.model, input.signal, input).catch((error) => { input.here(); throw failure(error, input.signal); });
     input.still();
     const abortController = new AbortController();
     const onAbort = () => abortController.abort(input.signal.reason);
@@ -564,7 +581,7 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
         const input = beforeEachTry(request, baseURL);
         try {
           input.here();
-          const { name, send } = await loaded(baseURL, model, input.signal, input.still).catch((error) => { input.here(); throw error; });
+          const { name, send } = await loaded(baseURL, model, input.signal, input).catch((error) => { input.here(); throw error; });
           return input.onDelta ? await streamText(baseURL, input, model, name, send) : await complete(baseURL, input, model, name, send);
         } catch (error) {
           throw failure(error, input.signal);
@@ -591,5 +608,5 @@ export function localGenerator(provider: LocalProvider, store: Store, baseFetch?
   };
 }
 
-export const localGenerators = (store: Store, baseFetch?: Fetch, logger?: Logger, studio?: LmStudio, guard?: MemoryGuard, ollama?: OllamaRun) =>
-  LOCAL_PROVIDERS.map((provider) => localGenerator(provider, store, baseFetch, logger, studio, guard, ollama));
+export const localGenerators = (store: Store, baseFetch?: Fetch, logger?: Logger, studio?: LmStudio, guard?: MemoryGuard, ollama?: OllamaRun, proof?: RunsHere) =>
+  LOCAL_PROVIDERS.map((provider) => localGenerator(provider, store, baseFetch, logger, studio, guard, ollama, proof));

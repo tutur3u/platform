@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { openSync } from 'node:fs';
+import { DATABASE_MISSING_EXIT } from '../db/missing';
 
 /** The command with which the Mac app starts its own executable. It is not for people, so the help leaves it out. */
 export const GUARD_COMMAND = 'desktop-guardian';
@@ -37,8 +38,8 @@ export function guardService([port = '0', keychain, log]: string[]) {
   process.stdout.on('error', stop);
   service.once('spawn', () => process.stdout.write(`${service.pid}\n`));
   service.once('error', () => process.exit(1));
-  service.once('exit', () => {
+  service.once('exit', (code) => {
     group('SIGKILL');
-    process.exit(closing ? 0 : 1);
+    process.exit(closing ? 0 : code === DATABASE_MISSING_EXIT ? code : 1);
   });
 }

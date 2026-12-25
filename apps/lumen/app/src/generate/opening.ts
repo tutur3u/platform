@@ -1,4 +1,4 @@
-import { LumenError } from '../errors';
+import { LumenError, stoppedHere } from '../errors';
 import type { Logger } from '../logs/logger';
 import { replyTokens } from '../llm/reply-room';
 import { redactStoredText } from '../secrets/redact';
@@ -204,7 +204,12 @@ export function beginOpening({ answer, generator, model, question, locale, signa
       signal.throwIfAborted();
     },
     /** The question may be out with it already. Then what holds the answer back came halfway, and must not say that nothing was sent. */
-    halfway: (error: unknown) => left && error instanceof LumenError && stoppedBeforeSending(error.code) ? new LumenError('reply_stopped', 409) : error,
+    halfway: (error: unknown) => {
+      if (!left || !(error instanceof LumenError)) return error;
+      // It was with a model on another computer, and the project was told to stay on this one since.
+      if (error.code === 'project_stays_here') return stoppedHere();
+      return stoppedBeforeSending(error.code) ? new LumenError('reply_stopped', 409) : error;
+    },
     /** The first words of the answer are there. */
     answering: close,
     /** Ends what still runs and gives what it cost, once that is known. */

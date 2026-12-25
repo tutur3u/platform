@@ -6,10 +6,11 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } f
 import { Progress } from '@tuturuuu/ui/progress';
 import { toast } from '@tuturuuu/ui/sonner';
 import { Switch } from '@tuturuuu/ui/switch';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { RETENTION_CHOICES, type RetentionCategory, type RetentionChoice, type RetentionPreview, type RetentionRow } from '../../insights/retention-types';
 import { api } from '../api';
-import { downloadArchive } from '../lib/download-archive';
+import { readArchive } from '../lib/download-archive';
+import { useExport } from '../lib/use-export';
 import { useI18n } from '../i18n';
 import { ExportPreview, type JsonExport } from './export-preview';
 import { filesize } from './local-job-progress';
@@ -29,7 +30,17 @@ export function RetentionSettings({ open: asked }: { open: boolean }) {
   const { t, language, errorMessage } = useI18n();
   const dates = useDates();
   const [plan, setPlan] = useState<RetentionPreview>();
-  const [file, setFile] = useState<JsonExport>();
+  const [file, setFile] = useState<JsonExport & { answer: (chosen?: Blob) => void }>();
+  const copy = useExport('before-deleting');
+  // Leaving the settings closes an open preview, which is no export. Otherwise the deletion would wait for an answer that never comes.
+  const preview = useRef<{ here: boolean; answer?: (chosen?: Blob) => void }>({ here: false });
+  useEffect(() => {
+    const now = preview.current;
+    now.here = true;
+    return () => { now.here = false; now.answer?.(); };
+  }, []);
+  /** What the person has read here is not said about the next plan. An export that ends while this is closed is told when it opens again. */
+  const close = () => { copy.forget(); setPlan(undefined); };
   const client = useQueryClient();
   const settings = useQuery({ queryKey: KEY, queryFn: () => api<RetentionRow[]>('/api/retention') });
   const [open, setOpen] = useState(asked);
@@ -45,11 +56,26 @@ export function RetentionSettings({ open: asked }: { open: boolean }) {
     onSuccess: setPlan,
     onError: (error) => toast.error(errorMessage(error)),
   });
+  /** The export of what a plan would delete. It lasts until the file is in its place, or the person has closed the preview. */
+  const exportFirst = ({ token, category }: RetentionPreview) => {
+    const base = `/api/retention/${token}`;
+    if (category === 'media') return copy.run('lumen-retention-media.tar', () => readArchive(`${base}/media`));
+    const fileName = `lumen-retention-${category}.json`;
+    copy.run(fileName, async () => {
+      const content = JSON.stringify(await api(`${base}/export`), null, 2);
+      if (!preview.current.here) return undefined;
+      return new Promise((resolve) => {
+        const answer = (chosen?: Blob) => { preview.current.answer = undefined; setFile(undefined); resolve(chosen); };
+        preview.current.answer = answer;
+        setFile({ fileName, content, answer });
+      });
+    });
+  };
   const apply = useMutation({
     mutationFn: (token: string) => api<{ removed: number; settings: RetentionRow[] }>(`/api/retention/${token}/confirm`, { method: 'POST', body: { confirm: true } }),
     onSuccess: (value) => {
       update(value.settings);
-      setPlan(undefined);
+      close();
       toast.success(t('retention.removed', { n: value.removed }));
       void client.invalidateQueries({ queryKey: ['insights'] });
       void client.invalidateQueries({ queryKey: ['logs'] });
@@ -103,7 +129,7 @@ export function RetentionSettings({ open: asked }: { open: boolean }) {
         <Button variant="outline" size="sm" disabled={compact.isPending} onClick={() => compact.mutate()}>{t('retention.compactAction')}</Button>
       </Setting>
       {settings.error && <p className="p-4 text-destructive text-sm md:px-5" role="alert">{errorMessage(settings.error)}</p>}
-      <Dialog open={Boolean(plan)} onOpenChange={(open) => !open && setPlan(undefined)}>
+      <Dialog open={Boolean(plan)} onOpenChange={(open) => !open && close()}>
         <DialogContent data-asks="">
           <DialogTitle>{t('retention.confirm')}</DialogTitle>
           <DialogDescription>{plan && t('retention.preview', {
@@ -120,24 +146,17 @@ export function RetentionSettings({ open: asked }: { open: boolean }) {
               * (plan.keep === 'forever' ? 12 : plan.keep / 30), language) })}
           </p>}
           <UndoEnds count={plan?.undo} />
+          <p role="status" className="text-sm empty:hidden">{copy.words}</p>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setPlan(undefined)}>{t('app.cancel')}</Button>
-            {plan && plan.remove > 0 && <Button variant="outline" onClick={() => {
-              const base = `/api/retention/${plan.token}`;
-              const download = plan.category === 'media'
-                ? downloadArchive(`${base}/media`, 'lumen-retention-media.tar')
-                : api(`${base}/export`).then((value) => setFile({
-                  fileName: `lumen-retention-${plan.category}.json`, content: JSON.stringify(value, null, 2),
-                }));
-              void download.catch((error) => toast.error(errorMessage(error)));
-            }}><Download />{t('retention.exportFirst')}</Button>}
-            <Button variant={plan?.remove ? 'destructive' : 'default'} disabled={!plan || apply.isPending} onClick={() => plan && apply.mutate(plan.token)}>
+            <Button variant="outline" onClick={close}>{t('app.cancel')}</Button>
+            {plan && plan.remove > 0 && <Button variant="outline" disabled={copy.busy} onClick={() => exportFirst(plan)}><Download />{t('retention.exportFirst')}</Button>}
+            <Button variant={plan?.remove ? 'destructive' : 'default'} disabled={!plan || apply.isPending || copy.busy} onClick={() => plan && apply.mutate(plan.token)}>
               {t(plan?.remove ? 'retention.delete' : 'app.save')}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <ExportPreview file={file} close={() => setFile(undefined)} />
+      <ExportPreview file={file} close={() => file?.answer()} save={({ content }) => file?.answer(new Blob([content]))} />
     </SettingsSection>
   );
 }

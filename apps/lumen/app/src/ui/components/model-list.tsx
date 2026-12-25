@@ -64,7 +64,7 @@ export function ModelList({ providers, values }: { providers: LocalProvider[]; v
       )}
       {shownHere.length > 0 && (
         <section className="model-group" aria-labelledby="models-here">
-          <h4 id="models-here" className="model-group-name">{t('models.local')}</h4>
+          <h4 id="models-here" className="model-group-name">{t(shownHere.some(({ copies }) => copies.some(({ provider }) => provider.linked)) ? 'here.place.linked' : 'models.local')}</h4>
           <ul className="model-rows">{shownHere.map((item) => <HereRow key={item.key} item={item} />)}</ul>
         </section>
       )}

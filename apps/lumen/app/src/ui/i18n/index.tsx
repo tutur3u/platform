@@ -55,6 +55,7 @@ function createTranslator(language: Language) {
         'provider_rejected',
         'provider_error',
         'voice_refused',
+        'project_database_missing',
       ].includes(error.code);
       return detailed && error.detail ? `${base}: ${error.detail}` : base;
     },

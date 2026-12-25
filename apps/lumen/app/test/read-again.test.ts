@@ -15,6 +15,7 @@ import { LIBRARY } from '../src/mind/types';
 import { ReadAgain } from '../src/read-again/service';
 import type { AgainDone, AgainState } from '../src/read-again/types';
 import { dispatch } from '../src/server/router';
+import { answersWhenRead } from './answers-when-read';
 import { memoryKeychain, temporaryHome } from './helpers';
 import { datedWorkbook, says, wordFile, workbook } from './office-files';
 
@@ -372,6 +373,7 @@ test('a long file that gives a short text now is not rewritten by counting it', 
 test('another file in the place of one that was let in is not opened, also with the same size and time', async () => {
   const { app, folder, recordOf, older, connect, stored, again } = setup();
   const place = join(folder, 'passwords.xlsx');
+  cleanup.push(answersWhenRead());
   await connect({ 'passwords.xlsx': visit });
   const { id } = app.db.query('SELECT id FROM mind_sources').get() as { id: string };
   await app.mind.allow(id, 'passwords.xlsx', true);
@@ -386,7 +388,7 @@ test('another file in the place of one that was let in is not opened, also with 
   expect(names(await work.settled())).toEqual([[], [], []]);
   expect(await work.run([`${id}/passwords.xlsx`])).toMatchObject({ read: 0 });
   expect(stored()).toBe(before);
-});
+}, 60_000);
 
 test('a file whose name says that it may hold passwords is not opened', async () => {
   const { app, data, recordOf, older, connect, again } = setup();

@@ -2,7 +2,7 @@ import { preparingReader } from '../data/picture-run';
 import type { RelationshipStore } from '../db/relationships';
 import type { Store } from '../db/store';
 import type { EmbeddingService } from '../embeddings/service';
-import { LumenError } from '../errors';
+import { LumenError, NOT_HERE } from '../errors';
 import { CHATS_SINCE, FactReader } from '../facts/suggest';
 import type { DailyLimit } from '../generate/opening';
 import type { GenerationService } from '../generate/service';
@@ -609,7 +609,7 @@ export class Autopilot {
         signal.throwIfAborted();
         const code = error instanceof LumenError ? error.code : 'generation_failed';
         // These do not pass by themselves, so the status says it.
-        if (code === 'local_model_elsewhere' || code === 'local_model_left_out') this.aiError = code;
+        if (NOT_HERE.has(code) || code === 'local_model_left_out') this.aiError = code;
         if (code === 'local_model_elsewhere') this.elsewhere.add(named(target));
         // Nothing was sent: the model was busy or changed, or the saved key was not there to use. The status says so.
         if (UNSENT.has(code) || stoppedByKey(code)) {

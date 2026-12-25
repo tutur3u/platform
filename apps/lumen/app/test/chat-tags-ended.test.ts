@@ -231,7 +231,8 @@ describe('something that goes away on the way to the model', () => {
   test('says that a tagged record was changed, and not that it has no room', async () => {
     const own = garden();
     const asked = own.ask(own.open(), 'What about it?', () => { own.store.updateRecord(own.lantern, { title: 'Lantern workshop', body: 'Now with silk.' }); return 'A plan.'; }, { thinking: 'research', tags: [record(own.lantern)] });
-    await expect(asked).rejects.toThrow('chat_tag_changed');
+    // Its plan had left with the record, so the reason does not say that nothing was sent.
+    await expect(asked).rejects.toThrow('outline_sent_tag');
   });
 });
 

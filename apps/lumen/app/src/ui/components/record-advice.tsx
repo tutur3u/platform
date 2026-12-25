@@ -16,6 +16,7 @@ import { CostStopped } from './cost-stopped';
 import { DateText, useDates } from './date-text';
 import { ModelFailure } from './model-failure';
 import { ModelHere } from './model-here';
+import { useRuns } from './model-runs';
 import { Dated, GuidanceRow, Small } from './record-guidance-row';
 
 const ICONS: Record<Advice['kind'], typeof Sparkles> = {
@@ -72,8 +73,9 @@ export function SuggestButton({ ai, guidance }: { ai: AdviceState; guidance: Gui
   useEffect(() => setPicked(undefined), [at]);
   const model = picked ?? usual;
   const nameOf = useModelName(model, guidance.asking, ai.asked);
+  const runs = useRuns(model, guidance.asking, ai.asked);
   /** What a model does, and then where the records go. */
-  const says = (key: 'advice.hint' | 'advice.working', item: FinderModel) => `${t(key, { model: nameOf(item) })} ${t(`find.place.${item.place}`, { provider: item.label })}`;
+  const says = (key: 'advice.hint' | 'advice.working', item: FinderModel) => `${t(key, { model: nameOf(item) })} ${t(`find.place.${runs(item)}`, { provider: item.label })}`;
   const run = (item: FinderModel) => guidance.suggest(item, !same(item, usual));
   const reading = guidance.asking ?? (ai.working ? ai.asked ?? usual : null);
   if (reading) return (

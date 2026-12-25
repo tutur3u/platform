@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
-import { renameSync } from 'node:fs';
+import { renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { openApp } from '../src/app';
 import { dispatch } from '../src/server/router';
@@ -21,6 +21,9 @@ function open() {
     add: (name: string) => post<LocalProject>('workspaces', { name: `${name} space`, project: name }),
     remove: (id: string, name: string) => post(`workspaces/${id}/delete`, { name }),
     folder: (id: string) => join(data.home, 'projects', id),
+    note: (project: string) => dispatch(app.routes, new Request('http://localhost/api/collections/default-notes/records', { method: 'POST', headers: { 'content-type': 'application/json', 'x-lumen-project': project }, body: JSON.stringify({ data: { title: 'One' } }) })),
+    /** Its folder stays, and its database is gone at the next start. */
+    lose: (id: string) => { app.close(); for (const end of ['', '-wal', '-shm']) rmSync(join(data.home, 'projects', id, `lumen.db${end}`), { force: true }); app = openApp(data.home, options); },
     set: (key: string, value: string) => app.db.query("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)").run(`setting.projects.${key}`, value),
     reopen: () => { app.close(); app = openApp(data.home, options); },
   };
@@ -60,6 +63,35 @@ test('a chosen project that is deleted or lost does not stop Lumen from opening,
   expect([(await s.list()).opens, s.app().startPath()]).toEqual([garden.id, `/project/${garden.id}`]);
   renameSync(s.folder(garden.id), `${s.folder(garden.id)}-lost`);
   expect([(await s.list()).opens, s.app().startPath()]).toEqual([pond.id, `/project/${pond.id}`]);
+});
+
+test('a project that lost its database does not keep a person from the others, whether it was chosen or used last', async () => {
+  const s = open();
+  const { root } = await s.list();
+  const [garden, pond, unopened] = [await s.add('Garden'), await s.add('Pond'), await s.add('Unopened')];
+  for (const { id } of [pond, garden]) await s.note(id);
+  s.set('notes', JSON.stringify({ [garden.id]: { used: 3 }, [pond.id]: { used: 2 }, [root]: { used: 1 } }));
+  s.reopen();
+  const choose = async (project: string) => { await s.post('workspaces/start', { project }); return (await s.list()).opens; };
+  expect([await choose(garden.id), await choose('last')]).toEqual([garden.id, garden.id]);
+  s.lose(garden.id);
+  expect([await choose(garden.id), await choose('last')]).toEqual([root, pond.id]);
+  await expect(s.note(garden.id)).rejects.toThrow('project_database_missing');
+  // The choice stays, and the project is still in the list.
+  await choose(garden.id);
+  const list = await s.list();
+  expect([list.start, list.workspaces.flatMap(({ projects }) => projects.map(({ id }) => id)).includes(garden.id)]).toEqual([garden.id, true]);
+  // One that was made and never opened has no database yet, and still counts.
+  expect(await choose(unopened.id)).toBe(unopened.id);
+  // While the first project is deleted, its address leads to one that opens.
+  await choose(garden.id);
+  await s.remove(root, 'General');
+  expect([(await s.list()).opens, s.app().startPath()]).toEqual([pond.id, `/project/${pond.id}`]);
+  // With no other one that opens, it leads nowhere else, and never to itself. The first project stays marked as deleted and can be restored there.
+  await s.remove(unopened.id, 'Unopened');
+  s.lose(pond.id);
+  expect([(await s.list()).opens, s.app().startPath()]).toEqual([root, undefined]);
+  expect(s.app().db.query("SELECT 1 FROM meta WHERE key = 'setting.projects.first'").get()).not.toBeNull();
 });
 
 test('a workspace keeps its icon and color through a delete, and wrong or damaged ones show as none', async () => {

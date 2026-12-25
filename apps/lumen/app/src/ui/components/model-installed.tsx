@@ -80,7 +80,7 @@ function InstalledRow({ model, speed, busy, onSettings }: { model: InstalledMode
       title={model.title}
       badges={related ? model.roles.includes('embeddings') && <UsedBadge>{t('models.usedForRelated')}</UsedBadge>
         : model.roles.filter((role) => role !== 'embeddings').map((role) => <UsedBadge key={role}>{t(JOB_NAMES[role])}</UsedBadge>)}
-      facts={<ModelFacts name={model.title} model={model} loaded={loaded && <LoadedFact item={loaded} />} speed={speed} where={model.here ? 'here' : 'network'} host={new URL(model.provider.baseURL).host}>{model.tested && <TestedFacts tested={model.tested} />}</ModelFacts>}
+      facts={<ModelFacts name={model.title} model={model} loaded={loaded && <LoadedFact item={loaded} />} speed={speed} where={!model.here ? 'network' : model.provider.linked ? 'linked' : 'here'} host={new URL(model.provider.baseURL).host}>{model.tested && <TestedFacts tested={model.tested} />}</ModelFacts>}
       actions={(working) => <>
         {assign.warning}
         {/* With a length of their own, loading again would change nothing. */}
@@ -92,7 +92,7 @@ function InstalledRow({ model, speed, busy, onSettings }: { model: InstalledMode
         {!related && <IconButton icon={SlidersHorizontal} label={t('model.settingsFor', { model: model.title })} onClick={onSettings} />}
         <ModelDetails title={model.title} id={model.id} facts={[
           [t('models.for'), related ? t('models.canRelated') : [t('models.canGenerate'), t('models.canAsk'), ...(model.vision ? [t('models.canSee')] : [])].join(' ')],
-          [t('models.source'), `${model.provider.label} · ${model.here ? t('models.here') : new URL(model.provider.baseURL).host}`],
+          [t('models.source'), `${model.provider.label} · ${!model.here ? new URL(model.provider.baseURL).host : t(model.provider.linked ? 'here.place.linked' : 'models.here')}`],
           [t('models.build'), model.detail],
           [t('models.size'), model.sizeBytes ? filesize(model.sizeBytes, language) : undefined],
           [t('models.memory'), model.loaded ? t('models.inMemoryTip') : fit?.why],

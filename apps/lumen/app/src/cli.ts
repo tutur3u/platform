@@ -15,6 +15,7 @@ import { readDocument } from './data/document-child';
 import { READ_COMMAND } from './data/text-extract';
 import { logsCommand } from './cli-logs';
 import { runUpgrade } from './cli-upgrade-runtime';
+import { missingExit, missingWords, refuseMissing } from './db/missing';
 import { desktopCommand, skipAutoInstall } from './desktop/install';
 import { GUARD_COMMAND, guardService } from './desktop/guardian';
 import { desktopRuntime } from './desktop/runtime';
@@ -56,8 +57,9 @@ Data is stored in ~/.lumen (set LUMEN_HOME to change it).`;
 // An upgrade owns the data folder until migration and any rollback are done.
 async function withAppData<T>(home: string, action: (upgrading: boolean) => T | Promise<T>) {
   keychainMode();
-  if (isUpgradeChild(home)) return action(true);
-  return withInstanceLock(home, async () => action(false), true);
+  const enter = (upgrading: boolean) => { refuseMissing(home); return action(upgrading); };
+  if (isUpgradeChild(home)) return enter(true);
+  return withInstanceLock(home, async () => enter(false), true);
 }
 
 function setup(home: string, upgrading: boolean) {
@@ -251,10 +253,10 @@ async function main() {
 main().catch((error) => {
   const message =
     error instanceof LumenError
-      ? (error.detail ?? error.code)
+      ? (missingWords(error) ?? error.detail ?? error.code)
       : error instanceof Error
         ? `${error.name}: ${error.message}`
         : 'Unknown error';
   console.error(redactStoredText(message));
-  process.exit(1);
+  process.exit(missingExit(error));
 });

@@ -7,6 +7,7 @@ const {memoryOf} = require('./memory.cjs')
 const {guard} = require('./microphone.cjs')
 const {mayLeave,hurry,askOnLeave} = require('./leave.cjs')
 const {windowState} = require('./window.cjs')
+const {keepDownloads} = require('./downloads.cjs')
 
 // Before any window, page or helper process exists.
 if (app.isPackaged && switched(process.argv)) process.exit(1)
@@ -20,7 +21,7 @@ const root = privateDir(release ? join(app.getPath('appData'),'Lumen') : join(__
 app.setPath('userData',privateDir(join(root,'electron')))
 app.setPath('sessionData',privateDir(join(root,'cache')))
 app.commandLine.appendSwitch('disable-background-networking')
-let service,win,place,updates,closing=false,failed=false,shown=false,asking=false,loaded=false,off=0
+let service,win,place,updates,downloads,closing=false,failed=false,shown=false,asking=false,loaded=false,off=0
 // A copy that updates use is not for working in. It only opens the installed app.
 const astray=release && require('./release.cjs').astray?.()
 // Someone asked for Lumen while it could not open yet.
@@ -46,12 +47,16 @@ async function finish(status,update=false,sure=false) {
 async function stop(status,update=false,left=false) {
   if (closing) return
   closing=true
+  // A file whose place is chosen gets there first. A Mac that shuts down does not wait for long.
+  const saving=downloads?.leave(Date.now()-off<600000?5000:60000)
+  if (saving) await saving
   if (win && !win.isDestroyed()) {
     place.save(Boolean(update))
     win.destroy()
   }
   if (left && shown && !status) try {updates?.quit?.()} catch {}
   if (service && await service.stop()!==0) status=1
+  downloads?.clear()
   if (update===true) {
     // The window is already gone, so a restart that fails must not leave Lumen running without one.
     // The next start is then an ordinary one.
@@ -60,6 +65,10 @@ async function stop(status,update=false,left=false) {
   }
   else app.exit(status)
 }
+/** What the engine itself says when its database is lost (src/db/missing.ts), in the person's language. Opening Lumen again would not help then. */
+const lostData=vi=>vi
+  ?['Không tìm thấy cơ sở dữ liệu của Lumen, hoặc tệp trống','Chưa có gì được mở hay thay đổi. Nếu vẫn còn đúng tệp đó, hãy đưa tệp về chỗ cũ và để nguyên lumen.db-wal và lumen.db-shm. Nếu muốn dùng một bản cũ hơn, trong thư mục “backups” bên cạnh hay từ nơi khác, trước hết hãy chuyển lumen.db-wal và lumen.db-shm ra khỏi thư mục này nếu có. Đừng xóa chúng, vì chúng có thể chứa những lần lưu cuối. Sau đó hãy đặt bản cũ hơn vào đây với tên lumen.db. Nếu muốn bắt đầu lại từ đầu, trước hết hãy chuyển cả thư mục đi nơi khác.']
+  :['Lumen’s database is missing or empty','Nothing was opened or changed. If you still have the very same file, put it back and leave lumen.db-wal and lumen.db-shm where they are. To use any older copy, from the folder “backups” beside it or from anywhere else, first move lumen.db-wal and lumen.db-shm out of this folder if they are there. Don’t delete them, they can hold the last saves. Then put the older copy here and name it lumen.db. To begin anew on purpose, move the whole folder away first.']
 /** Says why Lumen is about to close. While an update tries a build, the updater explains instead. */
 async function fail(cause) {
   if (closing || failed) return
@@ -73,12 +82,15 @@ async function fail(cause) {
   try {
     if (release && !require('./release.cjs').updating?.()) {
       const vi=vietnamese()
-      const message=shown
+      // The engine ends with this number for that reason alone. Its end can come a moment after the first sign of trouble.
+      const missing=!shown && service && await Promise.race([service.closed,new Promise(done=>setTimeout(done,3000))])===74
+      const [reason,help]=missing?lostData(vi):[]
+      const message=reason ?? (shown
         ? (vi?'Lumen đã dừng đột ngột':'Lumen stopped unexpectedly')
-        : (vi?'Không mở được Lumen':'Lumen could not start')
+        : (vi?'Không mở được Lumen':'Lumen could not start'))
       // The window kept these to itself.
       const lost=!shown ? '' : vi?'Chữ đang gõ và tệp chưa gửi có thể đã mất. ':'Text and files that you had not sent yet may be lost. '
-      const detail=lost+(vi?'Dữ liệu của bạn vẫn ở nguyên chỗ cũ. Hãy mở lại Lumen. Nếu vẫn lỗi, chi tiết nằm ở:\n':'Your data is still in place. Open Lumen again. If this keeps happening, the details are in:\n')+log
+      const detail=missing ? `${join(root,'data','lumen.db')}\n\n${help}` : lost+(vi?'Dữ liệu của bạn vẫn ở nguyên chỗ cũ. Hãy mở lại Lumen. Nếu vẫn lỗi, chi tiết nằm ở:\n':'Your data is still in place. Open Lumen again. If this keeps happening, the details are in:\n')+log
       await dialog.showMessageBox({type:'error',message,detail,buttons:[vi?'Đóng':'Close']})
     }
   } catch {} finally {await stop(1)}
@@ -119,7 +131,13 @@ async function boot() {
   const ses=session.fromPartition('persist:nightly',{cache:false})
   ses.setPermissionRequestHandler((_wc,_name,cb)=>cb(false))
   ses.setPermissionCheckHandler(()=>false)
-  ses.on('will-download',(e,item)=>{if(!exported(item.getURL(),origin)) e.preventDefault()})
+  downloads=keepDownloads({folder:join(root,'downloads'),win:()=>win,dialog,vi:vietnamese,asking:()=>asking,closing:()=>closing,
+    // The page says "exported" only once the file is in its place.
+    told:(url,state)=>{if(win && !win.isDestroyed()) win.webContents.send('lumen:downloaded',url,state)}})
+  ses.on('will-download',(e,item)=>{
+    if(!exported(item.getURL(),origin)) return e.preventDefault()
+    downloads.take(e,item)
+  })
   ses.webRequest.onBeforeRequest((details,cb)=>cb({cancel:!allowed(details.url,origin) && !exported(details.url,origin)}))
   const main=screen.getPrimaryDisplay()
   place=windowState(join(root,'window.json'),[main,...screen.getAllDisplays().filter(({id})=>id!==main.id)].map(({workArea})=>workArea),{

@@ -44,7 +44,7 @@ function KeptRow({ job, provider, model }: { job: KeptJob; provider: string; mod
       <div className="model-job-name"><Fact icon={ICONS[job]} tip={t(`here.jobHint.${job}`)} /><span className="min-w-0">{what}</span></div>
       <div className="model-job-model model-row-name">
         <span className="inline-flex min-w-0 items-center gap-2"><ProviderMark provider={provider} /><span className="min-w-0 [overflow-wrap:anywhere]" title={kept?.model ?? model}>{nameOf(kept ?? { provider, model })}</span></span>
-        {kept && <ModelPlace place={kept.place} />}
+        {kept && <ModelPlace provider={kept.provider} place={kept.place} />}
         {!ready && <Fact icon={CircleAlert} tone="warning" text={t('models.notReady')} tip={kept ? t(kept.place === 'cloud' ? 'models.notReadyCloud' : 'models.notReadyLocal', { name: kept.label }) : t('models.notReady')} />}
       </div>
       <div className="model-row-actions">

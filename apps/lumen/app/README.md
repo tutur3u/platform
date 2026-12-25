@@ -201,6 +201,10 @@ address you set there, and only to this computer or a private network address
 equivalents). Models that cannot follow a JSON schema are asked for plain JSON,
 which Lumen checks and, once, asks the model to fix.
 
+LM Studio can be linked with your other computers through LM Link. Requests to
+`localhost` can then be answered by one of them, and Lumen says so beside the model. A
+project that **Stays on this Mac** refuses LM Studio until LM Link is off.
+
 ### Local embeddings
 
 In **Settings > Models > Find related records**, choose Ollama or LM Studio as the
@@ -599,7 +603,14 @@ Models, limits, the monthly alert and keys are chosen once and count in every
 project, also in new ones. Each of these settings has a switch between **Uses your default**
 and **Only for this project**. Before a cloud model reads a new project in the background
 for the first time, one line names it, with a way to change or stop it. A project that
-**Stays on this Mac** uses only models on this computer. Programs you connected through
+**Stays on this Mac** uses Lumen's own models, and Ollama or LM Studio only when they show,
+right before each request, that the model runs on this computer. Ollama has to know the
+model and name no other computer. LM Studio has to say through its `lms` command that LM
+Link is off, because a linked computer could do the work otherwise. Without a clear answer
+nothing is sent, and other model servers, such as llama.cpp or vLLM, are refused in such a
+project. With a proxy in the environment, such a project also needs Bun 1.4.3 or newer,
+because an older one uses the proxy for this computer too. Lumen can't detect a tunnel,
+or a server that passes requests on, behind a local address. Programs you connected through
 [MCP](docs/mcp.md) are refused there unless you allow them in **Settings → Models**. Adding a
 web page by its address still contacts that site.
 

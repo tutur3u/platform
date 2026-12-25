@@ -364,9 +364,9 @@ export class ChatSession {
           : (rest && !back) || lost ? now : recoverStaleSend(now, back, left && back ? { ...failed, question: back.text, tags: back.tags } : failed),
       });
       // Ask was changed elsewhere, so this page shows the old model until it reads the settings again.
-      if (caught instanceof ApiError && ['suggest_no_model', 'suggest_model_changed', 'answer_turned_off', 'reply_stopped', 'stays_here_stopped'].includes(caught.code)) void client.invalidateQueries({ queryKey: settingsQuery.queryKey });
+      if (caught instanceof ApiError && ['suggest_no_model', 'suggest_model_changed', 'answer_turned_off', 'reply_stopped', 'stays_here_stopped', 'outline_sent'].includes(caught.code)) void client.invalidateQueries({ queryKey: settingsQuery.queryKey });
       // Something tagged is not what this page knew. It is read again, so that the box says which one it is.
-      if (caught instanceof ApiError && caught.code.startsWith('chat_tag_')) for (const key of [['record'], ['collections'], ['chats']]) void client.invalidateQueries({ queryKey: key });
+      if (caught instanceof ApiError && (caught.code.startsWith('chat_tag_') || caught.code === 'outline_sent_tag')) for (const key of [['record'], ['collections'], ['chats']]) void client.invalidateQueries({ queryKey: key });
       if (stale) for (const key of [['studio', 'chat', this.id], ['chats'], queryKey, ['usage']]) void client.invalidateQueries({ queryKey: key });
       this.release(controller);
       // The person who stopped it has seen how it ended.

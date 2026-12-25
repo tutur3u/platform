@@ -1,5 +1,6 @@
 import { LumenError } from '../errors';
 import { localErrorCode } from '../llm/local-errors';
+import { type LinkState, readLink } from './runs-here';
 import { DEFAULT_KEEP_MINUTES, type LoadSettings } from './model-options';
 
 export interface MemoryEstimate {
@@ -85,6 +86,12 @@ export class LmsCommand implements LmStudioCommand {
   async estimate(model: string, settings: LoadSettings, signal: AbortSignal) {
     const { code, text } = await this.run([...options(model, settings), '--estimate-only'], signal);
     return code === 0 ? parseEstimate(text) : undefined;
+  }
+
+  /** Whether another computer can do the work of the server at this port. With a port the command does not start LM Studio. */
+  async link(port: string, signal: AbortSignal): Promise<LinkState> {
+    const { code, text } = await this.run(['link', 'status', '--json', '--port', port], signal);
+    return code === 0 ? readLink(text) : 'unknown';
   }
 
   async runtimes(signal: AbortSignal) {

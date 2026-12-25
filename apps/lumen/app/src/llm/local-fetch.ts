@@ -1,5 +1,6 @@
-import { isStoppedHere, LumenError } from '../errors';
+import { isStoppedHere, LumenError, NotSent } from '../errors';
 import { type Fetch, secureInit } from '../net/pinned-fetch';
+import { isLoopbackBaseURL } from '../local-ai/catalog';
 import { failedResponseCode } from './local-errors';
 
 /** What the server did with a request, for telling a person what to do next. */
@@ -13,11 +14,13 @@ export interface LocalReply {
 /**
  * A `fetch` that only reaches the configured local server: the same origin, under the
  * base URL's path or Ollama's own `/api/` routes. No redirects are followed, and of a
- * failed response only the status is kept, and in `reply` the kind of failure.
+ * failed response only the status is kept, and in `reply` the kind of failure. A server on this computer is asked
+ * directly: a proxy that the environment names could be another computer.
  */
 export function localFetch(baseURL: string, base: Fetch = fetch, reply?: LocalReply): Fetch {
   const root = new URL(baseURL);
   const prefix = root.pathname.replace(/\/+$/, '');
+  const way = isLoopbackBaseURL(baseURL) ? { proxy: false as const } : {};
   return async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input);
     const allowedPath = url.pathname === prefix || url.pathname.startsWith(`${prefix}/`) || url.pathname.startsWith('/api/');
@@ -26,9 +29,13 @@ export function localFetch(baseURL: string, base: Fetch = fetch, reply?: LocalRe
     }
     let response: Response;
     try {
-      response = await base(input, secureInit(init));
+      response = await base(input, { ...secureInit(init), ...way });
     } catch (error) {
       if (isStoppedHere(error)) throw error;
+      if (error instanceof NotSent) {
+        if (reply) reply.cause = error.code;
+        throw error;
+      }
       // Lumen itself let no further try out. The library that asked would only say that the connection failed.
       if (reply && error instanceof LumenError && (error.code === 'reply_stopped' || error.code === 'web_ours')) reply.cause = error.code;
       const failure = new Error('Network request failed');

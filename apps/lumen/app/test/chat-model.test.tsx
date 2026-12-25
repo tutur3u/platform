@@ -202,7 +202,7 @@ test('a new chat checks the choice for Ask again when a question is sent', async
 
 test('a question refused before anything went out is not called sent', async () => {
   values = ask('openai', 'cloud-model');
-  for (const [code, title] of [['suggest_no_model', 'Not sent'], ['key_denied', 'Not sent'], ['provider_error', 'Sent, but no reply']] as const) {
+  for (const [code, title] of [['suggest_no_model', 'Not sent'], ['key_denied', 'Not sent'], ['outline_sent', 'Sent, but no reply'], ['provider_error', 'Sent, but no reply']] as const) {
     reply = () => new Response(`${JSON.stringify({ type: 'error', code })}\n`);
     const view = await open(chat(`refused-${code}`, 'openai', 'cloud-model'));
     await eventually(() => view.ready() || view.model() === 'cloud-model');

@@ -3,6 +3,7 @@ export const enHere = {
   'here.button': 'Model: {name}, {place}. Change',
   'here.choose': 'Choose a model',
   'here.place.device': 'On this computer',
+  'here.place.linked': 'This or a linked computer',
   'here.place.network': 'On your network',
   'here.place.cloud': 'Cloud',
   'here.search': 'Find a model',

@@ -29,7 +29,8 @@ function useStepWords(steps: readonly StepDone[] = []) {
   };
   return {
     name: (step: StepDone) => name(step),
-    where: ({ place, provider }: StepDone) => place === 'cloud' ? MODEL_SOURCES.find(({ id }) => id === provider)?.label ?? provider : t(`here.place.${place}`),
+    // Nobody noted whether LM Studio was linked with another computer then, so only its name is said.
+    where: ({ place, provider }: StepDone) => place === 'cloud' || (place === 'device' && provider === 'lmstudio') ? MODEL_SOURCES.find(({ id }) => id === provider)?.label ?? provider : t(`here.place.${place}`),
     numbers: (step: StepDone) => {
       const { counts } = step;
       if (!counts) return t('did.onlyModel');

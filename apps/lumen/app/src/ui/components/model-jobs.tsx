@@ -73,10 +73,11 @@ function JobRow({ job, icon: Icon, name, hint, children, actions }: { job: 'gene
 }
 
 /** Where the model lives. One in Ollama never shows up in LM Studio, so a local one names its engine. */
-function Place({ provider, baseURL }: { provider: ProviderInfo; baseURL?: string }) {
+function Place({ provider, baseURL, linked }: { provider: ProviderInfo; baseURL?: string; linked?: boolean }) {
   const { t } = useI18n();
   if (!provider.local) return <Fact icon={Cloud} text={t('models.cloudWord')} tip={t('models.cloudState', { name: provider.label })} />;
   if (baseURL && !isLoopbackBaseURL(baseURL)) return <Fact icon={Network} text={t('models.networkWord')} tip={t('models.networkState', { host: new URL(baseURL).host })} />;
+  if (linked) return <Fact icon={Network} text={t('models.linkedWord', { name: provider.label })} tip={t('models.linkedState')} />;
   return <Fact icon={Laptop} text={t('models.inEngine', { name: provider.label })} tip={t('models.hereState')} />;
 }
 
@@ -167,7 +168,7 @@ function WritingJob({ job, values, choosing = false }: { job: 'generate' | 'ask'
         </>}>
         {saved ? <>
           <span className="inline-flex min-w-0 items-center gap-2"><ProviderMark provider={saved.id} /><span className="min-w-0 [overflow-wrap:anywhere]" title={model}>{model ? title : t('models.choose')}</span></span>
-          <Place provider={saved} baseURL={local?.baseURL} />
+          <Place provider={saved} baseURL={local?.baseURL} linked={local?.linked} />
           {loaded && <LoadedFact item={loaded} />}
           {tested && test.isPending ? <State ok text={t('models.testing')} />
             : tested && test.error ? <State ok={false} text={errorMessage(test.error)} />
@@ -239,7 +240,7 @@ function RelatedJob({ values }: { values: SettingValues }) {
         {on ? <>
           <span className="inline-flex min-w-0 items-center gap-2"><ProviderMark provider={savedId} />
             <span className="min-w-0 [overflow-wrap:anywhere]" title={model}>{model ? savedId === BUILTIN ? GEMMA.name : cloudModel(savedId, model)?.name ?? modelTitle(model, local?.models.find((item) => sameModel(model, item.id))) : t('models.choose')}</span></span>
-          {saved ? <Place provider={saved} baseURL={local?.baseURL} /> : <Fact icon={Laptop} text={t('models.inEngine', { name: 'Lumen' })} tip={t('models.hereState')} />}
+          {saved ? <Place provider={saved} baseURL={local?.baseURL} linked={local?.linked} /> : <Fact icon={Laptop} text={t('models.inEngine', { name: 'Lumen' })} tip={t('models.hereState')} />}
           {loaded && <LoadedFact item={loaded} />}
           {data && <IndexState status={data} />}
           {(savedId === 'ollama' || savedId === 'lmstudio') && data?.reason === 'embeddings_unavailable' && local && local.state !== 'running' && isLoopbackBaseURL(local.baseURL)

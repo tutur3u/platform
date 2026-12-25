@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { LINKED_BY_DEFAULT } from '../../chat/scope-links';
 import type { ChatThread } from '../../chat/types';
 import { useModelPlace } from '../components/chat-model';
+import { useRuns } from '../components/model-runs';
 import { useI18n } from '../i18n';
 import { mindStatusQuery } from '../mind-api';
 import type { ProviderInfo } from '../types';
@@ -14,8 +15,10 @@ export function useLinkedText({ scope, linked }: Pick<ChatThread, 'scope' | 'lin
   const { t } = useI18n();
   const profile = useQuery(mindStatusQuery).data?.profileGoesAlong;
   const { place } = useModelPlace(provider, model);
-  // Another computer in the network gets them too.
-  const sent = provider && place && place !== 'device' ? ` ${t('ask.scopeSent', { provider: provider.label })}` : '';
+  const answers = provider && place ? { provider: provider.id, place } : undefined;
+  const runs = useRuns(answers);
+  // Another computer in the network, or one linked with LM Studio, gets them too.
+  const sent = provider && answers && runs(answers) !== 'device' ? ` ${t('ask.scopeSent', { provider: provider.label })}` : '';
   const limited = scope.kind === 'collections';
   const included = limited && linked === true;
   return {

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { afterEach, beforeEach, expect, setDefaultTimeout, test } from 'bun:test';
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { openApp } from '../src/app';
@@ -11,14 +11,18 @@ import type { Progress } from '../src/mind/sources';
 import { dispatch } from '../src/server/router';
 import { workDetails } from '../src/work/details';
 import type { Work } from '../src/work/types';
+import { answersWhenRead } from './answers-when-read';
 import { memoryKeychain, temporaryHome } from './helpers';
 import { zip } from './office-files';
+
+setDefaultTimeout(60_000);
 
 let data: ReturnType<typeof temporaryHome>;
 let files: ReturnType<typeof temporaryHome>;
 let app: ReturnType<typeof openApp>;
-beforeEach(() => { data = temporaryHome(); files = temporaryHome(); app = openApp(data.home, { keychain: memoryKeychain(), logsPath: ':memory:' }); });
-afterEach(() => { app.close(); data.cleanup(); files.cleanup(); });
+let answers: () => void;
+beforeEach(() => { answers = answersWhenRead(); data = temporaryHome(); files = temporaryHome(); app = openApp(data.home, { keychain: memoryKeychain(), logsPath: ':memory:' }); });
+afterEach(() => { answers(); app.close(); data.cleanup(); files.cleanup(); });
 
 const call = <T>(method: string, path: string, body?: unknown) => dispatch(app.routes, new Request(`http://localhost${path}`, {
   method, ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),

@@ -9,6 +9,17 @@ export interface Version { version: string; en: string; vi: string; notes: Note[
 /** What each version brought, the newest first. */
 export const VERSIONS: readonly Version[] = [
   {
+    version: '0.7.1',
+    en: 'Saving files is more reliable',
+    vi: 'Lưu tệp đáng tin cậy hơn',
+    notes: [
+      { en: 'The Mac app saves exports and archives more reliably.',
+        vi: 'Ứng dụng Mac lưu tệp xuất và tệp lưu trữ đáng tin cậy hơn.' },
+      { en: 'If you saved a TAR file with the Mac app before, check whether it\'s empty.',
+        vi: 'Nếu trước đây bạn đã lưu tệp TAR bằng ứng dụng Mac, hãy kiểm tra xem tệp đó có trống không.' },
+    ],
+  },
+  {
     version: '0.7.0',
     en: 'Every import tells its story, and Lumen reads code when you ask',
     vi: 'Mỗi lần nhập kể trọn câu chuyện, và Lumen đọc mã nguồn khi bạn muốn',

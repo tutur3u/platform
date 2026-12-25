@@ -2,7 +2,6 @@
 // that ends it, and that command works on the named key. The CLI runs with the keychain
 // off; the waiting removal is made with a stand-in keychain. Synthetic values only.
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { labeledKeys } from '../src/secrets/labeled-keys';
 import { type Keychain, SecretStore } from '../src/secrets/store';
@@ -26,7 +25,8 @@ function cli(args: string[]) {
 
 test('a waiting removal of a named key is listed with the command that ends it', async () => {
   const data = join(temporary.home, 'data');
-  mkdirSync(data, { recursive: true, mode: 0o700 });
+  // As in use: Lumen has a database before it has keys.
+  expect(cli(['collections']).code).toBe(0);
   const box = memoryKeychain();
   let locked = false;
   const flaky: Keychain = { ...box, delete: async (query) => (locked ? Promise.reject(new Error('locked')) : box.delete(query)) };

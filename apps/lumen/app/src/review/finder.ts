@@ -1,6 +1,6 @@
 import type { RelationshipStore } from '../db/relationships';
 import type { Store } from '../db/store';
-import { LumenError } from '../errors';
+import { LumenError, NOT_HERE } from '../errors';
 import type { Counted } from '../generate/counted';
 import type { GenerationService } from '../generate/service';
 import { thinks } from '../llm/reply-room';
@@ -21,7 +21,7 @@ const BUSY_MS = 2_000;
 const BUSY_TRIES = 90;
 
 /** Failures from before anything was sent, so they cost nothing and count for no limit. */
-export const UNSENT: ReadonlySet<string> = new Set(['generation_busy', 'suggest_no_model', 'suggest_model_changed', 'record_erased', 'local_model_elsewhere', 'local_model_left_out', 'web_ours']);
+export const UNSENT: ReadonlySet<string> = new Set(['generation_busy', 'suggest_no_model', 'suggest_model_changed', 'record_erased', 'local_model_left_out', 'web_ours', ...NOT_HERE]);
 
 type Services = {
   store: Store; relationships: RelationshipStore; generation: GenerationService;

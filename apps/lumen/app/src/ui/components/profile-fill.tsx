@@ -9,6 +9,7 @@ import { useI18n } from '../i18n';
 import { collectionsQuery } from '../queries';
 import type { ProfileFillActions } from '../routes/profile/fill-api';
 import { useSettingsNavigation } from '../settings-navigation';
+import { useRuns } from './model-runs';
 import { ProfileSources } from './profile-source';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './single-line-select';
 
@@ -18,10 +19,11 @@ export function ProfileFillBar({ fill, label }: { fill: ProfileFillActions; labe
   const settings = useSettingsNavigation();
   const [reading, setReading] = useState(false);
   const { state, model, models } = fill;
+  const runs = useRuns(...models, ...fill.offers.map((offer) => offer.model));
   const drafts = state?.drafts ?? [];
   const together = fill.all();
   const running = state?.running;
-  const place = (item: typeof models[number]) => t('fill.with', { model: item.model, place: t(`find.place.${item.place}`, { provider: item.label }) });
+  const place = (item: typeof models[number]) => t('fill.with', { model: item.model, place: t(`find.place.${runs(item)}`, { provider: item.label }) });
   return (
     <section aria-label={t('fill.all')} className="space-y-3 border-b pb-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -36,7 +38,7 @@ export function ProfileFillBar({ fill, label }: { fill: ProfileFillActions; labe
       </div>
       {state && !model ? <p className="flex flex-wrap items-center gap-x-2 text-muted-foreground text-xs">{t(fill.kind === 'me' ? 'fill.noModel' : 'org.noModel')}<Button type="button" size="sm" variant="outline" className="h-7" onClick={() => settings.open('models')}>{t('fill.chooseModel')}</Button></p>
         : <p className="text-muted-foreground text-xs">{t('fill.hint')}</p>}
-      {fill.offers.length > 0 && <div className="flex flex-wrap items-center gap-2 text-muted-foreground text-xs"><span>{t('fill.here')}</span>
+      {fill.offers.length > 0 && <div className="flex flex-wrap items-center gap-2 text-muted-foreground text-xs"><span>{fill.offers.some((offer) => runs(offer.model) === 'linked') ? `${t('here.place.linked')}:` : t('fill.here')}</span>
         {fill.offers.slice(0, 3).map(({ title, model: { provider, model: name } }) => <Button key={`${provider} ${name}`} type="button" size="sm" variant="outline" className="h-auto min-h-7 max-w-full whitespace-normal py-1 text-left [overflow-wrap:anywhere]" disabled={fill.busy} title={name} onClick={() => fill.pick(`${provider} ${name}`)}>{t('fill.useModel', { model: title })}</Button>)}
         {fill.offers.length > 3 && <Button type="button" size="sm" variant="ghost" className="h-7" onClick={() => settings.open('models')}>{t('fill.moreSources', { n: fill.offers.length - 3 })}</Button>}
       </div>}
@@ -62,6 +64,7 @@ function AskDialog({ fill, label }: { fill: ProfileFillActions; label: (field: F
   const { t } = useI18n();
   const settings = useSettingsNavigation();
   const { asking } = fill;
+  const runs = useRuns(asking?.plan.model);
   if (!asking) return null;
   const { model, fields } = asking.plan;
   const sources = [...new Map(fields.flatMap((field) => field.sources).map((source) => [source.key, source])).values()];
@@ -71,7 +74,7 @@ function AskDialog({ fill, label }: { fill: ProfileFillActions; label: (field: F
       <DialogContent data-asks="" className="max-h-[85dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="[overflow-wrap:anywhere]">{t('fill.ask.title', { model: model.model })}</DialogTitle>
-          <DialogDescription>{t('fill.ask.what', { model: model.model, place: t(`find.place.${model.place}`, { provider: model.label }), records: count('record'), memories: count('memory'), chats: count('chat') })} {t('fill.ask.once')}</DialogDescription>
+          <DialogDescription>{t('fill.ask.what', { model: model.model, place: t(`find.place.${runs(model)}`, { provider: model.label }), records: count('record'), memories: count('memory'), chats: count('chat') })} {t('fill.ask.once')}</DialogDescription>
         </DialogHeader>
         {fields.map((field) => (
           <section key={field.key} className="min-w-0 space-y-1"><h3 className="font-medium text-sm">{label(field.field)}</h3>

@@ -86,6 +86,7 @@ export function goesWords(goes: Goes, t: Say, language: string) {
     ...pictureWords(goes, t), ...wholeWords(goes, t),
     ...(!goes.receivers.length ? [t('files.local')] : !receivers.length ? [] : has('text') ? [t('files.goes', { who }), ...(has('saved') ? [t('files.goesSaved')] : [])]
       : [t(has('saved') ? 'files.goesOnlySaved' : itself && !alone ? 'files.goesOtherNames' : 'files.goesNames', { who })]),
+    ...(goes.receivers.some(({ place }) => place === 'linked') ? [t('models.linkedState')] : []),
     t(alone && files.some(({ native }) => native?.goes) ? files.length === 1 ? 'files.recordGoes' : 'files.recordsGo' : 'files.saved'),
   ].join(' ');
 }

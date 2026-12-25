@@ -4,6 +4,7 @@ export const viHere: Record<keyof typeof enHere, string> = {
   'here.button': 'Mô hình: {name}, {place}. Đổi',
   'here.choose': 'Chọn mô hình',
   'here.place.device': 'Trên máy này',
+  'here.place.linked': 'Máy này hoặc máy đã liên kết',
   'here.place.network': 'Trong mạng của bạn',
   'here.place.cloud': 'Đám mây',
   'here.search': 'Tìm mô hình',

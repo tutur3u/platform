@@ -6,6 +6,7 @@ import type { MindStatus } from '../../../mind/types';
 import { THINK, type WorkAction } from '../../../work/types';
 import { AllowKeyButton } from '../../components/key-access';
 import { useLimitText } from '../../components/daily-limit-text';
+import { useRuns } from '../../components/model-runs';
 import { WorkIcon } from '../../components/work-icon';
 import { useI18n } from '../../i18n';
 import { percentDone } from '../../lib/work-view';
@@ -73,7 +74,8 @@ export function AskAgain() {
 export function useReaders(models?: MindStatus['ai']['models']) {
   const { t } = useI18n();
   const nameOf = useModelName(models?.links ?? null, models?.other ?? null);
-  return models ? [...new Set(readersOf(models).map((model) => t('next.reader', { model: nameOf(model), place: t(`find.place.${model.place}`, { provider: model.label }) }) + (model.address ? ` ${t('next.address', { address: model.address })}` : '')))] : [];
+  const runs = useRuns(models?.links, models?.other);
+  return models ? [...new Set(readersOf(models).map((model) => t('next.reader', { model: nameOf(model), place: t(`find.place.${runs(model)}`, { provider: model.label }) }) + (model.address ? ` ${t('next.address', { address: model.address })}` : '')))] : [];
 }
 
 /** What is sent, to whom and how much in a day: the same settings the request will use. */

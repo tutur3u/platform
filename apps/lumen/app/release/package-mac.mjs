@@ -51,7 +51,7 @@ copyFileSync(join(desktop, 'Lumen.icns'), join(resources, 'Lumen.icns'));
 // Compiled from Lumen.icon, so macOS draws the background, edge and tint itself. Older versions use the .icns.
 copyFileSync(join(desktop, 'Assets.car'), join(resources, 'Assets.car'));
 for (const file of [
-  'lumen-icon.png', 'leave.cjs', 'main.cjs', 'memory.cjs', 'microphone.cjs', 'notice.cjs', 'policy.cjs', 'preload.cjs', 'release-feed.cjs', 'release-key.json', 'release.cjs', 'service.cjs',
+  'lumen-icon.png', 'downloads.cjs', 'leave.cjs', 'main.cjs', 'memory.cjs', 'microphone.cjs', 'notice.cjs', 'policy.cjs', 'preload.cjs', 'release-feed.cjs', 'release-key.json', 'release.cjs', 'service.cjs',
   'window.cjs', 'workshop.cjs',
 ]) copyFileSync(join(desktop, file), join(app, file));
 copyFileSync(binary, join(app, 'lumen-darwin-arm64'));

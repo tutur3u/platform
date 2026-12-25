@@ -183,10 +183,10 @@ describe('a question that waited before it reached Lumen', () => {
     expect(sent).toEqual([]);
   });
 
-  test('a research question goes no further after its outline once None is saved', async () => {
+  test('a research question goes no further after its outline once None is saved, and does not say that nothing was sent', async () => {
     allow();
     during = () => save(choice('off'));
-    expect(await send(await chat(), 'When does the library open?', { chosen: FIRST, thinking: 'research' })).toBe('suggest_no_model');
+    expect(await send(await chat(), 'When does the library open?', { chosen: FIRST, thinking: 'research' })).toBe('outline_sent');
     expect(sent).toHaveLength(1);
   });
 });

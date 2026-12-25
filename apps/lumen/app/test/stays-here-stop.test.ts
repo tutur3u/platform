@@ -94,7 +94,7 @@ async function open(reply: (call: Call, count: number) => Response | Promise<Res
   const cloud: Fetch = async (input, init) => hosts.has(new URL(input instanceof Request ? input.url : input).host) ? answer(input, init) : new Response('', { status: 404 });
   const server: Fetch = async (input, init) => {
     const { pathname } = new URL(input instanceof Request ? input.url : input);
-    if (pathname === '/api/show') return Response.json({ capabilities: ['completion', 'embedding'] });
+    if (pathname === '/api/show') return Response.json({ capabilities: ['completion', 'embedding'], details: { format: 'gguf' } });
     if (pathname === '/api/ps') return Response.json({ models: [{ name: 'small:latest', size: 1e9, context_length: 8_192 }] });
     if (pathname === '/api/tags') return Response.json({ models: [{ name: 'small:latest', size: 1e9 }] });
     if (pathname === '/api/generate') return Response.json({ done: true });

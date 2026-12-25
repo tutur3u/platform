@@ -4,6 +4,12 @@ const {contextBridge,ipcRenderer,webUtils}=require('electron')
 if(process.isMainFrame) contextBridge.exposeInMainWorld('lumenFiles',{path:(file)=>{try {return webUtils.getPathForFile(file)} catch {return ''}}})
 if(process.isMainFrame) contextBridge.exposeInMainWorld('lumenMicrophone',()=>ipcRenderer.invoke('lumen:microphone'))
 if(process.isMainFrame) contextBridge.exposeInMainWorld('lumenWindow',{opening:(value)=>ipcRenderer.invoke('lumen:opening',value),memory:()=>ipcRenderer.invoke('lumen:memory')})
+if(process.isMainFrame) contextBridge.exposeInMainWorld('lumenDownloads',{onEnd:(callback)=>{
+  if(typeof callback!=='function') throw Error('Expected a listener')
+  const listener=(_event,url,state)=>callback(url,state)
+  ipcRenderer.on('lumen:downloaded',listener)
+  return ()=>ipcRenderer.removeListener('lumen:downloaded',listener)
+}})
 if(process.isMainFrame && process.argv.includes('--lumen-release')) contextBridge.exposeInMainWorld('lumenDesktop',{
   onStatus:(callback)=>{
     if(typeof callback!=='function') throw Error('Expected a listener')

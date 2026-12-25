@@ -18,6 +18,9 @@ export function ensurePrivateDir(dir: string) {
   return dir;
 }
 
+/** What a system leaves in any folder that somebody looked into or copied. It says nothing about whether Lumen was used. */
+export const systemFile = (name: string) => /^(?:\.DS_Store|\._.*|\.localized|Icon\r|desktop\.ini|Thumbs\.db)$/i.test(name);
+
 export const databasePath = (home: string) => join(home, 'lumen.db');
 export const tokenPath = (home: string) => join(home, 'session-token');
 export const logsPath = (home: string) => join(home, 'logs.db');

@@ -3,6 +3,7 @@ import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { checkout, cliEntry, findInstance, instanceRuntime, readInstance, stopInstance, withInstanceLock, withUpgradeLock } from './cli-instance';
 import { type UpgradeRunner, upgradeCommand } from './cli-upgrade';
+import { refuseMissing } from './db/missing';
 import { readSetting } from './db/store';
 import { backUpDatabase, pruneUpgradeBackups, restoreUpgradeDatabase } from './db/upgrade-backup';
 import { LumenError } from './errors';
@@ -28,7 +29,8 @@ export function upgradeRuntime(home: string, env = process.env, logger?: Logger)
       return { exitCode: result.exitCode, stdout: result.stdout.toString(), stderr: result.stderr.toString() };
     },
     lock(scope, action) {
-      if (scope === 'data') return withInstanceLock(home, action);
+      // Before anything is stopped or changed. Going back after a failed upgrade would remove what a lost database left beside it.
+      if (scope === 'data') return withInstanceLock(home, async () => { refuseMissing(home); return action(); });
       const root = git(['rev-parse', '--show-toplevel']);
       if (!root.success || realpathSync(root.stdout.toString().trim()) !== realpathSync(checkout)) {
         throw new LumenError('upgrade_checkout', 500, 'Run the upgrade from a Git checkout of Lumen.');

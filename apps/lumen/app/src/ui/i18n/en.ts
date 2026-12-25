@@ -586,6 +586,7 @@ export const en = {
   'spaces.empty': 'No matching projects',
   'error.workspace_invalid_name': 'Enter a name of up to 72 characters. Leave out passwords and keys.',
   'error.workspace_missing': 'This project’s folder was not found. If it was moved, put it back where it was.',
+  'error.project_database_missing': 'The database of this project is missing or empty, so nothing was opened or changed. If you still have the very same file, put it back and leave lumen.db-wal and lumen.db-shm where they are. To use any older copy, from the folder “backups” beside it or from anywhere else, first move lumen.db-wal and lumen.db-shm out of this folder if they are there. Don’t delete them, they can hold the last saves. Then put the older copy here and name it lumen.db. Missing',
   'error.workspace_duplicate': 'This name is already used here. Choose another one.',
   'graph.title': 'Graph',
   'graph.summary': '{nodes} records, {edges} links',

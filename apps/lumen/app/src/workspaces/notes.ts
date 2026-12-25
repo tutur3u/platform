@@ -53,7 +53,7 @@ export class ProjectNotes {
   last(): string | undefined {
     const notes = this.read();
     const used = (id: string) => { const at = notes[id]?.used; return typeof at === 'number' ? at : 0; };
-    return this.catalog.list().workspaces.flatMap((item) => item.projects.map(({ id }) => id)).filter((id) => this.catalog.opens(id))
+    return this.catalog.list().workspaces.flatMap((item) => item.projects.map(({ id }) => id)).filter((id) => this.catalog.ready(id))
       .reduce<string | undefined>((best, id) => best === undefined || used(id) > used(best) ? id : best, undefined);
   }
 

@@ -3,7 +3,7 @@ import { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { type AppOptions, openApp } from '../src/app';
+import { type AppOptions, openApp, openProject } from '../src/app';
 import { openDatabase } from '../src/db/database';
 import { readSetting, Store } from '../src/db/store';
 import type { MindStatus } from '../src/mind/types';
@@ -34,7 +34,8 @@ const answer = async (input: Request | string | URL, init?: RequestInit) => {
   await Promise.race([gate, new Promise((_, reject) => request.signal.addEventListener('abort', () => reject(request.signal.reason), { once: true }))]);
   return new Response('{"error":{"message":"no"}}', { status, headers: { 'content-type': 'application/json' } });
 };
-const open = () => { app = openApp(temporary.home, { keychain, logsPath: ':memory:', fetch: answer as AppOptions['fetch'], localFetch: (async () => { throw new Error('offline'); }) as AppOptions['localFetch'] }); };
+const options = (): AppOptions => ({ keychain, logsPath: ':memory:', fetch: answer as AppOptions['fetch'], localFetch: (async () => { throw new Error('offline'); }) as AppOptions['localFetch'] });
+const open = () => { app = openApp(temporary.home, options()); };
 const reopen = () => { app?.close(); open(); };
 const call = <T>(project: string | undefined, method: string, path: string, body?: object) => dispatch(app!.routes, new Request(`http://localhost/api/${path}`, {
   method, body: body && JSON.stringify(body), headers: { 'content-type': 'application/json', ...(project && { 'x-lumen-project': project }) },
@@ -55,7 +56,8 @@ const folder = (id: string) => join(temporary.home, 'projects', id);
 /** A project that has fetched the list of models before. It is read from the disk first, so what a request costs there is known when it leaves. */
 const listed = async (name: string) => {
   const id = await project(name);
-  mkdirSync(folder(id), { recursive: true, mode: 0o700 });
+  // Only a project that was open before has such a list. Without its database Lumen would rightly say that one is missing.
+  openProject(folder(id), options(), { store: app!.store, secrets: app!.secrets, home: temporary.home }).close();
   knowModels(folder(id), [], [['openai', 'gpt-4.1']]);
   expect((await call<{ models: unknown[] }>(id, 'GET', 'models/catalog')).models).toHaveLength(1);
   return id;

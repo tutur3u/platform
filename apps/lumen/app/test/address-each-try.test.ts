@@ -20,13 +20,14 @@ type Change = (kit: Kit) => Promise<unknown>;
 const stay: Change = ({ call }) => call('PUT', '/api/ai-scope', { here: true });
 const move = (host: string): Change => ({ call }) => call('PUT', '/api/local-providers/ollama', { baseURL: `http://${host}/v1` });
 
-/** Ollama at every address, with the model not in memory. `loading` runs before anything can be sent, `first` answers the first request. */
+/** Ollama at every address, with the model not in memory. `loading` runs before anything can be sent, `showing` when it is asked where the model runs, `first` answers the first request. */
 async function setup(host = THERE) {
-  const state = { loaded: new Set<string>(), asked: [] as string[], loading: async () => {}, first: undefined as (() => Promise<Response>) | undefined, answer: 'High water is at six.' };
+  const state = { loaded: new Set<string>(), asked: [] as string[], loading: async () => {}, showing: async () => {}, first: undefined as (() => Promise<Response>) | undefined, answer: 'High water is at six.' };
   const app = openWith(async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input);
     if (url.pathname === '/api/tags') return Response.json({ models: [{ name: MODEL, size: 6_100_000_000 }] });
-    if (url.pathname === '/api/show') return Response.json({ capabilities: ['completion'] });
+    if (url.pathname === '/api/show') await state.showing();
+    if (url.pathname === '/api/show') return Response.json({ capabilities: ['completion'], details: { format: 'gguf' } });
     if (url.pathname === '/api/ps') return Response.json({ models: state.loaded.has(url.host) ? [{ name: MODEL, size: 7e9, context_length: 8_192 }] : [] });
     if (url.pathname === '/api/generate') { await state.loading(); state.loaded.add(url.host); return Response.json({ done: true }); }
     // Asked for a whole reply, Ollama is asked at its other address.
@@ -47,11 +48,11 @@ async function setup(host = THERE) {
 
 const lastLine = async (reply: Response) => JSON.parse((await reply.text()).trim().split('\n').at(-1)!) as { type: string; code?: string };
 /** Each kind of work, with how it ended. */
-const WORK: Record<string, (kit: Kit) => Promise<string | null | undefined>> = {
-  'a chat answer': async ({ call }) => {
+const WORK: Record<string, (kit: Kit, more?: { opening: boolean }) => Promise<string | null | undefined>> = {
+  'a chat answer': async ({ call }, more) => {
     const { id } = await call<{ id: string }>('POST', '/api/chat', { scope: { kind: 'all' } });
     const { scope } = (await call<ChatDetail>('GET', `/api/chat/${id}`)).thread;
-    const { type, code } = await lastLine(await call<Response>('POST', `/api/chat/${id}/send`, { question: 'When is high water?', provider: 'ollama', model: MODEL, thinking: 'standard', observed: { scope, studio: [], latest: null } }));
+    const { type, code } = await lastLine(await call<Response>('POST', `/api/chat/${id}/send`, { question: 'When is high water?', provider: 'ollama', model: MODEL, thinking: 'standard', observed: { scope, studio: [], latest: null }, ...more }));
     return code ?? type;
   },
   'new records': async ({ call, state }) => {
@@ -100,6 +101,20 @@ describe.each(Object.entries(WORK))('%s', (name, run) => {
     expect(await run(kit)).toBe('done');
     expect(kit.state.asked).toEqual([HERE]);
   });
+});
+
+test('a new chat whose first message went to another computer does not say that nothing was sent once the project was told to stay on this Mac', async () => {
+  const kit = await setup();
+  kit.app.store.setSetting('retrieval.method', 'classic');
+  // The search by meaning takes its time, and the first message does not wait for it.
+  Object.assign(kit.app.generation, { embeddings: { rankQuestion: async () => {
+    for (let tries = 0; !kit.state.asked.length && tries < 200; tries++) await Bun.sleep(10);
+    // Next the other computer is asked for the room of the model, and that request is ended.
+    kit.state.showing = async () => { kit.state.showing = async () => {}; await stay(kit); };
+    return undefined;
+  } } });
+  expect(await WORK['a chat answer']!(kit, { opening: true })).toBe('stays_here_stopped');
+  expect(kit.state.asked).toEqual([THERE]);
 });
 
 test('another project that is told to stay on this Mac stops nothing here', async () => {

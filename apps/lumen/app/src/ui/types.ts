@@ -47,5 +47,7 @@ export interface LocalProviderStatus {
   defaultBaseURL: string;
   baseURL: string;
   state: 'running' | 'offline' | 'error';
+  /** LM Studio is linked with another computer, which can do the work. */
+  linked?: true;
   models: LocalModelInfo[];
 }

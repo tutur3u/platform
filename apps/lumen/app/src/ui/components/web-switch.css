@@ -37,7 +37,8 @@
   flex: none;
 }
 
-.chat-web:not([data-on], :hover) {
+/* Off stays grey under the pointer too. In the dark look the hover ground is the one of "on". */
+.chat-web:not([data-on]) {
   color: var(--muted-foreground);
 }
 

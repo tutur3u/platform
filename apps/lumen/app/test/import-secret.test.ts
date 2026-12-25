@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { afterEach, beforeEach, expect, setDefaultTimeout, test } from 'bun:test';
 import { chmodSync, mkdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { openApp } from '../src/app';
@@ -6,16 +6,20 @@ import type { ImportFiles, ImportReport } from '../src/mind/import-report';
 import { Allowed, secretName } from '../src/mind/secret-files';
 import type { Progress } from '../src/mind/sources';
 import { dispatch } from '../src/server/router';
+import { answersWhenRead } from './answers-when-read';
 import { fakeStudio, MODEL } from './fake-lm-studio';
 import { memoryKeychain, temporaryHome } from './helpers';
 import { zip } from './office-files';
 
+setDefaultTimeout(60_000);
+
 let data: ReturnType<typeof temporaryHome>;
 let files: ReturnType<typeof temporaryHome>;
 let app: ReturnType<typeof openApp>;
+let answers: () => void;
 const open = () => openApp(data.home, { keychain: memoryKeychain(), logsPath: ':memory:' });
-beforeEach(() => { data = temporaryHome(); files = temporaryHome(); app = open(); });
-afterEach(() => { app.close(); data.cleanup(); files.cleanup(); });
+beforeEach(() => { answers = answersWhenRead(); data = temporaryHome(); files = temporaryHome(); app = open(); });
+afterEach(() => { answers(); app.close(); data.cleanup(); files.cleanup(); });
 
 const call = <T>(method: string, path: string, body?: unknown) => dispatch(app.routes, new Request(`http://localhost${path}`, {
   method, ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),

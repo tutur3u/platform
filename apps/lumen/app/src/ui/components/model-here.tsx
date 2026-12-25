@@ -17,17 +17,19 @@ import { modelChoicesQuery, useKeepModel, useModelName } from '../model-choice-a
 import { useSettingsNavigation } from '../settings-navigation';
 import { useClosed } from '../web-state';
 import { LoadingWord } from './loading';
+import { useRuns } from './model-runs';
 import { ProviderMark } from './provider-mark';
 
-const PLACES = { device: Laptop, network: Router, cloud: Cloud };
+const PLACES = { device: Laptop, linked: Router, network: Router, cloud: Cloud };
 const ORDER: Place[] = ['device', 'network', 'cloud'];
 /** Models shown for one source before the rest is asked for. */
 const SHOWN = 4;
 const keyOf = ({ provider, model }: Pick<FinderModel, 'provider' | 'model'>) => `${provider} ${model}`;
 
 /** Where a model runs, as an icon with its word. */
-export function ModelPlace({ place }: { place: Place }) {
+export function ModelPlace(model: Pick<FinderModel, 'provider' | 'place'>) {
   const { t } = useI18n();
+  const place = useRuns(model)(model);
   const Icon = PLACES[place];
   return <span className="inline-flex shrink-0 items-center gap-1 font-normal text-muted-foreground text-xs"><Icon aria-hidden="true" className="size-3.5" /><span data-place-word="">{t(`here.place.${place}`)}</span></span>;
 }
@@ -51,8 +53,9 @@ export interface ModelHereProps {
 export function ModelHere({ job, value, waiting, onChange, records = job !== 'generate', disabled, id }: ModelHereProps) {
   const { t } = useI18n();
   const nameOf = useModelName(value);
+  const runs = useRuns(value);
   const [open, setOpen] = useState(false);
-  const label = value ? t('here.button', { name: nameOf(value), place: t(`here.place.${value.place}`) }) : waiting ? `${modelTitle(waiting)}. ${t('here.choose')}` : t('here.choose');
+  const label = value ? t('here.button', { name: nameOf(value), place: t(`here.place.${runs(value)}`) }) : waiting ? `${modelTitle(waiting)}. ${t('here.choose')}` : t('here.choose');
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -60,7 +63,7 @@ export function ModelHere({ job, value, waiting, onChange, records = job !== 'ge
           {value ? <>
             <ProviderMark provider={value.provider} size={16} />
             <span className="min-w-0 truncate">{nameOf(value)}</span>
-            <ModelPlace place={value.place} />
+            <ModelPlace provider={value.provider} place={value.place} />
           </> : <span className="min-w-0 truncate">{waiting ? modelTitle(waiting) : label}</span>}
           <ChevronsUpDown aria-hidden="true" className="size-3.5 shrink-0 opacity-50" />
         </Button>
@@ -114,7 +117,7 @@ function Choices({ job, value, onChange, records, onClose }: Pick<ModelHereProps
         {groups.map((group) => (
           <div key={group.provider}>
             {group === first && <p className="mx-1 border-t px-2 pt-2 text-muted-foreground text-xs">{t(records ? 'here.new.records' : 'here.new.request')}</p>}
-            <CommandGroup heading={<span className="flex items-center gap-1.5"><ProviderMark provider={group.provider} size={14} /><span className="min-w-0 flex-1 truncate">{group.label}</span><ModelPlace place={group.place} /></span>}>
+            <CommandGroup heading={<span className="flex items-center gap-1.5"><ProviderMark provider={group.provider} size={14} /><span className="min-w-0 flex-1 truncate">{group.label}</span><ModelPlace provider={group.provider} place={group.place} /></span>}>
               {closed(group.provider) && <p className="px-2 pb-1 text-muted-foreground text-xs" data-web-kept>{t('webSwitch.kept')}</p>}
               {group.models.map((item) => (
                 <CommandItem key={item.model} value={keyOf(item)} title={item.model} disabled={closed(item.provider)} onSelect={() => pick(item)}>

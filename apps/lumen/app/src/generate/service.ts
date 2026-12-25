@@ -43,6 +43,7 @@ import { blendDates } from './ask-order';
 import { ASK, type AskSource, askContext, inCharacters, askRecords, mergeRecords, newestRecords } from './ask-context';
 import { watchAnswer } from './answer-watch';
 import { openConversation } from './conversation';
+import { afterOutline } from './after-outline';
 import { beginOpening, type DailyLimit, mayOpen, withCharge } from './opening';
 import { quietTurns } from './quiet-turns';
 import { orInWords } from './refused-file';
@@ -388,7 +389,7 @@ export class GenerationService {
     if (request.threadId && !request.observed) throw new LumenError('invalid_request');
     const setting = modelSetting(this.store, 'ask');
     const chosen = this.still(generator, model, { ...setting, seen: request.chosen ?? setting.seen });
-    const kept = noneErased(this.store);
+    const [kept, outlined] = [noneErased(this.store), afterOutline(this.store)];
     // Only a yes from when the question was sent that still counts now. The whole answer goes by it, and one that began with linked records ends when they are left out before it has everything it asks for, also when they are included again.
     const yes = !request.threadId ? null : request.linked === undefined ? linkedYes(this.store, request.threadId) : request.linked;
     const linkedToo = Boolean(request.threadId && linkedStill(this.store, request.threadId, yes));
@@ -607,7 +608,7 @@ export class GenerationService {
           ].join(' '),
           messages: [{ role: 'user', content: JSON.stringify({ question, records: sent.evidence, today: sent.when }) }],
           signal: runSignal, still: sending, onUsage: report, maxOutputTokens: 800,
-        })), charge);
+        })), charge); outlined.came();
         runSignal.throwIfAborted();
         // A plan can repeat a record. When one was deleted or changed while it was written, the answer does without it.
         agenda = listed();
@@ -688,7 +689,7 @@ export class GenerationService {
       if (trace && within && scope) trace.activity.elsewhere = linkedElsewhere(this.store, within, (result.sources.length ? result.sources : all.filter((source) => source !== undefined)).map(({ id }) => id), apart);
       return { ...result, ...(request.threadId && usage ? { usage } : {}) };
     } catch (error) {
-      throw opening?.halfway(error) ?? error;
+      throw opening?.halfway(outlined.told(error)) ?? outlined.told(error);
     } finally {
       watch.end();
       lookups?.close();

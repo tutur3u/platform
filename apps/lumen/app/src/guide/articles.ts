@@ -97,8 +97,8 @@ export const ARTICLES: Article[] = [
     id: 'local', icon: 'computer', doc: 'local-models',
     title: { en: 'Use a model on this computer', vi: 'Dùng mô hình trên máy này' },
     lead: {
-      en: 'LM Studio and Ollama are free apps that run AI models on your own computer. Questions and records then stay here.',
-      vi: 'LM Studio và Ollama là hai ứng dụng miễn phí giúp chạy mô hình AI ngay trên máy của bạn. Khi đó câu hỏi và bản ghi ở lại trên máy.',
+      en: 'LM Studio and Ollama are free apps that run AI models on your own computer. Questions and records then stay here, unless you link LM Studio with another computer or choose a cloud model in Ollama.',
+      vi: 'LM Studio và Ollama là hai ứng dụng miễn phí giúp chạy mô hình AI ngay trên máy của bạn. Khi đó câu hỏi và bản ghi ở lại trên máy, trừ khi bạn liên kết LM Studio với máy khác hoặc chọn mô hình đám mây trong Ollama.',
     },
     picture: { kind: 'flow', here: true, steps: [
       { icon: 'computer', label: { en: 'LM Studio or Ollama', vi: 'LM Studio hoặc Ollama' } },

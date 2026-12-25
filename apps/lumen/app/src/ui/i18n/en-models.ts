@@ -223,6 +223,8 @@ export const enModels = {
   'models.keyCountOne': "1 key",
   'models.keysProblem': "A key needs attention",
   'models.noKeys': "No keys",
+  'models.linkedWord': '{name}, linked',
+  'models.linkedState': 'LM Link is on in LM Studio, so a computer you linked can do the work.',
   'models.networkWord': "Network",
   'models.machineFree': "{free} free now",
   'models.machinePrivate': "These figures stay on this computer.",
