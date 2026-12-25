@@ -121,7 +121,10 @@ select throws_ok($$delete from public.workspace_users where id = pg_temp.id('101
 delete from public.workspace_members where user_id = pg_temp.id('002');
 delete from auth.users where id = pg_temp.id('002');
 delete from public.workspaces where personal and creator_id = pg_temp.id('002');
+-- The platform role guard admits the cascade from postgres, not from the supabase_admin test session.
+set local role postgres;
 delete from public.users where id = pg_temp.id('002');
+reset role;
 select is((select count(*)::int from public.fee_lock_revisions where fee_lock_id = pg_temp.id('301') and locked_by is null)
   + (select count(*)::int from public.fee_lock_events where fee_lock_id = pg_temp.id('301') and actor_id is null), 2,
   'deleting a user keeps the revision and the event and clears locked_by and actor_id');
