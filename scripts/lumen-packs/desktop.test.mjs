@@ -147,7 +147,7 @@ test('only the two app files of a version have a path', () => {
     `0.1.9/${ZIP}\n`,
     `0.1.9\n/${ZIP}`,
     '0.1.9/releases.json',
-    `0.1.9/${UPDATE}`,
+    '0.1.9/Tuturuuu-Nightly-macos-arm64.zip',
     '0.1.9/SHA256SUMS',
     '0.1.9/toString',
     '0.1.9/__proto__',
