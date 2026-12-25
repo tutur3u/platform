@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   action,
   cohost,
+  error,
   guest,
   host,
   now,
@@ -93,6 +94,27 @@ const submit = (
   itemId: string,
   text: string
 ) => action(state, token, { kind: 'assessment.submit', itemId, answer: text });
+const close = (state: MeetRoomSnapshot) =>
+  action(state, host, {
+    kind: 'assessment.status',
+    status: 'closed',
+    from: 'open',
+    attemptId: shared(state).assessment.attemptId,
+  }).state;
+const grade = (
+  state: MeetRoomSnapshot,
+  participantId: string,
+  itemId: string
+) =>
+  action(state, host, {
+    kind: 'assessment.grade',
+    attemptId: shared(state).assessment.attemptId,
+    itemId,
+    participantId,
+    revision: 0,
+    score: 90,
+    feedback: 'Clear',
+  });
 
 describe('someone who closes the tab and opens the link again', () => {
   it('keeps their game score and goes on scoring as one person', () => {
@@ -108,29 +130,41 @@ describe('someone who closes the tab and opens the link again', () => {
     ]);
   });
 
-  it('keeps their assessment answers and their grade', () => {
+  it('keeps their answers and takes a grade under the old id', () => {
     const { state: open, itemId } = assessment();
-    let state = submit(open, laptop, itemId, 'Because').state;
-    state = action(state, host, {
-      kind: 'assessment.status',
-      status: 'closed',
-      from: 'open',
-      attemptId: shared(state).assessment.attemptId,
-    }).state;
+    let state = close(submit(open, laptop, itemId, 'Because').state);
     state = enter(leave(state, laptop), phone);
     expect(mine(state, phone).assessment[itemId]?.answer).toBe('Because');
-    // Nobody has read the room since, so the grader's screen still names the
-    // device that left.
-    const graded = action(state, host, {
-      kind: 'assessment.grade',
-      attemptId: shared(state).assessment.attemptId,
-      itemId,
-      participantId: laptop.userId,
-      revision: 0,
-      score: 90,
-    });
+    // The room hasn't stored the move yet, so the grader's screen still names
+    // the device that left.
+    const graded = grade(state, laptop.userId, itemId);
     expect(hosted(graded.state).assessment.responses).toMatchObject([
       { participantId: phone.userId, answer: 'Because', score: 90 },
+    ]);
+  });
+
+  it('refuses a grade under the old id once graders have the new one', () => {
+    const { state: open, itemId } = assessment();
+    const given = submit(open, laptop, itemId, 'Because').state;
+    const state = close(enter(leave(given, laptop), phone));
+    const late = grade(state, laptop.userId, itemId);
+    expect(late.reply).toMatchObject(error('activity_response_not_found'));
+    const [response] = hosted(late.state).assessment.responses;
+    expect(response).toMatchObject({ participantId: phone.userId });
+    expect(response?.score).toBeUndefined();
+    const again = grade(late.state, phone.userId, itemId);
+    expect(hosted(again.state).assessment.responses).toMatchObject([
+      { participantId: phone.userId, answer: 'Because', score: 90 },
+    ]);
+  });
+
+  it('keeps a grade given before the move', () => {
+    const { state: open, itemId } = assessment();
+    const closed = close(submit(open, laptop, itemId, 'Because').state);
+    const graded = grade(closed, laptop.userId, itemId).state;
+    const moved = enter(leave(graded, laptop), phone);
+    expect(hosted(moved).assessment.responses).toMatchObject([
+      { participantId: phone.userId, score: 90, feedback: 'Clear' },
     ]);
   });
 
