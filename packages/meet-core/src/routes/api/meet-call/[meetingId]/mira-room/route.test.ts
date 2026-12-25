@@ -232,28 +232,6 @@ it('records the caller final state, notice, text hash and locale as their own ch
     await expect(post(body)).rejects.toMatchObject({ status: 400 });
 });
 
-it.each(['on', 'off'])(
-  'records a join answer (%s) only for the person who gave it',
-  async (answer) => {
-    const other = '00000000-0000-4000-8000-0000000000e5';
-    await expect(
-      post(choice({ choice: answer, expectedActorId: other }))
-    ).rejects.toMatchObject({ status: 403 });
-    expect(f.room).not.toHaveBeenCalled();
-    expect(f.record).not.toHaveBeenCalled();
-    // The same answer from its own person counts.
-    await post(
-      choice({ choice: answer, expectedActorId: guestAccess.user.id })
-    );
-    expect(f.record).toHaveBeenCalledWith(
-      expect.objectContaining({
-        choice: answer,
-        participantId: guestAccess.user.id,
-      })
-    );
-  }
-);
-
 it('always lets a participant turn off, but on needs Mira available', async () => {
   f.available.mockResolvedValue(false);
   await expect(post(choice())).rejects.toMatchObject({ status: 403 });

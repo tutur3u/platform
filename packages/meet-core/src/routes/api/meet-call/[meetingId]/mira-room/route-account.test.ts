@@ -165,6 +165,28 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
+it.each(['on', 'off'])(
+  'records a join answer (%s) only for the person who gave it',
+  async (answer) => {
+    const other = '00000000-0000-4000-8000-0000000000e5';
+    await expect(
+      post(choice({ choice: answer, expectedActorId: other }))
+    ).rejects.toMatchObject({ status: 403 });
+    expect(f.room).not.toHaveBeenCalled();
+    expect(f.record).not.toHaveBeenCalled();
+    // The same answer from its own person counts.
+    await post(
+      choice({ choice: answer, expectedActorId: guestAccess.user.id })
+    );
+    expect(f.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        choice: answer,
+        participantId: guestAccess.user.id,
+      })
+    );
+  }
+);
+
 describe('account confirmation in the redesigned Meet flow', () => {
   const key = 'meet_mira_account_confirmation';
   const accountVersion = '2026-11-25-v1';
