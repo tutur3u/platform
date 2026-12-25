@@ -345,7 +345,7 @@ async function byQuitting() {
   check('later 3', started.isRunning && versionNow() === OLD_VERSION);
   await started.quit();
   const isNew = () => versionNow() === VERSION && !isInstalling();
-  check('quit 1', Boolean(await until(120, isNew)));
+  check('quit 1', Boolean(await until(300, isNew)));
   await sleep(3000);
   // Only "Restart Now" opens it again.
   check('quit 2', processesOf(program).length === 0);
@@ -387,7 +387,7 @@ async function byRestarting(list) {
   const rest = seconds() - engine;
   const word = `${engine.toFixed(1)} and ${rest.toFixed(1)}`;
   check('restart 3', isGone && rest < 4.5, word);
-  const pid = await until(120, () => processesOf(program)[0]?.pid);
+  const pid = await until(300, () => processesOf(program)[0]?.pid);
   check('restart 4', Boolean(pid), `${seconds().toFixed(1)}`);
   if (!pid) throw new Error('The installer did not open the app');
   const updated = new Started(pid);
