@@ -125,9 +125,13 @@ export class AddTask {
   readonly #message = h('div', { hidden: true });
   readonly #line: HTMLElement;
   readonly #more = h('span', { hidden: true });
+  readonly #due: HTMLInputElement;
   #lists: ListRow[] = [];
+  /** The one now showing, or null. */
   #list: string | null = null;
-  #due = h('input', null);
+  /** What the person chose instead. */
+  #chosen: string | null = null;
+  #choice: HTMLElement = h('span', null);
   #priority = '';
   #adding = false;
 
@@ -143,19 +147,50 @@ export class AddTask {
       input: () => this.#showMore(),
       keydown: onEnter(() => void this.add()),
     });
+    this.#due = h('input', {
+      class: 'field',
+      type: 'date',
+      max: '9999-12-30',
+      'aria-label': t.due,
+    });
     this.#line = h('div', { class: 'add' }, icon('plus'), this.#name);
     this.root.append(this.#line, this.#message);
   }
 
   /** `list`: the one now showing, or null. */
   update(lists: ListRow[], list: string | null): void {
-    const same = JSON.stringify([lists, list]);
-    if (same === JSON.stringify([this.#lists, this.#list])) return;
+    const isOpen = this.#more.isConnected;
+    if (list !== this.#list && !isOpen) this.#chosen = null;
+    const names = () =>
+      JSON.stringify(this.#lists.map(({ id, name }) => [id, name]));
+    const before = [this.#goesTo(), names()].join();
     this.#lists = lists;
     this.#list = list;
-    if (!this.#more.isConnected) return;
-    this.#hideMore();
-    this.#showMore();
+    // The other fields stay as they are: somebody is filling them in.
+    if (isOpen && before !== [this.#goesTo(), names()].join())
+      this.#drawChoice();
+  }
+
+  #goesTo(): string | null {
+    const isThere = this.#lists.some(({ id }) => id === this.#chosen);
+    const chosen = isThere ? this.#chosen : null;
+    return chosen ?? this.#list ?? firstList(this.#lists)?.id ?? null;
+  }
+
+  #drawChoice(): void {
+    const before = this.#choice;
+    this.#choice = choice(
+      this.#lists.map(({ id, name }) => [id, name]),
+      this.#goesTo() ?? '',
+      (value) => {
+        this.#chosen = value;
+      },
+      {
+        'aria-label': this.#page.t.list,
+        hidden: this.#lists.length === 0,
+      }
+    );
+    before.replaceWith(this.#choice);
   }
 
   /** True when nothing is left to add. */
@@ -167,7 +202,7 @@ export class AddTask {
     const fields = {
       name,
       description: '',
-      list: this.#list ?? firstList(this.#lists)?.id ?? null,
+      list: this.#goesTo(),
       priority: this.#priority || null,
       start: null,
       end: dueAt(this.#due.value, ''),
@@ -183,6 +218,8 @@ export class AddTask {
       return false;
     }
     this.#name.value = '';
+    this.#due.value = '';
+    this.#chosen = null;
     this.#priority = '';
     this.#hideMore();
     this.#added();
@@ -200,26 +237,9 @@ export class AddTask {
     if (this.#more.isConnected) return;
     const { t } = this.#page;
     this.#line.classList.add('open');
-    this.#due = h('input', {
-      class: 'field',
-      type: 'date',
-      max: '9999-12-30',
-      'aria-label': t.due,
-    });
-    const list = this.#list ?? firstList(this.#lists)?.id ?? '';
+    this.#drawChoice();
     this.#line.append(
-      ...(this.#lists.length > 0
-        ? [
-            choice(
-              this.#lists.map(({ id, name }) => [id, name]),
-              list,
-              (value) => {
-                this.#list = value;
-              },
-              { 'aria-label': t.list }
-            ),
-          ]
-        : []),
+      this.#choice,
       this.#due,
       choice(
         priorityOptions(t),

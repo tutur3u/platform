@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setImmediate as tick } from 'node:timers/promises';
-import type { EventRow, TaskRow } from '../src/page/api.ts';
+import type { EventRow, ListRow, TaskRow } from '../src/page/api.ts';
+import { dueAt } from '../src/page/dates.ts';
 import { eventPanel, newDraft, taskPanel } from '../src/page/panel.ts';
+import { AddTask } from '../src/page/tasks.ts';
 import { app, page, put } from './fake-page.ts';
 
 const kept = { created_at: 1, changed_at: 1, deleted_at: null };
@@ -59,4 +61,53 @@ test('an entry that closes tries again to save what failed before', async () => 
     assert.equal(await panel.leave(), true);
     assert.deepEqual(changes(), [{ description: 'Three kilos' }]);
   }
+});
+
+test('a new task keeps the list and the date chosen for it', async () => {
+  const lists = (open: number, name = 'Home') =>
+    [
+      { id: 'home', name, status: 'active', colour: 'BLUE', open },
+      { id: 'work', name: 'Work', status: 'active', colour: 'RED', open: 0 },
+      { id: 'trip', name: 'Trip', status: 'active', colour: 'RED', open: 0 },
+    ] as ListRow[];
+  const add = new AddTask(page, () => {});
+  const root = put(add.root);
+  app.answer = { ok: true, value: null };
+  const { addTask, due, list } = page.t;
+  const name = root.find('aria-label', addTask);
+  const field = (label: string) => root.find('aria-label', label);
+  const added = async () => {
+    app.asked.length = 0;
+    assert.equal(await add.add(), true);
+    const { list, end } = app.asked[0]?.value.fields as TaskRow;
+    return { list, end };
+  };
+
+  add.update(lists(1), null);
+  name.write('Rice');
+  field(list).write('work');
+  field(due).write('2026-12-30');
+  const open = field(due);
+  // Each minute, after another task, after a new name, and in another list.
+  add.update(lists(1), null);
+  add.update(lists(2), null);
+  add.update(lists(2, 'House'), null);
+  add.update(lists(2, 'House'), 'trip');
+  assert.equal(field(due), open);
+  assert.equal(field(list).value, 'work');
+  assert.deepEqual(await added(), {
+    list: 'work',
+    end: dueAt('2026-12-30', ''),
+  });
+
+  // The next one begins anew, in the list that is showing.
+  name.write('Salt');
+  assert.equal(field(list).value, 'trip');
+  assert.equal(field(due).value, '');
+  add.update(lists(2), 'home');
+  assert.equal(field(list).value, 'home');
+  // A list that is gone can't be the choice any more.
+  field(list).write('trip');
+  add.update(lists(2).slice(0, 2), 'home');
+  assert.deepEqual(await added(), { list: 'home', end: null });
 });
