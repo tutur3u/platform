@@ -104,14 +104,15 @@ function ownSession(partition: string): BrowserSession {
   return lumen;
 }
 
-const CLEAR_LIMIT_MS = 3_000;
+const CLEAR_LIMIT_MS = 10_000;
 /**
  * Lumen's page keeps looks, layouts and a few defaults in the browser as well,
  * and adds to the open data what that lacks. So what was chosen in an empty
  * Lumen here would get into a copy. The engine's port can have changed, so this
- * clears every address in here. It never throws: the copy counts more.
+ * clears every address in here. False: something of it may still be there. Then
+ * the copy must not open, because it could send words to a model chosen here.
  */
-export async function forgetChoices(): Promise<void> {
+export async function forgetChoices(): Promise<boolean> {
   let late: NodeJS.Timeout | undefined;
   try {
     const lumen = ownSession(LUMEN_PARTITION);
@@ -122,8 +123,10 @@ export async function forgetChoices(): Promise<void> {
     await Promise.race([work, limit]);
     // A sudden end of the app would otherwise bring them back.
     lumen.flushStorageData();
+    return true;
   } catch {
     console.warn('[lumen] Choices from before the copy could not be cleared');
+    return false;
   } finally {
     clearTimeout(late);
   }

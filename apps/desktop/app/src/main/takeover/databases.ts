@@ -1,6 +1,7 @@
 import { chmodSync, rmSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import Database from 'better-sqlite3-multiple-ciphers';
+import { type Choices, MODEL_ROWS, modelChoices } from './choices.ts';
 import { at, insideOf } from './files.ts';
 
 type Db = Database.Database;
@@ -44,15 +45,21 @@ const WAITS: ReadonlyMap<string, string> = new Map([
 ]);
 /**
  * Agreements that end with the copy: to send the records of a project to a
- * model on the internet, for the search in use and for the one being built, and
- * to let a model read in the background of every project. Lumen ends the first
- * two with the key, so that a key entered later for something else sends
- * nothing by itself.
+ * model on the internet, for the search in use and for the one being built, to
+ * let a model read in the background of every project or word questions there,
+ * to search the web in a chat, and to give a talk with Google the records.
+ * Lumen ends the first two with the key, so that a key entered later for
+ * something else sends nothing by itself. It takes a missing row for a no.
  */
 const AGREED = [
   'setting.embeddings.cloud',
   'setting.embeddings.next',
   'setting.ai.agreed',
+  'setting.mind.told.questions',
+  'setting.web.enabled',
+  'setting.voice.records',
+  'setting.voice.records.agreed',
+  'setting.voice.natural.agreed',
 ];
 /** The projects in Lumen's bin, and since when each one waits there. */
 const BIN = 'setting.projects.deleted';
@@ -109,6 +116,17 @@ const count = (db: Db, table: string, where = '') =>
         .get() as number)
     : 0;
 
+/** What the copy of this database says about models. */
+const choicesFor = (db: Db): Choices =>
+  modelChoices(
+    new Map(
+      db
+        .prepare(`SELECT key, value FROM meta WHERE ${MODEL_ROWS}`)
+        .raw()
+        .all() as [string, string][]
+    )
+  );
+
 /**
  * Paths into the old folder lead to the same file in the new one. Folders and
  * zips of the person elsewhere stay where they are.
@@ -130,8 +148,8 @@ function changePaths(db: Db, from: string, place: string): PathChange[] {
 /**
  * Opens a copied database, which is the first time that anything opens it. It
  * takes in what lies beside it, checks it, writes what waits, ends the
- * agreements above, lets the days in the bin begin at `since` and leaves one
- * file.
+ * agreements above, takes back models as `choices.ts` says, lets the days in the
+ * bin begin at `since` and leaves one file.
  */
 export function settleDatabase(
   path: string,
@@ -154,6 +172,10 @@ export function settleDatabase(
       );
       for (const row of WAITS) write.run(...row);
       db.exec(`DELETE FROM meta WHERE key IN (${listed(AGREED)})`);
+      const end = db.prepare('DELETE FROM meta WHERE key = ?');
+      for (const [key, value] of choicesFor(db))
+        if (value === null) end.run(key);
+        else write.run(key, value);
       const read = db.prepare('SELECT value FROM meta WHERE key = ?').pluck();
       const waiting = read.get(BIN);
       if (typeof waiting === 'string')
@@ -212,10 +234,11 @@ const partsOf = (db: Db) =>
 
 /**
  * Whether the copy holds every row of the original, and no other. What waits,
- * the agreements above, the days in the bin and the paths in `changes` are the
- * only differences allowed. What waits has to be there, and the days have to
- * begin at `since`. `original` is a copy for this comparison alone, because
- * opening a database can change it.
+ * the agreements above, the models, the days in the bin and the paths in
+ * `changes` are the only differences allowed. What waits has to be there, each
+ * model has to be as `choices.ts` says, and the days have to begin at `since`.
+ * `original` is a copy for this comparison alone, because opening a database can
+ * change it.
  */
 export function compareDatabases(
   original: string,
@@ -235,6 +258,10 @@ export function compareDatabases(
     if (JSON.stringify(before) !== JSON.stringify(after)) return false;
     const said = now.prepare('SELECT value FROM meta WHERE key = ?').pluck();
     for (const [key, value] of WAITS) if (said.get(key) !== value) return false;
+    const choices = choicesFor(old);
+    for (const [key, value] of choices)
+      if ((said.get(key) ?? null) !== value) return false;
+    const chosen = [...choices.keys()];
     const paths = new Map(changes.map(({ id, path }) => [id, path]));
     return before
       .filter(
@@ -257,7 +284,8 @@ export function compareDatabases(
             ? { ...row, value: waitingFrom(row.value, since) }
             : row;
         };
-        return sameRows(rows(old), rows(now), wanted, name === 'meta');
+        const without = name === 'meta' ? chosen : null;
+        return sameRows(rows(old), rows(now), wanted, without);
       });
   } finally {
     now.close();
@@ -269,18 +297,19 @@ function sameRows(
   old: IterableIterator<Row>,
   now: IterableIterator<Row>,
   wanted: (row: Row) => Row,
-  isMeta: boolean
+  /** Only for `meta`: keys that were looked at already. */
+  chosen: string[] | null
 ): boolean {
   const next = (rows: IterableIterator<Row>, without: string[]) => {
     let row = rows.next();
-    while (isMeta && !row.done && without.includes(row.value.key as string))
+    while (chosen && !row.done && without.includes(row.value.key as string))
       row = rows.next();
     return row;
   };
   try {
     for (;;) {
-      const a = next(old, [...WAITS.keys(), ...AGREED]);
-      const b = next(now, [...WAITS.keys()]);
+      const a = next(old, [...WAITS.keys(), ...AGREED, ...(chosen ?? [])]);
+      const b = next(now, [...WAITS.keys(), ...(chosen ?? [])]);
       if (a.done || b.done) return a.done === b.done;
       if (!sameRow(wanted(a.value), b.value)) return false;
     }

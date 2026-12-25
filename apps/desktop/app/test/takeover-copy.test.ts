@@ -123,11 +123,11 @@ test(
   (t) => {
     const { from, to, copy } = aCopy(t);
     const agreed = { provider: 'gemini', model: 'made-up', at: 1 };
-    const kept = ['embeddings.model', 'embeddings.provider'];
+    const chosen = ['embeddings.model', 'embeddings.provider'];
     for (const part of ['', join('projects', PROJECT)]) {
       const db = new Database(join(from, part, 'lumen.db'));
       const add = db.prepare('INSERT INTO meta VALUES (?, ?)');
-      for (const name of ['embeddings.cloud', 'embeddings.next', ...kept])
+      for (const name of ['embeddings.cloud', 'embeddings.next', ...chosen])
         add.run(`setting.${name}`, JSON.stringify(agreed));
       db.close();
     }
@@ -137,11 +137,12 @@ test(
     const of = "FROM meta WHERE key GLOB 'setting.embeddings.*'";
     for (const part of ['', join('projects', PROJECT)]) {
       const place = join(to, part);
-      assert.equal(valueIn(place, `SELECT count(*) ${of}`), kept.length);
-      // The choice of the model stays, without the agreement.
-      const [first, last] = [`SELECT min(key) ${of}`, `SELECT max(key) ${of}`];
-      assert.equal(valueIn(place, first), `setting.${kept[0]}`);
-      assert.equal(valueIn(place, last), `setting.${kept[1]}`);
+      // The agreement is gone, and the search has no model any more.
+      assert.equal(valueIn(place, `SELECT count(*) ${of}`), 1);
+      assert.equal(
+        valueIn(place, setting('setting.embeddings.provider')),
+        'off'
+      );
     }
   }
 );
@@ -182,6 +183,47 @@ test(
     assert.equal(valueIn(to, setting('setting.mind.ai')), 'true');
   }
 );
+
+/** Each is a yes that would count again without a new question. */
+const STANDING = [
+  ...['mind.told.questions', 'web.enabled', 'voice.records'],
+  ...['voice.records.agreed', 'voice.natural.agreed'],
+];
+for (const name of STANDING)
+  test(`a yes to ${name} ends with the copy`, onAMac, (t) => {
+    const { from, to, copy, home } = aCopy(t);
+    const key = `setting.${name}`;
+    const parts = ['', join('projects', PROJECT)];
+    for (const part of parts) {
+      const db = new Database(join(from, part, 'lumen.db'));
+      const add = db.prepare('INSERT INTO meta VALUES (?, ?)');
+      add.run(key, 'true');
+      // What a limit says is no yes, so it stays.
+      add.run('setting.web.dailyCredits', '20');
+      db.close();
+    }
+    const before = pictureOf(from);
+    const { at } = copy();
+    assert.deepEqual(pictureOf(from), before);
+    for (const part of parts) {
+      const place = join(to, part);
+      assert.equal(valueIn(place, setting(key)), undefined, part);
+      assert.equal(valueIn(place, setting('setting.web.dailyCredits')), '20');
+    }
+    // A copy that still has it is refused.
+    const second = join('projects', PROJECT, 'lumen.db');
+    const passes = (sql: string) => {
+      const [old, now] = [join(home, 'old.db'), join(home, 'now.db')];
+      cpSync(join(from, second), old);
+      cpSync(join(to, second), now);
+      const db = new Database(now);
+      db.exec(sql);
+      db.close();
+      return compareDatabases(old, now, [], at);
+    };
+    assert.equal(passes(''), true);
+    assert.equal(passes(`INSERT INTO meta VALUES ('${key}', 'true')`), false);
+  });
 
 const BIN = 'setting.projects.deleted';
 const aProject = (id: string, more: object) => ({

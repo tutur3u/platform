@@ -58,6 +58,12 @@ async function ask(
   assert.ok(response.ok, `${path}: ${response.status} ${bytes}`);
   return bytes;
 }
+const statusOf = async ({ origin, secret }: Session, path: string) =>
+  (
+    await fetch(`${origin}/api/${path}`, {
+      headers: { 'x-lumen-token': secret },
+    })
+  ).status;
 const answerOf = async (...given: Parameters<typeof ask>): Promise<any> =>
   JSON.parse((await ask(...given)).toString());
 
@@ -234,7 +240,6 @@ async function look(session: Session, { lists }: Made) {
 }
 
 const INDEX = { provider: 'google', model: 'gemini-embedding-001' };
-const NOT_AGREED = 'embeddings_consent_required';
 
 /** As if a person had chosen this model on the internet for the search. */
 function agreeToSend(folder: string): void {
@@ -247,13 +252,12 @@ function agreeToSend(folder: string): void {
   db.close();
 }
 
-/** Why the search sends no record, for the first project and the other. */
-async function whyNothingIsSent(session: Session, { lists }: Made) {
+/** What the search uses, for the first project and the other. */
+async function searchOf(session: Session, { lists }: Made) {
   const found: unknown[] = [];
   for (const { project } of lists) {
     const now = await answerOf(session, 'embeddings/status', { project });
-    assert.equal(now.provider, INDEX.provider);
-    found.push(now.reason);
+    found.push([now.provider, now.state]);
   }
   return found;
 }
@@ -309,10 +313,11 @@ for (const program of OLD_ENGINES)
       }
       const here = await useHere(folder, (session) => look(session, made));
       assert.deepEqual(here, first);
-      const reasons = await useHere(folder, (session) =>
-        whyNothingIsSent(session, made)
+      const search = await useHere(folder, (session) =>
+        searchOf(session, made)
       );
-      assert.deepEqual(reasons, [NOT_AGREED, NOT_AGREED]);
+      const off = ['off', 'off'];
+      assert.deepEqual(search, [off, off]);
       const told = takeover.opened()?.detail ?? '';
       assert.match(told, /projects 2, records \d+/);
       assert.match(told, /came along: 1\. They stay here for 30 days/);
@@ -441,18 +446,30 @@ for (const program of OLD_ENGINES)
     }
   );
 
+const UNFINISHED = 'Still being written';
 const ELSEWHERE = { ask: 'made-up:1b', index: 'made-up-embed' };
+/** Ollama's and LM Studio's ways to give a model words. */
+const WITH_WORDS = [
+  ...['/api/embed', '/api/chat', '/v1/embeddings'],
+  ...['/v1/chat/completions', '/api/v1/chat'],
+];
 
 /**
  * Stands in for Ollama under a name that Lumen counts as another computer in
  * the network. Everything stays on this one: macOS leads each name below
  * localhost to it.
  */
-async function aModelElsewhere(t: test.TestContext) {
+async function aModelElsewhere(
+  t: test.TestContext,
+  name = 'model.localhost',
+  models = Object.values(ELSEWHERE)
+) {
   const heard: string[] = [];
+  /** Every request, also one that only asks whether the server runs. */
+  const seen: string[] = [];
   const answers: Record<string, object> = {
     '/api/tags': {
-      models: Object.values(ELSEWHERE).map((name) => ({ name, size: 1_000 })),
+      models: models.map((name) => ({ name, size: 1_000 })),
     },
     '/api/version': { version: '0.14.0' },
     '/api/ps': { models: [] },
@@ -468,11 +485,24 @@ async function aModelElsewhere(t: test.TestContext) {
     let body = '';
     for await (const part of request) body += part;
     const path = request.url ?? '';
-    if (['/api/embed', '/api/chat'].includes(path)) heard.push(path + body);
+    seen.push(path);
+    if (WITH_WORDS.includes(path)) heard.push(path + body);
+    // An answer that never comes.
+    if (path === '/api/chat' && body.includes(UNFINISHED)) return;
     if (path === '/api/embed') {
       const texts = [JSON.parse(body).input].flat();
       const embeddings = texts.map(() => [1, 2]);
       return response.end(JSON.stringify({ embeddings }));
+    }
+    if (path === '/v1/embeddings') {
+      const texts = [JSON.parse(body).input].flat();
+      const data = texts.map((_, index) => ({ index, embedding: [1, 2] }));
+      return response.end(JSON.stringify({ data }));
+    }
+    // As Ollama itself does. It never takes another model instead.
+    if (path === '/api/chat' && !models.includes(JSON.parse(body).model)) {
+      const error = `model '${JSON.parse(body).model}' not found`;
+      return response.writeHead(404).end(JSON.stringify({ error }));
     }
     if (!answers[path]) response.writeHead(404);
     return response.end(JSON.stringify(answers[path] ?? {}));
@@ -489,7 +519,7 @@ async function aModelElsewhere(t: test.TestContext) {
       server.close();
     });
   }
-  return { heard, baseURL: `http://model.localhost:${port}/v1` };
+  return { heard, seen, baseURL: `http://${name}:${port}/v1` };
 }
 
 for (const program of OLD_ENGINES)
@@ -499,7 +529,7 @@ for (const program of OLD_ENGINES)
     async (t) => {
       const home = aHome(t);
       const old = join(home, 'Library/Application Support/Lumen');
-      const { heard, baseURL } = await aModelElsewhere(t);
+      const { heard, seen, baseURL } = await aModelElsewhere(t);
       const path = '../../../../scripts/desktop-nightly/lumen-use.mjs';
       const { addRecord, call, codeOf } = await import(path);
 
@@ -534,11 +564,32 @@ for (const program of OLD_ENGINES)
       const { run, folder } = aTakeover(home);
       assert.equal(await run(), null);
       heard.length = 0;
+      seen.length = 0;
       await useHere(folder, async (session) => {
         const add = (title: string) =>
           ask(session, `collections/${list}/records`, {
             body: { data: { title } },
           });
+        // Not even asked whether it runs, which the page does at each start.
+        await add('Before any choice');
+        for (const path of ['meta', 'local-providers', 'embeddings/status'])
+          await ask(session, path);
+        await sleep(15_000);
+        assert.deepEqual(seen, [] as string[]);
+
+        // Entering the server and choosing the same models again is no yes to
+        // reading.
+        await ask(session, 'local-providers/ollama', {
+          method: 'PUT',
+          body: { baseURL },
+        });
+        const values = {
+          'embeddings.provider': 'ollama',
+          'embeddings.model': ELSEWHERE.index,
+          'default.ask.provider': 'ollama',
+          'default.ask.model': ELSEWHERE.ask,
+        };
+        await ask(session, 'settings', { method: 'PUT', body: { values } });
         await add('Waits for a yes');
         const { id: project } = await answerOf(session, 'workspaces', {
           body: { name: 'New', project: 'Made in the copy' },
@@ -585,3 +636,394 @@ for (const program of OLD_ENGINES)
       assert.deepEqual(pictureOf(join(old, 'data')), before);
     }
   );
+
+const HERE = { 'default.ask.provider': 'ollama', 'default.ask.model': 'mine' };
+const ONLINE = {
+  'default.ask.provider': 'openai',
+  'default.ask.model': 'gpt-6-luna',
+  'default.generate.provider': 'openai',
+  'default.generate.model': 'gpt-6-luna',
+};
+const LIMIT = JSON.stringify({ maxCostUsd: 0.5 });
+const limitFor = (folder: string) =>
+  `lumen.populate.settings.${createHash('sha256').update(folder).digest('hex')}`;
+
+for (const program of OLD_ENGINES)
+  test(
+    `real engine: a copy has no model elsewhere, and keeps the limit (${basename(dirname(program))})`,
+    withReal,
+    async (t) => {
+      const home = aHome(t);
+      const old = join(home, 'Library/Application Support/Lumen');
+      const path = '../../../../scripts/desktop-nightly/lumen-use.mjs';
+      const { addRecord } = await import(path);
+      const choose = (session: Session, values: object, project?: string) =>
+        ask(session, 'settings', { method: 'PUT', body: { values }, project });
+      /** The page asks for its limit under the folder that Lumen names. */
+      const limitOf = async (session: Session, project?: string) => {
+        const { dataDir } = await answerOf(session, 'meta', { project });
+        return (project ? `project.${project}.` : '') + limitFor(dataDir);
+      };
+      const made = await useOld(old, program, async (session) => {
+        assert.ok((await addRecord(session)).list);
+        await choose(session, ONLINE);
+        const ids: string[] = [];
+        for (const name of ['Follows', 'Has its own', 'Stays here']) {
+          const body = { name, project: name };
+          const { id } = await answerOf(session, 'workspaces', { body });
+          assert.ok((await addRecord(session, id)).list);
+          ids.push(id);
+        }
+        await choose(session, { ...ONLINE, 'default.ask.model': 'b' }, ids[1]);
+        const body = {
+          [await limitOf(session)]: LIMIT,
+          [await limitOf(session, ids[0])]: LIMIT,
+          'lumen.review': 'off',
+        };
+        await ask(session, 'preferences', { method: 'PATCH', body });
+        return { ids, name: await limitOf(session) };
+      });
+      // As an older Lumen left it: a project with rows of its own.
+      const { ids, name: limit } = made;
+      const [, , third] = ids as [string, string, string];
+      const db = new Database(join(old, 'data/projects', third, 'lumen.db'));
+      const set = db.prepare('INSERT OR REPLACE INTO meta VALUES (?, ?)');
+      for (const [key, value] of Object.entries(HERE))
+        set.run(`setting.${key}`, value);
+      set.run('setting.ai.scope.models', 'own');
+      db.close();
+      const before = pictureOf(join(old, 'data'));
+
+      const { run, folder } = aTakeover(home);
+      assert.equal(await run(), null);
+      const settings = async (session: Session, project?: string) => {
+        const { values } = await answerOf(session, 'settings', { project });
+        return ['ask', 'generate'].map((job) => [
+          values[`default.${job}.provider`],
+          values[`default.${job}.model`],
+        ]);
+      };
+      const none = ['off', null];
+      // Again after a restart: Lumen compares each project with the first one.
+      for (const name of ['New', 'After a restart'])
+        await useHere(folder, async (session) => {
+          for (const project of [undefined, ids[0], ids[1]])
+            assert.deepEqual(await settings(session, project), [none, none]);
+          assert.deepEqual(await settings(session, third), [
+            ['ollama', 'mine'],
+            none,
+          ]);
+          const { id } = await answerOf(session, 'workspaces', {
+            body: { name, project: name },
+          });
+          assert.deepEqual(await settings(session, id), [none, none]);
+
+          const page = await answerOf(session, 'preferences');
+          assert.equal(page['lumen.review'], 'on');
+          assert.equal(page[limit], undefined);
+          for (const project of [undefined, ids[0]])
+            assert.equal(page[await limitOf(session, project)], LIMIT);
+        });
+      assert.deepEqual(pictureOf(join(old, 'data')), before);
+    }
+  );
+
+for (const program of OLD_ENGINES)
+  test(
+    `real engine: a copy without any model ever chosen suggests none (${basename(dirname(program))})`,
+    withReal,
+    async (t) => {
+      const home = aHome(t);
+      const old = join(home, 'Library/Application Support/Lumen');
+      const path = '../../../../scripts/desktop-nightly/lumen-use.mjs';
+      const { addRecord } = await import(path);
+      const second = await useOld(old, program, async (session) => {
+        assert.ok((await addRecord(session)).list);
+        const { id } = await answerOf(session, 'workspaces', {
+          body: { name: 'Second', project: 'Second' },
+        });
+        assert.ok((await addRecord(session, id)).list);
+        return id as string;
+      });
+      // Lumen settles what counts for all at a start.
+      await useOld(old, program, () => sleep(1_000));
+      const before = pictureOf(join(old, 'data'));
+
+      const { run, folder } = aTakeover(home);
+      assert.equal(await run(), null);
+      for (const name of ['New', 'After a restart'])
+        await useHere(folder, async (session) => {
+          const { id } = await answerOf(session, 'workspaces', {
+            body: { name, project: name },
+          });
+          for (const project of [undefined, second, id]) {
+            const { values } = await answerOf(session, 'settings', { project });
+            for (const job of ['ask', 'generate'])
+              assert.equal(values[`default.${job}.provider`], 'off', job);
+          }
+        });
+      assert.deepEqual(pictureOf(join(old, 'data')), before);
+    }
+  );
+
+/** Sends as the page does. The answer comes piece by piece. */
+async function write(session: Session, id: string, question: string) {
+  const { thread, studio, turns } = await answerOf(session, `chat/${id}`);
+  const last = turns.at(-1);
+  const latest = last ? { id: last.id, createdAt: last.createdAt } : null;
+  const response = await fetch(`${session.origin}/api/chat/${id}/send`, {
+    method: 'POST',
+    headers: {
+      'x-lumen-token': session.secret,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
+      question,
+      provider: 'ollama',
+      model: ELSEWHERE.ask,
+      observed: {
+        scope: thread.scope,
+        ...(thread.linked !== undefined && { linked: thread.linked }),
+        studio,
+        latest,
+      },
+    }),
+  });
+  assert.ok(response.ok, `${response.status} ${id}`);
+  return response;
+}
+
+for (const program of OLD_ENGINES)
+  test(
+    `real engine: nothing in an earlier chat goes on by itself (${basename(dirname(program))})`,
+    withReal,
+    async (t) => {
+      const home = aHome(t);
+      const old = join(home, 'Library/Application Support/Lumen');
+      const { heard, seen, baseURL } = await aModelElsewhere(t);
+      const path = '../../../../scripts/desktop-nightly/lumen-use.mjs';
+      const { addRecord, call, codeOf } = await import(path);
+      const MODEL = { provider: 'ollama', model: ELSEWHERE.ask };
+      const isAsked = (text: string) => () =>
+        heard.some((it) => it.startsWith('/api/chat') && it.includes(text));
+
+      // One chat with an answer, and in another one Lumen ends before it comes.
+      const chat = await useOld(old, program, async (session) => {
+        assert.ok((await addRecord(session)).list);
+        await ask(session, 'local-providers/ollama', {
+          method: 'PUT',
+          body: { baseURL },
+        });
+        const { id } = await answerOf(session, 'chat', { body: MODEL });
+        // Before 0.6.5 an answer ended with the page that waited for it.
+        await (await write(session, id, QUESTION)).text();
+        const { turns } = await answerOf(session, `chat/${id}`);
+        assert.equal(turns.length, 1, 'The old chat has no answer');
+        const { id: other } = await answerOf(session, 'chat', { body: MODEL });
+        await write(session, other, UNFINISHED);
+        assert.ok(await until(isAsked(UNFINISHED), 30_000));
+        return id as string;
+      });
+      const before = pictureOf(join(old, 'data'));
+
+      const { run, folder } = aTakeover(home);
+      assert.equal(await run(), null);
+      heard.length = 0;
+      seen.length = 0;
+      await useHere(folder, async (session) => {
+        // What the page asks for when it opens, and when a chat is looked at.
+        for (const path of ['meta', 'local-providers', 'models/choices'])
+          await ask(session, path);
+        assert.deepEqual(await answerOf(session, 'answers'), []);
+        await ask(session, 'chat');
+        const { thread, turns } = await answerOf(session, `chat/${chat}`);
+        assert.equal(thread.provider, MODEL.provider);
+        assert.equal(thread.model, MODEL.model);
+        /** Neither a new chat nor the choice for questions, which the small window goes by. */
+        const nothingElse = async () => {
+          const { id } = await answerOf(session, 'chat', { body: {} });
+          const { thread } = await answerOf(session, `chat/${id}`);
+          const { values } = await answerOf(session, 'settings');
+          assert.deepEqual(
+            [thread.provider, thread.model, values['default.ask.provider']],
+            [null, null, 'off']
+          );
+        };
+        await nothingElse();
+        // No new name either, not even for a click.
+        const named = await call(session, 'POST', `chat/${chat}/title`, {
+          locale: 'en',
+          ...MODEL,
+        });
+        assert.equal(codeOf(named), '409 suggest_no_model');
+        // A chat started from this one waits as well.
+        const [{ id, createdAt }] = turns;
+        await ask(session, `chat/${chat}/copy`, { body: { id, createdAt } });
+        await sleep(15_000);
+        assert.deepEqual(seen, [] as string[]);
+
+        // This Mac has another model. The chat says that its own is missing.
+        const near = await aModelElsewhere(t, '127.0.0.1', ['another:1b']);
+        await ask(session, 'local-providers/ollama', {
+          method: 'PUT',
+          body: { baseURL: near.baseURL },
+        });
+        const answer = await (await write(session, chat, 'And flour?')).text();
+        assert.match(answer, /provider_model_not_found/);
+        assert.ok(near.heard.every((it) => !it.includes('another:1b')));
+        const still = await answerOf(session, `chat/${chat}`);
+        assert.equal(still.thread.model, MODEL.model);
+        assert.deepEqual(seen, [] as string[]);
+
+        // Once the person has entered that computer again, only what they write
+        // in this chat goes there.
+        await ask(session, 'local-providers/ollama', {
+          method: 'PUT',
+          body: { baseURL },
+        });
+        await nothingElse();
+        assert.deepEqual(heard, [] as string[]);
+        const next = 'And how much tea?';
+        await (await write(session, chat, next)).text();
+        assert.ok(isAsked(next)());
+        await nothingElse();
+      });
+      assert.deepEqual(pictureOf(join(old, 'data')), before);
+    }
+  );
+
+const SEARCH = {
+  'embeddings.provider': 'lmstudio',
+  'embeddings.model': 'made-up-embed',
+};
+const ASIDE = Object.fromEntries(
+  ['suggest', 'connect'].flatMap((job) => [
+    [`default.${job}.provider`, 'lmstudio'],
+    [`default.${job}.model`, 'made-up:1b'],
+  ])
+);
+
+for (const program of OLD_ENGINES)
+  test(
+    `real engine: LM Studio, which can be linked with another computer, gets nothing by itself (${basename(dirname(program))})`,
+    withReal,
+    async (t) => {
+      const home = aHome(t);
+      const old = join(home, 'Library/Application Support/Lumen');
+      // At an address of this Mac, as LM Studio always is.
+      const { heard, baseURL } = await aModelElsewhere(t, '127.0.0.1');
+      const path = '../../../../scripts/desktop-nightly/lumen-use.mjs';
+      const { addRecord } = await import(path);
+      const second = await useOld(old, program, async (session) => {
+        assert.ok((await addRecord(session)).list);
+        const { id } = await answerOf(session, 'workspaces', {
+          body: { name: 'Second', project: 'Second' },
+        });
+        assert.ok((await addRecord(session, id)).list);
+        return id as string;
+      });
+      // Chosen, and Lumen ended before a single entry was in the index.
+      for (const part of ['', join('projects', second)]) {
+        const db = new Database(join(old, 'data', part, 'lumen.db'));
+        const set = db.prepare('INSERT OR REPLACE INTO meta VALUES (?, ?)');
+        const rows = { ...HERE, ...ASIDE, ...SEARCH };
+        for (const [key, value] of Object.entries(rows))
+          set.run(`setting.${key}`, value);
+        set.run('setting.local.lmstudio.baseURL', baseURL);
+        for (const group of ['models', 'index'])
+          set.run(`setting.ai.scope.${group}`, 'own');
+        set.run('setting.web.enabled', 'true');
+        db.close();
+      }
+      const before = pictureOf(join(old, 'data'));
+
+      const { run, folder } = aTakeover(home);
+      assert.equal(await run(), null);
+      // Again after a restart: Lumen compares each project with the first one.
+      for (const _ of ['at first', 'after a restart'])
+        await useHere(folder, async (session) => {
+          for (const project of [undefined, second]) {
+            await ask(session, 'mind/settings', {
+              method: 'PUT',
+              body: { running: true, ai: true },
+              project,
+            });
+          }
+          await sleep(15_000);
+          assert.deepEqual(heard, [] as string[]);
+          for (const project of [undefined, second]) {
+            const { values } = await answerOf(session, 'settings', { project });
+            assert.equal(values['embeddings.provider'], 'off');
+            assert.equal(values['default.ask.provider'], 'ollama');
+            const web = await answerOf(session, 'web', { project });
+            assert.equal(web.on, false);
+            for (const job of ['suggest', 'connect'])
+              assert.equal(values[`default.${job}.provider`], null, job);
+          }
+        });
+      assert.deepEqual(pictureOf(join(old, 'data')), before);
+
+      // The control: where a person chooses it, all entries go there at once.
+      await useHere(folder, async (session) => {
+        const body = { values: SEARCH };
+        await ask(session, 'settings', { method: 'PUT', body });
+        const isSent = () =>
+          heard.some((it) => it.startsWith('/v1/embeddings'));
+        assert.ok(await until(isSent, 60_000), 'The count hears nothing');
+      });
+    }
+  );
+
+/**
+ * What the copy does with each setting that this Lumen names. A new one without
+ * a rule turns this test red, so that nobody forgets to ask what it can send.
+ */
+const RULES: Record<string, 'only on this Mac' | 'None' | 'ends' | 'stays'> = {
+  'default.ask.provider': 'only on this Mac',
+  'default.ask.model': 'only on this Mac',
+  'default.generate.provider': 'None',
+  'default.generate.model': 'None',
+  'default.suggest.provider': 'only on this Mac',
+  'default.suggest.model': 'only on this Mac',
+  'default.connect.provider': 'only on this Mac',
+  'default.connect.model': 'only on this Mac',
+  'embeddings.provider': 'only on this Mac',
+  'embeddings.model': 'only on this Mac',
+  'web.enabled': 'ends',
+  // None of these sends anything.
+  'web.dailyCredits': 'stays',
+  'retrieval.method': 'stays',
+  'chat.page': 'stays',
+  'chat.opening': 'stays',
+  'ui.density': 'stays',
+  'updates.channel': 'stays',
+  // A finished Lumen has no way to look for updates itself.
+  'updates.autoCheck': 'stays',
+  'logs.retentionDays': 'stays',
+  'logs.verbose': 'stays',
+  // Lumen refuses to turn it on.
+  'privacy.telemetry': 'stays',
+};
+
+test(
+  'real engine: every setting of this Lumen has a rule in the copy',
+  withReal,
+  async (t) => {
+    const { folder } = aTakeover(aHome(t));
+    await useHere(folder, async (session) => {
+      const { values } = await answerOf(session, 'settings');
+      assert.deepEqual(Object.keys(values).sort(), Object.keys(RULES).sort());
+      // Lumen's own servers and services, each of which the rules above know.
+      const { providers } = await answerOf(session, 'meta');
+      assert.deepEqual(
+        providers.map(({ id }: any) => id).sort(),
+        [
+          ...['anthropic', 'google', 'lmstudio', 'ollama', 'openai'],
+          ...['sample', 'tuturuuu-ai'],
+        ].sort()
+      );
+      const update = await statusOf(session, 'update/status?auto=1');
+      assert.equal(update, 404);
+    });
+  }
+);

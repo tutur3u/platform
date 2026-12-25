@@ -110,27 +110,43 @@ test('a copy gets no choice made here before', onAMac, async (t) => {
   assert.equal(choices.asked.length, 2);
 });
 
-test('choices that can not be cleared stop no copy', onAMac, async (t) => {
-  const said: unknown[] = [];
-  t.mock.method(console, 'warn', (line: unknown) => said.push(line));
-  for (const work of [
-    async () => Promise.reject(new Error('/a/path')),
-    () => new Promise<void>(() => {}),
-  ]) {
-    const home = aHome(t);
-    aLumen(home);
-    const { takeover, folder } = aTakeover(home);
-    const { lumen } = aHost(t, { takeover, folder });
-    noChoices(t, work);
-    await lumen.open();
-    assert.equal(lumen.state, 'open');
-    assert.equal(takeover.isPlaced, false);
-    assert.equal(choices.asked.length, 1);
-    await lumen.close();
+test(
+  'a copy stays closed while choices from before are there',
+  onAMac,
+  async (t) => {
+    const said: unknown[] = [];
+    t.mock.method(console, 'warn', (line: unknown) => said.push(line));
+    for (const work of [
+      async () => Promise.reject(new Error('/a/path')),
+      () => new Promise<void>(() => {}),
+    ]) {
+      const home = aHome(t);
+      aLumen(home);
+      const { takeover, folder } = aTakeover(home);
+      const data = join(folder, 'data');
+      aDatabase(data, { records: [] }).close();
+      const { lumen } = aHost(t, { takeover, folder });
+      noChoices(t, work);
+      await lumen.open();
+      // Its page could send words to a model that was picked here.
+      assert.equal(lumen.state, 'failed');
+      assert.equal(lumen.error, 'copy-failed');
+      assert.equal(choices.asked.length, 1);
+      // What was here before is back, as the page says.
+      assert.ok(await until(() => !takeover.isPlaced));
+      assert.equal(valueIn(data, 'SELECT count(*) FROM records'), 0);
+      // Trying again makes a new copy, and opens it once they are gone.
+      choices.work = async () => {};
+      again();
+      await becomes(lumen, 'open');
+      assert.equal(takeover.isPlaced, false);
+      assert.equal(choices.asked.length, 2);
+      await lumen.close();
+    }
+    const line = '[lumen] Choices from before the copy could not be cleared';
+    assert.deepEqual(said, [line, line]);
   }
-  const line = '[lumen] Choices from before the copy could not be cleared';
-  assert.deepEqual(said, [line, line]);
-});
+);
 
 test('closing Lumen does not wait for an answer', onAMac, async (t) => {
   const home = aHome(t);

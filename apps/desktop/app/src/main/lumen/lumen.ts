@@ -243,8 +243,10 @@ export function createLumen(host: LumenHost): Lumen {
     if (!passing && host.takeover && !(await takeOver(host.takeover))) return;
     if (!passing && isApart()) return become('failed', 'apart');
     // Before the copy counts as opened, so after a stop both are done again.
-    if (!passing && host.takeover?.isPlaced) await forgetChoices();
+    const isClear =
+      passing || !host.takeover?.isPlaced || (await forgetChoices());
     if (state !== 'starting') return;
+    if (!isClear) return fail('copy-failed');
     let mine: Engine;
     try {
       // Left behind if the app was killed. Own files don't have to wait for it.

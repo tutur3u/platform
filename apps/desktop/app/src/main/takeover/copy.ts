@@ -12,6 +12,7 @@ import {
 } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { flush } from '../this-mac/disk.ts';
+import { pageSettings } from './choices.ts';
 import {
   type Counts,
   compareDatabases,
@@ -172,6 +173,7 @@ function listing(home: string): Listing {
   return found;
 }
 
+const SETTINGS = 'preferences.json';
 const LOCK = 'lumen.instance.lock';
 /** Whether a Lumen works in this folder. Unclear means yes. */
 export function isInUse(home: string): boolean {
@@ -286,6 +288,18 @@ export function copyLumen(options: CopyOptions): Copied {
       const text = emptyVoiceList(readFileSync(join(from, path), 'utf8'));
       writeFileSync(join(to, path), text, { flag: 'wx', mode: 0o600 });
     }
+    // Lumen names its folder as it was told, and a project's by its real path.
+    const real = join(near, basename(place));
+    const folders = [...list.parts, ...list.unopened].map(
+      (part) => [join(from, part), join(real, part)] as const
+    );
+    const settings = () =>
+      pageSettings(readFileSync(join(from, SETTINGS), 'utf8'), [
+        ...folders,
+        [from, resolve(place)],
+        [resolve(options.from), resolve(place)],
+      ]);
+    if (hashes.has(SETTINGS)) writeFileSync(join(to, SETTINGS), settings());
     reached?.('files');
 
     const mark = { id: randomUUID(), at: Date.now() };
@@ -319,6 +333,11 @@ export function copyLumen(options: CopyOptions): Copied {
         throw new CopyError('failed');
       rmSync(scratch, { recursive: true });
     }
+    if (
+      hashes.has(SETTINGS) &&
+      readFileSync(join(to, SETTINGS), 'utf8') !== settings()
+    )
+      throw new CopyError('failed');
     reached?.('databases');
 
     const lost = listed.filter((id) => {
