@@ -18,13 +18,13 @@ import {
   type Option,
   redraw,
 } from './dom.ts';
+import { NameField } from './naming.ts';
 import { hueOf, type Panel, priorityOptions, taskPanel } from './panel.ts';
 import { notSaved } from './saver.ts';
 import type { Undo } from './undo.ts';
 
 /** As many as the app sends at once. */
 const MOST_ROWS = 2_000;
-const LIST_COLOURS = ['BLUE', 'GREEN', 'PURPLE', 'ORANGE', 'RED', 'GRAY'];
 
 type RowOptions = {
   lists: ListRow[];
@@ -260,6 +260,8 @@ export class Tasks implements View {
   #at = 'open';
   #lists: ListRow[] = [];
   #panel: Panel | null = null;
+  /** The name of a list, while somebody writes it. */
+  #naming: NameField | null = null;
   readonly #page: Page;
   readonly #undo: Undo;
   readonly #add: AddTask;
@@ -301,14 +303,17 @@ export class Tasks implements View {
 
   async save(): Promise<boolean> {
     const saved = (await this.#panel?.save()) ?? true;
-    return (await this.#add.add()) && saved;
+    const named = (await this.#naming?.save()) ?? true;
+    return (await this.#add.add()) && saved && named;
   }
 
   async show(at: string): Promise<void> {
+    // A name that was typed is saved before another list shows.
+    if (at !== this.#at && !((await this.#naming?.leave()) ?? true)) return;
     if (at !== this.#at) this.#scroll.scrollTop = 0;
     this.#at = at;
     await this.refresh();
-    if (at === 'new') this.#head.querySelector('input')?.focus();
+    if (at === 'new') this.#naming?.focus();
   }
 
   async open(id: string): Promise<void> {
@@ -358,8 +363,10 @@ export class Tasks implements View {
     this.#lists = lists;
     const isList = lists.some(({ id }) => id === at);
     // The list was deleted, or is part of another planner.
-    if (!isList && !['open', 'done', 'trash', 'new'].includes(at))
+    if (!isList && !['open', 'done', 'trash', 'new'].includes(at)) {
+      this.#stopNaming();
       return this.show('open');
+    }
     this.#drawSide(counts);
     this.#add.root.hidden = at !== 'open' && !isList;
     this.#add.update(lists, isList ? at : null);
@@ -440,21 +447,19 @@ export class Tasks implements View {
   /** Above a list: its name, to change or delete it. */
   #drawHead(list: ListRow | undefined): void {
     const { t } = this.#page;
-    if (this.#at === 'new') {
-      if (!this.#head.querySelector('input')) this.#nameField(null);
-      return;
-    }
     // Someone is writing the name now.
-    if (list && this.#head.querySelector('input')?.dataset.list === list.id)
-      return;
-    if (!list) return this.#head.replaceChildren();
+    const id = this.#at === 'new' ? null : list?.id;
+    if (this.#naming && this.#naming.id === id) return;
+    if (this.#at === 'new') return this.#startNaming(null);
+    if (!list) return this.#stopNaming();
+    this.#naming = null;
     redraw(
       this.#head,
       h(
         'div',
         { class: 'head list-head' },
         h('h2', null, list.name),
-        button(t.rename, () => this.#nameField(list), {
+        button(t.rename, () => this.#startNaming(list), {
           kind: 'plain',
           'data-key': 'rename',
         }),
@@ -467,67 +472,24 @@ export class Tasks implements View {
     );
   }
 
-  #nameField(list: ListRow | null): void {
-    const { t } = this.#page;
-    const message = h('p', { class: 'quiet empty', role: 'alert' });
-    let saving = false;
-    const save = async () => {
-      const name = field.value.trim();
-      if (saving) return;
-      if (list && (!name || name === list.name)) return end(list.id);
-      if (!name) return;
-      saving = true;
-      const colour = LIST_COLOURS[this.#lists.length % LIST_COLOURS.length];
-      const answer = await (list
-        ? ask('change', { kind: 'list', id: list.id, fields: { name } })
-        : ask('add', {
-            kind: 'list',
-            fields: { name, status: 'not_started', colour },
-          }));
-      saving = false;
-      if (answer.ok) return end((answer.value as { id: string }).id);
-      if (answer.why === 'not-allowed') message.textContent = t.nameTaken;
-      else
-        message.replaceChildren(
-          notSaved(
-            t,
-            answer.why,
-            () => name,
-            () => void save()
-          )
-        );
-      field.focus();
-    };
-    const end = (at: string) => {
-      this.#head.replaceChildren();
-      void this.show(at);
-    };
-    const field = h('input', {
-      class: 'field',
-      type: 'text',
-      maxlength: 255,
-      value: list?.name ?? '',
-      'aria-label': t.listName,
-      placeholder: t.listName,
-      'data-list': list?.id ?? '',
-      keydown: (event: KeyboardEvent) => {
-        if (event.key === 'Escape' && !event.isComposing)
-          return end(list?.id ?? 'open');
-        onEnter(() => void save())(event);
+  #startNaming(list: ListRow | null): void {
+    const naming = new NameField({
+      page: this.#page,
+      list,
+      count: this.#lists.length,
+      done: (at) => {
+        this.#stopNaming();
+        void this.show(at);
       },
-      ...(list && { blur: () => void save() }),
     });
-    this.#head.replaceChildren(
-      h(
-        'div',
-        { class: 'head list-head' },
-        field,
-        !list && button(t.add, () => void save(), { kind: 'main' })
-      ),
-      message
-    );
-    field.focus();
-    field.select();
+    this.#naming = naming;
+    this.#head.replaceChildren(naming.root);
+    naming.focus();
+  }
+
+  #stopNaming(): void {
+    this.#naming = null;
+    this.#head.replaceChildren();
   }
 
   #row(task: ListedTask): HTMLElement {

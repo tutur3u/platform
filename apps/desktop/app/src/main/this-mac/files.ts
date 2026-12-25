@@ -17,6 +17,7 @@ export const MODULES = [
   'dates',
   'dom',
   'home',
+  'naming',
   'panel',
   'saver',
   'start',

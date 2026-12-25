@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { setImmediate as tick } from 'node:timers/promises';
+import { Tasks } from '../src/page/tasks.ts';
+import { Undo } from '../src/page/undo.ts';
+import { app, page, put } from './fake-page.ts';
+
+const { t } = page;
+const list = (id: string, name: string) => ({
+  ...{ id, name, status: 'active', colour: 'BLUE', open: 1 },
+});
+
+/** The screen with two lists, one of them showing. */
+async function atList(at: string) {
+  app.answer = { ok: true, value: null };
+  app.answers = {
+    lists: { ok: true, value: [list('home', 'Home'), list('work', 'Work')] },
+    add: { ok: true, value: { id: 'home' } },
+    change: { ok: true, value: { id: 'home' } },
+  };
+  const tasks = new Tasks(page, new Undo(t));
+  const root = put(tasks.parts()[0] as HTMLElement);
+  await tasks.show(at);
+  app.asked.length = 0;
+  const settle = async () => {
+    for (let turn = 0; turn < 10; turn++) await tick();
+  };
+  /** What was asked to be written since the last look. */
+  const names = () =>
+    app.asked
+      .splice(0)
+      .filter(({ name }) => name === 'add' || name === 'change')
+      .map(({ value }) => (value.fields as { name: string }).name);
+  const field = () => root.find('aria-label', t.listName);
+  const isNaming = () => root.querySelector(`[aria-label="${t.listName}"]`);
+  /** The list that is marked at the side. */
+  const showing = () => root.find('aria-current', 'page').dataset.key;
+  return { field, isNaming, names, root, settle, showing, tasks };
+}
+
+test('the name of a list is saved on the way out, or the app hears of it', async () => {
+  for (const [at, open] of [
+    ['new', () => {}],
+    ['home', (root) => root.click(t.rename)],
+  ] as [string, (root: ReturnType<typeof put>) => void][]) {
+    const { field, isNaming, names, root, settle, tasks } = await atList(at);
+    // An empty field holds nothing back.
+    assert.equal(await tasks.save(), true);
+    assert.deepEqual(names(), []);
+    open(root);
+    field().value = 'Garden';
+    app.answers.add = { ok: false, why: 'disk-full' };
+    app.answers.change = { ok: false, why: 'disk-full' };
+    assert.equal(await tasks.save(), false);
+    assert.deepEqual(names(), ['Garden']);
+    assert.equal(field().value, 'Garden');
+    app.answers.add = { ok: true, value: { id: 'home' } };
+    app.answers.change = { ok: true, value: { id: 'home' } };
+    assert.equal(await tasks.save(), true);
+    await settle();
+    assert.deepEqual(names(), ['Garden']);
+    assert.equal(isNaming(), null);
+    // Once is enough, or there would be two lists.
+    assert.equal(await tasks.save(), true);
+    assert.deepEqual(names(), []);
+  }
+});
+
+test('the name of a new list is saved before another list shows', async () => {
+  const { field, names, root, settle, showing } = await atList('new');
+  field().value = 'Garden';
+  app.answers.add = { ok: false, why: 'not-allowed' };
+  root.click('Work');
+  await settle();
+  // The name is taken, and nobody knew that yet.
+  assert.deepEqual(names(), ['Garden']);
+  assert.equal(showing(), 'new');
+  assert.ok(root.said().includes(t.nameTaken));
+  root.click('Work');
+  await settle();
+  assert.equal(showing(), 'work');
+
+  root.click(t.newList);
+  await settle();
+  names();
+  field().value = 'Garden';
+  app.answers.add = { ok: true, value: { id: 'home' } };
+  root.click('Work');
+  await settle();
+  assert.deepEqual(names(), ['Garden']);
+  assert.equal(showing(), 'work');
+});
