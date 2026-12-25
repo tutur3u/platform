@@ -1,4 +1,5 @@
-// Usage: lumen-check.mjs APP NEW_FOLDER [archive], on a hosted Mac only.
+// Usage: lumen-check.mjs APP NEW_FOLDER [archive|orders], on a hosted Mac only.
+// With "orders", only on this branch: many unusual starts, part by part.
 // With "archive", after a run without it: saves Lumen's files as a TAR archive
 // in macOS's own window and opens it.
 // Uses Lumen in the signed app as a person does. Every entry is made up. The
@@ -39,6 +40,7 @@ if (
   throw new Error('This check changes the login keychain: hosted Macs only');
 const [app, folder] = process.argv.slice(2, 4).map((path) => resolve(path));
 const isArchive = process.argv[4] === 'archive';
+const isOrders = process.argv[4] === 'orders';
 if (!folder) throw new Error('An app and a folder are needed');
 process.umask(0o077);
 
@@ -56,7 +58,7 @@ const KEY = `sk-made-up-${randomUUID()}`;
 const SERVICE = 'com.tutur3u.lumen';
 /** The app gives a stopping engine a little less. */
 const GONE_SECONDS = 7;
-const MINUTES = 6;
+const MINUTES = isOrders ? 20 : 6;
 const RETURN = '36';
 /** What the app can say in Lumen's place. */
 const TITLES = [
@@ -160,6 +162,13 @@ class Started {
     this.#use('wait', String(seconds), pattern);
   press = (pattern) => this.#use('press', pattern);
   menu = (...names) => this.#use('menu', ...names);
+  /** The same press, with its answer as one fixed word. */
+  menuAnswer(...names) {
+    const answer = said(hands, String(this.pid), 'menu', ...names).trim();
+    if (answer === `chose ${names.at(-1)}`) return 'chosen';
+    if (answer === 'cannot be chosen') return 'refused';
+    return answer.startsWith('no menu') ? 'missing' : 'ended';
+  }
   closeWindow = () => works(closer, String(this.pid));
   get isRunning() {
     return appProcess() === this.pid;
@@ -375,6 +384,88 @@ async function unusualStarts() {
   check('order 6', !isHere('data') && !isHere('samples-only'));
 }
 
+/**
+ * Notes every program of the app five times a second, in a process of its own:
+ * the presses of this check hold everything else here up.
+ */
+function watch() {
+  const notes = join(folder, 'programs');
+  writeFileSync(notes, '');
+  const loop = 'while sleep 0.2; do ps -axww -o args=; done >> "$1"';
+  const watcher = spawn('/bin/sh', ['-c', loop, 'watch', notes], {
+    stdio: 'ignore',
+  });
+  watcher.on('error', () => {});
+  /** How often each was seen since the last question. */
+  const seen = () => {
+    const lines = readFileSync(notes, 'utf8').split('\n');
+    writeFileSync(notes, '');
+    const count = (start) =>
+      lines.filter((line) => line.startsWith(start)).length;
+    return { app: count(program), lumen: count(engineFile) };
+  };
+  return { seen, end: () => watcher.kill() };
+}
+
+/** The verdict of `unusualStarts` on each start, and what it is made of. */
+async function manyOrders() {
+  const { seen, end } = watch();
+  await firstUse();
+  await sleep(1000);
+  const used = seen();
+  // So the watcher sees Lumen when there is one.
+  check('watch 1', used.app > 0 && used.lumen > 0, `${used.lumen}`);
+  const before = checksum();
+  const port = ['order 1', ['--remote-debugging-port=9222']];
+  const pipe = ['order 2', ['--remote-debugging-pipe']];
+  const places = [];
+  const rounds = Array.from({ length: 10 }, (_, number) => {
+    const place = join(folder, `elsewhere-${number}`);
+    places.push(place);
+    return [
+      port,
+      pipe,
+      ['order 3', [`--user-data-dir=${place}`]],
+      ['order 4', [], { NODE_ENV: 'production' }],
+    ];
+  });
+  const starts = [...rounds.flat(), ...Array(20).fill(pipe)];
+  let refused = 0;
+  for (const [number, [name, args, env]] of starts.entries()) {
+    const label = `${name}, start ${number + 1}`;
+    const started = await Started.run(args, env);
+    if (name === 'order 3')
+      check(`${label}, choice 2`, started.shows('planner stays closed$'));
+    const says = () => started.shows('^Only samples for now$', 20);
+    const menu = started.menuAnswer('Go', 'Lumen');
+    const isSaid = menu === 'chosen' && says();
+    await sleep(1500);
+    const isNobody = nobodyOfLumen();
+    const words = menu === 'chosen' ? (isSaid ? 'yes' : 'no') : 'not asked';
+    check(label, isSaid && isNobody, `menu ${menu}, words ${words}`);
+    if (menu === 'refused') {
+      refused += 1;
+      const again = started.menuAnswer('Go', 'Lumen');
+      check(`${label}, second press`, again === 'chosen' && says(), again);
+      await sleep(1500);
+    }
+    const { app: own, lumen: others } = seen();
+    // At any moment of this start, also between two steps of this check.
+    const isQuiet = own > 0 && others === 0 && nobodyOfLumen();
+    check(`${label}, no Lumen`, isQuiet, `app ${own}, lumen ${others}`);
+    await started.quit();
+  }
+  end();
+  check('order 5', checksum() === before);
+  const own = join(homedir(), 'Library/Application Support');
+  const isHere = (name) =>
+    [...places, join(own, `${DATA_NAME} Test`)].some((place) =>
+      existsSync(join(place, 'Lumen', name))
+    );
+  check('order 6', !isHere('data') && !isHere('samples-only'));
+  check('starts', true, `${starts.length}, refused ${refused}`);
+}
+
 /** Whether macOS can open the archive, with this file unchanged inside. */
 function holds(archive, sum, name) {
   const inside = join(folder, name);
@@ -458,8 +549,11 @@ async function main() {
   // It may still be there from an earlier question.
   works('sudo', 'killall', 'SecurityAgent');
   newKeychain();
-  await secondUse(await firstUse());
-  await unusualStarts();
+  if (isOrders) await manyOrders();
+  else {
+    await secondUse(await firstUse());
+    await unusualStarts();
+  }
   check('app 1', works('codesign', '--verify', '--deep', '--strict', app));
 }
 
