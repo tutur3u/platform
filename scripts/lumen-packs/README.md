@@ -68,6 +68,42 @@ and every file against `SHA256SUMS`. It writes `latest.json` last and never goes
 to a lower version, so a bad release is fixed by a higher one. The route is
 `tuturuuu.com/lumen/download/*`.
 
+## Tuturuuu for Mac
+
+`https://tuturuuu.com/desktop/download/` serves the signed Tuturuuu app for Macs
+with an Apple chip from a third bucket and Worker, both called
+`tuturuuu-desktop-downloads`. No answer is a redirect.
+
+| Path | Changes |
+| --- | --- |
+| `<X.Y.Z>/<file>`, the disk image and the zip | never |
+| `latest/<file>`, the same files of the newest version | with each release |
+| `latest.json`: `version`, `name`, `app`, `processor`, `macos`, and `name`, `size` and `sha256` of both `files` | with each release |
+
+While no version is public, `latest.json` is `{"version":null}` and `latest/`
+answers 404 with a sentence that says so. `latest.json` is not signed. A program
+that installs the app must take size and SHA-256 from something signed, and check
+the app's own signature.
+
+Take the four files of a signed run into an empty folder, and check them on a Mac
+with `scripts/desktop-nightly/verify.mjs`. The upload needs macOS and the SHA-256
+of the `SHA256SUMS` that was checked and allowed.
+
+```sh
+node scripts/lumen-packs/desktop.upload.mjs <folder> <sha256>
+node scripts/lumen-packs/desktop.upload.mjs <folder> <sha256> --write < token.json
+node scripts/lumen-packs/build.mjs desktop <new folder>
+```
+
+The upload compares every file with `SHA256SUMS`, the feed with the zip, and the
+name, ID and version of the app in the zip with this repository. It writes
+`latest.json` last and never goes to a lower version. Older versions stay
+reachable. The route is `tuturuuu.com/desktop/download/*` and nothing wider:
+`/desktop` and `/desktop/lab` belong to the website and the app.
+
+File names are in `desktop.mjs`. A test compares them with
+`scripts/desktop-nightly/release-files.mjs`.
+
 ## Test
 
 ```sh

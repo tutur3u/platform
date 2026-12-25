@@ -79,13 +79,19 @@ after(async () => {
 });
 
 /** Reads the answer as it is sent, without a client changing its headers. */
-const ask = (path, headers = {}, method = 'GET', to = address, at = 'packs') =>
+const ask = (
+  path,
+  headers = {},
+  method = 'GET',
+  to = address,
+  at = '/lumen/packs/'
+) =>
   new Promise((done, fail) => {
     request(
       {
         host: to.hostname,
         port: to.port,
-        path: `/lumen/${at}/${path}`,
+        path: `${at}${path}`,
         method,
         // Trust only the certificate of this run, and check it against the address.
         ca,
@@ -179,7 +185,7 @@ test('the download link leads to the newest disk image', async () => {
   try {
     const to = await downloads.ready;
     const from = (path, method = 'GET') =>
-      ask(path, {}, method, to, 'download');
+      ask(path, {}, method, to, '/lumen/download/');
     const link = 'latest/Lumen-macos-arm64.dmg';
     assert.equal((await from(link)).status, 503);
     const bucket = await downloads.getR2Bucket('DOWNLOADS');
@@ -205,5 +211,44 @@ test('the download link leads to the newest disk image', async () => {
     assert.equal((await from('0.6.1/VERSION')).status, 404);
   } finally {
     await downloads.dispose();
+  }
+});
+
+test('the newest desktop app arrives whole without a redirect', async () => {
+  const desktop = await start('desktop', 'DESKTOP');
+  try {
+    const to = await desktop.ready;
+    const from = (path, method = 'GET', headers = {}) =>
+      ask(path, headers, method, to, '/desktop/download/');
+    const zip = 'Tuturuuu-Nightly-macos-arm64.zip';
+    const none = await from('latest.json');
+    assert.equal(none.status, 200);
+    assert.equal(String(none.body), '{"version":null}');
+    assert.equal((await from(`latest/${zip}`)).status, 404);
+    const bucket = await desktop.getR2Bucket('DESKTOP');
+    await bucket.put(`fixed/0.1.9/${zip}`, content);
+    await bucket.put('current/latest.json', '{"version":"0.1.9"}');
+    for (const [path, cache] of [
+      [`latest/${zip}`, 'public, max-age=300, no-transform'],
+      [`0.1.9/${zip}`, YEAR],
+    ]) {
+      const file = await from(path);
+      assert.equal(file.status, 200, path);
+      assert.equal(file.headers['content-length'], '100000000');
+      assert.equal(file.headers['cache-control'], cache);
+      assert.equal(sha256(file.body), sha256(content));
+      const { etag } = file.headers;
+      const part = await from(path, 'GET', {
+        Range: 'bytes=99999995-',
+        'If-Range': etag,
+      });
+      assert.equal(part.status, 206);
+      assert.ok(part.body.equals(content.subarray(99_999_995)));
+      const head = await from(path, 'HEAD');
+      assert.equal(head.headers['content-length'], '100000000');
+      assert.equal(head.body.length, 0);
+    }
+  } finally {
+    await desktop.dispose();
   }
 });

@@ -1,0 +1,314 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { IDENTIFIER, PRODUCT } from '../desktop-nightly/app-info.mjs';
+import {
+  DISK_IMAGE,
+  RELEASE_FILES,
+  UPDATE,
+  updateFeed,
+} from '../desktop-nightly/release-files.mjs';
+import { workers } from './build.mjs';
+import { describeDesktop, FILES, newestVersion } from './desktop.mjs';
+import { planDesktop, publishDesktop } from './desktop.upload.mjs';
+import worker from './desktop.worker.mjs';
+
+const BASE = 'https://tuturuuu.com/desktop/download/';
+const YEAR = 'public, max-age=31536000, immutable, no-transform';
+const SHORT = 'public, max-age=300, no-transform';
+const sha256 = (value) => createHash('sha256').update(value).digest('hex');
+const { mac } = JSON.parse(
+  await readFile(
+    new URL(
+      '../../apps/desktop/app/packaging/electron-builder.json',
+      import.meta.url
+    ),
+    'utf8'
+  )
+);
+
+/** The Info.plist values of a correct app of this version. */
+const info = (version) => ({
+  ...mac.extendInfo,
+  CFBundleIdentifier: IDENTIFIER,
+  CFBundleName: PRODUCT,
+  CFBundleShortVersionString: version,
+  CFBundleVersion: version,
+  CFBundleIconFile: 'icon.icns',
+  CFBundleURLTypes: [{ CFBundleURLSchemes: [IDENTIFIER] }],
+  NSAppTransportSecurity: { NSAllowsArbitraryLoads: false },
+  ElectronAsarIntegrity: {
+    'Resources/app.asar': { algorithm: 'SHA256', hash: 'a'.repeat(64) },
+  },
+  LSMinimumSystemVersion: '13.0',
+});
+
+/** Writes an invented build. `change` edits its files before they are summed. */
+async function build(t, version, change = () => {}) {
+  const directory = await mkdtemp(join(tmpdir(), 'desktop-downloads-'));
+  t.after(() => rm(directory, { recursive: true }));
+  const files = {
+    [DISK_IMAGE]: `image ${version}`,
+    [UPDATE]: `zip ${version}`,
+  };
+  files['releases.json'] = JSON.stringify(
+    updateFeed(version, '2026-12-25T00:00:00.000Z', {
+      sha256: sha256(files[UPDATE]),
+      size: files[UPDATE].length,
+    })
+  );
+  change(files);
+  files.SHA256SUMS = Object.keys(files)
+    .sort()
+    .map((name) => `${sha256(files[name])}  ${name}\n`)
+    .join('');
+  for (const [name, content] of Object.entries(files))
+    await writeFile(join(directory, name), content);
+  return { directory, approved: sha256(files.SHA256SUMS) };
+}
+async function planned(t, version, { change, plist = info(version) } = {}) {
+  const { directory, approved } = await build(t, version, change);
+  return planDesktop(directory, approved, () => plist);
+}
+
+/** A bucket in memory for the upload and for the Worker. */
+function store() {
+  const files = new Map();
+  const writes = [];
+  const etagOf = (value) => `"${sha256(value)}"`;
+  const call = async (method, key, headers = {}, body) => {
+    const old = files.get(key);
+    if (method === 'GET')
+      return old
+        ? new Response(old, { headers: { etag: etagOf(old) } })
+        : new Response(null, { status: 404 });
+    if (
+      (headers['if-none-match'] === '*' && old) ||
+      (headers['if-match'] && headers['if-match'] !== (old && etagOf(old)))
+    )
+      return new Response(null, { status: 412 });
+    files.set(key, body);
+    writes.push(key);
+    return new Response(null);
+  };
+  const open = (key) => {
+    const old = files.get(key);
+    return old
+      ? { etag: sha256(old), httpEtag: etagOf(old), size: old.length }
+      : null;
+  };
+  const DESKTOP = {
+    head: async (key) => open(key),
+    get: async (key) =>
+      open(key) && {
+        ...open(key),
+        body: new Response(files.get(key)).body,
+        text: async () => String(files.get(key)),
+      },
+  };
+  const ask = (path, method = 'GET', env = { DESKTOP }) =>
+    worker.fetch(new Request(new URL(path, BASE), { method }), env);
+  return { ask, call, files, writes };
+}
+const named = ({ files }) => JSON.parse(files.get('current/latest.json'));
+
+test('only the two app files of a version have a path', () => {
+  assert.equal(FILES.image.name, DISK_IMAGE);
+  assert.equal(FILES.zip.name, UPDATE);
+  assert.deepEqual(
+    [...Object.values(FILES).map(({ name }) => name), 'releases.json'].sort(),
+    [...RELEASE_FILES].sort()
+  );
+  for (const { name, type } of Object.values(FILES))
+    assert.deepEqual(describeDesktop(`0.1.9/${name}`), {
+      key: `fixed/0.1.9/${name}`,
+      type,
+      cache: YEAR,
+    });
+  for (const path of [
+    '',
+    '0.1.9',
+    '0.1.9/',
+    `0.1/${UPDATE}`,
+    `0.01.9/${UPDATE}`,
+    `v0.1.9/${UPDATE}`,
+    `0.1.9/${UPDATE}/`,
+    `0.1.9/${UPDATE}\n`,
+    `0.1.9\n/${UPDATE}`,
+    '0.1.9/releases.json',
+    '0.1.9/SHA256SUMS',
+    '0.1.9/toString',
+    '0.1.9/__proto__',
+    `fixed/0.1.9/${UPDATE}`,
+    'current/latest.json',
+    `latest/${UPDATE}`,
+  ])
+    assert.equal(describeDesktop(path), null, path);
+  for (const text of ['{}', 'null', '[]', '{"version":"../x"}'])
+    assert.equal(newestVersion(text), null, text);
+});
+
+test('the address says so while no version is public', async () => {
+  const { ask } = store();
+  const latest = await ask('latest.json');
+  assert.equal(latest.status, 200);
+  assert.equal(latest.headers.get('Cache-Control'), 'no-store');
+  assert.equal(latest.headers.get('Content-Type'), 'application/json');
+  assert.equal(await latest.text(), '{"version":null}');
+  const file = await ask(`latest/${DISK_IMAGE}`);
+  assert.equal(file.status, 404);
+  assert.equal(file.headers.get('Cache-Control'), 'no-store');
+  assert.match(await file.text(), /no public version/u);
+  for (const path of ['latest.json', `latest/${DISK_IMAGE}`]) {
+    assert.equal(await (await ask(path, 'HEAD')).text(), '', path);
+    assert.equal(
+      (await ask(new URL(path, BASE.replace('https', 'http')))).status,
+      404
+    );
+  }
+  assert.equal((await ask(`0.1.9/${DISK_IMAGE}`)).status, 404);
+  assert.equal((await ask('/desktop/lab')).status, 404);
+});
+
+test('the newest and every older version arrive without a redirect', async (t) => {
+  const bucket = store();
+  const { ask, call } = bucket;
+  await publishDesktop(await planned(t, '0.1.9'), call);
+  await publishDesktop(await planned(t, '0.1.10'), call);
+  for (const [path, body, cache] of [
+    [`latest/${UPDATE}`, 'zip 0.1.10', SHORT],
+    [`latest/${DISK_IMAGE}`, 'image 0.1.10', SHORT],
+    [`0.1.10/${UPDATE}`, 'zip 0.1.10', YEAR],
+    [`0.1.9/${UPDATE}`, 'zip 0.1.9', YEAR],
+  ]) {
+    const response = await ask(path);
+    assert.equal(response.status, 200, path);
+    assert.equal(response.headers.get('Cache-Control'), cache);
+    assert.equal(response.headers.get('Content-Length'), String(body.length));
+    assert.equal(await response.text(), body);
+    const head = await ask(path, 'HEAD');
+    assert.equal(head.headers.get('Content-Length'), String(body.length));
+    assert.equal((await ask(path, 'POST')).status, 405);
+  }
+  assert.deepEqual(await (await ask('latest.json')).json(), {
+    version: '0.1.10',
+    name: PRODUCT,
+    app: IDENTIFIER,
+    processor: 'arm64',
+    macos: '13.0',
+    files: {
+      image: {
+        name: DISK_IMAGE,
+        size: 12,
+        sha256: sha256('image 0.1.10'),
+      },
+      zip: { name: UPDATE, size: 10, sha256: sha256('zip 0.1.10') },
+    },
+  });
+});
+
+test('a damaged latest.json or a broken bucket offers nothing', async () => {
+  const { ask, files } = store();
+  for (const text of ['{"version":"//example.com"}', '{}', 'not JSON']) {
+    files.set('current/latest.json', Buffer.from(text));
+    const response = await ask(`latest/${UPDATE}`);
+    assert.equal(response.status, 503, text);
+    assert.equal(response.headers.get('Cache-Control'), 'no-store');
+  }
+  const fail = async () => {
+    throw new Error('down');
+  };
+  for (const path of ['latest.json', `latest/${UPDATE}`])
+    assert.equal(
+      (await ask(path, 'GET', { DESKTOP: { get: fail, head: fail } })).status,
+      503,
+      path
+    );
+});
+
+test('only the approved, complete build of this app passes', async (t) => {
+  assert.equal((await planned(t, '0.1.9')).items.length, 2);
+  const { directory, approved } = await build(t, '0.1.9');
+  const plan = (sum = approved) =>
+    planDesktop(directory, sum, () => info('0.1.9'));
+  await assert.rejects(plan('0'.repeat(64)), /not the approved one/u);
+  await writeFile(join(directory, UPDATE), 'changed');
+  await assert.rejects(plan(), /differ from SHA256SUMS/u);
+  await rm(join(directory, UPDATE));
+  await assert.rejects(plan(), /Unexpected set/u);
+  await symlink('/dev/null', join(directory, UPDATE));
+  await assert.rejects(plan(), /is not a file/u);
+
+  await assert.rejects(
+    planned(t, '0.1.9', {
+      change(files) {
+        files[UPDATE] = 'another zip';
+      },
+    }),
+    /does not describe this zip/u
+  );
+  for (const [key, value, reason] of [
+    ['CFBundleIdentifier', 'com.tuturuuu.app.mobile', /CFBundleIdentifier/u],
+    ['CFBundleShortVersionString', '0.1.8', /CFBundleShortVersionString/u],
+    ['LSMinimumSystemVersion', undefined, /lowest macOS version/u],
+  ])
+    await assert.rejects(
+      planned(t, '0.1.9', { plist: { ...info('0.1.9'), [key]: value } }),
+      reason
+    );
+});
+
+test('latest.json is written last and never goes back', async (t) => {
+  const bucket = store();
+  const { call, files, writes } = bucket;
+  const first = await planned(t, '0.1.9');
+  const broken = (method, key, ...rest) =>
+    method === 'PUT' && key.endsWith('.zip')
+      ? new Response(null, { status: 500 })
+      : call(method, key, ...rest);
+  await assert.rejects(publishDesktop(first, broken), /with 500/u);
+  assert.ok(!files.has('current/latest.json'));
+  await publishDesktop(first, call);
+  assert.equal(writes.length, 3);
+  assert.equal(writes.at(-1), 'current/latest.json');
+  const again = await publishDesktop(first, call);
+  assert.ok(again.every((line) => line.startsWith('unchanged ')));
+  assert.equal(writes.length, 3);
+
+  const other = await planned(t, '0.1.9', {
+    change(files) {
+      files[DISK_IMAGE] = 'another image';
+    },
+  });
+  await assert.rejects(publishDesktop(other, call), /with other bytes/u);
+  await publishDesktop(await planned(t, '0.1.10'), call);
+  await assert.rejects(
+    publishDesktop(await planned(t, '0.1.2'), call),
+    /already names 0\.1\.10/u
+  );
+  assert.ok(!files.has(`fixed/0.1.2/${UPDATE}`));
+
+  const late = (method, key, ...rest) => {
+    if (method === 'PUT' && key.startsWith('current/'))
+      files.set(key, Buffer.from('{"version":"0.3.0"}'));
+    return call(method, key, ...rest);
+  };
+  await assert.rejects(
+    publishDesktop(await planned(t, '0.2.0'), late),
+    /with 412/u
+  );
+  assert.equal(named(bucket).version, '0.3.0');
+});
+
+test('the built Worker holds every module it imports', async () => {
+  const { mainModule, modules } = workers.desktop.manifest;
+  assert.equal(mainModule, 'desktop.worker.mjs');
+  for (const name of Object.keys(modules)) {
+    const source = await readFile(new URL(name, import.meta.url), 'utf8');
+    for (const [, path] of source.matchAll(/from '\.\/([^']+)'/gu))
+      assert.ok(Object.hasOwn(modules, path), `${name} needs ${path}`);
+  }
+});
