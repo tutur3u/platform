@@ -108,7 +108,7 @@ const en: Text = {
   copy: 'Copy',
   hasOwn: {
     title: 'Nothing was copied from Lumen',
-    body: 'You already have data in Lumen inside Tuturuuu, and the two can’t be joined. Both stay as they are.',
+    body: 'The separate Lumen app and Lumen in Tuturuuu both have data, and Tuturuuu can’t join them. Nothing was changed. Your data in the Lumen app stays complete, and you can go on using it there. We plan to let a later version of Tuturuuu bring it over.',
   },
   already: (date) => ({
     title: `Your data from ${date} is already here`,
@@ -169,12 +169,12 @@ const vi: Text = {
       body: 'Chưa có gì được sao chép.',
     },
     open: {
-      title: 'Lumen vẫn đang mở',
-      body: `${KHONG} Hãy thoát Lumen rồi thử lại. Nếu Lumen không mở, hãy mở một lần rồi thoát, hoặc khởi động lại máy Mac.`,
+      title: 'Ứng dụng Lumen vẫn đang mở',
+      body: `${KHONG} Hãy thoát ứng dụng Lumen rồi thử lại. Nếu bạn không thấy ứng dụng Lumen đang mở, hãy mở ứng dụng đó một lần rồi thoát, hoặc khởi động lại máy Mac.`,
     },
     'too-old': {
       title: 'Dữ liệu này thuộc phiên bản Lumen cũ hơn',
-      body: `${KHONG} Hãy cập nhật Lumen và mở một lần. Sau đó thoát Lumen rồi thử lại.`,
+      body: `${KHONG} Hãy cập nhật ứng dụng Lumen và mở một lần. Sau đó thoát ứng dụng Lumen rồi thử lại.`,
     },
     'too-new': {
       title: 'Dữ liệu này thuộc phiên bản Lumen mới hơn',
@@ -186,19 +186,19 @@ const vi: Text = {
     },
     changed: {
       title: 'Dữ liệu của Lumen đã thay đổi trong lúc sao chép',
-      body: `${KHONG} Hãy thoát Lumen và các chương trình đã kết nối với Lumen rồi thử lại.`,
+      body: `${KHONG} Hãy thoát ứng dụng Lumen và các chương trình đã kết nối với ứng dụng này rồi thử lại.`,
     },
     damaged: {
       title: 'Không đọc được toàn bộ dữ liệu của Lumen',
-      body: `${KHONG} Có vẻ một phần dữ liệu đã hỏng. Bạn có thể dùng tiếp trong Lumen.`,
+      body: `${KHONG} Có vẻ một phần dữ liệu đã hỏng. Bạn có thể tiếp tục dùng ứng dụng Lumen.`,
     },
     unusual: {
       title: 'Thư mục của Lumen khác với dự kiến',
-      body: `${KHONG} Trong thư mục có liên kết tới nơi khác. Bạn có thể dùng tiếp trong Lumen.`,
+      body: `${KHONG} Trong thư mục có liên kết tới nơi khác. Bạn có thể tiếp tục dùng ứng dụng Lumen.`,
     },
     cancelled: { title: 'Bạn đã hủy việc sao chép', body: KHONG },
     busy: {
-      title: 'Lumen trong Tuturuuu vẫn đang đóng',
+      title: 'Lumen trong Tuturuuu chưa đóng xong',
       body: 'Hãy đợi một lát rồi thử lại. Nếu vẫn thấy thông báo này, hãy khởi động lại máy Mac. Dữ liệu của bạn trong Lumen vẫn như cũ.',
     },
     unread: {
@@ -207,13 +207,13 @@ const vi: Text = {
     },
     failed: {
       title: 'Không sao chép được',
-      body: `${KHONG} Bạn có thể thử lại hoặc dùng tiếp trong Lumen.`,
+      body: `${KHONG} Bạn có thể thử lại hoặc tiếp tục dùng ứng dụng Lumen.`,
     },
   },
   offer: {
     title: 'Sao chép dữ liệu của bạn từ Lumen?',
     what: 'Tuturuuu có thể sao chép các dự án, bản ghi, cuộc trò chuyện và tệp của bạn. Dữ liệu của bạn trong Lumen vẫn được giữ nguyên, và bạn vẫn mở được ở đó.',
-    quit: 'Hãy thoát Lumen trước.',
+    quit: 'Hãy thoát ứng dụng Lumen trước.',
     plain:
       'Dữ liệu Lumen của bạn không được mã hóa trong Tuturuuu, giống như trong Lumen hiện nay. Ai mở được các tệp trong tài khoản Mac của bạn đều có thể đọc dữ liệu này.',
     later:
@@ -222,26 +222,26 @@ const vi: Text = {
   later: 'Để sau',
   copy: 'Sao chép',
   hasOwn: {
-    title: 'Chưa có gì được sao chép từ Lumen',
-    body: 'Bạn đã có dữ liệu trong Lumen bên trong Tuturuuu, và không thể gộp hai phần này. Cả hai vẫn được giữ nguyên.',
+    title: 'Không có gì được sao chép từ ứng dụng Lumen',
+    body: 'Cả ứng dụng Lumen riêng và Lumen trong Tuturuuu đều có dữ liệu, và Tuturuuu không thể gộp hai phần này. Không có gì bị thay đổi. Dữ liệu của bạn trong ứng dụng Lumen riêng vẫn còn đầy đủ, và bạn có thể tiếp tục dùng ở đó. Chúng tôi dự định để một phiên bản Tuturuuu sau này chuyển dữ liệu đó sang đây.',
   },
   already: (date) => ({
     title: `Dữ liệu ngày ${date} của bạn đã có ở đây`,
-    body: 'Tuturuuu đã sao chép từ Lumen vào lúc đó. Những thay đổi sau này trong Lumen không có ở đây. Lần này không có gì được sao chép, và cả hai vẫn được giữ nguyên.',
+    body: 'Tuturuuu đã sao chép dữ liệu này từ ứng dụng Lumen vào ngày đó. Những thay đổi sau đó trong ứng dụng Lumen không có ở đây. Lần này không có gì được sao chép, và cả hai vẫn được giữ nguyên.',
   }),
   late: {
-    title: 'Hãy bắt đầu lại trong Lumen',
-    body: 'Bạn đã yêu cầu Lumen chuyển dữ liệu sang đây, nhưng đã khá lâu. Chưa có gì được sao chép. Hãy mở Lumen và nhấn lại ở đó.',
+    title: 'Hãy yêu cầu lại từ ứng dụng Lumen',
+    body: 'Bạn đã yêu cầu đưa dữ liệu từ ứng dụng Lumen sang đây, nhưng đã khá lâu. Chưa có gì được sao chép. Hãy mở ứng dụng Lumen và nhấn lại ở đó.',
   },
   lost: {
     title: 'Cơ sở dữ liệu của Lumen trong Tuturuuu bị thiếu hoặc trống',
     body: `Chưa có gì được sao chép hay thay đổi. Thư mục của Lumen trong Tuturuuu vẫn còn các tệp khác. Để tìm thư mục đó, hãy nhấn Shift-Command-G trong Finder rồi nhập “${DATA}”. Cơ sở dữ liệu là tệp “lumen.db” trong đó.`,
     back: [
-      'Hãy để Lumen trong Tuturuuu đóng trong khi bạn thay đổi bất cứ thứ gì ở đó. Nếu vẫn còn đúng tệp đó, hãy đưa tệp về chỗ cũ, để nguyên “lumen.db-wal” và “lumen.db-shm”, rồi mở lại Lumen trong Tuturuuu.',
-      'Nếu muốn dùng một bản cũ hơn, chẳng hạn trong thư mục “backups” ở đó, trước hết hãy sao chép cả thư mục “Lumen/data” sang nơi khác. Nếu bạn đã xóa một dự án trước khi bản cũ hơn được tạo, Lumen có thể xóa vĩnh viễn dự án đó, kể cả khi sau này bạn đã khôi phục dự án. Tiếp theo, hãy chuyển “lumen.db-wal” và “lumen.db-shm” ra khỏi “Lumen/data” nếu có. Đừng xóa chúng, vì chúng có thể chứa những lần lưu cuối. Sau đó hãy đặt một bản sao của tệp cũ hơn vào “Lumen/data”, đổi tên thành “lumen.db”, rồi mở lại Lumen trong Tuturuuu.',
+      'Đừng mở Lumen trong Tuturuuu trong khi bạn thay đổi bất cứ thứ gì ở đó. Nếu bạn vẫn còn chính tệp đó, không phải một bản sao cũ hơn, hãy đưa tệp về chỗ cũ, để nguyên “lumen.db-wal” và “lumen.db-shm” tại chỗ, rồi mở lại Lumen trong Tuturuuu.',
+      'Nếu muốn dùng một bản sao cũ hơn của “lumen.db”, chẳng hạn trong thư mục “backups” ở đó, thì trước khi làm bất cứ việc gì khác, hãy sao chép cả thư mục “Lumen/data” sang một nơi khác và để nguyên thư mục gốc tại chỗ. Cần làm vậy vì nếu bạn từng xóa một dự án trước khi bản sao cũ đó được tạo, Lumen trong Tuturuuu có thể xóa vĩnh viễn dự án ấy khi mở bản sao cũ, kể cả khi bạn đã khôi phục dự án đó. Sau khi sao chép xong, hãy chuyển “lumen.db-wal” và “lumen.db-shm” ra khỏi thư mục gốc “Lumen/data” nếu có. Đừng xóa hai tệp này, vì chúng có thể chứa những thay đổi được lưu gần đây nhất. Cuối cùng, hãy đặt một bản sao của tệp cũ hơn vào thư mục gốc “Lumen/data”, đổi tên bản sao đó thành “lumen.db”, rồi mở lại Lumen trong Tuturuuu.',
     ],
-    anew: 'Nếu bắt đầu lại từ đầu, Lumen sẽ mở ra trống ở đây, với cơ sở dữ liệu mới. Các tệp khác vẫn nằm trong thư mục. Lumen sẽ không nhắc lại rằng cơ sở dữ liệu cũ bị thiếu.',
-    stay: 'Để Lumen đóng',
+    anew: 'Nếu bạn bắt đầu lại từ đầu, Lumen trong Tuturuuu sẽ trống và dùng một cơ sở dữ liệu mới. Các tệp khác vẫn nằm trong thư mục. Lumen sẽ không nhắc lại rằng cơ sở dữ liệu cũ bị thiếu.',
+    stay: 'Không mở Lumen',
     begin: 'Bắt đầu lại từ đầu',
   },
   noLumen: {
@@ -253,9 +253,9 @@ const vi: Text = {
     title: 'Dữ liệu Lumen của bạn đã có trong Tuturuuu',
     body: lines([
       `Đã sao chép và kiểm tra: ${n(copied.projects, 'vi')} dự án, ${n(copied.records, 'vi')} bản ghi, ${n(copied.chats, 'vi')} cuộc trò chuyện, ${n(copied.files, 'vi')} tệp.`,
-      'Việc cần làm: nhập lại khóa AI, và kết nối lại các chương trình như Claude hoặc Codex. Trước khi bạn làm vậy, chúng vẫn dùng Lumen cũ. Autopilot đang tạm dừng trong mọi dự án.',
+      'Việc cần làm: nhập lại khóa AI, và kết nối lại các chương trình như Claude hoặc Codex. Trước khi bạn làm vậy, chúng vẫn dùng ứng dụng Lumen riêng. Autopilot đang tạm dừng trong mọi dự án.',
       copied.recordings > 0 &&
-        `Bản ghi âm vẫn ở trong Lumen: ${n(copied.recordings, 'vi')}.`,
+        `Bản ghi âm không được sao chép, vẫn nằm trong ứng dụng Lumen riêng: ${n(copied.recordings, 'vi')}.`,
       copied.lost > 0 &&
         `Dự án đã mất dữ liệu từ trước trong Lumen: ${n(copied.lost, 'vi')}.`,
       copied.originals > 0 &&
@@ -264,7 +264,7 @@ const vi: Text = {
         `Mục trong thư mục của Lumen mà Tuturuuu không nhận ra, chưa được sao chép: ${n(copied.unknown, 'vi')}.`,
       aside.count > 0 &&
         `Thư mục Lumen trước đây trong Tuturuuu, đã được để riêng và không bị xóa: ${n(aside.count, 'vi')}. Chúng nằm trong ${aside.place}, tên bắt đầu bằng “data.before” hoặc “data.aside”. Chúng không được mã hóa.`,
-      'Dữ liệu của bạn vẫn còn trong Lumen và vẫn mở được ở đó như trước. Những gì bạn thêm ở đây sẽ không có ở đó. Bản sao chiếm dung lượng riêng và không được Tuturuuu mã hóa.',
+      'Dữ liệu của bạn vẫn còn trong ứng dụng Lumen riêng và vẫn mở được ở đó như trước. Những gì bạn thêm trong Tuturuuu sẽ không có ở đó. Bản sao chiếm dung lượng riêng và không được Tuturuuu mã hóa.',
     ]),
   }),
 };

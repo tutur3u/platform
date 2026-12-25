@@ -270,7 +270,7 @@ test(
       const before = pictureOf(data);
       assert.equal(await run(), null, name);
       assert.equal(await takeover.offer(true), false, name);
-      assert.match(asked[0]?.detail ?? '', /already have data/, name);
+      assert.match(asked[0]?.detail ?? '', /both have data/, name);
       assert.equal(orders.length, 0, name);
       assert.deepEqual(pictureOf(data), before, name);
     }
@@ -344,9 +344,9 @@ test('the words about a lost database keep an older copy whole', () => {
     ],
     [
       'vi',
-      /đúng tệp đó.*để nguyên “lumen\.db-wal” và “lumen\.db-shm”/,
-      /bản cũ hơn.*trước hết hãy sao chép cả thư mục “Lumen\/data”.*đã khôi phục dự án\. Tiếp theo, hãy chuyển “lumen\.db-wal” và “lumen\.db-shm” ra khỏi “Lumen\/data”/,
-      /Đừng xóa chúng/,
+      /chính tệp đó.*để nguyên “lumen\.db-wal” và “lumen\.db-shm” tại chỗ/,
+      /bản sao cũ hơn.*trước khi làm bất cứ việc gì khác, hãy sao chép cả thư mục “Lumen\/data”.*đã khôi phục dự án đó\. Sau khi sao chép xong, hãy chuyển “lumen\.db-wal” và “lumen\.db-shm” ra khỏi thư mục gốc “Lumen\/data”/,
+      /Đừng xóa hai tệp này/,
     ],
   ] as const)
     for (const { detail } of [noDatabase(language), beginAnew(language)])
@@ -386,7 +386,7 @@ test(
       assert.doesNotMatch(asked.at(-1)?.detail ?? '', /opens empty/, what);
       for (const { message, detail } of asked) {
         assert.match(message, /database .* is missing or empty/, what);
-        assert.doesNotMatch(detail ?? '', /already|Both stay/, what);
+        assert.doesNotMatch(detail ?? '', /already|both have data/, what);
       }
       assert.equal(orders.length, 0, what);
       assert.deepEqual(pictureOf(data), before, what);
@@ -426,7 +426,7 @@ test(
       join(linked.data, 'lumen.db')
     );
     assert.equal(await linked.takeover.offer(true), false);
-    assert.match(linked.asked[0]?.detail ?? '', /already have data/);
+    assert.match(linked.asked[0]?.detail ?? '', /both have data/);
     // One that leads to nothing, or to an empty file, holds nothing.
     for (const isEmpty of [false, true]) {
       const dead = aFirstStart(t);
