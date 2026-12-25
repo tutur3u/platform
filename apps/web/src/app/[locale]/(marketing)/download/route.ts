@@ -25,6 +25,7 @@ import { downloadCopy } from './copy';
 import { frame } from './document';
 import {
   NEW_DESKTOP_SYSTEMS,
+  type NewDesktopSystem,
   type NewDesktops,
   NO_NEW_DESKTOP,
   systemFor,
@@ -47,6 +48,8 @@ type Releases = {
   mobile: MobileStoreListings;
   betaStatus: BetaReleaseStatuses;
   newDesktops: NewDesktops;
+  // Missing until the lookup has answered.
+  desktop?: DesktopRelease | null;
 };
 
 const desktopArguments = ({ betaStatus }: Releases) => {
@@ -78,7 +81,7 @@ async function within<T>(task: Promise<T>, milliseconds: number) {
   return answer;
 }
 
-const offersMac = (release: DesktopRelease | null) =>
+const offersMac = (release?: DesktopRelease | null) =>
   release?.downloads.some(({ platform }) => platform === 'macos') ?? false;
 
 /** Keeps the Worker alive for a read the response does not wait for. */
@@ -115,28 +118,36 @@ async function readReleases(onMac: boolean, architecture: DesktopArchitecture) {
       known.betaStatus = betaStatus;
     }
   );
-  const reads = (async () => {
-    await Promise.all([
-      settle(getMobileStoreListings(), () => known.mobile).then((mobile) => {
-        known.mobile = mobile;
-      }),
-      status,
-      ...NEW_DESKTOP_SYSTEMS.map(async (system) => {
-        const app = await settle(getNewDesktop(system), () => null);
-        known.newDesktops = { ...known.newDesktops, [system]: app };
-      }),
-    ]);
-    const desktop = await settle(
+  // The lookup needs only the status, so no other read holds it up.
+  const lookup = status.then(async () => {
+    known.desktop = await settle(
       getDesktopRelease(...desktopArguments(known)),
       async () => (await fromSaved()).desktop
     );
-    return { ...known, desktop };
-  })();
+  });
+  const readApp = async (system: NewDesktopSystem) => {
+    const app = await settle(getNewDesktop(system), () => null);
+    known.newDesktops = { ...known.newDesktops, [system]: app };
+  };
+  const apps = new Map(
+    NEW_DESKTOP_SYSTEMS.map((system) => [system, readApp(system)] as const)
+  );
+  const current = async () => {
+    const { desktop, ...seen } = known;
+    return desktop === undefined ? fromSaved() : { ...seen, desktop };
+  };
+  const reads = Promise.all([
+    settle(getMobileStoreListings(), () => known.mobile).then((mobile) => {
+      known.mobile = mobile;
+    }),
+    lookup,
+    ...apps.values(),
+  ]).then(current);
   finishInBackground(reads);
   // Each return is one set of answers for the whole page.
   const answer = await within(reads, WAIT_MS);
   if (answer) return answer;
-  const early = await fromSaved();
+  const early = await current();
   const system = systemFor('macos', architecture);
   if (
     !onMac ||
@@ -147,9 +158,12 @@ async function readReleases(onMac: boolean, architecture: DesktopArchitecture) {
   // The status alone can name the macOS package, before the lookup ends.
   const mac = status.then(async () => {
     const saved = await fromSaved();
-    return offersMac(saved.desktop) ? saved : reads;
+    if (offersMac(saved.desktop)) return saved;
+    await lookup;
+    if (system && !offersMac(known.desktop)) await apps.get(system);
+    return current();
   });
-  return (await within(mac, MAC_WAIT_MS - WAIT_MS)) ?? fromSaved();
+  return (await within(mac, MAC_WAIT_MS - WAIT_MS)) ?? current();
 }
 
 // Chromium leaves the processor out of its user agent. Asking for it lets

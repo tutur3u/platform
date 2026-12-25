@@ -16,6 +16,7 @@ export type DownloadDetails = {
   version: string;
   publishedAt?: string;
   size?: string;
+  requirements?: string;
   note?: string;
   links: DownloadAction[];
   sha256?: string;

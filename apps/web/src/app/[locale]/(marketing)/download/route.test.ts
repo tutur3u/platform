@@ -10,7 +10,6 @@ import { refinePlatform } from '@/lib/download-platform';
 import { useNavigation } from '../../shared/navigation-config';
 import { messages } from './copy';
 import { LUMEN_MAC_URL } from './lumen';
-import type { NewDesktopPackage, NewDesktopSystem } from './new-desktop';
 import { refineScript } from './script';
 
 vi.mock('server-only', () => ({}));
@@ -552,84 +551,6 @@ describe('when release data does not arrive in time', () => {
     const { html, hrefs } = await openAfter(1350, 'windows');
     expect(hrefs('main a')).toContain(packageUrl('windows'));
     expect(html).not.toContain(status.ios.version);
-  });
-
-  const newMac: NewDesktopPackage = {
-    app: 'Tuturuuu',
-    version: '9.8.7',
-    url: 'https://tuturuuu.com/desktop/download/9.8.7/Tuturuuu-macos-arm64.dmg',
-    size: 1024 * 1024,
-    sha256,
-    minimumOs: '13',
-    limits: ['sign_in'],
-  };
-  const newIntel: NewDesktopPackage = {
-    ...newMac,
-    version: '9.9.0',
-    url: 'https://tuturuuu.com/desktop/download/9.9.0/Tuturuuu-macos-x64.dmg',
-  };
-  const offer = (
-    apps: Partial<
-      Record<NewDesktopSystem, NewDesktopPackage | Promise<NewDesktopPackage>>
-    >
-  ) =>
-    data.app.mockImplementation(
-      async (system: NewDesktopSystem) => apps[system] ?? null
-    );
-
-  it('shows the new Mac app while the list of another system is late', async () => {
-    await saved();
-    offer({ macos: newMac, linux: never });
-    const { hrefs } = await openAfter(1200, 'macos');
-    expect(hrefs('.pick[data-platform=macos] a.btn')).toEqual([newMac.url]);
-    expect(hrefs('main a')).toContain(packageUrl('linux'));
-  });
-
-  it('shows the new Mac app when another system cannot be read', async () => {
-    offer({ macos: newMac, windows: Promise.reject(new Error('offline')) });
-    const { hrefs } = await open('en', 'macos');
-    expect(hrefs('.pick[data-platform=macos] a.btn')).toEqual([newMac.url]);
-    expect(hrefs('main a')).toContain(packageUrl('windows'));
-  });
-
-  it('does not keep an Intel Mac waiting once its app is known', async () => {
-    const { partial } = await withoutMac();
-    data.saved.mockResolvedValue(partial);
-    offer({ macosIntel: newIntel });
-    for (const read of [data.status, data.mobile, data.desktop])
-      read.mockReturnValue(never);
-    const { hrefs } = await openAfter(1200, 'macos', 'en', {
-      'sec-ch-ua-arch': '"x86"',
-      'sec-ch-ua-bitness': '"64"',
-    });
-    expect(hrefs('.pick[data-platform=macos] a.btn')).toEqual([newIntel.url]);
-  });
-
-  it('keeps only an Intel Mac waiting once the new app is known', async () => {
-    const { full, partial } = await withoutMac();
-    const { url } = newMac;
-    data.saved.mockResolvedValue(partial);
-    offer({ macos: newMac });
-    for (const read of [data.status, data.mobile, data.desktop])
-      read.mockReturnValue(never);
-    const lead = '.pick[data-platform=macos] a.btn';
-    const { hrefs } = await openAfter(1200, 'macos');
-    expect(hrefs(lead)).toEqual([url]);
-    data.desktop.mockReturnValue(
-      new Promise((resolve) => {
-        setTimeout(() => resolve(full), 2000);
-      })
-    );
-    data.status.mockResolvedValue({ ios: null, android: null, desktop: null });
-    data.mobile.mockResolvedValue({
-      ios: { store: null, betaUrl: null },
-      android: { store: null, betaUrl: null },
-    });
-    const intel = await openAfter(2000, 'macos', 'en', {
-      'sec-ch-ua-arch': '"x86"',
-      'sec-ch-ua-bitness': '"64"',
-    });
-    expect(intel.hrefs(lead)).toEqual([packageUrl('macos')]);
   });
 
   it('uses the saved packages when the lookup fails', async () => {

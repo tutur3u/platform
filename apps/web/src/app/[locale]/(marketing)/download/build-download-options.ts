@@ -238,6 +238,15 @@ export function buildDownloadOptions(
     return { warnings, details };
   };
 
+  const macRequirements = (
+    system: 'macos' | 'macosIntel',
+    { minimumOs }: NewDesktopPackage
+  ) =>
+    t(
+      `new_desktop.${system === 'macos' ? 'apple_silicon' : 'intel_processor'}`,
+      { version: minimumOs }
+    );
+
   /** The new app for the other kind of Mac, when that one is offered too. */
   const siblingOf = (
     system: NewDesktopSystem,
@@ -257,6 +266,7 @@ export function buildDownloadOptions(
       name: kind,
       details: {
         ...details,
+        requirements: macRequirements(other, item),
         publishedAt: item.publishedAt,
         links: [
           {
@@ -278,14 +288,10 @@ export function buildDownloadOptions(
     const facts = newFacts(platform, item);
     const onMac = platform === 'macos';
     const signIn = !item.limits.includes('sign_in');
-    const requirements = t(
-      system === 'macos'
-        ? 'new_desktop.apple_silicon'
-        : system === 'macosIntel'
-          ? 'new_desktop.intel_processor'
-          : `${system}.requirements`,
-      { version: item.minimumOs }
-    );
+    const requirements =
+      system === 'macos' || system === 'macosIntel'
+        ? macRequirements(system, item)
+        : t(`${system}.requirements`, { version: item.minimumOs });
     // An earlier option without details has no package to offer.
     const keep = action &&
       details && { ...action, label: t('download_earlier') };
@@ -314,7 +320,13 @@ export function buildDownloadOptions(
           label: t('new_desktop.get_intel'),
           external: false,
         },
-        version: numbers(intel.version, intel.build?.toString()),
+        version: [
+          numbers(intel.version, intel.build?.toString()),
+          // The one beside the button is for Apple silicon.
+          ...(intel.minimumOs === item.minimumOs
+            ? []
+            : [t('macos.requirements', { version: intel.minimumOs })]),
+        ].join(' · '),
       });
     return {
       platform,

@@ -80,7 +80,7 @@ describe('the newest Mac app', () => {
 
   it('keeps the last answer for an hour while the file cannot be read', async () => {
     const read = await load();
-    answer({}, 503);
+    answer({}, 404);
     expect(await read()).toBeNull();
     answer(latest);
     await read();
@@ -92,13 +92,12 @@ describe('the newest Mac app', () => {
     expect(await read()).toBeNull();
   });
 
-  it('is off at once when its list is gone', async () => {
+  it('stays when its list is gone for a moment', async () => {
     const read = await load();
     answer(latest);
-    expect(await read()).toEqual(mac);
+    await read();
     answer({}, 404);
-    expect(await read()).toBeNull();
-    expect(console.warn).not.toHaveBeenCalled();
+    expect(await read()).toEqual(mac);
   });
 
   const image = (change: object) => ({
@@ -266,6 +265,15 @@ describe('each other system', () => {
       version: '9.9.0',
       build: 90900,
     });
+  });
+
+  it.each(names)('is off for %s at once when its list is gone', async (s) => {
+    const answers = { [systems[s].list]: json(listOf(s, '9.9.0', 90900)) };
+    const get = await open(answers);
+    expect(await get(s)).toMatchObject({ version: '9.9.0' });
+    delete answers[systems[s].list];
+    expect(await get(s)).toBeNull();
+    expect(console.warn).not.toHaveBeenCalled();
   });
 
   it('keeps the last answer of each system apart', async () => {

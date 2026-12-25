@@ -61,7 +61,9 @@ public, and reviewed.
   read on its own and shows its own version and build. A list that is missing,
   late or broken changes nothing for the others. The page changes a few
   minutes after a list names a version, without a website release. It goes back
-  when the list says `{"version":null}` or answers 404. A page cached before that can still show
+  when the list says `{"version":null}`. For Intel, Windows and Linux, a list that
+  answers 404 counts the same; `latest.json` is always served, so there a 404 is a
+  failed read. A page cached before that can still show
   the old state for up to an hour after a quiet time. While a list cannot be
   read, each server instance keeps its own last answer for up to an hour; an
   instance without one shows the earlier app. An unexpected name, processor,

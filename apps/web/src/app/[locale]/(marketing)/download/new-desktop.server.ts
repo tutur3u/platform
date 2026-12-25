@@ -33,8 +33,9 @@ async function readNewest(system: NewDesktopSystem): Promise<Newest> {
   });
   if (!response.ok) {
     await response.body?.cancel().catch(() => undefined);
-    // A system without a list is not offered.
-    if (response.status === 404) return null;
+    // A system without a list is not offered. The list for Apple silicon is
+    // always served, so without it something is wrong.
+    if (response.status === 404 && system !== 'macos') return null;
     throw new Error(`${list} answered ${response.status}`);
   }
   const bytes = await readBoundedResponseBytes({

@@ -128,6 +128,7 @@ function facts(
       esc(item.version),
       item.publishedAt && day(locale, item.publishedAt),
       item.size && esc(item.size),
+      item.requirements && esc(item.requirements),
     ]
       .filter(Boolean)
       .join(' · ');

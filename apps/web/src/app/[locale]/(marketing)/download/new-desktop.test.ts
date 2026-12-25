@@ -336,6 +336,21 @@ describe.each(['en', 'vi'] as const)('the page in %s', (locale) => {
       expect(details).toContain(text);
   });
 
+  it('names the lowest macOS version of the Intel app', () => {
+    const lowest = (version: string) =>
+      copy.macos.requirements.replace('{version}', version);
+    apps = { ...apps, macos: mac, macosIntel: intel };
+    expect(lead(page(unnamedMac, locale))).not.toContain(` · ${lowest('13')}<`);
+    apps = { ...apps, macosIntel: { ...intel, minimumOs: '15' } };
+    const html = page(unnamedMac, locale);
+    expect(lead(html)).toContain(
+      ` · 9.9.0 (${build} 90900) · ${lowest('15')}</span>`
+    );
+    expect(html.slice(html.indexOf('dl-details'))).toContain(
+      copy.new_desktop.intel_processor.replace('{version}', '15')
+    );
+  });
+
   it('gives an Intel Mac its own version and requirements', () => {
     apps = { ...apps, macos: mac, macosIntel: intel };
     const html = page(intelMac, locale);
