@@ -222,7 +222,10 @@ for (const program of OLD_ENGINES)
     assert.equal(await run(), null);
     const here = await useHere(folder, (session) => look(session, made));
     assert.deepEqual(here, first);
-    assert.match(takeover.opened()?.detail ?? '', /projects 2, records \d+/);
+    const told = takeover.opened()?.detail ?? '';
+    assert.match(told, /projects 2, records \d+/);
+    // A version may keep something under a name that the copy doesn't know yet.
+    assert.doesNotMatch(told, /doesn’t know|missing/);
     const paused = "SELECT value FROM meta WHERE key = 'setting.mind.running'";
     const project = join('projects', made.lists[1]?.project ?? '');
     for (const part of ['', project])
