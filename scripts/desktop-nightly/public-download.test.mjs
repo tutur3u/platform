@@ -52,7 +52,9 @@ function address(change = () => {}) {
   return async (url, { redirect }) => {
     assert.equal(redirect, 'error');
     const body = files[url.slice(BASE.length)];
-    return new Response(body ?? null, { status: body === undefined ? 404 : 200 });
+    return new Response(body ?? null, {
+      status: body === undefined ? 404 : 200,
+    });
   };
 }
 
@@ -90,12 +92,19 @@ test('before everybody is offered it, the version itself is enough', async (t) =
     [...RELEASE_FILES, CHECKSUMS].sort()
   );
   await assert.rejects(fetched(t, early), /another version, or none/u);
-  await assert.rejects(fetched(t, () => {}, 'feed'), /already/u);
-  await assert.rejects(fetched(t, () => {}, 'before'), /feed or latest/u);
+  await assert.rejects(
+    fetched(t, () => {}, 'feed'),
+    /already/u
+  );
+  await assert.rejects(
+    fetched(t, () => {}, 'before'),
+    /feed or latest/u
+  );
 });
 
 test('anything but the allowed files is refused', async (t) => {
-  const refused = (change, reason) => assert.rejects(fetched(t, change), reason);
+  const refused = (change, reason) =>
+    assert.rejects(fetched(t, change), reason);
   await refused(({ latest }) => {
     latest.version = null;
   }, /another version, or none/u);

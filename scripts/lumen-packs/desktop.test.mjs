@@ -11,11 +11,7 @@ import {
 } from '../desktop-nightly/release-files.mjs';
 import { workers } from './build.mjs';
 import { APP, describeDesktop, FILES, newestVersion } from './desktop.mjs';
-import {
-  assertEntries,
-  planDesktop,
-  STEPS,
-} from './desktop.upload.mjs';
+import { assertEntries, planDesktop, STEPS } from './desktop.upload.mjs';
 import worker from './desktop.worker.mjs';
 
 const BASE = 'https://tuturuuu.com/desktop/download/';

@@ -49,9 +49,7 @@ function infoInZip(path) {
   const unzip = (...args) =>
     execFileSync('/usr/bin/unzip', args, { maxBuffer: 16 * 1024 * 1024 });
   assertEntries(unzip('-Z1', path).toString('utf8'));
-  return parsePlist(
-    unzip('-p', path, `${APP.name}.app/Contents/Info.plist`)
-  );
+  return parsePlist(unzip('-p', path, `${APP.name}.app/Contents/Info.plist`));
 }
 
 /**
