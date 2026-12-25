@@ -6,7 +6,7 @@ import { browserPage, eventually, rest } from './browser-page';
 const names = { p0: 'General', p1: 'Garden', p2: 'Pond' };
 let answer: Partial<Directory> = {}, asked = 0;
 const page = browserPage(async () => { asked += 1; return Response.json({ root: 'p0', current: 'p0', workspaces: [{ id: 'w', name: 'Personal', projects: Object.entries(names).map(([id, name]) => ({ id, name, workspaceId: 'w' })) }], ...answer }); });
-const usual = ['location', 'history', 'sessionStorage'].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
+const usual = ['location', 'history', 'sessionStorage', 'lumenDesktop'].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
 const kept = new Map<string, string>();
 let went: string[] = [], shell: (() => Promise<unknown>) | undefined;
 const at = (pathname: string, hash = '') => Object.defineProperty(globalThis, 'location', { value: { pathname, hash, assign: (to: string) => { went.push(to); } }, configurable: true, writable: true });

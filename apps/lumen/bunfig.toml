@@ -1,0 +1,3 @@
+# Main starts these tests from this folder. The file in app/ only counts for a start inside app/.
+[test]
+preload = ["./app/test/page-first.ts"]
