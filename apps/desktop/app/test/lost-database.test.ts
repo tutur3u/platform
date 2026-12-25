@@ -1,12 +1,32 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { DATABASE_MISSING, startEngine } from '../src/main/lumen/engine.ts';
 import { isOlder, REAL_ENGINE } from './lumen-help.ts';
 import { aHome, aTakeover, PROJECT, sha } from './takeover-help.ts';
 
-type Sign = [name: string, text: string, says: 'Lumen' | 'app' | 'nobody'];
+/** Null is a link that leads nowhere. */
+type Sign = [
+  name: string,
+  text: string | null,
+  says: 'Lumen' | 'app' | 'nobody',
+];
+/** What a start leaves behind that was ended while it held the folder. */
+const leftLock = () =>
+  JSON.stringify({
+    pid: spawnSync('/usr/bin/true').pid,
+    at: Date.now(),
+    nonce: 'left',
+    alone: true,
+  });
 /**
  * Who says that a used folder has lost its database. Lumen goes by names of its
  * own, and this app must know them: where Lumen would begin anew without a word,
@@ -26,9 +46,13 @@ const SIGNS: Sign[] = [
   ['logs.db', '', 'app'],
   ['raw/one', 'x', 'app'],
   ['something-new', 'x', 'app'],
+  ['lumen.db', null, 'app'],
   // A first start can end before it has a database.
   ['lumen.db', '', 'nobody'],
   ['lumen.db-wal', '', 'nobody'],
+  ['lumen.db-journal', 'x', 'nobody'],
+  ['lumen.db-shm', 'x', 'nobody'],
+  ['lumen.instance.lock', leftLock(), 'nobody'],
   ['sample-packs/one.zip', 'x', 'nobody'],
   ['.DS_Store', 'x', 'nobody'],
 ];
@@ -48,12 +72,15 @@ test(
     if (isOlder(program, '0.7.1'))
       return t.skip('This Lumen does not notice a lost database');
     for (const [name, text, says] of SIGNS) {
-      const what = `${name}, ${text.length} bytes`;
-      const { run, asked, answer, folder } = aTakeover(aHome(t));
+      const size = text === null ? 'a link' : `${text.length} bytes`;
+      const what = `${name}, ${size}`;
+      const home = aHome(t);
+      const { run, asked, answer, folder } = aTakeover(home);
       const data = join(folder, 'data');
       const path = join(data, name);
       mkdirSync(dirname(path), { recursive: true });
-      writeFileSync(path, text);
+      if (text === null) symlinkSync(join(home, 'gone.db'), path);
+      else writeFileSync(path, text, { mode: 0o600 });
 
       answer.button = 0;
       assert.equal(await run(), says === 'app' ? 'lost' : null, what);
