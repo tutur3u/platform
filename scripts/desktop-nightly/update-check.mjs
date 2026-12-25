@@ -123,9 +123,14 @@ const versionNow = () => {
     return '';
   }
 };
-/** The part of macOS that installs, once per user and app. */
+/**
+ * The part of macOS that installs, once per user and app. Its line stays there
+ * afterwards, with a dash instead of the number of its process.
+ */
 const isInstalling = () =>
-  said('launchctl', 'list').includes(`${IDENTIFIER}.ShipIt`);
+  said('launchctl', 'list')
+    .split('\n')
+    .some((line) => /^\d/u.test(line) && line.endsWith(`${IDENTIFIER}.ShipIt`));
 /** The part of macOS that asks the person. Nobody answers here. */
 const isAsking = () => said('pgrep', '-x', 'SecurityAgent') !== '';
 
