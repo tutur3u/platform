@@ -30,6 +30,14 @@ test('no page may take the keyboard by loading', async (t) => {
   assert.equal(page(0).focused, focused);
 });
 
+test('a website can only hand over a file, not write one', async (t) => {
+  const { page } = await openWindow(t);
+  page(0).click(launch('/drive/personal'));
+  await tick();
+  for (const { preferences } of [page(0), page(1)])
+    assert.equal(preferences.disableBlinkFeatures, 'FileSystemAccessLocal');
+});
+
 test('a reload asks about unsaved text while the pointer is on a link', async (t) => {
   const { app, page } = await openWindow(t);
   seen.answer = 0;

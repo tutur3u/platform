@@ -95,6 +95,9 @@ export class WebPage implements AppPage {
         webviewTag: false,
         // A page loading out of sight must not take the keyboard.
         focusOnNavigation: false,
+        // A page writes no file by itself: it hands over a download instead,
+        // and the app asks where that goes.
+        disableBlinkFeatures: 'FileSystemAccessLocal',
       },
     });
     this.contents = this.view.webContents;
