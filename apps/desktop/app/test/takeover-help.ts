@@ -104,6 +104,8 @@ export function aLumen(home: string, format = 23): string {
   put('session-token', 'token');
   put('voice/one.kept', 'sound');
   put('voice/kept.json', '{"days":30,"items":[{"id":"one"}]}');
+  put('deleted-projects.json', '{}');
+  put('deleted-projects.json.0123456789ab.tmp', '{');
   put('strange-thing', '?');
   return data;
 }

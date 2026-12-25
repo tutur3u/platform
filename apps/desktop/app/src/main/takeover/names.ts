@@ -27,6 +27,7 @@ const LEFT = [
   ...['desktop-linux.json', 'desktop-win32.json', 'desktop.ico'],
   ...['copied.json', 'versions.json', 'session-token', 'open.html'],
   ...['copying.json', 'lumen.pid', 'lumen.instance.lock'],
+  ...['deleted-projects.json'],
   ...['lumen.instance.lock.clear', 'desktop.lock', 'voice-key.guard'],
 ];
 /** Locks, and what SQLite keeps beside a database. */
