@@ -208,10 +208,13 @@ function sameRows(
   }
 }
 
-/** What only a person puts in. Memories and skills are `studio_entries`. */
+/**
+ * What only a person puts in. Memories and skills are `studio_entries`. Lumen
+ * adds a checkpoint when it clears old notes, which may have named a change.
+ */
 const OF_A_PERSON = [
   ...['records', 'chat_threads', 'chat_turns', 'studio_chats'],
-  ...['studio_entries', 'mind_sources', 'raw_inputs'],
+  ...['studio_entries', 'mind_sources', 'raw_inputs', 'audit_checkpoints'],
 ];
 /** Lumen's own lists are in every new folder, with 0 as their time. */
 const OWN_LIST = 'WHERE updated_at > 0';

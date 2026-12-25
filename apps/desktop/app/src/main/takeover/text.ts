@@ -102,7 +102,7 @@ const en: Text = {
     quit: 'Quit Lumen first.',
     plain:
       'Your Lumen data is not encrypted in Tuturuuu, just as in Lumen today. Anyone who can open the files of your Mac account can read it.',
-    keys: 'AI keys are not copied. You enter them again afterwards, including any key you have already entered in Lumen in Tuturuuu.',
+    keys: 'AI keys are not copied. You enter them again afterwards, including any key you have already entered in Lumen in Tuturuuu. That key stays in your Mac’s keychain, but isn’t used any more.',
     later:
       'If you choose “Not now”, you can do this later in the File menu, but only while Lumen in Tuturuuu is still empty.',
   },
@@ -110,7 +110,7 @@ const en: Text = {
   copy: 'Copy',
   hasOwn: {
     title: 'Nothing was copied from Lumen',
-    body: 'The separate Lumen app and Lumen in Tuturuuu both have data, and Tuturuuu can’t join them. Nothing was changed. Your data in the Lumen app stays complete, and you can go on using it there. We plan to let a later version of Tuturuuu bring it over.',
+    body: 'Lumen in Tuturuuu already has data, or Tuturuuu can’t be sure that it’s empty. So nothing was copied or changed, because the two can’t be joined. Your data in the Lumen app stays complete, and you can go on using it there. We plan to let a later version of Tuturuuu bring it over.',
   },
   already: (date) => ({
     title: `Your data from ${date} is already here`,
@@ -152,7 +152,7 @@ const en: Text = {
         `Items in Lumen’s folder that Tuturuuu doesn’t know, not copied: ${n(copied.unknown, 'en')}.`,
       aside.count > 0 &&
         `Earlier Lumen folders in Tuturuuu, set aside and not deleted: ${n(aside.count, 'en')}. They are in ${aside.place}, and their names begin with “data.before” or “data.aside”. They are not encrypted.`,
-      'Your data is still in Lumen too, and opens there as before. What you add here doesn’t appear there. The copy takes its own space and isn’t encrypted by Tuturuuu.',
+      'Your data is still in Lumen too, and opens there as before. Lumen’s earlier backups stay only there. What you add here doesn’t appear there. The copy takes its own space and isn’t encrypted by Tuturuuu.',
     ]),
   }),
 };
@@ -218,7 +218,7 @@ const vi: Text = {
     quit: 'Hãy thoát ứng dụng Lumen trước.',
     plain:
       'Dữ liệu Lumen của bạn không được mã hóa trong Tuturuuu, giống như trong Lumen hiện nay. Ai mở được các tệp trong tài khoản Mac của bạn đều có thể đọc dữ liệu này.',
-    keys: 'Khóa AI không được sao chép. Sau khi sao chép, bạn cần nhập lại khóa, kể cả những khóa bạn đã nhập cho Lumen trong Tuturuuu.',
+    keys: 'Khóa AI không được sao chép. Sau khi sao chép, bạn cần nhập lại khóa, kể cả những khóa bạn đã nhập cho Lumen trong Tuturuuu. Những khóa đó vẫn nằm trong chuỗi khóa của máy Mac, nhưng không còn được dùng nữa.',
     later:
       'Nếu chọn “Để sau”, bạn có thể làm việc này sau trong menu Tệp, nhưng chỉ khi Lumen trong Tuturuuu còn trống.',
   },
@@ -226,7 +226,7 @@ const vi: Text = {
   copy: 'Sao chép',
   hasOwn: {
     title: 'Không có gì được sao chép từ ứng dụng Lumen',
-    body: 'Cả ứng dụng Lumen riêng và Lumen trong Tuturuuu đều có dữ liệu, và Tuturuuu không thể gộp hai phần này. Không có gì bị thay đổi. Dữ liệu của bạn trong ứng dụng Lumen riêng vẫn đầy đủ, và bạn có thể tiếp tục dùng ở đó. Chúng tôi dự định để một phiên bản sau của Tuturuuu đưa dữ liệu đó sang đây.',
+    body: 'Lumen trong Tuturuuu đã có dữ liệu, hoặc Tuturuuu không thể chắc chắn rằng ở đó còn trống. Vì không thể gộp hai phần này nên không có gì được sao chép hay thay đổi. Dữ liệu của bạn trong ứng dụng Lumen riêng vẫn đầy đủ, và bạn có thể tiếp tục dùng ở đó. Chúng tôi dự định để một phiên bản sau của Tuturuuu đưa dữ liệu đó sang đây.',
   },
   already: (date) => ({
     title: `Dữ liệu của bạn từ ngày ${date} đã có ở đây`,
@@ -267,7 +267,7 @@ const vi: Text = {
         `Mục trong thư mục của Lumen mà Tuturuuu không nhận ra, chưa được sao chép: ${n(copied.unknown, 'vi')}.`,
       aside.count > 0 &&
         `Thư mục Lumen trước đây trong Tuturuuu, đã được để riêng và không bị xóa: ${n(aside.count, 'vi')}. Chúng nằm trong ${aside.place}, tên bắt đầu bằng “data.before” hoặc “data.aside”. Chúng không được mã hóa.`,
-      'Dữ liệu của bạn vẫn còn trong ứng dụng Lumen riêng và vẫn mở được ở đó như trước. Những gì bạn thêm trong Tuturuuu sẽ không có ở đó. Bản sao chiếm dung lượng riêng và không được Tuturuuu mã hóa.',
+      'Dữ liệu của bạn vẫn còn trong ứng dụng Lumen riêng và vẫn mở được ở đó như trước. Các bản sao lưu trước đây của Lumen chỉ nằm ở đó. Những gì bạn thêm trong Tuturuuu sẽ không có ở đó. Bản sao chiếm dung lượng riêng và không được Tuturuuu mã hóa.',
     ]),
   }),
 };
@@ -318,8 +318,8 @@ export function noDatabase(language: Language): Question {
   const { title, body, back } = textOf(language).lost;
   return told(language, { title, body: lines([body, ...back]) });
 }
-export const unread = (language: Language) =>
-  told(language, failureWords(language, 'unread'));
+export const unclear = (language: Language, why: 'busy' | 'full' | 'unread') =>
+  told(language, failureWords(language, why));
 /** The first button leaves Lumen closed, and everything as it is. */
 export function beginAnew(language: Language): Question {
   const { title, body, back, anew, stay, begin } = textOf(language).lost;

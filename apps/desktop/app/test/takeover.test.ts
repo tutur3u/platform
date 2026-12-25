@@ -101,7 +101,7 @@ test(
   }
 );
 
-test('an empty start here is named until there is a database', onAMac, (t) => {
+test('an empty start here is named until somebody uses it', onAMac, (t) => {
   const isLeft = (fill: (data: string, folder: string) => void) => {
     const home = aHome(t);
     aLumen(home);
@@ -137,7 +137,7 @@ test('an empty start here is named until there is a database', onAMac, (t) => {
   for (const records of [[], ['Rice']])
     assert.equal(
       isLeft((data) => aDatabase(data, { records }).close()),
-      false
+      records.length === 0
     );
   // This one is lost, and has a question of its own.
   assert.equal(isLeft(put('logs.db', 'x')), false);
@@ -147,6 +147,21 @@ test('an earlier copy is named by its day', () => {
   const at = new Date(2026, 11, 27, 12).getTime();
   assert.match(already('en', at).message, /27 December 2026/);
   assert.match(already('vi', at).message, /ngày 27 tháng 12 năm 2026 đã/);
+});
+
+test('no copy is taken for an empty start', onAMac, async (t) => {
+  const home = aHome(t);
+  // Nobody has used the separate Lumen either.
+  const lumen = join(home, 'Library/Application Support/Lumen/data');
+  aDatabase(lumen, { records: [] }).close();
+  const { takeover, run } = aTakeover(home);
+  assert.equal(takeover.isLeft, true);
+  assert.equal(await run(), null);
+  assert.equal(takeover.isPlaced, true);
+  assert.equal(takeover.isLeft, false);
+  takeover.opened();
+  assert.equal(takeover.isLeft, false);
+  assert.equal(aTakeover(home).takeover.isLeft, false);
 });
 
 test('the question says until when a copy is possible', () => {
@@ -271,6 +286,9 @@ test(
           JSON.stringify({ removals: [{ name: 'made up' }] })
         ),
       'an unclear note of such keys': file('key-removals.json'),
+      'notes that Lumen has cleared away': table(
+        'CREATE TABLE audit_checkpoints (id INTEGER); INSERT INTO audit_checkpoints VALUES (1)'
+      ),
       original: file('raw/one'),
       upload: file('uploads/one.zip'),
       dictation: file('voice/one.kept'),
@@ -287,7 +305,7 @@ test(
       const before = pictureOf(data);
       assert.equal(await run(), null, name);
       assert.equal(await takeover.offer(true), false, name);
-      assert.match(asked[0]?.detail ?? '', /both have data/, name);
+      assert.match(asked[0]?.detail ?? '', /already has data, or/, name);
       assert.equal(orders.length, 0, name);
       assert.deepEqual(pictureOf(data), before, name);
     }
@@ -361,6 +379,28 @@ test(
     assert.deepEqual(pictureOf(lumen), theirs);
   }
 );
+
+test('it says so when nobody can tell what is here', onAMac, async (t) => {
+  const pid = JSON.stringify({ pid: process.pid });
+  for (const [name, text, says] of [
+    ['lumen.pid', pid, /Lumen in Tuturuuu is still closing/],
+    ['lumen.db', 'no database', /folder in Tuturuuu can’t be read/],
+  ] as const) {
+    const home = aHome(t);
+    aLumen(home);
+    const { takeover, folder, asked, orders } = aTakeover(home);
+    const data = join(folder, 'data');
+    aDatabase(data, { records: [] }).close();
+    writeFileSync(join(data, name), text);
+    const before = pictureOf(data);
+    assert.equal(await takeover.offer(true), false, name);
+    assert.match(asked[0]?.message ?? '', says);
+    assert.doesNotMatch(asked[0]?.detail ?? '', /later version/, name);
+    assert.equal(asked.length, 1, name);
+    assert.equal(orders.length, 0, name);
+    assert.deepEqual(pictureOf(data), before, name);
+  }
+});
 
 /** A first start of Lumen here ended before it had a database. */
 function aFirstStart(t: test.TestContext) {
@@ -452,7 +492,7 @@ test(
       assert.doesNotMatch(asked.at(-1)?.detail ?? '', /opens empty/, what);
       for (const { message, detail } of asked) {
         assert.match(message, /database .* is missing or empty/, what);
-        assert.doesNotMatch(detail ?? '', /already|both have data/, what);
+        assert.doesNotMatch(detail ?? '', /already/, what);
       }
       assert.equal(orders.length, 0, what);
       assert.deepEqual(pictureOf(data), before, what);
@@ -492,7 +532,7 @@ test(
       join(linked.data, 'lumen.db')
     );
     assert.equal(await linked.takeover.offer(true), false);
-    assert.match(linked.asked[0]?.detail ?? '', /both have data/);
+    assert.match(linked.asked[0]?.detail ?? '', /already has data, or/);
     // One that leads to nothing, or to an empty file, holds nothing.
     for (const isEmpty of [false, true]) {
       const dead = aFirstStart(t);

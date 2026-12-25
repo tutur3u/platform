@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  constants,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -41,7 +42,7 @@ import {
   noLumen,
   offer,
   summary,
-  unread,
+  unclear,
 } from './text.ts';
 import type { Answer, CopyOrder } from './worker.ts';
 
@@ -80,6 +81,7 @@ const ID = /^[0-9a-f-]{36}$/;
 /** An engine that was ended with the app needs a moment to be gone. */
 const GONE_WITHIN_MS = 5_000;
 const DATABASE = ['lumen.db', 'lumen.db-wal'];
+const COPY_ON_WRITE = constants.COPYFILE_FICLONE;
 const FILES = ['raw', 'uploads'];
 
 /**
@@ -186,21 +188,24 @@ export class Takeover {
     this.#now = host.now ?? Date.now;
   }
 
+  /** Why the last look at this app's Lumen could not tell. */
+  #unclear: 'busy' | 'full' | 'unread' | null = null;
+
   get isPlaced(): boolean {
     return this.#placed !== null;
   }
 
   /**
-   * The separate Lumen has data, and this app has had no database yet. An empty
-   * file is none. A lost database has a question of its own.
+   * The separate Lumen has data, and nobody has put anything into this app's
+   * Lumen yet. A copy counts as used, also one of a Lumen that nobody has used.
+   * A lost database has a question of its own.
    */
   get isLeft(): boolean {
     try {
-      return (
-        findLumen(this.#host.home) !== null &&
-        !hasDatabase(this.#data) &&
-        this.#isLost === false
-      );
+      if (this.#placed || findLumen(this.#host.home) === null) return false;
+      if (this.#isLost !== false) return false;
+      if (!hasDatabase(this.#data)) return true;
+      return this.#earlier() === null && this.#isFree();
     } catch {
       // Rather say it once too often than begin empty without a word.
       return true;
@@ -477,10 +482,11 @@ export class Takeover {
   #isHere(): Question {
     const { language } = this.#host;
     const isLost = this.#isLost;
-    if (isLost === null) return unread(language);
+    if (isLost === null) return unclear(language, 'unread');
     if (isLost) return noDatabase(language);
     const made = this.#earlier();
-    return made ? already(language, made.at) : hasOwn(language);
+    if (made) return already(language, made.at);
+    return this.#unclear ? unclear(language, this.#unclear) : hasOwn(language);
   }
 
   #unfinished = () => join(this.#host.folder, `data.new-${randomUUID()}`);
@@ -512,10 +518,14 @@ export class Takeover {
 
   /** Whether nobody has put anything into this app's Lumen. Unclear means no. */
   #isFree(): boolean {
+    this.#unclear = null;
     if (!isThere(this.#data)) return true;
     const look = this.#unfinished();
     try {
-      if (isInUse(this.#data)) return false;
+      if (isInUse(this.#data)) {
+        this.#unclear = 'busy';
+        return false;
+      }
       const projects = join(this.#data, 'projects');
       const parts = namesIn(projects)
         .filter((name) => !OF_MACOS.test(name))
@@ -528,12 +538,14 @@ export class Takeover {
       return folders.filter(hasDatabase).every((folder, number) => {
         const place = join(look, String(number));
         mkdirSync(place, { mode: 0o700 });
+        // This happens at every start, so a large one takes no time or space.
         for (const name of DATABASE)
           if (isThere(join(folder, name)))
-            copyFileSync(join(folder, name), join(place, name));
+            copyFileSync(join(folder, name), join(place, name), COPY_ON_WRITE);
         return isUnused(join(place, 'lumen.db'));
       });
-    } catch {
+    } catch (error) {
+      this.#unclear = failureOf(error).why === 'full' ? 'full' : 'unread';
       return false;
     } finally {
       remove(look);

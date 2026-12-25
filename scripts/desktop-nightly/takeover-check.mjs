@@ -4,15 +4,16 @@
 // "alone" does all of it on a Mac without Lumen: it makes the data, says "Not
 // now", tries it with a full disk, ends the app during a copy, cancels one, ends
 // the process that copies, ends the app twice before anybody has seen the copy,
-// opens this app's own Lumen once, finishes a copy and goes back to Lumen. What
-// an earlier check left goes aside.
+// opens this app's own Lumen once and enters an AI key there, finishes a copy
+// and goes back to Lumen. Last, a click in Lumen while both have data copies
+// nothing. What an earlier check left goes aside.
 // "stop" and "finish" follow a click in Lumen, which opens the app: one ends it
 // during the copy, the other lets it finish. A copy that is over in a moment
 // can't be stopped, so Lumen needs a file of a few gigabytes for "stop".
 // The log is public: it gets the short name of each check, PASS or FAIL, and
 // for some a number or a fixed word. NEW_FOLDER keeps nothing worth uploading.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import {
   closeSync,
   copyFileSync,
@@ -55,7 +56,8 @@ const theirs = join(old, 'data');
 const ours = join(support, DATA_NAME, 'Lumen');
 const data = join(ours, 'data');
 const later = join(support, DATA_NAME, 'lumen-later');
-const result = join(old, 'upgrade/handover/result.json');
+const handover = join(old, 'upgrade/handover');
+const result = join(handover, 'result.json');
 /** The folder of an older Nightly, which nobody may touch. */
 const older = join(support, 'Tuturuuu Desktop Nightly');
 const program = join(app, 'Contents/MacOS', PRODUCT);
@@ -63,7 +65,7 @@ const engineFile = join(app, 'Contents/Resources/lumen/lumen');
 const hands = join(folder, 'hands');
 const filler = join(folder, 'filler');
 const note = join(ours, 'takeover.json');
-const MINUTES = 20;
+const MINUTES = 25;
 const LIMITS = { encoding: 'utf8', killSignal: 'SIGKILL', timeout: 90_000 };
 const SAYS = {
   question: '^Copy your data from Lumen\\?$',
@@ -73,6 +75,7 @@ const SAYS = {
   cancelled: '^You cancelled the copy$',
   failed: '^The copy didn.t work$',
   done: '^Your Lumen data is now in Tuturuuu$',
+  hasOwn: '^Nothing was copied from Lumen$',
   lumen: '^(Explorer|Datasets|Open menu)$',
   left: '^Your data from the Lumen app isn.t here yet$',
 };
@@ -328,6 +331,22 @@ const browser = join(support, DATA_NAME, 'Partitions/lumen/Local Storage');
 const isInBrowser = ([key]) =>
   filesIn(browser).some((path) => readFileSync(path).includes(key));
 
+/** An AI key for the first provider, as Lumen's page saves it. */
+const enterKey = (session, label) =>
+  call(session, 'POST', 'keys/openai/slots', {
+    label,
+    value: `made-up-${randomBytes(12).toString('hex')}`,
+  });
+const hasKey = async (session) => {
+  const { value } = await call(session, 'GET', 'keys');
+  const found = value?.providers?.find(({ name }) => name === 'openai');
+  if (!found) throw new Error('Lumen does not say which keys it has');
+  return found.slots.some(({ set }) => set);
+};
+/** Lumen reads the key in use from the keychain, and sends it nowhere. */
+const readsKey = async (session) =>
+  (await call(session, 'POST', 'keys/openai/allow')).status < 300;
+
 /** Runs Lumen on its own folder, without its window and without a keychain. */
 async function inLumen(work) {
   mkdirSync(theirs, { recursive: true });
@@ -393,13 +412,99 @@ const emptyDisk = () => {
 };
 
 /** A keychain for this run only, so that the engine's own keys have a place. */
+const keychain = join(
+  homedir(),
+  'Library/Keychains/takeover-check.keychain-db'
+);
+const SERVICE = 'com.tutur3u.lumen';
+/** The names of the AI keys in there. The keys themselves are never asked for. */
+const keysThere = () =>
+  run('security', 'dump-keychain', keychain)
+    .split(/^keychain: /mu)
+    .filter((entry) => entry.includes(`"svce"<blob>="${SERVICE}"`))
+    .map((entry) => /"acct"<blob>="([^"\n]+)"/u.exec(entry)?.[1] ?? '')
+    .filter((name) => name.includes(':openai'))
+    .sort()
+    .join('\n');
 function newKeychain() {
-  const path = join(homedir(), 'Library/Keychains/takeover-check.keychain-db');
+  const path = keychain;
   run('security', 'create-keychain', '-p', 'made-up', path);
   run('security', 'unlock-keychain', '-p', 'made-up', path);
   run('security', 'set-keychain-settings', path);
   run('security', 'list-keychains', '-d', 'user', '-s', path);
   run('security', 'default-keychain', '-d', 'user', '-s', path);
+}
+
+/** The kinds of the fields, for a comparison with what Lumen writes and reads. */
+function sayFields(name, path) {
+  const fields = Object.entries(JSON.parse(readFileSync(path, 'utf8')));
+  const kinds = fields.map(([field, value]) => {
+    const known = /^[a-z]{1,12}$/u.test(field) ? field : 'other';
+    return `${known}:${value === null ? 'null' : typeof value}`;
+  });
+  console.log(`FIELDS ${name} ${kinds.sort().join(' ')}`);
+}
+
+/** Opens the Lumen in the app, which nobody has used since `alone` began it. */
+async function openHere(started) {
+  check('both 1', started.menu('Go', 'Lumen'));
+  check('both 2', started.shows(SAYS.left, 60));
+  check('both 3', started.press('^Start empty anyway$'));
+  const session = await until(120, () => sessionIn(data));
+  if (!session) throw new Error('The empty Lumen does not start');
+  return session;
+}
+
+/** Both have data of their own, so a click in Lumen copies nothing. */
+async function bothHaveData() {
+  renameSync(data, join(folder, 'copied'));
+  rmSync(note);
+  let started = await Started.open();
+  let session = await openHere(started);
+  const key = await enterKey(session, 'Third');
+  check('both 4', key.status < 300, `${key.status}`);
+  // Lumen notes the choice also if it doesn't know this model.
+  const values = { 'default.ask.model': 'made-up' };
+  const model = await call(session, 'PUT', 'settings', { values });
+  check('both 5', model.status !== 404, `${model.status}`);
+  await started.quit();
+  const chosen = tracesOf(data);
+  started = await Started.open();
+  check('both 6', started.menu('File', 'Copy data from Lumen…'));
+  check('both 7', started.shows(SAYS.hasOwn, 60) && started.press('^OK$'));
+  check('both 8', tracesOf(data) === chosen);
+
+  check('both 9', started.menu('Go', 'Lumen'));
+  session = await until(120, () => sessionIn(data));
+  if (!session) throw new Error('Lumen does not open again');
+  const { list, code } = await addRecord(session);
+  check('both 10', list !== null, code);
+  await started.quit();
+  const [before, mine] = [tracesOf(theirs), entriesOf(data)];
+
+  const id = randomUUID();
+  mkdirSync(handover, { recursive: true });
+  rmSync(result, { force: true });
+  const asked = join(handover, 'from-lumen.json');
+  const made = new Date().toISOString();
+  const wish = { form: 1, id, lumen: '0.7.3', data: theirs, format: 23, made };
+  writeFileSync(asked, JSON.stringify(wish), { mode: 0o600 });
+  sayFields('from-lumen', asked);
+  started = await Started.open();
+  check('both 11', started.shows(SAYS.hasOwn, 60));
+  check('both 12', started.press('^OK$'));
+  check('both 13', Boolean(await until(10, () => existsSync(result))));
+  sayFields('result', result);
+  const answer = JSON.parse(readFileSync(result, 'utf8'));
+  check('both 14', answer.id === id);
+  check('both 15', answer.state === 'failed' && answer.records === 0);
+  check('both 16', tracesOf(theirs) === before && halves().length === 0);
+  session = await until(120, () => sessionIn(data));
+  if (!session) throw new Error('Lumen does not open after the click');
+  check('both 17', await hasRecord(session, list));
+  await started.quit();
+  check('both 18', entriesOf(data) === mine);
+  check('both 19', tracesOf(theirs) === before);
 }
 
 async function alone() {
@@ -408,6 +513,10 @@ async function alone() {
   if (processesOf(app).length > 0) throw new Error('The app is running');
   if (existsSync(own)) renameSync(own, join(folder, 'earlier'));
   newKeychain();
+  // An entry as the separate Lumen would have it, under the same service.
+  const account = '0123456789abcdef:openai:0123456789abcdef';
+  const entry = ['-s', SERVICE, '-a', account, '-w', 'made-up'];
+  run('security', 'add-generic-password', ...entry, keychain);
   const list = await inLumen(async (session) => {
     const made = await addRecord(session);
     check('data 1', made.list !== null, made.code);
@@ -506,12 +615,45 @@ async function alone() {
   if (!empty) throw new Error('The empty Lumen does not answer');
   const chosen = await choose(empty, CHOICES[1]);
   check('choice 1', chosen.status < 300, `${chosen.status}`);
+  // Nobody has put data into it with a key either.
+  const first = await enterKey(empty, 'First');
+  check('key 1', first.status < 300, `${first.status}`);
+  check('key 2', (await hasKey(empty)) && (await readsKey(empty)));
+  const keys = keysThere();
+  check('key 3', keys.split('\n').length === 2 && keys.includes(account));
+  // Its page and its work in the background have time to do what they do.
+  await sleep(60_000);
   await started.quit();
   started = await Started.open();
   check('choice 2', started.menu('Go', 'Lumen'));
+  // Before anybody can choose a model there, which would end the way to copy.
+  check('left 4', started.shows(SAYS.left, 60));
+  check('left 5', started.press('^Start empty anyway$'));
   check('choice 3', started.shows(SAYS.lumen, 60));
   await started.quit();
   check('choice 4', isInBrowser(CHOICES[1]));
+
+  // The app ends when the copy has its place: the folder with the key is back.
+  let own = tracesOf(data);
+  started = await Started.open();
+  check('key 4', started.menu('File', 'Copy data from Lumen…'));
+  check('key 5', started.agrees());
+  check('key 6', Boolean(await until(300, isPlaced, 5)));
+  process.kill(started.pid, 'SIGKILL');
+  check('key 7', isPlaced());
+  await until(15, () => processesOf(app).length === 0);
+  started = await Started.open();
+  check('key 8', started.shows(SAYS.question, 60));
+  check('key 9', tracesOf(data) === own && !existsSync(note));
+  check('key 10', started.press('^Not now$'));
+  check('key 11', started.menu('Go', 'Lumen'));
+  check('left 6', started.shows(SAYS.left, 60));
+  check('left 7', started.press('^Start empty anyway$'));
+  const back = await until(120, () => sessionIn(data));
+  if (!back) throw new Error('The Lumen with the key does not open');
+  check('key 12', (await hasKey(back)) && (await readsKey(back)));
+  await started.quit();
+  own = tracesOf(data);
   started = await Started.open();
   check('unused 4', started.menu('File', 'Copy data from Lumen…'));
   check('unused 5', started.agrees());
@@ -519,6 +661,7 @@ async function alone() {
   check('copy 10', tracesOf(theirs) === before);
   const earlier = readdirSync(ours).filter((n) => n.startsWith('data.before-'));
   check('copy 11', earlier.length === 1);
+  check('key 13', tracesOf(join(ours, earlier[0] ?? '')) === own);
 
   // Something new here stays here, and nobody asks again.
   const session = await until(30, () => sessionIn(data));
@@ -529,6 +672,14 @@ async function alone() {
   const kept = await choicesIn(session);
   check('choice 6', kept[CHOICES[0][0]] === CHOICES[0][1]);
   check('choice 7', !(CHOICES[1][0] in kept));
+  // The key from before is not used here, and only new ones are removed.
+  check('key 14', !(await hasKey(session)) && keysThere() === keys);
+  const second = await enterKey(session, 'Second');
+  check('key 15', second.status < 300 && (await hasKey(session)));
+  const path = `keys/openai/slots/${second.value?.id}`;
+  const removed = await call(session, 'DELETE', path);
+  check('key 16', removed.status < 300, `${removed.status}`);
+  check('key 17', !(await hasKey(session)) && keysThere() === keys);
   check('here 1', await hasRecord(session, list));
   const added = await call(session, 'POST', `collections/${list}/records`, {
     data: { title: 'Only here' },
@@ -543,6 +694,9 @@ async function alone() {
   check('back 1', tracesOf(theirs) === before);
   check('back 2', await inLumen((there) => hasRecord(there, list)));
   check('older 1', tracesOf(older) === olderBefore);
+
+  await bothHaveData();
+  check('both 20', !isAsking());
 }
 
 async function afterClick() {

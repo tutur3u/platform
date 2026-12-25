@@ -5,17 +5,26 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
+import Database from 'better-sqlite3-multiple-ciphers';
 import type { LumenHost, Question } from '../src/main/lumen/lumen.ts';
 import { createBring } from '../src/main/takeover/bring.ts';
 import type { Takeover } from '../src/main/takeover/takeover.ts';
 import { type FakeContents, own, seen, session } from './fake-electron.ts';
 import { aFolder, aProgram, isRunning, until } from './lumen-help.ts';
-import { aHome, aLumen, aNote, aTakeover, valueIn } from './takeover-help.ts';
+import {
+  aDatabase,
+  aHome,
+  aLumen,
+  aNote,
+  aTakeover,
+  valueIn,
+} from './takeover-help.ts';
 
 const fake = new URL('./fake-electron.ts', import.meta.url).href;
 registerHooks({
@@ -908,6 +917,50 @@ test(
       valueIn(join(folder, 'data'), 'SELECT count(*) FROM records'),
       3
     );
+  }
+);
+
+test(
+  'with only a key here that page comes at every start',
+  onAMac,
+  async (t) => {
+    const home = aHome(t);
+    aLumen(home);
+    const first = aTakeover(home);
+    const data = join(first.folder, 'data');
+    const add = (action: string) => {
+      const db = new Database(join(data, 'lumen.db'));
+      db.prepare("INSERT INTO audit_events VALUES ('user', ?)").run(action);
+      db.close();
+    };
+    const db = aDatabase(data, { records: [] });
+    db.exec('CREATE TABLE audit_events (actor TEXT, action TEXT)');
+    db.close();
+    add('POST /api/keys/:provider/slots');
+    writeFileSync(join(data, 'key-slots.json'), 'made up');
+    for (const isFirst of [true, false]) {
+      const { takeover, folder, asked, answer } = aTakeover(home);
+      const { lumen } = aHost(t, { takeover, folder });
+      answer.button = 0;
+      await lumen.open();
+      assert.equal(asked.length, isFirst ? 1 : 0);
+      assert.equal(lumen.error, 'apart');
+      // No engine has started, so nobody can choose a model yet.
+      assert.equal(existsSync(join(data, 'lumen.pid')), false);
+      await soon();
+      again();
+      await becomes(lumen, 'open');
+      const slots = readFileSync(join(data, 'key-slots.json'), 'utf8');
+      assert.equal(slots, 'made up');
+      await lumen.close();
+      // The stand-in for the engine leaves this one behind.
+      rmSync(join(data, 'lumen.pid'), { force: true });
+    }
+    add('PUT /api/settings');
+    const { takeover, folder } = aTakeover(home);
+    const { lumen } = aHost(t, { takeover, folder });
+    await lumen.open();
+    assert.equal(lumen.state, 'open');
   }
 );
 
