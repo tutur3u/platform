@@ -16,8 +16,8 @@ import { fileURLToPath } from 'node:url';
 /** The real program, if the caller names one. Every entry is made up. */
 export const REAL_ENGINE = process.env.LUMEN_ENGINE;
 
-/** Whether this program of Lumen is from before a version. */
-export function isOlder(program: string, than: string): boolean {
+/** The version that this program of Lumen names. */
+export function versionOf(program: string): string {
   const folder = mkdtempSync(join(tmpdir(), 'lumen-version-'));
   try {
     const { stdout, stderr } = spawnSync(program, ['--version'], {
@@ -26,11 +26,15 @@ export function isOlder(program: string, than: string): boolean {
     });
     const version = /\d+\.\d+\.\d+/.exec(stdout ?? '')?.[0];
     assert.ok(version, `The program names no version: ${stderr}`);
-    return version.localeCompare(than, 'en', { numeric: true }) < 0;
+    return version;
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
 }
+
+/** Whether this program of Lumen is from before a version. */
+export const isOlder = (program: string, than: string): boolean =>
+  versionOf(program).localeCompare(than, 'en', { numeric: true }) < 0;
 
 const GUARDIAN = fileURLToPath(
   new URL('../engine/guardian.cjs', import.meta.url)

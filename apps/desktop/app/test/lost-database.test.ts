@@ -10,7 +10,8 @@ import {
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { DATABASE_MISSING, startEngine } from '../src/main/lumen/engine.ts';
-import { isOlder, REAL_ENGINE } from './lumen-help.ts';
+import { ENGINE_VERSION } from '../src/main/lumen/engine-version.ts';
+import { isOlder, REAL_ENGINE, versionOf } from './lumen-help.ts';
 import { aHome, aTakeover, PROJECT, sha } from './takeover-help.ts';
 
 /** Null is a link that leads nowhere. */
@@ -76,6 +77,8 @@ test(
     const program = REAL_ENGINE ?? '';
     if (isOlder(program, '0.7.1'))
       return t.skip('This Lumen does not notice a lost database');
+    // The app goes by its own number, so another program would prove nothing.
+    assert.equal(versionOf(program), ENGINE_VERSION);
     const later = isOlder(program, '0.7.2') ? 'app' : 'Lumen';
     for (const [name, text, who] of SIGNS) {
       const says = who === 'Lumen 0.7.2' ? later : who;
