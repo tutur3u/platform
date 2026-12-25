@@ -313,28 +313,24 @@ test('data of another format is refused', onAMac, (t) => {
   });
 });
 
-test(
-  'one older project stops the copy until Lumen updates it',
-  onAMac,
-  (t) => {
-    // Lumen updates a project only when somebody opens it.
-    const { from, copy, fails } = aCopy(t);
-    const update = (format: number) => {
-      const db = new Database(join(from, 'projects', PROJECT, 'lumen.db'));
-      db.pragma(`user_version = ${format}`);
-      db.close();
-    };
-    update(OLDEST_FORMAT - 1);
-    fails('too-old');
-    // The same for one in the bin, which has a folder but is in no list.
-    const db = new Database(join(from, 'lumen.db'));
-    db.prepare('DELETE FROM local_projects WHERE id = ?').run(PROJECT);
+test('one older project stops the copy until Lumen updates it', onAMac, (t) => {
+  // Lumen updates a project only when somebody opens it.
+  const { from, copy, fails } = aCopy(t);
+  const update = (format: number) => {
+    const db = new Database(join(from, 'projects', PROJECT, 'lumen.db'));
+    db.pragma(`user_version = ${format}`);
     db.close();
-    fails('too-old');
-    update(OLDEST_FORMAT);
-    assert.equal(copy().projects, 1);
-  }
-);
+  };
+  update(OLDEST_FORMAT - 1);
+  fails('too-old');
+  // The same for one in the bin, which has a folder but is in no list.
+  const db = new Database(join(from, 'lumen.db'));
+  db.prepare('DELETE FROM local_projects WHERE id = ?').run(PROJECT);
+  db.close();
+  fails('too-old');
+  update(OLDEST_FORMAT);
+  assert.equal(copy().projects, 1);
+});
 
 test('a full disk leaves nothing behind, and later it works', onAMac, (t) => {
   const { copy, fails } = aCopy(t);

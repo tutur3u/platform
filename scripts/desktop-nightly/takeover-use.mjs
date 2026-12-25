@@ -30,7 +30,9 @@ if (
   process.env.RUNNER_ENVIRONMENT !== 'github-hosted' ||
   process.platform !== 'darwin'
 )
-  throw new Error('This check fills the disk and the keychain: hosted Macs only');
+  throw new Error(
+    'This check fills the disk and the keychain: hosted Macs only'
+  );
 export const [part] = process.argv.slice(2);
 export const [app, old, folder] = process.argv
   .slice(3)

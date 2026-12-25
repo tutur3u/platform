@@ -234,8 +234,7 @@ export function compareDatabases(
     const [before, after] = [partsOf(old), partsOf(now)];
     if (JSON.stringify(before) !== JSON.stringify(after)) return false;
     const said = now.prepare('SELECT value FROM meta WHERE key = ?').pluck();
-    for (const [key, value] of WAITS)
-      if (said.get(key) !== value) return false;
+    for (const [key, value] of WAITS) if (said.get(key) !== value) return false;
     const paths = new Map(changes.map(({ id, path }) => [id, path]));
     return before
       .filter(
