@@ -15,6 +15,7 @@ test('every item of the menus has a Vietnamese name', () => {
       {
         withDesk() {},
         hasLumen: true,
+        fromLumen() {},
         isChoosing: false,
         restart,
         reminds: { get: () => true, set() {} },

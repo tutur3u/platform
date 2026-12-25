@@ -552,7 +552,7 @@ for (const program of OLD_ENGINES)
         }
         // Lumen looks every five seconds.
         await sleep(15_000);
-        assert.deepEqual(heard, []);
+        assert.deepEqual(heard, [] as string[]);
 
         // Only a yes counts, not that the page has shown the line.
         const { ai } = await answerOf(session, 'mind/status', { project });

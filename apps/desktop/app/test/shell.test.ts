@@ -125,6 +125,7 @@ test('the menu of the app offers a restart once an update is ready', () => {
       {
         withDesk() {},
         hasLumen: false,
+        fromLumen: null,
         isChoosing: true,
         restart,
         reminds: { get: () => true, set() {} },
