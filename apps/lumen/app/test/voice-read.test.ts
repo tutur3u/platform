@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readAloudRoutes } from '../src/server/read-aloud-routes';
@@ -13,8 +13,12 @@ import { appleVoices, plainForSay, removeLeftSounds, Speaker } from '../src/voic
 import { isSilent, wavSound, wordTimes } from '../src/voice/word-times';
 import { temporaryHome } from './helpers';
 
+// These tests start programs and delete folders, which can take long on a busy Mac. The limit is the one of `bun run test`, also for the clean-up.
+const LIMIT_MS = 60_000;
+setDefaultTimeout(LIMIT_MS);
+
 const cleanups: (() => unknown)[] = [];
-afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
+afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); }, LIMIT_MS);
 
 const LINH = ['com.apple.voice.compact.vi-VN.Linh', 'Linh', 'vi_VN'];
 const SAMANTHA = ['com.apple.voice.compact.en-US.Samantha', 'Samantha', 'en_US'];
