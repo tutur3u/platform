@@ -5,6 +5,7 @@ import { once } from 'node:events';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import test from 'node:test';
+import Database from 'better-sqlite3-multiple-ciphers';
 import {
   ownPort,
   type Session,
@@ -225,6 +226,31 @@ async function look(session: Session, { lists }: Made) {
   return found;
 }
 
+const INDEX = { provider: 'google', model: 'gemini-embedding-001' };
+const NOT_AGREED = 'embeddings_consent_required';
+
+/** As if a person had chosen this model on the internet for the search. */
+function agreeToSend(folder: string): void {
+  const db = new Database(join(folder, 'lumen.db'));
+  const set = db.prepare('INSERT OR REPLACE INTO meta VALUES (?, ?)');
+  set.run('setting.embeddings.provider', INDEX.provider);
+  set.run('setting.embeddings.model', INDEX.model);
+  const agreed = JSON.stringify({ ...INDEX, at: Date.now() });
+  set.run('setting.embeddings.cloud', agreed);
+  db.close();
+}
+
+/** Why the search sends no record, for the first project and the other. */
+async function whyNothingIsSent(session: Session, { lists }: Made) {
+  const found: unknown[] = [];
+  for (const { project } of lists) {
+    const now = await answerOf(session, 'embeddings/status', { project });
+    assert.equal(now.provider, INDEX.provider);
+    found.push(now.reason);
+  }
+  return found;
+}
+
 for (const program of OLD_ENGINES)
   test(
     `real engine: data of Lumen opens here, and there again (${basename(dirname(program))})`,
@@ -244,6 +270,8 @@ for (const program of OLD_ENGINES)
       ])
         assert.ok(said.includes(word), word);
       assert.ok(!said.includes(made.erased));
+      const parts = ['', join('projects', made.lists[1]?.project ?? '')];
+      for (const part of parts) agreeToSend(join(old, 'data', part));
       const before = pictureOf(join(old, 'data'));
 
       const { takeover, run, folder } = aTakeover(home);
@@ -265,16 +293,26 @@ for (const program of OLD_ENGINES)
       assert.deepEqual(pictureOf(join(old, 'data')), before);
 
       assert.equal(await run(), null);
+      // Before Lumen opens, which ends this too where no key is.
+      const agreed =
+        "SELECT count(*) FROM meta WHERE key = 'setting.embeddings.cloud'";
+      for (const part of parts) {
+        assert.equal(valueIn(join(old, 'data', part), agreed), 1);
+        assert.equal(valueIn(join(folder, 'data', part), agreed), 0);
+      }
       const here = await useHere(folder, (session) => look(session, made));
       assert.deepEqual(here, first);
+      const reasons = await useHere(folder, (session) =>
+        whyNothingIsSent(session, made)
+      );
+      assert.deepEqual(reasons, [NOT_AGREED, NOT_AGREED]);
       const told = takeover.opened()?.detail ?? '';
       assert.match(told, /projects 2, records \d+/);
       // A version may keep something under a name that the copy doesn't know yet.
       assert.doesNotMatch(told, /doesn’t know|missing/);
       const paused =
         "SELECT value FROM meta WHERE key = 'setting.mind.running'";
-      const project = join('projects', made.lists[1]?.project ?? '');
-      for (const part of ['', project])
+      for (const part of parts)
         assert.equal(valueIn(join(folder, 'data', part), paused), 'false');
       assert.deepEqual(pictureOf(join(old, 'data')), before);
 
