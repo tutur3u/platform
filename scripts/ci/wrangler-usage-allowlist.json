@@ -1454,16 +1454,6 @@
       },
       "digest": "9c81912259701b4da701e03a74fd6f818f2f8c0a60b6dfb6e5e066be5121d125"
     },
-    "apps/meet-realtime/tests/mobile-local-check.ts": {
-      "lines": 1,
-      "uses": 1,
-      "gap": "pending-migration",
-      "admitted": {
-        "decision": "https://github.com/tutur3u/platform/pull/6485",
-        "reason": "REV-6485-1..7: reviewed token/digest scanner, explicit settings, and fixture harness corrections."
-      },
-      "digest": "7e7cd62fa8a9335d93e10300d2974984947d0bfbc13e4fcea70c15ae9ba0b612"
-    },
     "apps/meet-realtime/tests/programming-local-check.ts": {
       "lines": 3,
       "uses": 3,
