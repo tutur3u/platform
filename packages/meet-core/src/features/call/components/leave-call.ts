@@ -7,8 +7,8 @@ export type SelfDrain = (deadlineMs: number) => Promise<boolean>;
 type FailureTranslator = Parameters<typeof showMeetingAiFailure>[0];
 
 /**
- * Ends capture at once, then finishes the transcript while consent and the room
- * connection still exist.
+ * Ends recording and capture at once, then finishes the transcript while
+ * consent and the room connection still exist.
  */
 export async function leaveCall(
   {
@@ -34,6 +34,8 @@ export async function leaveCall(
   t: (key: Parameters<FailureTranslator>[0] | 'partial') => string
 ) {
   if (guestMeetingId) forgetMiraJoinTick(guestMeetingId);
+  // The recorder ends here; saving what it has goes on next to the transcript.
+  const recorded = Promise.allSettled([(async () => stopRecording())()]);
   // Both take over what was already heard before they first wait.
   const drained = Promise.allSettled([
     (async () => drainRoom(LEAVE_AUDIO_DRAIN_MS))(),
@@ -45,12 +47,13 @@ export async function leaveCall(
     room.status === 'rejected' ||
     self.status === 'rejected' ||
     self.value === false;
-  const result = Promise.allSettled([finish(incomplete), stopRecording()]);
+  const finished = Promise.allSettled([finish(incomplete)]);
   disconnect();
   onDisconnected();
   // A tick being recorded while the audio drained is kept again on success.
   if (guestMeetingId) forgetMiraJoinTick(guestMeetingId);
-  const [aiResult, recordingResult] = await result;
+  const [aiResult] = await finished;
+  const [recordingResult] = await recorded;
   if (aiResult.status === 'rejected') showMeetingAiFailure(t, aiResult.reason);
   else if (recordingResult.status === 'rejected') toast.error(t('failed'));
   else if (incomplete) toast.warning(t('partial'));

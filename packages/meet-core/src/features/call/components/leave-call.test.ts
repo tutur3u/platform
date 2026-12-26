@@ -7,6 +7,7 @@ vi.mock('../../meeting-ai/failure-toast', () => ({
   showMeetingAiFailure: vi.fn(),
 }));
 
+import { toast } from '@tuturuuu/ui/sonner';
 import {
   peekMiraJoinChoice,
   rememberMiraJoinChoice,
@@ -86,7 +87,31 @@ it('ends capture at once, whatever the transcript is waiting for', () => {
     },
     (key) => key
   );
-  expect(log).toEqual(['room transcript', 'own transcript', 'capture ended']);
+  expect(log).toEqual([
+    'recording',
+    'room transcript',
+    'own transcript',
+    'capture ended',
+  ]);
+});
+
+it('reports a recording that could not be saved once the notes are done', async () => {
+  const log: string[] = [];
+  await leaveCall(
+    {
+      drainRoom: async () => {},
+      drainSelf: null,
+      endCapture: () => {},
+      finish: async () => void log.push('notes finished'),
+      disconnect: () => void log.push('disconnected'),
+      onDisconnected: () => {},
+      stopRecording: () => Promise.reject(new Error('not saved')),
+      guestMeetingId: undefined,
+    },
+    (key) => key
+  );
+  expect(log).toEqual(['notes finished', 'disconnected']);
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith('failed');
 });
 
 it.each([
