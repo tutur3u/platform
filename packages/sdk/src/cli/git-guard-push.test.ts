@@ -1,7 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
   chmodSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -95,11 +94,19 @@ suite('ttr git guard pre-push (real git)', { timeout: 60_000 }, () => {
     guarded = makeRemote('tutur3u/platform');
     other = makeRemote('someone/else');
     work = clone(guarded, 'work');
-    // The repository's own tracked hook, as `bun install` configures it.
+    // Model a repository hook that checks queued main commits. The guard
+    // itself checks ancestry and must forward all refs to the next hook.
     mkdirSync(join(work, '.githooks'));
     writeFileSync(
       join(work, '.githooks', 'pre-push'),
-      `#!/bin/sh\ncat > /dev/null\necho chained >> ${JSON.stringify(join(root, 'chained.txt'))}\n`
+      `#!/bin/sh
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [ "$remote_ref" = refs/heads/main ] && [ "$local_sha" != "$QUEUED_SHA" ]; then
+    echo "fixture: main commit is not queued" >&2
+    exit 1
+  fi
+done
+echo chained >> ${JSON.stringify(join(root, 'chained.txt'))}\n`
     );
     chmodSync(join(work, '.githooks', 'pre-push'), 0o755);
     git(['config', 'core.hooksPath', '.githooks'], work);
@@ -145,34 +152,76 @@ suite('ttr git guard pre-push (real git)', { timeout: 60_000 }, () => {
     ).toBe('.githooks');
   });
 
-  it('refuses a new remote branch before any network write', () => {
+  it('allows a new work branch but refuses further updates', () => {
     git(['checkout', '-b', 'guard-probe/test'], work);
     commit(work, 'probe.txt');
     const push = git(['push', 'origin', 'HEAD:guard-probe/test'], work);
-    expect(push.status).not.toBe(0);
-    expect(push.stderr).toContain('would create a NEW remote branch');
-    expect(push.stderr).toContain('git push origin HEAD:main');
-    expect(remoteHas(guarded, 'guard-probe/test')).toBe(false);
-    expect(existsSync(join(root, 'chained.txt'))).toBe(false);
+    expect(push.status).toBe(0);
+    expect(remoteHas(guarded, 'guard-probe/test')).toBe(true);
+    expect(readFileSync(join(root, 'chained.txt'), 'utf8')).toBe('chained\n');
     expect(log().at(-1)).toMatchObject({
-      event: 'refused',
+      event: 'allowed',
       kind: 'push',
       repo: 'tutur3u/platform',
       ref: 'guard-probe/test',
       code: 'new-branch',
       machine: 'test-box',
     });
+
+    commit(work, 'update.txt');
+    const ref = 'refs/heads/guard-probe/test';
+    const before = git(['rev-parse', ref], guarded).stdout;
+    const update = git(['push', 'origin', 'HEAD:guard-probe/test'], work);
+    expect(update.status).not.toBe(0);
+    expect(update.stderr).toContain('pushes a non-main branch');
+    expect(update.stderr).toContain('git push origin HEAD:main');
+    expect(git(['rev-parse', ref], guarded).stdout).toBe(before);
+    expect(readFileSync(join(root, 'chained.txt'), 'utf8')).toBe('chained\n');
+    expect(log().at(-1)).toMatchObject({
+      event: 'refused',
+      kind: 'push',
+      repo: 'tutur3u/platform',
+      ref: 'guard-probe/test',
+      code: 'existing-branch',
+      machine: 'test-box',
+    });
   });
 
-  it('allows a fast-forward push to main and chains the repo hook', () => {
+  it('blocks the whole push when a protected ref would be created', () => {
+    const push = git(
+      ['push', 'origin', 'HEAD:guard-probe/extra', 'HEAD:production'],
+      work
+    );
+    expect(push.status).not.toBe(0);
+    expect(push.stderr).toContain('would create a protected branch');
+    expect(push.stderr).toContain('cannot be overridden');
+    expect(remoteHas(guarded, 'production')).toBe(false);
+    expect(remoteHas(guarded, 'guard-probe/extra')).toBe(false);
+  });
+
+  it('respects a chained queue check on a fast-forward to main', () => {
     git(['checkout', 'main'], work);
     commit(work, 'ff.txt');
-    const push = git(['push', 'origin', 'HEAD:main'], work);
+    const chained = join(root, 'chained.txt');
+    writeFileSync(chained, '');
+    const before = git(['rev-parse', 'main'], guarded).stdout;
+    const denied = git(
+      ['push', 'origin', 'HEAD:main', 'HEAD:guard-probe/mixed'],
+      work
+    );
+    expect(denied.status).not.toBe(0);
+    expect(denied.stderr).toContain('fixture: main commit is not queued');
+    expect(git(['rev-parse', 'main'], guarded).stdout).toBe(before);
+    expect(remoteHas(guarded, 'guard-probe/mixed')).toBe(false);
+    expect(readFileSync(chained, 'utf8')).toBe('');
+    const queued = git(['rev-parse', 'HEAD'], work).stdout.trim();
+    const push = git(['push', 'origin', 'HEAD:main'], work, {
+      QUEUED_SHA: queued,
+    });
+    expect(git(['rev-parse', 'main'], guarded).stdout.trim()).toBe(queued);
     expect(push.stderr).not.toContain('refused');
     expect(push.status).toBe(0);
-    expect(readFileSync(join(root, 'chained.txt'), 'utf8')).toContain(
-      'chained'
-    );
+    expect(readFileSync(chained, 'utf8')).toBe('chained\n');
   });
 
   it('refuses a non-fast-forward push to main even with --force', () => {
@@ -218,6 +267,8 @@ suite('ttr git guard pre-push (real git)', { timeout: 60_000 }, () => {
 
   it('consumes a logged, single-use override', () => {
     git(['checkout', '-b', 'guard-override/x'], work);
+    const create = git(['push', 'origin', 'HEAD:guard-override/x'], work);
+    expect(create.status).toBe(0);
     commit(work, 'override.txt');
     const missing = ttr([
       'git',

@@ -95,7 +95,7 @@ function decide(
     return creating
       ? result(branch, 'existing-only', false)
       : result(branch, 'existing-allowed', true);
-  if (creating) return result(branch, 'new-branch', false);
+  if (creating) return result(branch, 'new-branch', true);
   return config.existingBranches === 'allow'
     ? result(branch, 'existing-allowed', true)
     : result(branch, 'existing-branch', false);
@@ -107,7 +107,7 @@ const reasons: Record<PushDecisionCode, string> = {
   'existing-allowed': 'updates an existing allowed branch',
   'delete-allowed': 'deletes a non-protected branch',
   'tag-allowed': 'tag push',
-  'new-branch': 'would create a NEW remote branch',
+  'new-branch': 'creates a new remote branch',
   'existing-branch': 'pushes a non-main branch',
   'non-ff': 'is not a fast-forward (fetch, rebase onto the remote, retry)',
   'protected-delete': 'would delete a protected branch',
@@ -132,14 +132,14 @@ export function refusalMessage(
     `ttr git guard: push to ${repo} refused on ${machine}.`,
     ...lines,
     '',
-    'This repository takes no pull requests and no new remote branches.',
+    'New work branches are allowed. Coordinate main pushes in the landing queue.',
     'Use the direct-to-main flow: review locally, rebase onto origin/main,',
     'commit as the configured identity with a DCO sign-off, then',
     '`git push origin HEAD:main` (fast-forward only) and `bun git-sync`.',
     overridable
       ? 'A real exception needs an explicit, logged, single-use override:\n  ttr git guard allow-once --kind push --repo ' +
         `${repo} --ref <branch> --reason "<why>" --approved-by <who>`
-      : 'Protected-branch rewrites and deletions cannot be overridden here.',
+      : 'Protected-branch creation, rewrites and deletions cannot be overridden here.',
     '',
   ].join('\n');
 }

@@ -1,18 +1,26 @@
 ---
 title: "Git guard"
-description: "Refuse new remote branches and pull requests on configured machines with ttr git guard, keeping fleet work on the direct-to-main flow."
-updatedAt: "2026-11-16"
+description: "Create work branches, protect shared history and check push decisions with ttr git guard."
+updatedAt: "2026-12-26"
 ---
 
 ## Why this exists
 
-Fleet machines publish `tutur3u/platform` and `upskii/platform` work directly to
-`main`: review locally, rebase onto `origin/main`, commit as the configured
-identity with a DCO sign-off, push fast-forward only, then run `bun git-sync`.
-Pull requests and new remote branches from fleet machines are not part of that
-flow. `ttr git guard` enforces it on each opted-in machine. Pushes are refused
-before Git makes any network write, and PR creation is refused before `gh`
-contacts GitHub.
+You may create remote work branches on `tutur3u/platform` and `upskii/platform`
+without asking. Give each branch one named owner. The owner deletes it promptly
+after merge or abandonment and verifies that it is gone. Never update or
+delete another owner's branch without their agreement.
+
+`tutur3u/platform` is public. Before each push, have someone other than the
+author check every commit outside `main` for secrets, personal data, private
+notes and details of unfixed security issues. Keep all such material private.
+Creating a branch does not authorize opening a pull request.
+
+Use the landing queue for `main`. Review the changes, rebase onto `origin/main`,
+commit with the configured identity and DCO sign-off, then push a fast-forward
+and run `bun git-sync` when cleared. The guard checks ancestry locally. It
+does not establish ownership, check queue approval or inspect commit contents.
+The repository's own pre-push hook can still reject the push.
 
 ## What it enforces
 
@@ -25,17 +33,17 @@ Credentials in a URL are never logged.
 | --- | --- |
 | `main` / `production`, fast-forward | allowed |
 | `main` / `production`, non-fast-forward, create or delete | refused; no override |
-| new branch (anything else) | refused; overridable |
-| existing non-main branch | refused by default (`existingBranches: "allow"` to permit); overridable |
+| new work branch outside protected names and existing-only prefixes | allowed and logged |
+| other existing work branch | refused by default (`existingBranches: "allow"` to permit); overridable |
 | existing `release-please--branches--*` | allowed; creating one is refused |
-| branch matching `allowBranches` | allowed |
+| non-protected branch matching `allowBranches` | allowed before the prefix check |
 | deleting a non-protected branch, any tag | allowed and logged |
 | other refs (`refs/notes/*`, …) | refused; overridable |
 
 The ancestry check runs locally (`git merge-base --is-ancestor`). A stale clone
 that lacks the remote commit is refused until you fetch and rebase.
 
-The gh guard refuses these on guarded repositories:
+On guarded repositories the gh guard refuses the following operations.
 
 - `gh pr create` (and its alias `gh pr new`)
 - `gh api` POSTs to `repos/<owner>/<repo>/pulls`
@@ -106,15 +114,17 @@ ttr git guard allow-once --kind pr --repo tutur3u/platform \
   --reason "<why>" --approved-by <who>
 ```
 
-Overrides:
+Each override has these limits.
 
-- need a reason and an approver
-- expire after 15 minutes by default (`--ttl-minutes`, at most 120)
-- are consumed by an atomic rename, so exactly one push or PR creation uses each
-  one
-- are logged both when created and when consumed
+- It needs a reason and an approver.
+- It expires after 15 minutes by default (`--ttl-minutes`, at most 120).
+- An atomic rename limits it to one use.
+- The guard logs creation and consumption.
 
-Protected-branch rewrites and deletions cannot be overridden.
+A push exception matches the repository and exact short branch name.
+Confirm the destination and reviewed commit before pushing. The exception
+can be spent even if a later hook or GitHub rejects the push.
+Protected-branch creation, rewrites and deletions cannot be overridden.
 
 ## Limits and server-side backstop
 
@@ -132,78 +142,23 @@ it:
 `status` lists each file. `uninstall` removes exactly the rules the guard added
 and keeps any rule the user already had.
 
-The durable backstop is the server-side ruleset below. The CLI never applies
-it.
-
-## Server-side ruleset (tutur3u/platform)
-
-`tutur3u/platform` adds one repository ruleset after the local guard ships.
-`upskii/platform` is private on the free plan and stays local-guard only.
-
-```json
-{
-  "name": "D354b no new remote branches (fleet direct-to-main)",
-  "target": "branch",
-  "enforcement": "active",
-  "conditions": {
-    "ref_name": {
-      "include": ["~ALL"],
-      "exclude": [
-        "refs/heads/main",
-        "refs/heads/production",
-        "refs/heads/release-please--branches--**",
-        "refs/heads/dependabot/**"
-      ]
-    }
-  },
-  "rules": [{ "type": "creation" }],
-  "bypass_actors": []
-}
-```
-
-- **Scope.** The only rule is `creation`: updates to existing branches,
-  deletions and pull requests are untouched. Fast-forward pushes to `main` and
-  `production` are excluded here and keep their existing D191 and
-  protected-branch rulesets unchanged.
-- **Release bots by ref, not by bypass.** The legitimate server-side branch
-  creators are release-please (`release-please--branches--*`, through
-  `RELEASE_PLEASE_TOKEN`) and Dependabot (`dependabot/*`).
-  `release-please-auto-merge` only pushes `main` and deletes branches. The
-  ruleset excludes those ref patterns instead of naming bypass actors, because
-  fleet lanes push as the same user identity that holds bypass on the existing
-  rulesets. A user bypass would void the rule for exactly the pushes it exists
-  to stop.
-- **Side effects.** GitHub UI "revert" branches and agent-created branches are
-  refused. A genuine emergency branch needs a reviewed ruleset change.
-- **Apply.** The security reviewer gives an exact acknowledgement of this JSON,
-  then the named executor applies it once:
-  `gh api -X POST repos/tutur3u/platform/rulesets --input <file>`. The executor
-  reads it back by id and compares it with the acknowledged JSON.
-- **Applied.** Ruleset `27390877`, created on 2026-11-17 under acknowledgement
-  D354B-RULESET-01. The readback matched every field. A throwaway
-  `guard-probe/*` push with `--no-verify` was rejected with
-  `GH013 … creations being restricted`, and no probe ref exists.
-- **Changes.** There is no merge queue today. Enabling one first needs a
-  `refs/heads/gh-readonly-queue/**` exclusion. Every change to this ruleset,
-  including one for an emergency branch, needs its own exact acknowledgement.
-- **Verify.** The next release-please run still creates or updates its branch,
-  and a Dependabot branch still appears. A throwaway branch pushed with
-  `--no-verify` by a normal user token is rejected by the server. Delete nothing
-  else.
+GitHub enforces repository rules separately. A local allow or one-shot exception
+cannot grant server access. If GitHub refuses a push, check the current branch
+rules and the pushing account's permissions with the repository owner. Keep
+the guard enabled and leave server settings unchanged.
 
 ## Rollout check
 
-On each machine, after `ttr upgrade` and `ttr git guard install`:
-
-1. `git push origin HEAD:guard-probe/<machine>` from a guarded clone is refused,
-   and no remote branch appears.
-2. `gh pr create --head guard-probe/<machine>` in the same clone is refused.
-3. `ttr git guard status --json` shows the hook current, global hooksPath active,
-   the gh guard active, and both refusals in `lastRefusals`.
+Use the reviewed CLI release. Run `ttr git guard status --json` to confirm that
+the managed hook is current, the global hooks path is active, the clone chains
+its own hook and the gh guard is on the path. Check `ttr git guard log` after
+an authorized push. A new ordinary branch should log `allowed` with code
+`new-branch`. The server and any chained hook still decide whether it lands.
+Use the local bare repositories in the integration suite to exercise refusals
+without publishing a probe branch or opening a pull request.
 
 Regression coverage lives in `packages/sdk/src/cli/git-guard-*.test.ts` and
 `scripts/install-git-hooks.test.js`.
-
 
 ## GitHub CI cache
 

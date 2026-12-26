@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 
 export function gitGuardHelp() {
-  return `ttr git guard — refuse new remote branches and pull requests on configured machines
+  return `ttr git guard — check branch updates and guard pull request creation
 
 Usage: ttr git guard <install|refresh|uninstall|status|allow-once|log> [options]
 
@@ -23,9 +23,10 @@ Usage: ttr git guard <install|refresh|uninstall|status|allow-once|log> [options]
                      one logged, single-use exception (no env-var bypass exists)
   log [--json] [--limit 20]        recent guard log entries
 
-Pushes to guarded repos may only fast-forward main/production, update existing
-release-please branches, delete other branches, push tags, or push allowlisted
-branches. Everything else is refused before any network write.
+New work branches are allowed. Existing branches are restricted by default.
+Protected branches allow fast-forwards only. Use the landing queue for main.
+Release-please branches may only be updated. Tags, non-protected branch deletions
+and configured branch exceptions retain their own rules.
 `;
 }
 

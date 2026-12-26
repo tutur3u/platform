@@ -70,12 +70,12 @@ describe('config', () => {
 });
 
 describe('evaluatePush', () => {
-  it('refuses a new remote branch (overridable)', () => {
+  it('allows a new work branch without an override', () => {
     const result = decide(update('refs/heads/feat/x', A, Z));
     expect(result).toMatchObject({
-      allowed: false,
+      allowed: true,
       code: 'new-branch',
-      overridable: true,
+      overridable: false,
     });
   });
 
@@ -94,6 +94,11 @@ describe('evaluatePush', () => {
   });
 
   it('refuses deleting or creating a protected branch', () => {
+    expect(decide(update('refs/heads/main', A, Z))).toMatchObject({
+      allowed: false,
+      code: 'protected-create',
+      overridable: false,
+    });
     expect(decide(update('refs/heads/main', Z, A)).code).toBe(
       'protected-delete'
     );
@@ -137,9 +142,10 @@ describe('evaluatePush', () => {
   it('points refusals at the direct-to-main flow', () => {
     const message = refusalMessage(
       'tutur3u/platform',
-      [decide(update('refs/heads/feat/x', A, Z))],
+      [decide(update('refs/heads/feat/x', B, A))],
       'test-box'
     );
+    expect(message).toContain('landing queue');
     expect(message).toContain('git push origin HEAD:main');
     expect(message).toContain('ttr git guard allow-once --kind push');
   });
