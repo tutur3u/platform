@@ -1125,6 +1125,8 @@
         "fileTooLarge": "Tệp quá lớn ({fileSize}). Kích thước tối đa là {maxSize} MB.",
         "notCreated": "Chưa tạo được khóa học. Bạn không bị trừ tín dụng. Vui lòng thử lại sau vài phút.",
         "notEnoughCredits": "Bạn không đủ tín dụng AI để tạo khóa học này. Bạn không bị trừ tín dụng.",
+        "tooLong": "Khóa học từ tệp này quá dài hoặc mất quá nhiều thời gian để tạo. Bạn không bị trừ tín dụng. Vui lòng thử một tệp ngắn hơn.",
+        "tooManyTries": "Bạn đã thử quá nhiều lần trong 10 phút qua. Bạn không bị trừ tín dụng. Vui lòng đợi vài phút rồi thử lại.",
         "unknownOutcome": "Chưa nhận được phản hồi. Hãy kiểm tra danh sách module trước khi thử lại.",
         "unsupportedFileType": "Định dạng tệp không được hỗ trợ. Vui lòng tải lên PDF, tài liệu Word hoặc tệp văn bản."
       },

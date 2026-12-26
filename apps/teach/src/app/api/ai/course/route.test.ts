@@ -5,6 +5,7 @@ const GROUP_ID = '11111111-1111-4111-8111-111111111111';
 
 const mocks = vi.hoisted(() => ({
   checkAiCredits: vi.fn(),
+  checkRateLimit: vi.fn(),
   commit: vi.fn(),
   convertFile: vi.fn(),
   deductAiCredits: vi.fn(),
@@ -51,7 +52,16 @@ vi.mock('@tuturuuu/ai/credits/check-credits', () => ({
     mocks.deductAiCredits(...args),
 }));
 
+vi.mock('@/lib/rate-limit', () => ({
+  checkRateLimit: (...args: Parameters<typeof mocks.checkRateLimit>) =>
+    mocks.checkRateLimit(...args),
+}));
+
 vi.mock('ai', () => ({
+  NoObjectGeneratedError: {
+    isInstance: (error: { name?: string }) =>
+      error?.name === 'AI_NoObjectGeneratedError',
+  },
   generateObject: (...args: Parameters<typeof mocks.generateObject>) =>
     mocks.generateObject(...args),
 }));
@@ -152,6 +162,7 @@ describe('course generation route', () => {
       },
       usage: { inputTokens: 900, outputTokens: 300 },
     });
+    mocks.checkRateLimit.mockResolvedValue({ allowed: true, headers: {} });
     mocks.commit.mockResolvedValue(100);
     mocks.release.mockResolvedValue(undefined);
     mocks.checkAiCredits.mockResolvedValue({
@@ -395,6 +406,75 @@ describe('course generation route', () => {
       expect(await response.json()).toMatchObject({ code: expected });
       expect(mocks.generateObject).not.toHaveBeenCalled();
       expect(mocks.commit).not.toHaveBeenCalled();
+    }
+  );
+
+  it('allows ten tries per person in ten minutes', async () => {
+    mockWorkspace(SAVED);
+    mocks.checkRateLimit.mockResolvedValue(
+      Response.json({}, { headers: { 'Retry-After': '240' }, status: 429 })
+    );
+    const { POST } = await import('./route');
+    const response = await POST(createCourseRequest());
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get('Retry-After')).toBe('240');
+    expect(await response.json()).toMatchObject({
+      code: 'COURSE_TOO_MANY_TRIES',
+    });
+    expect(mocks.checkRateLimit).toHaveBeenCalledExactlyOnceWith(
+      'teach:course-generation:user:user-1',
+      { maxRequests: 10, windowMs: 600_000 }
+    );
+    expect(mocks.convertFile).not.toHaveBeenCalled();
+    expect(mocks.generateObject).not.toHaveBeenCalled();
+  });
+
+  it('limits the answer to 32,000 tokens and 120 seconds', async () => {
+    mockWorkspace(SAVED);
+    using timeout = vi.spyOn(AbortSignal, 'timeout');
+    const { POST } = await import('./route');
+    expect((await POST(createCourseRequest())).status).toBe(200);
+    expect(timeout).toHaveBeenCalledWith(120_000);
+    expect(mocks.generateObject).toHaveBeenCalledWith(
+      expect.objectContaining({
+        abortSignal: timeout.mock.results[0]?.value,
+        maxOutputTokens: 32_000,
+      })
+    );
+  });
+
+  it.each(['shortened', 'unreadable', 'late'])(
+    'saves and charges nothing for a %s answer',
+    async (kind) => {
+      const insertModules = mockWorkspace(SAVED);
+      using _logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      using timeout = vi.spyOn(AbortSignal, 'timeout');
+      if (kind === 'shortened') {
+        mocks.generateObject.mockResolvedValue({
+          finishReason: 'length',
+          object: { modules: [{ content: 'Half', name: 'Half a course' }] },
+          usage: {},
+        });
+      } else if (kind === 'unreadable') {
+        mocks.generateObject.mockRejectedValue(
+          Object.assign(new Error('no object'), {
+            finishReason: 'length',
+            name: 'AI_NoObjectGeneratedError',
+          })
+        );
+      } else {
+        timeout.mockReturnValue(AbortSignal.abort());
+        mocks.generateObject.mockRejectedValue(new Error('aborted'));
+      }
+      const { POST } = await import('./route');
+      const response = await POST(createCourseRequest());
+
+      expect(response.status).toBe(422);
+      expect(await response.json()).toMatchObject({ code: 'COURSE_TOO_LONG' });
+      expect(insertModules).not.toHaveBeenCalled();
+      expect(mocks.commit).not.toHaveBeenCalled();
+      expect(mocks.release).toHaveBeenCalledOnce();
     }
   );
 

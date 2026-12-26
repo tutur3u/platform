@@ -1125,6 +1125,8 @@
         "fileTooLarge": "File is too large ({fileSize}). Maximum size is {maxSize} MB.",
         "notCreated": "We couldn't create the course. You weren't charged. Please try again in a few minutes.",
         "notEnoughCredits": "You don't have enough AI credits to create this course. You weren't charged.",
+        "tooLong": "The course from this file got too long or took too long to create. You weren't charged. Please try a shorter file.",
+        "tooManyTries": "You've tried this too often in the last 10 minutes. You weren't charged. Please wait a few minutes and try again.",
         "unknownOutcome": "We didn't get an answer. Check the module list before you try again.",
         "unsupportedFileType": "Unsupported file type. Please upload a PDF, Word document, or text file."
       },

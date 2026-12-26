@@ -9,6 +9,9 @@ describe('courseGenerationErrorKey', () => {
     [500, 'COURSE_NOT_CREATED', 'errors.notCreated'],
     [500, 'COURSE_FILE_NOT_READ', 'errors.fileNotRead'],
     [403, 'COURSE_CREDITS_INSUFFICIENT', 'errors.notEnoughCredits'],
+    [422, 'COURSE_TOO_LONG', 'errors.tooLong'],
+    [429, 'COURSE_TOO_MANY_TRIES', 'errors.tooManyTries'],
+    [429, 'RATE_LIMIT_EXCEEDED', 'errors.tooManyTries'],
     [403, undefined, 'errors.notCreated'],
     [504, undefined, 'errors.unknownOutcome'],
   ] as const)('maps status %s and code %s to %s', (status, code, key) => {
@@ -31,6 +34,8 @@ describe('courseGenerationErrorKey', () => {
       'fileNotRead',
       'notCreated',
       'notEnoughCredits',
+      'tooLong',
+      'tooManyTries',
       'unknownOutcome',
     ] as const) {
       expect(errors[key]).toMatch(/\.$/u);

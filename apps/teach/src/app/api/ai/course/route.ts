@@ -14,6 +14,12 @@ import { generateObject } from 'ai';
 import { NextResponse } from 'next/server';
 import { withSessionAuth } from '@/lib/api-auth';
 import { admitCourseAiStep, chargeCourseAiStep } from './ai-step-billing';
+import {
+  COURSE_AI_TIMEOUT_MS,
+  COURSE_MAX_OUTPUT_TOKENS,
+  isCourseTooLong,
+  takeCourseTry,
+} from './ai-step-limits';
 import { courseFailure, logCourseFailure } from './failure';
 import {
   COURSE_GENERATION_PROMPT,
@@ -347,6 +353,13 @@ export const POST = withSessionAuth(
         );
       }
 
+      const retryAfter = await takeCourseTry(context.user.id);
+      if (retryAfter) {
+        return courseFailure('COURSE_TOO_MANY_TRIES', {
+          'Retry-After': retryAfter,
+        });
+      }
+
       // 5. Extract text from document via MarkItDown
       const converted = await convertFileToMarkdownWithHeldCharge(
         {
@@ -382,23 +395,36 @@ export const POST = withSessionAuth(
       const aiStep = await admitCourseAiStep(sbAdmin, payer);
       if (!aiStep.allowed) return courseFailure('COURSE_CREDITS_INSUFFICIENT');
 
-      const { object, usage } = await generateObject({
-        model: await withAiMemory({
-          customId: `course-generation-${Date.now()}`,
-          model: google(PLATFORM_LANGUAGE_MODEL_NAME),
-          product: 'teach',
-          source: 'course_generation',
-          surface: 'course_generation',
-          userId: context.user.id,
-          wsId: normalizedWsId,
-        }),
+      const model = await withAiMemory({
+        customId: `course-generation-${Date.now()}`,
+        model: google(PLATFORM_LANGUAGE_MODEL_NAME),
+        product: 'teach',
+        source: 'course_generation',
+        surface: 'course_generation',
+        userId: context.user.id,
+        wsId: normalizedWsId,
+      });
+      const abortSignal = AbortSignal.timeout(COURSE_AI_TIMEOUT_MS);
+      const generated = await generateObject({
+        abortSignal,
+        maxOutputTokens: Math.min(
+          aiStep.maxOutputTokens ?? COURSE_MAX_OUTPUT_TOKENS,
+          COURSE_MAX_OUTPUT_TOKENS
+        ),
+        model,
         schema: CourseGenerationSchema,
         system: COURSE_GENERATION_PROMPT,
         prompt: `Analyze the following document and create structured course modules with quizzes and flashcards.${contextPrompt}\n\nDocument Content:\n${converted.markdown}`,
-        ...(aiStep.maxOutputTokens
-          ? { maxOutputTokens: aiStep.maxOutputTokens }
-          : {}),
+      }).catch((error: unknown) => {
+        if (isCourseTooLong(error, abortSignal)) return null;
+        throw error;
       });
+      // A shortened answer can still be valid, so its end is checked as well.
+      if (!generated || generated.finishReason === 'length') {
+        logCourseFailure('generation limit');
+        return courseFailure('COURSE_TOO_LONG');
+      }
+      const { object, usage } = generated;
 
       // 7. Resolve or create module group
       const { data: existingModuleGroup, error: moduleGroupError } =

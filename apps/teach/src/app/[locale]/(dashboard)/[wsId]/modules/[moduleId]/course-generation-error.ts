@@ -4,6 +4,9 @@ const KEY_BY_CODE = {
   COURSE_CREDITS_INSUFFICIENT: 'errors.notEnoughCredits',
   COURSE_FILE_NOT_READ: 'errors.fileNotRead',
   COURSE_NOT_CREATED: 'errors.notCreated',
+  COURSE_TOO_LONG: 'errors.tooLong',
+  COURSE_TOO_MANY_TRIES: 'errors.tooManyTries',
+  RATE_LIMIT_EXCEEDED: 'errors.tooManyTries',
 } as const;
 
 /** The `teachModules.aiGenerate` text for a failed course generation. */
